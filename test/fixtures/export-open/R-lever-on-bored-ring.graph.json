@@ -1,0 +1,180 @@
+{
+  "version": 2,
+  "meta": {
+    "name": "R: a lever whose bore stands on a bored ring's, lined up (#166)",
+    "description": "507 ~149 lever-a, shrunk: a closed solid (Manifold: closed, genus 3, volume 5229.9)",
+    "expect": {
+      "solid": {
+        "volume": "5229.9 (Manifold, to its polygons), the bores' joint closed"
+      }
+    }
+  },
+  "nodes": {
+    "n1": {
+      "type": "profile/extrude",
+      "in": {
+        "profile": {
+          "outer": {
+            "kind": "path",
+            "start": [
+              0,
+              -5
+            ],
+            "segments": [
+              {
+                "type": "line",
+                "to": [
+                  93.07303472628007,
+                  -5
+                ]
+              },
+              {
+                "type": "arc",
+                "via": [
+                  98.07303472628007,
+                  0
+                ],
+                "to": [
+                  93.07303472628007,
+                  5
+                ]
+              },
+              {
+                "type": "line",
+                "to": [
+                  0,
+                  5
+                ]
+              },
+              {
+                "type": "arc",
+                "via": [
+                  -5,
+                  0
+                ],
+                "to": [
+                  0,
+                  -5
+                ]
+              }
+            ]
+          },
+          "holes": [
+            {
+              "kind": "circle",
+              "center": [
+                0,
+                0
+              ],
+              "r": 2.625
+            },
+            {
+              "kind": "circle",
+              "center": [
+                93.07303472628007,
+                0
+              ],
+              "r": 1.4
+            },
+            {
+              "kind": "path",
+              "start": [
+                34.5000000123333,
+                -2.65
+              ],
+              "segments": [
+                {
+                  "type": "line",
+                  "to": [
+                    36.15822499166597,
+                    -2.65
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "via": [
+                    38.808224991665966,
+                    0
+                  ],
+                  "to": [
+                    36.15822499166597,
+                    2.65
+                  ]
+                },
+                {
+                  "type": "line",
+                  "to": [
+                    34.5000000123333,
+                    2.65
+                  ]
+                },
+                {
+                  "type": "arc",
+                  "via": [
+                    31.850000012333304,
+                    0
+                  ],
+                  "to": [
+                    34.5000000123333,
+                    -2.65
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "height": 5,
+        "z": 0
+      }
+    },
+    "n2": {
+      "type": "primitive/cylinder",
+      "in": {
+        "radius": 5.5,
+        "height": 6.5
+      }
+    },
+    "n3": {
+      "type": "transform/move",
+      "in": {
+        "of": "@n2",
+        "x": 0,
+        "y": 0,
+        "z": -6.5
+      }
+    },
+    "n4": {
+      "type": "primitive/cylinder",
+      "in": {
+        "radius": 2.625,
+        "height": 8.5
+      }
+    },
+    "n5": {
+      "type": "transform/move",
+      "in": {
+        "of": "@n4",
+        "x": 0,
+        "y": 0,
+        "z": -7.5
+      }
+    },
+    "n6": {
+      "type": "boolean/difference",
+      "in": {
+        "from": "@n3",
+        "minus": "@n5"
+      }
+    },
+    "n7": {
+      "type": "boolean/union",
+      "in": {
+        "a": "@n1",
+        "b": "@n6"
+      }
+    }
+  },
+  "outputs": {
+    "solid": "@n7"
+  }
+}

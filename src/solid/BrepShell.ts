@@ -184,12 +184,19 @@ export class ShellBuilder {
         } );
         // each edge sampled by its length, twice as finely as the faces' grids, and capped as they are (at twice their
         // 96: a worm's edges, helices of several turns, at 400 made most of its sides' triangles, #117); its points and
-        // their parameters on its two faces, at the same parameters
+        // their parameters on its two faces, at the same parameters. And by its turn, at most a 32nd of a full turn per
+        // chord: a small arc of a long solid (a lever's bore) got a few chords against the fine branches along it (#166)
         const edges : Array<TrimEdge> = shell.edges.map( e => {
             const a = e.curve.knots[0], b = e.curve.knots[e.curve.knots.length - 1];
             let L = 0, prev = Eval.rationalCurvePoint( e.curve, a );
-            for (let i = 1; i <= 64; i++) { const p = Eval.rationalCurvePoint( e.curve, a + (b - a) * i / 64 ); L += Vec.dist( prev, p ); prev = p; }
-            const n = Math.max( 4, Math.min( 192, Math.ceil( 2 * L / h ) ) );
+            let turn = 0, dir : Point | null = null;
+            for (let i = 1; i <= 64; i++) {
+                const p = Eval.rationalCurvePoint( e.curve, a + (b - a) * i / 64 ), d = Vec.sub( p, prev ), l = Vec.norm( d );
+                L += l;
+                if (l > 0) { const u = Vec.mul( 1 / l, d ); if (dir != null) turn += Math.acos( Math.max( -1, Math.min( 1, Vec.dot( u, dir ) ) ) ); dir = u; }
+                prev = p;
+            }
+            const n = Math.max( 4, Math.min( 192, Math.max( Math.ceil( 2 * L / h ), Math.ceil( 32 * turn / (2 * Math.PI) ) ) ) );
             const ts = Array.from( { length : n + 1 }, (_, i) => a + (b - a) * i / n );
             const points = ts.map( t => Eval.rationalCurvePoint( e.curve, t ) );
             points[0] = shell.vertices[e.start]; points[n] = shell.vertices[e.end];
