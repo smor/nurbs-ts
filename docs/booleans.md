@@ -476,10 +476,12 @@ parts sharing a face. Three things make them work.
   branch now traces another only with the runs it keeps. A pin across a bar's end, its cap flush with the bar's side
   and its centre on the bar's end edge, has the bar's edge run along the cap's diameter, through the pole of the cap's
   parameters. The projection onto the cap stuck at the pole, where Newton's step is singular, and split the diameter
-  in two with a gap. The projection now starts again just off a pole, round it, and keeps the nearest point. The four
-  close with their volumes (test "507 regressions", N to Q, from test/fixtures/export-open). The fifth, a plate whose
-  bore stands on a bored ring's, still exports open: the plate's bore rim is sampled a few points round, the branches
-  on it finely, and the slivers between them do not mesh.
+  in two with a gap. The projection now starts again just off a pole, round it, and keeps the nearest point. The
+  fifth, a lever whose bore stands on a bored ring's, had its bore's rim sampled 7 and 11 points round: a solid made
+  from a shell sampled its edges by their length against its size, and a small arc of a long lever got a few chords,
+  against the fine branches along it, and the slivers between them did not mesh. An edge is now sampled by its turn
+  too, at most a 32nd of a full turn per chord. The five close with their volumes (test "507 regressions", N to R,
+  from test/fixtures/export-open).
 * **Crossings of curved edges (#123).** Where a branch crosses an edge of a solid made from a shell, the crossing is
   found on the edge's polyline, so on a chord, a sag inside a curved edge. Where the three faces meet there
   transversally, the point is then put onto all three by Newton. The branch along the third face (an upright's side

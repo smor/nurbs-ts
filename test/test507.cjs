@@ -343,7 +343,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 		arc(15, 0.05, 13, 2.5, 40);
 	});
 
-	it('N to Q: solids meeting along a shared edge or flush faces close, their print meshes too (#166)', function () {
+	it('N to R: solids meeting along a shared edge or flush faces close, their print meshes too (#166)', function () {
 		// (in test/fixtures/export-open: their circles' sides are two halves that keep one name, #122, which the face
 		// names' sweep of the 507 fixtures does not expect)
 		var open = path.join(__dirname, 'fixtures', 'export-open');
@@ -365,5 +365,8 @@ describe("507 regressions (test/fixtures/507)", function () {
 		closes('P', 2820.839, 5e-3);
 		// a pin's cap flush with a bar's side, its centre on the bar's end edge: the cap's diameter runs through its pole
 		closes('Q', 85 * 4 * 10 + PI * 25 * (4 / 2 + 2.65), 1e-3);
+		// a lever's bore on a bored ring's: the lever's rim, a small arc of a long solid, sampled by its turn as well as
+		// its length, as finely as the branches along it (Manifold's volume, to its polygons)
+		closes('R', 5229.877, 5e-3);
 	});
 });
