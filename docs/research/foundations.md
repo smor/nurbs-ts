@@ -556,6 +556,34 @@ preview, bake, bounding box) without one variant per type.
 5. **Conversions are part of the format.** Once shipped, they are kept or versioned (docs/formats.md, "Stability"),
    since changing one changes what old documents build.
 
+### 3.14 Preview and "bake": showing results fast, writing them on request
+
+In Grasshopper, results show at once in Rhino's viewports while sliders move, and become Rhino objects only when
+**baked**. What the McNeel documentation says:
+
+* **Two documents.** "Grasshopper has its own document. Rhino has its own document also." (McNeel, "Custom GhPython
+  baking component", developer.rhino3d.com.)
+* **The preview is drawn, not added.** Objects that "participate in Viewport redraws" implement `IGH_PreviewObject`:
+  `DrawViewportWires` draws "all wire and point geometry previews" and `DrawViewportMeshes` "all shaded meshes"
+  (Grasshopper SDK reference).
+* **Preview meshes have their own quality**, per Grasshopper document (`GH_PreviewMesh`: low quality, high quality,
+  the Rhino document's settings, or custom parameters), and a display cache per object, cleared when its preview
+  expires (`IGH_DocumentObject.ExpirePreview`).
+* **Only downstream objects recompute**: expiring an object erases its caches and expires "all downstream objects"
+  (`IGH_DocumentObject.ExpireSolution`).
+* **Baking writes into the Rhino document**: `IGH_BakeAwareObject.BakeGeometry(doc, attributes, ids)` adds the objects
+  with their attributes (colour, layer, linetype, material) and returns their ids. "Add the object to the Rhino
+  document. This is the actual Bake." (the GhPython guide).
+
+So the geometry in the preview is the real one, held by Grasshopper; the speed comes from drawing it with cached
+coarse meshes instead of making document objects. (That baking also costs undo records and plug-in events is likely
+but not documented in the pages read.)
+
+**Here** the editor already works this way: exact shells in a worker, the analysis mesh shown at once and a lighter
+"view" mesh (within 0.1 mm) after it, results cached by content hash, and STL or STEP written only on request
+(docs/visual-programming.md). What to take from Grasshopper: a preview quality setting per document; curves and points
+drawn directly (as wires, #175 and #179) rather than meshed; and meshes made only for what is shown.
+
 ## 4. What the library needs underneath
 
 Before hundreds of nodes, a few decisions and pieces that every node uses:
