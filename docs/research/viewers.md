@@ -59,7 +59,8 @@ format, data textures, culling while moving). Three things count against buildin
 1. **AGPL-3.0.** Its README: "any modifications or integrations of xeokit SDK into a project must also be
    open-sourced under AGPLv3", with "flexible commercial licensing options" from Creoox for closed products. A
    component meant to be put in any page, our own and other people's, cannot carry that unless every user buys a
-   licence. If the contract around 507 included a commercial licence, its terms decide whether it covers this work.
+   licence. We have no licence or contract with Creoox and do not intend to get one, so xeokit is a reference for
+   design only: no xeokit code is copied or imported here.
 2. **Built for BIM.** Its loaders, its format (XKT, converted from IFC) and its plugins (storeys, zones, BCF) serve
    buildings. We have exact B-reps with named faces; most of what makes xeokit fast is about millions of small
    triangulated building elements, which is not our case.
@@ -159,8 +160,8 @@ The scene is what 507 or any other project consumes when it wants our results an
 One small interface, the only code that knows a framework: put a scene, update parts (mesh, transform, look,
 visibility), set sections, set the camera, pick at a pixel, render to an image. three.js first, because both apps use
 it, it is MIT, and r187 has WebGPU and `BatchedMesh`; the adapter takes what Speckle shows (batches, a BVH or a GPU
-id buffer for picking, coordinates relative to the eye) so the scene graph is never the model. A Babylon.js or
-xeokit adapter can follow if one is needed; the test of the boundary is that the second adapter needs no change above
+id buffer for picking, coordinates relative to the eye) so the scene graph is never the model. A Babylon.js adapter can
+follow if one is needed; the test of the boundary is that the second adapter needs no change above
 it.
 
 Rendering for tests (#169, headless GL) goes through the same interface.
@@ -202,8 +203,8 @@ design. It is small enough that taking a library for it would cost more than it 
 
 ## 7. Decisions to take
 
-1. **xeokit's licence.** Does the contract around 507 include a commercial xeokit licence, and would it cover this
-   library? If not, xeokit is a reference only.
-2. **Where 507 plugs in.** At the engine and scene level (its own drawing), or through `<nurbs-view>`?
-3. **WebGPU now or later.** three.js lets the adapter start on WebGL 2 and switch; the question is only whether
+Decided: xeokit is a reference for design only (AGPL-3.0, and no commercial licence will be sought).
+
+1. **Where 507 plugs in.** At the engine and scene level (its own drawing), or through `<nurbs-view>`?
+2. **WebGPU now or later.** three.js lets the adapter start on WebGL 2 and switch; the question is only whether
    anything we need (compute for picking or sections) should wait for it.
