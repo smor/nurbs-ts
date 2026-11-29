@@ -540,7 +540,7 @@ preview, bake, bounding box) without one variant per type.
 * **Dynamo**: nodes are methods of a class hierarchy (`Point`, `Curve`, `Surface`, `Solid` under `Geometry`), so a
   node on a base class takes its subclasses (unchecked in its documentation).
 
-**What it means here.** A recommendation, to decide in #175:
+**What it means here.** Decided in #175 (29 November 2026):
 1. **Typed ports by default**, with a subtype lattice: line, arc, circle and polyline are curves; a curve, a surface
    and a solid are geometry. A value goes up the lattice freely (an arc into a curve input), losing nothing, and keeps
    its exact type, so it can come back down.
