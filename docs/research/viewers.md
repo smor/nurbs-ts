@@ -159,7 +159,7 @@ The scene is what 507 or any other project consumes when it wants our results an
 
 One small interface, the only code that knows a framework: put a scene, update parts (mesh, transform, look,
 visibility), set sections, set the camera, pick at a pixel, render to an image. three.js first, because both apps use
-it, it is MIT, and r187 has WebGPU and `BatchedMesh`; the adapter takes what Speckle shows (batches, a BVH or a GPU
+it, it is MIT, and r187 has WebGPU (with a WebGL 2 fallback, §7) and `BatchedMesh`; the adapter takes what Speckle shows (batches, a BVH or a GPU
 id buffer for picking, coordinates relative to the eye) so the scene graph is never the model. A Babylon.js adapter can
 follow if one is needed; the test of the boundary is that the second adapter needs no change above
 it.
@@ -203,8 +203,17 @@ design. It is small enough that taking a library for it would cost more than it 
 
 ## 7. Decisions to take
 
-Decided: xeokit is a reference for design only (AGPL-3.0, and no commercial licence will be sought).
+Decided:
+
+* **xeokit** is a reference for design only (AGPL-3.0, and no commercial licence will be sought).
+* **WebGPU now, with a WebGL 2 fallback.** The three.js adapter uses the WebGPU renderer (`three.webgpu.js`), which
+  falls back to WebGL 2 where WebGPU is missing. Our shaders (zebra, curvature, section highlights, face ids for
+  picking) are written in TSL, which compiles to both WGSL and GLSL, so there is one code for both. Compute shaders
+  (picking, culling and level of detail for large scenes, explode animation) are speed-ups with a CPU path, never
+  needed for a correct picture. GPUs still work in 32-bit floats, so drawing stays relative to the eye; exact
+  geometry stays in the kernel. Headless tests (#169) need a WebGPU implementation in Node (Dawn) or the WebGL 2
+  path.
+
+Open:
 
 1. **Where 507 plugs in.** At the engine and scene level (its own drawing), or through `<nurbs-view>`?
-2. **WebGPU now or later.** three.js lets the adapter start on WebGL 2 and switch; the question is only whether
-   anything we need (compute for picking or sections) should wait for it.
