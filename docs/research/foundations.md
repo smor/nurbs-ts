@@ -4,8 +4,8 @@ Research for the foundation library: the hundreds of small, tested, documented f
 systems are built from (points, curves made from points in many ways, arcs, tangents, offsets, divisions, copies,
 joins, random placement, Voronoi, lists and lacing). It surveys what the main systems offer, the literature behind
 each family of operations, and what this library already has. It ends with what the library needs underneath
-(types, lists, randomness, docs and tests) and an order of work. The tracking issue and its sub-issues follow this
-document's sections.
+(types, lists, randomness, docs and tests) and an order of work. The tracking issue, #174, has one sub-issue per
+section (#175 to #191).
 
 Sources are cited inline (author, title, venue, year). Product behaviour is from each product's documentation where it
 was checked (the Grasshopper Primer, the McNeel wiki, grasshopper3d.com, the Dynamo Primer, the Blender manual);
