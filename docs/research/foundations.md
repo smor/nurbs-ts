@@ -495,11 +495,72 @@ shift, cull, weave, dispatch, sort, graft, flatten, flip) are a separate small l
 The design note for the graph already plans lists, lacing, data trees and fields (docs/visual-programming.md,
 "Plan", steps 3 and 5). Here: no lists.
 
+### 3.13 A generic "geometry" type, and conversions between types
+
+Grasshopper has a **Geometry** parameter (Params > Geometry) that holds any geometric value, beside the typed ones
+(point, curve, surface, Brep, mesh...). It goes with automatic **type casting**: a value wired into a typed input is
+converted if it can be.
+
+**How Grasshopper does it.** Parameters never hold raw RhinoCommon values: every item is wrapped in an `IGH_Goo`
+("Data in Grasshopper parameters is always wrapped up in IGH_Goo", D. Rutten, grasshopper3d.com forum, "Geometrybase in
+VS", 2013). To convert a value A into a type B, Grasshopper first asks A to `CastTo<B>`, then, if that fails, makes an
+empty B and asks it to `CastFrom(A)`. If both fail, it reports an error and leaves the slot empty (McNeel, "Grasshopper
+data types", developer.rhino3d.com). Some components convert on their own as well: text fed to Addition is read as a
+number (McNeel, "Algorithms and data structures", §1.6). Documented or taught conversions include text to number,
+point to vector, vector to plane, Brep to mesh, and curve to surface only for a closed curve (IBOIS, EPFL, AR-327 course
+notes, "Grasshopper data types").
+
+**The rationale.** Rutten's stated reason is openness: Grasshopper handles types from several sources, some "not
+known when Grasshopper is written and compiled" (plug-ins), so every type carries its own conversions, duplication and
+validity checks ("Grasshopper data types"). A generic Geometry input lets one component take any of them (transform,
+preview, bake, bounding box) without one variant per type.
+
+**The limits, as McNeel and users report them.**
+* **Lossy casts that happen silently.** A trimmed surface sent through a Surface parameter into a component that takes
+  generic geometry came out as an untrimmed NURBS surface, its loops lost. McNeel's answer: "A GH_Surface is just a
+  Brep with a single face", its cast "tries to make a best guess at what you want", and the workaround is to use the
+  Brep parameter instead. It was filed as RH-77173, with the note that fixing it "may have unwanted effects on existing
+  GH files" (McNeel forum, "IGH_Goo.CastTo<GeometryBase> bug", 2023). A conversion behaviour, once shipped, is hard to
+  change.
+* **Faults that go unnoticed.** Components may ignore input of the wrong type and use a default, so wrong wiring can
+  pass silently (McNeel, "Algorithms and data structures", §1.6 and §1.8.1). Teaching material advises being "as
+  specific and explicit as possible" and avoiding the generic type (IBOIS).
+* **Ambiguity between overlapping types**: a surface and a one-face Brep, a polyline and a curve, a closed curve and a
+  region. Which one a value "is" depends on the cast chosen.
+* **Discoverability**: a generic port does not say what a node really accepts.
+
+**The other systems.**
+* **Blender** chose one Geometry socket for all geometry. A *geometry set* holds at most one component of each kind
+  (mesh, curves, point cloud, volume, instances), and instances can nest. The stated reasons are fewer socket types,
+  nodes that work on several kinds (Transform), and that "most other node-based software uses a single socket type".
+  The rule is to "make it clear in the documentation and UI which data types each node supports". A node that
+  supports only some components ignores the others: *Set Point Radius* affects only point clouds, and *Transform
+  Geometry* affects all (Blender developer docs, "Geometry socket" and "Geometry sets").
+* **Houdini**: one geometry stream per wire, holding primitives of mixed kinds with attributes (unchecked in detail).
+* **Dynamo**: nodes are methods of a class hierarchy (`Point`, `Curve`, `Surface`, `Solid` under `Geometry`), so a
+  node on a base class takes its subclasses (unchecked in its documentation).
+
+**What it means here.** A recommendation, to decide in #175:
+1. **Typed ports by default**, with a subtype lattice: line, arc, circle and polyline are curves; a curve, a surface
+   and a solid are geometry. A value goes up the lattice freely (an arc into a curve input), losing nothing, and keeps
+   its exact type, so it can come back down.
+2. **A generic `geometry` port only for nodes that are truly polymorphic**: transforms, arrays, previews, bounding
+   boxes, grouping, looks. As in Blender, each such node documents what it does with each kind, and what it passes
+   through unchanged.
+3. **Only lossless conversions are implicit**: point to vector, number to domain, a line to a curve, an affine image
+   of an exact type. Anything that loses information or approximates needs its own node, never a silent cast:
+   solid to mesh, trimmed to untrimmed, a curve fitted from points, a closed curve to a region. This follows the
+   exact-first rule (AGENTS.md); RH-77173 is the case it prevents.
+4. **Conversions are visible**: the editor marks a converted wire, and a failed conversion is an error naming the
+   node, the port and both types, as `Graph` already refuses a number wired into a solid input. Nothing is ignored.
+5. **Conversions are part of the format.** Once shipped, they are kept or versioned (docs/formats.md, "Stability"),
+   since changing one changes what old documents build.
+
 ## 4. What the library needs underneath
 
 Before hundreds of nodes, a few decisions and pieces that every node uses:
 
-1. **Types on wires** (docs/visual-programming.md, "Not yet"): point, vector, plane, domain, curve, surface, solid,
+1. **Types on wires** (docs/visual-programming.md, "Not yet"; how general and how convertible: §3.13): point, vector, plane, domain, curve, surface, solid,
    mesh, field, number, integer, boolean, text, colour. A curve on a wire is a NURBS curve (plus its name), so two
    nodes can share it. Each type has a JSON form for documents and a preview in the editor.
 2. **Lists and lacing** (§3.12), in the evaluator, with each node declaring its access per port.
