@@ -2,6 +2,7 @@ var should = require('should');
 var made = require('./support/made.cjs');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
+var perf = require('./support/perf.cjs');
 var Graph = lib.Graph, Extrusion = lib.Extrusion, ShellBuilder = lib.ShellBuilder;
 
 // Exact extrusions of 507's profile JSON (#85): every face exact, the shell's volume on the exact faces, and the
@@ -121,7 +122,7 @@ describe("Extrusion of profiles (#85)", function () {
 		made(r.verdict);
 		r.result.report.manifold.closedManifold.should.be.true();
 		r.result.report.volume.should.be.approximately(gear - PI * 25 * 6, 2e-3 * gear);
-		(Date.now() - t).should.be.below(budget(10000));
+		(Date.now() - t).should.be.below(perf(10000));
 	});
 
 	it('twists and tapers the top (#86): helical sides of the exact volume, conical ones towards the apex', function () {
@@ -149,7 +150,7 @@ describe("Extrusion of profiles (#85)", function () {
 		r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
 		var area = 8 * 15 + PI * 16 / 2;
 		r.export.mesh.signedVolume().should.be.approximately(area * 30, 3e-3 * area * 30);
-		(Date.now() - t).should.be.below(budget(20000));
+		(Date.now() - t).should.be.below(perf(20000));
 		var names = {};
 		r.export.faceNames.forEach(function (n) { names[n] = true; });
 		Object.keys(names).sort().should.eql(['x.bottom', 'x.outer.0', 'x.outer.1', 'x.outer.2', 'x.outer.3', 'x.top']);
@@ -220,7 +221,7 @@ describe("Extrusion of profiles (#85)", function () {
 		r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
 		r.export.mesh.signedVolume().should.be.approximately(area * 24, 3e-3 * area * 24);
 		// (31 s on 507's machine before; about 4 s here)
-		took.should.be.below(budget(15000));
+		took.should.be.below(perf(15000));
 	});
 
 	it('bores the worm through its axis fast: the twisted faces are apart from the bore, and their edges stay exact (#146)', function () {
@@ -236,7 +237,7 @@ describe("Extrusion of profiles (#85)", function () {
 		r.export.mesh.signedVolume().should.be.approximately(V, 3e-3 * V);
 		// (13 s, 82 s with the print mesh, before: the bore was tested against every twisted face, and each edge
 		// between two of them projected back onto both; about 7 s here)
-		took.should.be.below(budget(25000));
+		took.should.be.below(perf(25000));
 		// the edges between the twisted faces are theirs, exact: the sides' isocurves, with straight p-curves
 		var shell = ShellBuilder.fromResult(r.result), sides = shell.edges.filter(function (e) { return /outer/.test(shell.faces[e.left].name) && /outer/.test(shell.faces[e.right].name); });
 		sides.length.should.equal(60);

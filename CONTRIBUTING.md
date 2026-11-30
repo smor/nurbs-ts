@@ -62,6 +62,10 @@ The thresholds are ratchets: the lint cap and the list of files exempt from the 
 coverage thresholds and compiler strictness only grow. When you improve a number, tighten its gate in the same
 pull request so the gain is kept.
 
+A test that asserts how long an operation took takes its budget from `test/support/perf.cjs`. The budget applies only
+when `NIGHTLY=1` (the nightly run, and CI's test jobs for now). In the everyday gate a busy machine makes a run slow,
+not red, and the test still checks its geometry.
+
 ### Hooks
 
 `.githooks/pre-commit` runs the type check, the layer check and lint (a few seconds). `.githooks/pre-push` runs
