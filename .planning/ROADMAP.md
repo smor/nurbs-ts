@@ -57,7 +57,39 @@ Code shared across tracks. Whichever PR lands second rebases onto the first; nei
   3. For one output or for the shelf, a caller receives the analysis mesh, then the view mesh, then STL files on request, along with every node's state and failure. When a message carries fields the protocol does not know, those fields come back deep-equal.
   4. Two views on one page share one engine and its content-hash cache: when the second view asks for a document that is already evaluated, 0 nodes are evaluated again. `exe/Dispatcher` is gone, and the tests of verb's async methods pass.
   5. 507 builds its parts through the engine module: the acceptance probe of the `request` issue in smor/507 passes on the build 507 uses.
-**Plans**: TBD
+**Plans:** 9 plans (sequential: one branch, one worktree, one writer)
+
+Plans:
+**Wave 1**
+- [ ] 01-01-PLAN.md — Baseline of the editor's meshes and STL files, then the mesh packing moved into src/engine/Meshes.ts, byte for byte (tracer; ENG-01, ENG-07)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 01-02-PLAN.md — The engine protocol on one path: EngineClient, Engine and their messages, every fixture's first output byte-identical (ENG-01, ENG-02, ENG-07)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 01-03-PLAN.md — The rest of the protocol: shelf, STL files byte for byte and checked for manifoldness on every shelf fixture, failures, unknown fields, refused requests; its types exported from nurbs-ts (ENG-02 to ENG-04)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 01-04-PLAN.md — Several views and clients share one engine; superseding per view; Engine.serve on real ports (ENG-05)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 01-05-PLAN.md — The editor runs on the engine with no visible change; its STL bytes checked against the baseline (ENG-07)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 01-06-PLAN.md — verb's async methods without the dispatcher; the exe layer removed (ENG-06)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 01-07-PLAN.md — A Node script evaluates documents through the protocol in a worker thread (ENG-08)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 01-08-PLAN.md — Docs of the engine, the layers and the limits; the full gate (ENG-01, ENG-06, ENG-08)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 01-09-PLAN.md — The request to smor/507, behind the owner's checkpoint (ENG-09; ticked only when 507's probe passes)
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- The editor's own tests (test/testEditorControls.cjs, testEditorHistory.cjs, testEditorMeshes.cjs, testEditorStorage.cjs: 23 passing at origin/main) pass with no existing test file edited
+- Mesh equality means byte equality of the little-endian pos, idx, face and normal buffers plus string equality of the names (JSON of the names as UTF-8): the digest of test/support/engineHash.cjs
 
 ### Phase 2: Scene
 **Goal**: What is shown is described once, as a plain-data scene that the engine emits and that every app reads.
@@ -163,7 +195,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 - The milestone branch `milestone/one-engine-one-view` holds only `.planning/` notes and is never merged with code.
 - No phase changes `docs/roadmap.md`. A change to the plan is its own PR against that file.
 - A phase starts executing once its issue has the `ready-for-agent` label or the owner says so in words. On 2026-11-30,
-  none of the seven issues has the label.
+  #193 and #175 have the label; the other five do not.
 - Phase 1's PR can land before 507's probe passes. ENG-09 is ticked when the probe passes.
 
 | Phase | Issue | Branch |
@@ -182,7 +214,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Engine package | 0/TBD | Not started | - |
+| 1. Engine package | 0/9 | Planned | - |
 | 2. Scene | 0/TBD | Not started | - |
 | 3. Drawing adapter | 0/TBD | Not started | - |
 | 4. Wire types | 0/TBD | Not started | - |

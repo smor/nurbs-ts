@@ -75,7 +75,7 @@ One issue per phase, each in `.planning/REQUIREMENTS.md`:
 - **Layers**: three.js only inside the adapter; the scene has no framework; `npm run layers` holds.
 - **Determinism**: No `Math.random` in `src/`; the same document gives the same bytes.
 - **Dependencies**: three.js (MIT) behind one adapter; a new runtime dependency needs a reason in its PR.
-- **Labels**: None of the seven issues carries `ready-for-agent` yet. A phase starts building once the owner labels it or
+- **Labels**: #193 and #175 carry `ready-for-agent` (2026-11-30); the other five do not yet. A phase starts building once the owner labels it or
   says so in words.
 
 ## Key Decisions

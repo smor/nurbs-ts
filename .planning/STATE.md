@@ -1,16 +1,20 @@
 ---
-gsd_state_version: '1.0'
+gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
-status: planning
-last_updated: 2026-11-30T13:21:36Z
+current_phase: 1
+current_phase_name: Engine package
+status: executing
+stopped_at: Phase 4 UI-SPEC drafted, owner approval pending
+last_updated: "2026-11-30T17:59:48.277Z"
 last_activity: 2026-11-30
+last_activity_desc: "Roadmap approved: 7 phases, 46 of 46 requirements mapped (DRW-08, DRW-09 added; BOOL-02 changed)"
+state_head: c41e27db84c41a701af8b738680425a7772901ca
 progress:
   total_phases: 7
   completed_phases: 0
-  total_plans: 0
+  total_plans: 9
   completed_plans: 0
-  percent: 0
 ---
 
 # Project State
@@ -24,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 
 ## Current Position
 
-Phase: 1 of 7 (Engine package)
+Phase: 1 (Engine package) — READY TO EXECUTE
 Plan: 0 of TBD in current phase
-Status: Ready to plan
+Status: Ready to execute
 Last activity: 2026-11-30 — Roadmap approved: 7 phases, 46 of 46 requirements mapped (DRW-08, DRW-09 added; BOOL-02 changed)
 
 Progress: [░░░░░░░░░░] 0%
@@ -67,7 +71,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- None of the seven issues has `ready-for-agent` (checked 2026-11-30). Planning may go ahead; a phase executes only once its issue has the label or the owner says so.
+- #193 and #175 have `ready-for-agent`; the other five do not (checked 2026-11-30). Planning may go ahead; a phase executes only once its issue has the label or the owner says so.
 - [Phase 1]: ENG-09 is checked in smor/507 through a `request` issue and its acceptance probe. Phase 1's PR can land first; ENG-09 stays open until the probe passes on the build 507 uses.
 - [Phases 3, 4]: "No visible change" is read as applying to the existing fixtures; #175's wire colours and shapes are additions. The owner approved this reading with the roadmap, 2026-11-30.
 - [Parallel tracks]: Phases 1 and 4 share the worker messages, and Phases 3, 4 and 6 share the editor's drawing code. The later PR rebases onto the earlier (ROADMAP.md, "Execution tracks").
@@ -83,6 +87,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30 13:21
-Stopped at: Roadmap and state created; next is `/gsd-plan-phase 1` (or 4, 5, 6, 7 in parallel)
-Resume file: None
+Last session: 2026-11-30T14:16:26.910Z
+Stopped at: Phase 4 UI-SPEC drafted, owner approval pending
+Resume file: .planning/phases/04-wire-types/04-UI-SPEC.md
