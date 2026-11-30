@@ -31,7 +31,7 @@ whether it is built yet.
 ## Using them
 
 ```js
-import { Primitives, Profiles, Polyhedra, Catalog, BrepEdges, BrepBoolean, Step } from "verb-nurbs-ts";
+import { Primitives, Profiles, Polyhedra, Catalog, BrepEdges, BrepBoolean, Step } from "nurbs-ts";
 
 const nut = Primitives.prism(Profiles.regular(6, 20), 10);            // a hexagonal prism, 8 faces
 const heart = Primitives.prism(Profiles.heart(40), 8, { twist: 0.3 });  // twisted heart
@@ -275,7 +275,7 @@ coordinates. Each returns the surface Grasshopper returns; the `...Solid` varian
 | Sweep1 with miters | a rail with corners | one sweep per smooth piece, mitred at the corners | | ○ |
 
 ```ts
-import { Make, Nodes } from "verb-nurbs-ts";
+import { Make, Nodes } from "nurbs-ts";
 
 const circle = (r, z) => Make.arc( [0, 0, z], [1, 0, 0], [0, 1, 0], r, 0, 2 * Math.PI );
 const vase = Nodes.loftSolid( [circle( 10, 0 ), circle( 5, 10 ), circle( 10, 20 )] );   // a closed, capped loft

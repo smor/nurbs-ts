@@ -1,4 +1,4 @@
-# verb-nurbs-ts
+# nurbs-ts
 
 A TypeScript NURBS library for generative design, forked from [verb](https://github.com/pboyer/verb) by Peter Boyer.
 
@@ -30,7 +30,7 @@ npm test          # build, then run all mocha tests
 ## Usage
 
 ```ts
-import { Circle, SphericalSurface, Offset, FreeformVesselRecipe } from "verb-nurbs-ts";
+import { Circle, SphericalSurface, Offset, FreeformVesselRecipe } from "nurbs-ts";
 
 // offset a circle outward by 1.5 (positive is to the right of the direction of travel)
 const ring = new Circle([0, 0, 0], [1, 0, 0], [0, 1, 0], 5).offset(1.5);
@@ -48,7 +48,7 @@ const stl = vessel.mesh.toSTL();
 The upstream namespace layout still works on the default export, so code written for verb keeps running:
 
 ```js
-import verb from "verb-nurbs-ts";
+import verb from "nurbs-ts";
 const crv = verb.geom.NurbsCurve.byPoints([[0, 0, 0], [1, 1, 0], [2, 0, 0]], 2);
 ```
 
@@ -86,7 +86,7 @@ convex ones are rounded off, as at the edges of the holes (`pierced({ fillet : 0
 See [docs/booleans.md](docs/booleans.md#rolling-ball-fillets) for the method and its checks.
 
 ```ts
-import { BrepSolid, BrepBoolean, Sweep, Make } from "verb-nurbs-ts";
+import { BrepSolid, BrepBoolean, Sweep, Make } from "nurbs-ts";
 const rod = (a, b, r) => BrepSolid.cappedTube(Sweep.pipe(Make.rationalBezierCurve([a, b]), r).surface, [24, 64]);
 const a = rod([-30, 0, 0], [30, 0, 0], 10), b = rod([0, -30, 1], [0, 30, 1], 6);
 const r = BrepBoolean.difference(a, [b]);

@@ -248,7 +248,7 @@ nobody asks for it.
 ### Evaluating
 
 ```js
-import { Graph } from "verb-nurbs-ts";
+import { Graph } from "nurbs-ts";
 
 const g = new Graph();                                    // keeps its cache between calls
 g.evaluate( doc );                                        // the first output
@@ -424,7 +424,7 @@ These rules let another project depend on the formats by path or by version and 
 ## Using the formats from another project
 
 * Validate files without the kernel with any JSON Schema (draft 2020-12) validator. The schemas ship in the package
-  (`verb-nurbs-ts/schema/graph.v2.schema.json`). With Ajv, use `ajv/dist/2020` with `allowUnionTypes`.
+  (`nurbs-ts/schema/graph.v2.schema.json`). With Ajv, use `ajv/dist/2020` with `allowUnionTypes`.
 * Validate and build with the kernel through `Graph` as above. Linking the repository by path works while both move
   together; the fixtures and schema tests here are what keeps that link safe.
 * A `Graph` keeps everything it has built for as long as it lives, which is what makes switching outputs and

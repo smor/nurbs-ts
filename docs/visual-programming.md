@@ -330,7 +330,7 @@ Each is a line or two over `Expr` and `Vec`, so owning them costs less than adap
 the plan below, without groups or lists yet.
 
 ```js
-import { Graph } from "verb-nurbs-ts";
+import { Graph } from "nurbs-ts";
 
 const doc = { version : 2, nodes : {
     h : { type : "number", in : { value : 24 } },

@@ -2,7 +2,7 @@
   "$schema": "https://typedoc.org/schema.json",
   "entryPoints": ["src/index.ts"],
   "out": "docs/api",
-  "name": "verb-nurbs-ts",
+  "name": "nurbs-ts",
   "readme": "README.md",
   "projectDocuments": ["docs/architecture.md", "docs/booleans.md", "docs/fairing.md", "docs/thb.md", "docs/iga.md", "docs/growth.md", "docs/packages.md", "CONTRIBUTING.md"],
   "excludePrivate": true,
