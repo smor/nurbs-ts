@@ -1,0 +1,125 @@
+# Roadmap: kernel, engine, editor and viewer
+
+The long-term plan, agreed on 30 November 2026. Make the exact kernel and the graph engine a platform that 507 and any
+page can embed, with our own view on WebGPU, and build only what no standard or library already gives. Five tracks
+run in parallel over four milestones, and each milestone ends with a test that 507 or a fixture can run.
+
+The research behind it: [research/viewers.md](research/viewers.md) (engines, exploded views, materials, standards,
+recipes) and [research/foundations.md](research/foundations.md) (the geometry library, #173 and #174). This file is
+the record; when the plan changes, change it here in a pull request.
+
+## What is great and unique to us
+
+Every track protects these.
+
+* **Exact Booleans in the browser.** Trimmed NURBS faces meet along refined intersection curves shared vertex for
+  vertex, so results are watertight without welding, and without OpenCascade compiled to WebAssembly or meshes.
+* **A verdict on every result.** Buildable, unproven or visual, with the reasons, plus per-machine makeability checks.
+* **Persistent face names as a contract**, from the feature history, stable across edits, tested on every fixture.
+* **Determinism and incremental rebuilds**: the same document gives the same bytes; a content-hash cache rebuilds
+  only what an edit changed.
+* **A document format with rules**: a schema that only grows, components pinned by hash, stability rules.
+* **Analysis on exact geometry**: zebra and curvature from exact normals, mass properties, clearance, certificates.
+* **Generative range in one kernel**: fitting, fairing, THB splines, lattices and differential growth next to the
+  solid modeller.
+* **Discipline**: gates that only tighten (AGENTS.md), methods cited from the literature, limits written down.
+
+## Keep
+
+* The layering and its check (`npm run layers`): no rendering in the library.
+* Graph documents (v2) as the source of truth: the recipe. No standard describes recipes in a form that is used.
+* The engine's design: a worker, content-hash cache, analysis mesh then view mesh, the newest edit wins, exports on
+  request.
+* String ids and persistent face names.
+* The verdicts and makeability checks.
+* three.js (MIT), behind one adapter, on its WebGPU renderer.
+* React Flow for the canvas: the document is ours, so the canvas stays replaceable.
+* AGENTS.md's gates, the schema ratchet, determinism tests, citations.
+
+## Improve
+
+| area | today | improved |
+|---|---|---|
+| Boolean speed | rays against each solid's whole tessellation; six windows in a row take 7 s (#66) | a bounding volume hierarchy for classification; Booleans of results by [exact-booleans.md](exact-booleans.md) |
+| Boolean robustness | the limits in [booleans.md](booleans.md) | each limit closed by a fixture; certification on wherever affordable |
+| Exact edges in STEP | trim curves are polylines; p-curves left to the reader (#32) | exact p-curves on both faces |
+| Drawing code | written twice; `editor/main.tsx` mixes canvas and 3D | one scene format and one adapter for every app |
+| Engine | inside the editor | a package with a typed protocol |
+| Document format | refuses unknown keys, so it cannot be extended without forking | extensions on glTF's pattern |
+| Wires | numbers and solids only | typed wires (#175), lists and lacing (#176) |
+| Tests of what is drawn | none | headless rendering checks (#169) |
+| Lint | 50 warnings under a cap of 60 | the cap ratcheted down |
+
+## Drop or park
+
+Nothing is removed before what replaces it is in place and tested.
+
+* The playground and the viewer become pages built on `nurbs-view`.
+* The upstream worker dispatcher (`exe/Dispatcher`) is replaced by the engine package, keeping verb's async methods.
+* Upstream HTML examples give way to catalogue pages generated from the registry (#178).
+* Model documents (v1) stay readable but stop growing.
+* Recipes written as code become graph documents in the catalogue (#148), their code kept as tests until then.
+* xeokit: a design reference only (AGPL-3.0).
+* Parked: isogeometric analysis (`experimental/IGA`).
+
+## Missing
+
+| area | missing | issues |
+|---|---|---|
+| graph | points, vectors, planes, curves, surfaces on wires; lists and lacing; seeds; docs per node | #174 to #178 |
+| geometry library | the families of #180 to #191 | #180 to #191 |
+| 2D sketches | constraints and a solver, the Fusion way, so models feel solved | #197 |
+| assemblies | placements, instances, joints, motion, bills of materials | #152, #150 |
+| materials | a shared library, appearance and physical values | #196 |
+| exchange | STEP import, face names and a recipe link in STEP, glTF, 3MF | #88, #143, #145 |
+| view | scene, WebGPU adapter, view cube, sections with exact caps, measurement, exploded views, picking to nodes | #194, #195, #179 |
+| embedding | `nurbs-view`, `nurbs-customizer`, `nurbs-editor` web components | to open |
+| packaging | the packages of [packages.md](packages.md) on npm, a documentation site | no rush |
+
+## The plan
+
+The milestones are GitHub milestones 1 to 4, each with its issues; new work for a milestone gets an issue there first.
+
+| track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
+|---|---|---|---|---|
+| platform | engine package (#193); scene format (#194); three.js adapter, WebGPU with WebGL 2 fallback (#195) | document extensions; headless render tests (#169) | npm packages and a documentation site, when needed | stable APIs for other projects |
+| library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
+| kernel | BVH classification for Booleans (#66) | exact p-curves (#32); sketch constraints and their solver (#197) | Booleans of results (exact-booleans plan) | Boolean limits closed; certification by default |
+| view and embedding | editor and viewer on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps | `nurbs-customizer`; picking to nodes, measurement (#179) | exploded views played in the view |
+| product data | materials schema, first entries, weights per part (#196) | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
+
+The test that closes each milestone:
+
+1. **One engine, one view.** 507 builds its parts through the engine package; the editor and the viewer draw
+   through the adapter with no visible change; a part's weight comes from its material.
+2. **Curves on wires.** A document wires one curve into a pipe and a sweep and matches the inline form to 1e-12; a
+   profile drawn as a sketch with constraints solves, says whether it is fully constrained, and solves again when a
+   dimension changes; a plain HTML page embeds `nurbs-view` with the view cube and a capped section only; a STEP
+   export re-imports in OpenCascade with every face's name.
+3. **Customize and exchange.** A customizer page for a 507 part exports STEP and 3MF that OpenCascade and a slicer
+   read as closed solids; a supplier bolt imported from STEP cuts its own hole.
+4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
+   part and a bill of materials.
+
+## Principles
+
+1. **Exact first.** Meshes are views of the geometry, never the truth.
+2. **The recipe is ours, the results are standard**: STEP AP242, glTF 2.0, 3MF.
+3. **No framework below the drawing adapter.**
+4. **Extend, never fork.** 507 takes the stack and changes only what it must; what proves general moves back.
+5. **Borrow before building.** Only what has no good answer elsewhere is invented.
+6. **Every step is a pull request that passes the gates,** and every milestone ends in a test someone can run.
+
+## Decisions
+
+Taken on 29 and 30 November 2026:
+
+* xeokit is a design reference only.
+* WebGPU now, through three.js's WebGPU renderer with its WebGL 2 fallback; shaders in TSL; compute only as a
+  speed-up.
+* 507 uses as much of the stack as it can and changes only what it must, through extension points.
+* Graph documents stay the main format; STEP AP242 is a first-class result.
+* Milestone 1: the platform and the wires in parallel.
+* Build a 2D sketch with constraints and a solver, the Fusion way.
+* npm packages: no rush.
+* No OpenUSD export.
