@@ -5,13 +5,17 @@ var fs = require('fs'), os = require('os'), path = require('path'), child = requ
 // small repositories and reports made here, through the scripts' real output and exit codes.
 describe("Gates: the two test levels", function(){
 	var scripts = path.join(__dirname, '..', 'scripts');
+	// Inside a git hook (the pre-push hook runs this suite) git sets GIT_DIR and friends, and in a linked worktree
+	// GIT_DIR is absolute: a `git init` or `git commit` in a temporary folder would then write to this repository.
+	// Every git and script started here gets an environment without them, so it only ever sees its own folder.
+	var env = Object.fromEntries(Object.entries(process.env).filter(function(e){ return !/^GIT_/.test(e[0]); }));
 	var node = function(cwd, script, args){
-		return child.spawnSync(process.execPath, [ path.join(scripts, script) ].concat(args), { cwd : cwd, encoding : 'utf8' });
+		return child.spawnSync(process.execPath, [ path.join(scripts, script) ].concat(args), { cwd : cwd, encoding : 'utf8', env : env });
 	};
 	var tmp = function(){ return fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-gates-')); };
 	var git = function(cwd){
 		var args = Array.prototype.slice.call(arguments, 1);
-		return child.execFileSync('git', [ '-c', 'user.name=t', '-c', 'user.email=t@example.com' ].concat(args), { cwd : cwd, encoding : 'utf8' });
+		return child.execFileSync('git', [ '-c', 'user.name=t', '-c', 'user.email=t@example.com' ].concat(args), { cwd : cwd, encoding : 'utf8', env : env });
 	};
 	var write = function(dir, file, text){
 		fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive : true });
