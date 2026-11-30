@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@AGENTS.md
+
 Read and follow [AGENTS.md](AGENTS.md). It holds the rules for every contributor, human or AI, including the
 definition of done and the gates that may only get stricter.
 
