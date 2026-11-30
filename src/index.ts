@@ -1,6 +1,6 @@
-// verb-nurbs-ts entry point.
+// nurbs-ts entry point.
 //
-// Every class is available as a named export (e.g. `import { NurbsCurve } from "verb-nurbs-ts"`), and the
+// Every class is available as a named export (e.g. `import { NurbsCurve } from "nurbs-ts"`), and the
 // upstream namespace layout (`verb.core`, `verb.eval`, `verb.geom`, `verb.exe`) is kept on the default export,
 // next to the new `verb.solid` (watertight meshes) and `verb.recipes` (parametric models) namespaces.
 

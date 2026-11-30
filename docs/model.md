@@ -6,7 +6,7 @@ solid has a **persistent name** that comes from its history, and every result ca
 unproven or visual, with the reason.
 
 ```js
-import { Model } from "verb-nurbs-ts";
+import { Model } from "nurbs-ts";
 
 const doc = {
   version: 1,

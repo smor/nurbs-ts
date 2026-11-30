@@ -1,11 +1,11 @@
 {
-  "name": "verb-nurbs-ts",
+  "name": "nurbs-ts",
   "version": "4.0.0-alpha.0",
   "author": "pboyer <peter.b.boyer@gmail.com>",
   "description": "A TypeScript NURBS library for curves, surfaces and generative design (a TypeScript port of verb)",
   "repository": {
     "type": "git",
-    "url": "https://github.com/smor/verb-nurbs-ts.git"
+    "url": "https://github.com/smor/nurbs-ts.git"
   },
   "main": "dist/index.js",
   "scripts": {

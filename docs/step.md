@@ -5,7 +5,7 @@ builds) into an ISO 10303-21 file that CAD systems open as a solid: a `MANIFOLD_
 holds one `ADVANCED_FACE` per result face.
 
 ```js
-import { BrepSolid, BrepEdges, BrepBoolean, Step } from "verb-nurbs-ts";
+import { BrepSolid, BrepEdges, BrepBoolean, Step } from "nurbs-ts";
 import { writeFileSync } from "node:fs";
 
 const box = BrepSolid.box([0, 0, 0], [40, 28, 20], 12);
