@@ -187,7 +187,7 @@ design. It is small enough that taking a library for it would cost more than it 
 | not tied to a framework | only the drawing adapter imports one; the layer check enforces it, as it does for the kernel now |
 | view cube, sections, large models | ours, on exact geometry; designs taken from xeokit and Speckle |
 | exploded views, industry style | in the kernel, from contacts and joints (Li et al. 2008); radial as the fallback |
-| 507 first | it consumes the engine and the scene, and draws with our adapter or its own |
+| 507 first | it uses the whole stack and changes only what it must, through extension points in each layer (§7) |
 | customizers, pure NURBS viewers | `<nurbs-customizer>` and `<nurbs-view>` |
 | our 3D anywhere, features chosen | web components with feature attributes |
 
@@ -201,7 +201,7 @@ design. It is small enough that taking a library for it would cost more than it 
 5. Exploded views in the kernel, after the contacts of #150 and the joint axes of #152.
 6. Measurement and picking to nodes, with #179.
 
-## 7. Decisions to take
+## 7. Decisions
 
 Decided:
 
@@ -213,7 +213,10 @@ Decided:
   needed for a correct picture. GPUs still work in 32-bit floats, so drawing stays relative to the eye; exact
   geometry stays in the kernel. Headless tests (#169) need a WebGPU implementation in Node (Dawn) or the WebGL 2
   path.
-
-Open:
-
-1. **Where 507 plugs in.** At the engine and scene level (its own drawing), or through `<nurbs-view>`?
+* **507 uses as much of the stack as it can, and changes only what it must.** It takes the engine, the scene, the
+  three.js adapter and the components as they are, and adapts them where it differs. So every layer is built to be
+  extended without forking: the engine's protocol and the scene accept extra fields that unknown code passes through;
+  the adapter takes added drawing features (a material, an overlay, a tool) through a registration call; the
+  components expose their engine, scene and adapter, and each feature (view cube, sections, explode, measure) is a
+  module a page can leave out or replace. What 507 changes, it tries in 507 first; what turns out general moves back
+  here.
