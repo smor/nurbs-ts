@@ -8,3 +8,4 @@ Quick reference:
 - `npm run check` before every push (the pre-push hook runs it).
 - One spec: `npm run build && npx mocha --no-config --timeout 60000 test/<file>.cjs -g "<name>"`.
 - Architecture: `docs/architecture.md`. Package boundaries: `docs/packages.md`.
+- Long-term plan: `docs/roadmap.md` (milestones, tracks, decisions). Change it by pull request.
