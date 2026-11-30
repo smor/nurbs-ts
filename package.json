@@ -50,6 +50,7 @@
   ],
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@smor/workbench": "github:smor/workbench#v0.1.0",
     "@types/node": "^26.6.7",
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",

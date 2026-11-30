@@ -14,6 +14,11 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 `npm run check` still runs every check and every test in one go.
 
+smor/workbench runs both levels from `workbench.json`: `wb commit` runs `gate:fast` on exactly the tree it commits
+and records the result in the `Tested-Affected` and `Tested-Tree` trailers, and `wb nightly` runs `gate:full` on
+main's tip at 23:30, in its own worktree, with the report in `.cache/workbench/nightly/` (a red night raises a notification on the Mac, or through ntfy when `notify` is set).
+Install the night job once per machine with `npx wb schedule --install`; `npx wb schedule --print` shows it first.
+
 ### `@slow`
 
 A test that takes 3 seconds or more ends its title with ` @slow`. The fast level runs it only when the change
