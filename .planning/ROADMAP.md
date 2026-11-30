@@ -127,10 +127,41 @@ Plans:
 **Requirements**: WIRE-01, WIRE-02, WIRE-03, WIRE-04, WIRE-05, WIRE-06
 **Success Criteria** (what must be TRUE):
   1. A document wires a curve built by one node into a pipe and a sweep, and each result equals its inline form to 1e-12.
-  2. Each of the 13 wire types (point, vector, plane, domain, curve, surface, solid, mesh, number, integer, boolean, text, colour) has a JSON form that validates against the schema, a colour and a shape in the editor, a 3D preview, and its unambiguous conversions (a point to a vector, a number to a domain). The editor refuses a wire between incompatible types.
+  2. Each of the 13 wire types (point, vector, plane, domain, curve, surface, solid, mesh, number, integer, boolean, text, colour) has a JSON form that validates against the schema, a family colour and a label naming its type in the editor (one dot per port; the owner, 2026-11-30), a 3D preview or a node readout, and its unambiguous conversions (a point to a vector, a number to a domain). The editor refuses a wire between incompatible types.
   3. Curves and points carry persistent names that stay the same across an edit of an upstream parameter, as face names do.
-  4. Every existing fixture document evaluates to the same volumes and face names as before. Profiles, pipes and sweeps also accept a curve wire. Documents follow the format version and stability rules of `docs/formats.md`: the schema only grows.
-**Plans**: TBD
+  4. Every existing fixture document evaluates to the same volumes and face names as before. Pipe and sweep paths and the extrude outline also accept a curve wire (the owner, 2026-11-30; revolve outlines and sweep sections are a written limit, listed on #176; exact rails are #217). Documents follow the format version and stability rules of `docs/formats.md`: the schema only grows.
+**Plans:** 10 plans (sequential: one branch, one worktree, one writer)
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — The owner's recorded format decision (D-11 to D-14); every fixture recorded; tracer through the library: one curve feeds a pipe and a sweep, equal to the inline form, refused where it does not fit (WIRE-01, WIRE-04, WIRE-05, WIRE-06)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-02-PLAN.md — The fixture baseline's test on every commit; the tracer through the editor: a wrong wire refused from the compiler's table, curve ports and wires drawn in their colour with their type (WIRE-02, WIRE-05, WIRE-06)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-03-PLAN.md — Every wire type in the format: value nodes, JSON forms in the schema, conversions v1, lines, arcs, circles and NURBS curves into pipes and sweeps (open and closed), Solid to mesh; text reaches no port (D-16) (WIRE-01, WIRE-02, WIRE-04, WIRE-06)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-04-PLAN.md — Transforms get a geometry port beside the released solid port, output kind following input (D-12); names carried by values; Extrude profile takes a closed curve (WIRE-03, WIRE-04, WIRE-06)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-05-PLAN.md — The editor's ports and wires for every type: family colours, type labels, a transform's two ports shown as one, refusals while dragging (WIRE-02)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-06-PLAN.md — A control for each value, Make component taught typed literals (numbers only from outside, #218), chips, failed wires, the Port types legend (WIRE-02, WIRE-04)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 04-07-PLAN.md — Values and preview data from the library (Graph.values), names proven to survive an edit on built values; the editor's worker sends values and the failing node and port (WIRE-02, WIRE-03)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 04-08-PLAN.md — Readouts for domain, integer, boolean, text and colour; Preview toggles kept in view.preview (WIRE-02)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 04-09-PLAN.md — 3D previews of points, vectors, planes, curves, surfaces and meshes, names on hover (WIRE-02, WIRE-03)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 04-10-PLAN.md — Docs of the format and its limits (#217, #176, #218, text only to a readout; Stability unchanged), meeting #193 on main or handing over on #193, checked either way (D-17), every gate, the vision-deficiency check, the PR text (WIRE-01 to WIRE-06)
 **UI hint**: yes
 
 ### Phase 5: Seeds and random generator
@@ -217,7 +248,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 | 1. Engine package | 0/9 | Planned | - |
 | 2. Scene | 0/TBD | Not started | - |
 | 3. Drawing adapter | 0/TBD | Not started | - |
-| 4. Wire types | 0/TBD | Not started | - |
+| 4. Wire types | 0/10 | Planned | - |
 | 5. Seeds and random generator | 0/TBD | Not started | - |
 | 6. Materials library | 0/TBD | Not started | - |
 | 7. BVH classification for Booleans | 0/TBD | Not started | - |

@@ -44,9 +44,9 @@ issue is the source of truth for each group; a requirement here never widens its
 ### Wire types (#175)
 
 - [ ] **WIRE-01**: Wire types exist for point, vector, plane (frame), domain, curve, surface, solid, mesh, number, integer, boolean, text and colour
-- [ ] **WIRE-02**: Each type has a JSON form with a schema, a colour and shape in the editor that forbid a wrong wire, a 3D preview, and the unambiguous conversions
+- [ ] **WIRE-02**: Each type has a JSON form with a schema, a family colour and a label naming its type in the editor (one dot per port; the owner, 2026-11-30), refusal of a wrong wire, a 3D preview or a node readout, and the unambiguous conversions
 - [ ] **WIRE-03**: Curves and points carry persistent names, as faces do
-- [ ] **WIRE-04**: Existing nodes keep working; profiles, pipes and sweeps also accept a curve wire
+- [ ] **WIRE-04**: Existing nodes keep working; pipe and sweep paths and the extrude outline also accept a curve wire (the owner, 2026-11-30: revolve outlines and sweep sections keep their JSON outline, a written limit, listed on #176)
 - [ ] **WIRE-05**: A curve built by one node and wired into a pipe and a sweep equals the inline form to 1e-12
 - [ ] **WIRE-06**: The format version and the stability rules of `docs/formats.md` are respected
 
