@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/smor/verb-nurbs-ts/schema/model.v1.schema.json",
-  "title": "verb-nurbs-ts model document, version 1",
+  "$id": "https://github.com/smor/nurbs-ts/schema/model.v1.schema.json",
+  "title": "nurbs-ts model document, version 1",
   "description": "Parameters and features regenerated into one solid with persistent face names (docs/formats.md, docs/model.md). Lengths in millimetres, angles in degrees. Written by hand from ModelDocument in src/model/Model.ts; a test checks every fixture and every compiled graph against it.",
   "type": "object",
   "required": ["version", "features", "output"],

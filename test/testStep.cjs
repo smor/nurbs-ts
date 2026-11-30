@@ -155,6 +155,9 @@ describe("verb.io.Step", function(){
 				text.indexOf('ISO-10303-21;').should.be.equal(0);
 				text.should.containEql('END-ISO-10303-21;');
 				text.should.containEql("MANIFOLD_SOLID_BREP('test''s solid'");
+				// the header names the system that wrote the file by the package's name
+				text.should.containEql("'nurbs-ts','nurbs-ts','');");
+				text.should.not.containEql('verb-nurbs-ts');
 				Object.keys(ents).forEach(function(id){
 					(ents[id].match(/#\d+/g) || []).forEach(function(ref){ should.exist(ents[ref.slice(1)], ref + ' in #' + id); });
 				});

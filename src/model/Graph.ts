@@ -1104,8 +1104,8 @@ export class Graph {
         types.push( "component" );
         return {
             $schema : "https://json-schema.org/draft/2020-12/schema",
-            $id : "https://github.com/smor/verb-nurbs-ts/schema/graph.v2.schema.json",
-            title : "verb-nurbs-ts graph document, version 2",
+            $id : "https://github.com/smor/nurbs-ts/schema/graph.v2.schema.json",
+            title : "nurbs-ts graph document, version 2",
             description : "A node graph (docs/formats.md). Lengths in millimetres, angles in degrees.",
             type : "object",
             required : ["version", "nodes", "outputs"],
