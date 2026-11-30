@@ -59,7 +59,7 @@ Every gate runs locally and in CI, so a change that passes on your machine passe
 | No gate loosened | pre-push hook, `npm run check`, `npm run ratchets` | `static` job, on pull requests, against the target branch |
 | Fast tests (untagged, and `@slow` of the touched specs) | `npm run gate:fast` | |
 | Full test suite, no `.only` | pre-push hook, `npm run check`, nightly `npm run gate:full` | `test` job: Node 22 on pull requests; 20, 22, 24 on main and releases |
-| No untagged test of 3 s or more | nightly `npm run gate:full` (`check-slow`) | |
+| No untagged test of 5 s or more (3 s or more is tagged `@slow`) | nightly `npm run gate:full` (`check-slow`) | |
 | Coverage thresholds | `npm run coverage`, nightly `npm run gate:full` | `test` job on Node 22, on main and releases |
 | Demos, apps, API docs build | `npm run build`, `viewer`, `playground`, `docs` | `demos` job |
 

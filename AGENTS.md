@@ -197,7 +197,7 @@ and explain why.
   `.mocharc.cjs` otherwise runs every spec.
 - The tests run at two levels (`test/README.md`): `npm run gate:fast` in under two minutes before a push, and
   `npm run gate:full` every night (the whole suite, about 6 minutes on four cores, then coverage, about 30). A test
-  that takes 3 seconds or more ends its title with ` @slow`; `npm run check-slow` on the nightly report enforces it.
+  that takes 3 seconds or more ends its title with ` @slow`; `npm run check-slow` on the nightly report fails at 5.
   Slow suites take their time budget from `test/support/budget.cjs`, which scales it under coverage only.
 
 ## For AI agents in particular
