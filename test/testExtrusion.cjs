@@ -224,7 +224,7 @@ describe("Extrusion of profiles (#85)", function () {
 		took.should.be.below(perf(15000));
 	});
 
-	it('bores the worm through its axis fast: the twisted faces are apart from the bore, and their edges stay exact (#146)', function () {
+	it('bores the worm through its axis fast: the twisted faces are apart from the bore, and their edges stay exact (#146) @slow', function () {
 		var w = wormProfile(), outer = { kind : 'path', start : w.pts[0].p, segments : w.segs };
 		var t = Date.now();
 		var r = evaluate({ e : { type : 'profile/extrude', in : { profile : { outer : outer, holes : [] }, height : 24, twist : 1375 } },

@@ -183,7 +183,7 @@ describe("verb.solid.Fillet", function(){
 		r.report.manifold.closedManifold.should.be.true();
 	});
 
-	it('mug: the handle joint is filleted, the result still a genus 1 solid', function(){
+	it('mug: the handle joint is filleted, the result still a genus 1 solid @slow', function(){
 		var sharp = lib.BooleanObjectsRecipe.mug({ divsU : 32, divsV : 128 });
 		var o = lib.BooleanObjectsRecipe.mug({ divsU : 32, divsV : 128, fillet : 3 });
 		o.result.report.fillets.should.be.equal(2);
@@ -195,7 +195,7 @@ describe("verb.solid.Fillet", function(){
 		o.result.report.volume.should.be.above(sharp.result.report.volume);
 	});
 
-	it('pierced vessel: both edges of every hole are rounded', function(){
+	it('pierced vessel: both edges of every hole are rounded @slow', function(){
 		var o = lib.BooleanObjectsRecipe.pierced({ holes : 5, rows : 1, divsU : 32, divsV : 128, fillet : 1 });
 		o.result.report.fillets.should.be.equal(10);
 		o.result.report.manifold.closedManifold.should.be.true();
@@ -204,7 +204,7 @@ describe("verb.solid.Fillet", function(){
 		m.status().should.be.equal('NoError');
 		m.genus().should.be.equal(5);
 	});
-	it('ribs that grow out of a wall: filleted when the ball fits round their ends, left sharp (and watertight) when it does not', function(){
+	it('ribs that grow out of a wall: filleted when the ball fits round their ends, left sharp (and watertight) when it does not @slow', function(){
 		var base = { height : 170, radius : [58, 76], linearRadius : true, belly : 0, lean : [0, 0], harmonics : [], wallThickness : 2.5, baseThickness : 4,
 			divsU : 24, divsV : 96, offsetTolerance : 0.08, ribs : 3 };
 		var ok = lib.BooleanObjectsRecipe.mug(Object.assign({ ribFillet : 1.5 }, base)).result.report;
@@ -274,7 +274,7 @@ describe("verb.solid.Fillet", function(){
 		res.report.volume.should.be.below(exact);
 	});
 
-	it("gives every face of a rounded solid its trimmed NURBS surface: blends and corners too (A1)", function(){
+	it("gives every face of a rounded solid its trimmed NURBS surface: blends and corners too (A1) @slow", function(){
 		// a rounded box: open blends meeting at ball corners
 		var b = BrepSolid.box([0, 0, 0], [40, 28, 20], 12), E = lib.BrepEdges.all(b);
 		var w = trimmed(BrepBoolean.evaluate([b], function(f){ return f[0]; }, { edges : E.map(function(e){ return { solid : 0, faces : e.faces, radius : 4 }; }) }), 1e-8, 0);
@@ -350,7 +350,7 @@ describe("verb.solid.Fillet", function(){
 		});
 	});
 
-	it("gives curvature-continuous fillets curvature-continuous corners (G2): no jump in curvature across any side", function(){
+	it("gives curvature-continuous fillets curvature-continuous corners (G2): no jump in curvature across any side @slow", function(){
 		var b = BrepSolid.box([0, 0, 0], [20, 14, 10], 12);
 		var E = lib.BrepEdges.all(b);
 		var Transfinite = lib.Transfinite;

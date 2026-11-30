@@ -182,7 +182,7 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 		r.report.volume.should.be.approximately(1000 + P * 9 * 20, 2e-3 * (1000 + P * 9 * 20));
 		r.report.manifold.closedManifold.should.be.false();
 	});
-	it('notches across a disc\'s rim, on its seam and off it, and a bored crank pin on the seam\'s line (#95)', function(){
+	it('notches across a disc\'s rim, on its seam and off it, and a bored crank pin on the seam\'s line (#95) @slow', function(){
 		var cyl = function (r, h) { return { type : 'primitive/cylinder', in : { radius : r, height : h } }; };
 		var mv = function (of, x, y, z) { return { type : 'transform/move', in : { of : '@' + of, x : x, y : y, z : z } }; };
 		var build = function (nodes) {
@@ -300,7 +300,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		r.mesh.selfIntersections().pairs.should.be.equal(0);
 	}
 
-	it('mug: a short mug with a long handle keeps the handle legs apart, and its joint fillets clear of each other', function(){
+	it('mug: a short mug with a long handle keeps the handle legs apart, and its joint fillets clear of each other @slow', function(){
 		this.timeout(budget(120000));
 		var base = { height : 80, radius : [48, 62], harmonics : folds(0.5), wallThickness : 3.1, handleRadius : 5.2, handleReach : 48,
 		             handleHeights : [0.41, 0.68], offsetTolerance : 0.02, divsU : 48, divsV : 192 };
@@ -321,7 +321,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		lib.Model.verdict(small).notes.some(function(n){ return /made smaller/.test(n); }).should.be.false();
 	});
 
-	it('rim notches on folded and narrowing walls: each notch arc is one branch, from rim to rim', function(){
+	it('rim notches on folded and narrowing walls: each notch arc is one branch, from rim to rim @slow', function(){
 		this.timeout(budget(120000));
 		// a deep fold under the notch (the meshes cross at a grazing angle, and their intersection doubled back)
 		var a = lib.BooleanObjectsRecipe.pierced({ height : 172, radius : [55, 75], harmonics : folds(1.4), wallThickness : 4.7,
@@ -341,7 +341,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		});
 	});
 
-	it('rim notches: three faces meet at triple points, and the result is still watertight', function(){
+	it('rim notches: three faces meet at triple points, and the result is still watertight @slow', function(){
 		var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, notches : 3, divsU : 48, divsV : 192 });
 		o.result.report.manifold.closedManifold.should.be.true();
 		o.result.report.manifold.genus.should.be.equal(0);
@@ -352,7 +352,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		m.volume().should.be.approximately(ref.volume(), ref.volume() * 1e-3);
 	});
 
-	it('rim notches at a coarse resolution: a triple point on a coarse branch still joins it (watertight)', function(){
+	it('rim notches at a coarse resolution: a triple point on a coarse branch still joins it (watertight) @slow', function(){
 		[0.5, 0.45].forEach(function(phase){
 			var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, notches : 3, notchPhase : phase, divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 			o.result.report.manifold.closedManifold.should.be.true();
@@ -365,7 +365,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		f.result.report.filletsSkipped.should.be.equal(0);
 	});
 
-	it('rounds the edges of rim notches through their corners, mitred where two fillets meet a sharp edge', function(){
+	it('rounds the edges of rim notches through their corners, mitred where two fillets meet a sharp edge @slow', function(){
 		var base = { holes : 0, rows : 0, notches : 3, divsU : 24, divsV : 96, offsetTolerance : 0.08 };
 		var sharp = lib.BooleanObjectsRecipe.pierced(base).result;
 		[0.5, 1, 1.2].forEach(function(r){
@@ -413,7 +413,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		manifold(o.result.mesh).status().should.be.equal('NoError');
 	});
 
-	it('where three fillets of different radii meet, a setback vertex blend joins them smoothly', function(){
+	it('where three fillets of different radii meet, a setback vertex blend joins them smoothly @slow', function(){
 		[[1, 0.6], [0.5, 1]].forEach(function(r){
 			var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, rows : 0, notches : 3, fillet : r[0], rimFillet : r[1], divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 			var R = o.result, rep = R.report;
@@ -444,7 +444,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		});
 	});
 
-	it('curvature-continuous fillets go round the same corners, with curvature-continuous (setback) corners', function(){
+	it('curvature-continuous fillets go round the same corners, with curvature-continuous (setback) corners @slow', function(){
 		var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, rows : 0, notches : 3, fillet : 1, rimFillet : 1, filletShape : 'curvature', divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 		var rep = o.result.report;
 		rep.manifold.closedManifold.should.be.true();
@@ -456,7 +456,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		manifold(o.result.mesh).status().should.be.equal('NoError');
 	});
 
-	it('chamfers the same edges: straight sections, flat corners where equal chamfers meet, facets where unequal ones do', function(){
+	it('chamfers the same edges: straight sections, flat corners where equal chamfers meet, facets where unequal ones do @slow', function(){
 		var round = lib.BooleanObjectsRecipe.pierced({ holes : 0, rows : 0, notches : 3, fillet : 1, rimFillet : 1, divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 		var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, rows : 0, notches : 3, fillet : 1, rimFillet : 1, filletShape : 'chamfer', divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 		var R = o.result;
@@ -497,7 +497,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		m.genus().should.be.equal(5);
 	});
 
-	it('proves the pierced vessel\'s seams only when asked, without changing the solid, and the verdict reports it', function(){
+	it('proves the pierced vessel\'s seams only when asked, without changing the solid, and the verdict reports it @slow', function(){
 		this.timeout(budget(120000));
 		var o = { holes : 3, rows : 1, notches : 0, harmonics : [], divsU : 16, divsV : 64, offsetTolerance : 0.1 };
 		var plain = lib.BooleanObjectsRecipe.pierced(o);

@@ -14,13 +14,13 @@ describe("Deterministic evaluation", function(){
 	var script = path.join(__dirname, 'support', 'meshHash.cjs');
 	var run = function(){ return JSON.parse(child.execFileSync(process.execPath, [script], { encoding : 'utf8' })); };
 
-	it('gives byte-identical meshes and face names in two separate processes, and the hashes checked in', function(){
+	it('gives byte-identical meshes and face names in two separate processes, and the hashes checked in @slow', function(){
 		var a = run(), b = run();
 		a.should.eql(b);
 		a.should.eql(require('./fixtures/mesh-hashes.json'));
 	});
 
-	it('gives the same bytes from a warm cache, whatever was evaluated before', function(){
+	it('gives the same bytes from a warm cache, whatever was evaluated before @slow', function(){
 		var reversed = meshHash.PARTS.slice().reverse();
 		var warm = meshHash.hashes(lib, meshHash.PARTS.concat(reversed));
 		warm.should.eql(require('./fixtures/mesh-hashes.json'));

@@ -61,7 +61,7 @@ describe("verb.view.Inspect", function(){
 		fact(wall.facts, 'Edge length').should.match(/natural/);
 	});
 
-	it('a B-rep drawn on its export mesh: the same faces and facts, many times lighter (#90)', function(){
+	it('a B-rep drawn on its export mesh: the same faces and facts, many times lighter (#90) @slow', function(){
 		var fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'fixtures', '507');
 		var doc = JSON.parse(fs.readFileSync(path.join(dir, fs.readdirSync(dir).find(function(f){ return f.indexOf('A-') == 0; })), 'utf8'));
 		var r = new lib.Graph().evaluate(doc, { output : 'flywheel', mesh : 'view' });

@@ -215,7 +215,7 @@ describe("Profile sweep (#134)", function () {
 		should.exist(shell);
 	});
 
-	it('places a cone at both ends of a groove along a helix, cut into a drum: on the cones\' union within 0.05 mm', function () {
+	it('places a cone at both ends of a groove along a helix, cut into a drum: on the cones\' union within 0.05 mm @slow', function () {
 		// (starting off the blank's seams, which a cone's axis there would meet)
 		var R = 16, rise = 20, turns = 0.75, w = 2 * PI * turns, th0 = 0.35;
 		var place = function (end) {
@@ -260,7 +260,7 @@ describe("Profile sweep (#134)", function () {
 		worst.should.be.below(0.05);
 	});
 
-	it("unites a cone placed at a groove's end with the groove, and cuts both ends' cones and the groove from the drum: closed (#163)", function () {
+	it("unites a cone placed at a groove's end with the groove, and cuts both ends' cones and the groove from the drum: closed (#163) @slow", function () {
 		// 507's cutter section and cone on a flat arc (the cone's flat tip on the groove's floor, the end cap through
 		// the tip's centre), its seam turned 90°, 30° or after the groove, or the union the other way round
 		var arc = {"version":2,"meta":{"name":"sweep-end-cone","description":"kernel #134 follow-up: 507 groove section swept along an open arc, its cutter cone placed at the start from the end frame (transform/place), united: open edges"},"nodes":{"g":{"type":"profile/sweep","in":{"profile":{"outer":{"kind":"path","start":[-2.4242640687119286,-4.1],"segments":[{"type":"line","to":[2.4242640687119286,-4.1]},{"type":"line","to":[2.4242640687119286,-3.5]},{"type":"line","to":[6.924264068711928,1]},{"type":"line","to":[-6.924264068711928,1]},{"type":"line","to":[-2.4242640687119286,-3.5]},{"type":"line","to":[-2.4242640687119286,-4.1]}]}},"x":"16 * cos(2 * pi * t / 3)","y":"16 * sin(2 * pi * t / 3)","z":"40","rail":"open","frame":"radial","axis":"z","samples":128}},"c":{"type":"profile/revolve","in":{"profile":{"outer":{"kind":"path","start":[0,-4.1],"segments":[{"type":"line","to":[2.4242640687119286,-4.1]},{"type":"line","to":[2.4242640687119286,-3.5]},{"type":"line","to":[7.924264068711928,2]},{"type":"line","to":[0,2]},{"type":"line","to":[0,-4.1]}]}}}},"turned_start":{"type":"transform/rotate","in":{"of":"@c","axis":"z","degrees":90}},"upright_start":{"type":"transform/rotate","in":{"of":"@turned_start","axis":"x","degrees":-90}},"a":{"type":"transform/place","in":{"of":"@upright_start","x":"@g.start_x","y":"@g.start_y","z":"@g.start_z","ux":"@g.start_ux","uy":"@g.start_uy","uz":"@g.start_uz","vx":"@g.start_vx","vy":"@g.start_vy","vz":"@g.start_vz"}},"ga":{"type":"boolean/union","in":{"a":"@g","b":"@a"}}},"outputs":{"groove":"@ga"}};
@@ -299,7 +299,7 @@ describe("Profile sweep (#134)", function () {
 		worst.should.be.below(0.05);
 	});
 
-	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box", function () {
+	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box @slow", function () {
 		// (with 15° blends: 167's own 10° fold the section over, below)
 		var blend = 15, N = 256;
 		var doc = { version : 2, nodes : {

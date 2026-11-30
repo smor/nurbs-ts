@@ -4,6 +4,7 @@
 
 ```
 npm ci
+npm run gate:fast  # the everyday gate: layers, lint, ratchets, build, the tests not tagged @slow (under two minutes)
 npm run check      # typecheck, layer check, lint, ratchets, build and the full test suite
 ```
 
@@ -23,6 +24,8 @@ checks that solids are valid manifolds.
 | `npm run ratchets` | checks that no gate was loosened relative to `origin/main` (or a base given as argument) |
 | `npm run lint` | ESLint (`eslint.config.js`). Warnings are capped: the cap may go down, never up |
 | `npm test` | build, then every mocha spec in `test/` |
+| `npm run gate:fast` | the everyday gate: layers, lint, ratchets, build, every test not tagged `@slow`, and the `@slow` tests of the specs the change touches (`test/README.md`) |
+| `npm run gate:full` | the nightly gate: every check, every test with the wall-clock budgets on, `check-slow`, then coverage |
 | `npx mocha --no-config --timeout 60000 test/testFillet.cjs -g "box"` | one spec file, filtered by test name (after a build) |
 | `npm run coverage` | tests with c8 coverage, mapped back to `src/` (`coverage/index.html`); fails below the thresholds |
 | `npm run docs` | API reference with TypeDoc → `docs/api/` |
@@ -35,7 +38,7 @@ checks that solids are valid manifolds.
 2. Write the test first. State the geometric property you guarantee, such as "the fillet meets both faces with G1
    continuity to 1e-6", and check it numerically.
 3. Keep tolerances explicit: take a `tol` and pass it on.
-4. `npm run check` must pass. CI runs the same steps, plus the demos, the apps and the API docs: on Node 22 for a pull
+4. `npm run gate:fast` must pass before the push, and `npm run gate:full` on main the night after. CI runs the same steps, plus the demos, the apps and the API docs: on Node 22 for a pull
    request, and on Node 20, 22 and 24 on main, on release tags and on demand. Coverage (`npm run coverage`, which fails
    below its thresholds) runs on main, release tags and on demand; run it locally before a change that may lower it.
 
@@ -54,8 +57,10 @@ Every gate runs locally and in CI, so a change that passes on your machine passe
 | Layering | pre-commit hook, `npm run check` | `static` job |
 | Lint, with a warning cap | pre-commit hook, `npm run check` | `static` job |
 | No gate loosened | pre-push hook, `npm run check`, `npm run ratchets` | `static` job, on pull requests, against the target branch |
-| Full test suite, no `.only` | pre-push hook, `npm run check` | `test` job: Node 22 on pull requests; 20, 22, 24 on main and releases |
-| Coverage thresholds | `npm run coverage` | `test` job on Node 22, on main and releases |
+| Fast tests (untagged, and `@slow` of the touched specs) | `npm run gate:fast` | |
+| Full test suite, no `.only` | pre-push hook, `npm run check`, nightly `npm run gate:full` | `test` job: Node 22 on pull requests; 20, 22, 24 on main and releases |
+| No untagged test of 3 s or more | nightly `npm run gate:full` (`check-slow`) | |
+| Coverage thresholds | `npm run coverage`, nightly `npm run gate:full` | `test` job on Node 22, on main and releases |
 | Demos, apps, API docs build | `npm run build`, `viewer`, `playground`, `docs` | `demos` job |
 
 The thresholds are ratchets: the lint cap and the list of files exempt from the determinism rule only shrink,
