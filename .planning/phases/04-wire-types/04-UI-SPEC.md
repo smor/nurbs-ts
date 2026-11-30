@@ -1,7 +1,7 @@
 ---
 phase: "04"
 slug: "wire-types"
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: "2026-11-30"
@@ -788,4 +788,4 @@ gsd-ui-checker, 2026-11-30, on the revision to the owner's latest rule: APPROVED
 - [x] Dimension 6 Registry Safety: PASS
 - [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending (the owner, before planning)
+**Approval:** approved by the owner, 2026-11-30, with the defaults for every open item.
