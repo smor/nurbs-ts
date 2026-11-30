@@ -470,10 +470,10 @@ The edge's `ariaLabel` carries the same words, so colour is never the only signa
 - An **input** accepts the kinds the node lists; a wire into it keeps its source's family colour and width and its chip
   names its real type (a solid into a transform: `solid`).
 - An **output** of a polymorphic node (a transform returns what it was given): while its input is unwired, it shows the
-  `--ink` dot and the tag `geometry`; once the input is wired, it takes the colour and tag of the resolved type (a solid
-  in, a solid-coloured output). Needs the resolved type from the engine (dependency 3 below).
+  `--ink` dot and the tag `geometry`; once the input is wired, it takes the colour and tag of the resolved type (a solid in, a solid-coloured output). Needs the resolved type from the engine (dependency 3 below).
 - A node that ignores a kind says so in its documentation (the owner's decision); the refusal text names the kinds it takes.
 - The kinds under `geometry` are curves, surfaces, solids and meshes (decided, 30 November 2026).
+- **Amended by the owner, 2026-11-30** (after the plan review, https://github.com/smor/nurbs-ts/issues/175#issuecomment-7293403487): a transform's **input** row shows what is wired, as its output row does. When `of` holds a solid, it is the released row: the solid dot labelled "solid", no tag. When `geometry` holds a curve, a surface or a mesh, it takes that type's colour and tag. The generic look above (the `--ink` dot, the tag `geometry`, "connect any geometry") appears only when nothing is wired. Every existing document looks exactly as before, and D-12 holds.
 
 ### Preview toggle
 

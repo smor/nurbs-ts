@@ -52,40 +52,43 @@ Code shared across tracks. Whichever PR lands second rebases onto the first; nei
 **Depends on**: Nothing
 **Requirements**: ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08, ENG-09
 **Success Criteria** (what must be TRUE):
-  1. The editor runs on the engine module with no visible change. Its existing tests pass without any test file being edited, and for every fixture the meshes it receives are byte-identical to the meshes it received before the move.
+  1. The editor runs on the engine module with no visible change. Its existing tests pass without any test file being edited (one exception, the owner, 2026-11-30 on #193: if #175 is on main first, its test/testEditorWorkerValues.cjs is ported to EngineClient with every assertion kept), and for every fixture the meshes it receives are byte-identical to the meshes it received before the move.
   2. A Node script evaluates a fixture document through the same protocol and gets the same mesh bytes and volumes as the editor does for that document.
   3. For one output or for the shelf, a caller receives the analysis mesh, then the view mesh, then STL files on request, along with every node's state and failure. When a message carries fields the protocol does not know, those fields come back deep-equal.
   4. Two views on one page share one engine and its content-hash cache: when the second view asks for a document that is already evaluated, 0 nodes are evaluated again. `exe/Dispatcher` is gone, and the tests of verb's async methods pass.
   5. 507 builds its parts through the engine module: the acceptance probe of the `request` issue in smor/507 passes on the build 507 uses.
-**Plans:** 9 plans (sequential: one branch, one worktree, one writer)
+**Plans:** 10 plans (sequential: one branch, one worktree, one writer)
 
 Plans:
 **Wave 1**
 - [ ] 01-01-PLAN.md — Baseline of the editor's meshes and STL files, then the mesh packing moved into src/engine/Meshes.ts, byte for byte (tracer; ENG-01, ENG-07)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-02-PLAN.md — The engine protocol on one path: EngineClient, Engine and their messages, every fixture's first output byte-identical (ENG-01, ENG-02, ENG-07)
+- [ ] 01-02-PLAN.md — The engine protocol on one path: EngineClient, Engine and their messages, every fixture's first output byte-identical; #175's values on the result reply if #175 is on main (ENG-01, ENG-02, ENG-07)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 01-03-PLAN.md — The rest of the protocol: shelf, STL files byte for byte and checked for manifoldness on every shelf fixture, failures, unknown fields, refused requests; its types exported from nurbs-ts (ENG-02 to ENG-04)
+- [ ] 01-03-PLAN.md — The rest of the protocol: shelf, STL files byte for byte and checked for manifoldness on every shelf fixture, 507/D one-by-one-4's open edges pinned (#66), failures, unknown fields, refused requests; its types exported from nurbs-ts (ENG-02 to ENG-04)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-04-PLAN.md — Several views and clients share one engine; superseding per view; Engine.serve on real ports (ENG-05)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 01-05-PLAN.md — The editor runs on the engine with no visible change; its STL bytes checked against the baseline (ENG-07)
+- [ ] 01-05-PLAN.md — The editor runs on the engine with no visible change; its reply fields (derived from the worker it replaces), STL bytes and looks checked against the code before the move; with #175 on main, its values carried and its worker, page and STL test handed uncommitted to 01-06 (ENG-07)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 01-06-PLAN.md — verb's async methods without the dispatcher; the exe layer removed (ENG-06)
+- [ ] 01-06-PLAN.md — With #175 on main, its test ported to EngineClient and its Plan 10 branch-1 check run here, the editor's worker landing in the one commit that ports it; without #175, nothing changes and a check says so (ENG-07)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 01-07-PLAN.md — A Node script evaluates documents through the protocol in a worker thread (ENG-08)
+- [ ] 01-07-PLAN.md — verb's async methods without the dispatcher; the exe layer removed (ENG-06)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 01-08-PLAN.md — Docs of the engine, the layers and the limits; the full gate (ENG-01, ENG-06, ENG-08)
+- [ ] 01-08-PLAN.md — A Node script evaluates documents through the protocol in a worker thread (ENG-08)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 01-09-PLAN.md — The request to smor/507, behind the owner's checkpoint (ENG-09; ticked only when 507's probe passes)
+- [ ] 01-09-PLAN.md — Docs of the engine, the layers and the limits; the full gate (ENG-01, ENG-06, ENG-08)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 01-10-PLAN.md — The request to smor/507, behind the owner's checkpoint (ENG-09; ticked only when 507's probe passes)
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - The editor's own tests (test/testEditorControls.cjs, testEditorHistory.cjs, testEditorMeshes.cjs, testEditorStorage.cjs: 23 passing at origin/main) pass with no existing test file edited
@@ -140,13 +143,13 @@ Plans:
 - [ ] 04-02-PLAN.md — The fixture baseline's test on every commit; the tracer through the editor: a wrong wire refused from the compiler's table, curve ports and wires drawn in their colour with their type (WIRE-02, WIRE-05, WIRE-06)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-03-PLAN.md — Every wire type in the format: value nodes, JSON forms in the schema, conversions v1, lines, arcs, circles and NURBS curves into pipes and sweeps (open and closed), Solid to mesh; text reaches no port (D-16) (WIRE-01, WIRE-02, WIRE-04, WIRE-06)
+- [ ] 04-03-PLAN.md — Every wire type in the format: value nodes, JSON forms in the schema, conversions v1, lines, arcs, circles and NURBS curves into pipes and sweeps (open and closed), NURBS of degree 2 and 3 checked against the kernel's evaluator, Solid to mesh; text reaches no port (D-16) (WIRE-01, WIRE-02, WIRE-04, WIRE-06)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-04-PLAN.md — Transforms get a geometry port beside the released solid port, output kind following input (D-12); names carried by values; Extrude profile takes a closed curve (WIRE-03, WIRE-04, WIRE-06)
+- [ ] 04-04-PLAN.md — Transforms get a geometry port beside the released solid port, output kind following input (D-12); names carried by values; Extrude profile takes a closed curve (a circle in any plane, a NURBS curve in z = 0) (WIRE-03, WIRE-04, WIRE-06)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 04-05-PLAN.md — The editor's ports and wires for every type: family colours, type labels, a transform's two ports shown as one, refusals while dragging (WIRE-02)
+- [ ] 04-05-PLAN.md — The editor's ports and wires for every type: family colours, type labels, a transform's two ports shown as one, each row showing what is wired (D-18), refusals while dragging (WIRE-02)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 04-06-PLAN.md — A control for each value, Make component taught typed literals (numbers only from outside, #218), chips, failed wires, the Port types legend (WIRE-02, WIRE-04)
@@ -158,10 +161,10 @@ Plans:
 - [ ] 04-08-PLAN.md — Readouts for domain, integer, boolean, text and colour; Preview toggles kept in view.preview (WIRE-02)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 04-09-PLAN.md — 3D previews of points, vectors, planes, curves, surfaces and meshes, names on hover (WIRE-02, WIRE-03)
+- [ ] 04-09-PLAN.md — 3D previews of points, vectors, planes, curves, surfaces and meshes, names on hover; the owner's look at two documents in both themes, a blocking checkpoint before 04-10 (WIRE-02, WIRE-03)
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 04-10-PLAN.md — Docs of the format and its limits (#217, #176, #218, text only to a readout; Stability unchanged), meeting #193 on main or handing over on #193, checked either way (D-17), every gate, the vision-deficiency check, the PR text (WIRE-01 to WIRE-06)
+- [ ] 04-10-PLAN.md — Docs of the format and its limits (#217, #176, #218, text only to a readout linking #219; Stability unchanged), meeting #193 on main or handing over on #193, checked either way (D-17), every gate, the vision-deficiency check, the PR text (WIRE-01 to WIRE-06)
 **UI hint**: yes
 
 ### Phase 5: Seeds and random generator
@@ -245,7 +248,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Engine package | 0/9 | Planned | - |
+| 1. Engine package | 0/10 | Planned | - |
 | 2. Scene | 0/TBD | Not started | - |
 | 3. Drawing adapter | 0/TBD | Not started | - |
 | 4. Wire types | 0/10 | Planned | - |

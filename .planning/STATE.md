@@ -6,10 +6,10 @@ current_phase: 4
 current_phase_name: Wire types
 status: executing
 stopped_at: Phase 4 UI-SPEC drafted, owner approval pending
-last_updated: "2026-11-30T21:45:31.840Z"
+last_updated: "2026-11-30T23:34:01.030Z"
 last_activity: 2026-11-30
 last_activity_desc: "Roadmap approved: 7 phases, 46 of 46 requirements mapped (DRW-08, DRW-09 added; BOOL-02 changed)"
-state_head: b4cf327dbfab6ceb79ad020b69fdef106344bd44
+state_head: 62d0198cb9fac1217f55ae7f3dcff0611d5760c3
 progress:
   total_phases: 7
   completed_phases: 0
@@ -76,6 +76,7 @@ None yet.
 - [Phases 3, 4]: "No visible change" is read as applying to the existing fixtures; #175's wire colours and shapes are additions. The owner approved this reading with the roadmap, 2026-11-30.
 - [Parallel tracks]: Phases 1 and 4 share the worker messages, and Phases 3, 4 and 6 share the editor's drawing code. The later PR rebases onto the earlier (ROADMAP.md, "Execution tracks").
 - [Phase 4]: Planned with one warning accepted by the owner (2026-11-30): 04-10 Task 2's branch-1 `<automated>` verify counts 4 passing tests without naming them; its acceptance lines 338-339 run each named preview test and require EngineClient, which the orchestrator read as covering it. Two readings to confirm in the PR: a transform's input row changes look (D-12), and an integer from outside counts as a number (D-15).
+- [Phase 1]: After the fresh review (REVIEW-FINDINGS.md, 2026-11-30) and its fixes, 10 plans. One warning accepted by the owner (2026-12-01): 01-05, 01-06 and 01-03 are long plan files (45-55 KB, inline shell checks); their token estimates are under budget (70% or less). One exception to 'no test file edited' (owner, #193 issuecomment-7294211438).
 - [Phase 7]: #66 has no "Done when" section; Phase 7's criteria come from BOOL-01 to BOOL-03 in REQUIREMENTS.md.
 
 ## Deferred Items
