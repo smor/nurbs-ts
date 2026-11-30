@@ -5,6 +5,7 @@ status: draft
 shadcn_initialized: false
 preset: none
 created: "2026-11-30"
+revised: "2026-11-30 (the owner's colour-and-shape rule, later the same day)"
 ---
 
 # Phase 4 — UI Design Contract
@@ -13,10 +14,10 @@ created: "2026-11-30"
 
 **Issue:** #175 (WIRE-02 is the requirement this contract serves). **Awaiting the owner's approval before planning**
 (the owner's decision, 2026-11-30: "The exact colours and shapes are settled in phase 4's UI spec, approved by the owner
-before planning"). Open points are collected in "For the owner's approval" at the end.
+before planning"). Open points are collected in "For the owner's approval" at the end; decided ones are marked decided.
 
-**Scope.** Only what #175 adds to the node editor: wire colours per family in both themes, port shapes, port and wire
-labels, how a conversion is shown, how a refused connection and a failed conversion are shown, the 3D preview of each
+**Scope.** Only what #175 adds to the node editor: wire colours per family in both themes, port labels (type tags) and
+wire chips, how a conversion is shown, how a refused connection and a failed conversion are shown, the 3D preview of each
 new type, and the generic `geometry` port. Everything else in the editor (layout, palette, toolbar, parameter controls,
 verdict readout, fonts, spacing) is inherited and unchanged; its current values are recorded below only so the new
 elements match them.
@@ -24,9 +25,21 @@ elements match them.
 **Locked inputs (not re-opened here).**
 - The owner's decision of 29 November 2026 on #175: a subtype lattice (line, arc and circle are curves; curves,
   surfaces and solids are geometry), a generic `geometry` port only on polymorphic nodes, only lossless implicit
-  conversions, conversions visible on the wire, a failed conversion is an error naming the node, the port and both types.
-- The owner's decision of 30 November 2026: about five wire colours, one per family; shape and label tell the types of a
-  family apart; distinct for colour-blind users and in both themes; the number and solid wires keep their current look.
+  conversions, conversions visible on the wire, a failed conversion is an error naming the node, the port and both types,
+  versioned with the format.
+- **The owner's decision of 30 November 2026, later the same day (#175), which replaces the earlier 30 November decision
+  on colours and shapes.** The rule, after Blender and Grasshopper: **colour says what kind of value; shape and line style
+  say how many.**
+  - **Ports:** one shape for every type, the dot used today. The port's label names its type. No shape per type.
+  - **Colour:** about five families, one colour each. Number and solid keep today's colours. New colours stay near
+    Blender's where they fit (vectors indigo, geometry teal) and avoid the editor's selection blue.
+  - **Line style is reserved for data structure (#176):** a solid line for one item, a double line for a list, a dashed
+    double line for a tree, as Grasshopper does. **Phase 4 draws every wire as a solid line.** No dash, dot or double
+    line is used for any other purpose in this phase (not on wires, not on port rings, not in the 3D previews).
+  - Colours stay distinct for colour-blind users in both themes; where two families get close, the port label tells
+    them apart.
+- Decided by the owner on 30 November 2026 as answers to open items: `mesh` is a kind under `geometry`; no existing
+  number port becomes `integer` (only new nodes use it); the UI Considerations section follows GSD's auto rule.
 - Milestone rule: no visible change to what is on screen today. Number and solid wires and ports at rest are
   therefore byte-for-byte the current CSS (`editor/index.html`: `.e-number`, `.e-solid`, `.h-number`, `.h-solid`).
 
@@ -39,7 +52,7 @@ elements match them.
 | Tool | none (the owner's answer: no design system, no component library, no new dependency) |
 | Preset | not applicable |
 | Component library | none. Canvas: `@xyflow/react` ^13.0.3 (React Flow). 3D view: `three` ^0.187.0 until Phase 3 moves drawing to the adapter. UI: React 18, hand-written CSS in `editor/index.html` |
-| Icon library | none. Port glyphs are inline SVG defined in this document; text symbols `←`, `→`, `×`, `▾` as the editor already uses them |
+| Icon library | none. A port is the existing CSS dot (`.react-flow__handle`, a 10px filled circle with a 2px `--panel` ring); no port glyph is added. Text symbols `←`, `→`, `×`, `▾` as the editor already uses them |
 | Font | IBM Plex Sans for text, IBM Plex Mono for values, ids and tags; loaded from Google Fonts in `editor/index.html`. This phase's weight scale is 400 and 500 (see Typography; the inherited 600 node title is a listed exception) |
 
 Registry safety and the component inventory do not apply (`Tool: none`).
@@ -64,8 +77,8 @@ otherwise:
 
 | Token | Value | Usage in this phase |
 |-------|-------|---------------------|
-| xs | 4px | Gap between a glyph and its text inside a wire chip; gap between rows of the types legend |
-| sm | 8px | Horizontal padding of a wire chip; gap between a readout and its label |
+| xs | 4px | Gap between the dot and its text inside a wire chip; gap between rows of the types legend |
+| sm | 8px | Horizontal padding of a wire chip; the chip's dot (8px); gap between a readout and its label |
 | md | 16px | Height of a wire chip |
 | lg | 24px | Height of a legend row |
 
@@ -78,11 +91,11 @@ layout spacing:
 | 230px | Node `min-width` | Inherited; owner's scope: no visible change |
 | 6px | Node and floating-card radius; toolbar `gap`; port-row `gap` | Inherited; owner's scope: no visible change |
 | 5px | Port-row vertical padding | Inherited; owner's scope: no visible change |
-| 10px | Node head, port-row and floating-card horizontal padding; toolbar button horizontal padding; the 10px glyph box | Inherited; owner's scope: no visible change |
-| 14px | Outer size of a handle with its ring (10px glyph plus two 2px rings); the glyph in the types legend | Inherited handle size; the legend glyph repeats it so shapes look identical everywhere |
+| 10px | Node head, port-row and floating-card horizontal padding; toolbar button horizontal padding; the 10px handle fill (the dot) | Inherited; owner's scope: no visible change |
+| 14px | Outer size of a handle with its ring (10px dot plus two 2px rings); the dot in the types legend | Inherited handle size; the legend dot repeats it so ports look identical everywhere |
 | 26px by 22px | Colour readout swatch (`.swatch`) | Existing swatch look, reused unchanged |
 | 2px, 3px | Wire widths; handle ring; accent ring on a compatible port | Inherited wire and handle look; the 2px ring matches the existing ring |
-| 1px, 1.5px | Borders; hairline and outline widths in the 3D preview | Inherited borders; a border is not spacing |
+| 1px, 1.5px | Borders; the 1px accent ring on a converted-compatible port; hairline and outline widths in the 3D preview | Inherited borders; a border is not spacing |
 | 6px, 10px | Start dot of a curve, zero-vector diamond, vector cone head and normal-tick dot in 3D | Screen-space drawing sizes of marks in the 3D view, not layout spacing |
 
 Nothing else in this phase is off the 4px grid.
@@ -118,7 +131,7 @@ New text in this phase (three of the four sizes, weights 400 and 500, no new fam
 
 | Role | Size | Weight | Line Height |
 |------|------|--------|-------------|
-| Type tag next to a port label (`.ty`) | 11.5px, IBM Plex Mono (the size of `.gn-type`) | 400 | 1.45 (body) |
+| Type tag next to a port label (`.ty`): the port's label names its type, since the dot is the same for every type | 11.5px, IBM Plex Mono (the size of `.gn-type`) | 400 | 1.45 (body) |
 | Wire chip text | 11.5px, IBM Plex Mono | 500 | 16px (the chip's height) |
 | Value readout on an output row (`.out-value`) | 12px, IBM Plex Mono, `tabular-nums` | 400 | 1.45 |
 | Port label, legend text | 12.5px, IBM Plex Sans (the existing `.row`, `.lbl`) | 400 | 1.45 |
@@ -144,22 +157,40 @@ The 60/30/10 split is the editor's own and is unchanged: dominant surface `--bg`
 
 Accent reserved for (unchanged; this phase adds one use, marked new): the selected wire's stroke; the Shown node's ring;
 focus rings; pressed toggles (`Show`, `Preview`, `Shelf`); the underline of the selected tab; **(new)** the ring that
-marks a compatible target port while a wire is being dragged. Wire family colours never use `--accent`.
+marks a compatible target port while a wire is being dragged. Wire family colours never use `--accent`, and none of the
+three new colours is a blue near it (the measured distances are in the tables below).
 
-### Wire colours: five families
+### Wire and port colours: five families
 
-Tokens, added next to `--solid` and `--num` in all three theme blocks of `editor/index.html` (`:root`,
-`@media (prefers-color-scheme: dark)`, `:root[data-theme="dark"]`). The two existing colours are reused as they are:
+Colour says what kind of value. Tokens, added next to `--solid` and `--num` in all three theme blocks of
+`editor/index.html` (`:root`, `@media (prefers-color-scheme: dark)`, `:root[data-theme="dark"]`). The two existing
+colours are reused exactly as they are:
 
-| Family | Types | Token | Light | Dark | Notes |
-|--------|-------|-------|-------|------|-------|
-| Numbers | number, integer, domain, boolean | `--num` (existing) | `#b26a1f` | `#e0a060` | Unchanged |
-| Placement | point, vector, plane | `--w-placement` (new) | `#106b4f` | `#4fd1a8` | Deep green / mint |
-| Curves | curve | `--w-curve` (new) | `#c0397f` | `#e0509a` | Magenta |
-| Surfaces and solids | surface, solid, mesh | `--solid` (existing) | `#8fa7bf` | `#7f97b0` | Unchanged |
-| Text and colour | text, colour | `--w-text` (new) | `#3d3499` | `#d3ccff` | Indigo / pale lavender |
+| Family | Types | Token | Light | Dark | Follows Blender's |
+|--------|-------|-------|-------|------|-------------------|
+| Numbers | number, integer, domain, boolean | `--num` (existing) | `#b26a1f` | `#e0a060` | Kept as today. (Blender's numbers are grey, green and pink; not followed, by the milestone rule) |
+| Placement | point, vector, plane | `--w-placement` (new) | `#3d24a8` | `#6a58d6` | **Vector socket, indigo.** Same hue family; the light value is much darker than Blender's (see below) |
+| Curves | curve | `--w-curve` (new) | `#0a9275` | `#00d6a3` | **Geometry socket, teal.** Dark is Blender's value as I remember it; light is the same hue darkened to 3.4:1 |
+| Surfaces and solids | surface, solid, mesh | `--solid` (existing) | `#8fa7bf` | `#7f97b0` | Kept as today |
+| Text and colour | text, colour | `--w-text` (new) | `#a81f6e` | `#e83381` | **None fits.** Raspberry / magenta. Blender's string (light blue) is the selection blue; Blender's colour (yellow) collides with the number orange. Both were measured, see below |
 
-The generic `geometry` port is not a family. Its glyph uses `--ink` (`#1b2430` light, `#e3e8ee` dark): "any of several
+The Blender hex values quoted in this document (vector `#6363c7`, geometry `#00d6a3`, string `#70b2ff`, colour `#c7c729`)
+are from memory of Blender 4.x's default theme and were not verified against Blender's source; Blender's manual names
+the sockets vector (dark blue), geometry (turquoise, later "sea green"), string (light blue) and colour (yellow) and gives
+no hex. They are used here only as a hue neighbourhood, not as values to match.
+
+**Why each colour is not the Blender one:**
+- **Placement, light theme.** Blender's indigo `#6363c7` is 3.8 (protan) and 3.1 (deutan) CIEDE2000 away from the light
+  `--accent` `#1f6fb2`, which is the selected-wire colour. The deep indigo `#3d24a8` is 13.8 or more away under every
+  simulation (normal vision 25.4). Contrast against the canvas is 9.1:1 (heavier than it needs to be, bought for distance from the accent).
+- **Placement, dark theme.** `#6a58d6` is the lightest indigo that keeps 3:1 against the node surface (3.11) and stays
+  clear of the dark accent (22 or more under every simulation). It is the closest to Blender's value that does.
+- **Text and colour, yellow (Blender's colour socket).** Measured and rejected. Light theme olive `#8a7d00` against the
+  number orange `#b26a1f`: 3.7 protan, 1.6 deutan. Dark theme `#c7c729` against `#e0a060`: 8.1 deutan.
+- **Text and colour, light blue (Blender's string socket).** Rejected: `#70b2ff` has the same CIELAB hue as the dark
+  accent `#6fb0ea` (CIEDE2000 2.7 apart for normal vision).
+
+The generic `geometry` port is not a family. Its dot uses `--ink` (`#1b2430` light, `#e3e8ee` dark): "any of several
 families". A wire that reaches a `geometry` port keeps the colour of the family it came from.
 
 The 3D preview reads the same tokens (`getComputedStyle(document.documentElement)`, as `plainLook()` already reads
@@ -168,130 +199,181 @@ of `data-theme`). The existing solid keeps its current behaviour.
 
 ### How the palette was checked (what was done, and what was not)
 
-Method, run during this research as a scratch script (not committed):
+Method, run during this revision as a scratch script outside the repository (deleted afterwards), the same as the first
+version of this contract:
 - Contrast: WCAG 2.x relative luminance ratio, of the wire colour against `--bg` (where wires and half of each handle
   sit) and against `--panel` (the other half of each handle, and the 3D view's background). Target for the new
   colours: at least 3:1 against both (WCAG 1.4.11, graphical objects).
 - Colour vision: simulation of protanopia, deuteranopia and tritanopia with the Machado, Oliveira and Fernandes (2009)
   matrices at severity 1.0, applied to linear sRGB, then CIEDE2000 distance in CIELAB (D65) between every pair of
-  family colours. Target: every pair at least 9 under every simulation, 25 or more for normal vision.
-- The three new colours per theme were chosen by hand from a hue search (green-teal, magenta, indigo) that maximised the
-  smallest CIEDE2000 distance to each other and to the two kept colours, with lightness spread (CIE L*: light theme
-  number 52, solid 67, placement 40, curve 47, text and colour 29; dark theme number 71, solid 61, placement 76, curve 56,
-  text and colour 79) so that lightness helps where hue does not. They are not an Okabe–Ito palette.
+  family colours **and the selection accent**. Target: every pair at least 9 under every simulation, 25 or more for
+  normal vision. The CIEDE2000 code reproduces the Sharma, Wu and Dalal (2005) test pairs (2.0425 and 27.1492), and the
+  first version's published numbers were reproduced with it before it was used again.
+- The three new colours per theme were chosen by hand from a search inside Blender's hue neighbourhoods (indigo, teal;
+  for text and colour a magenta range, after yellow and light blue were measured and rejected), maximising the smallest
+  distance to the other colours and to the accent, subject to 3:1 contrast against both surfaces. CIE L* (light theme:
+  number 52, solid 67, placement 27, curve 54, text and colour 39, accent 45; dark theme: number 71, solid 61,
+  placement 45, curve 77, text and colour 53, accent 70) is spread so that lightness helps where hue does not.
 
 **Not done:** no test with people who have a colour vision deficiency; no check in a second simulator; no check of the
 rendered editor (this is a calculation from the token values). The executor must view the finished editor with the
 browser's "Emulate vision deficiencies" (protanopia, deuteranopia, tritanopia, achromatopsia) in both themes and record
 the result in the PR. The simulation is the only evidence behind the numbers below.
 
+**Colour is now the only cue besides the label.** There is no shape and no line pattern to fall back on, so every pair
+below its target is a pair that the label has to separate. They are listed under "Pairs below target".
+
 Contrast against the canvas (`--bg`) and the node surface (`--panel`):
 
-| Family colour | Light vs `--bg` | Light vs `--panel` | Dark vs `--bg` | Dark vs `--panel` |
-|---------------|-----------------|--------------------|----------------|-------------------|
+| Colour | Light vs `--bg` | Light vs `--panel` | Dark vs `--bg` | Dark vs `--panel` |
+|--------|-----------------|--------------------|----------------|-------------------|
 | Numbers (kept) | 3.70 | 4.22 | 8.10 | 7.31 |
-| Placement | 5.68 | 6.49 | 9.53 | 8.60 |
-| Curves | 4.45 | 5.08 | 5.00 | 4.51 |
+| Placement | 9.12 | 10.42 | 3.44 | 3.11 |
+| Curves | 3.42 | 3.90 | 9.64 | 8.70 |
 | Surfaces and solids (kept) | **2.18** | **2.49** | 6.02 | 5.43 |
-| Text and colour | 8.55 | 9.77 | 11.98 | 10.81 |
-| `geometry` glyph (`--ink`) | 13.70 | 15.65 | 14.74 | 13.30 |
+| Text and colour | 5.96 | 6.80 | 4.52 | 4.08 |
+| `geometry` dot (`--ink`) | 13.70 | 15.65 | 14.74 | 13.30 |
 | Failure (`--bad`) | 5.72 | 6.54 | 9.14 | 8.25 |
 
-The kept solid colour in the light theme is **below 3:1** (2.18 against the canvas). It is inherited and must not
-change (owner's decision), so it is compensated: the solid wire is 3px wide (the widest of all families), its port
-shape is the filled circle, and a chip names its type on hover. See the owner's approval list, item 5.
+Every new colour reaches 3:1 in both themes. The thinnest margins are light Curves (3.42 on the canvas) and dark
+Placement (3.11 on the node surface). The kept solid colour in the light theme is **below 3:1** (2.18 against the
+canvas). It is inherited and must not change (owner's decision), so it is compensated: the solid wire is 3px wide, and
+the type tag and the chip name its type. See the owner's approval list, item 5.
 
-Smallest CIEDE2000 distance between two family colours, per simulation (normal, protan, deutan, tritan; the last column
-is the minimum):
+CIEDE2000 distance between two colours, per simulation (normal, protan, deutan, tritan; the last column is the minimum
+of the three simulations). The selection accent is included. A **bold** value is under its target (25 for normal, 9 for a
+simulation); none of the 30 pairs is under 9 in any simulation.
 
-| Light theme pair | Normal | Protan | Deutan | Tritan | Min |
-|------------------|--------|--------|--------|--------|-----|
-| Numbers / Placement | 42 | 16 | 25 | 51 | 16 |
-| Numbers / Curves | 41 | 42 | 28 | 9 | 9 |
-| Numbers / Surfaces and solids | 39 | 41 | 40 | 43 | 39 |
-| Numbers / Text and colour | 53 | 57 | 61 | 50 | 50 |
-| Placement / Curves | 65 | 26 | 14 | 58 | 14 |
-| Placement / Surfaces and solids | 37 | 34 | 33 | 28 | 28 |
-| Placement / Text and colour | 42 | 39 | 33 | 17 | 17 |
-| Curves / Surfaces and solids | 39 | 27 | 18 | 45 | 18 |
-| Curves / Text and colour | 29 | 12 | 28 | 53 | 12 |
-| Surfaces and solids / Text and colour | 40 | 39 | 39 | 38 | 38 |
+| Light theme pair | Normal | Protan | Deutan | Tritan | Min sim |
+|------------------|--------|--------|--------|--------|---------|
+| Numbers / Placement | 56 | 60 | 65 | 48 | 48 |
+| Numbers / Curves | 43 | 18 | 22 | 54 | 18 |
+| Numbers / Surfaces and solids | 39 | 41 | 40 | 43 | 40 |
+| Numbers / Text and colour | 43 | 45 | 31 | 14 | 14 |
+| Numbers / Accent | 47 | 50 | 54 | 58 | 50 |
+| Placement / Curves | 50 | 45 | 37 | 30 | 30 |
+| Placement / Surfaces and solids | 42 | 39 | 40 | 39 | 39 |
+| Placement / Text and colour | 25.2 | 9.8 | 24 | 49 | 9.8 |
+| Placement / Accent | 25 | 16 | 14 | 20 | 14 |
+| Curves / Surfaces and solids | 28 | 24 | 20 | 16 | 16 |
+| Curves / Text and colour | 53 | 35 | 12 | 64 | 12 |
+| Curves / Accent | 35 | 33 | 28 | 10.3 | 10.3 |
+| Surfaces and solids / Text and colour | 44 | 37 | 24.7 | 50 | 24.7 |
+| Surfaces and solids / Accent | **22.5** | 21 | 25 | 19 | 19 |
+| Text and colour / Accent | 41 | 16 | 19 | 62 | 16 |
 
-| Dark theme pair | Normal | Protan | Deutan | Tritan | Min |
-|-----------------|--------|--------|--------|--------|-----|
-| Numbers / Placement | 41 | 14 | 18 | 56 | 14 |
-| Numbers / Curves | 43 | 43 | 29 | 15 | 15 |
+| Dark theme pair | Normal | Protan | Deutan | Tritan | Min sim |
+|-----------------|--------|--------|--------|--------|---------|
+| Numbers / Placement | 55 | 57 | 61 | 47 | 47 |
+| Numbers / Curves | 43 | 12.5 | 16 | 57 | 12.5 |
 | Numbers / Surfaces and solids | 35 | 35 | 39 | 40 | 35 |
-| Numbers / Text and colour | 40 | 42 | 42 | 30 | 30 |
-| Placement / Curves | 75 | 38 | 15 | 71 | 15 |
-| Placement / Surfaces and solids | 30 | 28 | 22 | 18 | 18 |
-| Placement / Text and colour | 36 | 30 | 24 | 24 | 24 |
-| Curves / Surfaces and solids | 34 | 13 | **9** | 42 | 9 |
-| Curves / Text and colour | 32 | 28 | 22 | 39 | 22 |
-| Surfaces and solids / Text and colour | 21 | 17 | 18 | 21 | 17 |
+| Numbers / Text and colour | 42 | 42 | 20.5 | 19 | 19 |
+| Numbers / Accent | 43 | 44 | 48 | 50 | 44 |
+| Placement / Curves | 54 | 52 | 44 | 34 | 34 |
+| Placement / Surfaces and solids | **19.2** | 21 | 21 | 17 | 17 |
+| Placement / Text and colour | 30 | 15.7 | 38 | 52 | 15.7 |
+| Placement / Accent | 29 | 23 | 22 | 25.5 | 22 |
+| Curves / Surfaces and solids | 33 | 30 | 23.5 | 19 | 19 |
+| Curves / Text and colour | 84 | 41 | 13 | 75 | 13 |
+| Curves / Accent | 36 | 36 | 30 | 9.6 | 9.6 |
+| Surfaces and solids / Text and colour | 38.5 | 17.7 | 20.7 | 47 | 17.7 |
+| Surfaces and solids / Accent | **11.1** | 11.6 | 11.0 | 12.7 | 11.0 |
+| Text and colour / Accent | 50 | 26.5 | 31 | 78 | 26.5 |
 
-Weakest pairs, stated plainly: light Numbers/Curves under tritanopia (9), dark Curves/Surfaces and solids under
-deuteranopia (9). Against the accent used for a selected wire, the weakest are dark Placement under tritanopia (8) and
-light Placement under tritanopia (10); every other family is 9 or more. No family relies on its colour alone: see the
-next two sections (shape, line pattern, label).
+Two neutral colours that are not families are also on the canvas, so their distances to every family and to the
+accent are reported too (normal / protan / deutan / tritan). The `geometry` dot is `--ink`; a failed wire is `--bad`.
+
+| Light theme | Numbers | Placement | Curves | Surfaces and solids | Text and colour | Accent |
+|-------------|---------|-----------|--------|---------------------|-----------------|--------|
+| `geometry` dot (`--ink`) | 44 / 42 / 47 / 43 | **19.1** / 22 / 21 / 16 | 41 / 39 / 33 / 37 | 48 / 49 / 47 / 48 | 33.5 / 15.3 / 22 / 34 | 28.5 / 30.5 / 27.6 / 30 |
+| Failure (`--bad`) | **22.8** / 16 / 10.2 / 13 | 42 / 50 / 60 / 50 | 61 / 25 / 22 / 62 | 47 / 48 / 43 / 51 | **24.97** / 36 / 28 / 10.3 | 46 / 45 / 51 / 54 |
+
+| Dark theme | Numbers | Placement | Curves | Surfaces and solids | Text and colour | Accent |
+|------------|---------|-----------|--------|---------------------|-----------------|--------|
+| `geometry` dot (`--ink`) | 30 / 30 / 29 / 26 | 41 / 41 / 43 / 37 | 28.6 / 19.5 / 16.2 / 24 | **23.5** / 22.5 / 24 / 24 | 41 / 39 / 27 / 37 | **22.8** / 21 / 24 / 25 |
+| Failure (`--bad`) | **19.2** / 14 / 10.8 / **4.1** | 42 / 43 / 52 / 48 | 55 / **8.4** / **6.7** / 58 | 33 / 22 / 30.5 / 41 | 25.5 / 33 / 16.6 / 21 | 38.5 / 30 / 38 / 64 |
+
+(In these two tables only the bold values are under target.)
+
+### Pairs below target (every miss, and what separates the pair)
+
+**Under 3:1 contrast against a surface**
+1. Light theme, Surfaces and solids (kept): 2.18 against the canvas, 2.49 against the node surface. Inherited. A solid
+   wire's width (3px) and the label are what remain (approval item 5).
+
+**Under 25 for normal vision (no pair is under 9 in any simulation)**
+2. Dark, Placement / Surfaces and solids: 19.2. **New, and the one new family pair that is a miss.** Under protan,
+   deutan and tritan it is 21, 21, 17, so it is well above 9, but under normal vision indigo and the grey-blue solid are
+   alike. **Depends on the label:** a point, vector or plane port against a solid port is told apart by the type tag on
+   the placement end and by the title and `aria-label` on the solid end (a solid port shows no visible tag, see item 15).
+3. Light and dark, Surfaces and solids / Accent: 22.5 and 11.1. Inherited (both colours exist today). In the dark theme
+   a selected solid wire changes from `#7f97b0` to `#6fb0ea`, which is a small colour change. The type chip, shown on
+   selection, says which wire it is. Nothing here is new, and it is not a reason to change either colour.
+4. Light, Failure / Numbers: 22.8 (and 10.2 deutan). Dark, Failure / Numbers: 19.2 (and **4.1 under tritan, below 9**).
+   Dark, Failure / Curves: 55 normal but **8.4 protan and 6.7 deutan, below 9**. A failed wire is not told by colour
+   alone: it is 3px, it has the `×` chip in `--bad` with text, its target row reads `× ...` and its node has a `bad`
+   pill. **Depends on the label and the chip, not on colour.**
+5. Light, Failure / Text and colour: 24.97 (just under 25; 10.3 under tritan). Same cues as item 4.
+6. The `geometry` dot (`--ink`) is **19.1** from Placement in the light theme, **23.5** from Surfaces and solids and
+   **22.8** from the Accent in the dark theme. It is a neutral near-black or near-white dot against indigo, grey-blue and
+   blue. **Depends on the label:** it is the only port whose tag reads `geometry`, and its title says "Takes ...".
+
+**Pairs that pass but only just (for the executor's visual check)**: light Placement / Text and colour under protan
+(9.8); dark Curves / Accent under tritan (9.6); light Curves / Accent under tritan (10.3).
+
+**Which pairs depend on the label, in one list.** Dark Placement with Surfaces and solids; the selected wire against its
+own family colour (all families, since selection paints the wire in the accent, and the chip says what it is); the
+failed wire; the `geometry` dot. Within a family (number, integer, domain, boolean; point, vector, plane; surface,
+solid, mesh; text, colour) colour never separates the types by design: only the label does.
 
 ---
 
-## Wire families, port shapes and line patterns
+## Port types, wires and line style
 
-Each type is told apart by a **shape** (the port glyph), a **type tag** (text) and, per family, a **line pattern**.
-Colour is the third cue, never the only one.
+Colour says what kind of value; the label says which type. Shape and line style are not used for type.
 
-### Port glyphs
+### Ports
 
-A glyph is drawn in a 10×10 box, filled with its family colour, with the existing 2px `--panel` ring around it (outer
-14×14). Number and solid keep the CSS circle they have today (`.h-number`, `.h-solid`: `border-radius:100%`); every
-other glyph is an inline SVG child of the `Handle` (`viewBox="-2 -2 14 14"`, shape in 0..10, `stroke:var(--panel)`,
-`stroke-width:4`, `paint-order:stroke`, `pointer-events:none`, `aria-hidden="true"`). The `Handle` element itself stays
-10×10 with a transparent background and no border for these types, so its position and hit area are unchanged.
+Every port of every type is the existing dot: `.react-flow__handle`, 10px, filled with its family colour, a 2px `--panel`
+ring, nothing else. The CSS is one rule per type that sets only the background:
+`.react-flow__handle.h-{type}{background:var(--token)}` (`{type}` is the lower-case type name; the existing
+`className={"h-" + ty}` already produces it). The two existing rules, `.h-number` and `.h-solid`, are unchanged. The
+generic port is `.h-geometry{background:var(--ink)}`. There is no `PORT_SHAPES` table, no inline SVG child, no
+`border-radius` other than the existing one, and no change to the handle's size, position or hit area.
 
-| Type | Family | Glyph | SVG path / element (0..10 box) |
-|------|--------|-------|-------------------------------|
-| number | Numbers | filled circle (existing, CSS) | unchanged |
-| integer | Numbers | square | `<rect x=".5" y=".5" width="9" height="9" rx="1">` |
-| domain | Numbers | capsule (an interval) | `<rect x="0" y="2.5" width="10" height="5" rx="2.5">` |
-| boolean | Numbers | diamond | `M5 0 L10 5 L5 10 L0 5 Z` |
-| point | Placement | plus | `M3 0 H7 V3 H10 V7 H7 V10 H3 V7 H0 V3 H3 Z` |
-| vector | Placement | triangle pointing right | `M1 0 L10 5 L1 10 Z` |
-| plane | Placement | parallelogram | `M2.5 1 H10 L7.5 9 H0 Z` |
-| curve | Curves | "D" (half disc, flat side left) | `M0 0 H5 A5 5 0 0 1 5 10 H0 Z` |
-| solid | Surfaces and solids | filled circle (existing, CSS) | unchanged |
-| surface | Surfaces and solids | ring (hollow circle) | `<circle cx="5" cy="5" r="3.5" fill="var(--panel)" stroke="currentColor" stroke-width="3">` |
-| mesh | Surfaces and solids | hexagon | `M2.5 .5 H7.5 L10 5 L7.5 9.5 H2.5 L0 5 Z` |
-| text | Text and colour | three bars | `M0 .5 H10 V2.5 H0 Z M0 4 H10 V6 H0 Z M0 7.5 H10 V9.5 H0 Z` |
-| colour | Text and colour | 2×2 grid | `M0 0 H4.5 V4.5 H0 Z M5.5 0 H10 V4.5 H5.5 Z M0 5.5 H4.5 V10 H0 Z M5.5 5.5 H10 V10 H5.5 Z` |
-| geometry | none (generic) | four-point star, `--ink` | `M5 0 L6.5 3.5 L10 5 L6.5 6.5 L5 10 L3.5 6.5 L0 5 L3.5 3.5 Z` |
+The type is named by the **label**, as follows:
+- the port's **type tag** (`.ty`, in "Port rows"), visible on every port except `number` and `solid`, whose look is today's;
+- the handle's `title` and `aria-label`, `{port label}: {type}`, on **every** port including `number` and `solid`.
 
-Number and solid share a circle (they are kept as they are); every other pair of types differs in shape. The
-14 shapes are the single source: one `PORT_SHAPES` table in the editor that ports, wire chips, the legend and tests all
-read.
+A family is told from another by colour; two types in one family are told apart only by this label.
 
-Class names follow the existing pattern: handle `h-{type}`, edge `e-{type}` (`{type}` is the lower-case type name).
-The existing `className={"h-" + ty}` and `"e-" + outs[port]` already produce them.
+### Wires
 
-### Wire line patterns
+Every wire in phase 4 is a **solid line**: no `stroke-dasharray`, no double line, `stroke-linecap` butt. The dash and the
+double line are reserved for data structure (#176: a dashed double line for a tree, a double line for a list). A test
+reads the built CSS and fails if any edge rule of this phase sets `stroke-dasharray`.
 
-The pattern is a second cue per family and survives selection (selection changes only the stroke colour, as today).
+**Width rule (stated, because new families need one).** A wire is 3px for the surfaces and solids family, which is the
+existing solid width, and 2px for every other family, which is the existing number width. A new colour reaches 3:1 on its
+own, so it needs no extra width.
 
-| Family | Wire (existing rows unchanged) | `stroke-width` | `stroke-dasharray` | `stroke-linecap` |
-|--------|-------------------------------|----------------|--------------------|------------------|
-| Numbers: number | existing `.e-number` | 2px | none | butt |
-| Numbers: integer, domain, boolean | same colour and pattern as number | 2px | none | butt |
-| Placement: point, vector, plane | `--w-placement` | 2px | `6 4` | butt |
-| Curves: curve | `--w-curve` | 2px | `10 4 2 4` (dash-dot) | butt |
-| Surfaces and solids: solid | existing `.e-solid` | 3px | none | butt |
-| Surfaces and solids: surface, mesh | same colour and pattern as solid | 3px | none | butt |
-| Text and colour: text, colour | `--w-text` | 2px | `1 5` | round |
-| Failed (any type) | `--bad` | 3px | none | butt |
-| Selected (any type) | stroke `--accent` (existing); width and pattern of its family | | | |
+| Family | Wire | `stroke` | `stroke-width` |
+|--------|------|----------|----------------|
+| Numbers: number | existing `.e-number` | `--num` | 2px |
+| Numbers: integer, domain, boolean | `e-{type}` | `--num` | 2px |
+| Placement: point, vector, plane | `e-{type}` | `--w-placement` | 2px |
+| Curves: curve | `e-curve` | `--w-curve` | 2px |
+| Surfaces and solids: solid | existing `.e-solid` | `--solid` | 3px |
+| Surfaces and solids: surface, mesh | `e-{type}` | `--solid` | 3px |
+| Text and colour: text, colour | `e-{type}` | `--w-text` | 2px |
+| Failed (any type) | `e-failed` | `--bad` | 3px |
+| Selected (any type) | existing `.selected` | `--accent` (existing); width of its family | |
 
-During a drag, React Flow's connection line takes the source type's family colour, width and pattern (it is the
-default grey today). This is the only change to number and solid wires, and only while a wire is being dragged.
+Class names follow the existing pattern: handle `h-{type}`, edge `e-{type}`. The existing `"e-" + outs[port]` already
+produces them.
+
+During a drag, React Flow's connection line takes the source type's family colour and width (it is the default grey
+today). This is the only change to number and solid wires, and only while a wire is being dragged.
 
 ---
 
@@ -308,16 +390,18 @@ The new elements are built to stay quiet at rest and to win attention only when 
    focus or selection.
 4. A previewed object in the 3D view (2px family colour line or 8px point), beside the shown solid.
 
-Port glyphs and type tags are secondary: small (10px, 11.5px), `--muted` text, no accent. They are read when looked for.
+Port dots and type tags are secondary: small (10px, 11.5px), `--muted` text, no accent. They are read when looked for.
 
 ### Port rows
 
-- **Input row** (handle on the left): `[glyph] label tag  wired-or-control`. An **output row** (handle on the right):
-  `[Show] [Preview] [Make output] readout label tag [glyph]`. Order inside the row is the existing order; `tag` and
+- **Input row** (handle on the left): `[dot] label tag  wired-or-control`. An **output row** (handle on the right):
+  `[Show] [Preview] [Make output] readout label tag [dot]`. Order inside the row is the existing order; `tag` and
   `readout` are the only additions.
 - **Type tag** (`.ty`, 11.5px mono, `--muted`) follows the port label. It is shown on every port whose type is neither
   `number` nor `solid`, so existing ports are unchanged. Examples: `path curve`, `at point`, `range domain`, and a
-  generic port `target geometry`. The tag is always the type's name from the list in Copywriting.
+  generic port `target geometry`. The tag is always the type's name from the list in Copywriting. With one dot for every
+  type, the tag is how a person reads the type of a port in a family of several (a `point` and a `vector` have the same
+  colour and the same dot).
 - **Tooltip and name.** Every handle has `title` and `aria-label` set to `{port label}: {type}`. A `geometry` port adds
   `. Takes {kinds}.` with the kinds the node documents.
 - **Unwired, required:** the `.wired` text reads `connect {a|an} {type}` (existing pattern "connect a solid"). Optional:
@@ -336,11 +420,12 @@ While a wire is dragged from a port of type S, every port on the canvas that can
 
 | Class | When | Look |
 |-------|------|------|
-| exact | same type, or S is a subtype going up the lattice (arc into a curve port), or a generic `geometry` port that lists S | 2px `--accent` ring, 2px outside the glyph, solid |
-| converted | an implicit, lossless conversion exists (point to vector, number to domain) | the same ring, dashed (`3 2`) |
-| refused | no conversion, a lossy one (needs an explicit node), a `geometry` port that does not list S, the port's own node | glyph at 35% opacity, no ring, cursor `not-allowed` |
+| exact | same type, or S is a subtype going up the lattice (arc into a curve port), or a generic `geometry` port that lists S | 2px `--accent` ring, 2px outside the dot |
+| converted | an implicit, lossless conversion exists (point to vector, number to domain) | an `--accent` ring 1px wide (the same radius), thinner than the exact ring. No dash: dashes are reserved (#176) |
+| refused | no conversion, a lossy one (needs an explicit node), a `geometry` port that does not list S, the port's own node | dot at 35% opacity, no ring, cursor `not-allowed` |
 
-Two cues (ring present or absent, opacity) so it does not depend on colour.
+Two cues (ring present or absent, opacity) so it does not depend on colour. The difference between the exact and the
+converted ring is small on purpose; the card on hover and the chip once connected carry the conversion.
 
 - **Pointer over a converted port:** a floating card (same box as `.piece-card`, `role="tooltip"`) near the pointer:
   `{src} → {dst}: {conversion note}`.
@@ -353,10 +438,10 @@ Two cues (ring present or absent, opacity) so it does not depend on colour.
 
 Visible at rest, always (the owner's decision: conversions are visible on the wire).
 
-- The wire keeps the family colour and pattern of its **source** type.
+- The wire keeps the family colour and width of its **source** type. It is a solid line.
 - A **chip** sits at the wire's midpoint (React Flow `EdgeLabelRenderer`): 16px high, `padding:0 8px`, `gap:4px`
-  between the glyph and the text, `border:1px solid` the target family colour, `background:var(--panel)`, `color:var(--ink)`,
-  11.5px mono 500, radius 8px. It holds the **target** type's 10px glyph, scaled to 8px, and the text `point → vector`.
+  between the dot and the text, `border:1px solid` the target family colour, `background:var(--panel)`, `color:var(--ink)`,
+  11.5px mono 500, radius 8px. It holds an 8px dot in the **target** family colour and the text `point → vector`.
 - The chip is not interactive (`pointer-events:none`); the edge is focusable (React Flow `ariaLabel`:
   `{src node} {out port} ({src type}) to {dst node} {in port} ({dst type}), converted`).
 - The target port's row says `← {node} (as vector)`.
@@ -367,7 +452,8 @@ Visible at rest, always (the owner's decision: conversions are visible on the wi
 
 A wire whose type is neither `number` nor `solid` shows a chip with its type (`curve`, `point`) **on hover, on focus and
 when selected**; a number or solid wire shows none (nothing already on screen changes). When the exact subtype is known
-the chip reads `curve · arc`. Same chip box as above, without the arrow.
+the chip reads `curve · arc`. Same chip box as above, without the arrow. Since a selected wire is painted in the accent
+and so loses its family colour, the chip shown on selection is what names its type.
 
 ### A refused or failed wire already in a document
 
@@ -379,20 +465,22 @@ The edge's `ariaLabel` carries the same words, so colour is never the only signa
 
 ### The generic `geometry` port
 
-- Handle: the star glyph in `--ink`. Tag: `geometry`. Tooltip: `{label}: geometry. Takes {kinds}.`
-- An **input** accepts the kinds the node lists; a wire into it keeps its source's family colour and pattern and its chip
+- Handle: the same dot, in `--ink`. Tag: `geometry`. Tooltip: `{label}: geometry. Takes {kinds}.` It is told from a typed
+  port by its label (and by being neutral, not a family colour).
+- An **input** accepts the kinds the node lists; a wire into it keeps its source's family colour and width and its chip
   names its real type (a solid into a transform: `solid`).
 - An **output** of a polymorphic node (a transform returns what it was given): while its input is unwired, it shows the
-  star; once the input is wired, it takes the shape, colour and tag of the resolved type (a solid in, a solid-looking
-  output). Needs the resolved type from the engine (dependency 3 below).
+  `--ink` dot and the tag `geometry`; once the input is wired, it takes the colour and tag of the resolved type (a solid
+  in, a solid-coloured output). Needs the resolved type from the engine (dependency 3 below).
 - A node that ignores a kind says so in its documentation (the owner's decision); the refusal text names the kinds it takes.
+- The kinds under `geometry` are curves, surfaces, solids and meshes (decided, 30 November 2026).
 
 ### Preview toggle
 
 - Every node with an output of type point, vector, plane, curve, surface or mesh gets a **Preview** toggle in its output
   row, with the existing `.show` button look and `aria-pressed`; the label reads `Preview` / `Previewing` (the state is in
   the text, not only the fill). One word suffices, like the existing `Show`: the button sits in the row of the output it
-  acts on, and that row already names the type (tag and glyph). Its accessible name carries the noun:
+  acts on, and that row already names the type (the tag). Its accessible name carries the noun:
   `aria-label` `Preview {port label} ({type})`, `Previewing {port label} ({type})` when on. `title`: `Draw this {type} in the 3D view, with the shown solid`.
 - `Show` stays for solids only and keeps its meaning (the one shown solid, `view.show`). Previews are additive: any
   number at once, drawn with the shown solid.
@@ -405,9 +493,9 @@ The edge's `ariaLabel` carries the same words, so colour is never the only signa
 ### Types legend (optional, see approvals)
 
 A toolbar button `Port types` (`aria-expanded`, same style as the other toolbar buttons) opens a popover in the style of
-`.param-menu` (280px wide). One 24px row per type: its 14px glyph, its name in mono 12px, its family name in `--muted`,
-and, for types that convert, `from {type}`. Closes on Escape or a click outside. It is the one place where all shapes
-are seen together.
+`.param-menu` (280px wide). One 24px row per type: its 14px dot in the family colour (the `--ink` dot for `geometry`), its
+name in mono 12px, its family name in `--muted`, and, for types that convert, `from {type}`. Closes on Escape or a click
+outside. It is the one place where all family colours are seen together, with their names.
 
 ---
 
@@ -417,14 +505,14 @@ Drawn in the existing 3D view (Z up). Colours are the family tokens above. Lines
 1px hairlines: a thick-line primitive, not `LineBasicMaterial`, whose width is fixed at 1px). `toneMapped:false` for lines,
 points and the plane glyph, so the colour on screen is the token's. Curves are drawn from the exact curve sampled to
 within 0.1 mm (the view mesh's tolerance), never from a mesh. Parts hidden behind a solid are drawn a second time at 30%
-opacity, so a curve inside a part is not lost. Drawing code is whatever is on main (Phase 3 moves it to the adapter;
-the sizes below hold for both).
+opacity, so a curve inside a part is not lost. Every line is solid (no dashed 3D line; dashes are reserved, #176).
+Drawing code is whatever is on main (Phase 3 moves it to the adapter; the sizes below hold for both).
 
 | Type | 3D preview | Hover and pick |
 |------|-----------|----------------|
 | point | Round sprite, 8px diameter, family colour, 1.5px `--panel` outline, constant screen size | 12px and `LIT` colour; card `point **{name}**` (the persistent name) |
 | vector | Arrow from the world origin, or from the anchor point when the node gives one: 2px shaft, 10px cone head, true length. A zero vector draws as a 6px diamond at its anchor | Card `vector`, with its components in mono |
-| plane (frame) | At its origin, constant 56px screen size: a square outline 1.5px with a 18% opacity fill, an x tick (24px, solid), a y tick (24px, dashed `4 3`) and a normal tick (24px, with a 6px dot at its end), all in the family colour | Card `plane` |
+| plane (frame) | At its origin, constant 56px screen size: a square outline 1.5px with a 18% opacity fill, an x tick (28px), a y tick (20px) and a normal tick (24px, with a 6px dot at its end), all solid and in the family colour. The ticks differ in length so the axes can be told apart without a dash | Card `plane` |
 | curve | 2px line, family colour, round joins; a 6px dot at its start and an 8px arrowhead at its end (a closed curve has only the start dot) | Whole curve goes to 4px and the `LIT` colour; card `curve **{name}**` |
 | surface | Opaque shaded sheet in `--solid`, double-sided, the back side 40% darker so orientation reads; its trim loops as 1.5px lines in `--ink` at 60% opacity. No isocurves in this phase | Card `surface` (and its face name when it has one, as solids do) |
 | mesh | Flat-shaded triangles (faceted, never smoothed) in `--solid`, with the triangle edges as 1px lines in `--ink` at 25% opacity: the wireframe says "a mesh, not an exact solid" | Card `mesh`, with its triangle count |
@@ -471,14 +559,14 @@ Articles: `an integer`; `a` for every other name; `geometry` and `text` are writ
 | Unwired required port | `connect a curve`, `connect a point`, `connect an integer`, `connect some text`, `connect any geometry`; the same pattern for each type |
 | Unwired optional port | `nothing` (existing) |
 | Wired | `← {node label}` (existing); through a conversion `← {node label} (as vector)` |
-| Handle `title` | `path: curve`; generic: `geometry: any geometry. Takes {kinds}.` where `{kinds}` is the node's documented list written as `a curve, a surface or a solid` (the owner's 29 November lattice). Whether `mesh` is also a kind under `geometry` is open (approval item 13); the list follows the owner's answer, and adds `or a mesh` if it is included |
+| Handle `title` | `path: curve`; generic: `geometry: any geometry. Takes {kinds}.` where `{kinds}` is the node's documented list written as `a curve, a surface, a solid or a mesh` (the owner's decision, 30 November 2026: `mesh` is a kind under `geometry`); a node that takes fewer lists only those |
 | Wire chip, converted | `point → vector` |
 | Wire chip, type | `curve`, or `curve · arc` when the subtype is known |
 | Wire chip, failed | `× point → curve` |
 | Conversion card (dragging) | `point → vector: {the conversion's one-line note, from the conversion table}` |
 | Refusal, no conversion exists | `{Src node} gives a {src}, but {Dst node} takes a {dst} at "{port}". A {src} cannot become a {dst}. Connect a {dst} output instead.` Example: `Offset (offset1) gives a surface, but Fillet (fillet1) takes a solid at "solid". A surface cannot become a solid. Connect a solid output instead.` (No converter exists for this pair, so there is no node to name; the next step is a different source.) |
 | Refusal, lossy conversion has an explicit node | `{Src node} gives a {src}, but {Dst node} takes a {dst} at "{port}". Turning a {src} into a {dst} loses information, so it is never done silently. Add a "{converter node title}" node between them.` Example: `Box (box1) gives a solid, but Slicer (slicer1) takes a mesh at "mesh". Turning a solid into a mesh loses information, so it is never done silently. Add a "Solid to mesh" node between them.` |
-| Refusal, generic port does not list the kind | `{Dst node} takes {kinds} at "{port}", not a {src}. Connect {kinds} output instead.` (`{kinds}` is the same list; `Connect a curve output instead.` when the node lists one kind). Example: `Bounding box (bbox1) takes a curve, a surface or a solid at "geometry", not a point. Connect a curve, a surface or a solid output instead.` The kinds follow approval item 13 |
+| Refusal, generic port does not list the kind | `{Dst node} takes {kinds} at "{port}", not a {src}. Connect {kinds} output instead.` (`{kinds}` is the same list; `Connect a curve output instead.` when the node lists one kind). Example: `Bounding box (bbox1) takes a curve, a surface, a solid or a mesh at "geometry", not a point. Connect a curve, a surface, a solid or a mesh output instead.` |
 | Refusal, own output | `{Node} cannot take its own output. Connect an output of another node instead.` |
 | Refusal, output to output or input to input | `Connect an output (on the right) to an input (on the left).` |
 | Failed wire already in a document (target row) | `× {Src node} gives a {src}` (a status label; the next step is in the engine message shown in the readout below it, which ends with one as above) |
@@ -500,8 +588,14 @@ from the editor.
 
 ## UI Considerations
 
-Applicable state considerations resolved: 9 covered, 3 backstop, 2 unresolved. (The ui-phase probe may replace these
-rows when it re-runs; the contract rows are the researcher's starting set.)
+Resolved by GSD's auto rule, the owner's choice of 30 November 2026 (`ui-consideration-probe`, `autoResolve`): every
+applicable consideration is `resolved` with `verification: backstop` and carries the probe's question as its statement;
+an unclassified one stays `unresolved` and is a flagged assumption for the planner. Nothing is dismissed. At verify time a
+backstop with no wired evidence is `human_needed`, never a silent pass.
+
+### Contract rows (the researcher's, written against this spec)
+
+10 covered (explicit), 4 backstop, 0 unresolved.
 
 | Category | Element(s) | Status | Resolution / Reason |
 |----------|------------|--------|---------------------|
@@ -511,14 +605,75 @@ rows when it re-runs; the contract rows are the researcher's starting set.)
 | error | failed conversion at evaluation | ✅ covered | Wire drawn failed (`--bad`, 3px, chip `× src → dst`), node pill `bad`, `.err` readout with the engine's message |
 | error | failed wire already in a loaded document | ✅ covered | Same failed look; nothing is dropped silently |
 | partial | a curve or point with no persistent name yet | ✅ covered | The hover card shows the kind word only (`curve`), no name line |
-| partial | a `geometry` output before its input is wired | ✅ covered | Shows the star glyph and the tag `geometry`; takes the resolved type once wired |
+| partial | a `geometry` output before its input is wired | ✅ covered | Shows the `--ink` dot and the tag `geometry`; takes the resolved type once wired |
 | overflow | text readout longer than 24 characters | ✅ covered | Cut at 24 characters with `…`; the whole text in `title` |
 | overflow | a wire chip over another wire's chip, or over a node | 🧪 backstop | Chips are 16px high and not interactive; a held-out visual check on the three fixtures with a curve feeding two nodes must show no unreadable chip |
 | zero-one-many | one curve output wired into two or more inputs (a pipe and a sweep) | ✅ covered | One output handle, one wire per input, each with its own chip rule |
 | zero-one-many | thousands of points in one output | 🧪 backstop | Drawn as one batch of sprites; a held-out test with 10,000 points must keep the 3D view interactive (no frame budget is asserted here; the test states its own) |
 | long-text | node label or id in a refusal message | 🧪 backstop | Messages wrap in the card (max-width 320px) and in the `.note`; a held-out check with a 60-character label must not clip the type names |
-| loading | previews while the worker evaluates | ⚠ unresolved | The existing behaviour is "latest edit wins". Proposal, awaiting the owner (approval item 14): a stale preview stays drawn until the new one arrives. Planner assumes this until the owner answers |
-| long-text | `geometry` port listing many kinds in its tooltip | ⚠ unresolved | The list is the node's documented list joined as "a curve, a surface or a solid"; whether it also holds "a mesh" depends on approval item 13. Planner assumes the node's documented list |
+| loading | previews while the worker evaluates | 🧪 backstop | Proposal in owner item 14: a stale preview stays drawn until the new one replaces it. A held-out check edits a parameter and must see no blank frame between the old and new preview |
+| long-text | `geometry` port listing many kinds in its tooltip | ✅ covered | The node's documented list, "a curve, a surface, a solid or a mesh" (owner, item 13: mesh is a `geometry` kind); wraps in the card at max-width 320px |
+
+### Probe rows (auto rule)
+
+Probe run on 12 elements of this spec: 52 applicable, 47 resolved as backstop, 5 unresolved
+(unclassified). Where a contract row above already answers the same element and state, the contract row is the
+explicit answer and the probe row is its held-out check.
+
+| Element | Category | Status | Resolution |
+|---------|----------|--------|------------|
+| E1 port rows (dot, tag, label) | empty | 🧪 backstop | { statement: "What is shown when there is no data — zero items, an unfilled form, or absent media?", verification: backstop } |
+| E1 port rows (dot, tag, label) | loading | 🧪 backstop | { statement: "What is shown while data or content is still loading (skeleton, spinner, progressive reveal)?", verification: backstop } |
+| E1 port rows (dot, tag, label) | error | 🧪 backstop | { statement: "What is shown when the load or submit fails (message, retry affordance, partial fallback)?", verification: backstop } |
+| E1 port rows (dot, tag, label) | populated | 🧪 backstop | { statement: "What does the normal populated (happy-path) state look like at a typical volume of content?", verification: backstop } |
+| E1 port rows (dot, tag, label) | partial | 🧪 backstop | { statement: "What is shown for partial or incomplete data — some fields or rows present, others missing?", verification: backstop } |
+| E1 port rows (dot, tag, label) | overflow | 🧪 backstop | { statement: "What happens when content exceeds its container — scroll, clip, wrap, or truncate?", verification: backstop } |
+| E1 port rows (dot, tag, label) | zero-one-many | 🧪 backstop | { statement: "How does the layout read at zero, one, and many items (singular vs plural copy, spacing)?", verification: backstop } |
+| E1 port rows (dot, tag, label) | long-text | 🧪 backstop | { statement: "What happens with unusually long text — truncation, wrapping, ellipsis, or reflow?", verification: backstop } |
+| E2 wires by family | overflow | 🧪 backstop | { statement: "What happens when content exceeds its container — scroll, clip, wrap, or truncate?", verification: backstop } |
+| E2 wires by family | long-text | 🧪 backstop | { statement: "What happens with unusually long text — truncation, wrapping, ellipsis, or reflow?", verification: backstop } |
+| E3 dragging a wire | unclassified | ⚠ unresolved — planner must treat as assumption | the probe could not classify this element; review it when planning |
+| E4 converted-wire chip | unclassified | ⚠ unresolved — planner must treat as assumption | the probe could not classify this element; review it when planning |
+| E5 type chip | unclassified | ⚠ unresolved — planner must treat as assumption | the probe could not classify this element; review it when planning |
+| E6 refusal card and note | empty | 🧪 backstop | { statement: "What is shown when there is no data — zero items, an unfilled form, or absent media?", verification: backstop } |
+| E6 refusal card and note | loading | 🧪 backstop | { statement: "What is shown while data or content is still loading (skeleton, spinner, progressive reveal)?", verification: backstop } |
+| E6 refusal card and note | error | 🧪 backstop | { statement: "What is shown when the load or submit fails (message, retry affordance, partial fallback)?", verification: backstop } |
+| E6 refusal card and note | populated | 🧪 backstop | { statement: "What does the normal populated (happy-path) state look like at a typical volume of content?", verification: backstop } |
+| E6 refusal card and note | partial | 🧪 backstop | { statement: "What is shown for partial or incomplete data — some fields or rows present, others missing?", verification: backstop } |
+| E6 refusal card and note | overflow | 🧪 backstop | { statement: "What happens when content exceeds its container — scroll, clip, wrap, or truncate?", verification: backstop } |
+| E6 refusal card and note | zero-one-many | 🧪 backstop | { statement: "How does the layout read at zero, one, and many items (singular vs plural copy, spacing)?", verification: backstop } |
+| E7 failed wire | unclassified | ⚠ unresolved — planner must treat as assumption | the probe could not classify this element; review it when planning |
+| E8 generic geometry port | empty | 🧪 backstop | { statement: "What is shown when there is no data — zero items, an unfilled form, or absent media?", verification: backstop } |
+| E8 generic geometry port | loading | 🧪 backstop | { statement: "What is shown while data or content is still loading (skeleton, spinner, progressive reveal)?", verification: backstop } |
+| E8 generic geometry port | error | 🧪 backstop | { statement: "What is shown when the load or submit fails (message, retry affordance, partial fallback)?", verification: backstop } |
+| E8 generic geometry port | populated | 🧪 backstop | { statement: "What does the normal populated (happy-path) state look like at a typical volume of content?", verification: backstop } |
+| E8 generic geometry port | partial | 🧪 backstop | { statement: "What is shown for partial or incomplete data — some fields or rows present, others missing?", verification: backstop } |
+| E8 generic geometry port | overflow | 🧪 backstop | { statement: "What happens when content exceeds its container — scroll, clip, wrap, or truncate?", verification: backstop } |
+| E8 generic geometry port | zero-one-many | 🧪 backstop | { statement: "How does the layout read at zero, one, and many items (singular vs plural copy, spacing)?", verification: backstop } |
+| E9 Preview toggle | empty | 🧪 backstop | { statement: "What is shown when there is no data — zero items, an unfilled form, or absent media?", verification: backstop } |
+| E9 Preview toggle | loading | 🧪 backstop | { statement: "What is shown while data or content is still loading (skeleton, spinner, progressive reveal)?", verification: backstop } |
+| E9 Preview toggle | error | 🧪 backstop | { statement: "What is shown when the load or submit fails (message, retry affordance, partial fallback)?", verification: backstop } |
+| E9 Preview toggle | populated | 🧪 backstop | { statement: "What does the normal populated (happy-path) state look like at a typical volume of content?", verification: backstop } |
+| E9 Preview toggle | partial | 🧪 backstop | { statement: "What is shown for partial or incomplete data — some fields or rows present, others missing?", verification: backstop } |
+| E9 Preview toggle | overflow | 🧪 backstop | { statement: "What happens when content exceeds its container — scroll, clip, wrap, or truncate?", verification: backstop } |
+| E9 Preview toggle | zero-one-many | 🧪 backstop | { statement: "How does the layout read at zero, one, and many items (singular vs plural copy, spacing)?", verification: backstop } |
+| E9 Preview toggle | long-text | 🧪 backstop | { statement: "What happens with unusually long text — truncation, wrapping, ellipsis, or reflow?", verification: backstop } |
+| E10 Port types legend | empty | 🧪 backstop | { statement: "What is shown when there is no data — zero items, an unfilled form, or absent media?", verification: backstop } |
+| E10 Port types legend | loading | 🧪 backstop | { statement: "What is shown while data or content is still loading (skeleton, spinner, progressive reveal)?", verification: backstop } |
+| E10 Port types legend | error | 🧪 backstop | { statement: "What is shown when the load or submit fails (message, retry affordance, partial fallback)?", verification: backstop } |
+| E10 Port types legend | populated | 🧪 backstop | { statement: "What does the normal populated (happy-path) state look like at a typical volume of content?", verification: backstop } |
+| E10 Port types legend | partial | 🧪 backstop | { statement: "What is shown for partial or incomplete data — some fields or rows present, others missing?", verification: backstop } |
+| E10 Port types legend | overflow | 🧪 backstop | { statement: "What happens when content exceeds its container — scroll, clip, wrap, or truncate?", verification: backstop } |
+| E10 Port types legend | zero-one-many | 🧪 backstop | { statement: "How does the layout read at zero, one, and many items (singular vs plural copy, spacing)?", verification: backstop } |
+| E11 3D previews | unclassified | ⚠ unresolved — planner must treat as assumption | the probe could not classify this element; review it when planning |
+| E12 value readouts | empty | 🧪 backstop | { statement: "What is shown when there is no data — zero items, an unfilled form, or absent media?", verification: backstop } |
+| E12 value readouts | loading | 🧪 backstop | { statement: "What is shown while data or content is still loading (skeleton, spinner, progressive reveal)?", verification: backstop } |
+| E12 value readouts | error | 🧪 backstop | { statement: "What is shown when the load or submit fails (message, retry affordance, partial fallback)?", verification: backstop } |
+| E12 value readouts | populated | 🧪 backstop | { statement: "What does the normal populated (happy-path) state look like at a typical volume of content?", verification: backstop } |
+| E12 value readouts | partial | 🧪 backstop | { statement: "What is shown for partial or incomplete data — some fields or rows present, others missing?", verification: backstop } |
+| E12 value readouts | overflow | 🧪 backstop | { statement: "What happens when content exceeds its container — scroll, clip, wrap, or truncate?", verification: backstop } |
+| E12 value readouts | zero-one-many | 🧪 backstop | { statement: "How does the layout read at zero, one, and many items (singular vs plural copy, spacing)?", verification: backstop } |
+| E12 value readouts | long-text | 🧪 backstop | { statement: "What happens with unusually long text — truncation, wrapping, ellipsis, or reflow?", verification: backstop } |
 
 ---
 
@@ -534,7 +689,7 @@ rows when it re-runs; the contract rows are the researcher's starting set.)
 ## Needs from the rest of the phase (not UI work, but the UI cannot be built without them)
 
 1. **Port types.** The registry gives every port its wire type (one of the 13, or `geometry` with a list of accepted
-   kinds) so the editor can draw its glyph and tag. Existing ports keep their current kinds.
+   kinds) so the editor can colour its dot and write its tag. Existing ports keep their current kinds.
 2. **The conversion table.** For each (source, target) pair: allowed or not, lossless or lossy, a one-line note, and for a
    lossy pair the type of the explicit node that does it; versioned with the format (docs/formats.md, "Stability").
    `isValidConnection` and the engine read the same table, so the editor can never allow a wire the engine refuses.
@@ -544,63 +699,93 @@ rows when it re-runs; the contract rows are the researcher's starting set.)
    curve polylines (within 0.1 mm), surface and mesh triangles for previews, with persistent names. After Phase 1 these
    go through the engine protocol; until then through `editor/worker.ts`.
 5. **How the executor proves this contract.** Tests read the built output (AGENTS.md): the three CSS theme blocks give
-   the token values above and the contrast ratios computed from them meet the table; the `PORT_SHAPES` table has 14
-   entries, distinct except number and solid; the refusal messages equal their templates for each case; a document with
-   a curve feeding a pipe and a sweep renders two wires from one output handle.
+   the token values above and the contrast ratios computed from them meet the table; every `.h-{type}` rule sets only
+   `background` (one dot for every type), and the 14 type classes (13 types and `geometry`) each have a handle rule and
+   an edge rule; no edge rule of this phase sets `stroke-dasharray`; edge widths follow the width rule; the refusal
+   messages equal their templates for each case; a document with a curve feeding a pipe and a sweep renders two wires
+   from one output handle.
 
 ---
 
 ## For the owner's approval
 
-The owner approves this document before planning. Each item below is a decision the contract makes that the owner may
-want to change. Defaults are what the contract says.
+The owner approves this document before planning. Each open item below is a decision the contract makes that the owner
+may want to change. Defaults are what the contract says. Numbers are kept from the first version so that other
+sections can refer to them.
 
-1. **The three new colours**, per theme: placement `#106b4f` / `#4fd1a8`, curves `#c0397f` / `#e0509a`, text and colour
-   `#3d3499` / `#d3ccff` (tokens `--w-placement`, `--w-curve`, `--w-text`). Weakest simulated pairs are 9 (light
-   Numbers/Curves, tritan; dark Curves/Surfaces, deutan). Evidence is a simulation only, with no test by people with a
-   colour vision deficiency.
-2. **The 14 port shapes** (13 types and `geometry`), above. Number and solid stay filled circles, as they are today.
-3. **Line patterns for the new families** (dashed for placement, dash-dot for curves, dotted for text and colour). They
-   are a redundant cue, so a family never depends on hue. Number and solid wires are not touched.
+**Decided (the owner, 30 November 2026), no longer open:**
+- **Rule: colour says what kind of value; shape and line style say how many.** One dot for every port, the label names
+  the type; about five colour families; line style reserved for structure (#176); phase 4 draws every wire solid.
+  (Replaces the earlier items 2 and 3, the 14 port shapes and the per-family line patterns, which are removed.)
+- **Item 10: no existing number port becomes `integer`.** Existing number ports stay number ports; only new nodes use
+  `integer`.
+- **Item 13: `mesh` is a kind under `geometry`.** The generic copy reads "a curve, a surface, a solid or a mesh". A mesh
+  keeps its own colour (the solid's), wire and 3D preview.
+- **UI Considerations:** the owner chose GSD's auto rule; the section above is written with it (47 backstop, 5 unresolved
+  from the probe, plus the 14 contract rows).
+- The 29 November decisions (typed ports with a subtype lattice, `geometry` only on polymorphic nodes, lossless
+  implicit conversions only, conversions visible on wires, failures name node, port and both types, versioned with the
+  format) still hold.
+
+**Open:**
+
+1. **The three new colours**, per theme, each with the Blender colour it follows: placement (vector, indigo) `#3d24a8` /
+   `#6a58d6`; curves (geometry, teal) `#0a9275` / `#00d6a3`; text and colour (none fits) `#a81f6e` / `#e83381` (tokens
+   `--w-placement`, `--w-curve`, `--w-text`). Every pair is 9 or more under every simulation, including against the
+   accent. **Every pair that misses a target** (25 for normal vision, 3:1 for contrast), listed in full under "Pairs
+   below target": dark Placement / Surfaces and solids 19.2 (the one new family miss; the label separates them); the
+   inherited Surfaces and solids / Accent 22.5 light and 11.1 dark; the light Surfaces and solids contrast 2.18:1
+   (item 5); the `geometry` dot against Placement (light, 19.1), Surfaces and solids (dark, 23.5) and Accent (dark, 22.8);
+   the failed wire against Numbers (light 22.8, dark 19.2 with 4.1 under tritan), against dark Curves (8.4 protan, 6.7
+   deutan), and against light Text and colour (24.97). Weakest passing pairs: 9.6 to 10.3 for Curves against the accent
+   under tritan, and 9.8 for light Placement against Text and colour under protan. The previous version listed neither
+   the dark Surfaces and solids / Text and colour normal-vision 21 nor its other normal-vision misses; this version
+   lists them all. Evidence is a simulation only, with no test by people with a colour vision deficiency. Option for the
+   dark Placement miss: none found that keeps the indigo hue and 3:1 against the node surface; a pale lavender
+   (`#c9b8ff`) is 17.7 / 15.1 / 15.5 / 20.4 from the solid but 4.5 protan from the accent, which is worse.
 4. **A reading of success criterion 2** ("each type has a 3D preview"): domain, integer, boolean, text and colour have no
    position in space, so their "preview" is a readout on the node (above), not a 3D object. Point, vector, plane, curve,
    surface and mesh are drawn. Also open: whether a domain used as a curve's parameter range should be marked on the
    curve in 3D (default: no).
 5. **The light-theme solid wire (`#8fa7bf`) is 2.18:1 against the canvas**, under the 3:1 that WCAG 1.4.11 asks for. The
-   owner's decision keeps it. Defaults: keep it exactly, compensate with the 3px width, the circle and the chips. Option:
-   darken the light-theme `--solid` for wires only, in this phase or later, which changes what is on screen today.
+   owner's decision keeps it. Defaults: keep it exactly, compensate with the 3px width and the type tag and chip.
+   Option: darken the light-theme `--solid` for wires only, in this phase or later, which changes what is on screen today.
 6. **Preview model**: additive `Preview` toggles beside the single `Show`; on by default for a newly added node; stored
    in `view.preview`; occluded parts drawn at 30%. Alternative: make `Show` accept any type and show one thing at a time.
 7. **Drag-time changes** that touch number and solid wires while a wire is being dragged: the connection line takes the
-   source family's colour and pattern, compatible ports get an accent ring, refused ones dim. At rest nothing changes.
+   source family's colour and width, compatible ports get an accent ring (2px exact, 1px converted), refused ones dim.
+   At rest nothing changes.
 8. **Refusal note stays 8 seconds** (the existing note is 4), because it carries a full sentence.
-9. **Types legend popover** (button `Port types`): included by default; the contract works without it.
-10. **Which existing ports become `integer`.** Default: none. Existing number ports flagged `integer` keep the number
-    circle and keep accepting number wires. If the engine declares some of them `integer`, they change to a square and
-    stop accepting a plain number without an explicit rounding node, which changes what existing documents can wire.
-11. **Selected wires** keep today's look (accent stroke). Under tritanopia the accent is close to dark Placement (8) and
-    light Placement (10); the family's line pattern and the chip still tell them apart.
+9. **Types legend popover** (button `Port types`): included by default; the contract works without it. With one dot for
+   every type it is now also the only place that shows the colours with their names.
+11. **Selected wires** keep today's look (accent stroke), in the width of their family. A selected wire loses its family
+    colour, so the type chip is shown on selection. Distances to the accent are in the tables: the smallest are 9.6
+    (dark Curves, tritan), 10.3 (light Curves, tritan) and 11.0 (dark Surfaces and solids, inherited).
 12. **Palette group titles** for any new nodes follow the existing pattern (plural noun: "Points", "Curves"); their
     order is the planner's.
-13. **Is `mesh` a kind under `geometry`?** The owner's 29 November lattice names curves, surfaces and solids as geometry
-    and does not mention mesh. This contract does not decide. The generic port's copy (handle `title`, the tooltip, the
-    `geometry` refusal) is written from the node's documented list and follows the owner's answer: without mesh it reads
-    "a curve, a surface or a solid"; with mesh, "a curve, a surface, a solid or a mesh". A mesh keeps its own glyph, wire and
-    3D preview either way.
 14. **Loading state of previews** (proposal): while the worker evaluates, a stale preview stays drawn until the new one
     replaces it (no blank flash, consistent with "latest edit wins"). Alternative: clear previews at the start of each
     evaluation and show `Building…`. Default: stays until replaced.
+15. **New: the type tag on number and solid ports.** The tag is the only visible name of a type now, and colour is the
+    only other cue. Default: no tag on number and solid ports, so nothing already on screen changes (their `title` and
+    `aria-label` still carry the type). Option: tag them too, which changes every existing node.
+16. **New: the width rule.** 3px for surfaces and solids, 2px for every other family and for new colours. Alternative:
+    3px for all geometry (curves too).
+17. **New: the converted-port ring** is 1px against 2px for an exact port, because dashes are reserved. Alternative:
+    the same ring and no visible difference until hover.
 
 ---
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+gsd-ui-checker, 2026-11-30, on the revision to the owner's latest rule: APPROVED (no BLOCK).
+
+- [x] Dimension 1 Copywriting: FLAG (the `Preview` toggle is one word; its noun is in the tag and `aria-label`)
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: FLAG (the pairs below target are listed in item 1 and item 5)
+- [x] Dimension 4 Typography: FLAG (the new pill and boolean readout reuse the inherited 11px `.pill`; 600 is an inherited exception)
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
 **Approval:** pending (the owner, before planning)
