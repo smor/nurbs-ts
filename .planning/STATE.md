@@ -77,6 +77,10 @@ None yet.
 - [Parallel tracks]: Phases 1 and 4 share the worker messages, and Phases 3, 4 and 6 share the editor's drawing code. The later PR rebases onto the earlier (ROADMAP.md, "Execution tracks").
 - [Phase 4]: Planned with one warning accepted by the owner (2026-11-30): 04-10 Task 2's branch-1 `<automated>` verify counts 4 passing tests without naming them; its acceptance lines 338-339 run each named preview test and require EngineClient, which the orchestrator read as covering it. Two readings to confirm in the PR: a transform's input row changes look (D-12), and an integer from outside counts as a number (D-15).
 - [Phase 1]: After the fresh review (REVIEW-FINDINGS.md, 2026-11-30) and its fixes, 10 plans. One warning accepted by the owner (2026-12-01): 01-05, 01-06 and 01-03 are long plan files (45-55 KB, inline shell checks); their token estimates are under budget (70% or less). One exception to 'no test file edited' (owner, #193 issuecomment-7294211438).
+- [Review]: Fresh review then re-review of phases 1 and 4: verdict pass, 2026-12-01 (.planning/REVIEW-FINDINGS.md, .planning/REREVIEW-FINDINGS.md). Three notes for execution:
+  - [Phase 1, state A]: 01-05 hands uncommitted work to 01-06. Run 01-05 and 01-06 back to back in one sitting, and start no other work in that worktree in between.
+  - [Phase 1, open PR]: if #175 merges while #193's PR is open, whoever rebases the PR runs 01-09's precondition check again; nothing posts the needs-author question by itself.
+  - [Phase 1, 01-05]: 527 lines, the most complex plan of the phase. If it runs past twice its estimate, AGENTS.md's stop rule applies.
 - [Phase 7]: #66 has no "Done when" section; Phase 7's criteria come from BOOL-01 to BOOL-03 in REQUIREMENTS.md.
 
 ## Deferred Items
