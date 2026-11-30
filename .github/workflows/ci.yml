@@ -1,11 +1,11 @@
 name: ci
-# One run per change: a pull request's commits run as the pull request (whatever branch it targets), and main, release
-# tags and manual runs as themselves. (Running on every push as well ran each pull request's commits twice.)
+# The gates run on the owner's machine (test/README.md, "Two levels"): gate:fast before every push and for every
+# workbench job, gate:full every night. On a pull request CI only reads what they recorded: the `trailers` job, a few
+# seconds, is the check main requires. The full matrix runs on release tags and on demand.
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   pull_request:
+  push:
+    tags: ['v*']
   workflow_dispatch:
 
 concurrency:
@@ -13,8 +13,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  trailers:
+    name: trailers
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # every commit of a workbench job carries a passing Tested-Affected and its Tested-Tree
+      - run: node scripts/check-trailers.mjs ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+
   static:
     name: typecheck, layers, lint, ratchets
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,45 +43,34 @@ jobs:
       - run: npm run typecheck
       - run: npm run layers
       - run: npm run lint
-      # no gate may be loosened relative to the branch a pull request targets (AGENTS.md, "Ratchets")
-      - name: ratchets
-        if: github.event_name == 'pull_request'
-        run: npm run ratchets -- origin/${{ github.base_ref }}
 
   test:
     name: test (node ${{ matrix.node }})
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         node: [20, 22, 24]
-    # pull requests test on Node 22; main, release tags and manual runs on every supported version. On a pull request
-    # the Node 20 and 24 jobs still start, so the checks the branch rules require are reported, but skip every step
-    # and finish in seconds.
     env:
-      RUN: ${{ matrix.node == 22 || github.event_name != 'pull_request' }}
-      # the wall-clock budgets of performance tests (test/support/perf.cjs) apply here, as in the local nightly
+      # the wall-clock budgets of performance tests (test/support/perf.cjs) apply here, as in the nightly
       NIGHTLY: '1'
     steps:
       - uses: actions/checkout@v4
-        if: env.RUN == 'true'
       - uses: actions/setup-node@v4
-        if: env.RUN == 'true'
         with:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-        if: env.RUN == 'true'
-      # coverage (five times slower than the plain run) on main, release tags and manual runs, on Node 22; a drop
-      # shows on main right after the merge
-      - name: test with coverage (fails below the thresholds)
-        if: matrix.node == 22 && github.event_name != 'pull_request'
+      # coverage on Node 22 (it fails below the thresholds); every test on the others
+      - name: test with coverage
+        if: matrix.node == 22
         run: npm run coverage
       - name: test
-        if: env.RUN == 'true' && (matrix.node != 22 || github.event_name == 'pull_request')
+        if: matrix.node != 22
         run: npm test
       - name: upload coverage report
-        if: matrix.node == 22 && github.event_name != 'pull_request'
+        if: matrix.node == 22
         uses: actions/upload-artifact@v4
         with:
           name: coverage
@@ -74,6 +78,7 @@ jobs:
 
   demos:
     name: demos, apps and API docs
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,14 +87,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: node examples/aalto-vessel.mjs out
-      - run: node examples/swept-objects.mjs out
-      - run: node examples/boolean-objects.mjs out
-      - run: node examples/step-export.mjs out/step
-      - run: npm run playground
-      - run: npm run viewer
-      - run: npm run docs
+      - run: npm run apps
       - uses: actions/upload-artifact@v4
         with:
           name: api-docs

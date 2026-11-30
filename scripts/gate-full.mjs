@@ -5,7 +5,8 @@
 //   2. the build, then every test, @slow included, with the wall-clock budgets on (NIGHTLY=1, test/support/perf.cjs),
 //      written as a mocha JSON report (--report <path>, out/test-report.json by default): the night's timings;
 //   3. check-slow on that report: no untagged test takes 3 s or more;
-//   4. the suite again under coverage, which fails below the thresholds of the `coverage` script.
+//   4. the suite again under coverage, which fails below the thresholds of the `coverage` script;
+//   5. the demos, the playground, the viewer and the API docs build (`npm run apps`).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -25,6 +26,7 @@ const steps = [
 	[ 'every test', path.join('node_modules', '.bin', 'mocha'), [ '--reporter', 'json', '--reporter-option', `output=${report}` ], { NIGHTLY: '1' } ],
 	[ 'check-slow', process.execPath, [ 'scripts/check-slow.mjs', report ] ],
 	[ 'coverage', npm, [ 'run', '--silent', 'coverage' ] ],
+	[ 'apps', npm, [ 'run', '--silent', 'apps' ] ],
 ];
 
 const results = [];
@@ -43,5 +45,5 @@ for (const [ label, cmd, argv, env ] of steps) {
 const failed = results.filter(r => r.status !== 0 && r.status !== null).map(r => r.label);
 const skipped = results.filter(r => r.status === null).map(r => r.label);
 console.log(`gate:full: ${failed.length === 0 ? 'pass' : 'FAILED: ' + failed.join(', ')}${skipped.length ? ' (not run: ' + skipped.join(', ') + ')' : ''}; report ${path.relative(process.cwd(), report)}`);
-console.log(`wb-summary: gate:full (${failed.length === 0 ? 'every check and test, coverage' : 'failed: ' + failed.join(', ')})`);
+console.log(`wb-summary: gate:full (${failed.length === 0 ? 'every check and test, coverage, apps' : 'failed: ' + failed.join(', ')})`);
 process.exit(failed.length === 0 && skipped.length === 0 ? 0 : 1);

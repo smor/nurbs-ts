@@ -38,37 +38,37 @@ checks that solids are valid manifolds.
 2. Write the test first. State the geometric property you guarantee, such as "the fillet meets both faces with G1
    continuity to 1e-6", and check it numerically.
 3. Keep tolerances explicit: take a `tol` and pass it on.
-4. `npm run gate:fast` must pass before the push, and `npm run gate:full` on main the night after. CI runs the same steps, plus the demos, the apps and the API docs: on Node 22 for a pull
-   request, and on Node 20, 22 and 24 on main, on release tags and on demand. Coverage (`npm run coverage`, which fails
-   below its thresholds) runs on main, release tags and on demand; run it locally before a change that may lower it.
+4. `npm run gate:fast` must pass before the push, and `npm run gate:full` on main the night after
+   (`test/README.md`, "Two levels"). Run `npm run coverage` before a change that may lower coverage.
 
 ## Pull requests
 
-Work is delivered as small, stacked pull requests. Each PR has one purpose and passing CI, and its description
-explains the method, with a reference when there is one.
+Work is delivered as small, stacked pull requests. Each PR has one purpose, and its description explains the method,
+with a reference when there is one, and says what ran with the counts.
 
 ## Gates
 
-Every gate runs locally and in CI, so a change that passes on your machine passes in CI.
+The gates run on the machine that makes the change: CI on a pull request only reads what they recorded.
 
-| Gate | Local | CI |
-|---|---|---|
-| Strict type check | pre-commit hook, `npm run check` | `static` job |
-| Layering | pre-commit hook, `npm run check` | `static` job |
-| Lint, with a warning cap | pre-commit hook, `npm run check` | `static` job |
-| No gate loosened | pre-push hook, `npm run check`, `npm run ratchets` | `static` job, on pull requests, against the target branch |
-| Fast tests (untagged, and `@slow` of the touched specs) | `npm run gate:fast` | |
-| Full test suite, no `.only` | pre-push hook, `npm run check`, nightly `npm run gate:full` | `test` job: Node 22 on pull requests; 20, 22, 24 on main and releases |
-| No untagged test of 5 s or more (3 s or more is tagged `@slow`) | nightly `npm run gate:full` (`check-slow`) | |
-| Coverage thresholds | `npm run coverage`, nightly `npm run gate:full` | `test` job on Node 22, on main and releases |
-| Demos, apps, API docs build | `npm run build`, `viewer`, `playground`, `docs` | `demos` job |
+| Gate | Every change | Every night (`npm run gate:full`) | CI |
+|---|---|---|---|
+| Strict type check | pre-commit hook; `npm run build` in `gate:fast` | yes | release tags, on demand |
+| Layering | pre-commit hook, `gate:fast` | yes | release tags, on demand |
+| Lint, with a warning cap | pre-commit hook, `gate:fast` | yes | release tags, on demand |
+| No gate loosened (ratchets, against `origin/main`) | `gate:fast` | yes | |
+| Fast tests: untagged, and `@slow` of the touched specs | `gate:fast` | | |
+| Every test, no `.only`, wall-clock budgets on | | yes | release tags, on demand: Node 20, 22, 24 |
+| No untagged test of 5 s or more (3 s or more is tagged `@slow`) | | `check-slow` | |
+| Coverage thresholds | | yes | release tags, on demand, Node 22 |
+| Demos, apps, API docs build (`npm run apps`) | | yes | release tags, on demand |
+| A workbench job's commits carry a passing `Tested-Affected` and their `Tested-Tree` | `wb commit` writes them | | `trailers`, on every pull request |
 
 The thresholds are ratchets: the lint cap and the list of files exempt from the determinism rule only shrink,
 coverage thresholds and compiler strictness only grow. When you improve a number, tighten its gate in the same
 pull request so the gain is kept.
 
 A test that asserts how long an operation took takes its budget from `test/support/perf.cjs`. The budget applies only
-when `NIGHTLY=1` (the nightly run, and CI's test jobs for now). In the everyday gate a busy machine makes a run slow,
+when `NIGHTLY=1` (the nightly run, and CI's test jobs on release tags). In the everyday gate a busy machine makes a run slow,
 not red, and the test still checks its geometry.
 
 ### Hooks
@@ -79,15 +79,13 @@ not red, and the test still checks its geometry.
 
 ### Branch protection (maintainer)
 
-The hooks can be skipped; CI cannot. To make CI binding, protect `main` on GitHub (Settings → Branches → Add
-rule, or a ruleset):
+The hooks can be skipped; the trailers check cannot. Protect `main` on GitHub with a ruleset (smor/.github's
+`rulesets/`):
 
 - Require a pull request before merging. While there is one maintainer, set required approvals to 0: GitHub
   counts whoever's account pushed the commits (including an agent working through that account) as the author,
   and an author cannot approve their own pull request. With a second reviewer, require one approval and review
   from Code Owners (`.github/CODEOWNERS`).
-- Require status checks to pass: `typecheck, layers, lint, ratchets`, `test (node 20)`, `test (node 22)`,
-  `test (node 24)` and `demos, apps and API docs`. Require branches to be up to date before merging. (On a pull
-  request the Node 20 and 24 jobs report success after skipping their steps; they test on main and releases.)
-- Require conversation resolution, and block force pushes and deletions.
-- Apply the rules to administrators too.
+- Require one status check: `trailers`. It reads the commits' trailers in a few seconds and needs no build.
+  Workbench's landing pull requests merge by themselves once it passes.
+- Block force pushes and deletions, and apply the rules to administrators too.

@@ -14,6 +14,10 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 `npm run check` still runs every check and every test in one go.
 
+GitHub CI does not run the tests on a pull request: its `trailers` job checks, in a few seconds, that every commit of
+a workbench job carries a passing `Tested-Affected` and its `Tested-Tree` (`scripts/check-trailers.mjs`). The full
+matrix (Node 20, 22, 24, coverage, the apps) runs on release tags and on demand.
+
 ### `@slow`
 
 A test that takes 3 seconds or more ends its title with ` @slow`. The fast level runs it only when the change

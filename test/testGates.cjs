@@ -91,4 +91,36 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.match(/3 tests, 2 tagged @slow, 1 untagged at 3 to 5 s, 0 at 5 s or more/);
 		});
 	});
+
+	describe('check-trailers reads what the gates recorded on a job\'s commits', function(){
+		var dir, base;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			git(dir, 'commit', '-q', '--allow-empty', '-m', 'base');
+			base = git(dir, 'rev-parse', 'HEAD').trim();
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var commit = function(message){ git(dir, 'commit', '-q', '--allow-empty', '-m', message); };
+		var tree = function(){ return git(dir, 'write-tree').trim(); };
+
+		it('passes a person\'s commit with no job trailer, and a job\'s commit with a passing gate and its tree', function(){
+			commit('A change (#1)\n\nCo-Authored-By: someone <x@example.com>');
+			commit('A job (#2)\n\nWorkbench-Job: x1\nTested-Affected: pass, gate:fast vs main abc1234\nTested-Tree: ' + tree());
+			var r = node(dir, 'check-trailers.mjs', [ base ]);
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.match(/2 commits in .*, 0 job commits without a passing gate/);
+		});
+
+		it('fails a job\'s commit whose gate failed, or that names no tree, and 507\'s older job trailer counts too', function(){
+			commit('A job (#3)\n\nWorkbench-Job: x2\nTested-Affected: fail, gate:fast vs main abc1234\nTested-Tree: ' + tree());
+			commit('An older job (#4)\n\nSpeedrun-Model: opus\nTested-Affected: pass, 3 test file(s) vs main abc1234');
+			var r = node(dir, 'check-trailers.mjs', [ base ]);
+			r.status.should.equal(1);
+			r.stderr.should.match(/Workbench-Job: x2\): Tested-Affected is "fail, gate:fast vs main abc1234", not a pass/);
+			r.stderr.should.match(/Speedrun-Model: opus\): no Tested-Tree/);
+			r.stdout.should.match(/2 job commits without a passing gate/);
+		});
+	});
 });

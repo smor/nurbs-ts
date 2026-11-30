@@ -199,8 +199,9 @@ npm run coverage   # line coverage of src/ (about 95%), HTML report in coverage/
 npm run docs       # API reference in docs/api/
 ```
 
-CI runs the same steps on Node 20, 22 and 24, builds the demos and both web apps, and publishes the coverage report
-and API docs as build artifacts. To take the code over, start with [docs/architecture.md](docs/architecture.md),
+The tests run at two levels ([test/README.md](test/README.md)): `npm run gate:fast` before every push, and
+`npm run gate:full` (every test, coverage, the demos, both web apps and the API docs) every night. On release tags CI
+runs the full matrix on Node 20, 22 and 24 and publishes the coverage report and API docs as build artifacts. To take the code over, start with [docs/architecture.md](docs/architecture.md),
 then read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Differences from upstream verb
