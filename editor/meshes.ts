@@ -95,7 +95,7 @@ export const view = ( graph : Graph, r : GraphResult ) => {
  * A mesh as a binary STL file (little-endian: an 80-byte header, the triangle count, then per triangle its unit normal
  * from its corners, its three corners as 32-bit floats and a zero attribute word), in millimetres as slicers assume.
  */
-export const stl = ( m : TriMesh, header = "verb-nurbs-ts" ) : ArrayBuffer => {
+export const stl = ( m : TriMesh, header = "nurbs-ts" ) : ArrayBuffer => {
     const n = m.triangles.length, buf = new ArrayBuffer( 84 + 50 * n ), v = new DataView( buf );
     const h = new TextEncoder().encode( header.slice( 0, 80 ) );
     new Uint8Array( buf, 0, h.length ).set( h );
@@ -116,5 +116,5 @@ export const stl = ( m : TriMesh, header = "verb-nurbs-ts" ) : ArrayBuffer => {
 export const printStl = ( graph : Graph, r : GraphResult, name : string ) : { data : ArrayBuffer, triangles : number, deviation : number | null } => {
     let m : TriMesh = r.result.mesh, deviation : number | null = null;
     try { const e = graph.exportMesh( r, "print" ); m = e.mesh; deviation = e.deviation; } catch { /* the analysis mesh, closed too */ }
-    return { data : stl( m, `${name}, from verb-nurbs-ts` ), triangles : m.triangles.length, deviation };
+    return { data : stl( m, `${name}, from nurbs-ts` ), triangles : m.triangles.length, deviation };
 };

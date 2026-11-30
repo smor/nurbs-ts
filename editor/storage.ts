@@ -11,7 +11,9 @@
 /** The fragment key of a shared document: `#g=<base64url of the deflated JSON>`. */
 export const LINK_KEY = "g";
 /** Where the autosave lives in localStorage. */
-export const AUTOSAVE_KEY = "verb-nurbs-ts/editor/document";
+export const AUTOSAVE_KEY = "nurbs-ts/editor/document";
+/** Where the editor autosaved before the package was renamed (2026-11-30): read once, then moved to AUTOSAVE_KEY. */
+export const OLD_AUTOSAVE_KEY = "verb-nurbs-ts/editor/document";
 
 const b64url = ( bytes : Uint8Array ) : string => {
     let s = "";
@@ -45,7 +47,14 @@ export async function fromLink( hash : string ) : Promise<unknown> {
 
 /** The last autosaved document, or null (none, or storage unavailable). */
 export function restore() : unknown {
-    try { const t = localStorage.getItem( AUTOSAVE_KEY ); return t == null ? null : JSON.parse( t ); } catch { return null; }
+    try {
+        let t = localStorage.getItem( AUTOSAVE_KEY );
+        if ( t == null ) {
+            t = localStorage.getItem( OLD_AUTOSAVE_KEY );
+            if ( t != null ) { localStorage.setItem( AUTOSAVE_KEY, t ); localStorage.removeItem( OLD_AUTOSAVE_KEY ); }
+        }
+        return t == null ? null : JSON.parse( t );
+    } catch { return null; }
 }
 
 /** Autosaves a document; storage that is full or blocked is ignored (the file is the copy that lasts). */

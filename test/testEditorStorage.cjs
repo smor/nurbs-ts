@@ -102,3 +102,31 @@ describe('editor files (editor/storage.ts)', function () {
 		files['part.graph.json'].text.should.equal('B');
 	});
 });
+
+describe('editor autosave (editor/storage.ts)', function () {
+	var store;
+	beforeEach(function () {
+		store = {};
+		globalThis.localStorage = {
+			getItem : function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+			setItem : function (k, v) { store[k] = String(v); },
+			removeItem : function (k) { delete store[k]; } };
+	});
+	after(function () { delete globalThis.localStorage; });
+
+	it('restores a document autosaved under the old package name once, and moves it to the new key', function () {
+		var doc = { version : 2, meta : { note : 'from before the rename' } };
+		store[S.OLD_AUTOSAVE_KEY] = JSON.stringify(doc);
+		S.restore().should.eql(doc);
+		JSON.parse(store[S.AUTOSAVE_KEY]).should.eql(doc);
+		should(store[S.OLD_AUTOSAVE_KEY]).be.undefined();
+		S.AUTOSAVE_KEY.should.equal('nurbs-ts/editor/document');
+	});
+
+	it('prefers the new key, and leaves nothing to restore when neither holds a document', function () {
+		should(S.restore()).be.null();
+		S.autosave({ version : 2, n : 'new' });
+		store[S.OLD_AUTOSAVE_KEY] = JSON.stringify({ version : 2, n : 'old' });
+		S.restore().should.eql({ version : 2, n : 'new' });
+	});
+});

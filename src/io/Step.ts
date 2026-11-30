@@ -3,7 +3,7 @@ import { BooleanResult } from "../solid/BrepBoolean.js";
 import { BrepShell, ShellBuilder, ShellTopology } from "../solid/BrepShell.js";
 
 export interface StepOptions {
-    // the product's name in the file (default "verb-nurbs-ts solid")
+    // the product's name in the file (default "nurbs-ts solid")
     name? : string;
     // the model's length uncertainty, which tells a reader how closely edges lie on their faces (default 0.01, in the
     // model's units, taken as millimetres). Edge curves are fitted to half of it.
@@ -46,7 +46,7 @@ export class Step {
     public static writeShell( M : BrepShell, options? : StepOptions ) : string {
         const o = options != null ? options : {};
         const tol = o.tolerance != null ? o.tolerance : M.tolerance;
-        const name = Step.text( o.name != null ? o.name : "verb-nurbs-ts solid" );
+        const name = Step.text( o.name != null ? o.name : "nurbs-ts solid" );
         const w = new StepWriter();
 
         // geometry: surfaces, edge curves, vertex points
@@ -90,7 +90,7 @@ export class Step {
             "ISO-10303-21;",
             "HEADER;",
             "FILE_DESCRIPTION(('A closed shell of trimmed NURBS faces'),'2;1');",
-            `FILE_NAME('${name}','',(''),(''),'verb-nurbs-ts','verb-nurbs-ts','');`,
+            `FILE_NAME('${name}','',(''),(''),'nurbs-ts','nurbs-ts','');`,
             "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
             "ENDSEC;",
             "DATA;",
