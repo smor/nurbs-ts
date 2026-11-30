@@ -159,7 +159,7 @@ The scene is what 507 or any other project consumes when it wants our results an
 
 One small interface, the only code that knows a framework: put a scene, update parts (mesh, transform, look,
 visibility), set sections, set the camera, pick at a pixel, render to an image. three.js first, because both apps use
-it, it is MIT, and r187 has WebGPU (with a WebGL 2 fallback, §7) and `BatchedMesh`; the adapter takes what Speckle shows (batches, a BVH or a GPU
+it, it is MIT, and r187 has WebGPU (with a WebGL 2 fallback, §8) and `BatchedMesh`; the adapter takes what Speckle shows (batches, a BVH or a GPU
 id buffer for picking, coordinates relative to the eye) so the scene graph is never the model. A Babylon.js adapter can
 follow if one is needed; the test of the boundary is that the second adapter needs no change above
 it.
@@ -180,28 +180,88 @@ Web components, so they go in plain HTML, React, 507 or any other page, with fea
 The view cube is a component of our own: a small scene drawn in a corner by the same adapter, following xeokit's
 design. It is small enough that taking a library for it would cost more than it saves.
 
-## 5. What this gives the brief
+## 5. A library of materials
+
+The engine ships a library of materials that others use and extend: steels of the qualities used for hardware,
+printing plastics (PLA, PETG) and PMMA in every colour and transparency, MDF, plywood, and more. Today a look's
+material is a set of raw glTF values on a `look/material` node, with a few pottery presets in `editor/looks.ts`, and
+mass properties take a density by hand (`Graph.massProperties( r, density )`). The library gives both one source.
+
+### What a material is
+
+Plain data with a schema, versioned like the documents (docs/formats.md, "Stability"), and no rendering code. It
+sits low in the layers, so the model, the file formats and the apps can all read it. Each entry has a stable id
+(`steel/stainless-a2`, `plastic/petg`, `wood/plywood-birch`) and:
+
+* **what it is**: a name, a family, and the standard or grade it follows where there is one;
+* **physical values**: density first (for weight and centre of mass, which the kernel computes on the exact shell),
+  then, as needed, stiffness, strength and the temperatures that matter for printing. Each value cites its source
+  (a standard or a datasheet), as AGENTS.md asks of methods;
+* **appearance**: glTF's metallic-roughness model and its extensions, so the same values drive the view and the
+  glTF export (#143): base colour, metalness and roughness; `KHR_materials_transmission`, `_ior` and `_volume`
+  (thickness, attenuation colour and distance) for clear and tinted PMMA and PETG; `_clearcoat` for lacquer;
+  procedural grain for wood and MDF. three.js's physical material renders all of these;
+* **how it is made**, where it constrains the model: the sheet thicknesses a board or acrylic sheet is sold in, or
+  that a part is printed, cut or bought.
+
+### Variants, not copies
+
+Colours, transparencies and finishes are parameters of one base entry, not one entry each: `plastic/pla` takes a
+colour, an opacity and a finish (matte, silk); `plastic/pmma` takes a tint and a transmission; a steel takes a
+surface finish (bright, zinc-plated, black oxide) without changing its density.
+
+### Extending it
+
+A library is a document that can extend another: it names the libraries it builds on, pinned by content hash as
+components are, adds entries, and overrides fields of existing ones by id. 507 extends the shared library with its
+own entries this way, and what turns out general moves back (§8).
+
+### Where it is used
+
+* a `look/material` node takes a library id and, optionally, a variant, besides raw values (which keep working);
+* mass properties take a part's density from its material, so a document reports weights per part;
+* glTF (#143) and 3MF (#145) exports carry each part's material and colour;
+* a customizer offers a material as a choice parameter, with its variants;
+* the editor's pottery presets become entries of the library.
+
+### First entries
+
+Values below are typical, to be sourced per entry when it is added.
+
+| family | entries | typical density (kg/m³) |
+|---|---|---|
+| steel, structural and machining | S235 and S355 (EN 10025), C45 (EN 10083) | about 7,850 |
+| steel, fasteners | property classes 8.8, 10.9 and 12.9 (ISO 898-1); stainless A2 and A4 (ISO 3506, 304 and 316) | 7,850; stainless about 8,000 |
+| other metals | aluminium 6061 and 6082, brass | 2,700; about 8,500 |
+| printing plastics | PLA, PETG | about 1,240; about 1,270 |
+| sheet plastics | PMMA (cast and extruded), clear, tinted and opaque | about 1,180 |
+| boards | MDF, birch plywood | about 600 to 800; about 650 to 700 |
+
+## 6. What this gives the brief
 
 | asked | how |
 |---|---|
 | not tied to a framework | only the drawing adapter imports one; the layer check enforces it, as it does for the kernel now |
 | view cube, sections, large models | ours, on exact geometry; designs taken from xeokit and Speckle |
 | exploded views, industry style | in the kernel, from contacts and joints (Li et al. 2008); radial as the fallback |
-| 507 first | it uses the whole stack and changes only what it must, through extension points in each layer (§7) |
+| 507 first | it uses the whole stack and changes only what it must, through extension points in each layer (§8) |
 | customizers, pure NURBS viewers | `<nurbs-customizer>` and `<nurbs-view>` |
+| a shared library of materials | §5: plain data with appearance and physical values, extended by id |
 | our 3D anywhere, features chosen | web components with feature attributes |
 
-## 6. Order
+## 7. Order
 
 1. Engine package: the worker and its protocol out of the editor, used by both apps.
 2. Scene and the three.js adapter: one drawing code for both apps; the editor and the viewer move onto it with no
    visible change.
-3. `<nurbs-view>` with the view cube and sections with exact caps.
-4. `<nurbs-customizer>`.
-5. Exploded views in the kernel, after the contacts of #150 and the joint axes of #152.
-6. Measurement and picking to nodes, with #179.
+3. The materials library (§5): the schema, the first entries, looks by id and weights from densities. It depends
+   on nothing above, so it can start at any time.
+4. `<nurbs-view>` with the view cube and sections with exact caps.
+5. `<nurbs-customizer>`.
+6. Exploded views in the kernel, after the contacts of #150 and the joint axes of #152.
+7. Measurement and picking to nodes, with #179.
 
-## 7. Decisions
+## 8. Decisions
 
 Decided:
 
