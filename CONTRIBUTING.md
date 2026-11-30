@@ -4,7 +4,7 @@
 
 ```
 npm ci
-npm run check      # typecheck, layer check, lint, build and the full test suite
+npm run check      # typecheck, layer check, lint, ratchets, build and the full test suite
 ```
 
 `npm ci` also points git at the hooks in `.githooks/` (see below). Contributors of every kind, people and AI
@@ -53,7 +53,7 @@ Every gate runs locally and in CI, so a change that passes on your machine passe
 | Strict type check | pre-commit hook, `npm run check` | `static` job |
 | Layering | pre-commit hook, `npm run check` | `static` job |
 | Lint, with a warning cap | pre-commit hook, `npm run check` | `static` job |
-| No gate loosened | `npm run ratchets` | `static` job, on pull requests, against the target branch |
+| No gate loosened | pre-push hook, `npm run check`, `npm run ratchets` | `static` job, on pull requests, against the target branch |
 | Full test suite, no `.only` | pre-push hook, `npm run check` | `test` job: Node 22 on pull requests; 20, 22, 24 on main and releases |
 | Coverage thresholds | `npm run coverage` | `test` job on Node 22, on main and releases |
 | Demos, apps, API docs build | `npm run build`, `viewer`, `playground`, `docs` | `demos` job |

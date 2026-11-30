@@ -134,7 +134,7 @@ and label the issue `needs-author`.
 
 A change is done when all of these hold:
 
-1. `npm run check` passes locally (typecheck, layer check, lint, build, every test). The pre-push hook runs it.
+1. `npm run check` passes locally (typecheck, layer check, lint, ratchets, build, every test). The pre-push hook runs it.
 2. New behaviour has a test that states a geometric property and checks it numerically, for example "the
    fillet meets both faces with G1 continuity to 1e-6" or "the union is a closed 2-manifold of genus 0".
    A test that only checks that something "returns a result" is not enough.
@@ -173,8 +173,9 @@ and explain why.
   value typed `T`.
 - **Tolerances.** Functions that compare lengths take an explicit `tol` and pass it on. No new magic epsilons;
   when a constant is needed, name it and say what it measures.
-- **Determinism.** No `Math.random` in `src/` (ESLint enforces it). Three legacy upstream files still randomise
-  subdivision split points; they are listed in `eslint.config.js` and that list may only shrink.
+- **Determinism.** No `Math.random` in `src/`, with no exemptions (ESLint enforces it, and `npm run ratchets`
+  refuses a file newly exempted from the rule). Where an algorithm only needs to avoid a symmetric split, use
+  `core/Jitter.ts`, which draws a repeatable value from its inputs.
 - **Numerics.** Prefer formulations that stay well conditioned (for example the collinear-normal equations in
   `SurfaceLoops`) over damping or retries. Say in a comment why a formulation is stable.
 - **Unused things.** Delete dead code rather than commenting it out. Unused parameters that a signature needs
@@ -192,8 +193,8 @@ and explain why.
 - Commit messages say what changed and why, in the imperative.
 - Run one spec while iterating: `npm run build && npx mocha --no-config --timeout 60000 test/testFillet.cjs -g "box"`.
   `.mocharc.cjs` otherwise runs every spec.
-- The suite runs spec files in parallel and takes about a minute and a half on four cores (several minutes under
-  coverage). Run it before pushing, not after every edit. Slow suites take their time budget from
+- The suite runs spec files in parallel and takes about 6 minutes on four cores (848 tests on 2026-11-29; about
+  30 minutes under coverage). Run it before pushing, not after every edit. Slow suites take their time budget from
   `test/support/budget.cjs`, which scales it under coverage only.
 
 ## For AI agents in particular

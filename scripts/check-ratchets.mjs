@@ -36,9 +36,10 @@ function coverage(pkg) {
     return out;
 }
 
+// the files of every config block that turns the determinism rule (no-restricted-properties) off
 function exempt(config) {
-    const m = config.match(/Legacy upstream verb[\s\S]*?files:\s*\[([^\]]*)\]/);
-    return m ? [ ...m[1].matchAll(/"([^"]+)"/g) ].map(x => x[1]) : [];
+    const blocks = config.matchAll(/files:\s*\[([^\]]*)\]\s*,\s*rules:\s*\{[^}]*["']no-restricted-properties["']\s*:\s*(?:["']off["']|0)/g);
+    return [ ...blocks ].flatMap(m => [ ...m[1].matchAll(/["']([^"']+)["']/g) ].map(x => x[1]));
 }
 
 const problems = [];
@@ -76,7 +77,7 @@ const lintWasText = atBase("eslint.config.js");
 if (lintWasText !== null) {
     const before = new Set(exempt(lintWasText));
     for (const f of exempt(current("eslint.config.js"))) {
-        if (before.size > 0 && !before.has(f)) problems.push(`${f} was added to the determinism exemptions`);
+        if (!before.has(f)) problems.push(`${f} was added to the determinism exemptions`);
     }
 }
 

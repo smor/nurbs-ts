@@ -27,11 +27,6 @@ export default tseslint.config(
         }
     },
     {
-        // Legacy upstream verb: randomised split points in subdivision. Known, listed here so the list can only shrink.
-        files: [ "src/eval/Tess.ts", "src/core/SurfaceBoundingBoxTree.ts", "src/core/LazyCurveBoundingBoxTree.ts" ],
-        rules: { "no-restricted-properties": "off" }
-    },
-    {
         linterOptions: { reportUnusedDisableDirectives: "error" }
     }
 );
