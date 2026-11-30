@@ -159,7 +159,7 @@ The scene is what 507 or any other project consumes when it wants our results an
 
 One small interface, the only code that knows a framework: put a scene, update parts (mesh, transform, look,
 visibility), set sections, set the camera, pick at a pixel, render to an image. three.js first, because both apps use
-it, it is MIT, and r187 has WebGPU (with a WebGL 2 fallback, §8) and `BatchedMesh`; the adapter takes what Speckle shows (batches, a BVH or a GPU
+it, it is MIT, and r187 has WebGPU (with a WebGL 2 fallback, §9) and `BatchedMesh`; the adapter takes what Speckle shows (batches, a BVH or a GPU
 id buffer for picking, coordinates relative to the eye) so the scene graph is never the model. A Babylon.js adapter can
 follow if one is needed; the test of the boundary is that the second adapter needs no change above
 it.
@@ -214,7 +214,7 @@ surface finish (bright, zinc-plated, black oxide) without changing its density.
 
 A library is a document that can extend another: it names the libraries it builds on, pinned by content hash as
 components are, adds entries, and overrides fields of existing ones by id. 507 extends the shared library with its
-own entries this way, and what turns out general moves back (§8).
+own entries this way, and what turns out general moves back (§9).
 
 ### Where it is used
 
@@ -237,31 +237,90 @@ Values below are typical, to be sourced per entry when it is added.
 | sheet plastics | PMMA (cast and extruded), clear, tinted and opaque | about 1,180 |
 | boards | MDF, birch plywood | about 600 to 800; about 650 to 700 |
 
-## 6. What this gives the brief
+## 6. Standards, and what glTF teaches
+
+Reinventing is costly, so each part of the plan is checked against the standards first. Status as of 2026-11-30, from
+each standard's own page.
+
+| what | standard | status | use here |
+|---|---|---|---|
+| exact geometry, assemblies, product data | STEP AP242, "Managed model-based 3D engineering" | ISO 10303-242:2025, edition 4 | exchange; we export STEP today (`io/Step`), materials and kinematics can follow |
+| real-time delivery of meshes and looks | glTF 2.0 (Khronos) | ISO/IEC 12113:2022; glTF 2.1 announced June 2026 | view export (#143); the appearance model of §5 |
+| printing | 3MF (3MF Consortium) | ISO/IEC 25422:2025; core 1.4.0, materials 1.2.1 | print export (#145) |
+| scenes with NURBS | OpenUSD (Alliance for OpenUSD) | core specification ratified; release 26.11 | `UsdGeomNurbsPatch` has rational weights and trim curves; a possible export |
+| very large models on the web | OGC 3D Tiles | 1.1 | if scenes outgrow one file |
+| richer material looks | OpenPBR Surface (ASWF), with MaterialX | 1.1.2, October 2026 | beyond glTF's model, if needed |
+
+What has **no** standard: a parametric node graph and its evaluation (STEP has parts for parameters and
+construction history that are rarely implemented), exploded views computed from geometry, and embeddable CAD view
+components. These are what this project builds; everything else maps onto the table.
+
+### Is our work a "glTF for NURBS"?
+
+In part. glTF describes a **result**: meshes, materials and a node tree, ready to draw. Our graph document
+describes a **recipe**: parameters and operations that the engine evaluates into exact solids. A glTF for NURBS
+would be a format for the result's exact geometry, and that is being tried:
+
+* **`KITTYCAD_boundary_representation`** (Zoo, formerly KittyCAD; glTF pull request #2343, a draft since November
+  2023): B-reps in glTF's JSON (curves, surfaces including NURBS with weights, edges, loops, faces, shells), stored
+  next to their meshes, as an open alternative to STEP. It has not been ratified.
+* glTF 2.1's plans (Khronos blog, June 2026) add double-precision accessors, unique ids and external assets, but no
+  B-rep, and say glTF should not become an authoring or interchange format.
+
+So the result side has STEP for exchange, and perhaps a glTF B-rep extension later; we export to those rather than
+define our own. The recipe side has no standard, and our graph document fills it.
+
+### What glTF's design teaches the document and the scene
+
+1. **A small core, and extensions with names and rules.** Every glTF object can carry `extensions`; a file lists
+   them in `extensionsUsed`, and those a reader must understand in `extensionsRequired`; names carry a prefix (`KHR_`
+   Khronos, `EXT_` several vendors, a vendor's own); an extension may not change the meaning of the core. Our graph
+   documents refuse unknown keys (docs/formats.md, "Stability"), which keeps typos out but leaves 507 no way to add
+   its own node types or fields without forking (§9). Adopting glTF's pattern fixes both: unknown extensions are
+   refused only when listed as required.
+2. **Binary data apart from the JSON.** Buffers, views into them and typed accessors keep large arrays out of the
+   JSON. The scene of §4 and imported meshes (#88) should do the same; the worker already sends transferable arrays.
+3. **Identity.** glTF refers to objects by index in arrays, and names are not unique, so objects had no stable
+   identity; 2.1 adds unique ids. Our documents use string ids and persistent face names, which merge, diff and
+   survive edits. Keep them.
+4. **Units and precision written down.** glTF fixes metres, yet calls vertex positions "unitless" in one table,
+   and allows only 32-bit floats until 2.1. Our documents fix millimetres; exports must convert and say so, and
+   exact geometry stays in 64-bit numbers.
+5. **No renderer in the file.** glTF 1.0's shader techniques were dropped from 2.0 (archived as
+   `KHR_techniques_webgl`), leaving one material model every renderer implements. Our looks and materials keep to
+   parameters, never shaders.
+6. **Versions that only add, and a validator.** glTF's minor versions are backward and forward compatible, with
+   `asset.minVersion` for what a reader must support, and there is an official validator. Our stability rules and
+   schema ratchet do the same; a validator usable without the kernel is the schema, and should stay that.
+
+## 7. What this gives the brief
 
 | asked | how |
 |---|---|
 | not tied to a framework | only the drawing adapter imports one; the layer check enforces it, as it does for the kernel now |
 | view cube, sections, large models | ours, on exact geometry; designs taken from xeokit and Speckle |
 | exploded views, industry style | in the kernel, from contacts and joints (Li et al. 2008); radial as the fallback |
-| 507 first | it uses the whole stack and changes only what it must, through extension points in each layer (§8) |
+| 507 first | it uses the whole stack and changes only what it must, through extension points in each layer (§9) |
 | customizers, pure NURBS viewers | `<nurbs-customizer>` and `<nurbs-view>` |
 | a shared library of materials | §5: plain data with appearance and physical values, extended by id |
+| reuse standards | §6: STEP, glTF, 3MF, USD for results; our own format only for the recipe |
 | our 3D anywhere, features chosen | web components with feature attributes |
 
-## 7. Order
+## 8. Order
 
 1. Engine package: the worker and its protocol out of the editor, used by both apps.
 2. Scene and the three.js adapter: one drawing code for both apps; the editor and the viewer move onto it with no
    visible change.
 3. The materials library (§5): the schema, the first entries, looks by id and weights from densities. It depends
    on nothing above, so it can start at any time.
-4. `<nurbs-view>` with the view cube and sections with exact caps.
-5. `<nurbs-customizer>`.
-6. Exploded views in the kernel, after the contacts of #150 and the joint axes of #152.
-7. Measurement and picking to nodes, with #179.
+4. Extensions in the graph document, on glTF's pattern (§6): `extensions`, `extensionsUsed` and
+   `extensionsRequired`, with prefixes, so 507 can add node types and fields without forking.
+5. `<nurbs-view>` with the view cube and sections with exact caps.
+6. `<nurbs-customizer>`.
+7. Exploded views in the kernel, after the contacts of #150 and the joint axes of #152.
+8. Measurement and picking to nodes, with #179.
 
-## 8. Decisions
+## 9. Decisions
 
 Decided:
 
