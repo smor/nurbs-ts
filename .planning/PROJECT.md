@@ -37,7 +37,7 @@ One issue per phase, each in `.planning/REQUIREMENTS.md`:
 
 - [ ] Engine package with a typed protocol, out of the editor (#193)
 - [ ] Scene: a plain-data description of what is shown, shared by every app (#194)
-- [ ] Drawing adapter on three.js WebGPU with WebGL 2 fallback; editor and viewer moved onto it (#195)
+- [ ] Drawing adapter on three.js WebGPU with WebGL 2 fallback; editor and viewer moved onto it (#195), first choosing the headless render check (#169)
 - [ ] Wire types: points, vectors, planes, curves, surfaces and the rest (#175)
 - [ ] Seeds and a counter-based random generator (#177)
 - [ ] Materials library with appearance and physical values; weights per part (#196)
@@ -49,7 +49,7 @@ One issue per phase, each in `.planning/REQUIREMENTS.md`:
 - npm packages and a documentation site — "npm packages: no rush" (decision, 29–30 November 2026)
 - OpenUSD export — "No OpenUSD export" (decision)
 - xeokit code — design reference only, AGPL-3.0 (decision)
-- Any visible change in the editor or the viewer — milestone 1 moves the drawing, it does not redesign it
+- Any change to what the editor or the viewer already show — milestone 1 moves the drawing, it does not redesign it. Additions the issues ask for (#175's wire colours and shapes, #177's nodes) are in scope (reading approved with the roadmap, 2026-11-30)
 - Turning meshes back into model geometry — AGENTS.md, "Exact geometry first"
 
 ## Context

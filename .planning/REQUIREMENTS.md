@@ -38,6 +38,8 @@ issue is the source of truth for each group; a requirement here never widens its
 - [ ] **DRW-05**: Drawing features (a material, an overlay, a tool) are added through a registration call
 - [ ] **DRW-06**: The editor and the viewer draw through the adapter with no visible change, compared on fixtures
 - [ ] **DRW-07**: The same pages work with WebGPU turned off (WebGL 2)
+- [ ] **DRW-08**: A first step answers #169's questions and picks the headless render check (headless-gl in Node, or Playwright with headless Chromium/SwiftShader); its PR closes #169 or comments the result, and #169 moves to milestone 1 (owner, 2026-11-30)
+- [ ] **DRW-09**: Each half of the fixture comparison states where it runs: WebGL 2 headless in `npm run check`; WebGPU where a device is really available, as a separate check outside the pre-push hook if not headless. It is never claimed as checked where it is not (owner, 2026-11-30)
 
 ### Wire types (#175)
 
@@ -70,13 +72,13 @@ issue is the source of truth for each group; a requirement here never widens its
 ### Boolean speed (#66)
 
 - [ ] **BOOL-01**: Boolean classification uses a bounding volume hierarchy instead of rays against each solid's whole tessellation
-- [ ] **BOOL-02**: Cutting six windows one by one (#66's `D-six-windows` repro) no longer doubles per cut; the time per cut is measured and stated in the test's budget
+- [ ] **BOOL-02**: Cutting six windows one by one (#66's `D-six-windows` repro) no longer doubles per cut: in one run, the 6th cut takes at most 1.5 times the 1st. No absolute budget in seconds (owner, 2026-11-30)
 - [ ] **BOOL-03**: The results keep their volumes (23091 − N·1830.9 mm³ for N windows) and stay closed 2-manifolds
 
 ## v2 Requirements
 
 Milestones 2 to 4 of `docs/roadmap.md`, planned when each starts (lists and lacing #176, node docs #178, curve families
-#180 to #182, exact p-curves #32, sketch constraints #197, `nurbs-view`, headless render tests #169, glTF export #143, and
+#180 to #182, exact p-curves #32, sketch constraints #197, `nurbs-view`, glTF export #143, and
 the rest).
 
 ## Out of Scope
@@ -87,7 +89,7 @@ the rest).
 | npm packages, documentation site | "No rush" (roadmap decision) |
 | OpenUSD export | Roadmap decision |
 | xeokit code | Design reference only, AGPL-3.0 |
-| Visible changes to the editor or the viewer | Milestone 1 requires "no visible change" |
+| Changes to what the editor or the viewer already show | Milestone 1 requires "no visible change" on the existing fixtures; additions the issues ask for (#175's wire colours and shapes, #177's nodes) are in scope |
 | Fields as wire types | #175: "Field comes later, see the fields sub-issue" |
 
 ## Traceability
@@ -96,12 +98,58 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| ENG-01 | Phase 1 | Pending |
+| ENG-02 | Phase 1 | Pending |
+| ENG-03 | Phase 1 | Pending |
+| ENG-04 | Phase 1 | Pending |
+| ENG-05 | Phase 1 | Pending |
+| ENG-06 | Phase 1 | Pending |
+| ENG-07 | Phase 1 | Pending |
+| ENG-08 | Phase 1 | Pending |
+| ENG-09 | Phase 1 | Pending |
+| SCN-01 | Phase 2 | Pending |
+| SCN-02 | Phase 2 | Pending |
+| SCN-03 | Phase 2 | Pending |
+| SCN-04 | Phase 2 | Pending |
+| SCN-05 | Phase 2 | Pending |
+| SCN-06 | Phase 2 | Pending |
+| DRW-01 | Phase 3 | Pending |
+| DRW-02 | Phase 3 | Pending |
+| DRW-03 | Phase 3 | Pending |
+| DRW-04 | Phase 3 | Pending |
+| DRW-05 | Phase 3 | Pending |
+| DRW-06 | Phase 3 | Pending |
+| DRW-07 | Phase 3 | Pending |
+| DRW-08 | Phase 3 | Pending |
+| DRW-09 | Phase 3 | Pending |
+| WIRE-01 | Phase 4 | Pending |
+| WIRE-02 | Phase 4 | Pending |
+| WIRE-03 | Phase 4 | Pending |
+| WIRE-04 | Phase 4 | Pending |
+| WIRE-05 | Phase 4 | Pending |
+| WIRE-06 | Phase 4 | Pending |
+| SEED-01 | Phase 5 | Pending |
+| SEED-02 | Phase 5 | Pending |
+| SEED-03 | Phase 5 | Pending |
+| SEED-04 | Phase 5 | Pending |
+| SEED-05 | Phase 5 | Pending |
+| SEED-06 | Phase 5 | Pending |
+| MAT-01 | Phase 6 | Pending |
+| MAT-02 | Phase 6 | Pending |
+| MAT-03 | Phase 6 | Pending |
+| MAT-04 | Phase 6 | Pending |
+| MAT-05 | Phase 6 | Pending |
+| MAT-06 | Phase 6 | Pending |
+| MAT-07 | Phase 6 | Pending |
+| BOOL-01 | Phase 7 | Pending |
+| BOOL-02 | Phase 7 | Pending |
+| BOOL-03 | Phase 7 | Pending |
 
 **Coverage:**
-- v1 requirements: 44 total
-- Mapped to phases: 0
-- Unmapped: 44 ⚠️
+- v1 requirements: 46 total
+- Mapped to phases: 46
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-11-30*
-*Last updated: 2026-11-30 after initial definition*
+*Last updated: 2026-11-30 after roadmap approval (DRW-08, DRW-09, BOOL-02 changed by the owner)*

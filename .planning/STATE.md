@@ -1,0 +1,88 @@
+---
+gsd_state_version: '1.0'
+milestone: v1.0
+milestone_name: One engine, one view
+status: planning
+last_updated: 2026-11-30T13:21:36Z
+last_activity: 2026-11-30
+progress:
+  total_phases: 7
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+---
+
+# Project State
+
+## Project Reference
+
+See: .planning/PROJECT.md (updated 2026-11-30)
+
+**Core value:** 507 builds its parts through the engine package, and the editor and the viewer draw through the one adapter with no visible change, while every result stays exact, deterministic and manifold.
+**Current focus:** Phase 1, Engine package (#193). Phases 4, 5, 6 and 7 have no dependencies and may run in parallel.
+
+## Current Position
+
+Phase: 1 of 7 (Engine package)
+Plan: 0 of TBD in current phase
+Status: Ready to plan
+Last activity: 2026-11-30 — Roadmap approved: 7 phases, 46 of 46 requirements mapped (DRW-08, DRW-09 added; BOOL-02 changed)
+
+Progress: [░░░░░░░░░░] 0%
+
+## Performance Metrics
+
+**Velocity:**
+- Total plans completed: 0
+- Average duration: -
+- Total execution time: 0 hours
+
+**By Phase:**
+
+| Phase | Plans | Total | Avg/Plan |
+|-------|-------|-------|----------|
+| - | - | - | - |
+
+**Recent Trend:**
+- Last 5 plans: -
+- Trend: -
+
+*Updated after each plan completion*
+
+## Accumulated Context
+
+### Decisions
+
+Decisions are logged in PROJECT.md Key Decisions table.
+Recent decisions affecting current work:
+
+- [Roadmap]: Seven phases, one per issue of GitHub milestone 1, each landing by its own `claude/<issue>-<slug>` branch and PR to main (the owner, 2026-11-30)
+- [Roadmap]: Platform track 1 → 2 → 3. Phases 4, 5, 6 and 7 have no dependencies and run in parallel with it (roadmap decision)
+- [Roadmap]: The milestone branch holds only `.planning/` notes; `docs/roadmap.md` is not edited by any phase (the owner, 2026-11-30)
+
+### Pending Todos
+
+None yet.
+
+### Blockers/Concerns
+
+- None of the seven issues has `ready-for-agent` (checked 2026-11-30). Planning may go ahead; a phase executes only once its issue has the label or the owner says so.
+- [Phase 1]: ENG-09 is checked in smor/507 through a `request` issue and its acceptance probe. Phase 1's PR can land first; ENG-09 stays open until the probe passes on the build 507 uses.
+- [Phases 3, 4]: "No visible change" is read as applying to the existing fixtures; #175's wire colours and shapes are additions. The owner approved this reading with the roadmap, 2026-11-30.
+- [Parallel tracks]: Phases 1 and 4 share the worker messages, and Phases 3, 4 and 6 share the editor's drawing code. The later PR rebases onto the earlier (ROADMAP.md, "Execution tracks").
+- [Phase 7]: #66 has no "Done when" section; Phase 7's criteria come from BOOL-01 to BOOL-03 in REQUIREMENTS.md.
+
+## Deferred Items
+
+Items acknowledged and deferred at milestone close, most recent first:
+
+| Category | Item | Status | Deferred At | Milestone |
+|----------|------|--------|-------------|-----------|
+| *(none)* | | | | |
+
+## Session Continuity
+
+Last session: 2026-11-30 13:21
+Stopped at: Roadmap and state created; next is `/gsd-plan-phase 1` (or 4, 5, 6, 7 in parallel)
+Resume file: None
