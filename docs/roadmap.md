@@ -68,23 +68,25 @@ Nothing is removed before what replaces it is in place and tested.
 |---|---|---|
 | graph | points, vectors, planes, curves, surfaces on wires; lists and lacing; seeds; docs per node | #174 to #178 |
 | geometry library | the families of #180 to #191 | #180 to #191 |
-| 2D sketches | constraints and a solver, the Fusion way, so models feel solved | to open |
+| 2D sketches | constraints and a solver, the Fusion way, so models feel solved | #197 |
 | assemblies | placements, instances, joints, motion, bills of materials | #152, #150 |
-| materials | a shared library, appearance and physical values | to open |
+| materials | a shared library, appearance and physical values | #196 |
 | exchange | STEP import, face names and a recipe link in STEP, glTF, 3MF | #88, #143, #145 |
-| view | scene, WebGPU adapter, view cube, sections with exact caps, measurement, exploded views, picking to nodes | #179 |
+| view | scene, WebGPU adapter, view cube, sections with exact caps, measurement, exploded views, picking to nodes | #194, #195, #179 |
 | embedding | `nurbs-view`, `nurbs-customizer`, `nurbs-editor` web components | to open |
 | packaging | the packages of [packages.md](packages.md) on npm, a documentation site | no rush |
 
 ## The plan
 
+The milestones are GitHub milestones 1 to 4, each with its issues; new work for a milestone gets an issue there first.
+
 | track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
 |---|---|---|---|---|
-| platform | engine package; scene format; three.js adapter, WebGPU with WebGL 2 fallback | document extensions; headless render tests (#169) | npm packages and a documentation site, when needed | stable APIs for other projects |
+| platform | engine package (#193); scene format (#194); three.js adapter, WebGPU with WebGL 2 fallback (#195) | document extensions; headless render tests (#169) | npm packages and a documentation site, when needed | stable APIs for other projects |
 | library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
-| kernel | BVH classification for Booleans (#66) | exact p-curves (#32); sketch constraints and their solver | Booleans of results (exact-booleans plan) | Boolean limits closed; certification by default |
+| kernel | BVH classification for Booleans (#66) | exact p-curves (#32); sketch constraints and their solver (#197) | Booleans of results (exact-booleans plan) | Boolean limits closed; certification by default |
 | view and embedding | editor and viewer on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps | `nurbs-customizer`; picking to nodes, measurement (#179) | exploded views played in the view |
-| product data | materials schema, first entries, weights per part | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
+| product data | materials schema, first entries, weights per part (#196) | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
 
 The test that closes each milestone:
 
