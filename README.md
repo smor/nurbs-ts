@@ -208,7 +208,7 @@ then read [CONTRIBUTING.md](CONTRIBUTING.md).
 * Only TypeScript/JavaScript is supported. The Haxe build and its C#, C++, Python and PHP targets are gone.
 * `_Async` methods still return promises, but run on the calling thread. The web worker pool is not ported yet.
 * `serialize` writes JSON instead of Haxe's serialization format.
-* The HTML examples in `examples/`, the benchmarks and the docs site still refer to the old `build/js` bundle and have not been updated.
+* The HTML examples in `examples/` still refer to the old `build/js` bundle and have not been updated. The upstream benchmarks and docs site were removed.
 
 ## License
 
