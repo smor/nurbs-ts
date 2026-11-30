@@ -270,6 +270,64 @@ would be a format for the result's exact geometry, and that is being tried:
 So the result side has STEP for exchange, and perhaps a glTF B-rep extension later; we export to those rather than
 define our own. The recipe side has no standard, and our graph document fills it.
 
+### STEP AP242: the result format, not the recipe
+
+STEP is the closest standard to the kernel, so the question is whether it should be the main format rather than an
+export. It should not, and it should be more than an export.
+
+What it would give as the main format: every CAD system reads it, it is the format for long-term archiving, and one
+file carries exact geometry, assemblies, tolerances, materials and kinematics. What it would cost:
+
+* **The recipe is lost.** AP242 files store the evaluated shape. The parts that describe parameters, constraints
+  and construction history are not read by CAD systems we know of (see "Recipes" below), so a STEP file reopens as a
+  frozen solid. The graph, customizers and 507's parametric parts all need the recipe.
+* **No stable identity.** Entities are numbered per file (`#1234`), as glTF's are indexed: a number means nothing
+  after an edit, and two files of one part do not diff. Our persistent face names (docs/model.md) are what lets a
+  later node, 507 or a test refer to a face across edits.
+* **Weight.** Part 21 is verbose text over a very large schema: right for exchange, costly as the format read on
+  every edit in a browser.
+
+Where STEP should be first-class:
+
+* **Export of every output**, checked against OpenCascade in CI, carrying materials (§5), assemblies and, later,
+  kinematics (#152).
+* **Face names in the file.** The CAx-IF practice for user-defined attributes (v1.5, 2016) attaches key and value
+  pairs to a product, a component instance or a geometry element (through `shape_aspect`), so each exported face can
+  carry its persistent name and another tool, or a re-import, finds it.
+* **A link back to the recipe.** The CAx-IF practice for external references (release 3.1, 2014) lets a STEP file
+  reference a document of any format through `document_file` and `applied_document_reference`, so a STEP file can
+  name the graph document, and its hash, that it came from.
+* **Import.** Supplier parts (bolts, bearings, motors) are published as STEP. Reading them as exact solids, usable
+  as Boolean operands and in assemblies, extends #88 (imported meshes) and is the strongest reason to invest.
+
+### Recipes: what the standards and the literature offer
+
+* **ISO 10303-55, -108 and -111** are STEP's parts for recipes: procedural and hybrid representation (construction
+  history), parameterisation and constraints for explicit geometric models, and elements for the procedural
+  modelling of solid shapes. J. Kim, M. J. Pratt, R. G. Iyer and R. D. Sriram, "Data exchange of parametric CAD
+  models using ISO 10303-108", NISTIR 7433 (NIST, 2007), built a prototype translator through CAD systems' APIs. The
+  difficulties they list are why these parts did not spread: the same feature means different things in different
+  systems, systems create parameters and constraints implicitly, features do not map one to one, and numerical
+  accuracy differs. No mainstream CAD system we found reads or writes them.
+* **Persistent naming** is the part of the problem the literature has studied most. V. Capoyleas, X. Chen and
+  C. M. Hoffmann, "Generic naming in generative, constraint-based design" (Purdue technical report CSD-TR-94-011,
+  1994, revised 1995), name each face from the feature and sketch element that made it, and intersection edges from their
+  topological context; symmetric cases (a toroidal hole) can stay ambiguous. A review, "Mechanisms of persistent
+  identification of topological entities in CAD systems" (*Alexandria Engineering Journal*, 2018), sorts the
+  approaches into topology-based, geometry-based and combined, and concludes that a combination is needed. Our names
+  follow the generative approach (from the feature history, docs/model.md); the cases the literature names are tests
+  to add.
+* **Open graph and history formats.** Dynamo (Autodesk, Apache-2.0) saves its graphs as JSON files; Grasshopper and
+  Onshape's FeatureScript are proprietary. Code-CAD (OpenSCAD, CadQuery, build123d, Zoo's KCL) makes the recipe a
+  program. The Fusion 360 Gallery dataset (K. Willis et al., *ACM Transactions on Graphics* 40(4), SIGGRAPH 2021)
+  stores 8,625 design sequences as JSON timelines of sketches and extrusions; its licence allows non-commercial research only,
+  so the idea is reusable and the data is not.
+
+So no standard describes recipes in a way that is used and could be adopted. What can be reused with benefit: the
+vocabulary of ISO 10303-108 and -111 (so our node types and their parameters map onto them, should an export become
+worth it), the persistent-naming literature (its failure cases as tests), and the code-CAD idea (the typed code API
+of #179, built from the same registry as the nodes). The graph document stays our own, and the place to invest.
+
 ### What glTF's design teaches the document and the scene
 
 1. **A small core, and extensions with names and rules.** Every glTF object can carry `extensions`; a file lists
@@ -303,7 +361,7 @@ define our own. The recipe side has no standard, and our graph document fills it
 | 507 first | it uses the whole stack and changes only what it must, through extension points in each layer (§9) |
 | customizers, pure NURBS viewers | `<nurbs-customizer>` and `<nurbs-view>` |
 | a shared library of materials | §5: plain data with appearance and physical values, extended by id |
-| reuse standards | §6: STEP, glTF, 3MF, USD for results; our own format only for the recipe |
+| reuse standards | §6: STEP, glTF, 3MF, USD for results; our own format only for the recipe, which no standard in use covers |
 | our 3D anywhere, features chosen | web components with feature attributes |
 
 ## 8. Order
@@ -315,10 +373,12 @@ define our own. The recipe side has no standard, and our graph document fills it
    on nothing above, so it can start at any time.
 4. Extensions in the graph document, on glTF's pattern (§6): `extensions`, `extensionsUsed` and
    `extensionsRequired`, with prefixes, so 507 can add node types and fields without forking.
-5. `<nurbs-view>` with the view cube and sections with exact caps.
-6. `<nurbs-customizer>`.
-7. Exploded views in the kernel, after the contacts of #150 and the joint axes of #152.
-8. Measurement and picking to nodes, with #179.
+5. STEP as a first-class result (§6): face names as attributes, a reference to the graph document, and import of
+   supplier parts as exact solids (#88).
+6. `<nurbs-view>` with the view cube and sections with exact caps.
+7. `<nurbs-customizer>`.
+8. Exploded views in the kernel, after the contacts of #150 and the joint axes of #152.
+9. Measurement and picking to nodes, with #179.
 
 ## 9. Decisions
 
