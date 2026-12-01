@@ -1,5 +1,6 @@
 import type { GraphDocument } from "../model/Graph.js";
 import { Engine } from "./Engine.js";
+import type { EngineSend } from "./Engine.js";
 import type { EnginePort, EngineReply, Extras, FileReply, RefusedReply } from "./Protocol.js";
 
 /** What a view hears: every reply to one of its requests, as received. */
@@ -18,17 +19,30 @@ type ExportCall = { doc : GraphDocument, output? : string, format : "stl", name?
 export class EngineView {
 
     private counter = 0;
+    private open = true;
 
     /**
      * @param id the name the engine knows this view by
      * @param post sends a request to the engine
      * @param listenTo adds a listener of this view's replies, and gives the function that removes it
+     * @param release tells the client the view is closed
      */
     public constructor(
         public readonly id : string,
         private readonly post : ( message : object ) => void,
         private readonly listenTo : ( listener : EngineListener ) => () => void,
+        private readonly release : () => void = () => {},
     ) {}
+
+    /**
+     * Closes the view: its listeners are dropped and its name is free again. The replies that still come for it (to a request
+     * sent before) reach the client's own listener (`EngineClient.listen`). Closing twice does nothing.
+     */
+    public close() : void {
+        if (!this.open) return;
+        this.open = false;
+        this.release();
+    }
 
     /**
      * Sends an evaluate request. The replies reach the listeners (`listen`).
@@ -37,6 +51,7 @@ export class EngineView {
      * any other field is an extra, which the engine echoes on every reply
      */
     public evaluate( request : ViewRequest ) : void {
+        if (!this.open) throw new Error( `the view "${this.id}" is closed` );
         this.post( { ...request, kind : "evaluate", view : this.id, seq : request.seq ?? ++this.counter } );
     }
 
@@ -47,6 +62,7 @@ export class EngineView {
      * @returns a function that removes this listener
      */
     public listen( listener : EngineListener ) : () => void {
+        if (!this.open) throw new Error( `the view "${this.id}" is closed` );
         return this.listenTo( listener );
     }
 
@@ -72,13 +88,17 @@ export class EngineView {
 
 // the two ends of an in-process channel: a message is copied at post time (transferring the buffers it lists) and
 // delivered on a later macrotask, so each side sees the copies and the ordering a worker would give it
+// (closing either end ends the channel: what is posted afterwards, or still on its way, is dropped, as a MessagePort does)
 const channel = () : [EnginePort, EnginePort] => {
     const listeners : [Array<( event : { data : unknown } ) => void>, Array<( event : { data : unknown } ) => void>] = [[], []];
+    let closed = false;
     const end = ( me : 0 | 1 ) : EnginePort => ({
         postMessage( message : unknown, transfer : Array<ArrayBuffer> ) {
+            if (closed) return;
             const data = structuredClone( message, { transfer } );
-            setTimeout( () => { for (const l of listeners[1 - me]) l( { data } ); }, 0 );
+            setTimeout( () => { if (!closed) for (const l of listeners[1 - me]) l( { data } ); }, 0 );
         },
+        close() { closed = true; listeners[0].length = 0; listeners[1].length = 0; },
         addEventListener( _type : "message", listener : ( event : { data : unknown } ) => void ) { listeners[me].push( listener ); },
     });
     return [end( 0 ), end( 1 )];
@@ -90,21 +110,26 @@ const channel = () : [EnginePort, EnginePort] => {
  */
 export class EngineClient {
 
+    // the open views, by id, with their listeners
     private readonly views = new Map<string, Set<EngineListener>>();
     // the exports waiting for their file, by id (the same id twice waits in order)
     private readonly exports = new Map<string, Array<( reply : ( FileReply | RefusedReply ) & Extras ) => void>>();
     private readonly unclaimed = new Set<EngineListener>();
     private count = 0;
     private exported = 0;
+    private closed = false;
 
     /**
      * @param port the port the engine listens on, at its other end; started here when it has to be
      */
     public constructor( private readonly port : EnginePort ) {
         port.addEventListener( "message", e => {
+            if (this.closed) return;
             const reply = e.data as ( EngineReply & Extras ) | null;
             if (reply == null || typeof reply != "object") return;
-            if (typeof reply.view == "string") { for (const l of [...this.views.get( reply.view ) ?? []]) l( reply ); return; }
+            // a reply for a view that is open goes to it; one for a view that is closed or unknown goes to `listen`
+            const mine = typeof reply.view == "string" ? this.views.get( reply.view ) : undefined;
+            if (mine != null) { for (const l of [...mine]) l( reply ); return; }
             // a file or a refusal of an export is the answer its `export` waits for
             const waiting = ( reply.kind == "file" || reply.kind == "refused" ) && typeof reply.id == "string" ? this.exports.get( reply.id ) : undefined;
             if (waiting != null && waiting.length > 0) { waiting.shift()!( reply as ( FileReply | RefusedReply ) & Extras ); return; }
@@ -114,17 +139,21 @@ export class EngineClient {
     }
 
     /**
-     * A view: a named stream of requests and their replies. A newer request of a view supersedes its older ones.
+     * A view: a named stream of requests and their replies. A newer request of a view supersedes its older ones, and only
+     * those: other views of this client, and views of other clients (even with the same name), are not touched.
      *
-     * @param id the view's name (default: `view-1`, `view-2`, ...)
+     * @param id the view's name (default: `view-1`, `view-2`, ... the first not open)
+     * @throws Error when a view of this id is open on this client (close it first)
      */
-    public view( id = "view-" + ++this.count ) : EngineView {
-        return new EngineView( id, m => this.port.postMessage( m, [] ), listener => {
-            const set = this.views.get( id ) ?? new Set<EngineListener>();
-            this.views.set( id, set );
+    public view( id? : string ) : EngineView {
+        if (id == null) { do id = "view-" + ++this.count; while (this.views.has( id )); }
+        else if (this.views.has( id )) throw new Error( `a view "${id}" is already open on this client` );
+        const name = id, set = new Set<EngineListener>();
+        this.views.set( name, set );
+        return new EngineView( name, m => this.port.postMessage( m, [] ), listener => {
             set.add( listener );
             return () => { set.delete( listener ); };
-        } );
+        }, () => { if (this.views.get( name ) === set) this.views.delete( name ); set.clear(); } );
     }
 
     /**
@@ -155,14 +184,32 @@ export class EngineClient {
     }
 
     /**
+     * Closes the client: every view and listener is dropped, replies that arrive afterwards are ignored, and the port is
+     * closed when it can be (a `MessagePort`, a `local` pair); a `Worker` is left to its owner to terminate. Call it when
+     * the client is done: an open `MessagePort` keeps a Node process alive. An export still waiting for its file is never
+     * answered.
+     */
+    public close() : void {
+        this.closed = true;
+        for (const set of this.views.values()) set.clear();
+        this.views.clear();
+        this.exports.clear();
+        this.unclaimed.clear();
+        this.port.close?.();
+    }
+
+    /**
      * A client with an engine in the same realm, as a worker would be: each message is copied with `structuredClone` at
-     * post time and delivered on a later macrotask, so the engine sees copies, and in the order, a worker's would.
+     * post time and delivered on a later macrotask, so the engine sees copies, and in the order, a worker's would. Each
+     * client made for one engine is a connection of its own (see `Engine.handle`), sharing the engine's cache.
      *
-     * @param engine the engine to talk to (default: a new one)
+     * @param engine the engine to talk to (default: a new one); pass the same engine to several clients to share it
      */
     public static local( engine : Engine = new Engine() ) : EngineClient {
         const [page, inside] = channel();
-        inside.addEventListener( "message", e => { void engine.handle( e.data, ( reply, transfer ) => inside.postMessage( reply, transfer ) ); } );
+        // one `send` for the life of this client: it is the connection the engine keeps the views' newest requests under
+        const send : EngineSend = ( reply, transfer ) => inside.postMessage( reply, transfer );
+        inside.addEventListener( "message", e => { void engine.handle( e.data, send ); } );
         return new EngineClient( page );
     }
 }
