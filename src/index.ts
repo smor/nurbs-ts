@@ -130,6 +130,8 @@ import { Model, ModelError } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
 import { Expr } from "./model/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
+import { Meshes } from "./engine/Meshes.js";
+export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";
@@ -252,6 +254,7 @@ export {
     GraphError,
     ModelError,
     Expr,
+    Meshes,
     registerSerializable,
 };
 
