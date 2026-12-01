@@ -12,13 +12,15 @@ type ViewRequest = { seq? : number, doc : GraphDocument, output? : string, shelf
 // a caller's export request: what an export request holds besides `kind`, with an `id` the client makes up when it is absent
 type ExportCall = { doc : GraphDocument, output? : string, format : "stl", name? : string, id? : string } & Extras;
 
+// a counter from 1: the seq numbers of a view made on its own
+const counter = () : ( () => number ) => { let n = 0; return () => ++n; };
+
 /**
  * A caller's channel to an engine: it asks, and hears the replies to what it asked. Views of one client share its
  * port, and, through the engine, its cache. Get one from `EngineClient.view`.
  */
 export class EngineView {
 
-    private counter = 0;
     private open = true;
 
     /**
@@ -26,12 +28,15 @@ export class EngineView {
      * @param post sends a request to the engine
      * @param listenTo adds a listener of this view's replies, and gives the function that removes it
      * @param release tells the client the view is closed
+     * @param next gives the next seq of this view's name; the client keeps it per name, so a view reopened under a name
+     * never reuses a seq of the view that had it before (whose replies may still be on their way)
      */
     public constructor(
         public readonly id : string,
         private readonly post : ( message : object ) => void,
         private readonly listenTo : ( listener : EngineListener ) => () => void,
         private readonly release : () => void = () => {},
+        private readonly next : () => number = counter(),
     ) {}
 
     /**
@@ -47,12 +52,13 @@ export class EngineView {
     /**
      * Sends an evaluate request. The replies reach the listeners (`listen`).
      *
-     * @param request the document, the output (default: the document's first), and `seq` (default: this view's own counter);
+     * @param request the document, the output (default: the document's first), and `seq` (default: the next number of this
+     * view's name on its client, which goes on counting when a view of the same name is closed and opened again);
      * any other field is an extra, which the engine echoes on every reply
      */
     public evaluate( request : ViewRequest ) : void {
         if (!this.open) throw new Error( `the view "${this.id}" is closed` );
-        this.post( { ...request, kind : "evaluate", view : this.id, seq : request.seq ?? ++this.counter } );
+        this.post( { ...request, kind : "evaluate", view : this.id, seq : request.seq ?? this.next() } );
     }
 
     /**
@@ -73,7 +79,7 @@ export class EngineView {
      * @param request as `evaluate`
      */
     public run( request : ViewRequest ) : Promise<Array<EngineReply & Extras>> {
-        const seq = request.seq ?? ++this.counter;
+        const seq = request.seq ?? this.next();
         return new Promise( resolve => {
             const replies : Array<EngineReply & Extras> = [];
             const stop = this.listen( reply => {
@@ -115,6 +121,9 @@ export class EngineClient {
     // the exports waiting for their file, by id (the same id twice waits in order)
     private readonly exports = new Map<string, Array<( reply : ( FileReply | RefusedReply ) & Extras ) => void>>();
     private readonly unclaimed = new Set<EngineListener>();
+    // the last seq given under each view name: it outlives the view, so that a view reopened under a name never reuses a
+    // seq whose replies may still come (the engine would also take the new request for the old one, and not supersede it)
+    private readonly seqs = new Map<string, number>();
     private count = 0;
     private exported = 0;
     private closed = false;
@@ -127,12 +136,17 @@ export class EngineClient {
             if (this.closed) return;
             const reply = e.data as ( EngineReply & Extras ) | null;
             if (reply == null || typeof reply != "object") return;
+            // a file or a refusal with the id of an export that waits is its answer: looked at first, because a refused
+            // export may carry a `view` (an extra the engine refuses), and its promise must still settle
+            const waiting = ( reply.kind == "file" || reply.kind == "refused" ) && typeof reply.id == "string" ? this.exports.get( reply.id ) : undefined;
+            if (waiting != null && waiting.length > 0) {
+                waiting.shift()!( reply as ( FileReply | RefusedReply ) & Extras );
+                if (waiting.length == 0) this.exports.delete( reply.id as string );
+                return;
+            }
             // a reply for a view that is open goes to it; one for a view that is closed or unknown goes to `listen`
             const mine = typeof reply.view == "string" ? this.views.get( reply.view ) : undefined;
             if (mine != null) { for (const l of [...mine]) l( reply ); return; }
-            // a file or a refusal of an export is the answer its `export` waits for
-            const waiting = ( reply.kind == "file" || reply.kind == "refused" ) && typeof reply.id == "string" ? this.exports.get( reply.id ) : undefined;
-            if (waiting != null && waiting.length > 0) { waiting.shift()!( reply as ( FileReply | RefusedReply ) & Extras ); return; }
             for (const l of [...this.unclaimed]) l( reply );
         } );
         port.start?.();
@@ -153,7 +167,11 @@ export class EngineClient {
         return new EngineView( name, m => this.port.postMessage( m, [] ), listener => {
             set.add( listener );
             return () => { set.delete( listener ); };
-        }, () => { if (this.views.get( name ) === set) this.views.delete( name ); set.clear(); } );
+        }, () => { if (this.views.get( name ) === set) this.views.delete( name ); set.clear(); }, () => {
+            const n = ( this.seqs.get( name ) ?? 0 ) + 1;
+            this.seqs.set( name, n );
+            return n;
+        } );
     }
 
     /**

@@ -195,6 +195,56 @@ describe("engine views (src/engine)", function () {
 		count(again[0].nodes, "built").should.equal(0);
 	});
 
+	it("a view reopened under a name before the old request's done: run returns only its own replies, and the old work is superseded", async function () {
+		var client = own(lib.EngineClient.local()), B = 'test/fixtures/507/B-rounded-rectangle-prism.graph.json', key = B + '#slotted';
+		var first = client.view("dup");
+		first.evaluate({ doc : doc(CONE), output : CONE_OUTPUT, tag_ : 'old' });
+		// closed and reopened at once: the old request's replies are still to come, under the same name
+		first.close();
+		var again = client.view("dup"), heard = [];
+		again.listen(function (reply) { heard.push(reply); });
+		var replies = await again.run({ doc : doc(B), output : 'slotted', tag_ : 'new' });
+		// only the new request's replies, with a seq the old view never used, and the baseline's meshes of the new document
+		kindsOf(replies).should.eql(["result", "refine", "done"]);
+		replies.forEach(function (r) { r.tag_.should.equal('new'); r.seq.should.equal(2); });
+		hash.digest(replies[0]).should.equal(baseline[key].analysis);
+		hash.digest(replies[1]).should.equal(baseline[key].view);
+		doneOf(replies).superseded.should.equal(false);
+		// the engine saw two requests of the view: the old one (seq 1) was stopped after its result
+		var old = heard.filter(function (r) { return r.tag_ == 'old'; });
+		kindsOf(old).should.eql(["result", "done"]);
+		old.forEach(function (r) { r.seq.should.equal(1); });
+		doneOf(old).superseded.should.equal(true);
+	});
+
+	it("a failure after the result ends the request with a done that carries the error, never a refusal (one output and a shelf)", async function () {
+		var client = own(lib.EngineClient.local()), view = client.view("v"), real = lib.Meshes.view;
+		lib.Meshes.view = function () { throw new Error("no view mesh here"); };
+		try {
+			var one = await view.run({ doc : doc(CONE), output : CONE_OUTPUT, tag_ : 'one' });
+			kindsOf(one).should.eql(["result", "done"]);
+			one[0].ok.should.equal(true);
+			hash.digest(one[0]).should.equal(baseline[CONE + '#' + CONE_OUTPUT].analysis);
+			doneOf(one).error.should.equal("no view mesh here");
+			doneOf(one).superseded.should.equal(false);
+			doneOf(one).tag_.should.equal('one');
+			var shelf = await view.run({ doc : doc(CONE), shelf : true });
+			kindsOf(shelf).should.not.containEql("refused");
+			kindsOf(shelf).slice(-2).should.eql(["shelf", "done"]);
+			doneOf(shelf).error.should.equal("no view mesh here");
+		} finally { lib.Meshes.view = real; }
+	});
+
+	it("an export whose request names an open view (a reserved extra) settles with its refusal", async function () {
+		var client = own(lib.EngineClient.local()), view = client.view("x"), heard = [];
+		view.listen(function (reply) { heard.push(reply); });
+		var file = await client.export({ id : 'e1', doc : doc(CONE), output : CONE_OUTPUT, format : 'stl', view : 'x' });
+		file.kind.should.equal("refused");
+		file.id.should.equal('e1');
+		file.error.should.match(/"view"/);
+		heard.length.should.equal(0);
+	});
+
 	it("a closed client hears nothing more and its closed port takes no more", async function () {
 		var client = lib.EngineClient.local(), heard = 0;
 		client.listen(function () { heard++; });

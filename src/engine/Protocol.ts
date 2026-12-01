@@ -87,12 +87,17 @@ export type RefineReply = {
     deviation : number | null;
 } & MeshArrays;
 
-/** The last answer to every evaluate request: its work is over (`superseded`: a newer request of the view stopped it). */
+/**
+ * The last answer to every evaluate request: its work is over (`superseded`: a newer request of the view stopped it;
+ * `error`: the work failed after the request's first reply, which stays valid).
+ */
 export interface DoneReply {
     kind : "done";
     view : string;
     seq : number;
     superseded : boolean;
+    /** Why the work stopped, when it failed after a reply had been sent (a view mesh that threw, say). */
+    error? : string;
 }
 
 /** The answer to a request the engine cannot take. */

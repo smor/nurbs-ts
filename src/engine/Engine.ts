@@ -78,12 +78,17 @@ export class Engine {
      * reply for each one that builds (its analysis mesh), then a `shelf` reply (the outputs together), then a `part` reply
      * with `refine` for each (its view mesh), then `done`. An export request (`format` "stl") is answered by one `file`
      * reply, and neither starts nor stops an evaluation. Every reply carries the extras of its request, the fields the
-     * request's kind does not define; a name in `PROTOCOL_FIELDS`, an unknown kind or a malformed request is refused.
+     * request's kind does not define; a name in `PROTOCOL_FIELDS`, an unknown kind or a malformed request is refused. An
+     * exception after an evaluate request's first reply ends it with a `done` that carries `error`, not with a refusal.
      *
      * @param request the message received
      * @param send where the replies go
      */
     public async handle( request : unknown, send : EngineSend ) : Promise<void> {
+        // the evaluate request that has had a reply, with its extras: a failure after that ends it with a `done` that
+        // carries the error, never with a refusal, which a page would take for the request's answer and show over the
+        // result it already drew
+        const answered : { by : { q : EvaluateRequest; extras : Extras } | null } = { by : null };
         try {
             const checked = Engine.check( request );
             if ("refused" in checked) {
@@ -91,12 +96,19 @@ export class Engine {
                 return;
             }
             const { q, extras } = checked;
-            const say = ( reply : EngineReply, transfer : Array<ArrayBuffer> = [] ) => send( { ...extras, ...reply }, transfer );
+            const say = ( reply : EngineReply, transfer : Array<ArrayBuffer> = [] ) => {
+                send( { ...extras, ...reply }, transfer );
+                if (q.kind == "evaluate") answered.by = { q, extras };
+            };
             if (q.kind == "export") await this.export( q, say );
             else if (q.shelf) await this.shelf( q, say, send );
             else await this.evaluate( q, say, send );
         } catch (err) {
-            try { send( { kind : "refused", error : messageOf( err ), ...Engine.route( request ) }, [] ); } catch { /* the port is gone: nothing is left to tell */ }
+            try {
+                const a = answered.by;
+                if (a != null) send( { ...a.extras, kind : "done", view : a.q.view, seq : a.q.seq, superseded : false, error : messageOf( err ) }, [] );
+                else send( { kind : "refused", error : messageOf( err ), ...Engine.route( request ) }, [] );
+            } catch { /* the port is gone: nothing is left to tell */ }
         }
     }
 
