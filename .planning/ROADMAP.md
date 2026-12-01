@@ -146,7 +146,7 @@ Plans:
 - [x] 04-03-PLAN.md — Every wire type in the format: value nodes, JSON forms in the schema, conversions v1, lines, arcs, circles and NURBS curves into pipes and sweeps (open and closed), NURBS of degree 2 and 3 checked against the kernel's evaluator, Solid to mesh; text reaches no port (D-16) (WIRE-01, WIRE-02, WIRE-04, WIRE-06)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-04-PLAN.md — Transforms get a geometry port beside the released solid port, output kind following input (D-12); names carried by values; Extrude profile takes a closed curve (a circle in any plane, a NURBS curve in z = 0) (WIRE-03, WIRE-04, WIRE-06)
+- [x] 04-04-PLAN.md — Transforms get a geometry port beside the released solid port, output kind following input (D-12); names carried by values; Extrude profile takes a closed curve (a circle in any plane, a NURBS curve in z = 0) (WIRE-03, WIRE-04, WIRE-06)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 04-05-PLAN.md — The editor's ports and wires for every type: family colours, type labels, a transform's two ports shown as one, each row showing what is wired (D-18), refusals while dragging (WIRE-02)
