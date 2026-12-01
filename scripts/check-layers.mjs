@@ -13,8 +13,7 @@ const SRC = resolve( dirname( new URL( import.meta.url ).pathname ), "..", "src"
 const ALLOWED = {
     core : ["eval"],              // core and eval import each other (upstream verb); one package, "nurbs"
     eval : ["core"],
-    exe : [],
-    geom : ["core", "eval", "exe"],
+    geom : ["core", "eval"],
     solid : ["core", "eval"],
     recipes : ["core", "eval", "solid"],
     view : ["core", "eval", "solid"],
