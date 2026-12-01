@@ -73,6 +73,7 @@ export function tag( type : Shown ) : string | null {
 
 // a type in a sentence: "a curve", "an integer", "some text", "any geometry"
 const a = ( type : Shown ) : string => type == "geometry" ? "any geometry" : type == "text" ? "some text" : `${Wires.article( type )} ${type}`;
+const capital = ( s : string ) : string => s.charAt( 0 ).toUpperCase() + s.slice( 1 );
 
 /**
  * The `title` and `aria-label` of a port's handle: `path: curve`. A port that takes a list of types adds it: `geometry: any
@@ -356,8 +357,8 @@ export function route( doc : GraphDocument, c : Link, typeOf : TypeOf = registry
     if (merged && targetHandle == input!.key) { const n = doc.nodes[c.target]; if (n.in != null) delete n.in[input!.merged!]; }
 }
 
-// ---------------------------------------------------------------- what fits a port
-/** How a port fares against a wire: it fits as it is, it fits through a conversion, or it is refused. */
+// ---------------------------------------------------------------- dragging a wire
+/** How a port fares against the wire being dragged: it fits as it is, it fits through a conversion, or it is refused. */
 export type DragClass = "exact" | "converted" | "refused";
 
 /**
@@ -374,7 +375,38 @@ export function classify( have : Shown | ReadonlyArray<WireType>, want : WireTyp
     return { class : best.verdict, accept : best };
 }
 
-/** The end of a wire, or a port to judge it at: a node's handle, and which side of the node it is on (an output is a source). */
+/** The conversion card shown while a wire is dragged over a port that converts it: `point → vector: {the note of the library's table}`. */
+export function conversionCard( src : WireType, dst : WireType ) : string {
+    const c = Wires.CONVERSIONS.entries.find( x => x.from == src && x.to == dst );
+    return c == null ? `${src} → ${dst}` : `${src} → ${dst}: ${c.note}`;
+}
+
+/** Why a wire is refused: the ends are the wrong way round, a node cannot take its own output, or the type does not fit the port. */
+export type Refusal =
+    | { why : "ends" }
+    | { why : "own", node : string }
+    | { why : "type", from : string, have : Shown, to : string, port : string, want : WireType | WireKinds, accept : WireAccept };
+
+/**
+ * The sentence for a refused wire (UI spec, "Copywriting Contract": five templates, D-04): what each side is, and what to do, the next
+ * step last. Nodes are named as `Pipe (pipe1)` (`nodeName`), ports by their label in quotes. The converter named for a lossy
+ * conversion and the kinds a generic port takes come from the library's tables. No sentence says "invalid", "error" or "oops".
+ */
+export function refusalText( r : Refusal ) : string {
+    if (r.why == "ends") return "Connect an output (on the right) to an input (on the left).";
+    if (r.why == "own") return `${r.node} cannot take its own output. Connect an output of another node instead.`;
+    const head = `${r.from} gives ${a( r.have )}, but ${r.to} takes`;
+    if (typeof r.want != "string") {
+        const kinds = Wires.kinds( r.want.geometry );
+        return `${r.to} takes ${kinds} at "${r.port}", not ${a( r.have )}. Connect ${kinds} output instead.`;
+    }
+    const lossy = r.accept.verdict == "refused" && r.accept.why == "lossy" ? r.accept.conversion?.converter : undefined;
+    if (lossy != null) return `${head} ${a( r.want )} at "${r.port}". Turning ${a( r.have )} into ${a( r.want )} loses information, so it is never done silently. `
+        + `Add a "${Graph.REGISTRY[lossy].title}" node between them.`;
+    return `${head} ${a( r.want )} at "${r.port}". ${capital( a( r.have ) )} cannot become ${a( r.want )}. Connect ${a( r.want )} output instead.`;
+}
+
+/** The end of a wire being dragged, or a port under it: a node's handle, and which side of the node it is on (an output is a source). */
 export interface End {
     node : string;
     handle : string;
@@ -407,20 +439,40 @@ function takes( doc : GraphDocument, typeOf : TypeOf, library : Library, e : End
     return { want : want, label : row.port.label, shown : typeof want == "string" ? want : "geometry" };
 }
 
-/** What the wire being dragged from one end does at a port: its class. */
+/** The type of the wire a drag from this end carries, for the colour and width of the line while it is dragged. */
+export function dragType( doc : GraphDocument, typeOf : TypeOf, d : End, library : Library = doc.components ?? {} ) : Shown {
+    if (d.side == "source") return gives( doc, typeOf, library, d )?.shown ?? "geometry";
+    const t = takes( doc, typeOf, library, d );
+    return t == null ? "geometry" : t.shown;
+}
+
+/** What the wire being dragged from `drag` does at the port `over`: its class, and the card's sentence (the conversion or the refusal; null when it fits as it is). */
 export interface Judgement {
     class : DragClass;
+    text : string | null;
 }
 
 /**
  * The verdict on the wire from the end `drag` to the port `over`, from the document and the library's table: null when `over` is the
- * dragged handle itself. The source of a transform's one output whose input is not wired is `geometry`, and it is judged by the
- * kinds it may give.
+ * dragged handle itself. The sentence is `conversionCard` for a converted wire and `refusalText` for a refused one; the source of a
+ * transform's one output whose input is not wired is `geometry`, and it is judged by the kinds it may give.
  */
 export function judge( doc : GraphDocument, typeOf : TypeOf, drag : End, over : End, library : Library = doc.components ?? {} ) : Judgement | null {
     if (drag.node == over.node && drag.handle == over.handle && drag.side == over.side) return null;
-    if (drag.node == over.node || drag.side == over.side) return { class : "refused" };
+    const name = ( id : string ) => nodeName( doc.nodes[id]?.label, typeOf( id )?.title ?? id, id );
+    if (drag.node == over.node) return { class : "refused", text : refusalText( { why : "own", node : name( drag.node ) } ) };
+    if (drag.side == over.side) return { class : "refused", text : refusalText( { why : "ends" } ) };
     const src = drag.side == "source" ? drag : over, dst = drag.side == "source" ? over : drag;
     const g = gives( doc, typeOf, library, src ), p = takes( doc, typeOf, library, dst );
-    return g == null || p == null ? { class : "refused" } : { class : classify( g.types, p.want ).class };
+    if (g == null || p == null || p.want == null) return { class : "refused", text : null };
+    const c = classify( g.types, p.want );
+    if (c.class == "exact") return { class : "exact", text : null };
+    if (c.class == "converted") return { class : "converted", text : c.accept.verdict == "converted" && g.shown != "geometry" ? conversionCard( g.shown, c.accept.conversion.to ) : null };
+    return { class : "refused", text : refusalText( { why : "type", from : name( src.node ), have : g.shown, to : name( dst.node ), port : p.label, want : p.want, accept : c.accept } ) };
+}
+
+/** The class a handle takes while `drag` is dragged: `drag-exact`, `drag-converted`, `drag-refused`, or "" for the dragged handle itself. */
+export function dragClass( doc : GraphDocument, typeOf : TypeOf, drag : End, over : End, library : Library = doc.components ?? {} ) : string {
+    const j = judge( doc, typeOf, drag, over, library );
+    return j == null ? "" : "drag-" + j.class;
 }

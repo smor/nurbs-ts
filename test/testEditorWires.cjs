@@ -336,6 +336,12 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 			(style.match(/[^{}]*react-flow__edge[^{}]*\{[^}]*\}/g) || []).forEach(function (r) { r.should.not.match(/dash|double|dot/); });
 		});
 
+		it('draws the drag rings solid and the refused ports faded, with no dash and no colour alone', function () {
+			rule('.react-flow .react-flow__handle.drag-exact').should.equal('outline:2px solid var(--accent);outline-offset:2px');
+			rule('.react-flow .react-flow__handle.drag-converted').should.equal('outline:1px solid var(--accent);outline-offset:2px');
+			rule('.react-flow .react-flow__handle.drag-refused').should.equal('opacity:.35;cursor:not-allowed');
+		});
+
 		it('keeps the number and solid wires, ports and tokens byte for byte', function () {
 			style.should.containEql('.react-flow__edge.e-number path{stroke:var(--num);stroke-width:2}');
 			style.should.containEql('.react-flow__edge.e-solid path{stroke:var(--solid);stroke-width:3}');
@@ -653,6 +659,73 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 
 	// ---------------------------------------------------------------- dragging a wire
 	describe('dragging a wire says what fits, what converts and why the rest is refused', function () {
+		var N = function (label, id) { return label + ' (' + id + ')'; };
+
+		it('refusal, no conversion exists: names both nodes, the port, both types and a different source', function () {
+			W.refusalText({ why : 'type', from : N('Offset', 'offset1'), have : 'surface', to : N('Fillet', 'fillet1'), port : 'solid', want : 'solid', accept : { verdict : 'refused', why : 'none' } })
+				.should.equal('Offset (offset1) gives a surface, but Fillet (fillet1) takes a solid at "solid". A surface cannot become a solid. Connect a solid output instead.');
+		});
+
+		it('refusal, a lossy conversion has a node: names the converter by its title in the registry', function () {
+			var lossy = lib.Wires.accepts('mesh', 'solid');
+			lossy.should.have.property('why', 'lossy');
+			W.refusalText({ why : 'type', from : N('Box', 'box1'), have : 'solid', to : N('Slicer', 'slicer1'), port : 'mesh', want : 'mesh', accept : lossy })
+				.should.equal('Box (box1) gives a solid, but Slicer (slicer1) takes a mesh at "mesh". Turning a solid into a mesh loses information, so it is never done silently. Add a "Solid to mesh" node between them.');
+		});
+
+		it('refusal, a generic port that does not list the kind: names the kinds it takes and the node and port', function () {
+			W.refusalText({ why : 'type', from : N('Point', 'p'), have : 'point', to : N('Move', 'm'), port : 'geometry', want : { geometry : GEOMETRY }, accept : { verdict : 'refused', why : 'kind' } })
+				.should.equal('Move (m) takes a curve, a surface, a solid or a mesh at "geometry", not a point. Connect a curve, a surface, a solid or a mesh output instead.');
+			W.refusalText({ why : 'type', from : N('Point', 'p'), have : 'point', to : N('X', 'x'), port : 'g', want : { geometry : ['curve'] }, accept : { verdict : 'refused', why : 'kind' } })
+				.should.equal('X (x) takes a curve at "g", not a point. Connect a curve output instead.');
+		});
+
+		it('refusal, a node\'s own output', function () {
+			W.refusalText({ why : 'own', node : N('Pipe', 'pipe1') }).should.equal('Pipe (pipe1) cannot take its own output. Connect an output of another node instead.');
+		});
+
+		it('refusal, an output to an output or an input to an input', function () {
+			W.refusalText({ why : 'ends' }).should.equal('Connect an output (on the right) to an input (on the left).');
+		});
+
+		it('refusal writes an integer with its article and a text as "some text", and takes the converter title from the registry', function () {
+			W.refusalText({ why : 'type', from : 'A (a)', have : 'text', to : 'B (b)', port : 'width', want : 'number', accept : { verdict : 'refused', why : 'none' } })
+				.should.equal('A (a) gives some text, but B (b) takes a number at "width". Some text cannot become a number. Connect a number output instead.');
+			W.refusalText({ why : 'type', from : 'A (a)', have : 'number', to : 'B (b)', port : 'count', want : 'integer', accept : { verdict : 'refused', why : 'none' } })
+				.should.equal('A (a) gives a number, but B (b) takes an integer at "count". A number cannot become an integer. Connect an integer output instead.');
+			W.refusalText({ why : 'type', from : 'M (m)', have : 'geometry', to : 'B (b)', port : 'width', want : 'number', accept : { verdict : 'refused', why : 'none' } })
+				.should.equal('M (m) gives any geometry, but B (b) takes a number at "width". Any geometry cannot become a number. Connect a number output instead.');
+			Graph.REGISTRY[lib.Wires.CONVERSIONS.entries[3].converter].title.should.equal('Solid to mesh');
+		});
+
+		it('refusal never says invalid, error or oops, and keeps a 60-character label whole and a script as plain text', function () {
+			var long = 'Rim of the wide three-handled storage jar from the south wall'.slice(0, 60);
+			long.length.should.equal(60);
+			var cases = [{ why : 'ends' }, { why : 'own', node : N(long, 'x') },
+				{ why : 'type', from : N(long, 'x'), have : 'curve', to : N('<img src=x onerror=1>', 'y'), port : 'a', want : 'solid', accept : { verdict : 'refused', why : 'none' } },
+				{ why : 'type', from : N(long, 'x'), have : 'solid', to : N(long, 'y'), port : 'mesh', want : 'mesh', accept : lib.Wires.accepts('mesh', 'solid') },
+				{ why : 'type', from : N(long, 'x'), have : 'point', to : N(long, 'y'), port : 'geometry', want : { geometry : GEOMETRY }, accept : { verdict : 'refused', why : 'kind' } }];
+			cases.forEach(function (c, i) {
+				var t = W.refusalText(c);
+				// (the script payload of the third case holds the letters "error" itself)
+				if (i != 2) t.should.not.match(/invalid|error|oops/i);
+				// (the sentence for a generic port names the port's node and not the source's)
+				if (c.from && !(c.want && c.want.geometry)) t.should.containEql(c.from);
+				if (c.to) t.should.containEql(c.to);
+				if (c.node) t.should.containEql(c.node);
+			});
+			W.refusalText(cases[2]).should.containEql('<img src=x onerror=1>');
+			lib.Wires.CONVERSIONS.entries.forEach(function (c) { c.note.should.not.match(/invalid|error|oops/i); });
+		});
+
+		it('conversion card reads "{src} → {dst}: {note}" with the note from the library\'s table', function () {
+			W.conversionCard('point', 'vector').should.equal('point → vector: the vector from the origin to the point');
+			W.conversionCard('number', 'domain').should.equal('number → domain: the domain from 0 to the number');
+			lib.Wires.CONVERSIONS.entries.filter(function (c) { return c.lossless; }).forEach(function (c) {
+				W.conversionCard(c.from, c.to).should.equal(c.from + ' → ' + c.to + ': ' + c.note);
+			});
+		});
+
 		it('classify gives exact for the same type, a curve into a curve port and a listed kind into a transform\'s one input', function () {
 			var path = Graph.REGISTRY['freeform/pipe'].inputs.path, a = Graph.REGISTRY['boolean/union'].inputs.a;
 			W.classify('curve', W.wantOf({ key : 'path', port : path })).class.should.equal('exact');
@@ -679,6 +752,77 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 			W.classify('geometry', W.wantOf({ key : 'width', port : width })).class.should.equal('refused');
 		});
 
+		// a document to drag over
+		var doc = function () {
+			return { version : 2, nodes : { p : { type : 'point', label : 'Origin' }, v : { type : 'vector' }, box : { type : 'primitive/box' }, arc : { type : 'curve/arc' },
+				u : { type : 'boolean/union' }, pp : { type : 'freeform/pipe' }, mv : { type : 'transform/move' }, mb : { type : 'transform/move', in : { of : '@box' } },
+				ma : { type : 'transform/move', in : { geometry : '@arc' } }, mp : { type : 'transform/move', in : { geometry : '@p' } }, nm : { type : 'number' } }, outputs : {} };
+		};
+		var out = function (node, handle) { return { node : node, handle : handle, side : 'source' }; };
+		var inp = function (node, handle) { return { node : node, handle : handle, side : 'target' }; };
+
+		it('judges a drag from a point over a vector port as converted, with the conversion card', function () {
+			var d = doc(), j = W.judge(d, registryTypes(d), out('p', 'value'), inp('v', 'value'));
+			j.class.should.equal('converted');
+			j.text.should.equal('point → vector: the vector from the origin to the point');
+		});
+
+		it('judges a drag from a curve over a solid port as refused, with the sentence the note shows', function () {
+			var d = doc(), j = W.judge(d, registryTypes(d), out('arc', 'curve'), inp('u', 'a'));
+			j.class.should.equal('refused');
+			j.text.should.equal('Arc (arc) gives a curve, but Union (u) takes a solid at "a". A curve cannot become a solid. Connect a solid output instead.');
+			W.dragClass(d, registryTypes(d), out('arc', 'curve'), inp('u', 'a')).should.equal('drag-refused');
+			W.dragClass(d, registryTypes(d), out('arc', 'curve'), inp('pp', 'path')).should.equal('drag-exact');
+			W.dragClass(d, registryTypes(d), out('p', 'value'), inp('v', 'value')).should.equal('drag-converted');
+			W.dragClass(d, registryTypes(d), out('p', 'value'), out('p', 'value')).should.equal('');
+		});
+
+		it('judges a drag from an input too: every output is classified against the port it was dragged from', function () {
+			var d = doc();
+			W.judge(d, registryTypes(d), inp('u', 'a'), out('box', 'solid')).class.should.equal('exact');
+			var j = W.judge(d, registryTypes(d), inp('u', 'a'), out('arc', 'curve'));
+			j.class.should.equal('refused');
+			j.text.should.equal('Arc (arc) gives a curve, but Union (u) takes a solid at "a". A curve cannot become a solid. Connect a solid output instead.');
+			W.judge(d, registryTypes(d), inp('v', 'value'), out('p', 'value')).class.should.equal('converted');
+		});
+
+		it('refuses the own node and the wrong end, naming both ways', function () {
+			var d = doc();
+			W.judge(d, registryTypes(d), out('mb', 'solid'), inp('mb', 'of')).should.eql({ class : 'refused', text : 'Move (mb) cannot take its own output. Connect an output of another node instead.' });
+			W.judge(d, registryTypes(d), out('box', 'solid'), out('p', 'value')).should.eql({ class : 'refused', text : 'Connect an output (on the right) to an input (on the left).' });
+			W.judge(d, registryTypes(d), inp('u', 'a'), inp('u', 'b')).class.should.equal('refused');
+		});
+
+		it('judges a drag from a transform output by what it gives now: a solid, a curve, or any geometry while its input is unwired', function () {
+			var d = doc(), t = registryTypes(d);
+			W.judge(d, t, out('mb', 'solid'), inp('u', 'a')).class.should.equal('exact');
+			W.judge(d, t, out('mb', 'solid'), inp('pp', 'path')).class.should.equal('refused');
+			W.judge(d, t, out('ma', 'solid'), inp('pp', 'path')).class.should.equal('exact');
+			W.judge(d, t, out('ma', 'solid'), inp('u', 'a')).text.should.equal('Move (ma) gives a curve, but Union (u) takes a solid at "a". A curve cannot become a solid. Connect a solid output instead.');
+			// nothing wired: it may give any of the four kinds, so a solid port and a curve port both fit, and a number port does not
+			W.judge(d, t, out('mv', 'solid'), inp('u', 'a')).class.should.equal('exact');
+			W.judge(d, t, out('mv', 'solid'), inp('pp', 'path')).class.should.equal('exact');
+			var j = W.judge(d, t, out('mv', 'solid'), inp('box', 'width'));
+			j.class.should.equal('refused');
+			j.text.should.equal('Move (mv) gives any geometry, but Box (box) takes a number at "width". Any geometry cannot become a number. Connect a number output instead.');
+			// into another transform's one input: every kind fits
+			W.judge(d, t, out('ma', 'solid'), inp('mv', 'of')).class.should.equal('exact');
+		});
+
+		it('refuses a point at a transform\'s one input, naming the kinds it takes and the label the row shows', function () {
+			var d = doc(), t = registryTypes(d);
+			W.judge(d, t, out('p', 'value'), inp('mv', 'of')).text.should.equal('Origin (p) gives a point, but Move (mv) takes a curve, a surface, a solid or a mesh at "geometry", not a point. Connect a curve, a surface, a solid or a mesh output instead.'.replace('Origin (p) gives a point, but ', ''));
+			// with a solid wired the row is labelled "solid"
+			W.judge(d, t, out('p', 'value'), inp('mb', 'of')).text.should.equal('Move (mb) takes a curve, a surface, a solid or a mesh at "solid", not a point. Connect a curve, a surface, a solid or a mesh output instead.');
+			W.judge(d, t, out('p', 'value'), inp('mv', 'of')).class.should.equal('refused');
+			// the line's type follows what is dragged
+			W.dragType(d, t, out('p', 'value')).should.equal('point');
+			W.dragType(d, t, out('mb', 'solid')).should.equal('solid');
+			W.dragType(d, t, out('ma', 'solid')).should.equal('curve');
+			W.dragType(d, t, out('mv', 'solid')).should.equal('geometry');
+			W.dragType(d, t, inp('u', 'a')).should.equal('solid');
+		});
+
 		it('gives the nodes of a document their names as sentences do: the label as shown, then the id', function () {
 			W.nodeName('Rim', 'Pipe', 'pipe1').should.equal('Rim (pipe1)');
 			W.nodeName(undefined, 'Pipe', 'pipe1').should.equal('Pipe (pipe1)');
@@ -691,7 +835,9 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 		var wires = fs.readFileSync(path.join(root, 'editor', 'wires.ts'), 'utf8');
 
 		it('draws its rows, edges, drops and drags with editor/wires.ts', function () {
-			['edgesOf', 'rowsOf', 'inputLook', 'outputLook', 'route(', 'judge('].forEach(function (w) { main.should.containEql(w); });
+			['edgesOf', 'rowsOf', 'inputLook', 'outputLook', 'route(', 'judge(', 'onConnectStart', 'onConnectEnd', 'connectionLineStyle'].forEach(function (w) { main.should.containEql(w); });
+			main.should.containEql('tell( j.text, 8000 )');
+			main.should.containEql('const tell = ( text : string, ms = 4000 )');
 			main.should.not.containEql('Graph.accepts');
 		});
 

@@ -2,8 +2,8 @@
 // the canvas's nodes and edges are derived from it, and every edit is written back into it and sent to the worker.
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, createContext, useContext, useMemo } from "react";
-import { ReactFlow, ReactFlowProvider, Handle, Position, useNodesState, useEdgesState, useReactFlow, Background, Controls, MiniMap } from "@xyflow/react";
-import type { Node, Edge, Connection, NodeProps } from "@xyflow/react";
+import { ReactFlow, ReactFlowProvider, Handle, Position, useNodesState, useEdgesState, useReactFlow, useConnection, Background, Controls, MiniMap } from "@xyflow/react";
+import type { Node, Edge, Connection, NodeProps, FinalConnectionState } from "@xyflow/react";
 import flowCss from "@xyflow/react/dist/style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -19,8 +19,8 @@ import { ParamMenu } from "./controls/ParamMenu.js";
 import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
 import { layout } from "./shelf.js";
-import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge } from "./wires.js";
-import type { Shown, InputRow } from "./wires.js";
+import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge, dragClass, dragType, FAMILIES } from "./wires.js";
+import type { End, Shown, InputRow } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
@@ -182,8 +182,9 @@ interface Edit {
     params : Record<string, number>;
 }
 interface ComponentActions { open( id : string ) : void; unpack( id : string ) : void }
-const Ctx = createContext<{ status : Record<string, string>, shown : string, changed : ( key? : string ) => void, edit : Edit | null, comp : ComponentActions | null }>(
-    { status : {}, shown : "", changed : () => {}, edit : null, comp : null } );
+// `drag` is the end of the wire being dragged (null at rest): every port takes a class that says whether the wire fits it
+const Ctx = createContext<{ status : Record<string, string>, shown : string, changed : ( key? : string ) => void, edit : Edit | null, comp : ComponentActions | null, drag : End | null }>(
+    { status : {}, shown : "", changed : () => {}, edit : null, comp : null, drag : null } );
 // how an instance's input shows: as the component shows that number node
 const instanceMeta = ( id : string, k : string ) : ParamMeta | null => {
     const n = G().nodes[id];
@@ -224,25 +225,33 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
         onMenu={isParam ? at => edit.menu( id, at ) : undefined} onLocate={full ? () => edit.locate( id ) : undefined} />;
 }
 
+// the class a port's handle takes while a wire is dragged ("" at rest): drag-exact, drag-converted or drag-refused
+const dragging = ( drag : End | null, node : string, handle : string, side : End["side"] ) : string => {
+    if (drag == null) return "";
+    const c = dragClass( G(), T, drag, { node, handle, side }, LIB() );
+    return c == "" ? "" : " " + c;
+};
 // a long wired text also reads whole in its title (the row cuts it with an ellipsis)
 const wholeIfLong = ( text : string ) : string | undefined => text.length > 28 ? text : undefined;
 
 function NumberInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "number" }> } ) {
+    const { drag } = useContext( Ctx );
     const r = ref( G().nodes[id].in?.[k] );
     const name = handleTitle( port.label, "number" );
     const text = r ? wiredTextOf( G(), T, id, k, LIB() )! : "";
     return <div className="row">
-        <Handle type="target" position={Position.Left} id={k} className={"h-number"} title={name} aria-label={name} />
+        <Handle type="target" position={Position.Left} id={k} className={"h-number" + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
         {r ? <><span className="lbl">{port.label}</span><span className="wired" title={wholeIfLong( text )}>{text}</span></> : <ParamControl id={id} k={k} port={port} />}
     </div>;
 }
 
 // a port that takes a solid: always a wire, as it always was
 function SolidInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "solid" }> } ) {
+    const { drag } = useContext( Ctx );
     const name = handleTitle( port.label, "solid" );
     const text = ref( G().nodes[id].in?.[k] ) ? wiredTextOf( G(), T, id, k, LIB() )! : port.optional ? "nothing" : connectText( "solid" );
     return <div className="row">
-        <Handle type="target" position={Position.Left} id={k} className={"h-solid"} title={name} aria-label={name} />
+        <Handle type="target" position={Position.Left} id={k} className={"h-solid" + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
         <span className="lbl">{port.label}</span>
         <span className="wired" title={wholeIfLong( text )}>{text}</span></div>;
 }
@@ -250,6 +259,7 @@ function SolidInput( { id, k, port } : { id : string, k : string, port : Extract
 // a port that takes a wire of its own type (a pipe's path takes a curve): the dot, the label, the type in words, and the
 // node it is wired to; its title and name say the type too. A geometry port that stands alone is drawn as the generic port
 function WireInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : Shown } ) {
+    const { drag } = useContext( Ctx );
     const r = ref( G().nodes[id].in?.[k] );
     const name = handleTitle( port.label, type, port.kind == "geometry" ? port.kinds : undefined );
     const optional = "optional" in port && port.optional === true;
@@ -258,7 +268,7 @@ function WireInput( { id, k, port, type } : { id : string, k : string, port : Gr
     const shown = own === undefined ? "" : (typeof own == "string" ? own : JSON.stringify( own ));
     const text = r ? wiredTextOf( G(), T, id, k, LIB() )! : own !== undefined ? (shown.length > 28 ? shown.slice( 0, 27 ) + "…" : shown) : optional ? "nothing" : connectText( type );
     return <div className="row">
-        <Handle type="target" position={Position.Left} id={k} className={"h-" + type} title={name} aria-label={name} />
+        <Handle type="target" position={Position.Left} id={k} className={"h-" + type + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
         <span className="lbl">{port.label}</span><span className="ty">{type}</span>
         <span className="wired" title={r ? wholeIfLong( text ) : shown.length > 28 ? shown : undefined}>{text}</span>
     </div>;
@@ -267,9 +277,10 @@ function WireInput( { id, k, port, type } : { id : string, k : string, port : Gr
 // a transform's one input (D-12, D-18): a solid, a curve, a surface or a mesh goes in, and the row shows what is wired: the
 // released solid row for a solid, the type's own dot, label and tag for the rest, the generic port only while nothing is wired
 function GeometryInput( { id, row } : { id : string, row : InputRow } ) {
+    const { drag } = useContext( Ctx );
     const look = inputLook( G(), id, LIB() )!;
     return <div className="row">
-        <Handle type="target" position={Position.Left} id={row.key} className={look.class} title={look.title} aria-label={look.title} />
+        <Handle type="target" position={Position.Left} id={row.key} className={look.class + dragging( drag, id, row.key, "target" )} title={look.title} aria-label={look.title} />
         <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
         <span className="wired" title={wholeIfLong( look.text )}>{look.text}</span>
     </div>;
@@ -313,7 +324,7 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
 
 function GraphNodeView( { id } : NodeProps ) {
     const nd = G().nodes[id], t = T( id );
-    const { status, shown, changed, comp } = useContext( Ctx );
+    const { status, shown, changed, comp, drag } = useContext( Ctx );
     if (nd == null) return null;
     if (t == null) return <div className="gn cat-component broken"><div className="gn-head"><span className="gn-title">{nd.label ?? id}</span></div>
         <p className="muted small">{nd.type == "component" ? `Uses "${nd.use ?? ""}", which this document's components do not have` : `Unknown node type "${nd.type}"`}</p></div>;
@@ -354,7 +365,7 @@ function GraphNodeView( { id } : NodeProps ) {
                 {solidOut && <button className="nodrag show out-toggle" aria-pressed={outputOf( id ) != null} title="Export this solid as an output of the graph file"
                     onClick={() => { toggleOutput( id ); changed(); }}>{outputOf( id ) != null ? "Output: " + outputOf( id ) : "Make output"}</button>}
                 <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
-                <Handle type="source" position={Position.Right} id={o.key} className={look.class} title={look.title} aria-label={look.title} /></div>;
+                <Handle type="source" position={Position.Right} id={o.key} className={look.class + dragging( drag, id, o.key, "source" )} title={look.title} aria-label={look.title} /></div>;
         } )}
     </div>;
 }
@@ -657,6 +668,25 @@ function ParamPanel() {
     </div>;
 }
 
+// ---------------------------------------------------------------- the card over a port while a wire is dragged
+// What the wire does at the port under the pointer: the conversion it goes through, or why it is refused (the same sentence the
+// note shows when it is released there). One card at a time, near the pointer; nothing is drawn when the wire fits as it is.
+function DragCard( { drag } : { drag : End | null } ) {
+    const over = useConnection( c => c.inProgress && c.toHandle != null ? `${c.toHandle.nodeId}\n${c.toHandle.id ?? ""}\n${c.toHandle.type}` : "" );
+    const [at, setAt] = useState( { x : 0, y : 0 } );
+    useEffect( () => {
+        if (drag == null) return;
+        const move = ( e : MouseEvent | TouchEvent ) => { const p = "touches" in e ? e.touches[0] : e; if (p != null) setAt( { x : p.clientX, y : p.clientY } ); };
+        window.addEventListener( "mousemove", move ); window.addEventListener( "touchmove", move );
+        return () => { window.removeEventListener( "mousemove", move ); window.removeEventListener( "touchmove", move ); };
+    }, [drag] );
+    if (drag == null || over == "") return null;
+    const [node, handle, type] = over.split( "\n" );
+    const j = judge( G(), T, drag, { node, handle, side : type == "source" ? "source" : "target" }, LIB() );
+    if (j == null || j.text == null) return null;
+    return <div className="piece-card wire-card" style={{ left : at.x + 14, top : at.y + 14 }} role="tooltip">{j.text}</div>;
+}
+
 // ---------------------------------------------------------------- app
 function App() {
     const [nodes, setNodes, onNodesChange] = useNodesState( toNodes() );
@@ -669,6 +699,9 @@ function App() {
     const [parts, setParts] = useState<Map<string, Part>>( new Map() );
     const [shelfMode, setShelfMode] = useState( false );
     const [big, setBig] = useState( false );
+    // the end of the wire being dragged (a ref too: React Flow keeps the handlers of the moment the drag began)
+    const [drag, setDrag] = useState<End | null>( null );
+    const dragRef = useRef<End | null>( null );
     const [hovered, setHovered] = useState<{ name : string, x : number, y : number, kind : "piece" | "face" } | null>( null );
     // the shelf is on for a document that lays one out, and can be turned on for any document with outputs
     const setShelf = ( on : boolean ) => { SHELF = on; busy = false; setShelfMode( on ); if (!on) setHovered( null ); };
@@ -743,12 +776,30 @@ function App() {
         const j = judge( G(), T, { node : c.source, handle : c.sourceHandle ?? "", side : "source" }, { node : c.target, handle : c.targetHandle ?? "", side : "target" }, LIB() );
         return j != null && j.class != "refused";
     };
+    const onConnectStart = ( _e : unknown, p : { nodeId : string | null, handleId : string | null, handleType : "source" | "target" | null } ) => {
+        const d = p.nodeId == null || p.handleType == null ? null : { node : p.nodeId, handle : p.handleId ?? "", side : p.handleType };
+        dragRef.current = d; setDrag( d );
+    };
+    // a release on a port the wire cannot reach connects nothing, and the note says why for 8 seconds
+    const onConnectEnd = ( _e : unknown, s : FinalConnectionState ) => {
+        const d = dragRef.current;
+        dragRef.current = null; setDrag( null );
+        if (d == null || s.toHandle == null || s.isValid !== false) return;
+        const j = judge( G(), T, d, { node : s.toHandle.nodeId, handle : s.toHandle.id ?? "", side : s.toHandle.type == "source" ? "source" : "target" }, LIB() );
+        if (j != null && j.class == "refused" && j.text != null) tell( j.text, 8000 );
+    };
     const onNodeDragStop = ( _e : unknown, _n : Node, moved : Node[] ) => {
         for (const n of moved) view()[n.id] = { x : Math.round( n.position.x ), y : Math.round( n.position.y ) };
         setTick( x => x + 1 ); record();
     };
     const [note, setNote] = useState( "" );
-    const tell = ( text : string ) => { setNote( text ); setTimeout( () => setNote( n => n == text ? "" : n ), 4000 ); };
+    // a note stays for 4 seconds, or as long as it is told to (a refusal has to be read: 8); a new note replaces the last
+    const noteTimer = useRef<ReturnType<typeof setTimeout> | null>( null );
+    const tell = ( text : string, ms = 4000 ) => {
+        if (noteTimer.current != null) clearTimeout( noteTimer.current );
+        setNote( text );
+        noteTimer.current = setTimeout( () => setNote( n => n == text ? "" : n ), ms );
+    };
     const docName = () => fileName( String( DOC.meta?.name ?? "graph" ) );
     // Save: to the file the document came from or was last saved to, where the browser can write files back
     const save = async () => {
@@ -849,7 +900,7 @@ function App() {
     const shown = shownNode();
     const status = result?.nodes ?? {};
     const rebuilt = Object.keys( status ).filter( k => status[k] == "built" ), reused = Object.keys( status ).filter( k => status[k] == "cached" );
-    return <Ctx.Provider value={{ status, shown, changed, edit, comp }}>
+    return <Ctx.Provider value={{ status, shown, changed, edit, comp, drag }}>
         <main className={"layout" + (big ? " big" : "")}>
             <Palette add={add} remove={removeComp} />
             <section className={"canvas" + (SCOPES.length ? " scoped" : "")} aria-label="Node graph">
@@ -881,11 +932,13 @@ function App() {
                     <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void open( f ); e.target.value = ""; }} />
                 </div>
                 <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
-                    onConnect={onConnect} onEdgesDelete={onEdgesDelete} onNodesDelete={onNodesDelete} isValidConnection={isValidConnection}
+                    onConnect={onConnect} onConnectStart={onConnectStart} onConnectEnd={onConnectEnd} onEdgesDelete={onEdgesDelete} onNodesDelete={onNodesDelete} isValidConnection={isValidConnection}
+                    connectionLineStyle={drag == null ? undefined : { stroke : `var(${FAMILIES[dragType( G(), T, drag, LIB() )].token})`, strokeWidth : FAMILIES[dragType( G(), T, drag, LIB() )].width }}
                     onNodeDragStop={onNodeDragStop} fitView fitViewOptions={{ padding : 0.08 }} minZoom={0.2} deleteKeyCode={["Backspace", "Delete"]}>
                     <Background gap={24} size={1} /><Controls showInteractive={false} /><MiniMap pannable zoomable />
                 </ReactFlow>
             </section>
+            <DragCard drag={drag} />
             <aside className={"side" + (tab == "params" ? " customizing" : "")}>
                 <div className="view3d">
                     <Viewport result={result} parts={parts} shelfMode={shelfMode} onHover={( name, x, y, kind ) => setHovered( name == null ? null : { name, x, y, kind } )} />
