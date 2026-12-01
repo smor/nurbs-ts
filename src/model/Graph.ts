@@ -1738,6 +1738,22 @@ export class Graph {
             { kind : "curve", label : "value", value : { degree : 3, knots : [0, 0, 0, 0, 1, 1, 1, 1], points : [[0, 0, 0], [10, 20, 0], [30, -10, 0], [40, 10, 0]] } } );
         valueNode( "surface", "surface", "A NURBS surface written out: degrees, knots and a grid of control points",
             { kind : "surface", label : "value", value : { degreeU : 1, degreeV : 1, knotsU : [0, 0, 1, 1], knotsV : [0, 0, 1, 1], points : [[[0, 0, 0], [0, 20, 0]], [[20, 0, 0], [20, 20, 5]]] } } );
+        // the curve kinds of the lattice (D-01): each gives a `curve`, which a pipe or a sweep samples at its own samples, t from 0 to 1
+        const xy : GraphPlane = { origin : [0, 0, 0], x : [1, 0, 0], y : [0, 1, 0] };
+        r["curve/line"] = { title : "Line", category : "curve",
+            help : "A straight curve from one point to another: t runs from 0 at the first to 1 at the second, evenly. Wire it into the path of a pipe or a sweep",
+            inputs : { from : { kind : "point", label : "from", value : [0, 0, 0] }, to : { kind : "point", label : "to", value : [40, 0, 0] } }, outputs : { curve : "curve" } };
+        r["curve/arc"] = { title : "Arc", category : "curve",
+            help : "An arc of a circle in a plane, about the plane's origin, from one angle to another in degrees measured from the plane's x axis towards its y axis: t runs from the first angle to the second, evenly in the angle. Wire it into the path of a pipe or a sweep",
+            inputs : { plane : { kind : "plane", label : "plane", value : xy }, radius : num( "radius", 20, 0.01, 1000, 0.5, "mm" ),
+                angles : { kind : "domain", label : "angles (degrees)", value : [0, 90] } }, outputs : { curve : "curve" } };
+        r["curve/circle"] = { title : "Circle", category : "curve",
+            help : "A circle in a plane, about the plane's origin: t runs once round from 0 to 1, evenly in the angle, from the plane's x axis towards its y axis, and 1 is where 0 is. A closed sweep takes its samples at t = i / samples, the first not repeated",
+            inputs : { plane : { kind : "plane", label : "plane", value : xy }, radius : num( "radius", 20, 0.01, 1000, 0.5, "mm" ) }, outputs : { curve : "curve" } };
+        // the one conversion that loses something, so it is a node of its own and never a wire (D-03)
+        r["mesh/from-solid"] = { title : "Solid to mesh", category : "mesh",
+            help : "A solid as a triangle mesh. The exact faces are lost, so this is a node and not a wire: the tolerance is the largest distance the triangles may lie from the exact faces",
+            inputs : { of : solid( "solid" ), tolerance : num( "tolerance", 0.1, 0.005, 5, 0.005, "mm" ) }, outputs : { mesh : "mesh" } };
         return r;
     }
 }

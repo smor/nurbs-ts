@@ -189,6 +189,10 @@
             "plane",
             "curve",
             "surface",
+            "curve/line",
+            "curve/arc",
+            "curve/circle",
+            "mesh/from-solid",
             "component"
           ]
         }
@@ -1656,6 +1660,54 @@
           },
           "then": {
             "$ref": "#/$defs/surface"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "curve/line"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/curve.line"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "curve/arc"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/curve.arc"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "curve/circle"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/curve.circle"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mesh/from-solid"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/mesh.from-solid"
           }
         },
         {
@@ -7336,6 +7388,341 @@
                   ]
                 ]
               }
+            }
+          }
+        }
+      }
+    },
+    "curve.line": {
+      "title": "Line",
+      "description": "A straight curve from one point to another: t runs from 0 at the first to 1 at the second, evenly. Wire it into the path of a pipe or a sweep",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "curve/line"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              ],
+              "description": "from: a point, \"@node\" or its value written out",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            "to": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              ],
+              "description": "to: a point, \"@node\" or its value written out",
+              "default": [
+                40,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      }
+    },
+    "curve.arc": {
+      "title": "Arc",
+      "description": "An arc of a circle in a plane, about the plane's origin, from one angle to another in degrees measured from the plane's x axis towards its y axis: t runs from the first angle to the second, evenly in the angle. Wire it into the path of a pipe or a sweep",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "curve/arc"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "plane": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "origin",
+                    "x",
+                    "y"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "origin": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "x": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "y": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    }
+                  }
+                }
+              ],
+              "description": "plane: a plane, \"@node\" or its value written out",
+              "default": {
+                "origin": [
+                  0,
+                  0,
+                  0
+                ],
+                "x": [
+                  1,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  1,
+                  0
+                ]
+              }
+            },
+            "radius": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "description": "radius (mm)",
+              "default": 20
+            },
+            "angles": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              ],
+              "description": "angles (degrees): a domain, \"@node\" or its value written out",
+              "default": [
+                0,
+                90
+              ]
+            }
+          }
+        }
+      }
+    },
+    "curve.circle": {
+      "title": "Circle",
+      "description": "A circle in a plane, about the plane's origin: t runs once round from 0 to 1, evenly in the angle, from the plane's x axis towards its y axis, and 1 is where 0 is. A closed sweep takes its samples at t = i / samples, the first not repeated",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "curve/circle"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "plane": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "origin",
+                    "x",
+                    "y"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "origin": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "x": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "y": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    }
+                  }
+                }
+              ],
+              "description": "plane: a plane, \"@node\" or its value written out",
+              "default": {
+                "origin": [
+                  0,
+                  0,
+                  0
+                ],
+                "x": [
+                  1,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  1,
+                  0
+                ]
+              }
+            },
+            "radius": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "description": "radius (mm)",
+              "default": 20
+            }
+          }
+        }
+      }
+    },
+    "mesh.from-solid": {
+      "title": "Solid to mesh",
+      "description": "A solid as a triangle mesh. The exact faces are lost, so this is a node and not a wire: the tolerance is the largest distance the triangles may lie from the exact faces",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "mesh/from-solid"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "solid: a solid, \"@node\""
+            },
+            "tolerance": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "description": "tolerance (mm)",
+              "default": 0.1
             }
           }
         }

@@ -558,4 +558,223 @@ describe("wire types (#175)", function () {
 			defs.slice(defs.indexOf('integer'), defs.indexOf('integer') + 10).should.eql(['integer', 'boolean', 'text', 'colour', 'domain', 'point', 'vector', 'plane', 'curve', 'surface']);
 		});
 	});
+
+	describe("lines, arcs, circles and NURBS curves feed pipes and sweeps, equal to the inline form (#175)", function () {
+		var kinds = function () { return read('test/fixtures/wires/curve-kinds.graph.json'); };
+		var kindsInline = function () { return read('test/fixtures/wires/curve-kinds-inline.graph.json'); };
+		// a coordinate of a compiled sample, which is a number or an expression over the model's parameters
+		var scopeOf = function (model) { return lib.Model.parameters(model.parameters || {}); };
+		var at = function (v, scope) { return typeof v == 'number' ? v : lib.Expr.evaluate(v, scope); };
+		var evaluated = function (model, list) {
+			var scope = scopeOf(model);
+			return list.map(function (p) { return p.map(function (c) { return at(c, scope); }); });
+		};
+		var railOf = function (doc, name) { var m = Graph.compile(doc, { output : name }); return evaluated(m, m.features[name].rail || m.features[name].through); };
+		var worst = function (a, b) {
+			a.length.should.equal(b.length);
+			var w = 0;
+			a.forEach(function (p, i) { for (var k = 0; k < 3; k++) w = Math.max(w, Math.abs(p[k] - b[i][k])); });
+			return w;
+		};
+		var genus = function (mesh) { return 1 - (mesh.vertices.length - mesh.triangles.length / 2) / 2; };
+		var manifold = async function (r) {
+			var rep = r.result.mesh.checkClosedManifold();
+			rep.closedManifold.should.be.true();
+			rep.boundaryEdges.should.equal(0);
+			var Module = (await import('manifold-3d')).default;
+			var wasm = await Module();
+			wasm.setup();
+			var m = new wasm.Manifold(new wasm.Mesh(r.result.mesh.toManifoldMesh()));
+			try { m.status().should.equal('NoError'); } finally { m.delete(); }
+		};
+
+		it('has curve/line, curve/arc, curve/circle and mesh/from-solid in the registry and 128 definitions in the schema', function () {
+			['curve/line', 'curve/arc', 'curve/circle'].forEach(function (t) { Graph.REGISTRY[t].outputs.should.eql({ curve : 'curve' }); Graph.REGISTRY[t].category.should.equal('curve'); });
+			Graph.REGISTRY['mesh/from-solid'].outputs.should.eql({ mesh : 'mesh' });
+			Graph.REGISTRY['mesh/from-solid'].category.should.equal('mesh');
+			Object.keys(Graph.REGISTRY['curve/arc'].inputs).should.eql(['plane', 'radius', 'angles']);
+			Graph.REGISTRY['curve/arc'].inputs.angles.value.should.eql([0, 90]);
+			var defs = read('schema/graph.v2.schema.json').$defs;
+			Object.keys(defs).length.should.equal(128);
+			['curve.line', 'curve.arc', 'curve.circle', 'mesh.from-solid'].forEach(function (k) { should.exist(defs[k], k); });
+			[kinds(), kindsInline()].forEach(function (d) { if (!validGraph(d)) throw new Error(ajv.errorsText(validGraph.errors)); });
+		});
+
+		it('goes up the lattice for free: every curve kind into a curve port is exact, into a point or a surface port refused', function () {
+			var pipe = Graph.REGISTRY['freeform/pipe'].inputs.path;
+			['curve/function', 'curve/line', 'curve/arc', 'curve/circle', 'curve'].forEach(function (t) {
+				var out = Graph.REGISTRY[t].outputs.curve || Graph.REGISTRY[t].outputs.value;
+				out.should.equal('curve');
+				Graph.accepts(pipe, out).should.eql({ verdict : 'exact' });
+			});
+			var d = { version : 2, nodes : { b : { type : 'primitive/box' }, c : { type : 'curve/arc' }, p : { type : 'point', in : { value : '@c' } } }, outputs : { s : '@b' } };
+			refused(d).message.should.equal('Graph: "p.value" takes a point, but "c.curve" is a curve, and a curve cannot become a point; connect a point output instead');
+			d.nodes.p = { type : 'curve/line', in : { from : '@c' } };
+			var e = refused(d);
+			e.node.should.equal('p');
+			e.port.should.equal('from');
+			e.message.should.startWith('Graph: "p.from" takes a point, but "c.curve" is a curve');
+		});
+
+		['tube', 'groove'].forEach(function (name) {
+			it('feeds the arc into ' + name + ' like its inline twin: rail samples within 1e-12, volumes within 1e-12 relative, the same face names, a closed 2-manifold', async function () {
+				var a = railOf(kinds(), name), b = railOf(kindsInline(), name);
+				a.length.should.equal(name == 'tube' ? 24 : 65);
+				worst(a, b).should.be.belowOrEqual(1e-12);
+				var ra = new Graph().evaluate(kinds(), { output : name }), rb = new Graph().evaluate(kindsInline(), { output : name });
+				var va = ra.result.report.volume, vb = rb.result.report.volume;
+				va.should.be.greaterThan(0);
+				Math.abs(va - vb).should.be.belowOrEqual(1e-12 * Math.abs(vb));
+				ra.faceNames.should.eql(rb.faceNames);
+				ra.faceNames.length.should.be.greaterThan(0);
+				await manifold(ra);
+			});
+		});
+
+		it('feeds the circle into a closed sweep like its inline twin: 64 samples within 1e-12, no end tangents, the same volume and face names, a closed 2-manifold of genus 1', async function () {
+			var wired = Graph.compile(kinds(), { output : 'ring' }), twin = Graph.compile(kindsInline(), { output : 'ring' });
+			wired.features.ring.rail.length.should.equal(64);
+			twin.features.ring.rail.length.should.equal(64);
+			should.not.exist(wired.features.ring.tangents);
+			should.not.exist(twin.features.ring.tangents);
+			wired.features.ring.closed.should.be.true();
+			worst(evaluated(wired, wired.features.ring.rail), evaluated(twin, twin.features.ring.rail)).should.be.belowOrEqual(1e-12);
+			var ra = new Graph().evaluate(kinds(), { output : 'ring' }), rb = new Graph().evaluate(kindsInline(), { output : 'ring' });
+			Math.abs(ra.result.report.volume - rb.result.report.volume).should.be.belowOrEqual(1e-12 * rb.result.report.volume);
+			ra.faceNames.should.eql(rb.faceNames);
+			genus(ra.result.mesh).should.equal(1);
+			await manifold(ra);
+		});
+
+		it('feeds the line into a pipe at exactly [0, 0, 0], [7.5, 10, 0], [15, 20, 0], [22.5, 30, 0], [30, 40, 0], and a degree 1 curve literal within 1e-12 of its straight pieces', function () {
+			var m = Graph.compile(kinds(), { output : 'line_tube' });
+			m.features.line_tube.through.should.eql([[0, 0, 0], [7.5, 10, 0], [15, 20, 0], [22.5, 30, 0], [30, 40, 0]]);
+			var P = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [20, 10, 0]];
+			var through = evaluated(m, m.features.poly_tube.through);
+			through.length.should.equal(7);
+			through.forEach(function (p, i) {
+				var u = 3 * (i / 6), j = Math.min(Math.floor(u), 2), f = u - j;
+				for (var k = 0; k < 3; k++) Math.abs(p[k] - (P[j][k] + f * (P[j + 1][k] - P[j][k]))).should.be.belowOrEqual(1e-12);
+			});
+		});
+
+		it('a rational quadratic circle on a wire feeds a closed sweep: every sample equals Eval.rationalCurvePoint within 1e-12 and lies on curve/circle\'s ring', async function () {
+			var d = kinds(), lit = d.nodes.nurbs_circle.in.value;
+			var curve = new lib.NurbsCurveData(lit.degree, lit.knots, lib.Eval.homogenize1d(lit.points, lit.weights || null));
+			var k = lit.knots, p = lit.degree, mm = k.length - 1;
+			var m = Graph.compile(d, { output : 'nurbs_ring' });
+			var rail = evaluated(m, m.features.nurbs_ring.rail), ring = railOf(d, 'ring');
+			rail.length.should.equal(64);
+			m.features.nurbs_ring.closed.should.be.true();
+			should.not.exist(m.features.nurbs_ring.tangents);
+			var largest = 0;
+			rail.forEach(function (q, i) {
+				var u = k[p] + (i / 64) * (k[mm - p] - k[p]);
+				var want = lib.Eval.rationalCurvePoint(curve, u);
+				for (var c = 0; c < 3; c++) { Math.abs(q[c] - want[c]).should.be.belowOrEqual(1e-12); largest = Math.max(largest, Math.abs(q[c] - want[c])); }
+				Math.abs(Math.hypot(q[0], q[1]) - 15).should.be.belowOrEqual(1e-12);
+				Math.abs(q[2]).should.be.belowOrEqual(1e-12);
+			});
+			largest.should.be.belowOrEqual(1e-12);
+			for (var i = 0; i < 64; i += 8) for (var c = 0; c < 3; c++) Math.abs(rail[i][c] - ring[i][c]).should.be.belowOrEqual(1e-12);
+			var rn = new Graph().evaluate(d, { output : 'nurbs_ring' }), rr = new Graph().evaluate(d, { output : 'ring' });
+			Math.abs(rn.result.report.volume - rr.result.report.volume).should.be.belowOrEqual(1e-5 * rr.result.report.volume);
+			genus(rn.result.mesh).should.equal(genus(rr.result.mesh));
+			await manifold(rn);
+		});
+
+		it('a cubic NURBS on a wire feeds a pipe: every sample, one on each interior knot, equals Eval.rationalCurvePoint within 1e-12', async function () {
+			var d = kinds(), lit = d.nodes.cubic.in.value;
+			var curve = new lib.NurbsCurveData(lit.degree, lit.knots, lib.Eval.homogenize1d(lit.points, null));
+			var k = lit.knots, p = lit.degree, mm = k.length - 1;
+			var m = Graph.compile(d, { output : 'cubic_tube' });
+			var through = evaluated(m, m.features.cubic_tube.through);
+			through.length.should.equal(9);
+			var u = function (i) { return k[p] + (i / 8) * (k[mm - p] - k[p]); };
+			// the samples at i = 2 and 6 are the interior knots 1 and 3, and the last the end knot 4: exactly
+			(u(2) === 1).should.be.true();
+			(u(6) === 3).should.be.true();
+			(u(8) === 4).should.be.true();
+			through.forEach(function (q, i) {
+				var want = lib.Eval.rationalCurvePoint(curve, u(i));
+				for (var c = 0; c < 3; c++) Math.abs(q[c] - want[c]).should.be.belowOrEqual(1e-12);
+			});
+			for (var c = 0; c < 3; c++) { Math.abs(through[0][c] - [0, 0, 0][c]).should.be.belowOrEqual(1e-12); Math.abs(through[8][c] - [50, 10, 0][c]).should.be.belowOrEqual(1e-12); }
+			await manifold(new Graph().evaluate(d, { output : 'cubic_tube' }));
+		});
+
+		it('makes the axes of a plane unit and square, and follows number nodes through expressions', function () {
+			var sample = function (arc, t, nodes) {
+				var d = { version : 2, nodes : Object.assign({ c : arc, p : { type : 'freeform/pipe', in : { path : '@c', samples : 3 } } }, nodes || {}), outputs : { p : '@p' } };
+				var m = Graph.compile(d);
+				return evaluated(m, m.features.p.through)[t];
+			};
+			// x of length 2 and a y that leans on it: the arc still runs along unit axes, 10 from the origin
+			var lean = { origin : [1, 2, 3], x : [0, 2, 0], y : [0, 1, 5] };
+			var q = sample({ type : 'curve/arc', in : { plane : lean, radius : 10, angles : [0, 90] } }, 2);
+			[q[0], q[1], q[2]].forEach(function (v, i) { Math.abs(v - [1, 2, 13][i]).should.be.belowOrEqual(1e-12); });
+			var h = sample({ type : 'curve/arc', in : { plane : lean, radius : 10, angles : [0, 90] } }, 0);
+			[h[0], h[1], h[2]].forEach(function (v, i) { Math.abs(v - [1, 12, 3][i]).should.be.belowOrEqual(1e-12); });
+			// the same plane written with number nodes gives the same numbers, as expressions over them
+			var wired = { origin : ['ox', 2, 3], x : [0, 'sx', 0], y : [0, 1, 5] };
+			var nodes = { ox : { type : 'number', in : { value : 1 } }, sx : { type : 'number', in : { value : 2 } } };
+			var d = { version : 2, nodes : Object.assign({ c : { type : 'curve/arc', in : { plane : wired, radius : 10, angles : [0, 90] } }, p : { type : 'freeform/pipe', in : { path : '@c', samples : 3 } } }, nodes), outputs : { p : '@p' } };
+			var m = Graph.compile(d);
+			(typeof m.features.p.through[1][0]).should.equal('string');
+			evaluated(m, m.features.p.through).forEach(function (r, i) { for (var c = 0; c < 3; c++) Math.abs(r[c] - sample({ type : 'curve/arc', in : { plane : lean, radius : 10, angles : [0, 90] } }, i)[c]).should.be.belowOrEqual(1e-12); });
+			// a number on the angles port is the domain from 0 to it
+			var viaNumber = Graph.compile({ version : 2, nodes : { a : { type : 'number', in : { value : 90 } }, c : { type : 'curve/arc', in : { radius : 10, angles : '@a' } },
+				p : { type : 'freeform/pipe', in : { path : '@c', samples : 3 } } }, outputs : { p : '@p' } });
+			var literal = Graph.compile({ version : 2, nodes : { c : { type : 'curve/arc', in : { radius : 10, angles : [0, 90] } }, p : { type : 'freeform/pipe', in : { path : '@c', samples : 3 } } }, outputs : { p : '@p' } });
+			worst(evaluated(viaNumber, viaNumber.features.p.through), evaluated(literal, literal.features.p.through)).should.be.belowOrEqual(1e-12);
+		});
+
+		it('refuses a plane with no x axis or a y along x, naming the arc, its port plane and the plane\'s node', function () {
+			var nodes = function (plane) { return { version : 2, nodes : { b : { type : 'primitive/box' }, pl : { type : 'plane', in : { value : plane } }, a : { type : 'curve/circle', in : { plane : '@pl' } } }, outputs : { s : '@b' } }; };
+			var e = refused(nodes({ origin : [0, 0, 0], x : [0, 0, 0], y : [0, 1, 0] }));
+			e.should.be.instanceof(GraphError);
+			e.node.should.equal('a');
+			e.port.should.equal('plane');
+			e.message.should.equal('Graph: "a.plane" takes a plane; converting "pl.value" from a plane failed: its x axis has no length; change the value at "pl.value" or connect another plane output');
+			refused(nodes({ origin : [0, 0, 0], x : [1, 0, 0], y : [2, 0, 0] })).message.should.containEql('its y axis lies along its x axis');
+			Graph.compile(nodes({ origin : [0, 0, 0], x : [1, 0, 0], y : [1, 1, 0] }));
+		});
+
+		it('has Solid to mesh: a node that builds nothing, whose mesh no solid port takes, and a lossy wire refused with its name', function () {
+			var d = { version : 2, nodes : { b : { type : 'primitive/box' }, m : { type : 'mesh/from-solid', in : { of : '@b', tolerance : 0.05 } } }, outputs : { s : '@b' } };
+			var compiled = Graph.compile(d);
+			Object.keys(compiled.features).should.eql(['b']);
+			Object.keys(compiled.parameters).should.eql([]);
+			var r = new Graph().evaluate(d);
+			r.nodes.m.should.equal('parameter');
+			var e = refused({ version : 2, nodes : { b : { type : 'primitive/box' }, m : { type : 'mesh/from-solid', in : { of : '@b' } }, u : { type : 'boolean/union', in : { a : '@m', b : '@b' } } }, outputs : { s : '@u' } });
+			e.message.should.equal('Graph: "u.a" takes a solid, but "m.mesh" is a mesh, and a mesh cannot become a solid; connect a solid output instead');
+			Object.keys(Graph.REGISTRY).forEach(function (t) {
+				Object.keys(Graph.REGISTRY[t].inputs).forEach(function (k) {
+					var p = Graph.REGISTRY[t].inputs[k];
+					if (Graph.portType(p) == 'solid') Graph.accepts(p, 'mesh').verdict.should.equal('refused');
+				});
+			});
+			var lossy = Graph.accepts({ kind : 'mesh', label : 'mesh' }, 'solid');
+			lossy.verdict.should.equal('refused');
+			lossy.why.should.equal('lossy');
+			lossy.conversion.converter.should.equal('mesh/from-solid');
+			var missing = refused({ version : 2, nodes : { b : { type : 'primitive/box' }, m : { type : 'mesh/from-solid' } }, outputs : { s : '@b' } });
+			missing.node.should.equal('m');
+			missing.port.should.equal('of');
+			missing.message.should.equal('Graph: "m.of" (solid) needs a solid');
+		});
+
+		it('refuses a required typed port left unwired, naming its type', function () {
+			var port = Graph.REGISTRY['freeform/pipe'].inputs.path;
+			port.optional = false;
+			try {
+				var e = refused({ version : 2, nodes : { p : { type : 'freeform/pipe' } }, outputs : { s : '@p' } });
+				e.node.should.equal('p');
+				e.port.should.equal('path');
+				e.message.should.equal('Graph: "p.path" (path) needs a curve');
+			} finally { port.optional = true; }
+			Graph.compile({ version : 2, nodes : { p : { type : 'freeform/pipe' } }, outputs : { s : '@p' } });
+		});
+	});
 });

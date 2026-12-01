@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "meta": { "name": "Curve kinds, inline", "description": "tube, groove and ring of curve-kinds.graph.json with each consumer's own functions, the same ids (#175)." },
+  "nodes": {
+    "tube": { "type": "freeform/pipe", "in": { "x": "20 * cos(rad(270 * t))", "y": "20 * sin(rad(270 * t))", "z": "0", "radius": 2, "samples": 24 } },
+    "groove": { "type": "profile/sweep", "in": { "x": "20 * cos(rad(270 * t))", "y": "20 * sin(rad(270 * t))", "z": "0", "samples": 64 } },
+    "ring": { "type": "profile/sweep", "in": { "x": "15 * cos(rad(360 * t))", "y": "15 * sin(rad(360 * t))", "z": "0", "rail": "closed", "samples": 64 } }
+  },
+  "outputs": { "tube": "@tube", "groove": "@groove", "ring": "@ring" }
+}
