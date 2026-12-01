@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "meta": { "name": "Geometry on wires", "description": "An arc moved, rotated, scaled and placed through the transforms' geometry port, a moved move, a box moved through its released solid port, a mesh moved, and a circle on a tilted plane extruded (#175). Every curve, point and mesh has a persistent name built from ids." },
+  "meta": { "name": "Geometry on wires", "description": "An arc moved, rotated, scaled and placed through the transforms' geometry port, a moved move, a box moved through its released solid port, a mesh moved, and a circle in the plane z = 0 extruded (#175). Every curve, point and mesh has a persistent name built from ids." },
   "nodes": {
     "r": { "type": "number", "in": { "value": 8 } },
     "pl": { "type": "plane", "in": { "value": { "origin": ["r / 2", 0, 1], "x": [1, 0, 0], "y": [0, 1, 0] } } },
@@ -20,9 +20,8 @@
     "mm": { "type": "transform/move", "in": { "geometry": "@ms", "z": 4 } },
     "cc": { "type": "curve", "in": { "value": "@a" } },
     "tube": { "type": "freeform/pipe", "in": { "path": "@m2.geometry", "radius": 1, "samples": 9 } },
-    "cr": { "type": "number", "in": { "value": 8 } },
-    "tilt": { "type": "plane", "in": { "value": { "origin": [5, 0, 10], "x": [1, 0, 0], "y": [0, 0.8660254037844387, 0.5] } } },
-    "ci": { "type": "curve/circle", "in": { "plane": "@tilt", "radius": "@cr" } },
+    "flat": { "type": "plane", "in": { "value": { "origin": [5, 0, 0], "x": [1, 0, 0], "y": [0, 1, 0] } } },
+    "ci": { "type": "curve/circle", "in": { "plane": "@flat", "radius": 8 } },
     "ex": { "type": "profile/extrude", "in": { "outer": "@ci", "height": 12 } }
   },
   "outputs": { "union": "@u", "tube": "@tube", "cylinder": "@ex" }

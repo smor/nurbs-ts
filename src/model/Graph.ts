@@ -407,7 +407,7 @@ const mapCurve = ( c : CompiledCurve, A : Affine, name : string, fail : ( why : 
         case "nurbs": return { kind : "nurbs", degree : c.degree, knots : c.knots, points : c.points.map( q => mapPoint( A, q ) ), weights : c.weights, name : name };
     }
 };
-const DRAWN = "an outline is drawn exactly only from a circle in any plane, or from a closed polynomial NURBS curve of degree 1 to 3 written in numbers in the plane z = 0";
+const DRAWN = "an outline is drawn exactly only from a circle or a closed polynomial NURBS curve of degree 1 to 3, written in numbers in the plane z = 0";
 
 // the top-level keys of a graph document
 const TOP = ["version", "nodes", "outputs", "view", "meta", "machine", "components"];
@@ -1278,10 +1278,14 @@ export class Graph {
             const c = curveOf( wire( id, k, v, "curve" ) );
             return ( t : number ) => curveAt( c, t );
         };
-        // profile/extrude's "outer": a closed curve in place of the outline, drawn exactly or refused with its reason (D-03, D-13). A
-        // circle in any plane is the unit circle extruded, then scaled by its radius and placed in its plane by one transform feature,
-        // so the radius and the plane stay parametric; a closed polynomial NURBS curve of degree 1 to 3 in z = 0, written in numbers,
-        // becomes the outline's own lines and cubics. Returns the features it makes, under the node's id
+        // profile/extrude's "outer": a closed curve in place of the outline, drawn exactly or refused with its reason (D-03, D-13),
+        // only in the plane z = 0 (the owner's decision (B) of 2026-12-01 on #175, which narrows D-20). A circle there becomes the
+        // outline's own circle at its centre and radius, and a closed polynomial NURBS curve of degree 1 to 3 its own lines and
+        // cubics, both written in numbers: the model's profile holds numbers only, so a radius or a centre given by an expression
+        // is refused by name rather than approximated or hidden in a transform. One extrude feature under the node's id, so its
+        // faces are `{id}.bottom`, `{id}.top` and `{id}.outer.k`, as for a released profile. (Extrusions built flat in their own
+        // plane and then placed, with a radius that may be an expression, can come later as an addition to the model format.)
+        // Returns the features it makes, under the node's id
         const extrudeCurve = ( id : string ) : { [feature : string] : ModelFeature } => {
             const n = nodes[id];
             here( { node : id, type : n.type, port : "outer" } );
@@ -1298,10 +1302,16 @@ export class Graph {
             const height = input( id, "height" ), z = input( id, "z" ), twist = input( id, "twist" ), scaleTop = input( id, "scaleTop" );
             // a circle, or an arc written in numbers that runs once round
             if (c.kind == "circle" || (c.kind == "arc" && typeof c.from == "number" && typeof c.to == "number" && Math.abs( c.to - c.from ) == 360)) {
-                return {
-                    [`${id}/outline`] : { type : "extrude", profile : { outer : { kind : "circle", center : [0, 0], r : 1 } }, height : height, z : z, twist : twist, scaleTop : scaleTop },
-                    [id] : { type : "transform", of : `${id}/outline`, scale : [c.radius, c.radius, 1], frame : { origin : c.plane.origin, x : c.plane.x, y : c.plane.y } }
-                };
+                // in z = 0: its centre there and both axes of its plane level (the plane's axes are unit and square, so the
+                // curve is the circle of its radius about its centre), each checked exactly, as a NURBS outline's points are
+                const o = c.plane.origin, level = [o[2], c.plane.x[2], c.plane.y[2]];
+                if (level.every( v => typeof v == "number" ) && !level.every( v => v === 0 ))
+                    return fail( "a circle outline is drawn in the plane z = 0, and this circle's plane is not that plane; draw it there, then raise it with z or move, rotate or place the extruded solid" );
+                const exprs : Array<[string, ModelValue]> = [["radius", c.radius], ["centre x", o[0]], ["centre y", o[1]], ["centre z", o[2]], ["plane's x axis z", c.plane.x[2]], ["plane's y axis z", c.plane.y[2]]];
+                const given = exprs.find( e => typeof e[1] != "number" );
+                if (given != null)
+                    return fail( `a circle outline's radius, centre and plane are numbers here (an extrusion's profile holds numbers only), and its ${given[0]} is the expression "${given[1]}"; write it as a number` );
+                return { [id] : { type : "extrude", profile : { outer : { kind : "circle", center : [o[0] as number, o[1] as number], r : c.radius as number } }, height : height, z : z, twist : twist, scaleTop : scaleTop } };
             }
             if (c.kind != "nurbs") return fail( c.kind == "function" ? "a function curve cannot be drawn exactly" : c.kind == "line" ? "an outline must be closed, and a line is not"
                 : "an outline must be closed, and this arc does not run once round (its angles must be numbers 360 degrees apart)" );
@@ -2161,7 +2171,7 @@ export class Graph {
         // a planar region extruded along z (507's profiles: lines, three-point arcs, cubic Béziers and circles, with holes)
         r["profile/extrude"] = { title : "Extrude profile", category : "primitive",
             help : "A planar profile (an outer path and holes: lines, three-point arcs, cubic Béziers, circles) extruded from z up by height, exact; the top turned by twist degrees and scaled by scaleTop about the z axis (helical and conical sides); faces bottom, top, outer.k and hole{i}.k for segment k. "
-                + "outer: a closed curve in place of the profile: a circle in any plane (the solid stands on its plane), or a closed polynomial NURBS curve of degree 1 to 3 drawn in z = 0 with numeric points (the solid stands at z)",
+                + "outer: a closed curve in place of the profile, drawn in z = 0 and written in numbers: a circle (its radius and centre numbers) or a closed polynomial NURBS curve of degree 1 to 3 (its points numbers); the solid stands at z",
             inputs : { profile : { kind : "outline", label : "profile", value : { outer : { kind : "path", start : [0, 0], segments : [
                     { type : "line", to : [30, 0] }, { type : "arc", via : [38, 10], to : [30, 20] }, { type : "line", to : [0, 20] }, { type : "line", to : [0, 0] }] },
                     holes : [{ kind : "circle", center : [12, 10], r : 4 }] } },

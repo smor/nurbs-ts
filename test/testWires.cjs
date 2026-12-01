@@ -1116,7 +1116,7 @@ describe("wire types (#175)", function () {
 		it('holds, on every value the compiler gives for geometry.graph.json, the name resolvedType says: the same type, kind and name', function () {
 			var d = geometry();
 			var values = Graph.compileValues(d);
-			values.map(function (v) { return v.node; }).should.eql(['pl', 'tip', 'a', 'l', 'm', 'ro', 'sc', 'pc', 'm2', 'ms', 'mm', 'cc', 'ci', 'tilt'].sort(function (x, y) { return Object.keys(d.nodes).indexOf(x) - Object.keys(d.nodes).indexOf(y); }));
+			values.map(function (v) { return v.node; }).should.eql(['pl', 'tip', 'a', 'l', 'm', 'ro', 'sc', 'pc', 'm2', 'ms', 'mm', 'cc', 'ci', 'flat'].sort(function (x, y) { return Object.keys(d.nodes).indexOf(x) - Object.keys(d.nodes).indexOf(y); }));
 			values.forEach(function (v) {
 				var r = Graph.resolvedType(d, v.node, v.port);
 				should.exist(r, v.node);
@@ -1127,7 +1127,7 @@ describe("wire types (#175)", function () {
 			});
 			var byNode = {};
 			values.forEach(function (v) { byNode[v.node] = v.name; });
-			byNode.should.eql({ pl : 'pl', tip : 'tip', a : 'a', l : 'l', m : 'm/a', ro : 'ro/a', sc : 'sc/a', pc : 'pc/a', m2 : 'm2/m/a', ms : 'ms', mm : 'mm/ms', cc : 'cc', tilt : 'tilt', ci : 'ci' });
+			byNode.should.eql({ pl : 'pl', tip : 'tip', a : 'a', l : 'l', m : 'm/a', ro : 'ro/a', sc : 'sc/a', pc : 'pc/a', m2 : 'm2/m/a', ms : 'ms', mm : 'mm/ms', cc : 'cc', flat : 'flat', ci : 'ci' });
 		});
 
 		it('has names that are never empty, never hold an index and are unique in the document', function () {
@@ -1179,15 +1179,6 @@ describe("wire types (#175)", function () {
 			var m = new wasm.Manifold(new wasm.Mesh(r.result.mesh.toManifoldMesh()));
 			try { m.status().should.equal('NoError'); } finally { m.delete(); }
 		};
-		var cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
-		var unit = function (a) { var n = Math.hypot(a[0], a[1], a[2]); return [a[0] / n, a[1] / n, a[2] / n]; };
-		// the signed distances of a result's analysis mesh vertices from a plane (a point and a unit normal)
-		var along = function (r, o, n) {
-			return r.result.mesh.vertices.map(function (v) { return (v[0] - o[0]) * n[0] + (v[1] - o[1]) * n[1] + (v[2] - o[2]) * n[2]; });
-		};
-		var tiltedNormal = unit(cross([1, 0, 0], [0, 0.8660254037844387, 0.5]));
-		// the volume of a placed solid on its exact shell (the report's volume of a transformed solid is its mesh's)
-		var volume = function (g, r) { return g.massProperties(r).volume; };
 		var graphOf = function (nodes) { return { version : 2, nodes : Object.assign({ b : { type : 'primitive/box' } }, nodes), outputs : { s : '@x' } }; };
 		var RECT = { degree : 1, knots : [0, 0, 1, 2, 3, 4, 4], points : [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0], [0, 0, 0]] };
 		var withHeight = function (outer, extra) { return Object.assign({ x : { type : 'profile/extrude', in : Object.assign({ outer : outer, height : 5 }, extra || {}) } }, {}); };
@@ -1203,53 +1194,73 @@ describe("wire types (#175)", function () {
 				});
 			});
 			var h = Graph.REGISTRY['profile/extrude'].help;
-			h.should.containEql('outer: a closed curve in place of the profile: a circle in any plane (the solid stands on its plane), or a closed polynomial NURBS curve of degree 1 to 3 drawn in z = 0 with numeric points (the solid stands at z)');
+			h.should.containEql('outer: a closed curve in place of the profile, drawn in z = 0 and written in numbers: a circle (its radius and centre numbers) or a closed polynomial NURBS curve of degree 1 to 3 (its points numbers); the solid stands at z');
+			h.should.not.containEql('any plane');
 		});
 
-		it('builds a circle of radius 8 and height 12 on a tilted plane: a closed 2-manifold of volume pi 8^2 12 within 1e-4, every vertex between 0 and 12 along the normal', async function () {
-			var g = new Graph(), r = g.evaluate(geometry(), { output : 'cylinder' });
-			var want = Math.PI * 64 * 12;
-			Math.abs(volume(g, r) - want).should.be.belowOrEqual(1e-4 * want);
-			await manifold(r);
-			var d = along(r, [5, 0, 10], tiltedNormal);
-			Math.min.apply(null, d).should.be.aboveOrEqual(-1e-9);
-			Math.max.apply(null, d).should.be.belowOrEqual(12 + 1e-9);
-			Math.max.apply(null, d).should.be.aboveOrEqual(12 - 1e-9);
-			// the circle's own plane: the bottom face lies in it
-			Math.min.apply(null, d).should.be.belowOrEqual(1e-9);
-		});
-
-		it('compiles a circle to the extrusion of the unit circle, scaled by its radius and placed in its plane, under the node\'s id', function () {
-			var c = Graph.compile(geometry(), { output : 'cylinder' });
-			Object.keys(c.features).filter(function (k) { return k == 'ex' || k.startsWith('ex/'); }).should.eql(['ex/outline', 'ex']);
-			c.features['ex/outline'].should.eql({ type : 'extrude', profile : { outer : { kind : 'circle', center : [0, 0], r : 1 } }, height : 12, z : 0, twist : 0, scaleTop : 1 });
-			c.features.ex.type.should.equal('transform');
-			c.features.ex.of.should.equal('ex/outline');
-			c.features.ex.scale.should.eql(['cr', 'cr', 1]);
-			c.output.should.equal('ex');
-			var r = new Graph().evaluate(geometry(), { output : 'cylinder' });
-			// the transform adds its own id before the faces of the extrusion it places
-			r.faceNames.filter(function (n, i) { return r.faceNames.indexOf(n) == i; }).sort().should.eql(['ex/ex/outline.bottom', 'ex/ex/outline.outer.0', 'ex/ex/outline.top']);
-		});
-
-		it('follows the radius: setting the number node to 9 gives pi 9^2 12 and rebuilds only the extrusion', function () {
+		// the released profile circle of the same size and place as the fixture's wired one: centre (5, 0), radius 8, height 12
+		var released = function (extra) {
 			var d = geometry();
-			d.nodes.both = { type : 'boolean/union', in : { a : '@box', b : '@ex' } };
-			d.nodes.box.in.width = 4;
-			d.nodes.box.in.depth = 4;
-			d.nodes.box.in.height = 4;
-			d.outputs.both = '@both';
-			var g = new Graph();
-			var first = g.evaluate(d, { output : 'cylinder' });
-			var one = g.evaluate(d, { output : 'cylinder', set : { cr : 9 } });
-			Math.abs(volume(g, one) - Math.PI * 81 * 12).should.be.belowOrEqual(1e-4 * Math.PI * 81 * 12);
-			one.nodes.ex.should.equal('built');
-			var both = g.evaluate(d, { output : 'both', set : { cr : 9 } });
-			both.nodes.box.should.equal('built');
-			var again = g.evaluate(d, { output : 'both', set : { cr : 10 } });
-			again.nodes.box.should.equal('cached');
-			again.nodes.ex.should.equal('built');
-			first.result.report.volume.should.be.greaterThan(0);
+			d.nodes.ex.in = Object.assign({ profile : { outer : { kind : 'circle', center : [5, 0], r : 8 } }, height : 12 }, extra || {});
+			delete d.nodes.ex.in.outer;
+			return d;
+		};
+		var uniqueFaces = function (r) { return r.faceNames.filter(function (n, i) { return r.faceNames.indexOf(n) == i; }).sort(); };
+
+		it('builds a circle of radius 8 and height 12 in z = 0 at its own radius: faces ex.bottom, ex.outer.0 and ex.top, the released circle\'s volume, pi 8^2 12 within 1e-9, a closed 2-manifold', async function () {
+			var g = new Graph(), r = g.evaluate(geometry(), { output : 'cylinder' }), q = g.evaluate(released(), { output : 'cylinder' });
+			uniqueFaces(r).should.eql(['ex.bottom', 'ex.outer.0', 'ex.top']);
+			uniqueFaces(r).should.eql(uniqueFaces(q));
+			r.result.report.volume.should.equal(q.result.report.volume);
+			var want = Math.PI * 64 * 12;
+			Math.abs(r.result.report.volume - want).should.be.belowOrEqual(1e-9 * want);
+			await manifold(r);
+			// it stands on z = 0 and rises to 12, about its centre (5, 0): the mesh's vertices lie within radius 8 of that axis, the outer ones on it
+			var zs = r.result.mesh.vertices.map(function (v) { return v[2]; }), rs = r.result.mesh.vertices.map(function (v) { return Math.hypot(v[0] - 5, v[1]); });
+			Math.min.apply(null, zs).should.be.within(-1e-9, 1e-9);
+			Math.max.apply(null, zs).should.be.within(12 - 1e-9, 12 + 1e-9);
+			Math.max.apply(null, rs).should.be.within(8 - 1e-9, 8 + 1e-9);
+		});
+
+		it('compiles a circle to one extrude feature of the outline\'s own circle under the node\'s id, the released circle\'s feature, with no transform', function () {
+			var c = Graph.compile(geometry(), { output : 'cylinder' });
+			Object.keys(c.features).filter(function (k) { return k == 'ex' || k.startsWith('ex/'); }).should.eql(['ex']);
+			c.features.ex.should.eql({ type : 'extrude', profile : { outer : { kind : 'circle', center : [5, 0], r : 8 } }, height : 12, z : 0, twist : 0, scaleTop : 1 });
+			c.features.ex.should.eql(Graph.compile(released(), { output : 'cylinder' }).features.ex);
+			c.output.should.equal('ex');
+		});
+
+		it('offsets the wired circle as the released one: an offset of 1 gives the same volume and faces', function () {
+			var off = function (d) { d.nodes.of = { type : 'finish/offset', in : { of : '@ex', distance : 1 } }; d.outputs.of = '@of'; return d; };
+			var g = new Graph(), r = g.evaluate(off(geometry()), { output : 'of' }), q = g.evaluate(off(released()), { output : 'of' });
+			r.result.report.volume.should.equal(q.result.report.volume);
+			// the offset cylinder of radius 9 and height 14, within the offset's 1e-4 tolerance on the radius (+-2 * 1e-4 / 9 on the area)
+			Math.abs(r.result.report.volume - Math.PI * 81 * 14).should.be.belowOrEqual(2e-3 * Math.PI * 81 * 14);
+			uniqueFaces(r).should.eql(uniqueFaces(q));
+		});
+
+		it('names the wired circle\'s top "ex.top" for a shell, which then meets the kernel\'s limit on extrusions exactly as the released circle does', function () {
+			var shell = function (d) { d.nodes.sh = { type : 'finish/shell', in : { of : '@ex', thickness : 1, open : 'ex.top' } }; d.outputs.sh = '@sh'; return d; };
+			var failed = function (d) { try { new Graph().evaluate(d, { output : 'sh' }); } catch (e) { return e.message; } throw new Error('the shell built'); };
+			var m = failed(shell(geometry()));
+			m.should.not.containEql('names no face');
+			m.should.equal('Model: a shell cannot yet offset the extrusion "ex"');
+			m.should.equal(failed(shell(released())));
+		});
+
+		it('refuses a circle whose radius or centre is an expression, by name: the extrusion\'s profile holds numbers only', function () {
+			var d = geometry();
+			d.nodes.cr = { type : 'number', in : { value : 8 } };
+			d.nodes.ci.in.radius = '@cr';
+			var e = refused(d);
+			e.node.should.equal('ex');
+			e.port.should.equal('outer');
+			e.message.should.equal('Graph: "ex.outer" cannot draw "ci.curve" as an outline: a circle outline\'s radius, centre and plane are numbers here (an extrusion\'s profile holds numbers only), and its radius is the expression "cr"; write it as a number; '
+				+ 'an outline is drawn exactly only from a circle or a closed polynomial NURBS curve of degree 1 to 3, written in numbers in the plane z = 0; change the curve at "ci.curve" or connect another curve output');
+			var f = geometry();
+			f.nodes.ci.in.plane = '@pl';
+			f.nodes.pl.in.value.origin = ['r / 2', 0, 0];
+			refused(f).message.should.containEql('and its centre x is the expression "(r / 2)"; write it as a number');
 		});
 
 		it('draws a closed degree 1 curve literal of the rectangle 20 by 10 in z = 0, extruded 5, as 1000 mm^3 with faces outer.0 to outer.3', function () {
@@ -1290,35 +1301,59 @@ describe("wire types (#175)", function () {
 			Math.abs(r.result.report.volume - 400).should.be.belowOrEqual(1e-6 * 400);
 		});
 
-		it('takes a circle-kind curve in any plane: an arc of 0 to 360 on the tilted plane builds the tilted circle\'s volume, and so does the circle rotated through transform/rotate.geometry', async function () {
-			var want = Math.PI * 64 * 12;
+		it('takes a circle-kind curve in z = 0: an arc of 0 to 360, the circle turned about z, and the circle scaled by -2 (radius 16), each at its own radius', function () {
+			var g = new Graph();
 			var d = geometry();
-			d.nodes.ci = { type : 'curve/arc', in : { plane : '@tilt', radius : '@cr', angles : [0, 360] } };
-			var g = new Graph(), r = g.evaluate(d, { output : 'cylinder' });
-			Math.abs(volume(g, r) - want).should.be.belowOrEqual(1e-4 * want);
-			await manifold(r);
-			var d1 = along(r, [5, 0, 10], tiltedNormal);
-			Math.min.apply(null, d1).should.be.aboveOrEqual(-1e-9);
-			Math.max.apply(null, d1).should.be.belowOrEqual(12 + 1e-9);
-			// the same tilted circle rotated about x by 20 degrees
+			d.nodes.ci = { type : 'curve/arc', in : { plane : '@flat', radius : 8, angles : [0, 360] } };
+			var r = g.evaluate(d, { output : 'cylinder' });
+			Graph.compile(d, { output : 'cylinder' }).features.ex.profile.should.eql({ outer : { kind : 'circle', center : [5, 0], r : 8 } });
+			uniqueFaces(r).should.eql(['ex.bottom', 'ex.outer.0', 'ex.top']);
+			Math.abs(r.result.report.volume - Math.PI * 64 * 12).should.be.belowOrEqual(1e-9 * Math.PI * 64 * 12);
+			// turned about z by 90 degrees: the centre (5, 0) goes to (0, 5)
 			var e = geometry();
-			e.nodes.spun = { type : 'transform/rotate', in : { geometry : '@ci', axis : 'x', degrees : 20 } };
+			e.nodes.spun = { type : 'transform/rotate', in : { geometry : '@ci', axis : 'z', degrees : 90 } };
 			e.nodes.ex.in.outer = '@spun.geometry';
-			var q = g.evaluate(e, { output : 'cylinder' });
-			Math.abs(volume(g, q) - want).should.be.belowOrEqual(1e-4 * want);
-			await manifold(q);
-			var c = Math.cos(20 * Math.PI / 180), s = Math.sin(20 * Math.PI / 180);
-			var rot = function (p) { return [p[0], c * p[1] - s * p[2], s * p[1] + c * p[2]]; };
-			var d2 = along(q, rot([5, 0, 10]), rot(tiltedNormal));
-			Math.min.apply(null, d2).should.be.aboveOrEqual(-1e-9);
-			Math.max.apply(null, d2).should.be.belowOrEqual(12 + 1e-9);
-			Math.max.apply(null, d2).should.be.aboveOrEqual(12 - 1e-9);
-			// a scaled circle of factor -2: the radius is doubled
+			var c = Graph.compile(e, { output : 'cylinder' }).features.ex.profile.outer;
+			c.r.should.equal(8);
+			c.center[0].should.be.within(-1e-12, 1e-12);
+			c.center[1].should.be.within(5 - 1e-12, 5 + 1e-12);
+			uniqueFaces(g.evaluate(e, { output : 'cylinder' })).should.eql(['ex.bottom', 'ex.outer.0', 'ex.top']);
+			// scaled by -2 about the origin: radius 16 about (-10, 0)
 			var f = geometry();
 			f.nodes.big = { type : 'transform/scale', in : { geometry : '@ci', factor : -2 } };
 			f.nodes.ex.in.outer = '@big.geometry';
+			Graph.compile(f, { output : 'cylinder' }).features.ex.profile.should.eql({ outer : { kind : 'circle', center : [-10, 0], r : 16 } });
 			var w = g.evaluate(f, { output : 'cylinder' });
-			Math.abs(volume(g, w) - Math.PI * 256 * 12).should.be.belowOrEqual(1e-4 * Math.PI * 256 * 12);
+			Math.abs(w.result.report.volume - Math.PI * 256 * 12).should.be.belowOrEqual(1e-9 * Math.PI * 256 * 12);
+		});
+
+		it('refuses a circle off z = 0, naming z = 0 and the way out: on a tilted plane, parallel at z = 5, and a circle of z = 0 turned about x by 20 degrees', function () {
+			var message = function (src) {
+				return 'Graph: "ex.outer" cannot draw "' + src + '" as an outline: a circle outline is drawn in the plane z = 0, and this circle\'s plane is not that plane; draw it there, then raise it with z or move, rotate or place the extruded solid; '
+					+ 'an outline is drawn exactly only from a circle or a closed polynomial NURBS curve of degree 1 to 3, written in numbers in the plane z = 0; change the curve at "' + src + '" or connect another curve output';
+			};
+			var check = function (d, src) {
+				var e = refused(d);
+				e.node.should.equal('ex');
+				e.port.should.equal('outer');
+				e.type.should.equal('profile/extrude');
+				e.message.should.equal(message(src));
+			};
+			var tilted = geometry();
+			tilted.nodes.flat.in.value = { origin : [5, 0, 10], x : [1, 0, 0], y : [0, 0.8660254037844387, 0.5] };
+			check(tilted, 'ci.curve');
+			var high = geometry();
+			high.nodes.flat.in.value.origin = [5, 0, 5];
+			check(high, 'ci.curve');
+			var turned = geometry();
+			turned.nodes.spun = { type : 'transform/rotate', in : { geometry : '@ci', axis : 'x', degrees : 20 } };
+			turned.nodes.ex.in.outer = '@spun.geometry';
+			check(turned, 'spun.geometry');
+			// a 360 degree arc on the tilted plane too
+			var arc = geometry();
+			arc.nodes.flat.in.value = { origin : [5, 0, 10], x : [1, 0, 0], y : [0, 0.8660254037844387, 0.5] };
+			arc.nodes.ci = { type : 'curve/arc', in : { plane : '@flat', radius : 8, angles : [0, 360] } };
+			check(arc, 'ci.curve');
 		});
 
 		var refusedOuter = function (curve, extra) {
@@ -1359,14 +1394,14 @@ describe("wire types (#175)", function () {
 			var steep = { degree : 4, knots : [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], points : [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 0]] };
 			refusedOuter({ type : 'curve', in : { value : steep } }).should.containEql('a NURBS outline is of degree 1 to 3, not 4');
 			// every reason says what can be drawn
-			refusedOuter({ type : 'curve/line' }).should.containEql('a circle in any plane, or from a closed polynomial NURBS curve of degree 1 to 3');
+			refusedOuter({ type : 'curve/line' }).should.containEql('only from a circle or a closed polynomial NURBS curve of degree 1 to 3, written in numbers in the plane z = 0');
 		});
 
 		it('refuses a closed cubic of one Bezier piece by its reason and next step, not the kernel\'s "segment 0 has no length", and draws it split in two', function () {
 			var loop = { degree : 3, knots : [0, 0, 0, 0, 1, 1, 1, 1], points : [[0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 0, 0]] };
 			var m = refusedOuter({ type : 'curve', in : { value : loop } });
 			m.should.equal('Graph: "x.outer" cannot draw "c.value" as an outline: its Bezier piece 1 of 1 ends where it starts, and each piece of an outline must run between two different points; add a knot inside that piece to split it in two; '
-				+ 'an outline is drawn exactly only from a circle in any plane, or from a closed polynomial NURBS curve of degree 1 to 3 written in numbers in the plane z = 0; change the curve at "c.value" or connect another curve output');
+				+ 'an outline is drawn exactly only from a circle or a closed polynomial NURBS curve of degree 1 to 3, written in numbers in the plane z = 0; change the curve at "c.value" or connect another curve output');
 			m.should.not.containEql('has no length');
 			// a closed quadratic of one piece, too
 			var quad = { degree : 2, knots : [0, 0, 0, 1, 1, 1], points : [[0, 0, 0], [20, 10, 0], [0, 0, 0]] };

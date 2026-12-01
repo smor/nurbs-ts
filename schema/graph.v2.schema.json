@@ -5574,7 +5574,7 @@
     },
     "profile.extrude": {
       "title": "Extrude profile",
-      "description": "A planar profile (an outer path and holes: lines, three-point arcs, cubic Béziers, circles) extruded from z up by height, exact; the top turned by twist degrees and scaled by scaleTop about the z axis (helical and conical sides); faces bottom, top, outer.k and hole{i}.k for segment k. outer: a closed curve in place of the profile: a circle in any plane (the solid stands on its plane), or a closed polynomial NURBS curve of degree 1 to 3 drawn in z = 0 with numeric points (the solid stands at z)",
+      "description": "A planar profile (an outer path and holes: lines, three-point arcs, cubic Béziers, circles) extruded from z up by height, exact; the top turned by twist degrees and scaled by scaleTop about the z axis (helical and conical sides); faces bottom, top, outer.k and hole{i}.k for segment k. outer: a closed curve in place of the profile, drawn in z = 0 and written in numbers: a circle (its radius and centre numbers) or a closed polynomial NURBS curve of degree 1 to 3 (its points numbers); the solid stands at z",
       "type": "object",
       "required": [
         "type"
