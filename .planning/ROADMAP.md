@@ -155,7 +155,7 @@ Plans:
 - [x] 04-06-PLAN.md — A control for each value, Make component taught typed literals (numbers only from outside, #218), chips, failed wires, the Port types legend (WIRE-02, WIRE-04)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 04-07-PLAN.md — Values and preview data from the library (Graph.values), names proven to survive an edit on built values; the editor's worker sends values and the failing node and port (WIRE-02, WIRE-03)
+- [x] 04-07-PLAN.md — Values and preview data from the library (Graph.values), names proven to survive an edit on built values; the editor's worker sends values and the failing node and port (WIRE-02, WIRE-03)
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 04-08-PLAN.md — Readouts for domain, integer, boolean, text and colour; Preview toggles kept in view.preview (WIRE-02)
