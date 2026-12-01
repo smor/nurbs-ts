@@ -66,9 +66,11 @@ function looksOf(r) {
 function record(M, g, doc, output) {
 	try {
 		var r = g.evaluate(doc, { output : output });
-		var v = M.view(g, r), looks = looksOf(r);
+		// the analysis mesh first, then the view mesh, the order editor/worker.ts uses: building the view changes what
+		// `analysis( r )` returns for some documents, so the other order records bytes the editor never received
+		var analysis = digest(M.analysis(r)), v = M.view(g, r), looks = looksOf(r);
 		return {
-			analysis : digest(M.analysis(r)),
+			analysis : analysis,
 			view : v == null ? null : digest(v),
 			volume : r.result.report.volume,
 			verdict : r.verdict.kind,

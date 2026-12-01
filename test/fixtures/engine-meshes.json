@@ -55,7 +55,7 @@
   "stl": "2071972b6eafe664"
  },
  "editor/samples/wall-bracket.graph.json#bracket": {
-  "analysis": "edb8171e89cc83e9",
+  "analysis": "7d1c5c4eb1845100",
   "view": "1a21a8aa4bd3ccd8",
   "volume": 21670.437969378392,
   "verdict": "unproven",
@@ -231,7 +231,7 @@
   "stl": "c6e14d493f9f8b5a"
  },
  "test/fixtures/export-open/N-stacked-rings.graph.json#solid": {
-  "analysis": "23296445fb48abca",
+  "analysis": "f96d2fd0b16e9816",
   "view": "86b1857191d8461b",
   "volume": 1390.8694430434243,
   "verdict": "unproven",
@@ -242,7 +242,7 @@
   "stl": "ef78e1f0aea2c7a1"
  },
  "test/fixtures/export-open/O-flush-walls.graph.json#solid": {
-  "analysis": "8911c44f8e36e0a0",
+  "analysis": "78d354aa37d0d352",
   "view": "d6dea5249a985bbb",
   "volume": 11779.22129575955,
   "verdict": "unproven",
