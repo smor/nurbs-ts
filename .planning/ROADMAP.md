@@ -76,7 +76,7 @@ Plans:
 - [x] 01-05-PLAN.md — The editor runs on the engine with no visible change; its reply fields (derived from the worker it replaces), STL bytes and looks checked against the code before the move; with #175 on main, its values carried and its worker, page and STL test handed uncommitted to 01-06 (ENG-07)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 01-06-PLAN.md — With #175 on main, its test ported to EngineClient and its Plan 10 branch-1 check run here, the editor's worker landing in the one commit that ports it; without #175, nothing changes and a check says so (ENG-07)
+- [x] 01-06-PLAN.md — With #175 on main, its test ported to EngineClient and its Plan 10 branch-1 check run here, the editor's worker landing in the one commit that ports it; without #175, nothing changes and a check says so (ENG-07)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 01-07-PLAN.md — verb's async methods without the dispatcher; the exe layer removed (ENG-06)
