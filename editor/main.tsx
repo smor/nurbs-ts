@@ -26,7 +26,7 @@ import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, fo
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
-import { readout, valueKey } from "./values.js";
+import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview } from "./values.js";
 import type { Look } from "./looks.js";
 
 declare const WORKER_SOURCE : string;
@@ -193,8 +193,8 @@ interface ComponentActions { open( id : string ) : void; unpack( id : string ) :
 // text of each input row whose wire is drawn failed ("node.handle"), `hover` and `focus` the edge the pointer is over and the one with the focus
 // `values` is the latest result's values by `valueKey( node, port )`: the readouts of the output rows (they stay until the next result replaces them)
 const Ctx = createContext<{ status : Record<string, string>, shown : string, changed : ( key? : string ) => void, edit : Edit | null, comp : ComponentActions | null, drag : End | null,
-    failed : Record<string, string>, hover : string | null, focus : string | null, values : ReadonlyMap<string, GraphValue> }>(
-    { status : {}, shown : "", changed : () => {}, edit : null, comp : null, drag : null, failed : {}, hover : null, focus : null, values : new Map() } );
+    failed : Record<string, string>, hover : string | null, focus : string | null, values : ReadonlyMap<string, GraphValue>, shelf : boolean }>(
+    { status : {}, shown : "", changed : () => {}, edit : null, comp : null, drag : null, failed : {}, hover : null, focus : null, values : new Map(), shelf : false } );
 // how an instance's input shows: as the component shows that number node
 const instanceMeta = ( id : string, k : string ) : ParamMeta | null => {
     const n = G().nodes[id];
@@ -417,7 +417,7 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
 
 function GraphNodeView( { id } : NodeProps ) {
     const nd = G().nodes[id], t = T( id );
-    const { status, shown, changed, comp, drag, values } = useContext( Ctx );
+    const { status, shown, changed, comp, drag, values, shelf } = useContext( Ctx );
     if (nd == null) return null;
     if (t == null) return <div className="gn cat-component broken"><div className="gn-head"><span className="gn-title">{nd.label ?? id}</span></div>
         <p className="muted small">{nd.type == "component" ? `Uses "${nd.use ?? ""}", which this document's components do not have` : `Unknown node type "${nd.type}"`}</p></div>;
@@ -455,11 +455,15 @@ function GraphNodeView( { id } : NodeProps ) {
             const solidOut = isSolid && (o.merged == null || look.type == "solid" || look.type == "geometry");
             // the readout of a value that has no place in space (domain, integer, boolean, text, colour), once there is one to read
             const ro = readout( values.get( valueKey( id, o.key ) ) ?? ( o.merged != null ? values.get( valueKey( id, o.merged ) ) : undefined ) );
+            // a Preview toggle for an output that is drawn in space: its state is the document's view.preview, never anything built
+            const preview = isPreviewable( look.type ) ? previewToggle( look.label, look.type, previewing( G(), id ), shelf ) : null;
             return <div className="row out" key={o.key}>
                 {solidOut && <button className="nodrag show" aria-pressed={shown == id} onClick={() => { G().view = { ...G().view, show : id }; changed(); }}>
                     {shown == id ? "Shown" : "Show"}</button>}
                 {solidOut && <button className="nodrag show out-toggle" aria-pressed={outputOf( id ) != null} title="Export this solid as an output of the graph file"
                     onClick={() => { toggleOutput( id ); changed(); }}>{outputOf( id ) != null ? "Output: " + outputOf( id ) : "Make output"}</button>}
+                {preview != null && <button className="nodrag show" aria-pressed={preview.pressed} aria-label={preview.label} title={preview.title} disabled={preview.disabled}
+                    onClick={() => { togglePreview( G(), id ); changed(); }}>{preview.text}</button>}
                 {ro != null && <span className="out-value" title={ro.title}>
                     {ro.swatch != null && <span className="swatch" style={{ background : ro.swatch }} aria-hidden="true" />}
                     {ro.pill != null ? <span className={"pill " + ro.pill}>{ro.text}</span> : ro.text}</span>}
@@ -908,6 +912,8 @@ function App() {
         let k = 1, id = base;
         while (G().nodes[id] != null || Expr.reserved( id )) id = base + ++k;
         G().nodes[id] = use != null ? { type : "component", use : "#" + use, label : String( LIB()[use]?.meta?.name ?? use ) } : { type };
+        // a node that gives something drawn in space (a point, a curve, a surface, ...) starts with its preview on, so adding a curve draws it
+        if (Object.values( T( id )?.outputs ?? {} ).some( isPreviewable )) togglePreview( G(), id );
         const r = document.querySelector( ".canvas" )!.getBoundingClientRect();
         const p = flow.screenToFlowPosition( { x : r.left + r.width / 2 - 110, y : r.top + r.height / 3 } );
         view()[id] = { x : Math.round( p.x ), y : Math.round( p.y ) };
@@ -924,7 +930,8 @@ function App() {
         changed();
     };
     const onNodesDelete = ( ns : Node[] ) => {
-        for (const x of ns) { delete G().nodes[x.id]; delete view()[x.id]; }
+        // (a deleted node leaves view.preview too, so a later node with its id does not start drawn)
+        for (const x of ns) { delete G().nodes[x.id]; delete view()[x.id]; if (previewing( G(), x.id )) togglePreview( G(), x.id ); }
         for (const [name, v] of Object.entries( G().outputs ?? {} )) if (G().nodes[ref( v )?.[0] ?? ""] == null) delete G().outputs[name];
         for (const n of Object.values( G().nodes )) for (const [k, v] of Object.entries( n.in ?? {} )) { const r = ref( v ); if (r && G().nodes[r[0]] == null) delete n.in![k]; }
         changed();
@@ -1063,7 +1070,7 @@ function App() {
     for (const e of edges) if (e.data?.failed) { status[e.target] = "bad"; failedRows[`${e.target}.${e.targetHandle ?? ""}`] = failedText( G(), T, { source : e.source, data : e.data } ); }
     // the values of the latest result by node and port (the readouts keep the previous result's until the next one replaces them)
     const valueMap = useMemo( () => new Map( (result?.values ?? []).map( v => [valueKey( v.node, v.port ), v] as const ) ), [result?.values] );
-    return <Ctx.Provider value={{ status, shown, changed, edit, comp, drag, failed : failedRows, hover : hoverEdge, focus : focusEdge, values : valueMap }}>
+    return <Ctx.Provider value={{ status, shown, changed, edit, comp, drag, failed : failedRows, hover : hoverEdge, focus : focusEdge, values : valueMap, shelf : shelfMode }}>
         <main className={"layout" + (big ? " big" : "")}>
             <Palette add={add} remove={removeComp} />
             <section className={"canvas" + (SCOPES.length ? " scoped" : "")} aria-label="Node graph">
