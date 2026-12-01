@@ -317,6 +317,8 @@ export interface GraphCompiledValue {
     // the persistent name: the node's id, prefixed "{id}/" by each transform the value went through ("m2/m1/c"), never an index
     name : string;
     value : unknown;
+    // what the compiler changed in what was written for the node, in words (a plane written in numbers made square, #175)
+    warning? : string;
 }
 /**
  * A value of a graph evaluated (`Graph.values`): the node and output that give it, its type, the kind of a curve, the persistent name
@@ -334,6 +336,8 @@ export interface GraphValue {
     name : string;
     value? : unknown;
     error? : string;
+    /** What was changed in what was written, in words: a plane whose axes were made unit and square (the owner's decision of 2026-12-01 on #175). The value is given as changed. */
+    warning? : string;
     preview? : WirePreview;
 }
 
@@ -1093,8 +1097,15 @@ export class Graph {
                 throw new Error( r == null ? Wires.invalid( id, k, "plane", reason )
                     : Wires.failed( { node : id, port : k, from : r[1], out : r[2] ?? Object.keys( types[r[1]].outputs )[0] }, "plane", "plane", reason ) );
             };
+            // a plane written in numbers on this port: say what making it square changed (the owner's decision of 2026-12-01 on #175)
+            if (r == null && [...w.x, ...w.y].every( c => typeof c == "number" )) {
+                const said = WireValues.planeChanges( w as WirePlaneDefinition, {} );
+                if (said != null) warned[id] = `"${k}": ${said}`;
+            }
             return squared( w, fail );
         };
+        // what the compiler changed in what a node wrote, by node id (a plane made square)
+        const warned : { [id : string] : string } = {};
         // the curves compiled so far, by node id: each kept as its definition (kind and expressions), never only as the
         // samples a consumer takes, so a consumer may follow it exactly later (#217)
         const curves : { [id : string] : CompiledCurve } = {};
@@ -1625,7 +1636,7 @@ export class Graph {
             if (!Graph.gives( n )) continue;
             const h = heldOf( id );
             listed.push( { node : id, port : Graph.isTransform( n.type ) ? "geometry" : Object.keys( types[id].outputs )[0], type : h.type,
-                ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data } );
+                ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data, ...(warned[id] != null ? { warning : warned[id] } : {}) } );
         }
         return { parameters : parameters, features : features, outputs : resolved, types : typeOf, looks : looks, via : via, values : listed };
     }
@@ -1995,6 +2006,9 @@ export class Graph {
             const entry : GraphValue = { node : v.node, port : v.port, type : v.type, ...(v.kind != null ? { kind : v.kind } : {}), name : v.name };
             try { entry.value = json( v ); }
             catch (e) { entry.error = said( e ); out.push( entry ); continue; }
+            // what was changed in what the node wrote: a plane node's axes squared at its evaluated numbers, or a plane written on its own port
+            const changed = v.warning ?? (v.type == "plane" ? WireValues.planeChanges( v.value as WirePlaneDefinition, params ) : null);
+            if (changed != null) entry.warning = changed;
             if (preview.has( v.node )) {
                 try { const p = drawn( v ); if (p != null) entry.preview = p; }
                 catch (e) { entry.error = said( e ); }

@@ -97,6 +97,16 @@ describe("the editor's value readouts (#175, D-10)", function () {
 		});
 	});
 
+	describe('a value the library changed says so on its row (the owner, 2026-12-01 on #175)', function () {
+		it('shows "adjusted" with the whole reason as its title, and nothing for a value without a warning or with an error', function () {
+			var w = 'the plane was made square: its x axis was 2 long and was made 1 long';
+			V.warningOf({ node : 'p', port : 'plane', type : 'plane', name : 'p', value : {}, warning : w }).should.eql({ text : 'adjusted', title : w });
+			should(V.warningOf(value('plane', {}))).equal(null);
+			should(V.warningOf({ node : 'p', port : 'plane', type : 'plane', name : 'p', error : 'x', warning : w })).equal(null);
+			should(V.warningOf(undefined)).equal(null);
+		});
+	});
+
 	describe('what has no readout', function () {
 		it('is null for a value with an error, whatever else it holds', function () {
 			should(V.readout({ node : 'n', port : 'value', type : 'integer', name : 'n', error : 'takes an integer, but it is 2.5' })).equal(null);
