@@ -20,6 +20,8 @@ import type { ProfileSegmentSpec, ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
 import type { ModelDocument, ModelFeature, ModelPoint, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
 import { Wires } from "./Wires.js";
+import { WireValues } from "./WireValues.js";
+import type { WireCurve, WirePlaneDefinition, WireSurface } from "./WireValues.js";
 import type { CurveKind, WireAccept, WireKinds, WireType, WireWhere } from "./Wires.js";
 import { NurbsCurveData } from "../core/Data.js";
 import { Modify } from "../eval/Modify.js";
@@ -165,7 +167,7 @@ export interface GraphMesh {
 // A document compiled whole: every parameter and feature, the feature each output names, and the node type of each
 // feature (an instance's features under their prefixed ids).
 interface Compiled { parameters : { [name : string] : ModelValue }, features : { [id : string] : ModelFeature }, outputs : { [name : string] : string },
-                     types : { [feature : string] : string }, looks : Array<GraphLook>, via : { [look : string] : string }, values : Array<GraphValue> }
+                     types : { [feature : string] : string }, looks : Array<GraphLook>, via : { [look : string] : string }, values : Array<GraphCompiledValue> }
 
 /** How a solid looks, set by a `look/*` node: it changes nothing that is built (docs/visual-programming.md, "Looks"). */
 export interface GraphLook {
@@ -305,7 +307,7 @@ interface CompiledMesh { kind : "from-solid", of : string, tolerance : ModelValu
  * curve as its kind and expressions, a surface as its degrees, knots and control points, a mesh as the solid it meshes and
  * the maps applied to it. Expressions are over the parameters of the compiled model.
  */
-export interface GraphValue {
+export interface GraphCompiledValue {
     // the node and the output port that give it
     node : string;
     port : string;
@@ -316,6 +318,49 @@ export interface GraphValue {
     name : string;
     value : unknown;
 }
+/**
+ * A value of a graph evaluated (`Graph.values`): the node and output that give it, its type, the kind of a curve, the persistent name
+ * it holds (the one its compiled value carries, WIRE-03) and its value in the JSON form a document writes it in, numbers resolved:
+ * a point or a vector `[x, y, z]`; a plane `{ origin, x, y, z }` with unit axes at right angles; a domain `[from, to]`; an integer,
+ * a boolean, a text and a colour as themselves; a curve as its exact NURBS `{ degree, knots, points, weights }` (a line, an arc, a
+ * circle or a NURBS curve) or its expressions `{ variable, x, y, z }` (a function); a surface as its NURBS; a mesh as
+ * `{ triangles }`. A value that cannot be evaluated has `error` and no `value`; a value asked for in `preview` has the data to draw it.
+ */
+export interface GraphValue {
+    node : string;
+    port : string;
+    type : WireType;
+    kind? : CurveKind;
+    name : string;
+    value? : unknown;
+    error? : string;
+    preview? : WirePreview;
+}
+
+/**
+ * What to draw of a value, for display only: never read by a node, a feature or the model. A curve: its vertices as x, y, z
+ * and the largest distance measured between it and the curve (mm). A surface or a mesh: positions and triangle corners; a surface
+ * also its boundary as polylines and the largest distance measured from the surface at its cells' centres.
+ */
+export type WirePreview =
+    | { polyline : Float32Array, deviation : number }
+    | { pos : Float32Array, idx : Uint32Array, loops? : Array<Float32Array>, deviation? : number };
+
+/** The values of a document (`Graph.values`), and, when the document did not compile whole, why not (same fields as a failed evaluation's `failure`). */
+export interface GraphValues {
+    values : Array<GraphValue>;
+    error? : string;
+    failure? : { stage : "document" | "node" | "build", node? : string, type? : string, port? : string, output? : string };
+}
+
+/** What `Graph.values` takes: number nodes set from outside, how to find components, the nodes to preview (default `view.preview`) and the drawing tolerance (mm, default 0.1). */
+export interface GraphValuesOptions {
+    set? : { [id : string] : ModelValue };
+    resolve? : GraphOptions["resolve"];
+    preview? : Array<string>;
+    tolerance? : number;
+}
+
 /** What `Graph.resolvedType` says of an output, from the document alone: its type, the kind of a curve, its persistent name. */
 export interface GraphResolved { type : WireType, kind? : CurveKind, name : string }
 // a compiled value held with its type and name
@@ -695,10 +740,10 @@ export class Graph {
     // Compiles a whole document: every parameter, every feature, and the feature of each output (plus, for each
     // instance's output, "instance.output" to the feature inside it, without the instance's prefix). `stack`: the
     // components being compiled, outermost first, to refuse a component that uses itself.
-    private static compileAll( doc : GraphDocument, options : GraphOptions, stack : Array<string>, library : Library ) : Compiled {
+    private static compileAll( doc : GraphDocument, options : GraphOptions, stack : Array<string>, library : Library, needOutputs : boolean = true ) : Compiled {
         const where : Where = {};
         try {
-            return Graph.compileIn( doc, options, stack, where, library );
+            return Graph.compileIn( doc, options, stack, where, library, needOutputs );
         } catch (e) {
             if (e instanceof GraphError) throw e;
             throw new GraphError( e instanceof Error ? e.message : String( e ), where.node != null ? "node" : "document", where );
@@ -706,7 +751,7 @@ export class Graph {
     }
 
     // `compileAll`'s work, keeping in `where` the node, port or output it is at, for the error if it fails.
-    private static compileIn( doc : GraphDocument, options : GraphOptions, stack : Array<string>, where : Where, library : Library ) : Compiled {
+    private static compileIn( doc : GraphDocument, options : GraphOptions, stack : Array<string>, where : Where, library : Library, needOutputs : boolean = true ) : Compiled {
         const here = ( w : Where ) => { delete where.node; delete where.type; delete where.port; delete where.output; Object.assign( where, w ); };
         if (doc.version !== 2) throw new Error( `Graph: unknown document version ${String( ( doc as { version? : unknown } ).version )}` );
         for (const k of Object.keys( doc )) if (!TOP.includes( k )) throw new Error( `Graph: "${k}" is not a key of a graph document (${TOP.join( ", " )})` );
@@ -1525,7 +1570,7 @@ export class Graph {
         here( {} );
         const outputs = doc.outputs ?? {};
         const names = Object.keys( outputs );
-        if (names.length == 0) throw new Error( `Graph: the document has no outputs` );
+        if (needOutputs && names.length == 0) throw new Error( `Graph: the document has no outputs` );
         const resolved : { [name : string] : string } = {};
         for (const name of names) {
             here( { output : name } );
@@ -1543,9 +1588,9 @@ export class Graph {
             typeOf[fid] = inner[owner] != null ? inner[owner].compiled.types[fid.slice( slash + 1 )] : nodes[owner].type;
         }
         // each value the document gives, with the persistent name it holds
-        const listed : Array<GraphValue> = [];
+        const listed : Array<GraphCompiledValue> = [];
         for (const [id, n] of Object.entries( nodes )) {
-            if (n.type == "component" || !(VALUES.includes( n.type ) || (Graph.isTransform( n.type ) && Graph.wired( n.in?.geometry )))) continue;
+            if (!Graph.gives( n )) continue;
             const h = heldOf( id );
             listed.push( { node : id, port : Graph.isTransform( n.type ) ? "geometry" : Object.keys( types[id].outputs )[0], type : h.type,
                 ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data } );
@@ -1782,13 +1827,149 @@ export class Graph {
 
     /**
      * The values a document gives, as the compiler holds them: for each value node, curve, mesh and transformed geometry, its
-     * node, output, type, kind and the persistent name it holds, with its compiled definition (`GraphValue`). Its name is set
+     * node, output, type, kind and the persistent name it holds, with its compiled definition (`GraphCompiledValue`). Its name is set
      * where the value is made and prefixed by each transform it passes, never rebuilt from the document afterwards (WIRE-03); a
-     * test keeps it equal to `resolvedType`'s. Internal to the library: this is the compiler's view, which a later evaluation of
-     * values (Plan 07's `Graph.values`) builds on.
+     * test keeps it equal to `resolvedType`'s. This is the compiler's view; `Graph.values` evaluates it.
      */
-    public static compileValues( doc : GraphDocument, options : GraphOptions = {} ) : Array<GraphValue> {
+    public static compileValues( doc : GraphDocument, options : GraphOptions = {} ) : Array<GraphCompiledValue> {
         return Graph.compileAll( doc, options, [], doc.components ?? {} ).values;
+    }
+
+    // Whether a node gives a value `values` lists: a value node, an integer, a mesh, or a transform of geometry
+    private static gives( n : GraphNode ) : boolean {
+        return n.type != "component" && (VALUES.includes( n.type ) || n.type == "integer" || (Graph.isTransform( n.type ) && Graph.wired( n.in?.geometry )));
+    }
+
+    // a GraphError as the fields a reply carries
+    private static failureOf( e : GraphError ) : NonNullable<GraphValues["failure"]> {
+        return { stage : e.stage, ...(e.node != null ? { node : e.node } : {}), ...(e.type != null ? { type : e.type } : {}),
+            ...(e.port != null ? { port : e.port } : {}), ...(e.output != null ? { output : e.output } : {}) };
+    }
+
+    // The document cut down to a node and what it is made of: every node it refers to, by "@id" or by name in an expression (a name
+    // that is only like one is kept too: a document that cannot be told apart keeps more, never less), and no outputs
+    private static closure( doc : GraphDocument, id : string ) : GraphDocument {
+        const nodes = doc.nodes ?? {}, keep = new Set<string>(), todo = [id];
+        const strings = ( v : unknown, out : Array<string> ) : void => {
+            if (typeof v == "string") out.push( v );
+            else if (Array.isArray( v )) v.forEach( x => strings( x, out ) );
+            else if (v != null && typeof v == "object") Object.values( v ).forEach( x => strings( x, out ) );
+        };
+        for (let k = todo.pop(); k != null; k = todo.pop()) {
+            if (keep.has( k ) || nodes[k] == null) continue;
+            keep.add( k );
+            const found : Array<string> = [];
+            strings( nodes[k].in, found );
+            for (const text of found) {
+                for (const m of text.matchAll( /@([A-Za-z_][A-Za-z0-9_]*)/g )) todo.push( m[1] );
+                // "id_port" names a number output of a node that also gives a solid
+                for (const w of text.match( WORD ) ?? []) { todo.push( w ); for (let i = w.indexOf( "_" ); i > 0; i = w.indexOf( "_", i + 1 )) todo.push( w.slice( 0, i ) ); }
+            }
+        }
+        return { version : 2, nodes : Object.fromEntries( Object.entries( nodes ).filter( ([k]) => keep.has( k ) ) ), outputs : {},
+            ...(doc.machine != null ? { machine : doc.machine } : {}), ...(doc.components != null ? { components : doc.components } : {}) };
+    }
+
+    /**
+     * Every value a document gives, evaluated: for each top-level node whose output is neither a number nor a solid (a value
+     * node, an integer, a mesh, or a transform's geometry), its type, the kind of a curve, the persistent name its compiled
+     * value carries (taken from the compiler, never rebuilt from the document, WIRE-03) and its value as numbers (`GraphValue`).
+     * A curve is given exact (its NURBS for a line, an arc, a circle or a NURBS curve), so an operation that follows a wired
+     * curve exactly (#217) has its definition. The nodes in `options.preview` (default `view.preview`, node ids) also get the data
+     * to draw them: a polyline for a curve, within `tolerance` of it (0.1 mm by default), triangles and a boundary for a surface,
+     * the triangles of a mesh. Points, vectors and planes are drawn from their values. A document with no outputs gives its
+     * values. A value that cannot be evaluated has its own `error`, and the others are still given; a document that does not
+     * compile whole has `error` and `failure` for the node at fault, and the values of the nodes that do compile.
+     */
+    public values( doc : GraphDocument | ModelDocument, options : GraphValuesOptions = {} ) : GraphValues {
+        if (doc.version === 1) return { values : [] };
+        const library = doc.components ?? {}, tolerance = options.tolerance ?? 0.1;
+        const asked = options.preview ?? (Array.isArray( doc.view?.preview ) ? doc.view.preview.filter( ( x : unknown ) : x is string => typeof x == "string" ) : []);
+        const preview = new Set<string>( asked );
+        // `only`: the document cut down to one node (its sets kept for the nodes it still has)
+        const run = ( d : GraphDocument, only : string | null ) : Array<GraphValue> => {
+            const set = options.set == null || only == null ? options.set : Object.fromEntries( Object.entries( options.set ).filter( ([k]) => d.nodes[k] != null ) );
+            const c = Graph.compileAll( d, { ...(set != null ? { set : set } : {}), ...(options.resolve != null ? { resolve : options.resolve } : {}) }, [], library, false );
+            let params : { [name : string] : number };
+            try { params = Model.parameters( c.parameters ); }
+            catch (e) { throw new GraphError( e instanceof Error ? e.message : String( e ), "build" ); }
+            return this.valuesOf( c, only, preview, tolerance, params );
+        };
+        try {
+            return { values : run( doc, null ) };
+        } catch (e) {
+            if (!(e instanceof GraphError)) throw e;
+            // the document does not compile whole: each value that is made of nodes that do is still given
+            const values : Array<GraphValue> = [];
+            for (const [id, n] of Object.entries( doc.nodes )) {
+                if (!Graph.gives( n )) continue;
+                try { values.push( ...run( Graph.closure( doc, id ), id ) ); }
+                catch (err) {
+                    if (!(err instanceof GraphError)) throw err;
+                    const port = Graph.isTransform( n.type ) ? "geometry" : Object.keys( Graph.REGISTRY[n.type]?.outputs ?? {} )[0];
+                    const r = port == null ? null : Graph.resolvedType( doc, id, port, library );
+                    if (r != null) values.push( { node : id, port : port!, type : r.type, ...(r.kind != null ? { kind : r.kind } : {}), name : r.name, error : err.message } );
+                }
+            }
+            return { values : values, error : e.message, failure : Graph.failureOf( e ) };
+        }
+    }
+
+    // the values of a compiled document, evaluated at its parameters (one node's only, when `only` names it)
+    private valuesOf( c : Compiled, only : string | null, preview : Set<string>, tolerance : number, params : { [name : string] : number } ) : Array<GraphValue> {
+        const out : Array<GraphValue> = [];
+        const num = ( x : ModelValue ) : number => typeof x == "number" ? x : Expr.evaluate( x, params );
+        // the mesh a mesh node gives: its solid built (cached), meshed within the node's tolerance from the exact shell, the maps of the transforms applied
+        const meshes = new Map<string, TriMesh>();
+        const mesh = ( v : GraphCompiledValue ) : TriMesh => {
+            const known = meshes.get( v.node );
+            if (known != null) return known;
+            const m = v.value as { of : string, tolerance : ModelValue, maps : Array<Array<Array<ModelValue>>> };
+            const r = Graph.build( () => this.model.evaluate( { version : 1, parameters : c.parameters, features : c.features, output : m.of } ), c.types );
+            const made = WireValues.mapped( this.exportMesh( r, { chordal : WireValues.tolerance( num( m.tolerance ) ) } ).mesh, m.maps, params );
+            meshes.set( v.node, made );
+            return made;
+        };
+        const json = ( v : GraphCompiledValue ) : unknown => {
+            const d = v.value;
+            switch (v.type) {
+                case "integer": {
+                    const x = params[v.node];
+                    if (!Number.isSafeInteger( x )) throw new Error( Wires.failed( { node : v.node, port : "value", from : v.node, out : "value" }, "integer", "number", `it is ${x}, which is not a whole number` ) );
+                    return x;
+                }
+                case "boolean": case "text": case "colour": return d;
+                case "domain": case "point": case "vector": return (d as Array<ModelValue>).map( num );
+                case "plane":
+                    try { return WireValues.plane( d as WirePlaneDefinition, params ); }
+                    catch (e) { throw new GraphError( Wires.invalid( v.node, "value", "plane", e instanceof Error ? e.message : String( e ) ), "node", { node : v.node, type : "plane", port : "value" }, e ); }
+                case "surface": return WireValues.surface( d as WireSurface, params );
+                case "curve": { const k = d as WireCurve; return k.kind == "function" ? WireValues.functions( k, params ) : WireValues.exact( k, params ); }
+                case "mesh": return { triangles : mesh( v ).triangles.length };
+                default: throw new Error( `Graph: "${v.node}" gives ${Wires.article( v.type )} ${v.type}, which has no value to show` );
+            }
+        };
+        const drawn = ( v : GraphCompiledValue ) : WirePreview | null => {
+            switch (v.type) {
+                case "curve": { const p = WireValues.polyline( v.value as WireCurve, params, tolerance ); return { polyline : p.points, deviation : p.deviation }; }
+                case "surface": { const t = WireValues.tessellate( v.value as WireSurface, params, tolerance ); return { pos : t.pos, idx : t.idx, loops : t.loops, deviation : t.deviation }; }
+                case "mesh": return WireValues.triangles( mesh( v ) );
+                default: return null;
+            }
+        };
+        const said = ( e : unknown ) : string => e instanceof Error ? e.message : String( e );
+        for (const v of c.values) {
+            if (only != null && v.node != only) continue;
+            const entry : GraphValue = { node : v.node, port : v.port, type : v.type, ...(v.kind != null ? { kind : v.kind } : {}), name : v.name };
+            try { entry.value = json( v ); }
+            catch (e) { entry.error = said( e ); out.push( entry ); continue; }
+            if (preview.has( v.node )) {
+                try { const p = drawn( v ); if (p != null) entry.preview = p; }
+                catch (e) { entry.error = said( e ); }
+            }
+            out.push( entry );
+        }
+        return out;
     }
 
     /** Whether a node type gives numbers only (and so compiles into a parameter). */
