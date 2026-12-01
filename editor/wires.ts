@@ -1,15 +1,21 @@
 // The editor's wire rules (#175). The editor holds no rule of its own about which wire fits which port: it asks the
 // library's table (`Graph.accepts`, which is `Wires.accepts` of the port's type), so a drop the editor allows is a wire
-// `Graph.compile` accepts. No React and no three here: the rules run in Node tests too.
-import { Graph } from "../src/index.js";
-import type { GraphDocument, GraphNodeType, GraphPort, ModelValue, WireAccept, WireType } from "../src/index.js";
+// `Graph.compile` accepts. Every sentence it shows comes from here and from the library's table (`Wires.CONVERSIONS`,
+// the registry), never written twice. No React and no three here: the rules run in Node tests too.
+import { Graph, Wires } from "../src/index.js";
+import type { CurveKind, GraphDocument, GraphNodeType, GraphPort, GraphWire, ModelValue, WireAccept, WireKinds, WireType } from "../src/index.js";
+
+/** What a port or a wire shows as its type: one of the 13 wire types, or `geometry` (the generic port, or an output whose input is not wired). */
+export type Shown = WireType | "geometry";
+
+/** The components of a document: the library an instance's output type is read from. */
+type Library = NonNullable<GraphDocument["components"]>;
 
 /**
  * The type of wire a port takes (a number, a solid or a curve), or null when the port takes no wire (an inline text, a
- * choice, a function, a profile).
+ * choice, a function, a profile) or takes a list of types (a geometry port: see `wantOf`).
  */
 export function portWire( p : GraphPort ) : WireType | null {
-    // (a geometry port takes a list of types, not one: Plan 05 draws it)
     const t = Graph.portType( p );
     return typeof t == "string" ? t : null;
 }
@@ -23,10 +29,77 @@ export function verdict( have : WireType, p : GraphPort ) : WireAccept {
 }
 
 /** The class of the edge that carries a wire of this type: `e-number`, `e-solid`, `e-curve`, ... */
-export function edgeClass( type : WireType | "geometry" ) : string {
+export function edgeClass( type : Shown ) : string {
     return "e-" + type;
 }
 
+// ---------------------------------------------------------------- colour and words
+/** One colour family (UI spec, "Wire and port colours"): its name, its colour token in editor/index.html, and the width of its wires in px. */
+export interface Family {
+    family : string;
+    token : string;
+    width : 2 | 3;
+}
+
+/**
+ * The family of each type: colour says what kind of value (number and solid keep today's colours, D-06), the width is 3px for
+ * surfaces and solids and 2px for the rest. The generic `geometry` port is no family: its dot is the ink colour, "any of
+ * several families". `editor/index.html` holds one handle rule and one edge rule per type with exactly these tokens and widths.
+ */
+export const FAMILIES : Readonly<Record<Shown, Family>> = Object.freeze( {
+    number : { family : "numbers", token : "--num", width : 2 },
+    integer : { family : "numbers", token : "--num", width : 2 },
+    domain : { family : "numbers", token : "--num", width : 2 },
+    boolean : { family : "numbers", token : "--num", width : 2 },
+    point : { family : "placement", token : "--w-placement", width : 2 },
+    vector : { family : "placement", token : "--w-placement", width : 2 },
+    plane : { family : "placement", token : "--w-placement", width : 2 },
+    curve : { family : "curves", token : "--w-curve", width : 2 },
+    surface : { family : "surfaces and solids", token : "--solid", width : 3 },
+    solid : { family : "surfaces and solids", token : "--solid", width : 3 },
+    mesh : { family : "surfaces and solids", token : "--solid", width : 3 },
+    text : { family : "text and colour", token : "--w-text", width : 2 },
+    colour : { family : "text and colour", token : "--w-text", width : 2 },
+    geometry : { family : "geometry", token : "--ink", width : 2 },
+} as const );
+
+/**
+ * The type tag shown after a port's label, which names its type (the dot is the same for every type): the type's name, or null
+ * for `number` and `solid`, whose ports look as they always did.
+ */
+export function tag( type : Shown ) : string | null {
+    return type == "number" || type == "solid" ? null : type;
+}
+
+// a type in a sentence: "a curve", "an integer", "some text", "any geometry"
+const a = ( type : Shown ) : string => type == "geometry" ? "any geometry" : type == "text" ? "some text" : `${Wires.article( type )} ${type}`;
+
+/**
+ * The `title` and `aria-label` of a port's handle: `path: curve`. A port that takes a list of types adds it: `geometry: any
+ * geometry. Takes a curve, a surface, a solid or a mesh.` (the generic port, shown with its type `geometry`), or `solid: solid.
+ * Takes a curve, ...` (the same port with a solid wired). Number and solid ports have one too.
+ */
+export function handleTitle( label : string, type : Shown, kinds? : ReadonlyArray<WireType> ) : string {
+    const head = `${label}: ${type == "geometry" ? "any geometry" : type}`;
+    return kinds == null ? head : `${head}. Takes ${Wires.kinds( kinds )}.`;
+}
+
+/** What an unwired required port reads: `connect a curve`, `connect an integer`, `connect any geometry`. */
+export function connectText( type : Shown ) : string {
+    return `connect ${a( type )}`;
+}
+
+/** What a wired port reads: `← Rail`, and through a conversion `← Rail (as vector)`. */
+export function wiredText( nodeLabel : string, asType? : WireType ) : string {
+    return asType == null ? `← ${nodeLabel}` : `← ${nodeLabel} (as ${asType})`;
+}
+
+/** A node as a sentence names it: its label as shown (else its type's title) and its id, `Pipe (pipe1)`. */
+export function nodeName( label : string | undefined, title : string, id : string ) : string {
+    return `${label ?? title} (${id})`;
+}
+
+// ---------------------------------------------------------------- references
 const REF = /^@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_ ]*))?$/;
 
 /**
@@ -39,6 +112,144 @@ export function ref( v : ModelValue | object | undefined ) : [string, string] | 
     return m ? [m[1], m[2] ?? ""] : null;
 }
 
+/** A node's type: the registry's, or the editor's (which also knows an instance's, from its component). */
+export type TypeOf = ( id : string ) => GraphNodeType | null;
+
+const registryTypes = ( doc : GraphDocument ) : TypeOf => id => Graph.REGISTRY[doc.nodes[id]?.type] ?? null;
+
+// what a node's output gives, from the document alone: its type and, for a curve, its kind; null when it cannot be told
+function givenBy( doc : GraphDocument, typeOf : TypeOf, library : Library, node : string, out : string ) : { type : WireType, kind? : CurveKind } | null {
+    const t = typeOf( node );
+    if (t == null) return null;
+    const port = out || Object.keys( t.outputs )[0];
+    const declared = t.outputs[port];
+    if (declared == null) return null;
+    if (declared != "geometry" && declared != "curve") return { type : declared };
+    const g = Graph.resolvedType( doc, node, port, library );
+    return g == null ? null : { type : g.type, ...(g.kind != null ? { kind : g.kind } : {}) };
+}
+
+// ---------------------------------------------------------------- rows
+/** One input row of a node: the port, under the handle id `key`. `merged` is the port that shares the row (a transform's "geometry" under "of"). */
+export interface InputRow {
+    key : string;
+    port : GraphPort;
+    merged? : string;
+}
+
+/** One output row of a node, under the handle id `key`; `merged` is the output that shares the row. */
+export interface OutputRow {
+    key : string;
+    type : GraphWire;
+    merged? : string;
+}
+
+/**
+ * The rows a node type draws, in registry order. A transform has a released input `of` (a solid) and an added input `geometry`
+ * that stands in for it, and a released output `solid` and an added output `geometry`; the editor draws each pair as one port
+ * (D-12): one input row under the released port's handle id `of`, which takes a curve, a surface, a solid or a mesh, and one
+ * output row under `solid`. The document still holds the wire in `of` or in `geometry` (see `route` and `edgesOf`).
+ */
+export function rowsOf( t : GraphNodeType ) : { inputs : Array<InputRow>, outputs : Array<OutputRow> } {
+    // the solid input that each geometry port stands in for
+    const folded = new Map<string, string>();
+    for (const [k, p] of Object.entries( t.inputs )) if (p.kind == "geometry") for (const q of p.replaces ?? []) if (t.inputs[q]?.kind == "solid" && !folded.has( q )) folded.set( q, k );
+    const hidden = new Set( folded.values() );
+    const inputs = Object.entries( t.inputs ).filter( ([k]) => !hidden.has( k ) ).map( ([k, port]) : InputRow => folded.has( k ) ? { key : k, port : port, merged : folded.get( k )! } : { key : k, port : port } );
+    const keys = Object.keys( t.outputs );
+    const solid = keys.find( k => t.outputs[k] == "solid" ), geometry = keys.find( k => t.outputs[k] == "geometry" );
+    const join = solid != null && geometry != null;
+    const outputs = keys.filter( k => !(join && k == geometry) ).map( ( k ) : OutputRow => join && k == solid ? { key : k, type : t.outputs[k], merged : geometry } : { key : k, type : t.outputs[k] } );
+    return { inputs : inputs, outputs : outputs };
+}
+
+/** What an input row takes: a type, the list of kinds of a merged row (curves, surfaces, solids and meshes), or null when the port takes no wire. */
+export function wantOf( row : InputRow ) : WireType | WireKinds | null {
+    return row.merged != null ? { geometry : Wires.GEOMETRY } : Graph.portType( row.port );
+}
+
+// the transform of a node and what is wired into its two inputs, or null when the node is not one
+function joined( doc : GraphDocument, id : string ) : { t : GraphNodeType, input : InputRow, output : OutputRow, held : boolean, of : [string, string] | null, geometry : [string, string] | null } | null {
+    const n = doc.nodes[id], t = n == null ? undefined : Graph.REGISTRY[n.type];
+    if (n == null || t == null) return null;
+    const rows = rowsOf( t );
+    const input = rows.inputs.find( r => r.merged != null ), output = rows.outputs.find( r => r.merged != null );
+    if (input == null || output == null) return null;
+    // "of" holds something: the compiler's own test of a wired input (`Graph.compile`), which does not need the editor to read it as a reference
+    const v = n.in?.[input.key];
+    const held = v != null && !(typeof v == "string" && v.trim() == "");
+    return { t : t, input : input, output : output, held : held, of : ref( v ), geometry : ref( n.in?.[input.merged!] ) };
+}
+
+/** How a merged port is drawn, from what is wired: the dot class, the label, the tag after it, the type it shows and its tooltip. */
+export interface Look {
+    class : string;
+    label : string;
+    tag : string | null;
+    type : Shown;
+    title : string;
+}
+
+/** The look of a port that shows `type` under `label`: its dot class, the tag after the label, and its tooltip (with the kinds a port that takes a list takes). */
+export const lookFor = ( type : Shown, label : string, kinds? : ReadonlyArray<WireType> ) : Look => ({ class : "h-" + type, label : label, tag : tag( type ), type : type, title : handleTitle( label, type, kinds ) });
+
+/** An input row's look and what it reads: `Look` with the text that follows the label. */
+export interface InputLook extends Look {
+    text : string;
+}
+
+/**
+ * How a transform's one input row looks, from the document (D-12, D-18): with a solid wired into "of", the released row exactly
+ * (the solid dot, the label "solid", no tag, `← {node}`); with a curve, a surface or a mesh wired into "geometry", the label
+ * "geometry" with the dot and tag of that type; with nothing wired, the generic port (the ink dot, the tag `geometry`, `connect
+ * any geometry`). null when the node is not a transform. `library` is the document's components.
+ */
+export function inputLook( doc : GraphDocument, id : string, library : Library = doc.components ?? {} ) : InputLook | null {
+    const m = joined( doc, id );
+    if (m == null) return null;
+    const name = ( r : [string, string] ) => doc.nodes[r[0]]?.label ?? r[0];
+    const kinds = Wires.GEOMETRY;
+    // (a wire the editor cannot read as a reference, such as an output named with a hyphen, reads as it always did: "connect a solid")
+    if (m.held) return { ...lookFor( "solid", m.input.port.label, kinds ), text : m.of == null ? connectText( "solid" ) : wiredText( name( m.of ) ) };
+    const label = m.t.inputs[m.input.merged!].label;
+    if (m.geometry == null) return { ...lookFor( "geometry", label, kinds ), text : connectText( "geometry" ) };
+    const g = givenBy( doc, registryTypes( doc ), library, m.geometry[0], m.geometry[1] );
+    return { ...lookFor( g?.type ?? "geometry", label, kinds ), text : wiredText( name( m.geometry ) ) };
+}
+
+/**
+ * How a transform's one output row looks, following its input (D-12): the released solid output (the solid dot, no tag) when "of"
+ * is wired, the dot and tag of the resolved type (`Graph.resolvedType`) when "geometry" is, the ink dot and the tag `geometry`
+ * when neither is. null when the node is not a transform.
+ */
+export function outputLook( doc : GraphDocument, id : string, library : Library = doc.components ?? {} ) : Look | null {
+    const m = joined( doc, id );
+    if (m == null) return null;
+    if (m.held) return lookFor( "solid", m.output.key );
+    const label = m.output.merged!;
+    const g = m.geometry == null ? null : Graph.resolvedType( doc, id, label, library );
+    return lookFor( g?.type ?? "geometry", label );
+}
+
+// the type a transform's one output gives now, or null while its input is not wired (or what is wired cannot be typed)
+function mergedGives( doc : GraphDocument, id : string, library : Library ) : WireType | null {
+    const look = outputLook( doc, id, library );
+    return look == null || look.type == "geometry" ? null : look.type;
+}
+
+// ---------------------------------------------------------------- edges
+/** What an edge says about its wire, for the chips of a converted or failed wire (Plan 06). */
+export type EdgeData = {
+    // the type the source gives (null when it cannot be told), the type the port takes ("geometry" for a port that takes a list), the kind of a curve
+    src : WireType | null;
+    dst : Shown | null;
+    kind? : CurveKind;
+    // the table's verdict on this wire at the document's own port: `refused` also for a source that gives nothing
+    verdict : WireAccept["verdict"];
+    // the port of the document that holds the wire (a transform's "geometry" is drawn on the handle "of")
+    port : string;
+};
+
 /** One wire of the document as the canvas draws it: from an output handle of one node to an input handle of another. */
 export interface WireEdge {
     id : string;
@@ -47,23 +258,48 @@ export interface WireEdge {
     target : string;
     targetHandle : string;
     className : string;
+    data : EdgeData;
 }
 
 /**
  * Every wire of the document: one edge for each input that refers to an output of a node of known type, with the class of
- * the type that output gives. One output wired into several inputs gives several edges from the same handle.
+ * the type that output gives (the resolved type of a transform's output, `e-geometry` when it is not known). One output
+ * wired into several inputs gives several edges from the same handle. A wire held by a transform's "geometry", or leaving its
+ * "geometry" output, is drawn on the merged handles `of` and `solid` (D-12).
  */
-export function edgesOf( doc : GraphDocument, typeOf : ( id : string ) => GraphNodeType | null ) : Array<WireEdge> {
+export function edgesOf( doc : GraphDocument, typeOf : TypeOf, library : Library = doc.components ?? {} ) : Array<WireEdge> {
     return Object.entries( doc.nodes ).flatMap( ([id, nd]) => Object.entries( nd.in ?? {} ).flatMap( ([k, v]) => {
         const r = ref( v );
         const t = r ? typeOf( r[0] ) : null;
         if (!r || t == null) return [];
         const port = r[1] || Object.keys( t.outputs )[0];
         if (t.outputs[port] == null) return [];
-        return [{ id : `${id}.${k}`, source : r[0], sourceHandle : port, target : id, targetHandle : k, className : edgeClass( t.outputs[port] ) }];
+        const s = givenBy( doc, typeOf, library, r[0], port );
+        const own = typeOf( id )?.inputs[k];
+        const want = own == null ? null : Graph.portType( own );
+        const sourceHandle = rowsOf( t ).outputs.find( o => o.merged == port )?.key ?? port;
+        const targetType = typeOf( id );
+        const targetHandle = targetType == null ? k : rowsOf( targetType ).inputs.find( i => i.merged == k )?.key ?? k;
+        return [{ id : `${id}.${k}`, source : r[0], sourceHandle : sourceHandle, target : id, targetHandle : targetHandle, className : edgeClass( s?.type ?? "geometry" ),
+            data : { src : s?.type ?? null, dst : want == null ? null : typeof want == "string" ? want : "geometry", ...(s?.kind != null ? { kind : s.kind } : {}),
+                verdict : s == null || want == null ? "refused" as const : Wires.accepts( want, s.type ).verdict, port : k } }];
     } ) );
 }
 
+/**
+ * The text a wired input row reads, `← {node}` and through a conversion `← {node} (as vector)`, or null when the input holds no
+ * reference. The node is shown by its label, else its id.
+ */
+export function wiredTextOf( doc : GraphDocument, typeOf : TypeOf, id : string, k : string, library : Library = doc.components ?? {} ) : string | null {
+    const r = ref( doc.nodes[id]?.in?.[k] );
+    if (r == null) return null;
+    const own = typeOf( id )?.inputs[k], s = givenBy( doc, typeOf, library, r[0], r[1] );
+    const want = own == null ? null : Graph.portType( own );
+    const as = s != null && typeof want == "string" && Wires.accepts( want, s.type ).verdict == "converted" ? want : undefined;
+    return wiredText( doc.nodes[r[0]]?.label ?? r[0], as );
+}
+
+// ---------------------------------------------------------------- writing a wire
 /** The two ends of a wire, as React Flow's `Connection` gives them. */
 export interface Link {
     source : string;
@@ -77,15 +313,114 @@ export interface Link {
  * first is written `"@source.output"`), and every port the target's port `replaces` is deleted from the target's inputs,
  * so a curve wired into a pipe's `path` takes the place of the pipe's `x`, `y` and `z`. Nothing else changes. The deleted
  * ports take their defaults again when the wire is removed. `typeOf` gives a node's type (the registry's by default; the
- * editor passes its own, which also knows components).
+ * editor passes its own, which also knows components). The ends are the document's own ports; `route` finds them for the
+ * editor's merged handles.
  */
-export function connect( doc : GraphDocument, c : Link, typeOf : ( id : string ) => GraphNodeType | null = id => Graph.REGISTRY[doc.nodes[id]?.type] ?? null ) : void {
+export function connect( doc : GraphDocument, c : Link, typeOf : TypeOf = registryTypes( doc ) ) : void {
     const n = doc.nodes[c.target];
     if (n == null || c.targetHandle == null) return;
     const src = typeOf( c.source ), first = src == null ? null : Object.keys( src.outputs )[0];
     const to = c.sourceHandle == null || c.sourceHandle == "" || c.sourceHandle == first ? "@" + c.source : "@" + c.source + "." + c.sourceHandle;
     const p = typeOf( c.target )?.inputs[c.targetHandle];
     const inputs = { ...n.in, [c.targetHandle] : to };
-    if (p != null && p.kind == "curve") for (const r of p.replaces ?? []) delete inputs[r];
+    if (p != null && (p.kind == "curve" || p.kind == "geometry")) for (const r of p.replaces ?? []) delete inputs[r];
     n.in = inputs;
+}
+
+/**
+ * Writes a wire dropped on the canvas, as `connect` does, but for the handles of the editor's merged rows (D-12): a drop on a
+ * transform's one input is written into "of" for a source that gives a solid and into "geometry" otherwise (the other port is
+ * deleted, so the document never holds both), and a drag from a transform's one output is written `"@{id}"` (its solid) or
+ * `"@{id}.geometry"`, by what it gives now (`Graph.resolvedType`): a solid is written the first way, anything else the second,
+ * and while its input is not wired, the first way into a port that takes a solid and the second way into any other. One call is one edit.
+ */
+export function route( doc : GraphDocument, c : Link, typeOf : TypeOf = registryTypes( doc ), library : Library = doc.components ?? {} ) : void {
+    const from = typeOf( c.source ), to = typeOf( c.target );
+    if (from == null || to == null || c.targetHandle == null) { connect( doc, c, typeOf ); return; }
+    const out = rowsOf( from ).outputs.find( o => o.key == (c.sourceHandle || Object.keys( from.outputs )[0]) );
+    const input = rowsOf( to ).inputs.find( i => i.key == c.targetHandle );
+    // what the source gives: the merged output by the document, any other by its declared type
+    let have : WireType | null;
+    if (out?.merged != null) have = mergedGives( doc, c.source, library );
+    else have = givenBy( doc, typeOf, library, c.source, out?.key ?? "" )?.type ?? null;
+    // the handle to write the reference from: a merged output is "solid" for a solid, "geometry" for the rest; while unknown, by what the port takes
+    let sourceHandle = c.sourceHandle;
+    if (out?.merged != null) {
+        const takesSolid = input == null ? false : input.merged != null || Graph.accepts( input.port, "solid" ).verdict != "refused";
+        sourceHandle = have == "solid" || (have == null && takesSolid) ? out.key : out.merged;
+    }
+    const merged = input?.merged != null;
+    const targetHandle = merged && have != null && have != "solid" ? input!.merged! : c.targetHandle;
+    connect( doc, { source : c.source, target : c.target, sourceHandle : sourceHandle, targetHandle : targetHandle }, typeOf );
+    // a solid goes to "of" and takes the place of "geometry"; the other way round `connect` deletes "of" (the geometry port's `replaces`)
+    if (merged && targetHandle == input!.key) { const n = doc.nodes[c.target]; if (n.in != null) delete n.in[input!.merged!]; }
+}
+
+// ---------------------------------------------------------------- what fits a port
+/** How a port fares against a wire: it fits as it is, it fits through a conversion, or it is refused. */
+export type DragClass = "exact" | "converted" | "refused";
+
+/**
+ * Whether a wire that gives `have` (a type, `geometry` for any of the four kinds, or the list of types it may give) fits a port that
+ * takes `want` (`wantOf`), in the table's words: `exact` when one of the types fits as it is, else `converted` when one fits through
+ * a lossless conversion, else `refused`; always `refused` when both ends are the same node. The port's `accept` is the table's verdict.
+ */
+export function classify( have : Shown | ReadonlyArray<WireType>, want : WireType | WireKinds | null, sameNode = false ) : { class : DragClass, accept : WireAccept } {
+    const refused : WireAccept = { verdict : "refused", why : "none" };
+    if (sameNode || want == null) return { class : "refused", accept : refused };
+    const list = typeof have == "string" ? (have == "geometry" ? Wires.GEOMETRY : [have]) : have;
+    const all = list.map( t => Wires.accepts( want, t ) );
+    const best = all.find( x => x.verdict == "exact" ) ?? all.find( x => x.verdict == "converted" ) ?? all[0] ?? refused;
+    return { class : best.verdict, accept : best };
+}
+
+/** The end of a wire, or a port to judge it at: a node's handle, and which side of the node it is on (an output is a source). */
+export interface End {
+    node : string;
+    handle : string;
+    side : "source" | "target";
+}
+
+// what an output gives now: the types it may give, and the one it shows (`geometry` while a transform's input is not wired)
+function gives( doc : GraphDocument, typeOf : TypeOf, library : Library, e : End ) : { types : ReadonlyArray<WireType>, shown : Shown } | null {
+    const t = typeOf( e.node );
+    const out = t == null ? undefined : rowsOf( t ).outputs.find( o => o.key == e.handle );
+    if (out == null) return null;
+    if (out.merged != null) {
+        const g = mergedGives( doc, e.node, library );
+        return g == null ? { types : Wires.GEOMETRY, shown : "geometry" } : { types : [g], shown : g };
+    }
+    const s = givenBy( doc, typeOf, library, e.node, e.handle );
+    return s == null ? { types : Wires.GEOMETRY, shown : "geometry" } : { types : [s.type], shown : s.type };
+}
+
+// the input row at a handle, with what it takes and the label it shows
+function takes( doc : GraphDocument, typeOf : TypeOf, library : Library, e : End ) : { want : WireType | WireKinds | null, label : string, shown : Shown } | null {
+    const t = typeOf( e.node );
+    const row = t == null ? undefined : rowsOf( t ).inputs.find( i => i.key == e.handle );
+    if (row == null) return null;
+    if (row.merged != null) {
+        const look = inputLook( doc, e.node, library );
+        return { want : wantOf( row ), label : look?.label ?? row.port.label, shown : "geometry" };
+    }
+    const want = wantOf( row );
+    return { want : want, label : row.port.label, shown : typeof want == "string" ? want : "geometry" };
+}
+
+/** What the wire being dragged from one end does at a port: its class. */
+export interface Judgement {
+    class : DragClass;
+}
+
+/**
+ * The verdict on the wire from the end `drag` to the port `over`, from the document and the library's table: null when `over` is the
+ * dragged handle itself. The source of a transform's one output whose input is not wired is `geometry`, and it is judged by the
+ * kinds it may give.
+ */
+export function judge( doc : GraphDocument, typeOf : TypeOf, drag : End, over : End, library : Library = doc.components ?? {} ) : Judgement | null {
+    if (drag.node == over.node && drag.handle == over.handle && drag.side == over.side) return null;
+    if (drag.node == over.node || drag.side == over.side) return { class : "refused" };
+    const src = drag.side == "source" ? drag : over, dst = drag.side == "source" ? over : drag;
+    const g = gives( doc, typeOf, library, src ), p = takes( doc, typeOf, library, dst );
+    return g == null || p == null ? { class : "refused" } : { class : classify( g.types, p.want ).class };
 }

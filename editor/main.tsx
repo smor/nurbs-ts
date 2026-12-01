@@ -10,8 +10,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { Graph, Expr, Wires } from "../src/index.js";
-import type { GraphDocument, GraphPort, ModelValue, WireType } from "../src/index.js";
+import { Graph, Expr } from "../src/index.js";
+import type { GraphDocument, GraphPort, ModelValue } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -19,7 +19,8 @@ import { ParamMenu } from "./controls/ParamMenu.js";
 import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
 import { layout } from "./shelf.js";
-import { verdict, portWire, edgesOf, connect, ref } from "./wires.js";
+import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge } from "./wires.js";
+import type { Shown, InputRow } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
@@ -223,28 +224,54 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
         onMenu={isParam ? at => edit.menu( id, at ) : undefined} onLocate={full ? () => edit.locate( id ) : undefined} />;
 }
 
+// a long wired text also reads whole in its title (the row cuts it with an ellipsis)
+const wholeIfLong = ( text : string ) : string | undefined => text.length > 28 ? text : undefined;
+
 function NumberInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "number" }> } ) {
     const r = ref( G().nodes[id].in?.[k] );
+    const name = handleTitle( port.label, "number" );
+    const text = r ? wiredTextOf( G(), T, id, k, LIB() )! : "";
     return <div className="row">
-        <Handle type="target" position={Position.Left} id={k} className="h-number" />
-        {r ? <><span className="lbl">{port.label}</span><span className="wired">← {G().nodes[r[0]]?.label ?? r[0]}</span></> : <ParamControl id={id} k={k} port={port} />}
+        <Handle type="target" position={Position.Left} id={k} className={"h-number"} title={name} aria-label={name} />
+        {r ? <><span className="lbl">{port.label}</span><span className="wired" title={wholeIfLong( text )}>{text}</span></> : <ParamControl id={id} k={k} port={port} />}
     </div>;
 }
 
+// a port that takes a solid: always a wire, as it always was
+function SolidInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "solid" }> } ) {
+    const name = handleTitle( port.label, "solid" );
+    const text = ref( G().nodes[id].in?.[k] ) ? wiredTextOf( G(), T, id, k, LIB() )! : port.optional ? "nothing" : connectText( "solid" );
+    return <div className="row">
+        <Handle type="target" position={Position.Left} id={k} className={"h-solid"} title={name} aria-label={name} />
+        <span className="lbl">{port.label}</span>
+        <span className="wired" title={wholeIfLong( text )}>{text}</span></div>;
+}
+
 // a port that takes a wire of its own type (a pipe's path takes a curve): the dot, the label, the type in words, and the
-// node it is wired to; its title and name say the type too
-function WireInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : WireType } ) {
+// node it is wired to; its title and name say the type too. A geometry port that stands alone is drawn as the generic port
+function WireInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : Shown } ) {
     const r = ref( G().nodes[id].in?.[k] );
-    const name = `${port.label}: ${type}`;
+    const name = handleTitle( port.label, type, port.kind == "geometry" ? port.kinds : undefined );
     const optional = "optional" in port && port.optional === true;
     // a port with a value of its own and no wire shows it, compactly and read only (each kind gets its control in a later plan)
     const own = r ? undefined : G().nodes[id].in?.[k] ?? ("value" in port ? port.value : undefined);
     const shown = own === undefined ? "" : (typeof own == "string" ? own : JSON.stringify( own ));
+    const text = r ? wiredTextOf( G(), T, id, k, LIB() )! : own !== undefined ? (shown.length > 28 ? shown.slice( 0, 27 ) + "…" : shown) : optional ? "nothing" : connectText( type );
     return <div className="row">
         <Handle type="target" position={Position.Left} id={k} className={"h-" + type} title={name} aria-label={name} />
         <span className="lbl">{port.label}</span><span className="ty">{type}</span>
-        <span className="wired" title={shown.length > 28 ? shown : undefined}>{r ? "← " + (G().nodes[r[0]]?.label ?? r[0])
-            : own !== undefined ? (shown.length > 28 ? shown.slice( 0, 27 ) + "…" : shown) : optional ? "nothing" : `connect ${Wires.article( type )} ${type}`}</span>
+        <span className="wired" title={r ? wholeIfLong( text ) : shown.length > 28 ? shown : undefined}>{text}</span>
+    </div>;
+}
+
+// a transform's one input (D-12, D-18): a solid, a curve, a surface or a mesh goes in, and the row shows what is wired: the
+// released solid row for a solid, the type's own dot, label and tag for the rest, the generic port only while nothing is wired
+function GeometryInput( { id, row } : { id : string, row : InputRow } ) {
+    const look = inputLook( G(), id, LIB() )!;
+    return <div className="row">
+        <Handle type="target" position={Position.Left} id={row.key} className={look.class} title={look.title} aria-label={look.title} />
+        <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
+        <span className="wired" title={wholeIfLong( look.text )}>{look.text}</span>
     </div>;
 }
 
@@ -306,22 +333,29 @@ function GraphNodeView( { id } : NodeProps ) {
         {nd.type == "component" && comp && <div className="row gn-comp">
             <button className="nodrag show" onClick={() => comp.open( id )} title="Open the component to edit it: every instance of it changes">Edit component</button>
             <button className="nodrag show" onClick={() => comp.unpack( id )} title="Put the component's nodes in place of this instance">Unpack</button></div>}
-        {Object.entries( t.inputs ).filter( ([k]) => !replaced.has( k ) ).map( ([k, p]) => p.kind == "number" ? <NumberInput key={k} id={id} k={k} port={p} />
-            : p.kind == "solid" || p.kind == "geometry" ? <div className="row" key={k}>
-                <Handle type="target" position={Position.Left} id={k} className="h-solid" />
-                <span className="lbl">{p.label}</span>
-                <span className="wired">{ref( nd.in?.[k] ) ? "← " + (G().nodes[ref( nd.in?.[k] )![0]]?.label ?? ref( nd.in?.[k] )![0]) : p.optional ? "nothing" : "connect a solid"}</span></div>
-            : p.kind == "curve" || p.kind == "integer" || p.kind == "boolean" || p.kind == "colour" || p.kind == "domain" || p.kind == "point" || p.kind == "vector"
-                || p.kind == "plane" || p.kind == "surface" || p.kind == "mesh" ? <WireInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
-            : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
-            : <TextInput key={k} id={id} k={k} port={p} /> )}
-        {Object.entries( t.outputs ).map( ([k, ty]) => <div className="row out" key={k}>
-            {isSolid && <button className="nodrag show" aria-pressed={shown == id} onClick={() => { G().view = { ...G().view, show : id }; changed(); }}>
-                {shown == id ? "Shown" : "Show"}</button>}
-            {isSolid && <button className="nodrag show out-toggle" aria-pressed={outputOf( id ) != null} title="Export this solid as an output of the graph file"
-                onClick={() => { toggleOutput( id ); changed(); }}>{outputOf( id ) != null ? "Output: " + outputOf( id ) : "Make output"}</button>}
-            <span className="lbl">{k}</span>
-            <Handle type="source" position={Position.Right} id={k} className={"h-" + ty} {...(ty == "number" || ty == "solid" ? {} : { title : `${k}: ${ty}`, "aria-label" : `${k}: ${ty}` })} /></div> )}
+        {rowsOf( t ).inputs.filter( r => !replaced.has( r.key ) ).map( r => {
+            const k = r.key, p = r.port;
+            return r.merged != null ? <GeometryInput key={k} id={id} row={r} />
+                : p.kind == "number" ? <NumberInput key={k} id={id} k={k} port={p} />
+                : p.kind == "solid" ? <SolidInput key={k} id={id} k={k} port={p} />
+                : p.kind == "geometry" ? <WireInput key={k} id={id} k={k} port={p} type="geometry" />
+                : p.kind == "curve" || p.kind == "integer" || p.kind == "boolean" || p.kind == "colour" || p.kind == "domain" || p.kind == "point" || p.kind == "vector"
+                    || p.kind == "plane" || p.kind == "surface" || p.kind == "mesh" ? <WireInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
+                : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
+                : <TextInput key={k} id={id} k={k} port={p} />;
+        } )}
+        {rowsOf( t ).outputs.map( o => {
+            // a transform's one output follows its input; every other output shows the type it gives
+            const look = o.merged != null ? outputLook( G(), id, LIB() )! : lookFor( o.type, o.key );
+            const solidOut = isSolid && (o.merged == null || look.type == "solid" || look.type == "geometry");
+            return <div className="row out" key={o.key}>
+                {solidOut && <button className="nodrag show" aria-pressed={shown == id} onClick={() => { G().view = { ...G().view, show : id }; changed(); }}>
+                    {shown == id ? "Shown" : "Show"}</button>}
+                {solidOut && <button className="nodrag show out-toggle" aria-pressed={outputOf( id ) != null} title="Export this solid as an output of the graph file"
+                    onClick={() => { toggleOutput( id ); changed(); }}>{outputOf( id ) != null ? "Output: " + outputOf( id ) : "Make output"}</button>}
+                <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
+                <Handle type="source" position={Position.Right} id={o.key} className={look.class} title={look.title} aria-label={look.title} /></div>;
+        } )}
     </div>;
 }
 const nodeTypes = { g : GraphNodeView };
@@ -346,7 +380,7 @@ function placeUnplaced() {
     }
 }
 const toNodes = () : Node[] => (placeUnplaced(), Object.keys( G().nodes )).map( id => ({ id, type : "g", position : view()[id] ?? { x : 0, y : 0 }, data : {}, dragHandle : ".gn-head" }) );
-const toEdges = () : Edge[] => edgesOf( G(), T );
+const toEdges = () : Edge[] => edgesOf( G(), T, LIB() );
 
 // ---------------------------------------------------------------- 3D view
 // One solid (the shown node), or the shelf: every output at once, laid out by editor/shelf.ts, with the row and
@@ -689,9 +723,13 @@ function App() {
         setNodes( toNodes() );
         changed();
     };
-    const onConnect = ( c : Connection ) => { connect( G(), c, T ); changed(); };
+    const onConnect = ( c : Connection ) => { route( G(), c, T, LIB() ); changed(); };
+    // a wire is removed from the port that holds it in the document (a transform's "geometry" is drawn on the handle "of")
     const onEdgesDelete = ( es : Edge[] ) => {
-        for (const e of es) { const n = G().nodes[e.target]; if (n?.in) delete n.in[e.targetHandle!]; }
+        for (const e of es) {
+            const n = G().nodes[e.target], k = typeof e.data?.port == "string" ? e.data.port : e.targetHandle;
+            if (n?.in && k != null) delete n.in[k];
+        }
         changed();
     };
     const onNodesDelete = ( ns : Node[] ) => {
@@ -700,12 +738,10 @@ function App() {
         for (const n of Object.values( G().nodes )) for (const [k, v] of Object.entries( n.in ?? {} )) { const r = ref( v ); if (r && G().nodes[r[0]] == null) delete n.in![k]; }
         changed();
     };
+    // the compiler's own table decides, through the one port a transform shows for "of" and "geometry"; a drop it refuses connects nothing
     const isValidConnection = ( c : Edge | Connection ) => {
-        if (c.source == c.target) return false;
-        const declared = T( c.source )?.outputs[c.sourceHandle ?? ""], inp = T( c.target )?.inputs[c.targetHandle ?? ""];
-        // a transform's "geometry" output gives the type of what is wired into its input (the document says; none when unwired)
-        const out = declared == "geometry" ? Graph.resolvedType( G(), c.source, c.sourceHandle ?? undefined )?.type : declared;
-        return inp != null && out != null && verdict( out, inp ).verdict != "refused";
+        const j = judge( G(), T, { node : c.source, handle : c.sourceHandle ?? "", side : "source" }, { node : c.target, handle : c.targetHandle ?? "", side : "target" }, LIB() );
+        return j != null && j.class != "refused";
     };
     const onNodeDragStop = ( _e : unknown, _n : Node, moved : Node[] ) => {
         for (const n of moved) view()[n.id] = { x : Math.round( n.position.x ), y : Math.round( n.position.y ) };

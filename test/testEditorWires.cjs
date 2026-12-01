@@ -237,3 +237,477 @@ describe("the editor's wire rules ask the compiler's table (#175)", function () 
 		});
 	});
 });
+
+// Plan 05: every port and wire in its family colour with its type in words, a transform's two ports shown as one (D-12, D-18),
+// and a wire dragged says what fits, what converts and why the rest is refused (#175). The rules and sentences are in
+// editor/wires.ts; the CSS is read from editor/index.html.
+describe('wire types in the editor: families, rows, the transforms one port, dragging (#175)', function () {
+	this.timeout(budget(120000));
+
+	var read = function (f) { return JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); };
+	var clone = function (x) { return JSON.parse(JSON.stringify(x)); };
+	var registryTypes = function (d) { return function (id) { return Graph.REGISTRY[d.nodes[id].type] || null; }; };
+	var TYPES = ['point', 'vector', 'plane', 'domain', 'curve', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour'];
+	var TRANSFORMS = ['transform/move', 'transform/rotate', 'transform/scale', 'transform/place'];
+	var GEOMETRY = ['curve', 'surface', 'solid', 'mesh'];
+
+	// ---------------------------------------------------------------- the CSS
+	var html = fs.readFileSync(path.join(root, 'editor', 'index.html'), 'utf8');
+	var style = html.slice(html.indexOf('<style>') + 7, html.indexOf('</style>'));
+	var esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+	var blocks = function () {
+		var light = /(?:^|\n):root\{([^}]*)\}/.exec(style)[1];
+		var media = /@media \(prefers-color-scheme: dark\)\{:root:not\(\[data-theme="light"\]\)\{([^}]*)\}/.exec(style)[1];
+		var dark = /:root\[data-theme="dark"\]\{([^}]*)\}/.exec(style)[1];
+		return { light : light, media : media, dark : dark };
+	};
+	var tokens = function (block) {
+		var t = {}, re = /(--[\w-]+):\s*([^;]+?)\s*(?:;|$)/g, m;
+		while ((m = re.exec(block)) != null) t[m[1]] = m[2];
+		return t;
+	};
+	var rule = function (selector) {
+		var m = new RegExp('(?:^|[}\\s])' + esc(selector) + '\\s*\\{([^}]*)\\}', 'm').exec(style);
+		return m == null ? null : m[1].trim();
+	};
+	// WCAG 2.x contrast ratio of two #rrggbb colours
+	var luminance = function (hex) {
+		var c = [1, 3, 5].map(function (i) { var v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+		return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+	};
+	var contrast = function (a, b) { var x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+	describe('the colours, read from editor/index.html', function () {
+		// the UI spec's values and its measured contrast against --bg and --panel of the same theme
+		var SPEC = {
+			'--w-placement' : { light : ['#3d24a8', 9.12, 10.42], dark : ['#6a58d6', 3.44, 3.11] },
+			'--w-curve' : { light : ['#0a9275', 3.42, 3.90], dark : ['#00d6a3', 9.64, 8.70] },
+			'--w-text' : { light : ['#a81f6e', 5.96, 6.80], dark : ['#e83381', 4.52, 4.08] },
+		};
+
+		it('sets --w-placement, --w-curve and --w-text in the three theme blocks', function () {
+			var b = blocks();
+			Object.keys(SPEC).forEach(function (k) {
+				tokens(b.light)[k].should.equal(SPEC[k].light[0], k + ' light');
+				tokens(b.media)[k].should.equal(SPEC[k].dark[0], k + ' dark by preference');
+				tokens(b.dark)[k].should.equal(SPEC[k].dark[0], k + ' dark by choice');
+			});
+		});
+
+		it('gives each new colour a contrast of at least 3:1 against --bg and --panel, as the spec measured', function () {
+			var b = blocks(), seen = [];
+			[['light', b.light], ['dark', b.media], ['dark', b.dark]].forEach(function (th) {
+				var t = tokens(th[1]);
+				Object.keys(SPEC).forEach(function (k) {
+					var onBg = contrast(t[k], t['--bg']), onPanel = contrast(t[k], t['--panel']);
+					onBg.should.be.aboveOrEqual(3, k + ' on --bg, ' + th[0]);
+					onPanel.should.be.aboveOrEqual(3, k + ' on --panel, ' + th[0]);
+					Math.abs(onBg - SPEC[k][th[0]][1]).should.be.below(0.011, k + ' ' + th[0] + ' vs --bg: ' + onBg.toFixed(3));
+					Math.abs(onPanel - SPEC[k][th[0]][2]).should.be.below(0.011, k + ' ' + th[0] + ' vs --panel: ' + onPanel.toFixed(3));
+					seen.push(k + ' ' + th[0] + ' ' + onBg.toFixed(2) + '/' + onPanel.toFixed(2));
+				});
+			});
+			seen.length.should.equal(9);
+		});
+
+		it('has one handle rule for each of the 13 types and geometry, setting only the background in the spec\'s token', function () {
+			var token = { number : '--num', integer : '--num', domain : '--num', boolean : '--num', point : '--w-placement', vector : '--w-placement', plane : '--w-placement',
+				curve : '--w-curve', surface : '--solid', solid : '--solid', mesh : '--solid', text : '--w-text', colour : '--w-text', geometry : '--ink' };
+			TYPES.concat(['geometry']).length.should.equal(14);
+			TYPES.concat(['geometry']).forEach(function (ty) {
+				rule('.react-flow__handle.h-' + ty).should.equal('background:var(' + token[ty] + ')', ty);
+				W.FAMILIES[ty].token.should.equal(token[ty], 'FAMILIES ' + ty);
+			});
+		});
+
+		it('has one edge rule for each of the 14 and the failed wire: 3px for surface, solid, mesh and failed, 2px for the rest, none dashed', function () {
+			var wide = { surface : 1, solid : 1, mesh : 1, failed : 1 };
+			var all = TYPES.concat(['geometry', 'failed']);
+			all.length.should.equal(15);
+			all.forEach(function (ty) {
+				var r = rule('.react-flow__edge.e-' + ty + ' path');
+				should(r).not.equal(null, ty);
+				var m = /^stroke:var\((--[\w-]+)\);stroke-width:(\d)$/.exec(r);
+				should(m).not.equal(null, ty + ': ' + r);
+				m[2].should.equal(wide[ty] ? '3' : '2', ty);
+				if (ty == 'failed') m[1].should.equal('--bad'); else { m[1].should.equal(W.FAMILIES[ty].token, ty); Number(m[2]).should.equal(W.FAMILIES[ty].width, ty); }
+			});
+			style.should.not.match(/dasharray/);
+			(style.match(/[^{}]*react-flow__edge[^{}]*\{[^}]*\}/g) || []).forEach(function (r) { r.should.not.match(/dash|double|dot/); });
+		});
+
+		it('keeps the number and solid wires, ports and tokens byte for byte', function () {
+			style.should.containEql('.react-flow__edge.e-number path{stroke:var(--num);stroke-width:2}');
+			style.should.containEql('.react-flow__edge.e-solid path{stroke:var(--solid);stroke-width:3}');
+			style.should.containEql('.react-flow__handle.h-number{background:var(--num)} .react-flow__handle.h-solid{background:var(--solid)}');
+			var b = blocks();
+			tokens(b.light).should.containEql({ '--solid' : '#8fa7bf', '--num' : '#b26a1f' });
+			tokens(b.media).should.containEql({ '--solid' : '#7f97b0', '--num' : '#e0a060' });
+		});
+	});
+
+	// ---------------------------------------------------------------- words
+	describe('the words', function () {
+		it('tags every type but number and solid', function () {
+			should(W.tag('number')).equal(null);
+			should(W.tag('solid')).equal(null);
+			W.tag('curve').should.equal('curve');
+			W.tag('geometry').should.equal('geometry');
+			TYPES.filter(function (t) { return t != 'number' && t != 'solid'; }).forEach(function (t) { W.tag(t).should.equal(t); });
+		});
+
+		it('titles a handle with its type, and the generic port with the kinds it takes', function () {
+			W.handleTitle('path', 'curve').should.equal('path: curve');
+			W.handleTitle('width', 'number').should.equal('width: number');
+			W.handleTitle('geometry', 'geometry', GEOMETRY).should.equal('geometry: any geometry. Takes a curve, a surface, a solid or a mesh.');
+			W.handleTitle('solid', 'solid', GEOMETRY).should.equal('solid: solid. Takes a curve, a surface, a solid or a mesh.');
+		});
+
+		it('says what an unwired port needs, with the right article', function () {
+			W.connectText('curve').should.equal('connect a curve');
+			W.connectText('integer').should.equal('connect an integer');
+			W.connectText('geometry').should.equal('connect any geometry');
+			W.connectText('solid').should.equal('connect a solid');
+		});
+
+		it('says what is wired, and through a conversion what it becomes', function () {
+			W.wiredText('Rail').should.equal('← Rail');
+			W.wiredText('Rail', 'vector').should.equal('← Rail (as vector)');
+			var d = { version : 2, nodes : { p : { type : 'point', label : 'Rail' }, v : { type : 'vector', in : { value : '@p' } } }, outputs : {} };
+			W.wiredTextOf(d, registryTypes(d), 'v', 'value').should.equal('← Rail (as vector)');
+			var e = read('test/fixtures/wires/types.graph.json');
+			W.wiredTextOf(e, registryTypes(e), 'dn', 'value').should.equal('← n (as domain)');
+			W.wiredTextOf(e, registryTypes(e), 'box', 'width').should.equal('← i (as number)');
+			should(W.wiredTextOf(e, registryTypes(e), 'n', 'value')).equal(null);
+		});
+	});
+
+	// ---------------------------------------------------------------- the editor and the compiler agree
+	describe('the editor refuses exactly what Graph.compile refuses, for every port and every type', function () {
+		// one node of each type, always present; a destination whose other required wire ports are satisfied by an exact source
+		var SOURCE = { point : { type : 'point' }, vector : { type : 'vector' }, plane : { type : 'plane' }, domain : { type : 'domain' }, curve : { type : 'curve/function' },
+			surface : { type : 'surface' }, solid : { type : 'primitive/box' }, mesh : { type : 'mesh/from-solid', in : { of : '@s_solid' } }, number : { type : 'number' },
+			integer : { type : 'integer' }, boolean : { type : 'boolean' }, text : { type : 'text' }, colour : { type : 'colour' } };
+		var takesWire = function (p) { return p.kind == 'geometry' || W.portWire(p) != null; };
+
+		// whether compile refuses the wire from a source of type `have` at port `k` of a node of `type`: a GraphError at that node naming the port
+		var refusal = function (have, type, k) {
+			var nodes = {};
+			TYPES.forEach(function (t) { nodes['s_' + t] = clone(SOURCE[t]); });
+			var inputs = Graph.REGISTRY[type].inputs, dst = { type : type, in : {} };
+			Object.keys(inputs).forEach(function (o) {
+				var p = inputs[o];
+				var replaced = (inputs[k].replaces || []).indexOf(o) >= 0 || (p.replaces || []).indexOf(k) >= 0;
+				if (o == k || replaced || !takesWire(p) || p.optional || p.kind == 'number' || p.kind == 'integer' || p.kind == 'boolean' || p.kind == 'colour' || p.value !== undefined) return;
+				dst.in[o] = '@s_' + p.kind;
+			});
+			dst.in[k] = '@s_' + have;
+			nodes.dst = dst;
+			try { Graph.compile({ version : 2, nodes : nodes, outputs : { out : '@dst' } }); } catch (e) {
+				return e instanceof GraphError && e.node == 'dst' && e.message.indexOf('"dst.' + k + '"') >= 0 ? e : null;
+			}
+			return null;
+		};
+
+		TYPES.forEach(function (have) {
+			it('agrees for a ' + have + ' wire into every port of the registry that takes a wire', function () {
+				var n = 0;
+				Object.keys(Graph.REGISTRY).forEach(function (type) {
+					var inputs = Graph.REGISTRY[type].inputs;
+					Object.keys(inputs).forEach(function (k) {
+						if (!takesWire(inputs[k])) return;
+						n++;
+						var says = refusal(have, type, k), at = type + '.' + k + ' from a ' + have;
+						if (W.verdict(have, inputs[k]).verdict == 'refused') should(says).not.equal(null, at);
+						else should(says == null || !/ takes an? /.test(says.message)).equal(true, at + ': ' + (says && says.message));
+						// classify is the same verdict, through the row
+						W.classify(have, W.wantOf({ key : k, port : inputs[k] })).class.should.equal(W.verdict(have, inputs[k]).verdict, at);
+					});
+				});
+				n.should.be.above(100);
+			});
+
+			it('agrees for a ' + have + ' wire into each transform\'s one input: refused exactly when "of" and "geometry" both refuse', function () {
+				TRANSFORMS.forEach(function (type) {
+					var row = W.rowsOf(Graph.REGISTRY[type]).inputs[0];
+					var both = refusal(have, type, 'of') != null && refusal(have, type, 'geometry') != null;
+					var c = W.classify(have, W.wantOf(row)).class;
+					(c == 'refused').should.equal(both, type + ' from a ' + have);
+					// no conversion applies to a kind: it is listed or it is not
+					c.should.not.equal('converted');
+				});
+			});
+		});
+	});
+
+	// ---------------------------------------------------------------- rows and routes
+	describe("a transform's one input and one output (D-12)", function () {
+		var doc = function () {
+			return { version : 2, nodes : { box : { type : 'primitive/box', label : 'Box' }, arc : { type : 'curve/arc', label : 'Arc' }, ms : { type : 'mesh/from-solid', in : { of : '@box' } },
+				other : { type : 'primitive/box' }, m : { type : 'transform/move', in : { of : '@box', x : 5 } }, u : { type : 'boolean/union' },
+				pp : { type : 'freeform/pipe' }, mv : { type : 'transform/move' }, w : { type : 'point' } }, outputs : {} };
+		};
+
+		it('draws one input row under the released handle, taking a curve, a surface, a solid or a mesh, and one output row under "solid"', function () {
+			TRANSFORMS.forEach(function (type) {
+				var t = Graph.REGISTRY[type], rows = W.rowsOf(t);
+				rows.inputs.filter(function (r) { return r.port.kind == 'geometry'; }).length.should.equal(0, type);
+				var merged = rows.inputs.filter(function (r) { return r.merged != null; });
+				merged.length.should.equal(1, type);
+				merged[0].key.should.equal('of');
+				merged[0].merged.should.equal('geometry');
+				W.wantOf(merged[0]).should.eql({ geometry : GEOMETRY });
+				rows.inputs.length.should.equal(Object.keys(t.inputs).length - 1, type);
+				rows.inputs[0].key.should.equal('of');
+				rows.outputs.map(function (o) { return o.key; }).should.eql(['solid']);
+				rows.outputs[0].merged.should.equal('geometry');
+			});
+		});
+
+		it('draws a node with no merged port exactly as the registry lists it, one row and one handle per port', function () {
+			['primitive/box', 'boolean/union', 'freeform/pipe', 'curve/arc', 'mesh/from-solid', 'number'].forEach(function (type) {
+				var t = Graph.REGISTRY[type], rows = W.rowsOf(t);
+				rows.inputs.map(function (r) { return r.key; }).should.eql(Object.keys(t.inputs), type);
+				rows.outputs.map(function (r) { return r.key; }).should.eql(Object.keys(t.outputs), type);
+				rows.inputs.concat(rows.outputs).forEach(function (r) { should(r.merged).equal(undefined); });
+			});
+		});
+
+		it('writes a box dropped on a move into "of" and deletes "geometry", an arc into "geometry" and deletes "of", in one call', function () {
+			var d = doc(); d.nodes.mv.in = { geometry : '@arc' };
+			W.route(d, { source : 'box', sourceHandle : 'solid', target : 'mv', targetHandle : 'of' });
+			d.nodes.mv.in.should.eql({ of : '@box' });
+			W.route(d, { source : 'arc', sourceHandle : 'curve', target : 'mv', targetHandle : 'of' });
+			d.nodes.mv.in.should.eql({ geometry : '@arc' });
+			W.route(d, { source : 'ms', sourceHandle : 'mesh', target : 'mv', targetHandle : 'of' });
+			d.nodes.mv.in.should.eql({ geometry : '@ms' });
+			W.route(d, { source : 'other', sourceHandle : 'solid', target : 'm', targetHandle : 'of' });
+			d.nodes.m.in.should.eql({ of : '@other', x : 5 });
+		});
+
+		it('leaves the rest of the document as it was', function () {
+			var d = doc(), before = clone(d);
+			W.route(d, { source : 'arc', sourceHandle : 'curve', target : 'm', targetHandle : 'of' });
+			Object.keys(before.nodes).filter(function (id) { return id != 'm'; }).forEach(function (id) { d.nodes[id].should.eql(before.nodes[id], id); });
+			d.nodes.m.in.should.eql({ geometry : '@arc', x : 5 });
+		});
+
+		it('writes a wire from a move into a port that takes a solid as "@m" and into any other as "@m.geometry", by what the move gives', function () {
+			var d = doc();
+			// a box moved: a solid; into a union and into another move's one input
+			W.route(d, { source : 'm', sourceHandle : 'solid', target : 'u', targetHandle : 'a' });
+			d.nodes.u.in.a.should.equal('@m');
+			W.route(d, { source : 'm', sourceHandle : 'solid', target : 'mv', targetHandle : 'of' });
+			d.nodes.mv.in.should.eql({ of : '@m' });
+			// an arc moved: a curve, into a pipe's path and into another move's one input
+			d.nodes.m.in = { geometry : '@arc' };
+			W.route(d, { source : 'm', sourceHandle : 'solid', target : 'pp', targetHandle : 'path' });
+			d.nodes.pp.in.path.should.equal('@m.geometry');
+			W.route(d, { source : 'm', sourceHandle : 'solid', target : 'mv', targetHandle : 'of' });
+			d.nodes.mv.in.should.eql({ geometry : '@m.geometry' });
+		});
+
+		it('writes a wire from a move with nothing wired as "@id" into a solid port and "@id.geometry" into any other', function () {
+			var d = doc(); d.nodes.m.in = {};
+			W.route(d, { source : 'm', sourceHandle : 'solid', target : 'u', targetHandle : 'b' });
+			d.nodes.u.in.b.should.equal('@m');
+			W.route(d, { source : 'm', sourceHandle : 'solid', target : 'pp', targetHandle : 'path' });
+			d.nodes.pp.in.path.should.equal('@m.geometry');
+		});
+
+		it('writes a plain wire as connect does, and leaves every other node type alone', function () {
+			var d = doc();
+			W.route(d, { source : 'arc', sourceHandle : 'curve', target : 'pp', targetHandle : 'path' });
+			d.nodes.pp.in.should.eql({ path : '@arc' });
+			var e = clone(d);
+			W.connect(e, { source : 'arc', sourceHandle : 'curve', target : 'pp', targetHandle : 'path' });
+			e.should.eql(d);
+		});
+
+		it('maps a wire held by "geometry", or leaving a geometry output, onto the merged handles', function () {
+			var g = read('test/fixtures/wires/geometry.graph.json');
+			var edges = W.edgesOf(g, registryTypes(g)), byId = {};
+			edges.forEach(function (e) { byId[e.id] = e; });
+			['m', 'ro', 'sc', 'pc', 'm2', 'mm'].forEach(function (id) {
+				var e = byId[id + '.geometry'];
+				e.target.should.equal(id); e.targetHandle.should.equal('of', id);
+				e.data.port.should.equal('geometry');
+			});
+			byId['m2.geometry'].source.should.equal('m');
+			byId['m2.geometry'].sourceHandle.should.equal('solid');
+			byId['m2.geometry'].className.should.equal('e-curve');
+			byId['tube.path'].source.should.equal('m2');
+			byId['tube.path'].sourceHandle.should.equal('solid');
+			byId['tube.path'].className.should.equal('e-curve');
+			byId['mm.geometry'].className.should.equal('e-mesh');
+			// the released wire stays on its handle and its class
+			byId['mb.of'].targetHandle.should.equal('of'); byId['mb.of'].className.should.equal('e-solid');
+			byId['u.a'].sourceHandle.should.equal('solid'); byId['u.a'].className.should.equal('e-solid');
+			Object.keys(byId).forEach(function (id) { byId[id].data.verdict.should.equal('exact', id); });
+		});
+
+		it('draws one edge from the same handle for each wire out of a shared curve, each of the curve class', function () {
+			var d = read('test/fixtures/wires/curve-shared.graph.json');
+			var edges = W.edgesOf(d, registryTypes(d)).filter(function (e) { return e.source == 'rail'; });
+			edges.length.should.equal(2);
+			edges[0].sourceHandle.should.equal(edges[1].sourceHandle);
+			edges.forEach(function (e) { e.className.should.equal('e-curve'); e.data.src.should.equal('curve'); e.data.dst.should.equal('curve'); e.data.kind.should.equal('function'); });
+		});
+
+		it('judges a wire a hand-written document holds: a point in "geometry" is refused, with the table\'s verdict', function () {
+			var d = doc(); d.nodes.mv.in = { geometry : '@w' };
+			var e = W.edgesOf(d, registryTypes(d)).filter(function (x) { return x.id == 'mv.geometry'; })[0];
+			e.data.verdict.should.equal('refused'); e.data.src.should.equal('point'); e.data.dst.should.equal('geometry');
+			// a curve in "of" is refused too, though the row would take a curve
+			d.nodes.mv.in = { of : '@arc' };
+			W.edgesOf(d, registryTypes(d)).filter(function (x) { return x.id == 'mv.of'; })[0].data.verdict.should.equal('refused');
+		});
+	});
+
+	describe("a transform's input and output show what is wired (D-18)", function () {
+		var doc = function () {
+			return { version : 2, nodes : { box : { type : 'primitive/box', label : 'Box' }, arc : { type : 'curve/arc', label : 'Arc' }, ms : { type : 'mesh/from-solid', in : { of : '@box' } },
+				mb : { type : 'transform/move', in : { of : '@box' } }, ma : { type : 'transform/move', in : { geometry : '@arc' } }, mm : { type : 'transform/move', in : { geometry : '@ms' } },
+				mn : { type : 'transform/move' }, mc : { type : 'transform/move', in : { geometry : '@ma.geometry' } } }, outputs : {} };
+		};
+
+		it('transform input row shows what is wired', function () {
+			var d = doc(), L = function (id) { return W.inputLook(d, id); };
+			var pick = function (l) { return { 'class' : l.class, label : l.label, tag : l.tag }; };
+			pick(L('mb')).should.eql({ 'class' : 'h-solid', label : 'solid', tag : null });
+			L('mb').text.should.equal('← Box');
+			pick(L('ma')).should.eql({ 'class' : 'h-curve', label : 'geometry', tag : 'curve' });
+			L('ma').text.should.equal('← Arc');
+			pick(L('mm')).should.eql({ 'class' : 'h-mesh', label : 'geometry', tag : 'mesh' });
+			pick(L('mn')).should.eql({ 'class' : 'h-geometry', label : 'geometry', tag : 'geometry' });
+			L('mn').text.should.equal('connect any geometry');
+			// through a chain, the wire's own type
+			pick(L('mc')).should.eql({ 'class' : 'h-curve', label : 'geometry', tag : 'curve' });
+			// the tooltips keep the kinds, and name the type shown
+			L('mb').title.should.equal('solid: solid. Takes a curve, a surface, a solid or a mesh.');
+			L('ma').title.should.equal('geometry: curve. Takes a curve, a surface, a solid or a mesh.');
+			L('mn').title.should.equal('geometry: any geometry. Takes a curve, a surface, a solid or a mesh.');
+			should(W.inputLook(d, 'box')).equal(null);
+		});
+
+		it('follows its input with its output: the released solid output, the type and tag of what is resolved, or the generic port', function () {
+			var d = doc();
+			var pick = function (l) { return { 'class' : l.class, label : l.label, tag : l.tag }; };
+			pick(W.outputLook(d, 'mb')).should.eql({ 'class' : 'h-solid', label : 'solid', tag : null });
+			pick(W.outputLook(d, 'ma')).should.eql({ 'class' : 'h-curve', label : 'geometry', tag : 'curve' });
+			pick(W.outputLook(d, 'mm')).should.eql({ 'class' : 'h-mesh', label : 'geometry', tag : 'mesh' });
+			pick(W.outputLook(d, 'mn')).should.eql({ 'class' : 'h-geometry', label : 'geometry', tag : 'geometry' });
+			pick(W.outputLook(d, 'mc')).should.eql({ 'class' : 'h-curve', label : 'geometry', tag : 'curve' });
+			// it is the type the library resolves
+			['ma', 'mm', 'mc'].forEach(function (id) { W.outputLook(d, id).type.should.equal(Graph.resolvedType(d, id, 'geometry').type, id); });
+			should(W.outputLook(d, 'box')).equal(null);
+		});
+
+		it('shows the row of a dropped arc as a curve, while the document before the drop (what undo restores) still shows a solid', function () {
+			var d = doc(), before = clone(d);
+			W.route(d, { source : 'arc', sourceHandle : 'curve', target : 'mb', targetHandle : 'of' });
+			d.nodes.mb.in.should.eql({ geometry : '@arc' });
+			var l = W.inputLook(d, 'mb');
+			[l.class, l.label, l.tag].should.eql(['h-curve', 'geometry', 'curve']);
+			var o = W.inputLook(before, 'mb');
+			[o.class, o.label, o.tag].should.eql(['h-solid', 'solid', null]);
+			W.outputLook(d, 'mb').class.should.equal('h-curve');
+			W.outputLook(before, 'mb').class.should.equal('h-solid');
+		});
+
+		it('existing transforms keep their input row', function () {
+			var base = require('./support/wireBaseline.cjs');
+			var checked = 0, top = 0, inside = 0, named = [], unreadable = [];
+			var each = function (d, file, scope) {
+				Object.keys(d.nodes).forEach(function (id) {
+					if (Graph.REGISTRY[d.nodes[id].type] == null || d.nodes[id].type.indexOf('transform/') != 0) return;
+					var n = d.nodes[id], r = n.in.of.slice(1).split('.')[0];
+					var l = W.inputLook(d, id), o = W.outputLook(d, id);
+					var at = file + ' ' + scope + id;
+					// what origin/main draws for this row: the solid dot, the port's label, no tag, and the node it is wired to (the editor's
+					// reference reading takes no "-" in an output name: crank-pair's rod2 is wired to "@crank2.connecting-rod", reads "connect a solid"
+					// and draws no wire at origin/main, and so it does here)
+					var readable = /^@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_ ]*))?$/.test(n.in.of.trim());
+					if (!readable) unreadable.push(at);
+					var text = readable ? '← ' + (d.nodes[r].label || r) : 'connect a solid';
+					var ok = l.class == 'h-solid' && l.label == 'solid' && l.tag === null && l.text == text
+						&& o.class == 'h-solid' && o.label == 'solid' && o.tag === null;
+					if (!ok) named.push(at);
+					checked++;
+				});
+			};
+			base.FIXTURES.forEach(function (f) {
+				var d = read(f.file);
+				var before = checked;
+				each(d, f.file, '');
+				top += checked - before;
+				Object.keys(d.components || {}).forEach(function (name) { var b2 = checked; each(d.components[name], f.file, name + '/'); inside += checked - b2; });
+			});
+			named.should.eql([]);
+			unreadable.should.eql(['test/fixtures/formats/crank-pair.graph.json rod2']);
+			top.should.equal(50);
+			inside.should.equal(2);
+			checked.should.equal(52);
+		});
+	});
+
+	// ---------------------------------------------------------------- dragging a wire
+	describe('dragging a wire says what fits, what converts and why the rest is refused', function () {
+		it('classify gives exact for the same type, a curve into a curve port and a listed kind into a transform\'s one input', function () {
+			var path = Graph.REGISTRY['freeform/pipe'].inputs.path, a = Graph.REGISTRY['boolean/union'].inputs.a;
+			W.classify('curve', W.wantOf({ key : 'path', port : path })).class.should.equal('exact');
+			W.classify('solid', W.wantOf({ key : 'a', port : a })).class.should.equal('exact');
+			var merged = W.rowsOf(Graph.REGISTRY['transform/move']).inputs[0];
+			GEOMETRY.forEach(function (t) { W.classify(t, W.wantOf(merged)).class.should.equal('exact', t); });
+			['point', 'number', 'text'].forEach(function (t) { W.classify(t, W.wantOf(merged)).class.should.equal('refused', t); });
+		});
+
+		it('classify gives converted for a table entry, refused otherwise, and refused for the dragged port\'s own node', function () {
+			var vec = Graph.REGISTRY['vector'].inputs.value, dom = Graph.REGISTRY['domain'].inputs.value;
+			W.classify('point', W.wantOf({ key : 'value', port : vec })).class.should.equal('converted');
+			W.classify('number', W.wantOf({ key : 'value', port : dom })).class.should.equal('converted');
+			W.classify('vector', W.wantOf({ key : 'value', port : Graph.REGISTRY['point'].inputs.value })).class.should.equal('refused');
+			W.classify('solid', 'mesh').class.should.equal('refused');
+			W.classify('solid', W.wantOf({ key : 'a', port : Graph.REGISTRY['boolean/union'].inputs.a }), true).class.should.equal('refused');
+			W.classify('solid', null).class.should.equal('refused');
+		});
+
+		it('classify judges a drag from a transform output with nothing wired by the kinds it may give, exact where one fits', function () {
+			var a = Graph.REGISTRY['boolean/union'].inputs.a, path = Graph.REGISTRY['freeform/pipe'].inputs.path, width = Graph.REGISTRY['primitive/box'].inputs.width;
+			W.classify(GEOMETRY, W.wantOf({ key : 'a', port : a })).class.should.equal('exact');
+			W.classify('geometry', W.wantOf({ key : 'path', port : path })).class.should.equal('exact');
+			W.classify('geometry', W.wantOf({ key : 'width', port : width })).class.should.equal('refused');
+		});
+
+		it('gives the nodes of a document their names as sentences do: the label as shown, then the id', function () {
+			W.nodeName('Rim', 'Pipe', 'pipe1').should.equal('Rim (pipe1)');
+			W.nodeName(undefined, 'Pipe', 'pipe1').should.equal('Pipe (pipe1)');
+		});
+	});
+
+	// ---------------------------------------------------------------- the node view, wired in
+	describe('the node view uses the rules above, and nothing from the document reaches the DOM as markup', function () {
+		var main = fs.readFileSync(path.join(root, 'editor', 'main.tsx'), 'utf8');
+		var wires = fs.readFileSync(path.join(root, 'editor', 'wires.ts'), 'utf8');
+
+		it('draws its rows, edges, drops and drags with editor/wires.ts', function () {
+			['edgesOf', 'rowsOf', 'inputLook', 'outputLook', 'route(', 'judge('].forEach(function (w) { main.should.containEql(w); });
+			main.should.not.containEql('Graph.accepts');
+		});
+
+		it('renders texts as text', function () {
+			main.should.not.match(/dangerouslySetInnerHTML/);
+			(main.match(/innerHTML/g) || []).length.should.equal(1);
+			main.should.containEql('el.innerHTML = ""');
+			wires.should.not.match(/innerHTML|dangerouslySetInnerHTML/);
+		});
+
+		it('writes no conversion note and no converter title of its own', function () {
+			wires.should.not.containEql('the vector from the origin');
+			wires.should.not.containEql('Solid to mesh');
+			wires.should.not.containEql('mesh/from-solid');
+			wires.should.containEql('CONVERSIONS');
+			wires.should.containEql('resolvedType');
+		});
+	});
+});
