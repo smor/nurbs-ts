@@ -61,7 +61,7 @@ Code shared across tracks. Whichever PR lands second rebases onto the first; nei
 
 Plans:
 **Wave 1**
-- [ ] 01-01-PLAN.md — Baseline of the editor's meshes and STL files, then the mesh packing moved into src/engine/Meshes.ts, byte for byte (tracer; ENG-01, ENG-07)
+- [x] 01-01-PLAN.md — Baseline of the editor's meshes and STL files, then the mesh packing moved into src/engine/Meshes.ts, byte for byte (tracer; ENG-01, ENG-07)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-02-PLAN.md — The engine protocol on one path: EngineClient, Engine and their messages, every fixture's first output byte-identical; #175's values on the result reply if #175 is on main (ENG-01, ENG-02, ENG-07)
