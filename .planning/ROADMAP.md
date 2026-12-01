@@ -149,7 +149,7 @@ Plans:
 - [x] 04-04-PLAN.md — Transforms get a geometry port beside the released solid port, output kind following input (D-12); names carried by values; Extrude profile takes a closed curve (a circle in any plane, a NURBS curve in z = 0) (WIRE-03, WIRE-04, WIRE-06)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 04-05-PLAN.md — The editor's ports and wires for every type: family colours, type labels, a transform's two ports shown as one, each row showing what is wired (D-18), refusals while dragging (WIRE-02)
+- [x] 04-05-PLAN.md — The editor's ports and wires for every type: family colours, type labels, a transform's two ports shown as one, each row showing what is wired (D-18), refusals while dragging (WIRE-02)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 04-06-PLAN.md — A control for each value, Make component taught typed literals (numbers only from outside, #218), chips, failed wires, the Port types legend (WIRE-02, WIRE-04)
