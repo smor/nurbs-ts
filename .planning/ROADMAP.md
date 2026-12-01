@@ -67,7 +67,7 @@ Plans:
 - [x] 01-02-PLAN.md — The engine protocol on one path: EngineClient, Engine and their messages, every fixture's first output byte-identical; #175's values on the result reply if #175 is on main (ENG-01, ENG-02, ENG-07)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 01-03-PLAN.md — The rest of the protocol: shelf, STL files byte for byte and checked for manifoldness on every shelf fixture, 507/D one-by-one-4's open edges pinned (#66), failures, unknown fields, refused requests; its types exported from nurbs-ts (ENG-02 to ENG-04)
+- [x] 01-03-PLAN.md — The rest of the protocol: shelf, STL files byte for byte and checked for manifoldness on every shelf fixture, 507/D one-by-one-4's open edges pinned (#66), failures, unknown fields, refused requests; its types exported from nurbs-ts (ENG-02 to ENG-04)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-04-PLAN.md — Several views and clients share one engine; superseding per view; Engine.serve on real ports (ENG-05)
