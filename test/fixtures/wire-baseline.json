@@ -1,0 +1,162 @@
+{
+ "editor/samples/art-nouveau-vase.graph.json#vase": {
+  "model": "c456d8be9651f15e",
+  "volume": 48165.426992885594,
+  "names": "d61d94862dd97216"
+ },
+ "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
+  "model": "16a115dd0c51d651",
+  "volume": 167888.0419829404,
+  "names": "c48e0b758626a87d"
+ },
+ "editor/samples/fern-sprout.graph.json#sprout": {
+  "model": "889025c530fc5093",
+  "volume": 12874.571590387475,
+  "names": "99d245584bb17fbb"
+ },
+ "editor/samples/tulip-lamp.graph.json#lamp": {
+  "model": "0666151d52f84b82",
+  "volume": 33717.40180147073,
+  "names": "b1cef44a2de7436f"
+ },
+ "editor/samples/vine-column.graph.json#column": {
+  "model": "643fa7bc133618cd",
+  "volume": 102622.06052553408,
+  "names": "868d8c5fea8aa685"
+ },
+ "editor/samples/wall-bracket.graph.json#bracket": {
+  "model": "69bb45f95e024f1d",
+  "volume": 21670.437969378392,
+  "names": "e702643c3850bbf3"
+ },
+ "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel": {
+  "model": "3a6879ab0df23d13",
+  "volume": 12232.64220747034,
+  "names": "acb80c6d229992d3"
+ },
+ "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel-overlap": {
+  "model": "e30600219400f3c9",
+  "volume": 12235.313534326797,
+  "names": "327db4872389c8bb"
+ },
+ "test/fixtures/507/A-pin-overhanging-window.graph.json#wheel": {
+  "model": "ade19e2ba6e36eef",
+  "volume": 12105.490671539363,
+  "names": "65aa5817fa903c1b"
+ },
+ "test/fixtures/507/B-rounded-rectangle-prism.graph.json#block-pin": {
+  "model": "be625e85e50ee602",
+  "volume": 2148.5500855579717,
+  "names": "6c3948226f750a58"
+ },
+ "test/fixtures/507/B-rounded-rectangle-prism.graph.json#box-slotted": {
+  "model": "faac26b30d5a8854",
+  "volume": 7063.199999999827,
+  "names": "814deac9f9d71b82"
+ },
+ "test/fixtures/507/B-rounded-rectangle-prism.graph.json#pin-block": {
+  "model": "4c0e941f05fc52c7",
+  "volume": 2148.5502229730005,
+  "names": "e74533d23f73725f"
+ },
+ "test/fixtures/507/B-rounded-rectangle-prism.graph.json#slotted": {
+  "model": "e921a7b09b978904",
+  "volume": 7016.571857480299,
+  "names": "737340e4e9a5e756"
+ },
+ "test/fixtures/507/C-operand-order.graph.json#flange-tube": {
+  "model": "1e8b8bf887bbe08c",
+  "volume": 4137.654285652716,
+  "names": "871936bb18b2686e"
+ },
+ "test/fixtures/507/C-operand-order.graph.json#tube-flange": {
+  "model": "b35c576ce834e0e4",
+  "volume": 4137.65428565262,
+  "names": "8a280c91ade7d945"
+ },
+ "test/fixtures/507/D-six-windows.graph.json#one-by-one-2": {
+  "model": "56950553dca69da4",
+  "volume": 19417.268632555297,
+  "names": "313c64cc33550f30"
+ },
+ "test/fixtures/507/D-six-windows.graph.json#one-by-one-4": {
+  "model": "c8bcb86834caa395",
+  "volume": 15760.430621524814,
+  "names": "da4d5da7d48b1e15"
+ },
+ "test/fixtures/507/D-six-windows.graph.json#one-by-one-6": {
+  "model": "5662276aeec6bf5c",
+  "volume": 12103.562457156342,
+  "names": "87aa98c8adf86d51"
+ },
+ "test/fixtures/507/D-six-windows.graph.json#union-of-2": {
+  "model": "258be2789892a6a1",
+  "volume": 4874.518787535293,
+  "names": "f4903a1fb6e2dfb2"
+ },
+ "test/fixtures/507/D-six-windows.graph.json#union-of-6": {
+  "model": "b81b721c3ce03a44",
+  "volume": 14623.587462705817,
+  "names": "24fa53717a6836d6"
+ },
+ "test/fixtures/507/E-flush-union.graph.json#rim-spoke": {
+  "model": "be535c59ef6729f4",
+  "volume": 7841.918197245671,
+  "names": "95802ad850004d90"
+ },
+ "test/fixtures/export-open/N-stacked-rings.graph.json#solid": {
+  "model": "d95e9b322a3bd7d6",
+  "volume": 1390.8694430434243,
+  "names": "cb08190e0853f7dd"
+ },
+ "test/fixtures/export-open/O-flush-walls.graph.json#solid": {
+  "model": "ebeaea4d88844e99",
+  "volume": 11779.22129575955,
+  "names": "0ff8a55e2a9ca504"
+ },
+ "test/fixtures/export-open/P-flush-caps-bore.graph.json#solid": {
+  "model": "d151f9ff33707cdb",
+  "volume": 2823.190970719509,
+  "names": "d8dd50dd5c8ca858"
+ },
+ "test/fixtures/export-open/Q-cap-centre-on-edge.graph.json#solid": {
+  "model": "9810dc2e997ab52e",
+  "volume": 3764.9501304872033,
+  "names": "164ff05740cb4262"
+ },
+ "test/fixtures/export-open/R-lever-on-bored-ring.graph.json#solid": {
+  "model": "6babb4880eef65da",
+  "volume": 5237.539138298892,
+  "names": "29886640449d3f07"
+ },
+ "test/fixtures/formats/cone-cut.graph.json#solid": {
+  "model": "8f15553acf1cc205",
+  "volume": 49647.931780715735,
+  "names": "fc36b15b1cc39914"
+ },
+ "test/fixtures/formats/crank-pair.graph.json#flywheel-1": {
+  "model": "e75f2090d459f6d8",
+  "volume": 23093.76390580497,
+  "names": "61823ac94f6f496f"
+ },
+ "test/fixtures/formats/crank-pair.graph.json#flywheel-2": {
+  "model": "4e281083facf6b0a",
+  "volume": 23093.76389729883,
+  "names": "1703e4d680543cde"
+ },
+ "test/fixtures/formats/crank-pair.graph.json#rod-2": {
+  "model": "4101eca137de401e",
+  "volume": 3296.9056487322778,
+  "names": "f6a23ba80ecd2ac2"
+ },
+ "test/fixtures/formats/crank.graph.json#connecting-rod": {
+  "model": "ed286e7c2bd03ca0",
+  "volume": 3176.9056580200645,
+  "names": "66665f1c2bf39726"
+ },
+ "test/fixtures/formats/crank.graph.json#flywheel": {
+  "model": "12536fa46aa43c06",
+  "volume": 23093.76390580497,
+  "names": "48c53210bd9b10b6"
+ }
+}
