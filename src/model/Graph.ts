@@ -16,11 +16,13 @@ import type { BooleanResult } from "../solid/BrepBoolean.js";
 import type { Machine } from "../solid/Makeable.js";
 import type { MeshTolerance } from "../solid/ShellMesher.js";
 import type { TriMesh } from "../solid/TriMesh.js";
-import type { ProfileSpec } from "../solid/Extrusion.js";
+import type { ProfileSegmentSpec, ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
 import type { ModelDocument, ModelFeature, ModelPoint, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
 import { Wires } from "./Wires.js";
 import type { CurveKind, WireAccept, WireKinds, WireType, WireWhere } from "./Wires.js";
+import { NurbsCurveData } from "../core/Data.js";
+import { Modify } from "../eval/Modify.js";
 
 // Node graphs for visual programming (docs/visual-programming.md). A graph document is plain JSON: nodes keyed by
 // id, each with a type from `Graph.REGISTRY` and its input values under `in`. An input is a literal, an expression
@@ -360,6 +362,7 @@ const mapCurve = ( c : CompiledCurve, A : Affine, name : string, fail : ( why : 
         case "nurbs": return { kind : "nurbs", degree : c.degree, knots : c.knots, points : c.points.map( q => mapPoint( A, q ) ), weights : c.weights, name : name };
     }
 };
+const DRAWN = "an outline is drawn exactly only from a circle in any plane, or from a closed polynomial NURBS curve of degree 1 to 3 written in numbers in the plane z = 0";
 
 // the top-level keys of a graph document
 const TOP = ["version", "nodes", "outputs", "view", "meta", "machine", "components"];
@@ -1216,6 +1219,56 @@ export class Graph {
             const c = curveOf( wire( id, k, v, "curve" ) );
             return ( t : number ) => curveAt( c, t );
         };
+        // profile/extrude's "outer": a closed curve in place of the outline, drawn exactly or refused with its reason (D-03, D-13). A
+        // circle in any plane is the unit circle extruded, then scaled by its radius and placed in its plane by one transform feature,
+        // so the radius and the plane stay parametric; a closed polynomial NURBS curve of degree 1 to 3 in z = 0, written in numbers,
+        // becomes the outline's own lines and cubics. Returns the features it makes, under the node's id
+        const extrudeCurve = ( id : string ) : { [feature : string] : ModelFeature } => {
+            const n = nodes[id];
+            here( { node : id, type : n.type, port : "outer" } );
+            if (Graph.wired( n.in?.profile )) throw new Error( `Graph: "${id}.outer" is wired, so "${id}.profile" would be ignored; remove profile from "${id}" or the wire` );
+            const v = n.in!.outer;
+            if (typeof v != "string") throw new Error( `Graph: "${id}.outer" must be a reference like "@node", not ${JSON.stringify( v )}` );
+            const s = source( id, "outer", v, "curve" );
+            const c = curveOf( s.id );
+            const fail = ( reason : string ) : never => {
+                here( { node : id, type : n.type, port : "outer" } );
+                // (not `Wires.failed`'s "takes a curve; converting ... failed": the wire fits, the value is what cannot be drawn)
+                throw new Error( `Graph: "${id}.outer" cannot draw "${s.id}.${s.port}" as an outline: ${reason}; ${DRAWN}; change the curve at "${s.id}.${s.port}" or connect another curve output` );
+            };
+            const height = input( id, "height" ), z = input( id, "z" ), twist = input( id, "twist" ), scaleTop = input( id, "scaleTop" );
+            // a circle, or an arc written in numbers that runs once round
+            if (c.kind == "circle" || (c.kind == "arc" && typeof c.from == "number" && typeof c.to == "number" && Math.abs( c.to - c.from ) == 360)) {
+                return {
+                    [`${id}/outline`] : { type : "extrude", profile : { outer : { kind : "circle", center : [0, 0], r : 1 } }, height : height, z : z, twist : twist, scaleTop : scaleTop },
+                    [id] : { type : "transform", of : `${id}/outline`, scale : [c.radius, c.radius, 1], frame : { origin : c.plane.origin, x : c.plane.x, y : c.plane.y } }
+                };
+            }
+            if (c.kind != "nurbs") return fail( c.kind == "function" ? "a function curve cannot be drawn exactly" : c.kind == "line" ? "an outline must be closed, and a line is not"
+                : "an outline must be closed, and this arc does not run once round (its angles must be numbers 360 degrees apart)" );
+            if (c.degree > 3) return fail( `a NURBS outline is of degree 1 to 3, not ${c.degree}` );
+            if (c.weights != null && c.weights.some( w => w != 1 )) return fail( "a rational curve other than a circle cannot be drawn exactly" );
+            const P = c.points;
+            if (!P.every( q => q.every( x => typeof x == "number" ) )) return fail( "a curve's points must be numbers here" );
+            const N = P as Array<[number, number, number]>;
+            if (!N[0].every( ( x, i ) => x === N[N.length - 1][i] )) return fail( "an outline must be closed, and this curve's first and last points differ" );
+            if (!N.every( q => q[2] === 0 )) return fail( "a NURBS outline is drawn in the plane z = 0; draw it there, then raise it with z or move, rotate or place the extruded solid" );
+            // its Bezier pieces: a degree 1 curve's own lines, a quadratic raised to a cubic exactly (c1 = p0 + 2/3 (p1 - p0), c2 = p2 + 2/3 (p1 - p2))
+            const xy = ( q : Array<number> ) : [number, number] => [q[0], q[1]];
+            const segments : Array<ProfileSegmentSpec> = [];
+            if (c.degree == 1) {
+                for (let i = 1; i < N.length; i++) if (N[i][0] !== N[i - 1][0] || N[i][1] !== N[i - 1][1]) segments.push( { type : "line", to : xy( N[i] ) } );
+            } else {
+                for (const piece of Modify.decomposeCurveIntoBeziers( new NurbsCurveData( c.degree, c.knots, Eval.homogenize1d( N, null ) ) )) {
+                    const q = piece.controlPoints.map( xy );
+                    if (c.degree == 3) segments.push( { type : "cubic", c1 : q[1], c2 : q[2], to : q[3] } );
+                    else segments.push( { type : "cubic", c1 : [q[0][0] + 2 / 3 * (q[1][0] - q[0][0]), q[0][1] + 2 / 3 * (q[1][1] - q[0][1])],
+                        c2 : [q[2][0] + 2 / 3 * (q[1][0] - q[2][0]), q[2][1] + 2 / 3 * (q[1][1] - q[2][1])], to : q[2] } );
+                }
+            }
+            if (segments.length == 0) return fail( "a curve of one point has no outline" );
+            return { [id] : { type : "extrude", profile : { outer : { kind : "path", start : xy( N[0] ), segments : segments } }, height : height, z : z, twist : twist, scaleTop : scaleTop } };
+        };
         // how many samples a freeform node takes: a whole number written in the document, since it shapes the model
         const count = ( id : string, k : string ) : number => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "number" }>;
@@ -1344,6 +1397,7 @@ export class Graph {
                 continue;
             }
             const s = ( k : string ) => at( k ) as string;
+            if (n.type == "profile/extrude" && Graph.wired( n.in?.outer )) { Object.assign( features, extrudeCurve( id ) ); continue; }
             if (n.type == "profile/extrude") {
                 features[id] = { type : "extrude", profile : outline( id, "profile" ), height : asNum( "height" ), z : asNum( "z" ), twist : asNum( "twist" ), scaleTop : asNum( "scaleTop" ) };
                 continue;
@@ -1903,12 +1957,14 @@ export class Graph {
             outputs : { solid : "solid" } };
         // a planar region extruded along z (507's profiles: lines, three-point arcs, cubic Béziers and circles, with holes)
         r["profile/extrude"] = { title : "Extrude profile", category : "primitive",
-            help : "A planar profile (an outer path and holes: lines, three-point arcs, cubic Béziers, circles) extruded from z up by height, exact; the top turned by twist degrees and scaled by scaleTop about the z axis (helical and conical sides); faces bottom, top, outer.k and hole{i}.k for segment k",
+            help : "A planar profile (an outer path and holes: lines, three-point arcs, cubic Béziers, circles) extruded from z up by height, exact; the top turned by twist degrees and scaled by scaleTop about the z axis (helical and conical sides); faces bottom, top, outer.k and hole{i}.k for segment k. "
+                + "outer: a closed curve in place of the profile: a circle in any plane (the solid stands on its plane), or a closed polynomial NURBS curve of degree 1 to 3 drawn in z = 0 with numeric points (the solid stands at z)",
             inputs : { profile : { kind : "outline", label : "profile", value : { outer : { kind : "path", start : [0, 0], segments : [
                     { type : "line", to : [30, 0] }, { type : "arc", via : [38, 10], to : [30, 20] }, { type : "line", to : [0, 20] }, { type : "line", to : [0, 0] }] },
                     holes : [{ kind : "circle", center : [12, 10], r : 4 }] } },
                 height : num( "height", 6, 0.1, 400, 0.5, "mm" ), z : num( "z", 0, -200, 200, 0.5, "mm" ),
-                twist : num( "twist", 0, -3600, 3600, 1, "°" ), scaleTop : num( "scaleTop", 1, 0.05, 4, 0.01 ) },
+                twist : num( "twist", 0, -3600, 3600, 1, "°" ), scaleTop : num( "scaleTop", 1, 0.05, 4, 0.01 ),
+                outer : { kind : "curve", label : "outer", optional : true, replaces : ["profile"] } },
             outputs : { solid : "solid" } };
         // the same profile swept along a rail (#134): a barrel cam's groove, a slot along a path
         const ends : { [port : string] : GraphWire } = {};
