@@ -11,8 +11,10 @@
 // A preview is display output only: the data it is drawn from (`GraphValue.preview`) is never read back into the model.
 import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { WireframeGeometry2 } from "three/examples/jsm/lines/WireframeGeometry2.js";
 import type { GraphValue } from "../src/index.js";
 
 // ---------------------------------------------------------------- sizes (screen pixels unless said) and shades, from the spec
@@ -24,8 +26,12 @@ export const VECTOR_SHAFT_PX = 2, VECTOR_HEAD_PX = 10, DIAMOND_PX = 6;
 export const PLANE_PX = 56, PLANE_OUTLINE_PX = 1.5, PLANE_FILL_OPACITY = 0.18, PLANE_X_TICK_PX = 28, PLANE_Y_TICK_PX = 20, PLANE_N_TICK_PX = 24, PLANE_N_DOT_PX = 6;
 /** A curve: its width, the width it takes lit, its start dot and its arrowhead's length. */
 export const CURVE_PX = 2, CURVE_LIT_PX = 4, START_DOT_PX = 6, ARROW_PX = 8;
+/** A surface's boundary and a mesh's edges: width and opacity; the back of a surface keeps this share of the front's colour (40% darker). */
+export const BOUNDARY_PX = 1.5, BOUNDARY_OPACITY = 0.6, EDGE_PX = 1, EDGE_OPACITY = 0.25, BACK_SHARE = 0.6;
 /** What a solid hides is drawn again at this opacity. */
 export const OCCLUDED_OPACITY = 0.3;
+/** The slack, in pixels, added to a line's width and a point's diameter when the pointer picks it. */
+export const PICK_SLACK_PX = 4;
 // a polyline whose ends lie this close (mm) is a closed curve: it has the start dot and no arrowhead
 const CLOSED_TOLERANCE = 1e-6;
 // a head's width is this share of its length
@@ -53,6 +59,11 @@ const finite = ( x : unknown ) : x is number => typeof x == "number" && isFinite
 const vec = ( x : unknown ) : THREE.Vector3 | null => Array.isArray( x ) && x.length == 3 && x.every( finite ) ? new THREE.Vector3( x[0], x[1], x[2] ) : null;
 const floats = ( x : unknown, step : number, least : number ) : Float32Array | null =>
     x instanceof Float32Array && x.length % step == 0 && x.length >= least ? x : null;
+const indices = ( x : unknown, count : number ) : Uint32Array | null => {
+    if (!(x instanceof Uint32Array) || x.length == 0 || x.length % 3 != 0) return null;
+    for (let i = 0; i < x.length; i++) if (x[i] >= count) return null;
+    return x;
+};
 const color = ( css : string ) : THREE.Color => new THREE.Color( css );
 
 // ---------------------------------------------------------------- materials
@@ -234,6 +245,44 @@ const buildCurve = ( v : GraphValue, pts : Float32Array, t : Tokens, res : Resol
     return g;
 };
 
+const sheetMaterial = ( c : THREE.Color, side : THREE.Side, flat : boolean, ghost : boolean ) : THREE.MeshStandardMaterial => {
+    const m = new THREE.MeshStandardMaterial( { color : c, metalness : 0.15, roughness : 0.45, side : side, flatShading : flat, polygonOffset : true, polygonOffsetFactor : 1, polygonOffsetUnits : 1 } );
+    ghostly( m, ghost, 1 );
+    m.userData.base = { color : c.clone() };
+    return m;
+};
+
+const buildSurface = ( v : GraphValue, pos : Float32Array, idx : Uint32Array, loops : Array<Float32Array>, t : Tokens, res : Resolution, parts : Parts ) : THREE.Group => {
+    const g = new THREE.Group(), front = color( t.solid ), back = front.clone().multiplyScalar( BACK_SHARE );
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute( "position", new THREE.BufferAttribute( pos, 3 ) ); geo.setIndex( new THREE.BufferAttribute( idx, 1 ) );
+    geo.computeVertexNormals();
+    const sheets : Array<THREE.MeshStandardMaterial> = [];
+    for (const [c, side] of [[front, THREE.FrontSide], [back, THREE.BackSide]] as const) {
+        both( g, ghost => { const m = sheetMaterial( c, side, false, ghost ); sheets.push( m ); return new THREE.Mesh( geo, m ); }, o => parts.pickables.push( { object : o, value : v } ) );
+    }
+    const lines : Array<LineMaterial> = [];
+    for (const loop of loops) lines.push( ...polyline( g, loop, color( t.ink ), BOUNDARY_PX, BOUNDARY_OPACITY, res ) );
+    parts.previews.push( { value : v, on : false, set : on => { for (const m of sheets) m.color.copy( on ? (m.userData.base as { color : THREE.Color }).color.clone().multiply( LIT ) : (m.userData.base as { color : THREE.Color }).color ); } } );
+    return g;
+};
+
+const buildMesh = ( v : GraphValue, pos : Float32Array, idx : Uint32Array, t : Tokens, res : Resolution, parts : Parts ) : THREE.Group => {
+    const g = new THREE.Group(), c = color( t.solid );
+    const indexed = new THREE.BufferGeometry();
+    indexed.setAttribute( "position", new THREE.BufferAttribute( pos, 3 ) ); indexed.setIndex( new THREE.BufferAttribute( idx, 1 ) );
+    // faceted, never smoothed: each triangle has its own vertices and its own normal
+    const faces = indexed.toNonIndexed(); faces.computeVertexNormals();
+    const sheets : Array<THREE.MeshStandardMaterial> = [];
+    both( g, ghost => { const m = sheetMaterial( c, THREE.DoubleSide, true, ghost ); sheets.push( m ); return new THREE.Mesh( faces, m ); }, o => parts.pickables.push( { object : o, value : v } ) );
+    const edges = new WireframeGeometry2( indexed );
+    const lines : Array<LineMaterial> = [];
+    both( g, ghost => { const m = lineMaterial( color( t.ink ), EDGE_PX, EDGE_OPACITY, ghost, res ); lines.push( m ); return new LineSegments2( edges, m ); } );
+    indexed.dispose();
+    parts.previews.push( { value : v, on : false, set : on => { for (const m of sheets) m.color.copy( on ? (m.userData.base as { color : THREE.Color }).color.clone().multiply( LIT ) : (m.userData.base as { color : THREE.Color }).color ); } } );
+    return g;
+};
+
 /**
  * Draws the values: for each of type point, vector, plane, curve, surface or mesh that holds a value (and, for a curve, a surface and a
  * mesh, the data to draw it, `preview`), a group that holds the drawing and its copy for the parts a solid hides. All the points
@@ -258,6 +307,14 @@ export function buildPreviews( values : ReadonlyArray<GraphValue>, t : Tokens, r
             case "curve": {
                 const pl = (v.preview as { polyline? : unknown } | undefined)?.polyline, pts = floats( pl, 3, 6 );
                 if (pts != null) drawn = buildCurve( v, pts, t, resolution, parts );
+                break;
+            }
+            case "surface": case "mesh": {
+                const pr = v.preview as { pos? : unknown, idx? : unknown, loops? : unknown } | undefined;
+                const pos = floats( pr?.pos, 3, 9 ), idx = pos == null ? null : indices( pr?.idx, pos.length / 3 );
+                if (pos == null || idx == null) break;
+                if (v.type == "mesh") drawn = buildMesh( v, pos, idx, t, resolution, parts );
+                else drawn = buildSurface( v, pos, idx, Array.isArray( pr?.loops ) ? (pr!.loops as Array<unknown>).map( l => floats( l, 3, 6 ) ).filter( ( l ) : l is Float32Array => l != null ) : [], t, resolution, parts );
                 break;
             }
             default: break;
@@ -290,16 +347,72 @@ const worldPerPixel = ( camera : THREE.Camera, depth : number, height : number )
     if (o.isOrthographicCamera) return (o.top - o.bottom) / (o.zoom || 1) / h;
     return 1;
 };
-const depthOf = ( camera : THREE.Camera, at : THREE.Vector3 ) : number => {
-    const forward = camera.getWorldDirection( new THREE.Vector3() );
-    return at.clone().sub( camera.getWorldPosition( new THREE.Vector3() ) ).dot( forward );
+// the depth of a world point in front of the camera, from the camera's position and direction taken once (a thousand points are measured per pointer move)
+const depthFrom = ( camera : THREE.Camera ) : ( at : THREE.Vector3 ) => number => {
+    const forward = camera.getWorldDirection( new THREE.Vector3() ), from = camera.getWorldPosition( new THREE.Vector3() ), d = new THREE.Vector3();
+    return at => d.copy( at ).sub( from ).dot( forward );
 };
 
 /** Before each render: every mark (arrowhead, diamond, plane glyph), built in pixels, is scaled to its screen size from its depth in front of the camera. */
 export function scaleMarks( group : THREE.Object3D, camera : THREE.Camera, height : number ) : void {
     camera.updateMatrixWorld();
-    group.traverse( o => { if (o.userData.mark === true) o.scale.setScalar( worldPerPixel( camera, depthOf( camera, o.getWorldPosition( new THREE.Vector3() ) ), height ) ); } );
+    const depth = depthFrom( camera ), at = new THREE.Vector3();
+    group.traverse( o => { if (o.userData.mark === true) o.scale.setScalar( worldPerPixel( camera, depth( o.getWorldPosition( at ) ), height ) ); } );
 }
+
+/**
+ * What the pointer is on: the value of the nearest drawn line, point, sheet or glyph under the ray, or null (the solid's own face picking then
+ * runs). Only what lies nearer than `before` counts (the distance of the solid's own hit, so a part hidden by the solid is not picked). The
+ * ray must come from `Raycaster.setFromCamera` (a line is picked in screen space), and `setResolution` must have been called.
+ */
+export function pickPreview( group : THREE.Object3D, raycaster : THREE.Raycaster, before : number = Infinity ) : GraphValue | null {
+    group.updateMatrixWorld( true );
+    const camera = raycaster.camera as THREE.Camera | null, height = (group.userData.resolution as Resolution | undefined)?.height ?? 1;
+    const kept = raycaster.params.Line2;
+    raycaster.params.Line2 = { threshold : PICK_SLACK_PX };
+    let best : { distance : number, value : GraphValue } | null = null;
+    const nearer = ( d : number ) => d < before && (best == null || d < best.distance);
+    try {
+        for (const p of (group.userData.pickables ?? []) as Array<Pickable>) {
+            const hit = raycaster.intersectObject( p.object, false )[0];
+            if (hit != null && nearer( hit.distance )) best = { distance : hit.distance, value : p.value };
+        }
+        // a point is picked within its sprite and a slack, in pixels; of the points in reach, the one nearest the ray
+        if (camera != null) for (const s of (group.userData.sets ?? []) as Array<PointSet>) {
+            const here = new THREE.Vector3(), depth = depthFrom( camera );
+            let near = -1, nearPx = Infinity;
+            for (let i = 0; i < s.values.length; i++) {
+                here.set( s.at[3 * i], s.at[3 * i + 1], s.at[3 * i + 2] );
+                const px = raycaster.ray.distanceToPoint( here ) / worldPerPixel( camera, depth( here ), height );
+                if (px <= POINT_PX / 2 + POINT_OUTLINE_PX + PICK_SLACK_PX && px < nearPx) { near = i; nearPx = px; }
+            }
+            if (near < 0) continue;
+            const d = raycaster.ray.origin.distanceTo( here.set( s.at[3 * near], s.at[3 * near + 1], s.at[3 * near + 2] ) );
+            if (nearer( d )) best = { distance : d, value : s.values[near] };
+        }
+    } finally { raycaster.params.Line2 = kept; }
+    return best == null ? null : best.value;
+}
+
+/** Lights the drawing of one value in the editor's lit colour (a curve at 4 px, a point at 12 px) and puts every other back; null lights none. Returns whether anything changed. */
+export function light( group : THREE.Object3D, value : GraphValue | null ) : boolean {
+    let changed = false;
+    for (const p of (group.userData.previews ?? []) as Array<Preview>) {
+        const on = p.value === value;
+        if (on != p.on) { p.on = on; p.set( on ); changed = true; }
+    }
+    for (const s of (group.userData.sets ?? []) as Array<PointSet>) {
+        const at = value == null ? -1 : s.values.indexOf( value );
+        if (at == s.on) continue;
+        if (s.on >= 0) s.lit.setX( s.on, 0 );
+        if (at >= 0) s.lit.setX( at, 1 );
+        s.on = at; s.lit.needsUpdate = true; changed = true;
+    }
+    return changed;
+}
+
+/** The 3D view's accessible name: `3D view of the shown solid and 3 previews` while previews are drawn, the released name otherwise. */
+export const viewLabel = ( n : number ) : string => n > 0 ? `3D view of the shown solid and ${n} ${n == 1 ? "preview" : "previews"}` : "3D view of the shown solid";
 
 /** Frees the geometries and materials of a group of previews (once each, whichever objects share them). */
 export function dispose( group : THREE.Object3D ) : void {

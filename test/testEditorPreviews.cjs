@@ -275,4 +275,187 @@ describe('the 3D drawings of previewed values (#175, D-10)', function () {
 			Array.from(count.values()).every(function (n) { return n == 1; }).should.equal(true);
 		});
 	});
+
+	describe('a surface', function () {
+		var square = function (loops) {
+			return value('surface', { degreeU : 1 }, { node : 's', name : 's', preview : { pos : new Float32Array([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0]), idx : new Uint32Array([0, 1, 2, 0, 2, 3]),
+				loops : loops === undefined ? [new Float32Array([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, 0])] : loops, deviation : 0 } });
+		};
+
+		it('is an opaque double-sided sheet in the solid colour with its back 40% darker', function () {
+			var g = build([square()]);
+			var m = meshes(g, false);
+			m.length.should.equal(2);
+			var front = m.find(function (x) { return x.material.side == THREE.FrontSide; }), back = m.find(function (x) { return x.material.side == THREE.BackSide; });
+			should.exist(front); should.exist(back);
+			[front, back].forEach(function (x) { x.material.transparent.should.equal(false); x.material.opacity.should.equal(1); });
+			hex(front.material.color).should.equal('#8fa7bf');
+			['r', 'g', 'b'].forEach(function (c) { back.material.color[c].should.be.approximately(front.material.color[c] * 0.6, 1e-9); });
+			front.geometry.attributes.normal.count.should.equal(4);
+			front.geometry.index.count.should.equal(6);
+		});
+
+		it('draws its boundary as one 1.5 px line per loop in the ink colour at 60%', function () {
+			var g = build([square([new Float32Array([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 0, 0]), new Float32Array([2, 2, 0, 4, 2, 0, 4, 4, 0, 2, 2, 0])])]);
+			var l = lines(g);
+			l.length.should.equal(2);
+			l.forEach(function (x) { x.material.linewidth.should.equal(1.5); hex(x.material.color).should.equal('#1b2430'); x.material.opacity.should.be.approximately(0.6, 1e-9); x.material.transparent.should.equal(true); x.material.dashed.should.equal(false); });
+			lines(build([square([])])).length.should.equal(0);
+		});
+
+		it('draws nothing for a surface with no positions, no triangles, or a triangle that names a vertex it does not have', function () {
+			var bad = value('surface', {}, { preview : { pos : new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0]), idx : new Uint32Array([0, 1, 3]) } });
+			var none = value('surface', {}, {});
+			build([bad, none]).children.length.should.equal(0);
+		});
+	});
+
+	describe('a mesh', function () {
+		// a tetrahedron: 4 vertices, 4 triangles, 6 edges
+		var tetra = function () {
+			return value('mesh', { triangles : 4 }, { node : 'm', name : 'm', preview : { pos : new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10]),
+				idx : new Uint32Array([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]) } });
+		};
+
+		it('is flat-shaded triangles in the solid colour, as many as the index holds, each with its own normal', function () {
+			var g = build([tetra()]);
+			var m = meshes(g, false);
+			m.length.should.equal(1);
+			m[0].geometry.index == null ? m[0].geometry.attributes.position.count.should.equal(12) : should.fail('indexed');
+			(m[0].geometry.attributes.position.count / 3).should.equal(4);
+			m[0].material.flatShading.should.equal(true);
+			hex(m[0].material.color).should.equal('#8fa7bf');
+			m[0].material.transparent.should.equal(false);
+			var n = m[0].geometry.attributes.normal;
+			for (var t = 0; t < 4; t++) for (var k = 1; k < 3; k++) near([n.getX(3 * t + k), n.getY(3 * t + k), n.getZ(3 * t + k)], [n.getX(3 * t), n.getY(3 * t), n.getZ(3 * t)]);
+		});
+
+		it('draws its triangle edges as 1 px lines in the ink colour at 25%, each edge once', function () {
+			var g = build([tetra()]);
+			var e = segments(g);
+			e.length.should.equal(1);
+			e[0].material.linewidth.should.equal(1);
+			hex(e[0].material.color).should.equal('#1b2430');
+			e[0].material.opacity.should.be.approximately(0.25, 1e-9);
+			e[0].material.dashed.should.equal(false);
+			e[0].geometry.attributes.instanceStart.count.should.equal(6);
+			lines(g).length.should.equal(0);
+		});
+
+		it('draws the same copy at 30% where a solid hides it', function () {
+			var g = build([tetra()]);
+			meshes(g, true).length.should.equal(1);
+			segments(g, true).length.should.equal(1);
+			meshes(g, true)[0].material.depthFunc.should.equal(THREE.GreaterDepth);
+			segments(g, true)[0].material.opacity.should.be.approximately(0.25 * 0.3, 1e-9);
+		});
+	});
+
+	describe('picking', function () {
+		var cam = function () {
+			var c = new THREE.PerspectiveCamera(35, 4 / 3, 1, 5000);
+			c.position.set(0, -30, 0); c.up.set(0, 0, 1); c.lookAt(0, 0, 0); c.updateMatrixWorld(); c.updateProjectionMatrix();
+			return c;
+		};
+		var ray = function (c, at) { var r = new THREE.Raycaster(); r.setFromCamera(at.clone().project(c), c); return r; };
+		var ndc = function (c, x, y) { var r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(x, y), c); return r; };
+
+		it('gives the value of the curve under the pointer, and null in empty space so the solid\'s own picking runs', function () {
+			var c = curve([-10, 0, 0, 10, 0, 0], 'rail');
+			var g = build([c]), camera = cam();
+			P.pickPreview(g, ndc(camera, 0, 0)).should.equal(c);
+			should.not.exist(P.pickPreview(g, ndc(camera, 0, 0.5)));
+			should.not.exist(P.pickPreview(g, ndc(camera, 0.9, -0.9)));
+		});
+
+		it('picks a line a little beside its 2 px, and not far from it', function () {
+			var c = curve([-10, 0, 0, 10, 0, 0], 'rail');
+			var g = build([c]), camera = cam();
+			// 3 px above the line's centre in a 300 px high view: ndc 3 / 150 = 0.02; 40 px above it: 0.27
+			P.pickPreview(g, ndc(camera, 0, 0.02)).should.equal(c);
+			should.not.exist(P.pickPreview(g, ndc(camera, 0, 0.27)));
+		});
+
+		it('does not pick what a solid hides: only what is nearer than the solid\'s own hit', function () {
+			var c = curve([-10, 0, 0, 10, 0, 0], 'rail');
+			var g = build([c]), camera = cam();
+			should.not.exist(P.pickPreview(g, ndc(camera, 0, 0), 20));
+			P.pickPreview(g, ndc(camera, 0, 0), 31).should.equal(c);
+		});
+
+		it('picks a vector by its shaft, a point by its sprite among 10,000, a sheet by its face and a plane by its glyph', function () {
+			var v = value('vector', [8, 0, 6], { node : 'v', name : 'v' });
+			var g = build([v]), camera = cam();
+			P.pickPreview(g, ray(camera, new THREE.Vector3(4, 0, 3))).should.equal(v);
+			var many = [];
+			for (var i = 0; i < 10000; i++) many.push(point(i % 100, Math.floor(i / 100), 0, 'p' + i));
+			var cloud = build(many), far = new THREE.PerspectiveCamera(35, 4 / 3, 1, 5000);
+			far.position.set(50, 50, 150); far.up.set(0, 1, 0); far.lookAt(50, 50, 0); far.updateMatrixWorld(); far.updateProjectionMatrix();
+			P.pickPreview(cloud, ray(far, new THREE.Vector3(37, 61, 0))).should.equal(many[61 * 100 + 37]);
+			P.pickPreview(cloud, ray(far, new THREE.Vector3(80.5, 20, 0))).should.be.ok();
+			var sheet = value('surface', {}, { node : 's', name : 's', preview : { pos : new Float32Array([-5, 0, -5, 5, 0, -5, 5, 0, 5, -5, 0, 5]), idx : new Uint32Array([0, 1, 2, 0, 2, 3]), loops : [] } });
+			var s = build([sheet]);
+			P.pickPreview(s, ray(camera, new THREE.Vector3(1, 0, 1))).should.equal(sheet);
+			var pl = value('plane', { origin : [0, 0, 0], x : [1, 0, 0], y : [0, 0, 1], z : [0, -1, 0] }, { node : 'pl', name : 'pl' });
+			var glyph = build([pl]);
+			P.scaleMarks(glyph, camera, 300);
+			P.pickPreview(glyph, ndc(camera, 0.05, 0.05)).should.equal(pl);
+			// the 56 px glyph is 28 px each side of its centre: 60 px (ndc 0.4 of a 150 px half height) up is outside it
+			should.not.exist(P.pickPreview(glyph, ndc(camera, 0, 0.6)));
+		});
+	});
+
+	describe('lighting what the pointer is on', function () {
+		it('lights one curve in the lit colour at 4 px and puts it back, leaving the others alone', function () {
+			var a = curve([0, 0, 0, 10, 0, 0], 'a'), b = curve([0, 5, 0, 10, 5, 0], 'b');
+			var g = build([a, b]);
+			var la = lines(g).find(function (l) { return ends(l).end[1] == 0; }), lb = lines(g).find(function (l) { return ends(l).end[1] == 5; });
+			P.light(g, a).should.equal(true);
+			la.material.linewidth.should.equal(4);
+			['r', 'g', 'b'].forEach(function (c) { la.material.color[c].should.be.approximately(P.LIT[c], 1e-9); });
+			lb.material.linewidth.should.equal(2);
+			hex(lb.material.color).should.equal('#0a9275');
+			P.light(g, a).should.equal(false);
+			P.light(g, b).should.equal(true);
+			la.material.linewidth.should.equal(2);
+			hex(la.material.color).should.equal('#0a9275');
+			lb.material.linewidth.should.equal(4);
+			P.light(g, null).should.equal(true);
+			lb.material.linewidth.should.equal(2);
+		});
+
+		it('lights one point of many: its own vertex only', function () {
+			var ps = [point(0, 0, 0, 'a'), point(1, 0, 0, 'b'), point(2, 0, 0, 'c')];
+			var g = build(ps);
+			var lit = pointsOf(g)[0].geometry.attributes.aLit;
+			P.light(g, ps[1]).should.equal(true);
+			Array.from(lit.array).should.eql([0, 1, 0]);
+			P.light(g, ps[2]);
+			Array.from(lit.array).should.eql([0, 0, 1]);
+			P.light(g, null);
+			Array.from(lit.array).should.eql([0, 0, 0]);
+			// the lit sprite is drawn at 12 px
+			pointsOf(g)[0].material.uniforms.uLitSize.value.should.equal(12 + 2 * 1.5);
+		});
+
+		it('lights a sheet by tinting its colour, and puts it back', function () {
+			var sheet = value('surface', {}, { node : 's', name : 's', preview : { pos : new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), idx : new Uint32Array([0, 1, 2]), loops : [] } });
+			var g = build([sheet]);
+			var m = meshes(g, false)[0];
+			var before = hex(m.material.color);
+			P.light(g, sheet).should.equal(true);
+			hex(m.material.color).should.not.equal(before);
+			P.light(g, null);
+			hex(m.material.color).should.equal(before);
+		});
+	});
+
+	describe('the 3D view\'s name', function () {
+		it('counts the previews drawn, and keeps the released name when none is', function () {
+			P.viewLabel(3).should.equal('3D view of the shown solid and 3 previews');
+			P.viewLabel(0).should.equal('3D view of the shown solid');
+			P.viewLabel(1).should.equal('3D view of the shown solid and 1 preview');
+			build([curve([0, 0, 0, 1, 0, 0]), point(0, 0, 0), value('vector', [1, 0, 0]), value('domain', [0, 1])]).userData.count.should.equal(3);
+		});
+	});
 });

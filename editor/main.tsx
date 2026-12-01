@@ -26,8 +26,8 @@ import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, fo
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
-import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview } from "./values.js";
-import { buildPreviews, setResolution, scaleMarks, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
+import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
+import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
 import type { Look } from "./looks.js";
 
 declare const WORKER_SOURCE : string;
@@ -588,16 +588,16 @@ const light = ( g : THREE.BufferGeometry, f : number ) => {
 
 interface Three {
     mesh : THREE.Mesh, shelf : THREE.Group, labels : THREE.Group, previews : THREE.Group, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void, render : () => void,
-    fit : ( o : THREE.Object3D, front : boolean ) => void, material : THREE.Material, pick : ( x : number, y : number ) => string | null,
+    fit : ( o : THREE.Object3D, front : boolean ) => void, material : THREE.Material, pick : ( x : number, y : number ) => { name : string, value? : GraphValue } | null,
 }
 function Viewport( { result, parts, shelfMode, onHover } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean,
-    onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" ) => void } ) {
+    onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void } ) {
     const host = useRef<HTMLDivElement>( null );
     const three = useRef<Three | null>( null );
     const hover = useRef( onHover );
     hover.current = onHover;
     // how many values are drawn beside the solid (the view's accessible name counts them); the shelf draws none
-    const [, setDrawnCount] = useState( 0 );
+    const [drawnCount, setDrawnCount] = useState( 0 );
     const onShelf = useRef( shelfMode );
     onShelf.current = shelfMode;
     useEffect( () => {
@@ -656,20 +656,26 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
             controls.update();
         };
         const ray = new THREE.Raycaster();
-        // what is under the pointer: on the shelf, a piece (its output's name); otherwise a face of the solid, lit up
-        // (its persistent name)
-        const pick = ( x : number, y : number ) : string | null => {
+        // what is under the pointer: on the shelf, a piece (its output's name); otherwise a previewed value nearer than the solid (lit
+        // up, with the persistent name it carries), else a face of the solid, lit up (its persistent name)
+        const pick = ( x : number, y : number ) : { name : string, value? : GraphValue } | null => {
             const r = renderer.domElement.getBoundingClientRect();
             ray.setFromCamera( new THREE.Vector2( (x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1 ), camera );
-            if (shelf.visible) { const hit = ray.intersectObjects( shelf.children, false )[0]; return hit ? hit.object.name : null; }
+            if (shelf.visible) { const hit = ray.intersectObjects( shelf.children, false )[0]; return hit ? { name : hit.object.name } : null; }
             const hit = ray.intersectObject( mesh, false )[0], g = mesh.geometry, u = g.userData as { face? : Uint32Array, names? : Array<string> };
-            const f = hit?.faceIndex != null && u.face != null ? u.face[hit.faceIndex] : -1;
+            const value = drawn == null ? null : pickPreview( drawn, ray, hit?.distance ?? Infinity );
+            if (drawn != null) lightPreview( drawn, value );
+            const f = value == null && hit?.faceIndex != null && u.face != null ? u.face[hit.faceIndex] : -1;
             light( g, f );
             render();
-            return f >= 0 ? u.names![f] : null;
+            return value != null ? { name : value.name, value : value } : f >= 0 ? { name : u.names![f] } : null;
         };
-        const move = ( e : PointerEvent ) => { if (e.buttons == 0) hover.current( pick( e.clientX, e.clientY ), e.clientX, e.clientY, shelf.visible ? "piece" : "face" ); };
-        const leave = () => { light( mesh.geometry, -1 ); render(); hover.current( null, 0, 0, "face" ); };
+        const move = ( e : PointerEvent ) => {
+            if (e.buttons != 0) return;
+            const h = pick( e.clientX, e.clientY );
+            hover.current( h?.name ?? null, e.clientX, e.clientY, shelf.visible ? "piece" : h?.value != null ? "preview" : "face", h?.value );
+        };
+        const leave = () => { if (drawn != null) lightPreview( drawn, null ); light( mesh.geometry, -1 ); render(); hover.current( null, 0, 0, "face" ); };
         renderer.domElement.addEventListener( "pointermove", move );
         renderer.domElement.addEventListener( "pointerleave", leave );
         // replaces the previews with these values, drawn in the colours the tokens have now; the old ones stay until then
@@ -751,7 +757,7 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         else if (t.shelf.children.length == 1 && fitAt > 0) t.fit( t.shelf, true );
         t.render();
     }, [parts, shelfMode, result] );
-    return <div className="viewport" ref={host} role="img" aria-label={shelfMode ? "3D view of every output, on a shelf" : "3D view of the shown solid"} />;
+    return <div className="viewport" ref={host} role="img" aria-label={shelfMode ? "3D view of every output, on a shelf" : viewLabel( drawnCount )} />;
 }
 
 // ---------------------------------------------------------------- palette
@@ -787,6 +793,14 @@ const FIELDS : Array<[string, string]> = [["form", "Form"], ["period", "Period"]
     ["context_type", "Context"], ["funerary_function", "Use in the grave"], ["grave", "Grave"], ["ware", "Ware"], ["technique", "Made"],
     ["height_cm", "Height (cm)"], ["max_width_cm", "Width (cm)"], ["rim_diameter_cm", "Rim (cm)"], ["capacity_l", "Capacity (l)"], ["source", "Source"],
     ["aippd_id", "AIPPD record"]];
+// the card of a previewed value under the pointer: the kind word, then the persistent name its value carries (a point and a curve), a
+// mesh's triangle count or a vector's components (words from editor/values.ts, hoverCard)
+function PreviewCard( { value, x, y } : { value : GraphValue, x : number, y : number } ) {
+    const c = hoverCard( value );
+    return <div className="piece-card face" style={{ left : x + 14, top : y + 14 }} role="tooltip">{c.kind}
+        {c.name != null && <> <b>{c.name}</b></>}
+        {c.detail != null && (c.kind == "vector" ? <> <code>{c.detail}</code></> : <> · {c.detail}</>)}</div>;
+}
 function PieceCard( { name, x, y } : { name : string, x : number, y : number } ) {
     const items = (DOC.meta as { items? : Record<string, Item> } | undefined)?.items;
     const it = items?.[name];
@@ -889,7 +903,7 @@ function App() {
     // the end of the wire being dragged (a ref too: React Flow keeps the handlers of the moment the drag began)
     const [drag, setDrag] = useState<End | null>( null );
     const dragRef = useRef<End | null>( null );
-    const [hovered, setHovered] = useState<{ name : string, x : number, y : number, kind : "piece" | "face" } | null>( null );
+    const [hovered, setHovered] = useState<{ name : string, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue } | null>( null );
     // the shelf is on for a document that lays one out, and can be turned on for any document with outputs
     const setShelf = ( on : boolean ) => { SHELF = on; busy = false; setShelfMode( on ); if (!on) setHovered( null ); };
     const flow = useReactFlow();
@@ -1145,8 +1159,9 @@ function App() {
             <DragCard drag={drag} />
             <aside className={"side" + (tab == "params" ? " customizing" : "")}>
                 <div className="view3d">
-                    <Viewport result={result} parts={parts} shelfMode={shelfMode} onHover={( name, x, y, kind ) => setHovered( name == null ? null : { name, x, y, kind } )} />
+                    <Viewport result={result} parts={parts} shelfMode={shelfMode} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
                     {hovered && (hovered.kind == "piece" ? <PieceCard name={hovered.name} x={hovered.x} y={hovered.y} />
+                        : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />
                         : <div className="piece-card face" style={{ left : hovered.x + 14, top : hovered.y + 14 }} role="tooltip">face <b>{hovered.name}</b></div>)}
                 </div>
                 <div className="readout" aria-live="polite">
