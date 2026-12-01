@@ -132,6 +132,12 @@ import { Expr } from "./model/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
 import { Meshes } from "./engine/Meshes.js";
 export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
+import { Engine } from "./engine/Engine.js";
+export type { EngineSend } from "./engine/Engine.js";
+import { EngineClient, EngineView } from "./engine/Client.js";
+export type { EngineListener } from "./engine/Client.js";
+import { ENGINE_PROTOCOL } from "./engine/Protocol.js";
+export type { EvaluateRequest, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, MeshArrays, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";
@@ -255,6 +261,10 @@ export {
     ModelError,
     Expr,
     Meshes,
+    Engine,
+    EngineClient,
+    EngineView,
+    ENGINE_PROTOCOL,
     registerSerializable,
 };
 
