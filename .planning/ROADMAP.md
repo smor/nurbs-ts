@@ -85,7 +85,7 @@ Plans:
 - [x] 01-08-PLAN.md — A Node script evaluates documents through the protocol in a worker thread (ENG-08)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 01-09-PLAN.md — Docs of the engine, the layers and the limits; the full gate (ENG-01, ENG-06, ENG-08)
+- [x] 01-09-PLAN.md — Docs of the engine, the layers and the limits; the full gate (ENG-01, ENG-06, ENG-08)
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 01-10-PLAN.md — The request to smor/507, behind the owner's checkpoint (ENG-09; ticked only when 507's probe passes)
