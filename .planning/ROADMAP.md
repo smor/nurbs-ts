@@ -152,7 +152,7 @@ Plans:
 - [x] 04-05-PLAN.md — The editor's ports and wires for every type: family colours, type labels, a transform's two ports shown as one, each row showing what is wired (D-18), refusals while dragging (WIRE-02)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 04-06-PLAN.md — A control for each value, Make component taught typed literals (numbers only from outside, #218), chips, failed wires, the Port types legend (WIRE-02, WIRE-04)
+- [x] 04-06-PLAN.md — A control for each value, Make component taught typed literals (numbers only from outside, #218), chips, failed wires, the Port types legend (WIRE-02, WIRE-04)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 04-07-PLAN.md — Values and preview data from the library (Graph.values), names proven to survive an edit on built values; the editor's worker sends values and the failing node and port (WIRE-02, WIRE-03)
