@@ -1,7 +1,8 @@
-import { Graph } from "../model/Graph.js";
+import { Graph, GraphError } from "../model/Graph.js";
 import type { GraphOptions, GraphResult } from "../model/Graph.js";
 import { Meshes } from "./Meshes.js";
-import type { EngineLook, EngineReply, EvaluateRequest, ExportRequest, Extras, ShelfReply } from "./Protocol.js";
+import { PROTOCOL_FIELDS } from "./Protocol.js";
+import type { EngineFailure, EngineLook, EngineReply, EvaluateRequest, ExportRequest, Extras, ShelfReply } from "./Protocol.js";
 
 /** Hands a reply to whoever asked, with the buffers it owns to transfer (a `postMessage` list). */
 export type EngineSend = ( reply : EngineReply & Extras, transfer : Array<ArrayBuffer> ) => void;
@@ -19,6 +20,24 @@ const looksOf = ( r : GraphResult ) : Array<EngineLook> | undefined => r.looks?.
 const yieldToQueue = () => new Promise<void>( res => setTimeout( res, 0 ) );
 
 const messageOf = ( err : unknown ) : string => err instanceof Error ? err.message : String( err );
+
+// where an evaluation failed, when it says so (a GraphError); the parts it does not name are left out
+const failureOf = ( err : unknown ) : { failure? : EngineFailure } => {
+    if (!(err instanceof GraphError)) return {};
+    const f : EngineFailure = { stage : err.stage };
+    if (err.node != null) f.node = err.node;
+    if (err.type != null) f.type = err.type;
+    if (err.port != null) f.port = err.port;
+    if (err.output != null) f.output = err.output;
+    return { failure : f };
+};
+
+// the fields each kind of request defines: any other top-level field of a request is an extra
+const DEFINED = {
+    evaluate : new Set( ["kind", "view", "seq", "doc", "output", "shelf"] ),
+    export : new Set( ["kind", "id", "doc", "output", "format", "name"] ),
+};
+const RESERVED = new Set( PROTOCOL_FIELDS );
 
 const isObject = ( x : unknown ) : x is { [k : string] : unknown } => x != null && typeof x == "object";
 const isName = ( x : unknown ) : x is string => typeof x == "string" && x.length > 0;
@@ -52,7 +71,8 @@ export class Engine {
      * same view came in or the view mesh could not be built), then `done`. With `shelf` it asks for every output: a `part`
      * reply for each one that builds (its analysis mesh), then a `shelf` reply (the outputs together), then a `part` reply
      * with `refine` for each (its view mesh), then `done`. An export request (`format` "stl") is answered by one `file`
-     * reply, and neither starts nor stops an evaluation. An unknown kind or a malformed request is refused.
+     * reply, and neither starts nor stops an evaluation. Every reply carries the extras of its request, the fields the
+     * request's kind does not define; a name in `PROTOCOL_FIELDS`, an unknown kind or a malformed request is refused.
      *
      * @param request the message received
      * @param send where the replies go
@@ -84,7 +104,8 @@ export class Engine {
         return out;
     }
 
-    // validation before any work: the request's shape
+    // validation before any work: the request's shape, and its extras (copied as own data properties, never assigned, so
+    // that a "__proto__" key stays a plain field)
     private static check( request : unknown ) : Checked {
         if (!isObject( request )) return { refused : "the request is not an object" };
         const kind = request.kind;
@@ -97,7 +118,11 @@ export class Engine {
             if (!isName( request.id )) return { refused : "export request: id is not a non-empty string" };
             if (request.format != "stl") return { refused : `export request: format ${JSON.stringify( request.format )} is not one the engine writes (stl)` };
         }
-        return { q : request as unknown as EvaluateRequest | ExportRequest, extras : {} };
+        const extras = Object.fromEntries( Object.entries( request ).filter( ([k]) => !DEFINED[kind].has( k ) ) );
+        for (const k of Object.keys( extras )) {
+            if (RESERVED.has( k )) return { refused : `the field "${k}" is used by the protocol: an extension field needs a name of its own (a prefix)` };
+        }
+        return { q : request as unknown as EvaluateRequest | ExportRequest, extras };
     }
 
     // one output: the analysis mesh at once, then the view mesh unless a newer request has arrived in between
@@ -108,7 +133,7 @@ export class Engine {
         let r : GraphResult;
         try { r = this.graph.evaluate( doc, { output, resolve : this.options.resolve } ); }
         catch (err) {
-            say( { kind : "result", view, seq, ok : false, error : messageOf( err ), ms : performance.now() - t } );
+            say( { kind : "result", view, seq, ok : false, error : messageOf( err ), ...failureOf( err ), ms : performance.now() - t } );
             say( { kind : "done", view, seq, superseded : false } );
             return;
         }
@@ -150,7 +175,7 @@ export class Engine {
             } catch (err) {
                 // an output switched off is left off the shelf, not a failure
                 if (/is switched off/.test( messageOf( err ) )) off.push( name );
-                else { failed.push( `${name}: ${messageOf( err )}` ); failures.push( { output : name, error : messageOf( err ) } ); }
+                else { failed.push( `${name}: ${messageOf( err )}` ); failures.push( { output : name, error : messageOf( err ), ...failureOf( err ).failure } ); }
                 continue;
             }
             for (const [k, v] of Object.entries( r.nodes )) if (v != "unused" && nodes[k] != "built") nodes[k] = v;
@@ -180,7 +205,7 @@ export class Engine {
             const r = this.graph.evaluate( doc, { output, resolve : this.options.resolve } );
             const f = Meshes.printStl( this.graph, r, q.name ?? id );
             say( { kind : "file", id, format, ok : true, data : f.data, triangles : f.triangles, deviation : f.deviation, verdict : r.verdict.kind }, [f.data] );
-        } catch (err) { say( { kind : "file", id, format, ok : false, error : messageOf( err ), } ); }
+        } catch (err) { say( { kind : "file", id, format, ok : false, error : messageOf( err ), ...failureOf( err ) } ); }
     }
 
     // lets a newer request in, then tells whether one of the view came: true when this work is stale

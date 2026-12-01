@@ -70,6 +70,8 @@ export type ResultReply = {
     seq : number;
     ok : false;
     error : string;
+    /** Where the document failed, when the evaluation says (a `GraphError`): the stage and the node, port or output at fault. */
+    failure? : EngineFailure;
     ms : number;
 };
 
@@ -100,6 +102,18 @@ export interface RefusedReply {
     view? : string;
     seq? : number;
     id? : string;
+}
+
+/**
+ * Where a document failed: the `GraphError`'s stage (`"document"`: the document itself, `"node"`: one node's value or
+ * wire, `"build"`: the solid could not be built) and the parts of it that name the fault. Absent parts are left out.
+ */
+export interface EngineFailure {
+    stage : "document" | "node" | "build";
+    node? : string;
+    type? : string;
+    port? : string;
+    output? : string;
 }
 
 /** Asks the engine for a file of one output's solid, apart from the evaluations (it neither starts nor stops one). */
@@ -156,7 +170,7 @@ export interface ShelfReply {
     /** The failures joined by "; ", when there are any. */
     error? : string;
     /** Each output that failed, with the message and, when the evaluation says, where. */
-    failures : Array<{ output : string; error : string }>;
+    failures : Array<{ output : string; error : string } & Partial<EngineFailure>>;
 }
 
 /** The answer to an export request: the file, or why there is none. */
@@ -177,10 +191,23 @@ export type FileReply = {
     format : "stl";
     ok : false;
     error : string;
+    failure? : EngineFailure;
 };
 
 /** Every reply of the engine. */
 export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply | PartReply | ShelfReply | FileReply;
+
+/**
+ * Every field name a request or a reply of the protocol uses. The engine refuses a request whose extra field has one of
+ * these names, so an extra can never overwrite a field of a reply. An extension field should carry a prefix of its own
+ * (`x507`, `acme_job`), as glTF's extensions do, so that the protocol can add a field later without taking a name an
+ * extension already uses.
+ */
+export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
+    "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
+    "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
+    "off", "data", "triangles", "superseded",
+] );
 
 /**
  * The part of a message port the engine and its clients use: a `Worker`, a `MessagePort` and the two ends of a

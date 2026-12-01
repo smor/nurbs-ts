@@ -308,4 +308,204 @@ describe("engine (src/engine)", function () {
 		replies[1].ok.should.equal(true);
 		hash.fileDigest(replies[1].data).should.equal(baseline.stl);
 	});
+
+	describe("failures", function () {
+		this.timeout(budget(240000));
+
+		// crank's bore points at a node that does not exist
+		var broken = function () {
+			var d = doc('test/fixtures/formats/crank.graph.json');
+			d.nodes.bore.in.of = "@nothing";
+			return d;
+		};
+
+		it("failure: a node that cannot be read is a result with ok false and the node, type and port that failed", async function () {
+			var replies = await lib.EngineClient.local().view("v").run({ doc : broken(), output : "flywheel" });
+			kindsOf(replies).should.eql(["result", "done"]);
+			replies[0].ok.should.equal(false);
+			replies[0].error.should.match(/bore\.of/);
+			replies[0].failure.should.eql({ stage : "node", node : "bore", type : "transform/move", port : "of" });
+			// what the Graph says itself
+			var thrown;
+			try { new lib.Graph().evaluate(broken(), { output : "flywheel" }); } catch (e) { thrown = e; }
+			replies[0].error.should.equal(thrown.message);
+			thrown.stage.should.equal(replies[0].failure.stage);
+		});
+
+		it("failure: a shelf lists each output that failed, with its error and where", async function () {
+			var replies = await lib.EngineClient.local().view("v").run({ doc : broken(), shelf : true });
+			var summary = replies.find(function (r) { return r.kind == "shelf"; });
+			summary.ok.should.equal(false);
+			summary.failures.length.should.be.above(0);
+			summary.failures.forEach(function (f) {
+				f.output.should.be.oneOf(["flywheel", "connecting-rod"]);
+				f.error.should.match(/bore\.of/);
+				f.stage.should.equal("node");
+				f.node.should.equal("bore");
+			});
+			summary.failures.map(function (f) { return f.output + ": " + f.error; }).join("; ").should.equal(summary.error);
+			summary.verdict.reasons.slice(1).should.eql(summary.failures.map(function (f) { return f.output + ": " + f.error; }));
+			replies.filter(function (r) { return r.kind == "part"; }).length.should.equal(2 - summary.failures.length);
+		});
+
+		it("failure: a component with nothing to read it is the baseline's error, and with a resolver the output builds", async function () {
+			var file = 'test/fixtures/formats/crank-pair.graph.json', baseline = require('./fixtures/engine-meshes.json');
+			var without = await lib.EngineClient.local().view("v").run({ doc : doc(file), output : "flywheel-1" });
+			without[0].ok.should.equal(false);
+			without[0].error.should.equal(baseline[file + '#flywheel-1'].error);
+			var withIt = await lib.EngineClient.local(new lib.Engine({ resolve : resolveNextTo(file) })).view("v").run({ doc : doc(file), output : "flywheel-1" });
+			kindsOf(withIt).should.eql(["result", "refine", "done"]);
+			withIt[0].ok.should.equal(true);
+			withIt[0].volume.should.be.above(0);
+		});
+
+		it("failure: an export of a document that fails is a file reply with ok false and the failure", async function () {
+			var file = await lib.EngineClient.local().export({ id : "x#1", doc : broken(), output : "flywheel", format : "stl" });
+			file.kind.should.equal("file");
+			file.ok.should.equal(false);
+			file.id.should.equal("x#1");
+			file.error.should.match(/bore\.of/);
+			file.failure.node.should.equal("bore");
+		});
+	});
+
+	describe("unknown fields", function () {
+		this.timeout(budget(240000));
+		var extras = function () { return { note : "x", x507 : { job : 12, parts : ["a", "b"], at : [1.5, -2] } }; };
+
+		it("unknown field: an evaluate request's extras come back on its result, refine and done", async function () {
+			var replies = await lib.EngineClient.local().view("v").run(Object.assign({ doc : doc('test/fixtures/formats/cone-cut.graph.json') }, extras()));
+			kindsOf(replies).should.eql(["result", "refine", "done"]);
+			replies.forEach(function (r) { r.note.should.equal("x"); r.x507.should.eql(extras().x507); });
+		});
+
+		it("unknown field: a shelf's extras come back on every part, the summary and done", async function () {
+			var replies = await lib.EngineClient.local().view("v").run(Object.assign({ doc : doc('test/fixtures/formats/cone-cut.graph.json'), shelf : true }, extras()));
+			kindsOf(replies).should.eql(["part", "shelf", "part", "done"]);
+			replies.forEach(function (r) { r.note.should.equal("x"); r.x507.should.eql(extras().x507); });
+		});
+
+		it("unknown field: an export's extras come back on its file reply", async function () {
+			var file = await lib.EngineClient.local().export(Object.assign({ doc : doc('test/fixtures/formats/cone-cut.graph.json'), format : "stl" }, extras()));
+			file.ok.should.equal(true);
+			file.note.should.equal("x");
+			file.x507.should.eql(extras().x507);
+			file.id.should.equal("export-1");
+		});
+
+		it("unknown field: a __proto__ key comes back as an own field and pollutes nothing", async function () {
+			var text = '{"kind":"evaluate","view":"v","seq":1,"doc":{"version":1,"nodes":{},"outputs":{}},"__proto__":{"polluted":true},"note":"y"}';
+			var request = JSON.parse(text);
+			Object.prototype.hasOwnProperty.call(request, "__proto__").should.equal(true);
+			var direct = await talk(new lib.Engine(), request);
+			// and through a client, which copies the request and its replies with structuredClone
+			var extra = JSON.parse('{"__proto__":{"polluted":true},"note":"y"}');
+			var through = await lib.EngineClient.local().view("v").run({ doc : { version : 1, nodes : {}, outputs : {} }, ...extra });
+			[direct, through].forEach(function (replies) {
+				kindsOf(replies).should.eql(["result", "done"]);
+				replies.forEach(function (r) {
+					r.note.should.equal("y");
+					Object.prototype.hasOwnProperty.call(r, "__proto__").should.equal(true);
+					Object.getOwnPropertyDescriptor(r, "__proto__").value.should.eql({ polluted : true });
+					Object.getPrototypeOf(r).should.equal(Object.prototype);
+					should(r.polluted).be.undefined();
+				});
+			});
+			should(({}).polluted).be.undefined();
+			should(Object.prototype.polluted).be.undefined();
+		});
+	});
+
+	describe("refused requests", function () {
+
+		it("refuse: an extra that has a protocol field's name gets one refusal naming it, and no result", async function () {
+			var d = doc('test/fixtures/formats/cone-cut.graph.json');
+			var replies = await lib.EngineClient.local().view("v").run({ doc : d, volume : 5 });
+			kindsOf(replies).should.eql(["refused"]);
+			replies[0].error.should.match(/"volume"/);
+			replies[0].view.should.equal("v");
+			replies[0].seq.should.equal(1);
+			// every field of the protocol is reserved, and PROTOCOL_FIELDS lists them as plain, frozen names
+			Object.isFrozen(lib.PROTOCOL_FIELDS).should.equal(true);
+			["kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume", "faces", "verdict", "nodes",
+				"model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part", "off", "data", "triangles", "superseded"].forEach(function (f) {
+				lib.PROTOCOL_FIELDS.should.containEql(f);
+			});
+			// an evaluate request's `name` and `id` are the export's: reserved too
+			(await lib.EngineClient.local().view("v").run({ doc : d, name : "x" }))[0].error.should.match(/"name"/);
+		});
+
+		it("refuse: an unknown kind, a request that is no object, and an evaluate request without a view, a seq or a document each get one refusal", async function () {
+			var engine = new lib.Engine(), d = { version : 1, nodes : {}, outputs : {} };
+			var cases = [
+				[{ kind : "frobnicate", view : "v", seq : 4, doc : d }, /frobnicate/, { view : "v", seq : 4 }],
+				[null, /not an object/, {}],
+				["evaluate", /not an object/, {}],
+				[[1, 2], /unknown request kind/, {}],
+				[{ kind : "evaluate", seq : 3, doc : d }, /view/, { seq : 3 }],
+				[{ kind : "evaluate", view : "", seq : 3, doc : d }, /view/, { seq : 3 }],
+				[{ kind : "evaluate", view : "v", doc : d }, /seq/, { view : "v" }],
+				[{ kind : "evaluate", view : "v", seq : NaN, doc : d }, /seq/, { view : "v" }],
+				[{ kind : "evaluate", view : "v", seq : 2 }, /doc/, { view : "v", seq : 2 }],
+				[{ kind : "evaluate", view : "v", seq : 2, doc : "text" }, /doc/, { view : "v", seq : 2 }],
+				[{ kind : "export", doc : d, format : "stl" }, /id/, {}],
+				[{ kind : "export", id : "e", doc : d, format : "obj" }, /"obj"/, { id : "e" }],
+				[{ kind : "export", id : "e", doc : d }, /format/, { id : "e" }],
+			];
+			for (var c of cases) {
+				var replies = await talk(engine, c[0]);
+				replies.length.should.equal(1, JSON.stringify(c[0]));
+				replies[0].kind.should.equal("refused");
+				replies[0].error.should.match(c[1]);
+				var carried = Object.assign({}, replies[0]);
+				delete carried.kind; delete carried.error;
+				carried.should.eql(c[2]);
+			}
+		});
+
+		it("refuse: a client's export of a format that is not STL gets the refusal under its id", async function () {
+			var refused = await lib.EngineClient.local().export({ id : "o#1", doc : { version : 1, nodes : {}, outputs : {} }, format : "obj" });
+			refused.kind.should.equal("refused");
+			refused.id.should.equal("o#1");
+			refused.error.should.match(/"obj"/);
+		});
+
+		it("refuse: a reply that no view and no export claims reaches the client's listeners, until they are removed", function () {
+			var listeners = [], port = { postMessage : function () {}, addEventListener : function (type, l) { listeners.push(l); } };
+			var client = new lib.EngineClient(port), got = [];
+			var stop = client.listen(function (r) { got.push(r); });
+			var deliver = function (data) { listeners.forEach(function (l) { l({ data : data }); }); };
+			deliver({ kind : "refused", error : "e" });
+			deliver({ kind : "file", id : "nobody", format : "stl", ok : false, error : "e" });
+			deliver(null);
+			got.map(function (r) { return r.kind; }).should.eql(["refused", "file"]);
+			stop();
+			deliver({ kind : "refused", error : "again" });
+			got.length.should.equal(2);
+		});
+	});
+
+	describe("documents with no outputs", function () {
+
+		it("no outputs: one output gives a failed result with an error, then done", async function () {
+			for (var d of [{ version : 1, nodes : {}, outputs : {} }, { version : 1, nodes : {} }]) {
+				var replies = await lib.EngineClient.local().view("v").run({ doc : d });
+				kindsOf(replies).should.eql(["result", "done"]);
+				replies[0].ok.should.equal(false);
+				replies[0].error.length.should.be.above(0);
+			}
+		});
+
+		it("no outputs: a shelf gives a summary of 0 parts and no part reply, then done", async function () {
+			for (var d of [{ version : 1, nodes : {}, outputs : {} }, { version : 1, nodes : {} }]) {
+				var replies = await lib.EngineClient.local().view("v").run({ doc : d, shelf : true });
+				kindsOf(replies).should.eql(["shelf", "done"]);
+				replies[0].ok.should.equal(true);
+				replies[0].volume.should.equal(0);
+				replies[0].off.should.eql([]);
+				replies[0].failures.should.eql([]);
+				replies[0].verdict.reasons[0].should.equal("0 of 0 outputs buildable");
+			}
+		});
+	});
 });
