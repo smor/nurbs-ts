@@ -5,11 +5,11 @@ milestone_name: One engine, one view
 current_phase: 4
 current_phase_name: Wire types
 status: executing
-stopped_at: Phase 4 UI-SPEC drafted, owner approval pending
-last_updated: "2026-11-30T23:34:01.030Z"
+stopped_at: "Paused: phase 4 at 04-09 3/3 (owner's look and #175 circle question); phase 1 at 01-10 (507 request decision); PR #221 open"
+last_updated: "2026-12-01T10:30:03.028Z"
 last_activity: 2026-11-30
 last_activity_desc: "Roadmap approved: 7 phases, 46 of 46 requirements mapped (DRW-08, DRW-09 added; BOOL-02 changed)"
-state_head: 62d0198cb9fac1217f55ae7f3dcff0611d5760c3
+state_head: 1d9de8011179d9bca6a47a6a69ecbbd2882d42ff
 progress:
   total_phases: 7
   completed_phases: 0
@@ -97,6 +97,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T14:16:26.910Z
-Stopped at: Phase 4 UI-SPEC drafted, owner approval pending
+Last session: 2026-12-01T10:30:02.994Z
+Stopped at: Paused: phase 4 at 04-09 3/3 (owner's look and #175 circle question); phase 1 at 01-10 (507 request decision); PR #221 open
 Resume file: .planning/phases/04-wire-types/04-UI-SPEC.md

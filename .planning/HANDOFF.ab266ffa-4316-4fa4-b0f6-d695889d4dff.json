@@ -1,0 +1,51 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-01T10:29:11.647Z",
+  "session_id": "ab266ffa-4316-4fa4-b0f6-d695889d4dff",
+  "role": null,
+  "role_id": null,
+  "phase": "4",
+  "phase_name": "Wire types (and phase 1, Engine package, in parallel)",
+  "phase_dir": ".planning/phases/04-wire-types",
+  "plan": 9,
+  "task": 3,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "01-01..01-09", "name": "Phase 1 (#193) plans 01-01 to 01-09, on claude/193-engine-package", "status": "done", "commit": "70363d6"},
+    {"id": "01-review", "name": "Phase 1 fresh review (2 blocking, fixed in 14208dc, 70363d6) and re-review: pass", "status": "done", "commit": "70363d6"},
+    {"id": "01-pr", "name": "Phase 1 pushed, PR #221 opened (not merged), 912 passing", "status": "done", "commit": "70363d6"},
+    {"id": "04-01..04-08", "name": "Phase 4 (#175) plans 04-01 to 04-08, on claude/175-wire-types (not pushed)", "status": "done", "commit": "72db3fa"},
+    {"id": "04-09.1-2", "name": "Phase 4 plan 04-09 tasks 1 and 2 (previews, names on hover), gated, 1234 passing", "status": "done", "commit": "d68dbda"},
+    {"id": "04-review", "name": "Phase 4 fresh review: 1 blocking (circle in extrude.outer, waits for owner); 3 non-blocking fixed (fd263de, 14dd340, 9e5a691), 1237 passing", "status": "in_progress", "progress": "blocking finding awaits the owner's choice on #175"}
+  ],
+  "remaining_tasks": [
+    {"id": "04-09.3", "name": "Owner's visual check of 04-09 (blocking checkpoint:human-verify), pages in .planning/phases/04-wire-types/check/", "status": "not_started"},
+    {"id": "04-circle", "name": "Fix the circle-in-extrude.outer finding per the owner's choice (A/B/C on #175 issuecomment-7299166104), then the reviewer re-checks only that", "status": "not_started"},
+    {"id": "04-10", "name": "Plan 04-10: docs/formats.md and limits (#217, #176, #218, #219), meet #193 (or hand-over comment), every gate, vision-deficiency check, PR text", "status": "not_started"},
+    {"id": "04-pr", "name": "Push claude/175-wire-types and open the PR (Fixes #175), never merge", "status": "not_started"},
+    {"id": "01-10", "name": "Plan 01-10: the request to smor/507, after the owner's decision (open-now / after-merge / owner-opens, plus questions a-c)", "status": "not_started"}
+  ],
+  "blockers": [
+    {"description": "04-09 Task 3 needs the owner's look in both themes before 04-10 may start", "type": "human_action", "workaround": null},
+    {"description": "Circle wired into profile/extrude.outer gives faces ex/ex/outline.*, ~1% volume error and refused offset; owner must pick A (model format grows), B (circles only in z = 0, proposed) or C (no circles yet). #175 is labelled needs-author", "type": "human_action", "workaround": null},
+    {"description": "01-10 needs the owner's decision on the smor/507 request; draft and facts in .planning/phases/01-engine-package/01-10-CHECKPOINT.md", "type": "human_action", "workaround": null}
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Look at .planning/phases/04-wire-types/check/175-check-geometry.html and 175-check-types.html in light and dark (System Settings > Appearance, or DevTools Rendering > prefers-color-scheme), per 04-09-SUMMARY.md; answer approved or what is wrong", "context": "04-09 blocking human-verify; built from d68dbda, editor unchanged since", "blocking": true},
+    {"action": "Answer the circle question on #175 (issuecomment-7299166104): A, B or C", "context": "Phase 4 review's one blocking finding; 04-10 and the PR wait for it", "blocking": true},
+    {"action": "Choose how the smor/507 request goes out (01-10-CHECKPOINT.md) and answer questions a-c", "context": "Phase 1 plan 01-10; ENG-09 stays open until 507's probe passes", "blocking": true},
+    {"action": "Review and merge PR #221 when satisfied (agents never merge)", "context": "Phase 1 code", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Each phase on its own branch and PR to main; milestone branch holds only .planning notes", "rationale": "Owner, 2026-11-30", "phase": "1,4"},
+    {"decision": "GSD's execute-phase orchestrator not used; per-plan gsd-executor agents, orchestrator is the sole writer of the milestone worktree", "rationale": "execute-phase merges executor worktrees into the orchestrator's branch (the notes-only milestone branch)", "phase": "1,4"},
+    {"decision": "workflow.use_worktrees = false in .planning/config.json", "rationale": "GSD's per-executor isolated worktrees could not run git in the plans' own code worktrees", "phase": "1,4"},
+    {"decision": "Baseline engine-meshes.json corrected once (77ec546): three analysis digests recorded before the view mesh, from main's code", "rationale": "Owner's decision on #193, 2026-12-01 (option A, four conditions)", "phase": "1"},
+    {"decision": "Owner decisions D-01 to D-20 on #175 (format option A, geometry port beside solid, WIRE-04 amended, Make component numbers only (#218), text only to readouts (#219), NURBS extrude in z = 0, #193 hand-over checked on code)", "rationale": "Recorded as dated comments on #175", "phase": "4"}
+  ],
+  "uncommitted_files": [],
+  "next_action": "Read the owner's answers (04-09 visual check, #175 circle question, 01-10 choice). If the look is approved and the circle choice is made: fix the circle finding on claude/175-wire-types, have the reviewer re-check only that, then run 04-10 and open the phase 4 PR. If 01-10 is answered: run its Task 2.",
+  "context_notes": "Code worktrees: .claude/worktrees/193-engine-package (claude/193-engine-package, pushed, PR #221, HEAD 70363d6, clean) and .claude/worktrees/175-wire-types (claude/175-wire-types, not pushed, HEAD 9e5a691, clean). Milestone notes: .claude/worktrees/m1 (milestone/one-engine-one-view, pushed at 1d9de80). The check pages (175-check-*.html, ~2.5 MB each) are untracked on purpose; .planning/ is in .git/info/exclude, so planning files need git add -f. Repo-guard refuses command text containing core.hooksPath; cp/rm are aliased interactive, use /bin/cp and /bin/rm. Issues opened this session: #217, #218, #219, #220, #222."
+}
