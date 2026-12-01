@@ -27,6 +27,7 @@ import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview } from "./values.js";
+import { buildPreviews, setResolution, scaleMarks, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
 import type { Look } from "./looks.js";
 
 declare const WORKER_SOURCE : string;
@@ -586,7 +587,7 @@ const light = ( g : THREE.BufferGeometry, f : number ) => {
 };
 
 interface Three {
-    mesh : THREE.Mesh, shelf : THREE.Group, labels : THREE.Group, render : () => void,
+    mesh : THREE.Mesh, shelf : THREE.Group, labels : THREE.Group, previews : THREE.Group, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void, render : () => void,
     fit : ( o : THREE.Object3D, front : boolean ) => void, material : THREE.Material, pick : ( x : number, y : number ) => string | null,
 }
 function Viewport( { result, parts, shelfMode, onHover } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean,
@@ -595,6 +596,10 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
     const three = useRef<Three | null>( null );
     const hover = useRef( onHover );
     hover.current = onHover;
+    // how many values are drawn beside the solid (the view's accessible name counts them); the shelf draws none
+    const [, setDrawnCount] = useState( 0 );
+    const onShelf = useRef( shelfMode );
+    onShelf.current = shelfMode;
     useEffect( () => {
         const el = host.current!;
         const renderer = new THREE.WebGLRenderer( { antialias : true, alpha : true } );
@@ -616,18 +621,24 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         const mesh = new THREE.Mesh( new THREE.BufferGeometry(), material );
         const shelf = new THREE.Group(), labels = new THREE.Group();
         scene.add( mesh, shelf, labels );
+        // the previewed values, drawn beside the solid (editor/previews.ts); the solid, the shelf and the lights are not touched
+        const previews = new THREE.Group();
+        scene.add( previews );
+        let drawn : THREE.Group | null = null, drawnValues : ReadonlyArray<GraphValue> | null = null;
         const grid = new THREE.GridHelper( 200, 20, 0x888888, 0x888888 );
         grid.rotation.x = Math.PI / 2;
         const gm = grid.material as THREE.Material; gm.opacity = 0.18; gm.transparent = true;
         scene.add( grid );
         const render = () => {
             grid.visible = mesh.visible;
+            scaleMarks( previews, camera, el.clientHeight );
             renderer.render( scene, camera );
             css.render( scene, camera );
         };
         const resize = () => {
             const w = el.clientWidth, h = el.clientHeight;
             renderer.setSize( w, h ); css.setSize( w, h );
+            if (drawn != null) setResolution( drawn, w, h, renderer.getPixelRatio() );
             camera.aspect = w / Math.max( h, 1 ); camera.updateProjectionMatrix(); render();
         };
         const ro = new ResizeObserver( resize ); ro.observe( el );
@@ -661,9 +672,24 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         const leave = () => { light( mesh.geometry, -1 ); render(); hover.current( null, 0, 0, "face" ); };
         renderer.domElement.addEventListener( "pointermove", move );
         renderer.domElement.addEventListener( "pointerleave", leave );
-        three.current = { mesh, shelf, labels, render, fit, material, pick };
+        // replaces the previews with these values, drawn in the colours the tokens have now; the old ones stay until then
+        const setPreviews = ( values : ReadonlyArray<GraphValue> ) => {
+            const next = buildPreviews( values, previewTokens( getComputedStyle( document.documentElement ) ),
+                { width : el.clientWidth, height : el.clientHeight, pixelRatio : renderer.getPixelRatio() } );
+            if (drawn != null) { previews.remove( drawn ); disposePreviews( drawn ); }
+            drawn = next; drawnValues = values; previews.add( next );
+            setDrawnCount( next.userData.count as number );
+            render();
+        };
+        // the colours are read again when the theme changes (the system's, or a data-theme on the page), as for the solid
+        const retheme = () => { if (drawnValues != null) setPreviews( drawnValues ); };
+        const dark = window.matchMedia( "(prefers-color-scheme: dark)" );
+        dark.addEventListener( "change", retheme );
+        const theme = new MutationObserver( retheme );
+        theme.observe( document.documentElement, { attributes : true, attributeFilter : ["data-theme"] } );
+        three.current = { mesh, shelf, labels, previews, setPreviews, render, fit, material, pick };
         resize();
-        return () => { ro.disconnect(); renderer.dispose(); el.innerHTML = ""; };
+        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; };
     }, [] );
     // one solid
     useEffect( () => {
@@ -674,11 +700,18 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         if (fitAt > 0 && result.seq >= fitAt) { fitAt = 0; t.fit( t.mesh, false ); }
         t.render();
     }, [result, shelfMode] );
+    // the previewed values of the latest result: the previews are replaced only when a result with values arrives (never cleared when an
+    // evaluation starts, so a dragged number never blanks them); the shelf summary's values are not drawn
+    useEffect( () => {
+        const t = three.current, values = result?.values;
+        if (!t || values == null || onShelf.current) return;
+        t.setPreviews( values.filter( v => isPreviewable( v.type ) && previewing( G(), v.node ) ) );
+    }, [result?.values] );
     // the shelf: one mesh per output, laid out again as pieces arrive
     useEffect( () => {
         const t = three.current;
         if (!t) return;
-        t.mesh.visible = !shelfMode; t.shelf.visible = shelfMode; t.labels.visible = shelfMode;
+        t.mesh.visible = !shelfMode; t.shelf.visible = shelfMode; t.labels.visible = shelfMode; t.previews.visible = !shelfMode;
         if (!shelfMode) { t.render(); return; }
         const have = new Map( t.shelf.children.map( c => [c.name, c as THREE.Mesh] ) );
         for (const [name, p] of parts) {

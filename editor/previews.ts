@@ -1,0 +1,313 @@
+// The 3D drawings of the values a graph previews (#175, D-10): a point, a vector, a plane, a curve, a surface and a mesh, drawn
+// beside the shown solid at the sizes and in the colours of the UI spec (04-UI-SPEC.md, "3D preview per type"). three.js only
+// (no React, no DOM), so a Node test builds the objects without a renderer, as it bundles editor/values.ts.
+//
+// Sizes are screen sizes: a line is a Line2 (three's thick line, its width in pixels, set from the view's size by `setResolution`),
+// a point and a curve's start dot are points of constant size, and the marks whose shape is not a point (an arrowhead, the
+// vector's diamond, the plane's glyph) are built in pixel units and scaled before each render from their distance to the
+// camera (`scaleMarks`). Every line is solid (D-06); lines, points and the plane glyph are not tone-mapped, so the colour on
+// screen is the token's. What a solid hides is drawn a second time at 30%, with the greater-depth test.
+//
+// A preview is display output only: the data it is drawn from (`GraphValue.preview`) is never read back into the model.
+import * as THREE from "three";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import type { GraphValue } from "../src/index.js";
+
+// ---------------------------------------------------------------- sizes (screen pixels unless said) and shades, from the spec
+/** A point: the diameter of its disc, the width of the outline round it, and its diameter while lit. */
+export const POINT_PX = 8, POINT_OUTLINE_PX = 1.5, POINT_LIT_PX = 12;
+/** A vector: the shaft's width, the head's length, the diamond of a zero vector. */
+export const VECTOR_SHAFT_PX = 2, VECTOR_HEAD_PX = 10, DIAMOND_PX = 6;
+/** A plane's glyph: the side of the square, the width of its outline and the opacity of its fill, then the x, y and normal ticks and the normal's dot. */
+export const PLANE_PX = 56, PLANE_OUTLINE_PX = 1.5, PLANE_FILL_OPACITY = 0.18, PLANE_X_TICK_PX = 28, PLANE_Y_TICK_PX = 20, PLANE_N_TICK_PX = 24, PLANE_N_DOT_PX = 6;
+/** A curve: its width, the width it takes lit, its start dot and its arrowhead's length. */
+export const CURVE_PX = 2, CURVE_LIT_PX = 4, START_DOT_PX = 6, ARROW_PX = 8;
+/** What a solid hides is drawn again at this opacity. */
+export const OCCLUDED_OPACITY = 0.3;
+// a polyline whose ends lie this close (mm) is a closed curve: it has the start dot and no arrowhead
+const CLOSED_TOLERANCE = 1e-6;
+// a head's width is this share of its length
+const HEAD_WIDTH_SHARE = 0.7;
+// where the editor lights a picked thing: the colour it already uses for a lit face
+export const LIT = new THREE.Color( 1.25, 0.78, 0.45 );
+
+/** The colours of the previews, read from the CSS tokens (`--w-placement`, `--w-curve`, `--w-text`, `--solid`, `--ink`, `--panel`). */
+export interface Tokens { placement : string, curve : string, text : string, solid : string, ink : string, panel : string }
+/** The size of the view the lines are drawn in, in CSS pixels, and the device's pixel ratio. */
+export interface Resolution { width : number, height : number, pixelRatio : number }
+
+// the light theme's values, used when a token is missing (a page that does not define them)
+const FALLBACK : Tokens = { placement : "#3d24a8", curve : "#0a9275", text : "#a81f6e", solid : "#8fa7bf", ink : "#1b2430", panel : "#ffffff" };
+
+/** Reads the preview colours from a computed style (`getComputedStyle( document.documentElement )`, or a stand-in in a test). */
+export function tokens( style : { getPropertyValue( name : string ) : string } ) : Tokens {
+    const read = ( name : string, fallback : string ) => style.getPropertyValue( name ).trim() || fallback;
+    return { placement : read( "--w-placement", FALLBACK.placement ), curve : read( "--w-curve", FALLBACK.curve ), text : read( "--w-text", FALLBACK.text ),
+        solid : read( "--solid", FALLBACK.solid ), ink : read( "--ink", FALLBACK.ink ), panel : read( "--panel", FALLBACK.panel ) };
+}
+
+// ---------------------------------------------------------------- reading a value
+const finite = ( x : unknown ) : x is number => typeof x == "number" && isFinite( x );
+const vec = ( x : unknown ) : THREE.Vector3 | null => Array.isArray( x ) && x.length == 3 && x.every( finite ) ? new THREE.Vector3( x[0], x[1], x[2] ) : null;
+const floats = ( x : unknown, step : number, least : number ) : Float32Array | null =>
+    x instanceof Float32Array && x.length % step == 0 && x.length >= least ? x : null;
+const color = ( css : string ) : THREE.Color => new THREE.Color( css );
+
+// ---------------------------------------------------------------- materials
+// the occluded copy: where a solid is in front, at 30%; drawn after the solid and writing no depth
+const setOpacity = ( m : THREE.Material, o : number ) => {
+    m.opacity = o;
+    if (o < 1) m.transparent = true;
+    const u = (m as THREE.ShaderMaterial).uniforms as { uOpacity? : { value : number } } | undefined;
+    if (u?.uOpacity != null) u.uOpacity.value = o;
+};
+const ghostly = ( m : THREE.Material, ghost : boolean, opacity : number ) => {
+    if (ghost) { m.depthFunc = THREE.GreaterDepth; m.depthWrite = false; m.transparent = true; setOpacity( m, opacity * OCCLUDED_OPACITY ); }
+    else setOpacity( m, opacity );
+};
+const lineMaterial = ( c : THREE.Color, px : number, opacity : number, ghost : boolean, res : Resolution ) : LineMaterial => {
+    const m = new LineMaterial( { linewidth : px, dashed : false, toneMapped : false } );
+    m.color.copy( c ); m.resolution.set( res.width, res.height );
+    ghostly( m, ghost, opacity );
+    m.userData.base = { color : c.clone(), px : px };
+    return m;
+};
+const flatMaterial = ( c : THREE.Color, opacity : number, ghost : boolean ) : THREE.MeshBasicMaterial => {
+    const m = new THREE.MeshBasicMaterial( { color : c, toneMapped : false, side : THREE.DoubleSide } );
+    ghostly( m, ghost, opacity );
+    m.userData.base = { color : c.clone() };
+    return m;
+};
+// the round sprite: its disc, a rim of `outline` pixels outside it, constant screen size, a lit one drawn larger and in the lit colour
+const POINT_VERTEX = `
+uniform float uSize; uniform float uLitSize; uniform float uRatio; attribute float aLit; varying float vLit;
+void main() { vLit = aLit; gl_PointSize = mix( uSize, uLitSize, aLit ) * uRatio; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`;
+const POINT_FRAGMENT = `
+uniform vec3 uColor; uniform vec3 uLitColor; uniform vec3 uRim; uniform float uSize; uniform float uLitSize; uniform float uRimWidth; uniform float uOpacity; varying float vLit;
+void main() {
+    float r = length( gl_PointCoord * 2.0 - 1.0 );
+    if (r > 1.0) discard;
+    float size = mix( uSize, uLitSize, vLit );
+    vec3 body = mix( uColor, uLitColor, vLit );
+    gl_FragColor = vec4( r > 1.0 - 2.0 * uRimWidth / size ? uRim : body, uOpacity );
+    #include <colorspace_fragment>
+}`;
+const pointMaterial = ( c : THREE.Color, disc : number, lit : number, rim : number, rimColour : THREE.Color, ghost : boolean ) : THREE.ShaderMaterial => {
+    const m = new THREE.ShaderMaterial( { toneMapped : false, uniforms : {
+        uColor : { value : c.clone() }, uLitColor : { value : LIT.clone() }, uRim : { value : rimColour.clone() }, uSize : { value : disc + 2 * rim },
+        uLitSize : { value : lit + 2 * rim }, uRimWidth : { value : rim }, uRatio : { value : 1 }, uOpacity : { value : 1 } },
+        vertexShader : POINT_VERTEX, fragmentShader : POINT_FRAGMENT } );
+    ghostly( m, ghost, 1 );
+    return m;
+};
+
+/** A drawn value: what the pointer found, and the lit state of a preview (set by `light`). */
+interface Preview { value : GraphValue, on : boolean, set : ( on : boolean ) => void }
+// one set of points (all the point values of a call, one draw call): the value of each vertex and where it is
+interface PointSet { values : Array<GraphValue>, at : Float32Array, lit : THREE.BufferAttribute, on : number }
+interface Pickable { object : THREE.Object3D, value : GraphValue }
+interface Parts { previews : Array<Preview>, pickables : Array<Pickable>, sets : Array<PointSet> }
+
+// ---------------------------------------------------------------- builders
+// every builder draws its object twice: where nothing hides it, and where a solid does (the ghost)
+const both = ( parent : THREE.Object3D, make : ( ghost : boolean ) => THREE.Object3D, grab? : ( o : THREE.Object3D ) => void ) => {
+    for (const ghost of [false, true]) { const o = make( ghost ); o.userData.ghost = ghost; parent.add( o ); if (!ghost && grab) grab( o ); }
+};
+const polyline = ( parent : THREE.Object3D, pts : ArrayLike<number>, c : THREE.Color, px : number, opacity : number, res : Resolution, pickable? : ( o : THREE.Object3D ) => void ) : Array<LineMaterial> => {
+    const g = new LineGeometry(); g.setPositions( pts as Array<number> );
+    const out : Array<LineMaterial> = [];
+    both( parent, ghost => { const m = lineMaterial( c, px, opacity, ghost, res ); out.push( m ); return new Line2( g, m ); }, pickable );
+    return out;
+};
+// a mark built in pixel units: scaled before each render so it keeps its screen size
+const mark = ( at : THREE.Vector3, facing? : THREE.Quaternion ) : THREE.Group => {
+    const g = new THREE.Group(); g.userData.mark = true; g.position.copy( at );
+    if (facing) g.quaternion.copy( facing );
+    return g;
+};
+// a cone whose apex is the origin and whose axis runs back along +z: `long` pixels long
+const headGeometry = ( long : number ) : THREE.BufferGeometry => {
+    const g = new THREE.ConeGeometry( long * HEAD_WIDTH_SHARE / 2, long, 16 );
+    g.rotateX( Math.PI / 2 ); g.translate( 0, 0, -long / 2 );
+    return g;
+};
+const pointing = ( dir : THREE.Vector3 ) : THREE.Quaternion => new THREE.Quaternion().setFromUnitVectors( new THREE.Vector3( 0, 0, 1 ), dir.clone().normalize() );
+// a cone head at `at` pointing along `dir` (its apex at `at`)
+const head = ( parent : THREE.Object3D, at : THREE.Vector3, dir : THREE.Vector3, long : number, c : THREE.Color ) : Array<THREE.MeshBasicMaterial> => {
+    const g = headGeometry( long ), out : Array<THREE.MeshBasicMaterial> = [];
+    both( parent, ghost => { const m = flatMaterial( c, 1, ghost ); out.push( m ); const o = mark( at, pointing( dir ) ); o.add( new THREE.Mesh( g, m ) ); return o; } );
+    return out;
+};
+// a single round dot of constant screen size
+const dot = ( parent : THREE.Object3D, at : ArrayLike<number>, c : THREE.Color, px : number, rim : number, rimColour : THREE.Color ) : Array<THREE.ShaderMaterial> => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute( "position", new THREE.Float32BufferAttribute( Array.from( at ), 3 ) );
+    g.setAttribute( "aLit", new THREE.Float32BufferAttribute( [0], 1 ) );
+    const out : Array<THREE.ShaderMaterial> = [];
+    both( parent, ghost => { const m = pointMaterial( c, px, px, rim, rimColour, ghost ); out.push( m ); const p = new THREE.Points( g, m ); p.raycast = () => {}; return p; } );
+    return out;
+};
+const colourSetters = ( lines : Array<LineMaterial>, flats : Array<THREE.MeshBasicMaterial>, widen? : number ) => ( on : boolean ) => {
+    for (const m of lines) { const b = m.userData.base as { color : THREE.Color, px : number }; m.color.copy( on ? LIT : b.color ); m.linewidth = on && widen != null ? widen : b.px; }
+    for (const m of flats) m.color.copy( on ? LIT : (m.userData.base as { color : THREE.Color }).color );
+};
+
+// a point value joins the call's set of points; the set is made once all its points are known
+const addPoints = ( parent : THREE.Group, values : Array<GraphValue>, at : Array<number>, t : Tokens, parts : Parts ) => {
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array( at );
+    g.setAttribute( "position", new THREE.BufferAttribute( pos, 3 ) );
+    const lit = new THREE.BufferAttribute( new Float32Array( values.length ), 1 );
+    g.setAttribute( "aLit", lit );
+    const set : PointSet = { values : values, at : pos, lit : lit, on : -1 };
+    parts.sets.push( set );
+    both( parent, ghost => {
+        const p = new THREE.Points( g, pointMaterial( color( t.placement ), POINT_PX, POINT_LIT_PX, POINT_OUTLINE_PX, color( t.panel ), ghost ) );
+        p.frustumCulled = false; p.raycast = () => {};
+        return p;
+    } );
+};
+
+const buildVector = ( v : GraphValue, tip : THREE.Vector3, t : Tokens, res : Resolution, parts : Parts ) : THREE.Group => {
+    const g = new THREE.Group(), c = color( t.placement );
+    if (tip.lengthSq() == 0) {
+        const m = [] as Array<THREE.MeshBasicMaterial>;
+        both( g, ghost => { const mat = flatMaterial( c, 1, ghost ); m.push( mat ); const o = mark( new THREE.Vector3() ); o.add( new THREE.Mesh( new THREE.OctahedronGeometry( DIAMOND_PX / 2 ), mat ) ); return o; } );
+        parts.previews.push( { value : v, on : false, set : colourSetters( [], m ) } );
+        return g;
+    }
+    const shaft = polyline( g, [0, 0, 0, tip.x, tip.y, tip.z], c, VECTOR_SHAFT_PX, 1, res, o => parts.pickables.push( { object : o, value : v } ) );
+    const heads = head( g, tip, tip, VECTOR_HEAD_PX, c );
+    parts.previews.push( { value : v, on : false, set : colourSetters( shaft, heads ) } );
+    return g;
+};
+
+const buildPlane = ( v : GraphValue, p : { origin : THREE.Vector3, x : THREE.Vector3, y : THREE.Vector3, z : THREE.Vector3 }, t : Tokens, res : Resolution, parts : Parts ) : THREE.Group => {
+    const g = new THREE.Group(), c = color( t.placement ), half = PLANE_PX / 2;
+    const facing = new THREE.Quaternion().setFromRotationMatrix( new THREE.Matrix4().makeBasis( p.x.clone().normalize(), p.y.clone().normalize(), p.z.clone().normalize() ) );
+    const lines : Array<LineMaterial> = [], flats : Array<THREE.MeshBasicMaterial> = [], dots : Array<THREE.ShaderMaterial> = [];
+    const fill = new THREE.PlaneGeometry( PLANE_PX, PLANE_PX );
+    const square = new LineGeometry(); square.setPositions( [-half, -half, 0, half, -half, 0, half, half, 0, -half, half, 0, -half, -half, 0] );
+    const ticks = [[PLANE_X_TICK_PX, 0, 0], [0, PLANE_Y_TICK_PX, 0], [0, 0, PLANE_N_TICK_PX]].map( end => { const l = new LineGeometry(); l.setPositions( [0, 0, 0, ...end] ); return l; } );
+    const dotAt = new THREE.BufferGeometry();
+    dotAt.setAttribute( "position", new THREE.Float32BufferAttribute( [0, 0, PLANE_N_TICK_PX], 3 ) );
+    dotAt.setAttribute( "aLit", new THREE.Float32BufferAttribute( [0], 1 ) );
+    both( g, ghost => {
+        // one glyph: at the plane's origin, in pixel units, scaled to screen size before each render
+        const glyph = mark( p.origin, facing );
+        const f = flatMaterial( c, PLANE_FILL_OPACITY, ghost ); f.depthWrite = false; f.transparent = true; flats.push( f );
+        glyph.add( new THREE.Mesh( fill, f ) );
+        const o = lineMaterial( c, PLANE_OUTLINE_PX, 1, ghost, res ); lines.push( o );
+        glyph.add( new Line2( square, o ) );
+        for (const l of ticks) { const m = lineMaterial( c, PLANE_OUTLINE_PX, 1, ghost, res ); lines.push( m ); glyph.add( new Line2( l, m ) ); }
+        const d = pointMaterial( c, PLANE_N_DOT_PX, PLANE_N_DOT_PX, 0, c, ghost ); dots.push( d );
+        const dp = new THREE.Points( dotAt, d ); dp.raycast = () => {}; glyph.add( dp );
+        return glyph;
+    }, o => parts.pickables.push( { object : o.children[0], value : v } ) );
+    parts.previews.push( { value : v, on : false, set : on => {
+        colourSetters( lines, flats )( on );
+        for (const d of dots) { (d.uniforms.uColor.value as THREE.Color).copy( on ? LIT : c ); }
+    } } );
+    return g;
+};
+
+const buildCurve = ( v : GraphValue, pts : Float32Array, t : Tokens, res : Resolution, parts : Parts ) : THREE.Group => {
+    const g = new THREE.Group(), c = color( t.curve ), n = pts.length / 3;
+    const first = new THREE.Vector3( pts[0], pts[1], pts[2] ), last = new THREE.Vector3( pts[3 * n - 3], pts[3 * n - 2], pts[3 * n - 1] );
+    const lines = polyline( g, pts, c, CURVE_PX, 1, res, o => parts.pickables.push( { object : o, value : v } ) );
+    const dots = dot( g, [first.x, first.y, first.z], c, START_DOT_PX, 0, c );
+    const closed = first.distanceTo( last ) <= CLOSED_TOLERANCE;
+    let heads : Array<THREE.MeshBasicMaterial> = [];
+    if (!closed) {
+        // the end's direction: the last segment that has a length
+        let k = n - 2;
+        while (k > 0 && new THREE.Vector3( pts[3 * k], pts[3 * k + 1], pts[3 * k + 2] ).distanceToSquared( last ) == 0) k--;
+        const dir = last.clone().sub( new THREE.Vector3( pts[3 * k], pts[3 * k + 1], pts[3 * k + 2] ) );
+        if (dir.lengthSq() > 0) heads = head( g, last, dir, ARROW_PX, c );
+    }
+    parts.previews.push( { value : v, on : false, set : on => {
+        colourSetters( lines, heads, CURVE_LIT_PX )( on );
+        for (const d of dots) (d.uniforms.uColor.value as THREE.Color).copy( on ? LIT : c );
+    } } );
+    return g;
+};
+
+/**
+ * Draws the values: for each of type point, vector, plane, curve, surface or mesh that holds a value (and, for a curve, a surface and a
+ * mesh, the data to draw it, `preview`), a group that holds the drawing and its copy for the parts a solid hides. All the points
+ * are one Points object. A value without what it needs (no value, an error, none asked for, a shape that is not its type's) draws
+ * nothing. The result holds `userData.count`, the number of values drawn. `resolution` is the size of the view, for the lines.
+ */
+export function buildPreviews( values : ReadonlyArray<GraphValue>, t : Tokens, resolution : Resolution = { width : 1, height : 1, pixelRatio : 1 } ) : THREE.Group {
+    const root = new THREE.Group(), parts : Parts = { previews : [], pickables : [], sets : [] };
+    const pointValues : Array<GraphValue> = [], pointAt : Array<number> = [];
+    let count = 0;
+    for (const v of values) {
+        if (v.error != null || v.value === undefined || v.value === null) continue;
+        let drawn : THREE.Group | null = null;
+        switch (v.type) {
+            case "point": { const p = vec( v.value ); if (p != null) { pointValues.push( v ); pointAt.push( p.x, p.y, p.z ); count++; } break; }
+            case "vector": { const p = vec( v.value ); if (p != null) drawn = buildVector( v, p, t, resolution, parts ); break; }
+            case "plane": {
+                const o = v.value as { origin? : unknown, x? : unknown, y? : unknown, z? : unknown }, origin = vec( o.origin ), x = vec( o.x ), y = vec( o.y ), z = vec( o.z );
+                if (origin != null && x != null && y != null && z != null && x.lengthSq() > 0 && y.lengthSq() > 0 && z.lengthSq() > 0) drawn = buildPlane( v, { origin, x, y, z }, t, resolution, parts );
+                break;
+            }
+            case "curve": {
+                const pl = (v.preview as { polyline? : unknown } | undefined)?.polyline, pts = floats( pl, 3, 6 );
+                if (pts != null) drawn = buildCurve( v, pts, t, resolution, parts );
+                break;
+            }
+            default: break;
+        }
+        if (drawn != null) { root.add( drawn ); count++; }
+    }
+    if (pointValues.length > 0) addPoints( root, pointValues, pointAt, t, parts );
+    root.userData = { count : count, previews : parts.previews, pickables : parts.pickables, sets : parts.sets, resolution : resolution };
+    setResolution( root, resolution.width, resolution.height, resolution.pixelRatio );
+    return root;
+}
+
+/** The size of the view changed: every line is drawn in it, and a point's size follows the device's pixel ratio. */
+export function setResolution( group : THREE.Object3D, width : number, height : number, pixelRatio : number = 1 ) : void {
+    group.userData.resolution = { width : width, height : height, pixelRatio : pixelRatio };
+    group.traverse( o => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (m == null) return;
+        if ((m as LineMaterial).isLineMaterial) (m as LineMaterial).resolution.set( width, height );
+        const u = (m as THREE.ShaderMaterial).uniforms as { uRatio? : { value : number } } | undefined;
+        if (u?.uRatio != null) u.uRatio.value = pixelRatio;
+    } );
+}
+
+// how far a pixel reaches in the world at a depth in front of the camera
+const worldPerPixel = ( camera : THREE.Camera, depth : number, height : number ) : number => {
+    const p = camera as THREE.PerspectiveCamera, o = camera as THREE.OrthographicCamera;
+    const h = Math.max( height, 1 );
+    if (p.isPerspectiveCamera) return 2 * Math.max( depth, p.near ) * Math.tan( THREE.MathUtils.degToRad( p.fov ) / 2 ) / h / (p.zoom || 1);
+    if (o.isOrthographicCamera) return (o.top - o.bottom) / (o.zoom || 1) / h;
+    return 1;
+};
+const depthOf = ( camera : THREE.Camera, at : THREE.Vector3 ) : number => {
+    const forward = camera.getWorldDirection( new THREE.Vector3() );
+    return at.clone().sub( camera.getWorldPosition( new THREE.Vector3() ) ).dot( forward );
+};
+
+/** Before each render: every mark (arrowhead, diamond, plane glyph), built in pixels, is scaled to its screen size from its depth in front of the camera. */
+export function scaleMarks( group : THREE.Object3D, camera : THREE.Camera, height : number ) : void {
+    camera.updateMatrixWorld();
+    group.traverse( o => { if (o.userData.mark === true) o.scale.setScalar( worldPerPixel( camera, depthOf( camera, o.getWorldPosition( new THREE.Vector3() ) ), height ) ); } );
+}
+
+/** Frees the geometries and materials of a group of previews (once each, whichever objects share them). */
+export function dispose( group : THREE.Object3D ) : void {
+    const seen = new Set<{ dispose : () => void }>();
+    group.traverse( o => {
+        const m = o as THREE.Mesh;
+        if (m.geometry != null) seen.add( m.geometry );
+        for (const mat of Array.isArray( m.material ) ? m.material : m.material != null ? [m.material] : []) seen.add( mat );
+    } );
+    for (const x of seen) x.dispose();
+}
