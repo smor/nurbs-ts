@@ -64,7 +64,7 @@ Plans:
 - [x] 01-01-PLAN.md — Baseline of the editor's meshes and STL files, then the mesh packing moved into src/engine/Meshes.ts, byte for byte (tracer; ENG-01, ENG-07)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-02-PLAN.md — The engine protocol on one path: EngineClient, Engine and their messages, every fixture's first output byte-identical; #175's values on the result reply if #175 is on main (ENG-01, ENG-02, ENG-07)
+- [x] 01-02-PLAN.md — The engine protocol on one path: EngineClient, Engine and their messages, every fixture's first output byte-identical; #175's values on the result reply if #175 is on main (ENG-01, ENG-02, ENG-07)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-03-PLAN.md — The rest of the protocol: shelf, STL files byte for byte and checked for manifoldness on every shelf fixture, 507/D one-by-one-4's open edges pinned (#66), failures, unknown fields, refused requests; its types exported from nurbs-ts (ENG-02 to ENG-04)
