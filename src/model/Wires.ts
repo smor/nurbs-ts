@@ -39,6 +39,13 @@ export interface WireWhere {
 
 /** The table of wire types and conversions. */
 export class Wires {
+    /** The most a curve or a surface of a document may be: the degree (the kernel's evaluators allocate by it), ... */
+    public static readonly MAX_DEGREE = 11;
+    /** ... the control points of a curve (a document is untrusted input; the sampling cost grows with them), ... */
+    public static readonly MAX_CURVE_POINTS = 10000;
+    /** ... and the control points along one side of a surface's grid (100 by 100). */
+    public static readonly MAX_SURFACE_SIDE = 100;
+
     /** The 13 types of wire. */
     public static readonly TYPES : ReadonlyArray<WireType> = Object.freeze( ["point", "vector", "plane", "domain", "curve", "surface", "solid", "mesh",
         "number", "integer", "boolean", "text", "colour"] as Array<WireType> );
@@ -73,6 +80,128 @@ export class Wires {
     /** "an" before `integer`, "a" before every other type's name. */
     public static article( type : WireType ) : "a" | "an" {
         return type == "integer" ? "an" : "a";
+    }
+
+    /**
+     * The JSON form of a type's value written in a document, as a JSON Schema (draft 2020-12): what a port of that type
+     * holds when it is not wired. null for the types that have none on a wire port: a solid and a mesh are wired, never
+     * written, and text is written inline as a string by the node that gives it (no port takes a text wire, D-16).
+     * A number in a value may also be an expression over the document's number nodes, written as a string.
+     */
+    public static literalSchema( type : WireType ) : object | null {
+        const item = { type : ["number", "string"] };
+        const triple = { type : "array", items : item, minItems : 3, maxItems : 3 };
+        switch (type) {
+            case "integer": return { type : ["integer", "string"] };
+            case "boolean": return { type : "boolean" };
+            case "colour": return { type : "string", pattern : "^#[0-9a-fA-F]{6}$" };
+            case "domain": return { type : "array", items : item, minItems : 2, maxItems : 2 };
+            case "point": case "vector": return triple;
+            case "plane": return { type : "object", required : ["origin", "x", "y"], additionalProperties : false, properties : { origin : triple, x : triple, y : triple } };
+            case "curve": return { type : "object", required : ["degree", "knots", "points"], additionalProperties : false, properties : {
+                degree : { type : "integer", minimum : 1, maximum : Wires.MAX_DEGREE }, knots : { type : "array", items : { type : "number" } },
+                points : { type : "array", items : triple, maxItems : Wires.MAX_CURVE_POINTS },
+                weights : { type : "array", items : { type : "number", exclusiveMinimum : 0 } } } };
+            case "surface": return { type : "object", required : ["degreeU", "degreeV", "knotsU", "knotsV", "points"], additionalProperties : false, properties : {
+                degreeU : { type : "integer", minimum : 1, maximum : Wires.MAX_DEGREE }, degreeV : { type : "integer", minimum : 1, maximum : Wires.MAX_DEGREE },
+                knotsU : { type : "array", items : { type : "number" } }, knotsV : { type : "array", items : { type : "number" } },
+                points : { type : "array", items : { type : "array", items : triple, maxItems : Wires.MAX_SURFACE_SIDE }, maxItems : Wires.MAX_SURFACE_SIDE },
+                weights : { type : "array", items : { type : "array", items : { type : "number", exclusiveMinimum : 0 } } } } };
+            default: return null;
+        }
+    }
+
+    /**
+     * Whether `value` is a valid JSON form of `type` (`literalSchema`, and what a schema cannot see: the knot count of
+     * a curve, clamped ends, one weight per point). null when it is, else the reason in plain words. Only the keys of
+     * each form are read, by name: a parsed object is never spread into another, so a "__proto__" key is refused as an
+     * unknown key and changes nothing.
+     */
+    public static check( type : WireType, value : unknown ) : string | null {
+        const isItem = ( x : unknown ) => typeof x == "string" || (typeof x == "number" && Number.isFinite( x ));
+        const triple = ( x : unknown ) => Array.isArray( x ) && x.length == 3 && x.every( isItem );
+        const keys = ( o : object, allowed : Array<string>, need : Array<string> ) : string | null => {
+            for (const k of Object.keys( o )) if (!allowed.includes( k )) return `"${k}" is not a key of ${Wires.article( type )} ${type} (${allowed.join( ", " )})`;
+            for (const k of need) if (!Object.prototype.hasOwnProperty.call( o, k )) return `${Wires.article( type )} ${type} needs "${k}"`;
+            return null;
+        };
+        const record = ( x : unknown ) : x is { [k : string] : unknown } => x != null && typeof x == "object" && !Array.isArray( x );
+        const knots = ( ks : unknown, degree : number, count : number, what : string ) : string | null => {
+            if (!Array.isArray( ks ) || !ks.every( k => typeof k == "number" && Number.isFinite( k ) )) return `${what} must be a list of numbers`;
+            if (ks.length != count + degree + 1) return `${what} must number points + degree + 1 = ${count + degree + 1}, not ${ks.length}`;
+            for (let i = 1; i < ks.length; i++) if (ks[i] < ks[i - 1]) return `${what} must never decrease`;
+            for (let i = 1; i <= degree; i++) if (ks[i] != ks[0] || ks[ks.length - 1 - i] != ks[ks.length - 1]) return `the first and last degree + 1 knots of ${what} must be equal`;
+            if (!(ks[0] < ks[ks.length - 1])) return `${what} must start below where it ends`;
+            return null;
+        };
+        const degree = ( d : unknown ) => typeof d == "number" && Number.isInteger( d ) && d >= 1 && d <= Wires.MAX_DEGREE;
+        switch (type) {
+            case "integer":
+                if (typeof value == "string") return null;
+                return typeof value == "number" && Number.isSafeInteger( value ) ? null : "an integer is a whole number from -9007199254740991 to 9007199254740991, or an expression";
+            case "boolean": return typeof value == "boolean" ? null : "a boolean is true or false";
+            case "colour": return typeof value == "string" && /^#[0-9a-fA-F]{6}$/.test( value ) ? null : "a colour is written #rrggbb";
+            case "domain": return Array.isArray( value ) && value.length == 2 && value.every( isItem ) ? null : "a domain has 2 values, from and to";
+            case "point": return triple( value ) ? null : "a point has 3 coordinates";
+            case "vector": return triple( value ) ? null : "a vector has 3 components";
+            case "plane": {
+                if (!record( value )) return "a plane is { origin, x, y }";
+                const bad = keys( value, ["origin", "x", "y"], ["origin", "x", "y"] );
+                if (bad != null) return bad;
+                for (const k of ["origin", "x", "y"]) if (!triple( value[k] )) return `the ${k} of a plane has 3 values`;
+                return null;
+            }
+            case "curve": {
+                if (!record( value )) return "a curve is { degree, knots, points, weights }";
+                const bad = keys( value, ["degree", "knots", "points", "weights"], ["degree", "knots", "points"] );
+                if (bad != null) return bad;
+                if (!degree( value.degree )) return `the degree of a curve is a whole number from 1 to ${Wires.MAX_DEGREE}`;
+                const ps = value.points, p = value.degree as number;
+                if (!Array.isArray( ps ) || ps.length > Wires.MAX_CURVE_POINTS || !ps.every( triple )) return `points must be a list of up to ${Wires.MAX_CURVE_POINTS} points of 3 values`;
+                if (ps.length < p + 1) return `a curve of degree ${p} needs at least ${p + 1} points`;
+                const k = knots( value.knots, p, ps.length, "knots" );
+                if (k != null) return k;
+                const w = value.weights;
+                if (w !== undefined && (!Array.isArray( w ) || w.length != ps.length || !w.every( x => typeof x == "number" && Number.isFinite( x ) && x > 0 ))) return "weights must be positive, one per point";
+                return null;
+            }
+            case "surface": {
+                if (!record( value )) return "a surface is { degreeU, degreeV, knotsU, knotsV, points, weights }";
+                const bad = keys( value, ["degreeU", "degreeV", "knotsU", "knotsV", "points", "weights"], ["degreeU", "degreeV", "knotsU", "knotsV", "points"] );
+                if (bad != null) return bad;
+                if (!degree( value.degreeU ) || !degree( value.degreeV )) return `the degrees of a surface are whole numbers from 1 to ${Wires.MAX_DEGREE}`;
+                const ps = value.points, pu = value.degreeU as number, pv = value.degreeV as number;
+                if (!Array.isArray( ps ) || ps.length > Wires.MAX_SURFACE_SIDE || ps.length < pu + 1) return `points must be a grid of ${pu + 1} to ${Wires.MAX_SURFACE_SIDE} rows`;
+                const nv = Array.isArray( ps[0] ) ? ps[0].length : 0;
+                if (nv < pv + 1 || nv > Wires.MAX_SURFACE_SIDE || !ps.every( row => Array.isArray( row ) && row.length == nv && row.every( triple ) ))
+                    return `every row of points must hold the same ${pv + 1} to ${Wires.MAX_SURFACE_SIDE} points of 3 values`;
+                const ku = knots( value.knotsU, pu, ps.length, "knotsU" );
+                if (ku != null) return ku;
+                const kv = knots( value.knotsV, pv, nv, "knotsV" );
+                if (kv != null) return kv;
+                const w = value.weights;
+                if (w !== undefined && (!Array.isArray( w ) || w.length != ps.length || !w.every( row => Array.isArray( row ) && row.length == nv && row.every( x => typeof x == "number" && Number.isFinite( x ) && x > 0 ) )))
+                    return "weights must be positive, one per point";
+                return null;
+            }
+            default: return null;
+        }
+    }
+
+    /**
+     * The message of a value that is not what its port takes: the node and port, the type, and what to do next (D-04).
+     */
+    public static invalid( node : string, port : string, type : WireType, reason : string ) : string {
+        return `Graph: "${node}.${port}" takes ${Wires.article( type )} ${type}, but the value is not one: ${reason}; correct the value at "${node}.${port}"`;
+    }
+
+    /**
+     * The message of a conversion that failed on the value it was given (the UI spec's third template): the node and
+     * port, the type it takes, the node and output it comes from and that type, why it failed, and what to do next.
+     */
+    public static failed( where : WireWhere, want : WireType, have : WireType, reason : string ) : string {
+        return `Graph: "${where.node}.${where.port}" takes ${Wires.article( want )} ${want}; converting "${where.from}.${where.out}" from ${Wires.article( have )} ${have} failed: ${reason}; `
+            + `change the value at "${where.from}.${where.out}" or connect another ${want} output`;
     }
 
     /**

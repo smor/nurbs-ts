@@ -237,10 +237,14 @@ function WireInput( { id, k, port, type } : { id : string, k : string, port : Gr
     const r = ref( G().nodes[id].in?.[k] );
     const name = `${port.label}: ${type}`;
     const optional = "optional" in port && port.optional === true;
+    // a port with a value of its own and no wire shows it, compactly and read only (each kind gets its control in a later plan)
+    const own = r ? undefined : G().nodes[id].in?.[k] ?? ("value" in port ? port.value : undefined);
+    const shown = own === undefined ? "" : (typeof own == "string" ? own : JSON.stringify( own ));
     return <div className="row">
         <Handle type="target" position={Position.Left} id={k} className={"h-" + type} title={name} aria-label={name} />
         <span className="lbl">{port.label}</span><span className="ty">{type}</span>
-        <span className="wired">{r ? "← " + (G().nodes[r[0]]?.label ?? r[0]) : optional ? "nothing" : `connect ${Wires.article( type )} ${type}`}</span>
+        <span className="wired" title={shown.length > 28 ? shown : undefined}>{r ? "← " + (G().nodes[r[0]]?.label ?? r[0])
+            : own !== undefined ? (shown.length > 28 ? shown.slice( 0, 27 ) + "…" : shown) : optional ? "nothing" : `connect ${Wires.article( type )} ${type}`}</span>
     </div>;
 }
 
@@ -307,7 +311,8 @@ function GraphNodeView( { id } : NodeProps ) {
                 <Handle type="target" position={Position.Left} id={k} className="h-solid" />
                 <span className="lbl">{p.label}</span>
                 <span className="wired">{ref( nd.in?.[k] ) ? "← " + (G().nodes[ref( nd.in?.[k] )![0]]?.label ?? ref( nd.in?.[k] )![0]) : p.optional ? "nothing" : "connect a solid"}</span></div>
-            : p.kind == "curve" ? <WireInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
+            : p.kind == "curve" || p.kind == "integer" || p.kind == "boolean" || p.kind == "colour" || p.kind == "domain" || p.kind == "point" || p.kind == "vector"
+                || p.kind == "plane" || p.kind == "surface" || p.kind == "mesh" ? <WireInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
             : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
             : <TextInput key={k} id={id} k={k} port={p} /> )}
         {Object.entries( t.outputs ).map( ([k, ty]) => <div className="row out" key={k}>
@@ -545,8 +550,8 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
 }
 
 // ---------------------------------------------------------------- palette
-const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"],
-    ["boolean", "Booleans"], ["logic", "Switches"], ["finish", "Finishing"], ["look", "Looks"]];
+const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["value", "Values"], ["point", "Points"], ["surface", "Surfaces"],
+    ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"], ["boolean", "Booleans"], ["logic", "Switches"], ["finish", "Finishing"], ["look", "Looks"], ["mesh", "Meshes"]];
 
 function Palette( { add, remove } : { add : ( type : string, use? : string ) => void, remove : ( name : string ) => void } ) {
     const [q, setQ] = useState( "" );

@@ -133,6 +133,7 @@ import { Graph, GraphError } from "./model/Graph.js";
 import { Wires } from "./model/Wires.js";
 export type { WireType, CurveKind } from "./model/Wires.js";
 export type { WireConversion, WireAccept } from "./model/Wires.js";
+export type { GraphPlane, GraphCurveData, GraphSurfaceData } from "./model/Graph.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";

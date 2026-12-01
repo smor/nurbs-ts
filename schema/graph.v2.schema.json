@@ -179,6 +179,16 @@
             "finish/round",
             "finish/offset",
             "finish/shell",
+            "integer",
+            "boolean",
+            "text",
+            "colour",
+            "domain",
+            "point",
+            "vector",
+            "plane",
+            "curve",
+            "surface",
             "component"
           ]
         }
@@ -1526,6 +1536,126 @@
           },
           "then": {
             "$ref": "#/$defs/finish.shell"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "integer"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/integer"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "boolean"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/boolean"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "text"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "colour"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/colour"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "domain"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/domain"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "point"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/point"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "vector"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/vector"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "plane"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/plane"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "curve"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/curve"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "surface"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/surface"
           }
         },
         {
@@ -6581,6 +6711,631 @@
               "type": "string",
               "description": "open faces",
               "default": ""
+            }
+          }
+        }
+      }
+    },
+    "integer": {
+      "title": "Integer",
+      "description": "A whole number, for a count or an index: other nodes read it by a wire or by its id in an expression. A number is not an integer: there is no wire from one to the other",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "integer"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                }
+              ],
+              "description": "value: an integer, \"@node\" or its value written out",
+              "default": 1
+            }
+          }
+        }
+      }
+    },
+    "boolean": {
+      "title": "Boolean",
+      "description": "True or false",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "boolean"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "description": "value: a boolean, \"@node\" or its value written out",
+              "default": false
+            }
+          }
+        }
+      }
+    },
+    "text": {
+      "title": "Text",
+      "description": "A piece of text, to show in a readout; no port takes text on a wire yet",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "string",
+              "description": "text",
+              "default": ""
+            }
+          }
+        }
+      }
+    },
+    "colour": {
+      "title": "Colour",
+      "description": "A colour written #rrggbb",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "colour"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                }
+              ],
+              "description": "value: a colour, \"@node\" or its value written out",
+              "default": "#b5653a"
+            }
+          }
+        }
+      }
+    },
+    "domain": {
+      "title": "Domain",
+      "description": "An interval from one number to another; a number on a wire stands for the interval from 0 to it",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "domain"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              ],
+              "description": "value: a domain, \"@node\" or its value written out",
+              "default": [
+                0,
+                1
+              ]
+            }
+          }
+        }
+      }
+    },
+    "point": {
+      "title": "Point",
+      "description": "A point (x, y, z) in millimetres",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "point"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              ],
+              "description": "value: a point, \"@node\" or its value written out",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      }
+    },
+    "vector": {
+      "title": "Vector",
+      "description": "A vector (x, y, z); a point on a wire stands for the vector from the origin to it",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "vector"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              ],
+              "description": "value: a vector, \"@node\" or its value written out",
+              "default": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      }
+    },
+    "plane": {
+      "title": "Plane",
+      "description": "A plane: an origin and two axes x and y, which the node that uses it makes unit and square",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "plane"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "origin",
+                    "x",
+                    "y"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "origin": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "x": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "y": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    }
+                  }
+                }
+              ],
+              "description": "value: a plane, \"@node\" or its value written out",
+              "default": {
+                "origin": [
+                  0,
+                  0,
+                  0
+                ],
+                "x": [
+                  1,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  1,
+                  0
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "curve": {
+      "title": "Curve",
+      "description": "A NURBS curve written out: its degree, knots, control points and weights. Wire it into the path of a pipe or a sweep",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "curve"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "degree",
+                    "knots",
+                    "points"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "degree": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 11
+                    },
+                    "knots": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": [
+                            "number",
+                            "string"
+                          ]
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      "maxItems": 10000
+                    },
+                    "weights": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    }
+                  }
+                }
+              ],
+              "description": "value: a curve, \"@node\" or its value written out",
+              "default": {
+                "degree": 3,
+                "knots": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "points": [
+                  [
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    10,
+                    20,
+                    0
+                  ],
+                  [
+                    30,
+                    -10,
+                    0
+                  ],
+                  [
+                    40,
+                    10,
+                    0
+                  ]
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "surface": {
+      "title": "Surface",
+      "description": "A NURBS surface written out: degrees, knots and a grid of control points",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "surface"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "degreeU",
+                    "degreeV",
+                    "knotsU",
+                    "knotsV",
+                    "points"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "degreeU": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 11
+                    },
+                    "degreeV": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 11
+                    },
+                    "knotsU": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "knotsV": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "number",
+                              "string"
+                            ]
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "maxItems": 100
+                      },
+                      "maxItems": 100
+                    },
+                    "weights": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "description": "value: a surface, \"@node\" or its value written out",
+              "default": {
+                "degreeU": 1,
+                "degreeV": 1,
+                "knotsU": [
+                  0,
+                  0,
+                  1,
+                  1
+                ],
+                "knotsV": [
+                  0,
+                  0,
+                  1,
+                  1
+                ],
+                "points": [
+                  [
+                    [
+                      0,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      20,
+                      0
+                    ]
+                  ],
+                  [
+                    [
+                      20,
+                      0,
+                      0
+                    ],
+                    [
+                      20,
+                      20,
+                      5
+                    ]
+                  ]
+                ]
+              }
             }
           }
         }
