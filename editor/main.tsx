@@ -19,6 +19,7 @@ import { ParamMenu } from "./controls/ParamMenu.js";
 import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
 import { layout } from "./shelf.js";
+import { verdict } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
@@ -296,6 +297,10 @@ function GraphNodeView( { id } : NodeProps ) {
                 <Handle type="target" position={Position.Left} id={k} className="h-solid" />
                 <span className="lbl">{p.label}</span>
                 <span className="wired">{ref( nd.in?.[k] ) ? "← " + (G().nodes[ref( nd.in?.[k] )![0]]?.label ?? ref( nd.in?.[k] )![0]) : p.optional ? "nothing" : "connect a solid"}</span></div>
+            : p.kind == "curve" ? <div className="row" key={k}>
+                <Handle type="target" position={Position.Left} id={k} className="h-curve" />
+                <span className="lbl">{p.label}</span>
+                <span className="wired">{ref( nd.in?.[k] ) ? "← " + (G().nodes[ref( nd.in?.[k] )![0]]?.label ?? ref( nd.in?.[k] )![0]) : p.optional ? "nothing" : "connect a curve"}</span></div>
             : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
             : <TextInput key={k} id={id} k={k} port={p} /> )}
         {Object.entries( t.outputs ).map( ([k, ty]) => <div className="row out" key={k}>
@@ -693,7 +698,7 @@ function App() {
     const isValidConnection = ( c : Edge | Connection ) => {
         if (c.source == c.target) return false;
         const out = T( c.source )?.outputs[c.sourceHandle ?? ""], inp = T( c.target )?.inputs[c.targetHandle ?? ""];
-        return inp != null && out != null && inp.kind == out;
+        return inp != null && out != null && verdict( out, inp ).verdict != "refused";
     };
     const onNodeDragStop = ( _e : unknown, _n : Node, moved : Node[] ) => {
         for (const n of moved) view()[n.id] = { x : Math.round( n.position.x ), y : Math.round( n.position.y ) };
