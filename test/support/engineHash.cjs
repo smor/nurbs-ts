@@ -44,6 +44,12 @@ function fileDigest(data) {
 	return sha([data instanceof ArrayBuffer ? Buffer.from(data) : bytes(data)]);
 }
 
+// the looks of a result, as the baseline's `looks` field was recorded: the SHA-256 of their JSON (each look with the names of
+// the faces it covers), or null when there are none; test/testEngineEditor.cjs and test/support/workerFields.cjs use the same recipe
+function looksDigest(looks) {
+	return looks == null ? null : sha([Buffer.from(JSON.stringify(looks), 'utf8')]);
+}
+
 // the fixture documents: every *.graph.json directly inside DIRS, sorted by repo-relative path
 var FIXTURES = [].concat.apply([], DIRS.map(function (d) {
 	return fs.readdirSync(path.join(ROOT, d)).filter(function (f) { return /\.graph\.json$/.test(f); }).map(function (f) { return d + '/' + f; });
@@ -70,7 +76,7 @@ function record(replies, file) {
 		volume : result.volume,
 		verdict : result.verdict.kind,
 		reasons : result.verdict.reasons,
-		looks : result.looks == null ? null : sha([Buffer.from(JSON.stringify(result.looks), 'utf8')]),
+		looks : looksDigest(result.looks),
 		stl : fileDigest(file.data)
 	};
 }
@@ -104,7 +110,7 @@ async function collectShelf(lib, resolve) {
 		var replies = await view.run({ doc : JSON.parse(fs.readFileSync(path.join(ROOT, f.file), 'utf8')), shelf : true });
 		var parts = {};
 		replies.filter(function (r) { return r.kind == 'part'; }).forEach(function (r) {
-			var p = parts[r.part] || (parts[r.part] = { analysis : null, view : null, verdict : r.verdict, looks : r.looks == null ? null : sha([Buffer.from(JSON.stringify(r.looks), 'utf8')]) });
+			var p = parts[r.part] || (parts[r.part] = { analysis : null, view : null, verdict : r.verdict, looks : looksDigest(r.looks) });
 			p[r.refine ? 'view' : 'analysis'] = digest(r);
 		});
 		out[f.file] = { replies : replies, parts : parts };
@@ -112,7 +118,7 @@ async function collectShelf(lib, resolve) {
 	return out;
 }
 
-module.exports = { FIXTURES : FIXTURES, KEYS : KEYS, digest : digest, fileDigest : fileDigest, collect : collect, collectShelf : collectShelf };
+module.exports = { FIXTURES : FIXTURES, KEYS : KEYS, digest : digest, fileDigest : fileDigest, looksDigest : looksDigest, collect : collect, collectShelf : collectShelf };
 
 // run as a script: print the records, and end by itself so that a pipe receives every byte
 if (require.main === module) collect(require('../../dist/index.js')).then(function (records) { process.stdout.write(JSON.stringify(records, null, 1) + '\n'); });
