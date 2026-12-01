@@ -158,7 +158,7 @@ Plans:
 - [x] 04-07-PLAN.md — Values and preview data from the library (Graph.values), names proven to survive an edit on built values; the editor's worker sends values and the failing node and port (WIRE-02, WIRE-03)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 04-08-PLAN.md — Readouts for domain, integer, boolean, text and colour; Preview toggles kept in view.preview (WIRE-02)
+- [x] 04-08-PLAN.md — Readouts for domain, integer, boolean, text and colour; Preview toggles kept in view.preview (WIRE-02)
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 04-09-PLAN.md — 3D previews of points, vectors, planes, curves, surfaces and meshes, names on hover; the owner's look at two documents in both themes, a blocking checkpoint before 04-10 (WIRE-02, WIRE-03)
