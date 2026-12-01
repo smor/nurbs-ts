@@ -935,6 +935,10 @@ export class Graph {
         // a function input, as the expression it is at one value of its variable: the variable becomes that number,
         // in parentheses, and the number nodes it names stay names, so the model keeps the parameters
         const sampler = ( id : string, k : string ) : ( t : number ) => ModelValue => {
+            // a function a wired curve replaces is never sampled (`curvePort` refuses it given beside the wire), so an empty one is not read
+            for (const [q, c] of Object.entries( types[id].inputs ))
+                if (c.kind == "curve" && (c.replaces ?? []).includes( k ) && Graph.wired( nodes[id].in?.[q] ))
+                    return () => { throw new Error( `Graph: "${id}.${k}" is replaced by the curve wired into "${id}.${q}"` ); };
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "function" }>;
             const def = definition( id, k );
             return ( t : number ) => substitute( def, p.variable, t );
@@ -1270,7 +1274,7 @@ export class Graph {
             here( { node : id, type : nodes[id].type, port : k } );
             if (typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be a reference like "@node", not ${JSON.stringify( v )}` );
             for (const r of p.replaces ?? [])
-                if (nodes[id].in?.[r] != null) throw new Error( `Graph: "${id}.${k}" is wired, so "${id}.${r}" would be ignored; remove ${(p.replaces ?? []).join( ", " ).replace( /, ([^,]*)$/, " and $1" )} from "${id}" or the wire` );
+                if (Graph.wired( nodes[id].in?.[r] )) throw new Error( `Graph: "${id}.${k}" is wired, so "${id}.${r}" would be ignored; remove ${(p.replaces ?? []).join( ", " ).replace( /, ([^,]*)$/, " and $1" )} from "${id}" or the wire` );
             const c = curveOf( wire( id, k, v, "curve" ) );
             return ( t : number ) => curveAt( c, t );
         };

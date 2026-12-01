@@ -160,6 +160,14 @@ describe("wire types (#175)", function () {
 			refused(one).message.should.equal('Graph: "s.path" is wired, so "s.x" would be ignored; remove x, y and z from "s" or the wire');
 		});
 
+		it('takes an empty x, y or z beside a wired path as not given, as the other replaced ports are read', function () {
+			var c = { version : 2, nodes : { c : { type : 'curve/line', in : { from : [0, 0, 0], to : [0, 0, 20] } }, p : { type : 'freeform/pipe', in : { path : '@c', x : '', y : ' ', z : '' } } }, outputs : { s : '@p' } };
+			var plain = { version : 2, nodes : { c : { type : 'curve/line', in : { from : [0, 0, 0], to : [0, 0, 20] } }, p : { type : 'freeform/pipe', in : { path : '@c' } } }, outputs : { s : '@p' } };
+			JSON.stringify(Graph.compile(c)).should.equal(JSON.stringify(Graph.compile(plain)));
+			var s2 = { version : 2, nodes : { a : curve(), b : curve(), s : { type : 'profile/sweep2', in : { path : '@a', path2 : '@b', x2 : '' } } }, outputs : { s : '@s' } };
+			Graph.compile(s2).features.should.have.property('s');
+		});
+
 		it('still builds a pipe and a sweep with no path from their own functions', function () {
 			var r = new Graph().evaluate({ version : 2, nodes : { p : { type : 'freeform/pipe', in : { samples : 8 } } }, outputs : { s : '@p' } });
 			r.result.report.volume.should.be.greaterThan(0);
