@@ -28,8 +28,8 @@ export function verdict( have : WireType, p : GraphPort ) : WireAccept {
     return Graph.accepts( p, have );
 }
 
-/** The class of the edge that carries a wire of this type: `e-number`, `e-solid`, `e-curve`, ... */
-export function edgeClass( type : Shown ) : string {
+/** The class of the edge that carries a wire of this type: `e-number`, `e-solid`, `e-curve`, ...; `e-failed` for a wire drawn failed. */
+export function edgeClass( type : Shown | "failed" ) : string {
     return "e-" + type;
 }
 
@@ -239,7 +239,7 @@ function mergedGives( doc : GraphDocument, id : string, library : Library ) : Wi
 }
 
 // ---------------------------------------------------------------- edges
-/** What an edge says about its wire, for the chips of a converted or failed wire (Plan 06). */
+/** What an edge says about its wire, for its chip and its label: what it carries, what the port takes, whether it is converted, refused or failed. */
 export type EdgeData = {
     // the type the source gives (null when it cannot be told), the type the port takes ("geometry" for a port that takes a list), the kind of a curve
     src : WireType | null;
@@ -249,16 +249,34 @@ export type EdgeData = {
     verdict : WireAccept["verdict"];
     // the port of the document that holds the wire (a transform's "geometry" is drawn on the handle "of")
     port : string;
+    // drawn failed: the table refuses the wire (a document written by hand or by an older editor can hold one), or the evaluation failed at it
+    failed : boolean;
 };
+
+/**
+ * Where an evaluation failed, as the worker's reply gives it (`failure`: the fields of a `GraphError`): the stage, and the node, its
+ * type, the port and the output it names when it names them.
+ */
+export interface Failure {
+    stage : string;
+    node? : string;
+    type? : string;
+    port? : string;
+    output? : string;
+}
 
 /** One wire of the document as the canvas draws it: from an output handle of one node to an input handle of another. */
 export interface WireEdge {
     id : string;
+    // the custom edge that draws the chip (`wire`)
+    type : "wire";
     source : string;
     sourceHandle : string;
     target : string;
     targetHandle : string;
     className : string;
+    // what a screen reader says of the wire (`edgeAria`)
+    ariaLabel : string;
     data : EdgeData;
 }
 
@@ -267,8 +285,12 @@ export interface WireEdge {
  * the type that output gives (the resolved type of a transform's output, `e-geometry` when it is not known). One output
  * wired into several inputs gives several edges from the same handle. A wire held by a transform's "geometry", or leaving its
  * "geometry" output, is drawn on the merged handles `of` and `solid` (D-12).
+ *
+ * An edge is drawn failed (class `e-failed`, `data.failed`) when the table refuses its wire (`Wires.accepts`, from a source whose
+ * type is known into a port that takes a wire), or when the evaluation's `failure` names the node and the port it goes into. A
+ * failure that names a node or a port with no wire marks nothing. The edge is kept: nothing is dropped from the document.
  */
-export function edgesOf( doc : GraphDocument, typeOf : TypeOf, library : Library = doc.components ?? {} ) : Array<WireEdge> {
+export function edgesOf( doc : GraphDocument, typeOf : TypeOf, library : Library = doc.components ?? {}, failure : Failure | null = null ) : Array<WireEdge> {
     return Object.entries( doc.nodes ).flatMap( ([id, nd]) => Object.entries( nd.in ?? {} ).flatMap( ([k, v]) => {
         const r = ref( v );
         const t = r ? typeOf( r[0] ) : null;
@@ -281,11 +303,98 @@ export function edgesOf( doc : GraphDocument, typeOf : TypeOf, library : Library
         const sourceHandle = rowsOf( t ).outputs.find( o => o.merged == port )?.key ?? port;
         const targetType = typeOf( id );
         const targetHandle = targetType == null ? k : rowsOf( targetType ).inputs.find( i => i.merged == k )?.key ?? k;
-        return [{ id : `${id}.${k}`, source : r[0], sourceHandle : sourceHandle, target : id, targetHandle : targetHandle, className : edgeClass( s?.type ?? "geometry" ),
-            data : { src : s?.type ?? null, dst : want == null ? null : typeof want == "string" ? want : "geometry", ...(s?.kind != null ? { kind : s.kind } : {}),
-                verdict : s == null || want == null ? "refused" as const : Wires.accepts( want, s.type ).verdict, port : k } }];
+        const verdict = s == null || want == null ? "refused" as const : Wires.accepts( want, s.type ).verdict;
+        // refused by the table: only where both ends are known (a source that gives nothing yet, or a port that takes a wire as an expression, is not a refusal)
+        const failed = (s != null && want != null && verdict == "refused") || (failure != null && failure.node == id && failure.port == k);
+        const data : EdgeData = { src : s?.type ?? null, dst : want == null ? null : typeof want == "string" ? want : "geometry", ...(s?.kind != null ? { kind : s.kind } : {}),
+            verdict : verdict, port : k, failed : failed };
+        const edge = { id : `${id}.${k}`, type : "wire" as const, source : r[0], sourceHandle : sourceHandle, target : id, targetHandle : targetHandle,
+            className : failed ? edgeClass( "failed" ) : edgeClass( s?.type ?? "geometry" ), data : data };
+        return [{ ...edge, ariaLabel : edgeLabel( doc, typeOf, library, edge ) }];
     } ) );
 }
+
+// ---------------------------------------------------------------- chips, labels and the legend
+/** What a wire's chip shows: its text, the colour token of its dot and border (null for the failed chip, which is drawn in the bad colour), and whether it is the failed one. */
+export interface Chip {
+    text : string;
+    token : string | null;
+    failed : boolean;
+}
+
+/**
+ * The chip on a wire (UI spec, "A converted wire", "Other wires: type chip", "A refused or failed wire"): a failed wire says `× point → solid`; a converted wire
+ * `point → vector`, with the colour of the type it becomes; every other wire whose type is neither number nor solid its type, `curve` or `curve · arc` when the
+ * kind is known, in its own colour; a number or solid wire none. `converted` and the type chips are shown when the wire is hovered, focused or selected (the
+ * failed and converted ones always: see `chipAlways`).
+ */
+export function chipOf( d : EdgeData ) : Chip | null {
+    if (d.failed) return { text : `× ${d.src ?? "nothing"} → ${d.dst ?? "port"}`, token : null, failed : true };
+    if (d.src == null) return null;
+    if (d.verdict == "converted" && d.dst != null) return { text : `${d.src} → ${d.dst}`, token : FAMILIES[d.dst].token, failed : false };
+    if (d.src == "number" || d.src == "solid") return null;
+    return { text : d.kind != null ? `${d.src} · ${d.kind}` : d.src, token : FAMILIES[d.src].token, failed : false };
+}
+
+/** The text of the chip of a wire, or null when it has none. */
+export function chipText( d : EdgeData ) : string | null {
+    return chipOf( d )?.text ?? null;
+}
+
+/** Whether the chip of a wire is shown at rest: the chip of a converted wire and of a failed one. The others show on hover, focus and selection. */
+export function chipAlways( d : EdgeData ) : boolean {
+    return d.failed || d.verdict == "converted";
+}
+
+/**
+ * What a screen reader says of a wire: `{source node} {output} ({type}) to {target node} {input} ({type})`, ending `, converted` for a converted wire
+ * and `, failed` for a failed one, so colour is never the only signal.
+ */
+export function edgeAria( srcNode : string, srcPort : string, srcType : string, dstNode : string, dstPort : string, dstType : string, state? : "converted" | "failed" ) : string {
+    return `${srcNode} ${srcPort} (${srcType}) to ${dstNode} ${dstPort} (${dstType})${state == null ? "" : ", " + state}`;
+}
+
+// the words of an edge: the nodes as sentences name them, the ports by the label their row shows
+function edgeLabel( doc : GraphDocument, typeOf : TypeOf, library : Library, e : Omit<WireEdge, "ariaLabel"> ) : string {
+    const name = ( id : string ) => nodeName( doc.nodes[id]?.label, typeOf( id )?.title ?? id, id );
+    const from = typeOf( e.source ), to = typeOf( e.target );
+    const out = from == null ? undefined : rowsOf( from ).outputs.find( o => o.key == e.sourceHandle );
+    const inp = to == null ? undefined : rowsOf( to ).inputs.find( i => i.key == e.targetHandle );
+    const srcPort = out?.merged != null ? outputLook( doc, e.source, library )?.label ?? e.sourceHandle : e.sourceHandle;
+    const dstPort = inp?.merged != null ? inputLook( doc, e.target, library )?.label ?? e.targetHandle : inp?.port.label ?? e.targetHandle;
+    return edgeAria( name( e.source ), srcPort, e.data.src ?? "geometry", name( e.target ), dstPort, e.data.dst ?? "value", e.data.failed ? "failed" : e.data.verdict == "converted" ? "converted" : undefined );
+}
+
+/**
+ * What the row of a failed wire reads (the target row, in the bad colour): `× Point (p) gives a point`, the source named as sentences name it. The
+ * engine's message, which says what to do next, shows in the readout below.
+ */
+export function failedText( doc : GraphDocument, typeOf : TypeOf, e : { source : string, data : EdgeData } ) : string {
+    const name = nodeName( doc.nodes[e.source]?.label, typeOf( e.source )?.title ?? e.source, e.source );
+    return e.data.src == null ? `× ${name} gives nothing` : `× ${name} gives ${a( e.data.src )}`;
+}
+
+/** The one-line meaning of a lossless conversion, from the library's table, for the title of a converted wire (null when the table has none for this pair). */
+export function conversionNote( src : WireType, dst : WireType ) : string | null {
+    return Wires.CONVERSIONS.entries.find( x => x.from == src && x.to == dst )?.note ?? null;
+}
+
+/** One row of the Port types legend: a type, the name of its family, and `from {type}` for a type a lossless conversion makes. */
+export interface LegendRow {
+    type : Shown;
+    family : string;
+    from : string | null;
+}
+
+/**
+ * The Port types legend (UI spec, "Types legend"): the 13 types and geometry, in the spec's order, each with its family from `FAMILIES`
+ * and its `from {type}` from the lossless entries of `Wires.CONVERSIONS`. It is a table, so it needs no evaluation and cannot fail.
+ */
+export const LEGEND : ReadonlyArray<LegendRow> = Object.freeze( ( ["point", "vector", "plane", "domain", "curve", "surface", "solid", "mesh", "number", "integer", "boolean", "text", "colour", "geometry"] as Array<Shown> )
+    .map( ( type ) : LegendRow => {
+        const from = Wires.CONVERSIONS.entries.filter( c => c.lossless && c.to == type ).map( c => c.from );
+        return Object.freeze( { type : type, family : FAMILIES[type].family, from : from.length == 0 ? null : `from ${from.join( ", " )}` } );
+    } ) );
 
 /**
  * The text a wired input row reads, `← {node}` and through a conversion `← {node} (as vector)`, or null when the input holds no

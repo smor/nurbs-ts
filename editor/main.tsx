@@ -2,8 +2,8 @@
 // the canvas's nodes and edges are derived from it, and every edit is written back into it and sent to the worker.
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, createContext, useContext, useMemo } from "react";
-import { ReactFlow, ReactFlowProvider, Handle, Position, useNodesState, useEdgesState, useReactFlow, useConnection, Background, Controls, MiniMap } from "@xyflow/react";
-import type { Node, Edge, Connection, NodeProps, FinalConnectionState } from "@xyflow/react";
+import { ReactFlow, ReactFlowProvider, Handle, Position, BaseEdge, EdgeLabelRenderer, getBezierPath, useNodesState, useEdgesState, useReactFlow, useConnection, Background, Controls, MiniMap } from "@xyflow/react";
+import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState } from "@xyflow/react";
 import flowCss from "@xyflow/react/dist/style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -20,8 +20,8 @@ import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
 import { layout } from "./shelf.js";
 import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge, dragClass, dragType, FAMILIES,
-    literalText, literalHint, parseLiteral, writeLiteral } from "./wires.js";
-import type { End, Shown, InputRow } from "./wires.js";
+    literalText, literalHint, parseLiteral, writeLiteral, chipOf, chipAlways, conversionNote, failedText, LEGEND } from "./wires.js";
+import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
@@ -98,7 +98,9 @@ interface Mesh { pos? : Float32Array; idx? : Uint32Array; face? : Uint32Array; n
     looks? : Array<Look> }
 interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? : string; volume? : number; faces? : number;
     verdict? : { kind : string, reasons : string[] }; nodes? : Record<string, string>; model? : unknown; shelf? : boolean; params? : Record<string, number>;
-    off? : Array<string> }
+    off? : Array<string>;
+    // where an evaluation failed (the fields of a GraphError): the node and port a wire fails at are drawn failed
+    failure? : Failure }
 // one output of a shelf evaluation, sent as soon as it is built, and again with its view mesh
 interface Part extends Mesh { seq : number; part : string; pos : Float32Array; idx : Uint32Array; verdict : string }
 const worker = new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) );
@@ -183,9 +185,11 @@ interface Edit {
     params : Record<string, number>;
 }
 interface ComponentActions { open( id : string ) : void; unpack( id : string ) : void }
-// `drag` is the end of the wire being dragged (null at rest): every port takes a class that says whether the wire fits it
-const Ctx = createContext<{ status : Record<string, string>, shown : string, changed : ( key? : string ) => void, edit : Edit | null, comp : ComponentActions | null, drag : End | null }>(
-    { status : {}, shown : "", changed : () => {}, edit : null, comp : null, drag : null } );
+// `drag` is the end of the wire being dragged (null at rest): every port takes a class that says whether the wire fits it. `failed` is the
+// text of each input row whose wire is drawn failed ("node.handle"), `hover` and `focus` the edge the pointer is over and the one with the focus
+const Ctx = createContext<{ status : Record<string, string>, shown : string, changed : ( key? : string ) => void, edit : Edit | null, comp : ComponentActions | null, drag : End | null,
+    failed : Record<string, string>, hover : string | null, focus : string | null }>(
+    { status : {}, shown : "", changed : () => {}, edit : null, comp : null, drag : null, failed : {}, hover : null, focus : null } );
 // how an instance's input shows: as the component shows that number node
 const instanceMeta = ( id : string, k : string ) : ParamMeta | null => {
     const n = G().nodes[id];
@@ -236,39 +240,42 @@ const dragging = ( drag : End | null, node : string, handle : string, side : End
 const wholeIfLong = ( text : string ) : string | undefined => text.length > 28 ? text : undefined;
 
 function NumberInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "number" }> } ) {
-    const { drag } = useContext( Ctx );
+    const { drag, failed } = useContext( Ctx );
     const r = ref( G().nodes[id].in?.[k] );
     const name = handleTitle( port.label, "number" );
-    const text = r ? wiredTextOf( G(), T, id, k, LIB() )! : "";
+    const bad = failed[`${id}.${k}`];
+    const text = bad ?? (r ? wiredTextOf( G(), T, id, k, LIB() )! : "");
     return <div className="row">
         <Handle type="target" position={Position.Left} id={k} className={"h-number" + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
-        {r ? <><span className="lbl">{port.label}</span><span className="wired" title={wholeIfLong( text )}>{text}</span></> : <ParamControl id={id} k={k} port={port} />}
+        {r ? <><span className="lbl">{port.label}</span><span className={bad != null ? "wired bad" : "wired"} title={wholeIfLong( text )}>{text}</span></> : <ParamControl id={id} k={k} port={port} />}
     </div>;
 }
 
 // a port that takes a solid: always a wire, as it always was
 function SolidInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "solid" }> } ) {
-    const { drag } = useContext( Ctx );
+    const { drag, failed } = useContext( Ctx );
     const name = handleTitle( port.label, "solid" );
-    const text = ref( G().nodes[id].in?.[k] ) ? wiredTextOf( G(), T, id, k, LIB() )! : port.optional ? "nothing" : connectText( "solid" );
+    const bad = failed[`${id}.${k}`];
+    const text = bad ?? (ref( G().nodes[id].in?.[k] ) ? wiredTextOf( G(), T, id, k, LIB() )! : port.optional ? "nothing" : connectText( "solid" ));
     return <div className="row">
         <Handle type="target" position={Position.Left} id={k} className={"h-solid" + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
         <span className="lbl">{port.label}</span>
-        <span className="wired" title={wholeIfLong( text )}>{text}</span></div>;
+        <span className={bad != null ? "wired bad" : "wired"} title={wholeIfLong( text )}>{text}</span></div>;
 }
 
 // a port that takes a wire of its own type (a pipe's path takes a curve): the dot, the label, the type in words, and the
 // node it is wired to; its title and name say the type too. A geometry port that stands alone is drawn as the generic port
 function WireInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : Shown } ) {
-    const { drag } = useContext( Ctx );
+    const { drag, failed } = useContext( Ctx );
     const r = ref( G().nodes[id].in?.[k] );
     const name = handleTitle( port.label, type, port.kind == "geometry" ? port.kinds : undefined );
     const optional = "optional" in port && port.optional === true;
-    const text = r ? wiredTextOf( G(), T, id, k, LIB() )! : optional ? "nothing" : connectText( type );
+    const bad = failed[`${id}.${k}`];
+    const text = bad ?? (r ? wiredTextOf( G(), T, id, k, LIB() )! : optional ? "nothing" : connectText( type ));
     return <div className="row">
         <Handle type="target" position={Position.Left} id={k} className={"h-" + type + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
         <span className="lbl">{port.label}</span><span className="ty">{type}</span>
-        <span className="wired" title={r ? wholeIfLong( text ) : undefined}>{text}</span>
+        <span className={bad != null ? "wired bad" : "wired"} title={r ? wholeIfLong( text ) : undefined}>{text}</span>
     </div>;
 }
 
@@ -357,12 +364,13 @@ function ValueInput( { id, k, port, type } : { id : string, k : string, port : G
 // a transform's one input (D-12, D-18): a solid, a curve, a surface or a mesh goes in, and the row shows what is wired: the
 // released solid row for a solid, the type's own dot, label and tag for the rest, the generic port only while nothing is wired
 function GeometryInput( { id, row } : { id : string, row : InputRow } ) {
-    const { drag } = useContext( Ctx );
+    const { drag, failed } = useContext( Ctx );
     const look = inputLook( G(), id, LIB() )!;
+    const bad = failed[`${id}.${row.key}`], text = bad ?? look.text;
     return <div className="row">
         <Handle type="target" position={Position.Left} id={row.key} className={look.class + dragging( drag, id, row.key, "target" )} title={look.title} aria-label={look.title} />
         <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
-        <span className="wired" title={wholeIfLong( look.text )}>{look.text}</span>
+        <span className={bad != null ? "wired bad" : "wired"} title={wholeIfLong( text )}>{text}</span>
     </div>;
 }
 
@@ -472,7 +480,31 @@ function placeUnplaced() {
     }
 }
 const toNodes = () : Node[] => (placeUnplaced(), Object.keys( G().nodes )).map( id => ({ id, type : "g", position : view()[id] ?? { x : 0, y : 0 }, data : {}, dragHandle : ".gn-head" }) );
-const toEdges = () : Edge[] => edgesOf( G(), T, LIB() );
+// where the last evaluation failed, which draws the wire it names failed (a wire the table refuses is drawn failed from the document alone)
+let FAILURE : Failure | null = null;
+const toEdges = () : Array<Edge<EdgeData>> => edgesOf( G(), T, LIB(), FAILURE );
+
+// ---------------------------------------------------------------- the wires and their chips
+// A wire is a bezier path as React Flow draws it, with a chip at its midpoint (UI spec): a converted wire says `point → vector` at rest, a type
+// wire says `curve` on hover, focus and selection, a failed wire says `× point → solid` in the bad colour; a number or solid wire says nothing.
+// The chip is 16px high and never interactive. A converted wire carries the table's note as its title.
+function WireEdge( p : EdgeProps<Edge<EdgeData>> ) {
+    const { hover, focus } = useContext( Ctx );
+    const [path, x, y] = getBezierPath( { sourceX : p.sourceX, sourceY : p.sourceY, sourcePosition : p.sourcePosition, targetX : p.targetX, targetY : p.targetY, targetPosition : p.targetPosition } );
+    const d = p.data;
+    const chip = d == null ? null : chipOf( d );
+    const note = d != null && d.verdict == "converted" && d.src != null && d.dst != null && d.dst != "geometry" ? conversionNote( d.src, d.dst ) : null;
+    const shown = chip != null && d != null && (chipAlways( d ) || p.selected || hover == p.id || focus == p.id);
+    return <>
+        {note != null && <title>{note}</title>}
+        <BaseEdge id={p.id} path={path} style={p.style} markerEnd={p.markerEnd} interactionWidth={p.interactionWidth} />
+        {shown && <EdgeLabelRenderer>
+            <div className={"wire-chip nodrag nopan" + (chip.failed ? " failed" : "")} style={{ transform : `translate(-50%, -50%) translate(${x}px, ${y}px)`, ...(chip.token != null ? { borderColor : `var(${chip.token})` } : {}) }}>
+                <i style={chip.token != null ? { background : `var(${chip.token})` } : undefined} />{chip.text}</div>
+        </EdgeLabelRenderer>}
+    </>;
+}
+const edgeTypes = { wire : WireEdge };
 
 // ---------------------------------------------------------------- 3D view
 // One solid (the shown node), or the shelf: every output at once, laid out by editor/shelf.ts, with the row and
@@ -768,10 +800,37 @@ function DragCard( { drag } : { drag : End | null } ) {
     return <div className="piece-card wire-card" style={{ left : at.x + 14, top : at.y + 14 }} role="tooltip">{j.text}</div>;
 }
 
+// ---------------------------------------------------------------- the Port types legend
+// A toolbar button that opens a popover with the 13 types and geometry, each as its dot in the family colour, its name, its family and what converts into it
+// (UI spec, "Types legend"). It reads a table, so it opens at once and never fails; Escape, a click outside or the button again closes it.
+function LegendButton( { open, setOpen } : { open : boolean, setOpen : ( open : boolean ) => void } ) {
+    const button = useRef<HTMLButtonElement>( null ), popover = useRef<HTMLDivElement>( null );
+    useEffect( () => {
+        if (!open) return;
+        const key = ( e : KeyboardEvent ) => { if (e.key == "Escape") { setOpen( false ); button.current?.focus(); } };
+        const away = ( e : PointerEvent ) => { const t = e.target instanceof Element ? e.target : null; if (!popover.current?.contains( t ) && !button.current?.contains( t )) setOpen( false ); };
+        document.addEventListener( "keydown", key ); document.addEventListener( "pointerdown", away );
+        return () => { document.removeEventListener( "keydown", key ); document.removeEventListener( "pointerdown", away ); };
+    }, [open] );
+    const at = open ? button.current?.getBoundingClientRect() : undefined;
+    return <>
+        <button ref={button} aria-expanded={open} aria-controls="port-types" onClick={() => setOpen( !open )} title="The colour and the name of every type of port and wire">Port types</button>
+        {open && <div id="port-types" ref={popover} className="legend" role="group" aria-label="Port types" style={{ left : at?.left ?? 10, top : (at?.bottom ?? 40) + 6 }}>
+            <ul>{LEGEND.map( r => <li key={r.type}>
+                <i style={{ background : `var(${FAMILIES[r.type].token})` }} /><b>{r.type}</b><span className="fam">{r.family}</span>
+                {r.from != null && <span className="from">{r.from}</span>}</li> )}</ul>
+        </div>}
+    </>;
+}
+
 // ---------------------------------------------------------------- app
 function App() {
     const [nodes, setNodes, onNodesChange] = useNodesState( toNodes() );
-    const [edges, setEdges, onEdgesChange] = useEdgesState( toEdges() );
+    const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>>( toEdges() );
+    // the wire the pointer is over and the one with the focus (their type chips show), and the Port types legend
+    const [hoverEdge, setHoverEdge] = useState<string | null>( null );
+    const [focusEdge, setFocusEdge] = useState<string | null>( null );
+    const [legend, setLegend] = useState( false );
     const [, setTick] = useState( 0 );
     const [result, setResult] = useState<Result | null>( null );
     const [tab, setTab] = useState<"params" | "graph" | "model">( Object.values( G().nodes ).some( n => n.type == "number" ) ? "params" : "graph" );
@@ -793,6 +852,7 @@ function App() {
     const reload = ( fit = true ) => {
         if (fit) forgetSession();
         if (fit) { fitWanted = true; setParts( new Map() ); setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null ); }
+        FAILURE = null;
         setNodes( toNodes() ); setEdges( toEdges() ); setTick( x => x + 1 ); evaluate();
         if (fit) setTimeout( () => flow.fitView( { padding : 0.08 } ), 50 );
     };
@@ -801,6 +861,9 @@ function App() {
     useEffect( () => {
         listener = r => {
             setResult( r );
+            // the wire an evaluation failed at is drawn failed (only when it changes: new edges forget which are selected)
+            const failure = r.ok ? null : r.failure ?? null;
+            if (JSON.stringify( failure ) != JSON.stringify( FAILURE )) { FAILURE = failure; setEdges( toEdges() ); }
             if (r.ok) noteTime( r.ms );
             // (an unproven part is good to go back to: it passes every check, some without a proof)
             if (r.ok && r.verdict != null && r.verdict.kind != "visual" && sent.has( r.seq )) lastGood = sent.get( r.seq )!;
@@ -812,6 +875,10 @@ function App() {
         setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null );
         evaluate();
         historyListener = () => setTick( x => x + 1 );
+        // the focus on a wire shows its type chip (React Flow draws no focus event for edges, so the page's is read)
+        const focusIn = ( e : FocusEvent ) => setFocusEdge( (e.target as Element | null)?.closest?.( ".react-flow__edge" )?.getAttribute( "data-id" ) ?? null );
+        const focusOut = () => setFocusEdge( null );
+        document.addEventListener( "focusin", focusIn ); document.addEventListener( "focusout", focusOut );
         // Ctrl+Z / Cmd+Z, and Shift+Ctrl+Z, Cmd+Shift+Z or Ctrl+Y to redo; a text field keeps its own undo while typing
         const keys = ( e : KeyboardEvent ) => {
             if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -823,7 +890,7 @@ function App() {
             if (k == "y" || e.shiftKey) redo(); else undo();
         };
         window.addEventListener( "keydown", keys );
-        return () => window.removeEventListener( "keydown", keys );
+        return () => { window.removeEventListener( "keydown", keys ); document.removeEventListener( "focusin", focusIn ); document.removeEventListener( "focusout", focusOut ); };
     }, [] );
 
     const add = ( type : string, use? : string ) => {
@@ -979,9 +1046,12 @@ function App() {
     const unbuildable = result != null && (!result.ok || (result.verdict != null && result.verdict.kind == "visual"));
 
     const shown = shownNode();
-    const status = result?.nodes ?? {};
-    const rebuilt = Object.keys( status ).filter( k => status[k] == "built" ), reused = Object.keys( status ).filter( k => status[k] == "cached" );
-    return <Ctx.Provider value={{ status, shown, changed, edit, comp, drag }}>
+    const built = result?.nodes ?? {};
+    const rebuilt = Object.keys( built ).filter( k => built[k] == "built" ), reused = Object.keys( built ).filter( k => built[k] == "cached" );
+    // the node a failed wire goes into reads bad (its pill), and so does the input row (`× Point (p) gives a point`)
+    const status : Record<string, string> = { ...built }, failedRows : Record<string, string> = {};
+    for (const e of edges) if (e.data?.failed) { status[e.target] = "bad"; failedRows[`${e.target}.${e.targetHandle ?? ""}`] = failedText( G(), T, { source : e.source, data : e.data } ); }
+    return <Ctx.Provider value={{ status, shown, changed, edit, comp, drag, failed : failedRows, hover : hoverEdge, focus : focusEdge }}>
         <main className={"layout" + (big ? " big" : "")}>
             <Palette add={add} remove={removeComp} />
             <section className={"canvas" + (SCOPES.length ? " scoped" : "")} aria-label="Node graph">
@@ -1008,11 +1078,12 @@ function App() {
                     <button aria-pressed={shelfMode} onClick={() => { setShelf( !shelfMode ); fitWanted = true; evaluate(); }}
                         title="Show every output of the graph at once, side by side">Shelf</button>
                     <button aria-pressed={big} onClick={() => setBig( !big )} title="A larger 3D view">Large view</button>
+                    <LegendButton open={legend} setOpen={setLegend} />
                     <button onClick={makeComp} title="Make a component of the selected nodes (Shift-drag to select): one node, its numbers as inputs, reusable from the palette">Make component</button>
                     {note && <span className="note" role="status">{note}</span>}
                     <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void open( f ); e.target.value = ""; }} />
                 </div>
-                <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+                <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onEdgeMouseEnter={( _e, edge ) => setHoverEdge( edge.id )} onEdgeMouseLeave={() => setHoverEdge( null )} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
                     onConnect={onConnect} onConnectStart={onConnectStart} onConnectEnd={onConnectEnd} onEdgesDelete={onEdgesDelete} onNodesDelete={onNodesDelete} isValidConnection={isValidConnection}
                     connectionLineStyle={drag == null ? undefined : { stroke : `var(${FAMILIES[dragType( G(), T, drag, LIB() )].token})`, strokeWidth : FAMILIES[dragType( G(), T, drag, LIB() )].width }}
                     onNodeDragStop={onNodeDragStop} fitView fitViewOptions={{ padding : 0.08 }} minZoom={0.2} deleteKeyCode={["Backspace", "Delete"]}>

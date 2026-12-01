@@ -63,6 +63,16 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .toolbar .note{align-self:center;font:12px var(--sans);color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 8px}
 .toolbar .note{max-width:min(360px,100%);overflow-wrap:anywhere}
 .toolbar button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.toolbar button[aria-expanded="true"]{border-color:var(--accent)}
+/* the Port types legend: one 24px row for each type, its 14px dot in the family colour, its name, its family, and what converts into it */
+.legend{position:fixed;z-index:30;width:280px;box-sizing:border-box;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 10px 32px rgb(0 0 0 / .18);padding:8px 12px;font:12px var(--sans)}
+.legend ul{list-style:none;margin:0;padding:0}
+.legend li{display:flex;align-items:center;gap:6px;height:24px;white-space:nowrap}
+.legend i{display:block;width:14px;height:14px;border-radius:50%;flex:0 0 auto}
+.legend b{font:500 12px var(--mono);min-width:64px}
+.legend .fam{color:var(--muted)}
+.legend .from{margin-left:auto;font:11.5px var(--mono);color:var(--muted)}
 .layout.big{grid-template-columns:190px minmax(0,0.7fr) minmax(360px,2.2fr)}
 .layout.big .side{grid-template-rows:minmax(300px,72%) auto minmax(0,1fr)}
 .readout{padding:10px max(16px,env(safe-area-inset-left,0px)) 6px 16px;border-bottom:1px solid var(--line)}
@@ -95,6 +105,12 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .react-flow__edge.e-geometry path{stroke:var(--ink);stroke-width:2}
 .react-flow__edge.e-failed path{stroke:var(--bad);stroke-width:3}
 .react-flow__edge.selected path{stroke:var(--accent)}
+/* the chip of a wire: a converted wire's at rest, a type's on hover, focus and selection, a failed wire's in the bad colour; 16px high, never interactive, no dash */
+.wire-chip{position:absolute;display:flex;align-items:center;gap:4px;height:16px;padding:0 8px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;
+  background:var(--panel);color:var(--ink);font:500 11.5px var(--mono);white-space:nowrap;pointer-events:none}
+.wire-chip i{display:block;width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:var(--ink)}
+.wire-chip.failed{border-color:var(--bad);color:var(--bad)}
+.wire-chip.failed i{background:var(--bad)}
 .gn{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-width:230px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .gn.shown{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
 .gn-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px 0;cursor:grab}
@@ -126,6 +142,7 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .row .val:focus-visible,.show:focus-visible,.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .expr-tag{font:11px var(--mono);color:var(--num);width:86px}
 .wired{font:12px var(--mono);color:var(--muted)}
+.wired.bad{color:var(--bad)}
 .row .wired{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ty{font:11.5px var(--mono);color:var(--muted)}
 .show{margin-right:auto;font:500 11.5px var(--sans);border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:3px;padding:2px 8px;cursor:pointer}

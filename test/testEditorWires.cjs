@@ -967,3 +967,259 @@ describe('the literal controls look (#175)', function () {
 		main.should.containEql('title={bad ?? literalHint( type )}');
 	});
 });
+
+describe('conversions, types and failures on the wire, and the Port types legend (#175)', function () {
+	this.timeout(budget(120000));
+
+	var read = function (f) { return JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); };
+	var registryTypes = function (d) { return function (id) { return Graph.REGISTRY[d.nodes[id].type] || null; }; };
+	var html = fs.readFileSync(path.join(root, 'editor', 'index.html'), 'utf8');
+	var style = html.slice(html.indexOf('<style>') + 7, html.indexOf('</style>'));
+	var main = fs.readFileSync(path.join(root, 'editor', 'main.tsx'), 'utf8');
+	var esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+	var rule = function (selector) {
+		var m = new RegExp('(?:^|[}\\s])' + esc(selector) + '\\s*\\{([^}]*)\\}', 'm').exec(style);
+		return m == null ? null : m[1].trim();
+	};
+	var data = function (o) { return Object.assign({ src : null, dst : null, verdict : 'exact', port : 'x', failed : false }, o); };
+
+	describe('the chip, the label and the words of a wire', function () {
+		it('says a converted wire "point → vector", with the dot and border of the type it becomes', function () {
+			W.chipText(data({ src : 'point', dst : 'vector', verdict : 'converted' })).should.equal('point → vector');
+			var c = W.chipOf(data({ src : 'point', dst : 'vector', verdict : 'converted' }));
+			c.should.eql({ text : 'point → vector', token : '--w-placement', failed : false });
+			W.chipOf(data({ src : 'number', dst : 'domain', verdict : 'converted' })).should.eql({ text : 'number → domain', token : '--num', failed : false });
+			W.chipOf(data({ src : 'integer', dst : 'number', verdict : 'converted' })).text.should.equal('integer → number');
+			W.chipAlways(data({ src : 'point', dst : 'vector', verdict : 'converted' })).should.equal(true);
+		});
+
+		it('names the type of any other wire, with its kind when the kind is known', function () {
+			W.chipText(data({ src : 'curve', dst : 'curve' })).should.equal('curve');
+			W.chipText(data({ src : 'curve', dst : 'curve', kind : 'arc' })).should.equal('curve · arc');
+			W.chipOf(data({ src : 'curve', dst : 'curve' })).token.should.equal('--w-curve');
+			W.chipText(data({ src : 'point', dst : 'point' })).should.equal('point');
+			W.chipText(data({ src : 'mesh', dst : 'geometry' })).should.equal('mesh');
+			W.chipAlways(data({ src : 'curve', dst : 'curve' })).should.equal(false);
+		});
+
+		it('shows no chip on a number wire or a solid wire, which look as they always did', function () {
+			should(W.chipText(data({ src : 'number', dst : 'number' }))).equal(null);
+			should(W.chipText(data({ src : 'solid', dst : 'solid' }))).equal(null);
+			should(W.chipText(data({ src : null, dst : 'solid' }))).equal(null);
+		});
+
+		it('says a failed wire "× point → curve" in the bad colour, whatever its type', function () {
+			W.chipText(data({ src : 'point', dst : 'curve', verdict : 'refused', failed : true })).should.equal('× point → curve');
+			W.chipOf(data({ src : 'point', dst : 'solid', verdict : 'refused', failed : true })).should.eql({ text : '× point → solid', token : null, failed : true });
+			// even a number wire shows it, and one whose source is not known
+			W.chipText(data({ src : 'number', dst : 'solid', verdict : 'refused', failed : true })).should.equal('× number → solid');
+			W.chipText(data({ src : null, dst : 'solid', failed : true })).should.equal('× nothing → solid');
+			W.chipAlways(data({ failed : true })).should.equal(true);
+		});
+
+		it('labels an edge for a screen reader, ending ", converted" for a converted wire and ", failed" for a failed one', function () {
+			W.edgeAria('Rail (rail)', 'curve', 'curve', 'Pipe (tube)', 'path', 'curve').should.equal('Rail (rail) curve (curve) to Pipe (tube) path (curve)');
+			W.edgeAria('Origin (p)', 'value', 'point', 'Vector (v)', 'value', 'vector', 'converted').should.equal('Origin (p) value (point) to Vector (v) value (vector), converted');
+			W.edgeAria('Point (p)', 'value', 'point', 'Union (u)', 'a', 'solid', 'failed').should.equal('Point (p) value (point) to Union (u) a (solid), failed');
+		});
+
+		it('gives every edge of a document its label, from the nodes and ports it joins', function () {
+			var d = read('test/fixtures/wires/types.graph.json'), by = {};
+			W.edgesOf(d, registryTypes(d)).forEach(function (e) { by[e.id] = e; });
+			by['vp.value'].ariaLabel.should.equal('Point (p) value (point) to Vector (vp) value (vector), converted');
+			by['dn.value'].ariaLabel.should.equal('Number (n) value (number) to Domain (dn) value (domain), converted');
+			by['box.width'].ariaLabel.should.equal('Integer (i) value (integer) to Box (box) width (number), converted');
+			var s = read('test/fixtures/wires/curve-shared.graph.json'), t = {};
+			W.edgesOf(s, registryTypes(s)).forEach(function (e) { t[e.id] = e; });
+			t['tube.path'].ariaLabel.should.equal('Curve from functions (rail) curve (curve) to Pipe (tube) path (curve)');
+			Object.keys(by).forEach(function (id) { by[id].type.should.equal('wire'); });
+		});
+
+		it('reads the row of a failed wire "× {node} gives a {type}"', function () {
+			var d = read('test/fixtures/wires/refused.graph.json'), e = W.edgesOf(d, registryTypes(d)).filter(function (x) { return x.id == 'u.a'; })[0];
+			W.failedText(d, registryTypes(d), e).should.equal('× Point (p) gives a point');
+			var i = { version : 2, nodes : { n : { type : 'integer', label : 'Count' }, u : { type : 'boolean/union', in : { a : '@n' } } }, outputs : {} };
+			W.failedText(i, registryTypes(i), W.edgesOf(i, registryTypes(i))[0]).should.equal('× Count (n) gives an integer');
+		});
+
+		it('takes the note of a conversion from the library\'s table', function () {
+			W.conversionNote('point', 'vector').should.equal(lib.Wires.CONVERSIONS.entries[0].note);
+			W.conversionNote('integer', 'number').should.equal('the same value, as a number');
+			should(W.conversionNote('curve', 'solid')).equal(null);
+		});
+	});
+
+	describe('edgesOf draws a failed wire failed, and keeps it', function () {
+		it('marks the point wired into a Union (a document written by hand) failed, class e-failed, and keeps it in the list', function () {
+			var d = read('test/fixtures/wires/refused.graph.json'), before = JSON.stringify(d);
+			var edges = W.edgesOf(d, registryTypes(d)), by = {};
+			edges.forEach(function (e) { by[e.id] = e; });
+			Object.keys(by).sort().should.eql(['u.a', 'u.b']);
+			by['u.a'].className.should.equal('e-failed');
+			// the valid wire beside it is drawn as it was
+			by['u.b'].className.should.equal('e-solid'); by['u.b'].data.failed.should.equal(false);
+			by['u.a'].data.should.eql({ src : 'point', dst : 'solid', verdict : 'refused', port : 'a', failed : true });
+			// nothing is dropped from the document
+			JSON.stringify(d).should.equal(before);
+			d.nodes.u.in.a.should.equal('@p');
+		});
+
+		it('draws the valid wires of the same document as they were', function () {
+			var d = read('test/fixtures/wires/refused.graph.json'); d.nodes.u.in.a = '@box';
+			d.nodes.b2 = { type : 'primitive/box' }; d.nodes.u.in.b = '@b2';
+			W.edgesOf(d, registryTypes(d)).forEach(function (e) { e.className.should.equal('e-solid'); e.data.failed.should.equal(false); });
+		});
+
+		it('marks the wire into the port an evaluation failed at', function () {
+			var d = read('test/fixtures/wires/refused.graph.json'); d.nodes.u.in.a = '@box';
+			var edges = W.edgesOf(d, registryTypes(d), {}, { stage : 'node', node : 'u', port : 'a' });
+			edges.filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; }).should.eql(['u.a']);
+			edges.filter(function (e) { return e.id == 'u.a'; })[0].className.should.equal('e-failed');
+			edges.filter(function (e) { return e.id == 'u.b'; })[0].data.failed.should.equal(false);
+		});
+
+		it('marks nothing for a failure that names a node or a port that does not exist, or no port', function () {
+			var d = read('test/fixtures/wires/curve-shared.graph.json');
+			[{ stage : 'node', node : 'nothing', port : 'path' }, { stage : 'node', node : 'tube', port : 'nothing' }, { stage : 'node', node : 'tube' },
+				{ stage : 'document' }, { stage : 'node', node : 'rail', port : 'path' }, { stage : 'build', node : 'tube', port : 'radius' }].forEach(function (f) {
+				W.edgesOf(d, registryTypes(d), {}, f).filter(function (e) { return e.data.failed; }).should.eql([], JSON.stringify(f));
+			});
+			W.edgesOf(d, registryTypes(d), {}, { stage : 'node', node : 'tube', port : 'path' }).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; }).should.eql(['tube.path']);
+		});
+
+		it('marks a failure at a transform\'s "geometry" on the edge held by that port', function () {
+			var d = read('test/fixtures/wires/geometry.graph.json');
+			var e = W.edgesOf(d, registryTypes(d), {}, { stage : 'node', node : 'm', port : 'geometry' }).filter(function (x) { return x.data.failed; });
+			e.map(function (x) { return x.id; }).should.eql(['m.geometry']);
+			e[0].targetHandle.should.equal('of');
+		});
+
+		it('draws no wire failed in a document that holds none, nor the editor\'s samples and fixtures of the baseline', function () {
+			['test/fixtures/wires/types.graph.json', 'test/fixtures/wires/geometry.graph.json', 'test/fixtures/wires/curve-shared.graph.json', 'test/fixtures/wires/curve-kinds.graph.json'].forEach(function (f) {
+				var d = read(f);
+				W.edgesOf(d, registryTypes(d)).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; }).should.eql([], f);
+			});
+			var found = 0;
+			['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'editor/samples', 'editor/samples/ceramics'].forEach(function (dir) {
+				fs.readdirSync(path.join(root, dir)).filter(function (f) { return f.endsWith('.graph.json'); }).forEach(function (f) {
+					var d = read(dir + '/' + f), t = function (id) { var n = d.nodes[id]; return n == null ? null : Graph.REGISTRY[n.type] || null; };
+					var bad = W.edgesOf(d, t).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; });
+					bad.should.eql([], dir + '/' + f); found++;
+				});
+			});
+			found.should.be.above(15);
+		});
+
+		it('is a document the engine refuses with a message naming the node, the port and both types', function () {
+			var d = read('test/fixtures/wires/refused.graph.json');
+			(function () { Graph.compile(d); }).should.throw(/"u\.a" takes a solid, but "p\.value" is a point/);
+		});
+
+		it('has one union and one solid output, beside a valid box', function () {
+			var d = read('test/fixtures/wires/refused.graph.json');
+			Object.keys(d.outputs).should.eql(['union']);
+			Object.keys(d.nodes).filter(function (id) { return d.nodes[id].type == 'boolean/union'; }).should.eql(['u']);
+			d.nodes.u.in.a.should.equal('@p'); d.nodes.u.in.b.should.equal('@box');
+			// the valid part builds: the box alone
+			var ok = JSON.parse(JSON.stringify(d)); ok.nodes.u.in.a = '@box'; ok.nodes.u.in.b = '@box2'; ok.nodes.box2 = { type : 'primitive/box', in : { width : 5, depth : 5, height : 5 } };
+			Graph.compile(ok);
+		});
+	});
+
+	describe('the Port types legend is a table', function () {
+		var ORDER = ['point', 'vector', 'plane', 'domain', 'curve', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour', 'geometry'];
+
+		it('has the 13 types and geometry, in the spec\'s order, each with its family', function () {
+			W.LEGEND.map(function (r) { return r.type; }).should.eql(ORDER);
+			W.LEGEND.forEach(function (r) { r.family.should.equal(W.FAMILIES[r.type].family); r.family.length.should.be.above(0); });
+			W.LEGEND.map(function (r) { return r.family; }).should.eql(['placement', 'placement', 'placement', 'numbers', 'curves', 'surfaces and solids', 'surfaces and solids', 'surfaces and solids',
+				'numbers', 'numbers', 'numbers', 'text and colour', 'text and colour', 'geometry']);
+		});
+
+		it('says "from point", "from number" and "from integer" on vector, domain and number, from the lossless entries of the table, and nothing on the rest', function () {
+			var from = {};
+			W.LEGEND.forEach(function (r) { if (r.from != null) from[r.type] = r.from; });
+			from.should.eql({ vector : 'from point', domain : 'from number', number : 'from integer' });
+			// derived from the table: every lossless entry, no lossy one
+			lib.Wires.CONVERSIONS.entries.forEach(function (c) {
+				var row = W.LEGEND.filter(function (r) { return r.type == c.to; })[0];
+				if (c.lossless) row.from.should.containEql(c.from); else should(row.from).equal(null);
+			});
+		});
+
+		it('is frozen and writes none of these words in the editor', function () {
+			Object.isFrozen(W.LEGEND).should.equal(true);
+			Object.isFrozen(W.LEGEND[0]).should.equal(true);
+			fs.readFileSync(path.join(root, 'editor', 'wires.ts'), 'utf8').should.not.containEql('"from point"');
+		});
+	});
+
+	describe('the look, read from editor/index.html', function () {
+		it('draws the chip 16px high, 8px radius, padding 0 8px, 4px between dot and text, mono 11.5px 500, never interactive', function () {
+			var r = rule('.wire-chip');
+			should(r).not.equal(null);
+			r.should.containEql('height:16px'); r.should.containEql('padding:0 8px'); r.should.containEql('gap:4px'); r.should.containEql('border-radius:8px');
+			r.should.containEql('background:var(--panel)'); r.should.containEql('color:var(--ink)'); r.should.containEql('border:1px solid');
+			r.should.containEql('font:500 11.5px var(--mono)'); r.should.containEql('pointer-events:none');
+		});
+
+		it('draws the chip\'s dot 8px, the failed chip in the bad colour, the failed row in the bad colour', function () {
+			rule('.wire-chip i').should.containEql('width:8px');
+			rule('.wire-chip i').should.containEql('height:8px');
+			rule('.wire-chip.failed').should.containEql('border-color:var(--bad)');
+			rule('.wire-chip.failed').should.containEql('color:var(--bad)');
+			rule('.wired.bad').should.containEql('color:var(--bad)');
+			rule('.react-flow__edge.e-failed path').should.equal('stroke:var(--bad);stroke-width:3');
+		});
+
+		it('draws the legend 280px wide with rows of 24px, a 14px dot, the name in 12px mono, and the family in the muted colour', function () {
+			var p = rule('.legend');
+			p.should.containEql('width:280px');
+			rule('.legend li').should.containEql('height:24px');
+			rule('.legend i').should.containEql('width:14px'); rule('.legend i').should.containEql('height:14px');
+			rule('.legend b').should.containEql('font:500 12px var(--mono)');
+			rule('.legend .fam').should.containEql('color:var(--muted)');
+			rule('.legend li').should.containEql('white-space:nowrap');
+		});
+
+		it('uses no dash and no double line for a chip, a ring or a wire (D-06)', function () {
+			(style.match(/stroke-dasharray/g) || []).length.should.equal(0);
+			['.wire-chip', '.wire-chip.failed', '.wire-chip i', '.legend', '.legend li', '.legend i'].forEach(function (s) {
+				rule(s).should.not.match(/dashed|dotted|double|dasharray/);
+			});
+		});
+	});
+
+	describe('the editor draws them', function () {
+		it('draws the chip with a custom edge in EdgeLabelRenderer, at the midpoint, with ariaLabel and the table\'s note', function () {
+			['EdgeLabelRenderer', 'BaseEdge', 'getBezierPath', 'edgeTypes', 'chipOf', 'chipAlways', 'conversionNote', 'failedText'].forEach(function (w) { main.should.containEql(w); });
+			main.should.containEql('wire-chip');
+			main.should.containEql('<title>');
+		});
+
+		it('shows a type chip on hover, focus and selection only, and a converted or failed chip always', function () {
+			main.should.containEql('onEdgeMouseEnter');
+			main.should.containEql('focusin');
+			main.should.match(/chipAlways\( d \) \|\| p\.selected/);
+		});
+
+		it('adds the failure of the evaluation to Result, marks the pill of a failed wire\'s node bad, and reads the row text through failedText', function () {
+			main.should.containEql('failure? : Failure');
+			main.should.match(/status\[[^\]]+\] = "bad"|"bad"/);
+			main.should.containEql('wired bad');
+		});
+
+		it('has a Port types button with aria-expanded that opens a legend closed by Escape and a click outside', function () {
+			main.should.containEql('Port types');
+			main.should.containEql('aria-expanded');
+			main.should.containEql('LEGEND');
+			main.should.containEql('"Escape"');
+			main.should.containEql('pointerdown');
+			main.should.containEql('className="legend"');
+		});
+
+		it('draws no marker of its own: no dash, no double line, nothing interactive in the chip', function () {
+			main.should.not.match(/strokeDasharray|stroke-dasharray/);
+		});
+	});
+});
