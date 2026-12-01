@@ -11,7 +11,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { Graph, Expr } from "../src/index.js";
-import type { GraphDocument, GraphPort, ModelValue } from "../src/index.js";
+import type { GraphDocument, GraphPort, ModelValue, WireType } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -19,7 +19,8 @@ import { ParamMenu } from "./controls/ParamMenu.js";
 import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
 import { layout } from "./shelf.js";
-import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge, dragClass, dragType, FAMILIES } from "./wires.js";
+import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge, dragClass, dragType, FAMILIES,
+    literalText, literalHint, parseLiteral, writeLiteral } from "./wires.js";
 import type { End, Shown, InputRow } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
@@ -263,15 +264,94 @@ function WireInput( { id, k, port, type } : { id : string, k : string, port : Gr
     const r = ref( G().nodes[id].in?.[k] );
     const name = handleTitle( port.label, type, port.kind == "geometry" ? port.kinds : undefined );
     const optional = "optional" in port && port.optional === true;
-    // a port with a value of its own and no wire shows it, compactly and read only (each kind gets its control in a later plan)
-    const own = r ? undefined : G().nodes[id].in?.[k] ?? ("value" in port ? port.value : undefined);
-    const shown = own === undefined ? "" : (typeof own == "string" ? own : JSON.stringify( own ));
-    const text = r ? wiredTextOf( G(), T, id, k, LIB() )! : own !== undefined ? (shown.length > 28 ? shown.slice( 0, 27 ) + "…" : shown) : optional ? "nothing" : connectText( type );
+    const text = r ? wiredTextOf( G(), T, id, k, LIB() )! : optional ? "nothing" : connectText( type );
     return <div className="row">
         <Handle type="target" position={Position.Left} id={k} className={"h-" + type + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
         <span className="lbl">{port.label}</span><span className="ty">{type}</span>
-        <span className="wired" title={r ? wholeIfLong( text ) : shown.length > 28 ? shown : undefined}>{text}</span>
+        <span className="wired" title={r ? wholeIfLong( text ) : undefined}>{text}</span>
     </div>;
+}
+
+// the row of a port that holds a value written in the document: its handle, then the control the type has (`children`)
+function ValueRow( { id, k, port, type, tag = true, children } : { id : string, k : string, port : GraphPort, type : WireType, tag? : boolean, children : React.ReactNode } ) {
+    const { drag } = useContext( Ctx );
+    const name = handleTitle( port.label, type );
+    return <div className="row">
+        <Handle type="target" position={Position.Left} id={k} className={"h-" + type + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
+        {tag && <><span className="lbl">{port.label}</span><span className="ty">{type}</span></>}
+        {children}
+        {!tag && <span className="ty">{type}</span>}
+    </div>;
+}
+
+// a point, a vector or a domain as comma-separated values (numbers or expressions), a plane, a curve or a surface as JSON: the text
+// is kept as typed until it is a value of the type (`Wires.check`), then written into the document as one edit; a value that is not
+// marks the field bad, with the reason in its title and name
+function LiteralInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : WireType } ) {
+    const { changed } = useContext( Ctx );
+    const v = literalText( type, G().nodes[id].in?.[k] ?? ("value" in port ? port.value : undefined) );
+    const [text, setText] = useState( v );
+    const [bad, setBad] = useState<string | null>( null );
+    useEffect( () => { setText( v ); setBad( null ); }, [v] );
+    const set = ( x : string ) => {
+        if (x.trim() == v) { setBad( null ); return; }
+        const r = parseLiteral( type, x );
+        if (!r.ok) { setBad( r.reason ); return; }
+        writeLiteral( G().nodes[id], k, r.value ); setBad( null ); changed();
+    };
+    return <ValueRow id={id} k={k} port={port} type={type}>
+        <input className={"nodrag val wide lit" + (bad != null ? " bad" : "")} aria-label={bad != null ? `${port.label}: ${bad}` : port.label} aria-invalid={bad != null}
+            title={bad ?? literalHint( type )} value={text} onChange={e => setText( e.target.value )} onBlur={() => set( text )}
+            onKeyDown={e => { if (e.key == "Enter") (e.target as HTMLInputElement).blur(); }} />
+    </ValueRow>;
+}
+
+// a switch: writes true or false
+function BooleanInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "boolean" }> } ) {
+    const { changed } = useContext( Ctx );
+    const given = G().nodes[id].in?.[k];
+    const on = typeof given == "boolean" ? given : port.value;
+    return <ValueRow id={id} k={k} port={port} type="boolean" tag={false}>
+        <ToggleField label={port.label} id={`p-${id}-${k}`} value={on ? 1 : 0} onCommit={v => { writeLiteral( G().nodes[id], k, v != 0 ); changed(); }} />
+    </ValueRow>;
+}
+
+// a whole number (or an expression over number nodes): the number control, in steps of 1
+function IntegerInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "integer" }> } ) {
+    const whole : Extract<GraphPort, { kind : "number" }> = { kind : "number", label : port.label, value : typeof port.value == "number" ? port.value : 0, min : port.min, max : port.max, step : 1, integer : true };
+    return <ValueRow id={id} k={k} port={port} type="integer" tag={false}><ParamControl id={id} k={k} port={whole} /></ValueRow>;
+}
+
+// a colour, #rrggbb: a text field and the swatch picker
+function ColourInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "colour" }> } ) {
+    const { changed } = useContext( Ctx );
+    const v = literalText( "colour", G().nodes[id].in?.[k] ?? port.value );
+    const [text, setText] = useState( v );
+    const [bad, setBad] = useState<string | null>( null );
+    useEffect( () => { setText( v ); setBad( null ); }, [v] );
+    const set = ( x : string ) => {
+        if (x.trim() == v) { setBad( null ); return; }
+        const r = parseLiteral( "colour", x );
+        if (!r.ok) { setBad( r.reason ); return; }
+        writeLiteral( G().nodes[id], k, r.value ); setBad( null ); changed();
+    };
+    return <ValueRow id={id} k={k} port={port} type="colour">
+        <input className={"nodrag val lit" + (bad != null ? " bad" : "")} aria-label={bad != null ? `${port.label}: ${bad}` : port.label} aria-invalid={bad != null}
+            title={bad ?? literalHint( "colour" )} value={text} onChange={e => setText( e.target.value )} onBlur={() => set( text )}
+            onKeyDown={e => { if (e.key == "Enter") (e.target as HTMLInputElement).blur(); }} />
+        {/^#[0-9a-fA-F]{6}$/.test( text ) && <input type="color" className="nodrag swatch" aria-label={`${port.label}: pick`} value={text.toLowerCase()}
+            onChange={e => { setText( e.target.value ); setBad( null ); writeLiteral( G().nodes[id], k, e.target.value ); changed(); }} />}
+    </ValueRow>;
+}
+
+// a port that takes a wire of a type with a written form: wired, it reads `← node`; with a value of its own, its control
+function ValueInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : WireType } ) {
+    const wired = ref( G().nodes[id].in?.[k] ) != null;
+    if (wired || !("value" in port) || port.value === undefined) return <WireInput id={id} k={k} port={port} type={type} />;
+    return port.kind == "integer" ? <IntegerInput id={id} k={k} port={port} />
+        : port.kind == "boolean" ? <BooleanInput id={id} k={k} port={port} />
+        : port.kind == "colour" ? <ColourInput id={id} k={k} port={port} />
+        : <LiteralInput id={id} k={k} port={port} type={type} />;
 }
 
 // a transform's one input (D-12, D-18): a solid, a curve, a surface or a mesh goes in, and the row shows what is wired: the
@@ -350,8 +430,9 @@ function GraphNodeView( { id } : NodeProps ) {
                 : p.kind == "number" ? <NumberInput key={k} id={id} k={k} port={p} />
                 : p.kind == "solid" ? <SolidInput key={k} id={id} k={k} port={p} />
                 : p.kind == "geometry" ? <WireInput key={k} id={id} k={k} port={p} type="geometry" />
+                : p.kind == "mesh" ? <WireInput key={k} id={id} k={k} port={p} type="mesh" />
                 : p.kind == "curve" || p.kind == "integer" || p.kind == "boolean" || p.kind == "colour" || p.kind == "domain" || p.kind == "point" || p.kind == "vector"
-                    || p.kind == "plane" || p.kind == "surface" || p.kind == "mesh" ? <WireInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
+                    || p.kind == "plane" || p.kind == "surface" ? <ValueInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
                 : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
                 : <TextInput key={k} id={id} k={k} port={p} />;
         } )}

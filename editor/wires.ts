@@ -3,7 +3,7 @@
 // `Graph.compile` accepts. Every sentence it shows comes from here and from the library's table (`Wires.CONVERSIONS`,
 // the registry), never written twice. No React and no three here: the rules run in Node tests too.
 import { Graph, Wires } from "../src/index.js";
-import type { CurveKind, GraphDocument, GraphNodeType, GraphPort, GraphWire, ModelValue, WireAccept, WireKinds, WireType } from "../src/index.js";
+import type { CurveKind, GraphDocument, GraphNode, GraphNodeType, GraphPort, GraphWire, ModelValue, WireAccept, WireKinds, WireType } from "../src/index.js";
 
 /** What a port or a wire shows as its type: one of the 13 wire types, or `geometry` (the generic port, or an output whose input is not wired). */
 export type Shown = WireType | "geometry";
@@ -298,6 +298,86 @@ export function wiredTextOf( doc : GraphDocument, typeOf : TypeOf, id : string, 
     const want = own == null ? null : Graph.portType( own );
     const as = s != null && typeof want == "string" && Wires.accepts( want, s.type ).verdict == "converted" ? want : undefined;
     return wiredText( doc.nodes[r[0]]?.label ?? r[0], as );
+}
+
+// ---------------------------------------------------------------- values written in a port
+/** What reading the text of a value gives: the value in the type's JSON form, or why the text is refused. */
+export type Parsed = { ok : true, value : unknown } | { ok : false, reason : string };
+
+// a number as it is written, like 1, -2.5, .5, 1e-3 (anything else in a list is an expression over number nodes)
+const NUMERAL = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+// the items of a comma-separated list, split at the commas that are not inside brackets (an expression may call `max( a, b )`)
+function items( text : string ) : Array<string> {
+    const out : Array<string> = [];
+    let depth = 0, from = 0;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (c == "(" || c == "[") depth++;
+        else if (c == ")" || c == "]") depth--;
+        else if (c == "," && depth == 0) { out.push( text.slice( from, i ) ); from = i + 1; }
+    }
+    out.push( text.slice( from ) );
+    return out.map( x => x.trim() );
+}
+
+/**
+ * A value as the text of its control shows it: a point, a vector or a domain as comma-separated values (`1, w * 2, 0`: a number
+ * as a number, an expression as written), a plane, a curve or a surface as JSON, a boolean, an integer or a colour as itself.
+ */
+export function literalText( type : WireType, value : unknown ) : string {
+    if ((type == "point" || type == "vector" || type == "domain") && Array.isArray( value )) return value.map( x => String( x ) ).join( ", " );
+    if (typeof value == "string") return value;
+    if (typeof value == "number" || typeof value == "boolean") return String( value );
+    return JSON.stringify( value ) ?? "";
+}
+
+/**
+ * Reads the text of a control into the type's JSON form, checked as the compiler checks it (`Wires.check`), so a value the
+ * control accepts is a value `Graph.compile` accepts: a point, a vector or a domain from comma-separated values (each a number
+ * where it is written as one and an expression otherwise), a plane, a curve or a surface from JSON, a boolean from `true` or
+ * `false`, an integer from a whole number or an expression, a colour as written (`#B5653A`). A refusal gives `Wires.check`'s
+ * reason. A parsed object is returned as it is parsed and read by its known keys only, never spread into another.
+ */
+export function parseLiteral( type : WireType, text : string ) : Parsed {
+    const t = text.trim();
+    const check = ( value : unknown ) : Parsed => { const bad = Wires.check( type, value ); return bad == null ? { ok : true, value : value } : { ok : false, reason : bad }; };
+    switch (type) {
+        case "point": case "vector": case "domain": {
+            const parts = items( t );
+            if (parts.some( x => x == "" )) return { ok : false, reason : `${Wires.article( type )} ${type} has no empty value: write each as a number or an expression` };
+            return check( parts.map( x => NUMERAL.test( x ) ? Number( x ) : x ) );
+        }
+        case "plane": case "curve": case "surface": {
+            let parsed : unknown;
+            try { parsed = JSON.parse( t ); } catch (e) { return { ok : false, reason : `${Wires.article( type )} ${type} is written as JSON: ${(e as Error).message}` }; }
+            return check( parsed );
+        }
+        case "boolean": return check( t == "true" ? true : t == "false" ? false : t );
+        case "integer": return t == "" ? { ok : false, reason : "an integer is a whole number or an expression" } : check( NUMERAL.test( t ) ? Number( t ) : t );
+        case "colour": return check( t );
+        default: return { ok : false, reason : `${Wires.article( type )} ${type} is wired, not written` };
+    }
+}
+
+/** What a control of a value says it takes (its tooltip while the text is a value): `a point: three values, numbers or expressions, separated by commas`. */
+export function literalHint( type : WireType ) : string {
+    switch (type) {
+        case "point": case "vector": return `${capital( a( type ) )}: three values, numbers or expressions, separated by commas`;
+        case "domain": return "A domain: two values, from and to, numbers or expressions, separated by commas";
+        case "plane": return 'A plane as JSON: { "origin" : [x, y, z], "x" : [x, y, z], "y" : [x, y, z] }';
+        case "curve": return 'A NURBS curve as JSON: { "degree", "knots", "points", "weights" }';
+        case "surface": return 'A NURBS surface as JSON: { "degreeU", "degreeV", "knotsU", "knotsV", "points", "weights" }';
+        case "colour": return "A colour written #rrggbb";
+        case "boolean": return "true or false";
+        case "integer": return "A whole number, or an expression over number nodes";
+        default: return capital( a( type ) );
+    }
+}
+
+/** Writes a value into an input of a node, as a copy: the document never shares an object with a control. */
+export function writeLiteral( node : GraphNode, port : string, value : unknown ) : void {
+    node.in = { ...node.in, [port] : JSON.parse( JSON.stringify( value ) ) };
 }
 
 // ---------------------------------------------------------------- writing a wire

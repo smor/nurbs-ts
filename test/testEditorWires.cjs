@@ -857,3 +857,113 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 		});
 	});
 });
+
+describe('a control for each value, and its text (#175)', function () {
+	this.timeout(budget(60000));
+
+	describe('literalText and parseLiteral', function () {
+		it('writes a point, a vector and a domain as comma-separated values, a number as a number and an expression as written', function () {
+			W.literalText('point', [1, 'w * 2', 0]).should.equal('1, w * 2, 0');
+			W.literalText('vector', [0, 0, 1]).should.equal('0, 0, 1');
+			W.literalText('domain', [0, 12.5]).should.equal('0, 12.5');
+			W.literalText('integer', 7).should.equal('7');
+			W.literalText('integer', 'n * 2').should.equal('n * 2');
+			W.literalText('boolean', false).should.equal('false');
+			W.literalText('colour', '#B5653A').should.equal('#B5653A');
+		});
+
+		it('reads comma-separated values into a point, a vector and a domain: a number where it is written as one', function () {
+			W.parseLiteral('point', '1, w * 2, 0').should.eql({ ok : true, value : [1, 'w * 2', 0] });
+			W.parseLiteral('vector', ' -1.5 ,2e-1, .5 ').should.eql({ ok : true, value : [-1.5, 0.2, 0.5] });
+			W.parseLiteral('domain', '0, a + 1').should.eql({ ok : true, value : [0, 'a + 1'] });
+			// an expression may call a function with commas of its own
+			W.parseLiteral('point', 'max( a, b ), 0, 1').should.eql({ ok : true, value : ['max( a, b )', 0, 1] });
+		});
+
+		it('writes what it reads: the text of a value reads back as the value', function () {
+			var vals = { point : [1, 'w * 2', 0], vector : [0, 0, 1], domain : [-3, 'n'], integer : 5, boolean : true, colour : '#a0b1c2',
+				plane : { origin : [0, 0, 0], x : [1, 0, 0], y : [0, 'h', 0] },
+				curve : { degree : 1, knots : [0, 0, 1, 1], points : [[0, 0, 0], [1, 2, 3]] },
+				surface : { degreeU : 1, degreeV : 1, knotsU : [0, 0, 1, 1], knotsV : [0, 0, 1, 1], points : [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]] } };
+			Object.keys(vals).forEach(function (t) { W.parseLiteral(t, W.literalText(t, vals[t])).should.eql({ ok : true, value : vals[t] }, t); });
+		});
+
+		it('refuses with the reason Wires.check gives', function () {
+			var r = W.parseLiteral('domain', '0, 1, 2');
+			r.ok.should.equal(false);
+			r.reason.should.equal(lib.Wires.check('domain', [0, 1, 2]));
+			W.parseLiteral('point', '1, 2').reason.should.equal(lib.Wires.check('point', [1, 2]));
+			W.parseLiteral('point', '1, , 3').ok.should.equal(false);
+			W.parseLiteral('boolean', 'yes').reason.should.equal('a boolean is true or false');
+			W.parseLiteral('integer', '2.5').ok.should.equal(false);
+			W.parseLiteral('integer', '').ok.should.equal(false);
+			W.parseLiteral('integer', 'n * 2').should.eql({ ok : true, value : 'n * 2' });
+			W.parseLiteral('integer', '4').should.eql({ ok : true, value : 4 });
+			W.parseLiteral('boolean', 'true').should.eql({ ok : true, value : true });
+		});
+
+		it('refuses a colour that is not #rrggbb and keeps one that is as written', function () {
+			W.parseLiteral('colour', 'red').ok.should.equal(false);
+			W.parseLiteral('colour', 'red').reason.should.equal('a colour is written #rrggbb');
+			W.parseLiteral('colour', '#B5653A').should.eql({ ok : true, value : '#B5653A' });
+			W.parseLiteral('colour', '  #b5653a ').should.eql({ ok : true, value : '#b5653a' });
+		});
+
+		it('reads a plane, a curve and a surface as JSON, refusing JSON that is not one with the reason', function () {
+			W.parseLiteral('plane', '{"origin":[0,0,0],"x":[1,0,0],"y":[0,1,0]}').ok.should.equal(true);
+			var bad = W.parseLiteral('plane', '{"origin":[0,0,0],"x":[1,0,0]}');
+			bad.ok.should.equal(false); bad.reason.should.equal('a plane needs "y"');
+			W.parseLiteral('plane', '{"origin":').ok.should.equal(false);
+			W.parseLiteral('plane', '{"origin":').reason.should.match(/^a plane is written as JSON/);
+			W.parseLiteral('curve', '{"degree":3,"knots":[0,1],"points":[[0,0,0]]}').ok.should.equal(false);
+			W.parseLiteral('curve', '[1,2,3]').reason.should.equal(lib.Wires.check('curve', [1, 2, 3]));
+			W.parseLiteral('surface', '{"degreeU":1}').reason.should.equal(lib.Wires.check('surface', { degreeU : 1 }));
+		});
+
+		it('refuses a type that is wired and never written: a solid, a mesh, a number and a text', function () {
+			['solid', 'mesh', 'number', 'text'].forEach(function (t) { W.parseLiteral(t, '1').ok.should.equal(false, t); });
+		});
+
+		it('parses a plane with a "__proto__" key as an unknown key and leaves Object.prototype as it was', function () {
+			var before = Object.getOwnPropertyNames(Object.prototype).sort();
+			var r = W.parseLiteral('plane', '{"origin":[0,0,0],"x":[1,0,0],"y":[0,1,0],"__proto__":{"polluted":true}}');
+			r.ok.should.equal(false);
+			r.reason.should.match(/"__proto__" is not a key of a plane/);
+			should(({}).polluted).equal(undefined);
+			Object.getOwnPropertyNames(Object.prototype).sort().should.eql(before);
+			// a value that is accepted is the parsed object itself, with only its own keys
+			var ok = W.parseLiteral('plane', '{"origin":[0,0,0],"x":[1,0,0],"y":[0,1,0]}').value;
+			Object.keys(ok).should.eql(['origin', 'x', 'y']);
+		});
+
+		it('writes a value into a node as a copy', function () {
+			var node = { type : 'plane', in : { other : 1 } }, v = { origin : [0, 0, 0], x : [1, 0, 0], y : [0, 1, 0] };
+			W.writeLiteral(node, 'value', v);
+			node.in.should.eql({ other : 1, value : v });
+			node.in.value.should.not.equal(v);
+			node.in.value.origin.should.not.equal(v.origin);
+		});
+	});
+
+	describe('the controls in the node view', function () {
+		var main = fs.readFileSync(path.join(root, 'editor', 'main.tsx'), 'utf8');
+
+		it('gives each literal-capable port its control, built on the parsing of editor/wires.ts, one edit being one changed()', function () {
+			['parseLiteral', 'literalText', 'writeLiteral', 'ToggleField'].forEach(function (w) { main.should.containEql(w); });
+			main.should.containEql('function LiteralInput');
+			main.should.containEql('function BooleanInput');
+			main.should.containEql('function IntegerInput');
+			main.should.containEql('function ColourInput');
+		});
+	});
+});
+
+describe('the literal controls look (#175)', function () {
+	it('marks a field bad in the bad colour, with a ring, so colour is not the only signal (the field also names the reason in its title and name)', function () {
+		var html = fs.readFileSync(path.join(root, 'editor', 'index.html'), 'utf8');
+		html.should.containEql('.row input.lit.bad{border-color:var(--bad);color:var(--bad);box-shadow:0 0 0 1px var(--bad) inset}');
+		var main = fs.readFileSync(path.join(root, 'editor', 'main.tsx'), 'utf8');
+		main.should.containEql('aria-invalid={bad != null}');
+		main.should.containEql('title={bad ?? literalHint( type )}');
+	});
+});
