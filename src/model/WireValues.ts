@@ -75,8 +75,17 @@ const INTERIOR = 9;
 const MAX_CELLS = 256;
 /** The sine below which a plane's two directions are taken to lie along each other. */
 const PARALLEL = 1e-9;
+/**
+ * The relative change below which making a plane's axes unit and square is only floating point rounding, not a correction of
+ * what was written: an axis whose length is within this of 1, and a y whose part along x is within this of its length, are taken
+ * as written (`[0.6, 0.8, 0]` and `[Math.SQRT1_2, Math.SQRT1_2, 0]` are unit, to the last place or two of a double).
+ */
+const AS_WRITTEN = 1e-12;
 /** The longest span of an arc given an exact NURBS form here, in degrees: a full turn. */
 const FULL_TURN = 360;
+
+// a number in words: at most 6 significant digits, without trailing zeros
+const round = ( v : number ) : string => String( Number( v.toPrecision( 6 ) ) );
 
 // a number as written, or an expression evaluated at the parameters
 const num = ( v : ModelValue, params : WireParams ) : number => typeof v == "number" ? v : Expr.evaluate( v, params );
@@ -235,6 +244,24 @@ export class WireValues {
         return { degreeU : s.degreeU, degreeV : s.degreeV, knotsU : s.knotsU.slice(), knotsV : s.knotsV.slice(),
             points : s.points.map( row => row.map( q => point( q, params ) ) ),
             weights : s.weights != null ? s.weights.map( row => row.slice() ) : s.points.map( row => row.map( () => 1 ) ) };
+    }
+
+    /**
+     * What making a plane unit and square (`plane`) changed in what was written, in words, or null when it changed nothing
+     * beyond rounding (`AS_WRITTEN`): an x or a y that was not unit long, and a y that was not at right angles to x (the angle it
+     * was at, in degrees). The owner's decision of 2026-12-01 on #175: a plane is still made square, and says so. A plane that has
+     * no frame (x of no length, y along x) is refused by `plane`, not described here.
+     */
+    public static planeChanges( p : WirePlaneDefinition, params : WireParams ) : string | null {
+        const x = point( p.x, params ), y = point( p.y, params );
+        const lx = Math.hypot( x[0], x[1], x[2] ), ly = Math.hypot( y[0], y[1], y[2] );
+        if (lx == 0 || ly == 0) return null;
+        const said : Array<string> = [];
+        const cos = dot3( x, y ) / (lx * ly);
+        if (Math.abs( cos ) > AS_WRITTEN) said.push( `its y axis was at ${round( Math.acos( Math.max( -1, Math.min( 1, cos ) ) ) * 180 / Math.PI )}° to its x axis and was turned to 90°` );
+        if (Math.abs( lx - 1 ) > AS_WRITTEN) said.push( `its x axis was ${round( lx )} long and was made 1 long` );
+        if (Math.abs( ly - 1 ) > AS_WRITTEN) said.push( `its y axis was ${round( ly )} long and was made 1 long` );
+        return said.length == 0 ? null : `the plane was made square: ${said.join( "; " )}`;
     }
 
     /**

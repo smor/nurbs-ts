@@ -125,6 +125,43 @@ describe("values on wires (#175)", function () {
 			dot(f.y, [0, 0, 1]).should.be.approximately(5 / Math.hypot(0.16, -0.12, 5), 1e-12);
 		});
 
+		it('says when a plane was made square, with the angle and the lengths it had, and gives the squared plane (the owner, 2026-12-01 on #175)', function () {
+			var plane = function (x, y) { return { type : 'plane', in : { value : { origin : [0, 0, 0], x : x, y : y } } }; };
+			var d = { version : 2, nodes : { n : { type : 'number', in : { value : 2 } },
+				long : plane(['n', 0, 0], [0, 1, 0]), slant : plane([1, 0, 0], [1, 1, 0]), both : plane([3, 4, 0], [1, 1, 5]),
+				unit : plane([1, 0, 0], [0, 1, 0]), round : plane([0.6, 0.8, 0], [-0.8, 0.6, 0]), half : plane([Math.SQRT1_2, Math.SQRT1_2, 0], [-Math.SQRT1_2, Math.SQRT1_2, 0]) }, outputs : {} };
+			var by = byNode(new Graph().values(d));
+			// an x of length 2 given by a number node: evaluated, then said
+			by.long.warning.should.equal('the plane was made square: its x axis was 2 long and was made 1 long');
+			by.long.value.x.should.eql([1, 0, 0]);
+			// a y at 45 degrees to x, and sqrt 2 long
+			by.slant.warning.should.equal('the plane was made square: its y axis was at 45° to its x axis and was turned to 90°; its y axis was 1.41421 long and was made 1 long');
+			by.slant.value.y[0].should.be.approximately(0, 1e-15);
+			by.slant.value.y[1].should.be.approximately(1, 1e-15);
+			// the angle measured independently: acos(x.y / |x||y|) for x = (3, 4, 0), y = (1, 1, 5)
+			var angle = Math.acos(7 / (5 * Math.sqrt(27))) * 180 / Math.PI;
+			by.both.warning.should.equal('the plane was made square: its y axis was at ' + Number(angle.toPrecision(6)) + '° to its x axis and was turned to 90°; its x axis was 5 long and was made 1 long; its y axis was ' + Number(Math.sqrt(27).toPrecision(6)) + ' long and was made 1 long');
+			// a plane written square says nothing, nor one that is square up to rounding
+			['unit', 'round', 'half'].forEach(function (k) { should.not.exist(by[k].warning, k); should.exist(by[k].value, k); });
+		});
+
+		it('says on a curve when the plane written on its own port was made square, and not when the plane comes by a wire', function () {
+			var d = { version : 2, nodes : {
+				own : { type : 'curve/arc', in : { plane : { origin : [0, 0, 0], x : [2, 0, 0], y : [0, 1, 0] }, radius : 5, angles : [0, 90] } },
+				pl : { type : 'plane', in : { value : { origin : [0, 0, 0], x : [2, 0, 0], y : [0, 1, 0] } } },
+				wired : { type : 'curve/circle', in : { plane : '@pl', radius : 5 } },
+				fine : { type : 'curve/circle', in : { plane : { origin : [0, 0, 0], x : [1, 0, 0], y : [0, 1, 0] }, radius : 5 } } }, outputs : {} };
+			var by = byNode(new Graph().values(d));
+			by.own.warning.should.equal('"plane": the plane was made square: its x axis was 2 long and was made 1 long');
+			// the arc is built in the squared plane: its end at 90 degrees lies at (0, 5, 0)
+			var pts = by.own.value.points, w = by.own.value.weights, last = pts[pts.length - 1];
+			[last[0] / w[w.length - 1], last[1] / w[w.length - 1]].forEach(function (c, i) { c.should.be.approximately([0, 5][i], 1e-12); });
+			// said once, on the plane node that wrote it
+			by.pl.warning.should.match(/x axis was 2 long/);
+			should.not.exist(by.wired.warning);
+			should.not.exist(by.fine.warning);
+		});
+
 		it('gives a plane whose axes lie along each other its own error and keeps the other values', function () {
 			var d = { version : 2, nodes : { bad : { type : 'plane', in : { value : { origin : [0, 0, 0], x : [1, 0, 0], y : [2, 0, 0] } } }, p : { type : 'point', in : { value : [1, 2, 3] } } }, outputs : {} };
 			var by = byNode(new Graph().values(d));
