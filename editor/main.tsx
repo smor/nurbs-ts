@@ -11,7 +11,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { Graph, Expr } from "../src/index.js";
-import type { GraphDocument, GraphPort, ModelValue, WireType } from "../src/index.js";
+import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -100,7 +100,10 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
     verdict? : { kind : string, reasons : string[] }; nodes? : Record<string, string>; model? : unknown; shelf? : boolean; params? : Record<string, number>;
     off? : Array<string>;
     // where an evaluation failed (the fields of a GraphError): the node and port a wire fails at are drawn failed
-    failure? : Failure }
+    failure? : Failure;
+    // every value of the document (`Graph.values`): its type, kind, persistent name and value; with the data to draw it for the nodes
+    // in view.preview (a shelf's summary has none). Read by the readouts and the previews (Plans 08 and 09)
+    values? : Array<GraphValue> }
 // one output of a shelf evaluation, sent as soon as it is built, and again with its view mesh
 interface Part extends Mesh { seq : number; part : string; pos : Float32Array; idx : Uint32Array; verdict : string }
 const worker = new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) );
