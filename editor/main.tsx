@@ -307,7 +307,7 @@ function GraphNodeView( { id } : NodeProps ) {
             <button className="nodrag show" onClick={() => comp.open( id )} title="Open the component to edit it: every instance of it changes">Edit component</button>
             <button className="nodrag show" onClick={() => comp.unpack( id )} title="Put the component's nodes in place of this instance">Unpack</button></div>}
         {Object.entries( t.inputs ).filter( ([k]) => !replaced.has( k ) ).map( ([k, p]) => p.kind == "number" ? <NumberInput key={k} id={id} k={k} port={p} />
-            : p.kind == "solid" ? <div className="row" key={k}>
+            : p.kind == "solid" || p.kind == "geometry" ? <div className="row" key={k}>
                 <Handle type="target" position={Position.Left} id={k} className="h-solid" />
                 <span className="lbl">{p.label}</span>
                 <span className="wired">{ref( nd.in?.[k] ) ? "← " + (G().nodes[ref( nd.in?.[k] )![0]]?.label ?? ref( nd.in?.[k] )![0]) : p.optional ? "nothing" : "connect a solid"}</span></div>
@@ -702,7 +702,9 @@ function App() {
     };
     const isValidConnection = ( c : Edge | Connection ) => {
         if (c.source == c.target) return false;
-        const out = T( c.source )?.outputs[c.sourceHandle ?? ""], inp = T( c.target )?.inputs[c.targetHandle ?? ""];
+        const declared = T( c.source )?.outputs[c.sourceHandle ?? ""], inp = T( c.target )?.inputs[c.targetHandle ?? ""];
+        // a transform's "geometry" output gives the type of what is wired into its input (the document says; none when unwired)
+        const out = declared == "geometry" ? Graph.resolvedType( G(), c.source, c.sourceHandle ?? undefined )?.type : declared;
         return inp != null && out != null && verdict( out, inp ).verdict != "refused";
     };
     const onNodeDragStop = ( _e : unknown, _n : Node, moved : Node[] ) => {

@@ -20,7 +20,7 @@ import type { ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
 import type { ModelDocument, ModelFeature, ModelPoint, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
 import { Wires } from "./Wires.js";
-import type { WireAccept, WireType } from "./Wires.js";
+import type { CurveKind, WireAccept, WireKinds, WireType, WireWhere } from "./Wires.js";
 
 // Node graphs for visual programming (docs/visual-programming.md). A graph document is plain JSON: nodes keyed by
 // id, each with a type from `Graph.REGISTRY` and its input values under `in`. An input is a literal, an expression
@@ -29,8 +29,12 @@ import type { WireAccept, WireType } from "./Wires.js";
 // ids), so it is evaluated with the model's content-hash cache: an edit rebuilds only the nodes downstream of it, and
 // faces keep their persistent names. Version 1 model documents are accepted as they are.
 
-/** What travels on a wire (`Wires.TYPES`). The name `GraphWire` is the one it had when it was a number or a solid. */
-export type GraphWire = WireType;
+/**
+ * What travels on a wire (`Wires.TYPES`). The name `GraphWire` is the one it had when it was a number or a solid.
+ * "geometry" is only ever the kind of an output: a transform's "geometry" output gives what its "geometry" input was given
+ * (a curve, a surface or a mesh), so its type is known from the document (`Graph.resolvedType`), not from the registry.
+ */
+export type GraphWire = WireType | "geometry";
 
 /** One input of a node type. */
 export type GraphPort =
@@ -54,6 +58,9 @@ export type GraphPort =
     | { kind : "plane", label : string, value? : GraphPlane, optional? : boolean }
     | { kind : "surface", label : string, value? : GraphSurfaceData, optional? : boolean }
     | { kind : "mesh", label : string, optional? : boolean }
+    // geometry: a wire of one of `kinds` (a transform's: a curve, a surface or a mesh), an output of the node's of the same
+    // name giving the same type back. Optional, and `replaces` lists the ports it stands in for: giving both is refused
+    | { kind : "geometry", label : string, kinds : Array<WireType>, optional? : boolean, replaces? : Array<string> }
     // a word chosen from a list (a fillet's shape, an axis)
     | { kind : "choice", label : string, value : string, options : Array<string> }
     // free text that is not an expression (an edge or face name pattern)
@@ -156,7 +163,7 @@ export interface GraphMesh {
 // A document compiled whole: every parameter and feature, the feature each output names, and the node type of each
 // feature (an instance's features under their prefixed ids).
 interface Compiled { parameters : { [name : string] : ModelValue }, features : { [id : string] : ModelFeature }, outputs : { [name : string] : string },
-                     types : { [feature : string] : string }, looks : Array<GraphLook>, via : { [look : string] : string } }
+                     types : { [feature : string] : string }, looks : Array<GraphLook>, via : { [look : string] : string }, values : Array<GraphValue> }
 
 /** How a solid looks, set by a `look/*` node: it changes nothing that is built (docs/visual-programming.md, "Looks"). */
 export interface GraphLook {
@@ -281,13 +288,36 @@ interface Frame { origin : Pt, x : Pt, y : Pt }
 // ... and, for the other kinds, what they are made of: a line its end points, an arc or circle its plane, radius and the
 // angles it runs between in degrees (a circle from 0 to 360), a NURBS curve its degree, numeric knots and weights, and
 // control points that may be expressions
-type CompiledCurve =
+type CurveDefinition =
     | { kind : "function", variable : string, x : ModelValue, y : ModelValue, z : ModelValue }
     | { kind : "line", from : Pt, to : Pt }
     | { kind : "arc" | "circle", plane : Frame, radius : ModelValue, from : ModelValue, to : ModelValue }
     | { kind : "nurbs", degree : number, knots : Array<number>, points : Array<Pt>, weights : Array<number> | null };
-// what a mesh node compiles to (no feature, no parameter): the solid it meshes and the tolerance
-interface CompiledMesh { kind : "from-solid", of : string, tolerance : ModelValue }
+// ... and every compiled curve holds its persistent name (WIRE-03), set where it is made
+type CompiledCurve = CurveDefinition & { name : string };
+// what a mesh node compiles to (no feature, no parameter): the solid it meshes and the tolerance, the name it holds, and the
+// rows [a b c t] of the 3 by 4 affine map of each transform it went through, in order, applied when the mesh is evaluated
+interface CompiledMesh { kind : "from-solid", of : string, tolerance : ModelValue, name : string, maps : Array<Array<Array<ModelValue>>> }
+/**
+ * A value of a graph as the compiler holds it, with what names it for ever (WIRE-03). `value` is the compiled definition: a
+ * curve as its kind and expressions, a surface as its degrees, knots and control points, a mesh as the solid it meshes and
+ * the maps applied to it. Expressions are over the parameters of the compiled model.
+ */
+export interface GraphValue {
+    // the node and the output port that give it
+    node : string;
+    port : string;
+    type : WireType;
+    // the kind of a curve
+    kind? : CurveKind;
+    // the persistent name: the node's id, prefixed "{id}/" by each transform the value went through ("m2/m1/c"), never an index
+    name : string;
+    value : unknown;
+}
+/** What `Graph.resolvedType` says of an output, from the document alone: its type, the kind of a curve, its persistent name. */
+export interface GraphResolved { type : WireType, kind? : CurveKind, name : string }
+// a compiled value held with its type and name
+interface Held { type : WireType, kind? : CurveKind, name : string, data : unknown }
 
 // Arithmetic on values that are numbers or expressions: a step whose inputs are all numbers is a number, any other is the
 // expression in parentheses, and a term that cannot matter (adding 0, multiplying by 1 or 0) is left out (PD-7)
@@ -301,6 +331,35 @@ const root = ( a : ModelValue ) : ModelValue => typeof a == "number" ? Math.sqrt
 const VALUES = ["text", "boolean", "colour", "domain", "point", "vector", "plane", "surface", "curve/function", "curve/line", "curve/arc", "curve/circle", "curve", "mesh/from-solid"];
 // the sine of the angle below which two axes of a plane are taken to lie along each other (the plane has no second direction)
 const PARALLEL = 1e-9;
+
+// An affine map of a transform, applied to the definition of a curve, a surface or a mesh (PD-9): `L` the linear part (its
+// rows), `T` the translation; `k` by which a radius grows (the absolute value of the scale) and `U` the linear part made
+// unit (the scale replaced by its sign), which maps the axes of a plane to the axes of the image. Numbers are folded.
+interface Affine { L : Array<Array<ModelValue>>, T : Pt, k : ModelValue, U : Array<Array<ModelValue>> }
+const dot3 = ( row : Array<ModelValue>, p : Pt ) : ModelValue => plus( plus( times( row[0], p[0] ), times( row[1], p[1] ) ), times( row[2], p[2] ) );
+// the image of a point: L p + T
+const mapPoint = ( A : Affine, p : Pt ) : Pt => [0, 1, 2].map( i => plus( dot3( A.L[i], p ), A.T[i] ) ) as Pt;
+// the image of a direction (the axis of a plane): M v
+const mapVector = ( M : Array<Array<ModelValue>>, v : Pt ) : Pt => M.map( row => dot3( row, v ) ) as Pt;
+// a text expression in parentheses, a number as it is
+const wrapped = ( v : ModelValue ) : ModelValue => typeof v == "number" ? v : `(${v})`;
+// the exact image of a curve's definition (a function's three expressions, a line's end points, an arc's plane and radius, a
+// NURBS curve's control points): the kind and the name are kept as given
+const mapCurve = ( c : CompiledCurve, A : Affine, name : string, fail : ( why : string ) => never ) : CompiledCurve => {
+    switch (c.kind) {
+        case "function": {
+            // the variable of a function stands for `t` inside it: a map that names a number node `t` would be read as the variable
+            for (const e of [...A.L.flat(), ...A.T]) if (typeof e == "string" && Expr.names( e ).includes( c.variable ))
+                fail( `a number node named "${c.variable}" is hidden inside a function curve by its variable; give the number node another id` );
+            const q = mapPoint( A, [wrapped( c.x ), wrapped( c.y ), wrapped( c.z )] );
+            return { kind : "function", variable : c.variable, x : q[0], y : q[1], z : q[2], name : name };
+        }
+        case "line": return { kind : "line", from : mapPoint( A, c.from ), to : mapPoint( A, c.to ), name : name };
+        case "arc": case "circle": return { kind : c.kind, plane : { origin : mapPoint( A, c.plane.origin ), x : mapVector( A.U, c.plane.x ), y : mapVector( A.U, c.plane.y ) },
+            radius : times( A.k, c.radius ), from : c.from, to : c.to, name : name };
+        case "nurbs": return { kind : "nurbs", degree : c.degree, knots : c.knots, points : c.points.map( q => mapPoint( A, q ) ), weights : c.weights, name : name };
+    }
+};
 
 // the top-level keys of a graph document
 const TOP = ["version", "nodes", "outputs", "view", "meta", "machine", "components"];
@@ -379,7 +438,8 @@ export class Graph {
             // a switch the output reached: the side it chose
             if (doc.nodes[id].type == "logic/switch" && r.chosen?.[id] != null) { nodes[id] = r.chosen[id] ? "on" : "off"; continue; }
             // a node that gives a value and builds no feature (a number, a point, a curve) is a parameter of the graph, not "unused"
-            const valued = f == null && t != null && !Object.values( t.outputs ).includes( "solid" ) && Graph.REGISTRY[doc.nodes[id].type] != null;
+            const valued = f == null && t != null && Graph.REGISTRY[doc.nodes[id].type] != null
+                && (!Object.values( t.outputs ).includes( "solid" ) || (Graph.isTransform( doc.nodes[id].type ) && Graph.wired( doc.nodes[id].in?.geometry )));
             nodes[id] = Graph.isNumber( t ) || valued ? "parameter" : f == null ? "unused" : f.built ? "built" : "cached";
         }
         // an integer node's value is whole (an expression may give a number that is not): checked once the parameters are known
@@ -719,7 +779,7 @@ export class Graph {
         const seen = new Set<string>();
         // "@id" or "@id.port", checked against the node's outputs and the wire's type: the node and output it comes from, the
         // type, and the verdict (exact, or a lossless conversion); a refused wire throws, naming the node, the port and both types
-        const source = ( id : string, k : string, v : string, want : WireType ) => {
+        const source = ( id : string, k : string, v : string, want : WireType | WireKinds ) => {
             here( { node : id, type : nodes[id].type, port : k } );
             const m = REF.exec( v.trim() );
             if (m == null) throw new Error( `Graph: "${id}.${k}" must be a reference like "@node", not "${v}"` );
@@ -728,13 +788,28 @@ export class Graph {
             const outs = types[m[1]].outputs;
             const port = m[2] ?? Object.keys( outs )[0];
             if (outs[port] == null) throw new Error( `Graph: "${id}.${k}" refers to "${m[1]}.${port}", which is not an output` );
+            const wh : WireWhere = { node : id, port : k, from : m[1], out : port };
+            // what the output gives: a transform's outputs give what their paired inputs were given, so a transform with that
+            // input unwired gives nothing, and its "geometry" output has the type of what is wired (the document says, `resolve`)
+            let have : WireType;
+            if (Graph.isTransform( src.type )) {
+                const r = Graph.resolve( nodes, m[1], port, library );
+                if (r == null) throw new Error( `Graph: "${id}.${k}" refers to "${m[1]}.${port}", whose type cannot be told; check the wire into "${m[1]}"` );
+                if ("input" in r) throw new Error( Wires.empty( wh, want, `${r.node}.${r.input}` ) );
+                have = r.type;
+            } else have = outs[port] as WireType;
             // one table decides, the editor's too (`Wires.accepts`)
-            const verdict = Wires.accepts( want, outs[port] );
-            if (verdict.verdict == "refused") throw new Error( Wires.refusal( { node : id, port : k, from : m[1], out : port }, want, outs[port], verdict ) );
-            return { id : m[1], port : port, node : src, have : outs[port], verdict : verdict };
+            const verdict = Wires.accepts( want, have );
+            if (verdict.verdict == "refused") {
+                // a port that stands in for a released one (a transform's "geometry" for "of") sends a source the released port takes there
+                const p = types[id].inputs[k];
+                const instead = p.kind == "geometry" ? (p.replaces ?? []).find( q => Graph.accepts( types[id].inputs[q], have ).verdict != "refused" ) : undefined;
+                throw new Error( Wires.refusal( instead == null ? wh : { ...wh, instead : instead }, want, have, verdict ) );
+            }
+            return { id : m[1], port : port, node : src, have : have, verdict : verdict };
         };
         // the node a wire comes from, as the model names it (a number node's parameter, a solid's feature)
-        const wire = ( id : string, k : string, v : string, want : WireType ) : string => {
+        const wire = ( id : string, k : string, v : string, want : WireType | WireKinds ) : string => {
             const s = source( id, k, v, want );
             if (want == "number" && !Graph.isParam( types[s.id] )) {
                 if (!numbers.has( `${s.id}_${s.port}` )) throw new Error( `Graph: "${id}.${k}" refers to "${s.id}.${s.port}", which ${Graph.why( s.node, s.port )}` );
@@ -784,6 +859,7 @@ export class Graph {
                 case "outline": throw new Error( `Graph: "${id}.${k}" is a profile, not a number or text` );
                 case "curve": case "integer": case "boolean": case "colour": case "domain": case "point": case "vector": case "plane": case "surface": case "mesh":
                     throw new Error( `Graph: "${id}.${k}" is ${Wires.article( p.kind )} ${p.kind}, not a number or text` );
+                case "geometry": throw new Error( `Graph: "${id}.${k}" is geometry, not a number or text` );
             }
         };
         // an outline input: the region's JSON, its shape checked here and its geometry when it is built
@@ -840,28 +916,34 @@ export class Graph {
             return `(${d})`;
         };
         const triple = ( id : string, k : string, v : unknown ) : Pt => (v as Array<unknown>).map( x => item( id, k, x ) ) as Pt;
-        // the value a node's own output gives, by node id (a value node, a curve, a mesh), kept once compiled
-        const values : { [id : string]: unknown } = {};
+        // the value a node's own output gives, by node id (a value node, a mesh), kept once compiled with its type and the persistent
+        // name it holds (WIRE-03): the node's id, where the value is made
+        const values : { [id : string]: Held } = {};
         const busy = new Set<string>();
-        const given = ( id : string, make : () => unknown ) : unknown => {
+        const given = ( id : string, make : () => unknown ) : Held => {
             if (Object.prototype.hasOwnProperty.call( values, id )) return values[id];
             if (busy.has( id )) { here( { node : id, type : nodes[id].type } ); throw new Error( `Graph: "${id}" goes through itself` ); }
             busy.add( id );
             const was = { ...where };
-            try { values[id] = make(); } finally { busy.delete( id ); }
+            try { values[id] = { type : Object.values( types[id].outputs )[0] as WireType, name : id, data : make() }; } finally { busy.delete( id ); }
             here( was );
             return values[id];
         };
-        // what a node of a value type gives
-        const valueOf = ( id : string ) : unknown => {
+        // what a node of a value type gives, and what it is
+        const valueOf = ( id : string ) : unknown => heldOf( id ).data;
+        const heldOf = ( id : string ) : Held => {
             const n = nodes[id];
             switch (n.type) {
-                case "integer": return id;
+                case "integer": return { type : "integer", name : id, data : id };
                 case "text": return given( id, () => textOf( id ) );
                 case "boolean": case "colour": case "domain": case "point": case "vector": case "plane": case "surface":
                     return given( id, () => typed( id, "value" ) );
-                case "curve/function": case "curve/line": case "curve/arc": case "curve/circle": case "curve": return curveOf( id );
-                case "mesh/from-solid": return meshOf( id );
+                case "curve/function": case "curve/line": case "curve/arc": case "curve/circle": case "curve": {
+                    const c = curveOf( id );
+                    return { type : "curve", kind : c.kind, name : c.name, data : c };
+                }
+                case "mesh/from-solid": { const m = meshOf( id ); return { type : "mesh", name : m.name, data : m }; }
+                case "transform/move": case "transform/rotate": case "transform/scale": case "transform/place": return moved( id );
                 default: throw new Error( `Graph: node "${id}" (${n.type}) gives no value to wire` );
             }
         };
@@ -870,7 +952,7 @@ export class Graph {
         const typed = ( id : string, k : string ) : unknown => {
             here( { node : id, type : nodes[id].type, port : k } );
             const p = types[id].inputs[k];
-            const want = Graph.portType( p )!;
+            const want = Graph.portType( p ) as WireType;
             const v = nodes[id].in?.[k];
             if (typeof v == "string" && REF.test( v.trim() )) {
                 const s = source( id, k, v, want );
@@ -927,15 +1009,8 @@ export class Graph {
         };
         // a plane's axes made unit and square (x / |x|, y less its part along x, made unit), numbers folded; a plane whose
         // x is zero or whose y lies along x has no frame, and is refused naming the plane's node when it is written in numbers
-        const frameOf = ( id : string, k : string ) : Frame => {
-            const w = typed( id, k ) as Frame;
-            const r = REF.exec( String( nodes[id].in?.[k] ?? "" ).trim() );
+        const squared = ( w : Frame, fail : ( reason : string ) => never ) : Frame => {
             const dot = ( a : Pt, b : Pt ) => plus( plus( times( a[0], b[0] ), times( a[1], b[1] ) ), times( a[2], b[2] ) );
-            const fail = ( reason : string ) : never => {
-                here( { node : id, type : nodes[id].type, port : k } );
-                throw new Error( r == null ? Wires.invalid( id, k, "plane", reason )
-                    : Wires.failed( { node : id, port : k, from : r[1], out : r[2] ?? Object.keys( types[r[1]].outputs )[0] }, "plane", "plane", reason ) );
-            };
             const lx = root( dot( w.x, w.x ) );
             if (lx === 0) fail( "its x axis has no length" );
             const ex = w.x.map( c => over( c, lx ) ) as Pt;
@@ -948,17 +1023,33 @@ export class Graph {
             }
             return { origin : w.origin, x : ex, y : yp.map( c => over( c, ly ) ) as Pt };
         };
+        const frameOf = ( id : string, k : string ) : Frame => {
+            const w = typed( id, k ) as Frame;
+            const r = REF.exec( String( nodes[id].in?.[k] ?? "" ).trim() );
+            const fail = ( reason : string ) : never => {
+                here( { node : id, type : nodes[id].type, port : k } );
+                throw new Error( r == null ? Wires.invalid( id, k, "plane", reason )
+                    : Wires.failed( { node : id, port : k, from : r[1], out : r[2] ?? Object.keys( types[r[1]].outputs )[0] }, "plane", "plane", reason ) );
+            };
+            return squared( w, fail );
+        };
         // the curves compiled so far, by node id: each kept as its definition (kind and expressions), never only as the
         // samples a consumer takes, so a consumer may follow it exactly later (#217)
         const curves : { [id : string] : CompiledCurve } = {};
         const curveOf = ( id : string ) : CompiledCurve => {
             if (curves[id] != null) return curves[id];
             const n = nodes[id];
+            // a transformed curve: the exact image of the curve it was given
+            if (Graph.isTransform( n.type )) {
+                const h = moved( id );
+                if (h.type != "curve") throw new Error( `Graph: "${id}.geometry" gives ${Wires.article( h.type )} ${h.type}, not a curve` );
+                return h.data as CompiledCurve;
+            }
             if (busy.has( id )) { here( { node : id, type : n.type } ); throw new Error( `Graph: "${id}" goes through itself` ); }
             busy.add( id );
             const was = { ...where };
             here( { node : id, type : n.type } );
-            let c : CompiledCurve;
+            let c : CurveDefinition;
             try {
                 switch (n.type) {
                     case "curve/function": c = { kind : "function", variable : "t", x : definition( id, "x" ), y : definition( id, "y" ), z : definition( id, "z" ) }; break;
@@ -973,7 +1064,7 @@ export class Graph {
                     case "curve": {
                         // a curve literal, or another curve wired in
                         const v = n.in?.value;
-                        if (typeof v == "string" && REF.test( v.trim() )) { c = curveOf( wire( id, "value", v, "curve" ) ); break; }
+                        if (typeof v == "string" && REF.test( v.trim() )) { const { name : _inner, ...def } = curveOf( wire( id, "value", v, "curve" ) ); c = def; break; }
                         here( { node : id, type : n.type, port : "value" } );
                         const w = (v ?? (types[id].inputs.value as Extract<GraphPort, { kind : "curve" }>).value) as GraphCurveData;
                         const bad = Wires.check( "curve", w );
@@ -985,15 +1076,100 @@ export class Graph {
                 }
             } finally { busy.delete( id ); }
             here( was );
-            return curves[id] = c;
+            return curves[id] = { ...c, name : id };
         };
         // a mesh node: the solid it meshes (a wire, not a feature of its own) and the tolerance; it builds nothing here
-        const meshOf = ( id : string ) : CompiledMesh => given( id, () => {
-            const of = nodes[id].in?.of;
-            here( { node : id, type : nodes[id].type, port : "of" } );
-            if (typeof of != "string" || of.trim() == "") throw new Error( `Graph: "${id}.of" (solid) needs a solid` );
-            return { kind : "from-solid", of : wire( id, "of", of, "solid" ), tolerance : number( id, "tolerance" ) };
-        } ) as CompiledMesh;
+        const meshOf = ( id : string ) : CompiledMesh => {
+            if (Graph.isTransform( nodes[id].type )) {
+                const h = moved( id );
+                if (h.type != "mesh") throw new Error( `Graph: "${id}.geometry" gives ${Wires.article( h.type )} ${h.type}, not a mesh` );
+                return h.data as CompiledMesh;
+            }
+            return given( id, () => {
+                const of = nodes[id].in?.of;
+                here( { node : id, type : nodes[id].type, port : "of" } );
+                if (typeof of != "string" || of.trim() == "") throw new Error( `Graph: "${id}.of" (solid) needs a solid` );
+                return { kind : "from-solid", of : wire( id, "of", of, "solid" ), tolerance : number( id, "tolerance" ), name : id, maps : [] };
+            } ).data as CompiledMesh;
+        };
+        // the affine map of a transform node, from its own inputs (numbers folded): a move's translation, a rotation about x, y
+        // or z by the angle in degrees, a scale by a factor (never zero), a place's frame: x along u, y along v less its part
+        // along u, z along u x v, the origin at (x, y, z) (as the model's transform feature makes them)
+        const mapOf = ( id : string ) : Affine => {
+            const n = nodes[id];
+            const I = () : Array<Array<ModelValue>> => [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+            const zero : Pt = [0, 0, 0];
+            const pt = ( a : string, b : string, c : string ) : Pt => [number( id, a ), number( id, b ), number( id, c )];
+            switch (n.type) {
+                case "transform/move": return { L : I(), T : pt( "x", "y", "z" ), k : 1, U : I() };
+                case "transform/rotate": {
+                    const axis = input( id, "axis" ) as string, d = number( id, "degrees" );
+                    const a : ModelValue = typeof d == "number" ? d * Math.PI / 180 : `rad(${d})`;
+                    const c : ModelValue = typeof a == "number" ? Math.cos( a ) : `cos(${a})`, sn : ModelValue = typeof a == "number" ? Math.sin( a ) : `sin(${a})`;
+                    const ns : ModelValue = typeof sn == "number" ? -sn : `(-${sn})`;
+                    const R = axis == "x" ? [[1, 0, 0], [0, c, ns], [0, sn, c]] : axis == "y" ? [[c, 0, sn], [0, 1, 0], [ns, 0, c]] : [[c, ns, 0], [sn, c, 0], [0, 0, 1]];
+                    return { L : R, T : zero, k : 1, U : R };
+                }
+                case "transform/scale": {
+                    const f = number( id, "factor" );
+                    if (f === 0) throw new Error( `Graph: "${id}.factor" must not be zero` );
+                    // a negative factor mirrors: the plane's axes are turned over (their image is unit again) and a radius grows by |factor|
+                    const sign : ModelValue = typeof f == "number" ? Math.sign( f ) : `(${f} / abs(${f}))`;
+                    const diag = ( x : ModelValue ) : Array<Array<ModelValue>> => [[x, 0, 0], [0, x, 0], [0, 0, x]];
+                    return { L : diag( f ), T : zero, k : typeof f == "number" ? Math.abs( f ) : `abs(${f})`, U : diag( sign ) };
+                }
+                case "transform/place": {
+                    const fail = ( reason : string ) : never => { here( { node : id, type : n.type, port : "ux" } ); throw new Error( `Graph: "${id}" cannot place in a frame: ${reason}; give "ux", "uy", "uz" and "vx", "vy", "vz" two directions` ); };
+                    const w = squared( { origin : pt( "x", "y", "z" ), x : pt( "ux", "uy", "uz" ), y : pt( "vx", "vy", "vz" ) }, fail );
+                    const Z : Pt = [minus( times( w.x[1], w.y[2] ), times( w.x[2], w.y[1] ) ), minus( times( w.x[2], w.y[0] ), times( w.x[0], w.y[2] ) ), minus( times( w.x[0], w.y[1] ), times( w.x[1], w.y[0] ) )];
+                    const L = [0, 1, 2].map( i => [w.x[i], w.y[i], Z[i]] );
+                    return { L : L, T : w.origin, k : 1, U : L };
+                }
+                default: throw new Error( `Graph: node "${id}" (${n.type}) is not a transform` );
+            }
+        };
+        // a transform's "geometry" output: the curve, surface or mesh wired into its "geometry" input, mapped (the exact image of a
+        // curve or surface, a mesh kept with the map's rows). Its name is the transform's id before the name of what it was given
+        const movedMemo : { [id : string] : Held } = {};
+        const moved = ( id : string ) : Held => {
+            if (movedMemo[id] != null) return movedMemo[id];
+            const n = nodes[id];
+            if (busy.has( id )) { here( { node : id, type : n.type } ); throw new Error( `Graph: "${id}" goes through itself` ); }
+            busy.add( id );
+            const was = { ...where };
+            try {
+                here( { node : id, type : n.type, port : "geometry" } );
+                const v = n.in?.geometry;
+                const port = types[id].inputs.geometry as Extract<GraphPort, { kind : "geometry" }>;
+                if (!Graph.wired( v )) throw new Error( `Graph: "${id}.geometry" (geometry) needs ${Wires.kinds( port.kinds )}` );
+                for (const r of port.replaces ?? [])
+                    if (Graph.wired( n.in?.[r] )) throw new Error( `Graph: "${id}.geometry" is wired, so "${id}.${r}" would be ignored; remove ${r} from "${id}" or the wire` );
+                if (typeof v != "string") throw new Error( `Graph: "${id}.geometry" must be a reference like "@node", not ${JSON.stringify( v )}` );
+                const s = source( id, "geometry", v, { geometry : port.kinds } );
+                const inner = heldOf( s.id );
+                const A = mapOf( id );
+                here( { node : id, type : n.type, port : "geometry" } );
+                const name = `${id}/${inner.name}`;
+                let data : unknown;
+                switch (inner.type) {
+                    case "curve": data = mapCurve( inner.data as CompiledCurve, A, name, ( why : string ) : never => { throw new Error( `Graph: "${id}.geometry" cannot be mapped: ${why}` ); } ); break;
+                    case "surface": {
+                        const w = inner.data as { points : Array<Array<Pt>> };
+                        data = { ...w, points : w.points.map( row => row.map( q => mapPoint( A, q ) ) ) };
+                        break;
+                    }
+                    case "mesh": {
+                        const w = inner.data as CompiledMesh;
+                        data = { ...w, name : name, maps : [...w.maps, [0, 1, 2].map( i => [...A.L[i], A.T[i]] )] };
+                        break;
+                    }
+                    default: throw new Error( `Graph: "${id}.geometry" takes ${Wires.kinds( port.kinds )}, not ${Wires.article( inner.type )} ${inner.type}` );
+                }
+                movedMemo[id] = { type : inner.type, ...(inner.kind != null ? { kind : inner.kind } : {}), name : name, data : data };
+            } finally { busy.delete( id ); }
+            here( was );
+            return movedMemo[id];
+        };
         // the numeric span a NURBS curve runs over, and the point at its t from 0 to 1: u = k[p] + t (k[m - p] - k[p]),
         // the weighted sum of the control points of the span with the basis functions there (computed here, from the knots and
         // weights, which are numbers), divided by the sum of weights times basis: a rational curve's point. A zero coefficient
@@ -1205,6 +1381,8 @@ export class Graph {
                 features[id] = { type : "lathe", profile : outline( id, "profile" ), degrees : asNum( "degrees" ) };
                 continue;
             }
+            // a transform given "geometry" maps what it was given, and builds no feature (a solid goes to "of", compiled below)
+            if (Graph.isTransform( n.type ) && Graph.wired( n.in?.geometry )) { moved( id ); continue; }
             const pt = ( a : string, b : string, c : string ) : [ModelValue, ModelValue, ModelValue] => [asNum( a ), asNum( b ), asNum( c )];
             switch (n.type) {
                 case "transform/move": features[id] = { type : "transform", of : s( "of" ), translate : pt( "x", "y", "z" ) }; break;
@@ -1310,7 +1488,15 @@ export class Graph {
             const slash = fid.indexOf( "/" ), owner = slash < 0 ? fid : fid.slice( 0, slash );
             typeOf[fid] = inner[owner] != null ? inner[owner].compiled.types[fid.slice( slash + 1 )] : nodes[owner].type;
         }
-        return { parameters : parameters, features : features, outputs : resolved, types : typeOf, looks : looks, via : via };
+        // each value the document gives, with the persistent name it holds
+        const listed : Array<GraphValue> = [];
+        for (const [id, n] of Object.entries( nodes )) {
+            if (n.type == "component" || !(VALUES.includes( n.type ) || (Graph.isTransform( n.type ) && Graph.wired( n.in?.geometry )))) continue;
+            const h = heldOf( id );
+            listed.push( { node : id, port : Graph.isTransform( n.type ) ? "geometry" : Object.keys( types[id].outputs )[0], type : h.type,
+                ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data } );
+        }
+        return { parameters : parameters, features : features, outputs : resolved, types : typeOf, looks : looks, via : via, values : listed };
     }
 
     /**
@@ -1395,6 +1581,7 @@ export class Graph {
                 ports[k] = p.kind == "number" ? { ...value, description : p.unit == null ? p.label : `${p.label} (${p.unit})`, default : p.value }
                     : p.kind == "solid" ? { ...wire, description : `${p.label}: a solid, "@node"` }
                     : p.kind == "curve" && p.value === undefined ? { ...wire, description : `${p.label}: a curve, "@node"` }
+                    : p.kind == "geometry" ? { ...wire, description : `${p.label}: ${Wires.kinds( p.kinds )}, "@node"; a solid goes to "${p.replaces?.[0] ?? "of"}"` }
                     : p.kind == "choice" ? { enum : p.options, description : p.label, default : p.value }
                     : p.kind == "points" ? { type : "string", description : `${p.label}: points "x, y; x, y, r; ...", millimetres; each value a number or an expression over number nodes; r rounds that corner`, default : p.value }
                     : p.kind == "profile" ? { type : "string", description : `${p.label}: points "r z; r z; ...", millimetres, from the base up${p.optional ? "; empty for none" : ""}`, default : p.value }
@@ -1440,7 +1627,7 @@ export class Graph {
     // The schema of a port of a wire type (not number or solid): a wire "@node", or, when the port has a default, the type's
     // JSON form (`Wires.literalSchema`), written into the port itself; with its default
     private static wireForm( p : GraphPort, wire : object ) : object {
-        const type = Graph.portType( p )!;
+        const type = Graph.portType( p ) as WireType;
         const a = `${Wires.article( type )} ${type}`;
         const form = Wires.literalSchema( type );
         const given = "value" in p ? p.value : undefined;
@@ -1451,9 +1638,11 @@ export class Graph {
     /**
      * The type of wire a port takes: a port of a wire type's kind takes that type; the others (text, choice, function,
      * profile, points, outline) take no wire, so none. Text is a wire type, but no port takes a text wire (D-16): text is
-     * written inline, and the text node's value goes to a readout only.
+     * written inline, and the text node's value goes to a readout only. A geometry port takes a list of types: it gives
+     * `{ geometry : kinds }`.
      */
-    public static portType( p : GraphPort ) : WireType | null {
+    public static portType( p : GraphPort ) : WireType | WireKinds | null {
+        if (p.kind == "geometry") return { geometry : p.kinds };
         return Wires.TYPES.includes( p.kind as WireType ) && p.kind != "text" ? p.kind as WireType : null;
     }
 
@@ -1464,6 +1653,88 @@ export class Graph {
     public static accepts( p : GraphPort, have : WireType ) : WireAccept {
         const want = Graph.portType( p );
         return want == null ? { verdict : "refused", why : "none" } : Wires.accepts( want, have );
+    }
+
+    /** Whether a node type is one of the four transforms, which take a solid at "of" or geometry at "geometry" and give it back. */
+    private static isTransform( type : string ) : boolean {
+        return type == "transform/move" || type == "transform/rotate" || type == "transform/scale" || type == "transform/place";
+    }
+
+    // Whether an input is given: not absent, not an empty string
+    private static wired( v : unknown ) : boolean {
+        return v != null && !(typeof v == "string" && v.trim() == "");
+    }
+
+    /**
+     * What an output gives, read from the document alone, without evaluating (the editor asks it before anything is built, and the
+     * compiler for the type of a source whose declared type is "geometry"): its type, the kind of a curve where known, and its
+     * persistent name (WIRE-03). A value node gives its own type and its id as the name; a transform's "geometry" output the type
+     * and kind of what is wired into its "geometry" input and the name "{transform id}/{that name}" (a transform of a transform of
+     * a curve c, ids m1 then m2, is "m2/m1/c"); a transform's "solid" output a solid named by the transform's id; an instance's
+     * output a solid named "{instance}/{output}", for values inside component instances never leave them in this phase (a
+     * component's outputs are solids), so instance prefixes appear only on faces, as before. `null` when the input an output
+     * depends on is not wired (the editor then shows "geometry"), or the node or output is not known. `port` is the node's first
+     * output by default; `library` the document's components, to check an instance's output.
+     */
+    public static resolvedType( doc : GraphDocument, id : string, port? : string, library : Library = doc.components ?? {} ) : GraphResolved | null {
+        const r = Graph.resolve( doc.nodes ?? {}, id, port, library );
+        return r == null || "input" in r ? null : r;
+    }
+
+    // `resolvedType`, but a missing input is reported as { node, input } (the first unwired input, which may be upstream of `id`)
+    private static resolve( nodes : { [id : string] : GraphNode }, id : string, port : string | undefined, library : Library, seen : Set<string> = new Set() ) : GraphResolved | { node : string, input : string } | null {
+        const n = nodes[id];
+        if (n == null || seen.has( id )) return null;
+        if (n.type == "component") {
+            const used = typeof n.use == "string" && n.use.startsWith( "#" ) ? library[n.use.slice( 1 )] : undefined;
+            const out = port ?? (used == null ? undefined : Object.keys( used.outputs ?? {} )[0]);
+            if (out == null || (used != null && used.outputs?.[out] == null)) return null;
+            return { type : "solid", name : `${id}/${out}` };
+        }
+        const t = Graph.REGISTRY[n.type];
+        if (t == null) return null;
+        const outs = Object.keys( t.outputs );
+        const out = port ?? outs[0];
+        if (t.outputs[out] == null) return null;
+        if (Graph.isTransform( n.type )) {
+            const input = out == "solid" ? "of" : "geometry";
+            const v = n.in?.[input];
+            if (!Graph.wired( v )) return { node : id, input : input };
+            if (out == "solid") return { type : "solid", name : id };
+            const m = typeof v == "string" ? REF.exec( v.trim() ) : null;
+            if (m == null) return null;
+            const inner = Graph.resolve( nodes, m[1], m[2], library, new Set( [...seen, id] ) );
+            if (inner == null || "input" in inner) return inner;
+            return { type : inner.type, ...(inner.kind != null ? { kind : inner.kind } : {}), name : `${id}/${inner.name}` };
+        }
+        const type = t.outputs[out] as WireType;
+        const name = out == outs[0] ? id : `${id}/${out}`;
+        if (type != "curve") return { type : type, name : name };
+        switch (n.type) {
+            case "curve/function": return { type : type, kind : "function", name : name };
+            case "curve/line": return { type : type, kind : "line", name : name };
+            case "curve/arc": return { type : type, kind : "arc", name : name };
+            case "curve/circle": return { type : type, kind : "circle", name : name };
+            default: {
+                // a curve node: the NURBS curve it holds, or the curve wired into it
+                const v = n.in?.value;
+                const m = typeof v == "string" ? REF.exec( v.trim() ) : null;
+                if (m == null) return { type : type, kind : "nurbs", name : name };
+                const inner = Graph.resolve( nodes, m[1], m[2], library, new Set( [...seen, id] ) );
+                return inner == null || "input" in inner ? inner : { type : type, ...(inner.kind != null ? { kind : inner.kind } : {}), name : name };
+            }
+        }
+    }
+
+    /**
+     * The values a document gives, as the compiler holds them: for each value node, curve, mesh and transformed geometry, its
+     * node, output, type, kind and the persistent name it holds, with its compiled definition (`GraphValue`). Its name is set
+     * where the value is made and prefixed by each transform it passes, never rebuilt from the document afterwards (WIRE-03); a
+     * test keeps it equal to `resolvedType`'s. Internal to the library: this is the compiler's view, which a later evaluation of
+     * values (Plan 07's `Graph.values`) builds on.
+     */
+    public static compileValues( doc : GraphDocument, options : GraphOptions = {} ) : Array<GraphValue> {
+        return Graph.compileAll( doc, options, [], doc.components ?? {} ).values;
     }
 
     /** Whether a node type gives numbers only (and so compiles into a parameter). */
@@ -1675,19 +1946,27 @@ export class Graph {
                     { type : "line", to : [20, 12] }, { type : "line", to : [3, 12] }, { type : "line", to : [3, 0] }] } } },
                 degrees : num( "degrees", 360, 1, 360, 1, "°" ) },
             outputs : { solid : "solid" } };
+        // the transforms are polymorphic (D-02, D-12): a solid goes to the released "of" and comes out at "solid", unchanged; a curve, a
+        // surface or a mesh goes to the optional "geometry", which stands in for "of", and comes out at "geometry" as the same type
         const of = { of : solid( "solid" ) };
-        r["transform/move"] = { title : "Move", category : "transform", help : "Translate by (x, y, z)",
-            inputs : { ...of, x : num( "x", 0, -200, 200, 0.5, "mm" ), y : num( "y", 0, -200, 200, 0.5, "mm" ), z : num( "z", 0, -200, 200, 0.5, "mm" ) }, outputs : { solid : "solid" } };
-        r["transform/rotate"] = { title : "Rotate", category : "transform", help : "Rotate about an axis through the origin",
-            inputs : { ...of, axis : { kind : "choice", label : "axis", value : "z", options : ["x", "y", "z"] }, degrees : num( "degrees", 0, -180, 180, 1, "°" ) },
-            outputs : { solid : "solid" } };
+        const geometry : GraphPort = { kind : "geometry", label : "geometry", kinds : ["curve", "surface", "mesh"], optional : true, replaces : ["of"] };
+        const outs : { [port : string] : GraphWire } = { solid : "solid", geometry : "geometry" };
+        // what a transform does to each kind, one sentence each (D-02), and where each goes
+        const per = ( verb : string, what : string ) => `A solid goes to "of" and comes out at "solid". A curve, a surface or a mesh goes to "geometry" (in place of "of") and comes out at "geometry" as the same kind: `
+            + `a curve is ${verb} exactly and keeps its kind (an arc stays an arc, a function curve keeps its functions); a surface has its control points ${verb}, so its image is exact${what}; `
+            + `a mesh is kept as it is and ${verb} when it is evaluated. A point, or a solid at "geometry", is refused`;
+        r["transform/move"] = { title : "Move", category : "transform", help : `Translate by (x, y, z). ${per( "moved", "" )}`,
+            inputs : { ...of, x : num( "x", 0, -200, 200, 0.5, "mm" ), y : num( "y", 0, -200, 200, 0.5, "mm" ), z : num( "z", 0, -200, 200, 0.5, "mm" ), geometry : geometry }, outputs : outs };
+        r["transform/rotate"] = { title : "Rotate", category : "transform", help : `Rotate about an axis through the origin. ${per( "rotated", "" )}`,
+            inputs : { ...of, axis : { kind : "choice", label : "axis", value : "z", options : ["x", "y", "z"] }, degrees : num( "degrees", 0, -180, 180, 1, "°" ), geometry : geometry },
+            outputs : outs };
         r["transform/place"] = { title : "Place", category : "transform",
-            help : "Place a solid drawn about the origin in a frame: its x along u, its y along v (less its part along u), its z along u × v, the origin at (x, y, z). Wire a sweep's end outputs to put a part at the end of a rail",
+            help : `Place a solid drawn about the origin in a frame: its x along u, its y along v (less its part along u), its z along u × v, the origin at (x, y, z). Wire a sweep's end outputs to put a part at the end of a rail. ${per( "placed", "" )}`,
             inputs : { ...of, x : num( "x", 0, -200, 200, 0.5, "mm" ), y : num( "y", 0, -200, 200, 0.5, "mm" ), z : num( "z", 0, -200, 200, 0.5, "mm" ),
                 ux : num( "ux", 1, -1, 1, 0.01 ), uy : num( "uy", 0, -1, 1, 0.01 ), uz : num( "uz", 0, -1, 1, 0.01 ),
-                vx : num( "vx", 0, -1, 1, 0.01 ), vy : num( "vy", 1, -1, 1, 0.01 ), vz : num( "vz", 0, -1, 1, 0.01 ) }, outputs : { solid : "solid" } };
-        r["transform/scale"] = { title : "Scale", category : "transform", help : "Scale about the origin; negative mirrors",
-            inputs : { ...of, factor : num( "factor", 1, -4, 4, 0.05 ) }, outputs : { solid : "solid" } };
+                vx : num( "vx", 0, -1, 1, 0.01 ), vy : num( "vy", 1, -1, 1, 0.01 ), vz : num( "vz", 0, -1, 1, 0.01 ), geometry : geometry }, outputs : outs };
+        r["transform/scale"] = { title : "Scale", category : "transform", help : `Scale about the origin; negative mirrors. ${per( "scaled", "; a circle's radius grows by the absolute value of the factor" )}`,
+            inputs : { ...of, factor : num( "factor", 1, -4, 4, 0.05 ), geometry : geometry }, outputs : outs };
         r["boolean/union"] = { title : "Union", category : "boolean", help : "a ∪ b", inputs : { a : solid( "a" ), b : solid( "b" ) }, outputs : { solid : "solid" } };
         r["boolean/intersection"] = { title : "Intersection", category : "boolean", help : "a ∩ b", inputs : { a : solid( "a" ), b : solid( "b" ) }, outputs : { solid : "solid" } };
         r["boolean/difference"] = { title : "Difference", category : "boolean", help : "from − minus", inputs : { from : solid( "from" ), minus : solid( "minus" ) },

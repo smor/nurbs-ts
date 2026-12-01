@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "meta": { "name": "Geometry on wires", "description": "An arc moved, rotated, scaled and placed through the transforms' geometry port, a moved move, a box moved through its released solid port, and a mesh moved (#175). Every curve, point and mesh has a persistent name built from ids." },
+  "nodes": {
+    "r": { "type": "number", "in": { "value": 8 } },
+    "pl": { "type": "plane", "in": { "value": { "origin": ["r / 2", 0, 1], "x": [1, 0, 0], "y": [0, 1, 0] } } },
+    "tip": { "type": "point", "in": { "value": ["r", 0, "r / 2"] } },
+    "a": { "type": "curve/arc", "in": { "plane": "@pl", "radius": "@r", "angles": [0, 270] } },
+    "l": { "type": "curve/line", "in": { "from": "@tip", "to": [0, 5, 5] } },
+    "m": { "type": "transform/move", "in": { "geometry": "@a", "x": 5, "y": -3, "z": 2 } },
+    "ro": { "type": "transform/rotate", "in": { "geometry": "@a", "axis": "y", "degrees": 30 } },
+    "sc": { "type": "transform/scale", "in": { "geometry": "@a", "factor": -1.5 } },
+    "pc": { "type": "transform/place", "in": { "geometry": "@a", "x": 1, "y": 2, "z": 3, "ux": 0, "uy": 1, "uz": 0, "vx": 0, "vy": 0, "vz": 1 } },
+    "m2": { "type": "transform/move", "in": { "geometry": "@m.geometry", "x": 1 } },
+    "box": { "type": "primitive/box", "in": { "width": 20, "depth": 10, "height": 5 } },
+    "other": { "type": "primitive/box", "in": { "width": 10, "depth": 10, "height": 10 } },
+    "mb": { "type": "transform/move", "in": { "of": "@box", "x": 10 } },
+    "u": { "type": "boolean/union", "in": { "a": "@mb", "b": "@other" } },
+    "ms": { "type": "mesh/from-solid", "in": { "of": "@box" } },
+    "mm": { "type": "transform/move", "in": { "geometry": "@ms", "z": 4 } },
+    "cc": { "type": "curve", "in": { "value": "@a" } },
+    "tube": { "type": "freeform/pipe", "in": { "path": "@m2.geometry", "radius": 1, "samples": 9 } }
+  },
+  "outputs": { "union": "@u", "tube": "@tube" }
+}

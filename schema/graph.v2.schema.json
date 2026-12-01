@@ -6087,7 +6087,7 @@
     },
     "transform.move": {
       "title": "Move",
-      "description": "Translate by (x, y, z)",
+      "description": "Translate by (x, y, z). A solid goes to \"of\" and comes out at \"solid\". A curve, a surface or a mesh goes to \"geometry\" (in place of \"of\") and comes out at \"geometry\" as the same kind: a curve is moved exactly and keeps its kind (an arc stays an arc, a function curve keeps its functions); a surface has its control points moved, so its image is exact; a mesh is kept as it is and moved when it is evaluated. A point, or a solid at \"geometry\", is refused",
       "type": "object",
       "required": [
         "type"
@@ -6132,6 +6132,11 @@
               ],
               "description": "z (mm)",
               "default": 0
+            },
+            "geometry": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "geometry: a curve, a surface or a mesh, \"@node\"; a solid goes to \"of\""
             }
           }
         }
@@ -6139,7 +6144,7 @@
     },
     "transform.rotate": {
       "title": "Rotate",
-      "description": "Rotate about an axis through the origin",
+      "description": "Rotate about an axis through the origin. A solid goes to \"of\" and comes out at \"solid\". A curve, a surface or a mesh goes to \"geometry\" (in place of \"of\") and comes out at \"geometry\" as the same kind: a curve is rotated exactly and keeps its kind (an arc stays an arc, a function curve keeps its functions); a surface has its control points rotated, so its image is exact; a mesh is kept as it is and rotated when it is evaluated. A point, or a solid at \"geometry\", is refused",
       "type": "object",
       "required": [
         "type"
@@ -6177,6 +6182,11 @@
               ],
               "description": "degrees (°)",
               "default": 0
+            },
+            "geometry": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "geometry: a curve, a surface or a mesh, \"@node\"; a solid goes to \"of\""
             }
           }
         }
@@ -6184,7 +6194,7 @@
     },
     "transform.place": {
       "title": "Place",
-      "description": "Place a solid drawn about the origin in a frame: its x along u, its y along v (less its part along u), its z along u × v, the origin at (x, y, z). Wire a sweep's end outputs to put a part at the end of a rail",
+      "description": "Place a solid drawn about the origin in a frame: its x along u, its y along v (less its part along u), its z along u × v, the origin at (x, y, z). Wire a sweep's end outputs to put a part at the end of a rail. A solid goes to \"of\" and comes out at \"solid\". A curve, a surface or a mesh goes to \"geometry\" (in place of \"of\") and comes out at \"geometry\" as the same kind: a curve is placed exactly and keeps its kind (an arc stays an arc, a function curve keeps its functions); a surface has its control points placed, so its image is exact; a mesh is kept as it is and placed when it is evaluated. A point, or a solid at \"geometry\", is refused",
       "type": "object",
       "required": [
         "type"
@@ -6277,6 +6287,11 @@
               ],
               "description": "vz",
               "default": 0
+            },
+            "geometry": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "geometry: a curve, a surface or a mesh, \"@node\"; a solid goes to \"of\""
             }
           }
         }
@@ -6284,7 +6299,7 @@
     },
     "transform.scale": {
       "title": "Scale",
-      "description": "Scale about the origin; negative mirrors",
+      "description": "Scale about the origin; negative mirrors. A solid goes to \"of\" and comes out at \"solid\". A curve, a surface or a mesh goes to \"geometry\" (in place of \"of\") and comes out at \"geometry\" as the same kind: a curve is scaled exactly and keeps its kind (an arc stays an arc, a function curve keeps its functions); a surface has its control points scaled, so its image is exact; a circle's radius grows by the absolute value of the factor; a mesh is kept as it is and scaled when it is evaluated. A point, or a solid at \"geometry\", is refused",
       "type": "object",
       "required": [
         "type"
@@ -6313,6 +6328,11 @@
               ],
               "description": "factor",
               "default": 1
+            },
+            "geometry": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "geometry: a curve, a surface or a mesh, \"@node\"; a solid goes to \"of\""
             }
           }
         }

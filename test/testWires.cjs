@@ -777,4 +777,368 @@ describe("wire types (#175)", function () {
 			Graph.compile({ version : 2, nodes : { p : { type : 'freeform/pipe' } }, outputs : { s : '@p' } });
 		});
 	});
+
+	describe("transforms take a curve, a surface or a mesh beside the solid (#175, D-12)", function () {
+		var geometry = function () { return read('test/fixtures/wires/geometry.graph.json'); };
+		var MOVES = ['transform/move', 'transform/rotate', 'transform/scale', 'transform/place'];
+		var scopeOf = function (model) { return lib.Model.parameters(model.parameters || {}); };
+		var at = function (v, scope) { return typeof v == 'number' ? v : lib.Expr.evaluate(v, scope); };
+		var evaluated = function (model, list) {
+			var scope = scopeOf(model);
+			return list.map(function (p) { return p.map(function (c) { return at(c, scope); }); });
+		};
+		// the 9 samples (t = 0, 1/8, ..., 1) of the curve a node gives, as a pipe through it takes them
+		var samplesOf = function (doc, id) {
+			var d = JSON.parse(JSON.stringify(doc));
+			d.nodes.probe = { type : 'freeform/pipe', in : { path : '@' + id + (/^transform\//.test(d.nodes[id].type) ? '.geometry' : ''), radius : 1, samples : 9 } };
+			var m = Graph.compile(d, { output : '@probe' });
+			return evaluated(m, m.features.probe.through);
+		};
+		var worst = function (a, b) {
+			a.length.should.equal(b.length);
+			var w = 0;
+			a.forEach(function (p, i) { for (var k = 0; k < 3; k++) w = Math.max(w, Math.abs(p[k] - b[i][k])); });
+			return w;
+		};
+		// the affine map each transform of the tests is, written here from its definition and not from the compiler
+		var rad = 30 * Math.PI / 180;
+		var MAPS = {
+			move : function (p) { return [p[0] + 5, p[1] - 3, p[2] + 2]; },
+			rotate : function (p) { return [Math.cos(rad) * p[0] + Math.sin(rad) * p[2], p[1], -Math.sin(rad) * p[0] + Math.cos(rad) * p[2]]; },
+			scale : function (p) { return [-1.5 * p[0], -1.5 * p[1], -1.5 * p[2]]; },
+			// origin (1, 2, 3), u = (0, 1, 0), v = (0, 0, 1): x -> u, y -> v, z -> u x v = (1, 0, 0)
+			place : function (p) { return [1 + p[2], 2 + p[0], 3 + p[1]]; }
+		};
+		var TRANSFORMS = {
+			move : { type : 'transform/move', in : { x : 5, y : -3, z : 2 } },
+			rotate : { type : 'transform/rotate', in : { axis : 'y', degrees : 30 } },
+			scale : { type : 'transform/scale', in : { factor : -1.5 } },
+			place : { type : 'transform/place', in : { x : 1, y : 2, z : 3, ux : 0, uy : 1, uz : 0, vx : 0, vy : 0, vz : 1 } }
+		};
+		var ORIGINALS = {
+			arc : { type : 'curve/arc', in : { plane : { origin : [1, 2, 3], x : [1, 0, 0], y : [0, 0.6, 0.8] }, radius : '@r', angles : [20, 250] } },
+			line : { type : 'curve/line', in : { from : [1, 2, 3], to : [-7, 4, 0.5] } },
+			literal : { type : 'curve', in : { value : { degree : 3, knots : [0, 0, 0, 0, 1, 1, 1, 1], points : [[0, 0, 0], [10, 20, 3], [30, -10, 6], [40, 10, 9]] } } },
+			function : { type : 'curve/function', in : { x : '20 * cos(2 * pi * t) + r', y : '12 * sin(3 * t)', z : '30 * t' } },
+			circle : { type : 'curve/circle', in : { plane : { origin : [0, 0, 1], x : [1, 0, 0], y : [0, 1, 0] }, radius : 6 } }
+		};
+		var base = function () { return { version : 2, nodes : { r : { type : 'number', in : { value : 7 } }, box : { type : 'primitive/box' } }, outputs : { s : '@box' } }; };
+
+		it('keeps the released ports of the four transforms and adds an optional geometry input and a geometry output after them', function () {
+			MOVES.forEach(function (t) {
+				var T = Graph.REGISTRY[t];
+				T.inputs.of.should.eql({ kind : 'solid', label : 'solid' });
+				Object.keys(T.outputs).should.eql(['solid', 'geometry']);
+				T.outputs.solid.should.equal('solid');
+				T.outputs.geometry.should.equal('geometry');
+				T.inputs.geometry.should.eql({ kind : 'geometry', label : 'geometry', kinds : ['curve', 'surface', 'mesh'], optional : true, replaces : ['of'] });
+				var keys = Object.keys(T.inputs);
+				keys[0].should.equal('of');
+				keys[keys.length - 1].should.equal('geometry');
+				T.help.should.match(/curve/);
+				T.help.should.match(/surface/);
+				T.help.should.match(/mesh/);
+				T.help.should.match(/"of"/);
+			});
+		});
+
+		it('writes the geometry port in the schema as the wire form, saying a solid goes to "of"', function () {
+			var defs = read('schema/graph.v2.schema.json').$defs;
+			MOVES.forEach(function (t) {
+				var g = defs[t.replace('/', '.')].properties.in.properties.geometry;
+				g.type.should.equal('string');
+				g.pattern.should.equal(defs[t.replace('/', '.')].properties.in.properties.of.pattern);
+				g.description.should.equal('geometry: a curve, a surface or a mesh, "@node"; a solid goes to "of"');
+				should.not.exist(defs[t.replace('/', '.')].properties.in.properties.of.anyOf);
+			});
+			if (!validGraph(geometry())) throw new Error(ajv.errorsText(validGraph.errors));
+		});
+
+		it('compiles a box moved through "of" to the model feature it always compiled to, and builds a union with it', function () {
+			var d = { version : 2, nodes : { b : { type : 'primitive/box' }, m : { type : 'transform/move', in : { of : '@b', x : 3, y : -1, z : 0.5 } },
+				c : { type : 'primitive/box' }, u : { type : 'boolean/union', in : { a : '@m', b : '@c' } } }, outputs : { u : '@u' } };
+			var c = Graph.compile(d);
+			c.features.m.should.eql({ type : 'transform', of : 'b', translate : [3, -1, 0.5] });
+			var r = new Graph().evaluate(geometry(), { output : 'union' });
+			r.nodes.mb.should.equal('built');
+			r.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+			// the box 20 x 10 x 5 and the cube 10 x 10 x 10, the first moved by 10 along x: they overlap in 5 x 10 x 5
+			Math.abs(r.result.report.volume - (1000 + 1000 - 250)).should.be.belowOrEqual(1e-6 * 1750);
+		});
+
+		Object.keys(ORIGINALS).forEach(function (kind) {
+			Object.keys(TRANSFORMS).forEach(function (xf) {
+				it('gives a ' + kind + ' through ' + xf + '.geometry the exact image of the ' + kind + ': 9 samples within 1e-12', function () {
+					var d = base();
+					d.nodes.c = ORIGINALS[kind];
+					d.nodes.t = JSON.parse(JSON.stringify(TRANSFORMS[xf]));
+					d.nodes.t.in.geometry = '@c';
+					var was = samplesOf(d, 'c'), now = samplesOf(d, 't');
+					was.length.should.equal(9);
+					var want = was.map(MAPS[xf]);
+					worst(now, want).should.be.belowOrEqual(1e-12);
+					// a transform changes where the curve is: some sample moved
+					worst(now, was).should.be.greaterThan(1e-3);
+				});
+			});
+		});
+
+		it('gives the transformed curve of a moved move the image under both maps, in order', function () {
+			var d = geometry();
+			var was = samplesOf(d, 'a'), now = samplesOf(d, 'm2');
+			worst(now, was.map(function (p) { return [p[0] + 6, p[1] - 3, p[2] + 2]; })).should.be.belowOrEqual(1e-12);
+		});
+
+		it('keeps an arc an arc: a mirrored arc is the same circle of radius |factor| r about the scaled centre, in a plane of unit axes', function () {
+			var d = geometry();
+			var c = Graph.compileValues(d).filter(function (v) { return v.node == 'sc'; })[0];
+			c.type.should.equal('curve');
+			c.kind.should.equal('arc');
+			c.value.kind.should.equal('arc');
+			var scope = scopeOf(Graph.compile(d));
+			var len = function (v) { return Math.hypot(at(v[0], scope), at(v[1], scope), at(v[2], scope)); };
+			len(c.value.plane.x).should.be.within(1 - 1e-12, 1 + 1e-12);
+			len(c.value.plane.y).should.be.within(1 - 1e-12, 1 + 1e-12);
+			at(c.value.radius, scope).should.be.within(12 - 1e-12, 12 + 1e-12);
+		});
+
+		it('moves every control point of a surface by exactly (0, 0, 7)', function () {
+			var lit = { degreeU : 2, degreeV : 1, knotsU : [0, 0, 0, 1, 1, 1], knotsV : [0, 0, 1, 1],
+				points : [[[0, 0, 0], [0, 10, 1]], [[5, 0, 2], [5, 10, 3.5]], [[10, 0, 0], [10, 10, -1]]], weights : [[1, 1], [0.5, 2], [1, 1]] };
+			var d = { version : 2, nodes : { s : { type : 'surface', in : { value : lit } }, m : { type : 'transform/move', in : { geometry : '@s', z : 7 } }, b : { type : 'primitive/box' } }, outputs : { o : '@b' } };
+			var v = Graph.compileValues(d).filter(function (x) { return x.node == 'm'; })[0];
+			v.type.should.equal('surface');
+			var moved = v.value;
+			moved.points.length.should.equal(3);
+			moved.points.forEach(function (row, i) { row.forEach(function (p, j) { p.should.eql([lit.points[i][j][0], lit.points[i][j][1], lit.points[i][j][2] + 7]); }); });
+			moved.weights.should.eql(lit.weights);
+			moved.knotsU.should.eql(lit.knotsU);
+			moved.degreeU.should.equal(2);
+		});
+
+		it('keeps a mesh as the source mesh with the rows of the map appended, for evaluation', function () {
+			var v = Graph.compileValues(geometry()).filter(function (x) { return x.node == 'mm'; })[0];
+			v.type.should.equal('mesh');
+			v.value.kind.should.equal('from-solid');
+			v.value.of.should.equal('box');
+			v.value.maps.should.eql([[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 4]]]);
+		});
+
+		it('refuses a point at "geometry", naming the kinds and the point', function () {
+			var d = base();
+			d.nodes.p = { type : 'point' };
+			d.nodes.m = { type : 'transform/move', in : { geometry : '@p' } };
+			var e = refused(d);
+			e.node.should.equal('m');
+			e.port.should.equal('geometry');
+			e.message.should.equal('Graph: "m.geometry" takes a curve, a surface or a mesh, but "p.value" is a point; connect a curve, a surface or a mesh output instead');
+		});
+
+		it('refuses a solid at "geometry", naming "m.of" as where it goes', function () {
+			var d = base();
+			d.nodes.m = { type : 'transform/rotate', in : { geometry : '@box' } };
+			var e = refused(d);
+			e.node.should.equal('m');
+			e.port.should.equal('geometry');
+			e.message.should.equal('Graph: "m.geometry" takes a curve, a surface or a mesh, but "box.solid" is a solid; wire it into "m.of" instead');
+		});
+
+		it('refuses "of" and "geometry" together, naming "of" as the input that would be ignored', function () {
+			var d = base();
+			d.nodes.c = ORIGINALS.line;
+			d.nodes.m = { type : 'transform/scale', in : { of : '@box', geometry : '@c' } };
+			var e = refused(d);
+			e.node.should.equal('m');
+			e.port.should.equal('geometry');
+			e.message.should.equal('Graph: "m.geometry" is wired, so "m.of" would be ignored; remove of from "m" or the wire');
+		});
+
+		it('keeps the released message when neither is given', function () {
+			var d = base();
+			d.nodes.m = { type : 'transform/place' };
+			var e = refused(d);
+			e.node.should.equal('m');
+			e.port.should.equal('of');
+			e.message.should.equal('Graph: "m.of" (solid) needs a solid');
+		});
+
+		it('refuses a moved curve wired into a union, naming curve and solid', function () {
+			var d = base();
+			d.nodes.c = ORIGINALS.line;
+			d.nodes.m = { type : 'transform/move', in : { geometry : '@c' } };
+			d.nodes.u = { type : 'boolean/union', in : { a : '@box', b : '@m.geometry' } };
+			var e = refused(d);
+			e.node.should.equal('u');
+			e.port.should.equal('b');
+			e.message.should.equal('Graph: "u.b" takes a solid, but "m.geometry" is a curve, and a curve cannot become a solid; connect a solid output instead');
+		});
+
+		it('refuses the solid output of a move that has only "geometry", naming "m.of" as the input to wire', function () {
+			var d = base();
+			d.nodes.c = ORIGINALS.line;
+			d.nodes.m = { type : 'transform/move', in : { geometry : '@c' } };
+			d.nodes.u = { type : 'boolean/union', in : { a : '@box', b : '@m' } };
+			var e = refused(d);
+			e.node.should.equal('u');
+			e.port.should.equal('b');
+			e.message.should.equal('Graph: "u.b" takes a solid, but "m.solid" gives nothing: "m.of" is not wired; wire "m.of" or connect another solid output');
+		});
+
+		it('refuses the geometry output of a move that has only "of", naming "m.geometry" as the input to wire', function () {
+			var d = base();
+			d.nodes.m = { type : 'transform/move', in : { of : '@box' } };
+			d.nodes.p = { type : 'freeform/pipe', in : { path : '@m.geometry' } };
+			var e = refused(d);
+			e.node.should.equal('p');
+			e.port.should.equal('path');
+			e.message.should.equal('Graph: "p.path" takes a curve, but "m.geometry" gives nothing: "m.geometry" is not wired; wire "m.geometry" or connect another curve output');
+		});
+
+		it('takes a mesh through "geometry" and refuses the mesh at a solid port as before', function () {
+			var d = geometry();
+			Graph.compile(d);
+			d.nodes.x = { type : 'boolean/union', in : { a : '@mm.geometry', b : '@box' } };
+			refused(d).message.should.equal('Graph: "x.a" takes a solid, but "mm.geometry" is a mesh, and a mesh cannot become a solid; connect a solid output instead');
+		});
+
+		it('reads the geometry port from the same table the editor reads: Graph.accepts of a geometry port', function () {
+			var p = Graph.REGISTRY['transform/move'].inputs.geometry;
+			Graph.portType(p).should.eql({ geometry : ['curve', 'surface', 'mesh'] });
+			['curve', 'surface', 'mesh'].forEach(function (t) { Graph.accepts(p, t).should.eql({ verdict : 'exact' }); });
+			['point', 'solid', 'number', 'vector'].forEach(function (t) { Graph.accepts(p, t).should.eql({ verdict : 'refused', why : 'kind' }); });
+			Wires.kinds(['curve']).should.equal('a curve');
+			Wires.kinds(['curve', 'mesh']).should.equal('a curve or a mesh');
+			Wires.kinds(['curve', 'surface', 'mesh']).should.equal('a curve, a surface or a mesh');
+			Wires.GEOMETRY.should.eql(['curve', 'surface', 'solid', 'mesh']);
+		});
+
+		it('compiles 20 chained moves of a parametric arc in under a second (T-04-05)', function () {
+			var d = base();
+			d.nodes.a = { type : 'curve/arc', in : { plane : { origin : ['r', 0, 0], x : [1, 0, 0], y : [0, 1, 0] }, radius : '@r' } };
+			var prev = 'a';
+			for (var i = 0; i < 20; i++) {
+				d.nodes['m' + i] = { type : 'transform/move', in : { geometry : '@' + prev + (i == 0 ? '' : '.geometry'), x : '@r' } };
+				prev = 'm' + i;
+			}
+			d.nodes.p = { type : 'freeform/pipe', in : { path : '@' + prev + '.geometry', radius : 1, samples : 9 } };
+			var t0 = Date.now();
+			var m = Graph.compile(d, { output : '@p' });
+			(Date.now() - t0).should.be.below(budget(1000));
+			var x = evaluated(m, m.features.p.through);
+			// the arc's first point: centre r + 20 moves of r, plus the radius r, on the x axis
+			Math.abs(x[0][0] - (7 + 20 * 7 + 7)).should.be.belowOrEqual(1e-9);
+		});
+	});
+
+	describe("values carry their persistent names through wires and transforms (#175, WIRE-03)", function () {
+		var geometry = function () { return read('test/fixtures/wires/geometry.graph.json'); };
+		var names = function (doc) {
+			var list = [];
+			Object.keys(doc.nodes).forEach(function (id) {
+				Object.keys(Graph.REGISTRY[doc.nodes[id].type].outputs).forEach(function (port) {
+					var r = Graph.resolvedType(doc, id, port);
+					if (r != null) list.push({ node : id, port : port, type : r.type, kind : r.kind, name : r.name });
+				});
+			});
+			return list;
+		};
+
+		it('says, without evaluating, the type, kind and name of an output: a moved arc is "m/a", a moved box "mb"', function () {
+			var d = geometry();
+			Graph.resolvedType(d, 'm', 'geometry').should.eql({ type : 'curve', kind : 'arc', name : 'm/a' });
+			Graph.resolvedType(d, 'mb', 'solid').should.eql({ type : 'solid', name : 'mb' });
+			Graph.resolvedType(d, 'mb').should.eql({ type : 'solid', name : 'mb' });
+			Graph.resolvedType(d, 'a').should.eql({ type : 'curve', kind : 'arc', name : 'a' });
+			Graph.resolvedType(d, 'l').should.eql({ type : 'curve', kind : 'line', name : 'l' });
+			Graph.resolvedType(d, 'tip').should.eql({ type : 'point', name : 'tip' });
+			Graph.resolvedType(d, 'mm', 'geometry').should.eql({ type : 'mesh', name : 'mm/ms' });
+			Graph.resolvedType(d, 'cc').should.eql({ type : 'curve', kind : 'arc', name : 'cc' });
+			should(Graph.resolvedType(d, 'nope')).equal(null);
+			should(Graph.resolvedType(d, 'a', 'nope')).equal(null);
+		});
+
+		it('names a move of a move of a curve "m2/m1/c", a mirrored move of a literal "t/n", and keeps a kind through every step', function () {
+			var d = { version : 2, nodes : { c : { type : 'curve/circle' }, m1 : { type : 'transform/move', in : { geometry : '@c', x : 1 } },
+				m2 : { type : 'transform/rotate', in : { geometry : '@m1.geometry', degrees : 10 } }, b : { type : 'primitive/box' } }, outputs : { s : '@b' } };
+			Graph.resolvedType(d, 'm2', 'geometry').should.eql({ type : 'curve', kind : 'circle', name : 'm2/m1/c' });
+			var v = Graph.compileValues(d).filter(function (x) { return x.node == 'm2'; })[0];
+			v.name.should.equal('m2/m1/c');
+			v.kind.should.equal('circle');
+			v.value.name.should.equal('m2/m1/c');
+			v.value.kind.should.equal('circle');
+		});
+
+		it('gives null for both outputs of a transform with nothing wired, never an empty name', function () {
+			var d = { version : 2, nodes : { m : { type : 'transform/move' }, b : { type : 'primitive/box' } }, outputs : { s : '@b' } };
+			should(Graph.resolvedType(d, 'm', 'solid')).equal(null);
+			should(Graph.resolvedType(d, 'm', 'geometry')).equal(null);
+			// and a transform of an unwired transform has no name either
+			d.nodes.n = { type : 'transform/move', in : { geometry : '@m.geometry' } };
+			should(Graph.resolvedType(d, 'n', 'geometry')).equal(null);
+			// a move with "of" gives the solid and nothing at "geometry"
+			d.nodes.m.in = { of : '@b' };
+			Graph.resolvedType(d, 'm', 'solid').should.eql({ type : 'solid', name : 'm' });
+			should(Graph.resolvedType(d, 'm', 'geometry')).equal(null);
+		});
+
+		it('names an instance output "{instance}/{output}" and refuses an output the component does not have', function () {
+			var d = { version : 2, components : { part : { version : 2, nodes : { b : { type : 'primitive/box' } }, outputs : { body : '@b' } } },
+				nodes : { inst : { type : 'component', use : '#part' } }, outputs : { s : '@inst.body' } };
+			Graph.resolvedType(d, 'inst', 'body').should.eql({ type : 'solid', name : 'inst/body' });
+			should(Graph.resolvedType(d, 'inst', 'other')).equal(null);
+		});
+
+		it('holds, on every value the compiler gives for geometry.graph.json, the name resolvedType says: the same type, kind and name', function () {
+			var d = geometry();
+			var values = Graph.compileValues(d);
+			values.map(function (v) { return v.node; }).should.eql(['pl', 'tip', 'a', 'l', 'm', 'ro', 'sc', 'pc', 'm2', 'ms', 'mm', 'cc']);
+			values.forEach(function (v) {
+				var r = Graph.resolvedType(d, v.node, v.port);
+				should.exist(r, v.node);
+				r.type.should.equal(v.type, v.node);
+				should(r.kind).equal(v.kind, v.node);
+				r.name.should.equal(v.name, v.node);
+				v.name.length.should.be.greaterThan(0);
+			});
+			var byNode = {};
+			values.forEach(function (v) { byNode[v.node] = v.name; });
+			byNode.should.eql({ pl : 'pl', tip : 'tip', a : 'a', l : 'l', m : 'm/a', ro : 'ro/a', sc : 'sc/a', pc : 'pc/a', m2 : 'm2/m/a', ms : 'ms', mm : 'mm/ms', cc : 'cc' });
+		});
+
+		it('has names that are never empty, never hold an index and are unique in the document', function () {
+			var d = geometry();
+			var all = names(d);
+			all.length.should.be.greaterThan(15);
+			var seen = {};
+			all.forEach(function (n) {
+				n.name.length.should.be.greaterThan(0);
+				n.name.split('/').forEach(function (seg) { /^[0-9]*$/.test(seg).should.equal(false, n.name); });
+				should.not.exist(seen[n.name], n.name);
+				seen[n.name] = true;
+			});
+			var again = names(d);
+			again.should.eql(all);
+		});
+
+		it('compares names as exact strings: a transform only adds a prefix "{id}/" and never rewrites the name inside it', function () {
+			var d = geometry();
+			var a = Graph.resolvedType(d, 'a').name, m = Graph.resolvedType(d, 'm', 'geometry').name;
+			m.should.equal('m/' + a);
+			// a renamed node is a different name, and a label is never part of it
+			d.nodes.a.label = 'Quarter arc';
+			Graph.resolvedType(d, 'm', 'geometry').name.should.equal('m/a');
+			// an edit of an upstream parameter leaves every name as it was
+			d.nodes.r.in.value = 11;
+			names(d).should.eql(names(geometry()));
+			Graph.compileValues(d).map(function (v) { return v.name; }).should.eql(Graph.compileValues(geometry()).map(function (v) { return v.name; }));
+		});
+
+		it('keeps the source value\'s name through a converted wire: a point wired into a vector node is the vector node\'s own value, named by it', function () {
+			var d = { version : 2, nodes : { p : { type : 'point', in : { value : [1, 2, 3] } }, v : { type : 'vector', in : { value : '@p' } }, b : { type : 'primitive/box' } }, outputs : { s : '@b' } };
+			var values = Graph.compileValues(d);
+			values.map(function (x) { return x.name; }).should.eql(['p', 'v']);
+			values[1].value.should.eql([1, 2, 3]);
+			Graph.resolvedType(d, 'v').should.eql({ type : 'vector', name : 'v' });
+		});
+	});
 });

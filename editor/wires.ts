@@ -9,7 +9,9 @@ import type { GraphDocument, GraphNodeType, GraphPort, ModelValue, WireAccept, W
  * choice, a function, a profile).
  */
 export function portWire( p : GraphPort ) : WireType | null {
-    return Graph.portType( p );
+    // (a geometry port takes a list of types, not one: Plan 05 draws it)
+    const t = Graph.portType( p );
+    return typeof t == "string" ? t : null;
 }
 
 /**
@@ -21,7 +23,7 @@ export function verdict( have : WireType, p : GraphPort ) : WireAccept {
 }
 
 /** The class of the edge that carries a wire of this type: `e-number`, `e-solid`, `e-curve`, ... */
-export function edgeClass( type : WireType ) : string {
+export function edgeClass( type : WireType | "geometry" ) : string {
     return "e-" + type;
 }
 

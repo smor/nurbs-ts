@@ -23,18 +23,34 @@ export interface WireConversion {
     converter? : string;
 }
 
-/** The verdict on a wire: it fits as it is, it fits through a lossless conversion, or it is refused. */
+/**
+ * A port that takes any one of several types (a transform's geometry port: a curve, a surface or a mesh), as `Wires.accepts`
+ * is asked about it. A type is accepted when it is listed, and nothing converts into a listed one: the list is the whole rule.
+ */
+export interface WireKinds {
+    geometry : ReadonlyArray<WireType>;
+}
+
+/**
+ * The verdict on a wire: it fits as it is, it fits through a lossless conversion, or it is refused: `"none"` (no conversion
+ * exists), `"lossy"` (a node of its own converts it) or `"kind"` (the port takes a list of types and this is not one of them).
+ */
 export type WireAccept =
     | { verdict : "exact" }
     | { verdict : "converted", conversion : WireConversion }
-    | { verdict : "refused", why : "none" | "lossy", conversion? : WireConversion };
+    | { verdict : "refused", why : "none" | "lossy" | "kind", conversion? : WireConversion };
 
-/** Where a wire was refused: the node and port it goes into, and the node and output it comes from. */
+/**
+ * Where a wire was refused: the node and port it goes into, and the node and output it comes from. `instead`, for a port
+ * that stands in for a released one (a transform's geometry port, for "of"), is that port: a source of the type the
+ * released port takes is sent there.
+ */
 export interface WireWhere {
     node : string;
     port : string;
     from : string;
     out : string;
+    instead? : string;
 }
 
 /** The table of wire types and conversions. */
@@ -45,6 +61,12 @@ export class Wires {
     public static readonly MAX_CURVE_POINTS = 10000;
     /** ... and the control points along one side of a surface's grid (100 by 100). */
     public static readonly MAX_SURFACE_SIDE = 100;
+
+    /**
+     * The four kinds of geometry, the list the editor's one geometry port shows (D-08: a mesh is a kind under geometry).
+     * A transform's own port takes the three that are not a solid, because a solid goes to its released port "of".
+     */
+    public static readonly GEOMETRY : ReadonlyArray<WireType> = Object.freeze( ["curve", "surface", "solid", "mesh"] as Array<WireType> );
 
     /** The 13 types of wire. */
     public static readonly TYPES : ReadonlyArray<WireType> = Object.freeze( ["point", "vector", "plane", "domain", "curve", "surface", "solid", "mesh",
@@ -68,13 +90,21 @@ export class Wires {
     /**
      * Whether a wire of type `have` fits a port that takes `want`: as it is (the same type), through a lossless
      * conversion (applied implicitly), or not (refused: `"lossy"` when a node of its own converts it, `"none"` when
-     * nothing does).
+     * nothing does). A port that takes a list of types (`WireKinds`) accepts exactly the types listed, else it is refused with
+     * `why` `"kind"`.
      */
-    public static accepts( want : WireType, have : WireType ) : WireAccept {
+    public static accepts( want : WireType | WireKinds, have : WireType ) : WireAccept {
+        if (typeof want != "string") return want.geometry.includes( have ) ? { verdict : "exact" } : { verdict : "refused", why : "kind" };
         if (want == have) return { verdict : "exact" };
         const conversion = Wires.CONVERSIONS.entries.find( c => c.from == have && c.to == want );
         if (conversion == null) return { verdict : "refused", why : "none" };
         return conversion.lossless ? { verdict : "converted", conversion : conversion } : { verdict : "refused", why : "lossy", conversion : conversion };
+    }
+
+    /** A list of types in words, "or" before the last and no comma before it: "a curve, a surface or a mesh". */
+    public static kinds( list : ReadonlyArray<WireType> ) : string {
+        const a = list.map( t => `${Wires.article( t )} ${t}` );
+        return a.length < 2 ? a.join( "" ) : `${a.slice( 0, -1 ).join( ", " )} or ${a[a.length - 1]}`;
     }
 
     /** "an" before `integer`, "a" before every other type's name. */
@@ -209,11 +239,29 @@ export class Wires {
      * the port and both types). It keeps the opening of the first released message, `"id.port" takes a number, but
      * "src.out" is a solid`, and adds the next step.
      */
-    public static refusal( where : WireWhere, want : WireType, have : WireType, accept : WireAccept ) : string {
+    public static refusal( where : WireWhere, want : WireType | WireKinds, have : WireType, accept : WireAccept ) : string {
         const a = ( t : WireType ) => `${Wires.article( t )} ${t}`;
+        if (typeof want != "string") {
+            const list = Wires.kinds( want.geometry );
+            const head = `Graph: "${where.node}.${where.port}" takes ${list}, but "${where.from}.${where.out}" is ${a( have )}`;
+            return where.instead != null ? `${head}; wire it into "${where.node}.${where.instead}" instead` : `${head}; connect ${list} output instead`;
+        }
         const head = `Graph: "${where.node}.${where.port}" takes ${a( want )}, but "${where.from}.${where.out}" is ${a( have )}`;
         if (accept.verdict == "refused" && accept.why == "lossy" && accept.conversion?.converter != null)
             return `${head}; turning one into the other loses information, use a "${accept.conversion.converter}" node`;
         return `${head}, and ${a( have )} cannot become ${a( want )}; connect ${a( want )} output instead`;
+    }
+
+    /**
+     * The message of a wire from an output that gives nothing, because the input it takes its value from is not wired (a
+     * transform's "geometry" output when only "of" is wired, and the other way round): the node and port it goes into, the
+     * output it comes from, the input that is empty (`input`, as "node.port": it may be upstream, in a chain of transforms),
+     * and what to do next.
+     */
+    public static empty( where : WireWhere, want : WireType | WireKinds, input : string ) : string {
+        const list = typeof want == "string" ? `${Wires.article( want )} ${want}` : Wires.kinds( want.geometry );
+        const other = typeof want == "string" ? `${want} output` : `output that gives ${list}`;
+        return `Graph: "${where.node}.${where.port}" takes ${list}, but "${where.from}.${where.out}" gives nothing: "${input}" is not wired; `
+            + `wire "${input}" or connect another ${other}`;
     }
 }
