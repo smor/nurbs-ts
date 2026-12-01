@@ -400,8 +400,8 @@ Graph.compile( doc );         // the version 1 model document it runs
   leading to them, and the 3D view frames each document it opens. **Shelf** shows every output at once, side by
   side at their true sizes, in the rows and columns a document gives in `view.shelf` (`editor/shelf.ts`; otherwise
   a square grid), with each piece's documentation (`meta.items`) on hover; the worker sends each piece as it is
-  built and drops a shelf when an edit arrives. **Large view** widens the 3D view. A palette adds any node type; wires are typed (orange for numbers, grey for
-  solids) and a wrong one cannot be drawn; number inputs take a slider, a value or an expression; **Show** picks the
+  built and drops a shelf when an edit arrives. **Large view** widens the 3D view. A palette adds any node type; wires are typed (five colour families, below) and a
+  wrong one cannot be drawn; number inputs take a slider, a value or an expression; **Show** picks the
   solid on display; the side panel has the 3D view, the verdict, the volume, which nodes were rebuilt and which came
   from the cache, and the graph and model documents as JSON. **Save** and **Open** read and write the graph file.
   Evaluation runs in a worker with one `Graph`, so its cache lasts the session.
@@ -481,11 +481,54 @@ Graph.compile( doc );         // the version 1 model document it runs
   node deleted with its wires) is one step, a slider drag is one step while it keeps moving (`COALESCE_MS`), moving
   nodes and Open and New are steps too, and the last 200 are kept. Ctrl+Z or Cmd+Z, and Shift+Ctrl+Z, Cmd+Shift+Z or
   Ctrl+Y, or the toolbar's buttons; a text field keeps its own undo while it has the focus.
-* **Not yet:** components of other files in the editor, lists and lacing, curve and surface nodes (`Nodes`, `Make`), and
-  renaming a node on the canvas (edit `label` in the file). Curves are not yet wires: a pipe's curve lives in its own
-  node, so two nodes cannot share one. A pipe's radius is constant along it, and `finish/shell` cannot yet offset a
-  revolve (the samples hollow the vase with a second revolve instead). Vessels have no handles or decoration yet:
-  AIPPD's profiles are drawn without them. On the shelf, the labels of narrow columns can crowd each other.
+* **Wire types (#175).** A wire carries one of 13 types (point, vector, plane, domain, curve, surface, solid, mesh,
+  number, integer, boolean, text, colour), listed with their JSON forms, the conversions and every limit in
+  [formats.md, Wire types](formats.md#wire-types). In the editor:
+  * **Colour and label.** Colour says the kind, in five families: numbers (number, integer, domain, boolean, orange as
+    before), placement (point, vector, plane, indigo), curves (teal), surfaces and solids (surface, solid, mesh, grey
+    as before) and text and colour (raspberry). The label after a port names its type (a number's and a solid's
+    look as they always did), there is one dot per port, and a wire in the family colour; after Blender's sockets and
+    Grasshopper's. Within a family only the label tells the types apart. The Port types button lists all of them.
+  * **A wrong wire cannot be drawn, and the editor says why.** Dragging a wire from an output marks the ports it fits
+    (a ring), the ports it fits through a lossless conversion (a thinner ring and a card naming the conversion) and
+    the ports that refuse it (faded, with the reason in the card and, after a release, in a note for 8 seconds). The
+    editor asks the compiler's own table, so what it allows builds.
+  * **Conversions show on the wire.** A converted wire says so at rest (`point -> vector`, `number -> domain`,
+    `integer -> number`); any other wire names its type and kind on hover, focus and selection. A solid becomes a
+    mesh only through the node Solid to mesh (`mesh/from-solid`), because the exact faces are lost. A wire the
+    document holds that fails (a refused one in an opened file, or one the evaluation reports at a node and port) is
+    red with an `x` chip, its row reads `x` and its node `bad`, and is never dropped.
+  * **A transform has one input and one output.** `of` (a solid) and `geometry` (a curve, a surface or a mesh) show as
+    one port whose rows show what is wired: a solid in it looks exactly as before, labelled "solid"; a curve, a surface
+    or a mesh shows its own dot and tag; the generic look (`geometry`) appears only when nothing is wired. Every
+    document that existed looks as before, and no released row changes.
+  * **Values.** Each port that holds a written value has its control: text for a point, a vector and a domain, JSON
+    for a plane, a curve and a surface, a switch, a whole-number control, a colour field with its swatch. A bad text is
+    marked and writes nothing. A domain, an integer, a boolean, a text and a colour read out on their node's output
+    row. A point, vector, plane, curve, surface or mesh output has a Preview toggle (kept in `view.preview`), and the
+    previewed values are drawn in the 3D view beside the shown solid; a hover names the value (its kind and
+    persistent name). Previews are not drawn on the shelf.
+  * **Make component** reads typed literals inside a component and takes numbers only from outside (below).
+* **Not yet:** components of other files in the editor, lists and lacing, and renaming a node on the canvas (edit
+  `label` in the file). A pipe's radius is constant along it, and `finish/shell` cannot yet offset a revolve (the
+  samples hollow the vase with a second revolve instead). Vessels have no handles or decoration yet: AIPPD's profiles
+  are drawn without them. On the shelf, the labels of narrow columns can crowd each other. The limits of wire types:
+  * A pipe or a sweep follows a wired curve through its samples, not the exact NURBS; exact rails are
+    [#217](https://github.com/smor/nurbs-ts/issues/217), as an option named otherwise than `rail`, which already
+    means open or closed.
+  * Revolve outlines and the sweeps' sections keep their JSON outline, and an extrusion's `outer` takes no holes, a
+    circle only in z = 0 with a numeric radius and centre: [#176](https://github.com/smor/nurbs-ts/issues/176).
+  * Make component takes numbers only from outside: a point, a vector, a plane, a curve or any other value that is not
+    a number or an integer is refused when wired in from outside. A component's outputs are solids. Typed component
+    inputs: [#218](https://github.com/smor/nurbs-ts/issues/218), and [formats.md](formats.md#wire-types) for the limit.
+  * Text travels on wires only to a node's readout: no port takes a text wire, and
+    [#219](https://github.com/smor/nurbs-ts/issues/219) gives text a consumer. See [formats.md](formats.md#wire-types).
+  * A document's outputs are solids only.
+  * A reference to an output whose name holds a `-` (`"@crank2.connecting-rod"`) is built by the compiler but not drawn
+    as a wire by the editor (#222, older than wire types).
+  * The colour checks are a simulation from the colour values (WCAG contrast, and CIEDE2000 distances under
+    simulated protanopia, deuteranopia and tritanopia); the check in a browser with vision-deficiency emulation is
+    recorded here: pending.
 
 ## Where it lives
 
