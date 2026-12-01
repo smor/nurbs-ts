@@ -10,17 +10,17 @@
 /* Layout: graph canvas on the left, 3D view + verdict + JSON on the right; stacked on phones. Drafting-table palette. */
 :root{
   --bg:#eef0f2; --panel:#ffffff; --ink:#1b2430; --muted:#5d6876; --line:#cfd5dc;
-  --accent:#1f6fb2; --solid:#8fa7bf; --num:#b26a1f;
+  --accent:#1f6fb2; --solid:#8fa7bf; --num:#b26a1f; --w-curve:#0a9275;
   --ok:#2f7d4f; --ok-bg:#e3f2e8; --warn:#9a5b00; --warn-bg:#fbefd9; --bad:#b3261e; --bad-bg:#fbe3e1; --cache:#5d6876; --cache-bg:#eceff2; --built-bg:#e2edf8;
   --sans:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#12161b; --panel:#1a2028; --ink:#e3e8ee; --muted:#97a3b1; --line:#2c3540;
-  --accent:#6fb0ea; --solid:#7f97b0; --num:#e0a060;
+  --accent:#6fb0ea; --solid:#7f97b0; --num:#e0a060; --w-curve:#00d6a3;
   --ok:#7fd3a0; --ok-bg:#16301f; --warn:#f0b860; --warn-bg:#352812; --bad:#f2a49c; --bad-bg:#3a1916; --cache:#97a3b1; --cache-bg:#222a33; --built-bg:#17293b; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#12161b; --panel:#1a2028; --ink:#e3e8ee; --muted:#97a3b1; --line:#2c3540;
-  --accent:#6fb0ea; --solid:#7f97b0; --num:#e0a060;
+  --accent:#6fb0ea; --solid:#7f97b0; --num:#e0a060; --w-curve:#00d6a3;
   --ok:#7fd3a0; --ok-bg:#16301f; --warn:#f0b860; --warn-bg:#352812; --bad:#f2a49c; --bad-bg:#3a1916; --cache:#97a3b1; --cache-bg:#222a33; --built-bg:#17293b; color-scheme:dark}
 html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
@@ -78,6 +78,7 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
   --xy-controls-button-color:var(--ink);--xy-controls-button-border-color:var(--line);--xy-background-pattern-dots-color:var(--line);--xy-attribution-background-color:transparent}
 .react-flow__edge.e-number path{stroke:var(--num);stroke-width:2}
 .react-flow__edge.e-solid path{stroke:var(--solid);stroke-width:3}
+.react-flow__edge.e-curve path{stroke:var(--w-curve);stroke-width:2}
 .react-flow__edge.selected path{stroke:var(--accent)}
 .gn{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-width:230px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .gn.shown{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
@@ -110,11 +111,13 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .row .val:focus-visible,.show:focus-visible,.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .expr-tag{font:11px var(--mono);color:var(--num);width:86px}
 .wired{font:12px var(--mono);color:var(--muted)}
+.ty{font:11.5px var(--mono);color:var(--muted)}
 .show{margin-right:auto;font:500 11.5px var(--sans);border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:3px;padding:2px 8px;cursor:pointer}
 .out-toggle{margin-right:6px}
 .show[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--panel)}
 .react-flow__handle{width:10px;height:10px;border:2px solid var(--panel)}
 .react-flow__handle.h-number{background:var(--num)} .react-flow__handle.h-solid{background:var(--solid)}
+.react-flow__handle.h-curve{background:var(--w-curve)}
 .pill{font:500 11px var(--mono);padding:1px 7px;border-radius:10px;text-transform:uppercase;letter-spacing:.04em}
 .pill.built{background:var(--built-bg);color:var(--accent)} .pill.cached{background:var(--cache-bg);color:var(--cache)}
 .pill.idle{background:var(--cache-bg);color:var(--muted)} .pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)}

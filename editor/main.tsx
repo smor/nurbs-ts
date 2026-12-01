@@ -10,8 +10,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { Graph, Expr } from "../src/index.js";
-import type { GraphDocument, GraphPort, ModelValue } from "../src/index.js";
+import { Graph, Expr, Wires } from "../src/index.js";
+import type { GraphDocument, GraphPort, ModelValue, WireType } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -19,7 +19,7 @@ import { ParamMenu } from "./controls/ParamMenu.js";
 import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
 import { layout } from "./shelf.js";
-import { verdict } from "./wires.js";
+import { verdict, portWire, edgesOf, connect, ref } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
@@ -31,12 +31,6 @@ declare const WORKER_SOURCE : string;
 declare const START_DOC : string;
 
 const REGISTRY = Graph.REGISTRY;
-const REF = /^@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_ ]*))?$/;
-const ref = ( v : ModelValue | object | undefined ) : [string, string] | null => {
-    if (typeof v != "string") return null;
-    const m = REF.exec( v.trim() );
-    return m ? [m[1], m[2] ?? ""] : null;
-};
 const clone = <T,>( x : T ) : T => JSON.parse( JSON.stringify( x ) ) as T;
 
 const isGraph = ( d : unknown ) : d is GraphDocument => typeof d == "object" && d != null && (d as GraphDocument).version === 2 && typeof (d as GraphDocument).nodes == "object";
@@ -237,6 +231,19 @@ function NumberInput( { id, k, port } : { id : string, k : string, port : Extrac
     </div>;
 }
 
+// a port that takes a wire of its own type (a pipe's path takes a curve): the dot, the label, the type in words, and the
+// node it is wired to; its title and name say the type too
+function WireInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : WireType } ) {
+    const r = ref( G().nodes[id].in?.[k] );
+    const name = `${port.label}: ${type}`;
+    const optional = "optional" in port && port.optional === true;
+    return <div className="row">
+        <Handle type="target" position={Position.Left} id={k} className={"h-" + type} title={name} aria-label={name} />
+        <span className="lbl">{port.label}</span><span className="ty">{type}</span>
+        <span className="wired">{r ? "← " + (G().nodes[r[0]]?.label ?? r[0]) : optional ? "nothing" : `connect ${Wires.article( type )} ${type}`}</span>
+    </div>;
+}
+
 function TextInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "text" | "choice" | "function" | "profile" | "points" }> } ) {
     const { changed } = useContext( Ctx );
     const v = String( G().nodes[id].in?.[k] ?? port.value );
@@ -281,6 +288,9 @@ function GraphNodeView( { id } : NodeProps ) {
         <p className="muted small">{nd.type == "component" ? `Uses "${nd.use ?? ""}", which this document's components do not have` : `Unknown node type "${nd.type}"`}</p></div>;
     const state = status[id] ?? "idle";
     const isSolid = Object.values( t.outputs ).includes( "solid" );
+    // the ports that a wired port stands in for (a curve in a pipe's path stands in for x, y and z) are not drawn
+    const replaced = new Set<string>();
+    for (const [k, p] of Object.entries( t.inputs )) if (p.kind == "curve" && ref( nd.in?.[k] )) for (const r of p.replaces ?? []) replaced.add( r );
     return <div className={"gn" + (shown == id ? " shown" : "") + " cat-" + t.category} title={t.help}>
         <div className="gn-head">
             <span className="gn-title">{nd.label ?? t.title}</span>
@@ -292,15 +302,12 @@ function GraphNodeView( { id } : NodeProps ) {
         {nd.type == "component" && comp && <div className="row gn-comp">
             <button className="nodrag show" onClick={() => comp.open( id )} title="Open the component to edit it: every instance of it changes">Edit component</button>
             <button className="nodrag show" onClick={() => comp.unpack( id )} title="Put the component's nodes in place of this instance">Unpack</button></div>}
-        {Object.entries( t.inputs ).map( ([k, p]) => p.kind == "number" ? <NumberInput key={k} id={id} k={k} port={p} />
+        {Object.entries( t.inputs ).filter( ([k]) => !replaced.has( k ) ).map( ([k, p]) => p.kind == "number" ? <NumberInput key={k} id={id} k={k} port={p} />
             : p.kind == "solid" ? <div className="row" key={k}>
                 <Handle type="target" position={Position.Left} id={k} className="h-solid" />
                 <span className="lbl">{p.label}</span>
                 <span className="wired">{ref( nd.in?.[k] ) ? "← " + (G().nodes[ref( nd.in?.[k] )![0]]?.label ?? ref( nd.in?.[k] )![0]) : p.optional ? "nothing" : "connect a solid"}</span></div>
-            : p.kind == "curve" ? <div className="row" key={k}>
-                <Handle type="target" position={Position.Left} id={k} className="h-curve" />
-                <span className="lbl">{p.label}</span>
-                <span className="wired">{ref( nd.in?.[k] ) ? "← " + (G().nodes[ref( nd.in?.[k] )![0]]?.label ?? ref( nd.in?.[k] )![0]) : p.optional ? "nothing" : "connect a curve"}</span></div>
+            : p.kind == "curve" ? <WireInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
             : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
             : <TextInput key={k} id={id} k={k} port={p} /> )}
         {Object.entries( t.outputs ).map( ([k, ty]) => <div className="row out" key={k}>
@@ -309,7 +316,7 @@ function GraphNodeView( { id } : NodeProps ) {
             {isSolid && <button className="nodrag show out-toggle" aria-pressed={outputOf( id ) != null} title="Export this solid as an output of the graph file"
                 onClick={() => { toggleOutput( id ); changed(); }}>{outputOf( id ) != null ? "Output: " + outputOf( id ) : "Make output"}</button>}
             <span className="lbl">{k}</span>
-            <Handle type="source" position={Position.Right} id={k} className={"h-" + ty} /></div> )}
+            <Handle type="source" position={Position.Right} id={k} className={"h-" + ty} {...(ty == "number" || ty == "solid" ? {} : { title : `${k}: ${ty}`, "aria-label" : `${k}: ${ty}` })} /></div> )}
     </div>;
 }
 const nodeTypes = { g : GraphNodeView };
@@ -334,14 +341,7 @@ function placeUnplaced() {
     }
 }
 const toNodes = () : Node[] => (placeUnplaced(), Object.keys( G().nodes )).map( id => ({ id, type : "g", position : view()[id] ?? { x : 0, y : 0 }, data : {}, dragHandle : ".gn-head" }) );
-const toEdges = () : Edge[] => Object.entries( G().nodes ).flatMap( ([id, nd]) => Object.entries( nd.in ?? {} ).flatMap( ([k, v]) => {
-    const r = ref( v );
-    const t = r ? T( r[0] ) : null;
-    if (!r || t == null) return [];
-    const outs = t.outputs, port = r[1] || Object.keys( outs )[0];
-    if (outs[port] == null) return [];
-    return [{ id : `${id}.${k}`, source : r[0], sourceHandle : port, target : id, targetHandle : k, className : "e-" + outs[port] }];
-} ) );
+const toEdges = () : Edge[] => edgesOf( G(), T );
 
 // ---------------------------------------------------------------- 3D view
 // One solid (the shown node), or the shelf: every output at once, laid out by editor/shelf.ts, with the row and
@@ -545,7 +545,7 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
 }
 
 // ---------------------------------------------------------------- palette
-const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"],
+const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"],
     ["boolean", "Booleans"], ["logic", "Switches"], ["finish", "Finishing"], ["look", "Looks"]];
 
 function Palette( { add, remove } : { add : ( type : string, use? : string ) => void, remove : ( name : string ) => void } ) {
@@ -684,7 +684,7 @@ function App() {
         setNodes( toNodes() );
         changed();
     };
-    const onConnect = ( c : Connection ) => { const n = G().nodes[c.target]; n.in = { ...n.in, [c.targetHandle!] : "@" + c.source }; changed(); };
+    const onConnect = ( c : Connection ) => { connect( G(), c, T ); changed(); };
     const onEdgesDelete = ( es : Edge[] ) => {
         for (const e of es) { const n = G().nodes[e.target]; if (n?.in) delete n.in[e.targetHandle!]; }
         changed();
