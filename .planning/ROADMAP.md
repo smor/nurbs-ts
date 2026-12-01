@@ -140,7 +140,7 @@ Plans:
 - [x] 04-01-PLAN.md — The owner's recorded format decision (D-11 to D-14); every fixture recorded; tracer through the library: one curve feeds a pipe and a sweep, equal to the inline form, refused where it does not fit (WIRE-01, WIRE-04, WIRE-05, WIRE-06)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 04-02-PLAN.md — The fixture baseline's test on every commit; the tracer through the editor: a wrong wire refused from the compiler's table, curve ports and wires drawn in their colour with their type (WIRE-02, WIRE-05, WIRE-06)
+- [x] 04-02-PLAN.md — The fixture baseline's test on every commit; the tracer through the editor: a wrong wire refused from the compiler's table, curve ports and wires drawn in their colour with their type (WIRE-02, WIRE-05, WIRE-06)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 04-03-PLAN.md — Every wire type in the format: value nodes, JSON forms in the schema, conversions v1, lines, arcs, circles and NURBS curves into pipes and sweeps (open and closed), NURBS of degree 2 and 3 checked against the kernel's evaluator, Solid to mesh; text reaches no port (D-16) (WIRE-01, WIRE-02, WIRE-04, WIRE-06)
