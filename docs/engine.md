@@ -12,20 +12,25 @@ each request with typed messages. It lives in `src/engine/` and is exported from
 * `Protocol.ts` has the types of every message, `ENGINE_PROTOCOL` and `PROTOCOL_FIELDS`.
 
 The engine is a layer folder of the library, not a package of its own yet: it imports `core`, `eval`, `solid` and
-`model`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor (its worker is
-`Engine.serve( self )`), Node scripts (`examples/engine.mjs`), and 507 next. The viewer and the playground keep their own
+`model`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor (its worker serves the
+engine on its own global scope, `self`), Node scripts (`examples/engine.mjs`), and 507 next. The viewer and the playground keep their own
 workers until the scene (#194) and the adapter (#195) are built; they then talk to the engine too.
 
 The engine is pure. It imports no package, and it touches no worker or DOM global except the port it is handed.
 
 ## In a page
 
-The worker's whole source is one line (this is `editor/worker.ts`):
+The worker's whole source is one call (this is `editor/worker.ts`):
 
 ```ts
 import { Engine } from "nurbs-ts";
-Engine.serve( self );
+import type { EnginePort } from "nurbs-ts";
+Engine.serve( self as unknown as EnginePort );
 ```
+
+The cast is there because TypeScript's DOM library types `self` as `Window`, not as a worker's global scope; at run
+time `self` in a worker has the `postMessage` and `addEventListener` an `EnginePort` needs. A worker compiled with the
+`webworker` library may pass `self` as it is.
 
 The page makes one client over the worker, opens a view, and asks:
 
@@ -48,7 +53,9 @@ if (file.kind == "file" && file.ok) save( file.data );          // an ArrayBuffe
 
 `view.evaluate` sends the request and the replies reach every listener of the view. `view.run( request )` does the same
 and resolves with the replies of that request once its `done` (or a refusal) arrives, which suits a script. A reply
-that no open view claims (a view that was closed, an unknown view) goes to `engine.listen`. Call `engine.close()` when
+that no open view claims (a view that was closed, an unknown view) goes to `engine.listen`. A `file` or `refused` reply with the id of an
+export that waits settles that export first, even when it also names a view (a refused export whose extras had a
+`view`). Call `engine.close()` when
 the client is done.
 
 The buffers of a reply (`pos`, `idx`, `face`, `normal`, a file's `data`) are transferred, not copied: the page owns
@@ -120,8 +127,10 @@ the wrong type is refused (`refused`), not thrown.
 | `format` | `"stl"` | A binary STL of the print mesh, in millimetres |
 | `name` | string, optional | The name in the file's header, `<name>, from nurbs-ts`; default: `id` |
 
-`EngineClient` fills in `kind`, `view`, `seq` (counted by the view) and `id` (counted by the client) when they are not
-given.
+`EngineClient` fills in `kind`, `view`, `seq` and `id` (counted by the client) when they are not given. The client counts
+`seq` per view name, and the count outlives the view: a view closed and opened again under the same name goes on from
+the last number, so a reply still on its way to the old view's request never passes for one of the new view's, and the
+new request supersedes the old one in the engine.
 
 ## Replies
 
@@ -196,6 +205,7 @@ It is absent when a newer request of the view came in first, or when the view me
 |---|---|---|
 | `kind`, `view`, `seq` | `"done"`, string, number | |
 | `superseded` | boolean | True when a newer request of the view stopped this one's work |
+| `error` | string, optional | The work failed after the request's first reply (a view mesh that threw, say): the replies already sent stay valid |
 
 **file**: the answer to an export request.
 
@@ -228,7 +238,8 @@ itself), `"node"` (one node's value or wire) or `"build"` (the solid could not b
 ## Order and superseding
 
 For one output, a request is answered by `result`, then `refine`, then `done`. A failed evaluation is a `result` with
-`ok` false, then `done`. The analysis mesh comes first because it is cheap and the page can draw at once; the view mesh
+`ok` false, then `done`. When something fails after the request's first reply (the view mesh, say), the request ends
+with a `done` that carries `error`, never with a `refused`: a page keeps the result it drew. The analysis mesh comes first because it is cheap and the page can draw at once; the view mesh
 follows.
 
 For a shelf: a `part` for each output that builds (its analysis mesh), in the order of the document's outputs; then one
@@ -244,7 +255,8 @@ engine.
 
 The engine does the analysis mesh before the view mesh, as the editor's worker always did. Building the view mesh first
 changes what the analysis mesh is for a few results (#220), so the order is part of the engine's behaviour until that is
-fixed.
+fixed. The order keeps the editor's bytes only the first time the engine sees a result: see "Several views, one engine"
+for a result that comes from the cache.
 
 ## Fields the protocol does not know
 
@@ -262,6 +274,14 @@ editor ignores any reply kind it was not written for.
 
 One engine has one `Graph` and so one cache. Everything that talks to it shares the cache: a second view that asks for
 the same document finds the nodes already built.
+
+The cache gives back the same result object, and a view mesh built from a result changes what its analysis mesh packs
+to for a few results (#220). So once any view of the engine has had the view mesh of a result, a later request that
+finds that result in the cache gets an analysis mesh with other bytes than the first request had, whichever view or
+client asks. Seen with two views of one client on `editor/samples/wall-bracket.graph.json#bracket` and
+`test/fixtures/export-open/N-stacked-rings.graph.json#solid`: the first view's analysis mesh is the editor's baseline,
+the second's is not, and the second built 0 nodes. The view meshes agree. `test/testEngineViews.cjs` pins this on
+wall-bracket, so that the fix of #220 turns that test around.
 
 Superseding is per connection and per view. A connection is one port: `Engine.serve( port, engine )` can be called for
 several ports with the same engine, as two components of a page, or two pages of a shared worker, share one worker. Two
@@ -295,7 +315,10 @@ The wire values of #175 (`Graph.values`) will arrive as new fields on the result
   arrays, which are little-endian on every platform the library runs on today.
 * **The analysis mesh depends on the order of the two meshes (#220).** The engine takes the analysis mesh before the view
   mesh, as the editor always did; the other order gives different bytes for a few results. Keeping the order is the
-  engine's contract until #220 is fixed.
+  engine's contract until #220 is fixed. It keeps the editor's bytes only the first time a result is seen: a cache hit
+  after any view mesh of that result gives the analysis mesh as it is after the view mesh (wall-bracket's `bracket` and
+  N-stacked-rings' `solid`, see "Several views, one engine"), so two views can get different analysis meshes of one
+  document.
 * **verb's async methods compute on the calling thread.** `NurbsCurve.pointAsync` and its siblings still return promises,
   but there is no worker pool behind them: whole documents go off the main thread through the engine, single curve
   and surface functions do not.

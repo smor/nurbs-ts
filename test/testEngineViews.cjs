@@ -217,6 +217,21 @@ describe("engine views (src/engine)", function () {
 		doneOf(old).superseded.should.equal(true);
 	});
 
+	it("known limit (#220): with the shared cache, a second view of wall-bracket gets an analysis mesh unlike the baseline's", async function () {
+		// Graph.evaluate gives the same result on a cache hit, and the first view's view mesh changed what its analysis mesh
+		// packs to. This pins the limit written in docs/engine.md: when #220 is fixed, the second digest equals the baseline's
+		// and this test must be turned around.
+		var file = 'editor/samples/wall-bracket.graph.json', key = file + '#bracket', client = own(lib.EngineClient.local());
+		var a = await client.view("a").run({ doc : doc(file), output : 'bracket' });
+		var b = await client.view("b").run({ doc : doc(file), output : 'bracket' });
+		hash.digest(a[0]).should.equal(baseline[key].analysis);
+		hash.digest(a[1]).should.equal(baseline[key].view);
+		hash.digest(b[0]).should.not.equal(baseline[key].analysis);
+		// from the cache, and the view meshes agree
+		count(b[0].nodes, "built").should.equal(0);
+		hash.digest(b[1]).should.equal(baseline[key].view);
+	});
+
 	it("a failure after the result ends the request with a done that carries the error, never a refusal (one output and a shelf)", async function () {
 		var client = own(lib.EngineClient.local()), view = client.view("v"), real = lib.Meshes.view;
 		lib.Meshes.view = function () { throw new Error("no view mesh here"); };
