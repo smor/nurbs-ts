@@ -81,6 +81,10 @@ None yet.
   - [Phase 1, state A]: 01-05 hands uncommitted work to 01-06. Run 01-05 and 01-06 back to back in one sitting, and start no other work in that worktree in between.
   - [Phase 1, open PR]: if #175 merges while #193's PR is open, whoever rebases the PR runs 01-09's precondition check again; nothing posts the needs-author question by itself.
   - [Phase 1, 01-05]: 527 lines, the most complex plan of the phase. If it runs past twice its estimate, AGENTS.md's stop rule applies.
+- [Night of 2026-12-01, waiting for the owner]:
+  - Phase 1 (#193): plans 01-01 to 01-09 built on claude/193-engine-package; fresh review (2 blocking, fixed) and re-review passed; PR #221 open, 912 passing. 01-10 waits for the owner's decision on the smor/507 request: .planning/phases/01-engine-package/01-10-CHECKPOINT.md (draft, options, three facts that change the plan).
+  - Phase 4 (#175): plans 04-01 to 04-09 built on claude/175-wire-types (not pushed, 22 commits, 1237 passing). Two owner items: (1) 04-09's visual check, pages in .planning/phases/04-wire-types/check/ (built from d68dbda; editor unchanged since); (2) the review's blocking finding on circles in extrude.outer, question on #175 (issuecomment-7299166104, needs-author). 04-10 and the PR wait for both.
+  - Opened overnight: #220 (view mesh changes the analysis mesh), #222 (editor references with a hyphen). The baseline correction on #193 was the owner's decision.
 - [Phase 7]: #66 has no "Done when" section; Phase 7's criteria come from BOOL-01 to BOOL-03 in REQUIREMENTS.md.
 
 ## Deferred Items
