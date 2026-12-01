@@ -26,6 +26,7 @@ import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, fo
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
+import { readout, valueKey } from "./values.js";
 import type { Look } from "./looks.js";
 
 declare const WORKER_SOURCE : string;
@@ -190,9 +191,10 @@ interface Edit {
 interface ComponentActions { open( id : string ) : void; unpack( id : string ) : void }
 // `drag` is the end of the wire being dragged (null at rest): every port takes a class that says whether the wire fits it. `failed` is the
 // text of each input row whose wire is drawn failed ("node.handle"), `hover` and `focus` the edge the pointer is over and the one with the focus
+// `values` is the latest result's values by `valueKey( node, port )`: the readouts of the output rows (they stay until the next result replaces them)
 const Ctx = createContext<{ status : Record<string, string>, shown : string, changed : ( key? : string ) => void, edit : Edit | null, comp : ComponentActions | null, drag : End | null,
-    failed : Record<string, string>, hover : string | null, focus : string | null }>(
-    { status : {}, shown : "", changed : () => {}, edit : null, comp : null, drag : null, failed : {}, hover : null, focus : null } );
+    failed : Record<string, string>, hover : string | null, focus : string | null, values : ReadonlyMap<string, GraphValue> }>(
+    { status : {}, shown : "", changed : () => {}, edit : null, comp : null, drag : null, failed : {}, hover : null, focus : null, values : new Map() } );
 // how an instance's input shows: as the component shows that number node
 const instanceMeta = ( id : string, k : string ) : ParamMeta | null => {
     const n = G().nodes[id];
@@ -415,7 +417,7 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
 
 function GraphNodeView( { id } : NodeProps ) {
     const nd = G().nodes[id], t = T( id );
-    const { status, shown, changed, comp, drag } = useContext( Ctx );
+    const { status, shown, changed, comp, drag, values } = useContext( Ctx );
     if (nd == null) return null;
     if (t == null) return <div className="gn cat-component broken"><div className="gn-head"><span className="gn-title">{nd.label ?? id}</span></div>
         <p className="muted small">{nd.type == "component" ? `Uses "${nd.use ?? ""}", which this document's components do not have` : `Unknown node type "${nd.type}"`}</p></div>;
@@ -451,11 +453,16 @@ function GraphNodeView( { id } : NodeProps ) {
             // a transform's one output follows its input; every other output shows the type it gives
             const look = o.merged != null ? outputLook( G(), id, LIB() )! : lookFor( o.type, o.key );
             const solidOut = isSolid && (o.merged == null || look.type == "solid" || look.type == "geometry");
+            // the readout of a value that has no place in space (domain, integer, boolean, text, colour), once there is one to read
+            const ro = readout( values.get( valueKey( id, o.key ) ) ?? ( o.merged != null ? values.get( valueKey( id, o.merged ) ) : undefined ) );
             return <div className="row out" key={o.key}>
                 {solidOut && <button className="nodrag show" aria-pressed={shown == id} onClick={() => { G().view = { ...G().view, show : id }; changed(); }}>
                     {shown == id ? "Shown" : "Show"}</button>}
                 {solidOut && <button className="nodrag show out-toggle" aria-pressed={outputOf( id ) != null} title="Export this solid as an output of the graph file"
                     onClick={() => { toggleOutput( id ); changed(); }}>{outputOf( id ) != null ? "Output: " + outputOf( id ) : "Make output"}</button>}
+                {ro != null && <span className="out-value" title={ro.title}>
+                    {ro.swatch != null && <span className="swatch" style={{ background : ro.swatch }} aria-hidden="true" />}
+                    {ro.pill != null ? <span className={"pill " + ro.pill}>{ro.text}</span> : ro.text}</span>}
                 <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
                 <Handle type="source" position={Position.Right} id={o.key} className={look.class + dragging( drag, id, o.key, "source" )} title={look.title} aria-label={look.title} /></div>;
         } )}
@@ -1054,7 +1061,9 @@ function App() {
     // the node a failed wire goes into reads bad (its pill), and so does the input row (`× Point (p) gives a point`)
     const status : Record<string, string> = { ...built }, failedRows : Record<string, string> = {};
     for (const e of edges) if (e.data?.failed) { status[e.target] = "bad"; failedRows[`${e.target}.${e.targetHandle ?? ""}`] = failedText( G(), T, { source : e.source, data : e.data } ); }
-    return <Ctx.Provider value={{ status, shown, changed, edit, comp, drag, failed : failedRows, hover : hoverEdge, focus : focusEdge }}>
+    // the values of the latest result by node and port (the readouts keep the previous result's until the next one replaces them)
+    const valueMap = useMemo( () => new Map( (result?.values ?? []).map( v => [valueKey( v.node, v.port ), v] as const ) ), [result?.values] );
+    return <Ctx.Provider value={{ status, shown, changed, edit, comp, drag, failed : failedRows, hover : hoverEdge, focus : focusEdge, values : valueMap }}>
         <main className={"layout" + (big ? " big" : "")}>
             <Palette add={add} remove={removeComp} />
             <section className={"canvas" + (SCOPES.length ? " scoped" : "")} aria-label="Node graph">
