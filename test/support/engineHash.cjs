@@ -12,11 +12,12 @@
 // equal as JSON in UTF-8; an STL file is equal when the whole file is. Both are the first 16 hex characters of a
 // SHA-256 (`digest` and `fileDigest`, one recipe). The STL file is the one the editor saves for an output: editor/main.tsx
 // requestStl keys the first STL file of an output `<output>#1`, and editor/worker.ts writes it with `printStl`, whose
-// header (`<key>, from nurbs-ts`) is part of the bytes. The engine has no export request yet, so `collect` takes the STL
-// file from `Meshes.printStl`, for a key whose engine result is ok.
+// header (`<key>, from nurbs-ts`) is part of the bytes. `collect` takes the STL file from the engine's export request
+// (`EngineClient.export`, id `<output>#1`), for a key whose engine result is ok.
 //
 // `collect( lib )` records, one request at a time through one engine, the first output of each fixture and every output of
 // the shelf fixtures (documents with 2 to 5 outputs). Run as a script, it prints the records as JSON, keys sorted.
+// `collectShelf( lib )` sends one shelf request per shelf fixture and records the parts of the replies.
 var crypto = require('crypto');
 var fs = require('fs');
 var path = require('path');
@@ -57,16 +58,12 @@ var KEYS = [].concat.apply([], FIXTURES.map(function (f) {
 	return (f.shelf ? f.outputs : f.outputs.slice(0, 1)).map(function (o) { return f.file + '#' + o; });
 }));
 
-// the record of one output, built from the replies the engine gave to one single-output request
-function record(lib, replies, doc, output) {
+// the record of one output, built from the replies the engine gave to one single-output request, and its STL file
+function record(replies, file) {
 	var result = replies.find(function (r) { return r.kind == 'result'; });
 	if (result == null || !result.ok) return { error : result == null ? 'no result reply' : result.error };
 	var refine = replies.find(function (r) { return r.kind == 'refine'; });
-	var stl;
-	try {
-		var g = new lib.Graph();
-		stl = fileDigest(lib.Meshes.printStl(g, g.evaluate(doc, { output : output }), output + '#1').data);
-	} catch (e) { return { error : e.message }; }
+	if (!file.ok) return { error : file.error };
 	return {
 		analysis : digest(result),
 		view : refine == null ? null : digest(refine),
@@ -74,26 +71,48 @@ function record(lib, replies, doc, output) {
 		verdict : result.verdict.kind,
 		reasons : result.verdict.reasons,
 		looks : result.looks == null ? null : sha([Buffer.from(JSON.stringify(result.looks), 'utf8')]),
-		stl : stl
+		stl : fileDigest(file.data)
 	};
 }
 
 // every record, keyed `<file>#<output>`, keys sorted: each key is a single-output evaluate request to one engine
 // `seen( key, replies )`, when given, is told the replies of each request (a test checks their order)
 async function collect(lib, keys, seen) {
-	var view = lib.EngineClient.local().view(), out = {};
+	var client = lib.EngineClient.local(), view = client.view(), out = {};
 	var sorted = (keys || KEYS).slice().sort();
 	for (var i = 0; i < sorted.length; i++) {
 		var at = sorted[i].indexOf('#'), file = sorted[i].slice(0, at), output = sorted[i].slice(at + 1);
 		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
 		var replies = await view.run({ doc : doc, output : output });
 		if (seen) seen(sorted[i], replies);
-		out[sorted[i]] = record(lib, replies, doc, output);
+		// the STL file the editor saves for the output, from the engine's export request (not asked for when the output fails)
+		var result = replies.find(function (r) { return r.kind == 'result'; });
+		var file = result != null && result.ok ? await client.export({ id : output + '#1', doc : doc, output : output, format : 'stl' }) : null;
+		out[sorted[i]] = record(replies, file);
 	}
 	return out;
 }
 
-module.exports = { FIXTURES : FIXTURES, KEYS : KEYS, digest : digest, fileDigest : fileDigest, collect : collect };
+// the records of the shelf fixtures' parts, from one shelf request each: `{ <file> : { replies, parts : { <output> :
+// { analysis, view, verdict, looks } } } }`; `analysis` is the digest of a part, `view` that of its refine part (null when none)
+// `resolve`, when given, is the engine's resolver for components
+async function collectShelf(lib, resolve) {
+	var view = lib.EngineClient.local(new lib.Engine({ resolve : resolve })).view(), out = {};
+	for (var i = 0; i < FIXTURES.length; i++) {
+		var f = FIXTURES[i];
+		if (!f.shelf) continue;
+		var replies = await view.run({ doc : JSON.parse(fs.readFileSync(path.join(ROOT, f.file), 'utf8')), shelf : true });
+		var parts = {};
+		replies.filter(function (r) { return r.kind == 'part'; }).forEach(function (r) {
+			var p = parts[r.part] || (parts[r.part] = { analysis : null, view : null, verdict : r.verdict, looks : r.looks == null ? null : sha([Buffer.from(JSON.stringify(r.looks), 'utf8')]) });
+			p[r.refine ? 'view' : 'analysis'] = digest(r);
+		});
+		out[f.file] = { replies : replies, parts : parts };
+	}
+	return out;
+}
+
+module.exports = { FIXTURES : FIXTURES, KEYS : KEYS, digest : digest, fileDigest : fileDigest, collect : collect, collectShelf : collectShelf };
 
 // run as a script: print the records, and end by itself so that a pipe receives every byte
 if (require.main === module) collect(require('../../dist/index.js')).then(function (records) { process.stdout.write(JSON.stringify(records, null, 1) + '\n'); });

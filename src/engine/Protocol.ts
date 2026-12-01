@@ -102,8 +102,85 @@ export interface RefusedReply {
     id? : string;
 }
 
+/** Asks the engine for a file of one output's solid, apart from the evaluations (it neither starts nor stops one). */
+export interface ExportRequest {
+    kind : "export";
+    /** Names the request: the file reply carries it. */
+    id : string;
+    doc : GraphDocument;
+    /** An output's name, or a reference to any solid node; default: the document's first output. */
+    output? : string;
+    /** The file's format: a binary STL of the print mesh, in millimetres. */
+    format : "stl";
+    /** The name in the file's header, `<name>, from nurbs-ts` (default: `id`). */
+    name? : string;
+}
+
+/** Every request the engine takes. */
+export type EngineRequest = EvaluateRequest | ExportRequest;
+
+/**
+ * One output of a shelf: its analysis mesh as soon as it is built, and (`refine`) its view mesh once every output is.
+ * `part` names the output.
+ */
+export type PartReply = {
+    kind : "part";
+    view : string;
+    seq : number;
+    part : string;
+    verdict : string;
+    looks? : Array<EngineLook>;
+    refine? : true;
+    /** On a refine part: the largest deviation of the view mesh from the exact faces (null: not measured). */
+    deviation? : number | null;
+} & MeshArrays;
+
+/** The answer after every analysis mesh of a shelf: its outputs together, then the view meshes follow. */
+export interface ShelfReply {
+    kind : "shelf";
+    view : string;
+    seq : number;
+    /** False when an output failed (`failures`). */
+    ok : boolean;
+    shelf : true;
+    /** The outputs that are switched off: left off the shelf, not failures. */
+    off : Array<string>;
+    ms : number;
+    /** The built outputs' volumes added up. */
+    volume : number;
+    faces : 0;
+    /** Each node's state over the outputs (a state other than "unused" replaces one that is not "built"). */
+    nodes : GraphResult["nodes"];
+    params : GraphResult["parameters"];
+    verdict : { kind : GraphResult["verdict"]["kind"], reasons : Array<string> };
+    /** The failures joined by "; ", when there are any. */
+    error? : string;
+    /** Each output that failed, with the message and, when the evaluation says, where. */
+    failures : Array<{ output : string; error : string }>;
+}
+
+/** The answer to an export request: the file, or why there is none. */
+export type FileReply = {
+    kind : "file";
+    id : string;
+    format : "stl";
+    ok : true;
+    /** The file's bytes. */
+    data : ArrayBuffer;
+    /** The print mesh's triangle count (the STL holds `84 + 50 * triangles` bytes). */
+    triangles : number;
+    deviation : number | null;
+    verdict : string;
+} | {
+    kind : "file";
+    id : string;
+    format : "stl";
+    ok : false;
+    error : string;
+};
+
 /** Every reply of the engine. */
-export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply;
+export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply | PartReply | ShelfReply | FileReply;
 
 /**
  * The part of a message port the engine and its clients use: a `Worker`, a `MessagePort` and the two ends of a

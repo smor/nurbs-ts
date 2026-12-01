@@ -13,6 +13,40 @@ var hash = require('./support/engineHash.cjs');
 
 var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', file), 'utf8')); };
 
+// the replies of one request to an engine, as they come out of Engine.handle (no port in between)
+var talk = async function (engine, request) {
+	var replies = [];
+	await engine.handle(request, function (reply) { replies.push(reply); });
+	return replies;
+};
+var kindsOf = function (replies) { return replies.map(function (r) { return r.kind; }); };
+
+// a binary STL file read back: its triangle count, unit normals' lengths, corners, and the volume its facets enclose
+// (float64 sums over the float32 corners, a.(b x c)/6 per facet)
+var readStl = function (data) {
+	var v = new DataView(data), n = v.getUint32(80, true), volume = 0, normals = [], corners = [];
+	for (var i = 0; i < n; i++) {
+		var o = 84 + 50 * i, f = [];
+		for (var k = 0; k < 12; k++) f.push(v.getFloat32(o + 4 * k, true));
+		normals.push(Math.hypot(f[0], f[1], f[2]));
+		corners.push(f.slice(3, 6), f.slice(6, 9), f.slice(9, 12));
+		var a = f.slice(3, 6), b = f.slice(6, 9), c = f.slice(9, 12);
+		volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+	}
+	return { triangles : n, volume : volume, normals : normals, corners : corners, header : Buffer.from(data, 0, 80).toString('utf8').replace(/\0+$/, '') };
+};
+
+// the print mesh of an output as the library gives it, and its result
+var printOf = function (d, output, resolve) {
+	var graph = new lib.Graph(), r = graph.evaluate(d, { output : output, resolve : resolve });
+	return { r : r, mesh : graph.exportMesh(r, "print").mesh };
+};
+
+// components next to a fixture, read by path, as test/testFormats.cjs does
+var resolveNextTo = function (file) {
+	return function (use) { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', path.dirname(file), use), 'utf8')); };
+};
+
 describe("engine (src/engine)", function () {
 	this.timeout(budget(240000));
 
@@ -62,17 +96,13 @@ describe("engine (src/engine)", function () {
 		replies[2].should.eql({ kind : "done", view : "v", seq : 1, superseded : false });
 	});
 
-	it("answers a document that fails with the failure, then done, and a request it cannot take with a refusal", async function () {
-		var client = lib.EngineClient.local(), view = client.view("v");
+	it("answers a document that does not build with its error, then done", async function () {
+		var view = lib.EngineClient.local().view("v");
 		var failed = await view.run({ doc : { version : 1, nodes : {}, outputs : { part : "nothing" } } });
 		failed.map(function (r) { return r.kind; }).should.eql(["result", "done"]);
 		failed[0].ok.should.equal(false);
 		failed[0].error.should.be.a.String();
 		failed[0].ms.should.be.a.Number();
-		var refused = await view.run({ doc : d(), shelf : true });
-		refused.map(function (r) { return r.kind; }).should.eql(["refused"]);
-		refused[0].error.should.be.a.String();
-		function d() { return doc('test/fixtures/formats/cone-cut.graph.json'); }
 	});
 
 	it("hands the engine a copy of the request, so a change made after posting changes nothing", async function () {
@@ -81,5 +111,201 @@ describe("engine (src/engine)", function () {
 		d.nodes = {}; // changed after posting: the engine has its own copy
 		var replies = await pending;
 		replies[0].ok.should.equal(true);
+	});
+
+	describe("shelf", function () {
+		this.timeout(budget(600000));
+
+		it("shelf: every output's analysis mesh, then the summary, then every view mesh, then done, each part as the baseline has it", async function () {
+			var baseline = require('./fixtures/engine-meshes.json');
+			var got = await hash.collectShelf(lib);
+			// the shelf fixtures that build without a resolver (crank-pair's components need one)
+			var files = Object.keys(got).filter(function (f) { return !/crank-pair/.test(f); });
+			files.length.should.equal(5);
+			files.forEach(function (file) {
+				var fixture = hash.FIXTURES.find(function (f) { return f.file == file; }), replies = got[file].replies;
+				var withView = fixture.outputs.filter(function (o) { return baseline[file + '#' + o].view != null; });
+				// one part per built output (analysis), the summary, one refine part per output with a view mesh, done
+				var expected = fixture.outputs.map(function () { return "part"; }).concat(["shelf"], withView.map(function () { return "part"; }), ["done"]);
+				kindsOf(replies).should.eql(expected, file);
+				var analysis = replies.slice(0, fixture.outputs.length), refines = replies.slice(fixture.outputs.length + 1, -1);
+				analysis.map(function (r) { return r.part; }).should.eql(fixture.outputs, file);
+				analysis.forEach(function (r) { should(r.refine).be.undefined(); });
+				refines.map(function (r) { return r.part; }).should.eql(withView, file);
+				refines.forEach(function (r) { r.refine.should.equal(true); r.deviation.should.be.a.Number(); });
+				fixture.outputs.forEach(function (o) {
+					var b = baseline[file + '#' + o], p = got[file].parts[o];
+					p.analysis.should.equal(b.analysis, file + '#' + o);
+					should(p.view).equal(b.view);
+					p.verdict.should.equal(b.verdict);
+					should(p.looks).equal(b.looks);
+				});
+				var summary = replies[fixture.outputs.length];
+				summary.ok.should.equal(true);
+				summary.shelf.should.equal(true);
+				summary.off.should.eql([]);
+				summary.failures.should.eql([]);
+				summary.faces.should.equal(0);
+				should(summary.error).be.undefined();
+				var volume = fixture.outputs.reduce(function (sum, o) { return sum + baseline[file + '#' + o].volume; }, 0);
+				Math.abs(summary.volume - volume).should.be.below(1e-9 * volume);
+				var buildable = fixture.outputs.filter(function (o) { return baseline[file + '#' + o].verdict == "buildable"; }).length;
+				summary.verdict.reasons[0].should.startWith(buildable + " of " + fixture.outputs.length + " outputs buildable");
+				summary.view.should.equal(replies[0].view);
+				summary.seq.should.equal(replies[0].seq);
+				replies[replies.length - 1].should.eql({ kind : "done", view : summary.view, seq : summary.seq, superseded : false });
+			});
+		});
+
+		it("shelf: an output that is switched off is listed in off, not as a part or a fault", async function () {
+			var d = { version : 2, nodes : {
+				on : { type : 'number', in : { value : 0 } },
+				p : { type : 'primitive/box', in : { width : 40, depth : 30, height : 5 } },
+				c : { type : 'primitive/cylinder', in : { radius : 4, height : 10 } },
+				sw : { type : 'logic/switch', in : { on : 'on', on_solid : '@c' } },
+				moved : { type : 'transform/move', in : { of : '@sw', x : 1 } } },
+				outputs : { plate : '@p', peg : '@moved' } };
+			var replies = await talk(new lib.Engine(), { kind : "evaluate", view : "v", seq : 1, doc : d, shelf : true });
+			kindsOf(replies).should.eql(["part", "shelf", "part", "done"]);
+			replies[0].part.should.equal("plate");
+			var s = replies[1];
+			s.off.should.eql(["peg"]);
+			s.failures.should.eql([]);
+			s.ok.should.equal(true);
+			s.volume.should.be.approximately(40 * 30 * 5, 1e-6);
+			s.verdict.reasons.should.eql(["1 of 1 outputs buildable", "switched off: peg"]);
+		});
+	});
+
+	describe("STL files", function () {
+		this.timeout(budget(240000));
+
+		it("STL file: one reply of 84 + 50 n bytes with unit facet normals, enclosing the print mesh's volume", async function () {
+			var d = doc('test/fixtures/formats/crank.graph.json'), client = lib.EngineClient.local();
+			var file = await client.export({ id : "flywheel#1", doc : d, output : "flywheel", format : "stl" });
+			file.kind.should.equal("file");
+			file.id.should.equal("flywheel#1");
+			file.format.should.equal("stl");
+			file.ok.should.equal(true);
+			file.data.byteLength.should.equal(84 + 50 * file.triangles);
+			var stl = readStl(file.data), pm = printOf(d, "flywheel").mesh;
+			stl.triangles.should.equal(file.triangles);
+			stl.normals.forEach(function (l) { Math.abs(l - 1).should.be.below(1e-6); });
+			var volume = pm.triangles.reduce(function (sum, q) {
+				var a = pm.vertices[q[0]], b = pm.vertices[q[1]], c = pm.vertices[q[2]];
+				return sum + (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+			}, 0);
+			Math.abs(stl.volume - volume).should.be.below(1e-5 * volume);
+			stl.header.should.equal("flywheel#1, from nurbs-ts");
+			// a name for the header, apart from the id
+			var named = await client.export({ id : "e2", name : "crank wheel", doc : d, output : "flywheel", format : "stl" });
+			readStl(named.data).header.should.equal("crank wheel, from nurbs-ts");
+			named.triangles.should.equal(file.triangles);
+		});
+
+		it("STL file: every key of the baseline that records one has that digest from the engine's export", async function () {
+			var baseline = require('./fixtures/engine-meshes.json');
+			var keys = Object.keys(baseline).filter(function (k) { return baseline[k].stl != null; });
+			keys.length.should.be.aboveOrEqual(29);
+			// the whole of `collect` runs in the first test; here a few keys through one client, to name the digest by itself
+			var client = lib.EngineClient.local();
+			for (var key of keys.filter(function (k, i) { return i % 8 == 0; })) {
+				var at = key.indexOf('#'), output = key.slice(at + 1);
+				var file = await client.export({ id : output + '#1', doc : doc(key.slice(0, at)), output : output, format : "stl" });
+				file.ok.should.equal(true);
+				hash.fileDigest(file.data).should.equal(baseline[key].stl, key);
+			}
+		});
+	});
+
+	describe("manifold print meshes", function () {
+		this.timeout(budget(600000));
+		var wasm;
+		before(async function () {
+			wasm = (await import('manifold-3d')).default;
+			wasm = await wasm();
+			wasm.setup();
+		});
+
+		// one solid output of each shelf fixture; `resolve` where its components are files next to it
+		var ROWS = [
+			["test/fixtures/507/A-pin-overhanging-window.graph.json", "flywheel"],
+			["test/fixtures/507/B-rounded-rectangle-prism.graph.json", "slotted"],
+			["test/fixtures/507/C-operand-order.graph.json", "tube-flange"],
+			["test/fixtures/507/D-six-windows.graph.json", "one-by-one-2"],
+			["test/fixtures/formats/crank.graph.json", "flywheel"],
+			["test/fixtures/formats/crank-pair.graph.json", "rod-2", true],
+		];
+
+		ROWS.forEach(function (row) {
+			it("manifold: the print mesh of " + row[0].split('/').pop().replace('.graph.json', '') + " " + row[1] + " is a closed 2-manifold that manifold-3d accepts", async function () {
+				var d = doc(row[0]), resolve = row[2] ? resolveNextTo(row[0]) : undefined;
+				var file = await lib.EngineClient.local(new lib.Engine({ resolve : resolve })).export({ id : row[1] + "#1", doc : d, output : row[1], format : "stl" });
+				file.ok.should.equal(true);
+				var p = printOf(d, row[1], resolve), pm = p.mesh, stl = readStl(file.data);
+				file.triangles.should.equal(pm.triangles.length);
+				var report = pm.checkClosedManifold();
+				report.closedManifold.should.equal(true);
+				report.boundaryEdges.should.equal(0);
+				report.badEdges.should.equal(0);
+				var m = new wasm.Manifold(new wasm.Mesh(pm.toManifoldMesh()));
+				try {
+					m.status().should.equal('NoError');
+					m.genus().should.equal(p.r.result.report.manifold.genus);
+					Math.abs(m.volume() - stl.volume).should.be.below(1e-5 * Math.abs(stl.volume));
+				} finally { m.delete(); }
+			});
+		});
+
+		it("manifold: the file of crank flywheel holds exactly the print mesh's triangles, with distinct float32 vertices", async function () {
+			var d = doc('test/fixtures/formats/crank.graph.json');
+			var file = await lib.EngineClient.local().export({ id : "flywheel#1", doc : d, output : "flywheel", format : "stl" });
+			var pm = printOf(d, "flywheel").mesh, stl = readStl(file.data);
+			stl.triangles.should.equal(pm.triangles.length);
+			pm.triangles.forEach(function (q, i) {
+				for (var k = 0; k < 3; k++) {
+					var corner = stl.corners[3 * i + k], v = pm.vertices[q[k]];
+					[0, 1, 2].forEach(function (j) { Object.is(corner[j], Math.fround(v[j])).should.equal(true, "facet " + i + " corner " + k); });
+				}
+			});
+			var keys = new Set(pm.vertices.map(function (v) { return Buffer.from(new Float32Array(v).buffer).toString('hex'); }));
+			keys.size.should.equal(pm.vertices.length);
+		});
+
+		// The print mesh of 507's fixture D, output one-by-one-4, has open edges where windows cut a disc as sectors from its
+		// centre one at a time: docs/booleans.md records this limit (line 384 at origin/main 8dda6a0, "its export mesh has four
+		// open edges"), and #66 (Phase 7, BVH classification for Booleans) owns the fix. When the fix lands this test fails; it is
+		// then turned into a row of the table above (the manifold check), never deleted. It welds, snaps and hides nothing.
+		it("507/D one-by-one-4 still has open edges (docs/booleans.md, #66)", async function () {
+			var file0 = 'test/fixtures/507/D-six-windows.graph.json', d = doc(file0);
+			var file = await lib.EngineClient.local().export({ id : "one-by-one-4#1", doc : d, output : "one-by-one-4", format : "stl" });
+			file.ok.should.equal(true);
+			var pm = printOf(d, "one-by-one-4").mesh;
+			file.triangles.should.equal(pm.triangles.length);
+			pm.checkClosedManifold().boundaryEdges.should.be.above(0);
+			var accepted = false;
+			try {
+				var m = new wasm.Manifold(new wasm.Mesh(pm.toManifoldMesh()));
+				accepted = m.status() == 'NoError';
+				m.delete();
+			} catch (e) { accepted = false; }
+			accepted.should.equal(false);
+		});
+	});
+
+	it("an export beside an evaluation stops nothing: the refine still comes, and the file is one reply", async function () {
+		var d = doc('test/fixtures/formats/crank.graph.json'), engine = new lib.Engine(), replies = [];
+		var send = function (reply) { replies.push(reply); };
+		// the evaluate's result is sent, and its work waits for a newer request; the export comes in then
+		var evaluating = engine.handle({ kind : "evaluate", view : "v", seq : 1, doc : d, output : "flywheel" }, send);
+		kindsOf(replies).should.eql(["result"]);
+		await engine.handle({ kind : "export", id : "flywheel#1", doc : d, output : "flywheel", format : "stl" }, send);
+		await evaluating;
+		kindsOf(replies).should.eql(["result", "file", "refine", "done"]);
+		replies[3].superseded.should.equal(false);
+		var baseline = require('./fixtures/engine-meshes.json')['test/fixtures/formats/crank.graph.json#flywheel'];
+		hash.digest(replies[2]).should.equal(baseline.view);
+		replies[1].ok.should.equal(true);
+		hash.fileDigest(replies[1].data).should.equal(baseline.stl);
 	});
 });
