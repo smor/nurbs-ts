@@ -526,9 +526,18 @@ Graph.compile( doc );         // the version 1 model document it runs
   * A document's outputs are solids only.
   * A reference to an output whose name holds a `-` (`"@crank2.connecting-rod"`) is built by the compiler but not drawn
     as a wire by the editor (#222, older than wire types).
-  * The colour checks are a simulation from the colour values (WCAG contrast, and CIEDE2000 distances under
-    simulated protanopia, deuteranopia and tritanopia); the check in a browser with vision-deficiency emulation is
-    recorded here: pending.
+  * **Colour is not the only cue, and some pairs still run together.** The colours were checked as a simulation from
+    their values (WCAG contrast, and CIEDE2000 distances under simulated protanopia, deuteranopia and tritanopia), and
+    on 2026-12-01 in headless Google Chrome with DevTools' vision-deficiency emulation (protanopia, deuteranopia,
+    tritanopia, achromatopsia), in the light and the dark theme, on a document with a node of every family, three
+    converted wires, previews in the 3D view and a refused wire, and with the Port types list open. Every type was told
+    by its label (the tag after the port's name, the chip on a converted or failed wire, the names in the list), not by
+    colour. By colour alone: under protanopia and deuteranopia the curve and number families come close in the dark
+    theme, and placement and text-and-colour in the light theme; under tritanopia the number and the text-and-colour
+    dots are both reddish, and the placement and solid dots both slate in the dark theme; under achromatopsia the
+    families but the solids (lighter, a wider wire) are alike in grey. This is a look at screenshots, by the agent who
+    built it: not seen are a selected wire, a hovered preview, a wire being dragged, and anyone with a colour vision
+    deficiency.
 
 ## Where it lives
 
