@@ -161,7 +161,7 @@ Plans:
 - [x] 04-08-PLAN.md — Readouts for domain, integer, boolean, text and colour; Preview toggles kept in view.preview (WIRE-02)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 04-09-PLAN.md — 3D previews of points, vectors, planes, curves, surfaces and meshes, names on hover; the owner's look at two documents in both themes, a blocking checkpoint before 04-10 (WIRE-02, WIRE-03)
+- [x] 04-09-PLAN.md — 3D previews of points, vectors, planes, curves, surfaces and meshes, names on hover; the owner's look at two documents in both themes, a blocking checkpoint before 04-10 (WIRE-02, WIRE-03)
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 04-10-PLAN.md — Docs of the format and its limits (#217, #176, #218, text only to a readout linking #219; Stability unchanged), meeting #193 on main or handing over on #193, checked either way (D-17), every gate, the vision-deficiency check, the PR text (WIRE-01 to WIRE-06)

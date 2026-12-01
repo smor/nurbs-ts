@@ -26,7 +26,7 @@ requirements-completed: []
 requirements-pending-owner-look: [WIRE-02, WIRE-03]
 duration: about 2 h
 completed: 2026-12-01
-status: awaiting-owner-checkpoint
+status: complete
 actuals:
   tokens: 18000
   tasks: 2
@@ -76,8 +76,9 @@ Points, vectors, planes, curves, surfaces and meshes are now drawn in the 3D vie
 
 Pages with `view.preview` turned on in scratch copies of the two fixtures (in /tmp, not committed) were screenshotted in the light theme and, with `data-theme="dark"` on the scratch copy, the dark theme. Seen: the arcs as teal 2 px lines with start dots and end arrowheads, the faint 30% parts behind the box, `tip` as an indigo dot with a light outline (a `--panel` outline in dark), the plane's glyph (square, ticks), the moved mesh as flat grey faceted triangles with faint edges, the types document's vector, plane, curve and surface sheet (back darker, boundary lines). The box looks as before. Pictures are in `/Users/mor/dev/nurbs-ts/.claude/worktrees/m1/.planning/phases/04-wire-types/check/seen/` (geometry and types, light and dark). **Not exercised in any browser:** hovering a preview (the card and the lighting), dragging `r`, rotating with 10,000 points, the shelf and the theme switch while the page runs. The two plan truths marked `verification: backstop` (10,000 points stay interactive while rotating; no blank frame while a parameter is dragged) are held-out checks that this run did not do in a real browser; they are for the owner's look, together with the hover.
 
-## Task 3: the owner's checkpoint (WAITING)
+## Task 3: the owner's checkpoint (APPROVED)
 
+- **Approved by the owner, 2026-12-01** ("OK for me"), on the pages built from `d68dbda`; the editor is unchanged since. Recorded on #175 (issuecomment-7315420721).
 - Status: **waiting for the owner's answer ("approved", or the page, the theme and what looks wrong).** No answer has been received. Nothing below counts as one.
 - Pages (built from branch head `d68dbda`, `git status --porcelain` empty, nothing pushed):
   - `/Users/mor/dev/nurbs-ts/.claude/worktrees/m1/.planning/phases/04-wire-types/check/175-check-geometry.html` (Plan 04's fixture `test/fixtures/wires/geometry.graph.json`)
