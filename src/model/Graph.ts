@@ -1326,6 +1326,14 @@ export class Graph {
                 }
             }
             if (segments.length == 0) return fail( "a curve of one point has no outline" );
+            // a Bezier piece that ends where it starts (one closed cubic, say) is a loop the outline cannot draw as one segment
+            let from = xy( N[0] );
+            for (let i = 0; i < segments.length; i++) {
+                const to = segments[i].to;
+                if (to[0] === from[0] && to[1] === from[1])
+                    return fail( `its Bezier piece ${i + 1} of ${segments.length} ends where it starts, and each piece of an outline must run between two different points; add a knot inside that piece to split it in two` );
+                from = to;
+            }
             return { [id] : { type : "extrude", profile : { outer : { kind : "path", start : xy( N[0] ), segments : segments } }, height : height, z : z, twist : twist, scaleTop : scaleTop } };
         };
         // how many samples a freeform node takes: a whole number written in the document, since it shapes the model

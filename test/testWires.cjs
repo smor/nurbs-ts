@@ -1362,6 +1362,22 @@ describe("wire types (#175)", function () {
 			refusedOuter({ type : 'curve/line' }).should.containEql('a circle in any plane, or from a closed polynomial NURBS curve of degree 1 to 3');
 		});
 
+		it('refuses a closed cubic of one Bezier piece by its reason and next step, not the kernel\'s "segment 0 has no length", and draws it split in two', function () {
+			var loop = { degree : 3, knots : [0, 0, 0, 0, 1, 1, 1, 1], points : [[0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 0, 0]] };
+			var m = refusedOuter({ type : 'curve', in : { value : loop } });
+			m.should.equal('Graph: "x.outer" cannot draw "c.value" as an outline: its Bezier piece 1 of 1 ends where it starts, and each piece of an outline must run between two different points; add a knot inside that piece to split it in two; '
+				+ 'an outline is drawn exactly only from a circle in any plane, or from a closed polynomial NURBS curve of degree 1 to 3 written in numbers in the plane z = 0; change the curve at "c.value" or connect another curve output');
+			m.should.not.containEql('has no length');
+			// a closed quadratic of one piece, too
+			var quad = { degree : 2, knots : [0, 0, 0, 1, 1, 1], points : [[0, 0, 0], [20, 10, 0], [0, 0, 0]] };
+			refusedOuter({ type : 'curve', in : { value : quad } }).should.containEql('its Bezier piece 1 of 1 ends where it starts');
+			// the same loop with a knot at 0.5 (de Boor's insertion, by hand: two pieces) is drawn, a closed solid of positive volume
+			var split = { degree : 3, knots : [0, 0, 0, 0, 0.5, 1, 1, 1, 1], points : [[0, 0, 0], [10, 0, 0], [20, 10, 0], [10, 10, 0], [0, 0, 0]] };
+			var d = graphOf(withHeight('@c'));
+			d.nodes.c = { type : 'curve', in : { value : split } };
+			new Graph().evaluate(d).result.report.volume.should.be.greaterThan(0);
+		});
+
 		it('refuses a NURBS off z = 0, naming z = 0 and the way out: tilted (rotated about x by 30 degrees) and parallel at z = 5', function () {
 			var rect = JSON.parse(JSON.stringify(RECT));
 			var d = graphOf(withHeight('@t.geometry'));
