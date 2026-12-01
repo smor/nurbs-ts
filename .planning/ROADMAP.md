@@ -82,7 +82,7 @@ Plans:
 - [x] 01-07-PLAN.md — verb's async methods without the dispatcher; the exe layer removed (ENG-06)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 01-08-PLAN.md — A Node script evaluates documents through the protocol in a worker thread (ENG-08)
+- [x] 01-08-PLAN.md — A Node script evaluates documents through the protocol in a worker thread (ENG-08)
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 01-09-PLAN.md — Docs of the engine, the layers and the limits; the full gate (ENG-01, ENG-06, ENG-08)
