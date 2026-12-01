@@ -353,6 +353,22 @@ describe("wire types (#175)", function () {
 			unknown.port.should.equal('value');
 		});
 
+		it('reads a coordinate written as text only as a finite decimal number or an expression, refusing "Infinity", "NaN" and "0x10" by node, port and text', function () {
+			['1.5', '-.5', '+2', '1e3', ' 7 '].forEach(function (c) { Graph.compile(valueDoc('point', [c, 0, 0])); });
+			['Infinity', '-Infinity', '0x10', '0b1', '1e999'].forEach(function (c) {
+				var e = refused(valueDoc('point', [c, 0, 0]));
+				e.should.be.instanceof(GraphError);
+				e.node.should.equal('x');
+				e.port.should.equal('value');
+				e.message.should.equal('Graph: "x.value" has "' + c + '", which is not a finite number; write a decimal number or an expression');
+			});
+			var nan = refused(valueDoc('domain', [0, 'NaN']));
+			nan.node.should.equal('x');
+			nan.port.should.equal('value');
+			nan.message.should.equal('Graph: "x.value" uses "NaN", which is not a number node');
+			refused(valueDoc('vector', [0, 'Infinity', 1])).message.should.containEql('"Infinity", which is not a finite number');
+		});
+
 		it('keeps a text byte for byte as its JSON string, in the schema as a string, and a colour as written', function () {
 			var d = types();
 			var text = d.nodes.t.in.value;

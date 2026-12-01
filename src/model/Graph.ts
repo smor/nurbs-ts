@@ -419,6 +419,9 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const REF = /^@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_ -]*))?$/;
 // a name inside an expression (not part of a number like 1e5, nor after a ".")
 const WORD = /(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*/g;
+// a number written in decimal: an optional sign, digits with an optional point (or a point and digits), an optional exponent;
+// not "Infinity", "NaN" or "0x10", which `+text` would also read as numbers
+const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 const num = ( label : string, value : number, min : number, max : number, step = 1, unit? : string ) : GraphPort =>
     ({ kind : "number", label : label, value : value, min : min, max : max, step : step, unit : unit });
@@ -954,9 +957,16 @@ export class Graph {
         // a number or expression of a value written in a document (a point's coordinate, a domain's end): a number as it is, an
         // expression with its references made names and its names checked
         const item = ( id : string, k : string, x : unknown ) : ModelValue => {
-            if (typeof x == "number") return x;
+            const finite = ( v : number, written : string ) : number => {
+                if (!Number.isFinite( v )) throw new Error( `Graph: "${id}.${k}" has "${written}", which is not a finite number; write a decimal number or an expression` );
+                return v;
+            };
+            if (typeof x == "number") return finite( x, String( x ) );
             const text = String( x ).trim();
-            if (text != "" && !isNaN( +text )) return +text;
+            if (DECIMAL.test( text )) return finite( +text, text );
+            // what `+text` reads as a number but is not written in decimal ("Infinity", "0x10"); "NaN" is a name, refused below
+            // unless a number node has it
+            if (text != "" && !isNaN( +text )) return finite( NaN, text );
             if (text == "") throw new Error( `Graph: "${id}.${k}" has an empty value; write a number or an expression` );
             const d = deref( text );
             for (const name of Expr.names( d ))
