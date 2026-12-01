@@ -100,3 +100,19 @@ Items acknowledged and deferred at milestone close, most recent first:
 Last session: 2026-12-01T10:30:02.994Z
 Stopped at: Paused: phase 4 at 04-09 3/3 (owner's look and #175 circle question); phase 1 at 01-10 (507 request decision); PR #221 open
 Resume file: .planning/phases/04-wire-types/04-UI-SPEC.md
+
+## 2026-12-01, afternoon
+- **Phase 4 (#175):**
+  - The circle fix (B) is in 2f41c86, and the reviewer's re-check passed.
+  - 04-10 is done (278e9b7, 92c959e): 1240 passing, with coverage at 96.86 / 91.46 / 94.65.
+  - The #193 hand-over comment is posted (issuecomment-7315867936), and so is the #176 limit (issuecomment-7316321265).
+  - The branch is pushed, and **PR #228** is open. It waits for the owner's review and merge.
+- **Phase 1 (#193):**
+  - PR #221 is open.
+  - 01-10 is decided: the request goes out after the merge, with #227 as a prerequisite. The text is in 01-507-REQUEST.md.
+  - ENG-09 stays open.
+- **For a later roadmap PR** (`docs/roadmap.md` stays unedited for now):
+  - line 49, the Wires row, still says "numbers and solids only";
+  - line 50 gives the lint cap as 60, but it is 50;
+  - #217, #218, #219 and #222 aren't named.
+- #217's title still says `rail: "exact"`, but that name is taken.
