@@ -18,6 +18,8 @@ import type { TriMesh } from "../solid/TriMesh.js";
 import type { ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
 import type { ModelDocument, ModelFeature, ModelPoint, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
+import { Wires } from "./Wires.js";
+import type { CurveKind, WireAccept, WireType } from "./Wires.js";
 
 // Node graphs for visual programming (docs/visual-programming.md). A graph document is plain JSON: nodes keyed by
 // id, each with a type from `Graph.REGISTRY` and its input values under `in`. An input is a literal, an expression
@@ -26,8 +28,8 @@ import type { ModelDocument, ModelFeature, ModelPoint, ModelResult, ModelValue, 
 // ids), so it is evaluated with the model's content-hash cache: an edit rebuilds only the nodes downstream of it, and
 // faces keep their persistent names. Version 1 model documents are accepted as they are.
 
-/** What travels on a wire: a number or a solid. */
-export type GraphWire = "number" | "solid";
+/** What travels on a wire (`Wires.TYPES`). The name `GraphWire` is the one it had when it was a number or a solid. */
+export type GraphWire = WireType;
 
 /** One input of a node type. */
 export type GraphPort =
@@ -35,6 +37,9 @@ export type GraphPort =
     | { kind : "number", label : string, value : number, min : number, max : number, step : number, unit? : string, integer? : boolean }
     // a solid: always a wire; an optional one may be left unconnected, for nothing (a switch's sides)
     | { kind : "solid", label : string, optional? : boolean }
+    // a curve: always a wire; an optional one may be left unconnected, and `replaces` lists the ports it stands in for
+    // (a pipe's `path` replaces x, y and z): giving both is refused, nothing is silently ignored
+    | { kind : "curve", label : string, optional? : boolean, replaces? : Array<string> }
     // a word chosen from a list (a fillet's shape, an axis)
     | { kind : "choice", label : string, value : string, options : Array<string> }
     // free text that is not an expression (an edge or face name pattern)
@@ -55,7 +60,7 @@ export type GraphPort =
 /** A node type: its ports, and how it compiles into model parameters or features. */
 export interface GraphNodeType {
     title : string;
-    category : "parameter" | "math" | "primitive" | "freeform" | "transform" | "boolean" | "finish" | "logic" | "look" | "component";
+    category : "parameter" | "math" | "primitive" | "freeform" | "curve" | "transform" | "boolean" | "finish" | "logic" | "look" | "component";
     help : string;
     inputs : { [port : string] : GraphPort };
     outputs : { [port : string] : GraphWire };
@@ -241,6 +246,10 @@ export interface GraphResult extends ModelResult {
     // face, and paint over it (docs/visual-programming.md, "Looks")
     looks? : Array<GraphLookResult>;
 }
+
+// A curve as a node defines it: its kind and, for a function, the expression of each coordinate in its variable (a number
+// as written, or the text with references made names). Consumers sample it at their own samples.
+interface CompiledCurve { kind : CurveKind, variable : string, x : ModelValue, y : ModelValue, z : ModelValue }
 
 // the top-level keys of a graph document
 const TOP = ["version", "nodes", "outputs", "view", "meta", "machine", "components"];
@@ -650,7 +659,7 @@ export class Graph {
         // the looks wired through, while one wire is followed (a cycle of looks is refused)
         const seen = new Set<string>();
         // "@id" or "@id.port", checked against the node's outputs and the wire's kind
-        const wire = ( id : string, k : string, v : string, want : GraphWire ) : string => {
+        const wire = ( id : string, k : string, v : string, want : WireType ) : string => {
             here( { node : id, type : nodes[id].type, port : k } );
             const m = REF.exec( v.trim() );
             if (m == null) throw new Error( `Graph: "${id}.${k}" must be a reference like "@node", not "${v}"` );
@@ -659,7 +668,12 @@ export class Graph {
             const outs = types[m[1]].outputs;
             const port = m[2] ?? Object.keys( outs )[0];
             if (outs[port] == null) throw new Error( `Graph: "${id}.${k}" refers to "${m[1]}.${port}", which is not an output` );
-            if (outs[port] != want) throw new Error( `Graph: "${id}.${k}" takes a ${want}, but "${m[1]}.${port}" is a ${outs[port]}` );
+            // one table decides, the editor's too (`Wires.accepts`): a lossless conversion has no port to apply to yet, so it is
+            // refused like the others
+            const verdict = Wires.accepts( want, outs[port] );
+            if (verdict.verdict != "exact")
+                throw new Error( Wires.refusal( { node : id, port : k, from : m[1], out : port }, want, outs[port],
+                    verdict.verdict == "refused" ? verdict : { verdict : "refused", why : "none" } ) );
             if (want == "number" && !Graph.isNumber( types[m[1]] )) {
                 if (!numbers.has( `${m[1]}_${port}` )) throw new Error( `Graph: "${id}.${k}" refers to "${m[1]}.${port}", which ${Graph.why( src, port )}` );
                 return `${m[1]}_${port}`;
@@ -706,6 +720,7 @@ export class Graph {
                     if (v != null && typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be text` );
                     return v ?? p.value;
                 case "outline": throw new Error( `Graph: "${id}.${k}" is a profile, not a number or text` );
+                case "curve": throw new Error( `Graph: "${id}.${k}" is a curve, not a number or text` );
             }
         };
         // an outline input: the region's JSON, its shape checked here and its geometry when it is built
@@ -731,13 +746,55 @@ export class Graph {
         // in parentheses, and the number nodes it names stay names, so the model keeps the parameters
         const sampler = ( id : string, k : string ) : ( t : number ) => ModelValue => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "function" }>;
+            const def = definition( id, k );
+            return ( t : number ) => substitute( def, p.variable, t );
+        };
+        // a function input as it is written: a number as it is, an expression with its references made names, its names
+        // checked (the variable, or a number node)
+        const definition = ( id : string, k : string ) : ModelValue => {
+            const p = types[id].inputs[k] as Extract<GraphPort, { kind : "function" }>;
             const v = nodes[id].in?.[k] ?? p.value;
-            if (typeof v == "number") return () => v;
+            if (typeof v == "number") return v;
             if (typeof v != "string" || v.trim() == "") throw new Error( `Graph: "${id}.${k}" must be an expression of ${p.variable}` );
             const text = deref( v );
             for (const name of Expr.names( text ))
                 if (name != p.variable && !numbers.has( name )) throw new Error( `Graph: "${id}.${k}" uses "${name}", which is neither ${p.variable} nor a number node` );
-            return ( t : number ) => `(${text.replace( WORD, w => w == p.variable ? `(${t})` : w )})`;
+            return text;
+        };
+        // a function's definition at one value of its variable: the variable becomes that number, in parentheses
+        const substitute = ( def : ModelValue, variable : string, t : number ) : ModelValue =>
+            typeof def == "number" ? def : `(${def.replace( WORD, w => w == variable ? `(${t})` : w )})`;
+        // the curves compiled so far, by node id: each kept as its definition (kind and expressions), never only as the
+        // samples a consumer takes, so a consumer may follow it exactly later (#217)
+        const curves : { [id : string] : CompiledCurve } = {};
+        const curveOf = ( id : string ) : CompiledCurve => {
+            if (curves[id] != null) return curves[id];
+            const n = nodes[id];
+            if (n.type != "curve/function") throw new Error( `Graph: node "${id}" (${n.type}) gives no curve` );
+            const was = { ...where };
+            here( { node : id, type : n.type } );
+            const c : CompiledCurve = { kind : "function", variable : "t", x : definition( id, "x" ), y : definition( id, "y" ), z : definition( id, "z" ) };
+            here( was );
+            return curves[id] = c;
+        };
+        // a curve's point at one value of its variable, the way `sampler` gives an inline function's: the same strings
+        const curveAt = ( c : CompiledCurve, t : number ) : [ModelValue, ModelValue, ModelValue] =>
+            [substitute( c.x, c.variable, t ), substitute( c.y, c.variable, t ), substitute( c.z, c.variable, t )];
+        // the curve wired into a port, or null when the port is left empty; with the ports it replaces, which it refuses to share
+        const curvePort = ( id : string, k : string ) : ( ( t : number ) => [ModelValue, ModelValue, ModelValue] ) | null => {
+            const p = types[id].inputs[k] as Extract<GraphPort, { kind : "curve" }>;
+            const v = nodes[id].in?.[k];
+            if (v == null || (typeof v == "string" && v.trim() == "")) {
+                if (p.optional) return null;
+                here( { node : id, type : nodes[id].type, port : k } );
+                throw new Error( `Graph: "${id}.${k}" (${p.label}) needs a curve` );
+            }
+            here( { node : id, type : nodes[id].type, port : k } );
+            if (typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be a reference like "@node", not ${JSON.stringify( v )}` );
+            for (const r of p.replaces ?? [])
+                if (nodes[id].in?.[r] != null) throw new Error( `Graph: "${id}.${k}" is wired, so "${id}.${r}" would be ignored; remove ${(p.replaces ?? []).join( ", " ).replace( /, ([^,]*)$/, " and $1" )} from "${id}" or the wire` );
+            const c = curveOf( wire( id, k, v, "curve" ) );
+            return ( t : number ) => curveAt( c, t );
         };
         // how many samples a freeform node takes: a whole number written in the document, since it shapes the model
         const count = ( id : string, k : string ) : number => {
@@ -836,6 +893,8 @@ export class Graph {
                 via[id] = at( "of" ) as string;
                 continue;
             }
+            // a curve compiles to no parameter and no feature: a consumer takes its definition (`curveOf`)
+            if (n.type == "curve/function") { curveOf( id ); continue; }
             if (n.type == "expression") {
                 const text = String( at( "expr" ) );
                 for (const name of Expr.names( text ))
@@ -869,11 +928,12 @@ export class Graph {
                 continue;
             }
             if (n.type == "profile/sweep") {
+                const path = curvePort( id, "path" );
                 const x = sampler( id, "x" ), y = sampler( id, "y" ), z = sampler( id, "z" );
                 const closed = s( "rail" ) == "closed", frame = FRAMES[s( "frame" )], axis = s( "axis" );
                 const e : [ModelValue, ModelValue, ModelValue] = [axis == "x" ? 1 : 0, axis == "y" ? 1 : 0, axis == "z" ? 1 : 0];
                 const n = count( id, "samples" );
-                const f = ( t : number ) => [x( t ), y( t ), z( t )] as [ModelValue, ModelValue, ModelValue];
+                const f = path ?? ( ( t : number ) => [x( t ), y( t ), z( t )] as [ModelValue, ModelValue, ModelValue] );
                 const rail = Array.from( { length : closed ? n : n + 1 }, ( _, i ) => f( i / n ) );
                 const ends = Graph.sweepEnds( id, f, frame, e );
                 Object.assign( parameters, ends.parameters );
@@ -882,12 +942,13 @@ export class Graph {
                 continue;
             }
             if (n.type == "profile/sweep2") {
+                const path = curvePort( id, "path" ), path2 = curvePort( id, "path2" );
                 const x = sampler( id, "x" ), y = sampler( id, "y" ), z = sampler( id, "z" );
                 const x2 = sampler( id, "x2" ), y2 = sampler( id, "y2" ), z2 = sampler( id, "z2" );
                 const closed = s( "rail" ) == "closed", height = s( "height" ) as "scale" | "keep";
                 const n = count( id, "samples" );
-                const f = ( t : number ) => [x( t ), y( t ), z( t )] as [ModelValue, ModelValue, ModelValue];
-                const g = ( t : number ) => [x2( t ), y2( t ), z2( t )] as [ModelValue, ModelValue, ModelValue];
+                const f = path ?? ( ( t : number ) => [x( t ), y( t ), z( t )] as [ModelValue, ModelValue, ModelValue] );
+                const g = path2 ?? ( ( t : number ) => [x2( t ), y2( t ), z2( t )] as [ModelValue, ModelValue, ModelValue] );
                 const at = ( h : typeof f ) => Array.from( { length : closed ? n : n + 1 }, ( _, i ) => h( i / n ) );
                 const ends = Graph.sweep2Ends( id, f, g );
                 Object.assign( parameters, ends.parameters );
@@ -957,8 +1018,10 @@ export class Graph {
                     break;
                 }
                 case "freeform/pipe": {
+                    const path = curvePort( id, "path" );
                     const x = sampler( id, "x" ), y = sampler( id, "y" ), z = sampler( id, "z" );
-                    features[id] = { type : "pipe", through : samples( count( id, "samples" ) ).map( t => [x( t ), y( t ), z( t )] as [ModelValue, ModelValue, ModelValue] ),
+                    const at = path ?? ( ( t : number ) => [x( t ), y( t ), z( t )] as [ModelValue, ModelValue, ModelValue] );
+                    features[id] = { type : "pipe", through : samples( count( id, "samples" ) ).map( at ),
                         radius : asNum( "radius" ) };
                     break;
                 }
@@ -1086,6 +1149,7 @@ export class Graph {
             for (const [k, p] of Object.entries( t.inputs ))
                 ports[k] = p.kind == "number" ? { ...value, description : p.unit == null ? p.label : `${p.label} (${p.unit})`, default : p.value }
                     : p.kind == "solid" ? { ...wire, description : `${p.label}: a solid, "@node"` }
+                    : p.kind == "curve" ? { ...wire, description : `${p.label}: a curve, "@node"` }
                     : p.kind == "choice" ? { enum : p.options, description : p.label, default : p.value }
                     : p.kind == "points" ? { type : "string", description : `${p.label}: points "x, y; x, y, r; ...", millimetres; each value a number or an expression over number nodes; r rounds that corner`, default : p.value }
                     : p.kind == "profile" ? { type : "string", description : `${p.label}: points "r z; r z; ...", millimetres, from the base up${p.optional ? "; empty for none" : ""}`, default : p.value }
@@ -1125,6 +1189,23 @@ export class Graph {
                 ...defs,
             },
         };
+    }
+
+    /**
+     * The type of wire a port takes: number, solid and curve ports take theirs; the others (text, choice, function,
+     * profile, points, outline) take no wire, so none.
+     */
+    public static portType( p : GraphPort ) : WireType | null {
+        return p.kind == "number" || p.kind == "solid" || p.kind == "curve" ? p.kind : null;
+    }
+
+    /**
+     * Whether a wire of type `have` fits a port, as `compile` decides it (the editor asks this too, so it cannot allow a
+     * wire the compiler refuses): `Wires.accepts` of the port's type, refused for a port that takes no wire.
+     */
+    public static accepts( p : GraphPort, have : WireType ) : WireAccept {
+        const want = Graph.portType( p );
+        return want == null ? { verdict : "refused", why : "none" } : Wires.accepts( want, have );
     }
 
     /** Whether a node type gives numbers only (and so compiles into a parameter). */
@@ -1255,6 +1336,8 @@ export class Graph {
         }
         // freeform solids: exact NURBS through points sampled from functions of t, 0 to 1
         const fn = ( label : string, v : string ) : GraphPort => ({ kind : "function", label : label, value : v, variable : "t" });
+        // a curve wired in place of the functions that would give the same: optional, never together with them
+        const path = ( label : string, replaces : Array<string> ) : GraphPort => ({ kind : "curve", label : label, optional : true, replaces : replaces });
         const many = ( v : number ) : GraphPort => ({ kind : "number", label : "samples", value : v, min : 2, max : 64, step : 1, integer : true });
         r["freeform/revolve"] = { title : "Revolve", category : "freeform",
             help : "A solid of revolution about z, its radius a function of t from 0 at the base to 1 at the top: circles at the samples, lofted. A vase, a column, a bulb",
@@ -1263,8 +1346,13 @@ export class Graph {
         r["freeform/pipe"] = { title : "Pipe", category : "freeform",
             help : "A round tube along the smooth curve through (x, y, z) at the samples of t from 0 to 1, capped at both ends: a tendril, a stem, a whiplash",
             inputs : { x : fn( "x", "25 * cos(3 * pi * t)" ), y : fn( "y", "25 * sin(3 * pi * t)" ), z : fn( "z", "70 * t" ),
-                radius : num( "radius", 3, 0.2, 50, 0.1, "mm" ), samples : many( 24 ) },
+                radius : num( "radius", 3, 0.2, 50, 0.1, "mm" ), samples : many( 24 ), path : path( "path", ["x", "y", "z"] ) },
             outputs : { solid : "solid" } };
+        // a curve as three functions of t, 0 to 1: made once, wired into the pipes and sweeps that follow it
+        r["curve/function"] = { title : "Curve from functions", category : "curve",
+            help : "A curve through (x, y, z) at t from 0 to 1, each a function of t and number nodes. Wire it into the path of a pipe or a sweep: they sample it at their own samples, so one curve serves several of them",
+            inputs : { x : fn( "x", "25 * cos(3 * pi * t)" ), y : fn( "y", "25 * sin(3 * pi * t)" ), z : fn( "z", "70 * t" ) },
+            outputs : { curve : "curve" } };
         // a straight prism over an outline whose coordinates may be expressions: plates, ribs, tabs
         r["freeform/prism"] = { title : "Prism", category : "freeform",
             help : "An outline in the xy plane, extruded from z = 0 to its height. Points 'x, y' or 'x, y, r' (r rounds the corner), each value a number or an expression over number nodes. Any simple polygon: it is built as an exact extrusion, its caps planes trimmed by the outline. For curves, arcs and holes, Extrude profile",
@@ -1298,7 +1386,8 @@ export class Graph {
                 rail : { kind : "choice", label : "rail", value : "open", options : ["open", "closed"] },
                 frame : { kind : "choice", label : "frame", value : "radial", options : Object.keys( FRAMES ) },
                 axis : { kind : "choice", label : "axis", value : "z", options : ["z", "x", "y"] },
-                samples : { kind : "number", label : "samples", value : 128, min : 4, max : 4096, step : 1, integer : true } },
+                samples : { kind : "number", label : "samples", value : 128, min : 4, max : 4096, step : 1, integer : true },
+                path : path( "path", ["x", "y", "z"] ) },
             outputs : { solid : "solid", ...ends } };
         // the same profile on two rails (#159): a lever tapering along a curved spine, a ruled surface between two edges
         const ends2 : { [port : string] : GraphWire } = { ...ends };
@@ -1311,7 +1400,8 @@ export class Graph {
                 x2 : fn( "x2", "60 * t" ), y2 : fn( "y2", "10 - 6 * t" ), z2 : fn( "z2", "10 * sin(pi * t)" ),
                 rail : { kind : "choice", label : "rail", value : "open", options : ["open", "closed"] },
                 height : { kind : "choice", label : "height", value : "scale", options : ["scale", "keep"] },
-                samples : { kind : "number", label : "samples", value : 64, min : 4, max : 4096, step : 1, integer : true } },
+                samples : { kind : "number", label : "samples", value : 64, min : 4, max : 4096, step : 1, integer : true },
+                path : path( "path", ["x", "y", "z"] ), path2 : path( "path 2", ["x2", "y2", "z2"] ) },
             outputs : { solid : "solid", ...ends2 } };
         // the same profile in the (r, z) half-plane turned about z (507's pulleys, eccentrics and hand wheels)
         r["profile/revolve"] = { title : "Revolve profile", category : "primitive",

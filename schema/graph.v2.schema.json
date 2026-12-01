@@ -158,6 +158,7 @@
             "primitive/bent-pipe",
             "freeform/revolve",
             "freeform/pipe",
+            "curve/function",
             "freeform/prism",
             "freeform/vessel",
             "profile/extrude",
@@ -1273,6 +1274,18 @@
           },
           "then": {
             "$ref": "#/$defs/freeform.pipe"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "curve/function"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/curve.function"
           }
         },
         {
@@ -5250,6 +5263,49 @@
               ],
               "description": "samples",
               "default": 24
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "path: a curve, \"@node\""
+            }
+          }
+        }
+      }
+    },
+    "curve.function": {
+      "title": "Curve from functions",
+      "description": "A curve through (x, y, z) at t from 0 to 1, each a function of t and number nodes. Wire it into the path of a pipe or a sweep: they sample it at their own samples, so one curve serves several of them",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "curve/function"
+        },
+        "label": {
+          "type": "string"
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "string",
+              "description": "x, an expression of t (0 to 1) and number nodes",
+              "default": "25 * cos(3 * pi * t)"
+            },
+            "y": {
+              "type": "string",
+              "description": "y, an expression of t (0 to 1) and number nodes",
+              "default": "25 * sin(3 * pi * t)"
+            },
+            "z": {
+              "type": "string",
+              "description": "z, an expression of t (0 to 1) and number nodes",
+              "default": "70 * t"
             }
           }
         }
@@ -5584,6 +5640,11 @@
               ],
               "description": "samples",
               "default": 128
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "path: a curve, \"@node\""
             }
           }
         }
@@ -5718,6 +5779,16 @@
               ],
               "description": "samples",
               "default": 64
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "path: a curve, \"@node\""
+            },
+            "path2": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "path 2: a curve, \"@node\""
             }
           }
         }
