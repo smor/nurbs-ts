@@ -42,7 +42,7 @@ var REL = 2e-5;
 describe("verb.solid.BrepBoolean on shells", function(){
 	this.timeout(budget(180000));
 
-	it('rebuilds a rounded box\'s shell as a closed solid, and drills it through a face and through a fillet', function(){
+	it('rebuilds a rounded box\'s shell as a closed solid, and drills it through a face and through a fillet @slow', function(){
 		var A = rounded([0, 0, 0], [40, 28, 20], [4]);
 		closed(BrepBoolean.evaluate([A.solid], function(f){ return f[0]; }), 0).should.be.approximately(BOX, REL * BOX);
 		// through the top and bottom faces, inside their flat parts: a hole (genus 1)
@@ -53,7 +53,7 @@ describe("verb.solid.BrepBoolean on shells", function(){
 		closed(BrepBoolean.difference(A.solid, [rod(38, 14, 4)]), 0).should.be.approximately(notch, REL * notch);
 	});
 
-	it('unites and intersects two rounded boxes, the branches cut where they cross either shell\'s edges', function(){
+	it('unites and intersects two rounded boxes, the branches cut where they cross either shell\'s edges @slow', function(){
 		var A = rounded([0, 0, 0], [40, 28, 20], [4]), B = rounded([20, 10, 5], [60, 38, 25], [4]);
 		var U = closed(BrepBoolean.union([A.solid, B.solid]), 0);
 		var I = closed(BrepBoolean.intersection([A.solid, B.solid]), 0);
@@ -62,7 +62,7 @@ describe("verb.solid.BrepBoolean on shells", function(){
 		I.should.be.above(0.2 * BOX);
 	});
 
-	it('drills a box with setback corners, whose fitted parts meet their neighbours within 1e-3 of the radius', function(){
+	it('drills a box with setback corners, whose fitted parts meet their neighbours within 1e-3 of the radius @slow', function(){
 		var C = rounded([0, 0, 0], [40, 28, 20], [3, 4, 5], 'curvature');
 		var whole = closed(BrepBoolean.evaluate([C.solid], function(f){ return f[0]; }), 0);
 		// the corners' parts are fits within 1e-3 of the radius: their gaps count against the volume

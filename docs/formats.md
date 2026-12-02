@@ -311,8 +311,8 @@ colours, selects and reports parts by these names, so they are tested on every f
   stands for a face. A lattice output's triangles are all named `lattice`.
 
 Evaluation is deterministic: the same document, `set` and `mesh` give the same bytes (every vertex to the last bit,
-the triangles and the face names) in every run, whatever the graph evaluated before, on every machine and Node version
-CI covers. Nothing in the library draws random numbers: where an algorithm only needs to avoid a symmetric split, it
+the triangles and the face names) in every run, whatever the graph evaluated before, on every machine and supported Node
+version. Nothing in the library draws random numbers: where an algorithm only needs to avoid a symmetric split, it
 takes a value hashed from its inputs (`src/core/Jitter.ts`). `test/testDeterminism.cjs` builds ~92's crank and rod and
 507's slotted block in two processes and compares them with hashes checked in (`test/fixtures/mesh-hashes.json`); a
 change that moves a mesh on purpose regenerates them with `node test/support/meshHash.cjs`.

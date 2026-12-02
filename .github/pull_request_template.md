@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] `npm run check` passes locally
+- [ ] `npm run gate:fast` passes locally (`npm run gate:full` runs every night)
 - [ ] New behaviour has a test that checks a geometric property numerically
 - [ ] Solids this change can produce are checked for manifoldness, with no welding to hide gaps
 - [ ] No gate was loosened: strict flags, lint warning cap, coverage thresholds, layer table

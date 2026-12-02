@@ -68,7 +68,7 @@ describe("verb.solid.Clearance", function () {
 		r.interference.depth.should.be.approximately(0.5, 0.02); // half the lens's width, 1
 	});
 
-	it('along a motion: a cylinder passing by another, the closest approach and when, with a bound', function () {
+	it('along a motion: a cylinder passing by another, the closest approach and when, with a bound @slow', function () {
 		var g = new Graph();
 		// b at y 7 moves along x from -10 to 10 over [0, 1]: closest at t 0.5, 7 - 3 - 2 = 2 apart
 		var r = g.closestApproach(pair, 'a', 'b', { motionB : { translate : { at : function (t) { return [-10 + 20 * t, 7, 0]; }, rate : 20 } }, from : 0, to : 1 });
@@ -81,7 +81,7 @@ describe("verb.solid.Clearance", function () {
 		for (var t = 0; t <= 1; t += 0.125) g.clearance(pair, 'a', 'b', { poseB : { translate : [-10 + 20 * t, 7, 0] } }).distance.should.be.aboveOrEqual(r.bound);
 	});
 
-	it('along a motion: an arm turning past a post, its corner nearest (11 - sqrt 101 apart)', function () {
+	it('along a motion: an arm turning past a post, its corner nearest (11 - sqrt 101 apart) @slow', function () {
 		var g = new Graph();
 		var doc = { version : 2, meta : { name : 'arm' }, nodes : {
 			arm0 : { type : 'primitive/box', in : { width : 10, depth : 2, height : 2 } }, arm : { type : 'transform/move', in : { of : '@arm0', x : 5, y : 0, z : 0 } },

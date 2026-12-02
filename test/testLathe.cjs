@@ -78,7 +78,7 @@ describe("Revolved profiles (#87)", function () {
 		r.result.report.volume.should.be.approximately(turned(pts) - PI * 4 * 2 * PI * (20 - 8 / (3 * PI)) / 2, 5e-3 * turned(pts));
 	});
 
-	it('a belt groove cut through a pulley\'s side: the export mesh closed, of the exact volume (#116)', function () {
+	it('a belt groove cut through a pulley\'s side: the export mesh closed, of the exact volume (#116) @slow', function () {
 		// the torus's band in the pulley goes round the axis: its face is cut along the seam it goes round
 		var groove = { type : 'profile/revolve', in : { profile : { outer : { kind : 'circle', center : [35, 3.5], r : 1.8 } } } };
 		// the part of the groove's circle inside r = 35.9 (all but the segment 0.9 beyond its centre), by Pappus

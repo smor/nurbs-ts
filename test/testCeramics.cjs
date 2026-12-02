@@ -167,7 +167,7 @@ describe('AIPPD profile reader (scripts/aippd-profile.mjs)', function () {
 		for (var i = 1; i < p.outer.length; i++) p.outer[i][1].should.be.above(p.outer[i - 1][1]);
 	});
 
-	it('a ring foot leaves a hollow under the base, open below', function () {
+	it('a ring foot leaves a hollow under the base, open below @slow', function () {
 		// the same cup on a ring foot 10 px tall, from x = 170 to 173
 		var footed = function (y, x) {
 			if (y >= 200 && y < 210) return x >= 170 && x < 174 ? 1 : 0;
@@ -245,7 +245,7 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 		});
 	});
 
-	it('every vessel is at its documented height and its cavity holds its documented capacity', function () {
+	it('every vessel is at its documented height and its cavity holds its documented capacity @slow', function () {
 		var g = new Graph();
 		Object.keys(doc.outputs).forEach(function (n) {
 			var it = doc.meta.items[n];
@@ -266,7 +266,7 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 		});
 	});
 
-	it('every fourth vessel, across periods and forms, builds a closed, buildable solid of genus 0', function () {
+	it('every fourth vessel, across periods and forms, builds a closed, buildable solid of genus 0 @slow', function () {
 		// all 73 take over a minute; the generator (scripts/aippd.mjs) checked each one when it chose it
 		var g = new Graph();
 		Object.keys(doc.outputs).filter(function (n, i) { return i % 4 == 0; }).forEach(function (n) { buildable(g.evaluate(doc, { output : n })); });
