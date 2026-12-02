@@ -71,7 +71,7 @@ trims; OpenCascade.js and rhino3dm hand out fixed meshes.
 
 ## The plan
 
-1. Kernel pieces that need no GPU: the proven grid density (#251), `ShellMesher` seeded from it (#252), the
+1. Kernel pieces that need no GPU, in milestone 1: the proven grid density (#251), `ShellMesher` seeded from it (#252), the
    point-in-face structure (#253), a second-order point projection (#261).
 2. Exact data in the scene (#254), on #194.
 3. In the adapter (#195): exact curves (#255), exact shading (#256).
