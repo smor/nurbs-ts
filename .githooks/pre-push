@@ -4,4 +4,4 @@ set -e
 # The shared check first (smor/.github): nothing is pushed to main.
 input=$(cat)
 printf '%s\n' "$input" | "$(dirname "$0")/smor/pre-push" "$@"
-npm run --silent check
+npm run --silent gate:fast
