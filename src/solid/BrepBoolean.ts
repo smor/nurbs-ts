@@ -213,7 +213,9 @@ export class BrepBoolean {
         const paired : Array<[number, number, number, number]> = [];
         for (let i = 0; i < solids.length; i++) for (let j = i + 1; j < solids.length; j++) {
             solids[i].faces.forEach( (fa, ia) => solids[j].faces.forEach( (fb, ib) => {
-                if (!BrepBoolean.boxesOverlap( BrepSolid.faceBox( fa ), BrepSolid.faceBox( fb ) )) return;
+                // (faces that meet only within the weld tolerance meet: a cube turned about z keeps its top at 10 only to
+                // rounding, 9.999999999999998, and its top face lies on the other's, #239)
+                if (!BrepBoolean.boxesOverlap( BrepSolid.faceBox( fa ), BrepSolid.faceBox( fb ), weldTol )) return;
                 if (active != null && !BrepBoolean.boxesOverlap( active[i][ia], active[j][ib] )) { facePairs.skipped++; return; }
                 facePairs.intersected++;
                 paired.push( [i, ia, j, ib] );
@@ -2206,8 +2208,9 @@ export class BrepBoolean {
         } ) );
     }
 
-    private static boxesOverlap( a : { min : Point, max : Point }, b : { min : Point, max : Point } ) : boolean {
-        for (let k = 0; k < 3; k++) if (a.max[k] < b.min[k] || b.max[k] < a.min[k]) return false;
+    // Whether two boxes meet, or come within `gap` of each other.
+    private static boxesOverlap( a : { min : Point, max : Point }, b : { min : Point, max : Point }, gap = 0 ) : boolean {
+        for (let k = 0; k < 3; k++) if (a.max[k] + gap < b.min[k] || b.max[k] + gap < a.min[k]) return false;
         return true;
     }
 }
