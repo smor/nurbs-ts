@@ -126,11 +126,13 @@ function run( doc ) {
         const r = g.evaluate( doc, { mesh : "print" } );
         const res = r.result.mesh.checkClosedManifold();
         const exp = r.export?.mesh ? r.export.mesh.checkClosedManifold() : { closedManifold : false };
-        const empty = r.result.mesh.vertices.length == 0 || r.result.mesh.indices?.length == 0;
+        // an empty result (solids that only touch, or do not meet) is no failure by itself: whether it should be empty is
+        // what the volume identities check. Its verdict says "the volume is not positive" (visual), which is right for it.
+        const empty = r.result.mesh.vertices.length == 0 || r.result.mesh.triangles.length == 0;
         const fails = [];
         let volume = 0;
         if (!empty) volume = massOf( g, r, fails );
-        if (r.verdict.kind == "visual") fails.push( "visual" );
+        if (!empty && r.verdict.kind == "visual") fails.push( "visual" );
         if (!empty && !res.closedManifold) fails.push( "open result" );
         if (!empty && !exp.closedManifold) fails.push( "open print" );
         return { volume, verdict : r.verdict.kind, fails, empty };
