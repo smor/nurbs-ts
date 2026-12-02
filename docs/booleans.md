@@ -554,8 +554,16 @@ parts sharing a face. Three things make them work.
   either.
 * **Cuts reach the face's edge.** An open cut ends on the edge of its domain or on another cut. An end refined to a
   hair inside the edge is put on it, and an end at a pole (the centre of a cap) takes its neighbour's parameter there,
-  so that no sliver triangle bridges the cut. Regions are joined across the tessellation's own edges, not by welded
-  points, so two cut points close enough to weld do not join the regions on either side.
+  so that no sliver triangle bridges the cut. A cut that runs through a pole (a diameter of a disc) is split there into
+  two cuts that each end at it. Regions are joined across the tessellation's own edges, not by welded points, so two
+  cut points close enough to weld do not join the regions on either side.
+* **Twins at a pole.** Next to a pole, a pole node on each side of a cut running into it can give two triangles of
+  the parameter plane that are one flat triangle in space, facing both ways (`FaceTessellation.twins`). Where both
+  sides are kept the two cover nothing and are dropped; where the cut keeps one side only (a plane through a cone's
+  seam meridian, cutting its tip disc along the seam, #233) the one kept closes the disc against the plane, and stays.
+* **Cuts along a seam.** A cut lying along a face's seam (a branch in a plane through the axis of a surface of
+  revolution, along its seam meridian) bounds the face on both sides of the seam: the boundary nodes on both sides
+  take its points, so the mesh on either side meets the neighbouring face at the same vertices (#233).
 
 The test "BrepBoolean degenerate configurations" runs 25 such cases (flush slots, notches, pockets, equal solids,
 boxes touching at a vertex, bores through a corner or along an edge, bosses, stacked cylinders, counterbores): each

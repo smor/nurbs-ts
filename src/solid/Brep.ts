@@ -58,6 +58,9 @@ export interface FaceTessellation {
     cutEdges : Array<[number, number]>;
     // the tag of each cut edge's curve (-1 when untagged)
     cutTags : Array<number>;
+    // pairs of triangles that are the same flat triangle in space, facing opposite ways (next to a pole, one on each
+    // side of a cut running into it): a mesh that keeps both drops both
+    twins : Array<[number, number]>;
 }
 
 // Merges points closer than a tolerance into one vertex of a TriMesh, through a hash grid of cells of that size.
@@ -270,6 +273,29 @@ export class FaceMesher {
         // that side; it takes its neighbour's, so that its last segment runs straight into the pole: a slanted one
         // leaves triangles on both sides of it that are the same, flat, triangle in space
         const collapsed = FaceMesher.collapsed( s, d );
+        // a cut that runs through a pole (a diameter of a disc, #233) enters it at one parameter along the collapsed side
+        // and leaves it at another: it is split there into two cuts that each end at the pole, so that each takes its
+        // own neighbour's parameter below. Kept whole, its segment out of the pole would slant across the parameter
+        // plane, leaving a sliver between it and the seam that is no triangle in space.
+        const atPole = (p : UV) => [0, 1].some( axis => [0, 1].some( sd => collapsed[axis][sd] && p[axis] == d[2 * axis + sd] ) );
+        cuts = cuts.flatMap( c => {
+            if (c.uv.length < 3) return [c];
+            const n = c.uv.length;
+            const poles = c.uv.map( (p, k) => k ).filter( k => (c.closed || (k > 0 && k < n - 1)) && atPole( c.uv[k] ) );
+            if (poles.length == 0) return [c];
+            // a closed cut is opened at its first pole point, and closes on it again
+            const order = c.closed ? [...Array.from( { length : n - poles[0] }, (_, k) => poles[0] + k ), ...Array.from( { length : poles[0] + 1 }, (_, k) => k )]
+                                   : Array.from( { length : n }, (_, k) => k );
+            const parts : Array<FaceCut> = [];
+            let start = 0;
+            for (let k = 1; k < order.length; k++) {
+                if (k < order.length - 1 && !atPole( c.uv[order[k]] )) continue;
+                const idx = order.slice( start, k + 1 );
+                if (idx.length >= 2) parts.push( { ...c, closed : false, uv : idx.map( i => c.uv[i] ), points : idx.map( i => c.points[i] ) } );
+                start = k;
+            }
+            return parts;
+        } );
         cuts = cuts.map( c => {
             if (c.closed || c.uv.length < 2) return c;
             const uv = c.uv.map( p => [p[0], p[1]] as UV );
@@ -325,10 +351,17 @@ export class FaceMesher {
         for (const c of cuts) for (let sd = 0; sd < 2; sd++) for (const alongU of [true, false]) {
             const fixed = alongU ? 1 : 0, value = alongU ? d[2 + sd] : d[sd];
             if (c.uv.length < 2 || !c.uv.every( p => p[fixed] == value )) continue;
-            if (alongU ? f.periodic[1] : f.periodic[0]) continue; // along a seam: inside the face
+            // along a seam (a revolved part's seam meridian lying in another face, #233), the cut bounds the face on
+            // both sides of the seam, where its mesh meets itself: both sides take its points
+            const sides = (alongU ? f.periodic[1] : f.periodic[0]) ? [0, 1] : [sd];
             const at = c.uv.map( p => p[1 - fixed] );
-            spans.push( { alongU : alongU, sd : sd, lo : Math.min( ...at ), hi : Math.max( ...at ), at : at } );
-            c.uv.forEach( (p, k) => { (alongU ? atU : atV)[sd].push( p[1 - fixed] ); endpoints.set( keyOf( p ), c.points[k] ); } );
+            for (const side of sides) {
+                spans.push( { alongU : alongU, sd : side, lo : Math.min( ...at ), hi : Math.max( ...at ), at : at } );
+                c.uv.forEach( (p, k) => {
+                    const q : UV = alongU ? [p[0], d[2 + side]] : [d[side], p[1]];
+                    (alongU ? atU : atV)[side].push( p[1 - fixed] ); endpoints.set( keyOf( q ), c.points[k] );
+                } );
+            }
         }
         const addB = (p : UV) => { const e = endpoints.get( keyOf( p ) ); return add( p, e != null ? e : null ); };
         // a boundary grid node strictly inside the span of a cut along its side, and not at one of the cut's points
@@ -467,9 +500,11 @@ export class FaceMesher {
             }
         }
         const ids = pts.map( p => welder.id( p ) );
-        // next to a pole, two triangles of the parameter plane can be the same triangle in space, facing opposite ways
-        // (a pole node on each side of a cut running into the pole): together they cover nothing, and are dropped
-        const seen = new Map<string, number>(), drop = new Set<number>();
+        // next to a pole, two triangles of the parameter plane can be the same flat triangle in space, facing opposite
+        // ways (a pole node on each side of a cut running into the pole): twins. Where both are kept they cover nothing
+        // and are dropped; where the cut keeps one side only, the one kept closes the face against its neighbour
+        // along the cut (#233), so the choice is left to whoever keeps regions (`BrepBoolean`)
+        const seen = new Map<string, number>(), twins : Array<[number, number]> = [];
         triangles.forEach( (t, k) => {
             const w = t.map( i => ids[i] );
             if (w[0] == w[1] || w[1] == w[2] || w[2] == w[0]) return;
@@ -478,10 +513,9 @@ export class FaceMesher {
             if (j == null) { seen.set( key, k ); return; }
             const o = triangles[j].map( i => ids[i] );
             const same = [0, 1, 2].some( r => o[r] == w[0] && o[(r + 1) % 3] == w[1] );
-            if (!same) { drop.add( j ); drop.add( k ); seen.delete( key ); }
+            if (!same) { twins.push( [j, k] ); seen.delete( key ); }
         } );
-        const kept = drop.size > 0 ? triangles.filter( (_, k) => !drop.has( k ) ) : triangles;
-        return { uv : uv, points : pts, ids : ids, triangles : kept, cutEdges : cutEdges, cutTags : cutTags };
+        return { uv : uv, points : pts, ids : ids, triangles : triangles, cutEdges : cutEdges, cutTags : cutTags, twins : twins };
     }
 
     // [axis][side]: whether the side of the domain where that parameter is at its start (0) or end (1) is a single

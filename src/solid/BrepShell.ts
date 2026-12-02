@@ -147,8 +147,8 @@ export class ShellBuilder {
         const shellEdges : Array<ShellEdge> = cut.edges.map( (e, k) => {
             const curve = curves[k];
             const pcurves : [NurbsCurveData, NurbsCurveData] = e.pcurves != null ? e.pcurves
-                : [ShellBuilder.pcurve( curve, shellFaces[left[k]], faces[e.left].project, tol ),
-                   ShellBuilder.pcurve( curve, shellFaces[right[k]], faces[e.right].project, tol )];
+                : [ShellBuilder.pcurve( curve, shellFaces[left[k]], faces[e.left].project, tol, true ),
+                   ShellBuilder.pcurve( curve, shellFaces[right[k]], faces[e.right].project, tol, false )];
             const tolerance = Math.max( ShellBuilder.deviation( curve, shellFaces[left[k]].surface, pcurves[0] ),
                                         ShellBuilder.deviation( curve, shellFaces[right[k]].surface, pcurves[1] ) );
             return { curve : curve, start : keep( e.start ), end : keep( e.end ), left : left[k], right : right[k], pcurves : pcurves, tolerance : tolerance };
@@ -426,7 +426,7 @@ export class ShellBuilder {
     // surface, each from the last (one branch of the parameters, kept continuous across a closed surface's seam), the
     // branch shifted by whole periods so that the face, on the edge's left in its parameters, lies in the domain, then
     // fitted within a twentieth of the tolerance (measured on the surface).
-    private static pcurve( curve : NurbsCurveData, F : ShellFace, project : (p : Point) => { uv : UV, p : Point }, tol : number ) : NurbsCurveData {
+    private static pcurve( curve : NurbsCurveData, F : ShellFace, project : (p : Point) => { uv : UV, p : Point }, tol : number, onLeft : boolean ) : NurbsCurveData {
         const s = F.surface, periodic = F.closed;
         const d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
         const per = [d[1] - d[0], d[3] - d[2]];
@@ -447,9 +447,11 @@ export class ShellBuilder {
             ts.push( t );
             uvs.push( i == 0 ? project( p ).uv : near( p, uvs[i - 1] ) );
         }
-        // the face's side: just left of the edge's middle (right where the surface's normal points into the solid)
+        // the face's side: just left of the edge's middle for the face on its left, just right of it for the face on its
+        // right (the other way where the surface's normal points into the solid). It decides the side of an edge along
+        // the face's seam (#233)
         const shift = [0, 0];
-        const m = n >> 1, du = Vec.sub( uvs[m + 1], uvs[m - 1] ), sg = F.sameSense ? 1 : -1;
+        const m = n >> 1, du = Vec.sub( uvs[m + 1], uvs[m - 1] ), sg = F.sameSense == onLeft ? 1 : -1;
         const nl = [-du[1] * sg, du[0] * sg], ln = Math.hypot( nl[0], nl[1] );
         for (let c = 0; c < 2; c++) {
             if (!periodic[c]) continue;
