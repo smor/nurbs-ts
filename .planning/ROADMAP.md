@@ -200,7 +200,23 @@ Plans:
   1. Cutting six windows one by one (#66's `D-six-windows`) no longer doubles in time per cut. The test checks the shape, not absolute seconds: in one run, the 6th cut's time is at most 1.5 times the 1st cut's (the owner's decision, 2026-11-30; absolute budgets are flaky across machines and CI). #66 measured 0.72 s for 2 cuts, 2.37 s for 4 and 5.79 s for 6.
   2. After N windows (N = 1 to 6), the result's volume is 23091 − N·1830.9 mm³ to the tolerance the test states, and the result is a closed 2-manifold (checked with `manifold-3d` or `Makeable`).
   3. Boolean classification queries a bounding volume hierarchy instead of casting rays against each solid's whole tessellation, and every existing Boolean test passes unchanged.
-**Plans**: TBD
+**Plans:** 5 plans (sequential: one branch, one worktree, one writer). Research: `phases/07-boolean-speed/07-RESEARCH.md` (measurements, profile, the seven sources read in full, notes in `07-reading/`). Waiting on the owner's review (2026-12-03) before any code.
+
+Plans:
+**Wave 1**
+- [ ] 07-01-PLAN.md — Baseline before any change: stage timings in the report, the per-cut bench, mesh hashes of every Boolean fixture (BOOL-02, BOOL-03)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 07-02-PLAN.md — The same result found faster: a segment index in sharedStretches and insertTriplePoints, one tessellation per face; every hash equal (BOOL-02)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 07-03-PLAN.md — Exact active zones finer than a face: three-valued expression, certified sub-patch boxes, pairs by box trees (BOOL-01, BOOL-02)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 07-04-PLAN.md — Coincident operands decided once: the copy whose operand matters carries the boundary; owner's checkpoint on changed hashes (BOOL-02, BOOL-03)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 07-05-PLAN.md — The shape test (6th cut at most 1.5 times the 1st), volumes and manifoldness for N = 1 to 6, docs (BOOL-01 to BOOL-03)
 
 ## Milestone closing test
 
