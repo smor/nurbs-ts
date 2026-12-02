@@ -354,6 +354,27 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
+	it("exports the cone united with the groove when its seam is a hair off the end plane: closed, the volume as turned a quarter (#243)", function () {
+		// turned 1e-5° to 0.01°, the plane meets the cone's side along a meridian 4e-7 to 4e-4 mm from its seam: the
+		// side keeps a sliver between them, which the export meshes as it is, on the side of the seam where it lies
+		var run = function (degrees, swap) {
+			var d = JSON.parse(JSON.stringify(arc));
+			d.nodes.turned_start.in.degrees = degrees;
+			if (swap) d.nodes.ga.in = { a : '@a', b : '@g' };
+			return new Graph().evaluate(d, { mesh : 'print' });
+		};
+		var exported = run(90, false).export.mesh.signedVolume();
+		[1e-5, 1e-3, 0.01, 179.99999].forEach(function (degrees) {
+			[false, true].forEach(function (swap) {
+				var res = run(degrees, swap);
+				res.verdict.kind.should.not.equal('visual');
+				res.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+				res.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+				Math.abs(res.export.mesh.signedVolume() / exported - 1).should.be.below(1e-4);
+			});
+		});
+	});
+
 	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box", function () {
 		// (with 15° blends: 167's own 10° fold the section over, below)
 		var blend = 15, N = 256;

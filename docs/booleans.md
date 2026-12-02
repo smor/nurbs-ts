@@ -337,6 +337,11 @@ within a tolerance (`ShellMesher.mesh(shell, tolerance)`, `src/solid/ShellMesher
 * **Faces with no edges.** A closed surface on its own (a sphere, a torus) has no loops: its domain's sides are its
   seams and poles. It is meshed over its whole domain, opposite sides sampled at the same parameters so that a seam's
   two sides, and a pole's points, are one vertex each. (Its export mesh was empty before.)
+* **Edges beside a seam.** An edge's p-curve running along a side of its face's domain (a seam, a blend's contact
+  curve) is put exactly on it only where the edge lies on it in space, within its tolerance. An edge a hair beside a
+  seam (a branch along a meridian 1e-5° to 0.01° from it) bounds a true sliver of the face, which is meshed as it is;
+  closing it up left the seam and the edge open (#243). Its p-curve is on its own side of the seam: the shell's
+  nudge towards the face's side applies only to an edge on the seam itself.
 * **Loops that touch themselves.** Where an edge meets another edge of its face tangentially, at a point the Boolean
   left without a vertex on the second (the ends of a bar across a cup, tangent to its rim: #96), a sample of the first
   can fall on a chord of the second, and the face's polygon pinches through the middle of a segment. That chord is split
@@ -635,9 +640,6 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
   into a pole of its face's parameters (a disc's centre) ends at the pole when it lies on the other face (#163).
   Otherwise a branch reaching a pole passes through it: a branch found only up to a disc's centre counts as broken
   and is traced again, and the tracer steps past the pole by projecting the point it aims at (#233).
-* **A revolved part's seam a hair off a sweep's end section** (turned 1e-5° to 0.01° from it) leaves the export mesh
-  open, though the Boolean's own mesh is closed: the face keeps a sliver between the branch and its seam (#243). On the
-  seam itself (0°, 180°, within the weld tolerance of it) the Boolean and its export are closed (#233).
 * **Tangent faces.** A branch along which the two faces' normals stay parallel (a cylinder lying on a plane) is a
   line of contact, not of crossing. It is left out of the branches and counted in `report.tangentContacts`. The two
   solids then touch along that line: the volume is right, but the result is not a manifold there (it is not, in
