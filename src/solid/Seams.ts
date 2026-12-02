@@ -3,6 +3,7 @@ import { Vec } from "../core/Vec.js";
 import { Analyze } from "../eval/Analyze.js";
 import { Eval } from "../eval/Eval.js";
 import { Fit } from "../eval/Fit.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // An edge while the B-rep is built: a polyline on the faces where they meet (its first and last points are its
 // vertices), or a fitted curve (a seam), with the faces on its left and right.
@@ -380,7 +381,7 @@ export class Seams {
         uv.forEach( (p, k) => {
             const q = uv[(k + 1) % uv.length];
             a += p[0] * q[1] - q[0] * p[1];
-            const l = Math.hypot( q[0] - p[0], q[1] - p[1] );
+            const l = Fdlibm.hypot( q[0] - p[0], q[1] - p[1] );
             if (l > l0) { l0 = l; k0 = k; }
         } );
         const p = uv[k0], q = uv[(k0 + 1) % uv.length], s = (a >= 0 ? 1 : -1) * 1e-3;

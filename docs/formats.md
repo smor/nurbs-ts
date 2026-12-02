@@ -53,7 +53,7 @@ and `tand` take degrees. Volumes are reported in mm³.
 
 **Turns are exact at quarter turns.** Every turn given in degrees (a `transform`'s `rotate`, a pose, a motion, an
 extrusion's `twist`, `sind` and `cosd`) takes its sine and cosine from `Degrees.sinCos` (`src/core/Degrees.ts`, #231):
-the angle is reduced exactly to within 45° of a quarter turn before `Math.sin` and `Math.cos` see it, as `sinpi` and
+the angle is reduced exactly to within 45° of a quarter turn before `Fdlibm.sin` and `Fdlibm.cos` see it, as `sinpi` and
 `cospi` do in IEEE 754-2008. So 90°, 180° and 270° give exactly 0 and ±1, 30° gives exactly 0.5, a huge angle such as
 3 600 090° is as exact as 90°, and a chain of quarter turns about x, y or z gives back every coordinate bit for bit
 (`sin(rad(180))` is still 1.2e-16: use `sind`). The turn's matrix comes from `Degrees.rotation`, whose diagonal
@@ -313,7 +313,12 @@ colours, selects and reports parts by these names, so they are tested on every f
 Evaluation is deterministic: the same document, `set` and `mesh` give the same bytes (every vertex to the last bit,
 the triangles and the face names) in every run, whatever the graph evaluated before, on every machine and supported Node
 version. Nothing in the library draws random numbers: where an algorithm only needs to avoid a symmetric split, it
-takes a value hashed from its inputs (`src/core/Jitter.ts`). `test/testDeterminism.cjs` builds ~92's crank and rod and
+takes a value hashed from its inputs (`src/core/Jitter.ts`). Nothing calls the engine's `Math.sin`, `Math.exp`, `Math.pow` and the
+other transcendental functions either, which ECMAScript leaves to each engine to approximate (V8's `Math.pow(x, 6)`
+changed in its last bit between Node 22.15 and Node 24, and moved a vase's mesh, #270): they come from `src/core/Fdlibm.ts`,
+ports of fdlibm (Sun Microsystems, 1993) built only from + − × ÷ and `Math.sqrt`, which IEEE 754 rounds correctly, so
+they give the same bits everywhere, within 1 ulp of the exact value. Integer powers, `^` and `pow` in expressions
+included, take fdlibm's pow like any other exponent (the owner's decision on #270). ESLint refuses those `Math` functions and `**` in `src/`. `test/testDeterminism.cjs` builds ~92's crank and rod and
 507's slotted block in two processes and compares them with hashes checked in (`test/fixtures/mesh-hashes.json`); a
 change that moves a mesh on purpose regenerates them with `node test/support/meshHash.cjs`.
 

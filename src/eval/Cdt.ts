@@ -2,6 +2,7 @@ import monotoneTriangulate from "cdt2d/lib/monotone.js";
 import createTriangulation from "cdt2d/lib/triangulation.js";
 import classifyFaces from "cdt2d/lib/filter.js";
 import inSphere from "robust-in-sphere";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // Constrained Delaunay triangulation: cdt2d's sweep, constraint index and inside/outside filter, with its edge
 // flipping redone around a filtered in-circle predicate. cdt2d evaluates every in-circle test with exact
@@ -10,7 +11,7 @@ import inSphere from "robust-in-sphere";
 // predicate otherwise, so the triangles are the ones cdt2d would make.
 
 const exactInCircle = inSphere[4];
-const EPS = Math.pow( 2, -53 );
+const EPS = Fdlibm.pow( 2, -53 );
 const BOUND = (10 + 96 * EPS) * EPS;
 
 type P = ArrayLike<number>;

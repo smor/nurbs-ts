@@ -11,6 +11,7 @@ import { BooleanResult } from "./BrepBoolean.js";
 import { TriMesh } from "./TriMesh.js";
 import { SurfaceLoops } from "./SurfaceLoops.js";
 import { SeamEdge, SeamFace, SeamLoop, Seams } from "./Seams.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 export interface ShellOptions {
     // the model's length uncertainty (default 0.01, in the model's units, taken as millimetres): edge curves are
@@ -193,7 +194,7 @@ export class ShellBuilder {
             for (let i = 1; i <= 64; i++) {
                 const p = Eval.rationalCurvePoint( e.curve, a + (b - a) * i / 64 ), d = Vec.sub( p, prev ), l = Vec.norm( d );
                 L += l;
-                if (l > 0) { const u = Vec.mul( 1 / l, d ); if (dir != null) turn += Math.acos( Math.max( -1, Math.min( 1, Vec.dot( u, dir ) ) ) ); dir = u; }
+                if (l > 0) { const u = Vec.mul( 1 / l, d ); if (dir != null) turn += Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( u, dir ) ) ) ); dir = u; }
                 prev = p;
             }
             const n = Math.max( 4, Math.min( 192, Math.max( Math.ceil( 2 * L / h ), Math.ceil( 32 * turn / (2 * Math.PI) ) ) ) );
@@ -327,7 +328,7 @@ export class ShellBuilder {
     public static gauss( n : number ) : [Array<number>, Array<number>] {
         const xs : Array<number> = [], ws : Array<number> = [];
         for (let i = 0; i < n; i++) {
-            let x = Math.cos( Math.PI * (i + 0.75) / (n + 0.5) ), dp = 1;
+            let x = Fdlibm.cos( Math.PI * (i + 0.75) / (n + 0.5) ), dp = 1;
             for (let it = 0; it < 100; it++) {
                 let p0 = 1, p1 = x;
                 for (let k = 2; k <= n; k++) { const p2 = ((2 * k - 1) * x * p1 - (k - 1) * p0) / k; p0 = p1; p1 = p2; }
@@ -452,7 +453,7 @@ export class ShellBuilder {
         // the face's seam (#233)
         const shift = [0, 0];
         const m = n >> 1, du = Vec.sub( uvs[m + 1], uvs[m - 1] ), sg = F.sameSense == onLeft ? 1 : -1;
-        const nl = [-du[1] * sg, du[0] * sg], ln = Math.hypot( nl[0], nl[1] );
+        const nl = [-du[1] * sg, du[0] * sg], ln = Fdlibm.hypot( nl[0], nl[1] );
         for (let c = 0; c < 2; c++) {
             if (!periodic[c]) continue;
             // (the nudge only where the middle is on the seam, to rounding as in `Seams`: an edge a hair beside it,

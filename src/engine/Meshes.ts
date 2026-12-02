@@ -2,6 +2,7 @@ import { Eval } from "../eval/Eval.js";
 import { ShellBuilder } from "../solid/BrepShell.js";
 import type { TriMesh } from "../solid/TriMesh.js";
 import type { Graph, GraphResult } from "../model/Graph.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /**
  * The exact surface normal at a triangle corner: `at( t, k )` gives the normal at corner k of triangle t, or null
@@ -28,7 +29,7 @@ export interface PackedMesh {
 const DEGENERATE = 1e-12;
 const normalAt = ( s : Parameters<typeof Eval.rationalSurfaceNormal>[0], uv : ArrayLike<number> ) : Array<number> | null => {
     const n = Eval.rationalSurfaceNormal( s, uv[0], uv[1] );
-    return Math.hypot( n[0], n[1], n[2] ) > DEGENERATE ? n : null;
+    return Fdlibm.hypot( n[0], n[1], n[2] ) > DEGENERATE ? n : null;
 };
 
 /**
@@ -69,7 +70,7 @@ export class Meshes {
             for (let k = 0; k < 3; k++) {
                 const n = at( i, k );
                 if (n == null) continue;
-                const len = Math.hypot( n[0], n[1], n[2] );
+                const len = Fdlibm.hypot( n[0], n[1], n[2] );
                 if (!(len > 1e-12)) continue;
                 const sign = n[0] * tn[0] + n[1] * tn[1] + n[2] * tn[2] < 0 ? -1 / len : 1 / len;
                 normal[9 * i + 3 * k] = n[0] * sign; normal[9 * i + 3 * k + 1] = n[1] * sign; normal[9 * i + 3 * k + 2] = n[2] * sign;
@@ -122,7 +123,7 @@ export class Meshes {
             // (the vertex lies on the face, to the mesh's tolerance)
             const p = m.vertices[v];
             let hit = P( p, last.get( f ) );
-            if (Math.hypot( hit.p[0] - p[0], hit.p[1] - p[1], hit.p[2] - p[2] ) > Meshes.ON_FACE) hit = P( p );
+            if (Fdlibm.hypot( hit.p[0] - p[0], hit.p[1] - p[1], hit.p[2] - p[2] ) > Meshes.ON_FACE) hit = P( p );
             last.set( f, hit.uv as [number, number] );
             const n = normalAt( s, hit.uv );
             if (n == null) {
@@ -153,7 +154,7 @@ export class Meshes {
             const a = m.vertices[q[0]], b = m.vertices[q[1]], c = m.vertices[q[2]];
             const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
             const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-            const l = Math.hypot( nn[0], nn[1], nn[2] ) || 1;
+            const l = Fdlibm.hypot( nn[0], nn[1], nn[2] ) || 1;
             let o = 84 + 50 * i;
             for (const x of [nn[0] / l, nn[1] / l, nn[2] / l, ...a, ...b, ...c]) { v.setFloat32( o, x, true ); o += 4; }
             v.setUint16( o, 0, true );

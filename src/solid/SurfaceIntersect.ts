@@ -6,6 +6,7 @@ import { Intersect } from "../eval/Intersect.js";
 import { Make } from "../eval/Make.js";
 import { Offset } from "../eval/Offset.js";
 import { SurfaceLoops, CriticalPoint } from "./SurfaceLoops.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // A surface with the information the intersection needs about its parameter domain: whether it closes on itself
 // in u or in v (a periodic direction has a seam that intersection curves may cross).
@@ -434,7 +435,7 @@ export class SurfaceIntersect {
             if (step == null) return null;
             uvA = SurfaceIntersect.toDomain( A, [uvA[0] - step[0], uvA[1] - step[1]] );
             if (!SurfaceIntersect.within( A, uvA )) return null;
-            if (Math.hypot( step[0], step[1] ) < 1e-14 * (1 + Math.hypot( uvA[0], uvA[1] ))) break;
+            if (Fdlibm.hypot( step[0], step[1] ) < 1e-14 * (1 + Fdlibm.hypot( uvA[0], uvA[1] ))) break;
         }
         const pa = Eval.rationalSurfacePoint( A.surface, uvA[0], uvA[1] );
         const foot = SurfaceLoops.project( B, pa, uvB );

@@ -11,6 +11,7 @@ import { BrepSolid } from "../solid/Brep.js";
 import { BooleanResult, BrepBoolean } from "../solid/BrepBoolean.js";
 import { FilletShape } from "../solid/Fillet.js";
 import { FreeformVesselParams, FreeformVesselRecipe } from "./FreeformVessel.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 export interface MugParams extends FreeformVesselParams {
     // radius of the handle's round section (default 5.5)
@@ -96,8 +97,8 @@ export class BooleanObjectsRecipe {
         const pts : Array<Point> = [];
         for (let i = 0; i < samples; i++) {
             const t = 2 * Math.PI * i / samples;
-            const c = Math.cos( t ), s = Math.sin( t );
-            pts.push( [a * Math.sign( c ) * Math.pow( Math.abs( c ), 2 / n ), b * Math.sign( s ) * Math.pow( Math.abs( s ), 2 / n ), 0] );
+            const c = Fdlibm.cos( t ), s = Fdlibm.sin( t );
+            pts.push( [a * Math.sign( c ) * Fdlibm.pow( Math.abs( c ), 2 / n ), b * Math.sign( s ) * Fdlibm.pow( Math.abs( s ), 2 / n ), 0] );
         }
         return Fit.periodicCurve( pts, 3 );
     }
@@ -159,10 +160,10 @@ export class BooleanObjectsRecipe {
             const across = Vec.normalized( Vec.cross( a.n, up ) );
             const u0 = rail.knots[0], u1 = rail.knots[rail.knots.length - 1];
             const fr = new RotationMinimizingFrames( rail ).frameAt( u0 );
-            const twist = Math.atan2( Vec.dot( across, fr.binormal ), Vec.dot( across, fr.normal ) );
+            const twist = Fdlibm.atan2( Vec.dot( across, fr.binormal ), Vec.dot( across, fr.normal ) );
             const profile = BooleanObjectsRecipe.superellipse( sec[0] / 2, sec[1] / 2, 2.6, 32 );
             pipe = Sweep.surface( rail, profile, { tolerance : 2e-3, twist : twist, noFold : true, scale : (u : number) => {
-                const t = Math.sin( Math.PI * (u - u0) / (u1 - u0) );
+                const t = Fdlibm.sin( Math.PI * (u - u0) / (u1 - u0) );
                 return 1 + (swell - 1) * t * t;
             } } ).surface;
         }
@@ -197,11 +198,11 @@ export class BooleanObjectsRecipe {
             const ue = Analyze.rationalCurveClosestParam( rail, pts[1] ) - u0;
             const n0 = at( H * rh[0], vv ).n;
             const fr0 = new RotationMinimizingFrames( rail ).frameAt( u0 );
-            const tw = Math.atan2( Vec.dot( n0, fr0.binormal ), Vec.dot( n0, fr0.normal ) );
+            const tw = Fdlibm.atan2( Vec.dot( n0, fr0.binormal ), Vec.dot( n0, fr0.normal ) );
             const sec = BooleanObjectsRecipe.superellipse( rs[1] / 2, rs[0] / 2, 2.4, 24 );
             const scale = (u : number) => {
                 const t = Math.min( 1, Math.min( u - u0, u1 - u ) / ue );
-                return endScale + (1 - endScale) * Math.sin( 0.5 * Math.PI * t );
+                return endScale + (1 - endScale) * Fdlibm.sin( 0.5 * Math.PI * t );
             };
             ribs.push( BrepSolid.cappedTube( Sweep.surface( rail, sec, { tolerance : 2e-3, twist : tw, scale : scale } ).surface, [48, 32] ) );
         }
@@ -240,7 +241,7 @@ export class BooleanObjectsRecipe {
             for (let k = 0; k < n; k++) {
                 // keep clear of the wall's seam at angle 0, and stagger the rows
                 const th = 2 * Math.PI * (k + 0.5 + 0.5 * (row % 2)) / n;
-                const dir : Point = [Math.cos( th ), Math.sin( th ), 0];
+                const dir : Point = [Fdlibm.cos( th ), Fdlibm.sin( th ), 0];
                 // from inside the cavity (not through the axis, so each tool cuts the wall once) to well outside
                 const a = Vec.add( [0, 0, z], Vec.mul( start, dir ) ), b = Vec.add( [0, 0, z], Vec.mul( R, dir ) );
                 const tube = Sweep.pipe( Make.rationalBezierCurve( [a, b] ), hr ).surface;
@@ -251,7 +252,7 @@ export class BooleanObjectsRecipe {
         const notches = p.notches != null ? p.notches : 0, nr = p.notchRadius != null ? p.notchRadius : 8;
         for (let k = 0; k < notches; k++) {
             const th = 2 * Math.PI * (k + (p.notchPhase != null ? p.notchPhase : 0.5)) / notches;
-            const dir : Point = [Math.cos( th ), Math.sin( th ), 0];
+            const dir : Point = [Fdlibm.cos( th ), Fdlibm.sin( th ), 0];
             const a = Vec.add( [0, 0, H], Vec.mul( start, dir ) ), b = Vec.add( [0, 0, H], Vec.mul( R, dir ) );
             tools.push( BrepSolid.cappedTube( Sweep.pipe( Make.rationalBezierCurve( [a, b] ), nr ).surface, [12, 32] ) );
         }
