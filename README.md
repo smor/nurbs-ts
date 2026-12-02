@@ -207,7 +207,7 @@ To take the code over, start with [docs/architecture.md](docs/architecture.md), 
 ## Differences from upstream verb
 
 * Only TypeScript/JavaScript is supported. The Haxe build and its C#, C++, Python and PHP targets are gone.
-* `_Async` methods still return promises, but run on the calling thread. The web worker pool is not ported yet.
+* `_Async` methods still return promises, but compute on the calling thread: the upstream worker pool is gone. Whole documents are evaluated off the main thread by the engine ([docs/engine.md](docs/engine.md)).
 * `serialize` writes JSON instead of Haxe's serialization format.
 * The HTML examples in `examples/` still refer to the old `build/js` bundle and have not been updated. The upstream benchmarks and docs site were removed.
 

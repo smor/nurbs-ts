@@ -9,7 +9,7 @@ import { Make } from "../eval/Make.js";
 import { Modify } from "../eval/Modify.js";
 import { Tess } from "../eval/Tess.js";
 import { Offset, OffsetOptions } from "../eval/Offset.js";
-import { Dispatcher } from "../exe/Dispatcher.js";
+import { promised } from "./Promised.js";
 import { ICurve } from "./ICurve.js";
 
 // A NURBS curve - this class represents the base class of many of verb.geom's curve types and provides many tools for analysis and evaluation.
@@ -138,7 +138,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `transform`
 
     public transformAsync( mat : Matrix ) : Promise<NurbsCurve> {
-        return Dispatcher.dispatchMethod( Modify, 'rationalCurveTransform', [ this._data,  mat ] )
+        return promised( () => Modify.rationalCurveTransform( this._data, mat ) )
             .then(function(x){ return new NurbsCurve(x); });
     }
 
@@ -159,7 +159,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `point`
 
     public pointAsync( u : number) : Promise<Point> {
-        return Dispatcher.dispatchMethod( Eval, 'rationalCurvePoint', [ this._data,  u ] );
+        return promised( () => Eval.rationalCurvePoint( this._data, u ) );
     }
 
     //Obtain the curve tangent at the given parameter.  This is the first derivative and is
@@ -180,7 +180,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `tangent`
 
     public tangentAsync( u : number ) : Promise<Vector> {
-        return Dispatcher.dispatchMethod( Eval, 'rationalCurveTangent', [ this._data, u ] );
+        return promised( () => Eval.rationalCurveTangent( this._data, u ) );
     }
 
     //Get derivatives at a given parameter
@@ -201,7 +201,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `derivatives`
 
     public derivativesAsync( u : number, numDerivs? : number) : Promise<Array<Vector>> { if (numDerivs == null) numDerivs = 1;
-        return Dispatcher.dispatchMethod( Eval, 'rationalCurveDerivatives', [ this._data, u, numDerivs ] );
+        return promised( () => Eval.rationalCurveDerivatives( this._data, u, numDerivs ) );
     }
 
     //Determine the closest point on the curve to the given point
@@ -221,7 +221,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `closestPoint`
 
     public closestPointAsync( pt : Point ) : Promise<Point> {
-        return Dispatcher.dispatchMethod( Analyze, 'rationalCurveClosestPoint', [ this._data,  pt ] );
+        return promised( () => Analyze.rationalCurveClosestPoint( this._data, pt ) );
     }
 
     //Determine the closest parameter on the curve to the given point
@@ -240,8 +240,8 @@ export class NurbsCurve extends SerializableBase implements ICurve {
 
     //The async version of `length`
 
-    public closestParamAsync( pt : any ) : Promise<Point> {
-        return Dispatcher.dispatchMethod( Analyze, 'rationalCurveClosestParam', [ this._data,  pt ] );
+    public closestParamAsync( pt : any ) : Promise<number> {
+        return promised( () => Analyze.rationalCurveClosestParam( this._data, pt ) );
     }
 
     //Determine the arc length of the curve
@@ -257,7 +257,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `length`
 
     public lengthAsync() : Promise<number> {
-        return Dispatcher.dispatchMethod( Analyze, 'rationalCurveArcLength', [ this._data ] );
+        return promised( () => Analyze.rationalCurveArcLength( this._data ) );
     }
 
     //Determine the arc length of the curve at the given parameter
@@ -277,7 +277,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `lengthAtParam`
 
     public lengthAtParamAsync() : Promise<number> {
-        return Dispatcher.dispatchMethod( Analyze, 'rationalCurveArcLength', [ this._data ] );
+        return promised( () => Analyze.rationalCurveArcLength( this._data ) );
     }
 
     //Determine the parameter of the curve at the given arc length
@@ -297,7 +297,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `paramAtLength`
 
     public paramAtLengthAsync( len : number, tolerance? : number ) : Promise<number> {
-        return Dispatcher.dispatchMethod( Analyze, 'rationalCurveParamAtArcLength', [ this._data, len, tolerance ] );
+        return promised( () => Analyze.rationalCurveParamAtArcLength( this._data, len, tolerance ) );
     }
 
     //Determine the parameters necessary to divide the curve into equal arc length segments
@@ -317,7 +317,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `divideByEqualArcLength``
 
     public divideByEqualArcLengthAsync( divisions : number ) : Promise<Array<CurveLengthSample>> {
-        return Dispatcher.dispatchMethod( Divide, 'rationalCurveByEqualArcLength', [ this._data, divisions ] );
+        return promised( () => Divide.rationalCurveByEqualArcLength( this._data, divisions ) );
     }
 
     //Given the distance to divide the curve, determine the parameters necessary to divide the curve into equal arc length segments
@@ -337,7 +337,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     //The async version of `divideByArcLength`
 
     public divideByArcLengthAsync( divisions : number ) : Promise<Array<CurveLengthSample>> {
-        return Dispatcher.dispatchMethod( Divide, 'rationalCurveByArcLength', [ this._data, divisions ] );
+        return promised( () => Divide.rationalCurveByArcLength( this._data, divisions ) );
     }
 
     //Split the curve at the given parameter
@@ -357,7 +357,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     // The async version of `split`
 
     public splitAsync( u : number ) : Promise<Array<NurbsCurve>> {
-        return Dispatcher.dispatchMethod( Divide, 'curveSplit', [ this._data, u ])
+        return promised( () => Divide.curveSplit( this._data, u ) )
         .then(function(cs : Array<NurbsCurveData>) : Array<NurbsCurve>{
             return cs.map(function(x){ return new NurbsCurve(x); });
         });
@@ -376,7 +376,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     // The async version of `reverse`
 
     public reverseAsync() : Promise<NurbsCurve> {
-        return Dispatcher.dispatchMethod( Modify, 'curveReverse', [ this._data ])
+        return promised( () => Modify.curveReverse( this._data ) )
             .then(function(c){ return new NurbsCurve(c); });
     }
 
@@ -397,7 +397,7 @@ export class NurbsCurve extends SerializableBase implements ICurve {
     // The async version of `tessellate`
 
     public tessellateAsync( tolerance? : number ) : Promise<Array<Point>> {
-        return Dispatcher.dispatchMethod( Tess, 'rationalCurveAdaptiveSample', [ this._data, tolerance, false ] );
+        return promised( () => Tess.rationalCurveAdaptiveSample( this._data, tolerance, false ) );
     }
 
 

@@ -13,13 +13,13 @@ const SRC = resolve( dirname( new URL( import.meta.url ).pathname ), "..", "src"
 const ALLOWED = {
     core : ["eval"],              // core and eval import each other (upstream verb); one package, "nurbs"
     eval : ["core"],
-    exe : [],
-    geom : ["core", "eval", "exe"],
+    geom : ["core", "eval"],
     solid : ["core", "eval"],
     recipes : ["core", "eval", "solid"],
     view : ["core", "eval", "solid"],
     io : ["core", "eval", "solid"],    // file formats (STEP); a package of its own, "io"
     model : ["core", "eval", "solid"], // the feature tree: documents regenerated into solids; package "model"
+    engine : ["core", "eval", "solid", "model"], // the graph engine (#193): evaluates documents for pages, workers and Node scripts; package "engine"
     experimental : ["core", "eval"],   // parked work, not in the entry point or any package: imported by path (docs/packages.md)
 
     types : [],

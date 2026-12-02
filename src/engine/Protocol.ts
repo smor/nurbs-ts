@@ -1,0 +1,228 @@
+import type { GraphDocument, GraphResult } from "../model/Graph.js";
+
+/**
+ * The version of the engine's message protocol. A page, a worker and a Node script that talk to the same engine agree
+ * on it; it changes when a field is renamed or removed (a field only added does not change it).
+ */
+export const ENGINE_PROTOCOL = 1;
+
+/**
+ * Fields a message carries besides the ones its kind defines. The engine echoes the extras of a request on every reply
+ * to it, so a caller can tag a request with whatever it needs to recognise the answer.
+ */
+export type Extras = { [field : string] : unknown };
+
+/** Asks the engine to evaluate a document: one output, or (with `shelf`) every output. */
+export interface EvaluateRequest {
+    kind : "evaluate";
+    /** The view that asks: its replies come back with the same `view`, and a newer `seq` of it supersedes an older one. */
+    view : string;
+    /** The request's number within its view; the replies carry it. */
+    seq : number;
+    doc : GraphDocument;
+    /** An output's name, or a reference to any solid node (`"@cut"`); default: the document's first output. */
+    output? : string;
+    /** Every output of the document, one reply each, instead of one output. */
+    shelf? : boolean;
+}
+
+/**
+ * A mesh as arrays: positions, triangles, for each triangle the index of its face name in `names`, and for each
+ * triangle corner the exact normal of its face's surface there (0, 0, 0 where none could be had).
+ */
+export interface MeshArrays {
+    pos : Float32Array;
+    idx : Uint32Array;
+    face : Uint32Array;
+    names : Array<string>;
+    normal : Float32Array;
+}
+
+/** How a solid looks, as a reply carries it: a look's values and the names of the faces it covers. */
+export interface EngineLook {
+    id : string;
+    kind : "material" | "band" | "motif";
+    values : { [k : string] : number | string };
+    faces : Array<string>;
+}
+
+/**
+ * The first answer to an evaluate request for one output: the analysis mesh (the Booleans' own, at once), with the
+ * volume, the verdict and the state of every node; or the failure.
+ */
+export type ResultReply = {
+    kind : "result";
+    view : string;
+    seq : number;
+    ok : true;
+    ms : number;
+    volume : number;
+    /** How many faces the result has. */
+    faces : number;
+    verdict : { kind : GraphResult["verdict"]["kind"], reasons : Array<string> };
+    nodes : GraphResult["nodes"];
+    model : GraphResult["model"];
+    params : GraphResult["parameters"];
+    looks? : Array<EngineLook>;
+} & MeshArrays | {
+    kind : "result";
+    view : string;
+    seq : number;
+    ok : false;
+    error : string;
+    /** Where the document failed, when the evaluation says (a `GraphError`): the stage and the node, port or output at fault. */
+    failure? : EngineFailure;
+    ms : number;
+};
+
+/**
+ * The second answer: the view mesh, tessellated from the exact shell within 0.1 mm with far fewer triangles, and the
+ * largest deviation measured from the exact faces (null: not measured). Absent when the view mesh could not be built.
+ */
+export type RefineReply = {
+    kind : "refine";
+    view : string;
+    seq : number;
+    refine : true;
+    deviation : number | null;
+} & MeshArrays;
+
+/**
+ * The last answer to every evaluate request: its work is over (`superseded`: a newer request of the view stopped it;
+ * `error`: the work failed after the request's first reply, which stays valid).
+ */
+export interface DoneReply {
+    kind : "done";
+    view : string;
+    seq : number;
+    superseded : boolean;
+    /** Why the work stopped, when it failed after a reply had been sent (a view mesh that threw, say). */
+    error? : string;
+}
+
+/** The answer to a request the engine cannot take. */
+export interface RefusedReply {
+    kind : "refused";
+    error : string;
+    view? : string;
+    seq? : number;
+    id? : string;
+}
+
+/**
+ * Where a document failed: the `GraphError`'s stage (`"document"`: the document itself, `"node"`: one node's value or
+ * wire, `"build"`: the solid could not be built) and the parts of it that name the fault. Absent parts are left out.
+ */
+export interface EngineFailure {
+    stage : "document" | "node" | "build";
+    node? : string;
+    type? : string;
+    port? : string;
+    output? : string;
+}
+
+/** Asks the engine for a file of one output's solid, apart from the evaluations (it neither starts nor stops one). */
+export interface ExportRequest {
+    kind : "export";
+    /** Names the request: the file reply carries it. */
+    id : string;
+    doc : GraphDocument;
+    /** An output's name, or a reference to any solid node; default: the document's first output. */
+    output? : string;
+    /** The file's format: a binary STL of the print mesh, in millimetres. */
+    format : "stl";
+    /** The name in the file's header, `<name>, from nurbs-ts` (default: `id`). */
+    name? : string;
+}
+
+/** Every request the engine takes. */
+export type EngineRequest = EvaluateRequest | ExportRequest;
+
+/**
+ * One output of a shelf: its analysis mesh as soon as it is built, and (`refine`) its view mesh once every output is.
+ * `part` names the output.
+ */
+export type PartReply = {
+    kind : "part";
+    view : string;
+    seq : number;
+    part : string;
+    verdict : string;
+    looks? : Array<EngineLook>;
+    refine? : true;
+    /** On a refine part: the largest deviation of the view mesh from the exact faces (null: not measured). */
+    deviation? : number | null;
+} & MeshArrays;
+
+/** The answer after every analysis mesh of a shelf: its outputs together, then the view meshes follow. */
+export interface ShelfReply {
+    kind : "shelf";
+    view : string;
+    seq : number;
+    /** False when an output failed (`failures`). */
+    ok : boolean;
+    shelf : true;
+    /** The outputs that are switched off: left off the shelf, not failures. */
+    off : Array<string>;
+    ms : number;
+    /** The built outputs' volumes added up. */
+    volume : number;
+    faces : 0;
+    /** Each node's state over the outputs (a state other than "unused" replaces one that is not "built"). */
+    nodes : GraphResult["nodes"];
+    params : GraphResult["parameters"];
+    verdict : { kind : GraphResult["verdict"]["kind"], reasons : Array<string> };
+    /** The failures joined by "; ", when there are any. */
+    error? : string;
+    /** Each output that failed, with the message and, when the evaluation says, where. */
+    failures : Array<{ output : string; error : string } & Partial<EngineFailure>>;
+}
+
+/** The answer to an export request: the file, or why there is none. */
+export type FileReply = {
+    kind : "file";
+    id : string;
+    format : "stl";
+    ok : true;
+    /** The file's bytes. */
+    data : ArrayBuffer;
+    /** The print mesh's triangle count (the STL holds `84 + 50 * triangles` bytes). */
+    triangles : number;
+    deviation : number | null;
+    verdict : string;
+} | {
+    kind : "file";
+    id : string;
+    format : "stl";
+    ok : false;
+    error : string;
+    failure? : EngineFailure;
+};
+
+/** Every reply of the engine. */
+export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply | PartReply | ShelfReply | FileReply;
+
+/**
+ * Every field name a request or a reply of the protocol uses. The engine refuses a request whose extra field has one of
+ * these names, so an extra can never overwrite a field of a reply. An extension field should carry a prefix of its own
+ * (`x507`, `acme_job`), as glTF's extensions do, so that the protocol can add a field later without taking a name an
+ * extension already uses.
+ */
+export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
+    "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
+    "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
+    "off", "data", "triangles", "superseded",
+] );
+
+/**
+ * The part of a message port the engine and its clients use: a `Worker`, a `MessagePort` and the two ends of a
+ * `MessageChannel` all fit, and so does the in-process pair of `EngineClient.local`.
+ */
+export interface EnginePort {
+    postMessage( message : unknown, transfer : Array<ArrayBuffer> ) : void;
+    addEventListener( type : "message", listener : ( event : { data : unknown } ) => void ) : void;
+    /** Starts delivery on a port that queues until it is started (a `MessagePort`). */
+    start?() : void;
+    /** Ends the port. */
+    close?() : void;
+}
