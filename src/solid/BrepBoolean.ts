@@ -12,6 +12,7 @@ import { BrepEdges, DomainSide, SolidEdge } from "./BrepEdges.js";
 import { Fillet, FilletRadius, FilletResult, FilletShape, FilletSide } from "./Fillet.js";
 import { FilletCorner, OpenBlend, ThirdEdge } from "./FilletCorner.js";
 import { ManifoldReport, TriMesh } from "./TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // A face of the result: a face of one of the operands, trimmed to the loops (in its parameter domain) that bound the
 // part kept. Loops run counter-clockwise in (u, v) around kept material when `reversed` is false.
@@ -1977,7 +1978,7 @@ export class BrepBoolean {
     private static segDist( p : UV, a : UV, b : UV ) : number {
         const ab = [b[0] - a[0], b[1] - a[1]], l2 = ab[0] * ab[0] + ab[1] * ab[1];
         const t = l2 > 0 ? Math.max( 0, Math.min( 1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / l2 ) ) : 0;
-        return Math.hypot( p[0] - a[0] - t * ab[0], p[1] - a[1] - t * ab[1] );
+        return Fdlibm.hypot( p[0] - a[0] - t * ab[0], p[1] - a[1] - t * ab[1] );
     }
 
     // Insert an exact point into a branch, in the segment it lies on (or replacing a vertex it coincides with).

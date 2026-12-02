@@ -3,6 +3,7 @@ import { Vec } from "../core/Vec.js";
 import { Eval } from "./Eval.js";
 import { Fit } from "./Fit.js";
 import { Make } from "./Make.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // A moving frame on a curve: `tangent`, `normal` and `binormal` are unit vectors, with binormal = tangent x normal.
 export interface Frame {
@@ -74,7 +75,7 @@ export class RotationMinimizingFrames {
 
         if (this.closed) {
             const tEnd = this.tans[n], rEnd = this.nors[n], rStart = this.nors[0];
-            this.closureAngle = Math.atan2( Vec.dot( Vec.cross( rEnd, rStart ), tEnd ), Vec.dot( rEnd, rStart ) );
+            this.closureAngle = Fdlibm.atan2( Vec.dot( Vec.cross( rEnd, rStart ), tEnd ), Vec.dot( rEnd, rStart ) );
         }
     }
 
@@ -87,7 +88,7 @@ export class RotationMinimizingFrames {
         let r = u == this.us[i] ? this.nors[i] : RotationMinimizingFrames.reflect( this.pts[i], this.tans[i], this.nors[i], x, t );
         if (this.closed && this.closureAngle != 0.0) {
             const a = this.closureAngle * (u - this.u0) / (this.u1 - this.u0);
-            r = Vec.add( Vec.mul( Math.cos( a ), r ), Vec.mul( Math.sin( a ), Vec.cross( t, r ) ) );
+            r = Vec.add( Vec.mul( Fdlibm.cos( a ), r ), Vec.mul( Fdlibm.sin( a ), Vec.cross( t, r ) ) );
         }
         r = Vec.normalized( Vec.sub( r, Vec.mul( Vec.dot( r, t ), t ) ) );
         return { u : u, point : x, tangent : t, normal : r, binormal : Vec.cross( t, r ) };
@@ -231,8 +232,8 @@ export class Sweep {
         const f = (u : number, v : number) : Point => {
             const fr = frameAt( u ), p = profileAt( v );
             const a = twist( u ), s = scale( u );
-            const x = s * (p[0] * Math.cos( a ) - p[1] * Math.sin( a ));
-            const y = s * (p[0] * Math.sin( a ) + p[1] * Math.cos( a ));
+            const x = s * (p[0] * Fdlibm.cos( a ) - p[1] * Fdlibm.sin( a ));
+            const y = s * (p[0] * Fdlibm.sin( a ) + p[1] * Fdlibm.cos( a ));
             return Vec.add( fr.point, Vec.add( Vec.mul( x, fr.normal ), Vec.mul( y, fr.binormal ) ) );
         };
 
@@ -292,7 +293,7 @@ export class Sweep {
         const eroded = need.map( (_, i) => { let m = 1; for (let k = -2 * w; k <= 2 * w; k++) m = Math.min( m, at( need, i + k ) ); return m; } );
         return eroded.map( (_, i) => {
             let sum = 0, wsum = 0;
-            for (let k = -2 * w; k <= 2 * w; k++) { const g = Math.exp( -0.5 * (k / w) * (k / w) ); sum += g * at( eroded, i + k ); wsum += g; }
+            for (let k = -2 * w; k <= 2 * w; k++) { const g = Fdlibm.exp( -0.5 * (k / w) * (k / w) ); sum += g * at( eroded, i + k ); wsum += g; }
             return Math.min( 1, sum / wsum );
         } );
     }
@@ -311,7 +312,7 @@ export class Sweep {
         const P : Array<Point> = [], S : Array<Array<Point>> = [], R : Array<number> = [], arc : Array<number> = [0];
         for (let i = 0; i < n; i++) {
             const u = u0 + (u1 - u0) * i / (frames.closed ? n : n - 1);
-            const fr = frames.frameAt( u ), a = twist( u ), s = scale( u ), c = Math.cos( a ), sn = Math.sin( a );
+            const fr = frames.frameAt( u ), a = twist( u ), s = scale( u ), c = Fdlibm.cos( a ), sn = Fdlibm.sin( a );
             const sec = prof.map( p => Vec.add( Vec.mul( s * (p[0] * c - p[1] * sn), fr.normal ), Vec.mul( s * (p[0] * sn + p[1] * c), fr.binormal ) ) );
             P.push( fr.point ); S.push( sec );
             R.push( Math.max( ...sec.map( q => Vec.norm( q ) ) ) );
@@ -353,7 +354,7 @@ export class Sweep {
             const kv = Vec.mul( 1 / sp2, Vec.sub( d[2], Vec.mul( Vec.dot( d[2], t ), t ) ) );
             const fr = frames.frameAt( u );
             const kn = Vec.dot( kv, fr.normal ), kb = Vec.dot( kv, fr.binormal );
-            const a = twist( u ), s = scale( u ), c = Math.cos( a ), sn = Math.sin( a );
+            const a = twist( u ), s = scale( u ), c = Fdlibm.cos( a ), sn = Fdlibm.sin( a );
             let m = 0;
             for (const p of pts) {
                 const x = s * (p[0] * c - p[1] * sn), y = s * (p[0] * sn + p[1] * c);

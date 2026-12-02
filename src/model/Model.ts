@@ -20,6 +20,7 @@ import { Expr } from "./Expr.js";
 import { ProfileOffset } from "../solid/ProfileOffset.js";
 import { Wall } from "./Wall.js";
 import { Degrees } from "../core/Degrees.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // A number in a model document: a literal, or an expression over the document's parameters (see `Expr`).
 export type ModelValue = number | string;
@@ -861,19 +862,19 @@ export class Model {
             const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], r = p[2];
             if (!(r > 0)) return { in : [p[0], p[1]] as ProfilePoint, out : [p[0], p[1]] as ProfilePoint, via : null as ProfilePoint | null, d : 0 };
             const ua = Vec.normalized( [a[0] - p[0], a[1] - p[1], 0] ), ub = Vec.normalized( [b[0] - p[0], b[1] - p[1], 0] );
-            const cos = Math.max( -1, Math.min( 1, Vec.dot( ua, ub ) ) ), half = Math.acos( cos ) / 2;
+            const cos = Math.max( -1, Math.min( 1, Vec.dot( ua, ub ) ) ), half = Fdlibm.acos( cos ) / 2;
             if (!(half > 1e-6) || !(half < Math.PI / 2 - 1e-6)) throw new Error( `Model: outline corner ${i} is too flat or too sharp to round` );
-            const d = r / Math.tan( half ), bis = Vec.normalized( Vec.add( ua, ub ) ), toC = r / Math.sin( half );
+            const d = r / Fdlibm.tan( half ), bis = Vec.normalized( Vec.add( ua, ub ) ), toC = r / Fdlibm.sin( half );
             const c = [p[0] + bis[0] * toC, p[1] + bis[1] * toC];
             return { in : [p[0] + ua[0] * d, p[1] + ua[1] * d] as ProfilePoint, out : [p[0] + ub[0] * d, p[1] + ub[1] * d] as ProfilePoint,
                      via : [c[0] - bis[0] * r, c[1] - bis[1] * r] as ProfilePoint, d };
         } );
         for (let i = 0; i < n; i++) {
-            const j = (i + 1) % n, len = Math.hypot( pts[j][0] - pts[i][0], pts[j][1] - pts[i][1] );
+            const j = (i + 1) % n, len = Fdlibm.hypot( pts[j][0] - pts[i][0], pts[j][1] - pts[i][1] );
             if (corners[i].d + corners[j].d > len * (1 + 1e-9)) throw new Error( `Model: the rounded corners ${i} and ${j} overlap along their side (radii too large)` );
         }
         const segments : Array<ProfileSegmentSpec> = [];
-        const same = (u : ProfilePoint, v : ProfilePoint) => Math.hypot( u[0] - v[0], u[1] - v[1] ) < 1e-12;
+        const same = (u : ProfilePoint, v : ProfilePoint) => Fdlibm.hypot( u[0] - v[0], u[1] - v[1] ) < 1e-12;
         let at = corners[0].out;
         for (let k = 1; k <= n; k++) {
             const c = corners[k % n];

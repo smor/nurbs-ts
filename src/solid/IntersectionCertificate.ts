@@ -6,6 +6,7 @@ import { Eval } from "../eval/Eval.js";
 import { Make } from "../eval/Make.js";
 import { Modify } from "../eval/Modify.js";
 import { IntersectionCurve, SurfaceDomain } from "./SurfaceIntersect.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /** The outcome of `IntersectionCertificate.check`. */
 export interface IntersectionCertificateResult {
@@ -227,7 +228,7 @@ export class IntersectionCertificate {
         if (l < 1e-12) return { axis : [0, 0, 1], angle : Math.PI };
         axis = Vec.mul( 1 / l, axis );
         let angle = 0;
-        for (const g of gens) angle = Math.max( angle, Math.acos( Math.max( -1, Math.min( 1, Vec.dot( axis, g ) ) ) ) );
+        for (const g of gens) angle = Math.max( angle, Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( axis, g ) ) ) ) );
         // the positive combinations stay within the cone while it is narrower than a hemisphere
         return angle < 0.5 * Math.PI - 1e-9 ? { axis : axis, angle : angle + 1e-9 } : { axis : axis, angle : Math.PI };
     }
@@ -239,7 +240,7 @@ export class IntersectionCertificate {
         if (l < 1e-12) return { axis : [0, 0, 1], angle : Math.PI };
         axis = Vec.mul( 1 / l, axis );
         let angle = 0;
-        for (const c of cones) angle = Math.max( angle, Math.acos( Math.max( -1, Math.min( 1, Vec.dot( axis, c.axis ) ) ) ) + c.angle );
+        for (const c of cones) angle = Math.max( angle, Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( axis, c.axis ) ) ) ) + c.angle );
         return angle < 0.5 * Math.PI ? { axis : axis, angle : angle } : { axis : axis, angle : Math.PI };
     }
 
@@ -251,7 +252,7 @@ export class IntersectionCertificate {
     // Whether a normal of a can be parallel (or opposite) to a normal of b.
     private static parallelPossible( a : Patch, b : Patch ) : boolean {
         if (a.angle >= Math.PI || b.angle >= Math.PI) return true;
-        const c = Math.acos( Math.max( -1, Math.min( 1, Vec.dot( a.axis, b.axis ) ) ) );
+        const c = Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( a.axis, b.axis ) ) ) );
         return c <= a.angle + b.angle || Math.PI - c <= a.angle + b.angle;
     }
 

@@ -8,6 +8,7 @@ import { Analyze } from "./Analyze.js";
 import { Eval } from "./Eval.js";
 import { Modify } from "./Modify.js";
 import { Intersect } from "./Intersect.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // `Make` provides algorithms for generating NURBS representations of various special surfaces and curves. One of the very
 // desirable properties of NURBS is the ability to represent common curve types like conics in NURBS. As a result, verb
@@ -289,9 +290,9 @@ export class Make {
         }
 
         const dtheta = theta / numArcs;
-        const w1 = Math.cos( dtheta / 2);
-        let P0 = Vec.add( center, Vec.add( Vec.mul( xradius * Math.cos(startAngle), xaxis), Vec.mul( yradius * Math.sin(startAngle), yaxis ) ) );
-        let T0 = Vec.sub( Vec.mul( Math.cos(startAngle), yaxis ), Vec.mul( Math.sin(startAngle), xaxis) );
+        const w1 = Fdlibm.cos( dtheta / 2);
+        let P0 = Vec.add( center, Vec.add( Vec.mul( xradius * Fdlibm.cos(startAngle), xaxis), Vec.mul( yradius * Fdlibm.sin(startAngle), yaxis ) ) );
+        let T0 = Vec.sub( Vec.mul( Fdlibm.cos(startAngle), yaxis ), Vec.mul( Fdlibm.sin(startAngle), xaxis) );
         const controlPoints = [];
         const knots = Vec.zeros1d( 2 *numArcs + 3 );
         let index = 0;
@@ -305,12 +306,12 @@ export class Make {
 
             angle += dtheta;
             const P2 = Vec.add( center,
-                                Vec.add( Vec.mul( xradius * Math.cos(angle), xaxis), Vec.mul( yradius * Math.sin(angle), yaxis ) ) );
+                                Vec.add( Vec.mul( xradius * Fdlibm.cos(angle), xaxis), Vec.mul( yradius * Fdlibm.sin(angle), yaxis ) ) );
 
             weights[index+2] = 1;
             controlPoints[index+2] = P2;
 
-            const T2 = Vec.sub( Vec.mul( Math.cos(angle), yaxis ), Vec.mul( Math.sin(angle), xaxis) );
+            const T2 = Vec.sub( Vec.mul( Fdlibm.cos(angle), yaxis ), Vec.mul( Fdlibm.sin(angle), xaxis) );
 
             const inters = Intersect.rays(P0, Vec.mul( 1 / Vec.norm(T0), T0), P2, Vec.mul( 1 / Vec.norm(T2), T2));
             const P1 = Vec.add( P0, Vec.mul(inters!.u0, T0));
@@ -519,7 +520,7 @@ export class Make {
         }
 
         //do some initialization
-        const wm = Math.cos( dtheta/2.0 );
+        const wm = Fdlibm.cos( dtheta/2.0 );
         let angle = 0.0;
         const sines = Vec.zeros1d( narcs + 1);
         const cosines = Vec.zeros1d( narcs + 1);
@@ -529,8 +530,8 @@ export class Make {
         //initialize the sines and cosines
         for (let i = 1; i < narcs+1; i++) {
             angle += dtheta;
-            cosines[i] = Math.cos(angle);
-            sines[i] = Math.sin(angle);
+            cosines[i] = Fdlibm.cos(angle);
+            sines[i] = Fdlibm.sin(angle);
         }
 
         //for each pt in the generatrix

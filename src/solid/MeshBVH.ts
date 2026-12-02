@@ -1,5 +1,6 @@
 import { Point } from "../core/Data.js";
 import { TriMesh } from "./TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // A bounding volume hierarchy over the triangles of a TriMesh, for fast ray casts: the nearest hit along a ray, and
 // the number of crossings (for inside/outside tests). Built once; rebuild it if the mesh changes.
@@ -81,7 +82,7 @@ export class MeshBVH {
         const dirs : Array<Point> = [[0.5773, 0.6123, 0.5401], [-0.7071, 0.1234, 0.6963], [0.2357, -0.9101, 0.3405]];
         let v = 0;
         for (const d of dirs) {
-            const l = Math.hypot( d[0], d[1], d[2] );
+            const l = Fdlibm.hypot( d[0], d[1], d[2] );
             if (this.crossings( p, [d[0] / l, d[1] / l, d[2] / l] ) % 2 == 1) v++;
         }
         return v >= 2;
