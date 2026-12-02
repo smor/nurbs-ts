@@ -101,6 +101,8 @@ export interface BooleanResult {
         // edge the same side of every other solid, across a seam with a solid the other side of it. Each is a
         // region the classification got wrong (#250)
         regionConflicts : number;
+        // the links between neighbouring regions of one solid, by kind (`RegionLink`)
+        regionLinks : { own : number, seam : number, mixed : number };
         certificate? : { pairs : number, proven : number,
                          unproven : Array<{ solids : [number, number], faces : [number, number], unresolved : number, missed : number }> };
     };
@@ -825,10 +827,12 @@ export class BrepBoolean {
             return e.solids[0] == s ? e.solids[1] : e.solids[0];
         } );
         const regionConflicts = graph.conflicts( n => regionSides[n], solids.length ).length;
+        const regionLinks = { own : 0, seam : 0, mixed : 0 };
+        for (const l of graph.links) regionLinks[l.kind]++;
         return { mesh : out, faces : faces, faceOf : faceOf, cornerUV : cornerUV, patchXY : patchXY, curves : curves, fillets : filletInfo, corners : cornerInfo, report : {
             manifold : out.checkClosedManifold(), volume : out.signedVolume(), intersectionCurves : curves.length, tangentContacts : tangentContacts, maxCurveError : maxErr,
             fillets : blends.length, filletsFailed : failed, filletsSkipped : skipped, filletsReduced : reduced.count, facePairs : facePairs, certificate : certificate,
-            regionConflicts : regionConflicts } };
+            regionConflicts : regionConflicts, regionLinks : regionLinks } };
     }
 
     // Drop a closed branch that only retraces part of another branch: where a branch ends on a face's edge, the marcher
