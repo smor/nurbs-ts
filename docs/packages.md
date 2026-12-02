@@ -41,6 +41,6 @@ Dependencies only point down this table: no folder imports from one below it.
 * Rendering code (three.js) stays in the apps; `Inspect` returns plain arrays.
 * `src/index.ts` is generated; each package would get its own index the same way.
 
-The first two rules are checked by `npm run layers` (`scripts/check-layers.mjs`), on every commit and in CI. The
+The first two rules are checked by `npm run layers` (`scripts/check-layers.mjs`), on every commit and in the nightly gate. The
 table in that script is the source of truth: narrowing it is always fine, widening it needs a line here saying
 why.

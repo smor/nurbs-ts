@@ -186,7 +186,7 @@ describe("Components (docs/formats.md)", function () {
 	var resolve = function (use) { return JSON.parse(fs.readFileSync(path.join(dir, use), 'utf8')); };
 	function pair() { return read(path.join(fixtures, 'crank-pair.graph.json')); }
 
-	it('an instance builds what its component builds, with its own parameters, under names prefixed with its id', function () {
+	it('an instance builds what its component builds, with its own parameters, under names prefixed with its id @slow', function () {
 		this.timeout(budget(90000));
 		var graph = new Graph(), g = pair();
 		var direct = new Graph().evaluate(crank(), { output : 'flywheel' });

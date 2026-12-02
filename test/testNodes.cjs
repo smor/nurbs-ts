@@ -121,7 +121,7 @@ describe('Nodes (the surface and solid builders of Grasshopper)', function () {
 			closed(solid);
 			near(P.volume(solid), 3000, 1e-4);
 		});
-		it('a section swept round a closed rail makes a ring', function(){
+		it('a section swept round a closed rail makes a ring @slow', function(){
 			var s = N.sweep1Solid(circle(30, 0), polygon([[25, 0, -2], [35, 0, -2], [35, 0, 2], [25, 0, 2]]));
 			closed(s, 1);
 			// Pappus: the section's area times the path of its centroid

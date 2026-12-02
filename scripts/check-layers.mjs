@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Architecture check: every import in src/ must respect the layering in docs/packages.md, so the library can be split
-// into packages (nurbs, mesh, brep, recipes, inspect) without untangling cycles first. Run by `npm run check` and CI.
+// into packages (nurbs, mesh, brep, recipes, inspect) without untangling cycles first. Run by `npm run check` and the gates.
 //
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 

@@ -53,7 +53,7 @@ describe("verb.solid.ShellMesher", function(){
 		JSON.stringify(ShellMesher.mesh(shell, 'print')).should.equal(JSON.stringify(ShellMesher.mesh(shell, 'print')));
 	});
 
-	it('meshes a rounded box and a box with setback corners closed, within the tolerance', function(){
+	it('meshes a rounded box and a box with setback corners closed, within the tolerance @slow', function(){
 		var b = BrepSolid.box([0, 0, 0], [40, 28, 20], 12);
 		var E = lib.BrepEdges.all(b).map(function(e, k){ return { solid : 0, faces : e.faces, radius : [3, 4, 5][k % 3] }; });
 		var round = ShellBuilder.fromResult(BrepBoolean.evaluate([b], function(f){ return f[0]; }, { edges : E.map(function(e){ return { solid : 0, faces : e.faces, radius : 4 }; }) }));
@@ -67,7 +67,7 @@ describe("verb.solid.ShellMesher", function(){
 		check(ShellBuilder.fromResult(BrepBoolean.evaluate([b], function(f){ return f[0]; }, { edges : E, filletShape : 'curvature' })), 'print', 0);
 	});
 
-	it('gives Graph.evaluate an export mesh with a face name per triangle, for 507\'s parts', function(){
+	it('gives Graph.evaluate an export mesh with a face name per triangle, for 507\'s parts @slow', function(){
 		var dir = path.join(__dirname, 'fixtures', '507');
 		var doc = function(prefix){ return JSON.parse(fs.readFileSync(path.join(dir, fs.readdirSync(dir).find(function(f){ return f.indexOf(prefix + '-') == 0; })), 'utf8')); };
 		// (A: windows cut from a disc whose polar parameters meet at its centre, where its seam and the windows' sides
@@ -106,7 +106,7 @@ describe("verb.solid.ShellMesher", function(){
 		should(r.export.deviation).be.null();
 	});
 
-	it('closes a face whose loop touches itself where a bar is tangent to a cup (#96)', function(){
+	it('closes a face whose loop touches itself where a bar is tangent to a cup (#96) @slow', function(){
 		// 507's drive weight: the bar's ends are tangent to the cup's rim, so a sample of the rim falls on the bar's edge
 		var nodes = { n1 : { type : 'primitive/cylinder', in : { radius : 16, height : 60 } },
 			n2 : { type : 'primitive/box', in : { width : 32, depth : 3, height : 5 } },
