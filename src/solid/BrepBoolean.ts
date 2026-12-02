@@ -98,14 +98,14 @@ export interface BooleanResult {
         // with `certify`: the pairs of faces intersected, how many of them are proven complete, and the others
         // (their pairs of cells left undecided, where the faces may be tangent or a loop may hide, and the starts of
         // branches found on no curve)
+        certificate? : { pairs : number, proven : number,
+                         unproven : Array<{ solids : [number, number], faces : [number, number], unresolved : number, missed : number }> };
         // pairs of neighbouring regions (and the solid) whose sides break the rule of `RegionGraph`: across an own
         // edge the same side of every other solid, across a seam with a solid the other side of it. Each is a
         // region the classification got wrong (#250)
         regionConflicts : number;
         // the links between neighbouring regions of one solid, by kind (`RegionLink`)
         regionLinks : { own : number, seam : number, mixed : number };
-        certificate? : { pairs : number, proven : number,
-                         unproven : Array<{ solids : [number, number], faces : [number, number], unresolved : number, missed : number }> };
     };
 }
 

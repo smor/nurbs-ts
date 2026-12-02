@@ -3,6 +3,13 @@
 Milestone branch `milestone/boolean-propagation`, from main 345ddde (which has #264, the side seeds). Approved by the owner
 on 2026-12-02 (#250).
 
+**Status: parked after phase 1, until milestone 4.** **The owner's decision, 2026-12-02** (recorded on #250 and #66):
+stage 3 parks after phase 1, and phase 7 of milestone 1 is #66 alone. Phase 1, the region graph and its conflict count
+(`report.regionConflicts`, `report.regionLinks`), reaches main by its own pull request; it changes no result. Phases 2
+to 5, and anything that changes classification, wait for milestone 4. The acceptance below is the revised one
+(#250, 2026-12-02): #66's criteria pass; the 9 evaluations with region conflicts reach 0; tilts 29° and 145° close;
+nothing that passes on main fails. The 22 curved-against-curved cases move to stage 4.
+
 ## What is wrong today (R1 of the root cause analysis)
 
 `BrepBoolean.evaluate`, step 5, decides for each region of each face, and for each other solid, whether the region is
