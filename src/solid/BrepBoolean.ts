@@ -690,7 +690,11 @@ export class BrepBoolean {
         solids.forEach( (solid, si) => solid.faces.forEach( (face, fi) => {
             const t = FaceMesher.mesh( face, cuts[si][fi], welder );
             const regions = BrepBoolean.regions( t );
-            const emit = (reg : Array<number>, flip : boolean) => {
+            // the regions kept, with their sides; emitted once all are known: twins both kept are dropped (see
+            // `FaceTessellation.twins`)
+            const keptRegions : Array<{ reg : Array<number>, flip : boolean }> = [];
+            const emit = (reg : Array<number>, flip : boolean) => { keptRegions.push( { reg : reg, flip : flip } ); };
+            const emitNow = (reg : Array<number>, flip : boolean) => {
                 for (const k of reg) {
                     const tri = t.triangles[k];
                     const a = t.ids[tri[0]], b = t.ids[tri[1]], c = t.ids[tri[2]];
@@ -752,6 +756,14 @@ export class BrepBoolean {
                 emit( reg, flip );
             }
             for (const x of fills) if (keptFlip != null) emit( x.reg, keptFlip );
+            const kept = new Set<number>();
+            for (const x of keptRegions) for (const k of x.reg) kept.add( k );
+            const drop = new Set<number>();
+            for (const [j, k] of t.twins) if (kept.has( j ) && kept.has( k )) { drop.add( j ); drop.add( k ); }
+            for (const x of keptRegions) {
+                const reg = drop.size > 0 ? x.reg.filter( k => !drop.has( k ) ) : x.reg;
+                if (reg.length > 0) emitNow( reg, x.flip );
+            }
         } ) );
         for (const b of blends) {
             const ids = b.points.map( p => welder.id( p ) );

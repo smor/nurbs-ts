@@ -554,8 +554,18 @@ parts sharing a face. Three things make them work.
   either.
 * **Cuts reach the face's edge.** An open cut ends on the edge of its domain or on another cut. An end refined to a
   hair inside the edge is put on it, and an end at a pole (the centre of a cap) takes its neighbour's parameter there,
-  so that no sliver triangle bridges the cut. Regions are joined across the tessellation's own edges, not by welded
-  points, so two cut points close enough to weld do not join the regions on either side.
+  so that no sliver triangle bridges the cut. A cut that runs through a pole (a diameter of a disc) is split there into
+  two cuts that each end at it. Regions are joined across the tessellation's own edges, not by welded points, so two
+  cut points close enough to weld do not join the regions on either side.
+* **Cuts a hair from the side.** A cut point within the weld tolerance (in space) of a side of the domain, or of a
+  seam, is on it: it would be the same vertex as the side's point (a branch beside a seam turned 1e-9°, #233).
+* **Twins at a pole.** Next to a pole, a pole node on each side of a cut running into it can give two triangles of
+  the parameter plane that are one flat triangle in space, facing both ways (`FaceTessellation.twins`). Where both
+  sides are kept the two cover nothing and are dropped; where the cut keeps one side only (a plane through a cone's
+  seam meridian, cutting its tip disc along the seam, #233) the one kept closes the disc against the plane, and stays.
+* **Cuts along a seam.** A cut lying along a face's seam (a branch in a plane through the axis of a surface of
+  revolution, along its seam meridian) bounds the face on both sides of the seam: the boundary nodes on both sides
+  take its points, so the mesh on either side meets the neighbouring face at the same vertices (#233).
 
 The test "BrepBoolean degenerate configurations" runs 25 such cases (flush slots, notches, pockets, equal solids,
 boxes touching at a vertex, bores through a corner or along an edge, bosses, stacked cylinders, counterbores): each
@@ -623,8 +633,11 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
   branches end at a point another passes through (a cone's flat tip on a sweep's floor, the end cap's rim through
   the tip's centre), the one passing through takes that point, within the snapping distance, and a branch that runs
   into a pole of its face's parameters (a disc's centre) ends at the pole when it lies on the other face (#163).
-* **A revolved part's seam in a sweep's end section** (the seam meridian along the section's outline) leaves the
-  Boolean open: the seam and the branches coincide.
+  Otherwise a branch reaching a pole passes through it: a branch found only up to a disc's centre counts as broken
+  and is traced again, and the tracer steps past the pole by projecting the point it aims at (#233).
+* **A revolved part's seam a hair off a sweep's end section** (turned 1e-5° to 0.01° from it) leaves the export mesh
+  open, though the Boolean's own mesh is closed: the face keeps a sliver between the branch and its seam (#243). On the
+  seam itself (0°, 180°, within the weld tolerance of it) the Boolean and its export are closed (#233).
 * **Tangent faces.** A branch along which the two faces' normals stay parallel (a cylinder lying on a plane) is a
   line of contact, not of crossing. It is left out of the branches and counted in `report.tangentContacts`. The two
   solids then touch along that line: the volume is right, but the result is not a manifold there (it is not, in

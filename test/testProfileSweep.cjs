@@ -327,6 +327,33 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
+	it("unites the cone with the groove when the groove's end plane holds the cone's seam meridian: closed, the volume as turned a quarter (#233)", function () {
+		// turned 0° or 180°, the cone's seam meridian lies in the groove's end plane: the plane cuts the tip disc along
+		// a diameter through its centre and along the seam, and meets the cone's side along the seam. The disc's mesh
+		// keeps the triangle that closes it against the plane where the cut runs out of the centre, and the exact
+		// shell puts each edge along the seam on the side of it where its face lies
+		var run = function (degrees, swap) {
+			var d = JSON.parse(JSON.stringify(arc));
+			d.nodes.turned_start.in.degrees = degrees;
+			if (swap) d.nodes.ga.in = { a : '@a', b : '@g' };
+			return new Graph().evaluate(d, { mesh : 'print' });
+		};
+		var quarter = run(90, false);
+		var exact = quarter.result.mesh.signedVolume(), exported = quarter.export.mesh.signedVolume();
+		// (the other order at 0° and 360°: the branch along the disc's diameter is traced through its centre; at
+		// 1e-9° it runs a hair beside the seam, within the weld tolerance of it)
+		[[0, false], [0, true], [180, false], [180, true], [360, false], [360, true], [1e-9, false], [1e-9, true]].forEach(function (c) {
+			var res = run(c[0], c[1]);
+			res.verdict.kind.should.not.equal('visual');
+			res.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+			res.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+			// turning the cone about its own axis moves no material: the Boolean's mesh has the same volume, and the
+			// export (meshed from the exact shell to 0.02 mm) the same to its own accuracy
+			Math.abs(res.result.mesh.signedVolume() / exact - 1).should.be.below(1e-6);
+			Math.abs(res.export.mesh.signedVolume() / exported - 1).should.be.below(1e-4);
+		});
+	});
+
 	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box", function () {
 		// (with 15° blends: 167's own 10° fold the section over, below)
 		var blend = 15, N = 256;
