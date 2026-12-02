@@ -1,113 +1,113 @@
 {
  "editor/samples/art-nouveau-vase.graph.json#vase": {
-  "analysis": "944a564ebadaf25a",
-  "view": "40f0c1ec8c4fcc2a",
-  "volume": 48165.426992885594,
+  "analysis": "54399527d67bcaf6",
+  "view": "b7856a87eef46db0",
+  "volume": 48165.42710400669,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 4 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "b5859ecafe62969f"
+  "stl": "30a6e161760fd594"
  },
  "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
   "analysis": "e4e1256cc6063e89",
-  "view": "6995701c8af60b6a",
+  "view": "4584240b31339bd3",
   "volume": 167888.0419829404,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": "d719ceaac53c7e73",
-  "stl": "2b196d1250532870"
+  "stl": "af1c48aefe65e6a0"
  },
  "editor/samples/fern-sprout.graph.json#sprout": {
-  "analysis": "7be1c00b8229597b",
-  "view": "d6375718e8375eca",
-  "volume": 12874.571590387475,
+  "analysis": "504b3fdb43143f1c",
+  "view": "ec6e174a783269ac",
+  "volume": 12874.571590387486,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 4 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "ff51cc1767c3279a"
+  "stl": "8f2e4fbff4d5d175"
  },
  "editor/samples/tulip-lamp.graph.json#lamp": {
-  "analysis": "87e9f957b8e25e2f",
-  "view": "384e7392610f1d8c",
-  "volume": 33717.40180147073,
+  "analysis": "77293de81352a772",
+  "view": "7590fceedc4a1db7",
+  "volume": 33717.40180147063,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 3 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "3cdbd69d0410f876"
+  "stl": "4552eb8e5e8ba51b"
  },
  "editor/samples/vine-column.graph.json#column": {
-  "analysis": "0d2d415c42eae5f1",
-  "view": "bae4b400911b7eb2",
-  "volume": 102622.06052553408,
+  "analysis": "aca2d1aec2c038d7",
+  "view": "48657470e460ed95",
+  "volume": 102622.06052553363,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 4 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "2071972b6eafe664"
+  "stl": "becb7fe4460065ef"
  },
  "editor/samples/wall-bracket.graph.json#bracket": {
-  "analysis": "7d1c5c4eb1845100",
-  "view": "1a21a8aa4bd3ccd8",
-  "volume": 21670.437969378392,
+  "analysis": "f5992ad9c81a7316",
+  "view": "e3dc19c276baf104",
+  "volume": 21670.437969378196,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 6 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "0c25a13d504c5663"
+  "stl": "7b5f00e2110b6390"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel": {
-  "analysis": "d9265803f1cb494e",
-  "view": "d47c9f813efb00e2",
-  "volume": 12232.64220747034,
+  "analysis": "8d7a979b3c80f185",
+  "view": "094dc0b34176cd38",
+  "volume": 12232.642207470337,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 9 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "64e33d09bf880113"
+  "stl": "48391c5812204491"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel-overlap": {
-  "analysis": "c61e6cfd43de7760",
-  "view": "70bc470917e1ea79",
-  "volume": 12235.313534326797,
+  "analysis": "9184f3b01e253c80",
+  "view": "c327ad86f052c1e5",
+  "volume": 12235.313534326795,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 9 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "5cb96fa148028bef"
+  "stl": "704243513e51cd9e"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#wheel": {
-  "analysis": "15bf17cd4d72a3e5",
-  "view": "69ab953e9e1fec40",
-  "volume": 12105.490671539363,
+  "analysis": "94db60fc7be7b974",
+  "view": "1bb2acd1b18e3e03",
+  "volume": 12105.49067153936,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 8 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "94d5243248b8ddd7"
+  "stl": "1c0dca06998787b2"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#block-pin": {
   "analysis": "40c98ac154367499",
-  "view": "398adceb5d7ddd05",
+  "view": "e33bc853bb9eac11",
   "volume": 2148.5500855579717,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "e0cdfef0174c4fa1"
+  "stl": "a60f958d1d955a95"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#box-slotted": {
   "analysis": "3e1854e69d8fef2f",
@@ -122,179 +122,179 @@
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#pin-block": {
   "analysis": "958a5ce162679f17",
-  "view": "00abde12e992a8e3",
+  "view": "35b260622593bd46",
   "volume": 2148.5502229730005,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "02225444fd318b66"
+  "stl": "ec519c264eb89d91"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#slotted": {
   "analysis": "5e36ba6b2c318834",
-  "view": "f753b6f5578e9944",
+  "view": "bd6a9185b245fce6",
   "volume": 7016.571857480299,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "dfc3a1216e8c2561"
+  "stl": "df2fecbd1bdc41e3"
  },
  "test/fixtures/507/C-operand-order.graph.json#flange-tube": {
   "analysis": "d534f7f60c7077c0",
-  "view": "9b1d45422f0ada0b",
+  "view": "dcc4a5394eb79e60",
   "volume": 4137.654285652716,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "d091042b079095f4"
+  "stl": "60be161bda1668cd"
  },
  "test/fixtures/507/C-operand-order.graph.json#tube-flange": {
   "analysis": "d144c5ad90d8ee7b",
-  "view": "0f0439407d2cf9b0",
+  "view": "5682d3a3a8a44fa7",
   "volume": 4137.65428565262,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "48d457c5ea97eaa2"
+  "stl": "3d0a971da1636b6c"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-2": {
-  "analysis": "b0db81c505e9e8b8",
-  "view": "64c2637657a280f2",
-  "volume": 19417.268632555297,
+  "analysis": "e4861437a1bd1b05",
+  "view": "36fb55ccf25ee9bd",
+  "volume": 19417.268632555293,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 5 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "f4853cafbda4aa93"
+  "stl": "ab0d4c7c0726d3e1"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-4": {
-  "analysis": "0c443bace2b6366c",
-  "view": "2f77e1f52aae33fb",
-  "volume": 15760.430621524814,
+  "analysis": "a3c80a1a8cb44888",
+  "view": "341ce1432484d52a",
+  "volume": 15760.430621524833,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 9 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "ebd0c981445e14d9"
+  "stl": "0e2f67a9d89ce27a"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-6": {
-  "analysis": "576628c27fb35826",
-  "view": "82f2e8525cf05a9a",
-  "volume": 12103.562457156342,
+  "analysis": "c5d3106bd8b8967e",
+  "view": "0c9419269504f0d8",
+  "volume": 12103.562457156353,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 13 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "7c5d78fc0609ecc6"
+  "stl": "100112e56f6fca3a"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-2": {
-  "analysis": "e67fd1d2539480cd",
-  "view": "3b4f77d290504fe1",
-  "volume": 4874.518787535293,
+  "analysis": "deeda76afcff2211",
+  "view": "075f6b1f5f77651f",
+  "volume": 4874.51878753529,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 4 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "33dc6703270784a3"
+  "stl": "3d0e7eb31fe40348"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-6": {
-  "analysis": "c8a94f7efe515290",
-  "view": "8d1a0f2cfd8f55a7",
-  "volume": 14623.587462705817,
+  "analysis": "5bc5fcf3d5288474",
+  "view": "465b907068c264e5",
+  "volume": 14623.587462705813,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 12 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "1872fcef0b072bfe"
+  "stl": "ba806d10349dfef6"
  },
  "test/fixtures/507/E-flush-union.graph.json#rim-spoke": {
   "analysis": "0ce3ebc024f142e7",
-  "view": "3f21729befd96e3d",
+  "view": "f1bed566e4cfd5a2",
   "volume": 7841.918197245671,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "c6e14d493f9f8b5a"
+  "stl": "d878f702dba09ea0"
  },
  "test/fixtures/export-open/N-stacked-rings.graph.json#solid": {
   "analysis": "f96d2fd0b16e9816",
-  "view": "86b1857191d8461b",
+  "view": "12150448dbf2bad2",
   "volume": 1390.8694430434243,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "ef78e1f0aea2c7a1"
+  "stl": "579f44ba72e051bd"
  },
  "test/fixtures/export-open/O-flush-walls.graph.json#solid": {
   "analysis": "78d354aa37d0d352",
-  "view": "d6dea5249a985bbb",
+  "view": "2b2a57cb72e88784",
   "volume": 11779.22129575955,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "c1b7c67558a603de"
+  "stl": "0f565d0aada26836"
  },
  "test/fixtures/export-open/P-flush-caps-bore.graph.json#solid": {
   "analysis": "a5b29b4ce096c5fa",
-  "view": "f58d9a8b8b0be889",
+  "view": "c5a2dacb52940529",
   "volume": 2823.190970719509,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 3 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "07adaf17c230b329"
+  "stl": "61bd133a7188d42b"
  },
  "test/fixtures/export-open/Q-cap-centre-on-edge.graph.json#solid": {
-  "analysis": "a0295ea39b3265f9",
-  "view": "a02f4cc3593eba48",
-  "volume": 3764.9501304872033,
+  "analysis": "5aba070294e68a9c",
+  "view": "f4f7f88863466bc6",
+  "volume": 3764.9501304872056,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "c3e76d749b9b2289"
+  "stl": "37c14a076a57c2fa"
  },
  "test/fixtures/export-open/R-lever-on-bored-ring.graph.json#solid": {
   "analysis": "d5be895bb1fa4f74",
-  "view": "c1cdd68dbe2753a4",
+  "view": "9a57b6d2984b2133",
   "volume": 5237.539138298892,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 3 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "e14aa5f4ab4f3b0e"
+  "stl": "4346d7d33f969f1b"
  },
  "test/fixtures/formats/cone-cut.graph.json#solid": {
   "analysis": "d9743add616a13c0",
-  "view": "026bceb35b272afc",
+  "view": "3852964dfecf8f9d",
   "volume": 49647.931780715735,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "ee5d97e98beafdc5"
+  "stl": "9f953d7224666300"
  },
  "test/fixtures/formats/crank-pair.graph.json#flywheel-1": {
   "error": "Graph: component \"crank1\" uses \"crank.graph.json\", but nothing was given to resolve components"
@@ -307,24 +307,24 @@
  },
  "test/fixtures/formats/crank.graph.json#connecting-rod": {
   "analysis": "dc53bf2f8dfe64f1",
-  "view": "2a5a224f375b8418",
+  "view": "2595936b8554b213",
   "volume": 3176.9056580200645,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 3 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "ff0583b5037ce28f"
+  "stl": "ce999f1b308de136"
  },
  "test/fixtures/formats/crank.graph.json#flywheel": {
   "analysis": "e1fb13c33e1ded1c",
-  "view": "1b89de1bed75d592",
+  "view": "458bda32ab44799b",
   "volume": 23093.76390580497,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 3 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "81bd6fa63e79b4fa"
+  "stl": "bd52dd82edea5e94"
  }
 }

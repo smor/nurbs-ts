@@ -233,6 +233,9 @@ describe("engine (src/engine)", function () {
 			["test/fixtures/507/B-rounded-rectangle-prism.graph.json", "slotted"],
 			["test/fixtures/507/C-operand-order.graph.json", "tube-flange"],
 			["test/fixtures/507/D-six-windows.graph.json", "one-by-one-2"],
+			// open edges at the disc's centre until the Boolean fixes of #236 to #266; closed since (docs/booleans.md)
+			["test/fixtures/507/D-six-windows.graph.json", "one-by-one-4"],
+			["test/fixtures/507/D-six-windows.graph.json", "one-by-one-6"],
 			["test/fixtures/formats/crank.graph.json", "flywheel"],
 			["test/fixtures/formats/crank-pair.graph.json", "rod-2", true],
 		];
@@ -270,26 +273,6 @@ describe("engine (src/engine)", function () {
 			});
 			var keys = new Set(pm.vertices.map(function (v) { return Buffer.from(new Float32Array(v).buffer).toString('hex'); }));
 			keys.size.should.equal(pm.vertices.length);
-		});
-
-		// The print mesh of 507's fixture D, output one-by-one-4, has open edges where windows cut a disc as sectors from its
-		// centre one at a time: docs/booleans.md records this limit (line 384 at origin/main 8dda6a0, "its export mesh has four
-		// open edges"), and #66 (Phase 7, BVH classification for Booleans) owns the fix. When the fix lands this test fails; it is
-		// then turned into a row of the table above (the manifold check), never deleted. It welds, snaps and hides nothing.
-		it("507/D one-by-one-4 still has open edges (docs/booleans.md, #66)", async function () {
-			var file0 = 'test/fixtures/507/D-six-windows.graph.json', d = doc(file0);
-			var file = await lib.EngineClient.local().export({ id : "one-by-one-4#1", doc : d, output : "one-by-one-4", format : "stl" });
-			file.ok.should.equal(true);
-			var pm = printOf(d, "one-by-one-4").mesh;
-			file.triangles.should.equal(pm.triangles.length);
-			pm.checkClosedManifold().boundaryEdges.should.be.above(0);
-			var accepted = false;
-			try {
-				var m = new wasm.Manifold(new wasm.Mesh(pm.toManifoldMesh()));
-				accepted = m.status() == 'NoError';
-				m.delete();
-			} catch (e) { accepted = false; }
-			accepted.should.equal(false);
 		});
 	});
 
