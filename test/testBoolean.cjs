@@ -94,6 +94,8 @@ describe("verb.solid.BrepBoolean", function(){
 			r.report.manifold.genus.should.be.equal(cases[name][2]);
 			r.report.intersectionCurves.should.be.equal(2);
 			r.report.maxCurveError.should.be.lessThan(1e-8);
+			// neighbouring regions agree on their sides: the same across own edges, opposite across a seam (#250)
+			r.report.regionConflicts.should.be.equal(0);
 			var m = manifold(r.mesh);
 			m.status().should.be.equal('NoError');
 			var ref = cases[name][1](manifold(meshes[0]), manifold(meshes[1]));
