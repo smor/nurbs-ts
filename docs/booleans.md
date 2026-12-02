@@ -14,7 +14,9 @@ The structure is the one used by CAD kernels (Parasolid, ACIS, Open CASCADE's Bo
 textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7.
 
 1. **Intersect faces** (`SurfaceIntersect.surfaces`). Every pair of faces from different solids whose control-point
-   boxes overlap is intersected, unless no point where they meet can be on the result (below). The method follows Patrikalakis and Maekawa, *Shape Interrogation for Computer Aided
+   boxes overlap, or come within the weld tolerance of each other, is intersected, unless no point where they meet
+   can be on the result (below). (A cube turned about z has its top at 9.999999999999998, not 10: its top face lies
+   on the other cube's to rounding, and the pair is intersected, #239.) The method follows Patrikalakis and Maekawa, *Shape Interrogation for Computer Aided
    Design and Manufacturing* (2002), ch. 5, and Barnhill and Kersey, "A marching method for parametric
    surface/surface intersection" (CAGD 7, 1990):
    * **Apart?** (`SurfaceIntersect.apart`). Over each knot span a surface lies in the convex hull of the control points
@@ -33,6 +35,13 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
        it until the signed distance changes sign. The loop is then traced by marching (`SurfaceIntersect.trace`).
      - A critical point at zero distance is a **point where the surfaces touch** without crossing. It is reported
        (`SurfaceIntersect.analyze(...).touching`), not lost.
+     - **Branches that cross where the surfaces touch** (two equal cylinders whose axes meet: two ellipses through two
+       points of tangency, #240). The point is found exactly: the signed distance from one surface to the other, as a
+       function on the first, has a saddle there at value 0, which Newton's method finds quadratically (the
+       collinear-normal Newton above can stop 1e-6 off it, where the collinear-normal points form a line along which
+       the distance grows only as a square). Every branch through it is cut there, so the four arcs that meet end on
+       the same point, bit for bit. The tracer keeps its heading through such a point: the normals' cross product
+       changes sign there, and taken as it is it would turn each step past the point back.
      - A loop that the grid finds but resolves with fewer than 24 vertices is traced again, finer, so it can trim a
        face.
    * **Refine each point.** The three-plane Newton step moves the point to where the two tangent planes and the plane
@@ -45,7 +54,10 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      It is found by Newton's method on that edge's isocurve against the other surface. The branch on the
      neighbouring face computes the same point from its side, and the two ends are joined.
    * **Split at seams.** Wherever a branch crosses the seam of a periodic face, insert an exact vertex there. It is
-     found by Newton's method on the isocurve at the seam against the other surface.
+     found by Newton's method on the isocurve at the seam against the other surface. A segment with an end at a pole
+     of the face (a disc's centre, where the isocurve along the seam's direction collapses to a point) does not cross
+     that seam: a branch straight through the centre jumps the angle by half a turn, and rounding alone would decide
+     the side (#235).
 2. **Triple points.** Where two branches cross inside a face, three faces meet. The crossing of the two polylines
    is refined by Newton's method on F(a) = G(b) = H(c) (six equations, six unknowns) and inserted into all three
    branches. This is how a notch through a rim works: the rim, the inner wall and the tool meet at one point.
@@ -329,11 +341,22 @@ within a tolerance (`ShellMesher.mesh(shell, tolerance)`, `src/solid/ShellMesher
 
 * **Tolerances.** `chordal` (mm), the largest distance from a triangle to its face; `angle` (degrees), the largest turn
   of the normal across a span; `maxEdge`. The presets: `print` (0.02 mm) and `view` (0.1 mm, 20°).
-* **Edges first.** Each edge is sampled once, adaptively, and both of its faces use those points: the mesh is closed and
-  manifold by construction, without welding.
+* **Edges first.** Each edge is sampled once, and both of its faces use those points: the mesh is closed and manifold
+  by construction, without welding. The samples follow the curve's shape, not its knots or where it starts: cut at its
+  corners, each piece is taken in equal steps of the integral of max(√(k / (8 tol)), k / angle, 1 / maxEdge) along its
+  length (k its curvature), in the fewest such steps whose chords all pass the check at their quarters. The same curve
+  written with other knots, or cut at another place (a cone's seam turned, #238), gets the same points, so the mesh's
+  volume does not change with it (1770.47 or 1771.5 mm³ by the seam's turn before, within 3e-5 of each other after).
+  The chords take half the chordal tolerance: a triangle on an edge also strays by the edge's own tolerance, and with
+  the other half it stays within the chordal one.
 * **Faces with no edges.** A closed surface on its own (a sphere, a torus) has no loops: its domain's sides are its
   seams and poles. It is meshed over its whole domain, opposite sides sampled at the same parameters so that a seam's
   two sides, and a pole's points, are one vertex each. (Its export mesh was empty before.)
+* **Edges beside a seam.** An edge's p-curve running along a side of its face's domain (a seam, a blend's contact
+  curve) is put exactly on it only where the edge lies on it in space, within its tolerance. An edge a hair beside a
+  seam (a branch along a meridian 1e-5° to 0.01° from it) bounds a true sliver of the face, which is meshed as it is;
+  closing it up left the seam and the edge open (#243). Its p-curve is on its own side of the seam: the shell's
+  nudge towards the face's side applies only to an edge on the seam itself.
 * **Loops that touch themselves.** Where an edge meets another edge of its face tangentially, at a point the Boolean
   left without a vertex on the second (the ends of a bar across a cup, tangent to its rim: #96), a sample of the first
   can fall on a chord of the second, and the face's polygon pinches through the middle of a segment. That chord is split
@@ -415,7 +438,9 @@ parts sharing a face. Three things make them work.
   a side of B lies along the same run too (two tubes end to end), the faces meet edge to edge and no branch is made.
   When the two sides match end to end, the pieces the meshes found along them are dropped too; when one covers only a
   stretch of the other (a box flush with a wider box's edge), they stay, and cut the longer side where the shorter
-  one ends.
+  one ends. A run at a side's end is kept however short it is (a turned box's corner just past another box's side
+  leaves a run a fraction of a step long), and the branches made from sides are never dropped as too short to reach
+  anything (#239).
 * **Sides that are the same curve share their points (#94).** Where two faces meet edge to edge and no branch is
   made (a rim standing on a disc of its outer radius), each would keep its own grid along that side: the disc's 64
   divisions round, the tube's 32, which do not meet. Both now get a cut along the side, at the finer grid's points
@@ -551,8 +576,18 @@ parts sharing a face. Three things make them work.
   either.
 * **Cuts reach the face's edge.** An open cut ends on the edge of its domain or on another cut. An end refined to a
   hair inside the edge is put on it, and an end at a pole (the centre of a cap) takes its neighbour's parameter there,
-  so that no sliver triangle bridges the cut. Regions are joined across the tessellation's own edges, not by welded
-  points, so two cut points close enough to weld do not join the regions on either side.
+  so that no sliver triangle bridges the cut. A cut that runs through a pole (a diameter of a disc) is split there into
+  two cuts that each end at it. Regions are joined across the tessellation's own edges, not by welded points, so two
+  cut points close enough to weld do not join the regions on either side.
+* **Cuts a hair from the side.** A cut point within the weld tolerance (in space) of a side of the domain, or of a
+  seam, is on it: it would be the same vertex as the side's point (a branch beside a seam turned 1e-9°, #233).
+* **Twins at a pole.** Next to a pole, a pole node on each side of a cut running into it can give two triangles of
+  the parameter plane that are one flat triangle in space, facing both ways (`FaceTessellation.twins`). Where both
+  sides are kept the two cover nothing and are dropped; where the cut keeps one side only (a plane through a cone's
+  seam meridian, cutting its tip disc along the seam, #233) the one kept closes the disc against the plane, and stays.
+* **Cuts along a seam.** A cut lying along a face's seam (a branch in a plane through the axis of a surface of
+  revolution, along its seam meridian) bounds the face on both sides of the seam: the boundary nodes on both sides
+  take its points, so the mesh on either side meets the neighbouring face at the same vertices (#233).
 
 The test "BrepBoolean degenerate configurations" runs 25 such cases (flush slots, notches, pockets, equal solids,
 boxes touching at a vertex, bores through a corner or along an edge, bosses, stacked cylinders, counterbores): each
@@ -608,6 +643,15 @@ nature, which is the honest answer.
   difference are all watertight and agree with manifold-3d.
 * Rim notches: branches meet at triple points. The result is watertight, and manifold-3d agrees on its genus and
   volume.
+* **Fuzz test** (`scripts/fuzz-booleans.mjs`, #250, not part of `npm run check`: about 3 s to a minute a case).
+  Two solids from a library of ten (box, slab, cylinder, disc, sphere, cone, torus, capsule, a groove section, a
+  pointed cone) are posed against each other by a seeded generator: at random, and at the poses that break kernels
+  (axes and multiples of 15°, 1e-7° and 1e-4° off them, faces flush). Each case runs union, common part and both
+  differences, in both orders where it matters, and passes when none throws or is visual, every result and print mesh
+  is a closed 2-manifold, and the exact volumes (`Graph.massProperties`) keep inclusion-exclusion and
+  V(A − B) = V(A) − V(A ∩ B) to 1e-4 of the larger operand. Failing cases are written as graph documents
+  (`--out`), and `--replay` runs one again. Known gaps it reports today: a sphere's and a capsule's exact shell (one
+  face closing on itself) have no measurable mass, and a cylinder's exact volume is 1e-4 short.
 
 ## Limits (next steps)
 
@@ -616,17 +660,22 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
 
 * **Branches through a vertex of a solid.** A branch may cross an edge between two faces, and two branches may cross
   inside a face. A branch that passes exactly through a corner where three faces of one solid meet is not handled.
-* **More than two branches crossing at one point** (four or more faces meeting) is not handled in general. Where
+* **More than two branches crossing at one point** (four or more faces meeting) is not handled in general (branches
+  of one pair of faces crossing where the faces touch are, above, #240). Where
   branches end at a point another passes through (a cone's flat tip on a sweep's floor, the end cap's rim through
   the tip's centre), the one passing through takes that point, within the snapping distance, and a branch that runs
   into a pole of its face's parameters (a disc's centre) ends at the pole when it lies on the other face (#163).
-* **A revolved part's seam in a sweep's end section** (the seam meridian along the section's outline) leaves the
-  Boolean open: the seam and the branches coincide.
+  Otherwise a branch reaching a pole passes through it: a branch found only up to a disc's centre counts as broken
+  and is traced again, and the tracer steps past the pole by projecting the point it aims at (#233).
 * **Tangent faces.** A branch along which the two faces' normals stay parallel (a cylinder lying on a plane) is a
   line of contact, not of crossing. It is left out of the branches and counted in `report.tangentContacts`. The two
   solids then touch along that line: the volume is right, but the result is not a manifold there (it is not, in
   exact arithmetic either), and the Model verdict calls it visual. Near-tangent pairs that do cross are traced as
-  usual.
+  usual. "Parallel" means a sine below `SurfaceIntersect.TANGENT_SINE` (1e-4): a point refined to 1e-9 on two
+  tangent faces has normals that far apart. At a degenerate point of a face (a disc's centre, a cone's apex), where
+  dS/du x dS/dv vanishes, the normal is the limit from inside the face, not rounding noise: a cone's flat tip lying on
+  a groove's floor, its centre on the line of contact, touches the floor there and does not cross it (#232). A seam
+  whose faces meet at a sine below `TANGENT_SINE` does not vote on a region's side either.
 * **Topology is certified on request, not by default.** Broken-up branches are detected (an end inside both domains,
   a piece lying on another, after Barton, Elber and Hanniel's single-component count, or a piece that turns straight
   back on itself, which the meshes' intersection produces where they cross at a grazing angle) and traced again. A

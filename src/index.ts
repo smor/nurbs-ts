@@ -24,6 +24,8 @@ import { SerializableBase, Deserializer } from "./core/Serialization.js";
 export type { ISerializable } from "./core/Serialization.js";
 import { SurfaceBoundingBoxTree } from "./core/SurfaceBoundingBoxTree.js";
 import { Trig } from "./core/Trig.js";
+import { Degrees } from "./core/Degrees.js";
+export type { SinCos } from "./core/Degrees.js";
 import { Vec } from "./core/Vec.js";
 import { Analyze, KnotMultiplicity } from "./eval/Analyze.js";
 import { Check } from "./eval/Check.js";
@@ -175,6 +177,7 @@ export {
     Deserializer,
     SurfaceBoundingBoxTree,
     Trig,
+    Degrees,
     Vec,
     Analyze,
     KnotMultiplicity,
@@ -296,6 +299,7 @@ export const core = {
     Deserializer,
     SurfaceBoundingBoxTree,
     Trig,
+    Degrees,
     Vec,
 };
 export const eval_ = {

@@ -19,6 +19,7 @@ import { TriMesh } from "../solid/TriMesh.js";
 import { Expr } from "./Expr.js";
 import { ProfileOffset } from "../solid/ProfileOffset.js";
 import { Wall } from "./Wall.js";
+import { Degrees } from "../core/Degrees.js";
 
 // A number in a model document: a literal, or an expression over the document's parameters (see `Expr`).
 export type ModelValue = number | string;
@@ -995,9 +996,8 @@ export class Model {
         if (f.rotate != null) {
             const ax = point( f.rotate.axis, "rotate.axis" ), len = Vec.norm( ax );
             if (len == 0) throw new Error( "Model: a rotation's axis must not be zero" );
-            const [x, y, z] = Vec.mul( 1 / len, ax ), a = num( f.rotate.degrees, "rotate.degrees" ) * Math.PI / 180;
-            const c = Math.cos( a ), s = Math.sin( a ), t = 1 - c;
-            const R = [[t * x * x + c, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + c, t * y * z - s * x], [t * x * z - s * y, t * y * z + s * x, t * z * z + c]];
+            // exact at quarter turns, and about a coordinate axis that coordinate kept exactly (#231)
+            const R = Degrees.rotation( ax, num( f.rotate.degrees, "rotate.degrees" ) );
             const o = f.rotate.about != null ? point( f.rotate.about, "rotate.about" ) : [0, 0, 0];
             // rotate about o: p -> R (p - o) + o
             then( R.map( (row, i) => [row[0], row[1], row[2], o[i] - (row[0] * o[0] + row[1] * o[1] + row[2] * o[2])] ) );

@@ -232,7 +232,7 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 	this.timeout(budget(600000));
 	var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'editor', 'samples', 'ceramics', 'italy-by-period.graph.json'), 'utf8'));
 
-	it('is a valid graph whose every output is documented and placed on the shelf', function () {
+	it('is a valid graph whose every output is documented and placed on the shelf @slow', function () {
 		var Ajv2020 = require('ajv/dist/2020').default;
 		var validate = new Ajv2020({ allErrors : true, strict : true, allowUnionTypes : true })
 			.compile(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'schema', 'graph.v2.schema.json'), 'utf8')));

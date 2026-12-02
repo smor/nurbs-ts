@@ -48,7 +48,20 @@ the planned additions, named here first so that they keep these names.
 
 Lengths are in millimetres and angles in degrees, everywhere, with no unit field and no conversion. The
 exceptions are the math nodes `math/sin` and `math/cos` and the expression functions `sin` and `cos`, which take
-radians as in every programming language (`math/rad` and `rad()` convert). Volumes are reported in mm³.
+radians as in every programming language (`math/rad` and `rad()` convert). The expression functions `sind`, `cosd`
+and `tand` take degrees. Volumes are reported in mm³.
+
+**Turns are exact at quarter turns.** Every turn given in degrees (a `transform`'s `rotate`, a pose, a motion, an
+extrusion's `twist`, `sind` and `cosd`) takes its sine and cosine from `Degrees.sinCos` (`src/core/Degrees.ts`, #231):
+the angle is reduced exactly to within 45° of a quarter turn before `Math.sin` and `Math.cos` see it, as `sinpi` and
+`cospi` do in IEEE 754-2008. So 90°, 180° and 270° give exactly 0 and ±1, 30° gives exactly 0.5, a huge angle such as
+3 600 090° is as exact as 90°, and a chain of quarter turns about x, y or z gives back every coordinate bit for bit
+(`sin(rad(180))` is still 1.2e-16: use `sind`). The turn's matrix comes from `Degrees.rotation`, whose diagonal
+kx² + c (ky² + kz²) is written so that no term cancels: a turn about x, y or z leaves that coordinate exactly as it was at
+any angle (the usual c + (1 − c) k² left a cube turned 91° about z with its top at 9.999999999999998, #239). Limits: an angle whose sine has no exact double (45°, 10°) is within a
+rounding of the true value, and those roundings add up along a chain of turns, a few units in the last place per turn
+(measured in `test/testDegrees.cjs`); a turn about an axis that is not x, y or z divides the axis by its length, which
+is not exact. Adding the angles of a chain before turning once belongs to the plane work (#224).
 
 ## Graph document, version 2
 

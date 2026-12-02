@@ -213,7 +213,9 @@ export class BrepBoolean {
         const paired : Array<[number, number, number, number]> = [];
         for (let i = 0; i < solids.length; i++) for (let j = i + 1; j < solids.length; j++) {
             solids[i].faces.forEach( (fa, ia) => solids[j].faces.forEach( (fb, ib) => {
-                if (!BrepBoolean.boxesOverlap( BrepSolid.faceBox( fa ), BrepSolid.faceBox( fb ) )) return;
+                // (faces that meet only within the weld tolerance meet: a cube turned about z keeps its top at 10 only to
+                // rounding, 9.999999999999998, and its top face lies on the other's, #239)
+                if (!BrepBoolean.boxesOverlap( BrepSolid.faceBox( fa ), BrepSolid.faceBox( fb ), weldTol )) return;
                 if (active != null && !BrepBoolean.boxesOverlap( active[i][ia], active[j][ib] )) { facePairs.skipped++; return; }
                 facePairs.intersected++;
                 paired.push( [i, ia, j, ib] );
@@ -690,7 +692,11 @@ export class BrepBoolean {
         solids.forEach( (solid, si) => solid.faces.forEach( (face, fi) => {
             const t = FaceMesher.mesh( face, cuts[si][fi], welder );
             const regions = BrepBoolean.regions( t );
-            const emit = (reg : Array<number>, flip : boolean) => {
+            // the regions kept, with their sides; emitted once all are known: twins both kept are dropped (see
+            // `FaceTessellation.twins`)
+            const keptRegions : Array<{ reg : Array<number>, flip : boolean }> = [];
+            const emit = (reg : Array<number>, flip : boolean) => { keptRegions.push( { reg : reg, flip : flip } ); };
+            const emitNow = (reg : Array<number>, flip : boolean) => {
                 for (const k of reg) {
                     const tri = t.triangles[k];
                     const a = t.ids[tri[0]], b = t.ids[tri[1]], c = t.ids[tri[2]];
@@ -752,6 +758,14 @@ export class BrepBoolean {
                 emit( reg, flip );
             }
             for (const x of fills) if (keptFlip != null) emit( x.reg, keptFlip );
+            const kept = new Set<number>();
+            for (const x of keptRegions) for (const k of x.reg) kept.add( k );
+            const drop = new Set<number>();
+            for (const [j, k] of t.twins) if (kept.has( j ) && kept.has( k )) { drop.add( j ); drop.add( k ); }
+            for (const x of keptRegions) {
+                const reg = drop.size > 0 ? x.reg.filter( k => !drop.has( k ) ) : x.reg;
+                if (reg.length > 0) emitNow( reg, x.flip );
+            }
         } ) );
         for (const b of blends) {
             const ids = b.points.map( p => welder.id( p ) );
@@ -938,7 +952,10 @@ export class BrepBoolean {
                 let nb = Vec.normalized( Vec.cross( db[1][0], db[0][1] ) );
                 if (otherFace.reversed) nb = Vec.mul( -1, nb );
                 const along = Vec.cross( na, nb );
-                if (Vec.norm( along ) < 1e-9) continue; // tangent here: no clean side
+                // tangent here: no clean side, left to the ray test. The threshold is the one the intersection calls
+                // tangent: below it the normals differ by refinement error alone, and the side a vote gives is noise
+                // (a seam along an edge of this face where the faces only touch, #232)
+                if (Vec.norm( along ) < SurfaceIntersect.TANGENT_SINE) continue;
                 const T = Vec.normalized( along );
                 let d = Vec.sub( t.points[c], mid );
                 d = Vec.sub( d, Vec.mul( Vec.dot( d, na ), na ) );
@@ -2191,8 +2208,9 @@ export class BrepBoolean {
         } ) );
     }
 
-    private static boxesOverlap( a : { min : Point, max : Point }, b : { min : Point, max : Point } ) : boolean {
-        for (let k = 0; k < 3; k++) if (a.max[k] < b.min[k] || b.max[k] < a.min[k]) return false;
+    // Whether two boxes meet, or come within `gap` of each other.
+    private static boxesOverlap( a : { min : Point, max : Point }, b : { min : Point, max : Point }, gap = 0 ) : boolean {
+        for (let k = 0; k < 3; k++) if (a.max[k] + gap < b.min[k] || b.max[k] + gap < a.min[k]) return false;
         return true;
     }
 }
