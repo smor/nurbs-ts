@@ -375,6 +375,28 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
+	it("exports the cone united with the groove with one volume whatever its seam turn, to 1e-4 on the print mesh (#238)", function () {
+		// at 10° and 77.5° the print mesh held 1770.47 mm3, at 7.5° and 300° 1771.36 to 1771.51 (the exact shell, about
+		// 1771.85 at every turn): the cone's seam cuts its ring with the groove at another place, and each piece's
+		// samples followed its knots and where it started. Edges are now sampled by their own shape, and within the
+		// tolerance everywhere (the triangles on them were up to the tolerance plus the edge's own)
+		var volumes = [];
+		[7.5, 10, 77.5, 300].forEach(function (degrees) {
+			[false, true].forEach(function (swap) {
+				var d = JSON.parse(JSON.stringify(arc));
+				d.nodes.turned_start.in.degrees = degrees;
+				if (swap) d.nodes.ga.in = { a : '@a', b : '@g' };
+				var res = new Graph().evaluate(d, { mesh : 'print' });
+				res.verdict.kind.should.not.equal('visual');
+				var m = res.export.mesh;
+				m.checkClosedManifold().closedManifold.should.be.true();
+				res.export.deviation.should.be.below(res.export.tolerance.chordal);
+				volumes.push(m.signedVolume());
+			});
+		});
+		(Math.max.apply(null, volumes) / Math.min.apply(null, volumes) - 1).should.be.below(1e-4);
+	});
+
 	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box", function () {
 		// (with 15° blends: 167's own 10° fold the section over, below)
 		var blend = 15, N = 256;

@@ -380,10 +380,9 @@ export class Graph {
         if (!c.overlap) return { ...c, interference : null };
         const ri = run( "clearance:both" );
         const shell = this.shellOf( ri ), mesh = this.exportMesh( ri, "print" ).mesh;
-        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-        for (const v of mesh.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min( lo[k], v[k] ); hi[k] = Math.max( hi[k], v[k] ); }
+        const box = ShellMesher.box( shell, mesh );
         const deep = Clearance.deepest( mesh );
-        return { ...c, interference : { volume : shell.volume ?? MassPropertiesOf.shell( shell ).volume, box : { min : lo, max : hi },
+        return { ...c, interference : { volume : shell.volume ?? MassPropertiesOf.shell( shell ).volume, box : box,
             deepest : deep?.point ?? null, depth : deep?.depth ?? 0 } };
     }
 

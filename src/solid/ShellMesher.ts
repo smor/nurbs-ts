@@ -25,6 +25,15 @@ export interface ShellMesh {
     deviation : number;
 }
 
+// Steps per knot span in the integral of an edge's sampling measure (enough that its trapezoid sum is the measure to a
+// few percent on a degree-3 span), and in the search for an edge's extremes.
+const SUBSTEPS = 32;
+// The share of the chordal tolerance an edge's chords may take. A triangle on an edge strays from its face by the
+// chord's sag plus the edge's own distance from the face (its tolerance), and inside by up to the tolerance plus that
+// (the faces' check): with the chords at half the tolerance, the triangles on the edges stay within it (#238). It also
+// halves the volume the chords cut off, which is what changed when an edge was cut or written otherwise.
+const EDGE_SHARE = 0.5;
+
 // The presets: for printing (within 0.02 mm, under a 3D printer's resolution), for viewing (coarser, with an angle
 // bound so that shading stays smooth).
 const PRESETS : { [name : string] : MeshTolerance } = {
@@ -34,9 +43,9 @@ const PRESETS : { [name : string] : MeshTolerance } = {
 
 // Tessellation of an exact shell by tolerance (#72, section 1).
 //
-// * Edges first. Each edge is sampled once, adaptively: a span is split while its chord strays from the curve by more
-//   than the chordal tolerance, or turns by more than the angle. Both faces of the edge use those very points, so the
-//   mesh is closed and manifold by construction, without welding.
+// * Edges first. Each edge is sampled once, by its shape (`sampleCurve`): at equal steps of a measure of how many
+//   chords within half the chordal tolerance, and within the angle, its curvature needs. Both faces of the edge use
+//   those very points, so the mesh is closed and manifold by construction, without welding.
 // * Faces in their parameters. A face's loops, at its edges' samples (through their p-curves), bound a constrained
 //   Delaunay triangulation of its parameter rectangle, scaled to the face's lengths. Inside, a grid follows the
 //   surface's curvature in each direction: the sag of a chord of length L on radius r is about L^2 / (8 r), so lines
@@ -95,7 +104,7 @@ export class ShellMesher {
         const vertexOf = shell.vertices.map( p => mesh.addVertex( p ) );
         // each edge's samples: parameters on its curve, and the mesh vertices (its ends are the shell's)
         const samples = shell.edges.map( e => {
-            const ts = ShellMesher.sampleCurve( e.curve, tol, angle, maxEdge );
+            const ts = ShellMesher.sampleCurve( e.curve, EDGE_SHARE * tol, angle, maxEdge );
             const ids = ts.map( (t, k) => k == 0 ? vertexOf[e.start] : k == ts.length - 1 ? vertexOf[e.end] : mesh.addVertex( Eval.rationalCurvePoint( e.curve, t ) ) );
             return { ts : ts, ids : ids };
         } );
@@ -217,67 +226,112 @@ export class ShellMesher {
         return uv.map( (p, k) => ({ uv : p, id : ids[k] }) );
     }
 
-    // Parameters along a curve: its knot spans halved, then each span split while its chord strays from the curve at
-    // its middle (or at its quarters) by more than tol, turns by more than the angle, or is longer than maxEdge.
-    private static sampleCurve( c : NurbsCurveData, tol : number, angle : number, maxEdge : number ) : Array<number> {
-        const ks = c.knots.filter( (k, i) => i == 0 || k > c.knots[i - 1] );
-        const out : Array<number> = [ks[0]];
-        const P = (t : number) => Eval.rationalCurvePoint( c, t );
-        const D = (t : number) => Eval.rationalCurveDerivatives( c, t, 1 )[1];
-        const split = (a : number, b : number, pa : Point, pb : Point, depth : number) => {
-            const m = 0.5 * (a + b);
-            let need = false;
-            if (depth < 24) {
-                const chord = Vec.dist( pa, pb );
-                for (const f of [0.25, 0.5, 0.75]) {
-                    const q = P( a + f * (b - a) ), l = Vec.lerp( f, pb, pa );
-                    if (Vec.dist( q, l ) > tol) { need = true; break; }
-                }
-                if (!need && chord > maxEdge) need = true;
-                if (!need && angle < Infinity) {
-                    const da = D( a ), db = D( b ), na = Vec.norm( da ), nb = Vec.norm( db );
-                    if (na > 0 && nb > 0 && Math.acos( Math.max( -1, Math.min( 1, Vec.dot( da, db ) / (na * nb) ) ) ) > angle) need = true;
+    /**
+     * A shell's box from its mesh: the mesh's vertices, and its edges' extremes along the axes, found exactly (where a
+     * coordinate's derivative changes sign, in SUBSTEPS steps per knot span, then by bisection to the parameter's
+     * rounding). Exact where the shell's extremes lie on its edges (a disc, a cylinder cut square); otherwise within the
+     * mesh's tolerance inside it, since the vertices lie on the faces.
+     */
+    public static box( shell : BrepShell, mesh : TriMesh ) : { min : Point, max : Point } {
+        const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+        const take = (p : Point) => { for (let k = 0; k < 3; k++) { min[k] = Math.min( min[k], p[k] ); max[k] = Math.max( max[k], p[k] ); } };
+        for (const v of mesh.vertices) take( v );
+        for (const e of shell.edges) {
+            const c = e.curve, D = (t : number) => Eval.rationalCurveDerivatives( c, t, 1 )[1];
+            const ks = c.knots.filter( (k, i) => i == 0 || k > c.knots[i - 1] );
+            take( Eval.rationalCurvePoint( c, ks[0] ) );
+            take( Eval.rationalCurvePoint( c, ks[ks.length - 1] ) );
+            for (let k = 0; k + 1 < ks.length; k++) for (let j = 0; j < SUBSTEPS; j++) {
+                const x0 = ks[k] + (ks[k + 1] - ks[k]) * j / SUBSTEPS, x1 = ks[k] + (ks[k + 1] - ks[k]) * (j + 1) / SUBSTEPS;
+                const d0 = D( x0 ), d1 = D( x1 );
+                for (let axis = 0; axis < 3; axis++) {
+                    if (!(d0[axis] * d1[axis] < 0)) continue;
+                    let lo = x0, hi = x1;
+                    for (let it = 0; it < 64; it++) {
+                        const m = 0.5 * (lo + hi);
+                        if (m <= lo || m >= hi) break;
+                        if (D( m )[axis] * d0[axis] > 0) lo = m; else hi = m;
+                    }
+                    take( Eval.rationalCurvePoint( c, 0.5 * (lo + hi) ) );
                 }
             }
-            if (need) { const pm = P( m ); split( a, m, pa, pm, depth + 1 ); split( m, b, pm, pb, depth + 1 ); }
-            else out.push( b );
-        };
-        for (let i = 0; i + 1 < ks.length; i++) {
-            const a = ks[i], b = ks[i + 1], m = 0.5 * (a + b);
-            const pa = P( a ), pm = P( m ), pb = P( b );
-            split( a, m, pa, pm, 0 ); split( m, b, pm, pb, 0 );
         }
-        return ShellMesher.thin( c, out, tol, angle, maxEdge );
+        return { min : min, max : max };
     }
 
-    // Samples that a coarser polyline can do without: a straight edge whose knot spans were halved needs only its
-    // ends. A sample is dropped while the chord over it still meets the tolerance (greedy, from the start).
-    private static thin( c : NurbsCurveData, ts : Array<number>, tol : number, angle : number, maxEdge : number ) : Array<number> {
-        if (ts.length <= 2) return ts;
+    // Parameters along a curve, placed by its geometry alone, not by its knots or where it starts: the same curve,
+    // written with other knots or cut elsewhere (a seam turned, #238), gets the same points to within a step's drift.
+    //
+    // The curve is cut at its corners (knots of full multiplicity, where the tangent may jump). Along each piece, the
+    // number of segments a length ds needs is ds times the largest of sqrt(k / (8 tol)) (the sag of a chord of length L
+    // on curvature k is k L^2 / 8), k / angle (the tangent turns by k L), and 1 / maxEdge; the samples are put at
+    // equal steps of that measure's integral. Then each segment's chord is checked at its quarters against the
+    // tolerance and the angle; while one fails, the piece is taken in one more equal step (the measure is only an
+    // estimate on a curve whose curvature changes within a step).
+    private static sampleCurve( c : NurbsCurveData, tol : number, angle : number, maxEdge : number ) : Array<number> {
         const P = (t : number) => Eval.rationalCurvePoint( c, t );
-        const out = [ts[0]];
-        let a = 0;
-        while (a < ts.length - 1) {
-            let b = a + 1;
-            // reach as far as the chord from a stays within the tolerance of every sample and midpoint in between
-            while (b + 1 < ts.length) {
-                const pa = P( ts[a] ), pb = P( ts[b + 1] );
-                if (Vec.dist( pa, pb ) > maxEdge) break;
-                let ok = true;
-                for (let k = a; k <= b && ok; k++) for (const t of [ts[k], 0.5 * (ts[k] + ts[k + 1])]) {
-                    const f = (t - ts[a]) / (ts[b + 1] - ts[a]);
-                    if (Vec.dist( P( t ), Vec.lerp( f, pb, pa ) ) > tol) { ok = false; break; }
-                }
-                if (ok && angle < Infinity) {
-                    const da = Eval.rationalCurveDerivatives( c, ts[a], 1 )[1], db = Eval.rationalCurveDerivatives( c, ts[b + 1], 1 )[1];
-                    const na = Vec.norm( da ), nb = Vec.norm( db );
-                    if (na > 0 && nb > 0 && Math.acos( Math.max( -1, Math.min( 1, Vec.dot( da, db ) / (na * nb) ) ) ) > angle) ok = false;
-                }
-                if (!ok) break;
-                b++;
+        const D = (t : number) => Eval.rationalCurveDerivatives( c, t, 1 )[1];
+        // the corners: the ends, and every inner knot repeated degree times
+        const ks = c.knots.filter( (k, i) => i == 0 || k > c.knots[i - 1] );
+        const corners = ks.filter( (k, i) => i == 0 || i == ks.length - 1 || c.knots.filter( x => x == k ).length >= c.degree );
+        // segments needed per unit of parameter
+        const rate = (t : number) => {
+            const d = Eval.rationalCurveDerivatives( c, t, 2 ), sp = Vec.norm( d[1] );
+            if (!(sp > 0)) return 0;
+            const k = Vec.norm( Vec.cross( d[1], d[2] ) ) / (sp * sp * sp);
+            return sp * Math.max( Math.sqrt( k / (8 * tol) ), angle < Infinity ? k / angle : 0, maxEdge < Infinity ? 1 / maxEdge : 0 );
+        };
+        // a chord that strays from the curve at its quarters by more than the tolerance, or turns by more than the angle
+        const fails = (a : number, b : number) => {
+            const pa = P( a ), pb = P( b );
+            if (Vec.dist( pa, pb ) > maxEdge) return true;
+            for (const f of [0.25, 0.5, 0.75]) if (Vec.dist( P( a + f * (b - a) ), Vec.lerp( f, pb, pa ) ) > tol) return true;
+            if (angle < Infinity) {
+                const da = D( a ), db = D( b ), na = Vec.norm( da ), nb = Vec.norm( db );
+                if (na > 0 && nb > 0 && Math.acos( Math.max( -1, Math.min( 1, Vec.dot( da, db ) / (na * nb) ) ) ) > angle) return true;
             }
-            out.push( ts[b] );
-            a = b;
+            return false;
+        };
+        const out : Array<number> = [corners[0]];
+        // a curve whose control points all lie within the tolerance of its start is a point to it (a pole's isocurve):
+        // the curve lies in their hull, so its ends do (its turning there is no shading's)
+        const p0 = P( corners[0] );
+        if (c.controlPoints.every( q => Vec.dist( Eval.dehomogenize( q ), p0 ) <= tol )) return corners;
+        for (let i = 0; i + 1 < corners.length; i++) {
+            const a = corners[i], b = corners[i + 1];
+            // the measure's integral by the trapezoid rule, SUBSTEPS steps in each knot span of the piece
+            const ts : Array<number> = [a];
+            for (let k = 0; k + 1 < ks.length; k++) for (let j = 0; j < SUBSTEPS; j++) {
+                const x = ks[k] + (ks[k + 1] - ks[k]) * j / SUBSTEPS;
+                if (x > a && x < b) ts.push( x );
+            }
+            ts.push( b );
+            const r = ts.map( rate ), M = [0];
+            for (let j = 1; j < ts.length; j++) M.push( M[j - 1] + 0.5 * (r[j - 1] + r[j]) * (ts[j] - ts[j - 1]) );
+            const total = M[M.length - 1];
+            // the parameters of n equal steps of the measure (linear in each step of the table)
+            const steps = (n : number) => {
+                const at : Array<number> = [a];
+                let j = 0;
+                for (let s = 1; s < n; s++) {
+                    const m = total * s / n;
+                    while (j + 2 < M.length && M[j + 1] < m) j++;
+                    const f = M[j + 1] > M[j] ? Math.min( 1, Math.max( 0, (m - M[j]) / (M[j + 1] - M[j]) ) ) : 0;
+                    at.push( ts[j] + f * (ts[j + 1] - ts[j]) );
+                }
+                at.push( b );
+                return at;
+            };
+            // the fewest equal steps whose chords all pass (the measure is an estimate where the curvature changes within
+            // a step, so it may take a few more than it says); past twice its count, the chords that fail are halved
+            const n0 = Math.max( 1, Math.ceil( total ) );
+            let at = steps( n0 );
+            for (let n = n0 + 1; n <= 2 * n0 + 1 && at.some( (t, s) => s + 1 < at.length && fails( t, at[s + 1] ) ); n++) at = steps( n );
+            const split = (x : number, y : number, depth : number) => {
+                if (depth < 24 && fails( x, y )) { const m = 0.5 * (x + y); split( x, m, depth + 1 ); split( m, y, depth + 1 ); }
+                else out.push( y );
+            };
+            for (let s = 0; s + 1 < at.length; s++) split( at[s], at[s + 1], 0 );
         }
         return out;
     }

@@ -306,6 +306,8 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 		});
 	});
 	it('unites two equal cylinders whose axes meet at any turn: closed, genus 0, volume 2 pi r^2 L - 16 r^3 / 3 (#240)', function(){
+		// (twelve unions with their print meshes: about 18 s here, past the suite's 20 s on CI)
+		this.timeout(budget(120000));
 		// the turned one stays at right angles to the other, so the common part is the Steinmetz solid at every turn
 		var doc = function (d, swap) { return { version : 2, nodes : {
 			a : { type : 'primitive/cylinder', in : { radius : 3, height : 30 } }, a0 : { type : 'transform/move', in : { of : '@a', x : 0, y : 0, z : -15 } },

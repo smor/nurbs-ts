@@ -341,8 +341,14 @@ within a tolerance (`ShellMesher.mesh(shell, tolerance)`, `src/solid/ShellMesher
 
 * **Tolerances.** `chordal` (mm), the largest distance from a triangle to its face; `angle` (degrees), the largest turn
   of the normal across a span; `maxEdge`. The presets: `print` (0.02 mm) and `view` (0.1 mm, 20°).
-* **Edges first.** Each edge is sampled once, adaptively, and both of its faces use those points: the mesh is closed and
-  manifold by construction, without welding.
+* **Edges first.** Each edge is sampled once, and both of its faces use those points: the mesh is closed and manifold
+  by construction, without welding. The samples follow the curve's shape, not its knots or where it starts: cut at its
+  corners, each piece is taken in equal steps of the integral of max(√(k / (8 tol)), k / angle, 1 / maxEdge) along its
+  length (k its curvature), in the fewest such steps whose chords all pass the check at their quarters. The same curve
+  written with other knots, or cut at another place (a cone's seam turned, #238), gets the same points, so the mesh's
+  volume does not change with it (1770.47 or 1771.5 mm³ by the seam's turn before, within 3e-5 of each other after).
+  The chords take half the chordal tolerance: a triangle on an edge also strays by the edge's own tolerance, and with
+  the other half it stays within the chordal one.
 * **Faces with no edges.** A closed surface on its own (a sphere, a torus) has no loops: its domain's sides are its
   seams and poles. It is meshed over its whole domain, opposite sides sampled at the same parameters so that a seam's
   two sides, and a pole's points, are one vertex each. (Its export mesh was empty before.)
