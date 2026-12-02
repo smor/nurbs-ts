@@ -54,6 +54,15 @@ in the nightly gate, so a wrong import fails the build rather than waiting for a
   that makes every tessellated result watertight without welding.
 * **Meshes.** `TriMesh` is an indexed triangle mesh. It is the only output that leaves the library for
   fabrication (STL/OBJ, manifold-3d).
+* **Wires.** In the model layer, `Wires` (`src/model/Wires.ts`) holds the 13 types a wire can carry, the lattice
+  (curves, surfaces, solids and meshes are geometry) and the conversion table, version 1, which the compiler (`Graph`)
+  and the editor both ask, so the editor draws no wire the compiler refuses. A curve is kept as its definition and
+  sampled by each consumer at its own samples. `WireValues` (`src/model/WireValues.ts`) turns a value into numbers and,
+  for a preview, into the data to draw it (a curve's polyline, a surface's or a mesh's triangles) within a tolerance;
+  it is for display only, and nothing builds from it. The graph's formats and limits: [formats.md](formats.md#wire-types).
+* **Values in the editor.** Every evaluation of a document in the editor's worker comes with its values
+  (`Graph.values`: type, persistent name, value, and the preview of the nodes in `view.preview`), and, when it fails,
+  the node and port that failed, so the editor can draw the readouts, the previews and the failed wire.
 
 ## How a Boolean with fillets runs
 

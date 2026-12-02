@@ -154,10 +154,12 @@ fields.
 | `model` | `ModelDocument` | The model document the graph compiled to |
 | `params` | object | The parameters' values |
 | `looks` | array, optional | The looks that reach the output: `{ id, kind, values, faces }`, `faces` being face names |
+| `values` | array | Every value the document gives (`Graph.values`, #175): `{ node, port, type, kind?, name, value?, error?, preview? }`. The nodes in the document's `view.preview` carry `preview`, the data to draw them (a curve's `polyline`, a surface's or a mesh's `pos`, `idx` and `loops`), whose buffers are transferred |
+| `error` | string, optional | Why `Graph.values` could not be asked (then `values` is empty); the result itself is ok |
 | `pos`, `idx`, `face`, `names`, `normal` | | The analysis mesh: the Booleans' own, at once |
 
-Or, when the evaluation fails: `kind`, `view`, `seq`, `ok` false, `error` (the message), `ms`, and `failure` when the
-evaluation says where (see below).
+Or, when the evaluation fails: `kind`, `view`, `seq`, `ok` false, `error` (the message), `ms`, `failure` when the
+evaluation says where (see below), and `values`: the values that compile, as on an ok result, previews included.
 
 **refine**: the second answer, the view mesh.
 
@@ -198,6 +200,7 @@ It is absent when a newer request of the view came in first, or when the view me
 | `verdict` | `{ kind, reasons }` | `"buildable"` when every shown output is, `"unproven"` when each is buildable or unproven, else `"visual"` |
 | `error` | string, optional | The failures joined by "; ", when there are any |
 | `failures` | array | Each output that failed: `output`, `error`, and where (`stage`, `node`, `type`, `port`) when the evaluation says |
+| `values` | array | Every value the document gives, as in result, with no preview (previews are not drawn on the shelf) |
 
 **done**: the last answer to every evaluate request.
 
@@ -296,7 +299,7 @@ on it. Fields and kinds are only ever added; a change that removes or renames a 
 client written for version 1 keeps working with a later engine that adds fields, because it ignores what it does not
 know.
 
-The wire values of #175 (`Graph.values`) will arrive as new fields on the result and shelf replies, with
+The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on the result and shelf replies, with
 `ENGINE_PROTOCOL` unchanged.
 
 ## Known limits

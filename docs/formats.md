@@ -97,7 +97,7 @@ is not exact. Adding the angles of a chain before turning once belongs to the pl
 | `meta` | no | about the document: `name`, `description`, anything else; never read by the evaluator |
 | `machine` | no | the machine every output is checked against for its verdict: a key of `Makeable.MACHINES` (`"fdm"`, `"sla"`, ...) or a machine object |
 | `components` | no | the document's own components, by name: graph documents its `"#name"` instances use ([Components](#components)) |
-| `view` | no | the editor's state: `nodes` (positions by id), `show` (the node on display), anything else |
+| `view` | no | the editor's state: `nodes` (positions by id), `show` (the node on display), `preview` (the ids of the nodes whose value is drawn in the 3D view), anything else |
 
 Any other top-level key is refused. `meta` and `view` never change what is built: editing them rebuilds nothing.
 
@@ -126,6 +126,15 @@ An input value is one of:
 | profile | a half-section, points `"r z; r z; ..."` in millimetres from the base up (`freeform/vessel`); empty for none where the port allows it |
 | points | a closed outline, points `"x, y; x, y, r; ..."` (`freeform/prism`); each value a number or an expression over number nodes, an optional third value rounding that corner |
 | outline | a planar region as JSON, `{ "outer": path, "holes": [path, ...] }` (`profile/extrude`; see Profiles below) |
+| integer | a whole number (`7`), an expression that comes out whole, or a wire from an `integer` node; checked when evaluated |
+| boolean | `true` or `false` |
+| colour | `"#rrggbb"` |
+| domain | `[from, to]`, each a number or an expression; or a wire from a number node, which stands for `[0, n]` |
+| point, vector | `[x, y, z]`, each a number or an expression; a vector port also takes a wire from a point |
+| plane | `{ "origin": [x, y, z], "x": [x, y, z], "y": [x, y, z] }` |
+| curve | a wire from a curve node (`"@rail"`); optional, and it takes the place of the ports it replaces (see [Wire types](#wire-types)) |
+| surface, mesh | a wire (`"@node"`) |
+| geometry | a wire from a curve, a surface or a mesh: the transforms' port beside `of` (see [Wire types](#wire-types)) |
 
 #### Profiles
 
@@ -247,9 +256,157 @@ the second rail as `rail2` (and `height`, `startTangent2`, `endTangent2`).
   (90° or 30° closes; a seam in the plane, 0° or 180°, does not yet). A part moved off the end by a few hundredths
   does not close either: its faces then cross the sweep's within that distance.
 
-A wire is `"@id"` (the node's first output) or `"@id.port"`. Wires are typed: a number cannot go into a solid input or
-the reverse. Number nodes (`number`, `expression`, the `math/` nodes) form an acyclic graph of parameters; a cycle is
-refused.
+A wire is `"@id"` (the node's first output) or `"@id.port"`. Wires are typed ([Wire types](#wire-types)): a number
+cannot go into a solid input or the reverse. Number nodes (`number`, `expression`, the `math/` nodes) form an acyclic
+graph of parameters; a cycle is refused.
+
+### Wire types
+
+A wire carries a value of one of 13 types. A node's output has a type, a port takes a type, and the compiler and the
+editor both ask one table (`Wires`, `src/model/Wires.ts`) whether a wire fits, so the editor cannot draw a wire that
+the compiler refuses. A type has a JSON form for the ports that hold it written down (a value node's `value`, the
+`plane` and `angles` of an arc); a solid and a mesh have none and are only ever wired.
+
+| Type | Family | JSON form | Example | Given by |
+|---|---|---|---|---|
+| number | numbers | a number, or an expression over number nodes | `24`, `"h + 10"` | `number`, `expression`, `math/` |
+| integer | numbers | a whole number, checked when evaluated | `7` | `integer` |
+| boolean | numbers | `true` or `false` | `true` | `boolean` |
+| domain | numbers | `[from, to]` | `[2, 9.5]` | `domain` |
+| point | placement | `[x, y, z]` | `[1, 2.5, -3]` | `point` |
+| vector | placement | `[x, y, z]` | `[0, 1, 0]` | `vector` |
+| plane | placement | `{ origin, x, y }`, each `[x, y, z]`; the node that takes it makes the axes unit and square (z is x × y) | `{ "origin": [0, 0, 0], "x": [1, 0, 0], "y": [0, 1, 0] }` | `plane` |
+| curve | curves | a NURBS, `{ degree, knots, points, weights? }` | `{ "degree": 1, "knots": [0, 0, 1, 1], "points": [[0, 0, 0], [10, 0, 0]] }` | `curve`, `curve/function`, `curve/line`, `curve/arc`, `curve/circle`, a transform's `geometry` |
+| surface | surfaces and solids | a NURBS, `{ degreeU, degreeV, knotsU, knotsV, points, weights? }`, `points` a grid | see `test/fixtures/wires/types.graph.json` | `surface`, a transform's `geometry` |
+| solid | surfaces and solids | a wire only, `"@node"` | `"@box"` | every solid node |
+| mesh | surfaces and solids | a wire only | `"@mesh"` | `mesh/from-solid`, a transform's `geometry` |
+| text | text and colour | a string, written in the `text` node | `"Rev A"` | `text` |
+| colour | text and colour | `"#rrggbb"` | `"#b5653a"` | `colour` |
+
+**The lattice.** Function, line, arc, circle and NURBS curves are all a `curve` on a wire (the node says which kind it
+is; a pipe or a sweep sees only the curve). Curves, surfaces, solids and meshes are **geometry**: a port that takes
+geometry takes any of the four, as the transforms' `geometry` port does. Nothing else is a subtype of anything else.
+
+**Conversions (table version 1).** A wire fits a port of its own type as it is. A wire of another type fits only when
+this table says so; a lossless conversion is applied by the compiler and the editor, a lossy one only by the node
+named in the last column, which you place yourself. Nothing else converts: a number does not become an integer, a
+point does not become a number, a curve does not become a surface. The editor and the evaluator read this one table,
+and **the table is part of the format**: a row is not removed or changed, and a new row comes only with a new table
+version, as a node type or a port kind would (see [Stability](#stability)).
+
+| From | To | Lossless | What it does | Converter |
+|---|---|---|---|---|
+| point | vector | yes | the vector from the origin to the point | |
+| number | domain | yes | the domain from 0 to the number | |
+| integer | number | yes | the same value, as a number | |
+| solid | mesh | no | the solid's faces meshed within a tolerance; the exact faces are lost | `mesh/from-solid` |
+
+**The new nodes.** Value nodes give one value from their `value` port: `integer`, `boolean`, `text`, `colour`, `domain`
+(category Values), `point`, `vector`, `plane` (Points), `curve` (Curves, a NURBS written out) and `surface` (Surfaces).
+Curve nodes: `curve/function` (three expressions of `t`, as a pipe's x, y and z), `curve/line` (`from`, `to`),
+`curve/arc` (`plane`, `radius`, `angles` in degrees) and `curve/circle` (`plane`, `radius`). `mesh/from-solid` ("Solid
+to mesh", `of`, `tolerance`) is the explicit conversion of the table. A value node that gives a value and builds
+nothing compiles to no parameter and no feature: it changes no model, only what its consumers take. A number node
+wired into a `domain`, an integer wired into `primitive/box.width`: both are the table's lossless rows.
+
+```json
+"nodes": {
+  "rail": { "type": "curve/function", "in": { "x": "20 * cos(2 * pi * t)", "y": "20 * sin(2 * pi * t)", "z": "30 * t" } },
+  "tube": { "type": "freeform/pipe", "in": { "path": "@rail", "radius": 2, "samples": 24 } },
+  "groove": { "type": "profile/sweep", "in": { "path": "@rail", "samples": 64 } }
+}
+```
+
+(`test/fixtures/wires/curve-shared.graph.json`: one curve feeds a pipe and a sweep, each equal to the same node with its
+own `x`, `y` and `z`.)
+
+**The new ports.** Every one is optional and added beside released ports, so no document that was valid is changed
+(`test/fixtures/wire-baseline.json` records what every fixture compiled to, and builds, before the phase; a test builds
+each again and compares).
+
+* **`path`** on `freeform/pipe`, `profile/sweep` and `profile/sweep2`, and **`path2`** on `profile/sweep2`, take a
+  curve in place of `x`, `y`, `z` (and of `x2`, `y2`, `z2`). A curve and the ports it replaces together are refused,
+  naming the ports that would be ignored.
+* **`outer`** on `profile/extrude` takes a closed curve in place of `profile`. It is taken only drawn in z = 0, and
+  built exactly, with the extrusion standing at `z`: a **circle** (`curve/circle`, or `curve/arc` with numeric angles
+  exactly 360 apart, also after a transform) whose radius and centre are numbers, built as the profile's own circle, so
+  its faces are `{id}.bottom`, `{id}.top` and `{id}.outer.0`, as for the released profile, and its volume is exact; a
+  **closed polynomial NURBS curve** of degree 1 to 3 without weights, with numeric points all at z = 0, built as the
+  profile's own lines and cubics (a quadratic is raised to a cubic exactly), with faces `{id}.outer.k` for its
+  segment k. Everything else is refused with the reason and what can be drawn: a circle off z = 0 (tilted, parallel at
+  another height, or turned there by a transform) names z = 0; a radius, a centre or a plane given as an expression,
+  including from a number node, is refused by name, because the model's profile holds numbers only; a NURBS curve off
+  z = 0, rational, of degree above 3, or not closed; a line, an open arc and a function curve are not closed. The
+  outline has no holes through `outer` yet. A circle turned about an axis other than z can leave floating point
+  residue in its plane, so a circle turned 180° about x is refused although it ends in the same plane.
+* **`geometry`** on `transform/move`, `rotate`, `scale` and `place`, an input beside `of` and an output beside `solid`
+  (the output is `"@id.geometry"`; `"@id"` is the solid output, the first). A solid goes to `of` and comes out at
+  `solid`, exactly as before. A curve, a surface or a mesh goes to `geometry` and comes out at `geometry` as the same
+  kind: a curve is mapped exactly and keeps its kind (an arc stays an arc, a circle's radius grows by the absolute
+  value of a scale factor, a function curve keeps its functions, a NURBS curve has its control points mapped); a surface
+  has its control points mapped, so its image is exact; a mesh is kept as it is, with the map's rows, and mapped when
+  it is drawn or exported. A point is not mapped, and a solid at `geometry` is refused, saying to wire it into `of`.
+  Giving `of` and `geometry` together is refused. The editor shows the two as one port.
+
+**How a pipe or a sweep samples a curve.** A consumer samples the curve at its own samples, with t from 0 to 1: a
+function with `t` in its expressions; a line from + t (to − from); an arc and a circle at the angle a0 + t (a1 − a0)
+in degrees from the plane's x axis towards its y axis (a circle runs once round, t = 1 where t = 0); a NURBS curve at
+u = k[p] + t (k[m − p] − k[p]) over its knots, by the basis functions of the knot span that holds u (weighted sum over
+the sum of weights times basis). A closed sweep takes t = i / samples, the first not repeated. So a curve shared by two
+nodes equals the same curve written inline in each (to 1e-12, tested).
+
+**Names.** A value is named by the id of the node that gives it, and behind a transform by the transform's id first:
+`rail`, then `moved/rail` after a move, `turned/moved/rail` after another. A name never holds an index, so an edit
+upstream (a radius, a length) changes the value and keeps its name (tested across three builds). A face's persistent
+name keeps the rules of [A face name per triangle](#a-face-name-per-triangle).
+
+**Values.** `Graph.values( doc, options )` gives every value a document's nodes give, apart from numbers and solids,
+as `{ node, port, type, kind?, name, value?, error?, preview? }`, with `value` in the JSON form above and numbers
+resolved: a plane `{ origin, x, y, z }` with unit axes at right angles; a curve as its exact NURBS (a line, an arc, a
+circle and a NURBS curve) or `{ variable, x, y, z }` for a function curve; a mesh as `{ triangles }`, its count. A value that
+cannot be evaluated has its own `error` and the others are still given. `view.preview` (a list of node ids, free-form
+editor state like the rest of `view`) names the values to draw; an entry then holds `preview`, the data to draw it
+(a curve's polyline, a surface's or a mesh's triangles, as typed arrays), within `tolerance` of the exact value
+(default 0.1 mm, never below 0.001 mm). A preview is bounded: 20 levels and 65 536 vertices for a curve, 256 cells a
+side for a surface, and the deviation it measured is reported. Display only: no node reads a preview.
+
+**Failures.** A wire that cannot be taken, a value of the wrong form and a conversion that fails all throw a
+`GraphError` of stage `"node"`, with the node and port, and a message that names the node, the port and both types
+and says what to do next:
+
+* `Graph: "id.port" takes a number, but "src.out" is a solid, and a solid cannot become a number; connect a number
+  output instead`
+* `Graph: "id.port" takes a mesh, but "src.out" is a solid; turning one into the other loses information, use a
+  "mesh/from-solid" node`
+* `Graph: "id.port" takes a plane, but the value is not one: a plane needs "y"; correct the value at "id.port"`
+* `Graph: "id.port" takes a vector; converting "src.out" from a point failed: ...; change the value at "src.out" or
+  connect another vector output`
+
+**Limits.**
+
+* **A pipe or a sweep follows a wired curve through its samples, not the exact NURBS.** The rail it builds is the
+  cubic spline through the samples, as for a rail written as functions, and equals the inline form to 1e-12; it is
+  not the curve itself. Following the exact curve is [#217](https://github.com/smor/nurbs-ts/issues/217): an option to
+  be added to `freeform/pipe`, `profile/sweep` and `profile/sweep2`, with the sampled behaviour as its default, so
+  every version 2 document builds the same. Its name must be one free on all three: `rail` already means open or closed
+  on the sweeps, so it cannot carry the choice. Nothing in this version takes that name.
+* **Revolve outlines and the sweeps' sections keep their JSON outline.** `profile/revolve` and the sections of
+  `profile/sweep` and `profile/sweep2` take no curve wire, since an outline holds numbers; and `outer` of
+  `profile/extrude` takes no holes. Curve outlines for them need lists and lacing: [#176](https://github.com/smor/nurbs-ts/issues/176).
+* **Make component takes numbers only from outside.** Inside a component every typed literal works (a point, a vector,
+  a plane, a curve, a surface, a colour, an integer, a boolean). From outside, a component takes numbers (an integer is
+  copied in as a number), and a point, a vector, a plane, a curve or any other value that is neither a number nor an
+  integer, wired into a component from outside, is refused: `Make component takes numbers only from outside, but "{node}"
+  takes {a type} from "{source}", which is not selected: select it too, or leave "{node}" out`. A component's
+  outputs are solids. Typed component inputs are [#218](https://github.com/smor/nurbs-ts/issues/218).
+* **Text travels on wires only to a node's readout.** Text is one of the 13 types, with a value node and a readout;
+  no port takes a text wire. The ports that hold text (`finish/round` `edges`, `finish/shell` `open` faces, the
+  `expression` node's `expr`) keep their inline text, unchanged.
+  Text has no consumer yet; [#219](https://github.com/smor/nurbs-ts/issues/219) gives it one.
+* **Other limits.** A document's outputs are solids only. A reference `"@m"` to a transform is its solid output; write
+  `"@m.geometry"` for the other. An arc that runs more than 360° apart has no exact NURBS: its value carries an `error`
+  and its preview is still drawn. The report volume of a solid under a transform feature is that of its analysis mesh,
+  not of its exact shell: read `Graph.massProperties` for the exact one.
 
 ### Outputs
 
@@ -459,5 +616,10 @@ These will be added without breaking version 2 documents:
 * variants (named sets of a component's parameter values);
 * imported parts (meshes pinned by hash);
 * coloured or multi-material regions of a part (likely face-name patterns per output);
-* patterns (circular and linear), revolving and twisting profiles, and curve and surface nodes;
-* lists and lacing.
+* patterns (circular and linear), revolving and twisting profiles, and surfaces made from curves;
+* lists and lacing ([#176](https://github.com/smor/nurbs-ts/issues/176));
+* pipes and sweeps that follow a wired curve exactly instead of through its samples
+  ([#217](https://github.com/smor/nurbs-ts/issues/217));
+* outputs of a type other than a solid;
+* a port that takes text on a wire ([#219](https://github.com/smor/nurbs-ts/issues/219)) and a component input that
+  takes a point, a curve or another typed value ([#218](https://github.com/smor/nurbs-ts/issues/218)).

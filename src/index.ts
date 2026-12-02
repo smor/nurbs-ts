@@ -134,6 +134,24 @@ import { Model, ModelError } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
 import { Expr } from "./model/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
+import { Wires } from "./model/Wires.js";
+import { WireValues } from "./model/WireValues.js";
+export type { WireCurve } from "./model/WireValues.js";
+export type { WireSurface } from "./model/WireValues.js";
+export type { WireParams } from "./model/WireValues.js";
+export type { WireNurbs } from "./model/WireValues.js";
+export type { WireNurbsSurface } from "./model/WireValues.js";
+export type { WireFrame } from "./model/WireValues.js";
+export type { WireType, CurveKind } from "./model/Wires.js";
+export type { WireConversion, WireAccept } from "./model/Wires.js";
+export type { WireKinds } from "./model/Wires.js";
+export type { GraphPlane, GraphCurveData, GraphSurfaceData } from "./model/Graph.js";
+export type { GraphCompiledValue } from "./model/Graph.js";
+export type { GraphValue } from "./model/Graph.js";
+export type { GraphValues } from "./model/Graph.js";
+export type { GraphValuesOptions } from "./model/Graph.js";
+export type { WirePreview } from "./model/Graph.js";
+export type { GraphResolved } from "./model/Graph.js";
 import { Meshes } from "./engine/Meshes.js";
 export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
@@ -263,6 +281,8 @@ export {
     Model,
     Graph,
     GraphError,
+    Wires,
+    WireValues,
     ModelError,
     Expr,
     Meshes,
