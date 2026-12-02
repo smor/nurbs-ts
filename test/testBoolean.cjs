@@ -277,6 +277,55 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			});
 		});
 	});
+	it('equal cylinders whose axes meet: the four branches end on the two points of tangency, exactly the same points (#240)', function(){
+		// a cylinder of radius 3 along z and one along the turned x axis: two ellipses that cross where the surfaces are
+		// tangent, at (-3 sin d, 3 cos d, 0) and its opposite. The tracer used to turn back at each step past that point
+		// (the normals' cross product changes sign there), and the branches crossed each other without a shared vertex
+		[0, 10, 12.5, 27.432, 45, 90.001, 137.77].forEach(function (d) {
+			var r = d * Math.PI / 180, ax = [Math.cos(r), Math.sin(r), 0];
+			var A = Make.cylindricalSurface([0, 0, 1], [1, 0, 0], [0, 0, -15], 30, 3);
+			var B = Make.cylindricalSurface(ax, [0, 0, 1], Vec.mul(-15, ax), 30, 3);
+			var res = SurfaceIntersect.analyze({ surface : A, periodic : [true, false] }, { surface : B, periodic : [true, false] });
+			var tangency = [[-3 * Math.sin(r), 3 * Math.cos(r), 0], [3 * Math.sin(r), -3 * Math.cos(r), 0]];
+			var ends = {};
+			res.curves.forEach(function (c) {
+				c.points.forEach(function (p) {
+					// on both cylinders
+					Math.abs(Math.hypot(p[0], p[1]) - 3).should.be.below(1e-8);
+					var t = Vec.dot(p, ax);
+					Math.abs(Vec.norm(Vec.sub(p, Vec.mul(t, ax))) - 3).should.be.below(1e-8);
+				});
+				if (!c.closed) [c.points[0], c.points[c.points.length - 1]].forEach(function (p) { ends[p.join(',')] = (ends[p.join(',')] || 0) + 1; });
+			});
+			tangency.forEach(function (q) {
+				// four branch ends at one point, bit for bit, within 1e-9 of the point of tangency
+				var at = Object.keys(ends).filter(function (k) { return Vec.dist(k.split(',').map(Number), q) < 1e-9; });
+				at.length.should.equal(1, d + ': one point at ' + q);
+				ends[at[0]].should.equal(4, d + ': four ends at ' + q);
+			});
+		});
+	});
+	it('unites two equal cylinders whose axes meet at any turn: closed, genus 0, volume 2 pi r^2 L - 16 r^3 / 3 (#240)', function(){
+		// the turned one stays at right angles to the other, so the common part is the Steinmetz solid at every turn
+		var doc = function (d, swap) { return { version : 2, nodes : {
+			a : { type : 'primitive/cylinder', in : { radius : 3, height : 30 } }, a0 : { type : 'transform/move', in : { of : '@a', x : 0, y : 0, z : -15 } },
+			b : { type : 'primitive/cylinder', in : { radius : 3, height : 30 } }, b0 : { type : 'transform/move', in : { of : '@b', x : 0, y : 0, z : -15 } },
+			by : { type : 'transform/rotate', in : { of : '@b0', axis : 'y', degrees : 90 } }, bz : { type : 'transform/rotate', in : { of : '@by', axis : 'z', degrees : d } },
+			u : { type : 'boolean/union', in : swap ? { a : '@bz', b : '@a0' } : { a : '@a0', b : '@bz' } } }, outputs : { u : '@u' } }; };
+		var exact = 2 * Math.PI * 9 * 30 - 16 / 3 * 27;
+		[0, 10, 45, 90, 135, 12.5].forEach(function (d) {
+			[false, true].forEach(function (swap) {
+				var r = new lib.Graph().evaluate(doc(d, swap), { mesh : 'print' });
+				r.verdict.kind.should.not.equal('visual');
+				r.result.report.manifold.closedManifold.should.be.true();
+				r.result.report.manifold.genus.should.equal(0);
+				r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+				// the meshes' chords lose a little of the round
+				Math.abs(r.result.mesh.signedVolume() / exact - 1).should.be.below(1e-3);
+				Math.abs(r.export.mesh.signedVolume() / exact - 1).should.be.below(5e-3);
+			});
+		});
+	});
 	it('equal boxes (difference) leave nothing', function(){
 		var r = BrepBoolean.difference(B([0,0,0],[10,10,10]), [B([0,0,0],[10,10,10])]);
 		r.mesh.triangles.length.should.be.equal(0);

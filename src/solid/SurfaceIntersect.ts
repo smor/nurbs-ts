@@ -223,6 +223,20 @@ export class SurfaceIntersect {
                 out.push( c );
             }
         }
+        // two branches that cross where the surfaces touch (two equal cylinders whose axes meet: two ellipses through two
+        // points of tangency, #240) cross there, so each branch through such a point ends at it, the point found exactly
+        // (the collinear normals' Newton of `SurfaceLoops`), and the arcs that meet there share it
+        const crossings : Array<CriticalPoint> = [];
+        for (const t of touching) {
+            const x = SurfaceIntersect.tangency( A, B, t.uvA, t.uvB, tol );
+            if (x != null) crossings.push( x );
+        }
+        if (crossings.length > 0) {
+            const split : Array<IntersectionCurve> = [];
+            for (const c of out) split.push( ...(exact.has( c ) ? [c] : SurfaceIntersect.splitAt( c, crossings, step )) );
+            out.length = 0;
+            out.push( ...split );
+        }
         // a branch that does not get anywhere (where the surfaces touch, tracing stops at once) is no branch, unless it
         // is a side of one face lying on the other, found exactly (a stretch of a box's edge shorter than half a step
         // between a corner and the other box's side, #239); one along which the normals are parallel throughout is a
@@ -255,6 +269,10 @@ export class SurfaceIntersect {
         for (const dir of [1, -1]) {
             const run = [start];
             let cur = start;
+            // the way the last step went: where two branches cross at a point where the surfaces are tangent (two
+            // equal cylinders whose axes meet, #240), the normals' cross product goes through zero and changes sign,
+            // so taken as it is it would turn each step past that point back to the one before
+            let heading : Point | null = null;
             while (run.length < maxPoints) {
                 const pa = Eval.rationalSurfaceDerivatives( A.surface, cur.uvA[0], cur.uvA[1], 1 );
                 const pb = Eval.rationalSurfaceDerivatives( B.surface, cur.uvB[0], cur.uvB[1], 1 );
@@ -265,9 +283,13 @@ export class SurfaceIntersect {
                     return Vec.norm( n ) > 1e-12 * Vec.norm( d[1][0] ) * Vec.norm( d[0][1] ) && Vec.norm( n ) > 0 ? n
                         : Vec.mul( Math.max( Vec.dot( d[1][0], d[1][0] ), Vec.dot( d[0][1], d[0][1] ) ), SurfaceIntersect.unitNormal( S.surface, uv ) );
                 };
-                const t = Vec.cross( normal( A, pa, cur.uvA ), normal( B, pb, cur.uvB ) );
+                const na = normal( A, pa, cur.uvA ), nb = normal( B, pb, cur.uvB ), t = Vec.cross( na, nb );
                 if (Vec.norm( t ) < 1e-14) break; // the surfaces are tangent here: the branch cannot be followed
-                const dirT = Vec.mul( dir / Vec.norm( t ), t );
+                // nor where their normals are parallel to within `TANGENT_SINE`: there the direction is rounding noise (a
+                // line of contact), and keeping the heading would carry the trace along it (#240)
+                if (heading != null && Vec.norm( t ) < SurfaceIntersect.TANGENT_SINE * Vec.norm( na ) * Vec.norm( nb )) break;
+                let dirT = Vec.mul( dir / Vec.norm( t ), t );
+                if (heading != null && Vec.dot( dirT, heading ) < 0) dirT = Vec.mul( -1, dirT );
                 let next : { point : Point, uvA : UV, uvB : UV } | null = null;
                 let h = step;
                 for (let tries = 0; tries < 5 && next == null; tries++, h /= 2) {
@@ -297,6 +319,7 @@ export class SurfaceIntersect {
                 }
                 if (next == null) break;
                 if (run.length > 3 && Vec.dist( next.point, start.point ) < 0.75 * step) { closed = true; break; }
+                heading = Vec.sub( next.point, cur.point );
                 run.push( next ); cur = next;
             }
             halves.push( run );
@@ -332,6 +355,111 @@ export class SurfaceIntersect {
 
     // Whether a point of the intersection lies on a branch already found: closer to one of its vertices than about
     // half the length of the branch's segments there (an exact point between two vertices is at most that far).
+    // The point where A and B meet with parallel normals, near a critical point of their distance found at a distance
+    // below the touch threshold. `SurfaceLoops` stops there, and may stop off the point: where two equal cylinders'
+    // axes meet, the collinear-normal points form a line along which the distance grows only as the square of the way
+    // from the point of tangency (z^2 / 6 for radius 3), so a first-order method lands 1e-6 off it. Here the signed
+    // distance from A(u, v) to B, f(u, v) = (A - B(s, t)) . N_B at the foot (s, t) of A on B, is taken as a function on
+    // A alone: where two branches cross, the point of tangency is a saddle of f at value 0, a non-degenerate critical
+    // point, which Newton's method on grad f = (A_u . N_B, A_v . N_B) finds quadratically. Its Hessian is
+    // A_jk . N_B + A_j . dN_B/dk, the foot's motion (s_k, t_k) from differentiating the foot conditions
+    // (A - B) . B_s = (A - B) . B_t = 0 (do Carmo, Differential Geometry of Curves and Surfaces, 1976, sec. 3-2, for
+    // the derivative of the normal). Null when it does not converge onto both surfaces to `tol` with normals parallel
+    // to `TANGENT_SINE`.
+    private static tangency( A : SurfaceDomain, B : SurfaceDomain, uvA0 : UV, uvB0 : UV, tol : number ) : CriticalPoint | null {
+        let uvA : UV = [uvA0[0], uvA0[1]], uvB : UV = [uvB0[0], uvB0[1]];
+        for (let it = 0; it < 30; it++) {
+            const a = Eval.rationalSurfaceDerivatives( A.surface, uvA[0], uvA[1], 2 );
+            const foot = SurfaceLoops.project( B, a[0][0], uvB );
+            if (foot == null) return null;
+            uvB = foot;
+            const b = Eval.rationalSurfaceDerivatives( B.surface, uvB[0], uvB[1], 2 );
+            const Bs = b[1][0], Bt = b[0][1], r = Vec.sub( a[0][0], b[0][0] );
+            const n = Vec.cross( Bs, Bt ), len = Vec.norm( n );
+            if (!(len > 0)) return null;
+            const N = Vec.mul( 1 / len, n );
+            const dN = (dn : Point) => Vec.mul( 1 / len, Vec.sub( dn, Vec.mul( Vec.dot( N, dn ), N ) ) );
+            const Ns = dN( Vec.add( Vec.cross( b[2][0], Bt ), Vec.cross( Bs, b[1][1] ) ) ), Nt = dN( Vec.add( Vec.cross( b[1][1], Bt ), Vec.cross( Bs, b[0][2] ) ) );
+            const M = [[Vec.dot( Bs, Bs ) - Vec.dot( r, b[2][0] ), Vec.dot( Bs, Bt ) - Vec.dot( r, b[1][1] )],
+                       [Vec.dot( Bs, Bt ) - Vec.dot( r, b[1][1] ), Vec.dot( Bt, Bt ) - Vec.dot( r, b[0][2] )]];
+            const Ad = [a[1][0], a[0][1]], Add = [[a[2][0], a[1][1]], [a[1][1], a[0][2]]];
+            const dNk = Ad.map( Ak => {
+                const sg = SurfaceIntersect.solve2( M, [Vec.dot( Ak, Bs ), Vec.dot( Ak, Bt )] );
+                return sg == null ? null : Vec.add( Vec.mul( sg[0], Ns ), Vec.mul( sg[1], Nt ) );
+            } );
+            if (dNk[0] == null || dNk[1] == null) return null;
+            const g = [Vec.dot( Ad[0], N ), Vec.dot( Ad[1], N )];
+            const H = [0, 1].map( j => [0, 1].map( k => Vec.dot( Add[j][k], N ) + Vec.dot( Ad[j], dNk[k] as Point ) ) );
+            const h01 = 0.5 * (H[0][1] + H[1][0]);
+            const step = SurfaceIntersect.solve2( [[H[0][0], h01], [h01, H[1][1]]], g );
+            if (step == null) return null;
+            uvA = SurfaceIntersect.toDomain( A, [uvA[0] - step[0], uvA[1] - step[1]] );
+            if (!SurfaceIntersect.within( A, uvA )) return null;
+            if (Math.hypot( step[0], step[1] ) < 1e-14 * (1 + Math.hypot( uvA[0], uvA[1] ))) break;
+        }
+        const pa = Eval.rationalSurfacePoint( A.surface, uvA[0], uvA[1] );
+        const foot = SurfaceLoops.project( B, pa, uvB );
+        if (foot == null || !SurfaceIntersect.within( B, foot )) return null;
+        const pb = Eval.rationalSurfacePoint( B.surface, foot[0], foot[1] );
+        const sine = Vec.norm( Vec.cross( SurfaceIntersect.unitNormal( A.surface, uvA ), SurfaceIntersect.unitNormal( B.surface, foot ) ) );
+        if (!(Vec.dist( pa, pb ) <= tol) || !(sine <= SurfaceIntersect.TANGENT_SINE)) return null;
+        return { uvA : uvA, uvB : foot, pointA : pa, pointB : pb, distance : Vec.dist( pa, pb ) };
+    }
+
+    // The solution of a 2 by 2 system, by Cramer's rule; null when it is singular to 1e-14 of its entries.
+    private static solve2( M : Array<Array<number>>, v : Array<number> ) : [number, number] | null {
+        const det = M[0][0] * M[1][1] - M[0][1] * M[1][0];
+        const size = Math.max( Math.abs( M[0][0] ), Math.abs( M[0][1] ), Math.abs( M[1][0] ), Math.abs( M[1][1] ) );
+        if (!(Math.abs( det ) > 1e-14 * size * size)) return null;
+        return [(v[0] * M[1][1] - v[1] * M[0][1]) / det, (M[0][0] * v[1] - M[1][0] * v[0]) / det];
+    }
+
+    // A branch cut at each of the points given that it passes through (within 0.6 of a segment, as `onCurve`): the
+    // point is put in, exactly, and the branch ends there; a closed one becomes open arcs from point to point.
+    private static splitAt( c : IntersectionCurve, at : Array<CriticalPoint>, step : number ) : Array<IntersectionCurve> {
+        let pts = c.points.slice(), ua = c.uvA.slice(), ub = c.uvB.slice(), sa = c.seamA.slice(), sb = c.seamB.slice();
+        const cuts : Array<number> = [];
+        for (const x of at) {
+            const n = pts.length, segs = c.closed ? n : n - 1;
+            let best = -1, bestD = Infinity;
+            for (let i = 0; i < segs; i++) {
+                const p0 = pts[i], p1 = pts[(i + 1) % n], d = Vec.sub( p1, p0 ), dd = Vec.dot( d, d );
+                const t = dd > 0 ? Math.min( 1, Math.max( 0, Vec.dot( Vec.sub( x.pointA, p0 ), d ) / dd ) ) : 0;
+                const dist = Vec.dist( Vec.add( p0, Vec.mul( t, d ) ), x.pointA );
+                if (dist < bestD && dist <= 0.6 * Math.sqrt( dd ) + 1e-9) { bestD = dist; best = i; }
+            }
+            if (best < 0) continue;
+            // on a vertex (within a thousandth of a step): that vertex becomes the point; else the point goes in after `best`
+            const near = [best, (best + 1) % n].find( k => Vec.dist( pts[k], x.pointA ) <= 1e-3 * step );
+            const k = near != null ? near : best + 1;
+            if (near == null) {
+                pts.splice( k, 0, x.pointA ); ua.splice( k, 0, x.uvA ); ub.splice( k, 0, x.uvB ); sa.splice( k, 0, 0 ); sb.splice( k, 0, 0 );
+                for (let j = 0; j < cuts.length; j++) if (cuts[j] >= k) cuts[j]++;
+            }
+            else { pts[k] = x.pointA; ua[k] = x.uvA; ub[k] = x.uvB; }
+            if (!cuts.includes( k ) && (c.closed || (k > 0 && k < pts.length - 1))) cuts.push( k );
+        }
+        if (cuts.length == 0) return [c];
+        cuts.sort( (p, q) => p - q );
+        const n = pts.length;
+        if (c.closed) {
+            // start at the first cut, and end the last arc back on it
+            const r = cuts[0], rot = <T>(xs : Array<T>) => xs.slice( r ).concat( xs.slice( 0, r + 1 ) );
+            pts = rot( pts ); ua = rot( ua ); ub = rot( ub ); sa = rot( sa ); sb = rot( sb );
+            for (let j = 0; j < cuts.length; j++) cuts[j] -= r;
+            cuts.push( n );
+        }
+        else { cuts.unshift( 0 ); cuts.push( n - 1 ); }
+        const out : Array<IntersectionCurve> = [];
+        for (let j = 0; j + 1 < cuts.length; j++) {
+            const i0 = cuts[j], i1 = cuts[j + 1];
+            if (i1 - i0 < 1) continue;
+            out.push( { points : pts.slice( i0, i1 + 1 ), uvA : ua.slice( i0, i1 + 1 ), uvB : ub.slice( i0, i1 + 1 ),
+                seamA : sa.slice( i0, i1 + 1 ), seamB : sb.slice( i0, i1 + 1 ), closed : false } );
+        }
+        return out;
+    }
+
     private static onCurve( c : IntersectionCurve, p : Point ) : boolean {
         const n = c.points.length;
         for (let i = 0; i < n; i++) {

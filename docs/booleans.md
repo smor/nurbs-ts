@@ -35,6 +35,13 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
        it until the signed distance changes sign. The loop is then traced by marching (`SurfaceIntersect.trace`).
      - A critical point at zero distance is a **point where the surfaces touch** without crossing. It is reported
        (`SurfaceIntersect.analyze(...).touching`), not lost.
+     - **Branches that cross where the surfaces touch** (two equal cylinders whose axes meet: two ellipses through two
+       points of tangency, #240). The point is found exactly: the signed distance from one surface to the other, as a
+       function on the first, has a saddle there at value 0, which Newton's method finds quadratically (the
+       collinear-normal Newton above can stop 1e-6 off it, where the collinear-normal points form a line along which
+       the distance grows only as a square). Every branch through it is cut there, so the four arcs that meet end on
+       the same point, bit for bit. The tracer keeps its heading through such a point: the normals' cross product
+       changes sign there, and taken as it is it would turn each step past the point back.
      - A loop that the grid finds but resolves with fewer than 24 vertices is traced again, finer, so it can trim a
        face.
    * **Refine each point.** The three-plane Newton step moves the point to where the two tangent planes and the plane
@@ -638,7 +645,8 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
 
 * **Branches through a vertex of a solid.** A branch may cross an edge between two faces, and two branches may cross
   inside a face. A branch that passes exactly through a corner where three faces of one solid meet is not handled.
-* **More than two branches crossing at one point** (four or more faces meeting) is not handled in general. Where
+* **More than two branches crossing at one point** (four or more faces meeting) is not handled in general (branches
+  of one pair of faces crossing where the faces touch are, above, #240). Where
   branches end at a point another passes through (a cone's flat tip on a sweep's floor, the end cap's rim through
   the tip's centre), the one passing through takes that point, within the snapping distance, and a branch that runs
   into a pole of its face's parameters (a disc's centre) ends at the pole when it lies on the other face (#163).
