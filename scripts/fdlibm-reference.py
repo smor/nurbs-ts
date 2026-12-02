@@ -59,9 +59,17 @@ for x in signed(logspace(-8, 1.3, 200)) + [0.5, -0.5, 1.0, 3.0]:
 for _ in range(400):
     x = 10 ** rng.uniform(-5, 5)
     y = rng.uniform(-30, 30) if rng.random() < 0.7 else rng.uniform(-300, 300) / max(1.0, abs(x))
-    add("powGeneral", [x, y], "e(%s*l(%s))" % (exact(y), exact(x)))
+    add("pow", [x, y], "e(%s*l(%s))" % (exact(y), exact(x)))
+# integer exponents, which the library uses most (x^2, x^3, x^6 in blends and falloffs): the six arguments at which
+# Math.pow(x, 6) differs between Node 22 and Node 24 (#270), then random bases with exponents from -8 to 64
 for x in [0.4117647058823529, 0.8235294117647058, 0.041666666666666664, 0.27107843137254906, 0.6151960784313726, 0.7299019607843138]:
-    add("powGeneral", [x, 6.0], "%s^6" % exact(x))
+    add("pow", [x, 6.0], "%s^6" % exact(x))
+for _ in range(300):
+    x = rng.uniform(-4, 4)
+    n = rng.choice([-8, -3, -2, -1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 33, 64])
+    if x == 0 or abs(x) ** n > 1e300 or abs(x) ** n < 1e-300:
+        continue
+    add("pow", [x, float(n)], "(%s)^(%d)" % (exact(x), n))
 for _ in range(300):
     x, y = rng.uniform(-1e3, 1e3), rng.uniform(-1e3, 1e3)
     add("hypot", [x, y], "sqrt(%s^2+%s^2)" % (exact(x), exact(y)))
@@ -74,7 +82,7 @@ def scale(args):
     big = max(abs(a) for a in args)
     return 120 + (len(str(int(big))) if big >= 1 else 0)
 # and a tiny result (exp, pow down to 1e-308) needs 330 more digits after the point, or bc prints 0
-program = "".join("scale=%d\n%s\n" % (scale(args) + (330 if name in ("exp", "powGeneral") else 0), e) for name, args, e in cases)
+program = "".join("scale=%d\n%s\n" % (scale(args) + (330 if name in ("exp", "pow") else 0), e) for name, args, e in cases)
 out = subprocess.run(["bc", "-l"], input=program, capture_output=True, text=True, check=True).stdout
 # bc breaks long numbers with a backslash and a newline
 values = out.replace("\\\n", "").split()

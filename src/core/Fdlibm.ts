@@ -8,8 +8,9 @@
 // operations and from reading and writing the 32-bit words of a double, so every engine gives the same bits. fdlibm's
 // own error bounds hold: each function is within 1 ulp of the exact value (the comments give fdlibm's figure).
 //
-// Library code calls these instead of Math's (ESLint refuses the Math functions in src/). Integer powers are taken by
-// repeated squaring (`Fdlibm.pow`), which is exact in more cases than the general formula and as portable.
+// Library code calls these instead of Math's (ESLint refuses the Math functions in src/). Integer powers go through
+// fdlibm's pow like every other exponent (the owner's decision on #270, 2026-12-02): within 1 ulp whatever n, where
+// repeated squaring would drift by up to n - 1 ulps.
 //
 // The code follows fdlibm's line by line, constants and branches included; names are kept where they help the
 // comparison with the C source. Each constant is the double that fdlibm's comment gives in hex.
@@ -369,16 +370,6 @@ const OVT = 8.008566259537294e-17;
 const CP = fromWords( 0x3FEEC709, 0xDC3A03FD ), CP_H = fromWords( 0x3FEEC709, 0xE0000000 ), CP_L = fromWords( 0xBE3E2FE0, 0x145B01F5 );
 const IVLN2 = fromWords( 0x3FF71547, 0x652B82FE ), IVLN2_H = fromWords( 0x3FF71547, 0x60000000 ), IVLN2_L = fromWords( 0x3E54AE0B, 0xF85DDF44 );
 
-/**
- * The largest |n| for which `Fdlibm.pow(x, n)` multiplies by repeated squaring (the owner's decision on #270): at most
- * 2 log2(64) = 12 products, each correctly rounded. Each squaring doubles the relative error carried and adds half an
- * ulp, so x^n is within (|n| - 1) ulps of the exact power to first order (x^2 exactly as x * x, x^6 within 5, x^64
- * within 63), and exact whenever the products are (small integers, powers of 2). Larger integer exponents take
- * fdlibm's general formula, within 1 ulp whatever n.
- */
-export const SQUARING_LIMIT = 64;
-// the smallest positive normal double, 2^-1022
-const MIN_NORMAL = fromWords( 0x00100000, 0 );
 
 /**
  * The elementary functions of Math, ported from fdlibm (Sun Microsystems, "FDLIBM 5.3", 1993) to give the same bits on
@@ -714,29 +705,9 @@ export class Fdlibm {
     }
 
     /**
-     * x^y. For an integer y with |y| <= `SQUARING_LIMIT`, by repeated squaring (products only, each correctly rounded:
-     * pow(x, 2) is x * x exactly as written; within |y| - 1 ulps, see `SQUARING_LIMIT`); otherwise fdlibm's e_pow.c,
-     * within 1 ulp.
+     * x^y by fdlibm's e_pow.c, for every exponent, integers included: within 1 ulp (y = 2 gives x * x, as in e_pow.c).
      */
     public static pow( x : number, y : number ) : number {
-        if (Number.isInteger( y ) && Math.abs( y ) <= SQUARING_LIMIT && x == x) {
-            if (y == 0) return 1;
-            let n = Math.abs( y ), r = 1, b = x, first = true;
-            while (n > 0) {
-                if (n & 1) { r = first ? b : r * b; first = false; }
-                n >>= 1;
-                if (n > 0) b = b * b;
-            }
-            if (y > 0) return r;
-            // x^-n as 1 / x^n, unless x^n has lost bits to underflow or overflowed (then 1 / x^n would not be x^-n)
-            const ar = Math.abs( r );
-            if (ar >= MIN_NORMAL && ar < Infinity) return 1 / r;
-        }
-        return Fdlibm.powGeneral( x, y );
-    }
-
-    /** x^y by fdlibm's e_pow.c, for every exponent: within 1 ulp. `pow` uses it for exponents that are not small integers. */
-    public static powGeneral( x : number, y : number ) : number {
         const hx = high( x ), lx = low( x ) >>> 0, hy = high( y ), ly = low( y ) >>> 0;
         let ix = hx & 0x7fffffff;
         const iy = hy & 0x7fffffff;

@@ -317,8 +317,8 @@ takes a value hashed from its inputs (`src/core/Jitter.ts`). Nothing calls the e
 other transcendental functions either, which ECMAScript leaves to each engine to approximate (V8's `Math.pow(x, 6)`
 changed in its last bit between Node 22.15 and Node 24, and moved a vase's mesh, #270): they come from `src/core/Fdlibm.ts`,
 ports of fdlibm (Sun Microsystems, 1993) built only from + − × ÷ and `Math.sqrt`, which IEEE 754 rounds correctly, so
-they give the same bits everywhere, within 1 ulp of the exact value. An integer power up to 64, `^` and `pow` in
-expressions included, is taken by repeated squaring. ESLint refuses those `Math` functions and `**` in `src/`. `test/testDeterminism.cjs` builds ~92's crank and rod and
+they give the same bits everywhere, within 1 ulp of the exact value. Integer powers, `^` and `pow` in expressions
+included, take fdlibm's pow like any other exponent (the owner's decision on #270). ESLint refuses those `Math` functions and `**` in `src/`. `test/testDeterminism.cjs` builds ~92's crank and rod and
 507's slotted block in two processes and compares them with hashes checked in (`test/fixtures/mesh-hashes.json`); a
 change that moves a mesh on purpose regenerates them with `node test/support/meshHash.cjs`.
 
