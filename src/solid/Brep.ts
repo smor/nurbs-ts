@@ -262,8 +262,19 @@ export class FaceMesher {
         const L = FaceMesher.lengths( s, d );
         // cut points within rounding of a domain edge lie on it: a point a hair inside would leave a sliver triangle
         // between it and the edge, bridging the cut (across a seam, the regions on both sides would merge)
+        // (or within the weld tolerance of it in space, where it would be the same vertex: a branch a hair beside a
+        // seam, the seam meridian of a part turned 1e-9°, #233)
         const onEdge = (x : number, lo : number, hi : number) => Math.abs( x - lo ) < 1e-12 ? lo : Math.abs( x - hi ) < 1e-12 ? hi : x;
-        cuts = cuts.map( c => ({ ...c, uv : c.uv.map( p => [onEdge( p[0], d[0], d[1] ), onEdge( p[1], d[2], d[3] )] as UV ) }) );
+        const ontoSides = (p : UV, q : Point) : UV => {
+            const out : UV = [onEdge( p[0], d[0], d[1] ), onEdge( p[1], d[2], d[3] )];
+            for (let k = 0; k < 2; k++) for (const side of [d[2 * k], d[2 * k + 1]]) {
+                if (out[k] == side || Math.abs( out[k] - side ) > 1e-6 * (d[2 * k + 1] - d[2 * k])) continue;
+                const r : UV = [out[0], out[1]]; r[k] = side;
+                if (Vec.dist( Eval.rationalSurfacePoint( s, r[0], r[1] ), q ) < welder.tolerance) out[k] = side;
+            }
+            return out;
+        };
+        cuts = cuts.map( c => ({ ...c, uv : c.uv.map( (p, k) => ontoSides( p, c.points[k] ) ) }) );
         // the ends of an open cut lie on the domain's edge (or on another cut): one refined to a hair inside it (a point
         // where three faces meet, found on each face to its own accuracy) is on it
         const nearEdge = (x : number, lo : number, hi : number) => Math.abs( x - lo ) < 1e-7 * (hi - lo) ? lo : Math.abs( x - hi ) < 1e-7 * (hi - lo) ? hi : x;

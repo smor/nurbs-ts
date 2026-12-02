@@ -253,14 +253,27 @@ export class SurfaceIntersect {
             while (run.length < maxPoints) {
                 const pa = Eval.rationalSurfaceDerivatives( A.surface, cur.uvA[0], cur.uvA[1], 1 );
                 const pb = Eval.rationalSurfaceDerivatives( B.surface, cur.uvB[0], cur.uvB[1], 1 );
-                const t = Vec.cross( Vec.cross( pa[1][0], pa[0][1] ), Vec.cross( pb[1][0], pb[0][1] ) );
+                // (at a pole, a disc's centre, dS/du x dS/dv vanishes: the normal there is the limit from inside, so
+                // that a branch through the centre carries on through it, #233)
+                const normal = (S : SurfaceDomain, d : Array<Array<Point>>, uv : UV) => {
+                    const n = Vec.cross( d[1][0], d[0][1] );
+                    return Vec.norm( n ) > 1e-12 * Vec.norm( d[1][0] ) * Vec.norm( d[0][1] ) && Vec.norm( n ) > 0 ? n
+                        : Vec.mul( Math.max( Vec.dot( d[1][0], d[1][0] ), Vec.dot( d[0][1], d[0][1] ) ), SurfaceIntersect.unitNormal( S.surface, uv ) );
+                };
+                const t = Vec.cross( normal( A, pa, cur.uvA ), normal( B, pb, cur.uvB ) );
                 if (Vec.norm( t ) < 1e-14) break; // the surfaces are tangent here: the branch cannot be followed
                 const dirT = Vec.mul( dir / Vec.norm( t ), t );
                 let next : { point : Point, uvA : UV, uvB : UV } | null = null;
                 let h = step;
                 for (let tries = 0; tries < 5 && next == null; tries++, h /= 2) {
-                    const ga = Vec.add( cur.uvA, SurfaceIntersect.tangentStep( pa[1][0], pa[0][1], Vec.mul( h, dirT ) ) );
-                    const gb = Vec.add( cur.uvB, SurfaceIntersect.tangentStep( pb[1][0], pb[0][1], Vec.mul( h, dirT ) ) );
+                    let ga = Vec.add( cur.uvA, SurfaceIntersect.tangentStep( pa[1][0], pa[0][1], Vec.mul( h, dirT ) ) );
+                    let gb = Vec.add( cur.uvB, SurfaceIntersect.tangentStep( pb[1][0], pb[0][1], Vec.mul( h, dirT ) ) );
+                    // a step past a pole (a disc's centre, a cone's apex) leaves the parameter rectangle while the
+                    // branch carries on across the surface: on the far side the angle is another one, found by
+                    // projecting the point the step aims at
+                    const ahead = Vec.add( cur.point, Vec.mul( h, dirT ) );
+                    if (!SurfaceIntersect.within( A, ga ) && SurfaceIntersect.pastPole( A, ga )) ga = SurfaceIntersect.project( A.surface, ahead );
+                    if (!SurfaceIntersect.within( B, gb ) && SurfaceIntersect.pastPole( B, gb )) gb = SurfaceIntersect.project( B.surface, ahead );
                     if (!SurfaceIntersect.within( A, ga ) || !SurfaceIntersect.within( B, gb )) break;
                     let r = SurfaceIntersect.refine( A, B, ga, gb, tol );
                     // across a knot where a surface's parameterisation changes speed (a profile's line running into its
@@ -347,7 +360,8 @@ export class SurfaceIntersect {
     }
 
     private static broken( A : SurfaceDomain, B : SurfaceDomain, curves : Array<IntersectionCurve> ) : boolean {
-        const onSide = (S : SurfaceDomain, uv : UV) => SurfaceIntersect.onSide( S, uv );
+        // (a branch ending at a pole, a disc's centre, does not end there: it passes through, #233)
+        const onSide = (S : SurfaceDomain, uv : UV) => SurfaceIntersect.onEdge( S, uv );
         for (const c of curves) {
             // a branch that turns straight back on itself: the meshes' intersection chained a piece to its own
             // copy (a branch crossing a wall at a fold, where the meshes cross at a grazing angle); a transversal
@@ -367,6 +381,34 @@ export class SurfaceIntersect {
             const u = Vec.sub( b, a ), v = Vec.sub( d, b );
             const lu = Vec.norm( u ), lv = Vec.norm( v );
             if (lu > 0 && lv > 0 && Vec.dot( u, v ) < -0.866 * lu * lv) return true;
+        }
+        return false;
+    }
+
+    // Whether a parameter pair outside the domain is beyond a side that is a pole (one point in space), and only such
+    // sides
+    private static pastPole( S : SurfaceDomain, uv : UV ) : boolean {
+        const d = SurfaceIntersect.domain( S.surface );
+        const p = S.periodic != null ? S.periodic : [false, false];
+        let any = false;
+        for (let k = 0; k < 2; k++) {
+            if (p[k]) continue;
+            const side = uv[k] < d[2 * k] - 1e-12 ? d[2 * k] : uv[k] > d[2 * k + 1] + 1e-12 ? d[2 * k + 1] : null;
+            if (side == null) continue;
+            if (SurfaceIntersect.pole( S.surface, k, side ) == null) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    // Whether a parameter pair lies on a side of the domain that is a curve: not a seam, nor a pole (where a branch
+    // passes through, a disc's centre)
+    private static onEdge( S : SurfaceDomain, uv : UV ) : boolean {
+        const d = SurfaceIntersect.domain( S.surface ), p = S.periodic != null ? S.periodic : [false, false];
+        for (let k = 0; k < 2; k++) {
+            const w = d[2 * k + 1] - d[2 * k];
+            if (p[k]) continue;
+            for (const v of [d[2 * k], d[2 * k + 1]]) if (Math.abs( uv[k] - v ) < 1e-6 * w && SurfaceIntersect.pole( S.surface, k, v ) == null) return true;
         }
         return false;
     }

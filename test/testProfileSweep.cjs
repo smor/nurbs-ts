@@ -340,7 +340,9 @@ describe("Profile sweep (#134)", function () {
 		};
 		var quarter = run(90, false);
 		var exact = quarter.result.mesh.signedVolume(), exported = quarter.export.mesh.signedVolume();
-		[[0, false], [180, false], [180, true]].forEach(function (c) {
+		// (the other order at 0° and 360°: the branch along the disc's diameter is traced through its centre; at
+		// 1e-9° it runs a hair beside the seam, within the weld tolerance of it)
+		[[0, false], [0, true], [180, false], [180, true], [360, false], [360, true], [1e-9, false], [1e-9, true]].forEach(function (c) {
 			var res = run(c[0], c[1]);
 			res.verdict.kind.should.not.equal('visual');
 			res.result.mesh.checkClosedManifold().closedManifold.should.be.true();
