@@ -91,6 +91,9 @@ function farthest(A, B, h, reach) {
 	return worst;
 }
 
+// 507's cutter section and cone on a flat arc (#163): the cone's flat tip on the groove's floor, the end cap through the
+// tip's centre; `turned_start.degrees` turns the cone about its own axis
+var arc = {"version":2,"meta":{"name":"sweep-end-cone","description":"kernel #134 follow-up: 507 groove section swept along an open arc, its cutter cone placed at the start from the end frame (transform/place), united: open edges"},"nodes":{"g":{"type":"profile/sweep","in":{"profile":{"outer":{"kind":"path","start":[-2.4242640687119286,-4.1],"segments":[{"type":"line","to":[2.4242640687119286,-4.1]},{"type":"line","to":[2.4242640687119286,-3.5]},{"type":"line","to":[6.924264068711928,1]},{"type":"line","to":[-6.924264068711928,1]},{"type":"line","to":[-2.4242640687119286,-3.5]},{"type":"line","to":[-2.4242640687119286,-4.1]}]}},"x":"16 * cos(2 * pi * t / 3)","y":"16 * sin(2 * pi * t / 3)","z":"40","rail":"open","frame":"radial","axis":"z","samples":128}},"c":{"type":"profile/revolve","in":{"profile":{"outer":{"kind":"path","start":[0,-4.1],"segments":[{"type":"line","to":[2.4242640687119286,-4.1]},{"type":"line","to":[2.4242640687119286,-3.5]},{"type":"line","to":[7.924264068711928,2]},{"type":"line","to":[0,2]},{"type":"line","to":[0,-4.1]}]}}}},"turned_start":{"type":"transform/rotate","in":{"of":"@c","axis":"z","degrees":90}},"upright_start":{"type":"transform/rotate","in":{"of":"@turned_start","axis":"x","degrees":-90}},"a":{"type":"transform/place","in":{"of":"@upright_start","x":"@g.start_x","y":"@g.start_y","z":"@g.start_z","ux":"@g.start_ux","uy":"@g.start_uy","uz":"@g.start_uz","vx":"@g.start_vx","vy":"@g.start_vy","vz":"@g.start_vz"}},"ga":{"type":"boolean/union","in":{"a":"@g","b":"@a"}}},"outputs":{"groove":"@ga"}};
 var wasm;
 before(async function () {
 	var Module = (await import('manifold-3d')).default;
@@ -263,7 +266,6 @@ describe("Profile sweep (#134)", function () {
 	it("unites a cone placed at a groove's end with the groove, and cuts both ends' cones and the groove from the drum: closed (#163)", function () {
 		// 507's cutter section and cone on a flat arc (the cone's flat tip on the groove's floor, the end cap through
 		// the tip's centre), its seam turned 90°, 30° or after the groove, or the union the other way round
-		var arc = {"version":2,"meta":{"name":"sweep-end-cone","description":"kernel #134 follow-up: 507 groove section swept along an open arc, its cutter cone placed at the start from the end frame (transform/place), united: open edges"},"nodes":{"g":{"type":"profile/sweep","in":{"profile":{"outer":{"kind":"path","start":[-2.4242640687119286,-4.1],"segments":[{"type":"line","to":[2.4242640687119286,-4.1]},{"type":"line","to":[2.4242640687119286,-3.5]},{"type":"line","to":[6.924264068711928,1]},{"type":"line","to":[-6.924264068711928,1]},{"type":"line","to":[-2.4242640687119286,-3.5]},{"type":"line","to":[-2.4242640687119286,-4.1]}]}},"x":"16 * cos(2 * pi * t / 3)","y":"16 * sin(2 * pi * t / 3)","z":"40","rail":"open","frame":"radial","axis":"z","samples":128}},"c":{"type":"profile/revolve","in":{"profile":{"outer":{"kind":"path","start":[0,-4.1],"segments":[{"type":"line","to":[2.4242640687119286,-4.1]},{"type":"line","to":[2.4242640687119286,-3.5]},{"type":"line","to":[7.924264068711928,2]},{"type":"line","to":[0,2]},{"type":"line","to":[0,-4.1]}]}}}},"turned_start":{"type":"transform/rotate","in":{"of":"@c","axis":"z","degrees":90}},"upright_start":{"type":"transform/rotate","in":{"of":"@turned_start","axis":"x","degrees":-90}},"a":{"type":"transform/place","in":{"of":"@upright_start","x":"@g.start_x","y":"@g.start_y","z":"@g.start_z","ux":"@g.start_ux","uy":"@g.start_uy","uz":"@g.start_uz","vx":"@g.start_vx","vy":"@g.start_vy","vz":"@g.start_vz"}},"ga":{"type":"boolean/union","in":{"a":"@g","b":"@a"}}},"outputs":{"groove":"@ga"}};
 		var variant = function (degrees, swap) {
 			var d = JSON.parse(JSON.stringify(arc));
 			d.nodes.turned_start.in.degrees = degrees;
@@ -307,6 +309,22 @@ describe("Profile sweep (#134)", function () {
 		});
 		n.should.be.above(100);
 		worst.should.be.below(0.05);
+	});
+
+	it("meshes the cone united with the groove for export, closed, whatever way its seam is turned (#234)", function () {
+		// the tip's boundary runs straight through its centre, a pole of the disc: the disc's seam is cut there or
+		// nowhere, on the side the face lies, not where the angle sampled at the centre happens to point
+		[32.5, 45, 62.5, 190, 202.5, 270, 290, 340].forEach(function (degrees) {
+			[false, true].forEach(function (swap) {
+				var d = JSON.parse(JSON.stringify(arc));
+				d.nodes.turned_start.in.degrees = degrees;
+				if (swap) d.nodes.ga.in = { a : '@a', b : '@g' };
+				var res = new Graph().evaluate(d, { mesh : 'print' });
+				res.verdict.kind.should.not.equal('visual');
+				res.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+				res.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+			});
+		});
 	});
 
 	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box", function () {
