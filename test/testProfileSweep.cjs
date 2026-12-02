@@ -276,6 +276,16 @@ describe("Profile sweep (#134)", function () {
 			res.result.mesh.checkClosedManifold().closedManifold.should.be.true();
 			res.export.mesh.checkClosedManifold().closedManifold.should.be.true();
 		});
+		// seam turns that opened the union while the tip disc's centre had a noise normal, which made its contact with
+		// the floor a crossing (#232): closed, and turning the cone about its own axis leaves the volume as it was
+		var volumes = [12.5, 20, 85, 175, 210, 265, 315].map(function (degrees) {
+			var res = new Graph().evaluate(variant(degrees, false), { mesh : 'print' });
+			res.verdict.kind.should.not.equal('visual');
+			res.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+			res.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+			return res.export.mesh.signedVolume();
+		});
+		(Math.max.apply(null, volumes) / Math.min.apply(null, volumes) - 1).should.be.below(1e-4);
 		// ~167's open groove on a helix, the convex section, a cone at each end, cut from the bored drum: on the union
 		// of the cutter's cones within 0.05 mm, inside the drum
 		var doc = {"version":2,"meta":{"name":"sweep-end-cone-drum","description":"kernel: ~167 open groove: the convex cutter section swept along a helix (rail open, flat caps), the cone placed at each end from the end frames, united (closed), cut from the bored drum: open edges"},"nodes":{"g":{"type":"profile/sweep","in":{"profile":{"outer":{"kind":"path","start":[-2.4242640687119286,-4.1],"segments":[{"type":"line","to":[2.4242640687119286,-4.1]},{"type":"line","to":[6.924264068711928,1]},{"type":"line","to":[-6.924264068711928,1]},{"type":"line","to":[-2.4242640687119286,-4.1]}]}},"x":"16 * cos(pi / 3 - 2 * pi * t / 3)","y":"16 * sin(pi / 3 - 2 * pi * t / 3)","z":"37.970588235294116 + 19.05882352941176 * t","rail":"open","frame":"radial","axis":"z","samples":128}},"c":{"type":"profile/revolve","in":{"profile":{"outer":{"kind":"path","start":[0,-4.1],"segments":[{"type":"line","to":[2.4242640687119286,-4.1]},{"type":"line","to":[7.806617009888398,2]},{"type":"line","to":[0,2]},{"type":"line","to":[0,-4.1]}]}}}},"turned_start":{"type":"transform/rotate","in":{"of":"@c","axis":"z","degrees":90}},"turned_end":{"type":"transform/rotate","in":{"of":"@c","axis":"z","degrees":-90}},"upright_start":{"type":"transform/rotate","in":{"of":"@turned_start","axis":"x","degrees":-90}},"upright_end":{"type":"transform/rotate","in":{"of":"@turned_end","axis":"x","degrees":-90}},"a":{"type":"transform/place","in":{"of":"@upright_start","x":"@g.start_x","y":"@g.start_y","z":"@g.start_z","ux":"@g.start_ux","uy":"@g.start_uy","uz":"@g.start_uz","vx":"@g.start_vx","vy":"@g.start_vy","vz":"@g.start_vz"}},"b":{"type":"transform/place","in":{"of":"@upright_end","x":"@g.end_x","y":"@g.end_y","z":"@g.end_z","ux":"@g.end_ux","uy":"@g.end_uy","uz":"@g.end_uz","vx":"@g.end_vx","vy":"@g.end_vy","vz":"@g.end_vz"}},"ga":{"type":"boolean/union","in":{"a":"@g","b":"@a"}},"groove":{"type":"boolean/union","in":{"a":"@ga","b":"@b"}},"blank":{"type":"profile/extrude","in":{"profile":{"outer":{"kind":"circle","center":[0,0],"r":16},"holes":[{"kind":"circle","center":[0,0],"r":2.5}]},"height":95}},"drum":{"type":"boolean/difference","in":{"from":"@blank","minus":"@groove"}}},"outputs":{"drum":"@drum"}};

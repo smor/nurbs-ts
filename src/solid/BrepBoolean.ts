@@ -938,7 +938,10 @@ export class BrepBoolean {
                 let nb = Vec.normalized( Vec.cross( db[1][0], db[0][1] ) );
                 if (otherFace.reversed) nb = Vec.mul( -1, nb );
                 const along = Vec.cross( na, nb );
-                if (Vec.norm( along ) < 1e-9) continue; // tangent here: no clean side
+                // tangent here: no clean side, left to the ray test. The threshold is the one the intersection calls
+                // tangent: below it the normals differ by refinement error alone, and the side a vote gives is noise
+                // (a seam along an edge of this face where the faces only touch, #232)
+                if (Vec.norm( along ) < SurfaceIntersect.TANGENT_SINE) continue;
                 const T = Vec.normalized( along );
                 let d = Vec.sub( t.points[c], mid );
                 d = Vec.sub( d, Vec.mul( Vec.dot( d, na ), na ) );

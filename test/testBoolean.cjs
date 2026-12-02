@@ -182,6 +182,21 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 		r.report.volume.should.be.approximately(1000 + P * 9 * 20, 2e-3 * (1000 + P * 9 * 20));
 		r.report.manifold.closedManifold.should.be.false();
 	});
+	it('a disc lying flat on a cylinder, its centre on the line where they touch: no crossing branch (#232)', function(){
+		// the disc's centre is a degenerate point of its surface (dS/du vanishes): its normal is the limit from inside,
+		// not rounding noise, so the contact is seen as tangent all along, whatever way the disc's seam points
+		var R = 12, r = 2.5, cyl = Make.cylindricalSurface([0,0,1], [-1,0,0], [0,0,-5], 10, R);
+		[0, 45, 137.77].forEach(function (degrees) {
+			var t = degrees * Math.PI / 180;
+			var disc = Make.revolvedSurface(line([R,0,0], [R, r * Math.sin(t), r * Math.cos(t)]), [R,0,0], [1,0,0], 2 * Math.PI);
+			var res = SurfaceIntersect.analyze({ surface : cyl }, { surface : disc });
+			res.curves.length.should.equal(0);
+			// the tangent branches found (there may be none: a contact need not be found, a crossing must) run on the line x = R, y = 0 of contact: across a tangency a point refined to 1e-9
+			// on both surfaces can slide sideways by up to sqrt(2 R 1e-9)
+			var side = Math.sqrt(2 * R * 1e-9);
+			res.tangent.forEach(function (c) { c.points.forEach(function (p) { Math.abs(p[0] - R).should.be.below(1e-9); Math.abs(p[1]).should.be.below(side); }); });
+		});
+	});
 	it('notches across a disc\'s rim, on its seam and off it, and a bored crank pin on the seam\'s line (#95)', function(){
 		var cyl = function (r, h) { return { type : 'primitive/cylinder', in : { radius : r, height : h } }; };
 		var mv = function (of, x, y, z) { return { type : 'transform/move', in : { of : '@' + of, x : x, y : y, z : z } }; };
