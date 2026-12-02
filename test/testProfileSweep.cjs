@@ -311,7 +311,7 @@ describe("Profile sweep (#134)", function () {
 		worst.should.be.below(0.05);
 	});
 
-	it("meshes the cone united with the groove for export, closed, whatever way its seam is turned (#234)", function () {
+	it("meshes the cone united with the groove for export, closed, whatever way its seam is turned (#234) @slow", function () {
 		// the tip's boundary runs straight through its centre, a pole of the disc: the disc's seam is cut there or
 		// nowhere, on the side the face lies, not where the angle sampled at the centre happens to point
 		[32.5, 45, 62.5, 190, 202.5, 270, 290, 340].forEach(function (degrees) {
@@ -327,7 +327,7 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
-	it("unites the cone with the groove when the groove's end plane holds the cone's seam meridian: closed, the volume as turned a quarter (#233)", function () {
+	it("unites the cone with the groove when the groove's end plane holds the cone's seam meridian: closed, the volume as turned a quarter (#233) @slow", function () {
 		// turned 0° or 180°, the cone's seam meridian lies in the groove's end plane: the plane cuts the tip disc along
 		// a diameter through its centre and along the seam, and meets the cone's side along the seam. The disc's mesh
 		// keeps the triangle that closes it against the plane where the cut runs out of the centre, and the exact
@@ -354,7 +354,7 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
-	it("exports the cone united with the groove when its seam is a hair off the end plane: closed, the volume as turned a quarter (#243)", function () {
+	it("exports the cone united with the groove when its seam is a hair off the end plane: closed, the volume as turned a quarter (#243) @slow", function () {
 		// turned 1e-5° to 0.01°, the plane meets the cone's side along a meridian 4e-7 to 4e-4 mm from its seam: the
 		// side keeps a sliver between them, which the export meshes as it is, on the side of the seam where it lies
 		var run = function (degrees, swap) {
@@ -375,7 +375,7 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
-	it("exports the cone united with the groove with one volume whatever its seam turn, to 1e-4 on the print mesh (#238)", function () {
+	it("exports the cone united with the groove with one volume whatever its seam turn, to 1e-4 on the print mesh (#238) @slow", function () {
 		// at 10° and 77.5° the print mesh held 1770.47 mm3, at 7.5° and 300° 1771.36 to 1771.51 (the exact shell, about
 		// 1771.85 at every turn): the cone's seam cuts its ring with the groove at another place, and each piece's
 		// samples followed its knots and where it started. Edges are now sampled by their own shape, and within the

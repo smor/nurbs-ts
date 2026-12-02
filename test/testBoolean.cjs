@@ -254,7 +254,7 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			r.result.report.volume.should.be.approximately(2700 - cone, 2e-3 * 2700);
 		});
 	});
-	it('unites a cube with a copy turned about its corner, at any angle: closed, a quarter of the turned one inside (#239)', function(){
+	it('unites a cube with a copy turned about its corner, at any angle: closed, a quarter of the turned one inside (#239) @slow', function(){
 		// the copy is turned about z and centred on the first cube's corner: whatever the angle, a quarter of it lies
 		// inside, so the union is 2000 - 250. Its top lands at 9.999999999999998, not 10: the two tops lie on each other
 		// to rounding. At 42.5, 47.5 and 137.77 a turned cube's corner sat on the other's side; at the others the tops
@@ -305,7 +305,7 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			});
 		});
 	});
-	it('unites two equal cylinders whose axes meet at any turn: closed, genus 0, volume 2 pi r^2 L - 16 r^3 / 3 (#240)', function(){
+	it('unites two equal cylinders whose axes meet at any turn: closed, genus 0, volume 2 pi r^2 L - 16 r^3 / 3 (#240) @slow', function(){
 		// (twelve unions with their print meshes: about 18 s here, past the suite's 20 s on CI)
 		this.timeout(budget(120000));
 		// the turned one stays at right angles to the other, so the common part is the Steinmetz solid at every turn
