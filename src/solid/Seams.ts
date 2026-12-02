@@ -97,20 +97,55 @@ export class Seams {
             }
             const c0 = dom[2 * d], per = dom[2 * d + 1] - c0;
             const crossings : Array<{ vertex : number, w : number, above : boolean }> = [];
+            // the pole points of the surface: the ends of the seam's direction where the iso-curve across it shrinks
+            // to a point
+            const poleAt = (w : number) : Point | null => {
+                const at = (c : number) => d == 0 ? Eval.rationalSurfacePoint( s, c, w ) : Eval.rationalSurfacePoint( s, w, c );
+                const p0 = at( c0 );
+                for (let k = 1; k < 8; k++) if (Vec.dist( at( c0 + per * k / 8 ), p0 ) > 1e-3 * tol) return null;
+                return p0;
+            };
+            const polePoints = [poleAt( dom[2 * (1 - d)] ), poleAt( dom[2 * (1 - d) + 1] )];
+            // which pole p is (0: at the low end of the other parameter, 1: at the high end), or -1
+            const poleOf = (p : Point) => polePoints.findIndex( q => q != null && Vec.dist( p, q ) <= 1e-3 * tol );
+            const atPole = (p : Point) => poleOf( p ) >= 0;
+            // The closed parameter round a loop, unwrapped, in periods. At a pole it means nothing, and the loop's
+            // jump there (half a turn for a line straight through a disc's centre) is not the shortest way round but
+            // the way that keeps the face on the loop's left: along the pole's row of the parameter domain, upwards
+            // at the low end of the other parameter (downwards at the high end) when the face is on the left in
+            // parameter space (sameSense, u closed), the other way otherwise (#234).
+            const unwrapRound = (pts : Array<Point>) : Array<number> => {
+                const n = pts.length, pole = pts.map( poleOf ), raw = pts.map( p => (F.project( p ).uv[d] - c0) / per );
+                if (pole.every( k => k >= 0 )) return Seams.unwrap( raw );
+                // the angle a pole is reached at: the last sample before it off the poles
+                const before = (i : number) => { let k = i; while (pole[k] >= 0) k = (k + n - 1) % n; return raw[k]; };
+                const out = [pole[0] >= 0 ? before( 0 ) : raw[0]];
+                for (let i = 0; i < n; i++) {
+                    const k = (i + 1) % n;
+                    const up = (x : number) => x - Math.floor( x ); // a step up, in [0, 1)
+                    const step = pole[k] >= 0 ? 0
+                        : pole[i] >= 0 ? (((pole[i] == 0) == (d == 0)) == F.sameSense ? up( raw[k] - before( i ) ) : up( raw[k] - before( i ) ) - 1)
+                        : raw[k] - raw[i] - Math.round( raw[k] - raw[i] );
+                    out.push( out[i] + step );
+                }
+                return out;
+            };
             for (const loop of loops[fi]) {
                 const S : Array<{ j : number, k : number, n : number, p : Point }> = [];
                 loop.forEach( ([e, fwd], j) => {
                     const pts = fwd ? edges[e].pts : edges[e].pts.slice().reverse();
                     for (let k = 0; k + 1 < pts.length; k++) S.push( { j : j, k : k, n : pts.length, p : pts[k] } );
                 } );
-                const x = Seams.unwrap( S.map( q => (F.project( q.p ).uv[d] - c0) / per ) );
+                const x = unwrapRound( S.map( q => q.p ) );
                 const snap = (v : number) => Math.abs( v - Math.round( v ) ) < 1e-9 ? Math.round( v ) : v;
                 for (let i = 0; i < S.length; i++) {
                     const a = snap( x[i] ), b = snap( x[i + 1] );
                     const fa = Math.floor( a ), fb = Math.floor( b );
                     if (fa == fb) continue;
                     if (Math.abs( fa - fb ) > 1) return null;
-                    const t = (Math.max( fa, fb ) - a) / (b - a);
+                    // a stretch with an end at a pole (a disc's centre) crosses the seam there: the angle jumps at
+                    // the pole, where it means nothing, and nowhere along the stretch (#234)
+                    const t = atPole( S[i].p ) ? 0 : atPole( S[(i + 1) % S.length].p ) ? 1 : (Math.max( fa, fb ) - a) / (b - a);
                     const [e, fwd] = loop[S[i].j];
                     const pos = fwd ? S[i].k + t : S[i].n - 2 - S[i].k + (1 - t);
                     const v = vertexAt( e, pos );
@@ -122,9 +157,8 @@ export class Seams {
             // the seam's stretches inside the face, from the lowest crossing up
             const seams : Plan["seams"] = [], poles = new Set<number>();
             const pole = (w : number) : number | null => {
-                const at = (c : number) => d == 0 ? Eval.rationalSurfacePoint( s, c, w ) : Eval.rationalSurfacePoint( s, w, c );
-                const p0 = at( c0 );
-                for (let k = 1; k < 8; k++) if (Vec.dist( at( c0 + per * k / 8 ), p0 ) > 1e-3 * tol) return null;
+                const p0 = poleAt( w );
+                if (p0 == null) return null;
                 vertices.push( p0 ); poles.add( vertices.length - 1 );
                 return vertices.length - 1;
             };

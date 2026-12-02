@@ -48,7 +48,9 @@ see [exact-booleans.md](exact-booleans.md), step A2). `Step.writeShell` writes a
    at its centre) is written with its closed flag set, and each face on it is cut along the surface's seam, where its
    parameter jumps from the end of the domain back to the start. Where a loop crosses the seam a vertex goes on its
    edge; the stretches of the seam inside the face (bounded by those crossings, or by a pole) become seam edges, which
-   the face uses twice, once on each side of the cut. Every face is then a region of its parameter rectangle, which
+   the face uses twice, once on each side of the cut. A loop that runs through a pole (a boundary straight through a
+   disc's centre) has no angle there: it turns at the pole the way that keeps the face on its left, and if that turn
+   passes the seam, the crossing is the pole itself (#234). Every face is then a region of its parameter rectangle, which
    is what kernels expect: without the cut, OpenCascade read the mug as four shells. A cut can split a face in two:
    a ring round a hole that the seam passes through is cut above and below the hole into two halves. Each region
    (an outer loop that turns the way the largest loop does, with the holes inside it) is then written as a face of its
