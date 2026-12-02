@@ -68,13 +68,20 @@ export class ShellMesher {
     }
 
     // Parameters on a side of the face's domain, to rounding, put on it; and an edge's that run along a side all the way
-    // (a seam, a blend's contact curve), within 1e-4 of it, too: points on one line are then exactly collinear.
-    private static onSides( F : ShellFace, uv : Array<UV> ) : Array<UV> {
+    // (a seam, a blend's contact curve), within 1e-4 of it, too: points on one line are then exactly collinear. Only
+    // when the edge lies on that side in space, within its tolerance (`pts`, its samples' points): an edge a hair
+    // beside a seam (a branch along a meridian 0.01° from it, #243) bounds a sliver of the face between them, which
+    // putting it on the seam would close up, leaving both of them open.
+    private static onSides( F : ShellFace, uv : Array<UV>, pts : Array<Point>, tolerance : number ) : Array<UV> {
         const s = F.surface, d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
         const out = uv.map( p => [p[0], p[1]] as UV );
+        const lies = (c : number, side : number) => out.every( (q, k) => {
+            const r : UV = [q[0], q[1]]; r[c] = side;
+            return Vec.dist( Eval.rationalSurfacePoint( s, r[0], r[1] ), pts[k] ) <= Vec.dist( Eval.rationalSurfacePoint( s, q[0], q[1] ), pts[k] ) + tolerance;
+        } );
         for (let c = 0; c < 2; c++) for (const side of [d[2 * c], d[2 * c + 1]]) {
             const w = d[2 * c + 1] - d[2 * c];
-            const all = out.every( q => Math.abs( q[c] - side ) < 1e-4 * w );
+            const all = out.every( q => Math.abs( q[c] - side ) < 1e-4 * w ) && lies( c, side );
             for (const q of out) if (all || Math.abs( q[c] - side ) < 1e-9 * w) q[c] = side;
         }
         return out;
@@ -102,7 +109,8 @@ export class ShellMesher {
                 const poly : Array<{ uv : UV, id : number }> = [];
                 for (const [ei, fwd] of loop.edges) {
                     const e = shell.edges[ei], s = samples[ei], pc = e.pcurves[fwd ? 0 : 1];
-                    const run = ShellMesher.onSides( F, s.ts.map( t => Eval.rationalCurvePoint( pc, t ) as UV ) ).map( (uv, k) => ({ uv : uv, id : s.ids[k] }) );
+                    const run = ShellMesher.onSides( F, s.ts.map( t => Eval.rationalCurvePoint( pc, t ) as UV ), s.ids.map( id => mesh.vertices[id] ), e.tolerance )
+                        .map( (uv, k) => ({ uv : uv, id : s.ids[k] }) );
                     if (!fwd) run.reverse();
                     // each edge's last point is the next one's first
                     poly.push( ...run.slice( 0, run.length - 1 ) );

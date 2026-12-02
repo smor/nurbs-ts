@@ -455,7 +455,10 @@ export class ShellBuilder {
         const nl = [-du[1] * sg, du[0] * sg], ln = Math.hypot( nl[0], nl[1] );
         for (let c = 0; c < 2; c++) {
             if (!periodic[c]) continue;
-            const x = uvs[m][c] + (ln > 0 ? 1e-6 * per[c] * nl[c] / ln : 0);
+            // (the nudge only where the middle is on the seam, to rounding as in `Seams`: an edge a hair beside it,
+            // nearer than the nudge, is on its own side, #243)
+            const f = (uvs[m][c] - d[2 * c]) / per[c], onSeam = Math.abs( f - Math.round( f ) ) < 1e-9;
+            const x = uvs[m][c] + (onSeam && ln > 0 ? 1e-6 * per[c] * nl[c] / ln : 0);
             shift[c] = -Math.floor( (x - d[2 * c]) / per[c] ) * per[c];
         }
         for (const uv of uvs) { uv[0] += shift[0]; uv[1] += shift[1]; }
