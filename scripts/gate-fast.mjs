@@ -8,10 +8,15 @@
 //   - a changed spec file (test/*.cjs) brings its own @slow tests;
 //   - a changed source file src/**/X.ts brings the @slow tests of every spec file that names X as a word.
 // Expects a fresh build in dist/ (the npm script builds first).
-import { execFileSync, spawnSync } from 'node:child_process';
+//
+// Each mocha run is watched (scripts/mocha-watchdog.mjs, #272): a run that prints nothing and finishes no test for
+// `IDLE_LIMIT_MS` is stopped, its failures so far are printed, the spec files it had not finished are run again one at a
+// time without --parallel, and the gate fails.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { runWatched } from './mocha-watchdog.mjs';
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--onto');
@@ -43,19 +48,21 @@ console.log(`gate:fast: ${changed.length} files changed since ${onto} (${base.sl
 if (listOnly) process.exit(0);
 
 const mocha = path.join('node_modules', '.bin', 'mocha');
-function run(label, extra) {
+// mocha adds the files named on its command line to the config's spec list, so the runs that name files take their
+// settings from here (the config's, root hooks included)
+const config = createRequire(import.meta.url)(path.resolve('.mocharc.cjs'));
+const own = [ '--no-config', '--forbid-only', '--timeout', String(config.timeout), ...config.require.flatMap(r => [ '--require', r ]) ];
+async function run(label, grep, argv, files) {
 	const t0 = Date.now();
-	const r = spawnSync(mocha, extra, { stdio: 'inherit' });
+	const r = await runWatched({ label : `gate:fast: ${label}`, cmd : mocha, argv : [ ...grep, ...argv ], files,
+		rerun : f => [ mocha, [ ...own, ...grep, f ] ] });
 	const s = Math.round((Date.now() - t0) / 1000);
-	console.log(`gate:fast: ${label} ${r.status === 0 ? 'passed' : 'FAILED'} in ${s} s`);
-	return r.status === 0;
+	console.log(`gate:fast: ${label} ${r.ok ? 'passed' : r.hung ? 'HUNG and was stopped' : 'FAILED'} in ${s} s`);
+	return r.ok;
 }
 
-let ok = run('untagged tests', [ '--grep', '@slow', '--invert' ]);
-// mocha adds the files named on its command line to the config's spec list, so this run names its own settings
-const config = createRequire(import.meta.url)(path.resolve('.mocharc.cjs'));
-const own = [ '--no-config', '--parallel', '--forbid-only', '--timeout', String(config.timeout) ];
-if (slowSpecs.length > 0) ok = run('@slow tests of the touched spec files', [ ...own, '--grep', '@slow', ...slowSpecs ]) && ok;
+let ok = await run('untagged tests', [ '--grep', '@slow', '--invert' ], [], specs);
+if (slowSpecs.length > 0) ok = await run('@slow tests of the touched spec files', [ '--grep', '@slow' ], [ ...own, '--parallel', ...slowSpecs ], slowSpecs) && ok;
 
 // workbench reads this line into the commit's Tested-Affected trailer
 console.log(`wb-summary: gate:fast (untagged tests, @slow of ${slowSpecs.map(f => path.basename(f, '.cjs')).join(', ') || 'none'})`);
