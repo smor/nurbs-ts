@@ -643,6 +643,15 @@ nature, which is the honest answer.
   difference are all watertight and agree with manifold-3d.
 * Rim notches: branches meet at triple points. The result is watertight, and manifold-3d agrees on its genus and
   volume.
+* **Fuzz test** (`scripts/fuzz-booleans.mjs`, #250, not part of `npm run check`: about 3 s to a minute a case).
+  Two solids from a library of ten (box, slab, cylinder, disc, sphere, cone, torus, capsule, a groove section, a
+  pointed cone) are posed against each other by a seeded generator: at random, and at the poses that break kernels
+  (axes and multiples of 15°, 1e-7° and 1e-4° off them, faces flush). Each case runs union, common part and both
+  differences, in both orders where it matters, and passes when none throws or is visual, every result and print mesh
+  is a closed 2-manifold, and the exact volumes (`Graph.massProperties`) keep inclusion-exclusion and
+  V(A − B) = V(A) − V(A ∩ B) to 1e-4 of the larger operand. Failing cases are written as graph documents
+  (`--out`), and `--replay` runs one again. Known gaps it reports today: a sphere's and a capsule's exact shell (one
+  face closing on itself) have no measurable mass, and a cylinder's exact volume is 1e-4 short.
 
 ## Limits (next steps)
 
