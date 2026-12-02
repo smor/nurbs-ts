@@ -254,6 +254,29 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			r.result.report.volume.should.be.approximately(2700 - cone, 2e-3 * 2700);
 		});
 	});
+	it('unites a cube with a copy turned about its corner, at any angle: closed, a quarter of the turned one inside (#239)', function(){
+		// the copy is turned about z and centred on the first cube's corner: whatever the angle, a quarter of it lies
+		// inside, so the union is 2000 - 250. Its top lands at 9.999999999999998, not 10: the two tops lie on each other
+		// to rounding. At 42.5, 47.5 and 137.77 a turned cube's corner sat on the other's side; at the others the tops
+		// were not paired and the union stayed open
+		var doc = function (degrees, swap) { return { version : 2, nodes : {
+			a : { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } },
+			b : { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } },
+			t : { type : 'transform/rotate', in : { of : '@b', axis : 'z', degrees : degrees } },
+			m : { type : 'transform/move', in : { of : '@t', x : 5, y : 5, z : 0 } },
+			u : { type : 'boolean/union', in : swap ? { a : '@m', b : '@a' } : { a : '@a', b : '@m' } } },
+			outputs : { u : '@u' } }; };
+		[42.5, 47.5, 95, 105, 137.77, 145, 212.5, 265].forEach(function (degrees) {
+			[false, true].forEach(function (swap) {
+				var r = new lib.Graph().evaluate(doc(degrees, swap), { mesh : 'print' });
+				r.verdict.kind.should.not.equal('visual');
+				r.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+				r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+				r.result.mesh.signedVolume().should.be.approximately(1750, 1e-6);
+				r.export.mesh.signedVolume().should.be.approximately(1750, 1e-6);
+			});
+		});
+	});
 	it('equal boxes (difference) leave nothing', function(){
 		var r = BrepBoolean.difference(B([0,0,0],[10,10,10]), [B([0,0,0],[10,10,10])]);
 		r.mesh.triangles.length.should.be.equal(0);

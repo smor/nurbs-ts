@@ -191,6 +191,8 @@ export class SurfaceIntersect {
         const all = SurfaceIntersect.sidesOn( A, B, step, eps ).map( x => ({ c : x.c, side : x.side, edge : x.edge, a : true }) ).concat(
             SurfaceIntersect.sidesOn( B, A, step, eps ).map( x => ({ c : SurfaceIntersect.swap( x.c ), side : x.side, edge : x.edge, a : false }) ) );
         const sides = all.filter( x => !x.edge );
+        // (the sides' branches are exact, however short: kept below whatever their length)
+        const exact = new Set<IntersectionCurve>();
         if (all.length > 0) {
             const da = SurfaceIntersect.domain( a ), db = SurfaceIntersect.domain( b );
             const on = (c : IntersectionCurve) => all.some( x => {
@@ -201,7 +203,8 @@ export class SurfaceIntersect {
             // a side of each lying on the other (two faces meeting at a right angle along both their edges): once
             sides.forEach( (x, k) => {
                 if (!x.a && sides.some( (y, j) => j < k && y.a && x.c.uvA.every( p => Math.abs( p[y.side.axis] - y.side.value ) < 1e-6 * (da[2 * y.side.axis + 1] - da[2 * y.side.axis]) ) )) return;
-                out.push( SurfaceIntersect.insertSeams( A, B, x.c, tol ) );
+                const c = SurfaceIntersect.insertSeams( A, B, x.c, tol );
+                out.push( c ); exact.add( c );
             } );
         }
         const touching : Array<CriticalPoint> = [];
@@ -220,14 +223,16 @@ export class SurfaceIntersect {
                 out.push( c );
             }
         }
-        // a branch that does not get anywhere (where the surfaces touch, tracing stops at once) is no branch; one
-        // along which the normals are parallel throughout is a line of contact, not of crossing
+        // a branch that does not get anywhere (where the surfaces touch, tracing stops at once) is no branch, unless it
+        // is a side of one face lying on the other, found exactly (a stretch of a box's edge shorter than half a step
+        // between a corner and the other box's side, #239); one along which the normals are parallel throughout is a
+        // line of contact, not of crossing
         const tangent : Array<IntersectionCurve> = [];
         for (let k = out.length - 1; k >= 0; k--) {
             const c = out[k];
             let reach = 0.0;
             for (const p of c.points) reach = Math.max( reach, Vec.dist( p, c.points[0] ) );
-            if (!c.closed && reach < 0.5 * step) { out.splice( k, 1 ); continue; }
+            if (!c.closed && reach < 0.5 * step && !exact.has( c )) { out.splice( k, 1 ); continue; }
             let worst = 0.0;
             c.points.forEach( (_, i) => {
                 const na = SurfaceIntersect.unitNormal( a, c.uvA[i] ), nb = SurfaceIntersect.unitNormal( b, c.uvB[i] );
@@ -473,7 +478,18 @@ export class SurfaceIntersect {
                     runs[0] = [last[0] - n, runs[0][1]]; // indices below 0 wrap
                 }
                 for (const run of runs) {
-                    if (run[1] - run[0] < 1) continue; // a single point: a crossing, which the meshes find
+                    // a single sample inside the side: a crossing, which the meshes find. At an end of the side, a
+                    // stretch from that end shorter than a sample's spacing (a corner of B just inside A's face, both
+                    // flat on one plane: two turned boxes standing on it, #239), which the meshes cannot see, the edge
+                    // lying in the face; its end is found below, and a stretch of no length is a crossing after all
+                    const atEnd = !closed && (run[0] == 0 || run[1] == n);
+                    if (run[1] - run[0] < 1 && !atEnd) continue;
+                    // (and only where the faces cross at that end: a disc touching a cylinder at its centre leaves its
+                    // sides within eps of the cylinder a short way from the centre, the normals parallel there)
+                    if (run[1] - run[0] < 1) {
+                        const uvE = at( run[0] == 0 ? lo : hi ), q = onB( Eval.rationalSurfacePoint( a, uvE[0], uvE[1] ) );
+                        if (q == null || Vec.norm( Vec.cross( SurfaceIntersect.unitNormal( a, uvE ), SurfaceIntersect.unitNormal( b, q ) ) ) < SurfaceIntersect.TANGENT_SINE) continue;
+                    }
                     const tOf = (k : number) => k < 0 ? ts[k + n] - (hi - lo) : ts[k];
                     // where the surfaces coincide next to the run, it is not an edge of their intersection
                     const tm = tOf( Math.round( 0.5 * (run[0] + run[1]) ) ), inner = at( tm );
@@ -489,6 +505,7 @@ export class SurfaceIntersect {
                     const isWhole = whole && !closed;
                     const t0 = closed && whole ? lo : isWhole ? lo : (run[0] == 0 && !closed ? lo : edge( tOf( run[0] ), tOf( run[0] - 1 ) ));
                     const t1 = closed && whole ? hi : isWhole ? hi : (run[1] == n && !closed ? hi : edge( tOf( run[1] ), tOf( run[1] + 1 ) ));
+                    if (run[1] - run[0] < 1 && Vec.dist( P( t0 ), P( t1 ) ) <= eps) continue;
                     const m = Math.max( 2, Math.ceil( Math.abs( t1 - t0 ) / (hi - lo) * n ) );
                     const loop = closed && whole;
                     const pts : Array<Point> = [], ua : Array<UV> = [], ub : Array<UV> = [];
@@ -502,6 +519,8 @@ export class SurfaceIntersect {
                         pts.push( p ); ua.push( uv ); ub.push( q );
                     }
                     if (!ok || pts.length < 2) continue;
+                    // a side of no length (a disc's centre, a pole) lying on B is a point where they meet, not a branch
+                    if (pts.every( p => Vec.dist( p, pts[0] ) <= eps )) continue;
                     // along a side of B too, the faces meet edge to edge (two tubes end to end): not a crossing
                     const db = SurfaceIntersect.domain( b ), pb = B.periodic != null ? B.periodic : [false, false];
                     const edgeOfB = [0, 1].some( x => !pb[x] && [db[2 * x], db[2 * x + 1]].some( v => ub.every( q => Math.abs( q[x] - v ) < 1e-6 * (db[2 * x + 1] - db[2 * x]) ) ) );

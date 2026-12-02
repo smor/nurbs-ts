@@ -14,7 +14,9 @@ The structure is the one used by CAD kernels (Parasolid, ACIS, Open CASCADE's Bo
 textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7.
 
 1. **Intersect faces** (`SurfaceIntersect.surfaces`). Every pair of faces from different solids whose control-point
-   boxes overlap is intersected, unless no point where they meet can be on the result (below). The method follows Patrikalakis and Maekawa, *Shape Interrogation for Computer Aided
+   boxes overlap, or come within the weld tolerance of each other, is intersected, unless no point where they meet
+   can be on the result (below). (A cube turned about z has its top at 9.999999999999998, not 10: its top face lies
+   on the other cube's to rounding, and the pair is intersected, #239.) The method follows Patrikalakis and Maekawa, *Shape Interrogation for Computer Aided
    Design and Manufacturing* (2002), ch. 5, and Barnhill and Kersey, "A marching method for parametric
    surface/surface intersection" (CAGD 7, 1990):
    * **Apart?** (`SurfaceIntersect.apart`). Over each knot span a surface lies in the convex hull of the control points
@@ -423,7 +425,9 @@ parts sharing a face. Three things make them work.
   a side of B lies along the same run too (two tubes end to end), the faces meet edge to edge and no branch is made.
   When the two sides match end to end, the pieces the meshes found along them are dropped too; when one covers only a
   stretch of the other (a box flush with a wider box's edge), they stay, and cut the longer side where the shorter
-  one ends.
+  one ends. A run at a side's end is kept however short it is (a turned box's corner just past another box's side
+  leaves a run a fraction of a step long), and the branches made from sides are never dropped as too short to reach
+  anything (#239).
 * **Sides that are the same curve share their points (#94).** Where two faces meet edge to edge and no branch is
   made (a rim standing on a disc of its outer radius), each would keep its own grid along that side: the disc's 64
   divisions round, the tube's 32, which do not meet. Both now get a cut along the side, at the finer grid's points
