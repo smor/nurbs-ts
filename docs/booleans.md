@@ -626,7 +626,11 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
   line of contact, not of crossing. It is left out of the branches and counted in `report.tangentContacts`. The two
   solids then touch along that line: the volume is right, but the result is not a manifold there (it is not, in
   exact arithmetic either), and the Model verdict calls it visual. Near-tangent pairs that do cross are traced as
-  usual.
+  usual. "Parallel" means a sine below `SurfaceIntersect.TANGENT_SINE` (1e-4): a point refined to 1e-9 on two
+  tangent faces has normals that far apart. At a degenerate point of a face (a disc's centre, a cone's apex), where
+  dS/du x dS/dv vanishes, the normal is the limit from inside the face, not rounding noise: a cone's flat tip lying on
+  a groove's floor, its centre on the line of contact, touches the floor there and does not cross it (#232). A seam
+  whose faces meet at a sine below `TANGENT_SINE` does not vote on a region's side either.
 * **Topology is certified on request, not by default.** Broken-up branches are detected (an end inside both domains,
   a piece lying on another, after Barton, Elber and Hanniel's single-component count, or a piece that turns straight
   back on itself, which the meshes' intersection produces where they cross at a grazing angle) and traced again. A

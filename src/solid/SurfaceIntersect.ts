@@ -3,6 +3,7 @@ import { Mat } from "../core/Mat.js";
 import { Vec } from "../core/Vec.js";
 import { Eval } from "../eval/Eval.js";
 import { Intersect } from "../eval/Intersect.js";
+import { Offset } from "../eval/Offset.js";
 import { SurfaceLoops, CriticalPoint } from "./SurfaceLoops.js";
 
 // A surface with the information the intersection needs about its parameter domain: whether it closes on itself
@@ -232,9 +233,8 @@ export class SurfaceIntersect {
                 const na = SurfaceIntersect.unitNormal( a, c.uvA[i] ), nb = SurfaceIntersect.unitNormal( b, c.uvB[i] );
                 worst = Math.max( worst, Vec.norm( Vec.cross( na, nb ) ) );
             } );
-            // (a tangent branch's points, refined to tol, have normals off by about sqrt(tol / radius): 2e-5 for a
-            // cylinder of radius 3 on a plane; a small loop where two bumps barely cross, 1.4e-3)
-            const parallel = worst < 1e-4;
+            // (a small loop where two bumps barely cross reaches 1.4e-3, above TANGENT_SINE)
+            const parallel = worst < SurfaceIntersect.TANGENT_SINE;
             if (parallel) { tangent.push( c ); out.splice( k, 1 ); }
         }
         return { curves : out, touching : touching, tangent : tangent };
@@ -293,6 +293,13 @@ export class SurfaceIntersect {
 
     // the fewest vertices a closed loop is given; smaller loops are traced again with a finer step
     public static MIN_LOOP_POINTS = 24;
+
+    /**
+     * The sine of the angle between two surfaces' normals below which they count as tangent. A point refined onto
+     * both to the default tolerance (1e-9) has normals off by about sqrt(tol / radius): 2e-5 for a cylinder of
+     * radius 3 on a plane. Below this sine, which side of one surface a step along the other lies on is not known.
+     */
+    public static readonly TANGENT_SINE = 1e-4;
 
     // Trace a closed loop again from its first vertex, with a step that gives it about 2 x MIN_LOOP_POINTS vertices.
     private static retrace( A : SurfaceDomain, B : SurfaceDomain, c : IntersectionCurve, tol : number ) : IntersectionCurve | null {
@@ -595,9 +602,10 @@ export class SurfaceIntersect {
         return r;
     }
 
+    // (at a degenerate point, a disc's centre or a cone's apex, dS/du x dS/dv vanishes and its direction is rounding
+    // noise; the normal there is the limit from inside the domain, #232)
     private static unitNormal( s : NurbsSurfaceData, uv : UV ) : Point {
-        const x = Eval.rationalSurfaceDerivatives( s, uv[0], uv[1], 1 );
-        return Vec.normalized( Vec.cross( x[1][0], x[0][1] ) );
+        return Offset.surfaceUnitNormal( s, uv[0], uv[1] );
     }
 
     // a branch with its surfaces swapped
