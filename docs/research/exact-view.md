@@ -1,0 +1,93 @@
+# An exact view: drawing NURBS models without visible tessellation
+
+Research for milestone 5 (2 December 2026). The goal is that a model made only of exact shapes shows smooth curves,
+silhouettes and face outlines at any zoom, on WebGPU and on WebGL 2, inside the three.js adapter of #195. The issues
+are #251 to #261. The papers were read in full on 2 December 2026; working notes with formulas and numbers are in the
+project's shared files (`viewer/reading-notes.md`).
+
+## What the view does today
+
+The exact data exists, but the drawing does not use it. Each B-rep face carries its NURBS surface and trim loops, and
+each edge carries its exact curve and a p-curve on both faces (`ShellEdge` in `src/solid/BrepShell.ts`). The worker
+sends a view mesh from `ShellMesher` at the "view" preset (0.1 mm, 20 degrees), with the exact normal at each triangle
+corner (`editor/meshes.ts`). Silhouettes, face outlines and edges are chords of up to 0.1 mm, which show from about 3x
+zoom on a 100 mm part. The mesh is made once per edit.
+
+Whole-part `exportMesh` timings on main (169db9c), Node, one run each (the first column includes building the shell):
+
+| part | 0.1 mm, 20° | 0.02 mm | 0.005 mm | 0.001 mm |
+|---|---|---|---|---|
+| wall-bracket | 220 triangles | 342, 28 ms | 604, 33 ms | 1,256, 44 ms |
+| groove-cone | 282 triangles | 598, 74 ms | 1,180, 85 ms | 2,612, 126 ms |
+| tulip-lamp | 2,614 triangles | 10,718, 649 ms | 37,254, 2,082 ms | 111,480, 7,184 ms |
+
+So re-meshing on the CPU after each zoom is fast for prismatic parts and takes seconds for freeform ones.
+
+## The options
+
+WebGPU has no tessellation or geometry stage, and WebGL 2 has no compute. Every option below has to live with that.
+
+| option | exact on screen | verdict |
+|---|---|---|
+| finer fixed mesh | nothing; facets move further away | no |
+| CPU re-meshing after a zoom | silhouettes, once refined; face outlines stay chords | dropped after the reading |
+| exact curves on the GPU | edges and curves | step 2 |
+| exact normals per pixel | shading, zebra, curvature | step 3 |
+| untrimmed patch grids + per-pixel trimming | everything | step 4 |
+| per-pixel point inversion (PaRas) | depth and normals; silhouettes need care | a spike before step 4 |
+| ray casting per pixel | everything in theory; Newton fails at silhouettes | no |
+| analytic silhouette curves | silhouettes as curves | for 2D drawings later, not the live view |
+
+No web library draws trimmed NURBS exactly: three.js's `NURBSSurface` and verb tessellate once on the CPU without
+trims; OpenCascade.js and rhino3dm hand out fixed meshes.
+
+## What the sources teach
+
+* **Trimming per pixel is cheap and exact.** Schollmeyer and Fröhlich, "Direct trimming of NURBS surfaces on the
+  GPU", ACM TOG 28(3), 2009: split trim curves into pieces monotone in u and v, find a ray's crossing by bisection
+  (fewer than 2 evaluations per piece on average), pick pieces by two binary searches. The 53,554-patch VW Beetle drew
+  in 11.7 ms untrimmed and 14.2 ms trimmed; ray casting it took 93.6 ms.
+* **Trimming can be nearly free.** Zhu, Lu, Xiong, Chen, Liu, "Projection-driven grid-BSP tree for real-time trimming
+  on GPU", CAGD 119 (2025) 102451: a 7x7 grid per domain and depth-2 BSP trees; triangles wholly inside or outside
+  skip the test; trimming falls to 5% of the frame, 70% faster than the kd-tree of Schollmeyer and Fröhlich, "Efficient
+  and anti-aliased trimming for rendering large NURBS models", IEEE TVCG 25(3), 2019.
+* **Pixel accuracy has a definition.** Yeo, Bin, Peters, "Efficient pixel-accurate rendering of curved surfaces", ACM
+  I3D 2012: covering accuracy (the right surface wins each pixel) and parametric accuracy (the surface point behind a
+  pixel projects within 0.5 px of it). It is our picture test (#257).
+* **Rational patches get a bound.** Xiong et al., "ETER", ACM TOG 42(4), art. 133, 2023: half a pixel becomes an
+  object-space error per patch from its camera-space box, and the grid follows from Zheng and Sederberg, "Estimating
+  tessellation parameter intervals for rational curves and surfaces", ACM TOG 19(1), 2000 (#251).
+* **Watertight inside a face, not between faces.** Zeng, Lu, Chen, Liu, "WATER", ACM TOG 44(6), art. 218, 2025: shared
+  edge levels and transition bands make each surface crack-free, but cracks between trimmed faces are left to future
+  work as dirty geometry. Our kernel owns the edges (one exact curve, two p-curves, a tolerance), so it can close them
+  by construction (#260). That idea is ours and untested.
+* **A cheaper route to exact depth.** Wang, Chen, "PaRas", SIGGRAPH 2025: rasterise a coarse mesh storing u, v, then
+  move each pixel to the exact point under it (Hu and Wallner, CAGD 22(3), 2005) and evaluate position and normal.
+  Silhouettes need a widened footprint. Compared with step 4 in a spike (#258).
+* Also read: Wu and Peters, "Correct resolution rendering of trimmed spline surfaces", 2014 (edge curves drawn on top
+  cover sub-pixel seams); Guthe, Balázs, Klein, WSCG 2006 (normal error matters for shading; trim textures are view
+  dependent); Pabst et al., IEEE Symposium on Interactive Ray Tracing 2006 (ray casting fails at silhouettes);
+  Oster, NVIDIA GTC 2012, and Karmetun, Chalmers MSc 2024 (compute tessellation, including in WebGPU).
+
+## The plan
+
+1. Kernel pieces that need no GPU: the proven grid density (#251), `ShellMesher` seeded from it (#252), the
+   point-in-face structure (#253), a second-order point projection (#261).
+2. Exact data in the scene (#254), on #194.
+3. In the adapter (#195): exact curves (#255), exact shading (#256).
+4. The pixel test (#257), on #169.
+5. The spike (#258), then exact faces (#259), then closed seams (#260).
+
+## Risks and odds
+
+Judgments from the papers and the code, not measurements. Steps 1 to 3 should give a view that looks exact at normal
+zoom and 20x within about two and a half weeks (about 85%). The full test at 1,000x on every fixture is closer to even
+(about 60%). The largest single risk is the seams between faces; the fallback is the papers' own (exact edge lines on
+top, a hairline left at extreme zoom). Float32 at 1,000x, a cautious rational bound and WebGL 2 speed are the others.
+
+## What the kernel gains
+
+A lighter engine after each edit (exact data and a coarse mesh instead of a fine view mesh), proven meshing tolerances
+(#252), one fast point-in-face test for Booleans, picking and meshing (#253), tighter bounding volumes (slefes), a push
+on exact p-curves (#32), a new verdict (a crack in the picture is a kernel bug), and possibly a better point
+projection (#261).

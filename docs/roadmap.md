@@ -73,12 +73,15 @@ Nothing is removed before what replaces it is in place and tested.
 | materials | a shared library, appearance and physical values | #196 |
 | exchange | STEP import, face names and a recipe link in STEP, glTF, 3MF | #88, #143, #145 |
 | view | scene, WebGPU adapter, view cube, sections with exact caps, measurement, exploded views, picking to nodes | #194, #195, #179 |
+| exact view | curves, shading, silhouettes and face outlines exact to half a pixel at any zoom | milestone 5, #251 to #261 |
 | embedding | `nurbs-view`, `nurbs-customizer`, `nurbs-editor` web components | to open |
 | packaging | the packages of [packages.md](packages.md) on npm, a documentation site | no rush |
 
 ## The plan
 
-The milestones are GitHub milestones 1 to 4, each with its issues; new work for a milestone gets an issue there first.
+The milestones are GitHub milestones 1 to 5, each with its issues; new work for a milestone gets an issue there first.
+Milestone 5, the exact view, was planned on 2 December 2026 ([research/exact-view.md](research/exact-view.md)). It
+starts on milestone 1's scene and adapter, and its kernel issues (#251, #253, #261) can start at once.
 
 | track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
 |---|---|---|---|---|
@@ -100,6 +103,8 @@ The test that closes each milestone:
    read as closed solids; a supplier bolt imported from STEP cuts its own hole.
 4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
    part and a bill of materials.
+5. **Exact view.** On every fixture, at 1x, 20x and 1,000x, on WebGPU and WebGL 2, the surface point behind each pixel
+   projects within half a pixel of it, and no background shows through a closed solid, seams included.
 
 ## Principles
 
