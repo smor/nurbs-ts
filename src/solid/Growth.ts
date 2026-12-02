@@ -2,6 +2,7 @@ import { Point } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
 import { Implicit } from "./Implicit.js";
 import { TriMesh } from "./TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /**
  * Where and how a sheet grows. Distances are measured on the sheet as it was laid out (its material coordinates),
@@ -109,7 +110,7 @@ export class Growth {
             const n = 6 * r, ring : Array<number> = [];
             for (let k = 0; k < n; k++) {
                 const a = 2 * Math.PI * k / n;
-                ring.push( m.addVertex( [radius * r / rings * Math.cos( a ), radius * r / rings * Math.sin( a ), 0] ) );
+                ring.push( m.addVertex( [radius * r / rings * Fdlibm.cos( a ), radius * r / rings * Fdlibm.sin( a ), 0] ) );
             }
             // stitch the ring to the one inside, walking both by angle (all counter-clockwise seen from +z)
             if (r == 1) for (let i = 0; i < n; i++) m.addTriangle( prev[0], ring[i], ring[(i + 1) % n] );
@@ -160,7 +161,7 @@ export class Growth {
         for (const t of T) for (let k = 0; k < 3; k++) if (uses.get( key( t[k], t[(k + 1) % 3] ) ) == 1) border.push( [X[t[k]], X[t[(k + 1) % 3]]] );
         const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
         for (const p of X) for (let k = 0; k < 3; k++) { lo[k] = Math.min( lo[k], p[k] ); hi[k] = Math.max( hi[k], p[k] ); }
-        const size = Math.hypot( hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2] );
+        const size = Fdlibm.hypot( hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2] );
         // each zone's weight at a material point (the falloff from the zone), kept per vertex
         const weights = (m : Point) : Array<number> => options.zones.map( z => {
             if (z.kind == "everywhere") return 1;
@@ -169,7 +170,7 @@ export class Growth {
             if (z.kind == "edge") for (const sg of border) d = Math.min( d, Implicit.segmentDistance( m, sg[0], sg[1] ) );
             else if (z.kind == "point") for (const q of z.at ?? []) d = Math.min( d, Vec.dist( q, m ) );
             else { const at = z.at ?? []; for (let k = 0; k + 1 < at.length; k++) d = Math.min( d, Implicit.segmentDistance( m, at[k], at[k + 1] ) ); }
-            return Math.exp( -(d / reach) * (d / reach) );
+            return Fdlibm.exp( -(d / reach) * (d / reach) );
         } );
         const W = X.map( weights );
         // an edge's growth: each zone's rate at its ends' mean weight, times its alignment where the zone has a direction

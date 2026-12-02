@@ -1,4 +1,5 @@
 import { ProfilePath, ProfilePoint, ProfileSegmentSpec, ProfileSpec } from "./Extrusion.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // A segment of a profile path in the plane, over t in [0, 1].
 type Seg =
@@ -46,7 +47,7 @@ export class ProfileOffset {
 
     /** A profile turned by `angle` radians (counter-clockwise) about the origin. */
     public static rotated( spec : ProfileSpec, angle : number ) : ProfileSpec {
-        const c = Math.cos( angle ), s = Math.sin( angle );
+        const c = Fdlibm.cos( angle ), s = Fdlibm.sin( angle );
         const R = (p : ProfilePoint) : ProfilePoint => [c * p[0] - s * p[1], s * p[0] + c * p[1]];
         const path = (p : ProfilePath) : ProfilePath => p.kind == "circle" ? { kind : "circle", center : R( p.center ), r : p.r }
             : { kind : "path", start : R( p.start ), segments : p.segments.map( g => g.type == "line" ? { type : "line", to : R( g.to ) } as ProfileSegmentSpec
@@ -58,7 +59,7 @@ export class ProfileOffset {
     // One path offset, the region on its left grown by d. Returns null when it vanishes.
     private static path( path : ProfilePath, d : number, outer : boolean, tol : number, what : string, w : number ) : ProfilePath | null {
         // (a circle round the axis of a twist is a surface of revolution: offset as in the plane)
-        if (path.kind == "circle" && (w == 0 || Math.hypot( path.center[0], path.center[1] ) <= 1e-12 * path.r)) {
+        if (path.kind == "circle" && (w == 0 || Fdlibm.hypot( path.center[0], path.center[1] ) <= 1e-12 * path.r)) {
             // the region inside an outer circle, outside a hole's
             // (null: an outer circle shrunk away, or a hole the region grows over)
             const r = path.r + (outer ? d : -d);
@@ -102,7 +103,7 @@ export class ProfileOffset {
                 for (const g of ProfileOffset.pipe( V, tin, tout, d, w, tol )) A.push( g );
             } else if (cross * d > 0 || (Math.abs( cross ) < 1e-12 && ProfileOffset.dist( e, s ) > eps)) {
                 // a gap: the arc of radius |d| round the corner, from e to s
-                const a0 = Math.atan2( e[1] - V[1], e[0] - V[0] ), a1 = Math.atan2( s[1] - V[1], s[0] - V[0] );
+                const a0 = Fdlibm.atan2( e[1] - V[1], e[0] - V[0] ), a1 = Fdlibm.atan2( s[1] - V[1], s[0] - V[0] );
                 let sweep = a1 - a0;
                 const dir = cross != 0 ? Math.sign( cross ) : Math.sign( d );
                 while (dir > 0 && sweep <= 0) sweep += 2 * Math.PI;
@@ -147,7 +148,7 @@ export class ProfileOffset {
         const s = (p : ProfilePoint) => p[0] * p[0] + p[1] * p[1];
         const cx = (s( a ) * (m[1] - b[1]) + s( m ) * (b[1] - a[1]) + s( b ) * (a[1] - m[1])) / d;
         const cy = (s( a ) * (b[0] - m[0]) + s( m ) * (a[0] - b[0]) + s( b ) * (m[0] - a[0])) / d;
-        const r = Math.hypot( a[0] - cx, a[1] - cy ), ang = (p : ProfilePoint) => Math.atan2( p[1] - cy, p[0] - cx );
+        const r = Fdlibm.hypot( a[0] - cx, a[1] - cy ), ang = (p : ProfilePoint) => Fdlibm.atan2( p[1] - cy, p[0] - cx );
         const a0 = ang( a );
         let sweep = ang( b ) - a0;
         if (d > 0) { while (sweep <= 0) sweep += 2 * Math.PI; } else { while (sweep >= 0) sweep -= 2 * Math.PI; }
@@ -156,7 +157,7 @@ export class ProfileOffset {
 
     private static at( s : Seg, t : number ) : ProfilePoint {
         if (s.kind == "line") return [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t];
-        if (s.kind == "arc") { const a = s.a0 + s.sweep * t; return [s.c[0] + s.r * Math.cos( a ), s.c[1] + s.r * Math.sin( a )]; }
+        if (s.kind == "arc") { const a = s.a0 + s.sweep * t; return [s.c[0] + s.r * Fdlibm.cos( a ), s.c[1] + s.r * Fdlibm.sin( a )]; }
         const [p0, p1, p2, p3] = s.p, u = 1 - t;
         const b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
         return [b[0] * p0[0] + b[1] * p1[0] + b[2] * p2[0] + b[3] * p3[0], b[0] * p0[1] + b[1] * p1[1] + b[2] * p2[1] + b[3] * p3[1]];
@@ -164,7 +165,7 @@ export class ProfileOffset {
 
     private static derivative( s : Seg, t : number ) : ProfilePoint {
         if (s.kind == "line") return [s.b[0] - s.a[0], s.b[1] - s.a[1]];
-        if (s.kind == "arc") { const a = s.a0 + s.sweep * t; return [-s.r * s.sweep * Math.sin( a ), s.r * s.sweep * Math.cos( a )]; }
+        if (s.kind == "arc") { const a = s.a0 + s.sweep * t; return [-s.r * s.sweep * Fdlibm.sin( a ), s.r * s.sweep * Fdlibm.cos( a )]; }
         const [p0, p1, p2, p3] = s.p, u = 1 - t;
         return [0, 1].map( k => 3 * u * u * (p1[k] - p0[k]) + 6 * u * t * (p2[k] - p1[k]) + 3 * t * t * (p3[k] - p2[k]) ) as ProfilePoint;
     }
@@ -172,12 +173,12 @@ export class ProfileOffset {
     // the unit tangent, from the control polygon where the derivative vanishes (a cubic with a repeated control point)
     private static tangent( s : Seg, t : number ) : ProfilePoint {
         let v = ProfileOffset.derivative( s, t );
-        if (Math.hypot( v[0], v[1] ) < 1e-14 && s.kind == "cubic") {
+        if (Fdlibm.hypot( v[0], v[1] ) < 1e-14 && s.kind == "cubic") {
             const [p0, p1, p2, p3] = s.p;
             v = t < 0.5 ? (ProfileOffset.dist( p0, p1 ) > 0 ? [p1[0] - p0[0], p1[1] - p0[1]] : [p2[0] - p0[0], p2[1] - p0[1]])
                 : (ProfileOffset.dist( p2, p3 ) > 0 ? [p3[0] - p2[0], p3[1] - p2[1]] : [p3[0] - p1[0], p3[1] - p1[1]]);
         }
-        const l = Math.hypot( v[0], v[1] );
+        const l = Fdlibm.hypot( v[0], v[1] );
         return [v[0] / l, v[1] / l];
     }
 
@@ -239,7 +240,7 @@ export class ProfileOffset {
         const meetLines = (A : [ProfilePoint, ProfilePoint], B : [ProfilePoint, ProfilePoint], fallback : ProfilePoint) : ProfilePoint => {
             const da = [A[1][0] - A[0][0], A[1][1] - A[0][1]], db = [B[1][0] - B[0][0], B[1][1] - B[0][1]];
             const den = da[0] * db[1] - da[1] * db[0];
-            if (Math.abs( den ) < 1e-12 * (Math.hypot( da[0], da[1] ) * Math.hypot( db[0], db[1] ) + 1e-300)) return fallback;
+            if (Math.abs( den ) < 1e-12 * (Fdlibm.hypot( da[0], da[1] ) * Fdlibm.hypot( db[0], db[1] ) + 1e-300)) return fallback;
             const t = ((B[0][0] - A[0][0]) * db[1] - (B[0][1] - A[0][1]) * db[0]) / den;
             return [A[0][0] + da[0] * t, A[0][1] + da[1] * t];
         };
@@ -271,20 +272,20 @@ export class ProfileOffset {
     // the unit normal to the right of the screw surface at the section point c with unit tangent v
     private static screwNormal( c : ProfilePoint, v : ProfilePoint, w : number ) : [number, number, number] {
         const n : [number, number, number] = [v[1], -v[0], w * (c[0] * v[0] + c[1] * v[1])];
-        const l = Math.hypot( n[0], n[1], n[2] );
+        const l = Fdlibm.hypot( n[0], n[1], n[2] );
         return [n[0] / l, n[1] / l, n[2] / l];
     }
 
     // a point in space brought down into the plane z = 0 along its helix
     private static unscrew( q : [number, number, number], w : number ) : ProfilePoint {
-        const a = -w * q[2], c = Math.cos( a ), s = Math.sin( a );
+        const a = -w * q[2], c = Fdlibm.cos( a ), s = Fdlibm.sin( a );
         return [c * q[0] - s * q[1], s * q[0] + c * q[1]];
     }
 
     // A segment's offset section on a screw surface: exact for an arc round the axis (a surface of revolution's
     // offset; nothing when it shrinks to nothing), within tol otherwise.
     private static screwOffset( s : Seg, d : number, w : number, tol : number, size : number ) : Array<Seg> {
-        if (s.kind == "arc" && Math.hypot( s.c[0], s.c[1] ) <= 1e-12 * Math.max( 1, size )) return ProfileOffset.offset( s, d, tol, 0 );
+        if (s.kind == "arc" && Fdlibm.hypot( s.c[0], s.c[1] ) <= 1e-12 * Math.max( 1, size )) return ProfileOffset.offset( s, d, tol, 0 );
         if (s.kind == "arc" && s.r + (s.sweep > 0 ? d : -d) <= 0) return [];
         return ProfileOffset.fit( t => {
             const c = ProfileOffset.at( s, t ), n = ProfileOffset.screwNormal( c, ProfileOffset.tangent( s, t ), w );
@@ -295,13 +296,13 @@ export class ProfileOffset {
     // The section of the pipe of radius |d| round the helix through the corner V, between the normals there of the
     // segments meeting at it (tangents tin and tout): the normal turned about the helix's tangent.
     private static pipe( V : ProfilePoint, tin : ProfilePoint, tout : ProfilePoint, d : number, w : number, tol : number ) : Array<Seg> {
-        const T = [-w * V[1], w * V[0], 1], lt = Math.hypot( T[0], T[1], T[2] );
+        const T = [-w * V[1], w * V[0], 1], lt = Fdlibm.hypot( T[0], T[1], T[2] );
         T[0] /= lt; T[1] /= lt; T[2] /= lt;
         const n0 = ProfileOffset.screwNormal( V, tin, w ), n1 = ProfileOffset.screwNormal( V, tout, w );
         const b = [T[1] * n0[2] - T[2] * n0[1], T[2] * n0[0] - T[0] * n0[2], T[0] * n0[1] - T[1] * n0[0]];
-        const phi = Math.atan2( b[0] * n1[0] + b[1] * n1[1] + b[2] * n1[2], n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] );
+        const phi = Fdlibm.atan2( b[0] * n1[0] + b[1] * n1[1] + b[2] * n1[2], n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] );
         return ProfileOffset.fit( t => {
-            const c = Math.cos( phi * t ), s = Math.sin( phi * t );
+            const c = Fdlibm.cos( phi * t ), s = Fdlibm.sin( phi * t );
             const n = [0, 1, 2].map( k => c * n0[k] + s * b[k] );
             return ProfileOffset.unscrew( [V[0] + d * n[0], V[1] + d * n[1], d * n[2]], w );
         }, tol );
@@ -371,11 +372,11 @@ export class ProfileOffset {
                 // J = [da, -db]
                 const du = (-F[0] * -db[1] + F[1] * -db[0]) / det, dw = (-da[0] * F[1] + da[1] * F[0]) / det;
                 u = u + du; w = w + dw;
-                if (Math.hypot( du, dw ) < 1e-15) break;
+                if (Fdlibm.hypot( du, dw ) < 1e-15) break;
             }
             const ok = u >= -1e-9 && u <= 1 + 1e-9 && w >= -1e-9 && w <= 1 + 1e-9;
             const A = ProfileOffset.at( a, u ), B = ProfileOffset.at( b, w );
-            if (ok && ProfileOffset.dist( A, B ) < 1e-9 * (1 + Math.hypot( A[0], A[1] ))) return [Math.max( 0, Math.min( 1, u ) ), Math.max( 0, Math.min( 1, w ) )];
+            if (ok && ProfileOffset.dist( A, B ) < 1e-9 * (1 + Fdlibm.hypot( A[0], A[1] ))) return [Math.max( 0, Math.min( 1, u ) ), Math.max( 0, Math.min( 1, w ) )];
         }
         return null;
     }
@@ -437,7 +438,7 @@ export class ProfileOffset {
     }
 
     private static dist( a : ProfilePoint, b : ProfilePoint ) : number {
-        return Math.hypot( a[0] - b[0], a[1] - b[1] );
+        return Fdlibm.hypot( a[0] - b[0], a[1] - b[1] );
     }
 
     // back to a profile path: a full circle as a circle, else segments from the first one's start

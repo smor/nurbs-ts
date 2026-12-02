@@ -1,5 +1,6 @@
 import { Point } from "../../core/Data.js";
 import { Vec } from "../../core/Vec.js";
+import { Fdlibm } from "../../core/Fdlibm.js";
 
 // A polyhedron as plain data: its vertices, and its faces as cycles of vertex indices (counter-clockwise seen from
 // outside, though `Primitives.polyhedron` orients the faces itself).
@@ -135,7 +136,7 @@ export class Polyhedra {
     // A prism over a regular n-gon: the n-gon of circumradius `radius` at z = 0 and z = height.
     public static prism( n : number, radius : number, height : number ) : PolyhedronData {
         const v : Array<Point> = [];
-        for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; v.push( [radius * Math.cos( a ), radius * Math.sin( a ), 0] ); }
+        for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; v.push( [radius * Fdlibm.cos( a ), radius * Fdlibm.sin( a ), 0] ); }
         for (let i = 0; i < n; i++) v.push( [v[i][0], v[i][1], height] );
         const faces = [Array.from( { length : n }, (_, i) => n - 1 - i ), Array.from( { length : n }, (_, i) => n + i )];
         for (let i = 0; i < n; i++) faces.push( [i, (i + 1) % n, n + (i + 1) % n, n + i] );
@@ -147,12 +148,12 @@ export class Polyhedra {
     public static antiprism( n : number, radius : number, height? : number ) : PolyhedronData {
         if (height == null) {
             // equilateral: edge 2r sin(pi/n); the horizontal distance between neighbouring top and bottom vertices
-            const e = 2 * radius * Math.sin( Math.PI / n ), d2 = 2 * radius * radius * (1 - Math.cos( Math.PI / n ));
+            const e = 2 * radius * Fdlibm.sin( Math.PI / n ), d2 = 2 * radius * radius * (1 - Fdlibm.cos( Math.PI / n ));
             height = Math.sqrt( Math.max( 0, e * e - d2 ) );
         }
         const v : Array<Point> = [];
-        for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; v.push( [radius * Math.cos( a ), radius * Math.sin( a ), 0] ); }
-        for (let i = 0; i < n; i++) { const a = 2 * Math.PI * (i + 0.5) / n; v.push( [radius * Math.cos( a ), radius * Math.sin( a ), height] ); }
+        for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; v.push( [radius * Fdlibm.cos( a ), radius * Fdlibm.sin( a ), 0] ); }
+        for (let i = 0; i < n; i++) { const a = 2 * Math.PI * (i + 0.5) / n; v.push( [radius * Fdlibm.cos( a ), radius * Fdlibm.sin( a ), height] ); }
         const faces = [Array.from( { length : n }, (_, i) => n - 1 - i ), Array.from( { length : n }, (_, i) => n + i )];
         for (let i = 0; i < n; i++) { faces.push( [i, (i + 1) % n, n + i] ); faces.push( [(i + 1) % n, n + (i + 1) % n, n + i] ); }
         return { vertices : v, faces : faces };
@@ -161,7 +162,7 @@ export class Polyhedra {
     // A bipyramid: a regular n-gon of circumradius `radius` at z = 0 with an apex `up` above and `down` below.
     public static bipyramid( n : number, radius : number, up : number, down : number ) : PolyhedronData {
         const v : Array<Point> = [];
-        for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; v.push( [radius * Math.cos( a ), radius * Math.sin( a ), 0] ); }
+        for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; v.push( [radius * Fdlibm.cos( a ), radius * Fdlibm.sin( a ), 0] ); }
         v.push( [0, 0, up], [0, 0, -down] );
         const faces : Array<Array<number>> = [];
         for (let i = 0; i < n; i++) { faces.push( [i, (i + 1) % n, n] ); faces.push( [(i + 1) % n, i, n + 1] ); }
@@ -207,7 +208,7 @@ export class Polyhedra {
             const ax = Vec.normalized( Vec.sub( pts[idx[0]], fc ) ), ay = Vec.cross( pl.n, ax );
             return idx.sort( (a, b) => {
                 const pa = Vec.sub( pts[a], fc ), pb = Vec.sub( pts[b], fc );
-                return Math.atan2( Vec.dot( pa, ay ), Vec.dot( pa, ax ) ) - Math.atan2( Vec.dot( pb, ay ), Vec.dot( pb, ax ) );
+                return Fdlibm.atan2( Vec.dot( pa, ay ), Vec.dot( pa, ax ) ) - Fdlibm.atan2( Vec.dot( pb, ay ), Vec.dot( pb, ax ) );
             } );
         } );
         return { vertices : pts, faces : faces };

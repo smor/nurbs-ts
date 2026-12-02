@@ -5,6 +5,7 @@ import { Eval } from "../eval/Eval.js";
 import { Make } from "../eval/Make.js";
 import { BrepFace, BrepSolid, FaceCut } from "./Brep.js";
 import { IntersectionCurve, SurfaceDomain, SurfaceIntersect } from "./SurfaceIntersect.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // How one face of an edge takes part in the result: the sign that turns dS/du x dS/dv into the result's outward
 // normal, and the side of the edge (in the face) that is kept.
@@ -488,7 +489,7 @@ export class Fillet {
         const th = Vec.angleBetween( x, y );
         const mid = Vec.normalized( Vec.add( x, y ) );
         const r = (Vec.norm( x ) + Vec.norm( y )) / 2;
-        const w = Math.cos( th / 2 );
+        const w = Fdlibm.cos( th / 2 );
         const m = Vec.add( c, Vec.mul( r / Math.max( w, 1e-9 ), mid ) );
         return Make.rationalBezierCurve( [p, m, q], [1, w, 1] );
     }

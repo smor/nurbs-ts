@@ -8,6 +8,7 @@ import { BrepSolid } from "./Brep.js";
 import { BrepShell, ShellBuilder, ShellEdge, ShellFace } from "./BrepShell.js";
 import { Extrusion, ProfileSpec } from "./Extrusion.js";
 import { TriMesh } from "./TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /**
  * How the section turns along the rail (#134). The section is always in the plane normal to the rail; its v axis is
@@ -531,7 +532,7 @@ export class ProfileSweep {
             // towards the bend's centre: the principal normal, (C' x C'') x C'
             const toward = k > 0 ? Vec.normalized( Vec.cross( bend, d[1] ) ) : [0, 0, 0];
             const reach = Math.max( ...points.map( ([x, y]) => Vec.dot( Vec.add( Vec.mul( x, U ), Vec.mul( y, V ) ), toward ) ) );
-            return { at : d[0], radius : k > 0 ? Math.pow( speed, 3 ) / k : Infinity, reach : reach, proven : run.some( x => x.proven ) };
+            return { at : d[0], radius : k > 0 ? Fdlibm.pow( speed, 3 ) / k : Infinity, reach : reach, proven : run.some( x => x.proven ) };
         } );
     }
 

@@ -24,7 +24,7 @@ Dependencies only point down this table: no folder imports from one below it.
 
 1. **nurbs**: `core`, `eval`, `geom`. `core` and `eval` import each other (the bounding box trees in `core` use
    `eval`), as they did upstream, so they belong in one package.
-2. **mesh**: `TriMesh`, `MeshBVH`, `Makeable`, `Implicit`, `Growth`. These depend only on `core/Data`, `core/Vec` and each other, so they
+2. **mesh**: `TriMesh`, `MeshBVH`, `Makeable`, `Implicit`, `Growth`. These depend only on `core/Data`, `core/Vec`, `core/Fdlibm` and each other, so they
    can serve any mesh, not just ours.
 3. **brep**: `Brep`, `SurfaceIntersect`, `BrepBoolean`, `BrepShell` (with `Seams`), `ShellMesher`, `MassProperties`, `Clearance`, `Extrusion`, `Lathe`, `Fillet`, `Shell`, and the primitives (`solid/primitives/`). Depends on nurbs and mesh.
 4. **recipes**: depends on nurbs and brep.
@@ -53,3 +53,6 @@ Changes to the table, recorded:
   `model` and `solid`, and no folder of the library imports it: it is a leaf, and it can become its own package.
 * `geom` no longer depends on `exe` (#193): the worker dispatcher is gone, and verb's `…Async` methods compute on the
   calling thread. That narrows the table.
+* The mesh modules may also import `core/Fdlibm` (#270): the elementary functions in software (a port of fdlibm), which
+  every file in `src/` uses instead of `Math.sin`, `Math.pow` and the others so that results have the same bits on every
+  JavaScript engine. It imports nothing, and `core/Vec`, which the mesh modules already use, depends on it.

@@ -26,7 +26,8 @@ const ALLOWED = {
 };
 // the mesh package: these files may only import these modules, so they can serve any mesh, not just B-reps
 const MESH = ["solid/TriMesh.ts", "solid/MeshBVH.ts", "solid/Makeable.ts", "solid/Implicit.ts", "solid/Growth.ts"];
-const MESH_ALLOWED = ["core/Data.ts", "core/Vec.ts", ...MESH];
+// (core/Fdlibm: the elementary functions with the same bits on every engine, #270; it imports nothing)
+const MESH_ALLOWED = ["core/Data.ts", "core/Vec.ts", "core/Fdlibm.ts", ...MESH];
 
 function files( dir ) {
     return readdirSync( dir ).flatMap( f => {
