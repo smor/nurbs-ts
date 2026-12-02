@@ -18,6 +18,7 @@ import type { TriMesh } from "../solid/TriMesh.js";
 import type { ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
 import type { ModelDocument, ModelFeature, ModelPoint, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
+import { Degrees } from "../core/Degrees.js";
 
 // Node graphs for visual programming (docs/visual-programming.md). A graph document is plain JSON: nodes keyed by
 // id, each with a type from `Graph.REGISTRY` and its input values under `in`. An input is a literal, an expression
@@ -380,10 +381,9 @@ export class Graph {
         if (!c.overlap) return { ...c, interference : null };
         const ri = run( "clearance:both" );
         const shell = this.shellOf( ri ), mesh = this.exportMesh( ri, "print" ).mesh;
-        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-        for (const v of mesh.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min( lo[k], v[k] ); hi[k] = Math.max( hi[k], v[k] ); }
+        const box = ShellMesher.box( shell, mesh );
         const deep = Clearance.deepest( mesh );
-        return { ...c, interference : { volume : shell.volume ?? MassPropertiesOf.shell( shell ).volume, box : { min : lo, max : hi },
+        return { ...c, interference : { volume : shell.volume ?? MassPropertiesOf.shell( shell ).volume, box : box,
             deepest : deep?.point ?? null, depth : deep?.depth ?? 0 } };
     }
 
@@ -440,9 +440,8 @@ export class Graph {
         if (p.rotate != null) {
             const len = Vec.norm( p.rotate.axis );
             if (len == 0) throw new GraphError( "Graph: a rotation's axis must not be zero", "document", {} );
-            const [x, y, z] = Vec.mul( 1 / len, p.rotate.axis ), a = p.rotate.degrees * Math.PI / 180;
-            const c = Math.cos( a ), s = Math.sin( a ), t = 1 - c, o = p.rotate.about ?? [0, 0, 0];
-            const R = [[t * x * x + c, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + c, t * y * z - s * x], [t * x * z - s * y, t * y * z + s * x, t * z * z + c]];
+            // exact at quarter turns, and about a coordinate axis that coordinate kept exactly (#231)
+            const R = Degrees.rotation( p.rotate.axis, p.rotate.degrees ), o = p.rotate.about ?? [0, 0, 0];
             M = R.map( (row, i) => [row[0], row[1], row[2], o[i] - (row[0] * o[0] + row[1] * o[1] + row[2] * o[2])] );
         }
         if (p.translate != null) for (let i = 0; i < 3; i++) M[i][3] += p.translate[i];

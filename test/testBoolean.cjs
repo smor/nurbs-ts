@@ -182,6 +182,32 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 		r.report.volume.should.be.approximately(1000 + P * 9 * 20, 2e-3 * (1000 + P * 9 * 20));
 		r.report.manifold.closedManifold.should.be.false();
 	});
+	it('a disc lying flat on a cylinder, its centre on the line where they touch: no crossing branch (#232)', function(){
+		// the disc's centre is a degenerate point of its surface (dS/du vanishes): its normal is the limit from inside,
+		// not rounding noise, so the contact is seen as tangent all along, whatever way the disc's seam points
+		var R = 12, r = 2.5, cyl = Make.cylindricalSurface([0,0,1], [-1,0,0], [0,0,-5], 10, R);
+		[0, 45, 137.77].forEach(function (degrees) {
+			var t = degrees * Math.PI / 180;
+			var disc = Make.revolvedSurface(line([R,0,0], [R, r * Math.sin(t), r * Math.cos(t)]), [R,0,0], [1,0,0], 2 * Math.PI);
+			var res = SurfaceIntersect.analyze({ surface : cyl }, { surface : disc });
+			res.curves.length.should.equal(0);
+			// the tangent branches found (there may be none: a contact need not be found, a crossing must) run on the line x = R, y = 0 of contact: across a tangency a point refined to 1e-9
+			// on both surfaces can slide sideways by up to sqrt(2 R 1e-9)
+			var side = Math.sqrt(2 * R * 1e-9);
+			res.tangent.forEach(function (c) { c.points.forEach(function (p) { Math.abs(p[0] - R).should.be.below(1e-9); Math.abs(p[1]).should.be.below(side); }); });
+		});
+	});
+	it('a disc lying on a cylinder, its seam turned every 15° about its centre on the line of contact: no seam crossing placed at the centre, no crossing branch (#235)', function(){
+		// a branch through a disc's centre jumps its angle by half a turn: at the centre (a pole) that angle means
+		// nothing, and no crossing of the disc's seam is placed there (on main, 90° threw and 0° crossed)
+		var R = 12, r = 2.5, cyl = Make.cylindricalSurface([0,0,1], [-1,0,0], [0,0,-5], 10, R);
+		for (var degrees = 0; degrees <= 180; degrees += 15) {
+			var t = degrees * Math.PI / 180;
+			var disc = Make.revolvedSurface(line([R,0,0], [R, r * Math.sin(t), r * Math.cos(t)]), [R,0,0], [1,0,0], 2 * Math.PI);
+			var res = SurfaceIntersect.analyze({ surface : cyl }, { surface : disc });
+			res.curves.length.should.equal(0);
+		}
+	});
 	it('notches across a disc\'s rim, on its seam and off it, and a bored crank pin on the seam\'s line (#95) @slow', function(){
 		var cyl = function (r, h) { return { type : 'primitive/cylinder', in : { radius : r, height : h } }; };
 		var mv = function (of, x, y, z) { return { type : 'transform/move', in : { of : '@' + of, x : x, y : y, z : z } }; };
@@ -226,6 +252,80 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			var R = x[0] - 1, top = 3 - x[1], rt = R - top;
 			var cone = P * top / 3 * (R * R + R * rt + rt * rt) + P * 2.25 * x[1];
 			r.result.report.volume.should.be.approximately(2700 - cone, 2e-3 * 2700);
+		});
+	});
+	it('unites a cube with a copy turned about its corner, at any angle: closed, a quarter of the turned one inside (#239)', function(){
+		// the copy is turned about z and centred on the first cube's corner: whatever the angle, a quarter of it lies
+		// inside, so the union is 2000 - 250. Its top lands at 9.999999999999998, not 10: the two tops lie on each other
+		// to rounding. At 42.5, 47.5 and 137.77 a turned cube's corner sat on the other's side; at the others the tops
+		// were not paired and the union stayed open
+		var doc = function (degrees, swap) { return { version : 2, nodes : {
+			a : { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } },
+			b : { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } },
+			t : { type : 'transform/rotate', in : { of : '@b', axis : 'z', degrees : degrees } },
+			m : { type : 'transform/move', in : { of : '@t', x : 5, y : 5, z : 0 } },
+			u : { type : 'boolean/union', in : swap ? { a : '@m', b : '@a' } : { a : '@a', b : '@m' } } },
+			outputs : { u : '@u' } }; };
+		[42.5, 47.5, 95, 105, 137.77, 145, 212.5, 265].forEach(function (degrees) {
+			[false, true].forEach(function (swap) {
+				var r = new lib.Graph().evaluate(doc(degrees, swap), { mesh : 'print' });
+				r.verdict.kind.should.not.equal('visual');
+				r.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+				r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+				r.result.mesh.signedVolume().should.be.approximately(1750, 1e-6);
+				r.export.mesh.signedVolume().should.be.approximately(1750, 1e-6);
+			});
+		});
+	});
+	it('equal cylinders whose axes meet: the four branches end on the two points of tangency, exactly the same points (#240)', function(){
+		// a cylinder of radius 3 along z and one along the turned x axis: two ellipses that cross where the surfaces are
+		// tangent, at (-3 sin d, 3 cos d, 0) and its opposite. The tracer used to turn back at each step past that point
+		// (the normals' cross product changes sign there), and the branches crossed each other without a shared vertex
+		[0, 10, 12.5, 27.432, 45, 90.001, 137.77].forEach(function (d) {
+			var r = d * Math.PI / 180, ax = [Math.cos(r), Math.sin(r), 0];
+			var A = Make.cylindricalSurface([0, 0, 1], [1, 0, 0], [0, 0, -15], 30, 3);
+			var B = Make.cylindricalSurface(ax, [0, 0, 1], Vec.mul(-15, ax), 30, 3);
+			var res = SurfaceIntersect.analyze({ surface : A, periodic : [true, false] }, { surface : B, periodic : [true, false] });
+			var tangency = [[-3 * Math.sin(r), 3 * Math.cos(r), 0], [3 * Math.sin(r), -3 * Math.cos(r), 0]];
+			var ends = {};
+			res.curves.forEach(function (c) {
+				c.points.forEach(function (p) {
+					// on both cylinders
+					Math.abs(Math.hypot(p[0], p[1]) - 3).should.be.below(1e-8);
+					var t = Vec.dot(p, ax);
+					Math.abs(Vec.norm(Vec.sub(p, Vec.mul(t, ax))) - 3).should.be.below(1e-8);
+				});
+				if (!c.closed) [c.points[0], c.points[c.points.length - 1]].forEach(function (p) { ends[p.join(',')] = (ends[p.join(',')] || 0) + 1; });
+			});
+			tangency.forEach(function (q) {
+				// four branch ends at one point, bit for bit, within 1e-9 of the point of tangency
+				var at = Object.keys(ends).filter(function (k) { return Vec.dist(k.split(',').map(Number), q) < 1e-9; });
+				at.length.should.equal(1, d + ': one point at ' + q);
+				ends[at[0]].should.equal(4, d + ': four ends at ' + q);
+			});
+		});
+	});
+	it('unites two equal cylinders whose axes meet at any turn: closed, genus 0, volume 2 pi r^2 L - 16 r^3 / 3 (#240)', function(){
+		// (twelve unions with their print meshes: about 18 s here, past the suite's 20 s on CI)
+		this.timeout(budget(120000));
+		// the turned one stays at right angles to the other, so the common part is the Steinmetz solid at every turn
+		var doc = function (d, swap) { return { version : 2, nodes : {
+			a : { type : 'primitive/cylinder', in : { radius : 3, height : 30 } }, a0 : { type : 'transform/move', in : { of : '@a', x : 0, y : 0, z : -15 } },
+			b : { type : 'primitive/cylinder', in : { radius : 3, height : 30 } }, b0 : { type : 'transform/move', in : { of : '@b', x : 0, y : 0, z : -15 } },
+			by : { type : 'transform/rotate', in : { of : '@b0', axis : 'y', degrees : 90 } }, bz : { type : 'transform/rotate', in : { of : '@by', axis : 'z', degrees : d } },
+			u : { type : 'boolean/union', in : swap ? { a : '@bz', b : '@a0' } : { a : '@a0', b : '@bz' } } }, outputs : { u : '@u' } }; };
+		var exact = 2 * Math.PI * 9 * 30 - 16 / 3 * 27;
+		[0, 10, 45, 90, 135, 12.5].forEach(function (d) {
+			[false, true].forEach(function (swap) {
+				var r = new lib.Graph().evaluate(doc(d, swap), { mesh : 'print' });
+				r.verdict.kind.should.not.equal('visual');
+				r.result.report.manifold.closedManifold.should.be.true();
+				r.result.report.manifold.genus.should.equal(0);
+				r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+				// the meshes' chords lose a little of the round
+				Math.abs(r.result.mesh.signedVolume() / exact - 1).should.be.below(1e-3);
+				Math.abs(r.export.mesh.signedVolume() / exact - 1).should.be.below(5e-3);
+			});
 		});
 	});
 	it('equal boxes (difference) leave nothing', function(){

@@ -7,6 +7,7 @@ import { triangulate } from "../eval/Cdt.js";
 import { BrepSolid } from "./Brep.js";
 import { BrepShell, ShellBuilder, ShellEdge, ShellFace } from "./BrepShell.js";
 import { TriMesh } from "./TriMesh.js";
+import { Degrees } from "../core/Degrees.js";
 
 /** A point of a profile, in mm, in the plane of the profile (x, y). */
 export type ProfilePoint = [number, number];
@@ -74,7 +75,8 @@ export class Extrusion {
         if (!(scale > 0) || !isFinite( scale )) throw new Error( "Extrusion: the top's scale is a positive number" );
         // the section at a fraction v of the height: the profile scaled by 1 + (scale - 1) v and turned by twist v about
         // the axis, as a point map of the plane
-        const at = (v : number) => { const k = 1 + (scale - 1) * v, a = twist * v; return [k * Math.cos( a ), k * Math.sin( a )]; };
+        // (the turn taken in degrees, so a quarter turn's top is exact, #231)
+        const at = (v : number) => { const k = 1 + (scale - 1) * v, t = Degrees.sinCos( (options.twist ?? 0) * v ); return [k * t.cos, k * t.sin]; };
         const [ca, sa] = at( 1 );
         // the top's map, exact on rational curves (a similarity of the plane acts on their control points)
         const toTop = (c : NurbsCurveData) => new NurbsCurveData( c.degree, c.knots.slice(), c.controlPoints.map( hp => [ca * hp[0] - sa * hp[1], sa * hp[0] + ca * hp[1], hp[2], hp[3]] ) );
