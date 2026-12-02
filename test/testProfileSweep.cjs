@@ -240,10 +240,28 @@ describe("Profile sweep (#134)", function () {
 			blank : { type : 'profile/extrude', in : { profile : { outer : circle(0, 0, 16) }, height : 40, z : -10 } },
 			drum : { type : 'boolean/difference', in : { from : '@blank', minus : '@groove' } },
 		}, outputs : { drum : '@drum' } };
-		var res = new Graph().evaluate(doc, { mesh : 'print' });
+		var G = new Graph(), res = G.evaluate(doc, { mesh : 'print' });
 		made(res.verdict);
 		var mine = res.export.mesh;
 		mine.checkClosedManifold().closedManifold.should.be.true();
+		// every face of the exact shell faces out: its loops, through their p-curves, enclose the face counter-clockwise
+		// in (u, v) when the surface's own normal points out, clockwise when it points in. The cone's sides at both ends
+		// keep a sliver 0.01 mm wide along the helical floor, whose sense a vote of its triangles got wrong (#250).
+		var shell = G.shellOf(res);
+		shell.faces.forEach(function (F, fi) {
+			var area = 0;
+			F.loops.forEach(function (l) {
+				var pts = [];
+				l.edges.forEach(function (x) {
+					var pc = shell.edges[x[0]].pcurves[x[1] ? 0 : 1], k0 = pc.knots[0], k1 = pc.knots[pc.knots.length - 1], q = [];
+					for (var i = 0; i <= 400; i++) q.push(lib.Eval.rationalCurvePoint(pc, k0 + (k1 - k0) * i / 400));
+					if (!x[1]) q.reverse();
+					pts.push.apply(pts, q.slice(0, -1));
+				});
+				pts.forEach(function (p, i) { var r = pts[(i + 1) % pts.length]; area += 0.5 * (p[0] * r[1] - p[1] * r[0]); });
+			});
+			(F.sameSense ? area : -area).should.be.above(0, 'face ' + fi + ' (' + F.name + ')');
+		});
 		// 507's build, with the same cones at the ends; in the drum, where the groove is (the cones turning with the
 		// drum reach further than the section past r = 17, outside it)
 		var stations = Array.from({ length : 181 }, function (_, i) { var t = i / 180; return [R * Math.cos(th0 + w * t), R * Math.sin(th0 + w * t), rise * t]; });
@@ -395,6 +413,27 @@ describe("Profile sweep (#134)", function () {
 			});
 		});
 		(Math.max.apply(null, volumes) / Math.min.apply(null, volumes) - 1).should.be.below(1e-4);
+	});
+
+	it("unites the groove with the cone tilted 20° to 22° off upright: closed, where the cone's side cuts the groove's corners off (#250)", function () {
+		// the cone's side cuts the corners where the groove's end plane, floor and walls meet: branches of 0.05 to 0.2
+		// mm, shorter than a tracing step. Tracing them from where a face's side crosses the other surface found them,
+		// but the first step left the face and the trace gave up there, or a branch the meshes had found was dropped
+		// as one that "gets nowhere"
+		this.timeout(budget(120000));
+		var volumes = [];
+		[-20, -21, -22].forEach(function (degrees) {
+			var d = JSON.parse(JSON.stringify(arc));
+			d.nodes.turned_start.in.degrees = 30;
+			d.nodes.upright_start.in.degrees = degrees;
+			var res = new Graph().evaluate(d, { mesh : 'print' });
+			res.verdict.kind.should.not.equal('visual', degrees + '°');
+			res.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+			res.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+			volumes.push(res.export.mesh.signedVolume());
+		});
+		// a degree's tilt moves little of the cone out of the groove: the volumes are close, and none lost a piece
+		(Math.max.apply(null, volumes) / Math.min.apply(null, volumes) - 1).should.be.below(0.01);
 	});
 
 	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box @slow", function () {

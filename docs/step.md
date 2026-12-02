@@ -19,7 +19,7 @@ writeFileSync("box.step", Step.write(r, { name: "rounded box", tolerance: 0.01 }
 | Entity | From |
 |---|---|
 | `B_SPLINE_SURFACE_WITH_KNOTS` (a complex entity with `RATIONAL_B_SPLINE_SURFACE` when weighted) | each face's surface, untouched |
-| `ADVANCED_FACE` + `FACE_BOUND`s | the face, `same_sense` from a vote of its triangles' normals against the surface normal |
+| `ADVANCED_FACE` + `FACE_BOUND`s | the face, `same_sense`: for a face kept from an operand, the Boolean's own flag (`TrimmedFace.reversed`), set when it kept the face, not a vote of its triangles, which a sliver's folded triangles can get wrong (#250); for a fillet or a fillet corner, still a vote of its triangles' normals against the surface normal (its flag does not say which way its triangles face yet) |
 | `EDGE_LOOP` of `ORIENTED_EDGE`s | the face's boundary loops, face on the left |
 | `EDGE_CURVE` on `B_SPLINE_CURVE_WITH_KNOTS` | an edge between two faces, shared by both |
 | `VERTEX_POINT` | a point where three or more faces meet (or one point of a closed edge), where an edge crosses a seam, or a pole |

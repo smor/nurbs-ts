@@ -44,6 +44,14 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
        changes sign there, and taken as it is it would turn each step past the point back.
      - A loop that the grid finds but resolves with fewer than 24 vertices is traced again, finer, so it can trim a
        face.
+     - **Branches from the sides of the domains** (#250). Every open branch ends on a side of a domain, so where a
+       side of one face (an isocurve at the domain's edge, not a seam nor a pole) crosses the other surface
+       (`Intersect.curveAndSurface`), a branch starts. Each crossing that no branch found yet passes through is traced
+       from, however short the branch: the meshes step over a branch shorter than their cells (a slab's side cutting
+       0.9 mm off a box's corner, a cone's side cutting a groove's corner, 0.05 mm). A step of the tracer that would
+       leave a domain is cut short where it reaches the side, so a branch shorter than one step is traced, not given
+       up at its first point. A branch through such a crossing is kept however short, where a branch that gets
+       nowhere is otherwise dropped as a touch. The fuzz test (`scripts/fuzz-booleans.mjs`) found the box case.
    * **Refine each point.** The three-plane Newton step moves the point to where the two tangent planes and the plane
      normal to both meet, then maps that move back to `(u, v)` on each surface. The iteration keeps the parameters on
      both surfaces. These parameter-space images of the curve are the "pcurves" that trimming needs. Periodic

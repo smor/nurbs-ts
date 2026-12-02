@@ -856,8 +856,24 @@ export class ShellBuilder {
         return Fit.approximateCurve( at, 3, knots, tol, 8 ).curve;
     }
 
-    // Whether the surface's own normal (dS/du x dS/dv) points out of the solid: a vote of the face's triangles.
+    // Whether the surface's own normal (dS/du x dS/dv) points out of the solid.
+    //
+    // For a face kept from an operand, the flag the Boolean set when it kept the face with the result's material behind
+    // it (`TrimmedFace.reversed`), decided by its classification, not a vote of its triangles: a vote decides from
+    // samples, and a sliver's triangles can fold against its surface. A face 0.01 mm wide between two edges that meet
+    // at a grazing angle (#250, the cone's sides at a helical groove's ends) was voted the wrong way, and each of its
+    // edges was then used twice in one direction by the print mesh.
+    //
+    // A blend the Boolean builds itself (a fillet, a fillet corner: `solid` -1) is still voted. Its flag is the blend's
+    // own and does not say which way its triangles face: a setback corner's parts carry `reversed` false with every
+    // triangle against the surface. A known limit, until the blends set the flag from their own construction.
     private static sameSense( r : BooleanResult, fi : number ) : boolean {
+        const f = r.faces[fi];
+        return f.solid >= 0 ? !f.reversed : ShellBuilder.voted( r, fi );
+    }
+
+    // Whether the surface's own normal points along the face's triangles, by a vote of up to 24 of them.
+    private static voted( r : BooleanResult, fi : number ) : boolean {
         const m = r.mesh, f = r.faces[fi], s = f.surface;
         const d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
         const periodic : [boolean, boolean] = [Analyze.isRationalSurfaceClosed( s, true ), Analyze.isRationalSurfaceClosed( s, false )];
