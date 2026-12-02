@@ -10,7 +10,7 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 | Level | Command | When | What runs |
 |---|---|---|---|
 | Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, the build, every test not tagged `@slow`, and the `@slow` tests of the spec files the change touches |
-| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, and the suite again under coverage |
+| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
 

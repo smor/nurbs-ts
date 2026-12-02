@@ -135,7 +135,7 @@ and label the issue `needs-author`.
 A change is done when all of these hold:
 
 1. `npm run gate:fast` passes locally before the push (layers, lint, ratchets, build, every test not tagged `@slow`
-   and the `@slow` tests of the specs the change touches), and `npm run gate:full` (every check and test, coverage)
+   and the `@slow` tests of the specs the change touches), and `npm run gate:full` (every check and test, the apps, coverage)
    passes on main the following night. A red night is fixed first, before new work. See `test/README.md`.
 2. New behaviour has a test that states a geometric property and checks it numerically, for example "the
    fillet meets both faces with G1 continuity to 1e-6" or "the union is a closed 2-manifold of genus 0".
