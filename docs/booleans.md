@@ -45,7 +45,10 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      It is found by Newton's method on that edge's isocurve against the other surface. The branch on the
      neighbouring face computes the same point from its side, and the two ends are joined.
    * **Split at seams.** Wherever a branch crosses the seam of a periodic face, insert an exact vertex there. It is
-     found by Newton's method on the isocurve at the seam against the other surface.
+     found by Newton's method on the isocurve at the seam against the other surface. A segment with an end at a pole
+     of the face (a disc's centre, where the isocurve along the seam's direction collapses to a point) does not cross
+     that seam: a branch straight through the centre jumps the angle by half a turn, and rounding alone would decide
+     the side (#235).
 2. **Triple points.** Where two branches cross inside a face, three faces meet. The crossing of the two polylines
    is refined by Newton's method on F(a) = G(b) = H(c) (six equations, six unknowns) and inserted into all three
    branches. This is how a notch through a rim works: the rim, the inner wall and the tool meet at one point.
