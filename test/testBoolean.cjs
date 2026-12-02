@@ -328,6 +328,38 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			});
 		});
 	});
+	it('a slab turned at random through a box: union, common part and both differences closed, their volumes adding up exactly (#250)', function(){
+		// found by the fuzz test (scripts/fuzz-booleans.mjs, seed 1, case 9): the slab's side cuts 0.9 mm off a corner
+		// of the box's bottom, shorter than a tracing step (1.2 mm). The branch was found where the box's edge crosses
+		// the slab's side, but the first step left the bottom face and the trace gave up, so the bottom kept the corner
+		var doc = function (op) {
+			var nodes = {
+				a : { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } }, A : { type : 'transform/move', in : { of : '@a', x : 0, y : 0, z : -5 } },
+				b : { type : 'primitive/box', in : { width : 16, depth : 12, height : 4 } }, b0 : { type : 'transform/move', in : { of : '@b', x : 0, y : 0, z : -2 } },
+				t1 : { type : 'transform/rotate', in : { of : '@b0', axis : 'z', degrees : 118.698 } },
+				t2 : { type : 'transform/rotate', in : { of : '@t1', axis : 'x', degrees : 259.443 } },
+				t3 : { type : 'transform/rotate', in : { of : '@t2', axis : 'z', degrees : 311.547 } },
+				B : { type : 'transform/move', in : { of : '@t3', x : -4.061, y : -2.494, z : 3.698 } },
+			};
+			nodes.r = op == 'a-b' ? { type : 'boolean/difference', in : { from : '@A', minus : '@B' } }
+				: op == 'b-a' ? { type : 'boolean/difference', in : { from : '@B', minus : '@A' } }
+				: { type : 'boolean/' + op, in : { a : '@A', b : '@B' } };
+			return { version : 2, nodes : nodes, outputs : { r : '@r' } };
+		};
+		var V = {};
+		['union', 'intersection', 'a-b', 'b-a'].forEach(function (op) {
+			var g = new lib.Graph(), r = g.evaluate(doc(op), { mesh : 'print' });
+			r.verdict.kind.should.not.equal('visual', op);
+			r.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+			r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+			V[op] = g.massProperties(r).volume;
+		});
+		// the box holds 1000 mm3 and the slab 768: on flat faces the exact volumes add up to rounding
+		Math.abs(V.union + V.intersection - 1768).should.be.below(1e-9 * 1768);
+		Math.abs(V['a-b'] - (1000 - V.intersection)).should.be.below(1e-9 * 1768);
+		Math.abs(V['b-a'] - (768 - V.intersection)).should.be.below(1e-9 * 1768);
+		V.intersection.should.be.above(100);
+	});
 	it('equal boxes (difference) leave nothing', function(){
 		var r = BrepBoolean.difference(B([0,0,0],[10,10,10]), [B([0,0,0],[10,10,10])]);
 		r.mesh.triangles.length.should.be.equal(0);

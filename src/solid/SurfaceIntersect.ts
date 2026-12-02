@@ -3,11 +3,16 @@ import { Mat } from "../core/Mat.js";
 import { Vec } from "../core/Vec.js";
 import { Eval } from "../eval/Eval.js";
 import { Intersect } from "../eval/Intersect.js";
+import { Make } from "../eval/Make.js";
 import { Offset } from "../eval/Offset.js";
 import { SurfaceLoops, CriticalPoint } from "./SurfaceLoops.js";
 
 // A surface with the information the intersection needs about its parameter domain: whether it closes on itself
 // in u or in v (a periodic direction has a seam that intersection curves may cross).
+// The size, relative to a surface's box, to which a side of its domain and the other surface are subdivided when their
+// crossings are looked for (`sideCrossings`); the crossings are then refined onto both surfaces.
+const SIDE_CROSSING = 1e-7;
+
 export interface SurfaceDomain {
     surface : NurbsSurfaceData;
     periodic? : [boolean, boolean];
@@ -223,6 +228,27 @@ export class SurfaceIntersect {
                 out.push( c );
             }
         }
+        // every open branch ends on a side of a domain (Barton, Elber and Hanniel's single-component count): where a
+        // side of one domain crosses the other surface, a branch starts, however short (a cone's side cutting a corner of
+        // a groove off, 0.05 mm across, where its end plane, floor and wall meet: #250). The meshes and the loops'
+        // seeds can step over such a branch; each crossing not on a branch already found is traced from
+        const boundary = new Set<IntersectionCurve>();
+        if (!coincide) for (const seed of SurfaceIntersect.sideCrossings( A, B, tol ).concat( SurfaceIntersect.sideCrossings( B, A, tol ).map( x => ({ point : x.point, uvA : x.uvB, uvB : x.uvA }) ) )) {
+            // (a branch through a side's crossing is a branch, however short: it is kept below, like the ones traced here)
+            const known = out.find( c => SurfaceIntersect.onCurve( c, seed.point ) );
+            if (known != null) { boundary.add( known ); continue; }
+            const r = SurfaceIntersect.refine( A, B, seed.uvA, seed.uvB, tol );
+            if (r == null) continue;
+            const through = out.find( c => SurfaceIntersect.onCurve( c, r.point ) );
+            if (through != null) { boundary.add( through ); continue; }
+            // (a contact, where the normals are parallel, starts no branch)
+            if (Vec.norm( Vec.cross( SurfaceIntersect.unitNormal( a, r.uvA ), SurfaceIntersect.unitNormal( b, r.uvB ) ) ) < SurfaceIntersect.TANGENT_SINE) continue;
+            let c = SurfaceIntersect.trace( A, B, r, step, tol, 20000, true );
+            if (c == null) continue;
+            if (!c.closed) c = SurfaceIntersect.extendToEdges( A, B, c, 4 * step, tol );
+            c = SurfaceIntersect.insertSeams( A, B, c, tol );
+            out.push( c ); boundary.add( c );
+        }
         // two branches that cross where the surfaces touch (two equal cylinders whose axes meet: two ellipses through two
         // points of tangency, #240) cross there, so each branch through such a point ends at it, the point found exactly
         // (the collinear normals' Newton of `SurfaceLoops`), and the arcs that meet there share it
@@ -246,7 +272,7 @@ export class SurfaceIntersect {
             const c = out[k];
             let reach = 0.0;
             for (const p of c.points) reach = Math.max( reach, Vec.dist( p, c.points[0] ) );
-            if (!c.closed && reach < 0.5 * step && !exact.has( c )) { out.splice( k, 1 ); continue; }
+            if (!c.closed && reach < 0.5 * step && !exact.has( c ) && !boundary.has( c )) { out.splice( k, 1 ); continue; }
             let worst = 0.0;
             c.points.forEach( (_, i) => {
                 const na = SurfaceIntersect.unitNormal( a, c.uvA[i] ), nb = SurfaceIntersect.unitNormal( b, c.uvB[i] );
@@ -263,7 +289,7 @@ export class SurfaceIntersect {
     // tangent (the cross product of the two normals) and refine each step onto both surfaces, both ways, until the
     // branch closes on its start or leaves a domain. The step is halved where the refinement fails.
     public static trace( A : SurfaceDomain, B : SurfaceDomain, start : { point : Point, uvA : UV, uvB : UV }, step : number,
-                         tol : number, maxPoints : number = 20000 ) : IntersectionCurve | null {
+                         tol : number, maxPoints : number = 20000, fromSide : boolean = false ) : IntersectionCurve | null {
         const halves : Array<Array<{ point : Point, uvA : UV, uvB : UV }>> = [];
         let closed = false;
         for (const dir of [1, -1]) {
@@ -301,7 +327,20 @@ export class SurfaceIntersect {
                     const ahead = Vec.add( cur.point, Vec.mul( h, dirT ) );
                     if (!SurfaceIntersect.within( A, ga ) && SurfaceIntersect.pastPole( A, ga )) ga = SurfaceIntersect.project( A.surface, ahead );
                     if (!SurfaceIntersect.within( B, gb ) && SurfaceIntersect.pastPole( B, gb )) gb = SurfaceIntersect.project( B.surface, ahead );
-                    if (!SurfaceIntersect.within( A, ga ) || !SurfaceIntersect.within( B, gb )) break;
+                    if (!SurfaceIntersect.within( A, ga ) || !SurfaceIntersect.within( B, gb )) {
+                        // from a point on a side of a domain (`fromSide`), the first step, when it leaves a domain, is
+                        // cut short where it reaches the side, so that a branch shorter than a step (a plate's corner
+                        // cutting 0.9 mm off a box's face, #250) is traced all the same rather than given up at its
+                        // first point. Other steps end the run as before, and `extendToEdges` puts its end on the side
+                        // (cutting them too moved the ends of a helix's branches on its drum off the points their
+                        // neighbours share, and a tee's branch off its point of tangency)
+                        if (!fromSide || run.length > 1) break;
+                        const s = Math.min( SurfaceIntersect.toSide( A, cur.uvA, ga ), SurfaceIntersect.toSide( B, cur.uvB, gb ) );
+                        if (s * h <= tol) break;
+                        h *= s;
+                        ga = Vec.add( cur.uvA, Vec.mul( s, Vec.sub( ga, cur.uvA ) ) );
+                        gb = Vec.add( cur.uvB, Vec.mul( s, Vec.sub( gb, cur.uvB ) ) );
+                    }
                     let r = SurfaceIntersect.refine( A, B, ga, gb, tol );
                     // across a knot where a surface's parameterisation changes speed (a profile's line running into its
                     // arc, joined with G1 but not C1), a step in parameters taken from the derivatives on one side
@@ -477,6 +516,32 @@ export class SurfaceIntersect {
     // Whether a parameter pair is inside the domain (periodic directions always are).
     // Whether branches found from the meshes' intersection are broken up: an open one with an end inside both
     // domains (not on a side that is not a seam), or one whose points all lie on another.
+    // The points where the sides of A's domain (not its seams, nor its poles) cross B: each found by subdividing the
+    // side and B to their boxes (`Intersect.curveAndSurface`), kept only where the side's point is on B.
+    private static sideCrossings( A : SurfaceDomain, B : SurfaceDomain, tol : number ) : Array<{ point : Point, uvA : UV, uvB : UV }> {
+        const a = A.surface, d = SurfaceIntersect.domain( a ), periodic = A.periodic ?? [false, false];
+        const box = SurfaceIntersect.box( a, 0 ), size = Math.max( Vec.dist( box.min, box.max ), 1e-12 );
+        const out : Array<{ point : Point, uvA : UV, uvB : UV }> = [];
+        for (let k = 0; k < 2; k++) {
+            if (periodic[k]) continue;
+            for (const value of [d[2 * k], d[2 * k + 1]]) {
+                if (SurfaceIntersect.pole( a, k, value ) != null) continue;
+                const iso = Make.surfaceIsocurve( a, value, k == 1 );
+                for (const x of Intersect.curveAndSurface( iso, B.surface, SIDE_CROSSING * size )) {
+                    const p = Eval.rationalCurvePoint( iso, x.u );
+                    if (Vec.dist( p, Eval.rationalSurfacePoint( B.surface, x.uv[0], x.uv[1] ) ) > Math.max( tol, SIDE_CROSSING * size )) continue;
+                    // a side that runs along B (an edge of a box on the face of another, the two boxes side by side)
+                    // does not cross it: the runs of sides lying on the other surface are found exactly, below
+                    // (`sidesOn`), and tracing from them would trace that run a second time
+                    const d = Eval.rationalCurveDerivatives( iso, x.u, 1 )[1];
+                    if (Math.abs( Vec.dot( d, SurfaceIntersect.unitNormal( B.surface, x.uv ) ) ) <= SurfaceIntersect.TANGENT_SINE * Vec.norm( d )) continue;
+                    out.push( { point : p, uvA : k == 0 ? [value, x.u] : [x.u, value], uvB : [x.uv[0], x.uv[1]] } );
+                }
+            }
+        }
+        return out;
+    }
+
     // Whether a parameter pair lies on a side of the domain that is not a seam.
     private static onSide( S : SurfaceDomain, uv : UV ) : boolean {
         const d = SurfaceIntersect.domain( S.surface ), p = S.periodic != null ? S.periodic : [false, false];
@@ -544,6 +609,21 @@ export class SurfaceIntersect {
             for (const v of [d[2 * k], d[2 * k + 1]]) if (Math.abs( uv[k] - v ) < 1e-6 * w && SurfaceIntersect.pole( S.surface, k, v ) == null) return true;
         }
         return false;
+    }
+
+    // The fraction, in [0, 1], of the step in parameters from `from` (inside the domain) to `to` that stays inside
+    // the domain: the step is linear in the parameters, so each side it crosses cuts it at a fraction found exactly.
+    private static toSide( S : SurfaceDomain, from : UV, to : UV ) : number {
+        const d = SurfaceIntersect.domain( S.surface );
+        const p = S.periodic != null ? S.periodic : [false, false];
+        let s = 1.0;
+        for (let k = 0; k < 2; k++) {
+            if (p[k]) continue;
+            const lo = d[2 * k], hi = d[2 * k + 1], du = to[k] - from[k];
+            if (to[k] > hi) s = Math.min( s, Math.max( 0, (hi - from[k]) / du ) );
+            if (to[k] < lo) s = Math.min( s, Math.max( 0, (lo - from[k]) / du ) );
+        }
+        return s;
     }
 
     private static within( S : SurfaceDomain, uv : UV ) : boolean {
