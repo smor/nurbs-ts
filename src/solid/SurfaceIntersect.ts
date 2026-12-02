@@ -799,6 +799,10 @@ export class SurfaceIntersect {
                     if (!per[k]) continue;
                     const len = d[2 * k + 1] - d[2 * k];
                     const x0 = uvs[i][k], x1 = uvs[j][k];
+                    // at a pole (a disc's centre) the parameter along the seam's direction means nothing: a segment
+                    // with an end there does not cross the seam, however far that parameter jumps (half a turn
+                    // through the centre, on one side of the seam or the other as rounding falls, #235)
+                    if (SurfaceIntersect.atPole( S.surface, uvs[i], k, tol ) || SurfaceIntersect.atPole( S.surface, uvs[j], k, tol )) continue;
                     if (Math.abs( x1 - x0 ) > len / 2) {
                         // crosses the seam: fraction of the way along the segment, going the short way
                         const a0 = x0 > x1 ? d[2 * k + 1] - x0 : x0 - d[2 * k];
@@ -835,6 +839,16 @@ export class SurfaceIntersect {
             }
         }
         return { points : pts, uvA : ua, uvB : ub, seamA : sa, seamB : sb, closed : c.closed };
+    }
+
+    // Whether uv is a pole of the surface along parameter k: the isocurve through it along k (the other parameter
+    // fixed) collapses to one point, within tol. Then the surface's point there does not depend on that parameter.
+    private static atPole( s : NurbsSurfaceData, uv : UV, k : number, tol : number ) : boolean {
+        const d = SurfaceIntersect.domain( s ), lo = d[2 * k], hi = d[2 * k + 1];
+        const at = (x : number) => k == 0 ? Eval.rationalSurfacePoint( s, x, uv[1] ) : Eval.rationalSurfacePoint( s, uv[0], x );
+        const p = at( uv[k] );
+        for (let q = 0; q < 4; q++) if (Vec.dist( at( lo + (hi - lo) * q / 4 ), p ) > tol) return false;
+        return true;
     }
 
     // Where an isoparametric curve of `a` (u or v fixed at `value`) crosses surface `b`, by Newton's method on

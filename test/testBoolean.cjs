@@ -197,6 +197,17 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			res.tangent.forEach(function (c) { c.points.forEach(function (p) { Math.abs(p[0] - R).should.be.below(1e-9); Math.abs(p[1]).should.be.below(side); }); });
 		});
 	});
+	it('a disc lying on a cylinder, its seam turned every 15° about its centre on the line of contact: no seam crossing placed at the centre, no crossing branch (#235)', function(){
+		// a branch through a disc's centre jumps its angle by half a turn: at the centre (a pole) that angle means
+		// nothing, and no crossing of the disc's seam is placed there (on main, 90° threw and 0° crossed)
+		var R = 12, r = 2.5, cyl = Make.cylindricalSurface([0,0,1], [-1,0,0], [0,0,-5], 10, R);
+		for (var degrees = 0; degrees <= 180; degrees += 15) {
+			var t = degrees * Math.PI / 180;
+			var disc = Make.revolvedSurface(line([R,0,0], [R, r * Math.sin(t), r * Math.cos(t)]), [R,0,0], [1,0,0], 2 * Math.PI);
+			var res = SurfaceIntersect.analyze({ surface : cyl }, { surface : disc });
+			res.curves.length.should.equal(0);
+		}
+	});
 	it('notches across a disc\'s rim, on its seam and off it, and a bored crank pin on the seam\'s line (#95)', function(){
 		var cyl = function (r, h) { return { type : 'primitive/cylinder', in : { radius : r, height : h } }; };
 		var mv = function (of, x, y, z) { return { type : 'transform/move', in : { of : '@' + of, x : x, y : y, z : z } }; };
