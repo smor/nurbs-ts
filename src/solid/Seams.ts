@@ -3,6 +3,7 @@ import { Vec } from "../core/Vec.js";
 import { Analyze } from "../eval/Analyze.js";
 import { Eval } from "../eval/Eval.js";
 import { Fit } from "../eval/Fit.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // An edge while the B-rep is built: a polyline on the faces where they meet (its first and last points are its
 // vertices), or a fitted curve (a seam), with the faces on its left and right.
@@ -97,24 +98,73 @@ export class Seams {
             }
             const c0 = dom[2 * d], per = dom[2 * d + 1] - c0;
             const crossings : Array<{ vertex : number, w : number, above : boolean }> = [];
+            // the pole points of the surface: the ends of the seam's direction where the iso-curve across it shrinks
+            // to a point
+            const poleAt = (w : number) : Point | null => {
+                const at = (c : number) => d == 0 ? Eval.rationalSurfacePoint( s, c, w ) : Eval.rationalSurfacePoint( s, w, c );
+                const p0 = at( c0 );
+                for (let k = 1; k < 8; k++) if (Vec.dist( at( c0 + per * k / 8 ), p0 ) > 1e-3 * tol) return null;
+                return p0;
+            };
+            const polePoints = [poleAt( dom[2 * (1 - d)] ), poleAt( dom[2 * (1 - d) + 1] )];
+            // which pole p is (0: at the low end of the other parameter, 1: at the high end), or -1
+            const poleOf = (p : Point) => polePoints.findIndex( q => q != null && Vec.dist( p, q ) <= 1e-3 * tol );
+            const atPole = (p : Point) => poleOf( p ) >= 0;
+            // The closed parameter round a loop, unwrapped, in periods. At a pole it means nothing, and the loop's
+            // jump there (half a turn for a line straight through a disc's centre) is not the shortest way round but
+            // the way that keeps the face on the loop's left: along the pole's row of the parameter domain, upwards
+            // at the low end of the other parameter (downwards at the high end) when the face is on the left in
+            // parameter space (sameSense, u closed), the other way otherwise (#234).
+            const unwrapRound = (pts : Array<Point>) : Array<number> => {
+                const n = pts.length, pole = pts.map( poleOf ), raw = pts.map( p => (F.project( p ).uv[d] - c0) / per );
+                if (pole.every( k => k >= 0 )) return Seams.unwrap( raw );
+                // the angle a pole is reached at: the last sample before it off the poles
+                const before = (i : number) => { let k = i; while (pole[k] >= 0) k = (k + n - 1) % n; return raw[k]; };
+                const out = [pole[0] >= 0 ? before( 0 ) : raw[0]];
+                for (let i = 0; i < n; i++) {
+                    const k = (i + 1) % n;
+                    const up = (x : number) => x - Math.floor( x ); // a step up, in [0, 1)
+                    const step = pole[k] >= 0 ? 0
+                        : pole[i] >= 0 ? (((pole[i] == 0) == (d == 0)) == F.sameSense ? up( raw[k] - before( i ) ) : up( raw[k] - before( i ) ) - 1)
+                        : raw[k] - raw[i] - Math.round( raw[k] - raw[i] );
+                    out.push( out[i] + step );
+                }
+                return out;
+            };
             for (const loop of loops[fi]) {
                 const S : Array<{ j : number, k : number, n : number, p : Point }> = [];
                 loop.forEach( ([e, fwd], j) => {
                     const pts = fwd ? edges[e].pts : edges[e].pts.slice().reverse();
                     for (let k = 0; k + 1 < pts.length; k++) S.push( { j : j, k : k, n : pts.length, p : pts[k] } );
                 } );
-                const x = Seams.unwrap( S.map( q => (F.project( q.p ).uv[d] - c0) / per ) );
+                const x = unwrapRound( S.map( q => q.p ) );
                 const snap = (v : number) => Math.abs( v - Math.round( v ) ) < 1e-9 ? Math.round( v ) : v;
-                for (let i = 0; i < S.length; i++) {
+                const n = S.length;
+                // a stretch of the loop that runs along the seam itself (an edge on the seam's iso-curve: a branch in
+                // a plane through a surface of revolution's axis, along its seam meridian, #233) has the face on one
+                // side of the seam, the one its direction says (the face lies on the loop's left): there the loop is
+                // just inside that side, and it crosses the seam where it leaves the seam to the other side
+                const along = S.map( (q, i) => atPole( q.p ) || atPole( S[(i + 1) % n].p ) ? null
+                    : Seams.alongSide( F, d, c0, per, q.p, S[(i + 1) % n].p ) );
+                const level = (i : number) : number => {
+                    const a = snap( x[i] ), before = along[(i + n - 1) % n], after = along[i % n];
+                    if (a != Math.round( a ) || atPole( S[i % n].p )) return Math.floor( a );
+                    const sd = before != null ? before : after;
+                    return sd != null ? a - sd : a;
+                };
+                for (let i = 0; i < n; i++) {
                     const a = snap( x[i] ), b = snap( x[i + 1] );
-                    const fa = Math.floor( a ), fb = Math.floor( b );
+                    const fa = level( i ), fb = level( i + 1 );
                     if (fa == fb) continue;
                     if (Math.abs( fa - fb ) > 1) return null;
-                    const t = (Math.max( fa, fb ) - a) / (b - a);
+                    // a stretch with an end at a pole (a disc's centre) crosses the seam there: the angle jumps at
+                    // the pole, where it means nothing, and nowhere along the stretch (#234)
+                    const t = atPole( S[i].p ) ? 0 : atPole( S[(i + 1) % n].p ) ? 1
+                        : b == a ? 0 : Math.max( 0, Math.min( 1, (Math.max( fa, fb ) - a) / (b - a) ) );
                     const [e, fwd] = loop[S[i].j];
                     const pos = fwd ? S[i].k + t : S[i].n - 2 - S[i].k + (1 - t);
                     const v = vertexAt( e, pos );
-                    crossings.push( { vertex : v, w : F.project( vertices[v] ).uv[1 - d], above : ((d == 0) == (b > a)) == F.sameSense } );
+                    crossings.push( { vertex : v, w : F.project( vertices[v] ).uv[1 - d], above : ((d == 0) == (fb > fa)) == F.sameSense } );
                 }
             }
             if (crossings.length == 0) return null;
@@ -122,9 +172,8 @@ export class Seams {
             // the seam's stretches inside the face, from the lowest crossing up
             const seams : Plan["seams"] = [], poles = new Set<number>();
             const pole = (w : number) : number | null => {
-                const at = (c : number) => d == 0 ? Eval.rationalSurfacePoint( s, c, w ) : Eval.rationalSurfacePoint( s, w, c );
-                const p0 = at( c0 );
-                for (let k = 1; k < 8; k++) if (Vec.dist( at( c0 + per * k / 8 ), p0 ) > 1e-3 * tol) return null;
+                const p0 = poleAt( w );
+                if (p0 == null) return null;
                 vertices.push( p0 ); poles.add( vertices.length - 1 );
                 return vertices.length - 1;
             };
@@ -212,6 +261,9 @@ export class Seams {
                 if (sideOfForward != null) return fwd ? sideOfForward : 1 - sideOfForward;
                 const pts = fwd ? E.pts : E.pts.slice().reverse();
                 const a = atStart ? pts[0] : pts[pts.length - 1], b = atStart ? pts[1] : pts[pts.length - 2];
+                // along the seam: the side its direction puts the face on
+                const on = atStart ? Seams.alongSide( F, d, c0, per, a, b ) : Seams.alongSide( F, d, c0, per, b, a );
+                if (on != null) return on;
                 const x = (F.project( Vec.lerp( 0.5, a, b ) ).uv[d] - c0) / per;
                 return x - Math.floor( x ) < 0.5 ? 0 : 1;
             };
@@ -245,6 +297,19 @@ export class Seams {
         return { edges : out, loops : result };
     }
 
+    // Which side of the seam (0: at c0, 1: at c0 + per) the face is on along a step of its loop from a to b that runs
+    // along the seam (both ends on it, within rounding of the closed parameter), or null for a step that does not.
+    // The face lies on the loop's left in the parameter plane (its right when its normal points into the solid): a step
+    // up the other parameter has it at the low end of the closed one's period (just above c0) when the closed one is v,
+    // and at the high end (just below c0 + per) when it is u.
+    private static alongSide( F : SeamFace, d : number, c0 : number, per : number, a : Point, b : Point ) : number | null {
+        const qa = F.project( a ).uv, qb = F.project( b ).uv;
+        const on = (q : UV) => { const x = (q[d] - c0) / per; return Math.abs( x - Math.round( x ) ) < 1e-9; };
+        if (!on( qa ) || !on( qb ) || qb[1 - d] == qa[1 - d]) return null;
+        const up = qb[1 - d] > qa[1 - d];
+        return (up == F.sameSense) == (d == 0) ? 1 : 0;
+    }
+
     // The loops, the one with the largest area in the parameter plane marked outer (none on a surface closed both
     // ways, whose loops bound no region of its parameter rectangle).
     private static outer( F : SeamFace, ls : Array<Array<[number, boolean]>>, edges : Array<SeamEdge>,
@@ -265,7 +330,10 @@ export class Seams {
                         let f = x - Math.floor( x );
                         if (sideOfForward != null) f = fwd ? sideOfForward : 1 - sideOfForward;
                         else if (f < 1e-6 || f > 1 - 1e-6) {
-                            // on the seam: the side of the next point
+                            // on the seam: the side the loop's direction puts the face on when it runs along the seam,
+                            // the side of the next point otherwise
+                            const on = Seams.alongSide( F, cut.d, cut.c0, cut.per, pts[k], pts[k + 1] );
+                            if (on != null) { q[cut.d] = cut.c0 + on * cut.per; uv.push( q ); continue; }
                             const y = (F.project( Vec.lerp( 0.5, pts[k], pts[k + 1] ) ).uv[cut.d] - cut.c0) / cut.per;
                             f = y - Math.floor( y ) < 0.5 ? 0 : 1;
                         }
@@ -313,7 +381,7 @@ export class Seams {
         uv.forEach( (p, k) => {
             const q = uv[(k + 1) % uv.length];
             a += p[0] * q[1] - q[0] * p[1];
-            const l = Math.hypot( q[0] - p[0], q[1] - p[1] );
+            const l = Fdlibm.hypot( q[0] - p[0], q[1] - p[1] );
             if (l > l0) { l0 = l; k0 = k; }
         } );
         const p = uv[k0], q = uv[(k0 + 1) % uv.length], s = (a >= 0 ? 1 : -1) * 1e-3;

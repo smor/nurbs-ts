@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Architecture check: every import in src/ must respect the layering in docs/packages.md, so the library can be split
-// into packages (nurbs, mesh, brep, recipes, inspect) without untangling cycles first. Run by `npm run check` and CI.
+// into packages (nurbs, mesh, brep, recipes, inspect) without untangling cycles first. Run by `npm run check` and the gates.
 //
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 
@@ -13,20 +13,21 @@ const SRC = resolve( dirname( new URL( import.meta.url ).pathname ), "..", "src"
 const ALLOWED = {
     core : ["eval"],              // core and eval import each other (upstream verb); one package, "nurbs"
     eval : ["core"],
-    exe : [],
-    geom : ["core", "eval", "exe"],
+    geom : ["core", "eval"],
     solid : ["core", "eval"],
     recipes : ["core", "eval", "solid"],
     view : ["core", "eval", "solid"],
     io : ["core", "eval", "solid"],    // file formats (STEP); a package of its own, "io"
     model : ["core", "eval", "solid"], // the feature tree: documents regenerated into solids; package "model"
+    engine : ["core", "eval", "solid", "model"], // the graph engine (#193): evaluates documents for pages, workers and Node scripts; package "engine"
     experimental : ["core", "eval"],   // parked work, not in the entry point or any package: imported by path (docs/packages.md)
 
     types : [],
 };
 // the mesh package: these files may only import these modules, so they can serve any mesh, not just B-reps
 const MESH = ["solid/TriMesh.ts", "solid/MeshBVH.ts", "solid/Makeable.ts", "solid/Implicit.ts", "solid/Growth.ts"];
-const MESH_ALLOWED = ["core/Data.ts", "core/Vec.ts", ...MESH];
+// (core/Fdlibm: the elementary functions with the same bits on every engine, #270; it imports nothing)
+const MESH_ALLOWED = ["core/Data.ts", "core/Vec.ts", "core/Fdlibm.ts", ...MESH];
 
 function files( dir ) {
     return readdirSync( dir ).flatMap( f => {

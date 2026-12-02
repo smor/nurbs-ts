@@ -10,6 +10,10 @@ through it, which invariants hold everywhere, and where to start reading for eac
    apps          │ viewer/ playground/ editor/ (three.js)         │
                  └───────────────────────▲───────────────────────┘
                  ┌───────────────────────┴───────────────────────┐
+   engine        │ Engine, EngineClient: documents → typed       │
+                 │ replies, in a worker or a Node script         │
+                 └───────────────────────▲───────────────────────┘
+                 ┌───────────────────────┴───────────────────────┐
    view, io,     │ Inspect: objects → plain display layers       │
    model         │ Model, Graph: JSON documents → named solids   │
                  │ Step: B-rep results → STEP files              │
@@ -34,16 +38,17 @@ through it, which invariants hold everywhere, and where to start reading for eac
 ```
 
 Imports only point down. `docs/packages.md` records how these layers become separate packages, and the rules
-that keep that split possible. `npm run layers` (`scripts/check-layers.mjs`) enforces it on every commit and in
-CI, so a wrong import fails the build rather than waiting for a reviewer to spot it.
+that keep that split possible. `npm run layers` (`scripts/check-layers.mjs`) enforces it on every commit and
+in the nightly gate, so a wrong import fails the build rather than waiting for a reviewer to spot it.
 
 ## Data model
 
 * **Plain data at the bottom.** `NurbsCurveData` and `NurbsSurfaceData` (`src/core/Data.ts`) hold the degree,
   knots and **homogeneous** control points (`[w·x, w·y, w·z, w]`). Every function in `eval/` is a static, pure
-  function of that data, which is what lets the worker dispatcher (`exe/`) run any of them off the main thread.
+  function of that data, so they can run in any worker. Whole documents are evaluated off the main thread by the
+  engine (`src/engine`, [engine.md](engine.md)).
 * **Objects for convenience.** `geom/` wraps the data in classes (`NurbsCurve`, `NurbsSurface`, `Circle`, ...)
-  with methods and `…Async` variants. Nothing below `geom/` depends on these wrappers.
+  with methods and `…Async` variants (promises that compute on the calling thread). Nothing below `geom/` depends on these wrappers.
 * **B-reps.** A `BrepSolid` (`src/solid/Brep.ts`) is a list of `BrepFace`s. Each face is a NURBS surface plus
   trim loops in its own (u, v) domain. Neighbouring faces share seams **vertex for vertex**. This is the invariant
   that makes every tessellated result watertight without welding.
@@ -109,6 +114,7 @@ CI, so a wrong import fails the build rather than waiting for a reviewer to spot
 | Meshes, fabrication checks | `src/solid/TriMesh.ts`, `src/solid/Makeable.ts` |
 | Mass properties, clearance, mechanism measurements | `src/solid/MassProperties.ts`, `src/solid/Clearance.ts`, [mechanics.md](mechanics.md) |
 | Display data | `src/view/Inspect.ts` |
+| Evaluating documents for an app, a worker or a Node script | `src/engine/`, [engine.md](engine.md) |
 | STEP export | `src/io/Step.ts`, [step.md](step.md) |
 | Feature tree, persistent names, verdict | `src/model/Model.ts`, [model.md](model.md) |
 | Node graphs and the node editor | `src/model/Graph.ts`, `editor/`, [visual-programming.md](visual-programming.md) |

@@ -423,7 +423,7 @@ Graph.compile( doc );         // the version 1 model document it runs
   for one project's team; a link or an autosave still comes first. In the claude.ai artifact viewer, where a page
   cannot download files itself and links keep no fragment, saves go through the viewer's downloads capability (the
   viewer confirms), STL comes as one zip of every part's STL (the viewer saves no .stl), and Share link is hidden.
-* **The 3D view draws the exact faces** (`editor/meshes.ts`). Each solid comes twice: the Booleans' analysis mesh at
+* **The 3D view draws the exact faces** (`src/engine/Meshes.ts`, served to the editor by the engine, [engine.md](engine.md)). Each solid comes twice: the Booleans' analysis mesh at
   once, then the "view" export mesh (within 0.1 mm of the exact shell, about a tenth of the triangles), unless an edit
   came in between. Every triangle carries its face's persistent name, and every corner the exact normal of its face's
   surface: from the parameters the Booleans keep for the analysis mesh, by projecting the vertex for the view mesh,

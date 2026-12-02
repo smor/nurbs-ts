@@ -13,6 +13,7 @@ import { Make } from "../eval/Make.js";
 import { NurbsCurveData, NurbsSurfaceData } from "../core/Data.js";
 import type { Point } from "../core/Data.js";
 import { TriMesh } from "../solid/TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /** A point whose coordinates are numbers or expressions over the model's parameters. */
 export type WirePoint = [ModelValue, ModelValue, ModelValue];
@@ -88,7 +89,7 @@ const cross3 = ( a : ArrayLike<number>, b : ArrayLike<number> ) : Array<number> 
 const toSegment = ( p : ArrayLike<number>, a : ArrayLike<number>, b : ArrayLike<number> ) : number => {
     const ab = sub3( b, a ), ap = sub3( p, a ), len2 = dot3( ab, ab );
     const s = len2 == 0 ? 0 : Math.max( 0, Math.min( 1, dot3( ap, ab ) / len2 ) );
-    return Math.hypot( ap[0] - s * ab[0], ap[1] - s * ab[1], ap[2] - s * ab[2] );
+    return Fdlibm.hypot( ap[0] - s * ab[0], ap[1] - s * ab[1], ap[2] - s * ab[2] );
 };
 
 // the distance from a point to the triangle abc: the closest point by the regions of the triangle (Ericson, "Real-Time
@@ -96,7 +97,7 @@ const toSegment = ( p : ArrayLike<number>, a : ArrayLike<number>, b : ArrayLike<
 const toTriangle = ( p : ArrayLike<number>, a : ArrayLike<number>, b : ArrayLike<number>, c : ArrayLike<number> ) : number => {
     const ab = sub3( b, a ), ac = sub3( c, a ), ap = sub3( p, a );
     const d1 = dot3( ab, ap ), d2 = dot3( ac, ap );
-    const at = ( q : ArrayLike<number> ) => Math.hypot( p[0] - q[0], p[1] - q[1], p[2] - q[2] );
+    const at = ( q : ArrayLike<number> ) => Fdlibm.hypot( p[0] - q[0], p[1] - q[1], p[2] - q[2] );
     if (d1 <= 0 && d2 <= 0) return at( a );
     const bp = sub3( p, b ), d3 = dot3( ab, bp ), d4 = dot3( ac, bp );
     if (d3 >= 0 && d4 <= d3) return at( b );
@@ -157,7 +158,7 @@ export class WireValues {
                 const r = num( c.radius, params ), a0 = num( c.from, params ), a1 = num( c.to, params );
                 return t => {
                     const angle = (a0 + t * (a1 - a0)) * Math.PI / 180;
-                    const A = r * Math.cos( angle ), B = r * Math.sin( angle );
+                    const A = r * Fdlibm.cos( angle ), B = r * Fdlibm.sin( angle );
                     return [0, 1, 2].map( i => o[i] + A * x[i] + B * y[i] );
                 };
             }
@@ -195,7 +196,7 @@ export class WireValues {
                 if (Math.abs( span ) > FULL_TURN) throw new Error( `an arc that runs over ${Math.abs( span )} degrees, more than a full turn, has no exact NURBS form; use a circle, or arcs of at most 360 degrees` );
                 // no extent: the curve stays at one point
                 if (span == 0) {
-                    const q = [0, 1, 2].map( i => o[i] + r * Math.cos( a0 * Math.PI / 180 ) * x[i] + r * Math.sin( a0 * Math.PI / 180 ) * y[i] );
+                    const q = [0, 1, 2].map( i => o[i] + r * Fdlibm.cos( a0 * Math.PI / 180 ) * x[i] + r * Fdlibm.sin( a0 * Math.PI / 180 ) * y[i] );
                     return { degree : 1, knots : [0, 0, 1, 1], points : [q, q.slice()], weights : [1, 1] };
                 }
                 // running the other way: the second axis turned over and the angles negated give the same points, increasing
@@ -243,11 +244,11 @@ export class WireValues {
      */
     public static plane( p : WirePlaneDefinition, params : WireParams ) : WireFrame {
         const o = point( p.origin, params ), x = point( p.x, params ), y = point( p.y, params );
-        const lx = Math.hypot( x[0], x[1], x[2] );
+        const lx = Fdlibm.hypot( x[0], x[1], x[2] );
         if (lx == 0) throw new Error( "its x axis has no length" );
         const ex = x.map( v => v / lx ), d = dot3( y, ex );
-        const yp = y.map( ( v, i ) => v - d * ex[i] ), ly = Math.hypot( yp[0], yp[1], yp[2] );
-        if (ly <= PARALLEL * Math.hypot( y[0], y[1], y[2] )) throw new Error( "its y axis lies along its x axis" );
+        const yp = y.map( ( v, i ) => v - d * ex[i] ), ly = Fdlibm.hypot( yp[0], yp[1], yp[2] );
+        if (ly <= PARALLEL * Fdlibm.hypot( y[0], y[1], y[2] )) throw new Error( "its y axis lies along its x axis" );
         const ey = yp.map( v => v / ly );
         return { origin : o, x : ex, y : ey, z : cross3( ex, ey ) };
     }

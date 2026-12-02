@@ -199,14 +199,15 @@ npm run coverage   # line coverage of src/ (about 95%), HTML report in coverage/
 npm run docs       # API reference in docs/api/
 ```
 
-CI runs the same steps on Node 20, 22 and 24, builds the demos and both web apps, and publishes the coverage report
-and API docs as build artifacts. To take the code over, start with [docs/architecture.md](docs/architecture.md),
-then read [CONTRIBUTING.md](CONTRIBUTING.md).
+There is no CI on GitHub: the gates run on the machine that makes the change (`npm run gate:fast` before a push),
+and `npm run gate:full` runs every night, with the demos, the web apps, the API docs and coverage (`test/README.md`).
+To take the code over, start with [docs/architecture.md](docs/architecture.md), then read
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Differences from upstream verb
 
 * Only TypeScript/JavaScript is supported. The Haxe build and its C#, C++, Python and PHP targets are gone.
-* `_Async` methods still return promises, but run on the calling thread. The web worker pool is not ported yet.
+* `_Async` methods still return promises, but compute on the calling thread: the upstream worker pool is gone. Whole documents are evaluated off the main thread by the engine ([docs/engine.md](docs/engine.md)).
 * `serialize` writes JSON instead of Haxe's serialization format.
 * The HTML examples in `examples/` still refer to the old `build/js` bundle and have not been updated. The upstream benchmarks and docs site were removed.
 

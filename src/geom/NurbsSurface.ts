@@ -9,7 +9,7 @@ import { Make } from "../eval/Make.js";
 import { Modify } from "../eval/Modify.js";
 import { AdaptiveRefinementOptions, Tess } from "../eval/Tess.js";
 import { Offset, OffsetOptions } from "../eval/Offset.js";
-import { Dispatcher } from "../exe/Dispatcher.js";
+import { promised } from "./Promised.js";
 import { ICurve } from "./ICurve.js";
 import { ISurface } from "./ISurface.js";
 import { NurbsCurve } from "./NurbsCurve.js";
@@ -182,7 +182,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `point`
 
     public pointAsync( u : number, v : number ) : Promise<Point> {
-        return Dispatcher.dispatchMethod( Eval, 'rationalSurfacePoint', [ this._data, u, v ] );
+        return promised( () => Eval.rationalSurfacePoint( this._data, u, v ) );
     }
 
     //Obtain the normal to the surface at the given parameter
@@ -202,8 +202,8 @@ export class NurbsSurface extends SerializableBase implements ISurface {
 
     //The async version of `normal`
 
-    public normalAsync( u : number, v : number ) : Promise<Array<Array<Vector>>> {
-        return Dispatcher.dispatchMethod( Eval, 'rationalSurfaceNormal', [ this._data, u, v ] );
+    public normalAsync( u : number, v : number ) : Promise<Point> {
+        return promised( () => Eval.rationalSurfaceNormal( this._data, u, v ) );
     }
 
     //Obtain the derivatives of the NurbsSurface.  Returns a two dimensional array
@@ -229,7 +229,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `derivatives`
 
     public derivativesAsync( u : number, v : number, numDerivs? : number) : Promise<Array<Array<Vector>>> { if (numDerivs == null) numDerivs = 1;
-        return Dispatcher.dispatchMethod( Eval, 'rationalSurfaceDerivatives', [ this._data, u, v, numDerivs ] );
+        return promised( () => Eval.rationalSurfaceDerivatives( this._data, u, v, numDerivs ) );
     }
 
 
@@ -250,7 +250,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `closestParam`
 
     public closestParamAsync( pt : Point ) : Promise<UV> {
-        return Dispatcher.dispatchMethod( Analyze, 'rationalSurfaceClosestParam', [ this._data, pt ] );
+        return promised( () => Analyze.rationalSurfaceClosestParam( this._data, pt ) );
     }
 
     //Get the closest point on the surface to a point
@@ -270,7 +270,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `closestParam`
 
     public closestPointAsync( pt : Point ) : Promise<Point> {
-        return Dispatcher.dispatchMethod( Analyze, 'rationalSurfaceClosestPoint', [ this._data, pt ] );
+        return promised( () => Analyze.rationalSurfaceClosestPoint( this._data, pt ) );
     }
 
     //Split a surface
@@ -292,7 +292,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `split`
 
     public splitAsync( u : number, useV? : boolean) : Promise<Array<NurbsSurface>> { if (useV == null) useV = false;
-        return Dispatcher.dispatchMethod( Divide, 'surfaceSplit', [ this._data, u, useV ] )
+        return promised( () => Divide.surfaceSplit( this._data, u, useV ) )
             .then(function(s : Array<NurbsSurfaceData>){
                 return s.map(function(x){ return new NurbsSurface(x); });
             });
@@ -315,7 +315,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `reverse`
 
     public reverseAsync( useV? : boolean) : Promise<NurbsSurface> { if (useV == null) useV = false;
-        return Dispatcher.dispatchMethod( Modify, 'surfaceReverse', [ this._data, useV ])
+        return promised( () => Modify.surfaceReverse( this._data, useV ) )
             .then(function(c){ return new NurbsSurface(c); });
     }
 
@@ -337,7 +337,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `isocurve`
 
     public isocurveAsync( u : number, useV? : boolean) : Promise<NurbsCurve> { if (useV == null) useV = false;
-        return Dispatcher.dispatchMethod( Make, 'surfaceIsocurve', [ this._data, u, useV ] )
+        return promised( () => Make.surfaceIsocurve( this._data, u, useV ) )
             .then(function(x){ return new NurbsCurve(x); });
     }
 
@@ -354,7 +354,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `boundaries`
 
     public boundariesAsync( _options? : AdaptiveRefinementOptions ) : Promise<Array<NurbsCurve>> {
-        return Dispatcher.dispatchMethod( Make, 'surfaceBoundaryCurves', [ this._data ] )
+        return promised( () => Make.surfaceBoundaryCurves( this._data ) )
             .then(function(cs : Array<NurbsCurveData>){
                 return cs.map(function(x){ return new NurbsCurve(x); });
             });
@@ -378,7 +378,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `boundaries`
 
     public tessellateAsync( options? : AdaptiveRefinementOptions ) : Promise<MeshData> {
-        return Dispatcher.dispatchMethod( Tess, 'rationalSurfaceAdaptive', [ this._data,  options ] );
+        return promised( () => Tess.rationalSurfaceAdaptive( this._data, options ) );
     }
 
     //Transform a Surface with the given matrix.
@@ -398,7 +398,7 @@ export class NurbsSurface extends SerializableBase implements ISurface {
     //The async version of `transform`
 
     public transformAsync( mat : Matrix ) : Promise<NurbsSurface> {
-        return Dispatcher.dispatchMethod( Modify, 'rationalSurfaceTransform', [ this._data,  mat ] )
+        return promised( () => Modify.rationalSurfaceTransform( this._data, mat ) )
             .then(function(x){ return new NurbsSurface(x); });
     }
 

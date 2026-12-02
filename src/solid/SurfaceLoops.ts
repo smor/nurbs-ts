@@ -2,6 +2,7 @@ import { NurbsSurfaceData, Point, UV } from "../core/Data.js";
 import { Mat } from "../core/Mat.js";
 import { Vec } from "../core/Vec.js";
 import { Eval } from "../eval/Eval.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // A surface and whether it closes on itself in u and v. Structurally the same as `SurfaceDomain`; repeated here so
 // this module depends only on the evaluation layer.
@@ -200,7 +201,7 @@ export class SurfaceLoops {
             // Newton's method converges fast or not at all: give up on a start that has not halved its residual
             // after 8 steps, or that wanders without halving its best residual for 6 steps (a cycle far from any
             // solution, which would otherwise run to the iteration limit)
-            const res = Math.hypot( F[0], F[1], F[2], F[3] );
+            const res = Fdlibm.hypot( F[0], F[1], F[2], F[3] );
             if (it == 0) first = res;
             else if (it >= 8 && res > 0.5 * first) return null;
             if (res < 0.5 * best) { best = res; bestAt = it; } else if (it - bestAt >= 6) return null;
@@ -288,7 +289,7 @@ export class SurfaceLoops {
         if (Vec.norm( axis ) < 1e-9) return { axis : [0, 0, 1], angle : Math.PI };
         axis = Vec.normalized( axis );
         let angle = 0.0;
-        for (const x of normals) angle = Math.max( angle, Math.acos( Math.min( 1, Math.max( -1, Vec.dot( axis, x ) ) ) ) );
+        for (const x of normals) angle = Math.max( angle, Fdlibm.acos( Math.min( 1, Math.max( -1, Vec.dot( axis, x ) ) ) ) );
         return { axis : axis, angle : Math.min( Math.PI, 2 * angle + 0.05 ) };
     }
 
@@ -302,7 +303,7 @@ export class SurfaceLoops {
     }
 
     private static conesAdmitParallel( a : Cell, b : Cell ) : boolean {
-        const c = Math.acos( Math.min( 1, Math.max( -1, Vec.dot( a.axis, b.axis ) ) ) );
+        const c = Fdlibm.acos( Math.min( 1, Math.max( -1, Vec.dot( a.axis, b.axis ) ) ) );
         const room = a.angle + b.angle;
         return c <= room || Math.PI - c <= room;
     }

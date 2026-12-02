@@ -182,7 +182,33 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 		r.report.volume.should.be.approximately(1000 + P * 9 * 20, 2e-3 * (1000 + P * 9 * 20));
 		r.report.manifold.closedManifold.should.be.false();
 	});
-	it('notches across a disc\'s rim, on its seam and off it, and a bored crank pin on the seam\'s line (#95)', function(){
+	it('a disc lying flat on a cylinder, its centre on the line where they touch: no crossing branch (#232)', function(){
+		// the disc's centre is a degenerate point of its surface (dS/du vanishes): its normal is the limit from inside,
+		// not rounding noise, so the contact is seen as tangent all along, whatever way the disc's seam points
+		var R = 12, r = 2.5, cyl = Make.cylindricalSurface([0,0,1], [-1,0,0], [0,0,-5], 10, R);
+		[0, 45, 137.77].forEach(function (degrees) {
+			var t = degrees * Math.PI / 180;
+			var disc = Make.revolvedSurface(line([R,0,0], [R, r * Math.sin(t), r * Math.cos(t)]), [R,0,0], [1,0,0], 2 * Math.PI);
+			var res = SurfaceIntersect.analyze({ surface : cyl }, { surface : disc });
+			res.curves.length.should.equal(0);
+			// the tangent branches found (there may be none: a contact need not be found, a crossing must) run on the line x = R, y = 0 of contact: across a tangency a point refined to 1e-9
+			// on both surfaces can slide sideways by up to sqrt(2 R 1e-9)
+			var side = Math.sqrt(2 * R * 1e-9);
+			res.tangent.forEach(function (c) { c.points.forEach(function (p) { Math.abs(p[0] - R).should.be.below(1e-9); Math.abs(p[1]).should.be.below(side); }); });
+		});
+	});
+	it('a disc lying on a cylinder, its seam turned every 15° about its centre on the line of contact: no seam crossing placed at the centre, no crossing branch (#235)', function(){
+		// a branch through a disc's centre jumps its angle by half a turn: at the centre (a pole) that angle means
+		// nothing, and no crossing of the disc's seam is placed there (on main, 90° threw and 0° crossed)
+		var R = 12, r = 2.5, cyl = Make.cylindricalSurface([0,0,1], [-1,0,0], [0,0,-5], 10, R);
+		for (var degrees = 0; degrees <= 180; degrees += 15) {
+			var t = degrees * Math.PI / 180;
+			var disc = Make.revolvedSurface(line([R,0,0], [R, r * Math.sin(t), r * Math.cos(t)]), [R,0,0], [1,0,0], 2 * Math.PI);
+			var res = SurfaceIntersect.analyze({ surface : cyl }, { surface : disc });
+			res.curves.length.should.equal(0);
+		}
+	});
+	it('notches across a disc\'s rim, on its seam and off it, and a bored crank pin on the seam\'s line (#95) @slow', function(){
 		var cyl = function (r, h) { return { type : 'primitive/cylinder', in : { radius : r, height : h } }; };
 		var mv = function (of, x, y, z) { return { type : 'transform/move', in : { of : '@' + of, x : x, y : y, z : z } }; };
 		var build = function (nodes) {
@@ -227,6 +253,112 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			var cone = P * top / 3 * (R * R + R * rt + rt * rt) + P * 2.25 * x[1];
 			r.result.report.volume.should.be.approximately(2700 - cone, 2e-3 * 2700);
 		});
+	});
+	it('unites a cube with a copy turned about its corner, at any angle: closed, a quarter of the turned one inside (#239) @slow', function(){
+		// the copy is turned about z and centred on the first cube's corner: whatever the angle, a quarter of it lies
+		// inside, so the union is 2000 - 250. Its top lands at 9.999999999999998, not 10: the two tops lie on each other
+		// to rounding. At 42.5, 47.5 and 137.77 a turned cube's corner sat on the other's side; at the others the tops
+		// were not paired and the union stayed open
+		var doc = function (degrees, swap) { return { version : 2, nodes : {
+			a : { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } },
+			b : { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } },
+			t : { type : 'transform/rotate', in : { of : '@b', axis : 'z', degrees : degrees } },
+			m : { type : 'transform/move', in : { of : '@t', x : 5, y : 5, z : 0 } },
+			u : { type : 'boolean/union', in : swap ? { a : '@m', b : '@a' } : { a : '@a', b : '@m' } } },
+			outputs : { u : '@u' } }; };
+		[42.5, 47.5, 95, 105, 137.77, 145, 212.5, 265].forEach(function (degrees) {
+			[false, true].forEach(function (swap) {
+				var r = new lib.Graph().evaluate(doc(degrees, swap), { mesh : 'print' });
+				r.verdict.kind.should.not.equal('visual');
+				r.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+				r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+				r.result.mesh.signedVolume().should.be.approximately(1750, 1e-6);
+				r.export.mesh.signedVolume().should.be.approximately(1750, 1e-6);
+			});
+		});
+	});
+	it('equal cylinders whose axes meet: the four branches end on the two points of tangency, exactly the same points (#240)', function(){
+		// a cylinder of radius 3 along z and one along the turned x axis: two ellipses that cross where the surfaces are
+		// tangent, at (-3 sin d, 3 cos d, 0) and its opposite. The tracer used to turn back at each step past that point
+		// (the normals' cross product changes sign there), and the branches crossed each other without a shared vertex
+		[0, 10, 12.5, 27.432, 45, 90.001, 137.77].forEach(function (d) {
+			var r = d * Math.PI / 180, ax = [Math.cos(r), Math.sin(r), 0];
+			var A = Make.cylindricalSurface([0, 0, 1], [1, 0, 0], [0, 0, -15], 30, 3);
+			var B = Make.cylindricalSurface(ax, [0, 0, 1], Vec.mul(-15, ax), 30, 3);
+			var res = SurfaceIntersect.analyze({ surface : A, periodic : [true, false] }, { surface : B, periodic : [true, false] });
+			var tangency = [[-3 * Math.sin(r), 3 * Math.cos(r), 0], [3 * Math.sin(r), -3 * Math.cos(r), 0]];
+			var ends = {};
+			res.curves.forEach(function (c) {
+				c.points.forEach(function (p) {
+					// on both cylinders
+					Math.abs(Math.hypot(p[0], p[1]) - 3).should.be.below(1e-8);
+					var t = Vec.dot(p, ax);
+					Math.abs(Vec.norm(Vec.sub(p, Vec.mul(t, ax))) - 3).should.be.below(1e-8);
+				});
+				if (!c.closed) [c.points[0], c.points[c.points.length - 1]].forEach(function (p) { ends[p.join(',')] = (ends[p.join(',')] || 0) + 1; });
+			});
+			tangency.forEach(function (q) {
+				// four branch ends at one point, bit for bit, within 1e-9 of the point of tangency
+				var at = Object.keys(ends).filter(function (k) { return Vec.dist(k.split(',').map(Number), q) < 1e-9; });
+				at.length.should.equal(1, d + ': one point at ' + q);
+				ends[at[0]].should.equal(4, d + ': four ends at ' + q);
+			});
+		});
+	});
+	it('unites two equal cylinders whose axes meet at any turn: closed, genus 0, volume 2 pi r^2 L - 16 r^3 / 3 (#240) @slow', function(){
+		// (twelve unions with their print meshes: about 18 s here, past the suite's 20 s on CI)
+		this.timeout(budget(120000));
+		// the turned one stays at right angles to the other, so the common part is the Steinmetz solid at every turn
+		var doc = function (d, swap) { return { version : 2, nodes : {
+			a : { type : 'primitive/cylinder', in : { radius : 3, height : 30 } }, a0 : { type : 'transform/move', in : { of : '@a', x : 0, y : 0, z : -15 } },
+			b : { type : 'primitive/cylinder', in : { radius : 3, height : 30 } }, b0 : { type : 'transform/move', in : { of : '@b', x : 0, y : 0, z : -15 } },
+			by : { type : 'transform/rotate', in : { of : '@b0', axis : 'y', degrees : 90 } }, bz : { type : 'transform/rotate', in : { of : '@by', axis : 'z', degrees : d } },
+			u : { type : 'boolean/union', in : swap ? { a : '@bz', b : '@a0' } : { a : '@a0', b : '@bz' } } }, outputs : { u : '@u' } }; };
+		var exact = 2 * Math.PI * 9 * 30 - 16 / 3 * 27;
+		[0, 10, 45, 90, 135, 12.5].forEach(function (d) {
+			[false, true].forEach(function (swap) {
+				var r = new lib.Graph().evaluate(doc(d, swap), { mesh : 'print' });
+				r.verdict.kind.should.not.equal('visual');
+				r.result.report.manifold.closedManifold.should.be.true();
+				r.result.report.manifold.genus.should.equal(0);
+				r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+				// the meshes' chords lose a little of the round
+				Math.abs(r.result.mesh.signedVolume() / exact - 1).should.be.below(1e-3);
+				Math.abs(r.export.mesh.signedVolume() / exact - 1).should.be.below(5e-3);
+			});
+		});
+	});
+	it('a slab turned at random through a box: union, common part and both differences closed, their volumes adding up exactly (#250)', function(){
+		// found by the fuzz test (scripts/fuzz-booleans.mjs, seed 1, case 9): the slab's side cuts 0.9 mm off a corner
+		// of the box's bottom, shorter than a tracing step (1.2 mm). The branch was found where the box's edge crosses
+		// the slab's side, but the first step left the bottom face and the trace gave up, so the bottom kept the corner
+		var doc = function (op) {
+			var nodes = {
+				a : { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } }, A : { type : 'transform/move', in : { of : '@a', x : 0, y : 0, z : -5 } },
+				b : { type : 'primitive/box', in : { width : 16, depth : 12, height : 4 } }, b0 : { type : 'transform/move', in : { of : '@b', x : 0, y : 0, z : -2 } },
+				t1 : { type : 'transform/rotate', in : { of : '@b0', axis : 'z', degrees : 118.698 } },
+				t2 : { type : 'transform/rotate', in : { of : '@t1', axis : 'x', degrees : 259.443 } },
+				t3 : { type : 'transform/rotate', in : { of : '@t2', axis : 'z', degrees : 311.547 } },
+				B : { type : 'transform/move', in : { of : '@t3', x : -4.061, y : -2.494, z : 3.698 } },
+			};
+			nodes.r = op == 'a-b' ? { type : 'boolean/difference', in : { from : '@A', minus : '@B' } }
+				: op == 'b-a' ? { type : 'boolean/difference', in : { from : '@B', minus : '@A' } }
+				: { type : 'boolean/' + op, in : { a : '@A', b : '@B' } };
+			return { version : 2, nodes : nodes, outputs : { r : '@r' } };
+		};
+		var V = {};
+		['union', 'intersection', 'a-b', 'b-a'].forEach(function (op) {
+			var g = new lib.Graph(), r = g.evaluate(doc(op), { mesh : 'print' });
+			r.verdict.kind.should.not.equal('visual', op);
+			r.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+			r.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+			V[op] = g.massProperties(r).volume;
+		});
+		// the box holds 1000 mm3 and the slab 768: on flat faces the exact volumes add up to rounding
+		Math.abs(V.union + V.intersection - 1768).should.be.below(1e-9 * 1768);
+		Math.abs(V['a-b'] - (1000 - V.intersection)).should.be.below(1e-9 * 1768);
+		Math.abs(V['b-a'] - (768 - V.intersection)).should.be.below(1e-9 * 1768);
+		V.intersection.should.be.above(100);
 	});
 	it('equal boxes (difference) leave nothing', function(){
 		var r = BrepBoolean.difference(B([0,0,0],[10,10,10]), [B([0,0,0],[10,10,10])]);
@@ -300,7 +432,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		r.mesh.selfIntersections().pairs.should.be.equal(0);
 	}
 
-	it('mug: a short mug with a long handle keeps the handle legs apart, and its joint fillets clear of each other', function(){
+	it('mug: a short mug with a long handle keeps the handle legs apart, and its joint fillets clear of each other @slow', function(){
 		this.timeout(budget(120000));
 		var base = { height : 80, radius : [48, 62], harmonics : folds(0.5), wallThickness : 3.1, handleRadius : 5.2, handleReach : 48,
 		             handleHeights : [0.41, 0.68], offsetTolerance : 0.02, divsU : 48, divsV : 192 };
@@ -321,7 +453,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		lib.Model.verdict(small).notes.some(function(n){ return /made smaller/.test(n); }).should.be.false();
 	});
 
-	it('rim notches on folded and narrowing walls: each notch arc is one branch, from rim to rim', function(){
+	it('rim notches on folded and narrowing walls: each notch arc is one branch, from rim to rim @slow', function(){
 		this.timeout(budget(120000));
 		// a deep fold under the notch (the meshes cross at a grazing angle, and their intersection doubled back)
 		var a = lib.BooleanObjectsRecipe.pierced({ height : 172, radius : [55, 75], harmonics : folds(1.4), wallThickness : 4.7,
@@ -341,7 +473,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		});
 	});
 
-	it('rim notches: three faces meet at triple points, and the result is still watertight', function(){
+	it('rim notches: three faces meet at triple points, and the result is still watertight @slow', function(){
 		var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, notches : 3, divsU : 48, divsV : 192 });
 		o.result.report.manifold.closedManifold.should.be.true();
 		o.result.report.manifold.genus.should.be.equal(0);
@@ -352,7 +484,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		m.volume().should.be.approximately(ref.volume(), ref.volume() * 1e-3);
 	});
 
-	it('rim notches at a coarse resolution: a triple point on a coarse branch still joins it (watertight)', function(){
+	it('rim notches at a coarse resolution: a triple point on a coarse branch still joins it (watertight) @slow', function(){
 		[0.5, 0.45].forEach(function(phase){
 			var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, notches : 3, notchPhase : phase, divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 			o.result.report.manifold.closedManifold.should.be.true();
@@ -365,7 +497,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		f.result.report.filletsSkipped.should.be.equal(0);
 	});
 
-	it('rounds the edges of rim notches through their corners, mitred where two fillets meet a sharp edge', function(){
+	it('rounds the edges of rim notches through their corners, mitred where two fillets meet a sharp edge @slow', function(){
 		var base = { holes : 0, rows : 0, notches : 3, divsU : 24, divsV : 96, offsetTolerance : 0.08 };
 		var sharp = lib.BooleanObjectsRecipe.pierced(base).result;
 		[0.5, 1, 1.2].forEach(function(r){
@@ -413,7 +545,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		manifold(o.result.mesh).status().should.be.equal('NoError');
 	});
 
-	it('where three fillets of different radii meet, a setback vertex blend joins them smoothly', function(){
+	it('where three fillets of different radii meet, a setback vertex blend joins them smoothly @slow', function(){
 		[[1, 0.6], [0.5, 1]].forEach(function(r){
 			var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, rows : 0, notches : 3, fillet : r[0], rimFillet : r[1], divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 			var R = o.result, rep = R.report;
@@ -444,7 +576,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		});
 	});
 
-	it('curvature-continuous fillets go round the same corners, with curvature-continuous (setback) corners', function(){
+	it('curvature-continuous fillets go round the same corners, with curvature-continuous (setback) corners @slow', function(){
 		var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, rows : 0, notches : 3, fillet : 1, rimFillet : 1, filletShape : 'curvature', divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 		var rep = o.result.report;
 		rep.manifold.closedManifold.should.be.true();
@@ -456,7 +588,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		manifold(o.result.mesh).status().should.be.equal('NoError');
 	});
 
-	it('chamfers the same edges: straight sections, flat corners where equal chamfers meet, facets where unequal ones do', function(){
+	it('chamfers the same edges: straight sections, flat corners where equal chamfers meet, facets where unequal ones do @slow', function(){
 		var round = lib.BooleanObjectsRecipe.pierced({ holes : 0, rows : 0, notches : 3, fillet : 1, rimFillet : 1, divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 		var o = lib.BooleanObjectsRecipe.pierced({ holes : 0, rows : 0, notches : 3, fillet : 1, rimFillet : 1, filletShape : 'chamfer', divsU : 24, divsV : 96, offsetTolerance : 0.08 });
 		var R = o.result;
@@ -497,7 +629,7 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		m.genus().should.be.equal(5);
 	});
 
-	it('proves the pierced vessel\'s seams only when asked, without changing the solid, and the verdict reports it', function(){
+	it('proves the pierced vessel\'s seams only when asked, without changing the solid, and the verdict reports it @slow', function(){
 		this.timeout(budget(120000));
 		var o = { holes : 3, rows : 1, notches : 0, harmonics : [], divsU : 16, divsV : 64, offsetTolerance : 0.1 };
 		var plain = lib.BooleanObjectsRecipe.pierced(o);

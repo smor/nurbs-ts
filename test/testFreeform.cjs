@@ -86,9 +86,11 @@ describe('editor freeform samples (editor/samples)', function () {
 	var validate = ajv.compile(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'schema', 'graph.v2.schema.json'), 'utf8')));
 	// the genus of each: the vase's two handles, the column's three free vines
 	var genus = { 'art-nouveau-vase' : 2, 'vine-column' : 3, 'fern-sprout' : 0, 'tulip-lamp' : 0 };
+	// the samples that take 3 s or more (test/README.md, "Two levels")
+	var slow = { 'art-nouveau-vase' : true, 'vine-column' : true };
 
 	Object.keys(genus).forEach(function (name) {
-		it(name + ' is a valid graph that builds a closed 2-manifold of genus ' + genus[name], function () {
+		it(name + ' is a valid graph that builds a closed 2-manifold of genus ' + genus[name] + (slow[name] ? ' @slow' : ''), function () {
 			var d = JSON.parse(fs.readFileSync(path.join(dir, name + '.graph.json'), 'utf8'));
 			validate(d).should.be.true(JSON.stringify(validate.errors));
 			var r = build(d);
@@ -96,7 +98,7 @@ describe('editor freeform samples (editor/samples)', function () {
 		});
 	});
 
-	it('the vase is hollow: its volume is its body less a cavity that follows it, plus the handles', function () {
+	it('the vase is hollow: its volume is its body less a cavity that follows it, plus the handles @slow', function () {
 		var d = JSON.parse(fs.readFileSync(path.join(dir, 'art-nouveau-vase.graph.json'), 'utf8'));
 		var g = new Graph();
 		var body = g.evaluate(d, { output : '@body' }).result.report.volume;

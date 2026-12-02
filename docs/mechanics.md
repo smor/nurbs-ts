@@ -9,7 +9,8 @@ properties, then solid offsets and swept envelopes. Each works on a result's exa
 `Graph.clearance( doc, a, b, { poseA, poseB } )` measures two solids of a graph document (outputs or nodes), each
 under a pose (a turn about an axis through a point, then a move). It returns the least distance, its witnesses (the
 nearest points, their face names, parameters and outward normals), the contact normal from `a` to `b`, and a lower
-bound. When the solids overlap, it returns the interference: its volume on its exact shell, its box, and its deepest
+bound. When the solids overlap, it returns the interference: its volume on its exact shell, its box (its edges' extremes, exact, and its print mesh's vertices: exact
+where the extremes lie on edges, otherwise within 0.02 mm inside), and its deepest
 point (the centre of the largest ball inside it) with that ball's radius. `Clearance.between( shellA, shellB )` is the
 same on two shells in one frame.
 

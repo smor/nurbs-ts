@@ -10,7 +10,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { Graph, Expr } from "../src/index.js";
+import { Graph, Expr, EngineClient } from "../src/index.js";
 import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
@@ -108,7 +108,9 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
     values? : Array<GraphValue> }
 // one output of a shelf evaluation, sent as soon as it is built, and again with its view mesh
 interface Part extends Mesh { seq : number; part : string; pos : Float32Array; idx : Uint32Array; verdict : string }
-const worker = new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) );
+// the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
+const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) ) );
+const shown3d = engine.view( "editor" );
 // the camera frames the solid of the first evaluation sent after a document is opened (fitAt), not a stale one
 let fitWanted = true, fitAt = 0;
 // SHELF: every output at once. A shelf request is sent at once, even while one is running: the worker drops a shelf
@@ -152,30 +154,35 @@ function evaluate() {
     if (busy && !SHELF) { pending = true; return; }
     busy = true;
     const shown = shownNode();
-    worker.postMessage( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF } );
+    shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF } );
     sent.set( seq, JSON.stringify( DOC ) );
     for (const k of sent.keys()) if (k < seq - 20) sent.delete( k );
     if (fitWanted) { fitWanted = false; fitAt = seq; }
 }
-worker.onmessage = ( e : MessageEvent<Result | Part | StlReply> ) => {
-    if ("stl" in e.data) { stlReplies.get( e.data.stl )?.( e.data ); stlReplies.delete( e.data.stl ); return; }
-    if (e.data.seq != seq && (SHELF || "part" in e.data)) return;
-    if ("part" in e.data) { partListener( e.data ); return; }
+shown3d.listen( r => {
+    // the end of a request's work: nothing to show
+    if (r.kind == "done") return;
+    // a refusal has the seq of the request when it could be read; it ends the job like a failed result
+    const at = typeof r.seq == "number" ? r.seq : seq;
+    if (at != seq && (SHELF || r.kind == "part")) return;
+    if (r.kind == "part") { partListener( r ); return; }
     // a finer mesh of the solid on display: not a new evaluation
-    if (e.data.refine) { if (e.data.seq == seq) refineListener( e.data ); return; }
+    if (r.kind == "refine") { if (at == seq) refineListener( r ); return; }
+    // anything else an engine may send an editor that does not know it
+    if (r.kind != "result" && r.kind != "shelf" && r.kind != "refused") return;
     busy = false;
-    listener( e.data );
+    listener( r.kind == "refused" ? { seq : at, ok : false, ms : 0, error : r.error } : r );
     if (pending) { pending = false; evaluate(); }
-};
+} );
 
 // ---------------------------------------------------------------- print files
 // The STL of an output (or of any solid node, "@id"), meshed by the worker from the exact faces within 0.02 mm.
-interface StlReply { stl : string; ok : boolean; data? : ArrayBuffer; triangles? : number; deviation? : number | null; verdict? : string; error? : string }
-const stlReplies = new Map<string, ( r : StlReply ) => void>();
+interface StlReply { ok : boolean; data? : ArrayBuffer; triangles? : number; deviation? : number | null; verdict? : string; error? : string }
 let stlSeq = 0;
-function requestStl( output : string, name : string ) : Promise<StlReply> {
-    const key = `${name}#${++stlSeq}`;
-    return new Promise( res => { stlReplies.set( key, res ); worker.postMessage( { stl : key, doc : evalDoc(), output } ); } );
+// (no `name`: the file's header is `<key>, from nurbs-ts`, as the editor has always written it)
+async function requestStl( output : string, name : string ) : Promise<StlReply> {
+    const r = await engine.export( { id : `${name}#${++stlSeq}`, doc : evalDoc(), output, format : "stl" } );
+    return r.kind == "file" ? r : { ok : false, error : r.error };
 }
 const fileName = ( s : string ) => s.normalize( "NFD" ).replace( /[\u0300-\u036f]/g, "" ).replace( /[^A-Za-z0-9_-]+/g, "-" ).replace( /^-|-$/g, "" ) || "graph";
 

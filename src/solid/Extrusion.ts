@@ -7,6 +7,8 @@ import { triangulate } from "../eval/Cdt.js";
 import { BrepSolid } from "./Brep.js";
 import { BrepShell, ShellBuilder, ShellEdge, ShellFace } from "./BrepShell.js";
 import { TriMesh } from "./TriMesh.js";
+import { Degrees } from "../core/Degrees.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /** A point of a profile, in mm, in the plane of the profile (x, y). */
 export type ProfilePoint = [number, number];
@@ -74,7 +76,8 @@ export class Extrusion {
         if (!(scale > 0) || !isFinite( scale )) throw new Error( "Extrusion: the top's scale is a positive number" );
         // the section at a fraction v of the height: the profile scaled by 1 + (scale - 1) v and turned by twist v about
         // the axis, as a point map of the plane
-        const at = (v : number) => { const k = 1 + (scale - 1) * v, a = twist * v; return [k * Math.cos( a ), k * Math.sin( a )]; };
+        // (the turn taken in degrees, so a quarter turn's top is exact, #231)
+        const at = (v : number) => { const k = 1 + (scale - 1) * v, t = Degrees.sinCos( (options.twist ?? 0) * v ); return [k * t.cos, k * t.sin]; };
         const [ca, sa] = at( 1 );
         // the top's map, exact on rational curves (a similarity of the plane acts on their control points)
         const toTop = (c : NurbsCurveData) => new NurbsCurveData( c.degree, c.knots.slice(), c.controlPoints.map( hp => [ca * hp[0] - sa * hp[1], sa * hp[0] + ca * hp[1], hp[2], hp[3]] ) );
@@ -246,8 +249,8 @@ export class Extrusion {
         const pts = c.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3]] );
         for (let k = 1; k + 1 < pts.length; k++) {
             const a = [pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]], b = [pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]];
-            const la = Math.hypot( a[0], a[1] ), lb = Math.hypot( b[0], b[1] );
-            if (la > 0 && lb > 0) turn += Math.acos( Math.max( -1, Math.min( 1, (a[0] * b[0] + a[1] * b[1]) / (la * lb) ) ) );
+            const la = Fdlibm.hypot( a[0], a[1] ), lb = Fdlibm.hypot( b[0], b[1] );
+            if (la > 0 && lb > 0) turn += Fdlibm.acos( Math.max( -1, Math.min( 1, (a[0] * b[0] + a[1] * b[1]) / (la * lb) ) ) );
         }
         return Math.max( 4, Math.ceil( 64 * turn / (2 * Math.PI) ) );
     }
@@ -333,10 +336,10 @@ export class Extrusion {
             const to = k == n - 1 ? start : P( s.to, what + "'s end" );
             if (k == n - 1) {
                 const given = P( s.to, what + "'s end" );
-                if (Math.hypot( given[0] - start[0], given[1] - start[1] ) > 1e-6 * (1 + Math.hypot( start[0], start[1] )))
+                if (Fdlibm.hypot( given[0] - start[0], given[1] - start[1] ) > 1e-6 * (1 + Fdlibm.hypot( start[0], start[1] )))
                     throw new Error( `Extrusion: ${name}: the last segment ends at the start (the path is closed)` );
             }
-            if (Math.hypot( to[0] - at[0], to[1] - at[1] ) == 0) throw new Error( `Extrusion: ${name}: ${what} has no length` );
+            if (Fdlibm.hypot( to[0] - at[0], to[1] - at[1] ) == 0) throw new Error( `Extrusion: ${name}: ${what} has no length` );
             let curve : NurbsCurveData;
             if (s.type == "line") curve = new NurbsCurveData( 1, [0, 0, 1, 1], [[at[0], at[1], 0, 1], [to[0], to[1], 0, 1]] );
             else if (s.type == "arc") curve = Extrusion.arc( at, P( s.via, what + "'s via" ), to, `${name}: ${what}` );
@@ -353,19 +356,19 @@ export class Extrusion {
     // the arc from a through m to b, exact (rational), over [0, 1]
     private static arc( a : Point, m : Point, b : Point, what : string ) : NurbsCurveData {
         const d = 2 * (a[0] * (m[1] - b[1]) + m[0] * (b[1] - a[1]) + b[0] * (a[1] - m[1]));
-        const scale = Math.max( Math.hypot( m[0] - a[0], m[1] - a[1] ), Math.hypot( b[0] - m[0], b[1] - m[1] ) );
+        const scale = Math.max( Fdlibm.hypot( m[0] - a[0], m[1] - a[1] ), Fdlibm.hypot( b[0] - m[0], b[1] - m[1] ) );
         if (!(Math.abs( d ) > 1e-12 * scale * scale)) throw new Error( `Extrusion: ${what}: an arc's three points are on a line` );
         const s = (p : Point) => p[0] * p[0] + p[1] * p[1];
         const cx = (s( a ) * (m[1] - b[1]) + s( m ) * (b[1] - a[1]) + s( b ) * (a[1] - m[1])) / d;
         const cy = (s( a ) * (b[0] - m[0]) + s( m ) * (a[0] - b[0]) + s( b ) * (m[0] - a[0])) / d;
-        const r = Math.hypot( a[0] - cx, a[1] - cy );
-        const ang = (p : Point) => Math.atan2( p[1] - cy, p[0] - cx );
+        const r = Fdlibm.hypot( a[0] - cx, a[1] - cy );
+        const ang = (p : Point) => Fdlibm.atan2( p[1] - cy, p[0] - cx );
         // counter-clockwise when m is on the left of a -> b
         const ccw = d > 0;
         const a0 = ang( a );
         const sweep = (p : Point) => { let t = ccw ? ang( p ) - a0 : a0 - ang( p ); while (t <= 0) t += 2 * Math.PI; return t; };
         const total = sweep( b );
-        const c = Make.arc( [cx, cy, 0], [Math.cos( a0 ), Math.sin( a0 ), 0], ccw ? [-Math.sin( a0 ), Math.cos( a0 ), 0] : [Math.sin( a0 ), -Math.cos( a0 ), 0], r, 0, total );
+        const c = Make.arc( [cx, cy, 0], [Fdlibm.cos( a0 ), Fdlibm.sin( a0 ), 0], ccw ? [-Fdlibm.sin( a0 ), Fdlibm.cos( a0 ), 0] : [Fdlibm.sin( a0 ), -Fdlibm.cos( a0 ), 0], r, 0, total );
         const unit = Extrusion.unit( c );
         // end exactly at the given points
         const cps = unit.controlPoints.map( hp => hp.slice() );

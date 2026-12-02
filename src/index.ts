@@ -1,8 +1,10 @@
 // nurbs-ts entry point.
 //
 // Every class is available as a named export (e.g. `import { NurbsCurve } from "nurbs-ts"`), and the
-// upstream namespace layout (`verb.core`, `verb.eval`, `verb.geom`, `verb.exe`) is kept on the default export,
-// next to the new `verb.solid` (watertight meshes) and `verb.recipes` (parametric models) namespaces.
+// upstream namespace layout (`verb.core`, `verb.eval`, `verb.geom`) is kept on the default export, next to the new
+// `verb.solid` (watertight meshes) and `verb.recipes` (parametric models) namespaces. `verb.exe`, upstream's worker
+// dispatcher, is gone: verb's `...Async` methods compute on the calling thread (`geom/Promised.ts`), and evaluation off
+// the main thread is the engine's, for whole documents (#193).
 
 import { ArrayExtensions } from "./core/ArrayExtensions.js";
 import { Binomial } from "./core/Binomial.js";
@@ -24,7 +26,10 @@ import { SerializableBase, Deserializer } from "./core/Serialization.js";
 export type { ISerializable } from "./core/Serialization.js";
 import { SurfaceBoundingBoxTree } from "./core/SurfaceBoundingBoxTree.js";
 import { Trig } from "./core/Trig.js";
+import { Degrees } from "./core/Degrees.js";
+export type { SinCos } from "./core/Degrees.js";
 import { Vec } from "./core/Vec.js";
+import { Fdlibm } from "./core/Fdlibm.js";
 import { Analyze, KnotMultiplicity } from "./eval/Analyze.js";
 import { Check } from "./eval/Check.js";
 import { Divide, CurveLengthSample } from "./eval/Divide.js";
@@ -62,7 +67,6 @@ import { NurbsSurface } from "./geom/NurbsSurface.js";
 import { RevolvedSurface } from "./geom/RevolvedSurface.js";
 import { SphericalSurface } from "./geom/SphericalSurface.js";
 import { SweptSurface } from "./geom/SweptSurface.js";
-import { Dispatcher } from "./exe/Dispatcher.js";
 import { Welder, BrepSolid, FaceMesher } from "./solid/Brep.js";
 export type { BrepFace, FaceCut, FaceTessellation } from "./solid/Brep.js";
 import { BrepBoolean } from "./solid/BrepBoolean.js";
@@ -148,6 +152,14 @@ export type { GraphValues } from "./model/Graph.js";
 export type { GraphValuesOptions } from "./model/Graph.js";
 export type { WirePreview } from "./model/Graph.js";
 export type { GraphResolved } from "./model/Graph.js";
+import { Meshes } from "./engine/Meshes.js";
+export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
+import { Engine } from "./engine/Engine.js";
+export type { EngineSend, EngineOptions } from "./engine/Engine.js";
+import { EngineClient, EngineView } from "./engine/Client.js";
+export type { EngineListener } from "./engine/Client.js";
+import { ENGINE_PROTOCOL, PROTOCOL_FIELDS } from "./engine/Protocol.js";
+export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, MeshArrays, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";
@@ -193,7 +205,9 @@ export {
     Deserializer,
     SurfaceBoundingBoxTree,
     Trig,
+    Degrees,
     Vec,
+    Fdlibm,
     Analyze,
     KnotMultiplicity,
     Check,
@@ -228,7 +242,6 @@ export {
     RevolvedSurface,
     SphericalSurface,
     SweptSurface,
-    Dispatcher,
     Welder,
     BrepSolid,
     FaceMesher,
@@ -272,6 +285,12 @@ export {
     WireValues,
     ModelError,
     Expr,
+    Meshes,
+    Engine,
+    EngineClient,
+    EngineView,
+    ENGINE_PROTOCOL,
+    PROTOCOL_FIELDS,
     registerSerializable,
 };
 
@@ -316,7 +335,9 @@ export const core = {
     Deserializer,
     SurfaceBoundingBoxTree,
     Trig,
+    Degrees,
     Vec,
+    Fdlibm,
 };
 export const eval_ = {
     Analyze,
@@ -355,9 +376,6 @@ export const geom = {
     RevolvedSurface,
     SphericalSurface,
     SweptSurface,
-};
-export const exe = {
-    Dispatcher,
 };
 export const solid = {
     Welder,
@@ -412,7 +430,7 @@ export const model = {
     Expr,
 };
 
-const verb = { core, eval: eval_, geom, exe, solid, recipes, view, io, model };
+const verb = { core, eval: eval_, geom, solid, recipes, view, io, model };
 export default verb;
 
 // register every class so that `Deserializer.deserialize` can rebuild serialized objects

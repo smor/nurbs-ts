@@ -25,6 +25,8 @@ import type { WireCurve, WirePlaneDefinition, WireSurface } from "./WireValues.j
 import type { CurveKind, WireAccept, WireKinds, WireType, WireWhere } from "./Wires.js";
 import { NurbsCurveData } from "../core/Data.js";
 import { Modify } from "../eval/Modify.js";
+import { Degrees } from "../core/Degrees.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // Node graphs for visual programming (docs/visual-programming.md). A graph document is plain JSON: nodes keyed by
 // id, each with a type from `Graph.REGISTRY` and its input values under `in`. An input is a literal, an expression
@@ -559,10 +561,9 @@ export class Graph {
         if (!c.overlap) return { ...c, interference : null };
         const ri = run( "clearance:both" );
         const shell = this.shellOf( ri ), mesh = this.exportMesh( ri, "print" ).mesh;
-        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-        for (const v of mesh.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min( lo[k], v[k] ); hi[k] = Math.max( hi[k], v[k] ); }
+        const box = ShellMesher.box( shell, mesh );
         const deep = Clearance.deepest( mesh );
-        return { ...c, interference : { volume : shell.volume ?? MassPropertiesOf.shell( shell ).volume, box : { min : lo, max : hi },
+        return { ...c, interference : { volume : shell.volume ?? MassPropertiesOf.shell( shell ).volume, box : box,
             deepest : deep?.point ?? null, depth : deep?.depth ?? 0 } };
     }
 
@@ -619,9 +620,8 @@ export class Graph {
         if (p.rotate != null) {
             const len = Vec.norm( p.rotate.axis );
             if (len == 0) throw new GraphError( "Graph: a rotation's axis must not be zero", "document", {} );
-            const [x, y, z] = Vec.mul( 1 / len, p.rotate.axis ), a = p.rotate.degrees * Math.PI / 180;
-            const c = Math.cos( a ), s = Math.sin( a ), t = 1 - c, o = p.rotate.about ?? [0, 0, 0];
-            const R = [[t * x * x + c, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + c, t * y * z - s * x], [t * x * z - s * y, t * y * z + s * x, t * z * z + c]];
+            // exact at quarter turns, and about a coordinate axis that coordinate kept exactly (#231)
+            const R = Degrees.rotation( p.rotate.axis, p.rotate.degrees ), o = p.rotate.about ?? [0, 0, 0];
             M = R.map( (row, i) => [row[0], row[1], row[2], o[i] - (row[0] * o[0] + row[1] * o[1] + row[2] * o[2])] );
         }
         if (p.translate != null) for (let i = 0; i < 3; i++) M[i][3] += p.translate[i];
@@ -1167,7 +1167,7 @@ export class Graph {
                 case "transform/rotate": {
                     const axis = input( id, "axis" ) as string, d = number( id, "degrees" );
                     const a : ModelValue = typeof d == "number" ? d * Math.PI / 180 : `rad(${d})`;
-                    const c : ModelValue = typeof a == "number" ? Math.cos( a ) : `cos(${a})`, sn : ModelValue = typeof a == "number" ? Math.sin( a ) : `sin(${a})`;
+                    const c : ModelValue = typeof a == "number" ? Fdlibm.cos( a ) : `cos(${a})`, sn : ModelValue = typeof a == "number" ? Fdlibm.sin( a ) : `sin(${a})`;
                     const ns : ModelValue = typeof sn == "number" ? -sn : `(-${sn})`;
                     const R = axis == "x" ? [[1, 0, 0], [0, c, ns], [0, sn, c]] : axis == "y" ? [[c, 0, sn], [0, 1, 0], [ns, 0, c]] : [[c, ns, 0], [sn, c, 0], [0, 0, 1]];
                     return { L : R, T : zero, k : 1, U : R };
@@ -1255,8 +1255,8 @@ export class Graph {
                 case "arc": case "circle": {
                     const a0 = c.from, a1 = c.to;
                     const angle = typeof a0 == "number" && typeof a1 == "number" ? (a0 + t * (a1 - a0)) * Math.PI / 180 : `rad(${lit( a0 )} + ${t} * (${lit( a1 )} - ${lit( a0 )}))`;
-                    const cos : ModelValue = typeof angle == "number" ? Math.cos( angle ) : `cos(${angle})`;
-                    const sin : ModelValue = typeof angle == "number" ? Math.sin( angle ) : `sin(${angle})`;
+                    const cos : ModelValue = typeof angle == "number" ? Fdlibm.cos( angle ) : `cos(${angle})`;
+                    const sin : ModelValue = typeof angle == "number" ? Fdlibm.sin( angle ) : `sin(${angle})`;
                     const a = times( c.radius, cos ), b = times( c.radius, sin );
                     return [0, 1, 2].map( i => plus( plus( c.plane.origin[i], times( a, c.plane.x[i] ) ), times( b, c.plane.y[i] ) ) ) as Pt;
                 }

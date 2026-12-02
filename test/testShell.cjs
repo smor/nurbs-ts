@@ -65,7 +65,7 @@ function valid(r, gap) {
 describe("verb.solid.ShellBuilder", function(){
 	this.timeout(budget(120000));
 
-	it('makes a closed shell of a rounded box: ball corners, and setback corners whose fitted parts set their edges\' tolerances', function(){
+	it('makes a closed shell of a rounded box: ball corners, and setback corners whose fitted parts set their edges\' tolerances @slow', function(){
 		var ball = valid(box([4]), 0);
 		ball.shell.faces.length.should.equal(26);
 		ball.shell.edges.length.should.equal(48);
@@ -99,7 +99,7 @@ describe("verb.solid.ShellBuilder", function(){
 		});
 	});
 
-	it('makes closed shells of the mug, plain and filleted (genus 1), and of 507 parts', function(){
+	it('makes closed shells of the mug, plain and filleted (genus 1), and of 507 parts @slow', function(){
 		valid(lib.BooleanObjectsRecipe.mug({ divsU : 32, divsV : 128, fillet : 3 }).result, 0);
 		// the slotted block's caps have spans of very different lengths: a projection seeded by a uniform grid put
 		// its edges half a millimetre off them
