@@ -199,7 +199,8 @@ export class BrepSolid {
     /**
      * The solid's mesh, as `tessellate` gives it, with the uncut mesh of each face it was made of (`faces`, in the
      * order of `this.faces`), or `null` there when the solid's own boundary stands for it and no face was meshed.
-     * A face's points, parameters and triangles do not depend on the welder, only its vertex ids do.
+     * A face's points, parameters and triangles do not depend on the welder; its vertex ids, and the twins found
+     * from them, do.
      */
     public tessellation( welder? : Welder ) : { mesh : TriMesh, faces : Array<FaceTessellation> | null } {
         if (this.boundary != null && welder == null) return { mesh : this.boundary, faces : null };

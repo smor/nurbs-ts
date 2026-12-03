@@ -1512,8 +1512,6 @@ export class BrepBoolean {
         return null;
     }
 
-    // The distance from p to a polyline, the arc length along it of the nearest point, and whether p lies on it: within
-    // eps, plus the sag of the exact curve the polyline samples (as in `traced`, a twentieth of the segment's length).
     // The distance from p to chord i of a polyline (from pts[i] to pts[i + 1]), computed as `onto` computes it.
     private static chordDistance( pts : Array<Point>, i : number, p : Point ) : number {
         const a = pts[i], ab = Vec.sub( pts[i + 1], a ), l2 = Vec.dot( ab, ab );
@@ -1521,6 +1519,8 @@ export class BrepBoolean {
         return Vec.dist( p, Vec.add( a, Vec.mul( t, ab ) ) );
     }
 
+    // The distance from p to a polyline, the arc length along it of the nearest point, and whether p lies on it: within
+    // eps, plus the sag of the exact curve the polyline samples (as in `traced`, a twentieth of the segment's length).
     private static onto( pts : Array<Point>, p : Point, eps : number = 0 ) : { d : number, s : number, on : boolean } {
         let best = Infinity, at = 0, run = 0, len = 0;
         for (let i = 0; i + 1 < pts.length; i++) {
@@ -1796,7 +1796,8 @@ export class BrepBoolean {
         const ring = (c : IntersectionCurve) => c.closed ? c.points.concat( [c.points[0]] ) : c.points;
         // each curve's chords, indexed: a search aid only. A point is within eps of a chord only if it lies in the chord's
         // box grown by eps, so the chords measured are those a loop over all of them would find within eps, measured
-        // the same way, in the same order (twice eps: room for rounding in the boxes; more chords only cost time)
+        // the same way, in the same order (twice eps: eps, 50 weld tolerances, is far above the rounding of the boxes'
+        // sides; more chords only cost time)
         const rings = curves.map( e => ring( e.curve ) );
         const index = rings.map( Q => new SegmentIndex( Q ) );
         const along = (ib : number, p : Point) => index[ib].near( p, 2 * eps ).some( i => BrepBoolean.chordDistance( rings[ib], i, p ) < eps );
