@@ -38,13 +38,14 @@ Mesh     { pos, idx, face, normal, names }     // the engine's MeshArrays, the s
 Lines    { pos, idx, edge?, names? }           // segments; edge = which named edge each segment belongs to
 ```
 
-- **Part = one output, or one shelf piece.** `transform` is a 4×4 column-major matrix in 64-bit numbers. The engine
-  emits every part at its model position (identity transform) with its exact bounds. **The shelf layout is not an
-  engine feature** (revised 2026-12-03 after the owner's doubt that the shelf is an engine feature; awaiting his confirmation): it is a way of looking at the parts, it reads `view.shelf`, which `Graph.hash`
-  leaves out of the engine's cache key, and other views (exploded views, assemblies) arrange the same parts
-  differently. `editor/shelf.ts`'s `layout` moves to `src/scene` as a plain-data helper (`Layout.ts`, no DOM, no
-  three.js) that any app calls on the parts' bounds and `view.shelf`; the app sets the transforms in its own scene.
-  The labels stay in the editor.
+- **Part = one output, or one shelf piece.** `transform` is a 4×4 column-major matrix in 64-bit numbers. **The engine
+  never lays parts out** (the owner's decision on #194, 2026-12-03): it emits every part at its model position (identity transform) with its
+  exact bounds. Layouts are a way of looking at parts (they read `view`, which `Graph.hash` leaves out of the
+  engine's cache key), and they are many: the shelf (editor/shelf.ts) and 2D nesting on sheets (today in 507,
+  `packages/fab/src/laser.ts`) exist, exploded views and assemblies will come. So `src/scene/Layout.ts` defines one
+  interface (parts with exact bounds in; a transform and a frame per part, frames and labels out), with the shelf
+  and a sheets layout as its first two implementations. Apps pick one and set the transforms in their own scene;
+  labels are drawn by the apps.
 - **In memory** (engine to app, `postMessage`): typed arrays, transferred. A part's `mesh` holds **the same typed
   arrays** as the reply's `pos`, `idx`, `face`, `normal`, so nothing is copied and every digest stays as it is.
 - **On disk / as JSON** (`SceneCodec.write` / `read`): glTF's split. The JSON holds `buffers` (one, base64 or a
@@ -75,8 +76,7 @@ they are because the arrays are the same numbers (checked array by array).
 ## 3. Questions for the owner (at the plan review)
 
 1. **Edges of the analysis mesh:** from face-name boundaries (no seams there), and seams only on the view mesh. OK?
-2. ~~The shelf layout moves into the engine~~. Revised after the owner's doubt (2026-12-03): the engine emits parts at
-   their model position; `layout` becomes a helper in `src/scene` that the apps call. Or keep it in the editor until a
-   second view needs it. Which?
+2. **Answered** (the owner's decision on #194, 2026-12-03): the engine does not lay parts out; layouts live in `src/scene` behind one interface,
+   because there are many (shelf, 2D nesting, more to come).
 3. **The exact-data slot** as above (reserved types, round-trip test, not filled until #254). OK, or keep it out
    of phase 2 entirely?
