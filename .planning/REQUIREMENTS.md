@@ -1,7 +1,7 @@
 # Requirements: nurbs-ts, milestone 1 "One engine, one view"
 
 **Defined:** 2026-11-30
-**Core Value:** 507 builds its parts through the engine package, and the editor and the viewer draw through the one adapter with no visible change, while every result stays exact, deterministic and manifold.
+**Core Value:** The editor and the viewer draw through the one adapter with no visible change, while every result stays exact, deterministic and manifold.
 
 Taken from the issues of GitHub milestone 1 and from `docs/roadmap.md` (milestone 1 column and its closing test). The
 issue is the source of truth for each group; a requirement here never widens its issue.
@@ -18,7 +18,10 @@ issue is the source of truth for each group; a requirement here never widens its
 - [ ] **ENG-06**: `exe/Dispatcher` is replaced and verb's async methods keep working
 - [ ] **ENG-07**: The editor runs on the engine with no visible change, and its tests pass unchanged
 - [ ] **ENG-08**: A Node script evaluates a document through the same protocol
-- [ ] **ENG-09**: 507 builds its parts through the engine module (checked in smor/507 through a `request` issue and its probe)
+- ~~**ENG-09**: 507 builds its parts through the engine module (checked in smor/507 through a `request` issue and its probe)~~
+  Moved out of milestone 1 to a later milestone by **The owner's decision, 2026-12-03** (#193, #227): 507 is left alone while nurbs-ts is nailed down, and
+  milestone 1 closes on nurbs-ts's own tests. #227 and the request to smor/507 move with it; the 2026-12-01 conditions
+  for opening the request (#221 and #227 merged, the owner opens it) still hold.
 
 ### Scene (#194)
 
@@ -106,7 +109,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ENG-06 | Phase 1 | Pending |
 | ENG-07 | Phase 1 | Pending |
 | ENG-08 | Phase 1 | Pending |
-| ENG-09 | Phase 1 | Pending |
+| ENG-09 | Later milestone (the owner, 2026-12-03) | Moved out |
 | SCN-01 | Phase 2 | Pending |
 | SCN-02 | Phase 2 | Pending |
 | SCN-03 | Phase 2 | Pending |
