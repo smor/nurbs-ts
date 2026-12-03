@@ -104,7 +104,23 @@ Plans:
   2. For every fixture, each part in the scene carries one face name per triangle (the number of names equals the number of triangles), the tessellation's exact normals (bit-equal), edges and seams as polylines, a look and a transform.
   3. A test round-trips a scene (JSON plus binary buffers with typed views, as glTF does) and gets every array back bit for bit. Every field, known or unknown, comes back deep-equal, and no mesh array (positions, normals, indices, face names) is stored inside the JSON.
   4. A schema or TypeScript types document every field of the scene. `npm run layers` passes with the scene in the plain-data layers and no framework (three.js, React) imported by it.
-**Plans**: TBD
+**Plans:** 5 plans (sequential: one branch, one worktree, one writer). Research and design: `phases/02-scene/02-RESEARCH.md`. Waiting on the owner's review (2026-12-03) before any code.
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — The scene's types, its glTF-like file form and round trip, the schema, the reserved exact slot, the scene layer and the no-framework rule (SCN-01 to SCN-04, SCN-06)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — Edges and seams that index the mesh's own vertices, from ShellMesher's samples and the analysis mesh's face boundaries; no mesh changes (SCN-01)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-03-PLAN.md — The engine emits scenes sharing the reply's arrays; the shelf layout becomes a src/scene helper the apps call (engine parts at model position); every digest equal (SCN-05)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-04-PLAN.md — The editor and the viewer read scenes, the arrays they hand to three.js equal to before (SCN-05)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-05-PLAN.md — Docs and the phase's close (SCN-01 to SCN-06)
 
 ### Phase 3: Drawing adapter
 **Goal**: The editor and the viewer draw through one three.js adapter on the WebGPU renderer, with WebGL 2 as the fallback, and look exactly as they did before.
