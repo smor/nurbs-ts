@@ -90,13 +90,14 @@ The milestones are GitHub milestones 1 to 4, each with its issues; new work for 
 
 The test that closes each milestone:
 
-1. **One engine, one view.** 507 builds its parts through the engine package; the editor and the viewer draw
-   through the adapter with no visible change; a part's weight comes from its material.
+1. **One engine, one view.** The editor and the viewer draw through the adapter with no visible change; a part's
+   weight comes from its material. (507 building its parts through the engine moved to milestone 3, below.)
 2. **Curves on wires.** A document wires one curve into a pipe and a sweep and matches the inline form to 1e-12; a
    profile drawn as a sketch with constraints solves, says whether it is fully constrained, and solves again when a
    dimension changes; a plain HTML page embeds `nurbs-view` with the view cube and a capped section only; a STEP
    export re-imports in OpenCascade with every face's name.
-3. **Customize and exchange.** A customizer page for a 507 part exports STEP and 3MF that OpenCascade and a slicer
+3. **Customize and exchange.** 507 builds its parts through the engine package (#227, then the request to 507);
+   a customizer page for a 507 part exports STEP and 3MF that OpenCascade and a slicer
    read as closed solids; a supplier bolt imported from STEP cuts its own hole.
 4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
    part and a bill of materials.
@@ -123,3 +124,5 @@ Taken on 29 and 30 November 2026:
 * Build a 2D sketch with constraints and a solver, the Fusion way.
 * npm packages: no rush.
 * No OpenUSD export.
+* 2026-12-03: "507 builds its parts through the engine" moves from milestone 1 to milestone 3. 507 is left alone
+  while the kernel is nailed down; milestone 1 closes on nurbs-ts's own tests (#193, #227).
