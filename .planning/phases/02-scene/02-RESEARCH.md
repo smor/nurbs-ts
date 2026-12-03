@@ -44,7 +44,7 @@ Lines    { pos, idx, edge?, names? }           // segments; edge = which named e
   engine's cache key), and they are many: the shelf (editor/shelf.ts) and 2D nesting on sheets (today in 507,
   `packages/fab/src/laser.ts`) exist, exploded views and assemblies will come. So `src/scene/Layout.ts` defines one
   interface (parts with exact bounds in; a transform and a frame per part, frames and labels out), with the shelf
-  and a sheets layout as its first two implementations. Apps pick one and set the transforms in their own scene;
+  and a nesting layout as its first two implementations. Apps pick one and set the transforms in their own scene;
   labels are drawn by the apps.
 - **In memory** (engine to app, `postMessage`): typed arrays, transferred. A part's `mesh` holds **the same typed
   arrays** as the reply's `pos`, `idx`, `face`, `normal`, so nothing is copied and every digest stays as it is.
@@ -78,5 +78,8 @@ they are because the arrays are the same numbers (checked array by array).
 1. **Edges of the analysis mesh:** from face-name boundaries (no seams there), and seams only on the view mesh. OK?
 2. **Answered** (the owner's decision on #194, 2026-12-03): the engine does not lay parts out; layouts live in `src/scene` behind one interface,
    because there are many (shelf, 2D nesting, more to come).
+   **Proposed, awaiting the owner's confirmation:** `view.layouts` (named entries, each with a `kind` and its params)
+   and `view.layout` (the default) replace `view.shelf`; a conversion script rewrites nurbs-ts's documents, 507's
+   are converted when 507 next moves.
 3. **The exact-data slot** as above (reserved types, round-trip test, not filled until #254). OK, or keep it out
    of phase 2 entirely?
