@@ -12,6 +12,7 @@ import { Fillet, FilletRadius, FilletResult, FilletShape, FilletSide } from "./F
 import { FilletCorner, OpenBlend, ThirdEdge } from "./FilletCorner.js";
 import { ManifoldReport, TriMesh } from "./TriMesh.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { SegmentIndex } from "../core/SegmentIndex.js";
 
 // A face of the result: a face of one of the operands, trimmed to the loops (in its parameter domain) that bound the
 // part kept. Loops run counter-clockwise in (u, v) around kept material when `reversed` is false.
@@ -201,7 +202,9 @@ export class BrepBoolean {
         const o = options != null ? options : {};
         const tol = o.tolerance != null ? o.tolerance : 1e-9;
         const weldTol = Math.max( ...solids.map( s => s.weldTolerance() ) );
-        const meshes = solids.map( s => new MeshBVH( s.tessellate() ) );
+        // each operand meshed once: its mesh, and its faces' meshes for the active boxes
+        const tessellations = solids.map( s => s.tessellation() );
+        const meshes = tessellations.map( t => new MeshBVH( t.mesh ) );
 
         // 1. intersections
         const cuts : Array<Array<Array<FaceCut>>> = solids.map( s => s.faces.map( _ => [] as Array<FaceCut> ) );
@@ -209,7 +212,7 @@ export class BrepBoolean {
         let maxErr = 0.0;
         let tangentContacts = 0;
         const certificate = o.certify ? { pairs : 0, proven : 0, unproven : [] as NonNullable<BooleanResult["report"]["certificate"]>["unproven"] } : undefined;
-        const active = BrepBoolean.activeBoxes( solids, meshes, expr );
+        const active = BrepBoolean.activeBoxes( solids, meshes, tessellations.map( t => t.faces ), expr );
         const facePairs = { intersected : 0, skipped : 0 };
         const paired : Array<[number, number, number, number]> = [];
         for (let i = 0; i < solids.length; i++) for (let j = i + 1; j < solids.length; j++) {
@@ -1511,6 +1514,13 @@ export class BrepBoolean {
 
     // The distance from p to a polyline, the arc length along it of the nearest point, and whether p lies on it: within
     // eps, plus the sag of the exact curve the polyline samples (as in `traced`, a twentieth of the segment's length).
+    // The distance from p to chord i of a polyline (from pts[i] to pts[i + 1]), computed as `onto` computes it.
+    private static chordDistance( pts : Array<Point>, i : number, p : Point ) : number {
+        const a = pts[i], ab = Vec.sub( pts[i + 1], a ), l2 = Vec.dot( ab, ab );
+        const t = l2 > 0 ? Math.max( 0, Math.min( 1, Vec.dot( Vec.sub( p, a ), ab ) / l2 ) ) : 0;
+        return Vec.dist( p, Vec.add( a, Vec.mul( t, ab ) ) );
+    }
+
     private static onto( pts : Array<Point>, p : Point, eps : number = 0 ) : { d : number, s : number, on : boolean } {
         let best = Infinity, at = 0, run = 0, len = 0;
         for (let i = 0; i + 1 < pts.length; i++) {
@@ -1784,7 +1794,12 @@ export class BrepBoolean {
         } );
         const keys = curves.map( e => [0, 1].map( m => e.solids[m] + ":" + e.faces[m] ) );
         const ring = (c : IntersectionCurve) => c.closed ? c.points.concat( [c.points[0]] ) : c.points;
-        const along = (pts : Array<Point>, p : Point) => BrepBoolean.onto( pts, p, eps ).d < eps;
+        // each curve's chords, indexed: a search aid only. A point is within eps of a chord only if it lies in the chord's
+        // box grown by eps, so the chords measured are those a loop over all of them would find within eps, measured
+        // the same way, in the same order (twice eps: room for rounding in the boxes; more chords only cost time)
+        const rings = curves.map( e => ring( e.curve ) );
+        const index = rings.map( Q => new SegmentIndex( Q ) );
+        const along = (ib : number, p : Point) => index[ib].near( p, 2 * eps ).some( i => BrepBoolean.chordDistance( rings[ib], i, p ) < eps );
         const adds : Array<{ to : number, p : Point, uvA : UV, uvB : UV }> = [];
         curves.forEach( (A, ia) => curves.forEach( (B, ib) => {
             // (a branch along an edge of a solid made from a shell takes the edge's points in alongEdges, between its
@@ -1793,8 +1808,8 @@ export class BrepBoolean {
             const shared = keys[ia].findIndex( k => keys[ib].includes( k ) );
             if (shared < 0) return;
             if ([0, 1, 2].some( a => boxes[ia].lo[a] > boxes[ib].hi[a] + eps || boxes[ib].lo[a] > boxes[ia].hi[a] + eps )) return;
-            const P = A.curve.points, Q = ring( B.curve ), n = P.length;
-            const on = P.map( p => along( Q, p ) );
+            const P = A.curve.points, Q = rings[ib], n = P.length;
+            const on = P.map( p => along( ib, p ) );
             if (!on.some( x => x )) return;
             const side = keys[ib].indexOf( keys[ia][shared] );
             const other = solids[B.solids[1 - side]].faces[B.faces[1 - side]];
@@ -1808,8 +1823,10 @@ export class BrepBoolean {
                     if (j < 0 || !on[j]) return false;
                     const d = Vec.sub( P[j], p ), l = Vec.norm( d );
                     if (l == 0) return false;
+                    // the nearest chord (the first of equals): p is within eps of some chord (on[k]), so the nearest is
+                    // among those the index gives
                     let best = Infinity, dir : Point = [0, 0, 0];
-                    for (let i = 0; i + 1 < Q.length; i++) {
+                    for (const i of index[ib].near( p, 2 * eps )) {
                         const ab = Vec.sub( Q[i + 1], Q[i] ), l2 = Vec.dot( ab, ab );
                         if (l2 == 0) continue;
                         const t = Math.max( 0, Math.min( 1, Vec.dot( Vec.sub( p, Q[i] ), ab ) / l2 ) );
@@ -2120,14 +2137,15 @@ export class BrepBoolean {
     // that one's edges too). A pair of faces whose boxes of kept triangles miss has no branch on the result: when
     // windows are cut one after another, the faces of different windows are not paired. Up to 16 operands (a truth
     // table of the expression); with more, or only two, every pair whose face boxes meet is intersected.
-    private static activeBoxes( solids : Array<BrepSolid>, meshes : Array<MeshBVH>, expr : (inside : Array<boolean>) => boolean ) : Array<Array<{ min : Point, max : Point }>> | null {
+    private static activeBoxes( solids : Array<BrepSolid>, meshes : Array<MeshBVH>, meshed : Array<Array<FaceTessellation> | null>, expr : (inside : Array<boolean>) => boolean ) : Array<Array<{ min : Point, max : Point }>> | null {
         const n = solids.length;
         if (n < 3 || n > 16) return null;
         const empty = () => ({ min : [Infinity, Infinity, Infinity] as Point, max : [-Infinity, -Infinity, -Infinity] as Point });
         // each face's own mesh, and how far an operand's mesh may be from its exact faces: twice the largest gap
         // between a triangle's centroid and the surface at its parameters (a chord's sag peaks inside it), or a cell
         // of the coarsest face when the operand brings its own mesh
-        const faceMeshes = solids.map( s => s.faces.map( f => FaceMesher.mesh( f, [], new Welder( s.weldTolerance() ) ) ) );
+        // (the faces' meshes made with the operand's mesh, or made here where its own boundary stood for it)
+        const faceMeshes = solids.map( (s, L) => meshed[L] ?? s.faces.map( f => FaceMesher.mesh( f, [], new Welder( s.weldTolerance() ) ) ) );
         const margin = solids.map( (s, L) => {
             if (s.boundary != null) return Math.max( ...s.faces.map( f => BrepBoolean.cell( f ) ) ) + s.weldTolerance();
             let sag = 0;
