@@ -1,0 +1,20 @@
+{
+	"507/A-pin-overhanging-window.graph.json#flywheel" : {"hash":"6f0dd84bb8cff4e9","volume":12232.642207470337,"closed":true,"curves":132},
+	"507/A-pin-overhanging-window.graph.json#flywheel-overlap" : {"hash":"c7e6a504f3da622d","volume":12235.313534326795,"closed":true,"curves":132},
+	"507/A-pin-overhanging-window.graph.json#wheel" : {"hash":"8724e8f8770fec4a","volume":12105.49067153936,"closed":true,"curves":118},
+	"507/B-rounded-rectangle-prism.graph.json#block-pin" : {"hash":"e563ae162fc34d2d","volume":2148.5500855579717,"closed":true,"curves":1},
+	"507/B-rounded-rectangle-prism.graph.json#box-slotted" : {"hash":"8926b31b91177aef","volume":7063.199999999827,"closed":true,"curves":8},
+	"507/B-rounded-rectangle-prism.graph.json#pin-block" : {"hash":"f86f7d4355b92fb8","volume":2148.5502229730005,"closed":true,"curves":1},
+	"507/B-rounded-rectangle-prism.graph.json#slotted" : {"hash":"6044d10d6d775082","volume":7016.571857480299,"closed":true,"curves":8},
+	"507/C-operand-order.graph.json#flange-tube" : {"hash":"7c2f77a353ef593d","volume":4137.654285652716,"closed":true,"curves":2},
+	"507/C-operand-order.graph.json#tube-flange" : {"hash":"8775e8b7513febc1","volume":4137.65428565262,"closed":true,"curves":2},
+	"507/D-six-windows.graph.json#one-by-one-2" : {"hash":"daf6ca7da62d7842","volume":19417.268632555293,"closed":true,"curves":28},
+	"507/D-six-windows.graph.json#one-by-one-4" : {"hash":"76dc47f1ea81874b","volume":15760.430621524833,"closed":true,"curves":86},
+	"507/D-six-windows.graph.json#one-by-one-6" : {"hash":"d676638bb3f2c0a6","volume":12103.562457156353,"closed":true,"curves":174},
+	"507/D-six-windows.graph.json#union-of-2" : {"hash":"ae7f7e0c0eb130e1","volume":4874.51878753529,"closed":true,"curves":17},
+	"507/D-six-windows.graph.json#union-of-6" : {"hash":"80e1956400c4a72f","volume":14623.587462705813,"closed":true,"curves":148},
+	"507/E-flush-union.graph.json#rim-spoke" : {"hash":"5a340dba77413c90","volume":7841.918197245671,"closed":true,"curves":10},
+	"formats/cone-cut.graph.json#solid" : {"hash":"60ca616fca41be85","volume":49647.931780715735,"closed":true,"curves":14},
+	"formats/crank.graph.json#connecting-rod" : {"hash":"7d5709ba0f3c3e2f","volume":3176.9056580200645,"closed":true,"curves":4},
+	"formats/crank.graph.json#flywheel" : {"hash":"3babbd7e5e61b0dc","volume":23093.76390580497,"closed":true,"curves":3}
+}
