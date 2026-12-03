@@ -80,6 +80,8 @@ they are because the arrays are the same numbers (checked array by array).
    because there are many (shelf, 2D nesting, more to come).
    **Decided (the owner, #194, 2026-12-03):** `view.layouts` (named entries, each with a `kind` and its params)
    replaces `view.shelf`, with no default key: the default is no layout. A conversion script rewrites nurbs-ts's
-   documents; 507's are converted when 507 next moves. Still open: kerf with the machine settings.
+   documents; 507's are converted when 507 next moves. Kerf goes with the machine settings, never in a layout.
+   A converted document no longer opens on the shelf by itself: the editor lets the user pick (it may remember the
+   last choice per document outside the format).
 3. **The exact-data slot** as above (reserved types, round-trip test, not filled until #254). OK, or keep it out
    of phase 2 entirely?
