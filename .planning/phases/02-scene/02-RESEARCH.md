@@ -78,8 +78,8 @@ they are because the arrays are the same numbers (checked array by array).
 1. **Edges of the analysis mesh:** from face-name boundaries (no seams there), and seams only on the view mesh. OK?
 2. **Answered** (the owner's decision on #194, 2026-12-03): the engine does not lay parts out; layouts live in `src/scene` behind one interface,
    because there are many (shelf, 2D nesting, more to come).
-   **Proposed, awaiting the owner's confirmation:** `view.layouts` (named entries, each with a `kind` and its params)
-   and `view.layout` (the default) replace `view.shelf`; a conversion script rewrites nurbs-ts's documents, 507's
-   are converted when 507 next moves.
+   **Decided (the owner, #194, 2026-12-03):** `view.layouts` (named entries, each with a `kind` and its params)
+   replaces `view.shelf`, with no default key: the default is no layout. A conversion script rewrites nurbs-ts's
+   documents; 507's are converted when 507 next moves. Still open: kerf with the machine settings.
 3. **The exact-data slot** as above (reserved types, round-trip test, not filled until #254). OK, or keep it out
    of phase 2 entirely?
