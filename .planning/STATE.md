@@ -126,5 +126,5 @@ Resume file: .planning/phases/04-wire-types/04-UI-SPEC.md
   scratchpad/check228/data.cjs, which is not in the repo yet.
 - The owner works as product owner: every PR gets a check page (memory: owner-is-product-owner).
   The working agreement is still to be written as a PR.
-- **Next:** #227 is the prerequisite of the 507 request and has no `ready-for-agent` label.
-  Phase 5 (#177) is not planned.
+- **Correction, same day:** the owner's decision of 2026-12-03 (#227 issuecomment-7362662229) moved ENG-09, #227 and
+  the request to smor/507 out of milestone 1. They are not next work. Phase 5 (#177) is not planned.

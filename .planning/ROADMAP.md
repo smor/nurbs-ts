@@ -50,7 +50,7 @@ Code shared across tracks. Whichever PR lands second rebases onto the first; nei
 **Goal**: The graph engine is a module of its own with a typed message protocol. The editor, several views on one page, Node scripts and 507 all evaluate documents through it.
 **Issue:** #193
 **Depends on**: Nothing
-**Requirements**: ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08, ENG-09
+**Requirements**: ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08 (ENG-09 moved to a later milestone, owner 2026-12-03)
 **Success Criteria** (what must be TRUE):
   1. The editor runs on the engine module with no visible change. Its existing tests pass without any test file being edited (one exception, the owner, 2026-11-30 on #193: if #175 is on main first, its test/testEditorWorkerValues.cjs is ported to EngineClient with every assertion kept), and for every fixture the meshes it receives are byte-identical to the meshes it received before the move.
   2. A Node script evaluates a fixture document through the same protocol and gets the same mesh bytes and volumes as the editor does for that document.
@@ -88,7 +88,7 @@ Plans:
 - [x] 01-09-PLAN.md — Docs of the engine, the layers and the limits; the full gate (ENG-01, ENG-06, ENG-08)
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 01-10-PLAN.md — The request to smor/507, behind the owner's checkpoint (ENG-09; ticked only when 507's probe passes)
+- [x] 01-10-PLAN.md — The request to smor/507: decided and saved (01-507-REQUEST.md); the request itself moved out of milestone 1 with ENG-09 (owner, 2026-12-03)
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - The editor's own tests (test/testEditorControls.cjs, testEditorHistory.cjs, testEditorMeshes.cjs, testEditorStorage.cjs: 23 passing at origin/main) pass with no existing test file edited
@@ -211,7 +211,7 @@ From `docs/roadmap.md`, "The test that closes each milestone":
 
 | Part of the test | Delivered by | Checked by |
 |---|---|---|
-| 507 builds its parts through the engine package | Phase 1 (ENG-09) | In smor/507, through a `request` issue and its acceptance probe (AGENTS.md, "Waiting on another project"). A closed issue alone does not count; the probe must pass on the build 507 really uses |
+| 507 builds its parts through the engine package | Later milestone (ENG-09, moved out by the owner on 2026-12-03) | In smor/507, through a `request` issue and its acceptance probe (AGENTS.md, "Waiting on another project"). A closed issue alone does not count; the probe must pass on the build 507 really uses |
 | The editor and the viewer draw through the adapter with no visible change | Phase 1 (ENG-07), Phase 2 (SCN-05), Phase 3 (DRW-06, DRW-07) | The fixture comparison of Phase 3 on the headless check chosen for #169: the WebGL 2 half in `npm run check`, the WebGPU half where a WebGPU device is available (DRW-09) |
 | A part's weight comes from its material | Phase 6 (MAT-04, MAT-06) | Phase 6's weight-per-part test |
 

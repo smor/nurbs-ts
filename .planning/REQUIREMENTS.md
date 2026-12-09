@@ -18,7 +18,7 @@ issue is the source of truth for each group; a requirement here never widens its
 - [ ] **ENG-06**: `exe/Dispatcher` is replaced and verb's async methods keep working
 - [ ] **ENG-07**: The editor runs on the engine with no visible change, and its tests pass unchanged
 - [ ] **ENG-08**: A Node script evaluates a document through the same protocol
-- [ ] **ENG-09**: 507 builds its parts through the engine module (checked in smor/507 through a `request` issue and its probe)
+- ~~**ENG-09**: 507 builds its parts through the engine module~~ Moved out of milestone 1 by the owner's decision of 2026-12-03 (#227 issuecomment-7362662229); milestone 1 closes on nurbs-ts's own tests
 
 ### Scene (#194)
 
@@ -106,7 +106,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ENG-06 | Phase 1 | Pending |
 | ENG-07 | Phase 1 | Pending |
 | ENG-08 | Phase 1 | Pending |
-| ENG-09 | Phase 1 | Pending |
+| ENG-09 | later milestone | Moved out (owner, 2026-12-03) |
 | SCN-01 | Phase 2 | Pending |
 | SCN-02 | Phase 2 | Pending |
 | SCN-03 | Phase 2 | Pending |
