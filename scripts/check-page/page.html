@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<meta name="claude:search" content="A check page for a pull request to a NURBS modelling kernel: the parts the change affects in a 3D viewer you can turn, a table of volumes, closedness and face names before and after, what was not checked, the gate counts and the reviewer's verdict. Like a test report or an acceptance sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an acceptance sheet the owner reads on a phone
+   IDEA a scientific plate: the part drawn large with its measured figures beside it
+   PICTURE the parts in a 3D viewer, coloured face by face, turnable
+   COLOUR white, ink, carmine for what changed or failed, prussian for what holds
+   TYPE Literata for titles and text
+   LAYOUT title and figures, then viewer beside its numbers, the parts table, the texts; stacked on a phone
+   Made by scripts/check-page/build.mjs (#278); every value is set as text. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5b6170,#9aa1b2);--rule:light-dark(#dfe2e8,#2a2f3a);--panel:light-dark(#f4f6f9,#161a22);--ok:light-dark(#0b4f8a,#7cb8ff);--bad:light-dark(#c1121f,#ff6b74);--chg:light-dark(#fde8ea,#3a1a1e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;font-weight:600;text-wrap:balance}
+h2{font-size:24px;line-height:1.15;margin:0 0 10px;font-weight:600;text-wrap:balance}
+p{margin:0 0 12px;max-width:68ch}
+.lead{font-size:18px;max-width:62ch}
+.meta{color:var(--mute);font-size:14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-top:20px}
+.fig1{border-top:3px solid var(--ok);padding-top:8px}
+.fig1.bad{border-top-color:var(--bad)}
+.fig1 b{display:block;font-size:clamp(26px,4vw,36px);line-height:1.1;font-weight:600;white-space:nowrap}
+.fig1 span{font-size:14px;color:var(--mute)}
+.plate{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;align-items:start}
+@media(max-width:820px){.plate{grid-template-columns:minmax(0,1fr)}}
+.view{position:relative;height:min(62vh,520px);min-height:320px;background:var(--panel);border:1px solid var(--rule);border-radius:6px;overflow:hidden;touch-action:none}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);pointer-events:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips button{font:inherit;font-size:15px;min-height:44px;padding:6px 14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:22px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:0 0 12px}
+dt{color:var(--mute)}
+dd{margin:0}
+.names{display:flex;flex-wrap:wrap;gap:6px}
+.names i{font-style:normal;font-size:13px;padding:2px 8px;border-radius:4px;color:#fff;font-family:ui-monospace,Menlo,monospace}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 6px 0}
+td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.chg{background:var(--chg);color:var(--bad);font-weight:600}
+.yes{color:var(--ok);font-weight:600;white-space:nowrap}
+.no{color:var(--bad);font-weight:600;white-space:nowrap}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px;font-size:14px}
+ul{padding-left:1.2em;margin:0 0 12px}
+li{margin-bottom:6px}
+.copy{font:inherit;font-size:14px;min-height:44px;padding:6px 14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute)}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1 id="title"></h1>
+  <p class="lead" id="finding"></p>
+  <p class="meta" id="meta"></p>
+  <div class="figs" id="figs"></div>
+</header>
+
+<section class="band" id="viewer-band">
+  <h2>Turn the parts</h2>
+  <p>Drag to turn, pinch or scroll to zoom. Each face has its own colour, and its persistent name is listed beside the part.</p>
+  <div class="chips" id="chips" role="group" aria-label="Part to show"></div>
+  <div class="chips" id="when" role="group" aria-label="Before or after" hidden></div>
+  <div class="plate">
+    <div class="view" id="view"><canvas id="cv" aria-label="3D view of the selected part"></canvas><span class="hint" id="hint">Loading the 3D viewer…</span></div>
+    <div id="info"></div>
+  </div>
+</section>
+
+<section class="band">
+  <h2>The parts, measured</h2>
+  <p id="parts-lead"></p>
+  <div class="scroll"><table class="stack" id="parts"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <p class="meta">Volumes in mm³. "Closed" means a watertight solid with no open edges; "holes" is the genus, the number of holes through it. A highlighted cell differs from the build before.</p>
+</section>
+
+<section class="band two">
+  <div>
+    <h2>What was not checked</h2>
+    <ul id="not-checked"></ul>
+    <h2>The reviewer's verdict</h2>
+    <p id="verdict"></p>
+    <h2>The gate</h2>
+    <p id="gate"></p>
+  </div>
+  <div>
+    <h2>Try it</h2>
+    <p id="try-intro"></p>
+    <pre id="cmd"></pre>
+    <button class="copy" id="copy" type="button">Copy the commands</button>
+    <p id="try-then" style="margin-top:12px"></p>
+  </div>
+</section>
+
+<script type="application/json" id="data">__DATA__</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+// every value from the data or the texts is set as text, never as markup
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const vol = v => v === null || v === undefined ? '—' : v.toLocaleString('en-GB', { maximumFractionDigits: 3 });
+const yes = b => b === null || b === undefined ? el('span', { textContent: '—' }) : el('span', { className: b ? 'yes' : 'no', textContent: b ? 'Yes' : 'No' });
+const label = (doc, o) => ((X.labels || {})[o.out]) || (doc.name + ' · ' + o.out);
+
+document.title = X.title || 'Check page';
+$('title').textContent = X.title || '';
+$('finding').textContent = X.finding || '';
+$('meta').textContent = 'Built from commit ' + D.commit.short + ' of ' + D.commit.branch + ' (' + D.commit.date.slice(0, 10) + ')' +
+  (D.before ? ', compared with ' + D.before.short + ' of ' + D.before.branch : '') +
+  '. Every number below was computed from those builds by scripts/check-page, not typed in.';
+
+const parts = D.docs.flatMap(d => d.outputs.map(o => ({ name: label(d, o), file: d.file, ...o })));
+const changed = parts.filter(p => p.changed.length > 0);
+const figs = [];
+if (D.before) figs.push([ (parts.length - changed.length) + ' of ' + parts.length, 'parts unchanged against ' + D.before.short, changed.length > 0 ]);
+figs.push([ parts.filter(p => p.after.closed).length + ' of ' + parts.length, 'parts are closed solids', parts.some(p => !p.after.closed) ]);
+if (X.gate && X.gate.figure) figs.push([ X.gate.figure, X.gate.figureLabel || 'tests pass', false ]);
+$('figs').append(...figs.map(f => el('div', { className: 'fig1' + (f[2] ? ' bad' : '') }, el('b', { textContent: f[0] }), el('span', { textContent: f[1] }))));
+
+$('parts-lead').textContent = !D.before ? parts.length + ' parts, measured on this commit only (no build before was given).'
+  : changed.length === 0 ? 'All ' + parts.length + ' parts give the same volume, closedness, holes, face names and verdict as before.'
+  : changed.length + ' of ' + parts.length + ' parts changed; the changed cells are highlighted.';
+
+// the parts table: one row per output, before and after side by side when there is a before
+const val = (m, f) => m.error !== undefined ? el('span', { className: 'no', textContent: 'Refused' }) : f(m);
+const fields = [
+  [ 'Volume', 'volume', m => vol(m.volume), true ],
+  [ 'Closed', 'closed', m => yes(m.closed), false ],
+  [ 'Holes', 'genus', m => m.genus === null ? '—' : String(m.genus), true ],
+  [ 'Faces', 'faces', m => String(m.faces.length), true ],
+  [ 'Verdict', 'verdict', m => m.verdict || '—', false ],
+];
+const head = $('parts').querySelector('thead tr'), body = $('parts').querySelector('tbody');
+const heads = [ [ 'Part', false ] ];
+fields.forEach(f => { if (D.before) heads.push([ f[0] + ' before', f[3] ]); heads.push([ f[0] + (D.before ? ' after' : ''), f[3] ]); });
+head.append(...heads.map(h => el('th', { className: h[1] ? 'n' : '', textContent: h[0] })));
+parts.forEach(p => {
+  const tr = el('tr'), cell = (l, n, chg, content) => { const td = el('td', { className: (n ? 'n' : '') + (chg ? ' chg' : '') }, content); td.dataset.l = l; return td; };
+  tr.append(cell('Part', false, false, p.name));
+  fields.forEach(f => {
+    const chg = p.changed.includes(f[1]) || p.changed.includes('error');
+    const add = (m, l) => tr.append(cell(l, f[3], chg, val(m, f[2])));
+    if (D.before) add(p.before, f[0] + ' before');
+    add(p.after, f[0] + (D.before ? ' after' : ''));
+  });
+  body.append(tr);
+});
+
+$('not-checked').append(...(X.notChecked || []).map(t => el('li', { textContent: t })));
+$('verdict').textContent = X.verdict || 'No reviewer verdict yet.';
+$('gate').textContent = X.gate ? X.gate.text || '' : 'No gate result given.';
+const T = X.howToTry || {};
+$('try-intro').textContent = T.intro || '';
+$('cmd').textContent = T.commands || '';
+$('try-then').textContent = T.then || '';
+if (!T.commands) { $('cmd').hidden = true; $('copy').hidden = true; }
+$('copy').addEventListener('click', () => {
+  const b = $('copy');
+  navigator.clipboard.writeText($('cmd').textContent).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Select the text to copy'; });
+});
+
+// the viewer: one chip per part with a mesh, and Before/After when the part changed
+const shown = parts.filter(p => p.after.mesh);
+// three r128 parses hsl() only with commas
+const pal = i => 'hsl(' + Math.round((i * 137.5 + 205) % 360) + ', 62%, 52%)';
+let cur = 0, when = 'after', show = () => {};
+const info = () => {
+  const p = shown[cur], m = p[when], box = $('info');
+  box.replaceChildren(el('h2', { textContent: p.name + (p.before && p.before.mesh ? (when === 'after' ? ' (after)' : ' (before)') : '') }));
+  if (m.error !== undefined) { box.append(el('p', { className: 'no', textContent: m.error })); return; }
+  const dl = el('dl');
+  [ [ 'Volume', vol(m.volume) + ' mm³' ], [ 'Closed', yes(m.closed) ], [ 'Holes through it', m.genus === null ? '—' : String(m.genus) ],
+    [ 'Kernel verdict', m.verdict || '—' ], [ 'Faces', String(m.faces.length) ], [ 'Document', p.file ] ]
+    .forEach(r => dl.append(el('dt', { textContent: r[0] }), el('dd', {}, r[1])));
+  box.append(dl, el('div', { className: 'names' }, ...m.faces.map((n, i) => { const t = el('i', { textContent: n }); t.style.background = pal(i); return t; })));
+};
+const chips = $('chips'), whenBox = $('when');
+if (shown.length === 0) { $('viewer-band').hidden = true; } else {
+  chips.append(...shown.map((p, i) => { const b = el('button', { type: 'button', textContent: p.name }); b.dataset.i = i; b.setAttribute('aria-pressed', String(i === 0)); return b; }));
+  whenBox.append(...[ 'before', 'after' ].map(w => { const b = el('button', { type: 'button', textContent: w === 'after' ? 'After' : 'Before' }); b.dataset.w = w; return b; }));
+  const sync = () => {
+    const p = shown[cur], two = !!(p.before && p.before.mesh);
+    if (!two) when = 'after';
+    whenBox.hidden = !two;
+    chips.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.i === cur)));
+    whenBox.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.w === when)));
+    info(); show(p[when]);
+  };
+  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; sync(); } });
+  whenBox.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { when = b.dataset.w; sync(); } });
+
+  const hint = $('hint');
+  if (!window.THREE) { hint.textContent = 'The 3D viewer could not load; the numbers beside it still hold.'; } else {
+    const T3 = window.THREE, cv = $('cv'), box = $('view');
+    let renderer = null;
+    try { renderer = new T3.WebGLRenderer({ canvas: cv, antialias: true }); } catch (err) { hint.textContent = 'This browser has no WebGL; the numbers beside it still hold.'; }
+    if (renderer) {
+      hint.textContent = 'Drag to turn · pinch or scroll to zoom';
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      const scene = new T3.Scene(), cam = new T3.PerspectiveCamera(35, 1, 0.1, 10000);
+      scene.add(new T3.HemisphereLight(0xffffff, 0x444455, 0.75));
+      const sun = new T3.DirectionalLight(0xffffff, 0.7); sun.position.set(1, 2, 1.5); scene.add(sun);
+      const turn = new T3.Group(); turn.rotation.x = -Math.PI / 2; const spin = new T3.Group(); spin.add(turn); scene.add(spin);
+      let mesh = null, dist = 100, rad = 30, yaw = 0.6, pitch = 0.45;
+      // fit the bounding sphere in the narrower of the two fields of view
+      const fit = () => { const v = cam.fov * Math.PI / 360, h = Math.atan(Math.tan(v) * cam.aspect); dist = rad / Math.sin(Math.min(v, h)) * 1.1; };
+      const bg = () => { const s = getComputedStyle(box).backgroundColor; renderer.setClearColor(new T3.Color(s.startsWith('rgb') ? s : '#f4f6f9')); };
+      const place = () => { cam.position.set(dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw)); cam.lookAt(0, 0, 0); };
+      const draw = () => { place(); renderer.render(scene, cam); };
+      const size = () => { const w = box.clientWidth, h = box.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); fit(); bg(); draw(); };
+      show = m => {
+        if (mesh) { turn.remove(mesh); mesh.geometry.dispose(); mesh = null; }
+        if (!m || !m.mesh) { draw(); return; }
+        const M = m.mesh, g = new T3.BufferGeometry();
+        g.setAttribute('position', new T3.Float32BufferAttribute(M.v, 3));
+        g.setIndex(M.t);
+        const col = new Float32Array(M.v.length), cc = new T3.Color();
+        M.f.forEach((f, k) => { cc.set(pal(f)); for (let j = 0; j < 3; j++) { const v = M.t[3 * k + j]; col[3 * v] = cc.r; col[3 * v + 1] = cc.g; col[3 * v + 2] = cc.b; } });
+        g.setAttribute('color', new T3.BufferAttribute(col, 3));
+        g.computeVertexNormals(); g.computeBoundingSphere();
+        const s = g.boundingSphere; g.translate(-s.center.x, -s.center.y, -s.center.z);
+        mesh = new T3.Mesh(g, new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, side: T3.DoubleSide }));
+        turn.add(mesh); rad = s.radius; fit(); cam.near = s.radius / 50; cam.far = s.radius * 50; cam.updateProjectionMatrix(); draw();
+      };
+      const pts = new Map(); let pinch = 0;
+      cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [ e.clientX, e.clientY ]); });
+      cv.addEventListener('pointermove', e => {
+        if (!pts.has(e.pointerId)) return;
+        const [ x0, y0 ] = pts.get(e.pointerId); pts.set(e.pointerId, [ e.clientX, e.clientY ]);
+        if (pts.size === 1) { yaw -= (e.clientX - x0) * 0.008; pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - y0) * 0.008)); draw(); }
+        else if (pts.size === 2) { const [ a, b ] = [ ...pts.values() ]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) { dist *= pinch / d; draw(); } pinch = d; }
+      });
+      const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+      cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+      cv.addEventListener('wheel', e => { e.preventDefault(); dist *= Math.exp(e.deltaY * 0.001); draw(); }, { passive: false });
+      new ResizeObserver(size).observe(box);
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { bg(); draw(); });
+      new MutationObserver(() => { bg(); draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: [ 'data-theme' ] });
+      size();
+    }
+  }
+  sync();
+}
+}
+</script>
+</body>
+</html>

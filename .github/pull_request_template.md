@@ -2,6 +2,14 @@
 
 <!-- One purpose per pull request. What changes, and why. -->
 
+## Check
+
+<!-- For the owner, who judges the behaviour (docs/check-pages.md):
+     - the link to this PR's check page, built by `npm run check-page` on the PR's commit;
+     - how to try it: what to open, what to do, what to see, in one command when it must run locally;
+     - what was not checked.
+     A change with nothing visible says so, and its page shows the same numbers before and after. -->
+
 ## Method
 
 <!-- How it works, with a reference (author, title, venue, year) when the method comes from the literature. -->
