@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "meta": { "name": "One node of every wire type", "description": "A node of each value type with a literal in its JSON form, a point wired into a vector and a number wired into a domain (both converted), and a solid so the document builds (#175)." },
+  "nodes": {
+    "n": { "type": "number", "in": { "value": 12 } },
+    "i": { "type": "integer", "in": { "value": 7 } },
+    "b": { "type": "boolean", "in": { "value": true } },
+    "t": { "type": "text", "in": { "value": "line one \"quoted\"\néè ☃" } },
+    "c": { "type": "colour", "in": { "value": "#A0b1C2" } },
+    "d": { "type": "domain", "in": { "value": [2, 9.5] } },
+    "dn": { "type": "domain", "in": { "value": "@n" } },
+    "p": { "type": "point", "in": { "value": [1, 2.5, -3] } },
+    "vp": { "type": "vector", "in": { "value": "@p" } },
+    "v": { "type": "vector", "in": { "value": [0, 1, 0] } },
+    "pl": { "type": "plane", "in": { "value": { "origin": [1, 2, 3], "x": [0, 1, 0], "y": [0, 0, 1] } } },
+    "cv": { "type": "curve", "in": { "value": { "degree": 2, "knots": [0, 0, 0, 1, 1, 1], "points": [[0, 0, 0], [5, 10, 0], [10, 0, 0]], "weights": [1, 0.7, 1] } } },
+    "sf": { "type": "surface", "in": { "value": { "degreeU": 1, "degreeV": 1, "knotsU": [0, 0, 1, 1], "knotsV": [0, 0, 1, 1], "points": [[[0, 0, 0], [0, 10, 1]], [[10, 0, 2], [10, 10, 3]]] } } },
+    "box": { "type": "primitive/box", "in": { "width": "@i" } }
+  },
+  "outputs": { "box": "@box" }
+}

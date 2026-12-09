@@ -2,8 +2,8 @@
 // the canvas's nodes and edges are derived from it, and every edit is written back into it and sent to the worker.
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState, createContext, useContext, useMemo } from "react";
-import { ReactFlow, ReactFlowProvider, Handle, Position, useNodesState, useEdgesState, useReactFlow, Background, Controls, MiniMap } from "@xyflow/react";
-import type { Node, Edge, Connection, NodeProps } from "@xyflow/react";
+import { ReactFlow, ReactFlowProvider, Handle, Position, BaseEdge, EdgeLabelRenderer, getBezierPath, useNodesState, useEdgesState, useReactFlow, useConnection, Background, Controls, MiniMap } from "@xyflow/react";
+import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState } from "@xyflow/react";
 import flowCss from "@xyflow/react/dist/style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -11,7 +11,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { Graph, Expr, EngineClient } from "../src/index.js";
-import type { GraphDocument, GraphPort, ModelValue } from "../src/index.js";
+import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -19,10 +19,15 @@ import { ParamMenu } from "./controls/ParamMenu.js";
 import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
 import { layout } from "./shelf.js";
+import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge, dragClass, dragType, FAMILIES,
+    literalText, literalHint, parseLiteral, writeLiteral, chipOf, chipAlways, conversionNote, failedText, LEGEND } from "./wires.js";
+import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
+import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
+import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
 import type { Look } from "./looks.js";
 
 declare const WORKER_SOURCE : string;
@@ -30,12 +35,6 @@ declare const WORKER_SOURCE : string;
 declare const START_DOC : string;
 
 const REGISTRY = Graph.REGISTRY;
-const REF = /^@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_ ]*))?$/;
-const ref = ( v : ModelValue | object | undefined ) : [string, string] | null => {
-    if (typeof v != "string") return null;
-    const m = REF.exec( v.trim() );
-    return m ? [m[1], m[2] ?? ""] : null;
-};
 const clone = <T,>( x : T ) : T => JSON.parse( JSON.stringify( x ) ) as T;
 
 const isGraph = ( d : unknown ) : d is GraphDocument => typeof d == "object" && d != null && (d as GraphDocument).version === 2 && typeof (d as GraphDocument).nodes == "object";
@@ -101,7 +100,12 @@ interface Mesh { pos? : Float32Array; idx? : Uint32Array; face? : Uint32Array; n
     looks? : Array<Look> }
 interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? : string; volume? : number; faces? : number;
     verdict? : { kind : string, reasons : string[] }; nodes? : Record<string, string>; model? : unknown; shelf? : boolean; params? : Record<string, number>;
-    off? : Array<string> }
+    off? : Array<string>;
+    // where an evaluation failed (the fields of a GraphError): the node and port a wire fails at are drawn failed
+    failure? : Failure;
+    // every value of the document (`Graph.values`): its type, kind, persistent name and value; with the data to draw it for the nodes
+    // in view.preview (a shelf's summary has none). Read by the readouts and the previews (Plans 08 and 09)
+    values? : Array<GraphValue> }
 // one output of a shelf evaluation, sent as soon as it is built, and again with its view mesh
 interface Part extends Mesh { seq : number; part : string; pos : Float32Array; idx : Uint32Array; verdict : string }
 // the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
@@ -193,8 +197,12 @@ interface Edit {
     params : Record<string, number>;
 }
 interface ComponentActions { open( id : string ) : void; unpack( id : string ) : void }
-const Ctx = createContext<{ status : Record<string, string>, shown : string, changed : ( key? : string ) => void, edit : Edit | null, comp : ComponentActions | null }>(
-    { status : {}, shown : "", changed : () => {}, edit : null, comp : null } );
+// `drag` is the end of the wire being dragged (null at rest): every port takes a class that says whether the wire fits it. `failed` is the
+// text of each input row whose wire is drawn failed ("node.handle"), `hover` and `focus` the edge the pointer is over and the one with the focus
+// `values` is the latest result's values by `valueKey( node, port )`: the readouts of the output rows (they stay until the next result replaces them)
+const Ctx = createContext<{ status : Record<string, string>, shown : string, changed : ( key? : string ) => void, edit : Edit | null, comp : ComponentActions | null, drag : End | null,
+    failed : Record<string, string>, hover : string | null, focus : string | null, values : ReadonlyMap<string, GraphValue>, shelf : boolean }>(
+    { status : {}, shown : "", changed : () => {}, edit : null, comp : null, drag : null, failed : {}, hover : null, focus : null, values : new Map(), shelf : false } );
 // how an instance's input shows: as the component shows that number node
 const instanceMeta = ( id : string, k : string ) : ParamMeta | null => {
     const n = G().nodes[id];
@@ -235,11 +243,147 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
         onMenu={isParam ? at => edit.menu( id, at ) : undefined} onLocate={full ? () => edit.locate( id ) : undefined} />;
 }
 
+// the class a port's handle takes while a wire is dragged ("" at rest): drag-exact, drag-converted or drag-refused
+const dragging = ( drag : End | null, node : string, handle : string, side : End["side"] ) : string => {
+    if (drag == null) return "";
+    const c = dragClass( G(), T, drag, { node, handle, side }, LIB() );
+    return c == "" ? "" : " " + c;
+};
+// a long wired text also reads whole in its title (the row cuts it with an ellipsis)
+const wholeIfLong = ( text : string ) : string | undefined => text.length > 28 ? text : undefined;
+
 function NumberInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "number" }> } ) {
+    const { drag, failed } = useContext( Ctx );
     const r = ref( G().nodes[id].in?.[k] );
+    const name = handleTitle( port.label, "number" );
+    const bad = failed[`${id}.${k}`];
+    const text = bad ?? (r ? wiredTextOf( G(), T, id, k, LIB() )! : "");
     return <div className="row">
-        <Handle type="target" position={Position.Left} id={k} className="h-number" />
-        {r ? <><span className="lbl">{port.label}</span><span className="wired">← {G().nodes[r[0]]?.label ?? r[0]}</span></> : <ParamControl id={id} k={k} port={port} />}
+        <Handle type="target" position={Position.Left} id={k} className={"h-number" + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
+        {r ? <><span className="lbl">{port.label}</span><span className={bad != null ? "wired bad" : "wired"} title={wholeIfLong( text )}>{text}</span></> : <ParamControl id={id} k={k} port={port} />}
+    </div>;
+}
+
+// a port that takes a solid: always a wire, as it always was
+function SolidInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "solid" }> } ) {
+    const { drag, failed } = useContext( Ctx );
+    const name = handleTitle( port.label, "solid" );
+    const bad = failed[`${id}.${k}`];
+    const text = bad ?? (ref( G().nodes[id].in?.[k] ) ? wiredTextOf( G(), T, id, k, LIB() )! : port.optional ? "nothing" : connectText( "solid" ));
+    return <div className="row">
+        <Handle type="target" position={Position.Left} id={k} className={"h-solid" + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
+        <span className="lbl">{port.label}</span>
+        <span className={bad != null ? "wired bad" : "wired"} title={wholeIfLong( text )}>{text}</span></div>;
+}
+
+// a port that takes a wire of its own type (a pipe's path takes a curve): the dot, the label, the type in words, and the
+// node it is wired to; its title and name say the type too. A geometry port that stands alone is drawn as the generic port
+function WireInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : Shown } ) {
+    const { drag, failed } = useContext( Ctx );
+    const r = ref( G().nodes[id].in?.[k] );
+    const name = handleTitle( port.label, type, port.kind == "geometry" ? port.kinds : undefined );
+    const optional = "optional" in port && port.optional === true;
+    const bad = failed[`${id}.${k}`];
+    const text = bad ?? (r ? wiredTextOf( G(), T, id, k, LIB() )! : optional ? "nothing" : connectText( type ));
+    return <div className="row">
+        <Handle type="target" position={Position.Left} id={k} className={"h-" + type + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
+        <span className="lbl">{port.label}</span><span className="ty">{type}</span>
+        <span className={bad != null ? "wired bad" : "wired"} title={r ? wholeIfLong( text ) : undefined}>{text}</span>
+    </div>;
+}
+
+// the row of a port that holds a value written in the document: its handle, then the control the type has (`children`)
+function ValueRow( { id, k, port, type, tag = true, children } : { id : string, k : string, port : GraphPort, type : WireType, tag? : boolean, children : React.ReactNode } ) {
+    const { drag } = useContext( Ctx );
+    const name = handleTitle( port.label, type );
+    return <div className="row">
+        <Handle type="target" position={Position.Left} id={k} className={"h-" + type + dragging( drag, id, k, "target" )} title={name} aria-label={name} />
+        {tag && <><span className="lbl">{port.label}</span><span className="ty">{type}</span></>}
+        {children}
+        {!tag && <span className="ty">{type}</span>}
+    </div>;
+}
+
+// a point, a vector or a domain as comma-separated values (numbers or expressions), a plane, a curve or a surface as JSON: the text
+// is kept as typed until it is a value of the type (`Wires.check`), then written into the document as one edit; a value that is not
+// marks the field bad, with the reason in its title and name
+function LiteralInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : WireType } ) {
+    const { changed } = useContext( Ctx );
+    const v = literalText( type, G().nodes[id].in?.[k] ?? ("value" in port ? port.value : undefined) );
+    const [text, setText] = useState( v );
+    const [bad, setBad] = useState<string | null>( null );
+    useEffect( () => { setText( v ); setBad( null ); }, [v] );
+    const set = ( x : string ) => {
+        if (x.trim() == v) { setBad( null ); return; }
+        const r = parseLiteral( type, x );
+        if (!r.ok) { setBad( r.reason ); return; }
+        writeLiteral( G().nodes[id], k, r.value ); setBad( null ); changed();
+    };
+    return <ValueRow id={id} k={k} port={port} type={type}>
+        <input className={"nodrag val wide lit" + (bad != null ? " bad" : "")} aria-label={bad != null ? `${port.label}: ${bad}` : port.label} aria-invalid={bad != null}
+            title={bad ?? literalHint( type )} value={text} onChange={e => setText( e.target.value )} onBlur={() => set( text )}
+            onKeyDown={e => { if (e.key == "Enter") (e.target as HTMLInputElement).blur(); }} />
+    </ValueRow>;
+}
+
+// a switch: writes true or false
+function BooleanInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "boolean" }> } ) {
+    const { changed } = useContext( Ctx );
+    const given = G().nodes[id].in?.[k];
+    const on = typeof given == "boolean" ? given : port.value;
+    return <ValueRow id={id} k={k} port={port} type="boolean" tag={false}>
+        <ToggleField label={port.label} id={`p-${id}-${k}`} value={on ? 1 : 0} onCommit={v => { writeLiteral( G().nodes[id], k, v != 0 ); changed(); }} />
+    </ValueRow>;
+}
+
+// a whole number (or an expression over number nodes): the number control, in steps of 1
+function IntegerInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "integer" }> } ) {
+    const whole : Extract<GraphPort, { kind : "number" }> = { kind : "number", label : port.label, value : typeof port.value == "number" ? port.value : 0, min : port.min, max : port.max, step : 1, integer : true };
+    return <ValueRow id={id} k={k} port={port} type="integer" tag={false}><ParamControl id={id} k={k} port={whole} /></ValueRow>;
+}
+
+// a colour, #rrggbb: a text field and the swatch picker
+function ColourInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "colour" }> } ) {
+    const { changed } = useContext( Ctx );
+    const v = literalText( "colour", G().nodes[id].in?.[k] ?? port.value );
+    const [text, setText] = useState( v );
+    const [bad, setBad] = useState<string | null>( null );
+    useEffect( () => { setText( v ); setBad( null ); }, [v] );
+    const set = ( x : string ) => {
+        if (x.trim() == v) { setBad( null ); return; }
+        const r = parseLiteral( "colour", x );
+        if (!r.ok) { setBad( r.reason ); return; }
+        writeLiteral( G().nodes[id], k, r.value ); setBad( null ); changed();
+    };
+    return <ValueRow id={id} k={k} port={port} type="colour">
+        <input className={"nodrag val lit" + (bad != null ? " bad" : "")} aria-label={bad != null ? `${port.label}: ${bad}` : port.label} aria-invalid={bad != null}
+            title={bad ?? literalHint( "colour" )} value={text} onChange={e => setText( e.target.value )} onBlur={() => set( text )}
+            onKeyDown={e => { if (e.key == "Enter") (e.target as HTMLInputElement).blur(); }} />
+        {/^#[0-9a-fA-F]{6}$/.test( text ) && <input type="color" className="nodrag swatch" aria-label={`${port.label}: pick`} value={text.toLowerCase()}
+            onChange={e => { setText( e.target.value ); setBad( null ); writeLiteral( G().nodes[id], k, e.target.value ); changed(); }} />}
+    </ValueRow>;
+}
+
+// a port that takes a wire of a type with a written form: wired, it reads `← node`; with a value of its own, its control
+function ValueInput( { id, k, port, type } : { id : string, k : string, port : GraphPort, type : WireType } ) {
+    const wired = ref( G().nodes[id].in?.[k] ) != null;
+    if (wired || !("value" in port) || port.value === undefined) return <WireInput id={id} k={k} port={port} type={type} />;
+    return port.kind == "integer" ? <IntegerInput id={id} k={k} port={port} />
+        : port.kind == "boolean" ? <BooleanInput id={id} k={k} port={port} />
+        : port.kind == "colour" ? <ColourInput id={id} k={k} port={port} />
+        : <LiteralInput id={id} k={k} port={port} type={type} />;
+}
+
+// a transform's one input (D-12, D-18): a solid, a curve, a surface or a mesh goes in, and the row shows what is wired: the
+// released solid row for a solid, the type's own dot, label and tag for the rest, the generic port only while nothing is wired
+function GeometryInput( { id, row } : { id : string, row : InputRow } ) {
+    const { drag, failed } = useContext( Ctx );
+    const look = inputLook( G(), id, LIB() )!;
+    const bad = failed[`${id}.${row.key}`], text = bad ?? look.text;
+    return <div className="row">
+        <Handle type="target" position={Position.Left} id={row.key} className={look.class + dragging( drag, id, row.key, "target" )} title={look.title} aria-label={look.title} />
+        <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
+        <span className={bad != null ? "wired bad" : "wired"} title={wholeIfLong( text )}>{text}</span>
     </div>;
 }
 
@@ -281,12 +425,15 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
 
 function GraphNodeView( { id } : NodeProps ) {
     const nd = G().nodes[id], t = T( id );
-    const { status, shown, changed, comp } = useContext( Ctx );
+    const { status, shown, changed, comp, drag, values, shelf } = useContext( Ctx );
     if (nd == null) return null;
     if (t == null) return <div className="gn cat-component broken"><div className="gn-head"><span className="gn-title">{nd.label ?? id}</span></div>
         <p className="muted small">{nd.type == "component" ? `Uses "${nd.use ?? ""}", which this document's components do not have` : `Unknown node type "${nd.type}"`}</p></div>;
     const state = status[id] ?? "idle";
     const isSolid = Object.values( t.outputs ).includes( "solid" );
+    // the ports that a wired port stands in for (a curve in a pipe's path stands in for x, y and z) are not drawn
+    const replaced = new Set<string>();
+    for (const [k, p] of Object.entries( t.inputs )) if (p.kind == "curve" && ref( nd.in?.[k] )) for (const r of p.replaces ?? []) replaced.add( r );
     return <div className={"gn" + (shown == id ? " shown" : "") + " cat-" + t.category} title={t.help}>
         <div className="gn-head">
             <span className="gn-title">{nd.label ?? t.title}</span>
@@ -298,20 +445,39 @@ function GraphNodeView( { id } : NodeProps ) {
         {nd.type == "component" && comp && <div className="row gn-comp">
             <button className="nodrag show" onClick={() => comp.open( id )} title="Open the component to edit it: every instance of it changes">Edit component</button>
             <button className="nodrag show" onClick={() => comp.unpack( id )} title="Put the component's nodes in place of this instance">Unpack</button></div>}
-        {Object.entries( t.inputs ).map( ([k, p]) => p.kind == "number" ? <NumberInput key={k} id={id} k={k} port={p} />
-            : p.kind == "solid" ? <div className="row" key={k}>
-                <Handle type="target" position={Position.Left} id={k} className="h-solid" />
-                <span className="lbl">{p.label}</span>
-                <span className="wired">{ref( nd.in?.[k] ) ? "← " + (G().nodes[ref( nd.in?.[k] )![0]]?.label ?? ref( nd.in?.[k] )![0]) : p.optional ? "nothing" : "connect a solid"}</span></div>
-            : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
-            : <TextInput key={k} id={id} k={k} port={p} /> )}
-        {Object.entries( t.outputs ).map( ([k, ty]) => <div className="row out" key={k}>
-            {isSolid && <button className="nodrag show" aria-pressed={shown == id} onClick={() => { G().view = { ...G().view, show : id }; changed(); }}>
-                {shown == id ? "Shown" : "Show"}</button>}
-            {isSolid && <button className="nodrag show out-toggle" aria-pressed={outputOf( id ) != null} title="Export this solid as an output of the graph file"
-                onClick={() => { toggleOutput( id ); changed(); }}>{outputOf( id ) != null ? "Output: " + outputOf( id ) : "Make output"}</button>}
-            <span className="lbl">{k}</span>
-            <Handle type="source" position={Position.Right} id={k} className={"h-" + ty} /></div> )}
+        {rowsOf( t ).inputs.filter( r => !replaced.has( r.key ) ).map( r => {
+            const k = r.key, p = r.port;
+            return r.merged != null ? <GeometryInput key={k} id={id} row={r} />
+                : p.kind == "number" ? <NumberInput key={k} id={id} k={k} port={p} />
+                : p.kind == "solid" ? <SolidInput key={k} id={id} k={k} port={p} />
+                : p.kind == "geometry" ? <WireInput key={k} id={id} k={k} port={p} type="geometry" />
+                : p.kind == "mesh" ? <WireInput key={k} id={id} k={k} port={p} type="mesh" />
+                : p.kind == "curve" || p.kind == "integer" || p.kind == "boolean" || p.kind == "colour" || p.kind == "domain" || p.kind == "point" || p.kind == "vector"
+                    || p.kind == "plane" || p.kind == "surface" ? <ValueInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
+                : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
+                : <TextInput key={k} id={id} k={k} port={p} />;
+        } )}
+        {rowsOf( t ).outputs.map( o => {
+            // a transform's one output follows its input; every other output shows the type it gives
+            const look = o.merged != null ? outputLook( G(), id, LIB() )! : lookFor( o.type, o.key );
+            const solidOut = isSolid && (o.merged == null || look.type == "solid" || look.type == "geometry");
+            // the readout of a value that has no place in space (domain, integer, boolean, text, colour), once there is one to read
+            const ro = readout( values.get( valueKey( id, o.key ) ) ?? ( o.merged != null ? values.get( valueKey( id, o.merged ) ) : undefined ) );
+            // a Preview toggle for an output that is drawn in space: its state is the document's view.preview, never anything built
+            const preview = isPreviewable( look.type ) ? previewToggle( look.label, look.type, previewing( G(), id ), shelf ) : null;
+            return <div className="row out" key={o.key}>
+                {solidOut && <button className="nodrag show" aria-pressed={shown == id} onClick={() => { G().view = { ...G().view, show : id }; changed(); }}>
+                    {shown == id ? "Shown" : "Show"}</button>}
+                {solidOut && <button className="nodrag show out-toggle" aria-pressed={outputOf( id ) != null} title="Export this solid as an output of the graph file"
+                    onClick={() => { toggleOutput( id ); changed(); }}>{outputOf( id ) != null ? "Output: " + outputOf( id ) : "Make output"}</button>}
+                {preview != null && <button className="nodrag show" aria-pressed={preview.pressed} aria-label={preview.label} title={preview.title} disabled={preview.disabled}
+                    onClick={() => { togglePreview( G(), id ); changed(); }}>{preview.text}</button>}
+                {ro != null && <span className="out-value" title={ro.title}>
+                    {ro.swatch != null && <span className="swatch" style={{ background : ro.swatch }} aria-hidden="true" />}
+                    {ro.pill != null ? <span className={"pill " + ro.pill}>{ro.text}</span> : ro.text}</span>}
+                <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
+                <Handle type="source" position={Position.Right} id={o.key} className={look.class + dragging( drag, id, o.key, "source" )} title={look.title} aria-label={look.title} /></div>;
+        } )}
     </div>;
 }
 const nodeTypes = { g : GraphNodeView };
@@ -336,14 +502,31 @@ function placeUnplaced() {
     }
 }
 const toNodes = () : Node[] => (placeUnplaced(), Object.keys( G().nodes )).map( id => ({ id, type : "g", position : view()[id] ?? { x : 0, y : 0 }, data : {}, dragHandle : ".gn-head" }) );
-const toEdges = () : Edge[] => Object.entries( G().nodes ).flatMap( ([id, nd]) => Object.entries( nd.in ?? {} ).flatMap( ([k, v]) => {
-    const r = ref( v );
-    const t = r ? T( r[0] ) : null;
-    if (!r || t == null) return [];
-    const outs = t.outputs, port = r[1] || Object.keys( outs )[0];
-    if (outs[port] == null) return [];
-    return [{ id : `${id}.${k}`, source : r[0], sourceHandle : port, target : id, targetHandle : k, className : "e-" + outs[port] }];
-} ) );
+// where the last evaluation failed, which draws the wire it names failed (a wire the table refuses is drawn failed from the document alone)
+let FAILURE : Failure | null = null;
+const toEdges = () : Array<Edge<EdgeData>> => edgesOf( G(), T, LIB(), FAILURE );
+
+// ---------------------------------------------------------------- the wires and their chips
+// A wire is a bezier path as React Flow draws it, with a chip at its midpoint (UI spec): a converted wire says `point → vector` at rest, a type
+// wire says `curve` on hover, focus and selection, a failed wire says `× point → solid` in the bad colour; a number or solid wire says nothing.
+// The chip is 16px high and never interactive. A converted wire carries the table's note as its title.
+function WireEdge( p : EdgeProps<Edge<EdgeData>> ) {
+    const { hover, focus } = useContext( Ctx );
+    const [path, x, y] = getBezierPath( { sourceX : p.sourceX, sourceY : p.sourceY, sourcePosition : p.sourcePosition, targetX : p.targetX, targetY : p.targetY, targetPosition : p.targetPosition } );
+    const d = p.data;
+    const chip = d == null ? null : chipOf( d );
+    const note = d != null && d.verdict == "converted" && d.src != null && d.dst != null && d.dst != "geometry" ? conversionNote( d.src, d.dst ) : null;
+    const shown = chip != null && d != null && (chipAlways( d ) || p.selected || hover == p.id || focus == p.id);
+    return <>
+        {note != null && <title>{note}</title>}
+        <BaseEdge id={p.id} path={path} style={p.style} markerEnd={p.markerEnd} interactionWidth={p.interactionWidth} />
+        {shown && <EdgeLabelRenderer>
+            <div className={"wire-chip nodrag nopan" + (chip.failed ? " failed" : "")} style={{ transform : `translate(-50%, -50%) translate(${x}px, ${y}px)`, ...(chip.token != null ? { borderColor : `var(${chip.token})` } : {}) }}>
+                <i style={chip.token != null ? { background : `var(${chip.token})` } : undefined} />{chip.text}</div>
+        </EdgeLabelRenderer>}
+    </>;
+}
+const edgeTypes = { wire : WireEdge };
 
 // ---------------------------------------------------------------- 3D view
 // One solid (the shown node), or the shelf: every output at once, laid out by editor/shelf.ts, with the row and
@@ -411,15 +594,19 @@ const light = ( g : THREE.BufferGeometry, f : number ) => {
 };
 
 interface Three {
-    mesh : THREE.Mesh, shelf : THREE.Group, labels : THREE.Group, render : () => void,
-    fit : ( o : THREE.Object3D, front : boolean ) => void, material : THREE.Material, pick : ( x : number, y : number ) => string | null,
+    mesh : THREE.Mesh, shelf : THREE.Group, labels : THREE.Group, previews : THREE.Group, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void, render : () => void,
+    fit : ( o : THREE.Object3D, front : boolean ) => void, material : THREE.Material, pick : ( x : number, y : number ) => { name : string, value? : GraphValue } | null,
 }
 function Viewport( { result, parts, shelfMode, onHover } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean,
-    onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" ) => void } ) {
+    onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void } ) {
     const host = useRef<HTMLDivElement>( null );
     const three = useRef<Three | null>( null );
     const hover = useRef( onHover );
     hover.current = onHover;
+    // how many values are drawn beside the solid (the view's accessible name counts them); the shelf draws none
+    const [drawnCount, setDrawnCount] = useState( 0 );
+    const onShelf = useRef( shelfMode );
+    onShelf.current = shelfMode;
     useEffect( () => {
         const el = host.current!;
         const renderer = new THREE.WebGLRenderer( { antialias : true, alpha : true } );
@@ -441,18 +628,24 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         const mesh = new THREE.Mesh( new THREE.BufferGeometry(), material );
         const shelf = new THREE.Group(), labels = new THREE.Group();
         scene.add( mesh, shelf, labels );
+        // the previewed values, drawn beside the solid (editor/previews.ts); the solid, the shelf and the lights are not touched
+        const previews = new THREE.Group();
+        scene.add( previews );
+        let drawn : THREE.Group | null = null, drawnValues : ReadonlyArray<GraphValue> | null = null;
         const grid = new THREE.GridHelper( 200, 20, 0x888888, 0x888888 );
         grid.rotation.x = Math.PI / 2;
         const gm = grid.material as THREE.Material; gm.opacity = 0.18; gm.transparent = true;
         scene.add( grid );
         const render = () => {
             grid.visible = mesh.visible;
+            scaleMarks( previews, camera, el.clientHeight );
             renderer.render( scene, camera );
             css.render( scene, camera );
         };
         const resize = () => {
             const w = el.clientWidth, h = el.clientHeight;
             renderer.setSize( w, h ); css.setSize( w, h );
+            if (drawn != null) setResolution( drawn, w, h, renderer.getPixelRatio() );
             camera.aspect = w / Math.max( h, 1 ); camera.updateProjectionMatrix(); render();
         };
         const ro = new ResizeObserver( resize ); ro.observe( el );
@@ -470,25 +663,46 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
             controls.update();
         };
         const ray = new THREE.Raycaster();
-        // what is under the pointer: on the shelf, a piece (its output's name); otherwise a face of the solid, lit up
-        // (its persistent name)
-        const pick = ( x : number, y : number ) : string | null => {
+        // what is under the pointer: on the shelf, a piece (its output's name); otherwise a previewed value nearer than the solid (lit
+        // up, with the persistent name it carries), else a face of the solid, lit up (its persistent name)
+        const pick = ( x : number, y : number ) : { name : string, value? : GraphValue } | null => {
             const r = renderer.domElement.getBoundingClientRect();
             ray.setFromCamera( new THREE.Vector2( (x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1 ), camera );
-            if (shelf.visible) { const hit = ray.intersectObjects( shelf.children, false )[0]; return hit ? hit.object.name : null; }
+            if (shelf.visible) { const hit = ray.intersectObjects( shelf.children, false )[0]; return hit ? { name : hit.object.name } : null; }
             const hit = ray.intersectObject( mesh, false )[0], g = mesh.geometry, u = g.userData as { face? : Uint32Array, names? : Array<string> };
-            const f = hit?.faceIndex != null && u.face != null ? u.face[hit.faceIndex] : -1;
+            const value = drawn == null ? null : pickPreview( drawn, ray, hit?.distance ?? Infinity );
+            if (drawn != null) lightPreview( drawn, value );
+            const f = value == null && hit?.faceIndex != null && u.face != null ? u.face[hit.faceIndex] : -1;
             light( g, f );
             render();
-            return f >= 0 ? u.names![f] : null;
+            return value != null ? { name : value.name, value : value } : f >= 0 ? { name : u.names![f] } : null;
         };
-        const move = ( e : PointerEvent ) => { if (e.buttons == 0) hover.current( pick( e.clientX, e.clientY ), e.clientX, e.clientY, shelf.visible ? "piece" : "face" ); };
-        const leave = () => { light( mesh.geometry, -1 ); render(); hover.current( null, 0, 0, "face" ); };
+        const move = ( e : PointerEvent ) => {
+            if (e.buttons != 0) return;
+            const h = pick( e.clientX, e.clientY );
+            hover.current( h?.name ?? null, e.clientX, e.clientY, shelf.visible ? "piece" : h?.value != null ? "preview" : "face", h?.value );
+        };
+        const leave = () => { if (drawn != null) lightPreview( drawn, null ); light( mesh.geometry, -1 ); render(); hover.current( null, 0, 0, "face" ); };
         renderer.domElement.addEventListener( "pointermove", move );
         renderer.domElement.addEventListener( "pointerleave", leave );
-        three.current = { mesh, shelf, labels, render, fit, material, pick };
+        // replaces the previews with these values, drawn in the colours the tokens have now; the old ones stay until then
+        const setPreviews = ( values : ReadonlyArray<GraphValue> ) => {
+            const next = buildPreviews( values, previewTokens( getComputedStyle( document.documentElement ) ),
+                { width : el.clientWidth, height : el.clientHeight, pixelRatio : renderer.getPixelRatio() } );
+            if (drawn != null) { previews.remove( drawn ); disposePreviews( drawn ); }
+            drawn = next; drawnValues = values; previews.add( next );
+            setDrawnCount( next.userData.count as number );
+            render();
+        };
+        // the colours are read again when the theme changes (the system's, or a data-theme on the page), as for the solid
+        const retheme = () => { if (drawnValues != null) setPreviews( drawnValues ); };
+        const dark = window.matchMedia( "(prefers-color-scheme: dark)" );
+        dark.addEventListener( "change", retheme );
+        const theme = new MutationObserver( retheme );
+        theme.observe( document.documentElement, { attributes : true, attributeFilter : ["data-theme"] } );
+        three.current = { mesh, shelf, labels, previews, setPreviews, render, fit, material, pick };
         resize();
-        return () => { ro.disconnect(); renderer.dispose(); el.innerHTML = ""; };
+        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; };
     }, [] );
     // one solid
     useEffect( () => {
@@ -499,11 +713,18 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         if (fitAt > 0 && result.seq >= fitAt) { fitAt = 0; t.fit( t.mesh, false ); }
         t.render();
     }, [result, shelfMode] );
+    // the previewed values of the latest result: the previews are replaced only when a result with values arrives (never cleared when an
+    // evaluation starts, so a dragged number never blanks them); the shelf summary's values are not drawn
+    useEffect( () => {
+        const t = three.current, values = result?.values;
+        if (!t || values == null || onShelf.current) return;
+        t.setPreviews( values.filter( v => isPreviewable( v.type ) && previewing( G(), v.node ) ) );
+    }, [result?.values] );
     // the shelf: one mesh per output, laid out again as pieces arrive
     useEffect( () => {
         const t = three.current;
         if (!t) return;
-        t.mesh.visible = !shelfMode; t.shelf.visible = shelfMode; t.labels.visible = shelfMode;
+        t.mesh.visible = !shelfMode; t.shelf.visible = shelfMode; t.labels.visible = shelfMode; t.previews.visible = !shelfMode;
         if (!shelfMode) { t.render(); return; }
         const have = new Map( t.shelf.children.map( c => [c.name, c as THREE.Mesh] ) );
         for (const [name, p] of parts) {
@@ -543,12 +764,12 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         else if (t.shelf.children.length == 1 && fitAt > 0) t.fit( t.shelf, true );
         t.render();
     }, [parts, shelfMode, result] );
-    return <div className="viewport" ref={host} role="img" aria-label={shelfMode ? "3D view of every output, on a shelf" : "3D view of the shown solid"} />;
+    return <div className="viewport" ref={host} role="img" aria-label={shelfMode ? "3D view of every output, on a shelf" : viewLabel( drawnCount )} />;
 }
 
 // ---------------------------------------------------------------- palette
-const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"],
-    ["boolean", "Booleans"], ["logic", "Switches"], ["finish", "Finishing"], ["look", "Looks"]];
+const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["value", "Values"], ["point", "Points"], ["surface", "Surfaces"],
+    ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"], ["boolean", "Booleans"], ["logic", "Switches"], ["finish", "Finishing"], ["look", "Looks"], ["mesh", "Meshes"]];
 
 function Palette( { add, remove } : { add : ( type : string, use? : string ) => void, remove : ( name : string ) => void } ) {
     const [q, setQ] = useState( "" );
@@ -579,6 +800,14 @@ const FIELDS : Array<[string, string]> = [["form", "Form"], ["period", "Period"]
     ["context_type", "Context"], ["funerary_function", "Use in the grave"], ["grave", "Grave"], ["ware", "Ware"], ["technique", "Made"],
     ["height_cm", "Height (cm)"], ["max_width_cm", "Width (cm)"], ["rim_diameter_cm", "Rim (cm)"], ["capacity_l", "Capacity (l)"], ["source", "Source"],
     ["aippd_id", "AIPPD record"]];
+// the card of a previewed value under the pointer: the kind word, then the persistent name its value carries (a point and a curve), a
+// mesh's triangle count or a vector's components (words from editor/values.ts, hoverCard)
+function PreviewCard( { value, x, y } : { value : GraphValue, x : number, y : number } ) {
+    const c = hoverCard( value );
+    return <div className="piece-card face" style={{ left : x + 14, top : y + 14 }} role="tooltip">{c.kind}
+        {c.name != null && <> <b>{c.name}</b></>}
+        {c.detail != null && (c.kind == "vector" ? <> <code>{c.detail}</code></> : <> · {c.detail}</>)}</div>;
+}
 function PieceCard( { name, x, y } : { name : string, x : number, y : number } ) {
     const items = (DOC.meta as { items? : Record<string, Item> } | undefined)?.items;
     const it = items?.[name];
@@ -620,10 +849,56 @@ function ParamPanel() {
     </div>;
 }
 
+// ---------------------------------------------------------------- the card over a port while a wire is dragged
+// What the wire does at the port under the pointer: the conversion it goes through, or why it is refused (the same sentence the
+// note shows when it is released there). One card at a time, near the pointer; nothing is drawn when the wire fits as it is.
+function DragCard( { drag } : { drag : End | null } ) {
+    const over = useConnection( c => c.inProgress && c.toHandle != null ? `${c.toHandle.nodeId}\n${c.toHandle.id ?? ""}\n${c.toHandle.type}` : "" );
+    const [at, setAt] = useState( { x : 0, y : 0 } );
+    useEffect( () => {
+        if (drag == null) return;
+        const move = ( e : MouseEvent | TouchEvent ) => { const p = "touches" in e ? e.touches[0] : e; if (p != null) setAt( { x : p.clientX, y : p.clientY } ); };
+        window.addEventListener( "mousemove", move ); window.addEventListener( "touchmove", move );
+        return () => { window.removeEventListener( "mousemove", move ); window.removeEventListener( "touchmove", move ); };
+    }, [drag] );
+    if (drag == null || over == "") return null;
+    const [node, handle, type] = over.split( "\n" );
+    const j = judge( G(), T, drag, { node, handle, side : type == "source" ? "source" : "target" }, LIB() );
+    if (j == null || j.text == null) return null;
+    return <div className="piece-card wire-card" style={{ left : at.x + 14, top : at.y + 14 }} role="tooltip">{j.text}</div>;
+}
+
+// ---------------------------------------------------------------- the Port types legend
+// A toolbar button that opens a popover with the 13 types and geometry, each as its dot in the family colour, its name, its family and what converts into it
+// (UI spec, "Types legend"). It reads a table, so it opens at once and never fails; Escape, a click outside or the button again closes it.
+function LegendButton( { open, setOpen } : { open : boolean, setOpen : ( open : boolean ) => void } ) {
+    const button = useRef<HTMLButtonElement>( null ), popover = useRef<HTMLDivElement>( null );
+    useEffect( () => {
+        if (!open) return;
+        const key = ( e : KeyboardEvent ) => { if (e.key == "Escape") { setOpen( false ); button.current?.focus(); } };
+        const away = ( e : PointerEvent ) => { const t = e.target instanceof Element ? e.target : null; if (!popover.current?.contains( t ) && !button.current?.contains( t )) setOpen( false ); };
+        document.addEventListener( "keydown", key ); document.addEventListener( "pointerdown", away );
+        return () => { document.removeEventListener( "keydown", key ); document.removeEventListener( "pointerdown", away ); };
+    }, [open] );
+    const at = open ? button.current?.getBoundingClientRect() : undefined;
+    return <>
+        <button ref={button} aria-expanded={open} aria-controls="port-types" onClick={() => setOpen( !open )} title="The colour and the name of every type of port and wire">Port types</button>
+        {open && <div id="port-types" ref={popover} className="legend" role="group" aria-label="Port types" style={{ left : at?.left ?? 10, top : (at?.bottom ?? 40) + 6 }}>
+            <ul>{LEGEND.map( r => <li key={r.type}>
+                <i style={{ background : `var(${FAMILIES[r.type].token})` }} /><b>{r.type}</b><span className="fam">{r.family}</span>
+                {r.from != null && <span className="from">{r.from}</span>}</li> )}</ul>
+        </div>}
+    </>;
+}
+
 // ---------------------------------------------------------------- app
 function App() {
     const [nodes, setNodes, onNodesChange] = useNodesState( toNodes() );
-    const [edges, setEdges, onEdgesChange] = useEdgesState( toEdges() );
+    const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<EdgeData>>( toEdges() );
+    // the wire the pointer is over and the one with the focus (their type chips show), and the Port types legend
+    const [hoverEdge, setHoverEdge] = useState<string | null>( null );
+    const [focusEdge, setFocusEdge] = useState<string | null>( null );
+    const [legend, setLegend] = useState( false );
     const [, setTick] = useState( 0 );
     const [result, setResult] = useState<Result | null>( null );
     const [tab, setTab] = useState<"params" | "graph" | "model">( Object.values( G().nodes ).some( n => n.type == "number" ) ? "params" : "graph" );
@@ -632,7 +907,10 @@ function App() {
     const [parts, setParts] = useState<Map<string, Part>>( new Map() );
     const [shelfMode, setShelfMode] = useState( false );
     const [big, setBig] = useState( false );
-    const [hovered, setHovered] = useState<{ name : string, x : number, y : number, kind : "piece" | "face" } | null>( null );
+    // the end of the wire being dragged (a ref too: React Flow keeps the handlers of the moment the drag began)
+    const [drag, setDrag] = useState<End | null>( null );
+    const dragRef = useRef<End | null>( null );
+    const [hovered, setHovered] = useState<{ name : string, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue } | null>( null );
     // the shelf is on for a document that lays one out, and can be turned on for any document with outputs
     const setShelf = ( on : boolean ) => { SHELF = on; busy = false; setShelfMode( on ); if (!on) setHovered( null ); };
     const flow = useReactFlow();
@@ -642,6 +920,7 @@ function App() {
     const reload = ( fit = true ) => {
         if (fit) forgetSession();
         if (fit) { fitWanted = true; setParts( new Map() ); setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null ); }
+        FAILURE = null;
         setNodes( toNodes() ); setEdges( toEdges() ); setTick( x => x + 1 ); evaluate();
         if (fit) setTimeout( () => flow.fitView( { padding : 0.08 } ), 50 );
     };
@@ -650,6 +929,9 @@ function App() {
     useEffect( () => {
         listener = r => {
             setResult( r );
+            // the wire an evaluation failed at is drawn failed (only when it changes: new edges forget which are selected)
+            const failure = r.ok ? null : r.failure ?? null;
+            if (JSON.stringify( failure ) != JSON.stringify( FAILURE )) { FAILURE = failure; setEdges( toEdges() ); }
             if (r.ok) noteTime( r.ms );
             // (an unproven part is good to go back to: it passes every check, some without a proof)
             if (r.ok && r.verdict != null && r.verdict.kind != "visual" && sent.has( r.seq )) lastGood = sent.get( r.seq )!;
@@ -661,6 +943,10 @@ function App() {
         setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null );
         evaluate();
         historyListener = () => setTick( x => x + 1 );
+        // the focus on a wire shows its type chip (React Flow draws no focus event for edges, so the page's is read)
+        const focusIn = ( e : FocusEvent ) => setFocusEdge( (e.target as Element | null)?.closest?.( ".react-flow__edge" )?.getAttribute( "data-id" ) ?? null );
+        const focusOut = () => setFocusEdge( null );
+        document.addEventListener( "focusin", focusIn ); document.addEventListener( "focusout", focusOut );
         // Ctrl+Z / Cmd+Z, and Shift+Ctrl+Z, Cmd+Shift+Z or Ctrl+Y to redo; a text field keeps its own undo while typing
         const keys = ( e : KeyboardEvent ) => {
             if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -672,7 +958,7 @@ function App() {
             if (k == "y" || e.shiftKey) redo(); else undo();
         };
         window.addEventListener( "keydown", keys );
-        return () => window.removeEventListener( "keydown", keys );
+        return () => { window.removeEventListener( "keydown", keys ); document.removeEventListener( "focusin", focusIn ); document.removeEventListener( "focusout", focusOut ); };
     }, [] );
 
     const add = ( type : string, use? : string ) => {
@@ -680,34 +966,59 @@ function App() {
         let k = 1, id = base;
         while (G().nodes[id] != null || Expr.reserved( id )) id = base + ++k;
         G().nodes[id] = use != null ? { type : "component", use : "#" + use, label : String( LIB()[use]?.meta?.name ?? use ) } : { type };
+        // a node that gives something drawn in space (a point, a curve, a surface, ...) starts with its preview on, so adding a curve draws it
+        if (Object.values( T( id )?.outputs ?? {} ).some( isPreviewable )) togglePreview( G(), id );
         const r = document.querySelector( ".canvas" )!.getBoundingClientRect();
         const p = flow.screenToFlowPosition( { x : r.left + r.width / 2 - 110, y : r.top + r.height / 3 } );
         view()[id] = { x : Math.round( p.x ), y : Math.round( p.y ) };
         setNodes( toNodes() );
         changed();
     };
-    const onConnect = ( c : Connection ) => { const n = G().nodes[c.target]; n.in = { ...n.in, [c.targetHandle!] : "@" + c.source }; changed(); };
+    const onConnect = ( c : Connection ) => { route( G(), c, T, LIB() ); changed(); };
+    // a wire is removed from the port that holds it in the document (a transform's "geometry" is drawn on the handle "of")
     const onEdgesDelete = ( es : Edge[] ) => {
-        for (const e of es) { const n = G().nodes[e.target]; if (n?.in) delete n.in[e.targetHandle!]; }
+        for (const e of es) {
+            const n = G().nodes[e.target], k = typeof e.data?.port == "string" ? e.data.port : e.targetHandle;
+            if (n?.in && k != null) delete n.in[k];
+        }
         changed();
     };
     const onNodesDelete = ( ns : Node[] ) => {
-        for (const x of ns) { delete G().nodes[x.id]; delete view()[x.id]; }
+        // (a deleted node leaves view.preview too, so a later node with its id does not start drawn)
+        for (const x of ns) { delete G().nodes[x.id]; delete view()[x.id]; if (previewing( G(), x.id )) togglePreview( G(), x.id ); }
         for (const [name, v] of Object.entries( G().outputs ?? {} )) if (G().nodes[ref( v )?.[0] ?? ""] == null) delete G().outputs[name];
         for (const n of Object.values( G().nodes )) for (const [k, v] of Object.entries( n.in ?? {} )) { const r = ref( v ); if (r && G().nodes[r[0]] == null) delete n.in![k]; }
         changed();
     };
+    // the compiler's own table decides, through the one port a transform shows for "of" and "geometry"; a drop it refuses connects nothing
     const isValidConnection = ( c : Edge | Connection ) => {
-        if (c.source == c.target) return false;
-        const out = T( c.source )?.outputs[c.sourceHandle ?? ""], inp = T( c.target )?.inputs[c.targetHandle ?? ""];
-        return inp != null && out != null && inp.kind == out;
+        const j = judge( G(), T, { node : c.source, handle : c.sourceHandle ?? "", side : "source" }, { node : c.target, handle : c.targetHandle ?? "", side : "target" }, LIB() );
+        return j != null && j.class != "refused";
+    };
+    const onConnectStart = ( _e : unknown, p : { nodeId : string | null, handleId : string | null, handleType : "source" | "target" | null } ) => {
+        const d = p.nodeId == null || p.handleType == null ? null : { node : p.nodeId, handle : p.handleId ?? "", side : p.handleType };
+        dragRef.current = d; setDrag( d );
+    };
+    // a release on a port the wire cannot reach connects nothing, and the note says why for 8 seconds
+    const onConnectEnd = ( _e : unknown, s : FinalConnectionState ) => {
+        const d = dragRef.current;
+        dragRef.current = null; setDrag( null );
+        if (d == null || s.toHandle == null || s.isValid !== false) return;
+        const j = judge( G(), T, d, { node : s.toHandle.nodeId, handle : s.toHandle.id ?? "", side : s.toHandle.type == "source" ? "source" : "target" }, LIB() );
+        if (j != null && j.class == "refused" && j.text != null) tell( j.text, 8000 );
     };
     const onNodeDragStop = ( _e : unknown, _n : Node, moved : Node[] ) => {
         for (const n of moved) view()[n.id] = { x : Math.round( n.position.x ), y : Math.round( n.position.y ) };
         setTick( x => x + 1 ); record();
     };
     const [note, setNote] = useState( "" );
-    const tell = ( text : string ) => { setNote( text ); setTimeout( () => setNote( n => n == text ? "" : n ), 4000 ); };
+    // a note stays for 4 seconds, or as long as it is told to (a refusal has to be read: 8); a new note replaces the last
+    const noteTimer = useRef<ReturnType<typeof setTimeout> | null>( null );
+    const tell = ( text : string, ms = 4000 ) => {
+        if (noteTimer.current != null) clearTimeout( noteTimer.current );
+        setNote( text );
+        noteTimer.current = setTimeout( () => setNote( n => n == text ? "" : n ), ms );
+    };
     const docName = () => fileName( String( DOC.meta?.name ?? "graph" ) );
     // Save: to the file the document came from or was last saved to, where the browser can write files back
     const save = async () => {
@@ -806,9 +1117,14 @@ function App() {
     const unbuildable = result != null && (!result.ok || (result.verdict != null && result.verdict.kind == "visual"));
 
     const shown = shownNode();
-    const status = result?.nodes ?? {};
-    const rebuilt = Object.keys( status ).filter( k => status[k] == "built" ), reused = Object.keys( status ).filter( k => status[k] == "cached" );
-    return <Ctx.Provider value={{ status, shown, changed, edit, comp }}>
+    const built = result?.nodes ?? {};
+    const rebuilt = Object.keys( built ).filter( k => built[k] == "built" ), reused = Object.keys( built ).filter( k => built[k] == "cached" );
+    // the node a failed wire goes into reads bad (its pill), and so does the input row (`× Point (p) gives a point`)
+    const status : Record<string, string> = { ...built }, failedRows : Record<string, string> = {};
+    for (const e of edges) if (e.data?.failed) { status[e.target] = "bad"; failedRows[`${e.target}.${e.targetHandle ?? ""}`] = failedText( G(), T, { source : e.source, data : e.data } ); }
+    // the values of the latest result by node and port (the readouts keep the previous result's until the next one replaces them)
+    const valueMap = useMemo( () => new Map( (result?.values ?? []).map( v => [valueKey( v.node, v.port ), v] as const ) ), [result?.values] );
+    return <Ctx.Provider value={{ status, shown, changed, edit, comp, drag, failed : failedRows, hover : hoverEdge, focus : focusEdge, values : valueMap, shelf : shelfMode }}>
         <main className={"layout" + (big ? " big" : "")}>
             <Palette add={add} remove={removeComp} />
             <section className={"canvas" + (SCOPES.length ? " scoped" : "")} aria-label="Node graph">
@@ -835,20 +1151,24 @@ function App() {
                     <button aria-pressed={shelfMode} onClick={() => { setShelf( !shelfMode ); fitWanted = true; evaluate(); }}
                         title="Show every output of the graph at once, side by side">Shelf</button>
                     <button aria-pressed={big} onClick={() => setBig( !big )} title="A larger 3D view">Large view</button>
+                    <LegendButton open={legend} setOpen={setLegend} />
                     <button onClick={makeComp} title="Make a component of the selected nodes (Shift-drag to select): one node, its numbers as inputs, reusable from the palette">Make component</button>
                     {note && <span className="note" role="status">{note}</span>}
                     <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void open( f ); e.target.value = ""; }} />
                 </div>
-                <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
-                    onConnect={onConnect} onEdgesDelete={onEdgesDelete} onNodesDelete={onNodesDelete} isValidConnection={isValidConnection}
+                <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onEdgeMouseEnter={( _e, edge ) => setHoverEdge( edge.id )} onEdgeMouseLeave={() => setHoverEdge( null )} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+                    onConnect={onConnect} onConnectStart={onConnectStart} onConnectEnd={onConnectEnd} onEdgesDelete={onEdgesDelete} onNodesDelete={onNodesDelete} isValidConnection={isValidConnection}
+                    connectionLineStyle={drag == null ? undefined : { stroke : `var(${FAMILIES[dragType( G(), T, drag, LIB() )].token})`, strokeWidth : FAMILIES[dragType( G(), T, drag, LIB() )].width }}
                     onNodeDragStop={onNodeDragStop} fitView fitViewOptions={{ padding : 0.08 }} minZoom={0.2} deleteKeyCode={["Backspace", "Delete"]}>
                     <Background gap={24} size={1} /><Controls showInteractive={false} /><MiniMap pannable zoomable />
                 </ReactFlow>
             </section>
+            <DragCard drag={drag} />
             <aside className={"side" + (tab == "params" ? " customizing" : "")}>
                 <div className="view3d">
-                    <Viewport result={result} parts={parts} shelfMode={shelfMode} onHover={( name, x, y, kind ) => setHovered( name == null ? null : { name, x, y, kind } )} />
+                    <Viewport result={result} parts={parts} shelfMode={shelfMode} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
                     {hovered && (hovered.kind == "piece" ? <PieceCard name={hovered.name} x={hovered.x} y={hovered.y} />
+                        : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />
                         : <div className="piece-card face" style={{ left : hovered.x + 14, top : hovered.y + 14 }} role="tooltip">face <b>{hovered.name}</b></div>)}
                 </div>
                 <div className="readout" aria-live="polite">

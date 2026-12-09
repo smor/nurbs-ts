@@ -1,4 +1,4 @@
-import type { GraphDocument, GraphResult } from "../model/Graph.js";
+import type { GraphDocument, GraphResult, GraphValue } from "../model/Graph.js";
 
 /**
  * The version of the engine's message protocol. A page, a worker and a Node script that talk to the same engine agree
@@ -64,6 +64,13 @@ export type ResultReply = {
     model : GraphResult["model"];
     params : GraphResult["parameters"];
     looks? : Array<EngineLook>;
+    /**
+     * Every value the document gives (`Graph.values`, #175): its type, the persistent name it carries and its value as
+     * numbers; the nodes in the document's `view.preview` also carry the data to draw them, their typed arrays transferred.
+     */
+    values : Array<GraphValue>;
+    /** Why `Graph.values` could not be asked (then `values` is empty); absent otherwise. */
+    error? : string;
 } & MeshArrays | {
     kind : "result";
     view : string;
@@ -73,6 +80,8 @@ export type ResultReply = {
     /** Where the document failed, when the evaluation says (a `GraphError`): the stage and the node, port or output at fault. */
     failure? : EngineFailure;
     ms : number;
+    /** The values that compile, as on an ok result: a refused document still gives them (#175). */
+    values : Array<GraphValue>;
 };
 
 /**
@@ -176,6 +185,8 @@ export interface ShelfReply {
     error? : string;
     /** Each output that failed, with the message and, when the evaluation says, where. */
     failures : Array<{ output : string; error : string } & Partial<EngineFailure>>;
+    /** Every value the document gives (`Graph.values`, #175), with no preview: previews are not drawn on the shelf. */
+    values : Array<GraphValue>;
 }
 
 /** The answer to an export request: the file, or why there is none. */
@@ -211,7 +222,7 @@ export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply |
 export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
     "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
     "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
-    "off", "data", "triangles", "superseded",
+    "off", "data", "triangles", "superseded", "values",
 ] );
 
 /**

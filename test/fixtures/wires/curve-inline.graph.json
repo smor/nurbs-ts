@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "meta": { "name": "Curves written in each consumer", "description": "The twin of curve-shared.graph.json: the pipe and the sweeps carry their own functions (#175)." },
+  "nodes": {
+    "tube": { "type": "freeform/pipe", "in": { "x": "20 * cos(2 * pi * t)", "y": "20 * sin(2 * pi * t)", "z": "30 * t", "radius": 2, "samples": 24 } },
+    "groove": { "type": "profile/sweep", "in": { "x": "20 * cos(2 * pi * t)", "y": "20 * sin(2 * pi * t)", "z": "30 * t", "samples": 64 } },
+    "lever": { "type": "profile/sweep2", "in": { "x": "60 * t", "y": "0", "z": "10 * sin(pi * t)", "x2": "60 * t", "y2": "10 - 6 * t", "z2": "10 * sin(pi * t)", "samples": 64 } }
+  },
+  "outputs": { "tube": "@tube", "groove": "@groove", "lever": "@lever" }
+}

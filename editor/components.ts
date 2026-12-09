@@ -1,8 +1,8 @@
 // Components in the editor: the document's own library (`components`, used as "#name"), a component made from a
 // selection of nodes, and an instance unpacked back into nodes. Pure functions over graph documents; the editor calls
 // them and records one undo step for each.
-import { Graph } from "../src/index.js";
-import type { GraphDocument, GraphNode, GraphNodeType, ModelValue } from "../src/index.js";
+import { Graph, Wires } from "../src/index.js";
+import type { GraphDocument, GraphNode, GraphNodeType, GraphPort, ModelValue, WireType } from "../src/index.js";
 
 type Library = { [name : string] : GraphDocument };
 const REF = /^@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_ -]*))?$/;
@@ -19,8 +19,32 @@ export function typeOf( node : GraphNode | undefined, library : Library ) : Grap
     return used == null ? null : Graph.componentType( node.use!, used );
 }
 
-/** Whether a node gives a number (a parameter, a math node). */
-const givesNumber = ( t : GraphNodeType | null ) => t != null && Graph.isNumber( t );
+/** Whether a node gives a number (a parameter, a math node) or an integer: the values a component takes from outside, as numbers. */
+const givesNumber = ( t : GraphNodeType | null ) => t != null && Object.values( t.outputs ).length > 0 && Object.values( t.outputs ).every( o => o == "number" || o == "integer" );
+
+/** Whether a node gives a solid (a primitive, a Boolean, a transform, an instance of a component). */
+const givesSolid = ( t : GraphNodeType | null ) => t != null && Object.values( t.outputs ).includes( "solid" );
+
+// The types whose written value holds expressions over number nodes: an integer (one expression), a point, a vector and a domain
+// (lists of values), a plane, a curve and a surface (objects whose `origin`, `x`, `y` and `points` hold lists of values). The
+// port's type is the table's (`Graph.portType`), so a port that takes no wire (a function, a text) is not one of them.
+const EXPRESSIONS : ReadonlySet<WireType> = new Set<WireType>( ["integer", "point", "vector", "domain", "plane", "curve", "surface"] );
+const typedLiteral = ( p : GraphPort | undefined ) : boolean => {
+    const w = p == null ? null : Graph.portType( p );
+    return typeof w == "string" && EXPRESSIONS.has( w );
+};
+// the keys of a typed literal that hold values: a plane's frame, a curve's and a surface's points (the others hold numbers only)
+const VALUE_KEYS = ["origin", "x", "y", "points"];
+const own = ( o : object, k : string ) => Object.prototype.hasOwnProperty.call( o, k );
+
+// every expression in a typed literal, through lists and the known keys of its objects, replaced by what `f` makes of it
+// (a list or an object is changed in place: the callers hold copies made by `clone`, and a string is returned changed)
+function mapExpressions( v : unknown, f : ( expression : string ) => string ) : unknown {
+    if (typeof v == "string") return f( v );
+    if (Array.isArray( v )) { for (let i = 0; i < v.length; i++) v[i] = mapExpressions( v[i], f ); return v; }
+    if (v != null && typeof v == "object") { const o = v as Record<string, unknown>; for (const k of VALUE_KEYS) if (own( o, k )) o[k] = mapExpressions( o[k], f ); }
+    return v;
+}
 
 /** An id made from a name: letters, digits and _, not starting with a digit, and not one of `taken`. */
 export function freeId( name : string, taken : ( id : string ) => boolean ) : string {
@@ -34,13 +58,15 @@ export function freeId( name : string, taken : ( id : string ) => boolean ) : st
 // what a node's inputs refer to: wires ("@id", "@id.port") and the names in its expressions and points
 function uses( node : GraphNode, t : GraphNodeType | null ) : { wires : Array<{ port : string, id : string, out : string | null }>, names : Set<string> } {
     const wires : Array<{ port : string, id : string, out : string | null }> = [], names = new Set<string>();
+    const read = ( v : string ) => { for (const w of v.replace( /@([A-Za-z_][A-Za-z0-9_]*)(\.value)?/g, "$1" ).match( WORD ) ?? []) names.add( w ); return v; };
     for (const [k, v] of Object.entries( node.in ?? {} )) {
-        if (typeof v != "string") continue;
+        // a typed literal (a point, a plane, a curve ...) is a list or an object whose strings are expressions; a string is a wire when it is a reference
+        const typed = typedLiteral( t?.inputs[k] );
+        if (typeof v != "string") { if (typed) mapExpressions( v, read ); continue; }
         const m = REF.exec( v.trim() );
         if (m) { wires.push( { port : k, id : m[1], out : m[2] ?? null } ); continue; }
         const kind = t?.inputs[k]?.kind;
-        if (kind == "number" || kind == "function" || kind == "points" || kind == "profile")
-            for (const w of v.replace( /@([A-Za-z_][A-Za-z0-9_]*)(\.value)?/g, "$1" ).match( WORD ) ?? []) names.add( w );
+        if (kind == "number" || kind == "function" || kind == "points" || kind == "profile" || typed) read( v );
     }
     return { wires, names };
 }
@@ -50,14 +76,15 @@ function uses( node : GraphNode, t : GraphNodeType | null ) : { wires : Array<{ 
 function renameIn( node : GraphNode, t : GraphNodeType | null, wire : ( id : string, out : string | null ) => string | null,
     name : ( id : string ) => string | null, face : ( id : string ) => string | null ) {
     if (node.in == null) return;
+    const rename = ( v : string ) => v.replace( /@([A-Za-z_][A-Za-z0-9_]*)/g, ( all, id : string ) => { const n = name( id ); return n == null ? all : "@" + n; } )
+        .replace( WORD, w => name( w ) ?? w );
     for (const [k, v] of Object.entries( node.in )) {
-        if (typeof v != "string") continue;
+        const typed = typedLiteral( t?.inputs[k] );
+        if (typeof v != "string") { if (typed) mapExpressions( v, rename ); continue; }
         const m = REF.exec( v.trim() );
         if (m) { const w = wire( m[1], m[2] ?? null ); if (w != null) node.in[k] = w; continue; }
         const kind = t?.inputs[k]?.kind;
-        if (kind == "number" || kind == "function" || kind == "points" || kind == "profile")
-            node.in[k] = v.replace( /@([A-Za-z_][A-Za-z0-9_]*)/g, ( all, id : string ) => { const n = name( id ); return n == null ? all : "@" + n; } )
-                .replace( WORD, w => name( w ) ?? w );
+        if (kind == "number" || kind == "function" || kind == "points" || kind == "profile" || typed) node.in[k] = rename( v );
         else if (kind == "text")
             // "s.side.3|*", "*crank/disc.top": a feature id after a pattern's start, a "|", a "*" or a ","
             node.in[k] = v.replace( /(?<![A-Za-z0-9_/.])([A-Za-z_][A-Za-z0-9_]*)(?=[./])/g, ( all, id : string ) => face( id ) ?? all );
@@ -76,9 +103,15 @@ export interface Made {
 /**
  * Makes a component of the selected nodes of `graph` (a top document or a component being edited; `library` is the top
  * document's). The component's inputs are its number nodes: the selected number nodes that nothing outside uses, and
- * a copy of each number the selection takes from outside (the instance is wired to the original, so the graph builds
- * the same). Its outputs are the selected solids used outside or exported, else the selection's last solids. Refused,
- * with a message, when the selection takes a solid from outside it, or holds no solid.
+ * a copy of each number (or integer) the selection takes from outside (the instance is wired to the original, so the graph
+ * builds the same). Its outputs are the selected solids used outside or exported, else the selection's last solids.
+ *
+ * Make component takes numbers only from outside (the owner's decision of 2026-11-30 on #175; typed inputs, points and
+ * curves, are #218, and the limit is written in docs/formats.md): the selection may take a number, an integer or a solid
+ * from a node outside it, and a solid is refused. Any other value (a point, a vector, a plane, a domain, a curve, a surface,
+ * a mesh, a boolean, a colour) is refused with a message that names the node, the type and the node it comes from. Inside
+ * the component typed values work: the names in a point, a vector, a domain, a plane, a curve or a surface written in a
+ * selected node are used, and renamed, as in a number input. Refused too, with a message, when the selection holds no solid.
  * `values`: number nodes' current values, for those that are expressions.
  */
 export function makeComponent( graph : GraphDocument, selected : Array<string>, title : string, library : Library, values : Record<string, number> = {} ) : Made {
@@ -86,18 +119,33 @@ export function makeComponent( graph : GraphDocument, selected : Array<string>, 
     const tOf = ( id : string ) => typeOf( g.nodes[id], library );
     const sel = new Set( selected.filter( id => g.nodes[id] != null ) );
     const outside = () => Object.keys( g.nodes ).filter( id => !sel.has( id ) );
-    // a selected number node that something outside uses stays outside
-    for (const id of [...sel]) if (g.nodes[id].type == "number" && outside().some( o => { const u = uses( g.nodes[o], tOf( o ) ); return u.names.has( id ) || u.wires.some( w => w.id == id ); } )) sel.delete( id );
-    if (![...sel].some( id => !givesNumber( tOf( id ) ) )) throw new Error( "Select at least one solid node to make a component" );
+    // a selected value node (a number, an integer, a point, a curve ...) that something outside uses stays outside
+    const isValue = ( id : string ) => { const t = tOf( id ); return g.nodes[id].type == "number" || g.nodes[id].type == "integer" || (t != null && !givesNumber( t ) && !givesSolid( t )); };
+    for (const id of [...sel]) if (isValue( id ) && outside().some( o => { const u = uses( g.nodes[o], tOf( o ) ); return u.names.has( id ) || u.wires.some( w => w.id == id ); } )) sel.delete( id );
+    // a node that makes a solid (or one whose type is not known: it is not a number)
+    const solid = ( id : string ) => { const t = tOf( id ); return t == null || givesSolid( t ); };
+    if (![...sel].some( solid )) throw new Error( "Select at least one solid node to make a component" );
     const label = ( id : string ) => g.nodes[id].label ?? id;
+    // what a node outside gives through the output a wire names: its type as the document tells it, else as the node type declares it
+    const given = ( id : string, out : string | null ) : WireType | "geometry" | null => {
+        const r = Graph.resolvedType( g, id, out ?? undefined, library );
+        if (r != null) return r.type;
+        const t = tOf( id );
+        return t?.outputs[out ?? Object.keys( t.outputs )[0]] ?? null;
+    };
 
-    // what the selection takes from outside: numbers become the component's parameters; a solid is refused
+    // what the selection takes from outside: numbers and integers become the component's parameters; a solid is refused, and so is every
+    // other value (D-15: numbers only from outside)
     const takes = new Set<string>();
     for (const id of sel) {
         const u = uses( g.nodes[id], tOf( id ) );
         for (const w of u.wires) if (!sel.has( w.id ) && g.nodes[w.id] != null) {
-            if (!givesNumber( tOf( w.id ) )) throw new Error( `"${label( id )}" takes the solid of "${label( w.id )}", which is not selected: select it too, or leave "${label( id )}" out` );
-            takes.add( w.id );
+            const have = given( w.id, w.out );
+            if ((have == "number" || have == "integer") && givesNumber( tOf( w.id ) )) { takes.add( w.id ); continue; }
+            if (have == null || have == "solid" || have == "number" || have == "integer")
+                throw new Error( `"${label( id )}" takes the solid of "${label( w.id )}", which is not selected: select it too, or leave "${label( id )}" out` );
+            const what = have == "geometry" ? "geometry" : `${Wires.article( have )} ${have}`;
+            throw new Error( `Make component takes numbers only from outside, but "${label( id )}" takes ${what} from "${label( w.id )}", which is not selected: select it too, or leave "${label( id )}" out` );
         }
         for (const n of u.names) if (!sel.has( n ) && givesNumber( tOf( n ) )) takes.add( n );
     }
@@ -119,8 +167,8 @@ export function makeComponent( graph : GraphDocument, selected : Array<string>, 
     const instanceIn : { [k : string] : ModelValue } = {};
     [...takes].forEach( ( id, i ) => {
         const n = g.nodes[id];
-        const own = n.type == "number" ? n.in?.value : undefined;
-        const value : ModelValue = typeof own == "number" ? own : values[id] ?? 0;
+        const written = n.type == "number" || n.type == "integer" ? n.in?.value : undefined;
+        const value : ModelValue = typeof written == "number" ? written : values[id] ?? 0;
         c.nodes[id] = { type : "number", in : { value }, ...(n.label != null ? { label : n.label } : {}) };
         cv[id] = { x : left - 300, y : top + i * 120 };
         if (params[id] != null) cp[id] = params[id];
@@ -130,13 +178,13 @@ export function makeComponent( graph : GraphDocument, selected : Array<string>, 
     // outputs: the selected solids that something outside uses or the graph exports
     const outName = ( id : string, out : string | null ) => out == null ? id : `${id}_${out.replace( /[^A-Za-z0-9_-]/g, "_" )}`;
     const exported = new Map<string, { id : string, out : string | null }>();
-    const consider = ( id : string, out : string | null ) => { if (sel.has( id ) && !givesNumber( tOf( id ) )) exported.set( outName( id, out ), { id, out } ); };
+    const consider = ( id : string, out : string | null ) => { if (sel.has( id ) && solid( id )) exported.set( outName( id, out ), { id, out } ); };
     for (const o of outside()) for (const w of uses( g.nodes[o], tOf( o ) ).wires) consider( w.id, w.out );
     for (const v of Object.values( g.outputs ?? {} )) { const m = REF.exec( String( v ).trim() ); if (m) consider( m[1], m[2] ?? null ); }
     if (exported.size == 0) {
         // nothing outside uses the selection: its last solids, those no selected node takes
         const taken = new Set( [...sel].flatMap( id => uses( g.nodes[id], tOf( id ) ).wires.map( w => w.id ) ) );
-        for (const id of sel) if (!givesNumber( tOf( id ) ) && !taken.has( id )) exported.set( id, { id, out : null } );
+        for (const id of sel) if (solid( id ) && !taken.has( id )) exported.set( id, { id, out : null } );
     }
     for (const [n, w] of exported) c.outputs[n] = "@" + w.id + (w.out != null ? "." + w.out : "");
 

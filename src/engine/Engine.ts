@@ -1,5 +1,5 @@
 import { Graph, GraphError } from "../model/Graph.js";
-import type { GraphOptions, GraphResult } from "../model/Graph.js";
+import type { GraphDocument, GraphOptions, GraphResult, GraphValue, GraphValues } from "../model/Graph.js";
 import { Meshes } from "./Meshes.js";
 import { PROTOCOL_FIELDS } from "./Protocol.js";
 import type { EngineFailure, EngineLook, EnginePort, EngineReply, EvaluateRequest, ExportRequest, Extras, ShelfReply } from "./Protocol.js";
@@ -20,6 +20,14 @@ const looksOf = ( r : GraphResult ) : Array<EngineLook> | undefined => r.looks?.
 const yieldToQueue = () => new Promise<void>( res => setTimeout( res, 0 ) );
 
 const messageOf = ( err : unknown ) : string => err instanceof Error ? err.message : String( err );
+
+// the buffers of the previews' typed arrays, to transfer with the reply (each preview made its own)
+const buffersOf = ( values : Array<GraphValue> ) : Array<ArrayBuffer> => values.flatMap( v => {
+    const p = v.preview;
+    if (p == null) return [];
+    const arrays : Array<Float32Array | Uint32Array> = "polyline" in p ? [p.polyline] : [p.pos, p.idx, ...(p.loops ?? [])];
+    return arrays.map( a => a.buffer as ArrayBuffer );
+} );
 
 // where an evaluation failed, when it says so (a GraphError); the parts it does not name are left out
 const failureOf = ( err : unknown ) : { failure? : EngineFailure } => {
@@ -151,16 +159,19 @@ export class Engine {
         let r : GraphResult;
         try { r = this.graph.evaluate( doc, { output, resolve : this.options.resolve } ); }
         catch (err) {
-            say( { kind : "result", view, seq, ok : false, error : messageOf( err ), ...failureOf( err ), ms : performance.now() - t } );
+            // refused or failed: still the values that compile, and where it failed
+            const ms = performance.now() - t, found = this.values( doc );
+            say( { kind : "result", view, seq, ok : false, error : messageOf( err ), ...failureOf( err ), ms, values : found.values }, buffersOf( found.values ) );
             say( { kind : "done", view, seq, superseded : false } );
             return;
         }
         // the analysis mesh before the view mesh, as the editor's worker builds them: building the view first changes
         // the analysis mesh of some results (#220)
-        const a = Meshes.analysis( r );
-        say( { kind : "result", view, seq, ok : true, pos : a.pos, idx : a.idx, face : a.face, names : a.names, normal : a.normal, ms : performance.now() - t,
+        const a = Meshes.analysis( r ), ms = performance.now() - t, found = this.values( doc );
+        say( { kind : "result", view, seq, ok : true, pos : a.pos, idx : a.idx, face : a.face, names : a.names, normal : a.normal, ms,
             volume : r.result.report.volume, faces : r.faceNames.length, verdict : { kind : r.verdict.kind, reasons : r.verdict.reasons }, nodes : r.nodes,
-            model : r.model, params : r.parameters, looks : looksOf( r ) }, a.transfer );
+            model : r.model, params : r.parameters, looks : looksOf( r ), values : found.values, ...(found.error != null ? { error : found.error } : {}) },
+            [...a.transfer, ...buffersOf( found.values )] );
         if (await this.superseded( send, view, seq )) {
             say( { kind : "done", view, seq, superseded : true } );
             return;
@@ -207,7 +218,7 @@ export class Engine {
         say( { kind : "shelf", view, seq, ok : failed.length == 0, shelf : true, off, ms : performance.now() - t, volume, faces : 0, nodes, params,
             verdict : { kind : buildable == shown ? "buildable" : buildable + unproven == shown ? "unproven" : "visual",
                 reasons : [`${buildable} of ${shown} outputs buildable` + (unproven > 0 ? `, ${unproven} unproven` : ""), ...(off.length ? [`switched off: ${off.join( ", " )}`] : []), ...failed] },
-            ...(failed.length > 0 ? { error : failed.join( "; " ) } : {}), failures } );
+            ...(failed.length > 0 ? { error : failed.join( "; " ) } : {}), failures, values : this.values( doc, [] ).values } );
         for (const [name, r] of built) {
             if (await stale()) return;
             const v = Meshes.view( this.graph, r );
@@ -224,6 +235,13 @@ export class Engine {
             const f = Meshes.printStl( this.graph, r, q.name ?? id );
             say( { kind : "file", id, format, ok : true, data : f.data, triangles : f.triangles, deviation : f.deviation, verdict : r.verdict.kind }, [f.data] );
         } catch (err) { say( { kind : "file", id, format, ok : false, error : messageOf( err ), ...failureOf( err ) } ); }
+    }
+
+    // the document's values (`Graph.values`), with the previews of `preview` (default: the document's `view.preview`); a
+    // document whose values cannot even be asked gives none, and the message
+    private values( doc : GraphDocument, preview? : Array<string> ) : GraphValues {
+        try { return this.graph.values( doc, { resolve : this.options.resolve, ...(preview != null ? { preview } : {}) } ); }
+        catch (err) { return { values : [], error : messageOf( err ) }; }
     }
 
     // the newest seq of each view of one connection
