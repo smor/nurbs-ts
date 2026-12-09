@@ -31,7 +31,8 @@
     "viewer": "node viewer/build.mjs",
     "ratchets": "node scripts/check-ratchets.mjs",
     "editor": "node editor/build.mjs",
-    "schema": "node scripts/schema.mjs"
+    "schema": "node scripts/schema.mjs",
+    "check-page": "node scripts/check-page/build.mjs"
   },
   "keywords": [
     "NURBS",

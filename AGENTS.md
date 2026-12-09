@@ -199,6 +199,14 @@ and explain why.
   `npm run gate:full` every night (the whole suite, about 6 minutes on four cores, then coverage, about 30). A test
   that takes 3 seconds or more ends its title with ` @slow`; `npm run check-slow` on the nightly report fails at 5.
   Slow suites take their time budget from `test/support/budget.cjs`, which scales it under coverage only.
+- **The owner checks behaviour, not code** (#278, `docs/check-pages.md`). The owner is the product owner and judges
+  what a change does; the gates and a fresh reviewer agent judge the code. Before building, the issue gets a section
+  "How you'll check it" (what to open, what to do, what to see, in plain words), and the owner approves it before work
+  starts. Every pull request links a check page made with `npm run check-page` on its commit: the parts it affects
+  before and after (in 3D where there is geometry), the numbers that matter with what changed highlighted, what was
+  not checked, the gate counts and the reviewer's verdict. When something must run locally, it is one command on the
+  page. A change with nothing visible says so, and its page shows that nothing visible changed. A question to the
+  owner is a decision about behaviour (the options, with a recommendation), never "is this code right?".
 
 ## For AI agents in particular
 
