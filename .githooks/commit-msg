@@ -1,3 +1,0 @@
-#!/bin/sh
-# The shared check (smor/.github), then this repository's own checks, if any, below it.
-"$(dirname "$0")/smor/commit-msg" "$@" || exit 1
