@@ -46,7 +46,7 @@ Every track protects these.
 | Drawing code | written twice; `editor/main.tsx` mixes canvas and 3D | one scene format and one adapter for every app |
 | Engine | inside the editor | a package with a typed protocol |
 | Document format | refuses unknown keys, so it cannot be extended without forking | extensions on glTF's pattern |
-| Wires | 13 typed wires (#175, done): numbers, points, vectors, planes, curves, surfaces, solids, meshes, text, colours | lists and lacing (#176); text reaching a port (#219); exact rails on wired curves (#217) |
+| Wires | 13 typed wires (#175, done): number, integer, boolean, domain, point, vector, plane, curve, surface, solid, mesh, text, colour | lists and lacing (#176); text reaching a port (#219); exact rails on wired curves (#217) |
 | Tests of what is drawn | none | headless rendering checks (#169) |
 | Lint | 47 warnings under a cap of 50 | the cap ratcheted down |
 
@@ -92,14 +92,14 @@ The test that closes each milestone:
 
 1. **One engine, one view.** The engine package passes nurbs-ts's own tests; the editor and the viewer draw
    through the adapter with no visible change; a part's weight comes from its material. (507 building its parts
-   through the engine moved to milestone 3: the owner's decision of 3 December 2026.)
+   through the engine moved out on 3 December 2026 and into milestone 3 on 10 December, #227.)
 2. **Curves on wires.** A document wires one curve into a pipe and a sweep and matches the inline form to 1e-12; a
    profile drawn as a sketch with constraints solves, says whether it is fully constrained, and solves again when a
    dimension changes; a plain HTML page embeds `nurbs-view` with the view cube and a capped section only; a STEP
    export re-imports in OpenCascade with every face's name.
-3. **Customize and exchange.** 507 builds its parts through the engine package, and its own probe reads every field
-   it uses (#227); a customizer page for a 507 part exports STEP and 3MF that OpenCascade and a slicer read as closed
-   solids; a supplier bolt imported from STEP cuts its own hole.
+3. **Customize and exchange.** 507 builds its parts through the engine package (#227); a customizer page for a
+   507 part exports STEP and 3MF that OpenCascade and a slicer read as closed solids; a supplier bolt imported from
+   STEP cuts its own hole.
 4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
    part and a bill of materials.
 
