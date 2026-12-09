@@ -116,3 +116,15 @@ Resume file: .planning/phases/04-wire-types/04-UI-SPEC.md
   - line 50 gives the lint cap as 60, but it is 50;
   - #217, #218, #219 and #222 aren't named.
 - #217's title still says `rail: "exact"`, but that name is taken.
+
+## 2026-12-09
+- **#228 merged** (18:59Z). #175 is closed, so phase 4 is done.
+- Main was merged into the branch by another session (2cf77c8). That merge re-recorded `wire-baseline.json`:
+  main's Boolean fixes moved 14 volumes. Checked against main's own build: all 32 parts match.
+- b212b46 added test/testEngineValues.cjs (12 tests).
+- Check page: https://claude.ai/artifact/DtyZUGPQJ8DtPMi99riFZY. It was built by
+  scratchpad/check228/data.cjs, which is not in the repo yet.
+- The owner works as product owner: every PR gets a check page (memory: owner-is-product-owner).
+  The working agreement is still to be written as a PR.
+- **Next:** #227 is the prerequisite of the 507 request and has no `ready-for-agent` label.
+  Phase 5 (#177) is not planned.
