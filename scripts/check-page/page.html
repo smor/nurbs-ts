@@ -125,7 +125,7 @@ document.title = X.title || 'Check page';
 $('title').textContent = X.title || '';
 $('finding').textContent = X.finding || '';
 $('meta').textContent = 'Built from commit ' + D.commit.short + ' of ' + D.commit.branch + ' (' + D.commit.date.slice(0, 10) + ')' +
-  (D.before ? ', compared with ' + D.before.short + ' of ' + D.before.branch : '') +
+  (D.before ? ', compared with ' + D.before.short + (D.before.branch !== 'HEAD' ? ' of ' + D.before.branch : '') : '') +
   '. Every number below was computed from those builds by scripts/check-page, not typed in.';
 
 const parts = D.docs.flatMap(d => d.outputs.map(o => ({ name: label(d, o), file: d.file, ...o })));
