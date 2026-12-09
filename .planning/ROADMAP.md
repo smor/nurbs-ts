@@ -114,7 +114,7 @@ Plans:
 - [ ] 02-02-PLAN.md — Edges and seams that index the mesh's own vertices, from ShellMesher's samples and the analysis mesh's face boundaries; no mesh changes (SCN-01)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-03-PLAN.md — The engine emits scenes sharing the reply's arrays; layouts (shelf, nesting) behind one src/scene interface the apps call, the engine never lays out (the owner, #194, 2026-12-03); every digest equal (SCN-05)
+- [ ] 02-03-PLAN.md — The engine emits scenes sharing the reply's arrays; the shelf behind one src/scene Layout interface the apps call, the engine never lays out; exhibits in the document, jobs outside (the owner, #194, 2026-12-09); every digest equal (SCN-05)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 02-04-PLAN.md — The editor and the viewer read scenes, the arrays they hand to three.js equal to before (SCN-05)

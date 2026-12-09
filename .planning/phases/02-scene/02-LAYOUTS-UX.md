@@ -1,5 +1,7 @@
 # Layouts: who arranges parts, when, and where it is kept
 
+**Decided:** option B, the owner's decision of 2026-12-09 on #194 (https://github.com/smor/nurbs-ts/issues/194#issuecomment-7562626318): exhibits in the document, jobs outside, on-screen choice as app state.
+
 A user-journey analysis, asked by the owner on 2026-12-03 ("an editor takes a model and lays it out one way, 507
 other ways for laser cutting or 3D printing: should this be stored in the model?"). It reads 507's fabrication
 pipeline (smor/507 `docs/DESIGN.md` §10 and §12, read only) next to the editor's shelf.

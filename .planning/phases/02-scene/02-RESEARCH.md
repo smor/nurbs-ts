@@ -39,13 +39,13 @@ Lines    { pos, idx, edge?, names? }           // segments; edge = which named e
 ```
 
 - **Part = one output, or one shelf piece.** `transform` is a 4×4 column-major matrix in 64-bit numbers. **The engine
-  never lays parts out** (the owner's decision on #194, 2026-12-03): it emits every part at its model position (identity transform) with its
-  exact bounds. Layouts are a way of looking at parts (they read `view`, which `Graph.hash` leaves out of the
-  engine's cache key), and they are many: the shelf (editor/shelf.ts) and 2D nesting on sheets (today in 507,
-  `packages/fab/src/laser.ts`) exist, exploded views and assemblies will come. So `src/scene/Layout.ts` defines one
-  interface (parts with exact bounds in; a transform and a frame per part, frames and labels out), with the shelf
-  and a nesting layout as its first two implementations. Apps pick one and set the transforms in their own scene;
-  labels are drawn by the apps.
+  never lays parts out** (the owner, #194, 2026-12-03): it emits every part at its model position (identity transform)
+  with its exact bounds. Layouts are stored by kind (the owner's decision of 2026-12-09 on #194 (https://github.com/smor/nurbs-ts/issues/194#issuecomment-7562626318)): **exhibits** the author composes (the
+  ceramics shelf, later exploded views) stay in the document, as `view.shelf` today; **jobs** decided by machines,
+  stock and batches (laser nesting, print plates) live in job files that point at the models, never in a model;
+  **what is on screen** is app state. `src/scene/Layout.ts` defines the one code interface (parts with exact bounds
+  in; a transform and a frame per part, frames and labels out) with the shelf behind it in phase 2; nesting comes over
+  with a job format in milestone 3. The analysis: `02-LAYOUTS-UX.md`.
 - **In memory** (engine to app, `postMessage`): typed arrays, transferred. A part's `mesh` holds **the same typed
   arrays** as the reply's `pos`, `idx`, `face`, `normal`, so nothing is copied and every digest stays as it is.
 - **On disk / as JSON** (`SceneCodec.write` / `read`): glTF's split. The JSON holds `buffers` (one, base64 or a
@@ -76,12 +76,9 @@ they are because the arrays are the same numbers (checked array by array).
 ## 3. Questions for the owner (at the plan review)
 
 1. **Edges of the analysis mesh:** from face-name boundaries (no seams there), and seams only on the view mesh. OK?
-2. **Answered** (the owner's decision on #194, 2026-12-03): the engine does not lay parts out; layouts live in `src/scene` behind one interface,
-   because there are many (shelf, 2D nesting, more to come).
-   **Decided (the owner, #194, 2026-12-03):** `view.layouts` (named entries, each with a `kind` and its params)
-   replaces `view.shelf`, with no default key: the default is no layout. A conversion script rewrites nurbs-ts's
-   documents; 507's are converted when 507 next moves. Kerf goes with the machine settings, never in a layout.
-   A converted document no longer opens on the shelf by itself: the editor lets the user pick (it may remember the
-   last choice per document outside the format).
+2. **Answered** (the owner's decision of 2026-12-09 on #194 (https://github.com/smor/nurbs-ts/issues/194#issuecomment-7562626318), amending those of 2026-12-03): the engine does not lay parts out;
+   exhibits stay in the document (`view.shelf`, unchanged), jobs live outside models (milestone 3), what is on
+   screen is app state. The `view.layouts` map and its `nesting` kind are dropped. Whether `view.shelf` later becomes
+   a named map of exhibits is open; it stays singular unless the owner asks.
 3. **The exact-data slot** as above (reserved types, round-trip test, not filled until #254). OK, or keep it out
    of phase 2 entirely?
