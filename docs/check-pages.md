@@ -60,14 +60,15 @@ see. The owner approves it on the issue. The check page is then built to show ex
    for all its outputs, or for the outputs named after a colon (`doc.graph.json:tube,groove`). Per output the page
    records:
    - the volume, closedness and genus (`checkClosedManifold`), the face names and the kernel's verdict;
-   - the view mesh (vertices rounded to 1e-3 mm, with each triangle's face), its shape (a SHA-256 of the rounded mesh)
-     and its bounding box.
+   - the view mesh (vertices rounded to 1e-3 mm, with each triangle's face), its shape (a SHA-256 of the rounded mesh),
+     its bounding box, and its face boundaries (a SHA-256 of each triangle's face).
 
    With `--before`, the same is measured on that build, and the page names what changed: "volume" (beyond a relative
    1e-9, the round-off of the volume sum; any smaller difference is shown but not highlighted), "shape" (the rounded
-   mesh differs), "position" (the bounding box moved), "closed", "holes", "face names", "verdict" or "refused". A
-   part that changed can be turned in 3D both before and after. When the before build is the same commit as the
-   after, the script and the page warn that nothing is compared.
+   mesh differs), "position" (the bounding box moved), "face boundaries" (triangles passed from one face to another
+   over the same mesh), "closed", "holes", "face names", "verdict" or "refused". A part that changed can be turned in
+   3D both before and after. When the before build is the same commit as the after, the script and the page warn that
+   nothing is compared.
 
    `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
    and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.

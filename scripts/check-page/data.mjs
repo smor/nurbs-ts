@@ -34,7 +34,15 @@ export function refusal({ dirty, distTime, sourceTime, label = 'the tree' }) {
 	return null;
 }
 
-const git = (root, ...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+/**
+ * The environment without git's repository variables. A git hook (pre-push runs the gate) sets GIT_DIR and others,
+ * which would make `git -C <root>` read the hook's repository instead of <root>.
+ */
+export function gitEnv(env = process.env) {
+	return Object.fromEntries(Object.entries(env).filter(([ k ]) => !k.startsWith('GIT_')));
+}
+
+const git = (root, ...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', env: gitEnv() }).trim();
 
 function newest(dir) {
 	let t = 0;
@@ -74,7 +82,8 @@ export async function load(root) {
  * Evaluates one output of a document and measures it. A refused document gives `{ error }`.
  * Besides the numbers it records the view mesh's shape: `shape`, a SHA-256 of the rounded vertices and the
  * triangles, and `box`, the rounded bounding box `[minX, minY, minZ, maxX, maxY, maxZ]`, so that a part that moved
- * or was mirrored is seen as changed even when its volume and face names are not.
+ * or was mirrored is seen as changed even when its volume and face names are not; and `boundaries`, a SHA-256 of
+ * each triangle's face, so that a face boundary that moves over an unchanged mesh is seen too.
  * @param lib the built library (`load(root)`)
  * @param {boolean} withMesh whether to keep the view mesh itself (to draw it)
  */
@@ -101,6 +110,7 @@ export function measure(lib, doc, output, withMesh) {
 		};
 		m.shape = shapeHash(mesh);
 		m.box = boxOf(mesh.v);
+		m.boundaries = faceHash(mesh, faces);
 		if (withMesh) m.mesh = mesh;
 	}
 	return m;
@@ -112,6 +122,18 @@ export function shapeHash(mesh) {
 	h.update(mesh.v.map(x => x.toFixed(3)).join(' '));
 	h.update('|');
 	h.update(mesh.t.join(' '));
+	return h.digest('hex');
+}
+
+/**
+ * A SHA-256 of which face each triangle belongs to, by name. The shape hash leaves it out, so that a face boundary
+ * that moves over the same mesh (triangles passing to the neighbouring face, as a fillet bug would do) is named on
+ * its own, as "boundaries".
+ */
+export function faceHash(mesh, faces) {
+	const h = createHash('sha256');
+	h.update(mesh.f.join(' '));
+	if (faces) h.update('|' + faces.join('\n'));
 	return h.digest('hex');
 }
 
@@ -137,11 +159,12 @@ export function volumeChanged(a, b) {
 	return Math.abs(a - b) > VOLUME_RTOL * Math.max(Math.abs(a), Math.abs(b));
 }
 
-const FIELDS = [ 'error', 'closed', 'genus', 'faces', 'verdict', 'shape', 'box' ];
+const FIELDS = [ 'error', 'closed', 'genus', 'faces', 'verdict', 'shape', 'box', 'boundaries' ];
 
 /**
  * The fields of a measure that differ between before and after: `volume` beyond VOLUME_RTOL, `shape` when the
- * rounded view mesh differs, `position` when its bounding box moved, and the others exactly.
+ * rounded view mesh differs, `position` when its bounding box moved, `boundaries` when triangles changed face, and
+ * the others exactly.
  */
 export function changes(before, after) {
 	const out = [];

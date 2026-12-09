@@ -91,7 +91,7 @@ li{margin-bottom:6px}
   <h2>The parts, measured</h2>
   <p id="parts-lead"></p>
   <div class="scroll"><table class="stack" id="parts"><thead><tr></tr></thead><tbody></tbody></table></div>
-  <p class="meta">Volumes in mm³. "Closed" means a watertight solid with no open edges; "holes" is the genus, the number of holes through it. A highlighted cell differs from the build before: a volume beyond a relative 1e-9 (the round-off of the volume sum), and the shape when the view mesh, rounded to 0.001 mm, differs; "position" means its bounding box moved.</p>
+  <p class="meta">Volumes in mm³. "Closed" means a watertight solid with no open edges; "holes" is the genus, the number of holes through it. A highlighted cell differs from the build before: a volume beyond a relative 1e-9 (the round-off of the volume sum), and the shape when the view mesh, rounded to 0.001 mm, differs; "position" means its bounding box moved, and "face boundaries" that triangles passed from one face to another.</p>
 </section>
 
 <section class="band two">
@@ -145,7 +145,7 @@ $('parts-lead').textContent = !D.before ? parts.length + ' parts, measured on th
   : changed.length + ' of ' + parts.length + ' parts changed; the changed cells are highlighted, and the last column says what changed.';
 
 // the names of changed fields, in plain words
-const WORD = { error: 'refused', volume: 'volume', closed: 'closed', genus: 'holes', faces: 'face names', verdict: 'verdict', shape: 'shape', position: 'position' };
+const WORD = { error: 'refused', volume: 'volume', closed: 'closed', genus: 'holes', faces: 'face names', verdict: 'verdict', shape: 'shape', position: 'position', boundaries: 'face boundaries' };
 const signed = x => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toPrecision(3);
 
 // the parts table: one row per output, before and after side by side when there is a before

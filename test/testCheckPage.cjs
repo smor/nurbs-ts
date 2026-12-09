@@ -94,6 +94,27 @@ describe('check pages (#278)', function () {
 		D.changes(D.measure(L, doc, 'lever', false), D.measure(L, mirrored, 'lever', false)).should.eql([]);
 	});
 
+	it('reports triangles that pass to the neighbouring face, over the same vertices and triangles, as face boundaries and nothing else', async function () {
+		var L = await D.load(root);
+		// a kernel whose view meshes give the last quarter of the first face's triangles to the second face
+		var Moved = class extends L.Graph {
+			exportMesh(r, kind) {
+				var v = super.exportMesh(r, kind), names = Array.from(new Set(v.faceNames)), fn = v.faceNames.slice();
+				var last = fn.lastIndexOf(names[0]), n = Math.floor(fn.length / 4);
+				for (var k = Math.max(0, last - n); k <= last; k++) if (fn[k] === names[0]) fn[k] = names[1];
+				return Object.assign({}, v, { faceNames : fn });
+			}
+		};
+		var L2 = Object.assign({}, L, { Graph : Moved });
+		Object.keys(doc.outputs).forEach(function (out) {
+			var a = D.measure(L, doc, out, true), b = D.measure(L2, doc, out, true);
+			b.mesh.v.should.eql(a.mesh.v);
+			b.mesh.t.should.eql(a.mesh.t);
+			a.mesh.f.filter(function (f, i) { return f !== b.mesh.f[i]; }).length.should.be.above(0);
+			D.changes(b, a).should.eql([ 'boundaries' ]);
+		});
+	});
+
 	it('highlights a volume only beyond a relative 1e-9, and keeps the difference', function () {
 		D.VOLUME_RTOL.should.equal(1e-9);
 		D.volumeChanged(1000, 1000 * (1 + 5e-10)).should.be.false();
@@ -132,7 +153,12 @@ describe('check pages (#278)', function () {
 
 	it('refuses a real repository that is dirty, then one whose build is older than its sources', async function () {
 		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-page-'));
-		var git = function () { return cp.execFileSync('git', Array.prototype.slice.call(arguments), { cwd : dir, encoding : 'utf8' }); };
+		// git runs here without the repository variables of a hook around the test (the pre-push hook runs the gate with
+		// GIT_DIR set): with them, the fixture's commit would land on the branch being pushed
+		var git = function () { return cp.execFileSync('git', Array.prototype.slice.call(arguments), { cwd : dir, encoding : 'utf8', env : D.gitEnv() }).trim(); };
+		var head = cp.execFileSync('git', [ 'rev-parse', 'HEAD' ], { cwd : root, encoding : 'utf8', env : D.gitEnv() }).trim();
+		var hookDir = cp.execFileSync('git', [ 'rev-parse', '--absolute-git-dir' ], { cwd : root, encoding : 'utf8', env : D.gitEnv() }).trim();
+		var saved = process.env.GIT_DIR;
 		try {
 			fs.mkdirSync(path.join(dir, 'src'));
 			fs.mkdirSync(path.join(dir, 'dist'));
@@ -150,6 +176,10 @@ describe('check pages (#278)', function () {
 			fs.writeFileSync(path.join(dir, 'dist', 'index.js'), 'export {};\n');
 			fs.utimesSync(path.join(dir, 'dist', 'index.js'), t - 50, t - 50);
 			should(D.refusal(D.stateOf(dir))).be.null();
+			// as inside a hook: the script still reads the temporary repository, not the one in GIT_DIR
+			process.env.GIT_DIR = hookDir;
+			D.commitOf(dir).sha.should.equal(git('rev-parse', 'HEAD'));
+			D.commitOf(dir).sha.should.not.equal(head);
 			// dirty: an untracked file
 			fs.writeFileSync(path.join(dir, 'scratch.txt'), 'x\n');
 			D.refusal(D.stateOf(dir)).should.match(/uncommitted changes \(1\)/);
@@ -166,8 +196,11 @@ describe('check pages (#278)', function () {
 			should(err).not.be.null();
 			err.message.should.match(/^refused: the tree's dist\/ is older than its sources/);
 		} finally {
+			if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved;
 			fs.rmSync(dir, { recursive : true, force : true });
 		}
+		// the repository the test runs in did not move
+		cp.execFileSync('git', [ 'rev-parse', 'HEAD' ], { cwd : root, encoding : 'utf8', env : D.gitEnv() }).trim().should.equal(head);
 	});
 
 	it('builds a page whose data cannot close its script element, and reads back equal', function () {
