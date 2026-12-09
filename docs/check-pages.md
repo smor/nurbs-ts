@@ -18,15 +18,24 @@ see. The owner approves it on the issue. The check page is then built to show ex
 1. Commit the change, then build it: `npm run build`. The script refuses a tree with uncommitted changes (untracked
    files included) and a `dist/` older than the sources in `src/`, so the page always describes one commit, which it
    records.
-2. For a before-and-after comparison, build main in a temporary detached worktree:
+2. For a before-and-after comparison, build main in a temporary detached worktree. These commands work from any
+   worktree of the repository: the temporary worktree goes under the main checkout's `.claude/worktrees/`, named
+   `check-before`, and borrows the current worktree's `node_modules`.
 
    ```
-   git worktree add --detach .claude/worktrees/main-before origin/main
-   (cd .claude/worktrees/main-before && ln -s ../../../node_modules node_modules && npm run build)
+   HERE=$(git rev-parse --show-toplevel)
+   MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+   BEFORE="$MAIN/.claude/worktrees/check-before"
+   git fetch origin && git worktree add --detach "$BEFORE" origin/main
+   ln -s "$HERE/node_modules" "$BEFORE/node_modules"
+   (cd "$BEFORE" && npm run build)
    ```
 
-   Remove it afterwards with `git worktree remove .claude/worktrees/main-before`.
-3. Write the texts, a small JSON file kept outside the repository (each value is shown as plain text, never as markup):
+   Remove it afterwards with `git worktree remove --force "$BEFORE"` (`--force` because of its ignored `dist/` and
+   `node_modules` link).
+3. Keep the log of the gate run on the same commit, so the page reads the test counts from it rather than from your
+   hand: `npm run gate:fast 2>&1 | tee gate.log`.
+4. Write the texts, a small JSON file kept outside the repository (each value is shown as plain text, never as markup):
 
    ```json
    {
@@ -34,25 +43,34 @@ see. The owner approves it on the issue. The check page is then built to show ex
      "finding": "What was seen, in two or three plain sentences.",
      "notChecked": [ "Each thing that was not checked, one per item." ],
      "verdict": "The reviewer agent's verdict: pass, or the blocking findings and how they were fixed.",
-     "gate": { "text": "gate:fast passed: … tests, … @slow tests of the files touched. gate:full was not run.", "figure": "1290", "figureLabel": "tests pass in gate:fast" },
+     "gate": "What else ran and what did not, for example: gate:full was not run.",
      "howToTry": { "intro": "On your Mac, from the repository:", "commands": "git pull\nnpm run editor", "then": "Open … and you should see …" },
      "labels": { "tube": "Tube on the shared curve" }
    }
    ```
 
-4. Build the page:
+5. Build the page, from the root of the worktree:
 
    ```
-   npm run check-page -- --texts texts.json --out index.html --before .claude/worktrees/main-before \
+   npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
      test/fixtures/wires/curve-shared.graph.json editor/samples/wall-bracket.graph.json
    ```
 
-   Each document is evaluated with `new Graph().evaluate()` for all its outputs, or for the outputs named after a
-   colon. Per output the page records the volume, closedness and genus (`checkClosedManifold`), the face names, the
-   kernel's verdict and the view mesh (vertices rounded to 1e-3 mm, with each triangle's face). With `--before`, the
-   same is measured on that build, and every field that differs is highlighted; a part that changed can be turned in
-   3D both before and after. `--data-out data.json` also keeps the measured data; `--data data.json` builds a page
-   from data measured earlier. `node scripts/check-page/data.mjs` measures alone.
+   Each document (inside the repository; a path outside it is refused) is evaluated with `new Graph().evaluate()`
+   for all its outputs, or for the outputs named after a colon (`doc.graph.json:tube,groove`). Per output the page
+   records:
+   - the volume, closedness and genus (`checkClosedManifold`), the face names and the kernel's verdict;
+   - the view mesh (vertices rounded to 1e-3 mm, with each triangle's face), its shape (a SHA-256 of the rounded mesh)
+     and its bounding box.
+
+   With `--before`, the same is measured on that build, and the page names what changed: "volume" (beyond a relative
+   1e-9, the round-off of the volume sum; any smaller difference is shown but not highlighted), "shape" (the rounded
+   mesh differs), "position" (the bounding box moved), "closed", "holes", "face names", "verdict" or "refused". A
+   part that changed can be turned in 3D both before and after. When the before build is the same commit as the
+   after, the script and the page warn that nothing is compared.
+
+   `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
+   and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.
 
 The output is one self-contained HTML file (three.js r128 comes from cdnjs). It is published privately for the owner,
 and **the pull request links it** in its "Check" section.
@@ -77,5 +95,11 @@ recommendation. It is never "is this code right?"; that is the gates' and the re
 - The script measures graph documents only. A change outside the graph (a recipe called from code, the editor's
   look) is shown by the texts and a command to try, not by numbers.
 - A refused document is recorded with its message, not drawn.
-- Comparisons are exact: the kernel is deterministic (`core/Fdlibm`), so any difference in a volume is shown, however
-  small.
+- A stale build is detected by file times only: `dist/index.js` must be newer than every file in `src/` and
+  `tsconfig.json`. A build made from other sources and then touched, or a checkout that leaves old times, is not
+  caught. Run `npm run build` right before the script.
+- The shape is compared on the view mesh rounded to 1e-3 mm, so a change smaller than the rounding, or one that only
+  moves the exact surfaces between the mesh's vertices, is not seen. A difference in the last bit of a vertex that
+  falls on a rounding boundary shows as a changed shape; the kernel is deterministic (`core/Fdlibm`), so on one
+  machine this does not happen between two builds of the same sources.
+- The gate counts are read from the log given; the script does not check that the log comes from the same commit.

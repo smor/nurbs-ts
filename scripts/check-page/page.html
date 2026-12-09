@@ -52,6 +52,8 @@ th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8p
 td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.chg{background:var(--chg);color:var(--bad);font-weight:600}
+.warn{border-left:3px solid var(--bad);padding:6px 0 6px 12px;color:var(--bad);font-weight:600}
+.diff{display:block;font-size:13px;font-weight:400}
 .yes{color:var(--ok);font-weight:600;white-space:nowrap}
 .no{color:var(--bad);font-weight:600;white-space:nowrap}
 code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;overflow-wrap:anywhere}
@@ -70,6 +72,7 @@ li{margin-bottom:6px}
   <h1 id="title"></h1>
   <p class="lead" id="finding"></p>
   <p class="meta" id="meta"></p>
+  <p class="warn" id="warn" hidden></p>
   <div class="figs" id="figs"></div>
 </header>
 
@@ -88,7 +91,7 @@ li{margin-bottom:6px}
   <h2>The parts, measured</h2>
   <p id="parts-lead"></p>
   <div class="scroll"><table class="stack" id="parts"><thead><tr></tr></thead><tbody></tbody></table></div>
-  <p class="meta">Volumes in mm³. "Closed" means a watertight solid with no open edges; "holes" is the genus, the number of holes through it. A highlighted cell differs from the build before.</p>
+  <p class="meta">Volumes in mm³. "Closed" means a watertight solid with no open edges; "holes" is the genus, the number of holes through it. A highlighted cell differs from the build before: a volume beyond a relative 1e-9 (the round-off of the volume sum), and the shape when the view mesh, rounded to 0.001 mm, differs; "position" means its bounding box moved.</p>
 </section>
 
 <section class="band two">
@@ -133,12 +136,17 @@ const changed = parts.filter(p => p.changed.length > 0);
 const figs = [];
 if (D.before) figs.push([ (parts.length - changed.length) + ' of ' + parts.length, 'parts unchanged against ' + D.before.short, changed.length > 0 ]);
 figs.push([ parts.filter(p => p.after.closed).length + ' of ' + parts.length, 'parts are closed solids', parts.some(p => !p.after.closed) ]);
-if (X.gate && X.gate.figure) figs.push([ X.gate.figure, X.gate.figureLabel || 'tests pass', false ]);
+if (D.gate) figs.push([ String(D.gate.passing), 'tests pass in the gate log' + (D.gate.failing ? ', ' + D.gate.failing + ' fail' : ''), D.gate.failing > 0 ]);
+if (D.sameCommit) { $('warn').hidden = false; $('warn').textContent = 'The build before is the same commit as the build after (' + D.commit.short + '), so this page compares nothing.'; }
 $('figs').append(...figs.map(f => el('div', { className: 'fig1' + (f[2] ? ' bad' : '') }, el('b', { textContent: f[0] }), el('span', { textContent: f[1] }))));
 
 $('parts-lead').textContent = !D.before ? parts.length + ' parts, measured on this commit only (no build before was given).'
-  : changed.length === 0 ? 'All ' + parts.length + ' parts give the same volume, closedness, holes, face names and verdict as before.'
-  : changed.length + ' of ' + parts.length + ' parts changed; the changed cells are highlighted.';
+  : changed.length === 0 ? 'All ' + parts.length + ' parts give the same volume, closedness, holes, face names, verdict, shape and position as before.'
+  : changed.length + ' of ' + parts.length + ' parts changed; the changed cells are highlighted, and the last column says what changed.';
+
+// the names of changed fields, in plain words
+const WORD = { error: 'refused', volume: 'volume', closed: 'closed', genus: 'holes', faces: 'face names', verdict: 'verdict', shape: 'shape', position: 'position' };
+const signed = x => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toPrecision(3);
 
 // the parts table: one row per output, before and after side by side when there is a before
 const val = (m, f) => m.error !== undefined ? el('span', { className: 'no', textContent: 'Refused' }) : f(m);
@@ -152,22 +160,26 @@ const fields = [
 const head = $('parts').querySelector('thead tr'), body = $('parts').querySelector('tbody');
 const heads = [ [ 'Part', false ] ];
 fields.forEach(f => { if (D.before) heads.push([ f[0] + ' before', f[3] ]); heads.push([ f[0] + (D.before ? ' after' : ''), f[3] ]); });
+if (D.before) heads.push([ 'What changed', false ]);
 head.append(...heads.map(h => el('th', { className: h[1] ? 'n' : '', textContent: h[0] })));
 parts.forEach(p => {
   const tr = el('tr'), cell = (l, n, chg, content) => { const td = el('td', { className: (n ? 'n' : '') + (chg ? ' chg' : '') }, content); td.dataset.l = l; return td; };
   tr.append(cell('Part', false, false, p.name));
   fields.forEach(f => {
     const chg = p.changed.includes(f[1]) || p.changed.includes('error');
-    const add = (m, l) => tr.append(cell(l, f[3], chg, val(m, f[2])));
+    const add = (m, l, extra) => { const td = cell(l, f[3], chg, val(m, f[2])); if (extra) td.append(extra); tr.append(td); };
     if (D.before) add(p.before, f[0] + ' before');
-    add(p.after, f[0] + (D.before ? ' after' : ''));
+    // the difference in volume is shown whenever it is not zero, highlighted only beyond the tolerance
+    const diff = f[1] === 'volume' && D.before && p.volumeDiff ? el('span', { className: 'diff', textContent: signed(p.volumeDiff) }) : null;
+    add(p.after, f[0] + (D.before ? ' after' : ''), diff);
   });
+  if (D.before) tr.append(cell('What changed', false, p.changed.length > 0, p.changed.length ? p.changed.map(k => WORD[k] || k).join(', ') : 'nothing'));
   body.append(tr);
 });
 
 $('not-checked').append(...(X.notChecked || []).map(t => el('li', { textContent: t })));
 $('verdict').textContent = X.verdict || 'No reviewer verdict yet.';
-$('gate').textContent = X.gate ? X.gate.text || '' : 'No gate result given.';
+$('gate').textContent = (D.gate ? 'The gate log ' + D.gate.log + ' counts ' + D.gate.passing + ' tests passing, ' + D.gate.failing + ' failing and ' + D.gate.pending + ' pending. ' : '') + (X.gate || (D.gate ? '' : 'No gate result given.'));
 const T = X.howToTry || {};
 $('try-intro').textContent = T.intro || '';
 $('cmd').textContent = T.commands || '';

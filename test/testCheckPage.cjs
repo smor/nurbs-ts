@@ -2,6 +2,8 @@ var should = require('should');
 var fs = require('fs');
 var path = require('path');
 var url = require('url');
+var os = require('os');
+var cp = require('child_process');
 var lib = require('../dist/index.js');
 var Graph = lib.Graph;
 
@@ -70,6 +72,51 @@ describe('check pages (#278)', function () {
 		D.changes({ error : 'refused' }, a).should.containEql('error');
 	});
 
+	it('reports a moved or mirrored copy of curve-shared as changed in shape, and an identical copy as unchanged', async function () {
+		var L = await D.load(root);
+		var same = JSON.parse(JSON.stringify(doc));
+		var moved = JSON.parse(JSON.stringify(doc));
+		[ 'rail', 'spine', 'edge' ].forEach(function (n) { moved.nodes[n].in.z += ' + 256'; });
+		var mirrored = JSON.parse(JSON.stringify(doc));
+		mirrored.nodes.rail.in.x = '-(' + mirrored.nodes.rail.in.x + ')';
+		Object.keys(doc.outputs).forEach(function (out) {
+			var a = D.measure(L, doc, out, false);
+			a.shape.should.match(/^[0-9a-f]{64}$/);
+			D.changes(a, D.measure(L, same, out, false)).should.eql([]);
+			var m = D.changes(a, D.measure(L, moved, out, false));
+			m.should.containEql('shape');
+			m.should.containEql('position');
+		});
+		// the groove follows the mirrored rail: same volume and face names, another shape; the lever does not use the rail
+		var g = D.changes(D.measure(L, doc, 'groove', false), D.measure(L, mirrored, 'groove', false));
+		g.should.containEql('shape');
+		g.should.not.containEql('volume');
+		D.changes(D.measure(L, doc, 'lever', false), D.measure(L, mirrored, 'lever', false)).should.eql([]);
+	});
+
+	it('highlights a volume only beyond a relative 1e-9, and keeps the difference', function () {
+		D.VOLUME_RTOL.should.equal(1e-9);
+		D.volumeChanged(1000, 1000 * (1 + 5e-10)).should.be.false();
+		D.volumeChanged(1000, 1000 * (1 + 2e-9)).should.be.true();
+		D.volumeChanged(null, 1000).should.be.true();
+		var a = measured[0].outputs[0].after;
+		D.changes(Object.assign({}, a, { volume : a.volume * (1 + 1e-12) }), a).should.eql([]);
+	});
+
+	it('refuses a document outside the repository, and data measured at another commit', function () {
+		D.inside(root, FIXTURE).should.equal(FIXTURE);
+		(function () { D.inside(root, '../elsewhere.graph.json'); }).should.throw(/outside the repository/);
+		(function () { D.inside(root, '/etc/passwd'); }).should.throw(/outside the repository/);
+		should(B.reuseRefusal({ commit : { sha : 'a'.repeat(40), short : 'aaaaaaa' } }, 'a'.repeat(40))).be.null();
+		B.reuseRefusal({ commit : { sha : 'a'.repeat(40), short : 'aaaaaaa' } }, 'b'.repeat(40)).should.match(/measured at aaaaaaa, not at HEAD bbbbbbb/);
+	});
+
+	it('reads the test counts from a gate log, summing every mocha run in it', function () {
+		var log = 'x\n  1291 passing (3m)\n  2 pending\n\n  69 passing (40s)\n  1 failing\n';
+		D.parseGateLog(log).should.eql({ passing : 1360, failing : 1, pending : 2, runs : 2 });
+		(function () { D.parseGateLog('no tests here'); }).should.throw(/no "N passing" line/);
+	});
+
 	it('records the commit it ran on', function () {
 		var c = D.commitOf(root);
 		c.sha.should.match(/^[0-9a-f]{40}$/);
@@ -83,8 +130,48 @@ describe('check pages (#278)', function () {
 		D.refusal({ dirty : [], distTime : 1000, sourceTime : 2000 }).should.match(/older than its sources/);
 	});
 
+	it('refuses a real repository that is dirty, then one whose build is older than its sources', async function () {
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-page-'));
+		var git = function () { return cp.execFileSync('git', Array.prototype.slice.call(arguments), { cwd : dir, encoding : 'utf8' }); };
+		try {
+			fs.mkdirSync(path.join(dir, 'src'));
+			fs.mkdirSync(path.join(dir, 'dist'));
+			fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n');
+			fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{}\n');
+			fs.writeFileSync(path.join(dir, '.gitignore'), 'dist/\n');
+			fs.writeFileSync(path.join(dir, 'doc.graph.json'), '{}\n');
+			git('init', '-q');
+			git('add', '-A');
+			git('-c', 'user.name=check-page test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'Fixture for the check page test (#278)');
+			// a build newer than the sources: measurable
+			var t = Date.now() / 1000;
+			fs.utimesSync(path.join(dir, 'src', 'a.ts'), t - 100, t - 100);
+			fs.utimesSync(path.join(dir, 'tsconfig.json'), t - 100, t - 100);
+			fs.writeFileSync(path.join(dir, 'dist', 'index.js'), 'export {};\n');
+			fs.utimesSync(path.join(dir, 'dist', 'index.js'), t - 50, t - 50);
+			should(D.refusal(D.stateOf(dir))).be.null();
+			// dirty: an untracked file
+			fs.writeFileSync(path.join(dir, 'scratch.txt'), 'x\n');
+			D.refusal(D.stateOf(dir)).should.match(/uncommitted changes \(1\)/);
+			var err = null;
+			try { await D.run([ '--root', dir, 'doc.graph.json' ]); } catch (e) { err = e; }
+			should(err).not.be.null();
+			err.message.should.match(/^refused: the tree has uncommitted changes \(1\)/);
+			fs.unlinkSync(path.join(dir, 'scratch.txt'));
+			// stale: a source touched after the build
+			fs.utimesSync(path.join(dir, 'src', 'a.ts'), t, t);
+			D.refusal(D.stateOf(dir)).should.match(/dist\/ is older than its sources/);
+			err = null;
+			try { await D.run([ '--root', dir, 'doc.graph.json' ]); } catch (e) { err = e; }
+			should(err).not.be.null();
+			err.message.should.match(/^refused: the tree's dist\/ is older than its sources/);
+		} finally {
+			fs.rmSync(dir, { recursive : true, force : true });
+		}
+	});
+
 	it('builds a page whose data cannot close its script element, and reads back equal', function () {
-		var texts = { title : 'A <b>title</b> & </script><script>alert(1)</script>', finding : '</SCRIPT> <!-- $& $1' };
+		var texts = { title : 'A <b>title</b> & </script><script>alert(1)</script> __DATA__ __TITLE__', finding : '</SCRIPT> <!-- $& $1 __DATA__' };
 		var html = B.page(measured, texts);
 		var open = '<script type="application/json" id="data">';
 		var start = html.indexOf(open) + open.length, end = html.indexOf('</script>', start);
