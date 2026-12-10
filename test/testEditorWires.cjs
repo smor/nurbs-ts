@@ -651,9 +651,12 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 			});
 			named.should.eql([]);
 			unreadable.should.eql(['test/fixtures/formats/crank-pair.graph.json rod2']);
-			top.should.equal(50);
-			inside.should.equal(2);
-			checked.should.equal(52);
+			// 50 and 2 at the baseline; the batten bracket sample (#281) adds 9 at the top (the window, four screws, the slot's
+			// two moves, the two end corners) and 6 inside its components (a countersunk hole's bore and cone, the end
+			// corners' two boxes and two cylinders)
+			top.should.equal(59);
+			inside.should.equal(8);
+			checked.should.equal(67);
 		});
 	});
 
