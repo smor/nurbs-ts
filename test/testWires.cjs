@@ -4,7 +4,7 @@ var path = require('path');
 var Ajv2020 = require('ajv/dist/2020').default;
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
-var Graph = lib.Graph, Wires = lib.Wires, GraphError = lib.GraphError;
+var Graph = lib.Graph, Wires = lib.Wires, GraphError = lib.GraphError, Model = lib.Model;
 
 // Wire types (#175): a curve built once feeds a pipe and a sweep, equal to the inline form; wrong wires and doubled
 // inputs are refused; one table of conversions.
@@ -727,20 +727,20 @@ describe("wire types (#175)", function () {
 			await manifold(new Graph().evaluate(d, { output : 'cubic_tube' }));
 		});
 
-		it('makes the axes of a plane unit and square, and follows number nodes through expressions', function () {
+		it('makes the axes of a plane unit, whatever their length, and follows number nodes through expressions', function () {
 			var sample = function (arc, t, nodes) {
 				var d = { version : 2, nodes : Object.assign({ c : arc, p : { type : 'freeform/pipe', in : { path : '@c', samples : 3 } } }, nodes || {}), outputs : { p : '@p' } };
 				var m = Graph.compile(d);
 				return evaluated(m, m.features.p.through)[t];
 			};
-			// x of length 2 and a y that leans on it: the arc still runs along unit axes, 10 from the origin
-			var lean = { origin : [1, 2, 3], x : [0, 2, 0], y : [0, 1, 5] };
+			// x of length 2 and y of length 5, at right angles: the arc still runs along unit axes, 10 from the origin
+			var lean = { origin : [1, 2, 3], x : [0, 2, 0], y : [0, 0, 5] };
 			var q = sample({ type : 'curve/arc', in : { plane : lean, radius : 10, angles : [0, 90] } }, 2);
 			[q[0], q[1], q[2]].forEach(function (v, i) { Math.abs(v - [1, 2, 13][i]).should.be.belowOrEqual(1e-12); });
 			var h = sample({ type : 'curve/arc', in : { plane : lean, radius : 10, angles : [0, 90] } }, 0);
 			[h[0], h[1], h[2]].forEach(function (v, i) { Math.abs(v - [1, 12, 3][i]).should.be.belowOrEqual(1e-12); });
 			// the same plane written with number nodes gives the same numbers, as expressions over them
-			var wired = { origin : ['ox', 2, 3], x : [0, 'sx', 0], y : [0, 1, 5] };
+			var wired = { origin : ['ox', 2, 3], x : [0, 'sx', 0], y : [0, 0, 5] };
 			var nodes = { ox : { type : 'number', in : { value : 1 } }, sx : { type : 'number', in : { value : 2 } } };
 			var d = { version : 2, nodes : Object.assign({ c : { type : 'curve/arc', in : { plane : wired, radius : 10, angles : [0, 90] } }, p : { type : 'freeform/pipe', in : { path : '@c', samples : 3 } } }, nodes), outputs : { p : '@p' } };
 			var m = Graph.compile(d);
@@ -753,6 +753,57 @@ describe("wire types (#175)", function () {
 			worst(evaluated(viaNumber, viaNumber.features.p.through), evaluated(literal, literal.features.p.through)).should.be.belowOrEqual(1e-12);
 		});
 
+		it('refuses a plane whose y is not at right angles to x: written on a port, wired, on transform/place, in a model frame, and through parameters', function () {
+			var skew = { origin : [0, 0, 0], x : [1, 0, 0], y : [1, 1, 0] };
+			// on an arc's own plane port, naming the arc and the port (the arc used by a pipe, so it is built)
+			var e = refused({ version : 2, nodes : { a : { type : 'curve/arc', in : { plane : skew, radius : 5, angles : [0, 90] } }, p : { type : 'freeform/pipe', in : { path : '@a', samples : 3 } } }, outputs : { s : '@p' } });
+			e.should.be.instanceof(GraphError); e.node.should.equal('a'); e.port.should.equal('plane');
+			e.message.should.match(/its y axis is at 45° to its x axis, not at right angles/);
+			// wired from a plane node
+			e = refused({ version : 2, nodes : { b : { type : 'primitive/box' }, pl : { type : 'plane', in : { value : skew } }, a : { type : 'curve/circle', in : { plane : '@pl' } } }, outputs : { s : '@b' } });
+			e.node.should.equal('a'); e.message.should.match(/at 45° to its x axis/);
+			// transform/place on a solid, when it is built, naming the node
+			e = (function () { try { new Graph().evaluate({ version : 2, nodes : { b : { type : 'primitive/box' }, t : { type : 'transform/place', in : { of : '@b', ux : 1, uy : 0, uz : 0, vx : 1, vy : 1, vz : 0 } } }, outputs : { s : '@t' } }); } catch (x) { return x; } return null; })();
+			should.exist(e, 'a skewed place is refused');
+			e.node.should.equal('t'); e.message.should.match(/a frame is skewed: its y axis is at 45° to its x axis, not at right angles/);
+			// a model document's frame, at evaluation
+			(function () { new Model().evaluate({ version : 1, parameters : {}, features : { b : { type : 'box', size : [1, 1, 1] }, t : { type : 'transform', of : 'b', frame : { origin : [0, 0, 0], x : [1, 0, 0], y : [1, 1, 0] } } }, output : 't' }); })
+				.should.throw(/a frame is skewed: its y axis is at 45°/);
+			// through parameters: square at a = 0, skewed once a changes (as a customizer would set it)
+			var turned = { version : 2, nodes : { a : { type : 'number', in : { value : 0 } }, b : { type : 'primitive/box' },
+				c : { type : 'curve/circle', in : { plane : { origin : [0, 0, 0], x : [1, 0, 0], y : ['sin(a)', 'cos(a)', 0] }, radius : 3 } },
+				p : { type : 'freeform/pipe', in : { path : '@c', samples : 8 } } }, outputs : { s : '@b' } };
+			Graph.compile(turned);
+			e = (function () { try { Graph.compile(turned, { set : { a : 0.5 } }); } catch (x) { return x; } return null; })();
+			should.exist(e, 'a skew from a parameter is refused');
+			e.node.should.equal('c'); e.message.should.match(/its y axis is at 61\.35\d*° to its x axis/);
+			// a plane facing any way, its axes square, is accepted: a frame along a helix at t = 1
+			var t = 1, tx = [-Math.sin(t), Math.cos(t), 0.2], n = [-Math.cos(t), -Math.sin(t), 0];
+			Graph.compile({ version : 2, nodes : { b : { type : 'primitive/box' }, a : { type : 'curve/circle', in : { plane : { origin : [Math.cos(t), Math.sin(t), 0.2 * t], x : n, y : tx }, radius : 1 } } }, outputs : { s : '@b' } });
+		});
+
+		it('checks a component\'s plane at each instance\'s values: refused when the instance skews it, naming the path, and built when it squares it', function () {
+			// the component: a circle whose plane's y leans by its number "a", along a pipe
+			var comp = function (a) { return { version : 2, nodes : { a : { type : 'number', in : { value : a } },
+				c : { type : 'curve/circle', in : { plane : { origin : [0, 0, 0], x : [1, 0, 0], y : ['a', 1, 0] }, radius : 3 } },
+				p : { type : 'freeform/pipe', in : { path : '@c', samples : 8 } } }, outputs : { s : '@p' } }; };
+			var use = function (a, value) { return { version : 2, components : { k : comp(a) }, nodes : { q : { type : 'number', in : { value : value } },
+				i : { type : 'component', use : '#k', in : { a : 'q' } } }, outputs : { s : '@i.s' } }; };
+			// square by default, skewed by the instance (a = 1: y = (1, 1, 0), at 45 degrees)
+			var e = refused(use(0, 1));
+			e.node.should.equal('i/c'); e.port.should.equal('plane');
+			e.message.should.match(/its y axis is at 45° to its x axis, not at right angles/);
+			// and through a setting, as a customizer would give it
+			e = (function () { try { Graph.compile(use(0, 0), { set : { q : 1 } }); } catch (x) { return x; } return null; })();
+			should.exist(e, 'a setting that skews a component\'s plane is refused');
+			e.node.should.equal('i/c');
+			// skewed by default, squared by the instance: built, with the volume of the same pipe written with its plane square
+			var built = new Graph().evaluate(use(1, 0)).result.report.volume;
+			var direct = new Graph().evaluate(comp(0)).result.report.volume;
+			built.should.be.above(0);
+			Math.abs(built - direct).should.be.belowOrEqual(1e-12 * direct);
+		});
+
 		it('refuses a plane with no x axis or a y along x, naming the arc, its port plane and the plane\'s node', function () {
 			var nodes = function (plane) { return { version : 2, nodes : { b : { type : 'primitive/box' }, pl : { type : 'plane', in : { value : plane } }, a : { type : 'curve/circle', in : { plane : '@pl' } } }, outputs : { s : '@b' } }; };
 			var e = refused(nodes({ origin : [0, 0, 0], x : [0, 0, 0], y : [0, 1, 0] }));
@@ -761,7 +812,8 @@ describe("wire types (#175)", function () {
 			e.port.should.equal('plane');
 			e.message.should.equal('Graph: "a.plane" takes a plane; converting "pl.value" from a plane failed: its x axis has no length; change the value at "pl.value" or connect another plane output');
 			refused(nodes({ origin : [0, 0, 0], x : [1, 0, 0], y : [2, 0, 0] })).message.should.containEql('its y axis lies along its x axis');
-			Graph.compile(nodes({ origin : [0, 0, 0], x : [1, 0, 0], y : [1, 1, 0] }));
+			// axes at right angles, of any length, are accepted
+			Graph.compile(nodes({ origin : [0, 0, 0], x : [1, 0, 0], y : [0, 3, 0] }));
 		});
 
 		it('has Solid to mesh: a node that builds nothing, whose mesh no solid port takes, and a lossy wire refused with its name', function () {

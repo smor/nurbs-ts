@@ -84,7 +84,7 @@ export type GraphPort =
     // circle (`ProfileSpec`, docs/formats.md, "Profiles"), in millimetres
     | { kind : "outline", label : string, value : ProfileSpec };
 
-/** A plane as a document writes it: a point and two axes (not necessarily unit or square: the consumer makes them so). */
+/** A plane as a document writes it: a point and two axes at right angles, of any length (the consumer makes them unit, and refuses axes not at right angles). */
 export interface GraphPlane { origin : [ModelValue, ModelValue, ModelValue], x : [ModelValue, ModelValue, ModelValue], y : [ModelValue, ModelValue, ModelValue] }
 
 /** A NURBS curve as a document writes it: degree, knots (clamped), control points and optional positive weights. */
@@ -169,7 +169,13 @@ export interface GraphMesh {
 // A document compiled whole: every parameter and feature, the feature each output names, and the node type of each
 // feature (an instance's features under their prefixed ids).
 interface Compiled { parameters : { [name : string] : ModelValue }, features : { [id : string] : ModelFeature }, outputs : { [name : string] : string },
-                     types : { [feature : string] : string }, looks : Array<GraphLook>, via : { [look : string] : string }, values : Array<GraphCompiledValue> }
+                     types : { [feature : string] : string }, looks : Array<GraphLook>, via : { [look : string] : string }, values : Array<GraphCompiledValue>,
+                     // a component's planes whose axes are expressions, left for the instance to check at its own values
+                     skews? : Array<Skew> }
+
+// A plane whose axes are expressions, checked for right angles once the parameters are known: its axes, the node and port
+// to name, and the error's text for a reason (Model.skewed).
+interface Skew { x : Array<ModelValue>, y : Array<ModelValue>, at : Where, say : ( reason : string ) => string }
 
 /** How a solid looks, set by a `look/*` node: it changes nothing that is built (docs/visual-programming.md, "Looks"). */
 export interface GraphLook {
@@ -743,10 +749,11 @@ export class Graph {
     // Compiles a whole document: every parameter, every feature, and the feature of each output (plus, for each
     // instance's output, "instance.output" to the feature inside it, without the instance's prefix). `stack`: the
     // components being compiled, outermost first, to refuse a component that uses itself.
-    private static compileAll( doc : GraphDocument, options : GraphOptions, stack : Array<string>, library : Library, needOutputs : boolean = true ) : Compiled {
+    // `inner`: a component's document, compiled for an instance, whose planes are checked by the instance (`Compiled.skews`)
+    private static compileAll( doc : GraphDocument, options : GraphOptions, stack : Array<string>, library : Library, needOutputs : boolean = true, inner : boolean = false ) : Compiled {
         const where : Where = {};
         try {
-            return Graph.compileIn( doc, options, stack, where, library, needOutputs );
+            return Graph.compileIn( doc, options, stack, where, library, needOutputs, inner );
         } catch (e) {
             if (e instanceof GraphError) throw e;
             throw new GraphError( e instanceof Error ? e.message : String( e ), where.node != null ? "node" : "document", where );
@@ -754,7 +761,7 @@ export class Graph {
     }
 
     // `compileAll`'s work, keeping in `where` the node, port or output it is at, for the error if it fails.
-    private static compileIn( doc : GraphDocument, options : GraphOptions, stack : Array<string>, where : Where, library : Library, needOutputs : boolean = true ) : Compiled {
+    private static compileIn( doc : GraphDocument, options : GraphOptions, stack : Array<string>, where : Where, library : Library, needOutputs : boolean = true, forInstance : boolean = false ) : Compiled {
         const here = ( w : Where ) => { delete where.node; delete where.type; delete where.port; delete where.output; Object.assign( where, w ); };
         if (doc.version !== 2) throw new Error( `Graph: unknown document version ${String( ( doc as { version? : unknown } ).version )}` );
         for (const k of Object.keys( doc )) if (!TOP.includes( k )) throw new Error( `Graph: "${k}" is not a key of a graph document (${TOP.join( ", " )})` );
@@ -787,7 +794,7 @@ export class Graph {
                     throw new Error( `Graph: component "${id}" pins "${n.use}" at ${n.hash}, but it is now ${Graph.hash( used )}` );
                 let compiled : Compiled;
                 try {
-                    compiled = Graph.compileAll( used, { resolve : options.resolve }, [...stack, n.use], library );
+                    compiled = Graph.compileAll( used, { resolve : options.resolve }, [...stack, n.use], library, true, true );
                 } catch (e) {
                     // inside the instance: its path goes through the instance (the component's own document at fault
                     // is the instance node)
@@ -1069,9 +1076,15 @@ export class Graph {
             if (typeof v != "string") throw new Error( Wires.invalid( id, "value", "text", "a text is a string" ) );
             return v;
         };
-        // a plane's axes made unit and square (x / |x|, y less its part along x, made unit), numbers folded; a plane whose
-        // x is zero or whose y lies along x has no frame, and is refused naming the plane's node when it is written in numbers
-        const squared = ( w : Frame, fail : ( reason : string ) => never ) : Frame => {
+        // a plane's axes made unit (x / |x|, y less its part along x, made unit), numbers folded; a plane whose x is zero or
+        // whose y lies along x has no frame, and one whose y is not at right angles to x is refused (Model.skewed, the owner's
+        // decision of 2026-12-10 on #175): at once when its axes are numbers, and when the parameters are known (`skews`,
+        // checked before the compile returns) when they are expressions
+        // planes whose axes are expressions, checked for right angles once the parameters are known (below), an instance's
+        // among them, at the instance's values
+        const skews : Array<Skew> = [];
+        const squared = ( w : Frame, at : Where, say : ( reason : string ) => string ) : Frame => {
+            const fail = ( reason : string ) : never => { here( at ); throw new Error( say( reason ) ); };
             const dot = ( a : Pt, b : Pt ) => plus( plus( times( a[0], b[0] ), times( a[1], b[1] ) ), times( a[2], b[2] ) );
             const lx = root( dot( w.x, w.x ) );
             if (lx === 0) fail( "its x axis has no length" );
@@ -1083,17 +1096,19 @@ export class Graph {
                 const ny = Math.sqrt( (w.y as Array<number>).reduce( ( a, c ) => a + c * c, 0 ) );
                 if (ny == 0 || ly <= PARALLEL * ny) fail( "its y axis lies along its x axis" );
             }
+            // after the checks above, so an x of no length or a y along x is named as such
+            if ([...w.x, ...w.y].every( c => typeof c == "number" )) {
+                const skew = Model.skewed( w.x as Array<number>, w.y as Array<number> );
+                if (skew != null) fail( skew );
+            } else skews.push( { x : w.x, y : w.y, at : at, say : say } );
             return { origin : w.origin, x : ex, y : yp.map( c => over( c, ly ) ) as Pt };
         };
         const frameOf = ( id : string, k : string ) : Frame => {
             const w = typed( id, k ) as Frame;
             const r = REF.exec( String( nodes[id].in?.[k] ?? "" ).trim() );
-            const fail = ( reason : string ) : never => {
-                here( { node : id, type : nodes[id].type, port : k } );
-                throw new Error( r == null ? Wires.invalid( id, k, "plane", reason )
-                    : Wires.failed( { node : id, port : k, from : r[1], out : r[2] ?? Object.keys( types[r[1]].outputs )[0] }, "plane", "plane", reason ) );
-            };
-            return squared( w, fail );
+            const from = r == null ? null : { node : id, port : k, from : r[1], out : r[2] ?? Object.keys( types[r[1]].outputs )[0] };
+            return squared( w, { node : id, type : nodes[id].type, port : k },
+                reason => from == null ? Wires.invalid( id, k, "plane", reason ) : Wires.failed( from, "plane", "plane", reason ) );
         };
         // the curves compiled so far, by node id: each kept as its definition (kind and expressions), never only as the
         // samples a consumer takes, so a consumer may follow it exactly later (#217)
@@ -1181,8 +1196,8 @@ export class Graph {
                     return { L : diag( f ), T : zero, k : typeof f == "number" ? Math.abs( f ) : `abs(${f})`, U : diag( sign ) };
                 }
                 case "transform/place": {
-                    const fail = ( reason : string ) : never => { here( { node : id, type : n.type, port : "ux" } ); throw new Error( `Graph: "${id}" cannot place in a frame: ${reason}; give "ux", "uy", "uz" and "vx", "vy", "vz" two directions` ); };
-                    const w = squared( { origin : pt( "x", "y", "z" ), x : pt( "ux", "uy", "uz" ), y : pt( "vx", "vy", "vz" ) }, fail );
+                    const w = squared( { origin : pt( "x", "y", "z" ), x : pt( "ux", "uy", "uz" ), y : pt( "vx", "vy", "vz" ) }, { node : id, type : n.type, port : "ux" },
+                        reason => `Graph: "${id}" cannot place in a frame: ${reason}; give "ux", "uy", "uz" and "vx", "vy", "vz" two directions at right angles` );
                     const Z : Pt = [minus( times( w.x[1], w.y[2] ), times( w.x[2], w.y[1] ) ), minus( times( w.x[2], w.y[0] ), times( w.x[0], w.y[2] ) ), minus( times( w.x[0], w.y[1] ), times( w.x[1], w.y[0] ) )];
                     const L = [0, 1, 2].map( i => [w.x[i], w.y[i], Z[i]] );
                     return { L : L, T : w.origin, k : 1, U : L };
@@ -1421,6 +1436,9 @@ export class Graph {
                     parameters[own( name )] = n.in?.[name] != null ? number( id, name ) : rename.value( v );
                 }
                 for (const [fid, f] of Object.entries( c.features )) features[id + "/" + fid] = rename.feature( f );
+                // its planes whose axes are expressions, checked at this instance's values, named through the instance
+                for (const k of c.skews ?? []) skews.push( { x : k.x.map( v => rename.value( v ) ), y : k.y.map( v => rename.value( v ) ),
+                    at : { ...k.at, ...(k.at.node != null ? { node : id + "/" + k.at.node } : {}) }, say : k.say } );
                 for (const l of c.looks) looks.push( { id : id + "/" + l.id, kind : l.kind, of : id + "/" + l.of, depth : l.depth,
                     values : Object.fromEntries( Object.entries( l.values ).map( ([k, v]) => [k, typeof v == "string" && /^#|^[a-z]+$/.test( v ) ? v : rename.value( v )] ) ) } );
                 continue;
@@ -1626,6 +1644,19 @@ export class Graph {
             const h = heldOf( id );
             listed.push( { node : id, port : Graph.isTransform( n.type ) ? "geometry" : Object.keys( types[id].outputs )[0], type : h.type,
                 ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data } );
+        }
+        if (forInstance) return { parameters : parameters, features : features, outputs : resolved, types : typeOf, looks : looks, via : via, values : listed, skews : skews };
+        if (skews.length > 0) {
+            // at the parameters' values (a document whose parameters do not evaluate fails on them when it is built)
+            let at : { [name : string] : number } | null;
+            try { at = Model.parameters( parameters ); } catch { at = null; }
+            if (at != null) {
+                const values = at, num = ( c : ModelValue ) : number => typeof c == "number" ? c : Expr.evaluate( c, values );
+                for (const k of skews) {
+                    const skew = Model.skewed( k.x.map( num ), k.y.map( num ) );
+                    if (skew != null) { here( k.at ); throw new Error( k.say( skew ) ); }
+                }
+            }
         }
         return { parameters : parameters, features : features, outputs : resolved, types : typeOf, looks : looks, via : via, values : listed };
     }
@@ -2280,7 +2311,7 @@ export class Graph {
         valueNode( "domain", "value", "An interval from one number to another; a number on a wire stands for the interval from 0 to it", { kind : "domain", label : "value", value : [0, 1] } );
         valueNode( "point", "point", "A point (x, y, z) in millimetres", { kind : "point", label : "value", value : [0, 0, 0] } );
         valueNode( "vector", "point", "A vector (x, y, z); a point on a wire stands for the vector from the origin to it", { kind : "vector", label : "value", value : [0, 0, 1] } );
-        valueNode( "plane", "point", "A plane: an origin and two axes x and y, which the node that uses it makes unit and square",
+        valueNode( "plane", "point", "A plane: an origin and two axes x and y at right angles, of any length; a plane whose axes are not at right angles is refused",
             { kind : "plane", label : "value", value : { origin : [0, 0, 0], x : [1, 0, 0], y : [0, 1, 0] } } );
         valueNode( "curve", "curve", "A NURBS curve written out: its degree, knots, control points and weights. Wire it into the path of a pipe or a sweep",
             { kind : "curve", label : "value", value : { degree : 3, knots : [0, 0, 0, 0, 1, 1, 1, 1], points : [[0, 0, 0], [10, 20, 0], [30, -10, 0], [40, 10, 0]] } } );

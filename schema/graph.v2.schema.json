@@ -7078,7 +7078,7 @@
     },
     "plane": {
       "title": "Plane",
-      "description": "A plane: an origin and two axes x and y, which the node that uses it makes unit and square",
+      "description": "A plane: an origin and two axes x and y at right angles, of any length; a plane whose axes are not at right angles is refused",
       "type": "object",
       "required": [
         "type"
