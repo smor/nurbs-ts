@@ -254,11 +254,11 @@ export class WireValues {
      */
     public static planeChanges( p : WirePlaneDefinition, params : WireParams ) : string | null {
         const x = point( p.x, params ), y = point( p.y, params );
-        const lx = Math.hypot( x[0], x[1], x[2] ), ly = Math.hypot( y[0], y[1], y[2] );
+        const lx = Fdlibm.hypot( x[0], x[1], x[2] ), ly = Fdlibm.hypot( y[0], y[1], y[2] );
         if (lx == 0 || ly == 0) return null;
         const said : Array<string> = [];
         const cos = dot3( x, y ) / (lx * ly);
-        if (Math.abs( cos ) > AS_WRITTEN) said.push( `its y axis was at ${round( Math.acos( Math.max( -1, Math.min( 1, cos ) ) ) * 180 / Math.PI )}° to its x axis and was turned to 90°` );
+        if (Math.abs( cos ) > AS_WRITTEN) said.push( `its y axis was at ${round( Fdlibm.acos( Math.max( -1, Math.min( 1, cos ) ) ) * 180 / Math.PI )}° to its x axis and was turned to 90°` );
         if (Math.abs( lx - 1 ) > AS_WRITTEN) said.push( `its x axis was ${round( lx )} long and was made 1 long` );
         if (Math.abs( ly - 1 ) > AS_WRITTEN) said.push( `its y axis was ${round( ly )} long and was made 1 long` );
         return said.length == 0 ? null : `the plane was made square: ${said.join( "; " )}`;
