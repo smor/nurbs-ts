@@ -101,6 +101,21 @@ describe("Layering: the scene's import rule and the package rule", function(){
 		r.status.should.equal(0, r.out);
 	});
 
+	// The comment blanking has to know no JavaScript grammar to be safe: the `from` form is read on the raw source, as it was
+	// before #194, so a regex literal or a template string that looks like the start of a comment hides nothing.
+	it('refuses a view import that follows a regex literal that looks like a block comment', function(){
+		refused({ 'view/Inspect.ts' : 'export const i = 1;\n',
+			'scene/A.ts' : 'const r = /a\\/*/;\nimport { X } from "../view/Inspect.js";\n/** doc */\nexport const a = [r, X];\n' },
+			[ 'scene/A.ts:2', 'view/Inspect.ts', '"scene" may not depend on "view"' ]);
+	});
+
+	it('refuses a package import that follows a regex literal holding a backtick or a quote', function(){
+		refused({
+			'scene/B.ts' : 'const r = /`/;\nimport * as THREE from "three";\nexport const b = [r, THREE];\n',
+			'solid/C.ts' : 'const q = /"/;\nconst d = /\\/*/;\nimport * as R from "react";\nexport const c = [q, d, R];\n' },
+			[ 'scene/B.ts:2', 'solid/C.ts:3', '"three"', '"react"' ]);
+	});
+
 	it('passes the real tree: npm run layers', function(){
 		var r = child.spawnSync(process.platform == 'win32' ? 'npm.cmd' : 'npm', [ 'run', '--silent', 'layers' ], { cwd : root, encoding : 'utf8', env : env, shell : process.platform == 'win32' });
 		r.status.should.equal(0, r.stdout + r.stderr);

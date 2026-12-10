@@ -58,16 +58,23 @@ function withoutComments( src ) {
         t => t[0] == "/" ? t.replace( /[^\n]/g, " " ) : t );
 }
 
-// every module specifier of a file, with its offset: the five import forms
-const FORMS = [
-    /^\s*(?:import|export)[^;]*?from\s+["']([^"']+)["']/gms, // import x from "…", export * from "…"
-    /^\s*import\s+["']([^"']+)["']/gm,                        // import "…"
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,                // import( "…" )
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,               // require( "…" )
+// every module specifier of a file, with its offset: the four import forms.
+// The `from` form is read on the raw source, as the script always did: blanking comments needs a tokenizer that knows
+// regex literals and template strings (`const r = /a\/*/;` looks like the start of a block comment), and a mistake there
+// would hide every import after it. The gate must be at least as strict as it was, so the old form keeps the old reading
+// (it may take a specifier named at the start of a line inside a comment, which is the safe side). The new forms (a bare
+// side-effect import, a dynamic import, a require) are read on the text without comments, so that prose such as
+// "call require( "x" )" in a comment is not taken for code.
+const FROM = /^\s*(?:import|export)[^;]*?from\s+["']([^"']+)["']/gms; // import x from "…", export * from "…"
+const OTHER_FORMS = [
+    /^\s*import\s+["']([^"']+)["']/gm,                       // import "…"
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,               // import( "…" )
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,              // require( "…" )
 ];
 function specifiers( src ) {
     const clean = withoutComments( src );
-    return FORMS.flatMap( re => [...clean.matchAll( re )].map( m => ( { spec : m[1], index : m.index + m[0].lastIndexOf( m[1] ) } ) ) );
+    const at = ( text, re ) => [...text.matchAll( re )].map( m => ( { spec : m[1], index : m.index + m[0].lastIndexOf( m[1] ) } ) );
+    return [...at( src, FROM ), ...OTHER_FORMS.flatMap( re => at( clean, re ) )];
 }
 
 // the package a specifier names: its first path segment, or the first two of a scoped name
