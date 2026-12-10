@@ -183,6 +183,9 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 * **One drawn normal per face and vertex.** A part's NORMAL is the first corner's, as the editor draws it (the vertices are
   split per face, not per corner). The engine's exact normal at every corner travels beside it in the corner normals, so
   nothing is lost; the check page's table counts the corners where the two differ.
+* **No normal.** Where the engine found no normal for a triangle corner (a triangle of no area) the drawn NORMAL is
+  (0, 0, 1) (`NO_NORMAL`), where the editor's is (0, 0, 0). Such a triangle covers no pixel, so no picture differs; a reader
+  that tests the normal for zero length will not find those.
 * **Looks.** Band and motif looks are in the mesh's extras only: a generic viewer shows the material looks and nothing else.
 * **Edges and seams** are samples of the exact boundaries, within the view mesh's chordal tolerance, not the exact curves.
 * **Views.** A generic viewer draws the hidden layers (`KHR_node_visibility` is not used), ignores `_VIEW_NORMAL`
