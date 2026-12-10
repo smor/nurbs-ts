@@ -75,6 +75,52 @@ describe('the gates end red, never hang, when a test fails (#272)', function () 
 		r.out.should.not.match(/running test\/fixtures\/gate\/(fail-should|pass)\.cjs on its own/);
 	});
 
+	// the processes whose process group is `pgid`, from ps
+	var inGroup = function (pgid) {
+		return child.execFileSync('ps', [ '-A', '-o', 'pid=,pgid=' ], { encoding : 'utf8' }).split('\n')
+			.map(function (l) { return l.trim().split(/\s+/).map(Number); }).filter(function (p) { return p[1] === pgid; });
+	};
+	// the process group of the mocha run of `spec`, once it has started (null if it never does)
+	var groupOf = async function (spec) {
+		for (var k = 0; k < 200; k++) {
+			var rows = child.execFileSync('ps', [ '-A', '-o', 'pgid=,command=' ], { encoding : 'utf8' }).split('\n')
+				.filter(function (l) { return l.indexOf('mocha') >= 0 && l.indexOf(spec) >= 0; });
+			if (rows.length > 0) return Number(rows[0].trim().split(/\s+/)[0]);
+			await new Promise(function (res) { setTimeout(res, 50); });
+		}
+		return null;
+	};
+	[ 'SIGTERM', 'SIGINT', 'SIGHUP' ].forEach(function (sig) {
+		it('leaves no mocha behind when the gate is ended by ' + sig + ' during a run that hangs', async function () {
+			var spec = fixture('hang');
+			var d = child.spawn(process.execPath, [ path.join('test', 'fixtures', 'gate', 'drive.mjs'), 'hooks', '30000', spec ],
+				{ cwd : ROOT, stdio : 'ignore', env : Object.assign({}, process.env, { GATE_PROGRESS : '' }) });
+			var ended = new Promise(function (res) { d.on('exit', function (code, signal) { res({ code : code, signal : signal }); }); });
+			var pgid = await groupOf(spec);
+			should.exist(pgid, 'the hanging run started');
+			pgid.should.not.equal(d.pid);
+			inGroup(pgid).length.should.be.above(0);
+			d.kill(sig);
+			var e = await ended;
+			// the gate ends as a signal ends it (128 + its number), and its run's group is gone with it
+			e.code.should.equal(128 + require('os').constants.signals[sig]);
+			for (var k = 0; k < 100 && inGroup(pgid).length > 0; k++) await new Promise(function (res) { setTimeout(res, 50); });
+			inGroup(pgid).should.eql([]);
+		});
+	});
+
+	it('waits at least as long as any test may declare it runs: no budget(ms) in the suite exceeds the quiet limit', async function () {
+		var fs = require('fs');
+		var limit = (await import('../scripts/mocha-watchdog.mjs')).IDLE_LIMIT_MS;
+		var budgets = [];
+		fs.readdirSync(__dirname).filter(function (f) { return /\.cjs$/.test(f); }).forEach(function (f) {
+			var m, re = /budget\(\s*(\d+)\s*\)/g, text = fs.readFileSync(path.join(__dirname, f), 'utf8');
+			while ((m = re.exec(text)) != null) budgets.push(Number(m[1]));
+		});
+		budgets.length.should.be.above(10);
+		Math.max.apply(null, budgets).should.be.belowOrEqual(limit);
+	});
+
 	it('leaves a passing run as it was: its output, exit code 0, no rerun', function () {
 		var r = drive('hooks', 30000, [ 'pass' ]);
 		r.code.should.equal(0, r.out);

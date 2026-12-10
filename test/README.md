@@ -60,12 +60,16 @@ A gate ends red with the failure; it never hangs (#272). Two things hold that:
   diff. It was seen on 2026-12-02 in four runs (#264's branch three times, #228's merge once); each failure was an
   ordinary should.js assertion.
 * **A watchdog, for any other cause.** `scripts/mocha-watchdog.mjs` runs the suite for `gate:fast` and for `gate:full`
-  ("every test" and "coverage"). A run that prints nothing and finishes no test for 3 minutes (`IDLE_LIMIT_MS`; times
+  ("every test" and "coverage"). A run that prints nothing and finishes no test for 10 minutes (`IDLE_LIMIT_MS`, the longest
+  budget a test declares; times
   `COVERAGE_SLOWDOWN` under coverage) is stopped with its workers. The gate prints the failures the run had recorded, lists the spec
   files that had not finished, runs each of them on its own without `--parallel` (where it prints its failure, or is
   named as hanging on its own too), and fails. The root hooks write each finished test to the file named by
   `GATE_PROGRESS`, which is how the watchdog tells a parallel run that is working (a spec file prints only when all of
-  it is done) from one that hangs.
+  it is done) from one that hangs. If a spec's own `afterEach` fails, mocha skips the root hook after it, so that test's
+  error keeps its cycle and can still hang the run: the watchdog catches it then, as any other hang. A signal that ends
+  the gate (Ctrl-C, SIGTERM, SIGHUP) is passed on to the run's process group, and the group is killed when the gate
+  exits, so a stopped gate leaves no mocha behind.
 
 `test/testGateWatchdog.cjs` runs the fixture specs of `test/fixtures/gate/` (a should.js failure, one on a large
 Float32Array, one that leaves a MessagePort open, a test that never ends) under the watchdog.

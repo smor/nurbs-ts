@@ -9,24 +9,37 @@
 // that was stopped fails, whatever the reruns give.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
 import path from 'node:path';
 
 /**
- * How long a run may go without printing anything and without finishing a test before it is taken as hung: 3 minutes.
- * The longest single test of the suite takes about 70 s on four cores (the nightly report, 2026-12-02), and parallel
- * workers finish tests all the time, so a working run is never this quiet. Under coverage the gate multiplies it by
- * `budget.COVERAGE_SLOWDOWN`, as the slow suites' budgets are.
+ * How long a run may go without printing anything and without finishing a test before it is taken as hung: 10 minutes,
+ * the longest time budget a test declares (`budget(600000)`, test/support/budget.cjs). A budget is the suite's own word
+ * that a test may run that long, so a quieter limit could call a legal test hung; test/testGateWatchdog.cjs checks that
+ * no declared budget exceeds it. The slowest test takes about 70 s on four cores (the nightly report, 2026-12-02), and
+ * parallel workers finish tests all the time, so the limit only ever runs out on a real hang. Under coverage the gate
+ * multiplies it by `budget.COVERAGE_SLOWDOWN`, as the budgets are.
  */
-export const IDLE_LIMIT_MS = 3 * 60 * 1000;
+export const IDLE_LIMIT_MS = 10 * 60 * 1000;
+
+// the signals a gate is ended by (Ctrl-C, workbench's SIGTERM, a closed terminal): forwarded to the run's group
+const FORWARDED = [ 'SIGINT', 'SIGTERM', 'SIGHUP' ];
 
 const sleep = ms => new Promise(res => setTimeout(res, ms));
 
 // runs `cmd argv` in its own process group, its output passed through; resolves with its exit code, or with null and
 // `hung` when it was quiet for `idleMs` (the group is then killed). `progress` is the file the hooks append to.
+// The group is the run's own (so that a hung run is killed with all its workers), which also means it does not die with
+// the gate: a signal that ends the gate is passed on to the group, and whatever ends the gate kills the group.
 function watch(cmd, argv, { env = {}, idleMs, progress }) {
 	return new Promise(resolve => {
 		const child = spawn(cmd, argv, { stdio : [ 'ignore', 'pipe', 'pipe' ], detached : true, env : { ...process.env, ...env, GATE_PROGRESS : progress } });
+		let closed = false;
+		const killGroup = sig => { if (!closed) try { process.kill(-child.pid, sig); } catch { /* already gone */ } };
+		const onExit = () => killGroup('SIGKILL');
+		const onSignal = sig => { killGroup(sig); process.exit(128 + os.constants.signals[sig]); };
+		process.on('exit', onExit);
+		for (const s of FORWARDED) process.on(s, onSignal);
 		let last = Date.now(), seen = 0, hung = false;
 		child.stdout.on('data', d => { last = Date.now(); process.stdout.write(d); });
 		child.stderr.on('data', d => { last = Date.now(); process.stderr.write(d); });
@@ -36,14 +49,29 @@ function watch(cmd, argv, { env = {}, idleMs, progress }) {
 			if (Date.now() - last < idleMs) return;
 			hung = true;
 			clearInterval(timer);
-			try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+			killGroup('SIGKILL');
 		}, Math.min(5000, Math.max(100, idleMs / 10)));
-		child.on('close', code => { clearInterval(timer); resolve({ code : hung ? null : code, hung }); });
+		child.on('close', code => {
+			closed = true;
+			clearInterval(timer);
+			process.off('exit', onExit);
+			for (const s of FORWARDED) process.off(s, onSignal);
+			resolve({ code : hung ? null : code, hung });
+		});
 	});
 }
 
+// the hooks' records so far, one JSON object per line; a line that does not parse (one being written as it is read) is
+// skipped, not the whole file
 function progressLines(file) {
-	try { return readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; }
+	let text;
+	try { text = readFileSync(file, 'utf8'); } catch { return []; }
+	const out = [];
+	for (const l of text.split('\n')) {
+		if (l === '') continue;
+		try { out.push(JSON.parse(l)); } catch { /* a partial line */ }
+	}
+	return out;
 }
 
 /**
