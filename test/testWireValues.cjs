@@ -162,6 +162,26 @@ describe("values on wires (#175)", function () {
 			should.not.exist(by.fine.warning);
 		});
 
+		it('says nothing on a plane node whose value is a wire from another plane, and gives it the same squared plane', function () {
+			var d = { version : 2, nodes : {
+				pl : { type : 'plane', in : { value : { origin : [0, 0, 0], x : [2, 0, 0], y : [0, 1, 0] } } },
+				p2 : { type : 'plane', in : { value : '@pl' } } }, outputs : {} };
+			var by = byNode(new Graph().values(d));
+			by.pl.warning.should.match(/x axis was 2 long/);
+			should.not.exist(by.p2.warning);
+			by.p2.value.should.eql(by.pl.value);
+		});
+
+		it('never says a y axis "at 90°" was turned to 90°: an angle off 90° by less than 6 digits shows its digits', function () {
+			// y tilted from the y axis by 1e-9 rad: |cos| = sin(1e-9) is above AS_WRITTEN (1e-12) and the angle rounds to 90 at 6 digits
+			var t = 1e-9, d = { version : 2, nodes : { near : { type : 'plane', in : { value : { origin : [0, 0, 0], x : [1, 0, 0], y : [Math.sin(t), Math.cos(t), 0] } } } }, outputs : {} };
+			var w = byNode(new Graph().values(d)).near.warning;
+			var m = /its y axis was at ([0-9.e+-]+)° to its x axis/.exec(w);
+			should.exist(m, w);
+			Number(m[1]).should.not.equal(90);
+			Number(m[1]).should.be.approximately(90 - t * 180 / Math.PI, 1e-9);
+		});
+
 		it('gives a plane whose axes lie along each other its own error and keeps the other values', function () {
 			var d = { version : 2, nodes : { bad : { type : 'plane', in : { value : { origin : [0, 0, 0], x : [1, 0, 0], y : [2, 0, 0] } } }, p : { type : 'point', in : { value : [1, 2, 3] } } }, outputs : {} };
 			var by = byNode(new Graph().values(d));

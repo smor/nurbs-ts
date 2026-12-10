@@ -258,7 +258,11 @@ export class WireValues {
         if (lx == 0 || ly == 0) return null;
         const said : Array<string> = [];
         const cos = dot3( x, y ) / (lx * ly);
-        if (Math.abs( cos ) > AS_WRITTEN) said.push( `its y axis was at ${round( Fdlibm.acos( Math.max( -1, Math.min( 1, cos ) ) ) * 180 / Math.PI )}° to its x axis and was turned to 90°` );
+        if (Math.abs( cos ) > AS_WRITTEN) {
+            // an angle within 6 digits of 90° is still off it (|cos| > AS_WRITTEN): said with the digits that show it
+            const deg = Fdlibm.acos( Math.max( -1, Math.min( 1, cos ) ) ) * 180 / Math.PI, shown = round( deg ) == "90" ? String( deg ) : round( deg );
+            said.push( `its y axis was at ${shown}° to its x axis and was turned to 90°` );
+        }
         if (Math.abs( lx - 1 ) > AS_WRITTEN) said.push( `its x axis was ${round( lx )} long and was made 1 long` );
         if (Math.abs( ly - 1 ) > AS_WRITTEN) said.push( `its y axis was ${round( ly )} long and was made 1 long` );
         return said.length == 0 ? null : `the plane was made square: ${said.join( "; " )}`;

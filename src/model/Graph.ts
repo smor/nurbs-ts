@@ -1936,7 +1936,9 @@ export class Graph {
             let params : { [name : string] : number };
             try { params = Model.parameters( c.parameters ); }
             catch (e) { throw new GraphError( e instanceof Error ? e.message : String( e ), "build" ); }
-            return this.valuesOf( c, only, preview, tolerance, params );
+            // plane nodes whose value is a wire: they wrote no axes, so they say nothing (the node that wrote them does)
+            const wired = new Set( Object.entries( d.nodes ).filter( ([, n]) => n.type == "plane" && typeof n.in?.value == "string" && n.in.value.trim().startsWith( "@" ) ).map( ([k]) => k ) );
+            return this.valuesOf( c, only, preview, tolerance, params, wired );
         };
         try {
             return { values : run( doc, null ) };
@@ -1959,7 +1961,7 @@ export class Graph {
     }
 
     // the values of a compiled document, evaluated at its parameters (one node's only, when `only` names it)
-    private valuesOf( c : Compiled, only : string | null, preview : Set<string>, tolerance : number, params : { [name : string] : number } ) : Array<GraphValue> {
+    private valuesOf( c : Compiled, only : string | null, preview : Set<string>, tolerance : number, params : { [name : string] : number }, wired : Set<string> ) : Array<GraphValue> {
         const out : Array<GraphValue> = [];
         const num = ( x : ModelValue ) : number => typeof x == "number" ? x : Expr.evaluate( x, params );
         // the mesh a mesh node gives: its solid built (cached), meshed within the node's tolerance from the exact shell, the maps of the transforms applied
@@ -2007,7 +2009,7 @@ export class Graph {
             try { entry.value = json( v ); }
             catch (e) { entry.error = said( e ); out.push( entry ); continue; }
             // what was changed in what the node wrote: a plane node's axes squared at its evaluated numbers, or a plane written on its own port
-            const changed = v.warning ?? (v.type == "plane" ? WireValues.planeChanges( v.value as WirePlaneDefinition, params ) : null);
+            const changed = v.warning ?? (v.type == "plane" && !wired.has( v.node ) ? WireValues.planeChanges( v.value as WirePlaneDefinition, params ) : null);
             if (changed != null) entry.warning = changed;
             if (preview.has( v.node )) {
                 try { const p = drawn( v ); if (p != null) entry.preview = p; }
