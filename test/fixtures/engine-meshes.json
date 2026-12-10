@@ -32,6 +32,17 @@
   "looks": null,
   "stl": "8f2e4fbff4d5d175"
  },
+ "editor/samples/helix-frames.graph.json#tube": {
+  "analysis": "1a49867f7510fea1",
+  "view": "61dc0db8267f5f6c",
+  "volume": 6897.572662224308,
+  "verdict": "buildable",
+  "reasons": [
+   "passes every check"
+  ],
+  "looks": null,
+  "stl": "de3523599918bfb1"
+ },
  "editor/samples/tulip-lamp.graph.json#lamp": {
   "analysis": "77293de81352a772",
   "view": "7590fceedc4a1db7",

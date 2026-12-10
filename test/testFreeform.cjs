@@ -85,9 +85,35 @@ describe('editor freeform samples (editor/samples)', function () {
 	var ajv = new Ajv2020({ allErrors : true, strict : true, allowUnionTypes : true });
 	var validate = ajv.compile(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'schema', 'graph.v2.schema.json'), 'utf8')));
 	// the genus of each: the vase's two handles, the column's three free vines
-	var genus = { 'art-nouveau-vase' : 2, 'vine-column' : 3, 'fern-sprout' : 0, 'tulip-lamp' : 0 };
+	var genus = { 'art-nouveau-vase' : 2, 'vine-column' : 3, 'fern-sprout' : 0, 'tulip-lamp' : 0, 'helix-frames' : 0 };
 	// the samples that take 3 s or more (test/README.md, "Two levels")
 	var slow = { 'art-nouveau-vase' : true, 'vine-column' : true };
+
+	it('helix-frames: each of the 12 frames sits on the helix and faces along it, its ring in its plane, before and after R and H change', function () {
+		var d = JSON.parse(fs.readFileSync(path.join(dir, 'helix-frames.graph.json'), 'utf8'));
+		[{ R : 25, H : 70 }, { R : 40, H : 30 }].forEach(function (p) {
+			var by = {};
+			new Graph().values(d, { set : p }).values.forEach(function (v) { by[v.node] = v; });
+			for (var k = 0; k < 12; k++) {
+				var f = by['frame' + k], ring = by['ring' + k];
+				should.not.exist(f.error, 'frame' + k + ' ' + f.error);
+				// the helix at t = k / 12, (R cos 3 pi t, R sin 3 pi t, H t), and its tangent, computed here
+				var t = k / 12, a = 3 * Math.PI * t;
+				var on = [p.R * Math.cos(a), p.R * Math.sin(a), p.H * t];
+				var tan = [-3 * Math.PI * p.R * Math.sin(a), 3 * Math.PI * p.R * Math.cos(a), p.H], lt = Math.hypot(tan[0], tan[1], tan[2]);
+				for (var c = 0; c < 3; c++) Math.abs(f.value.origin[c] - on[c]).should.be.belowOrEqual(1e-12 * Math.max(1, p.R, p.H), 'frame' + k + ' origin');
+				// the frame's normal z is along the tangent: their cross product vanishes
+				var z = f.value.z, cr = [z[1] * tan[2] - z[2] * tan[1], z[2] * tan[0] - z[0] * tan[2], z[0] * tan[1] - z[1] * tan[0]];
+				(Math.hypot(cr[0], cr[1], cr[2]) / lt).should.be.belowOrEqual(1e-12, 'frame' + k + ' faces along the helix');
+				// every control point of the ring lies in the frame's plane
+				ring.value.points.forEach(function (q, i) {
+					// (a circle's control points are given as points, their weights apart)
+					var e = [q[0] - on[0], q[1] - on[1], q[2] - on[2]];
+					Math.abs(e[0] * z[0] + e[1] * z[1] + e[2] * z[2]).should.be.belowOrEqual(1e-12 * Math.max(1, p.R, p.H), 'ring' + k + ' point ' + i);
+				});
+			}
+		});
+	});
 
 	Object.keys(genus).forEach(function (name) {
 		it(name + ' is a valid graph that builds a closed 2-manifold of genus ' + genus[name] + (slow[name] ? ' @slow' : ''), function () {
