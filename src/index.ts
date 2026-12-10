@@ -128,6 +128,8 @@ export type { VesselHarmonic, FreeformVesselParams, FreeformVessel } from "./rec
 import { SweptObjectsRecipe } from "./recipes/SweptObjects.js";
 export type { SweptObject, KnotPipeParams, TwistedRingParams, RibbonKnotParams } from "./recipes/SweptObjects.js";
 import { Inspect } from "./view/Inspect.js";
+import { ViewScene, VIEW_NORMAL_LENGTH_TOL } from "./view/ViewScene.js";
+export type { ViewSceneField, ViewSceneLayer, ViewSceneItem, ViewSceneRead } from "./view/ViewScene.js";
 export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOptions } from "./view/Inspect.js";
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
@@ -284,6 +286,8 @@ export {
     FreeformVesselRecipe,
     SweptObjectsRecipe,
     Inspect,
+    ViewScene,
+    VIEW_NORMAL_LENGTH_TOL,
     Step,
     Model,
     Graph,

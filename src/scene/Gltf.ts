@@ -77,6 +77,8 @@ export interface GltfMaterial extends GltfObject {
         metallicFactor? : number;
         roughnessFactor? : number;
     };
+    /** Whether both sides of a triangle are drawn (glTF 2.0 Specification, "material.doubleSided"); default false. */
+    doubleSided? : boolean;
 }
 
 /** A typed view of a buffer view's bytes (glTF 2.0 Specification, "accessor"). */

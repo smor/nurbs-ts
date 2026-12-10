@@ -111,8 +111,8 @@ const checkLittleEndian = () => {
     if (new Uint8Array( new Uint32Array( [1] ).buffer )[0] != 1) throw new Error( "Scenes: this platform is not little-endian" );
 };
 
-/** A growing binary buffer: every view starts at a multiple of 8 and is zero padded, none overlap. */
-class Pack {
+/** A growing binary buffer: every view starts at a multiple of 8 and is zero padded, none overlap. `ViewScene` packs its arrays with it too. */
+export class Pack {
     public readonly views : Array<GltfBufferView> = [];
     public readonly accessors : Array<GltfAccessor> = [];
     private readonly pieces : Array<[number, Uint8Array]> = [];
