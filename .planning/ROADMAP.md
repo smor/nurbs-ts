@@ -104,7 +104,46 @@ Plans:
   2. For every fixture, each part in the scene carries one face name per triangle (the number of names equals the number of triangles), the tessellation's exact normals (bit-equal), edges and seams as polylines, a look and a transform.
   3. A test round-trips a scene (JSON plus binary buffers with typed views, as glTF does) and gets every array back bit for bit. Every field, known or unknown, comes back deep-equal, and no mesh array (positions, normals, indices, face names) is stored inside the JSON.
   4. A schema or TypeScript types document every field of the scene. `npm run layers` passes with the scene in the plain-data layers and no framework (three.js, React) imported by it.
-**Plans**: TBD
+**Plans:** 8 plans (sequential, in three stacked pull requests built tonight without waiting for merges, the owner's decision of 2026-12-10 on #194, issuecomment-7600600988: PR 1 against main, PR 2 against PR 1's branch, PR 3 against PR 2's branch; each PR's branch is made from the pushed tip of the one below; the owner merges them in order 1, 2, 3)
+
+Plans:
+**PR 1, `claude/194-scene-format` ("Part of #194")**
+
+**Wave 1**
+- [ ] 02-01-PLAN.md — Tracer: the scene is glTF 2.0 (src/scene, a new layer under the engine and the apps, recorded in docs/packages.md in the same commit): the engine's parts split per face as the editor draws them, every triangle corner's exact normal carried bit for bit beside them (reading 1 of issuecomment-7601860089), face names through EXT_mesh_features, edges and seams from the exact faces (FaceEdges), written as .glb and as .gltf plus .bin and read back bit for bit; once the registry matches the owner's recorded package check (issuecomment-7601472835), every fixture's scene passes the Khronos glTF Validator (SCN-01, SCN-02, SCN-06; D-20 to D-23)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — `npm run layers` refuses a framework or a library file in the scene and records the view's import and the package rule in docs/packages.md; the View half as glTF (ViewScene, every field of a View in its place: reading 3 of issuecomment-7601860089); extras and extensions pass through; every edge case; docs/scene.md with the KHR_brep route for #254 (SCN-02, SCN-03, SCN-04, SCN-06; D-23, D-24)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-03-PLAN.md — Check page: the per-fixture table with the validator's verdict, the vase as a .glb to download, a stand-alone glTF viewer (three.js's GLTFLoader, bundled, no nurbs-ts code) naming the face under the pointer; ship PR 1 (SCN-02, SCN-06; D-22)
+
+**PR 2, `claude/194-scene-engine` ("Part of #194"), made from the pushed tip of `claude/194-scene-format`, PR base `claude/194-scene-format`**
+
+**Wave 4** *(blocked on Wave 3 completion: PR 1's branch on origin and its SUMMARYs written; no merge awaited)*
+- [ ] 02-04-PLAN.md — The engine sends a one-part glTF scene with every mesh reply, in its own buffer; every array and buffer transferred, not cloned, over a real MessageChannel; every fixture's scenes valid (SCN-05)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-05-PLAN.md — The speed table: edit-to-redraw-reply time before and after per sample, the share of the glTF scene as built at most 5%, the bytes handed over; ship PR 2 (SCN-05)
+
+**PR 3, `claude/194-scene-apps` ("Fixes #194"), made from the pushed tip of `claude/194-scene-engine`, PR base `claude/194-scene-engine`**
+
+**Wave 6** *(blocked on Wave 5 completion: PR 2's branch on origin and its SUMMARYs written; no merge awaited)*
+- [ ] 02-06-PLAN.md — Headless pictures made reliable first: the 2026-12-10 stall explained, three identical shots per sample, the pictures band (SCN-05)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-07-PLAN.md — The editor (single outputs, refinements, shelves via Shelf.arrange in src/scene) draws the glTF scene's split with no split of its own, and the viewer (ViewScene) draws from glTF scenes; Inspect on FaceEdges (SCN-05, SCN-03)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 02-08-PLAN.md — 0-pixel pairs for 13 editor samples (also from the scene alone) and 20 viewer examples, the browser's edit-to-redraw times, the docs; ship PR 3 (SCN-01 to SCN-06)
+
+**Cross-cutting constraints:**
+- test/fixtures/engine-meshes.json is never regenerated; `node test/support/engineHash.cjs | cmp - test/fixtures/engine-meshes.json` exits 0 on every branch
+- No existing test file is edited; no package is added but the devDependency gltf-validator (Plan 01, pinned, after Plan 01 Task 2 re-reads the registry against the owner's recorded package check of 2026-12-10, issuecomment-7601472835, D-22; `dependencies` unchanged); no gate, cap, threshold or layer row is loosened (a widening of the layer table is recorded in docs/packages.md)
+- "What this PR changes" is compared with the PR's base branch; "the apps before the phase" (before pictures, before timings, before builds) with origin/main as it was when PR 1's branch was made
+- A fix to a pushed branch is a new commit, taken into the branch above by a merge, never a rebase or a force-push
+- Work waits on the owner only at the four stop conditions the owner listed (a sample over 5%, a pixel difference with no traced and fixed cause, a gate failure that cannot be fixed without loosening, anything against a recorded decision): a one-line question on #194 and in the SUMMARY
+- An agent never merges: the owner merges the three PRs, in order 1, 2, 3
 
 ### Phase 3: Drawing adapter
 **Goal**: The editor and the viewer draw through one three.js adapter on the WebGPU renderer, with WebGL 2 as the fallback, and look exactly as they did before.

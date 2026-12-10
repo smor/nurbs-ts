@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
-current_phase: null
-current_phase_name: null
 status: between phases
 stopped_at: "Phases 1 and 4 done (#221, #228). The plane warning (#175, 2026-12-01) is PR #288. Phases 2, 3, 5, 6 and 7 not started; none is planned."
-last_updated: "2026-12-10T14:00:00.000Z"
-last_activity: 2026-12-10
-last_activity_desc: "Phases 1 and 4 marked done; #230's plane warning carried to main as PR #288"
-state_head: 1d9de8011179d9bca6a47a6a69ecbbd2882d42ff
+last_updated: "2026-12-10T22:18:02.708Z"
+last_activity: "2026-12-10, phases 1 and 4 marked done; the plane warning carried to main as PR #288."
+state_head: e6ece6582790cfc464feafc21228a849e8f9dbe1
 progress:
   total_phases: 7
   completed_phases: 2
-  total_plans: 20
+  total_plans: 8
   completed_plans: 20
+current_phase_name: Scene
+current_phase: null
+last_activity_desc: "Phases 1 and 4 marked done; #230's plane warning carried to main as PR #288"
 ---
 
 # Project State
