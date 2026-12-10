@@ -43,7 +43,7 @@ function cornerNormalsDiffer(part, packed, order) {
 	return null;
 }
 
-// walks the JSON: no array of more than 16 numbers, and no list of the part's names
+// walks the JSON: no array of more than 16 numbers, and no list of the part's names (outside the looks)
 function checkJson(gltf, names, label) {
 	var walk = function (x, p) {
 		if (Array.isArray(x)) {
@@ -52,7 +52,11 @@ function checkJson(gltf, names, label) {
 		} else if (x != null && typeof x == 'object') Object.keys(x).forEach(function (k) { walk(x[k], p + "." + k); });
 	};
 	walk(gltf, 'gltf');
-	if (names.length > 1 && JSON.stringify(gltf).indexOf(JSON.stringify(names)) >= 0) throw new Error(label + ": the face names are listed in the JSON");
+	// a look names the faces it covers (the engine's own looks, as it sends them), and may cover all of them: those lists are not
+	// the part's names, so the search leaves the looks out
+	var rest = JSON.parse(JSON.stringify(gltf));
+	(rest.meshes || []).forEach(function (m) { if (m.extras && m.extras['nurbs-ts']) delete m.extras['nurbs-ts'].looks; });
+	if (names.length > 1 && JSON.stringify(rest).indexOf(JSON.stringify(names)) >= 0) throw new Error(label + ": the face names are listed in the JSON");
 }
 
 // every buffer view at a multiple of 8, none overlapping (within one buffer)

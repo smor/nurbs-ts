@@ -176,3 +176,158 @@ describe("the scene (src/scene): the engine's part builder", function () {
 		await rejects(checks.checkPart(lib, none, v.packed, "no normals"), /no normals.*no corner normals/);
 	});
 });
+
+describe("the scene (src/scene): edges and seams, and every fixture", function () {
+	this.timeout(budget(1500000));
+
+	var validator = require('gltf-validator');
+	var validate = async function (glb, label, seen) {
+		var report = await validator.validateBytes(new Uint8Array(glb), { maxIssues : 0, writeTimestamp : false, format : 'glb' });
+		var first = report.issues.messages.filter(function (m) { return m.severity == 0; })[0];
+		if (report.issues.numErrors != 0) throw new Error(label + ": the Khronos validator found " + report.issues.numErrors + " errors, the first " + first.code + " at " + first.pointer + ": " + first.message);
+		if (seen) report.issues.messages.forEach(function (m) { var k = ["error", "warning", "information", "hint"][m.severity] + " " + m.code; seen[k] = (seen[k] || 0) + 1; });
+	};
+	// a result of the first output of a document, and its packed meshes: analysis first, then the view (the engine's order)
+	var evaluate = function (file, output, resolve) {
+		var d = doc(file), out = output || Object.keys(d.outputs)[0], graph = new lib.Graph();
+		var r = graph.evaluate(d, { output : out, resolve : resolve });
+		return { graph : graph, r : r, output : out, key : file + '#' + out };
+	};
+	var round = function (x) { return Math.round(x * 1e3) / 1e3; };
+	var layerOf = function (view, name) { return view.layers.filter(function (l) { return l.name == name; })[0]; };
+	// the polylines of a lines set as one list of segments' end points, in order
+	var close = function (a, b, label) {
+		a.length.should.equal(b.length, label + ": length");
+		for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) throw new Error(label + ": number " + i + " is " + a[i] + " against " + b[i]);
+	};
+	var FILES = [VASE, 'test/fixtures/507/D-six-windows.graph.json', 'test/fixtures/formats/cone-cut.graph.json'];
+
+	it("FaceEdges gives the lines Inspect.brep draws, on the result's own mesh and on a view mesh @slow", function () {
+		FILES.forEach(function (file) {
+			var e = evaluate(file), R = e.r.result;
+			// on the result's own mesh: every sample a segment
+			var plain = lib.Inspect.brep(R, 'brep'), mine = lib.FaceEdges.lines(R, null);
+			[['Trim edges', 'trim'], ['Natural edges', 'natural'], ['Seams', 'seam']].forEach(function (p) {
+				var layer = layerOf(plain, p[0]);
+				close(mine[p[1]].positions, layer.positions, e.key + " " + p[0] + " positions");
+				close(mine[p[1]].indices, layer.indices, e.key + " " + p[0] + " indices");
+			});
+			mine.lengths.length.should.equal(R.faces.length);
+			// on a view export mesh: polylines thinned to the tolerance, compared after Inspect's micrometre rounding
+			var tol = lib.ShellMesher.tolerance(lib.Meshes.DISPLAY).chordal, ex = e.graph.exportMesh(e.r, lib.Meshes.DISPLAY);
+			var lean = lib.Inspect.brep(R, 'brep', { mesh : ex, tolerance : tol }), thin = lib.FaceEdges.lines(R, tol);
+			[['Trim edges', 'trim'], ['Natural edges', 'natural'], ['Seams', 'seam']].forEach(function (p) {
+				var layer = layerOf(lean, p[0]);
+				close(thin[p[1]].positions.map(round), layer.positions, e.key + " lean " + p[0] + " positions");
+				close(thin[p[1]].indices, layer.indices, e.key + " lean " + p[0] + " indices");
+			});
+			console.log("      " + e.key + ": " + mine.trim.indices.length / 2 + " trim, " + mine.natural.indices.length / 2 + " natural, " + mine.seam.indices.length / 2 + " seam segments on the result's mesh; "
+				+ thin.trim.indices.length / 2 + ", " + thin.natural.indices.length / 2 + ", " + thin.seam.indices.length / 2 + " on the view mesh");
+		});
+	});
+
+	it("edges and seams lie on the drawn surface @slow", function () {
+		[VASE, 'test/fixtures/507/D-six-windows.graph.json'].forEach(function (file) {
+			var e = evaluate(file);
+			var analysis = lib.Meshes.analysis(e.r), view = lib.Meshes.view(e.graph, e.r);
+			should(view).not.be.null();
+			var scene = lib.Parts.of(e.output, e.r, view).scene, part = lib.Scenes.parts(scene)[0];
+			var allowed = Math.max(lib.ShellMesher.tolerance(lib.Meshes.DISPLAY).chordal, view.deviation == null ? 0 : view.deviation) + 1e-4;
+			var pos = view.pos, idx = view.idx, nTri = idx.length / 3;
+			// distance from p to triangle abc (Ericson, Real-Time Collision Detection, 5.1.5)
+			var dist2 = function (p, a, b, c) {
+				var sub = function (u, v) { return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]; }, dot = function (u, v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; };
+				var ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap), q;
+				var at = function (u, s) { return [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s]; };
+				var done = function (x) { var d = sub(p, x); return dot(d, d); };
+				if (d1 <= 0 && d2 <= 0) return done(a);
+				var bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+				if (d3 >= 0 && d4 <= d3) return done(b);
+				var vc = d1 * d4 - d3 * d2;
+				if (vc <= 0 && d1 >= 0 && d3 <= 0) return done(at(ab, d1 / (d1 - d3)));
+				var cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+				if (d6 >= 0 && d5 <= d6) return done(c);
+				var vb = d5 * d2 - d1 * d6;
+				if (vb <= 0 && d2 >= 0 && d6 <= 0) return done(at(ac, d2 / (d2 - d6)));
+				var va = d3 * d6 - d5 * d4;
+				if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { var w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return done([b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]); }
+				var den = 1 / (va + vb + vc), vv = vb * den, ww = vc * den;
+				q = [a[0] + ab[0] * vv + ac[0] * ww, a[1] + ab[1] * vv + ac[1] * ww, a[2] + ab[2] * vv + ac[2] * ww];
+				return done(q);
+			};
+			var tri = []; for (var t = 0; t < nTri; t++) tri.push([0, 1, 2].map(function (k) { var i = idx[3 * t + k]; return [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]; }));
+			var far = 0, count = 0;
+			[part.edges, part.seams].forEach(function (set, which) {
+				should(set).not.be.null();
+				var seen = {};
+				for (var i = 0; i < set.index.length; i++) {
+					if (seen[set.index[i]]) continue; seen[set.index[i]] = true;
+					var p = [set.position[3 * set.index[i]], set.position[3 * set.index[i] + 1], set.position[3 * set.index[i] + 2]], best = Infinity;
+					for (var t = 0; t < nTri; t++) {
+						var T = tri[t];
+						// a triangle whose box is farther than the best so far cannot be nearer
+						var lo = Math.min(T[0][0], T[1][0], T[2][0]) - p[0], hi = p[0] - Math.max(T[0][0], T[1][0], T[2][0]);
+						if (lo > 0 && lo * lo > best || hi > 0 && hi * hi > best) continue;
+						var d = dist2(p, T[0], T[1], T[2]);
+						if (d < best) best = d;
+					}
+					count++;
+					far = Math.max(far, Math.sqrt(best));
+				}
+			});
+			console.log("      " + e.key + ": " + count + " line vertices, the farthest " + far.toExponential(2) + " mm from the view mesh (allowed " + allowed.toExponential(2) + ")");
+			far.should.be.belowOrEqual(allowed, e.key);
+			if (file == VASE) part.seams.index.length.should.be.above(0, "the vase has a seam");
+			analysis.pos.length.should.be.above(0);
+		});
+	});
+
+	it("every fixture: one face name per triangle, the editor's bytes, valid glTF, a bit-for-bit round trip @slow", async function () {
+		var baseline = require('./fixtures/engine-meshes.json'), seen = {}, checked = 0, parts = 0, worst = { angle : 0, key : null }, started = Date.now();
+		var apartTotal = 0, vertices = 0, engineVertices = 0, mergedParts = 0;
+		var byFile = {};
+		hash.KEYS.filter(function (k) { return baseline[k].error == null; }).forEach(function (k) { var f = k.slice(0, k.indexOf('#')); (byFile[f] = byFile[f] || []).push(k); });
+		var files = Object.keys(byFile);
+		for (var fi = 0; fi < files.length; fi++) {
+			var scenes = [], single = [];
+			var graph = new lib.Graph(), d = doc(files[fi]);
+			for (var ki = 0; ki < byFile[files[fi]].length; ki++) {
+				var key = byFile[files[fi]][ki], output = key.slice(key.indexOf('#') + 1), base = baseline[key];
+				var r = graph.evaluate(d, { output : output });
+				// the engine's order: the analysis mesh first, then the view mesh
+				var analysis = lib.Meshes.analysis(r), view = lib.Meshes.view(graph, r);
+				hash.digest(analysis).should.equal(base.analysis, key + ": the analysis mesh is not the one the editor received");
+				if (base.view == null) should(view).be.null(); else hash.digest(view).should.equal(base.view, key + ": the view mesh is not the one the editor received");
+				var todo = [['analysis', analysis]]; if (view != null) todo.push(['view', view]);
+				for (var ti = 0; ti < todo.length; ti++) {
+					var label = key + " (" + todo[ti][0] + ")", scene = lib.Parts.of(output, r, todo[ti][1]).scene;
+					var info = await checks.checkPart(lib, scene, todo[ti][1], label, { validate : function (glb) { return validate(glb, label, seen); } });
+					// the lines: pairs, and only existing vertices
+					var part = lib.Scenes.parts(scene)[0];
+					[part.edges, part.seams].forEach(function (set) { if (set != null) { (set.index.length % 2).should.equal(0, label); set.index.forEach(function (i) { (i < set.position.length / 3).should.be.true(label); }); } });
+					scenes.push(scene); single.push(part); parts++;
+					apartTotal += info.cornersApart; vertices += info.vertices; engineVertices += todo[ti][1].pos.length / 3;
+					if (info.maxAngle > worst.angle) worst = { angle : info.maxAngle, key : label };
+				}
+				checked++;
+			}
+			// the document's parts together
+			var merged = lib.Scenes.merge(scenes), glb = lib.Scenes.toGlb(merged);
+			await validate(glb, files[fi] + " (merged)", seen);
+			checks.sameScene(lib, merged, lib.Scenes.fromGlb(glb), files[fi] + " merged .glb");
+			var gl = lib.Scenes.toGltf(merged, 'merged.bin');
+			checks.sameScene(lib, merged, lib.Scenes.fromGltf(gl.json, gl.bin), files[fi] + " merged .gltf");
+			var after = lib.Scenes.parts(merged);
+			after.length.should.equal(single.length, files[fi]);
+			after.forEach(function (p, i) {
+				Buffer.compare(bytes(p.cornerNormals), bytes(single[i].cornerNormals)).should.equal(0, files[fi] + " merged part " + i + ": corner normals");
+				p.names.should.eql(single[i].names);
+			});
+			mergedParts += after.length;
+		}
+		console.log("      " + checked + " keys checked (" + parts + " parts, " + mergedParts + " in " + files.length + " merged scenes) in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
+		console.log("      " + vertices + " split vertices over " + engineVertices + " engine vertices; " + apartTotal + " corners have an exact normal apart from their vertex's; the largest angle " + worst.angle.toFixed(4) + " degrees at " + worst.key);
+		console.log("      the validator's warnings and informations by code: " + JSON.stringify(seen));
+		checked.should.be.aboveOrEqual(30);
+	});
+});
