@@ -375,7 +375,8 @@ within 1e-12 of being unit and square, relative, says nothing. The editor shows 
 reason as its title (the owner's decision of 2026-12-01 on #175: squared, but never silently). Limit: a plane written with
 expressions on a curve node's own `plane` port is squared without a warning (only one written in numbers is checked
 there; a `plane` node is checked at its evaluated numbers); `transform/place` squares its two directions as before,
-without a warning. A preview is bounded: 20 levels and 65 536 vertices for a curve, 256 cells a
+without a warning; a plane written inside a component is squared without a warning (values are given for the
+document's own nodes only), and a `plane` node whose value is a wire says nothing, since the node that wrote it does. A preview is bounded: 20 levels and 65 536 vertices for a curve, 256 cells a
 side for a surface, and the deviation it measured is reported. Display only: no node reads a preview.
 
 **Failures.** A wire that cannot be taken, a value of the wrong form and a conversion that fails all throw a
