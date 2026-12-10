@@ -158,15 +158,19 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 * **Versions.** The glTF version is 2.0; a reader refuses another major version and a `minVersion` above 2.0. Our own
   conventions have a version, `asset.extras["nurbs-ts"].version` (`SCENE_VERSION`). Fields are only added: a reader
   that knows version *n* refuses a scene of version *n* + 1 (`Scenes.parts` throws) rather than misread it.
-* **What passes through.** The scene's readers, writers and `Scenes.merge` keep every field and every extension they do
+* **What passes through.** The scene's readers and writers keep every field and every extension they do
   not know, at every level of the glTF (the asset, the root, the scene, the nodes, meshes, primitives, materials, accessors,
   buffer views and buffers) and inside our own extras, as parsed. An unknown extension listed in `extensionsUsed` stays
   listed. Copies are made with `structuredClone`, never `Object.assign`, so a key named `__proto__` stays a field and sets
-  no prototype. `Scenes.merge` offsets the indices that are ours (nodes, meshes, materials, accessors, buffer views,
-  buffers, the property tables of the two extensions, and a mesh's `cornerNormals`), copies no byte and lists the
-  `ArrayBuffer`s. Where the scenes meet at the top (the asset, the glTF's own `extras` and `extensions`, the glTF scene,
-  the model frame), it keeps the first scene's value, adds what only a later scene holds, and takes the union of
-  `extensionsUsed` and `extensionsRequired`.
+  no prototype. `Scenes.merge` keeps every field and extension of the nodes, meshes, primitives, materials, accessors,
+  buffer views and buffers of every scene, offsets the indices that are ours (nodes, meshes, materials, accessors, buffer
+  views, buffers, the property tables of the two extensions, a mesh's `cornerNormals` and a primitive's `pick`), copies no
+  byte and lists the `ArrayBuffer`s. Where the scenes meet at the top (the asset, the glTF's own `extras` and `extensions`,
+  the glTF scene, the model frame), it keeps the first scene's value, adds what only a later scene holds, and takes the
+  union of `extensionsUsed` and `extensionsRequired`. What it has no rule to join it **refuses**, naming the scene, and
+  never drops: a later scene that has textures, images, samplers, cameras, skins or animations, more than one glTF scene,
+  a view's `items` (their node indices name the view's own nodes, so a view can only be the first scene), or another
+  `nurbs-ts` version than the first scene's. The first scene is taken whole, whatever it holds.
 * **An extension of ours** would carry a prefix of its own, as `src/engine/Protocol.ts` asks of an extension field, so
   that glTF or the protocol can add a name later without taking one that is in use.
 * **Refusals.** A reader refuses, naming the object: a glTF version other than 2.x, a GLB with a wrong magic, container

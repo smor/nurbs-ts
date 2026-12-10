@@ -624,7 +624,13 @@ export class Scenes {
      * accessors, buffer views, buffers, property tables, and our own accessor index in a mesh's extras) is offset; the
      * ArrayBuffers are listed, not copied. Each scene must have the model frame as its node 0, as `Scenes.part` makes it.
      *
-     * Every field and extension of every object of every scene is kept as it is (SCN-03). At the top (the asset, the
+     * Every field and extension of every object of the scenes' meshes, nodes, materials, accessors, buffer views and buffers
+     * is kept as it is (SCN-03). What merge has no rule to join, it refuses rather than drops: a later scene that has
+     * textures, images, samplers, cameras, skins or animations (their indices, in nodes and materials, would need offsets
+     * that are not written), a second glTF scene, a view's items (a `ViewScene`'s item and overlay indices name its own
+     * nodes: a view can be the first scene only), or another version of the scene's conventions than the first's.
+     * The first scene is taken whole, whatever it holds. A primitive's own `pick` accessor index (a view layer's) is offset
+     * with the accessors. At the top (the asset, the
      * glTF's own `extras` and `extensions`, the glTF scene and the model frame), where the scenes meet, a later scene's
      * extras key or extension that the first has none of is added, and the first scene's value wins where both hold one:
      * an extension's data has no general merge. `extensionsUsed` and `extensionsRequired` are the unions.
@@ -641,6 +647,7 @@ export class Scenes {
             return root;
         };
         frame( scenes[0], 0 );
+        const version = ours( scenes[0].gltf.asset )["version"];
         g.nodes = g.nodes ?? []; g.meshes = g.meshes ?? []; g.materials = g.materials ?? []; g.accessors = g.accessors ?? []; g.bufferViews = g.bufferViews ?? []; g.buffers = g.buffers ?? [];
         const used = new Set( g.extensionsUsed ?? [] ), required = new Set( g.extensionsRequired ?? [] );
         // what a later scene holds at the top that the first does not (an extras key, an extension): kept, the first scene's
@@ -658,6 +665,13 @@ export class Scenes {
         const md = ( x : Gltf ) => x.extensions?.["EXT_structural_metadata"] as StructuralMetadata | undefined;
         for (let i = 1; i < scenes.length; i++) {
             const s = scenes[i], h = structuredClone( s.gltf ), root = frame( s, i );
+            // what merge has no rule for is refused, never dropped
+            for (const k of ["textures", "images", "samplers", "cameras", "skins", "animations"] as const)
+                if (( ( h as unknown as { [k : string] : Array<unknown> | undefined } )[k] ?? [] ).length > 0) throw new Error( `Scenes.merge: scene ${i} has ${k}, which merge does not join` );
+            if (( h.scenes ?? [] ).length > 1) throw new Error( `Scenes.merge: scene ${i} has ${h.scenes!.length} glTF scenes; merge joins the one it shows` );
+            if (ours( h.scenes?.[h.scene ?? 0] )["items"] != null) throw new Error( `Scenes.merge: scene ${i} is a view with items, whose indices name its own nodes; a view can only be the first scene` );
+            const other = ours( h.asset )["version"];
+            if (other !== version) throw new Error( `Scenes.merge: scene ${i} is version ${other}, scene 0 is version ${version}` );
             const nBase = g.nodes.length, mBase = g.meshes.length, matBase = g.materials.length, aBase = g.accessors.length, vBase = g.bufferViews.length, bBase = g.buffers.length;
             const tables = md( g )?.propertyTables.length ?? 0;
             const reach = ( c : number ) => nBase + c - 1;
@@ -668,10 +682,12 @@ export class Scenes {
                     for (const k of Object.keys( p.attributes )) p.attributes[k] += aBase;
                     if (p.indices != null) p.indices += aBase;
                     if (p.material != null) p.material += matBase;
+                    const own = ours( p );
+                    if (typeof own["pick"] == "number") own["pick"] += aBase;
                     for (const f of (p.extensions?.["EXT_mesh_features"] as MeshFeatures | undefined)?.featureIds ?? []) if (f.propertyTable != null) f.propertyTable += tables;
                 }
-                const own = ours( m );
-                if (typeof own["cornerNormals"] == "number") own["cornerNormals"] += aBase;
+                const mine = ours( m );
+                if (typeof mine["cornerNormals"] == "number") mine["cornerNormals"] += aBase;
             }
             const nodes = (h.nodes ?? []).slice( 1 );
             for (const n of nodes) {

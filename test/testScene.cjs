@@ -640,6 +640,33 @@ describe("the scene file's rules", function () {
 		var good = function () { return lib.Scenes.toGlb(tiny('t')); };
 		var modify = function (edit) { var s = tiny('t'); edit(s); return lib.Scenes.toGlb(s); };
 
+		it("Scenes.merge refuses what it cannot join in a later scene, and offsets a primitive's pick accessor", function () {
+			var NSK = 'nurbs-ts';
+			// a later scene with textures, images, samplers, cameras, skins or animations: refused by name, not dropped
+			['textures', 'images', 'samplers', 'cameras', 'skins', 'animations'].forEach(function (k) {
+				var later = tiny('b'); later.gltf[k] = [{}];
+				refuses(function () { lib.Scenes.merge([tiny('a'), later]); }, new RegExp('scene 1 has ' + k + ', which merge does not join'));
+				later.gltf[k] = []; lib.Scenes.merge([tiny('a'), later]).gltf.nodes.length.should.equal(3); // an empty list is nothing
+				var firstOnly = tiny('a'); firstOnly.gltf[k] = [{}];
+				lib.Scenes.merge([firstOnly, tiny('b')]).gltf[k].length.should.equal(1); // the first scene is taken whole
+			});
+			var many = tiny('b'); many.gltf.scenes.push({ nodes : [] });
+			refuses(function () { lib.Scenes.merge([tiny('a'), many]); }, /scene 1 has 2 glTF scenes/);
+			var view = tiny('b'); view.gltf.scenes[0].extras = { [NSK] : { title : 'v', kind : 'brep', facts : [], items : [] } };
+			refuses(function () { lib.Scenes.merge([tiny('a'), view]); }, /scene 1 is a view with items/);
+			lib.Scenes.merge([view, tiny('a')]).gltf.scenes[0].extras[NSK].items.should.eql([]); // a view first is kept
+			var newer = tiny('b'); newer.gltf.asset.extras[NSK].version = lib.SCENE_VERSION + 1;
+			refuses(function () { lib.Scenes.merge([tiny('a'), newer]); }, new RegExp('scene 1 is version ' + (lib.SCENE_VERSION + 1) + ', scene 0 is version ' + lib.SCENE_VERSION));
+			var bare = tiny('b'); delete bare.gltf.asset.extras;
+			refuses(function () { lib.Scenes.merge([tiny('a'), bare]); }, /scene 1 is version undefined/);
+			// a primitive's own pick accessor index is offset with the accessors
+			var a = tiny('a'), b = tiny('b'), prim = b.gltf.meshes[0].primitives[0];
+			prim.extras[NSK].pick = 2;
+			var merged = lib.Scenes.merge([a, b]);
+			merged.gltf.meshes[1].primitives[0].extras[NSK].pick.should.equal(a.gltf.accessors.length + 2);
+			b.gltf.meshes[0].primitives[0].extras[NSK].pick.should.equal(2); // the argument is not changed
+		});
+
 		it("asset.version 3.0", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.version = '3.0'; })); }, /glTF version 3\.0 is not 2\.x/); });
 		it("asset.minVersion 2.1", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.minVersion = '2.1'; })); }, /needs glTF 2\.1/); });
 		it("a GLB with a wrong magic", function () { var b = good(); b[0] = 0x58; refuses(function () { lib.Scenes.fromGlb(b); }, /the magic is not glTF/); });
