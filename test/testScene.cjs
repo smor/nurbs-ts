@@ -640,6 +640,124 @@ describe("the scene file's rules", function () {
 		var good = function () { return lib.Scenes.toGlb(tiny('t')); };
 		var modify = function (edit) { var s = tiny('t'); edit(s); return lib.Scenes.toGlb(s); };
 
+		// A glTF written by hand, as another tool would: no NORMAL, no feature ID, no min and max, no material, 16-bit indices, a
+		// second primitive with no indices, accessors of every component type, a node with no name. The scene reads it as it is.
+		var handScene = function () {
+			var bin = new Uint8Array(60), dv = new DataView(bin.buffer);
+			[0, 0, 0, 4, 0, 0, 0, 4, 0].forEach(function (x, i) { dv.setFloat32(4 * i, x, true); });
+			[0, 1, 2].forEach(function (x, i) { dv.setUint16(36 + 2 * i, x, true); });
+			for (var i = 0; i < 16; i++) bin[44 + i] = i + 1;
+			var acc = function (bv, ct, type, count, off) { var a = { bufferView : bv, componentType : ct, count : count, type : type }; if (off) a.byteOffset = off; return a; };
+			return { gltf : { asset : { version : '2.0' }, scene : 0, scenes : [{ nodes : [0] }],
+				nodes : [{ matrix : lib.MODEL_FRAME.slice(), children : [1, 9], extras : { 'nurbs-ts' : { frame : true } } }, { mesh : 0, extras : { 'nurbs-ts' : { part : true } } }],
+				meshes : [{ primitives : [{ attributes : { POSITION : 0 }, indices : 1 }, { attributes : { POSITION : 0 }, mode : 4 }, { attributes : { POSITION : 0 }, mode : 1 }] }],
+				accessors : [acc(0, 5126, 'VEC3', 3), acc(1, 5123, 'SCALAR', 3), acc(2, 5121, 'SCALAR', 16), acc(2, 5120, 'SCALAR', 4), acc(2, 5122, 'SCALAR', 4, 1), acc(2, 5123, 'SCALAR', 4)],
+				bufferViews : [{ buffer : 0, byteLength : 36 }, { buffer : 0, byteOffset : 36, byteLength : 6 }, { buffer : 0, byteOffset : 44, byteLength : 16 }],
+				buffers : [{ byteLength : 60 }] }, buffers : [bin.buffer] };
+		};
+		var emptyScene = function () { return { gltf : { asset : { version : '2.0' }, scene : 0, scenes : [{ nodes : [0] }], nodes : [{ matrix : lib.MODEL_FRAME.slice(), extras : { 'nurbs-ts' : { frame : true } } }] }, buffers : [] }; };
+		var chunks = function (list, total) {
+			var n = 12; list.forEach(function (c) { n += 8 + c[1].length; });
+			var out = new Uint8Array(Math.max(n, 32)), dv = new DataView(out.buffer), at = 12;
+			dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total == null ? n : total, true);
+			list.forEach(function (c) { dv.setUint32(at, c[2] == null ? c[1].length : c[2], true); dv.setUint32(at + 4, c[0], true); out.set(c[1], at + 8); at += 8 + c[1].length; });
+			return out;
+		};
+		var JSONC = 0x4E4F534A, BINC = 0x004E4942, text = function (t) { return new TextEncoder().encode(t); };
+
+		it("reads a glTF written by hand as it is: 16-bit indices, no normals, no names, accessors of every component type", function () {
+			var h = handScene(), part = lib.Scenes.parts(h)[0];
+			part.id.should.equal(''); part.names.should.eql([]); part.vertices.position.length.should.equal(9);
+			part.index.should.be.instanceof(Uint32Array); Array.from(part.index).should.eql([0, 1, 2, 0, 1, 2]);
+			part.groups.should.eql([{ start : 0, count : 1, material : null }, { start : 1, count : 1, material : null }]);
+			part.bounds.should.eql({ min : [0, 0, 0], max : [4, 4, 0] });
+			should(part.cornerNormals).be.null(); should(part.edges).be.null();
+			[[2, Uint8Array, 16], [3, Int8Array, 4], [4, Int16Array, 4], [5, Uint16Array, 4]].forEach(function (c) {
+				var a = lib.Scenes.array(h, c[0]); a.should.be.instanceof(c[1]); a.length.should.equal(c[2]);
+			});
+			Array.from(lib.Scenes.array(h, 2)).should.eql([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+			Array.from(lib.Scenes.array(h, 4)).should.eql([0x0302, 0x0504, 0x0706, 0x0908]); // byteOffset 1 of a view: not aligned, copied
+			// it is written, read back, and a stride wider than its elements is copied out
+			var back = lib.Scenes.fromGlb(lib.Scenes.toGlb(h));
+			Array.from(lib.Scenes.parts(back)[0].index).should.eql([0, 1, 2, 0, 1, 2]);
+			var strided = handScene(); strided.gltf.bufferViews[2].byteStride = 4; strided.gltf.accessors[2] = { bufferView : 2, componentType : 5121, count : 4, type : 'SCALAR' };
+			Array.from(lib.Scenes.array(strided, 2)).should.eql([1, 5, 9, 13]);
+			// a scene with no glTF scene lists no part; one whose first primitive is not FLOAT is refused
+			lib.Scenes.parts({ gltf : { asset : { version : '2.0' } }, buffers : [] }).should.eql([]);
+			var notFloat = handScene(); notFloat.gltf.accessors[0].componentType = 5123;
+			refuses(function () { lib.Scenes.parts(notFloat); }, /POSITION is not FLOAT/);
+		});
+
+		it("refuses what no reader could read, in a hand-made glTF or in the bytes of a file, naming the problem", function () {
+			var gltf = function (edit) { var h = handScene(); edit(h.gltf); return JSON.stringify(h.gltf); }, bin = new Uint8Array(handScene().buffers[0]);
+			var from = function (edit) { return function () { lib.Scenes.fromGltf(gltf(edit), bin); }; };
+			refuses(function () { lib.Scenes.fromGltf('{}', bin); }, /not a glTF \(no asset\.version\)/);
+			refuses(function () { lib.Scenes.fromGltf('null', bin); }, /not a glTF/);
+			refuses(function () { lib.Scenes.fromGltf('{nope', bin); }, /the JSON does not parse/);
+			refuses(from(function (g) { g.asset.minVersion = '3.0'; }), /needs glTF 3\.0, newer than 2\.0/);
+			['1.0', '2.0', '2'].forEach(function (v) { from(function (g) { g.asset.minVersion = v; })(); });
+			refuses(from(function (g) { g.buffers.push({ byteLength : 4 }); }), /2 buffers; one is supported/);
+			refuses(from(function (g) { g.bufferViews[0].buffer = 5; }), /bufferView 0 reads buffer 5, which does not exist/);
+			refuses(from(function (g) { g.accessors[0].type = 'VEC9'; }), /accessor 0 has the unknown type VEC9/);
+			refuses(from(function (g) { g.accessors[0].count = -1; }), /accessor 0 has the count -1/);
+			refuses(from(function (g) { g.accessors[0].count = 1.5; }), /accessor 0 has the count 1\.5/);
+			refuses(from(function (g) { g.accessors[0].bufferView = 9; }), /accessor 0 reads bufferView 9, which does not exist/);
+			refuses(from(function (g) { g.bufferViews[0].byteStride = 4; }), /accessor 0: the stride 4 is smaller than its elements/);
+			from(function (g) { delete g.accessors[0].bufferView; })(); // an accessor with no view is all zeros: not read here
+			// bytes of a file: the chunks
+			refuses(function () { lib.Scenes.fromGlb(chunks([[JSONC, text('{}  ')]], 28)); }, /a chunk header runs past the end/);
+			refuses(function () { lib.Scenes.fromGlb(chunks([[JSONC, text('{}  '), 3]])); }, /the chunk at 12 has length 3, not a multiple of 4/);
+			refuses(function () { lib.Scenes.fromGlb(chunks([[JSONC, text('{}  '), 64]])); }, /the chunk at 12 runs past the end/);
+			refuses(function () { lib.Scenes.fromGlb(chunks([[BINC, text('{}  ')]])); }, /the first chunk is not JSON/);
+			refuses(function () { lib.Scenes.fromGlb(chunks([[JSONC, text('{no ')]])); }, /the JSON chunk does not parse/);
+			// an ArrayBuffer is read as well as a Uint8Array; a second BIN chunk and a chunk of another type are ignored
+			var js = JSON.stringify(emptyScene().gltf), one = chunks([[JSONC, text(js + ' '.repeat((4 - js.length % 4) % 4))], [BINC, new Uint8Array(4)], [BINC, new Uint8Array(4)], [0x12345678, new Uint8Array(4)]]);
+			var h = handScene(); var glb = lib.Scenes.toGlb(h);
+			lib.Scenes.parts(lib.Scenes.fromGlb(glb.slice().buffer))[0].names.should.eql([]);
+			lib.Scenes.fromGltf(JSON.stringify(handScene().gltf), handScene().buffers[0]).gltf.asset.version.should.equal('2.0');
+			lib.Scenes.fromGlb(one).gltf.nodes.length.should.equal(1); // a scene with no buffer: the BIN chunks are not used
+			// writing: the buffers listed and the glTF's agree
+			var wrong = handScene(); wrong.buffers[0] = new ArrayBuffer(8);
+			refuses(function () { lib.Scenes.toGlb(wrong); }, /buffer 0 has 8 bytes but the glTF says 60/);
+			var two = handScene(); two.gltf.buffers.push({ byteLength : 8 });
+			refuses(function () { lib.Scenes.toGlb(two); }, /the glTF and the scene list different numbers of buffers/);
+			// accessors, as Scenes.array reads them
+			var arr = function (edit) { var x = handScene(); edit(x.gltf); return function () { lib.Scenes.array(x, 2); }; };
+			refuses(arr(function (g) { g.accessors[2].type = 'VEC9'; }), /accessor 2 has an unknown type or component type/);
+			refuses(arr(function (g) { delete g.accessors[2].bufferView; }), /accessor 2 has no bufferView/);
+			refuses(arr(function (g) { g.accessors[2].bufferView = 9; }), /bufferView 9 does not exist/);
+			refuses(arr(function (g) { g.bufferViews[2].buffer = 3; }), /buffer 3 does not exist/);
+			refuses(arr(function (g) { g.accessors[2].count = 99; }), /accessor 2 reaches outside its bytes/);
+			refuses(arr(function (g) { g.bufferViews[2].byteStride = 0; }), /accessor 2 reaches outside its bytes/);
+		});
+
+		it("Scenes.part refuses an input that does not hold together, and a scene with no part and no buffer merges", function () {
+			var mesh = function (over) { return Object.assign({ pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : new Float32Array(9) }, over || {}); };
+			var make = function (m, e, sm) { return function () { lib.Scenes.part({ id : 'x', mesh : m, edges : e || noLines(), seams : sm || noLines(), looks : [] }); }; };
+			make(mesh())(); // the base case holds
+			refuses(make(mesh({ idx : Uint32Array.from([0, 1]), face : new Uint32Array(0), normal : new Float32Array(0) })), /idx is not three per triangle/);
+			refuses(make(mesh({ face : Uint32Array.from([0, 0]) })), /face is not one per triangle/);
+			refuses(make(mesh({ pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1]) })), /pos is not three per vertex/);
+			refuses(make(mesh({ idx : new Uint32Array(0), face : new Uint32Array(0), normal : new Float32Array(0), names : new Array((1 << 24) + 1) })), /16777217 face names; at most 16777216 are kept/);
+			refuses(make(mesh({ idx : Uint32Array.from([0, 1, 3]) })), /idx\[2\] is out of range/);
+			refuses(make(mesh({ face : Uint32Array.from([1]) })), /face\[0\] is not a name/);
+			var line = function (pos, idx) { return { pos : Float32Array.from(pos), idx : Uint32Array.from(idx) }; };
+			refuses(make(mesh(), line([0, 0, 0, 1, 0, 0], [0, 1, 0])), /edges indices are not in pairs/);
+			refuses(make(mesh(), line([0, 0, 0, 1, 0], [0, 1])), /edges positions are not in threes/);
+			refuses(make(mesh(), null, line([0, 0, 0, 1, 0, 0], [0, 2])), /seams index 1 is out of range/);
+			// a mesh with a triangle and lines on a few of the vertices only
+			var sc = lib.Scenes.part({ id : 'x', mesh : mesh(), edges : line([0, 0, 0, 1, 0, 0, 5, 5, 5], [0, 1]), seams : noLines(), looks : [] });
+			lib.Scenes.parts(sc)[0].edges.index.length.should.equal(2);
+			// a scene with no part, merged: no mesh, no buffer, no accessor in the result
+			var m = lib.Scenes.merge([emptyScene(), emptyScene()]);
+			m.gltf.nodes.length.should.equal(1); m.buffers.length.should.equal(0); lib.Scenes.parts(m).should.eql([]);
+			refuses(function () { lib.Scenes.merge([]); }, /no scenes/);
+			var noFrame = emptyScene(); noFrame.gltf.scenes[0].nodes = [0, 0];
+			refuses(function () { lib.Scenes.merge([emptyScene(), noFrame]); }, /scene 1 does not have the model frame as its node 0/);
+			var noScene = emptyScene(); delete noScene.gltf.scenes;
+			refuses(function () { lib.Scenes.merge([emptyScene(), noScene]); }, /scene 1 does not have the model frame/);
+		});
+
 		it("Scenes.merge refuses what it cannot join in a later scene, and offsets a primitive's pick accessor", function () {
 			var NSK = 'nurbs-ts';
 			// a later scene with textures, images, samplers, cameras, skins or animations: refused by name, not dropped
