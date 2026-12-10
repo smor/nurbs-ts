@@ -4,6 +4,7 @@ var path = require('path');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
 var hash = require('./support/engineHash.cjs');
+var checks = require('./support/sceneChecks.cjs');
 
 // The scene (src/scene): glTF 2.0 itself (#194). The vase's engine mesh becomes a part of a glTF scene, is written as a .glb
 // and as a .gltf plus a .bin, and comes back bit for bit. The engine meshes are the ones the editor received before
@@ -116,5 +117,62 @@ describe("the scene (src/scene)", function () {
 		Buffer.compare(bytes(cn), bytes(packed.normal)).should.equal(0);
 		// (h) the mesh still has its digest
 		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis);
+	});
+});
+
+describe("the scene (src/scene): the engine's part builder", function () {
+	this.timeout(budget(240000));
+
+	// the vase's first output evaluated once, its analysis mesh packed, and its recorded digest
+	var vase = function () {
+		var d = doc(VASE), output = Object.keys(d.outputs)[0], key = VASE + '#' + output;
+		var r = new lib.Graph().evaluate(d, { output : output }), packed = lib.Meshes.analysis(r);
+		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
+		return { output : output, key : key, r : r, packed : packed };
+	};
+	// a deep copy of a scene, buffers included
+	var copy = function (s) { return { gltf : JSON.parse(JSON.stringify(s.gltf)), buffers : s.buffers.map(function (b) { return b.slice(0); }) }; };
+	var rejects = async function (promise, pattern) {
+		var message = null;
+		try { await promise; } catch (e) { message = e.message; }
+		should(message).not.be.null();
+		message.should.match(pattern);
+	};
+
+	it("Parts.of builds the vase's part: what the editor draws, bit for bit, and every corner's exact normal @slow", async function () {
+		var v = vase(), scene = lib.Parts.of(v.output, v.r, v.packed).scene;
+		var info = await checks.checkPart(lib, scene, v.packed, v.key);
+		console.log("      " + v.key + ": " + info.vertices + " split vertices over " + v.packed.pos.length / 3 + " engine vertices, " + info.triangles + " triangles; "
+			+ info.cornersApart + " corners have an exact normal apart from their vertex's, the largest by " + info.maxAngle.toFixed(3) + " degrees");
+		hash.digest(v.packed).should.equal(require('./fixtures/engine-meshes.json')[v.key].analysis);
+	});
+
+	it("a part with several triangle groups keeps the engine's triangles in the order the groups give @slow", async function () {
+		var v = vase();
+		var looks = [
+			{ id : 'ware', kind : 'material', values : { color : '#b5653a', roughness : 0.88, metalness : 0, clearcoat : 0 }, faces : v.packed.names.slice(0, 3) },
+			{ id : 'glaze', kind : 'material', values : { color : '#2f6f78', roughness : 0.15, metalness : 0, clearcoat : 0.9 }, faces : v.packed.names.slice(3, 5) },
+			{ id : 'band', kind : 'band', values : { color : '#ffffff' }, faces : v.packed.names.slice(5, 7) }
+		];
+		var scene = lib.Scenes.part({ id : v.output, mesh : v.packed, edges : empty(), seams : empty(), looks : looks });
+		var part = lib.Scenes.parts(scene)[0];
+		part.groups.length.should.be.aboveOrEqual(2);
+		scene.gltf.materials.length.should.equal(2);
+		scene.gltf.extensionsUsed.should.containEql('KHR_materials_clearcoat');
+		var order = checks.engineOrder(v.packed, looks);
+		order.length.should.equal(v.packed.face.length);
+		new Set(order).size.should.equal(order.length);
+		await checks.checkPart(lib, scene, v.packed, v.key + " with looks");
+	});
+
+	it("fails where it must: one flipped bit of one corner normal, or no corner normals @slow", async function () {
+		var v = vase(), scene = lib.Parts.of(v.output, v.r, v.packed).scene;
+		// one bit of the corner normal at triangle 7, corner 1, component 0 (the float's lowest bit)
+		var bad = copy(scene), acc = bad.gltf.accessors[bad.gltf.meshes[0].extras['nurbs-ts'].cornerNormals], view = bad.gltf.bufferViews[acc.bufferView];
+		new Uint8Array(bad.buffers[view.buffer])[view.byteOffset + 4 * (3 * 7 + 1) * 3] ^= 1;
+		await rejects(checks.checkPart(lib, bad, v.packed, "flipped"), /flipped.*triangle 7 corner 1/);
+		var none = copy(scene);
+		delete none.gltf.meshes[0].extras['nurbs-ts'].cornerNormals;
+		await rejects(checks.checkPart(lib, none, v.packed, "no normals"), /no normals.*no corner normals/);
 	});
 });

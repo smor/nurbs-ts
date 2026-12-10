@@ -157,6 +157,7 @@ export type { Scene, SceneLook, SceneLines, ScenePartInput, ScenePart, SceneArra
 import { GLTF } from "./scene/Gltf.js";
 export type { Gltf, GltfObject, GltfAsset, GltfScene, GltfNode, GltfMesh, GltfPrimitive, GltfMaterial, GltfAccessor, GltfBufferView, GltfBuffer, GltfExtras, MeshFeatures, StructuralMetadata } from "./scene/Gltf.js";
 import { Meshes } from "./engine/Meshes.js";
+import { Parts } from "./engine/Parts.js";
 export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
 export type { EngineSend, EngineOptions } from "./engine/Engine.js";
@@ -295,6 +296,7 @@ export {
     NO_NORMAL,
     GLTF,
     Meshes,
+    Parts,
     Engine,
     EngineClient,
     EngineView,
