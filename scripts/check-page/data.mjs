@@ -402,24 +402,25 @@ export async function sceneRows(lib, beforeLib, { file, doc, out }) {
 }
 
 /**
- * A document's scene as files, for the page to offer: the view part of every output (after the analysis mesh, the
- * engine's order), merged, written as a .glb and as a .gltf plus .bin. `glb` and `bin` are base64, `gltf` is text.
+ * A document's scene as files, for the page to offer: the view part of every output, merged, written as a .glb and as a
+ * .gltf plus .bin. `glb` and `bin` are base64, `gltf` is text. An output that does not evaluate or has no view mesh is
+ * not in the files and is listed in `skipped` with its reason (`run` prints it); with no output left, it is an error.
  * @param lib the built library
  * @param doc the document
  * @param {string} file the document's path, whose name (without `.graph.json`) names the files
  */
 export function sceneFileOf(lib, doc, file) {
-	const name = path.basename(file).replace(/\.graph\.json$/, ''), graph = new lib.Graph(), scenes = [];
+	const name = path.basename(file).replace(/\.graph\.json$/, ''), graph = new lib.Graph(), scenes = [], skipped = [];
 	for (const out of Object.keys(doc.outputs || {})) {
 		let r;
-		try { r = graph.evaluate(doc, { output: out }); } catch { continue; }
-		lib.Meshes.analysis(r);
+		try { r = graph.evaluate(doc, { output: out }); } catch (e) { skipped.push({ output: out, reason: `it does not evaluate: ${e.message}` }); continue; }
 		const view = lib.Meshes.view(graph, r);
-		if (view !== null) scenes.push(lib.Parts.of(out, r, view).scene);
+		if (view === null) { skipped.push({ output: out, reason: 'it has no view mesh' }); continue; }
+		scenes.push(lib.Parts.of(out, r, view).scene);
 	}
-	if (scenes.length === 0) throw new Error(`${file} has no output with a view mesh: there is no scene to show`);
+	if (scenes.length === 0) throw new Error(`${file} has no output with a view mesh: there is no scene to show` + skipped.map(s => `; ${s.output}: ${s.reason}`).join(''));
 	const scene = lib.Scenes.merge(scenes), gl = lib.Scenes.toGltf(scene, `${name}.bin`);
-	return { name, glb: Buffer.from(lib.Scenes.toGlb(scene)).toString('base64'), gltf: gl.json, bin: Buffer.from(gl.bin).toString('base64') };
+	return { name, glb: Buffer.from(lib.Scenes.toGlb(scene)).toString('base64'), gltf: gl.json, bin: Buffer.from(gl.bin).toString('base64'), skipped };
 }
 
 /** Whether a row of the scenes table has all five ticks. */
@@ -461,7 +462,11 @@ export async function run(argv) {
 		gate: opt['gate-log'] ? { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) } : null,
 		docs: collect(lib, docs, beforeLib),
 	};
-	if (sceneFile !== null) data.sceneFile = sceneFileOf(lib, JSON.parse(readFileSync(path.join(opt.root, sceneFile), 'utf8')), sceneFile);
+	if (sceneFile !== null) {
+		data.sceneFile = sceneFileOf(lib, JSON.parse(readFileSync(path.join(opt.root, sceneFile), 'utf8')), sceneFile);
+		// an output left out of the scene file is said, not dropped
+		for (const s of data.sceneFile.skipped) console.error(`warning: ${sceneFile}: the output ${s.output} is not in the scene file: ${s.reason}`);
+	}
 	if (opt.scenes) {
 		const rows = [];
 		for (const { file, doc, outputs } of docs) {

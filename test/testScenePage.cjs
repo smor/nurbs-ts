@@ -324,6 +324,17 @@ describe('the check page: the scene band and the scene table (#194)', function (
 		try { await D.run([ '--root', repo, '--scene', VASE ]); } catch (e) { err = e; }
 		should(err).not.be.null();
 		err.message.should.match(/unknown option --scene/);
+		// the scene file leaves out an output that does not evaluate or has no view mesh, says so, and still has the others
+		var two = JSON.parse(JSON.stringify(d)); two.outputs.broken = '@body'; two.outputs.nomesh = '@body';
+		var noMesh = new WeakSet();
+		var fake = Object.assign({}, lib, { Graph : class extends lib.Graph {
+			evaluate(doc, o) { if (o.output == 'broken') throw new Error('boom'); var r = super.evaluate(doc, o); if (o.output == 'nomesh') noMesh.add(r); return r; }
+			exportMesh(r, q) { if (noMesh.has(r)) throw new Error('no shell mesh'); return super.exportMesh(r, q); }
+		} });
+		var f = D.sceneFileOf(fake, two, VASE);
+		f.skipped.should.eql([{ output : 'broken', reason : 'it does not evaluate: boom' }, { output : 'nomesh', reason : 'it has no view mesh' }]);
+		D.sceneFileOf(lib, d, VASE).skipped.should.eql([]);
+		(function () { D.sceneFileOf(fake, { ...two, outputs : { broken : '@body' } }, VASE); }).should.throw(/no output with a view mesh.*; broken: it does not evaluate: boom/);
 		// the table's page holds the rows as measured, and its script and markup stay text
 		var html = B.page({ commit : { short : 'abc', branch : 'b', date : '2026-12-10T00:00:00Z' }, docs : [], scenes : { compared : 'before', rows : rows } }, { title : 'T' });
 		html.should.containEql('id="scenes-band"');
