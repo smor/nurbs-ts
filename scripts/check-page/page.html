@@ -94,6 +94,18 @@ li{margin-bottom:6px}
   <p class="meta">Volumes in mm³. "Closed" means a watertight solid with no open edges; "holes" is the genus, the number of holes through it. A highlighted cell differs from the build before: a volume beyond a relative 1e-9 (the round-off of the volume sum), and the shape when the view mesh, rounded to 0.001 mm, differs; "position" means its bounding box moved, and "face boundaries" that triangles passed from one face to another.</p>
 </section>
 
+<!--scene-file-->
+<section class="band" id="scene-band">
+  <h2>The scene, as a plain glTF file read without nurbs-ts</h2>
+  <p id="scene-lead"></p>
+  <div class="chips" id="scene-downloads" role="group" aria-label="Download the scene"></div>
+  <p class="meta" id="scene-sizes"></p>
+  <div class="view" id="scene-view"><canvas id="scene-cv" aria-label="3D view of the scene file"></canvas><span class="hint" id="scene-hint"></span></div>
+  <p id="scene-label" class="lead" aria-live="polite" style="min-height:1.6em;margin-top:10px"></p>
+  <p><label>Open another file: <input type="file" id="scene-input" accept=".glb,.gltf,.bin" multiple></label> <span class="meta">a .glb, or a .gltf together with its .bin</span></p>
+  <p class="no" id="scene-error"></p>
+</section>
+<!--/scene-file-->
 <section class="band two">
   <div>
     <h2>What was not checked</h2>
@@ -274,5 +286,51 @@ if (shown.length === 0) { $('viewer-band').hidden = true; } else {
 }
 }
 </script>
+<!--scene-file-->
+<script src="__VIEWER__"></script>
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const S = D.sceneFile, $ = id => document.getElementById(id);
+// every value from the data is set as text, never as markup
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const unbase64 = b => { const t = atob(b), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out; };
+const size = n => n < 1024 ? n + ' bytes' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(2) + ' MB';
+const glb = unbase64(S.glb), bin = unbase64(S.bin), gltf = new TextEncoder().encode(S.gltf);
+$('scene-lead').textContent = 'This is the scene of ' + S.name + ' as the library writes it: a glTF 2.0 file, which any glTF viewer opens. It is drawn below by three.js\'s own glTF loader, with no nurbs-ts code: the faces with their edges and seams, and the name of the face under the pointer or the finger, read from the file\'s own extensions. This page loads nothing from the network for it.';
+const files = [ [ S.name + '.glb', glb, 'model/gltf-binary' ], [ S.name + '.gltf', gltf, 'model/gltf+json' ], [ S.name + '.bin', bin, 'application/octet-stream' ] ];
+$('scene-downloads').append(...files.map(f => {
+  const b = el('button', { type: 'button', textContent: 'Download ' + f[0] });
+  b.addEventListener('click', () => {
+    const a = el('a', { href: URL.createObjectURL(new Blob([ f[1] ], { type: f[2] })), download: f[0] });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  });
+  return b;
+}));
+$('scene-sizes').textContent = files.map(f => f[0] + ': ' + size(f[1].length)).join(' · ') + '. The .gltf names ' + S.name + '.bin as its buffer, so keep the two files together.';
+let handle = null;
+const error = m => { $('scene-error').textContent = m; };
+const draw = loaded => {
+  if (handle === null) handle = SceneViewer.mount($('scene-cv'), $('scene-label'), loaded); else handle.show(loaded);
+  $('scene-hint').textContent = handle === null ? '' : 'Drag to turn · pinch or scroll to zoom · point at a face';
+};
+const open = async files => {
+  error('');
+  try {
+    if (typeof SceneViewer === 'undefined') throw new Error('the glTF viewer did not load');
+    draw(await SceneViewer.load(files));
+  } catch (e) { error('This file could not be drawn: ' + String(e && e.message || e)); }
+};
+open({ glb });
+$('scene-input').addEventListener('change', async e => {
+  const list = [ ...e.target.files ], by = ext => list.find(f => f.name.toLowerCase().endsWith(ext));
+  if (list.length === 0) return;
+  if (by('.glb')) return open({ glb: new Uint8Array(await by('.glb').arrayBuffer()) });
+  if (by('.gltf') && by('.bin')) return open({ gltf: await by('.gltf').text(), bin: new Uint8Array(await by('.bin').arrayBuffer()), binName: by('.bin').name });
+  error(by('.gltf') ? 'Pick the .gltf together with the .bin it names.' : 'Pick a .glb, or a .gltf together with its .bin.');
+});
+}
+</script>
+<!--/scene-file-->
 </body>
 </html>

@@ -8,6 +8,9 @@
 // bounding box). With `--before <root>` it evaluates the same documents on that root's dist/ too (a build of main) and
 // marks what changed. With `--gate-log <file>` it reads the test counts from a gate's log.
 //
+// `--scene-file <doc.graph.json>` adds the document's scene as a .glb and as a .gltf plus
+// .bin, for the page to offer and to draw in its stand-alone glTF viewer.
+//
 // It refuses to run on a dirty tree or on a dist/ older than the sources, so the page always describes a commit.
 // See docs/check-pages.md.
 import { execFileSync } from 'node:child_process';
@@ -218,15 +221,38 @@ export function inside(root, p) {
 	return rel;
 }
 
+// ---------------------------------------------------------------- scenes (#194)
+
+/**
+ * A document's scene as files, for the page to offer: the view part of every output (after the analysis mesh, the
+ * engine's order), merged, written as a .glb and as a .gltf plus .bin. `glb` and `bin` are base64, `gltf` is text.
+ * @param lib the built library
+ * @param doc the document
+ * @param {string} file the document's path, whose name (without `.graph.json`) names the files
+ */
+export function sceneFileOf(lib, doc, file) {
+	const name = path.basename(file).replace(/\.graph\.json$/, ''), graph = new lib.Graph(), scenes = [];
+	for (const out of Object.keys(doc.outputs || {})) {
+		let r;
+		try { r = graph.evaluate(doc, { output: out }); } catch { continue; }
+		lib.Meshes.analysis(r);
+		const view = lib.Meshes.view(graph, r);
+		if (view !== null) scenes.push(lib.Parts.of(out, r, view).scene);
+	}
+	if (scenes.length === 0) throw new Error(`${file} has no output with a view mesh: there is no scene to show`);
+	const scene = lib.Scenes.merge(scenes), gl = lib.Scenes.toGltf(scene, `${name}.bin`);
+	return { name, glb: Buffer.from(lib.Scenes.toGlb(scene)).toString('base64'), gltf: gl.json, bin: Buffer.from(gl.bin).toString('base64') };
+}
+
 /**
  * Runs the whole measurement from command-line arguments, refusing a dirty tree, a stale build or a document
  * outside the repository.
  */
 export async function run(argv) {
-	const opt = { root: process.cwd(), before: null, out: null, 'gate-log': null, docs: [] };
+	const opt = { root: process.cwd(), before: null, out: null, 'gate-log': null, 'scene-file': null, docs: [] };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i];
-		if (a === '--root' || a === '--before' || a === '--out' || a === '--gate-log') opt[a.slice(2)] = argv[++i];
+		if (a === '--root' || a === '--before' || a === '--out' || a === '--gate-log' || a === '--scene-file') opt[a.slice(2)] = argv[++i];
 		else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
 		else opt.docs.push(a);
 	}
@@ -244,6 +270,7 @@ export async function run(argv) {
 	});
 	const lib = await load(opt.root), beforeLib = opt.before ? await load(path.resolve(opt.before)) : null;
 	const commit = commitOf(opt.root), before = opt.before ? commitOf(path.resolve(opt.before)) : null;
+	const sceneFile = opt['scene-file'] ? inside(opt.root, opt['scene-file']) : null;
 	const data = {
 		commit,
 		before,
@@ -252,6 +279,7 @@ export async function run(argv) {
 		gate: opt['gate-log'] ? { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) } : null,
 		docs: collect(lib, docs, beforeLib),
 	};
+	if (sceneFile !== null) data.sceneFile = sceneFileOf(lib, JSON.parse(readFileSync(path.join(opt.root, sceneFile), 'utf8')), sceneFile);
 	return { data, out: opt.out };
 }
 
