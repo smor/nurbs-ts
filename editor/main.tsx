@@ -26,7 +26,7 @@ import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, fo
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
-import { readout, warningOf, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
+import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
 import type { Look } from "./looks.js";
 
@@ -462,10 +462,7 @@ function GraphNodeView( { id } : NodeProps ) {
             const look = o.merged != null ? outputLook( G(), id, LIB() )! : lookFor( o.type, o.key );
             const solidOut = isSolid && (o.merged == null || look.type == "solid" || look.type == "geometry");
             // the readout of a value that has no place in space (domain, integer, boolean, text, colour), once there is one to read
-            const held = values.get( valueKey( id, o.key ) ) ?? ( o.merged != null ? values.get( valueKey( id, o.merged ) ) : undefined );
-            const ro = readout( held );
-            // what the library changed in what the node wrote (a plane made square), said on the row, never done silently
-            const warn = warningOf( held );
+            const ro = readout( values.get( valueKey( id, o.key ) ) ?? ( o.merged != null ? values.get( valueKey( id, o.merged ) ) : undefined ) );
             // a Preview toggle for an output that is drawn in space: its state is the document's view.preview, never anything built
             const preview = isPreviewable( look.type ) ? previewToggle( look.label, look.type, previewing( G(), id ), shelf ) : null;
             return <div className="row out" key={o.key}>
@@ -478,7 +475,6 @@ function GraphNodeView( { id } : NodeProps ) {
                 {ro != null && <span className="out-value" title={ro.title}>
                     {ro.swatch != null && <span className="swatch" style={{ background : ro.swatch }} aria-hidden="true" />}
                     {ro.pill != null ? <span className={"pill " + ro.pill}>{ro.text}</span> : ro.text}</span>}
-                {warn != null && <span className="pill warn" title={warn.title} aria-label={warn.title}>{warn.text}</span>}
                 <span className="lbl">{look.label}</span>{look.tag != null && <span className="ty">{look.tag}</span>}
                 <Handle type="source" position={Position.Right} id={o.key} className={look.class + dragging( drag, id, o.key, "source" )} title={look.title} aria-label={look.title} /></div>;
         } )}

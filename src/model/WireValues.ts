@@ -7,6 +7,7 @@
 // model: the exact definition stays the truth (AGENTS.md, "exact geometry first"), and `exact` gives it for whoever needs
 // to follow a wired curve exactly (#217).
 import { Expr } from "./Expr.js";
+import { Model } from "./Model.js";
 import type { ModelValue } from "./Model.js";
 import { Eval } from "../eval/Eval.js";
 import { Make } from "../eval/Make.js";
@@ -75,17 +76,8 @@ const INTERIOR = 9;
 const MAX_CELLS = 256;
 /** The sine below which a plane's two directions are taken to lie along each other. */
 const PARALLEL = 1e-9;
-/**
- * The relative change below which making a plane's axes unit and square is only floating point rounding, not a correction of
- * what was written: an axis whose length is within this of 1, and a y whose part along x is within this of its length, are taken
- * as written (`[0.6, 0.8, 0]` and `[Math.SQRT1_2, Math.SQRT1_2, 0]` are unit, to the last place or two of a double).
- */
-const AS_WRITTEN = 1e-12;
 /** The longest span of an arc given an exact NURBS form here, in degrees: a full turn. */
 const FULL_TURN = 360;
-
-// a number in words: at most 6 significant digits, without trailing zeros
-const round = ( v : number ) : string => String( Number( v.toPrecision( 6 ) ) );
 
 // a number as written, or an expression evaluated at the parameters
 const num = ( v : ModelValue, params : WireParams ) : number => typeof v == "number" ? v : Expr.evaluate( v, params );
@@ -247,28 +239,6 @@ export class WireValues {
     }
 
     /**
-     * What making a plane unit and square (`plane`) changed in what was written, in words, or null when it changed nothing
-     * beyond rounding (`AS_WRITTEN`): an x or a y that was not unit long, and a y that was not at right angles to x (the angle it
-     * was at, in degrees). The owner's decision of 2026-12-01 on #175: a plane is still made square, and says so. A plane that has
-     * no frame (x of no length, y along x) is refused by `plane`, not described here.
-     */
-    public static planeChanges( p : WirePlaneDefinition, params : WireParams ) : string | null {
-        const x = point( p.x, params ), y = point( p.y, params );
-        const lx = Fdlibm.hypot( x[0], x[1], x[2] ), ly = Fdlibm.hypot( y[0], y[1], y[2] );
-        if (lx == 0 || ly == 0) return null;
-        const said : Array<string> = [];
-        const cos = dot3( x, y ) / (lx * ly);
-        if (Math.abs( cos ) > AS_WRITTEN) {
-            // an angle within 6 digits of 90° is still off it (|cos| > AS_WRITTEN): said with the digits that show it
-            const deg = Fdlibm.acos( Math.max( -1, Math.min( 1, cos ) ) ) * 180 / Math.PI, shown = round( deg ) == "90" ? String( deg ) : round( deg );
-            said.push( `its y axis was at ${shown}° to its x axis and was turned to 90°` );
-        }
-        if (Math.abs( lx - 1 ) > AS_WRITTEN) said.push( `its x axis was ${round( lx )} long and was made 1 long` );
-        if (Math.abs( ly - 1 ) > AS_WRITTEN) said.push( `its y axis was ${round( ly )} long and was made 1 long` );
-        return said.length == 0 ? null : `the plane was made square: ${said.join( "; " )}`;
-    }
-
-    /**
      * A plane with unit axes at right angles and z = x × y: x made unit, y less its part along x made unit (Gram-Schmidt,
      * the form that stays well conditioned while the two directions are not nearly parallel). A plane whose x has no length, or
      * whose y lies along x, has no frame and is refused with the reason.
@@ -280,6 +250,9 @@ export class WireValues {
         const ex = x.map( v => v / lx ), d = dot3( y, ex );
         const yp = y.map( ( v, i ) => v - d * ex[i] ), ly = Fdlibm.hypot( yp[0], yp[1], yp[2] );
         if (ly <= PARALLEL * Fdlibm.hypot( y[0], y[1], y[2] )) throw new Error( "its y axis lies along its x axis" );
+        // a y not at right angles to x is refused, not squared (the owner's decision of 2026-12-10 on #175)
+        const skew = Model.skewed( x, y );
+        if (skew != null) throw new Error( skew );
         const ey = yp.map( v => v / ly );
         return { origin : o, x : ex, y : ey, z : cross3( ex, ey ) };
     }

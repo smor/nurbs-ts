@@ -319,8 +319,6 @@ export interface GraphCompiledValue {
     // the persistent name: the node's id, prefixed "{id}/" by each transform the value went through ("m2/m1/c"), never an index
     name : string;
     value : unknown;
-    // what the compiler changed in what was written for the node, in words (a plane written in numbers made square, #175)
-    warning? : string;
 }
 /**
  * A value of a graph evaluated (`Graph.values`): the node and output that give it, its type, the kind of a curve, the persistent name
@@ -338,8 +336,6 @@ export interface GraphValue {
     name : string;
     value? : unknown;
     error? : string;
-    /** What was changed in what was written, in words: a plane whose axes were made unit and square (the owner's decision of 2026-12-01 on #175). The value is given as changed. */
-    warning? : string;
     preview? : WirePreview;
 }
 
@@ -1073,8 +1069,12 @@ export class Graph {
             if (typeof v != "string") throw new Error( Wires.invalid( id, "value", "text", "a text is a string" ) );
             return v;
         };
-        // a plane's axes made unit and square (x / |x|, y less its part along x, made unit), numbers folded; a plane whose
-        // x is zero or whose y lies along x has no frame, and is refused naming the plane's node when it is written in numbers
+        // a plane's axes made unit (x / |x|, y less its part along x, made unit), numbers folded; a plane whose x is zero or
+        // whose y lies along x has no frame, and one whose y is not at right angles to x is refused (Model.skewed, the owner's
+        // decision of 2026-12-10 on #175): at once when its axes are numbers, and when the parameters are known (`skews`,
+        // checked before the compile returns) when they are expressions
+        // planes whose axes are expressions, checked for right angles once the parameters are known (below)
+        const skews : Array<{ x : Pt, y : Pt, fail : ( reason : string ) => never }> = [];
         const squared = ( w : Frame, fail : ( reason : string ) => never ) : Frame => {
             const dot = ( a : Pt, b : Pt ) => plus( plus( times( a[0], b[0] ), times( a[1], b[1] ) ), times( a[2], b[2] ) );
             const lx = root( dot( w.x, w.x ) );
@@ -1087,6 +1087,11 @@ export class Graph {
                 const ny = Math.sqrt( (w.y as Array<number>).reduce( ( a, c ) => a + c * c, 0 ) );
                 if (ny == 0 || ly <= PARALLEL * ny) fail( "its y axis lies along its x axis" );
             }
+            // after the checks above, so an x of no length or a y along x is named as such
+            if ([...w.x, ...w.y].every( c => typeof c == "number" )) {
+                const skew = Model.skewed( w.x as Array<number>, w.y as Array<number> );
+                if (skew != null) fail( skew );
+            } else skews.push( { x : w.x, y : w.y, fail : fail } );
             return { origin : w.origin, x : ex, y : yp.map( c => over( c, ly ) ) as Pt };
         };
         const frameOf = ( id : string, k : string ) : Frame => {
@@ -1097,15 +1102,8 @@ export class Graph {
                 throw new Error( r == null ? Wires.invalid( id, k, "plane", reason )
                     : Wires.failed( { node : id, port : k, from : r[1], out : r[2] ?? Object.keys( types[r[1]].outputs )[0] }, "plane", "plane", reason ) );
             };
-            // a plane written in numbers on this port: say what making it square changed (the owner's decision of 2026-12-01 on #175)
-            if (r == null && [...w.x, ...w.y].every( c => typeof c == "number" )) {
-                const said = WireValues.planeChanges( w as WirePlaneDefinition, {} );
-                if (said != null) warned[id] = `"${k}": ${said}`;
-            }
             return squared( w, fail );
         };
-        // what the compiler changed in what a node wrote, by node id (a plane made square)
-        const warned : { [id : string] : string } = {};
         // the curves compiled so far, by node id: each kept as its definition (kind and expressions), never only as the
         // samples a consumer takes, so a consumer may follow it exactly later (#217)
         const curves : { [id : string] : CompiledCurve } = {};
@@ -1636,7 +1634,19 @@ export class Graph {
             if (!Graph.gives( n )) continue;
             const h = heldOf( id );
             listed.push( { node : id, port : Graph.isTransform( n.type ) ? "geometry" : Object.keys( types[id].outputs )[0], type : h.type,
-                ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data, ...(warned[id] != null ? { warning : warned[id] } : {}) } );
+                ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data } );
+        }
+        if (skews.length > 0) {
+            // at the parameters' values (a document whose parameters do not evaluate fails on them when it is built)
+            let at : { [name : string] : number } | null;
+            try { at = Model.parameters( parameters ); } catch { at = null; }
+            if (at != null) {
+                const values = at, num = ( c : ModelValue ) : number => typeof c == "number" ? c : Expr.evaluate( c, values );
+                for (const k of skews) {
+                    const skew = Model.skewed( k.x.map( num ), k.y.map( num ) );
+                    if (skew != null) k.fail( skew );
+                }
+            }
         }
         return { parameters : parameters, features : features, outputs : resolved, types : typeOf, looks : looks, via : via, values : listed };
     }
@@ -1936,9 +1946,7 @@ export class Graph {
             let params : { [name : string] : number };
             try { params = Model.parameters( c.parameters ); }
             catch (e) { throw new GraphError( e instanceof Error ? e.message : String( e ), "build" ); }
-            // plane nodes whose value is a wire: they wrote no axes, so they say nothing (the node that wrote them does)
-            const wired = new Set( Object.entries( d.nodes ).filter( ([, n]) => n.type == "plane" && typeof n.in?.value == "string" && n.in.value.trim().startsWith( "@" ) ).map( ([k]) => k ) );
-            return this.valuesOf( c, only, preview, tolerance, params, wired );
+            return this.valuesOf( c, only, preview, tolerance, params );
         };
         try {
             return { values : run( doc, null ) };
@@ -1961,7 +1969,7 @@ export class Graph {
     }
 
     // the values of a compiled document, evaluated at its parameters (one node's only, when `only` names it)
-    private valuesOf( c : Compiled, only : string | null, preview : Set<string>, tolerance : number, params : { [name : string] : number }, wired : Set<string> ) : Array<GraphValue> {
+    private valuesOf( c : Compiled, only : string | null, preview : Set<string>, tolerance : number, params : { [name : string] : number } ) : Array<GraphValue> {
         const out : Array<GraphValue> = [];
         const num = ( x : ModelValue ) : number => typeof x == "number" ? x : Expr.evaluate( x, params );
         // the mesh a mesh node gives: its solid built (cached), meshed within the node's tolerance from the exact shell, the maps of the transforms applied
@@ -2008,9 +2016,6 @@ export class Graph {
             const entry : GraphValue = { node : v.node, port : v.port, type : v.type, ...(v.kind != null ? { kind : v.kind } : {}), name : v.name };
             try { entry.value = json( v ); }
             catch (e) { entry.error = said( e ); out.push( entry ); continue; }
-            // what was changed in what the node wrote: a plane node's axes squared at its evaluated numbers, or a plane written on its own port
-            const changed = v.warning ?? (v.type == "plane" && !wired.has( v.node ) ? WireValues.planeChanges( v.value as WirePlaneDefinition, params ) : null);
-            if (changed != null) entry.warning = changed;
             if (preview.has( v.node )) {
                 try { const p = drawn( v ); if (p != null) entry.preview = p; }
                 catch (e) { entry.error = said( e ); }

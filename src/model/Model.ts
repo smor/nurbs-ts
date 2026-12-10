@@ -22,6 +22,11 @@ import { Wall } from "./Wall.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 
+// |cos| of the angle between a plane's two axes above which they are not at right angles (Model.skewed): 1e-9 is an
+// angle about 6e-8 degrees off 90, far above the rounding of axes computed with sin and cos (about 1e-16) or written
+// with 9 digits, far below any skew drawn on purpose
+const SQUARE = 1e-9;
+
 // A number in a model document: a literal, or an expression over the document's parameters (see `Expr`).
 export type ModelValue = number | string;
 export type ModelPoint = [ModelValue, ModelValue, ModelValue];
@@ -731,6 +736,23 @@ export class Model {
         return { ...doc, features : out, output : id };
     }
 
+    /**
+     * Why a plane's or a frame's two axes are refused, or null when they are at right angles. A plane may face any direction,
+     * and its axes may have any length (only their directions count), but its y axis must be at right angles to its x axis:
+     * squaring a skewed y would move whatever is placed along it (the owner's decision of 2026-12-10 on #175). "At right
+     * angles" is |cos| of the angle between them at most `SQUARE`. Axes of no length, or along each other, are refused by
+     * the caller before this.
+     */
+    public static skewed( x : ArrayLike<number>, y : ArrayLike<number> ) : string | null {
+        const lx = Fdlibm.hypot( x[0], x[1], x[2] ), ly = Fdlibm.hypot( y[0], y[1], y[2] );
+        if (!(lx > 0) || !(ly > 0)) return null;
+        const cos = (x[0] * y[0] + x[1] * y[1] + x[2] * y[2]) / (lx * ly);
+        if (!(Math.abs( cos ) > SQUARE)) return null;
+        // degrees to 6 digits, or every digit when 6 would round to 90 (the angle is never 90 here)
+        const deg = Fdlibm.acos( Math.max( -1, Math.min( 1, cos ) ) ) * 180 / Math.PI, six = String( Number( deg.toPrecision( 6 ) ) );
+        return `its y axis is at ${six == "90" ? String( deg ) : six}° to its x axis, not at right angles`;
+    }
+
     // ---------- parameters and values ----------
 
     // The parameters' values, each expression evaluated after the parameters it uses.
@@ -1013,6 +1035,8 @@ export class Model {
             const X = Vec.normalized( x ), w = Vec.sub( y, Vec.mul( Vec.dot( y, X ), X ) );
             // (1e-9 of y's length: below that, y is along x to rounding)
             if (!(Vec.norm( w ) > 1e-9 * Vec.norm( y ))) throw new Error( "Model: a frame's y axis must not be along its x axis" );
+            const skew = Model.skewed( x, y );
+            if (skew != null) throw new Error( `Model: a frame is skewed: ${skew}` );
             const Y = Vec.normalized( w ), Z = Vec.cross( X, Y );
             then( [0, 1, 2].map( i => [X[i], Y[i], Z[i], o[i]] ) );
         }

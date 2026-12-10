@@ -67,16 +67,6 @@ export function readout( v : Pick<GraphValue, "type" | "value" | "error"> | null
     }
 }
 
-/**
- * The note an output row shows when the library changed what its node wrote (`GraphValue.warning`: a plane made unit and
- * square, the owner's decision of 2026-12-01 on #175), or null: `text` is the short word on the row, `title` the whole reason.
- * A value that failed shows its error instead, so it has no note.
- */
-export function warningOf( v : Pick<GraphValue, "warning" | "error"> | null | undefined ) : { text : string, title : string } | null {
-    if (v == null || v.error != null || v.warning == null || v.warning == "") return null;
-    return { text : "adjusted", title : v.warning };
-}
-
 // ---------------------------------------------------------------- previews
 /**
  * The types a Preview toggle is drawn for: the ones that have a place in space and whose value is not a solid (a solid has Show).

@@ -275,7 +275,7 @@ the compiler refuses. A type has a JSON form for the ports that hold it written 
 | domain | numbers | `[from, to]` | `[2, 9.5]` | `domain` |
 | point | placement | `[x, y, z]` | `[1, 2.5, -3]` | `point` |
 | vector | placement | `[x, y, z]` | `[0, 1, 0]` | `vector` |
-| plane | placement | `{ origin, x, y }`, each `[x, y, z]`; the node that takes it makes the axes unit and square (z is x × y), and says so (below) | `{ "origin": [0, 0, 0], "x": [1, 0, 0], "y": [0, 1, 0] }` | `plane` |
+| plane | placement | `{ origin, x, y }`, each `[x, y, z]`; x and y at right angles, of any length (only their directions count); the node that takes it makes them unit (z is x × y). A plane may face any way, but one whose y is not at right angles to x is refused, naming the angle, not squared: squaring would move what is placed along y (the owner's decision of 2026-12-10 on #175; `transform/place` and a model frame likewise). Axes that are expressions are checked at the parameters' values each time the document is built | `{ "origin": [0, 0, 0], "x": [1, 0, 0], "y": [0, 1, 0] }` | `plane` |
 | curve | curves | a NURBS, `{ degree, knots, points, weights? }` | `{ "degree": 1, "knots": [0, 0, 1, 1], "points": [[0, 0, 0], [10, 0, 0]] }` | `curve`, `curve/function`, `curve/line`, `curve/arc`, `curve/circle`, a transform's `geometry` |
 | surface | surfaces and solids | a NURBS, `{ degreeU, degreeV, knotsU, knotsV, points, weights? }`, `points` a grid | see `test/fixtures/wires/types.graph.json` | `surface`, a transform's `geometry` |
 | solid | surfaces and solids | a wire only, `"@node"` | `"@box"` | every solid node |
@@ -361,22 +361,13 @@ upstream (a radius, a length) changes the value and keeps its name (tested acros
 name keeps the rules of [A face name per triangle](#a-face-name-per-triangle).
 
 **Values.** `Graph.values( doc, options )` gives every value a document's nodes give, apart from numbers and solids,
-as `{ node, port, type, kind?, name, value?, error?, warning?, preview? }`, with `value` in the JSON form above and numbers
+as `{ node, port, type, kind?, name, value?, error?, preview? }`, with `value` in the JSON form above and numbers
 resolved: a plane `{ origin, x, y, z }` with unit axes at right angles; a curve as its exact NURBS (a line, an arc, a
 circle and a NURBS curve) or `{ variable, x, y, z }` for a function curve; a mesh as `{ triangles }`, its count. A value that
 cannot be evaluated has its own `error` and the others are still given. `view.preview` (a list of node ids, free-form
 editor state like the rest of `view`) names the values to draw; an entry then holds `preview`, the data to draw it
 (a curve's polyline, a surface's or a mesh's triangles, as typed arrays), within `tolerance` of the exact value
-(default 0.1 mm, never below 0.001 mm). An entry holds `warning` when the library changed what was written: a
-plane written with an axis that is not 1 long, or with a y not at right angles to x, is made unit and square, and the
-`plane` node (or the node whose own `plane` port held it, the port named first) says what changed, for example `the
-plane was made square: its y axis was at 45° to its x axis and was turned to 90°`. Rounding is not a change: an axis
-within 1e-12 of being unit and square, relative, says nothing. The editor shows an `adjusted` note on the row, with the
-reason as its title (the owner's decision of 2026-12-01 on #175: squared, but never silently). Limit: a plane written with
-expressions on a curve node's own `plane` port is squared without a warning (only one written in numbers is checked
-there; a `plane` node is checked at its evaluated numbers); `transform/place` squares its two directions as before,
-without a warning; a plane written inside a component is squared without a warning (values are given for the
-document's own nodes only), and a `plane` node whose value is a wire says nothing, since the node that wrote it does. A preview is bounded: 20 levels and 65 536 vertices for a curve, 256 cells a
+(default 0.1 mm, never below 0.001 mm). A preview is bounded: 20 levels and 65 536 vertices for a curve, 256 cells a
 side for a surface, and the deviation it measured is reported. Display only: no node reads a preview.
 
 **Failures.** A wire that cannot be taken, a value of the wrong form and a conversion that fails all throw a
