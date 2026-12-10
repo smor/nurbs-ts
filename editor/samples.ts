@@ -24,7 +24,7 @@ export const SAMPLES : Array<Sample> = [
     { group : "Freeform", title : "Tulip lamp", doc : g( tulip ) },
     { group : "Collections", title : "Pottery of ancient Italy, by period and form", doc : g( italy ) },
     { group : "Printable parts", title : "Wall bracket, with options (switches, a component)", doc : g( bracket ) },
-    { group : "Printable parts", title : "Batten bracket (équerre de liteaux), a configurator", doc : g( battens ) },
+    { group : "Printable parts", title : "Batten bracket (équerre de liteaux), a configurator; slider ranges narrowed until #284", doc : g( battens ) },
     { group : "Mechanisms", title : "Box less a cone, rounded", doc : SAMPLE },
     { group : "Mechanisms", title : "Crank and connecting rod", doc : g( crank ) },
     { group : "Mechanisms", title : "507: flywheel with a pin", doc : g( flywheel ) },

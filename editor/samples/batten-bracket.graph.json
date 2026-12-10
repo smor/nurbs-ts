@@ -2,7 +2,7 @@
  "version": 2,
  "meta": {
   "name": "Équerre de liteaux",
-  "description": "Configurateur : équerre imprimée qui relie deux liteaux à l'angle α. Profil de côté (bande coudée C-A-B, jambe de force E-D, ajour) extrudé sur la largeur, 4 vis fraisées, lumière dans la jambe de force pour visser L et J. AD = DB = AE = EC, AL = LD = AJ = JE. Plages des curseurs vérifiées une à une (chaque curseur à 5 valeurs, les autres par défaut) ; toutes les combinaisons ne le sont pas, et le noyau laisse encore la pièce ouverte à certaines valeurs hors de ces plages (issue du noyau)."
+  "description": "Configurateur : équerre imprimée qui relie deux liteaux à l'angle α. Profil de côté (bande coudée C-A-B, jambe de force E-D, ajour) extrudé sur la largeur, 4 vis fraisées, lumière dans la jambe de force pour visser L et J. AD = DB = AE = EC, AL = LD = AJ = JE. Plages des curseurs vérifiées une à une (chaque curseur à 5 valeurs, les autres par défaut) ; toutes les combinaisons ne le sont pas, et le noyau laisse encore la pièce ouverte à certaines valeurs hors de ces plages (nurbs-ts #284)."
  },
  "nodes": {
   "L": {
