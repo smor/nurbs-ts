@@ -89,6 +89,23 @@ function sameScene(lib, a, b, label) {
 	if (JSON.stringify(stripped(a.gltf)) !== JSON.stringify(stripped(b.gltf))) throw new Error(label + ": the JSON differs after the round trip");
 }
 
+// As information only (never a result): how many triangle corners have an exact engine normal that is not (0, 0, 0) and differs
+// from their vertex's NORMAL (the drawn normal is one per face and vertex, PD-16), and the largest angle between the two, in degrees.
+// The check page's table uses it too.
+function cornerStats(part) {
+	var v = part.vertices, nTri = part.index.length / 3, apart = 0, maxAngle = 0;
+	for (var u = 0; u < nTri; u++) for (var kk = 0; kk < 3; kk++) {
+		var x = part.cornerNormals[9 * u + 3 * kk], y = part.cornerNormals[9 * u + 3 * kk + 1], z = part.cornerNormals[9 * u + 3 * kk + 2];
+		if (x == 0 && y == 0 && z == 0) continue;
+		var vv = part.index[3 * u + kk], a = v.normal[3 * vv], b = v.normal[3 * vv + 1], cc = v.normal[3 * vv + 2];
+		if (x === a && y === b && z === cc) continue;
+		apart++;
+		var cos = (x * a + y * b + z * cc) / (Math.hypot(x, y, z) * Math.hypot(a, b, cc));
+		maxAngle = Math.max(maxAngle, Math.acos(Math.min(1, Math.max(-1, cos))) * 180 / Math.PI);
+	}
+	return { cornersApart : apart, maxAngle : maxAngle };
+}
+
 // Checks one part of a scene against the packed mesh it was made from. Throws, naming `label` and the first thing that
 // differs. Returns, as information only, `cornersApart` (the corners whose exact engine normal is not (0, 0, 0) and differs from
 // their vertex's NORMAL) and `maxAngle` (the largest angle between the two, in degrees) and `vertices` (the part's vertices).
@@ -182,17 +199,8 @@ async function checkPart(lib, scene, packed, label, options) {
 	if (options.validate) await options.validate(glb);
 
 	// as information: the corners whose own exact normal is not their vertex's, and the largest angle between the two
-	var apart = 0, maxAngle = 0;
-	for (var u = 0; u < nTri; u++) for (var kk = 0; kk < 3; kk++) {
-		var x = part.cornerNormals[9 * u + 3 * kk], y = part.cornerNormals[9 * u + 3 * kk + 1], z = part.cornerNormals[9 * u + 3 * kk + 2];
-		if (x == 0 && y == 0 && z == 0) continue;
-		var vv = part.index[3 * u + kk], a = v.normal[3 * vv], b = v.normal[3 * vv + 1], cc = v.normal[3 * vv + 2];
-		if (x === a && y === b && z === cc) continue;
-		apart++;
-		var cos = (x * a + y * b + z * cc) / (Math.hypot(x, y, z) * Math.hypot(a, b, cc));
-		maxAngle = Math.max(maxAngle, Math.acos(Math.min(1, Math.max(-1, cos))) * 180 / Math.PI);
-	}
-	return { cornersApart : apart, maxAngle : maxAngle, vertices : v.position.length / 3, triangles : nTri };
+	var info = cornerStats(part);
+	return { cornersApart : info.cornersApart, maxAngle : info.maxAngle, vertices : v.position.length / 3, triangles : nTri };
 }
 
-module.exports = { engineOrder : engineOrder, cornerNormalsDiffer : cornerNormalsDiffer, checkPart : checkPart, accessorBytes : accessorBytes, sameScene : sameScene, checkJson : checkJson, checkViews : checkViews };
+module.exports = { engineOrder : engineOrder, cornerStats : cornerStats, cornerNormalsDiffer : cornerNormalsDiffer, checkPart : checkPart, accessorBytes : accessorBytes, sameScene : sameScene, checkJson : checkJson, checkViews : checkViews };

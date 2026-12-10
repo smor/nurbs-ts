@@ -106,6 +106,18 @@ li{margin-bottom:6px}
   <p class="no" id="scene-error"></p>
 </section>
 <!--/scene-file-->
+<!--scenes-->
+<style>#scenes-table td:first-child{min-width:12em}</style>
+<section class="band" id="scenes-band">
+  <h2>Scenes, per document</h2>
+  <p id="scenes-lead"></p>
+  <div class="scroll"><table class="stack" id="scenes-table"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <p class="meta" id="scenes-apart"></p>
+  <p class="meta" id="scenes-notcompared"></p>
+  <p class="meta" id="scenes-codes"></p>
+  <p class="meta" id="scenes-meaning"></p>
+</section>
+<!--/scenes-->
 <section class="band two">
   <div>
     <h2>What was not checked</h2>
@@ -332,5 +344,45 @@ $('scene-input').addEventListener('change', async e => {
 }
 </script>
 <!--/scene-file-->
+<!--scenes-->
+<script>
+{
+const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const rows = D.scenes.rows, name = r => { const d = D.docs.find(x => x.file === r.file); return (((X.labels || {})[r.out]) || ((d ? d.name : r.file) + ' \u00b7 ' + r.out)) + (r.kind ? ' \u00b7 ' + r.kind : ''); };
+const RESULTS = [ [ 'oneNamePerTriangle', 'One face name per triangle' ], [ 'sameAsEditor', 'Bytes the editor gets' ], [ 'cornerNormals', 'Every corner\'s exact normal' ], [ 'roundTrip', 'Saved and read back' ], [ 'valid', 'Valid glTF' ] ];
+const COUNTS = [ [ 'Triangles', 'triangles' ], [ 'Engine vertices', 'engineVertices' ], [ 'Scene vertices', 'vertices' ], [ 'Faces', 'faces' ], [ 'Edge segments', 'edgeSegments' ], [ 'Seam segments', 'seamSegments' ], [ '.glb bytes', 'glbBytes' ] ];
+const n = x => x === undefined || x === null ? '\u2014' : x.toLocaleString('en-GB');
+const full = rows.filter(r => r.error === undefined && RESULTS.every(k => r.results[k[0]].ok === true));
+const bad = rows.filter(r => r.error !== undefined || RESULTS.some(k => r.results[k[0]].ok === false));
+$('scenes-lead').textContent = full.length + ' of ' + rows.length + ' rows have all five ticks' + (bad.length ? '; ' + bad.length + ' ' + (bad.length === 1 ? 'row has' : 'rows have') + ' a cross or a refusal, shown below with the reason' : '') + '. A row is one output\'s analysis mesh or its view mesh, as the engine packs it, made into a glTF part. ' +
+  (D.scenes.compared === 'before' ? 'The editor\'s bytes are those of the build before (' + D.before.short + ').' : 'No build before was given: the editor\'s bytes are compared only where the engine\'s mesh matches the digest recorded before the phase.');
+const head = $('scenes-table').querySelector('thead tr'), body = $('scenes-table').querySelector('tbody');
+head.append(...[ [ 'Part', false ], ...COUNTS.map(c => [ c[0], true ]), ...RESULTS.map(k => [ k[1], false ]), [ 'Corners apart (information)', true ] ].map(h => el('th', { className: h[1] ? 'n' : '', textContent: h[0] })));
+const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...kids); td.dataset.l = l; return td; };
+rows.forEach(r => {
+  const tr = el('tr');
+  tr.append(cell('Part', '', name(r)));
+  if (r.error !== undefined) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: 'Refused: ' + r.error })); td.colSpan = COUNTS.length + RESULTS.length + 1; tr.append(td); body.append(tr); return; }
+  COUNTS.forEach(c => tr.append(cell(c[0], 'n', n(r[c[1]]))));
+  RESULTS.forEach(k => {
+    const x = r.results[k[0]];
+    tr.append(cell(k[1], x.ok === false ? 'chg' : '', el('span', { className: x.ok === true ? 'yes' : x.ok === false ? 'no' : '', textContent: x.ok === true ? '\u2713' : x.ok === false ? '\u2717' : 'not compared' }), x.reason ? el('span', { className: 'diff', textContent: x.reason }) : ''));
+  });
+  tr.append(cell('Corners apart (information)', 'n', r.cornersApart === undefined ? '\u2014' : n(r.cornersApart) + (r.cornersApart ? ' (up to ' + r.maxAngle.toFixed(3) + '\u00b0)' : '')));
+  body.append(tr);
+});
+const apart = rows.filter(r => r.cornersApart);
+$('scenes-apart').textContent = 'Corners apart is information, not a result: ' + apart.reduce((s, r) => s + r.cornersApart, 0).toLocaleString('en-GB') + ' triangle corners in ' + apart.length + ' rows have an exact normal that differs from the one drawn at their vertex (the drawn normal stays one per face and vertex, as the editor draws it; the exact one travels beside it, bit for bit)' + (apart.length ? ', the largest difference being ' + Math.max(...apart.map(r => r.maxAngle)).toFixed(3) + '\u00b0' : '') + '.';
+const skipped = {};
+rows.forEach(r => { if (r.error === undefined) RESULTS.forEach(k => { const x = r.results[k[0]]; if (x.ok === null) (skipped[x.reason] = skipped[x.reason] || []).push(k[1] + ' of ' + name(r)); }); });
+$('scenes-notcompared').textContent = Object.keys(skipped).length === 0 ? 'Every result was compared.' : 'Not compared: ' + Object.keys(skipped).map(w => skipped[w].length + ' results (' + w + ')').join('; ') + '.';
+const codes = (kind) => { const t = {}; rows.forEach(r => { if (r.validator) Object.entries(r.validator.codes[kind]).forEach(([ c, k ]) => { t[c] = (t[c] || 0) + k; }); }); return Object.keys(t).length ? Object.entries(t).sort().map(([ c, k ]) => c + ' ' + k).join(', ') : 'none'; };
+$('scenes-codes').textContent = 'Khronos glTF Validator, over all rows: warnings by code: ' + codes('warnings') + '; informations by code: ' + codes('informations') + '. It reports EXT_mesh_features and EXT_structural_metadata as extensions it does not know (UNSUPPORTED_EXTENSION), so it does not check them; test/testScene.cjs checks their rules.';
+$('scenes-meaning').textContent = 'One face name per triangle: the three vertices of every triangle carry one feature ID, below the number of names. Bytes the editor gets: the part\'s vertices, drawn normals and face names equal, bit for bit, what the engine sends the editor, split as the editor splits it. Every corner\'s exact normal: the normal kept for each triangle corner equals the engine\'s own normal for that corner, bit for bit. Saved and read back: the .glb, and the .gltf with its .bin, read back give every array and field as written, and writing again gives the same bytes. Valid glTF: the Khronos glTF Validator reports 0 errors on the .glb.';
+}
+</script>
+<!--/scenes-->
 </body>
 </html>

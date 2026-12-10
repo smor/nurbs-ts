@@ -216,4 +216,119 @@ describe('the check page: the scene band and the scene table (#194)', function (
 			fs.rmSync(dir, { recursive : true, force : true });
 		}
 	});
+
+	it('--scenes records every result true on D-six-windows and the vase, against a build before, with 0 validator errors @slow', async function () {
+		var first = function (f) { return f + ':' + Object.keys(read(f).outputs)[0]; };
+		var out = await D.run([ '--root', repo, '--before', repo, '--scenes', first(SIX), first(VASE) ]);
+		var rows = out.data.scenes.rows;
+		out.data.scenes.compared.should.equal('before');
+		rows.length.should.equal(4);
+		rows.forEach(function (r) {
+			var label = r.file + '#' + r.out + ' (' + r.kind + ')';
+			(r.error === undefined).should.be.true(label + ': ' + r.error);
+			[ 'oneNamePerTriangle', 'sameAsEditor', 'cornerNormals', 'roundTrip', 'valid' ].forEach(function (k) { r.results[k].should.eql({ ok : true, reason : null }, label + ' ' + k); });
+			r.validator.errors.should.equal(0, label);
+			r.triangles.should.be.above(0);
+			r.vertices.should.be.aboveOrEqual(r.engineVertices);
+			r.faces.should.be.above(0);
+			r.glbBytes.should.be.above(1000);
+			D.allFive(r).should.be.true(label);
+			// the validator's codes: nothing but what the scene's extensions and unreferenced accessors explain
+			Object.keys(r.validator.codes.warnings).should.eql([], label);
+			Object.keys(r.validator.codes.informations).forEach(function (c) { [ 'UNSUPPORTED_EXTENSION', 'UNUSED_OBJECT' ].should.containEql(c); });
+		});
+		console.log('      ' + rows.map(function (r) { return r.out + ' ' + r.kind + ': ' + r.triangles + ' triangles, ' + r.engineVertices + ' -> ' + r.vertices + ' vertices, ' + r.edgeSegments + ' edge and ' + r.seamSegments + ' seam segments, ' + r.glbBytes + ' bytes'; }).join('\n      '));
+	});
+
+	it('--scenes without a build before compares with the digests recorded before the phase; the vine column\'s corners apart are information and no cross @slow', async function () {
+		var out = await D.run([ '--root', repo, '--scenes', VINE + ':column' ]);
+		out.data.scenes.compared.should.equal('recorded');
+		var rows = out.data.scenes.rows;
+		rows.length.should.equal(2);
+		rows.forEach(function (r) {
+			should(r.error).be.undefined();
+			D.allFive(r).should.be.true(r.kind + ' ' + JSON.stringify(r.results));
+		});
+		var apart = rows.filter(function (r) { return r.cornersApart > 0; });
+		apart.length.should.be.above(0);
+		apart.forEach(function (r) { r.maxAngle.should.be.above(0); });
+	});
+
+	it('every result fails when its property fails, with the reason, and the information never makes a cross @slow', async function () {
+		var e = evaluate(SIX), scene = lib.Parts.of(e.out, e.r, e.analysis).scene, part = lib.Scenes.parts(scene)[0];
+		D.oneNamePerTriangle(scene, part).should.eql({ ok : true, reason : null });
+
+		// one vertex of a triangle given another face
+		var face = Float32Array.from(part.vertices.face), tri = 5, vi = part.index[3 * tri + 1];
+		face[vi] = (face[vi] + 1) % part.names.length;
+		var first = 0;
+		while (first < part.index.length / 3 && [ 0, 1, 2 ].every(function (k) { return part.index[3 * first + k] !== vi; })) first++;
+		var one = D.oneNamePerTriangle(scene, Object.assign({}, part, { vertices : Object.assign({}, part.vertices, { face : face }) }));
+		one.ok.should.be.false();
+		one.reason.should.match(new RegExp('^triangle ' + first + ': '));
+
+		// the lowest bit of one corner normal flipped
+		D.cornerNormals(part, e.analysis).should.eql({ ok : true, reason : null });
+		var cn = Float32Array.from(part.cornerNormals), bits = new Uint32Array(cn.buffer);
+		bits[9 * 3 + 3 * 1 + 2] ^= 1;
+		var broken = Object.assign({}, part, { cornerNormals : cn });
+		var cr = D.cornerNormals(broken, e.analysis);
+		cr.ok.should.be.false();
+		cr.reason.should.match(/^triangle 3 corner 1 component 2: /);
+		// the information is not a result: a row with a huge count of corners apart and five ticks has five ticks
+		var ok = { ok : true, reason : null };
+		D.allFive({ results : { a : ok, b : ok }, cornersApart : 1e6, maxAngle : 180 }).should.be.true();
+		D.allFive({ results : { a : ok, b : cr }, cornersApart : 0, maxAngle : 0 }).should.be.false();
+		D.allFive({ results : { a : ok, b : { ok : null, reason : 'not compared' } } }).should.be.false();
+		D.allFive({ error : 'refused' }).should.be.false();
+		checks.cornerStats(broken).cornersApart.should.be.aboveOrEqual(checks.cornerStats(part).cornersApart);
+
+		// the editor's bytes: a mesh whose first normal differs
+		(await D.sameAsEditor(lib, part, e.analysis)).should.eql({ ok : true, reason : null });
+		var other = Object.assign({}, e.analysis, { pos : Float32Array.from(e.analysis.pos) });
+		other.pos[0] += 1;
+		var ed = await D.sameAsEditor(lib, part, other);
+		ed.ok.should.be.false();
+		ed.reason.should.match(/^vertex \d+: position component \d is not the editor's/);
+
+		// the round trip, on a scene that cannot be read back (a buffer view past its buffer)
+		D.roundTrip(lib, scene).should.eql({ ok : true, reason : null });
+		var cut = { gltf : JSON.parse(JSON.stringify(scene.gltf)), buffers : scene.buffers.map(function (b) { return b.slice(0, b.byteLength - 64); }) };
+		var rt = D.roundTrip(lib, cut);
+		rt.ok.should.be.false();
+		rt.reason.length.should.be.above(10);
+
+		// the validator: one NORMAL scaled by 2
+		var glb = Buffer.from(lib.Scenes.toGlb(scene)), jl = glb.readUInt32LE(12), json = JSON.parse(glb.subarray(20, 20 + jl).toString('utf8'));
+		(await D.validGlb(glb)).should.containEql({ ok : true, errors : 0 });
+		var acc = json.accessors[json.meshes[0].primitives[0].attributes.NORMAL], view = json.bufferViews[acc.bufferView];
+		var at = 20 + jl + 8 + (view.byteOffset || 0) + (acc.byteOffset || 0), mutated = Buffer.from(glb);
+		for (var k = 0; k < 3; k++) mutated.writeFloatLE(2 * mutated.readFloatLE(at + 4 * k), at + 4 * k);
+		var v = await D.validGlb(mutated);
+		v.ok.should.be.false();
+		v.errors.should.be.above(0);
+		v.reason.should.match(/ACCESSOR_VECTOR3_NON_UNIT/);
+	});
+	it('an output that cannot be checked is a row with its message, a scene file outside the repository is refused, and the scenes page is made without the scene band', async function () {
+		var d = read(VASE);
+		var rows = await D.sceneRows(lib, null, { file : VASE, doc : d, out : 'no-such-output' });
+		rows.length.should.equal(1);
+		rows[0].error.should.be.a.String();
+		rows[0].error.length.should.be.above(0);
+		D.allFive(rows[0]).should.be.false();
+		var err = null;
+		try { await D.run([ '--root', repo, '--scene-file', '../elsewhere.graph.json', VASE ]); } catch (e) { err = e; }
+		should(err).not.be.null();
+		err.message.should.match(/outside the repository/);
+		err = null;
+		try { await D.run([ '--root', repo, '--scene', VASE ]); } catch (e) { err = e; }
+		should(err).not.be.null();
+		err.message.should.match(/unknown option --scene/);
+		// the table's page holds the rows as measured, and its script and markup stay text
+		var html = B.page({ commit : { short : 'abc', branch : 'b', date : '2026-12-10T00:00:00Z' }, docs : [], scenes : { compared : 'before', rows : rows } }, { title : 'T' });
+		html.should.containEql('id="scenes-band"');
+		html.should.not.containEql('id="scene-band"');
+		html.should.not.containEql('data:text/javascript;base64,');
+		html.should.not.match(/innerHTML/);
+	});
 });

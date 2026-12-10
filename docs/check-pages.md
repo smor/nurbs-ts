@@ -73,7 +73,49 @@ see. The owner approves it on the issue. The check page is then built to show ex
    `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
    and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.
 
-The output is one self-contained HTML file (three.js r128 comes from cdnjs). It is published privately for the owner,
+## The scene (#194): `--scenes` and `--scene-file`
+
+Two options show the scene, the engine's meshes as a plain glTF 2.0 file (see [scene.md](scene.md)). A page built
+without them is the page the script built before they existed.
+
+`--scene-file <doc.graph.json>` (a document inside the repository) adds a band, "The scene, as a plain glTF file read
+without nurbs-ts": the document's scene (the view part of every output, merged) as three downloads that are exactly the bytes
+`Scenes.toGlb` and `Scenes.toGltf` give, `<name>.glb`, `<name>.gltf` and `<name>.bin` (the `.gltf` names the `.bin` as its
+buffer), their sizes, a file input that opens a `.glb`, or a `.gltf` with its `.bin`, and a small 3D view of the file. That
+viewer is `scripts/check-page/scene-viewer.mjs`: three.js's own `GLTFLoader` and `OrbitControls`, bundled by esbuild into
+the page as a data URL, plus a face-name lookup written from `scene.md` alone. It draws the faces with their edges and
+seams, and names the face under the pointer or the finger, read from the file's `_FEATURE_ID_0` and the property table of
+`EXT_structural_metadata`. It contains no nurbs-ts code: `build.mjs` refuses a bundle with an input under `src/` or
+`dist/`, and `test/testScenePage.cjs` runs the bundle in Node against the library's files. The band loads nothing from the
+network (the parts viewer above it still loads three.js r128 from cdnjs).
+
+`--scenes` adds a table, "Scenes, per document": a row for the analysis mesh and one for the view mesh of every output
+given, each made into a glTF part by `Parts.of`, with its counts (triangles, the engine's vertices and the scene's after the
+split per face, faces, edge and seam segments, the size of the `.glb`) and five results. Each is computed from the built
+`dist/`, shown as a tick, or a cross with its reason, or "not compared" with why:
+
+- **One face name per triangle**: the three vertices of every triangle carry one feature ID, below the property table's
+  count, which equals the number of names.
+- **Bytes the editor gets**: the part's positions, drawn normals and face names equal, bit for bit, what the engine of
+  the `--before` build sends the editor, split as the editor splits it (`test/support/editorSplit.cjs`). Without
+  `--before`, the engine's mesh is used when its digest is the one recorded in `test/fixtures/engine-meshes.json`; else
+  the result is "not compared".
+- **Every corner's exact normal**: the normal the scene keeps for each triangle corner equals the engine's `normal` array
+  for that corner, bit for bit (`cornerNormalsDiffer`, the tests' one definition).
+- **Saved and read back**: the `.glb`, and the `.gltf` with its `.bin`, read back give every accessor's bytes and every
+  other field as written, and writing again gives the same bytes.
+- **Valid glTF**: the Khronos glTF Validator reports 0 errors on the `.glb`. The page lists its warnings and informations
+  by code.
+
+Beside them, as information and never as a result, the table counts the corners whose own exact normal differs from the
+normal drawn at their vertex (the drawn normal is one per face and vertex, as the editor draws it) and their largest angle.
+
+Limits: the table compares with the engine of the `--before` build, so it says nothing about a mesh that both sides compute
+wrongly. The validator does not know `EXT_mesh_features` and `EXT_structural_metadata` (it reports
+`UNSUPPORTED_EXTENSION`), so it does not check them; `test/testScene.cjs` checks their rules. The viewer draws materials as
+glTF says them, not the band and motif looks. An output whose mesh cannot be packed is recorded with its message.
+
+The output is one self-contained HTML file (three.js r128 comes from cdnjs for the parts viewer). It is published privately for the owner,
 and **the pull request links it** in its "Check" section.
 
 ## A change with nothing visible
