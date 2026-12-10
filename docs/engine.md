@@ -10,9 +10,11 @@ each request with typed messages. It lives in `src/engine/` and is exported from
 * `Meshes` packs a result into the arrays a page draws (analysis mesh, view mesh, STL file). It has no DOM or worker
   global, so a page, a worker and a Node script run the same code.
 * `Protocol.ts` has the types of every message, `ENGINE_PROTOCOL` and `PROTOCOL_FIELDS`.
+* `Parts` builds the scene of a result: a glTF 2.0 part with its mesh, edges, seams and looks (the scene is described in
+  [scene.md](scene.md), and sits in `src/scene`, a layer below the engine).
 
-The engine is a layer folder of the library, not a package of its own yet: it imports `core`, `eval`, `solid` and
-`model`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor (its worker serves the
+The engine is a layer folder of the library, not a package of its own yet: it imports `core`, `eval`, `solid`,
+`model` and `scene`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor (its worker serves the
 engine on its own global scope, `self`), Node scripts (`examples/engine.mjs`), and 507 next. The viewer and the playground keep their own
 workers until the scene (#194) and the adapter (#195) are built; they then talk to the engine too.
 

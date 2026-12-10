@@ -597,6 +597,11 @@ export class Scenes {
      * One scene holding the parts of all, under the first one's model frame. Every index (nodes, meshes, materials,
      * accessors, buffer views, buffers, property tables, and our own accessor index in a mesh's extras) is offset; the
      * ArrayBuffers are listed, not copied. Each scene must have the model frame as its node 0, as `Scenes.part` makes it.
+     *
+     * Every field and extension of every object of every scene is kept as it is (SCN-03). At the top (the asset, the
+     * glTF's own `extras` and `extensions`, the glTF scene and the model frame), where the scenes meet, a later scene's
+     * extras key or extension that the first has none of is added, and the first scene's value wins where both hold one:
+     * an extension's data has no general merge. `extensionsUsed` and `extensionsRequired` are the unions.
      */
     public static merge( scenes : Array<Scene> ) : Scene {
         if (scenes.length == 0) throw new Error( "Scenes.merge: no scenes" );
@@ -611,7 +616,19 @@ export class Scenes {
         };
         frame( scenes[0], 0 );
         g.nodes = g.nodes ?? []; g.meshes = g.meshes ?? []; g.materials = g.materials ?? []; g.accessors = g.accessors ?? []; g.bufferViews = g.bufferViews ?? []; g.buffers = g.buffers ?? [];
-        const used = new Set( g.extensionsUsed ?? [] );
+        const used = new Set( g.extensionsUsed ?? [] ), required = new Set( g.extensionsRequired ?? [] );
+        // what a later scene holds at the top that the first does not (an extras key, an extension): kept, the first scene's
+        // value winning where both hold one. Own properties are defined, never assigned, so a key `__proto__` stays a field (T-02-04).
+        const adopt = ( into : GltfObject | undefined, from : GltfObject | undefined ) => {
+            if (into == null || from == null) return;
+            for (const field of ["extras", "extensions"] as const) {
+                const src = from[field];
+                if (src == null) continue;
+                const dst = ( into[field] = into[field] ?? {} ) as { [k : string] : unknown };
+                for (const [k, v] of Object.entries( src ))
+                    if (!Object.prototype.hasOwnProperty.call( dst, k )) Object.defineProperty( dst, k, { value : v, enumerable : true, writable : true, configurable : true } );
+            }
+        };
         const md = ( x : Gltf ) => x.extensions?.["EXT_structural_metadata"] as StructuralMetadata | undefined;
         for (let i = 1; i < scenes.length; i++) {
             const s = scenes[i], h = structuredClone( s.gltf ), root = frame( s, i );
@@ -641,13 +658,16 @@ export class Scenes {
                 const into = md( g );
                 if (into == null) { g.extensions = { ...g.extensions, EXT_structural_metadata : meta }; } else into.propertyTables.push( ...meta.propertyTables );
             }
+            adopt( g, h ); adopt( g.asset, h.asset ); adopt( g.scenes?.[g.scene ?? 0], h.scenes?.[h.scene ?? 0] ); adopt( g.nodes[0], h.nodes?.[0] );
             g.nodes[0].children = [...(g.nodes[0].children ?? []), ...(root.children ?? []).map( reach )];
             g.nodes.push( ...nodes ); g.meshes.push( ...(h.meshes ?? []) ); g.materials.push( ...(h.materials ?? []) );
             g.accessors.push( ...(h.accessors ?? []) ); g.bufferViews.push( ...(h.bufferViews ?? []) ); g.buffers.push( ...(h.buffers ?? []) );
             out.buffers.push( ...s.buffers );
             for (const e of h.extensionsUsed ?? []) used.add( e );
+            for (const e of h.extensionsRequired ?? []) required.add( e );
         }
         if (used.size > 0) g.extensionsUsed = [...used];
+        if (required.size > 0) g.extensionsRequired = [...required];
         if (g.meshes.length == 0) delete g.meshes;
         if (g.materials.length == 0) delete g.materials;
         if (g.accessors.length == 0) delete g.accessors;
