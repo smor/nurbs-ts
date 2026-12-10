@@ -104,7 +104,7 @@ Plans:
   2. For every fixture, each part in the scene carries one face name per triangle (the number of names equals the number of triangles), the tessellation's exact normals (bit-equal), edges and seams as polylines, a look and a transform.
   3. A test round-trips a scene (JSON plus binary buffers with typed views, as glTF does) and gets every array back bit for bit. Every field, known or unknown, comes back deep-equal, and no mesh array (positions, normals, indices, face names) is stored inside the JSON.
   4. A schema or TypeScript types document every field of the scene. `npm run layers` passes with the scene in the plain-data layers and no framework (three.js, React) imported by it.
-**Plans:** 1/8 plans executed (sequential, in three stacked pull requests built tonight without waiting for merges, the owner's decision of 2026-12-10 on #194, issuecomment-7600600988: PR 1 against main, PR 2 against PR 1's branch, PR 3 against PR 2's branch; each PR's branch is made from the pushed tip of the one below; the owner merges them in order 1, 2, 3)
+**Plans:** 2/8 plans executed (sequential, in three stacked pull requests built tonight without waiting for merges, the owner's decision of 2026-12-10 on #194, issuecomment-7600600988: PR 1 against main, PR 2 against PR 1's branch, PR 3 against PR 2's branch; each PR's branch is made from the pushed tip of the one below; the owner merges them in order 1, 2, 3)
 
 Plans:
 **PR 1, `claude/194-scene-format` ("Part of #194")**
@@ -113,7 +113,7 @@ Plans:
 - [x] 02-01-PLAN.md — Tracer: the scene is glTF 2.0 (src/scene, a new layer under the engine and the apps, recorded in docs/packages.md in the same commit): the engine's parts split per face as the editor draws them, every triangle corner's exact normal carried bit for bit beside them (reading 1 of issuecomment-7601860089), face names through EXT_mesh_features, edges and seams from the exact faces (FaceEdges), written as .glb and as .gltf plus .bin and read back bit for bit; once the registry matches the owner's recorded package check (issuecomment-7601472835), every fixture's scene passes the Khronos glTF Validator (SCN-01, SCN-02, SCN-06; D-20 to D-23)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — `npm run layers` refuses a framework or a library file in the scene and records the view's import and the package rule in docs/packages.md; the View half as glTF (ViewScene, every field of a View in its place: reading 3 of issuecomment-7601860089); extras and extensions pass through; every edge case; docs/scene.md with the KHR_brep route for #254 (SCN-02, SCN-03, SCN-04, SCN-06; D-23, D-24)
+- [x] 02-02-PLAN.md — `npm run layers` refuses a framework or a library file in the scene and records the view's import and the package rule in docs/packages.md; the View half as glTF (ViewScene, every field of a View in its place: reading 3 of issuecomment-7601860089); extras and extensions pass through; every edge case; docs/scene.md with the KHR_brep route for #254 (SCN-02, SCN-03, SCN-04, SCN-06; D-23, D-24)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 02-03-PLAN.md — Check page: the per-fixture table with the validator's verdict, the vase as a .glb to download, a stand-alone glTF viewer (three.js's GLTFLoader, bundled, no nurbs-ts code) naming the face under the pointer; ship PR 1 (SCN-02, SCN-06; D-22)
@@ -293,7 +293,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Engine package | 10/10 | Complete | 2026-12-02 (#221) |
-| 2. Scene | 1/8 | In Progress | - |
+| 2. Scene | 2/8 | In Progress | - |
 | 3. Drawing adapter | 0/TBD | Not started | - |
 | 4. Wire types | 10/10 | Complete; the plane warning in PR #288 | 2026-12-09 (#228) |
 | 5. Seeds and random generator | 0/TBD | Not started | - |
