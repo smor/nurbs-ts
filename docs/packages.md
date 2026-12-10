@@ -14,7 +14,8 @@ boundaries and how they would map to packages, so new code respects them now.
 | `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`, `Expr`) | core, eval, solid |
 | `io` | file formats: STEP export of B-rep results (`Step`) | core, eval, solid |
 | `view` | `Inspect`, display data for curves, surfaces, B-reps and meshes | core, eval, solid |
-| `engine` | the graph engine: evaluates documents for a page, a worker or a Node script through a typed message protocol (`Engine`, `EngineClient`, `Meshes`; [engine.md](engine.md)) | core, eval, solid, model |
+| `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, and how .glb and .gltf files are written and read (`Scenes`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
+| `engine` | the graph engine: evaluates documents for a page, a worker or a Node script through a typed message protocol (`Engine`, `EngineClient`, `Meshes`; [engine.md](engine.md)). It emits scenes (`Parts`) | core, eval, solid, model, scene |
 | `playground/`, `viewer/` | single-file web apps (three.js) | the library |
 | `experimental` | parked work that no model, recipe or app uses yet: `IGA` (isogeometric analysis). Not in `src/index.ts`; import it by path (`dist/experimental/IGA.js`) | core, eval |
 
@@ -56,3 +57,10 @@ Changes to the table, recorded:
 * The mesh modules may also import `core/Fdlibm` (#270): the elementary functions in software (a port of fdlibm), which
   every file in `src/` uses instead of `Math.sin`, `Math.pow` and the others so that results have the same bits on every
   JavaScript engine. It imports nothing, and `core/Vec`, which the mesh modules already use, depends on it.
+* The `scene` row and the engine's import of it (#194) widen the table. The owner decided on 2026-12-10 (issue #194,
+  issuecomment-7600426552) that the scene is glTF 2.0 itself and sits in a new layer underneath the engine and the apps:
+  the engine emits scenes (SCN-05), so `engine` imports `scene`; `scene` itself imports no layer but `core`, and of
+  that only `core/Fdlibm`, which a material's colour needs (the sRGB transfer function through `Fdlibm.pow`, so the bits
+  agree on every engine). `SCENE_ALLOWED` in `scripts/check-layers.mjs` narrows the table at once: a file under
+  `src/scene` may import only `core/Fdlibm.ts` and the scene's own files, checked as `MESH_ALLOWED` is. The scene is
+  the proposed package "scene", between `core` and the engine.

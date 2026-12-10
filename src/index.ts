@@ -152,6 +152,10 @@ export type { GraphValues } from "./model/Graph.js";
 export type { GraphValuesOptions } from "./model/Graph.js";
 export type { WirePreview } from "./model/Graph.js";
 export type { GraphResolved } from "./model/Graph.js";
+import { Scenes, SCENE_VERSION, MODEL_FRAME, NO_NORMAL } from "./scene/Scene.js";
+export type { Scene, SceneLook, SceneLines, ScenePartInput, ScenePart, SceneArray } from "./scene/Scene.js";
+import { GLTF } from "./scene/Gltf.js";
+export type { Gltf, GltfObject, GltfAsset, GltfScene, GltfNode, GltfMesh, GltfPrimitive, GltfMaterial, GltfAccessor, GltfBufferView, GltfBuffer, GltfExtras, MeshFeatures, StructuralMetadata } from "./scene/Gltf.js";
 import { Meshes } from "./engine/Meshes.js";
 export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
@@ -285,6 +289,11 @@ export {
     WireValues,
     ModelError,
     Expr,
+    Scenes,
+    SCENE_VERSION,
+    MODEL_FRAME,
+    NO_NORMAL,
+    GLTF,
     Meshes,
     Engine,
     EngineClient,

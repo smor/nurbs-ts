@@ -1,0 +1,748 @@
+import { Fdlibm } from "../core/Fdlibm.js";
+import { GLTF } from "./Gltf.js";
+import type { Gltf, GltfAccessor, GltfBufferView, GltfExtras, GltfMaterial, GltfMesh, GltfNode, GltfObject, GltfPrimitive, MeshFeatures, StructuralMetadata } from "./Gltf.js";
+
+// The scene (#194, D-20): what is shown, as glTF 2.0 itself. In memory a scene is the glTF JSON and its binary buffers
+// as ArrayBuffers, so a worker hands the buffers to a page without copying them (D-11); on disk it is a .glb file, or a
+// .gltf file and its .bin. This file imports nothing but core/Fdlibm (a material's colour needs its pow) and the glTF
+// types: no engine, no view, no package, no framework (scripts/check-layers.mjs, SCENE_ALLOWED).
+//
+// Every typed array here is a view of the platform's byte order, which is little-endian on every machine this runs on
+// (as test/support/engineHash.cjs says); glTF's is little-endian too, so a view and a file agree. A reader checks it.
+
+/** The version of the scene's own conventions (the parts' layout, the extras under "nurbs-ts"). A reader refuses a higher one. */
+export const SCENE_VERSION = 1;
+
+/**
+ * The model frame: the matrix of the root node, 16 numbers, column-major. It maps the engine's millimetres to glTF's
+ * metres and the engine's z up to glTF's y up (x stays x, y becomes -z, z becomes y), so any glTF viewer shows a part
+ * upright and at its size, while every position in the file stays the engine's number.
+ */
+export const MODEL_FRAME : ReadonlyArray<number> = [0.001, 0, 0, 0, 0, 0, -0.001, 0, 0, 0.001, 0, 0, 0, 0, 0, 1];
+
+/**
+ * The normal of a vertex whose triangles all have zero area and that the engine gave no exact normal: those triangles
+ * draw no pixel, and glTF wants unit normals, so the vertex gets this unit vector (0, 0, 1).
+ */
+export const NO_NORMAL : readonly [number, number, number] = [0, 0, 1];
+
+/** The key under which the scene keeps its own data inside any glTF `extras`, so it never collides with another tool's. */
+const NS = "nurbs-ts";
+// the most feature IDs a float32 attribute holds exactly: every integer below 2^24
+const MAX_NAMES = 1 << 24;
+// the line materials' colours: the trim-edge and seam layers of Inspect (src/view/Inspect.ts COLORS.trim and .seam)
+const EDGE_COLOR = "#111827", SEAM_COLOR = "#0891b2";
+// the alignment of every buffer view (EXT_structural_metadata asks 8; glTF asks 4 for vertex data)
+const ALIGN = 8;
+
+/** A scene: the glTF JSON, and its binary buffers as ArrayBuffers (`gltf.buffers[i].byteLength` is `buffers[i].byteLength`; no `uri` in memory). */
+export interface Scene {
+    gltf : Gltf;
+    buffers : Array<ArrayBuffer>;
+}
+
+/** A look as the engine sends it: its values, and the names of the faces it covers. */
+export interface SceneLook {
+    id : string;
+    kind : "material" | "band" | "motif";
+    values : { [k : string] : number | string };
+    faces : Array<string>;
+}
+
+/** Lines as arrays: positions (x, y, z in mm) and segment pairs of indices into them. */
+export interface SceneLines {
+    pos : Float32Array;
+    idx : Uint32Array;
+}
+
+/**
+ * What `Scenes.part` takes: the output's name, its mesh as the engine packs it (positions in mm, three indices and one
+ * face index per triangle, the face names, nine normal floats per triangle), its edges and seams, and its looks.
+ */
+export interface ScenePartInput {
+    id : string;
+    mesh : { pos : Float32Array, idx : Uint32Array, face : Uint32Array, names : Array<string>, normal : Float32Array };
+    edges : SceneLines;
+    seams : SceneLines;
+    looks : Array<SceneLook>;
+}
+
+/**
+ * A part as a reader gets it: typed views of the scene's buffers (copies only where the file's layout cannot be viewed).
+ * Positions are in mm in the model frame; normals are unit length; `vertices.face` is each vertex's face index into
+ * `names`. `index` lists the triangles' vertices group by group (`groups`, in triangles).
+ */
+export interface ScenePart {
+    id : string;
+    /** The node's index in the scene. */
+    node : number;
+    /** The node's local transform, 16 numbers, column-major, relative to the model frame; the identity when it has none. */
+    transform : Array<number>;
+    /** The box of the vertices the triangles use, or null without triangles. */
+    bounds : { min : [number, number, number], max : [number, number, number] } | null;
+    /** The face names, each once, in the order of the face indices. */
+    names : Array<string>;
+    looks : Array<SceneLook>;
+    vertices : { position : Float32Array, normal : Float32Array, face : Float32Array };
+    index : Uint32Array;
+    /** One group per triangle primitive: where it starts and how many triangles it has, and its material's index (or null). */
+    groups : Array<{ start : number, count : number, material : number | null }>;
+    /** The engine's exact normal at every triangle corner, 9 floats per triangle in the order of `index`, or null where the scene has none. */
+    cornerNormals : Float32Array | null;
+    edges : { position : Float32Array, index : Uint32Array } | null;
+    seams : { position : Float32Array, index : Uint32Array } | null;
+}
+
+/** The typed arrays an accessor can give. */
+export type SceneArray = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int16Array | Int8Array;
+
+// ---------------------------------------------------------------- helpers
+
+const ours = ( o : GltfObject | undefined ) : GltfExtras => {
+    const e = o?.extras?.[NS];
+    return typeof e == "object" && e != null ? e as GltfExtras : {};
+};
+
+const align = ( n : number ) => Math.ceil( n / ALIGN ) * ALIGN;
+
+const bytesOf = ( a : ArrayBufferView ) => new Uint8Array( a.buffer, a.byteOffset, a.byteLength );
+
+const checkLittleEndian = () => {
+    if (new Uint8Array( new Uint32Array( [1] ).buffer )[0] != 1) throw new Error( "Scenes: this platform is not little-endian" );
+};
+
+/** A growing binary buffer: every view starts at a multiple of 8 and is zero padded, none overlap. */
+class Pack {
+    public readonly views : Array<GltfBufferView> = [];
+    public readonly accessors : Array<GltfAccessor> = [];
+    private readonly pieces : Array<[number, Uint8Array]> = [];
+    private size = 0;
+
+    /** Adds the bytes of an array as a buffer view; returns its index. */
+    public view( data : ArrayBufferView, target? : number ) : number {
+        const at = align( this.size ), bytes = bytesOf( data );
+        this.pieces.push( [at, bytes] );
+        this.views.push( { buffer : 0, byteOffset : at, byteLength : bytes.byteLength, ...(target != null ? { target } : {}) } );
+        this.size = at + bytes.byteLength;
+        return this.views.length - 1;
+    }
+
+    public accessor( a : GltfAccessor ) : number { this.accessors.push( a ); return this.accessors.length - 1; }
+
+    public byteLength() : number { return this.size; }
+
+    public buffer() : ArrayBuffer {
+        const out = new ArrayBuffer( this.size ), u = new Uint8Array( out );
+        for (const [at, b] of this.pieces) u.set( b, at );
+        return out;
+    }
+}
+
+// the smallest and largest of each of three components over the used vertices
+const boundsOf = ( pos : Float32Array, used : Uint32Array | null ) : { min : Array<number>, max : Array<number> } => {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    const n = used != null ? used.length : pos.length / 3;
+    for (let i = 0; i < n; i++) {
+        const v = used != null ? used[i] : i;
+        for (let c = 0; c < 3; c++) {
+            const x = pos[3 * v + c];
+            if (x < min[c]) min[c] = x;
+            if (x > max[c]) max[c] = x;
+        }
+    }
+    return { min, max };
+};
+
+const allFinite = ( a : Float32Array, what : string ) => {
+    for (let i = 0; i < a.length; i++) if (!Number.isFinite( a[i] )) throw new Error( `Scenes.part: ${what}[${i}] is not finite` );
+};
+
+const checkLines = ( l : SceneLines, what : string ) => {
+    if (l.idx.length % 2 != 0) throw new Error( `Scenes.part: ${what} indices are not in pairs` );
+    if (l.pos.length % 3 != 0) throw new Error( `Scenes.part: ${what} positions are not in threes` );
+    const n = l.pos.length / 3;
+    for (let i = 0; i < l.idx.length; i++) if (l.idx[i] >= n) throw new Error( `Scenes.part: ${what} index ${i} is out of range` );
+    allFinite( l.pos, what + " positions" );
+};
+
+// what a part's triangles make: the vertices split per face (PD-16) and the triangles grouped by material (PD-3)
+interface Built {
+    nVertices : number;
+    position : Float32Array;
+    normal : Float32Array;
+    face : Float32Array;
+    /** For each triangle of the engine, its three new vertex indices. */
+    out : Uint32Array;
+}
+
+/**
+ * Splits the vertices per face as the editor's `toGeometry` does (editor/main.tsx): one vertex per face name index and
+ * engine vertex, made in the order the triangles, in their own order, first meet it; its normal is the engine's at the
+ * corner that made it when that is not (0, 0, 0), else what three.js `computeVertexNormals` gives (PD-16).
+ */
+const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
+    const { pos, idx, face, normal } = mesh, nTri = face.length, nPos = pos.length / 3;
+    const at = new Map<number, number>();
+    const out = new Uint32Array( idx.length );
+    const position = new Float32Array( idx.length * 3 ), vnormal = new Float32Array( idx.length * 3 ), vface = new Float32Array( idx.length );
+    const given = new Uint8Array( idx.length );
+    let n = 0;
+    for (let t = 0; t < nTri; t++) for (let k = 0; k < 3; k++) {
+        const v = idx[3 * t + k], key = face[t] * nPos + v;
+        let m = at.get( key );
+        if (m == null) {
+            m = n++; at.set( key, m );
+            position[3 * m] = pos[3 * v]; position[3 * m + 1] = pos[3 * v + 1]; position[3 * m + 2] = pos[3 * v + 2];
+            vface[m] = face[t];
+            const c = 9 * t + 3 * k, x = normal[c], y = normal[c + 1], z = normal[c + 2];
+            // the engine's exact normal where it has one: (0, 0, 0) and -0 both mean none, as in the editor
+            if (x != 0 || y != 0 || z != 0) { vnormal[3 * m] = x; vnormal[3 * m + 1] = y; vnormal[3 * m + 2] = z; given[m] = 1; }
+        }
+        out[3 * t + k] = m;
+    }
+    // three.js computeVertexNormals on the split vertices: for each triangle in order, the cross product
+    // (c - b) x (a - b) of its float32 corners added to each vertex's sum, every sum rounded to float32 after each
+    // addition (it lives in a Float32Array); then each sum scaled by 1 / its length. Math.sqrt and Math.fround are
+    // exact IEEE operations, so the result is the same on every engine. The sums are read before any is written, as
+    // three does, so a triangle that repeats a vertex adds to it once.
+    const sums = new Float32Array( 3 * n );
+    for (let t = 0; t < nTri; t++) {
+        const a = out[3 * t], b = out[3 * t + 1], c = out[3 * t + 2];
+        const cbx = position[3 * c] - position[3 * b], cby = position[3 * c + 1] - position[3 * b + 1], cbz = position[3 * c + 2] - position[3 * b + 2];
+        const abx = position[3 * a] - position[3 * b], aby = position[3 * a + 1] - position[3 * b + 1], abz = position[3 * a + 2] - position[3 * b + 2];
+        const nx = cby * abz - cbz * aby, ny = cbz * abx - cbx * abz, nz = cbx * aby - cby * abx;
+        const ax = sums[3 * a] + nx, ay = sums[3 * a + 1] + ny, az = sums[3 * a + 2] + nz;
+        const bx = sums[3 * b] + nx, by = sums[3 * b + 1] + ny, bz = sums[3 * b + 2] + nz;
+        const cx = sums[3 * c] + nx, cy = sums[3 * c + 1] + ny, cz = sums[3 * c + 2] + nz;
+        sums[3 * a] = ax; sums[3 * a + 1] = ay; sums[3 * a + 2] = az;
+        sums[3 * b] = bx; sums[3 * b + 1] = by; sums[3 * b + 2] = bz;
+        sums[3 * c] = cx; sums[3 * c + 1] = cy; sums[3 * c + 2] = cz;
+    }
+    for (let m = 0; m < n; m++) {
+        if (given[m] == 1) continue;
+        const x = sums[3 * m], y = sums[3 * m + 1], z = sums[3 * m + 2], len = Math.sqrt( x * x + y * y + z * z );
+        if (len == 0) { vnormal[3 * m] = NO_NORMAL[0]; vnormal[3 * m + 1] = NO_NORMAL[1]; vnormal[3 * m + 2] = NO_NORMAL[2]; continue; }
+        const s = 1 / len;
+        vnormal[3 * m] = x * s; vnormal[3 * m + 1] = y * s; vnormal[3 * m + 2] = z * s;
+    }
+    return { nVertices : n, position : position.slice( 0, 3 * n ), normal : vnormal.slice( 0, 3 * n ), face : vface.slice( 0, n ), out };
+};
+
+// ---------------------------------------------------------------- reading helpers
+
+const viewBytes = ( scene : Scene, view : number, what : string ) : Uint8Array => {
+    const v = scene.gltf.bufferViews?.[view];
+    if (v == null) throw new Error( `Scenes: ${what}: bufferView ${view} does not exist` );
+    const b = scene.buffers[v.buffer];
+    if (b == null) throw new Error( `Scenes: ${what}: buffer ${v.buffer} does not exist` );
+    return new Uint8Array( b, v.byteOffset ?? 0, v.byteLength );
+};
+
+const floatsOf = ( scene : Scene, accessor : number, what : string ) : Float32Array => {
+    const a = Scenes.array( scene, accessor );
+    if (!(a instanceof Float32Array)) throw new Error( `Scenes.parts: ${what} is not FLOAT` );
+    return a;
+};
+
+const indicesOf = ( scene : Scene, prim : GltfPrimitive, count : number ) : Uint32Array => {
+    if (prim.indices == null) return Uint32Array.from( { length : count }, ( _, i ) => i );
+    const a = Scenes.array( scene, prim.indices );
+    return a instanceof Uint32Array ? a : Uint32Array.from( a );
+};
+
+const namesOf = ( scene : Scene, prim : GltfPrimitive ) : Array<string> => {
+    const f = ( prim.extensions?.["EXT_mesh_features"] as MeshFeatures | undefined )?.featureIds?.[0];
+    if (f?.propertyTable == null) return [];
+    const table = ( scene.gltf.extensions?.["EXT_structural_metadata"] as StructuralMetadata | undefined )?.propertyTables?.[f.propertyTable];
+    const p = table?.properties?.["name"];
+    if (table == null || p == null || p.stringOffsets == null) return [];
+    const values = viewBytes( scene, p.values, "face names" ), ob = viewBytes( scene, p.stringOffsets, "face name offsets" );
+    if (ob.byteLength < 4 * (table.count + 1)) throw new Error( "Scenes.parts: the face names' offsets are too short for their count" );
+    const offsets = ob.byteOffset % 4 == 0 ? new Uint32Array( ob.buffer, ob.byteOffset, table.count + 1 ) : new Uint32Array( ob.slice( 0, 4 * (table.count + 1) ).buffer );
+    const names : Array<string> = [], dec = new TextDecoder();
+    for (let i = 0; i < table.count; i++) {
+        if (offsets[i + 1] < offsets[i] || offsets[i + 1] > values.byteLength) throw new Error( `Scenes.parts: face name ${i} lies outside its bytes` );
+        names.push( dec.decode( values.subarray( offsets[i], offsets[i + 1] ) ) );
+    }
+    return names;
+};
+
+const matrixOf = ( n : GltfNode ) : Array<number> => {
+    if (n.matrix != null) return n.matrix.slice();
+    const t = n.translation ?? [0, 0, 0], [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], s = n.scale ?? [1, 1, 1];
+    return [
+        (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0,
+        2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+        2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+        t[0], t[1], t[2], 1
+    ];
+};
+
+// every number in the JSON must be finite: JSON has no NaN or infinity (and writes -0 as 0)
+const checkFinite = ( v : unknown, path : string ) => {
+    if (typeof v == "number") { if (!Number.isFinite( v )) throw new Error( `Scenes: ${path} is not finite` ); }
+    else if (Array.isArray( v )) v.forEach( ( x, i ) => checkFinite( x, `${path}[${i}]` ) );
+    else if (v != null && typeof v == "object") for (const [k, x] of Object.entries( v )) checkFinite( x, `${path}.${k}` );
+};
+
+// the glTF a file holds: the scene's buffers joined into one, each at a multiple of 8, the views moved with them
+const joined = ( scene : Scene, uri : string | null ) : { gltf : Gltf, bin : Uint8Array | null } => {
+    const g = structuredClone( scene.gltf );
+    scene.buffers.forEach( ( b, i ) => {
+        if (g.buffers?.[i]?.byteLength != b.byteLength) throw new Error( `Scenes: buffer ${i} has ${b.byteLength} bytes but the glTF says ${g.buffers?.[i]?.byteLength}` );
+    } );
+    if ((g.buffers?.length ?? 0) != scene.buffers.length) throw new Error( "Scenes: the glTF and the scene list different numbers of buffers" );
+    checkFinite( g, "gltf" );
+    if (scene.buffers.length == 0) { delete g.buffers; return { gltf : g, bin : null }; }
+    let bin : Uint8Array;
+    if (scene.buffers.length == 1) bin = new Uint8Array( scene.buffers[0] );
+    else {
+        const base = [0];
+        scene.buffers.forEach( ( b, i ) => base.push( align( base[i] + b.byteLength ) ) );
+        const total = base[scene.buffers.length - 1] + scene.buffers[scene.buffers.length - 1].byteLength;
+        bin = new Uint8Array( total );
+        scene.buffers.forEach( ( b, i ) => bin.set( new Uint8Array( b ), base[i] ) );
+        for (const v of g.bufferViews ?? []) { v.byteOffset = base[v.buffer] + (v.byteOffset ?? 0); v.buffer = 0; }
+        g.buffers = [{ byteLength : total }];
+    }
+    if (uri != null) g.buffers![0].uri = uri;
+    return { gltf : g, bin };
+};
+
+// a glTF and its first buffer's bytes as a scene, after the checks every reader makes
+const read = ( gltf : Gltf, bin : Uint8Array | null, what : string ) : Scene => {
+    if (gltf == null || typeof gltf != "object" || gltf.asset == null || typeof gltf.asset.version != "string")
+        throw new Error( `${what}: not a glTF (no asset.version)` );
+    if (!/^2(\.|$)/.test( gltf.asset.version )) throw new Error( `${what}: glTF version ${gltf.asset.version} is not 2.x` );
+    if (gltf.asset.minVersion != null) {
+        const [maj, min] = gltf.asset.minVersion.split( "." ).map( Number );
+        if (!(maj < 2 || (maj == 2 && (min ?? 0) == 0))) throw new Error( `${what}: needs glTF ${gltf.asset.minVersion}, newer than 2.0` );
+    }
+    const bufs = gltf.buffers ?? [], buffers : Array<ArrayBuffer> = [];
+    if (bufs.length > 1) throw new Error( `${what}: ${bufs.length} buffers; one is supported` );
+    bufs.forEach( ( b, i ) => {
+        if (bin == null) throw new Error( `${what}: buffer ${i} has no bytes` );
+        if (!(b.byteLength >= 1) || b.byteLength > bin.byteLength) throw new Error( `${what}: buffer ${i} says ${b.byteLength} bytes, the file holds ${bin.byteLength}` );
+        buffers.push( bin.buffer.slice( bin.byteOffset, bin.byteOffset + b.byteLength ) as ArrayBuffer );
+        delete b.uri;
+    } );
+    (gltf.bufferViews ?? []).forEach( ( v, i ) => {
+        const b = buffers[v.buffer];
+        if (b == null) throw new Error( `${what}: bufferView ${i} reads buffer ${v.buffer}, which does not exist` );
+        if (!(v.byteLength >= 1) || (v.byteOffset ?? 0) < 0 || (v.byteOffset ?? 0) + v.byteLength > b.byteLength) throw new Error( `${what}: bufferView ${i} lies outside buffer ${v.buffer}` );
+    } );
+    (gltf.accessors ?? []).forEach( ( a, i ) => {
+        const comps = GLTF.COMPONENTS[a.type], size = GLTF.BYTES[a.componentType];
+        if (comps == null) throw new Error( `${what}: accessor ${i} has the unknown type ${a.type}` );
+        if (size == null) throw new Error( `${what}: accessor ${i} has the unknown component type ${a.componentType}` );
+        if (!Number.isInteger( a.count ) || a.count < 0) throw new Error( `${what}: accessor ${i} has the count ${a.count}` );
+        if (a.bufferView == null) return;
+        const v = gltf.bufferViews?.[a.bufferView];
+        if (v == null) throw new Error( `${what}: accessor ${i} reads bufferView ${a.bufferView}, which does not exist` );
+        const elem = comps * size, stride = v.byteStride ?? elem;
+        if (stride < elem) throw new Error( `${what}: accessor ${i}: the stride ${stride} is smaller than its elements` );
+        const need = a.count == 0 ? 0 : (a.byteOffset ?? 0) + stride * (a.count - 1) + elem;
+        if (need > v.byteLength) throw new Error( `${what}: accessor ${i} needs ${need} bytes of bufferView ${a.bufferView}, which has ${v.byteLength}` );
+    } );
+    return { gltf, buffers };
+};
+
+// ---------------------------------------------------------------- Scenes
+
+/**
+ * The scene, as glTF 2.0 (#194): builds a part from the engine's mesh, reads parts back, joins scenes, and writes and
+ * reads .glb and .gltf files. Pure (no DOM, no worker globals). Every member is static and names the class, never
+ * `this`, so each still works detached.
+ *
+ * A scene has one root node, the model frame (`MODEL_FRAME`), and a node per part, named for its output, whose mesh
+ * has the triangles, the edges and the seams as primitives. Face names ride on EXT_mesh_features and
+ * EXT_structural_metadata; every triangle corner's exact normal rides in an accessor named by the mesh's
+ * `extras["nurbs-ts"].cornerNormals`; looks are materials (band and motif looks stay in the mesh's extras).
+ */
+export class Scenes {
+
+    /**
+     * The one-part scene of an engine mesh. The vertices are split per face as the editor splits them, so every
+     * face keeps its own normals; NORMAL is what the editor draws (the engine's exact normal at the corner that made
+     * the vertex, or the average three.js gives where there is none), and the engine's exact normal at every corner
+     * is kept bit for bit in the corner normals' accessor. The inputs are read, never changed.
+     *
+     * Refuses an index list that is not three per triangle, a face list that is not one per triangle, a normal list
+     * that is not nine per triangle, an index out of range, more than 2^24 names, and a non-finite number.
+     */
+    public static part( input : ScenePartInput ) : Scene {
+        checkLittleEndian();
+        const { mesh, edges, seams } = input, { pos, idx, face, names, normal } = mesh;
+        if (idx.length % 3 != 0) throw new Error( "Scenes.part: idx is not three per triangle" );
+        const nTri = idx.length / 3;
+        if (face.length != nTri) throw new Error( "Scenes.part: face is not one per triangle" );
+        if (normal.length != 9 * nTri) throw new Error( "Scenes.part: normal is not nine per triangle" );
+        if (pos.length % 3 != 0) throw new Error( "Scenes.part: pos is not three per vertex" );
+        if (names.length > MAX_NAMES) throw new Error( `Scenes.part: ${names.length} face names; at most ${MAX_NAMES} are kept` );
+        const nPos = pos.length / 3;
+        for (let i = 0; i < idx.length; i++) if (idx[i] >= nPos) throw new Error( `Scenes.part: idx[${i}] is out of range` );
+        for (let t = 0; t < nTri; t++) if (face[t] >= names.length) throw new Error( `Scenes.part: face[${t}] is not a name` );
+        allFinite( pos, "pos" ); allFinite( normal, "normal" );
+        checkLines( edges, "edges" ); checkLines( seams, "seams" );
+
+        const pack = new Pack(), primitives : Array<GltfPrimitive> = [], materials : Array<GltfMaterial> = [];
+        const used = new Set<string>();
+        const meshExtras : GltfExtras = { looks : structuredClone( input.looks ) };
+        const propertyTables : StructuralMetadata["propertyTables"] = [];
+
+        if (nTri > 0) {
+            used.add( "EXT_mesh_features" ).add( "EXT_structural_metadata" );
+            const b = split( mesh );
+            // the material each name wears: the last look of kind "material" over it, as editor/looks.ts dress takes it
+            const nameAt = new Map<string, number>( names.map( ( n, i ) => [n, i] as [string, number] ) ), matOf = new Int32Array( names.length ).fill( -1 );
+            input.looks.forEach( ( l, i ) => { if (l.kind == "material") for (const f of l.faces) { const k = nameAt.get( f ); if (k != null) matOf[k] = i; } } );
+            // triangle groups, in the order their first triangle comes; inside a group the triangles keep their order
+            const groupAt = new Map<number, number>(), groupMat : Array<number> = [], gOf = new Uint32Array( nTri ), counts : Array<number> = [];
+            for (let t = 0; t < nTri; t++) {
+                const m = matOf[face[t]];
+                let g = groupAt.get( m );
+                if (g == null) { g = groupMat.length; groupAt.set( m, g ); groupMat.push( m ); counts.push( 0 ); }
+                gOf[t] = g; counts[g]++;
+            }
+            const start = [0]; counts.forEach( ( c, g ) => start.push( start[g] + c ) );
+            const cursor = start.slice(), index = new Uint32Array( idx.length ), corner = new Float32Array( normal.length );
+            for (let t = 0; t < nTri; t++) {
+                const s = cursor[gOf[t]]++;
+                index[3 * s] = b.out[3 * t]; index[3 * s + 1] = b.out[3 * t + 1]; index[3 * s + 2] = b.out[3 * t + 2];
+                corner.set( normal.subarray( 9 * t, 9 * t + 9 ), 9 * s );
+            }
+            // vertices
+            const bb = boundsOf( b.position, null );
+            const aPos = pack.accessor( { bufferView : pack.view( b.position, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "VEC3", min : bb.min, max : bb.max } );
+            const aNrm = pack.accessor( { bufferView : pack.view( b.normal, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "VEC3" } );
+            const aFace = pack.accessor( { bufferView : pack.view( b.face, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "SCALAR" } );
+            const vIndex = pack.view( index, GLTF.ELEMENT_ARRAY_BUFFER );
+            const aCorner = pack.accessor( { bufferView : pack.view( corner ), componentType : GLTF.FLOAT, count : 3 * nTri, type : "VEC3", name : "corner normals" } );
+            meshExtras["cornerNormals"] = aCorner;
+            // the names, once each, as UTF-8 and the offsets of each in it (EXT_structural_metadata STRING)
+            const enc = new TextEncoder(), encoded = names.map( n => enc.encode( n ) ), offsets = new Uint32Array( names.length + 1 );
+            encoded.forEach( ( e, i ) => { offsets[i + 1] = offsets[i] + e.length; } );
+            const values = new Uint8Array( Math.max( 1, offsets[names.length] ) );
+            encoded.forEach( ( e, i ) => values.set( e, offsets[i] ) );
+            propertyTables.push( { name : input.id, class : "face", count : names.length, properties : { name : { values : pack.view( values ), stringOffsets : pack.view( offsets ) } } } );
+            // the primitives
+            const matIndex = new Map<number, number>();
+            groupMat.forEach( ( m, g ) => {
+                const prim : GltfPrimitive = {
+                    attributes : { POSITION : aPos, NORMAL : aNrm, _FEATURE_ID_0 : aFace },
+                    indices : pack.accessor( { bufferView : vIndex, byteOffset : 4 * 3 * start[g], componentType : GLTF.UNSIGNED_INT, count : 3 * counts[g], type : "SCALAR" } ),
+                    mode : GLTF.TRIANGLES,
+                    extensions : { EXT_mesh_features : { featureIds : [{ featureCount : names.length, attribute : 0, propertyTable : 0, label : "face" }] } as MeshFeatures },
+                    extras : { [NS] : { role : "faces" } }
+                };
+                if (m >= 0) {
+                    let k = matIndex.get( m );
+                    if (k == null) {
+                        k = materials.length; matIndex.set( m, k );
+                        materials.push( Scenes.material( input.looks[m], used ) );
+                    }
+                    prim.material = k;
+                }
+                primitives.push( prim );
+            } );
+        }
+        // the lines: each its own positions and segment pairs
+        const lines = ( l : SceneLines, role : "edges" | "seams", color : string ) => {
+            if (l.idx.length == 0) return;
+            const bb = boundsOf( l.pos, null );
+            const a = pack.accessor( { bufferView : pack.view( l.pos, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : l.pos.length / 3, type : "VEC3", min : bb.min, max : bb.max } );
+            const i = pack.accessor( { bufferView : pack.view( l.idx, GLTF.ELEMENT_ARRAY_BUFFER ), componentType : GLTF.UNSIGNED_INT, count : l.idx.length, type : "SCALAR" } );
+            materials.push( { name : role, pbrMetallicRoughness : { baseColorFactor : [...(Scenes.linearColor( color ) as Array<number>), 1], metallicFactor : 0, roughnessFactor : 1 }, extras : { [NS] : { role } } } );
+            primitives.push( { attributes : { POSITION : a }, indices : i, mode : GLTF.LINES, material : materials.length - 1, extras : { [NS] : { role } } } );
+        };
+        lines( edges, "edges", EDGE_COLOR );
+        lines( seams, "seams", SEAM_COLOR );
+
+        const part : GltfNode = { name : input.id, extras : { [NS] : { part : true } } };
+        const meshes : Array<GltfMesh> = [];
+        if (primitives.length > 0) { part.mesh = 0; meshes.push( { name : input.id, primitives, extras : { [NS] : meshExtras } } ); }
+        const gltf : Gltf = {
+            asset : { version : "2.0", generator : "nurbs-ts", extras : { [NS] : { version : SCENE_VERSION } } },
+            ...(used.size > 0 ? { extensionsUsed : [...used] } : {}),
+            scene : 0,
+            scenes : [{ nodes : [0] }],
+            nodes : [{ name : "model frame", matrix : [...MODEL_FRAME], children : [1], extras : { [NS] : { frame : true } } }, part],
+            ...(meshes.length > 0 ? { meshes } : {}),
+            ...(materials.length > 0 ? { materials } : {}),
+            ...(pack.accessors.length > 0 ? { accessors : pack.accessors, bufferViews : pack.views, buffers : [{ byteLength : pack.byteLength() }] } : {}),
+            ...(propertyTables.length > 0 ? { extensions : { EXT_structural_metadata : {
+                schema : { id : "nurbs_ts_scene", classes : { face : { name : "Face", properties : { name : { type : "STRING" } } } } },
+                propertyTables
+            } as StructuralMetadata } } : {})
+        };
+        return { gltf, buffers : pack.accessors.length > 0 ? [pack.buffer()] : [] };
+    }
+
+    // a material look as a glTF material (PD-3); the extension it needs goes into `used`
+    private static material( l : SceneLook, used : Set<string> ) : GltfMaterial {
+        const pbr : NonNullable<GltfMaterial["pbrMetallicRoughness"]> = {}, v = l.values;
+        const rgb = typeof v["color"] == "string" ? Scenes.linearColor( v["color"] ) : null;
+        if (rgb != null) pbr.baseColorFactor = [...rgb, 1];
+        const unit = ( x : number | string | undefined ) => typeof x == "number" && Number.isFinite( x ) && x >= 0 && x <= 1 ? x : null;
+        const metal = unit( v["metalness"] ), rough = unit( v["roughness"] );
+        if (metal != null) pbr.metallicFactor = metal;
+        if (rough != null) pbr.roughnessFactor = rough;
+        const m : GltfMaterial = { name : l.id, pbrMetallicRoughness : pbr, extras : { [NS] : { look : l.id } } };
+        const coat = v["clearcoat"];
+        if (typeof coat == "number" && Number.isFinite( coat ) && coat > 0) {
+            m.extensions = { KHR_materials_clearcoat : { clearcoatFactor : Math.min( 1, coat ) } };
+            used.add( "KHR_materials_clearcoat" );
+        }
+        return m;
+    }
+
+    /**
+     * Every part of a scene: the part nodes reached from the scene's root, with typed views of the buffers (see
+     * `ScenePart`). Refuses a scene written by a newer version of the scene's conventions.
+     */
+    public static parts( scene : Scene ) : Array<ScenePart> {
+        const g = scene.gltf, version = ours( g.asset )["version"];
+        if (typeof version == "number" && version > SCENE_VERSION) throw new Error( `Scenes.parts: the scene is version ${version}; this reader knows up to ${SCENE_VERSION}` );
+        const found : Array<number> = [], seen = new Set<number>();
+        const walk = ( n : number ) => {
+            if (seen.has( n ) || g.nodes?.[n] == null) return;
+            seen.add( n );
+            if (ours( g.nodes[n] )["part"] === true) found.push( n );
+            for (const c of g.nodes[n].children ?? []) walk( c );
+        };
+        for (const n of g.scenes?.[g.scene ?? 0]?.nodes ?? []) walk( n );
+        return found.map( n => Scenes.partAt( scene, n ) );
+    }
+
+    private static partAt( scene : Scene, node : number ) : ScenePart {
+        const g = scene.gltf, n = g.nodes![node], mesh = n.mesh != null ? g.meshes?.[n.mesh] : undefined;
+        const prims = mesh?.primitives ?? [], role = ( p : GltfPrimitive ) => ours( p )["role"];
+        const tris = prims.filter( p => (p.mode ?? GLTF.TRIANGLES) == GLTF.TRIANGLES && role( p ) != "edges" && role( p ) != "seams" );
+        const part : ScenePart = {
+            id : n.name ?? "", node, transform : matrixOf( n ), bounds : null, names : [], looks : (ours( mesh )["looks"] as Array<SceneLook> | undefined) ?? [],
+            vertices : { position : new Float32Array( 0 ), normal : new Float32Array( 0 ), face : new Float32Array( 0 ) },
+            index : new Uint32Array( 0 ), groups : [], cornerNormals : null, edges : null, seams : null
+        };
+        if (tris.length > 0) {
+            const first = tris[0], posAcc = first.attributes["POSITION"];
+            part.vertices.position = floatsOf( scene, posAcc, "POSITION" );
+            if (first.attributes["NORMAL"] != null) part.vertices.normal = floatsOf( scene, first.attributes["NORMAL"], "NORMAL" );
+            const fid = first.attributes["_FEATURE_ID_0"];
+            if (fid != null) { const f = Scenes.array( scene, fid ); part.vertices.face = f instanceof Float32Array ? f : Float32Array.from( f ); }
+            const a = g.accessors![posAcc];
+            part.bounds = a.min != null && a.max != null && a.min.length == 3 && a.max.length == 3
+                ? { min : [a.min[0], a.min[1], a.min[2]], max : [a.max[0], a.max[1], a.max[2]] }
+                : (() => { const b = boundsOf( part.vertices.position, null ); return { min : b.min as [number, number, number], max : b.max as [number, number, number] }; })();
+            part.names = namesOf( scene, first );
+            // one view over the indices when the primitives' lie one after another, else a copy
+            const arrays = tris.map( p => indicesOf( scene, p, g.accessors![posAcc].count ) );
+            const contiguous = arrays.every( ( x, i ) => i == 0 || (x.buffer === arrays[0].buffer && x.byteOffset == arrays[i - 1].byteOffset + arrays[i - 1].byteLength) );
+            if (contiguous) part.index = arrays.length == 1 ? arrays[0] : new Uint32Array( arrays[0].buffer, arrays[0].byteOffset, arrays.reduce( ( s, x ) => s + x.length, 0 ) );
+            else { part.index = new Uint32Array( arrays.reduce( ( s, x ) => s + x.length, 0 ) ); let o = 0; for (const x of arrays) { part.index.set( x, o ); o += x.length; } }
+            let at = 0;
+            tris.forEach( ( p, i ) => { part.groups.push( { start : at, count : arrays[i].length / 3, material : p.material ?? null } ); at += arrays[i].length / 3; } );
+            const c = ours( mesh )["cornerNormals"];
+            if (typeof c == "number") part.cornerNormals = floatsOf( scene, c, "corner normals" );
+        }
+        for (const kind of ["edges", "seams"] as const) {
+            const p = prims.find( q => role( q ) == kind );
+            if (p == null || p.attributes["POSITION"] == null) continue;
+            const position = floatsOf( scene, p.attributes["POSITION"], kind + " POSITION" );
+            part[kind] = { position, index : indicesOf( scene, p, position.length / 3 ) };
+        }
+        return part;
+    }
+
+    /**
+     * An accessor as a typed array viewing its buffer, without a copy, when it is tightly packed and aligned; else a
+     * copy into a buffer of its own (a stride, or a file from another tool). Refuses a sparse accessor, one without a
+     * buffer view, an unknown component type and one that reaches outside its bytes.
+     *
+     * @param scene the scene
+     * @param accessor the accessor's index
+     */
+    public static array( scene : Scene, accessor : number ) : SceneArray {
+        checkLittleEndian();
+        const a = scene.gltf.accessors?.[accessor];
+        if (a == null) throw new Error( `Scenes.array: accessor ${accessor} does not exist` );
+        if (a.sparse != null) throw new Error( `Scenes.array: accessor ${accessor} is sparse` );
+        const comps = GLTF.COMPONENTS[a.type], size = GLTF.BYTES[a.componentType];
+        if (comps == null || size == null) throw new Error( `Scenes.array: accessor ${accessor} has an unknown type or component type` );
+        if (a.bufferView == null) throw new Error( `Scenes.array: accessor ${accessor} has no bufferView` );
+        const v = scene.gltf.bufferViews?.[a.bufferView];
+        if (v == null) throw new Error( `Scenes.array: bufferView ${a.bufferView} does not exist` );
+        const buffer = scene.buffers[v.buffer];
+        if (buffer == null) throw new Error( `Scenes.array: buffer ${v.buffer} does not exist` );
+        const elem = comps * size, stride = v.byteStride ?? elem, vOff = v.byteOffset ?? 0, off = vOff + (a.byteOffset ?? 0);
+        const need = a.count == 0 ? 0 : (a.byteOffset ?? 0) + stride * (a.count - 1) + elem;
+        if (stride < elem || need > v.byteLength || vOff + v.byteLength > buffer.byteLength) throw new Error( `Scenes.array: accessor ${accessor} reaches outside its bytes` );
+        const make = ( b : ArrayBuffer, o : number ) : SceneArray => {
+            const n = a.count * comps;
+            switch (a.componentType) {
+                case GLTF.FLOAT : return new Float32Array( b, o, n );
+                case GLTF.UNSIGNED_INT : return new Uint32Array( b, o, n );
+                case GLTF.UNSIGNED_SHORT : return new Uint16Array( b, o, n );
+                case GLTF.UNSIGNED_BYTE : return new Uint8Array( b, o, n );
+                case GLTF.SHORT : return new Int16Array( b, o, n );
+                default : return new Int8Array( b, o, n );
+            }
+        };
+        if (stride == elem && off % size == 0) return make( buffer, off );
+        const copy = new Uint8Array( a.count * elem ), src = new Uint8Array( buffer );
+        for (let i = 0; i < a.count; i++) copy.set( src.subarray( off + i * stride, off + i * stride + elem ), i * elem );
+        return make( copy.buffer, 0 );
+    }
+
+    /**
+     * One scene holding the parts of all, under the first one's model frame. Every index (nodes, meshes, materials,
+     * accessors, buffer views, buffers, property tables, and our own accessor index in a mesh's extras) is offset; the
+     * ArrayBuffers are listed, not copied. Each scene must have the model frame as its node 0, as `Scenes.part` makes it.
+     */
+    public static merge( scenes : Array<Scene> ) : Scene {
+        if (scenes.length == 0) throw new Error( "Scenes.merge: no scenes" );
+        const out : Scene = { gltf : structuredClone( scenes[0].gltf ), buffers : [...scenes[0].buffers] };
+        const g = out.gltf;
+        const frame = ( s : Scene, i : number ) => {
+            const root = s.gltf.nodes?.[0];
+            const listed = s.gltf.scenes?.[s.gltf.scene ?? 0]?.nodes;
+            if (root == null || ours( root )["frame"] !== true || listed == null || listed.length != 1 || listed[0] != 0)
+                throw new Error( `Scenes.merge: scene ${i} does not have the model frame as its node 0` );
+            return root;
+        };
+        frame( scenes[0], 0 );
+        g.nodes = g.nodes ?? []; g.meshes = g.meshes ?? []; g.materials = g.materials ?? []; g.accessors = g.accessors ?? []; g.bufferViews = g.bufferViews ?? []; g.buffers = g.buffers ?? [];
+        const used = new Set( g.extensionsUsed ?? [] );
+        const md = ( x : Gltf ) => x.extensions?.["EXT_structural_metadata"] as StructuralMetadata | undefined;
+        for (let i = 1; i < scenes.length; i++) {
+            const s = scenes[i], h = structuredClone( s.gltf ), root = frame( s, i );
+            const nBase = g.nodes.length, mBase = g.meshes.length, matBase = g.materials.length, aBase = g.accessors.length, vBase = g.bufferViews.length, bBase = g.buffers.length;
+            const tables = md( g )?.propertyTables.length ?? 0;
+            const reach = ( c : number ) => nBase + c - 1;
+            for (const a of h.accessors ?? []) if (a.bufferView != null) a.bufferView += vBase;
+            for (const v of h.bufferViews ?? []) v.buffer += bBase;
+            for (const m of h.meshes ?? []) {
+                for (const p of m.primitives) {
+                    for (const k of Object.keys( p.attributes )) p.attributes[k] += aBase;
+                    if (p.indices != null) p.indices += aBase;
+                    if (p.material != null) p.material += matBase;
+                    for (const f of (p.extensions?.["EXT_mesh_features"] as MeshFeatures | undefined)?.featureIds ?? []) if (f.propertyTable != null) f.propertyTable += tables;
+                }
+                const own = ours( m );
+                if (typeof own["cornerNormals"] == "number") own["cornerNormals"] += aBase;
+            }
+            const nodes = (h.nodes ?? []).slice( 1 );
+            for (const n of nodes) {
+                if (n.mesh != null) n.mesh += mBase;
+                if (n.children != null) n.children = n.children.map( reach );
+            }
+            const meta = md( h );
+            for (const t of meta?.propertyTables ?? []) for (const p of Object.values( t.properties )) { p.values += vBase; if (p.stringOffsets != null) p.stringOffsets += vBase; }
+            if (meta != null) {
+                const into = md( g );
+                if (into == null) { g.extensions = { ...g.extensions, EXT_structural_metadata : meta }; } else into.propertyTables.push( ...meta.propertyTables );
+            }
+            g.nodes[0].children = [...(g.nodes[0].children ?? []), ...(root.children ?? []).map( reach )];
+            g.nodes.push( ...nodes ); g.meshes.push( ...(h.meshes ?? []) ); g.materials.push( ...(h.materials ?? []) );
+            g.accessors.push( ...(h.accessors ?? []) ); g.bufferViews.push( ...(h.bufferViews ?? []) ); g.buffers.push( ...(h.buffers ?? []) );
+            out.buffers.push( ...s.buffers );
+            for (const e of h.extensionsUsed ?? []) used.add( e );
+        }
+        if (used.size > 0) g.extensionsUsed = [...used];
+        if (g.meshes.length == 0) delete g.meshes;
+        if (g.materials.length == 0) delete g.materials;
+        if (g.accessors.length == 0) delete g.accessors;
+        if (g.bufferViews.length == 0) delete g.bufferViews;
+        if (g.buffers.length == 0) delete g.buffers;
+        return out;
+    }
+
+    /** The scene's ArrayBuffers, each once: the list to hand to `postMessage` as its transfer list. */
+    public static transfer( scene : Scene ) : Array<ArrayBuffer> {
+        return [...new Set( scene.buffers )];
+    }
+
+    /**
+     * The scene as one .glb file: the 12-byte header, the JSON chunk padded with spaces to 4 bytes and the BIN chunk
+     * padded with zeros to 4 bytes. A scene of several buffers has them put one after another at multiples of 8. The
+     * JSON is `JSON.stringify` of the object as it is, so the same scene gives the same bytes. glTF forbids NaN and
+     * infinities: a non-finite number in the JSON is refused, naming its path; JSON has no -0, so one is written as 0
+     * (an accessor's bytes keep -0 bit for bit).
+     */
+    public static toGlb( scene : Scene ) : Uint8Array {
+        const { gltf, bin } = joined( scene, null );
+        const json = new TextEncoder().encode( JSON.stringify( gltf ) ), jLen = Math.ceil( json.length / 4 ) * 4;
+        const bLen = bin == null ? 0 : Math.ceil( bin.length / 4 ) * 4;
+        const total = 12 + 8 + jLen + (bin == null ? 0 : 8 + bLen);
+        const out = new Uint8Array( total ), dv = new DataView( out.buffer );
+        dv.setUint32( 0, 0x46546C67, true ); dv.setUint32( 4, 2, true ); dv.setUint32( 8, total, true );
+        dv.setUint32( 12, jLen, true ); dv.setUint32( 16, 0x4E4F534A, true );
+        out.fill( 0x20, 20, 20 + jLen ); out.set( json, 20 );
+        if (bin != null) {
+            const at = 20 + jLen;
+            dv.setUint32( at, bLen, true ); dv.setUint32( at + 4, 0x004E4942, true );
+            out.set( bin, at + 8 );
+        }
+        return out;
+    }
+
+    /**
+     * A scene from the bytes of a .glb file. Checks the header (magic, version 2, length) and the chunks (JSON first,
+     * then an optional BIN; types, lengths and padding), that every buffer lies within the bytes given, every view
+     * within its buffer and every accessor within its view, with a known component type and type, and that the glTF's
+     * version is 2.x. It keeps every field it does not know. Each refusal names the object and why.
+     */
+    public static fromGlb( bytes : ArrayBuffer | Uint8Array ) : Scene {
+        const u = bytes instanceof Uint8Array ? bytes : new Uint8Array( bytes ), dv = new DataView( u.buffer, u.byteOffset, u.byteLength );
+        if (u.byteLength < 20) throw new Error( "Scenes.fromGlb: fewer than 20 bytes, not a .glb" );
+        if (dv.getUint32( 0, true ) != 0x46546C67) throw new Error( "Scenes.fromGlb: the magic is not glTF" );
+        if (dv.getUint32( 4, true ) != 2) throw new Error( `Scenes.fromGlb: container version ${dv.getUint32( 4, true )}, not 2` );
+        const total = dv.getUint32( 8, true );
+        if (total > u.byteLength || total < 20) throw new Error( `Scenes.fromGlb: the header says ${total} bytes, ${u.byteLength} given` );
+        let at = 12, json : Gltf | null = null, bin : Uint8Array | null = null;
+        while (at < total) {
+            if (at + 8 > total) throw new Error( "Scenes.fromGlb: a chunk header runs past the end" );
+            const len = dv.getUint32( at, true ), type = dv.getUint32( at + 4, true );
+            if (len % 4 != 0) throw new Error( `Scenes.fromGlb: the chunk at ${at} has length ${len}, not a multiple of 4` );
+            if (at + 8 + len > total) throw new Error( `Scenes.fromGlb: the chunk at ${at} runs past the end` );
+            const data = u.subarray( at + 8, at + 8 + len );
+            if (json == null) {
+                if (type != 0x4E4F534A) throw new Error( "Scenes.fromGlb: the first chunk is not JSON" );
+                try { json = JSON.parse( new TextDecoder( "utf-8", { fatal : true } ).decode( data ) ) as Gltf; }
+                catch (e) { throw Object.assign( new Error( `Scenes.fromGlb: the JSON chunk does not parse: ${e instanceof Error ? e.message : String( e )}` ), { cause : e } ); }
+            } else if (type == 0x004E4942 && bin == null) bin = data;
+            at += 8 + len;
+        }
+        if (json == null) throw new Error( "Scenes.fromGlb: no JSON chunk" );
+        return read( json, bin, "Scenes.fromGlb" );
+    }
+
+    /**
+     * The scene as a .gltf file and its .bin: `json` is the text with `buffers[0].uri` set to `binName`, `bin` the bytes.
+     * Same rules as `toGlb` for numbers and for several buffers.
+     *
+     * @param scene the scene
+     * @param binName the name the .bin file will have, where the .gltf finds it
+     */
+    public static toGltf( scene : Scene, binName : string ) : { json : string, bin : Uint8Array } {
+        const { gltf, bin } = joined( scene, binName );
+        return { json : JSON.stringify( gltf ), bin : bin ?? new Uint8Array( 0 ) };
+    }
+
+    /** A scene from a .gltf file's text and its .bin's bytes; the checks of `fromGlb`. The buffer's `uri` is dropped (in memory a buffer has none). */
+    public static fromGltf( json : string, bin : ArrayBuffer | Uint8Array ) : Scene {
+        let g : Gltf;
+        try { g = JSON.parse( json ) as Gltf; }
+        catch (e) { throw Object.assign( new Error( `Scenes.fromGltf: the JSON does not parse: ${e instanceof Error ? e.message : String( e )}` ), { cause : e } ); }
+        return read( g, bin instanceof Uint8Array ? bin : new Uint8Array( bin ), "Scenes.fromGltf" );
+    }
+
+    /**
+     * "#rrggbb" as the linear [r, g, b] that glTF's `baseColorFactor` wants, by the sRGB transfer function of
+     * IEC 61966-2-1:1999 (linear below 0.04045, else ((c + 0.055) / 1.055) ^ 2.4); null for anything else.
+     */
+    public static linearColor( hex : string ) : [number, number, number] | null {
+        if (!/^#[0-9a-fA-F]{6}$/.test( hex )) return null;
+        const lin = ( s : string ) => { const c = parseInt( s, 16 ) / 255; return c <= 0.04045 ? c / 12.92 : Fdlibm.pow( (c + 0.055) / 1.055, 2.4 ); };
+        return [lin( hex.slice( 1, 3 ) ), lin( hex.slice( 3, 5 ) ), lin( hex.slice( 5, 7 ) )];
+    }
+}

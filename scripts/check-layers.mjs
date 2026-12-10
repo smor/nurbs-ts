@@ -19,7 +19,8 @@ const ALLOWED = {
     view : ["core", "eval", "solid"],
     io : ["core", "eval", "solid"],    // file formats (STEP); a package of its own, "io"
     model : ["core", "eval", "solid"], // the feature tree: documents regenerated into solids; package "model"
-    engine : ["core", "eval", "solid", "model"], // the graph engine (#193): evaluates documents for pages, workers and Node scripts; package "engine"
+    scene : ["core"],             // the scene (#194): what is shown, as glTF 2.0 data; package "scene"
+    engine : ["core", "eval", "solid", "model", "scene"], // the graph engine (#193): evaluates documents for pages, workers and Node scripts; package "engine"
     experimental : ["core", "eval"],   // parked work, not in the entry point or any package: imported by path (docs/packages.md)
 
     types : [],
@@ -28,6 +29,9 @@ const ALLOWED = {
 const MESH = ["solid/TriMesh.ts", "solid/MeshBVH.ts", "solid/Makeable.ts", "solid/Implicit.ts", "solid/Growth.ts"];
 // (core/Fdlibm: the elementary functions with the same bits on every engine, #270; it imports nothing)
 const MESH_ALLOWED = ["core/Data.ts", "core/Vec.ts", "core/Fdlibm.ts", ...MESH];
+
+// the scene package (#194): a file under src/scene may only import core/Fdlibm (a material's colour needs its pow) and the scene's own files
+const SCENE_ALLOWED = ["core/Fdlibm.ts"];
 
 function files( dir ) {
     return readdirSync( dir ).flatMap( f => {
@@ -52,6 +56,8 @@ for (const file of files( SRC )) {
             errors.push( `${rel}:${line} imports ${target}: "${layer}" may not depend on "${to}" (docs/packages.md)` );
         if (MESH.includes( rel ) && !MESH_ALLOWED.includes( target ))
             errors.push( `${rel}:${line} imports ${target}: the mesh modules may only use ${MESH_ALLOWED.join( ", " )}` );
+        if (layer == "scene" && to != "scene" && !SCENE_ALLOWED.includes( target ))
+            errors.push( `${rel}:${line} imports ${target}: the scene may only use ${SCENE_ALLOWED.join( ", " )} and its own files` );
     }
 }
 if (errors.length > 0) {
