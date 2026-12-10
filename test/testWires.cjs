@@ -782,6 +782,28 @@ describe("wire types (#175)", function () {
 			Graph.compile({ version : 2, nodes : { b : { type : 'primitive/box' }, a : { type : 'curve/circle', in : { plane : { origin : [Math.cos(t), Math.sin(t), 0.2 * t], x : n, y : tx }, radius : 1 } } }, outputs : { s : '@b' } });
 		});
 
+		it('checks a component\'s plane at each instance\'s values: refused when the instance skews it, naming the path, and built when it squares it', function () {
+			// the component: a circle whose plane's y leans by its number "a", along a pipe
+			var comp = function (a) { return { version : 2, nodes : { a : { type : 'number', in : { value : a } },
+				c : { type : 'curve/circle', in : { plane : { origin : [0, 0, 0], x : [1, 0, 0], y : ['a', 1, 0] }, radius : 3 } },
+				p : { type : 'freeform/pipe', in : { path : '@c', samples : 8 } } }, outputs : { s : '@p' } }; };
+			var use = function (a, value) { return { version : 2, components : { k : comp(a) }, nodes : { q : { type : 'number', in : { value : value } },
+				i : { type : 'component', use : '#k', in : { a : 'q' } } }, outputs : { s : '@i.s' } }; };
+			// square by default, skewed by the instance (a = 1: y = (1, 1, 0), at 45 degrees)
+			var e = refused(use(0, 1));
+			e.node.should.equal('i/c'); e.port.should.equal('plane');
+			e.message.should.match(/its y axis is at 45° to its x axis, not at right angles/);
+			// and through a setting, as a customizer would give it
+			e = (function () { try { Graph.compile(use(0, 0), { set : { q : 1 } }); } catch (x) { return x; } return null; })();
+			should.exist(e, 'a setting that skews a component\'s plane is refused');
+			e.node.should.equal('i/c');
+			// skewed by default, squared by the instance: built, with the volume of the same pipe written with its plane square
+			var built = new Graph().evaluate(use(1, 0)).result.report.volume;
+			var direct = new Graph().evaluate(comp(0)).result.report.volume;
+			built.should.be.above(0);
+			Math.abs(built - direct).should.be.belowOrEqual(1e-12 * direct);
+		});
+
 		it('refuses a plane with no x axis or a y along x, naming the arc, its port plane and the plane\'s node', function () {
 			var nodes = function (plane) { return { version : 2, nodes : { b : { type : 'primitive/box' }, pl : { type : 'plane', in : { value : plane } }, a : { type : 'curve/circle', in : { plane : '@pl' } } }, outputs : { s : '@b' } }; };
 			var e = refused(nodes({ origin : [0, 0, 0], x : [0, 0, 0], y : [0, 1, 0] }));

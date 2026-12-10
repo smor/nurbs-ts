@@ -1,7 +1,7 @@
 // The values that travel on wires, as numbers, and the data to draw them (#175). `Graph` compiles a document into
 // definitions (a curve as its kind and expressions, a surface as its control points, a mesh as the solid it meshes and the
 // maps applied to it); this class evaluates a definition once the parameters are known: a curve's point at t, its exact
-// NURBS, a polyline within a tolerance for drawing, a surface's triangles within a tolerance, a plane's unit square axes.
+// NURBS, a polyline within a tolerance for drawing, a surface's triangles within a tolerance, a plane's unit axes, at right angles.
 //
 // Everything here is display output or a readout. A polyline or a triangle is never read back by a node, a feature or the
 // model: the exact definition stays the truth (AGENTS.md, "exact geometry first"), and `exact` gives it for whoever needs
@@ -41,7 +41,7 @@ export interface WireSurface {
     weights : Array<Array<number>> | null;
 }
 
-/** A plane as written: a point and two directions, which `plane` makes unit and square. */
+/** A plane as written: a point and two directions at right angles, of any length, which `plane` makes unit (a skew is refused). */
 export interface WirePlaneDefinition { origin : WirePoint, x : WirePoint, y : WirePoint }
 
 /** The values of the model's parameters, by name. */
