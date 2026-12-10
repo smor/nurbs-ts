@@ -46,9 +46,9 @@ Every track protects these.
 | Drawing code | written twice; `editor/main.tsx` mixes canvas and 3D | one scene format and one adapter for every app |
 | Engine | inside the editor | a package with a typed protocol |
 | Document format | refuses unknown keys, so it cannot be extended without forking | extensions on glTF's pattern |
-| Wires | numbers and solids only | typed wires (#175), lists and lacing (#176) |
+| Wires | 13 typed wires (#175, done): number, integer, boolean, domain, point, vector, plane, curve, surface, solid, mesh, text, colour | lists and lacing (#176); text reaching a port (#219); exact rails on wired curves (#217) |
 | Tests of what is drawn | none | headless rendering checks (#169) |
-| Lint | 50 warnings under a cap of 60 | the cap ratcheted down |
+| Lint | 47 warnings under a cap of 50 | the cap ratcheted down |
 
 ## Drop or park
 
@@ -82,22 +82,24 @@ The milestones are GitHub milestones 1 to 4, each with its issues; new work for 
 
 | track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
 |---|---|---|---|---|
-| platform | engine package (#193); scene format (#194); three.js adapter, WebGPU with WebGL 2 fallback (#195) | document extensions; headless render tests (#169) | npm packages and a documentation site, when needed | stable APIs for other projects |
-| library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
+| platform | engine package (#193); scene format (#194); three.js adapter, WebGPU with WebGL 2 fallback (#195) | document extensions; headless render tests (#169) | the engine carries what 507 reads (#227), then 507 builds through it; npm packages and a documentation site, when needed | stable APIs for other projects |
+| library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182); exact rails on wired curves (#217); text reaching a port (#219) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
 | kernel | BVH classification for Booleans (#66) | exact p-curves (#32); sketch constraints and their solver (#197) | Booleans of results (exact-booleans plan) | Boolean limits closed; certification by default |
-| view and embedding | editor and viewer on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps | `nurbs-customizer`; picking to nodes, measurement (#179) | exploded views played in the view |
+| view and embedding | editor and viewer on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps; the editor draws every wire the compiler accepts (#222) | `nurbs-customizer` with typed inputs from outside (#218); picking to nodes, measurement (#179) | exploded views played in the view |
 | product data | materials schema, first entries, weights per part (#196) | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
 
 The test that closes each milestone:
 
-1. **One engine, one view.** 507 builds its parts through the engine package; the editor and the viewer draw
-   through the adapter with no visible change; a part's weight comes from its material.
+1. **One engine, one view.** The engine package passes nurbs-ts's own tests; the editor and the viewer draw
+   through the adapter with no visible change; a part's weight comes from its material. (507 building its parts
+   through the engine moved out on 3 December 2026 and into milestone 3 on 10 December, #227.)
 2. **Curves on wires.** A document wires one curve into a pipe and a sweep and matches the inline form to 1e-12; a
    profile drawn as a sketch with constraints solves, says whether it is fully constrained, and solves again when a
    dimension changes; a plain HTML page embeds `nurbs-view` with the view cube and a capped section only; a STEP
    export re-imports in OpenCascade with every face's name.
-3. **Customize and exchange.** A customizer page for a 507 part exports STEP and 3MF that OpenCascade and a slicer
-   read as closed solids; a supplier bolt imported from STEP cuts its own hole.
+3. **Customize and exchange.** 507 builds its parts through the engine package (#227); a customizer page for a
+   507 part exports STEP and 3MF that OpenCascade and a slicer read as closed solids; a supplier bolt imported from
+   STEP cuts its own hole.
 4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
    part and a bill of materials.
 
@@ -123,3 +125,9 @@ Taken on 29 and 30 November 2026:
 * Build a 2D sketch with constraints and a solver, the Fusion way.
 * npm packages: no rush.
 * No OpenUSD export.
+
+Taken later:
+
+* 3 December 2026: milestone 1 closes on nurbs-ts's own tests; 507 is left alone while nurbs-ts is nailed down
+  (#227).
+* 10 December 2026: 507 building through the engine, #227 and the request to smor/507 belong to milestone 3.
