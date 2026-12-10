@@ -650,6 +650,20 @@ describe("the scene file's rules", function () {
 		});
 		it("a bufferView past its buffer", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.bufferViews[1].byteLength += 1 << 20; })); }, /bufferView 1 lies outside buffer 0/); });
 		it("an accessor past its view", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.accessors[0].count += 1 << 20; })); }, /accessor 0 needs \d+ bytes of bufferView \d+, which has \d+/); });
+		it("a negative or fractional byteOffset, byteLength or byteStride, in a file and given to Scenes.array", function () {
+			// a negative accessor byteOffset would hand out the bytes of another view
+			[[-64, /accessor 0: byteOffset -64 is not a whole number of bytes/], [0.5, /accessor 0: byteOffset 0\.5 is not a whole number/]].forEach(function (c) {
+				refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.accessors[0].byteOffset = c[0]; })); }, c[1]);
+				var s = tiny('t'); s.gltf.accessors[0].byteOffset = c[0];
+				refuses(function () { lib.Scenes.array(s, 0); }, c[1]);
+			});
+			[['byteOffset', -4], ['byteLength', 1.5], ['byteStride', -12], ['byteStride', 4.5]].forEach(function (c) {
+				var re = new RegExp('bufferView 1: ' + c[0] + ' ' + String(c[1]).replace('.', '\\.') + ' is not a whole number of bytes');
+				refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.bufferViews[1][c[0]] = c[1]; })); }, re);
+			});
+			var t = tiny('t'), bv = t.gltf.accessors[0].bufferView; t.gltf.bufferViews[bv].byteOffset = -4;
+			refuses(function () { lib.Scenes.array(t, 0); }, new RegExp('bufferView ' + bv + ': byteOffset -4 is not a whole number'));
+		});
 		it("an unknown componentType", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.accessors[1].componentType = 5124; })); }, /accessor 1 has the unknown component type 5124/); });
 		it("a sparse accessor read as an array", function () {
 			var s = tiny('t'); s.gltf.accessors[0].sparse = { count : 1 };

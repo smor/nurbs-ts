@@ -329,6 +329,7 @@ const read = ( gltf : Gltf, bin : Uint8Array | null, what : string ) : Scene => 
     (gltf.bufferViews ?? []).forEach( ( v, i ) => {
         const b = buffers[v.buffer];
         if (b == null) throw new Error( `${what}: bufferView ${i} reads buffer ${v.buffer}, which does not exist` );
+        wholeBytes( `${what}: bufferView ${i}`, v );
         if (!(v.byteLength >= 1) || (v.byteOffset ?? 0) < 0 || (v.byteOffset ?? 0) + v.byteLength > b.byteLength) throw new Error( `${what}: bufferView ${i} lies outside buffer ${v.buffer}` );
     } );
     (gltf.accessors ?? []).forEach( ( a, i ) => {
@@ -339,12 +340,22 @@ const read = ( gltf : Gltf, bin : Uint8Array | null, what : string ) : Scene => 
         if (a.bufferView == null) return;
         const v = gltf.bufferViews?.[a.bufferView];
         if (v == null) throw new Error( `${what}: accessor ${i} reads bufferView ${a.bufferView}, which does not exist` );
+        wholeBytes( `${what}: accessor ${i}`, a );
         const elem = comps * size, stride = v.byteStride ?? elem;
         if (stride < elem) throw new Error( `${what}: accessor ${i}: the stride ${stride} is smaller than its elements` );
         const need = a.count == 0 ? 0 : (a.byteOffset ?? 0) + stride * (a.count - 1) + elem;
         if (need > v.byteLength) throw new Error( `${what}: accessor ${i} needs ${need} bytes of bufferView ${a.bufferView}, which has ${v.byteLength}` );
     } );
     return { gltf, buffers };
+};
+
+// A byte position or length in a glTF file is a whole number of bytes, never negative: a negative `byteOffset` would read
+// the bytes of another view, a fractional one a typed array of the wrong place. Refuses the field that is not one.
+const wholeBytes = ( where : string, o : { byteOffset? : number, byteLength? : number, byteStride? : number } ) : void => {
+    for (const k of ["byteOffset", "byteLength", "byteStride"] as const) {
+        const x = o[k];
+        if (x !== undefined && !(Number.isInteger( x ) && x >= 0)) throw new Error( `${where}: ${k} ${x} is not a whole number of bytes, zero or more` );
+    }
 };
 
 // ---------------------------------------------------------------- Scenes
@@ -573,6 +584,8 @@ export class Scenes {
         if (v == null) throw new Error( `Scenes.array: bufferView ${a.bufferView} does not exist` );
         const buffer = scene.buffers[v.buffer];
         if (buffer == null) throw new Error( `Scenes.array: buffer ${v.buffer} does not exist` );
+        wholeBytes( `Scenes.array: bufferView ${a.bufferView}`, v );
+        wholeBytes( `Scenes.array: accessor ${accessor}`, a );
         const elem = comps * size, stride = v.byteStride ?? elem, vOff = v.byteOffset ?? 0, off = vOff + (a.byteOffset ?? 0);
         const need = a.count == 0 ? 0 : (a.byteOffset ?? 0) + stride * (a.count - 1) + elem;
         if (stride < elem || need > v.byteLength || vOff + v.byteLength > buffer.byteLength) throw new Error( `Scenes.array: accessor ${accessor} reaches outside its bytes` );
