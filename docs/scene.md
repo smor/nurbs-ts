@@ -37,7 +37,11 @@ the engine's number, in millimetres.
   gives where there is none. The array is the same for every reader.
 * **Looks** are materials: a look of kind `material` becomes a glTF material (`baseColorFactor` from the look's colour
   through the sRGB transfer function, `metallicFactor`, `roughnessFactor`; `KHR_materials_clearcoat` only for a look with a
-  clearcoat). A look names the faces it covers. Band and motif looks stay in the mesh's extras
+  clearcoat). A look names the faces it covers. Every TRIANGLES primitive has a material and every material has all three
+  factors, because glTF's own defaults (metallic 1, roughness 1) would draw a face as a black metal: the faces no
+  material look names wear the editor's plain look (`#8fa7bf`, roughness 0.45, metalness 0.15, the material with
+  `role: "plain"`), a value a look lacks (or that is no colour, or no number) is the plain look's, and a metalness or roughness
+  outside [0, 1] is clamped. Band and motif looks stay in the mesh's extras
   (`extras["nurbs-ts"].looks`, as the engine sends them), because glTF has no counterpart.
 * **Face names** use `EXT_mesh_features` (a feature ID per vertex, the attribute `_FEATURE_ID_0`, the property table that
   names the faces) and `EXT_structural_metadata` (a schema with the class `face` and its STRING property `name`, and a
@@ -63,6 +67,7 @@ Our own data sits inside any `extras` under the single key `"nurbs-ts"`, so that
 | a primitive | `role` | `"faces"`, `"edges"` or `"seams"` |
 | a line material | `role` | `"edges"` or `"seams"` |
 | a look's material | `look` | the look's id |
+| the plain material | `role` | `"plain"` (the faces no look names) |
 
 A view (`ViewScene`) adds, in the glTF scene's `extras["nurbs-ts"]`, the view's `title`, `kind`, `facts` and `items`
 (`{ label, type, facts, overlay }`, `overlay` the indices of the overlay layers' nodes); in a layer's node, `layer` (`kind`,

@@ -32,6 +32,10 @@ const NS = "nurbs-ts";
 const MAX_NAMES = 1 << 24;
 // the line materials' colours: the trim-edge and seam layers of Inspect (src/view/Inspect.ts COLORS.trim and .seam)
 const EDGE_COLOR = "#111827", SEAM_COLOR = "#0891b2";
+// The editor's plain look (plainLook in editor/main.tsx: its --solid colour, roughness 0.45, metalness 0.15): what a face wears
+// when no look names it, and the value of each field a look lacks. A copy by value, since the scene imports no editor file;
+// the test of the scene's materials reads the editor's source for it.
+const PLAIN_LOOK : SceneLook = { id : "plain", kind : "material", values : { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 }, faces : [] };
 // the alignment of every buffer view (EXT_structural_metadata asks 8; glTF asks 4 for vertex data)
 const ALIGN = 8;
 
@@ -446,14 +450,15 @@ export class Scenes {
                     extensions : { EXT_mesh_features : { featureIds : [{ featureCount : names.length, attribute : 0, propertyTable : 0, label : "face" }] } as MeshFeatures },
                     extras : { [NS] : { role : "faces" } }
                 };
-                if (m >= 0) {
-                    let k = matIndex.get( m );
-                    if (k == null) {
-                        k = materials.length; matIndex.set( m, k );
-                        materials.push( Scenes.material( input.looks[m], used ) );
-                    }
-                    prim.material = k;
+                // every triangle group has a material: glTF's default (metallic 1, roughness 1) would draw a face with no look as a
+                // black metal, so a face with none wears the editor's plain look
+                let k = matIndex.get( m );
+                if (k == null) {
+                    k = materials.length; matIndex.set( m, k );
+                    // (the implicit one is marked as a role, not as a look: no look of the part is named "plain" by it)
+                    materials.push( m >= 0 ? Scenes.material( input.looks[m], used ) : { ...Scenes.material( PLAIN_LOOK, used ), extras : { [NS] : { role : "plain" } } } );
                 }
+                prim.material = k;
                 primitives.push( prim );
             } );
         }
@@ -491,13 +496,17 @@ export class Scenes {
 
     // a material look as a glTF material (PD-3); the extension it needs goes into `used`
     private static material( l : SceneLook, used : Set<string> ) : GltfMaterial {
-        const pbr : NonNullable<GltfMaterial["pbrMetallicRoughness"]> = {}, v = l.values;
-        const rgb = typeof v["color"] == "string" ? Scenes.linearColor( v["color"] ) : null;
-        if (rgb != null) pbr.baseColorFactor = [...rgb, 1];
-        const unit = ( x : number | string | undefined ) => typeof x == "number" && Number.isFinite( x ) && x >= 0 && x <= 1 ? x : null;
-        const metal = unit( v["metalness"] ), rough = unit( v["roughness"] );
-        if (metal != null) pbr.metallicFactor = metal;
-        if (rough != null) pbr.roughnessFactor = rough;
+        // A value a look lacks (or that is no colour or no number) is the plain look's, as the editor's dress does value by
+        // value; a number outside [0,1] is clamped to it. The three factors are always written, because glTF's own defaults
+        // (white, metallic 1, roughness 1) are not the editor's.
+        const v = l.values, plain = PLAIN_LOOK.values;
+        const rgb = ( typeof v["color"] == "string" ? Scenes.linearColor( v["color"] ) : null ) ?? Scenes.linearColor( plain["color"] as string ) as [number, number, number];
+        const unit = ( x : number | string | undefined, fallback : number ) => typeof x == "number" && Number.isFinite( x ) ? Math.min( 1, Math.max( 0, x ) ) : fallback;
+        const pbr : NonNullable<GltfMaterial["pbrMetallicRoughness"]> = {
+            baseColorFactor : [...rgb, 1],
+            metallicFactor : unit( v["metalness"], plain["metalness"] as number ),
+            roughnessFactor : unit( v["roughness"], plain["roughness"] as number )
+        };
         const m : GltfMaterial = { name : l.id, pbrMetallicRoughness : pbr, extras : { [NS] : { look : l.id } } };
         const coat = v["clearcoat"];
         if (typeof coat == "number" && Number.isFinite( coat ) && coat > 0) {

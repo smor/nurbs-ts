@@ -157,7 +157,7 @@ describe("the scene (src/scene): the engine's part builder", function () {
 		var scene = lib.Scenes.part({ id : v.output, mesh : v.packed, edges : empty(), seams : empty(), looks : looks });
 		var part = lib.Scenes.parts(scene)[0];
 		part.groups.length.should.be.aboveOrEqual(2);
-		scene.gltf.materials.length.should.equal(2);
+		scene.gltf.materials.length.should.equal(3); // ware, glaze, and the plain look of the faces no look names (the band's too)
 		scene.gltf.extensionsUsed.should.containEql('KHR_materials_clearcoat');
 		var order = checks.engineOrder(v.packed, looks);
 		order.length.should.equal(v.packed.face.length);
@@ -305,6 +305,13 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 					// the lines: pairs, and only existing vertices
 					var part = lib.Scenes.parts(scene)[0];
 					[part.edges, part.seams].forEach(function (set) { if (set != null) { (set.index.length % 2).should.equal(0, label); set.index.forEach(function (i) { (i < set.position.length / 3).should.be.true(label); }); } });
+					// every triangle primitive has a material with its three factors (glTF's default is a black metal)
+					scene.gltf.meshes[0].primitives.filter(function (p) { return p.mode == 4; }).forEach(function (p) {
+						should(typeof p.material).equal("number", label);
+						var pbr = scene.gltf.materials[p.material].pbrMetallicRoughness;
+						pbr.baseColorFactor.length.should.equal(4, label);
+						[pbr.metallicFactor, pbr.roughnessFactor].forEach(function (x) { should(x).be.a.Number(); x.should.be.within(0, 1); });
+					});
 					scenes.push(scene); single.push(part); parts++;
 					apartTotal += info.cornersApart; vertices += info.vertices; engineVertices += todo[ti][1].pos.length / 3;
 					if (info.maxAngle > worst.angle) worst = { angle : info.maxAngle, key : label };
@@ -694,6 +701,40 @@ describe("the scene file's rules", function () {
 		});
 	});
 
+	// the editor's plain look (editor/main.tsx plainLook): what a face with no look wears, and the value a look lacks
+	var linear = function (hex) { return [1, 3, 5].map(function (i) { var c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); };
+	it("a triangle group with no look wears the editor's plain look, and a look's missing or out-of-range factor is the plain look's or clamped", function () {
+		var src = fs.readFileSync(path.join(__dirname, '..', 'editor', 'main.tsx'), 'utf8').match(/const plainLook = \(\) => \(\{[^\n]*\}\);/)[0];
+		src.should.containEql('"#8fa7bf"').and.containEql('roughness : 0.45').and.containEql('metalness : 0.15');
+		var plain = function (m) {
+			m.pbrMetallicRoughness.metallicFactor.should.equal(0.15); m.pbrMetallicRoughness.roughnessFactor.should.equal(0.45);
+			m.pbrMetallicRoughness.baseColorFactor.slice(0, 3).forEach(function (x, i) { x.should.be.approximately(linear('#8fa7bf')[i], 1e-6); });
+			m.pbrMetallicRoughness.baseColorFactor[3].should.equal(1);
+		};
+		// the two faces, the look names the first only: its group has the look, the other group the plain look
+		var s = tiny('t'), prims = s.gltf.meshes[0].primitives.filter(function (p) { return p.mode == 4; });
+		prims.length.should.equal(2);
+		prims.forEach(function (p) { should(p.material).be.a.Number(); });
+		var red = s.gltf.materials[prims[0].material], pl = s.gltf.materials[prims[1].material];
+		red.name.should.equal('red'); red.pbrMetallicRoughness.baseColorFactor.should.eql([1, 0, 0, 1]);
+		red.pbrMetallicRoughness.metallicFactor.should.equal(0.5);
+		red.pbrMetallicRoughness.roughnessFactor.should.equal(0.45); // red names no roughness: the plain look's
+		plain(pl);
+		// no looks at all: one plain material, shared by the group
+		var none = lib.Scenes.part({ id : 'n', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1]) }, edges : noLines(), seams : noLines(), looks : [] });
+		none.gltf.materials.length.should.equal(1); plain(none.gltf.materials[0]);
+		none.gltf.meshes[0].primitives[0].material.should.equal(0);
+		// a look with no values, and with numbers out of range, or not numbers
+		var odd = function (values) {
+			var sc = lib.Scenes.part({ id : 'o', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1]) }, edges : noLines(), seams : noLines(), looks : [{ id : 'odd', kind : 'material', values : values, faces : ['a'] }] });
+			return sc.gltf.materials[sc.gltf.meshes[0].primitives[0].material];
+		};
+		plain(odd({}));
+		var hi = odd({ metalness : 7, roughness : -2, color : '#ffffff' }).pbrMetallicRoughness;
+		hi.metallicFactor.should.equal(1); hi.roughnessFactor.should.equal(0); hi.baseColorFactor.should.eql([1, 1, 1, 1]);
+		plain(odd({ metalness : NaN, roughness : 'rough', color : 'blue' }));
+	});
+
 	it("the two extensions' rules hold on the vase's view part (the Khronos validator does not check them) @slow", function () {
 		var d = doc(VASE), output = Object.keys(d.outputs)[0], graph = new lib.Graph(), r = graph.evaluate(d, { output : output });
 		var view = lib.Meshes.view(graph, r);
@@ -721,6 +762,12 @@ describe("the scene file's rules", function () {
 		decoded.should.eql(part.names);
 		// the schema's class face has the STRING property name
 		md.schema.classes.face.properties.name.type.should.equal('STRING');
+		// the vase has no look: every triangle primitive wears the editor's plain look (#8fa7bf, roughness 0.45, metalness 0.15), not glTF's black metal
+		prims.forEach(function (p) {
+			var pbr = g.materials[p.material].pbrMetallicRoughness;
+			pbr.metallicFactor.should.equal(0.15); pbr.roughnessFactor.should.equal(0.45);
+			pbr.baseColorFactor.slice(0, 3).forEach(function (x, i) { x.should.be.approximately(linear('#8fa7bf')[i], 1e-6); });
+		});
 		// the extensions in use; none required
 		g.extensionsUsed.should.containEql('EXT_mesh_features').and.containEql('EXT_structural_metadata');
 		should(g.extensionsRequired).be.undefined();
