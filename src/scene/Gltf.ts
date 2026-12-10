@@ -155,7 +155,7 @@ export interface StructuralMetadata {
         /** The number of rows. */
         count : number;
         /** Per property: the buffer view of the values and, for STRING, that of the offsets. */
-        properties : { [name : string] : { values : number, stringOffsets? : number } };
+        properties : { [name : string] : { values : number, stringOffsets? : number, stringOffsetType? : "UINT8" | "UINT16" | "UINT32" | "UINT64" } };
     }>;
 }
 

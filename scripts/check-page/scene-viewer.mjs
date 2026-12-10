@@ -56,10 +56,11 @@ function pack( gltfText, bin, binName ) {
 }
 
 // the face names of a property table of EXT_structural_metadata: the STRING property `name`, its UTF-8 bytes and offsets
-async function readNames( parser, json, table ) {
+async function readNames( parser, table ) {
 	const p = table.properties && table.properties.name;
 	if ( ! p || typeof p.values !== 'number' || typeof p.stringOffsets !== 'number' ) throw new Error( 'the property table "' + ( table.name || '' ) + '" has no string property "name"' );
-	const schema = json.extensions.EXT_structural_metadata.schema, type = schema?.classes?.[ table.class ]?.properties?.name?.stringOffsetType || 'UINT32';
+	// the offsets' type is a field of the property table's property (default UINT32), as EXT_structural_metadata has it
+	const type = p.stringOffsetType || 'UINT32';
 	const Offsets = { UINT8: Uint8Array, UINT16: Uint16Array, UINT32: Uint32Array }[ type ];
 	if ( ! Offsets ) throw new Error( 'string offsets of type ' + type + ' are not read by this viewer' );
 	const values = new Uint8Array( await parser.getDependency( 'bufferView', p.values ) );
@@ -97,7 +98,7 @@ export async function load( files ) {
 		if ( ! tables[ feature.propertyTable ] ) throw new Error( 'a primitive names the property table ' + feature.propertyTable + ', which the file does not have' );
 		let list = cache.get( at.meshes + ':' + feature.propertyTable );
 		if ( ! list ) {
-			list = { name: json.meshes[ at.meshes ].name || '', names: await readNames( parser, json, tables[ feature.propertyTable ] ), objects: [] };
+			list = { name: json.meshes[ at.meshes ].name || '', names: await readNames( parser, tables[ feature.propertyTable ] ), objects: [] };
 			cache.set( at.meshes + ':' + feature.propertyTable, list );
 			parts.push( list );
 		}

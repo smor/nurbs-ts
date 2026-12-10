@@ -260,9 +260,13 @@ const namesOf = ( scene : Scene, prim : GltfPrimitive ) : Array<string> => {
     const table = ( scene.gltf.extensions?.["EXT_structural_metadata"] as StructuralMetadata | undefined )?.propertyTables?.[f.propertyTable];
     const p = table?.properties?.["name"];
     if (table == null || p == null || p.stringOffsets == null) return [];
+    // the offsets' type is a field of the property table's property (default UINT32), not of the schema's class
+    const type = p.stringOffsetType ?? "UINT32", Offsets = ( { UINT8 : Uint8Array, UINT16 : Uint16Array, UINT32 : Uint32Array } as { [k : string] : typeof Uint8Array | typeof Uint16Array | typeof Uint32Array } )[type];
+    if (Offsets == null) throw new Error( `Scenes.parts: the face names' offsets have the type ${type}, which is not read` );
     const values = viewBytes( scene, p.values, "face names" ), ob = viewBytes( scene, p.stringOffsets, "face name offsets" );
-    if (ob.byteLength < 4 * (table.count + 1)) throw new Error( "Scenes.parts: the face names' offsets are too short for their count" );
-    const offsets = ob.byteOffset % 4 == 0 ? new Uint32Array( ob.buffer, ob.byteOffset, table.count + 1 ) : new Uint32Array( ob.slice( 0, 4 * (table.count + 1) ).buffer );
+    const width = Offsets.BYTES_PER_ELEMENT;
+    if (ob.byteLength < width * (table.count + 1)) throw new Error( "Scenes.parts: the face names' offsets are too short for their count" );
+    const offsets = ob.byteOffset % width == 0 ? new Offsets( ob.buffer as ArrayBuffer, ob.byteOffset, table.count + 1 ) : new Offsets( ob.slice( 0, width * (table.count + 1) ).buffer as ArrayBuffer );
     const names : Array<string> = [], dec = new TextDecoder();
     for (let i = 0; i < table.count; i++) {
         if (offsets[i + 1] < offsets[i] || offsets[i + 1] > values.byteLength) throw new Error( `Scenes.parts: face name ${i} lies outside its bytes` );

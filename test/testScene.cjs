@@ -735,6 +735,36 @@ describe("the scene file's rules", function () {
 		plain(odd({ metalness : NaN, roughness : 'rough', color : 'blue' }));
 	});
 
+	// EXT_structural_metadata has stringOffsetType on the property table's property (default UINT32), not on the schema's class
+	it("the face names' offsets are read as the property's stringOffsetType says: UINT16, UINT8, the default UINT32, and UINT64 is refused", function () {
+		var withOffsets = function (Type, name) {
+			var s = tiny('t'), g = s.gltf, prop = g.extensions.EXT_structural_metadata.propertyTables[0].properties.name;
+			var v = g.bufferViews[prop.stringOffsets], old = new Uint32Array(s.buffers[0], v.byteOffset, 3), narrow = Type.from(old);
+			// the narrow offsets go to the end of the buffer, in a bufferView of their own
+			var at = Math.ceil(s.buffers[0].byteLength / 8) * 8, bigger = new Uint8Array(at + 8);
+			bigger.set(new Uint8Array(s.buffers[0])); bigger.set(new Uint8Array(narrow.buffer), at);
+			s.buffers[0] = bigger.buffer; g.buffers[0].byteLength = bigger.length;
+			g.bufferViews.push({ buffer : 0, byteOffset : at, byteLength : narrow.byteLength });
+			prop.stringOffsets = g.bufferViews.length - 1;
+			if (name) prop.stringOffsetType = name;
+			return s;
+		};
+		var names = lib.Scenes.parts(tiny('t'))[0].names;
+		names.should.eql(['Fläche', 'été']);
+		lib.Scenes.parts(withOffsets(Uint16Array, 'UINT16'))[0].names.should.eql(names);
+		lib.Scenes.parts(withOffsets(Uint8Array, 'UINT8'))[0].names.should.eql(names);
+		// it survives the file, as a field of the property
+		var back = lib.Scenes.fromGlb(lib.Scenes.toGlb(withOffsets(Uint16Array, 'UINT16')));
+		back.gltf.extensions.EXT_structural_metadata.propertyTables[0].properties.name.stringOffsetType.should.equal('UINT16');
+		lib.Scenes.parts(back)[0].names.should.eql(names);
+		// a class-level stringOffsetType is not the property's: UINT16 offsets read as UINT32 are too short, and refused, not misread
+		var wrong = withOffsets(Uint16Array, null);
+		wrong.gltf.extensions.EXT_structural_metadata.schema.classes.face.properties.name.stringOffsetType = 'UINT16';
+		refuses(function () { lib.Scenes.parts(wrong); }, /the face names' offsets are too short for their count/);
+		var big = withOffsets(Uint16Array, 'UINT64');
+		refuses(function () { lib.Scenes.parts(big); }, /the type UINT64, which is not read/);
+	});
+
 	it("the two extensions' rules hold on the vase's view part (the Khronos validator does not check them) @slow", function () {
 		var d = doc(VASE), output = Object.keys(d.outputs)[0], graph = new lib.Graph(), r = graph.evaluate(d, { output : output });
 		var view = lib.Meshes.view(graph, r);
