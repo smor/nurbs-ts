@@ -4,9 +4,10 @@ milestone: v1.0
 milestone_name: One engine, one view
 status: between phases
 stopped_at: "Phases 1 and 4 done (#221, #228). The plane warning (#175, 2026-12-01) is PR #288. Phases 2, 3, 5, 6 and 7 not started; none is planned."
-last_updated: "2026-12-10T22:18:02.708Z"
-last_activity: "2026-12-10, phases 1 and 4 marked done; the plane warning carried to main as PR #288."
-state_head: e6ece6582790cfc464feafc21228a849e8f9dbe1
+last_updated: "2026-12-10T22:24:56.208Z"
+last_activity: 2026-12-10
+last_activity_desc: Phase 02 execution started
+state_head: a0827c821a7cca34ba53a47b8e77c8bbbdc6fdbb
 progress:
   total_phases: 7
   completed_phases: 2
@@ -14,7 +15,6 @@ progress:
   completed_plans: 20
 current_phase_name: Scene
 current_phase: null
-last_activity_desc: "Phases 1 and 4 marked done; #230's plane warning carried to main as PR #288"
 ---
 
 # Project State
@@ -24,13 +24,13 @@ last_activity_desc: "Phases 1 and 4 marked done; #230's plane warning carried to
 See: .planning/PROJECT.md (updated 2026-11-30)
 
 **Core value:** 507 builds its parts through the engine package, and the editor and the viewer draw through the one adapter with no visible change, while every result stays exact, deterministic and manifold.
-**Current focus:** Phase 1, Engine package (#193). Phases 4, 5, 6 and 7 have no dependencies and may run in parallel.
+**Current focus:** Phase 02 — Scene
 
 ## Current Position
 
 Phases 1 (Engine package, #193) and 4 (Wire types, #175) are done: 20 of 20 plans.
 Phases 2, 3, 5, 6 and 7 are not started, and none is planned yet. 2 needs 1 (done); 3 needs 2.
-Last activity: 2026-12-10, phases 1 and 4 marked done; the plane warning carried to main as PR #288.
+Last activity: 2026-12-10 — Phase 02 execution started
 
 Progress: 2 of 7 phases [███░░░░░░░] 29%
 
