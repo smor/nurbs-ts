@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
-current_phase: 4
-current_phase_name: Wire types
-status: executing
-stopped_at: "Paused: phase 4 at 04-09 3/3 (owner's look and #175 circle question); phase 1 at 01-10 (507 request decision); PR #221 open"
-last_updated: "2026-12-01T10:30:03.028Z"
-last_activity: 2026-11-30
-last_activity_desc: "Roadmap approved: 7 phases, 46 of 46 requirements mapped (DRW-08, DRW-09 added; BOOL-02 changed)"
+current_phase: null
+current_phase_name: null
+status: between phases
+stopped_at: "Phases 1 and 4 done (#221, #228). The plane warning (#175, 2026-12-01) is PR #288. Phases 2, 3, 5, 6 and 7 not started; none is planned."
+last_updated: "2026-12-10T14:00:00.000Z"
+last_activity: 2026-12-10
+last_activity_desc: "Phases 1 and 4 marked done; #230's plane warning carried to main as PR #288"
 state_head: 1d9de8011179d9bca6a47a6a69ecbbd2882d42ff
 progress:
   total_phases: 7
-  completed_phases: 0
-  total_plans: 10
-  completed_plans: 0
+  completed_phases: 2
+  total_plans: 20
+  completed_plans: 20
 ---
 
 # Project State
@@ -28,12 +28,11 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 
 ## Current Position
 
-Phase: 4 (Wire types) — READY TO EXECUTE
-Plan: 0 of TBD in current phase
-Status: Ready to execute
-Last activity: 2026-11-30 — Roadmap approved: 7 phases, 46 of 46 requirements mapped (DRW-08, DRW-09 added; BOOL-02 changed)
+Phases 1 (Engine package, #193) and 4 (Wire types, #175) are done: 20 of 20 plans.
+Phases 2, 3, 5, 6 and 7 are not started, and none is planned yet. 2 needs 1 (done); 3 needs 2.
+Last activity: 2026-12-10, phases 1 and 4 marked done; the plane warning carried to main as PR #288.
 
-Progress: [░░░░░░░░░░] 0%
+Progress: 2 of 7 phases [███░░░░░░░] 29%
 
 ## Performance Metrics
 
@@ -128,3 +127,16 @@ Resume file: .planning/phases/04-wire-types/04-UI-SPEC.md
   The working agreement is still to be written as a PR.
 - **Correction, same day:** the owner's decision of 2026-12-03 (#227 issuecomment-7362662229) moved ENG-09, #227 and
   the request to smor/507 out of milestone 1. They are not next work. Phase 5 (#177) is not planned.
+
+## 2026-12-10
+- **#279 merged** (the working agreement: a check page per PR, `npm run check-page`). The owner used a merge commit,
+  so main's history has c266c7d and its revert; noted on #279 for `git bisect skip`.
+- **#280 merged** (ENG-09 out of milestone 1). **#283 merged** (docs/roadmap.md: milestone 1 closes on our own
+  tests; 507 through the engine, #227 and the request to smor/507 are milestone 3's, the owner's decision of
+  2026-12-10 on #227). #219 and #222 set to milestone 2, #227 to milestone 3. #275 closed as replaced by #283.
+- **Gap found in phase 4:** #230 (the owner's 2026-12-01 decisions on #175) pointed at #228's branch and never reached
+  main. Its plane warning is carried in **PR #288** (with Fdlibm, for #270). Its other commit, fixture volumes to 1e-12
+  relative, was left out: it loosens a test, the waiver isn't on #175, and it was only for Node 22 on GitHub CI, now
+  removed. #230 is to be closed as replaced once #288 is merged.
+- Next: the owner chooses the next phase (2 Scene, 5 Seeds, 6 Materials or 7 BVH); its check is agreed before planning.
+- Still open: #217's title (`rail: "exact"` is taken).

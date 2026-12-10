@@ -36,10 +36,10 @@ Code shared across tracks. Whichever PR lands second rebases onto the first; nei
 
 ## Phases
 
-- [ ] **Phase 1: Engine package** - The graph worker and its typed protocol move out of the editor into an engine module (#193)
+- [x] **Phase 1: Engine package** - The graph worker and its typed protocol move out of the editor into an engine module (#193; PR #221, merged 2026-12-02)
 - [ ] **Phase 2: Scene** - One plain-data scene, emitted by the engine and read by every app (#194)
 - [ ] **Phase 3: Drawing adapter** - One three.js WebGPU adapter (WebGL 2 fallback) draws the editor and the viewer (#195)
-- [ ] **Phase 4: Wire types** - Points, vectors, planes, curves, surfaces and the rest travel on wires (#175)
+- [x] **Phase 4: Wire types** - Points, vectors, planes, curves, surfaces and the rest travel on wires (#175; PR #228, merged 2026-12-09; the plane warning the owner decided on 2026-12-01 follows in PR #288)
 - [ ] **Phase 5: Seeds and random generator** - Seeded, counter-based random draws and random nodes (#177)
 - [ ] **Phase 6: Materials library** - Appearance and physical values from one library; a weight per part (#196)
 - [ ] **Phase 7: BVH classification for Booleans** - Sequential Boolean differences stop doubling in time per cut (#66)
@@ -206,12 +206,16 @@ Plans:
 
 From `docs/roadmap.md`, "The test that closes each milestone":
 
-> 1. **One engine, one view.** 507 builds its parts through the engine package; the editor and the viewer draw
->    through the adapter with no visible change; a part's weight comes from its material.
+> 1. **One engine, one view.** The engine package passes nurbs-ts's own tests; the editor and the viewer draw
+>    through the adapter with no visible change; a part's weight comes from its material. (507 building its parts
+>    through the engine moved out on 3 December 2026 and into milestone 3 on 10 December, #227.)
+
+(Quoted as `docs/roadmap.md` reads since #283, merged 2026-12-10.)
 
 | Part of the test | Delivered by | Checked by |
 |---|---|---|
-| 507 builds its parts through the engine package | Later milestone (ENG-09, moved out by the owner on 2026-12-03) | In smor/507, through a `request` issue and its acceptance probe (AGENTS.md, "Waiting on another project"). A closed issue alone does not count; the probe must pass on the build 507 really uses |
+| The engine package passes nurbs-ts's own tests | Phase 1 (ENG-01 to ENG-08), done | `npm run gate:fast` and the nightly `gate:full`. (507 building through the engine, ENG-09, is milestone 3's: the owner, 2026-12-03 and 2026-12-10, #227.) |
+| 507 builds its parts through the engine package | Milestone 3 (ENG-09, #227) | In smor/507, through a `request` issue and its acceptance probe (AGENTS.md, "Waiting on another project"). A closed issue alone does not count; the probe must pass on the build 507 really uses |
 | The editor and the viewer draw through the adapter with no visible change | Phase 1 (ENG-07), Phase 2 (SCN-05), Phase 3 (DRW-06, DRW-07) | The fixture comparison of Phase 3 on the headless check chosen for #169: the WebGL 2 half in `npm run check`, the WebGPU half where a WebGPU device is available (DRW-09) |
 | A part's weight comes from its material | Phase 6 (MAT-04, MAT-06) | Phase 6's weight-per-part test |
 
@@ -225,12 +229,13 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 
 - Each phase works on its own short branch, `claude/<issue>-<slug>`, made from main, and has its own PR to main whose
   body starts with `Fixes #n`.
-- `npm run check` passes before each push (the pre-push hook runs it), and the PR reports the real counts.
+- `npm run gate:fast` passes before each push, and the PR reports the real counts. (The pre-push hook still runs `npm run check`; #267 would make it gate:fast.)
+- Every PR has a check page for the owner (`docs/check-pages.md`, since #279).
 - The milestone branch `milestone/one-engine-one-view` holds only `.planning/` notes and is never merged with code.
 - No phase changes `docs/roadmap.md`. A change to the plan is its own PR against that file.
 - A phase starts executing once its issue has the `ready-for-agent` label or the owner says so in words. On 2026-11-30,
   #193 and #175 have the label; the other five do not.
-- Phase 1's PR can land before 507's probe passes. ENG-09 is ticked when the probe passes.
+- Phase 1's PR landed before 507's probe; ENG-09 moved to milestone 3 with #227 and is ticked there.
 
 | Phase | Issue | Branch |
 |---|---|---|
@@ -248,10 +253,10 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Engine package | 0/10 | Planned | - |
+| 1. Engine package | 10/10 | Complete | 2026-12-02 (#221) |
 | 2. Scene | 0/TBD | Not started | - |
 | 3. Drawing adapter | 0/TBD | Not started | - |
-| 4. Wire types | 0/10 | Planned | - |
+| 4. Wire types | 10/10 | Complete; the plane warning in PR #288 | 2026-12-09 (#228) |
 | 5. Seeds and random generator | 0/TBD | Not started | - |
 | 6. Materials library | 0/TBD | Not started | - |
 | 7. BVH classification for Booleans | 0/TBD | Not started | - |
