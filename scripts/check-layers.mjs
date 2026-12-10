@@ -2,6 +2,14 @@
 // Architecture check: every import in src/ must respect the layering in docs/packages.md, so the library can be split
 // into packages (nurbs, mesh, brep, recipes, inspect) without untangling cycles first. Run by `npm run check` and the gates.
 //
+// Two kinds of rule are checked, on every module specifier of a file (a static import or export with `from`, a bare
+// side-effect import, a dynamic import call and a require call):
+//   the layer rules   a relative specifier must follow the table below (and the mesh and scene lists);
+//   the package rule  a specifier that names a package must name one of the runtime `dependencies` of package.json,
+//                     and a file under src/scene may name no package at all. The scene is plain glTF data that sits
+//                     under the engine and the apps; frameworks (three.js, React, React Flow) stay in the apps, and
+//                     phase 3's adapter will be the one place that imports three.js.
+//
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -16,7 +24,7 @@ const ALLOWED = {
     geom : ["core", "eval"],
     solid : ["core", "eval"],
     recipes : ["core", "eval", "solid"],
-    view : ["core", "eval", "solid"],
+    view : ["core", "eval", "solid", "scene"], // ViewScene turns an Inspect view into a scene (#194)
     io : ["core", "eval", "solid"],    // file formats (STEP); a package of its own, "io"
     model : ["core", "eval", "solid"], // the feature tree: documents regenerated into solids; package "model"
     scene : ["core"],             // the scene (#194): what is shown, as glTF 2.0 data; package "scene"
@@ -40,18 +48,52 @@ function files( dir ) {
     } );
 }
 
+// the runtime dependencies: the only packages src/ may import (the scene imports none)
+const DEPENDENCIES = Object.keys( JSON.parse( readFileSync( resolve( SRC, "..", "package.json" ), "utf8" ) ).dependencies ?? {} );
+
+// Blank the comments (keeping every character count and newline, so offsets and line numbers stay) and keep the strings,
+// so that a specifier named in a comment is not taken for an import.
+function withoutComments( src ) {
+    return src.replace( /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`/g,
+        t => t[0] == "/" ? t.replace( /[^\n]/g, " " ) : t );
+}
+
+// every module specifier of a file, with its offset: the five import forms
+const FORMS = [
+    /^\s*(?:import|export)[^;]*?from\s+["']([^"']+)["']/gms, // import x from "…", export * from "…"
+    /^\s*import\s+["']([^"']+)["']/gm,                        // import "…"
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,                // import( "…" )
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,               // require( "…" )
+];
+function specifiers( src ) {
+    const clean = withoutComments( src );
+    return FORMS.flatMap( re => [...clean.matchAll( re )].map( m => ( { spec : m[1], index : m.index + m[0].lastIndexOf( m[1] ) } ) ) );
+}
+
+// the package a specifier names: its first path segment, or the first two of a scoped name
+function packageOf( spec ) {
+    const parts = spec.split( "/" );
+    return spec.startsWith( "@" ) ? parts.slice( 0, 2 ).join( "/" ) : parts[0];
+}
+
 const errors = [];
 for (const file of files( SRC )) {
     const rel = relative( SRC, file ).split( "\\" ).join( "/" );
-    if (rel == "index.ts") continue; // the entry point re-exports everything
     const layer = rel.split( "/" )[0];
     const src = readFileSync( file, "utf8" );
-    for (const m of src.matchAll( /^\s*(?:import|export)[^;]*?from\s+["']([^"']+)["']/gms )) {
-        const spec = m[1];
-        if (!spec.startsWith( "." )) continue; // packages: checked by package.json, not here
+    for (const { spec, index } of specifiers( src )) {
+        const line = src.slice( 0, index ).split( "\n" ).length;
+        if (!spec.startsWith( "." )) {
+            const pkg = packageOf( spec );
+            if (layer == "scene")
+                errors.push( `${rel}:${line} imports the package "${pkg}": the scene imports no package (package rule, docs/packages.md)` );
+            else if (!DEPENDENCIES.includes( pkg ))
+                errors.push( `${rel}:${line} imports the package "${pkg}", which is not a runtime dependency in package.json (package rule, docs/packages.md)` );
+            continue;
+        }
+        if (rel == "index.ts") continue; // the entry point re-exports everything
         const target = relative( SRC, resolve( dirname( file ), spec ) ).split( "\\" ).join( "/" ).replace( /\.js$/, ".ts" );
         const to = target.split( "/" )[0];
-        const line = src.slice( 0, m.index ).split( "\n" ).length;
         if (to != layer && !(ALLOWED[layer] ?? []).includes( to ))
             errors.push( `${rel}:${line} imports ${target}: "${layer}" may not depend on "${to}" (docs/packages.md)` );
         if (MESH.includes( rel ) && !MESH_ALLOWED.includes( target ))
