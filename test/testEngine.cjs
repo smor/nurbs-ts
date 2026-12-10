@@ -60,8 +60,9 @@ describe("engine (src/engine)", function () {
 			kinds[key].should.eql(baseline[key].error != null || baseline[key].view == null ? ["result", "done"] : ["result", "refine", "done"], key);
 			got[key].should.eql(baseline[key], key);
 		});
-		// the first output of each of the 19 fixture documents is among them
-		hash.FIXTURES.length.should.equal(19);
+		// the first output of each of the 20 fixture documents is among them (19 at the baseline, then the batten bracket
+		// sample, #281)
+		hash.FIXTURES.length.should.equal(20);
 		hash.FIXTURES.forEach(function (f) { should(got[f.file + '#' + f.outputs[0]]).not.be.undefined(); });
 	});
 

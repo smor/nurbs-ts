@@ -1,0 +1,1112 @@
+{
+ "version": 2,
+ "meta": {
+  "name": "Équerre de liteaux",
+  "description": "Configurateur : équerre imprimée qui relie deux liteaux à l'angle α. Profil de côté (bande coudée C-A-B, jambe de force E-D, ajour) extrudé sur la largeur, 4 vis fraisées, lumière dans la jambe de force pour visser L et J. AD = DB = AE = EC, AL = LD = AJ = JE. Plages des curseurs vérifiées une à une (chaque curseur à 5 valeurs, les autres par défaut) ; toutes les combinaisons ne le sont pas, et le noyau laisse encore la pièce ouverte à certaines valeurs hors de ces plages (nurbs-ts #284)."
+ },
+ "nodes": {
+  "L": {
+   "type": "number",
+   "in": {
+    "value": 80
+   },
+   "label": "Longueur AB = AC"
+  },
+  "alpha": {
+   "type": "number",
+   "in": {
+    "value": 135
+   },
+   "label": "Angle BAC"
+  },
+  "t": {
+   "type": "number",
+   "in": {
+    "value": 4
+   },
+   "label": "Épaisseur"
+  },
+  "w": {
+   "type": "number",
+   "in": {
+    "value": 20
+   },
+   "label": "Largeur PQ"
+  },
+  "kd": {
+   "type": "number",
+   "in": {
+    "value": 0.5
+   },
+   "label": "Jambe de force : AD / AB"
+  },
+  "hole": {
+   "type": "number",
+   "in": {
+    "value": 4.5
+   },
+   "label": "Perçage"
+  },
+  "head": {
+   "type": "number",
+   "in": {
+    "value": 8
+   },
+   "label": "Fraisage (tête)"
+  },
+  "ends": {
+   "type": "number",
+   "in": {
+    "value": 10
+   },
+   "label": "Vis F et H : axe à l'extrémité"
+  },
+  "slotW": {
+   "type": "number",
+   "in": {
+    "value": 10
+   },
+   "label": "Lumière : largeur"
+  },
+  "play": {
+   "type": "number",
+   "in": {
+    "value": 1
+   },
+   "label": "Lumière : jeu sur la tête"
+  },
+  "rw": {
+   "type": "number",
+   "in": {
+    "value": 1
+   },
+   "label": "Rayon des coins de l'ajour"
+  },
+  "rj": {
+   "type": "number",
+   "in": {
+    "value": 3
+   },
+   "label": "Rayon aux jonctions D et E"
+  },
+  "rEnd": {
+   "type": "number",
+   "in": {
+    "value": 3
+   },
+   "label": "Coins des extrémités B et C (vus de face)"
+  },
+  "over": {
+   "type": "number",
+   "in": {
+    "value": 0.2
+   },
+   "label": "Les outils dépassent de"
+  },
+  "h2": {
+   "type": "number",
+   "in": {
+    "value": "alpha / 2"
+   },
+   "label": "Demi-angle"
+  },
+  "rh": {
+   "type": "number",
+   "in": {
+    "value": "hole / 2"
+   },
+   "label": "Rayon de perçage"
+  },
+  "rH": {
+   "type": "number",
+   "in": {
+    "value": "head / 2"
+   },
+   "label": "Rayon de tête"
+  },
+  "bx": {
+   "type": "number",
+   "in": {
+    "value": "-sind(alpha)"
+   },
+   "label": "AB : x"
+  },
+  "by": {
+   "type": "number",
+   "in": {
+    "value": "-cosd(alpha)"
+   },
+   "label": "AB : y"
+  },
+  "ay": {
+   "type": "number",
+   "in": {
+    "value": "-t / tand(h2)"
+   },
+   "label": "Coin intérieur A' : y"
+  },
+  "kL": {
+   "type": "number",
+   "in": {
+    "value": "kd * L - t / tand(h2)"
+   },
+   "label": "Jonctions, depuis A'"
+  },
+  "kw": {
+   "type": "number",
+   "in": {
+    "value": "kL - t / cosd(h2)"
+   },
+   "label": "Côtés de l'ajour"
+  },
+  "sa": {
+   "type": "number",
+   "in": {
+    "value": "kd * L / 2"
+   },
+   "label": "Vis L et J, depuis A"
+  },
+  "cFar": {
+   "type": "number",
+   "in": {
+    "value": "(kL - sa - ay) / sind(h2) - kL * sind(h2)"
+   },
+   "label": "Axe des vis : face extérieure"
+  },
+  "cWin": {
+   "type": "number",
+   "in": {
+    "value": "(kw - sa - ay) / sind(h2) - kw * sind(h2)"
+   },
+   "label": "Axe des vis : face côté ajour"
+  },
+  "slot": {
+   "type": "number",
+   "in": {
+    "value": "2 * max(abs(cFar), abs(cWin)) + head + play"
+   },
+   "label": "Lumière : longueur"
+  },
+  "profile": {
+   "type": "freeform/prism",
+   "in": {
+    "height": "w",
+    "outline": "0, -L; 0, 0; L * bx, L * by; L * bx + t * cosd(alpha), L * by - t * sind(alpha); -t + (kL) * bx, ay + (kL) * by, rj; -t, ay - (kL), rj; -t, -L"
+   },
+   "label": "Profil de côté (C, A, B, D, E)"
+  },
+  "window0": {
+   "type": "freeform/prism",
+   "in": {
+    "height": "w + 2",
+    "outline": "-t, ay, rw; -t, ay - (kw), rw; -t + (kw) * bx, ay + (kw) * by, rw"
+   },
+   "label": "Ajour"
+  },
+  "window": {
+   "type": "transform/move",
+   "in": {
+    "of": "@window0",
+    "z": -1
+   },
+   "label": "Ajour, à travers"
+  },
+  "H_hole": {
+   "type": "component",
+   "in": {
+    "t": "@t",
+    "hole": "@hole",
+    "head": "@head",
+    "over": "@over"
+   },
+   "label": "Vis H (bout de AC)",
+   "use": "#Countersunk_hole"
+  },
+  "H": {
+   "type": "transform/place",
+   "in": {
+    "of": "@H_hole.hole",
+    "x": 0,
+    "y": "-L + ends",
+    "z": "w / 2",
+    "ux": 0,
+    "uy": -1,
+    "uz": 0,
+    "vx": 0,
+    "vy": 0,
+    "vz": 1
+   },
+   "label": "Vis H (bout de AC), en place"
+  },
+  "J_hole": {
+   "type": "component",
+   "in": {
+    "t": "@t",
+    "hole": "@hole",
+    "head": "@head",
+    "over": "@over"
+   },
+   "label": "Vis J (sur AC, au quart)",
+   "use": "#Countersunk_hole"
+  },
+  "J": {
+   "type": "transform/place",
+   "in": {
+    "of": "@J_hole.hole",
+    "x": 0,
+    "y": "-sa",
+    "z": "w / 2",
+    "ux": 0,
+    "uy": -1,
+    "uz": 0,
+    "vx": 0,
+    "vy": 0,
+    "vz": 1
+   },
+   "label": "Vis J (sur AC, au quart), en place"
+  },
+  "F_hole": {
+   "type": "component",
+   "in": {
+    "t": "@t",
+    "hole": "@hole",
+    "head": "@head",
+    "over": "@over"
+   },
+   "label": "Vis F (bout de AB)",
+   "use": "#Countersunk_hole"
+  },
+  "F": {
+   "type": "transform/place",
+   "in": {
+    "of": "@F_hole.hole",
+    "x": "(L - ends) * bx",
+    "y": "(L - ends) * by",
+    "z": "w / 2",
+    "ux": "-bx",
+    "uy": "-by",
+    "uz": 0,
+    "vx": 0,
+    "vy": 0,
+    "vz": 1
+   },
+   "label": "Vis F (bout de AB), en place"
+  },
+  "Lscrew_hole": {
+   "type": "component",
+   "in": {
+    "t": "@t",
+    "hole": "@hole",
+    "head": "@head",
+    "over": "@over"
+   },
+   "label": "Vis L (sur AB, au quart)",
+   "use": "#Countersunk_hole"
+  },
+  "Lscrew": {
+   "type": "transform/place",
+   "in": {
+    "of": "@Lscrew_hole.hole",
+    "x": "sa * bx",
+    "y": "sa * by",
+    "z": "w / 2",
+    "ux": "-bx",
+    "uy": "-by",
+    "uz": 0,
+    "vx": 0,
+    "vy": 0,
+    "vz": 1
+   },
+   "label": "Vis L (sur AB, au quart), en place"
+  },
+  "slot0": {
+   "type": "freeform/prism",
+   "in": {
+    "height": "t + 2",
+    "outline": "-slot / 2, -slotW / 2, slotW / 2; slot / 2, -slotW / 2, slotW / 2; slot / 2, slotW / 2, slotW / 2; -slot / 2, slotW / 2, slotW / 2"
+   },
+   "label": "Lumière"
+  },
+  "slot1": {
+   "type": "transform/move",
+   "in": {
+    "of": "@slot0",
+    "z": -1
+   },
+   "label": "Lumière, à travers"
+  },
+  "slotAt": {
+   "type": "transform/place",
+   "in": {
+    "of": "@slot1",
+    "x": "((-t) + (-t + (kL) * bx)) / 2",
+    "y": "((ay - (kL)) + (ay + (kL) * by)) / 2",
+    "z": "w / 2",
+    "ux": "(-t + (kL) * bx) - (-t)",
+    "uy": "(ay + (kL) * by) - (ay - (kL))",
+    "uz": 0,
+    "vx": 0,
+    "vy": 0,
+    "vz": 1
+   },
+   "label": "Lumière, dans la jambe de force"
+  },
+  "endC_c": {
+   "type": "component",
+   "in": {
+    "L": "@L",
+    "r": "@rEnd",
+    "t": "@t",
+    "w": "@w"
+   },
+   "label": "Coins de C",
+   "use": "#End_corners"
+  },
+  "endC": {
+   "type": "transform/place",
+   "in": {
+    "of": "@endC_c.cut",
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "ux": 0,
+    "uy": -1,
+    "uz": 0,
+    "vx": 0,
+    "vy": 0,
+    "vz": 1
+   },
+   "label": "Coins de C, en place"
+  },
+  "endB_c": {
+   "type": "component",
+   "in": {
+    "L": "@L",
+    "r": "@rEnd",
+    "t": "@t",
+    "w": "@w"
+   },
+   "label": "Coins de B",
+   "use": "#End_corners"
+  },
+  "endB": {
+   "type": "transform/place",
+   "in": {
+    "of": "@endB_c.cut",
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "ux": "bx",
+    "uy": "by",
+    "uz": 0,
+    "vx": 0,
+    "vy": 0,
+    "vz": 1
+   },
+   "label": "Coins de B, en place"
+  },
+  "c1": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@window",
+    "b": "@H"
+   },
+   "label": "Ajour et H"
+  },
+  "c2": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@c1",
+    "b": "@J"
+   },
+   "label": "et J"
+  },
+  "c3": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@c2",
+    "b": "@F"
+   },
+   "label": "et F"
+  },
+  "c4": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@c3",
+    "b": "@Lscrew"
+   },
+   "label": "et L"
+  },
+  "c5": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@c4",
+    "b": "@slotAt"
+   },
+   "label": "et la lumière"
+  },
+  "c6": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@c5",
+    "b": "@endC"
+   },
+   "label": "et les coins de C"
+  },
+  "c7": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@c6",
+    "b": "@endB"
+   },
+   "label": "et les coins de B"
+  },
+  "bracket": {
+   "type": "boolean/difference",
+   "in": {
+    "from": "@profile",
+    "minus": "@c7"
+   },
+   "label": "Équerre"
+  }
+ },
+ "outputs": {
+  "bracket": "@bracket"
+ },
+ "machine": "fdm",
+ "components": {
+  "Countersunk_hole": {
+   "version": 2,
+   "meta": {
+    "name": "Countersunk hole",
+    "description": "A screw hole with a 90° countersink, along z: from z = -1 to the face z = t, the countersink flush with it"
+   },
+   "nodes": {
+    "t": {
+     "type": "number",
+     "in": {
+      "value": 4
+     },
+     "label": "Épaisseur"
+    },
+    "hole": {
+     "type": "number",
+     "in": {
+      "value": 4.5
+     },
+     "label": "Perçage"
+    },
+    "head": {
+     "type": "number",
+     "in": {
+      "value": 8
+     },
+     "label": "Fraisage"
+    },
+    "over": {
+     "type": "number",
+     "in": {
+      "value": 0.2
+     },
+     "label": "Dépasse de"
+    },
+    "bore0": {
+     "type": "primitive/cylinder",
+     "in": {
+      "radius": "hole / 2",
+      "height": "t + over + 1"
+     },
+     "label": "Perçage"
+    },
+    "bore": {
+     "type": "transform/move",
+     "in": {
+      "of": "@bore0",
+      "z": -1
+     },
+     "label": "Depuis z = -1"
+    },
+    "cone0": {
+     "type": "primitive/cone",
+     "in": {
+      "radius": "hole / 4",
+      "height": "head / 2 - hole / 4 + over",
+      "top_radius": "head / 2 + over"
+     },
+     "label": "Fraisage 90°"
+    },
+    "cone": {
+     "type": "transform/move",
+     "in": {
+      "of": "@cone0",
+      "z": "t - head / 2 + hole / 4"
+     },
+     "label": "Affleurant"
+    },
+    "both": {
+     "type": "boolean/union",
+     "in": {
+      "a": "@bore",
+      "b": "@cone"
+     },
+     "label": "Vis"
+    }
+   },
+   "outputs": {
+    "hole": "@both"
+   },
+   "view": {
+    "nodes": {
+     "t": {
+      "x": 0,
+      "y": 0
+     },
+     "hole": {
+      "x": 0,
+      "y": 170
+     },
+     "head": {
+      "x": 0,
+      "y": 340
+     },
+     "over": {
+      "x": 0,
+      "y": 510
+     },
+     "bore0": {
+      "x": 320,
+      "y": 0
+     },
+     "cone0": {
+      "x": 320,
+      "y": 260
+     },
+     "bore": {
+      "x": 640,
+      "y": 0
+     },
+     "cone": {
+      "x": 640,
+      "y": 260
+     },
+     "both": {
+      "x": 960,
+      "y": 120
+     }
+    }
+   }
+  },
+  "End_corners": {
+   "version": 2,
+   "meta": {
+    "name": "End corners",
+    "description": "Both corners of a strap's end, to subtract: in the leg's frame, the end at x = L, the width along y from 0 to w, through z"
+   },
+   "nodes": {
+    "L": {
+     "type": "number",
+     "in": {
+      "value": 80
+     },
+     "label": "Longueur"
+    },
+    "r": {
+     "type": "number",
+     "in": {
+      "value": 3
+     },
+     "label": "Rayon"
+    },
+    "t": {
+     "type": "number",
+     "in": {
+      "value": 4
+     },
+     "label": "Épaisseur"
+    },
+    "w": {
+     "type": "number",
+     "in": {
+      "value": 20
+     },
+     "label": "Largeur"
+    },
+    "aBox0": {
+     "type": "primitive/box",
+     "in": {
+      "width": "r + 1",
+      "depth": "r + 1",
+      "height": "2 * t + 4"
+     },
+     "label": "Coin 1"
+    },
+    "aBox": {
+     "type": "transform/move",
+     "in": {
+      "of": "@aBox0",
+      "x": "L - r + (r + 1) / 2",
+      "y": "(r + 1) / 2 - 1",
+      "z": "-t - 2"
+     },
+     "label": "Au coin"
+    },
+    "aCyl0": {
+     "type": "primitive/cylinder",
+     "in": {
+      "radius": "r",
+      "height": "2 * t + 6"
+     },
+     "label": "Arrondi 1"
+    },
+    "aCyl": {
+     "type": "transform/move",
+     "in": {
+      "of": "@aCyl0",
+      "x": "L - r",
+      "y": "r",
+      "z": "-t - 3"
+     },
+     "label": "Centre de l'arrondi"
+    },
+    "aCut": {
+     "type": "boolean/difference",
+     "in": {
+      "from": "@aBox",
+      "minus": "@aCyl"
+     },
+     "label": "Ce qui tombe"
+    },
+    "bBox0": {
+     "type": "primitive/box",
+     "in": {
+      "width": "r + 1",
+      "depth": "r + 1",
+      "height": "2 * t + 4"
+     },
+     "label": "Coin 2"
+    },
+    "bBox": {
+     "type": "transform/move",
+     "in": {
+      "of": "@bBox0",
+      "x": "L - r + (r + 1) / 2",
+      "y": "w - r + (r + 1) / 2",
+      "z": "-t - 2"
+     },
+     "label": "Au coin"
+    },
+    "bCyl0": {
+     "type": "primitive/cylinder",
+     "in": {
+      "radius": "r",
+      "height": "2 * t + 6"
+     },
+     "label": "Arrondi 2"
+    },
+    "bCyl": {
+     "type": "transform/move",
+     "in": {
+      "of": "@bCyl0",
+      "x": "L - r",
+      "y": "w - r",
+      "z": "-t - 3"
+     },
+     "label": "Centre de l'arrondi"
+    },
+    "bCut": {
+     "type": "boolean/difference",
+     "in": {
+      "from": "@bBox",
+      "minus": "@bCyl"
+     },
+     "label": "Ce qui tombe"
+    },
+    "both": {
+     "type": "boolean/union",
+     "in": {
+      "a": "@aCut",
+      "b": "@bCut"
+     },
+     "label": "Les deux coins"
+    }
+   },
+   "outputs": {
+    "cut": "@both"
+   },
+   "view": {
+    "nodes": {
+     "L": {
+      "x": 0,
+      "y": 0
+     },
+     "r": {
+      "x": 0,
+      "y": 170
+     },
+     "t": {
+      "x": 0,
+      "y": 340
+     },
+     "w": {
+      "x": 0,
+      "y": 510
+     },
+     "aBox0": {
+      "x": 320,
+      "y": 0
+     },
+     "aCyl0": {
+      "x": 320,
+      "y": 200
+     },
+     "aBox": {
+      "x": 640,
+      "y": 0
+     },
+     "aCyl": {
+      "x": 640,
+      "y": 200
+     },
+     "aCut": {
+      "x": 960,
+      "y": 100
+     },
+     "bBox0": {
+      "x": 320,
+      "y": 400
+     },
+     "bCyl0": {
+      "x": 320,
+      "y": 600
+     },
+     "bBox": {
+      "x": 640,
+      "y": 400
+     },
+     "bCyl": {
+      "x": 640,
+      "y": 600
+     },
+     "bCut": {
+      "x": 960,
+      "y": 500
+     },
+     "both": {
+      "x": 1280,
+      "y": 300
+     }
+    }
+   }
+  }
+ },
+ "view": {
+  "groups": [
+   "Dimensions",
+   "Vis",
+   "Lumière et détails"
+  ],
+  "params": {
+   "L": {
+    "min": 70,
+    "max": 110,
+    "step": 1,
+    "unit": "mm",
+    "group": "Dimensions"
+   },
+   "alpha": {
+    "min": 95,
+    "max": 135,
+    "step": 1,
+    "unit": "°",
+    "group": "Dimensions"
+   },
+   "t": {
+    "min": 3,
+    "max": 5,
+    "step": 0.5,
+    "unit": "mm",
+    "group": "Dimensions"
+   },
+   "w": {
+    "min": 16,
+    "max": 40,
+    "step": 1,
+    "unit": "mm",
+    "group": "Dimensions"
+   },
+   "kd": {
+    "min": 0.45,
+    "max": 0.65,
+    "step": 0.01,
+    "group": "Dimensions"
+   },
+   "hole": {
+    "min": 3,
+    "max": 5,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Vis"
+   },
+   "head": {
+    "min": 6,
+    "max": 10,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Vis"
+   },
+   "ends": {
+    "min": 8,
+    "max": 20,
+    "step": 0.5,
+    "unit": "mm",
+    "group": "Vis"
+   },
+   "slotW": {
+    "min": 6,
+    "max": 10,
+    "step": 0.5,
+    "unit": "mm",
+    "group": "Lumière et détails"
+   },
+   "play": {
+    "min": 0,
+    "max": 3,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Lumière et détails"
+   },
+   "rw": {
+    "min": 1,
+    "max": 1.5,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Lumière et détails"
+   },
+   "rj": {
+    "min": 1,
+    "max": 6,
+    "step": 0.5,
+    "unit": "mm",
+    "group": "Lumière et détails"
+   },
+   "rEnd": {
+    "min": 1,
+    "max": 5,
+    "step": 0.5,
+    "unit": "mm",
+    "group": "Lumière et détails"
+   }
+  },
+  "nodes": {
+   "L": {
+    "x": 0,
+    "y": 0
+   },
+   "alpha": {
+    "x": 0,
+    "y": 170
+   },
+   "t": {
+    "x": 0,
+    "y": 340
+   },
+   "w": {
+    "x": 0,
+    "y": 510
+   },
+   "kd": {
+    "x": 0,
+    "y": 680
+   },
+   "hole": {
+    "x": 0,
+    "y": 850
+   },
+   "head": {
+    "x": 0,
+    "y": 1020
+   },
+   "ends": {
+    "x": 0,
+    "y": 1190
+   },
+   "slotW": {
+    "x": 0,
+    "y": 1360
+   },
+   "play": {
+    "x": 0,
+    "y": 1530
+   },
+   "rw": {
+    "x": 0,
+    "y": 1700
+   },
+   "rj": {
+    "x": 0,
+    "y": 1870
+   },
+   "rEnd": {
+    "x": 0,
+    "y": 2040
+   },
+   "over": {
+    "x": 320,
+    "y": 0
+   },
+   "h2": {
+    "x": 320,
+    "y": 170
+   },
+   "rh": {
+    "x": 320,
+    "y": 340
+   },
+   "rH": {
+    "x": 320,
+    "y": 510
+   },
+   "bx": {
+    "x": 320,
+    "y": 680
+   },
+   "by": {
+    "x": 320,
+    "y": 850
+   },
+   "ay": {
+    "x": 320,
+    "y": 1020
+   },
+   "kL": {
+    "x": 320,
+    "y": 1190
+   },
+   "kw": {
+    "x": 320,
+    "y": 1360
+   },
+   "sa": {
+    "x": 320,
+    "y": 1530
+   },
+   "cFar": {
+    "x": 320,
+    "y": 1700
+   },
+   "cWin": {
+    "x": 320,
+    "y": 1870
+   },
+   "slot": {
+    "x": 320,
+    "y": 2040
+   },
+   "profile": {
+    "x": 640,
+    "y": 0
+   },
+   "window0": {
+    "x": 640,
+    "y": 260
+   },
+   "window": {
+    "x": 960,
+    "y": 0
+   },
+   "H_hole": {
+    "x": 640,
+    "y": 480
+   },
+   "H": {
+    "x": 960,
+    "y": 220
+   },
+   "J_hole": {
+    "x": 640,
+    "y": 680
+   },
+   "J": {
+    "x": 960,
+    "y": 550
+   },
+   "F_hole": {
+    "x": 640,
+    "y": 880
+   },
+   "F": {
+    "x": 960,
+    "y": 880
+   },
+   "Lscrew_hole": {
+    "x": 640,
+    "y": 1080
+   },
+   "Lscrew": {
+    "x": 960,
+    "y": 1210
+   },
+   "slot0": {
+    "x": 640,
+    "y": 1280
+   },
+   "slot1": {
+    "x": 960,
+    "y": 1540
+   },
+   "slotAt": {
+    "x": 1280,
+    "y": 0
+   },
+   "endC_c": {
+    "x": 640,
+    "y": 1500
+   },
+   "endC": {
+    "x": 960,
+    "y": 1760
+   },
+   "endB_c": {
+    "x": 640,
+    "y": 1700
+   },
+   "endB": {
+    "x": 960,
+    "y": 2090
+   },
+   "c1": {
+    "x": 1600,
+    "y": 0
+   },
+   "c2": {
+    "x": 1600,
+    "y": 170
+   },
+   "c3": {
+    "x": 1600,
+    "y": 340
+   },
+   "c4": {
+    "x": 1600,
+    "y": 510
+   },
+   "c5": {
+    "x": 1600,
+    "y": 680
+   },
+   "c6": {
+    "x": 1600,
+    "y": 850
+   },
+   "c7": {
+    "x": 1600,
+    "y": 1020
+   },
+   "bracket": {
+    "x": 1600,
+    "y": 1190
+   }
+  },
+  "show": "bracket"
+ }
+}
