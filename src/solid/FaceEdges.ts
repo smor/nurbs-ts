@@ -107,7 +107,9 @@ export class FaceEdges {
         return { trim : layers["trim"], natural : layers["natural"], seam : layers["seam"], lengths };
     }
 
-    // A polyline thinned (Douglas and Peucker): the points it can do without, staying within tol of the rest.
+    // A polyline thinned (Douglas and Peucker): the points it can do without, staying within tol of the rest. Douglas, D. H. and
+    // Peucker, T. K., "Algorithms for the reduction of the number of points required to represent a digitized line or its
+    // caricature", The Canadian Cartographer 10(2), 1973.
     private static thin( pts : Array<Point>, tol : number ) : Array<Point> {
         if (pts.length <= 2) return pts;
         const keep = pts.map( (_, k) => k == 0 || k == pts.length - 1 );
