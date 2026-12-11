@@ -1,6 +1,5 @@
 import { FACE_EDGE_JOIN_TOLERANCE, FACE_EDGE_ZERO_LENGTH, FACE_POLE_TOLERANCE, FACE_SIDE_TOLERANCE } from "../core/Constants.js";
 import type { Point } from "../core/Data.js";
-import { Vec } from "../core/Vec.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { Analyze } from "../eval/Analyze.js";
 import { Eval } from "../eval/Eval.js";
@@ -36,6 +35,18 @@ const SIDE_SAMPLES = 96;
 const ZERO_LENGTH = FACE_EDGE_ZERO_LENGTH;
 const JOIN_TOLERANCE = FACE_EDGE_JOIN_TOLERANCE;
 
+// Vec.dist and Vec.norm of points of three numbers, with Vec's arithmetic in Vec's order (the sum of squares from 0, as
+// its reduce adds them), so they give the same bits, but without the arrays and the closure Vec allocates: the walk
+// calls them for every sample, and on the editor's box sample they were half the time of the edges (#194, 02-07).
+const dist3 = ( a : Point, b : Point ) : number => {
+    const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2], n2 = 0 + x * x + y * y + z * z;
+    return n2 != 0 ? Math.sqrt( n2 ) : n2;
+};
+const norm3 = ( a : Point ) : number => {
+    const n2 = 0 + a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+    return n2 != 0 ? Math.sqrt( n2 ) : n2;
+};
+
 /**
  * The edges and seams of a Boolean result's exact faces as lines. Pure and static, naming the class, never `this`.
  */
@@ -61,7 +72,7 @@ export class FaceEdges {
             const on = ( uv : Array<number> ) => [Math.abs( uv[0] - d[0] ) < eps || Math.abs( uv[0] - d[1] ) < eps,
                                                 Math.abs( uv[1] - d[2] ) < eps || Math.abs( uv[1] - d[3] ) < eps];
             // sides of the domain that collapse to a point: the mesh fans out from there, and those fan edges are no edges
-            const pole = ( g : ( t : number ) => Point ) => { const a = g( 0 ); for (let k = 1; k <= POLE_STEPS; k++) if (Vec.dist( a, g( k / POLE_STEPS ) ) > POLE_TOLERANCE * (1 + Vec.norm( a ))) return false; return true; };
+            const pole = ( g : ( t : number ) => Point ) => { const a = g( 0 ); for (let k = 1; k <= POLE_STEPS; k++) if (dist3( a, g( k / POLE_STEPS ) ) > POLE_TOLERANCE * (1 + norm3( a ))) return false; return true; };
             const poleSide = [pole( t => Eval.rationalSurfacePoint( s, d[0], d[2] + (d[3] - d[2]) * t ) ), pole( t => Eval.rationalSurfacePoint( s, d[1], d[2] + (d[3] - d[2]) * t ) ),
                               pole( t => Eval.rationalSurfacePoint( s, d[0] + (d[1] - d[0]) * t, d[2] ) ), pole( t => Eval.rationalSurfacePoint( s, d[0] + (d[1] - d[0]) * t, d[3] ) )];
             const atPole = ( uv : Array<number> ) => (poleSide[0] && Math.abs( uv[0] - d[0] ) < eps) || (poleSide[1] && Math.abs( uv[0] - d[1] ) < eps)
@@ -86,12 +97,12 @@ export class FaceEdges {
                 for (let j = 1; j <= n; j++) {
                     const t = j / n;
                     const p = Eval.rationalSurfacePoint( s, a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t );
-                    const len = Vec.dist( prev, p );
+                    const len = dist3( prev, p );
                     if (len > ZERO_LENGTH) { // nothing at a pole
                         edges[kind] += len;
                         if (tol == null) FaceEdges.segment( layer, prev, p );
                         else {
-                            if (run == null || run.layer != layer || Vec.dist( run.pts[run.pts.length - 1], prev ) > JOIN_TOLERANCE * (1 + Vec.norm( prev ))) { flush(); run = { layer, pts : [prev] }; }
+                            if (run == null || run.layer != layer || dist3( run.pts[run.pts.length - 1], prev ) > JOIN_TOLERANCE * (1 + norm3( prev ))) { flush(); run = { layer, pts : [prev] }; }
                             run.pts.push( p );
                         }
                     }
@@ -113,11 +124,16 @@ export class FaceEdges {
         const stack : Array<[number, number]> = [[0, pts.length - 1]];
         while (stack.length > 0) {
             const [a, b] = stack.pop() as [number, number];
-            const A = pts[a], AB = Vec.sub( pts[b], A ), l2 = Vec.dot( AB, AB );
+            // Vec.sub, Vec.dot (a sum from 0, in order), Vec.mul and Vec.norm written out on three numbers: the same bits
+            const A = pts[a], B = pts[b], abx = B[0] - A[0], aby = B[1] - A[1], abz = B[2] - A[2];
+            let l2 = 0; l2 += abx * abx; l2 += aby * aby; l2 += abz * abz;
             let worst = -1, wd = tol;
             for (let k = a + 1; k < b; k++) {
-                const AP = Vec.sub( pts[k], A ), t = l2 > 0 ? Math.max( 0, Math.min( 1, Vec.dot( AP, AB ) / l2 ) ) : 0;
-                const dd = Vec.norm( Vec.sub( AP, Vec.mul( t, AB ) ) );
+                const P = pts[k], apx = P[0] - A[0], apy = P[1] - A[1], apz = P[2] - A[2];
+                let d = 0; d += apx * abx; d += apy * aby; d += apz * abz;
+                const t = l2 > 0 ? Math.max( 0, Math.min( 1, d / l2 ) ) : 0;
+                const ex = apx - t * abx, ey = apy - t * aby, ez = apz - t * abz, e2 = 0 + ex * ex + ey * ey + ez * ez;
+                const dd = e2 != 0 ? Math.sqrt( e2 ) : e2;
                 if (dd > wd) { wd = dd; worst = k; }
             }
             if (worst >= 0) { keep[worst] = true; stack.push( [a, worst], [worst, b] ); }
