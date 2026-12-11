@@ -5,6 +5,7 @@
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] [--only <sample>] [--repeat N] --out <dir>
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--only <sample>] [--repeat N] --out <dir>
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --only <sample> --diagnose [--flags "<flags>"]
+//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> --time N --scene-times <speed.json> [--only <sample>] --out <dir>
 //
 // <apps> is editor, viewer or editor,viewer. Both roots' apps are built by the caller (npm run editor && npm run viewer);
 // a build older than its sources is refused. --timeout <s> (600 by default) and --chrome <path> (or CHROME) are optional.
@@ -30,7 +31,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { commitOf, stateOf } from './data.mjs';
 import { decode, diff, encode } from './png.mjs';
-import { loadSamples } from './speed.mjs';
+import { MIN_RUNS, SHARE_LIMIT, editedDocument, loadSamples, machine, median, order, sceneMsOf, spread } from './speed.mjs';
 
 /** The Chrome used when neither `--chrome` nor the CHROME variable names one. */
 export const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -156,13 +157,25 @@ export async function launch(chrome, flags = GPU_FLAGS) {
 
 /**
  * The script run before the page's own scripts (`Page.addScriptToEvaluateOnNewDocument`): it records, in
- * `window.__shots`, a summary of every message posted to a `Worker` and from it, and the page's errors. With `storage`,
- * it first writes those localStorage entries (the viewer reads its example there).
+ * `window.__shots`, a summary of every message posted to a `Worker` and from it (with the page's clock, `t`), and the
+ * page's errors. With `storage`, it first writes those localStorage entries (the viewer reads its example there).
+ *
+ * It also times one edit when the tool asks (`--time`): the tool sets `window.__shots.timing` to `{ app, redraw, watch }`
+ * before making the edit. The next request posted to the worker (the editor's `evaluate`, the viewer's `{ id, example }`)
+ * starts the clock (`start`; for the editor, `value` is the posted document's number or text at the path `watch`, so the
+ * tool can check the edit it typed is the one sent). The reply that redraws (the editor's `redraw` kind, `result` or
+ * `shelf`, for a request posted since `start`; the viewer's answer with the request's `id`) is `reply`, and `handled` the
+ * moment the page's own listeners of that message have returned (a listener added after theirs). Then the first WebGL draw
+ * call after that reply (`drawn`): when the page's code that made it has returned (a microtask), the context's `finish()`
+ * waits for the drawing to be done, and `end` is taken. When that draw is made in an animation frame (the viewer draws
+ * in its animation loop), `frame` is that frame's time: from `handled` to `frame` the page had nothing to do but wait for
+ * the frame. The page's own listeners are called after this one, so every draw counted comes after the reply has been
+ * seen. The draw calls of both WebGL versions and `requestAnimationFrame` are wrapped; they still do as before.
  */
 export function watcher(storage = {}) {
 	return `(() => {
 	const storage = ${JSON.stringify(storage)};
-	const s = window.__shots = { posted: [], replies: [], errors: [] };
+	const s = window.__shots = { posted: [], replies: [], errors: [], draws: 0, timing: null, frame: null };
 	try { for (const k of Object.keys(storage)) localStorage.setItem(k, storage[k]); } catch (e) { s.errors.push('localStorage: ' + e.message); }
 	const brief = m => {
 		if (m === null || typeof m !== 'object') return { kind: typeof m };
@@ -175,11 +188,58 @@ export function watcher(storage = {}) {
 	window.Worker = class extends W {
 		constructor(...a) {
 			super(...a);
-			this.addEventListener('message', e => s.replies.push(brief(e.data)));
+			let late = false;
+			this.addEventListener('message', e => {
+				// added during the first message, so after the page's own listeners (a listener added while an event is
+				// dispatched is not called for it): it sees when they have returned
+				if (!late) { late = true; this.addEventListener('message', () => { const T = s.timing; if (T !== null && T.reply !== undefined && T.handled === undefined) T.handled = performance.now(); }); }
+				const b = brief(e.data);
+				b.t = performance.now();
+				s.replies.push(b);
+				const T = s.timing;
+				if (T === null || T.start === undefined || T.reply !== undefined) return;
+				const mine = T.app === 'viewer' ? b.id === T.ask.id
+					: (b.kind === T.redraw || b.kind === 'refused') && s.posted.some(p => p.kind === 'evaluate' && p.t >= T.start && p.view === b.view && p.seq === b.seq);
+				if (!mine) return;
+				T.reply = b.t;
+				if (b.kind === 'refused' || b.ok === false) T.error = 'the reply says ' + (b.error || b.message || 'it failed');
+			});
 			this.addEventListener('error', e => s.errors.push('worker: ' + (e.message || 'error')));
 		}
-		postMessage(m, t) { s.posted.push(brief(m)); return super.postMessage(m, t); }
+		postMessage(m, t) {
+			const b = brief(m);
+			b.t = performance.now();
+			s.posted.push(b);
+			const T = s.timing;
+			if (T !== null && T.start === undefined && (T.app === 'viewer' ? b.example !== undefined : b.kind === 'evaluate')) {
+				T.start = b.t;
+				T.ask = b;
+				if (T.watch) { try { T.value = T.watch.reduce((x, k) => x[k], m.doc); } catch (e) { T.value = null; } }
+			}
+			return super.postMessage(m, t);
+		}
 	};
+	const raf = window.requestAnimationFrame.bind(window);
+	window.requestAnimationFrame = cb => raf(ts => { s.frame = ts; try { return cb(ts); } finally { s.frame = null; } });
+	for (const C of [ window.WebGL2RenderingContext, window.WebGLRenderingContext ]) {
+		if (!C) continue;
+		for (const k of [ 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements' ]) {
+			const f = C.prototype[k];
+			if (typeof f !== 'function') continue;
+			C.prototype[k] = function (...a) {
+				s.draws++;
+				const r = f.apply(this, a);
+				const T = s.timing;
+				if (T !== null && T.reply !== undefined && T.drawn === undefined) {
+					T.drawn = performance.now();
+					T.frame = s.frame === undefined ? null : s.frame;
+					const gl = this;
+					queueMicrotask(() => { gl.finish(); T.end = performance.now(); });
+				}
+				return r;
+			};
+		}
+	}
 	// the one error event that is not an error of the page: a ResizeObserver whose callback changed a size again in the
 	// same frame has its last notifications put off to the next frame, and the browser says so with this message and no
 	// error object (Resize Observer, W3C, 2020, "deliver resize loop error notification"); it is kept as a note, and the
@@ -315,10 +375,11 @@ export function hideOverlaps(view) {
 const frames = 'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))';
 
 /**
- * Opens one sample in a fresh Chrome and shoots its 3D view. Returns `{ png, width, height, ms, reshots, blocked, chrome, notes, markup, window, hidden }` (`window`: the whole window, for tracing a difference; `hidden`: what `hideOverlaps` hid),
- * or throws a refusal naming the sample (still "Building", an error, a time-out, a picture that keeps changing).
+ * Opens one sample in a fresh Chrome and waits until the app has finished (`shot.ready`), as a shot does. Returns
+ * `{ b, send, value, product, blocked, logs, t0 }` (`b` the browser, closed by the caller with `b.close()`), or throws a
+ * refusal naming the sample (an error, a time-out); the browser is then closed.
  */
-export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
+export async function openApp(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
 	const t0 = Date.now();
 	const b = await launch(chrome, flags);
 	const blocked = [], logs = [];
@@ -349,19 +410,38 @@ export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FL
 			if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
 			return r.result.value;
 		};
-		const until = t0 + timeout;
-		for (;;) {
-			const st = await value('window.__shots ? JSON.stringify(window.__shots) : null');
-			if (st !== null) {
-				const state = JSON.parse(st);
-				if (state.errors.length > 0) throw new Error(`refused: ${app} "${shot.title}" reported an error: ${state.errors.join('; ')}`);
-				const r = shot.ready(state);
-				if (r.error) throw new Error(`refused: ${app} "${shot.title}": ${r.error}`);
-				if (r.ready) break;
-			}
-			if (Date.now() > until) throw new Error(`refused: ${app} "${shot.title}" did not finish within ${timeout / 1000} s${logs.length ? ' (' + logs.slice(0, 5).join('; ') + ')' : ''}`);
-			await sleep(100);
+		await settled(app, shot, value, t0 + timeout, logs, timeout);
+		return { b, send, value, product, blocked, logs, t0 };
+	} catch (e) {
+		await b.close();
+		throw e;
+	}
+}
+
+// waits until the page's app has finished (`shot.ready` on window.__shots) by `until` (a Date.now() time), or throws a
+// refusal: an error of the page, an error `ready` reports, or the time-out
+async function settled(app, shot, value, until, logs = [], timeout = DEFAULT_TIMEOUT) {
+	for (;;) {
+		const st = await value('window.__shots ? JSON.stringify({ posted: window.__shots.posted, replies: window.__shots.replies, errors: window.__shots.errors }) : null');
+		if (st !== null) {
+			const state = JSON.parse(st);
+			if (state.errors.length > 0) throw new Error(`refused: ${app} "${shot.title}" reported an error: ${state.errors.join('; ')}`);
+			const r = shot.ready(state);
+			if (r.error) throw new Error(`refused: ${app} "${shot.title}": ${r.error}`);
+			if (r.ready) return;
 		}
+		if (Date.now() > until) throw new Error(`refused: ${app} "${shot.title}" did not finish within ${timeout / 1000} s${logs.length ? ' (' + logs.slice(0, 5).join('; ') + ')' : ''}`);
+		await sleep(100);
+	}
+}
+
+/**
+ * Opens one sample in a fresh Chrome and shoots its 3D view. Returns `{ png, width, height, ms, reshots, blocked, chrome, notes, markup, window, hidden }` (`window`: the whole window, for tracing a difference; `hidden`: what `hideOverlaps` hid),
+ * or throws a refusal naming the sample (still "Building", an error, a time-out, a picture that keeps changing).
+ */
+export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
+	const { b, send, value, product, blocked, t0 } = await openApp(app, shot, { chrome, flags, timeout });
+	try {
 		await value(frames);
 		const { view, status } = APPS[app];
 		const said = await value(`(document.querySelector(${JSON.stringify(status)}) || document.body).innerText`);
@@ -449,6 +529,238 @@ export async function diagnose(app, shot, { chrome = DEFAULT_CHROME, flags = GPU
 	}
 }
 
+// ------------------------------------------------------------------------------------------------ the time of an edit (--time)
+
+/** How long a page is left after it wakes, before an edit is made on it, in ms: its pending frames and tasks run first. */
+export const WAKE_MS = 500;
+
+/** The warm-up edits per build, dropped, before the timed ones (as speed.mjs). */
+export const TIME_WARMUPS = 2;
+
+/**
+ * One row of the browser's times (#194, D-07, plan 02-08): from the runs of the two builds (ms, in the order they ran, run
+ * i of one paired with run i of the other) and the scene's own time measured in Node for the same edit (`sceneMs`, or
+ * null), the medians and spreads, the paired differences, what the after build adds to the edit (the median paired
+ * difference over the before median: the verdict, as the owner read D-07 on 2026-12-11), and the scene's share (the Node
+ * scene time over the browser's after median minus it). `ok` when both are at most `limit`; `why` says what is not.
+ */
+export function timeRow({ before, after, sceneMs, limit = SHARE_LIMIT }) {
+	if (before.length !== after.length || before.length === 0) throw new Error(`the two builds have ${before.length} and ${after.length} runs: they must pair`);
+	const pairs = after.map((x, i) => x - before[i]), b = spread(before), a = spread(after);
+	const added = median(pairs) / b.median;
+	const share = sceneMs === null ? null : sceneMs / (a.median - sceneMs);
+	const why = [];
+	if (!(added <= limit)) why.push(`adds ${(100 * added).toFixed(2)}% to the edit, over ${100 * limit}%`);
+	if (share === null) why.push('no scene time measured in Node for this edit');
+	else if (!(share <= limit)) why.push(`the scene's share is ${(100 * share).toFixed(2)}%, over ${100 * limit}%`);
+	return { runs: after.length, before: { ...b, all: before }, after: { ...a, all: after }, diff: a.median - b.median, pairDiff: spread(pairs), added, sceneMs, share, ok: why.length === 0, why };
+}
+
+/**
+ * The scene's own time in Node (its median, ms) for a sample, from a speed.json (speed.mjs on this branch): an editor
+ * sample's row by title (`sceneMsOf`), a viewer example's by id (`--apps viewer`). null when the file has none.
+ */
+export function nodeSceneTime(speed, app, sample) {
+	if (app === 'editor') {
+		const row = (speed.samples || []).find(r => r.title === sample.title && r.edit != null);
+		return row === undefined ? null : sceneMsOf(row).median;
+	}
+	const row = ((speed.viewer || {}).examples || []).find(r => r.id === sample.id);
+	return row === undefined ? null : row.sceneMs.median;
+}
+
+/**
+ * How the editor's edit of a sample is made: the number or text the speed table edits for it (`row.edit.path`, which is
+ * `nodes.<id>.in.<key>`), so that the browser and Node time the same change, or else the first `number` node's value.
+ * `{ path, node, key, given }`, or null when neither is there.
+ */
+export function editorEdit(doc, row) {
+	let p = row != null && row.edit != null ? row.edit.path.split('.') : null;
+	if (p === null) {
+		const id = Object.keys(doc.nodes).find(k => doc.nodes[k].type === 'number' && Number.isFinite(doc.nodes[k].in?.value));
+		if (id !== undefined) p = [ 'nodes', id, 'in', 'value' ];
+	}
+	if (p === null || p.length !== 4 || p[0] !== 'nodes' || p[2] !== 'in' || doc.nodes[p[1]]?.in?.[p[3]] === undefined) return null;
+	return { path: p, node: p[1], key: p[3], given: row != null && row.edit != null && row.edit.given === true };
+}
+
+// A page expression that finds the field showing a node's input and returns `{ selector, index }` to find it again, or
+// null: the number field `#p-<node>-<key>` (editor/main.tsx's ParamControl), else the input of the node's box in the graph
+// whose text is the document's (a profile written as text).
+const fieldOf = (node, key, text) => `(() => {
+	const byId = document.getElementById(${JSON.stringify(`p-${node}-${key}`)});
+	if (byId !== null && byId.tagName === 'INPUT') return { selector: '#' + CSS.escape(byId.id), index: 0 };
+	const selector = '.react-flow__node[data-id=' + JSON.stringify(${JSON.stringify(node)}) + '] input';
+	const all = [ ...document.querySelectorAll(selector) ], index = all.findIndex(e => e.value.trim() === ${JSON.stringify(String(text).trim())});
+	return index < 0 ? null : { selector, index };
+})()`;
+
+/**
+ * Times the edit of each sample of `apps` in the browser, before and after (`--time N`): per sample, one Chrome per build
+ * on a fresh profile, both opening the sample; then `TIME_WARMUPS` edits per build, dropped, and N timed ones, the builds
+ * taking turns as in speed.mjs (`order`), each edit made from outside through the app's own control. The editor's: the
+ * field showing the number or text the speed table edits (`editorEdit`), focused, its text selected and replaced
+ * (`Input.insertText`) with the value of run k (`editedDocument`: times 1 + k/1000, as in Node), and committed with an
+ * Enter key; the page must send exactly that value. The viewer's: its example menu set to the example and its change
+ * event sent, as choosing it does. A sample with no such field is timed on opening (the page reloaded) and says so.
+ * The time of an edit is the watcher's (see `watcher`, `timeOf`): from the app's request to its worker to the end of the
+ * first drawing after the reply that redraws, less the page's wait for the animation frame it drew in. Between its edits a build's page is set aside (its window minimized, so the page is
+ * hidden and draws no frame: the viewer draws every frame), so that it takes no processor time from the other's. Writes `<out>/times.json`.
+ */
+async function times(opt, root, before, { chrome, flags, timeout }, log) {
+	const speed = JSON.parse(readFileSync(opt['scene-times'], 'utf8'));
+	const runs = Number(opt.time), out = path.resolve(opt.out);
+	mkdirSync(out, { recursive: true });
+	const record = { chrome: null, flags, window: WINDOW, machine: machine(), made: new Date().toISOString(), runs, warmups: TIME_WARMUPS, limit: SHARE_LIMIT,
+		before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, sceneTimes: { file: path.basename(opt['scene-times']), commit: speed.commit ?? null, viewer: speed.viewer ? speed.viewer.commit : null }, asleep: true, rows: [] };
+	const samples = { before: await loadSamples(before), after: await loadSamples(root) };
+	for (const app of opt.apps) {
+		const lists = { before: await shotsOf(app, before), after: pick(await shotsOf(app, root), opt.only) };
+		for (const s of lists.after) {
+			const other = lists.before.find(x => x.id === s.id);
+			if (other === undefined) { record.rows.push({ app, id: s.id, title: s.title, refused: 'not in the before build' }); continue; }
+			try {
+				record.rows.push(await timeSample(app, { before: other, after: s }, { samples, speed, runs, record }, { chrome, flags, timeout }, log));
+			} catch (e) {
+				record.rows.push({ app, id: s.id, title: s.title, refused: e.message });
+				log(`${app} "${s.title}": ${e.message}`);
+			}
+			writeFileSync(path.join(out, 'times.json'), JSON.stringify(record, null, 2) + '\n');
+		}
+	}
+	writeFileSync(path.join(out, 'times.json'), JSON.stringify(record, null, 2) + '\n');
+	const bad = record.rows.filter(r => r.refused).map(r => `${r.app} "${r.title}": ${r.refused}`);
+	if (bad.length > 0) throw new Error(`times.json written to ${out}, but some samples could not be timed:\n${bad.join('\n')}`);
+	return record;
+}
+
+// one sample on both builds: the two pages opened, the edit found, the warm-ups and the timed runs
+async function timeSample(app, shots, { samples, speed, runs, record }, { chrome, flags, timeout }, log) {
+	const s = shots.after;
+	let plan = { how: app === 'viewer' ? 'example' : 'open', control: app === 'viewer' ? '#example' : null, path: null, given: false };
+	let doc = null, redraw = null;
+	if (app === 'editor') {
+		const sample = samples.after.find(x => slug(x.title) === s.id);
+		doc = sample.doc;
+		redraw = doc.view != null && doc.view.shelf != null ? 'shelf' : 'result';
+		const row = (speed.samples || []).find(r => r.title === sample.title) ?? null;
+		const e = editorEdit(doc, row);
+		if (e !== null) plan = { how: 'field', control: null, path: e.path, given: e.given, node: e.node, key: e.key };
+	}
+	const pages = {};
+	try {
+		const opened = await Promise.all([ 'before', 'after' ].map(side => openApp(app, shots[side], { chrome, flags, timeout })));
+		pages.before = opened[0]; pages.after = opened[1];
+		record.chrome = opened[1].product;
+		log(`${app} "${s.title}": opened on both builds in ${((Date.now() - Math.min(opened[0].t0, opened[1].t0)) / 1000).toFixed(1)} s`);
+		if (plan.how === 'field') {
+			const base = plan.path.reduce((x, k) => x[k], doc);
+			const found = {};
+			for (const side of [ 'before', 'after' ]) found[side] = await pages[side].value(fieldOf(plan.node, plan.key, base));
+			if (found.before === null || found.after === null || JSON.stringify(found.before) !== JSON.stringify(found.after)) {
+				log(`${app} "${s.title}": no field shows ${plan.path.join('.')} on ${found.before === null ? 'the before' : 'the after'} build; timed on opening`);
+				plan = { how: 'open', control: null, path: plan.path, given: plan.given, missing: true };
+			} else plan.control = found.after;
+		}
+		for (const side of [ 'before', 'after' ]) await lifecycle(pages[side], 'asleep', record);
+		const got = { before: [], after: [] }, reply = { before: [], after: [] }, page = { before: [], after: [] }, raw = { before: [], after: [] }, wait = { before: [], after: [] };
+		const total = TIME_WARMUPS + runs;
+		for (let j = 0; j < total; j++) {
+			const timed = j >= TIME_WARMUPS, sequence = timed ? order(runs)[j - TIME_WARMUPS] : [ 'before', 'after' ];
+			for (const side of sequence) {
+				const r = await timeOne(app, shots[side], pages[side], plan, { doc, redraw, k: j + 1, timeout, record });
+				if (timed) { got[side].push(r.ms); reply[side].push(r.reply); page[side].push(r.page); raw[side].push(r.raw); wait[side].push(r.wait); }
+				log(`${app} "${s.title}" ${side} ${timed ? 'run ' + (j - TIME_WARMUPS + 1) + '/' + runs : 'warm-up ' + (j + 1)}: ${r.ms.toFixed(1)} ms (reply ${r.reply.toFixed(1)}, page ${r.page.toFixed(1)}, frame wait ${r.wait.toFixed(1)} left out)`);
+			}
+		}
+		const row = timeRow({ before: got.before, after: got.after, sceneMs: nodeSceneTime(speed, app, s) });
+		const edit = { how: plan.how, control: plan.control, path: plan.path === null ? null : plan.path.join('.'), given: plan.given, ...(plan.missing ? { missing: true } : {}) };
+		log(`${app} "${s.title}": before ${row.before.median.toFixed(1)} ms, after ${row.after.median.toFixed(1)} ms, added ${(100 * row.added).toFixed(2)}%, share ${row.share === null ? 'none' : (100 * row.share).toFixed(2) + '%'}, ${row.ok ? 'ok' : row.why.join('; ')}`);
+		return { app, id: s.id, title: s.title, edit, ...row, reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },
+			raw: { before: { ...spread(raw.before), all: raw.before }, after: { ...spread(raw.after), all: raw.after } }, wait: { before: spread(wait.before), after: spread(wait.after) } };
+	} finally {
+		for (const p of Object.values(pages)) await p.b.close();
+	}
+}
+
+// a build's page set aside between its edits (its window minimized, so the page is hidden and draws no frame), or woken
+// for one (the window restored, and the page visible again); when the browser refuses, the run goes on with every page
+// awake, and times.json says so (`asleep: false`)
+async function lifecycle(p, state, record) {
+	if (!record.asleep) return;
+	try {
+		const cdp = p.b.cdp;
+		if (p.windowId === undefined) {
+			const { targetInfos } = await cdp.send('Target.getTargets');
+			p.windowId = (await cdp.send('Browser.getWindowForTarget', { targetId: targetInfos.find(t => t.type === 'page').targetId })).windowId;
+		}
+		await cdp.send('Browser.setWindowBounds', { windowId: p.windowId, bounds: { windowState: state === 'asleep' ? 'minimized' : 'normal' } });
+		if (state === 'awake') {
+			const until = Date.now() + 10000;
+			while (await p.value('document.visibilityState') !== 'visible') {
+				if (Date.now() > until) throw new Error('the page stayed hidden');
+				await sleep(20);
+			}
+		}
+	} catch { record.asleep = false; }
+}
+
+// one edit on one build's page: woken, the timing asked of the watcher, the edit made, its time read, the page left idle
+async function timeOne(app, shot, p, plan, { doc, redraw, k, timeout, record }) {
+	await lifecycle(p, 'awake', record);
+	await p.value(frames);
+	await sleep(WAKE_MS);
+	const want = plan.path === null ? null : plan.path.reduce((x, key) => x[key], editedDocument(doc, plan.path, k));
+	await p.value(`(window.__shots.timing = ${JSON.stringify({ app, redraw, watch: plan.how === 'field' ? plan.path : null })}, true)`);
+	if (plan.how === 'field') {
+		const focused = await p.value(`(() => { const e = document.querySelectorAll(${JSON.stringify(plan.control.selector)})[${plan.control.index}]; if (!e) return false; e.focus(); e.select(); return document.activeElement === e; })()`);
+		if (!focused) throw new Error(`the field ${plan.control.selector} could not be focused`);
+		await p.send('Input.insertText', { text: String(want) });
+		const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+		await p.send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...enter });
+		await p.send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+	} else if (plan.how === 'example') {
+		await p.value(`(() => { const e = document.getElementById('example'); e.value = ${JSON.stringify(shot.id)}; e.dispatchEvent(new Event('change', { bubbles: true })); return e.value; })()`);
+	} else {
+		// timed on opening: the watcher's timing is set again by a script run before the page's, then the page reloads
+		if (p.openScript === undefined) p.openScript = (await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__shots.timing = ${JSON.stringify({ app, redraw, watch: null })};` })).identifier;
+		await p.send('Page.reload', {});
+	}
+	const until = Date.now() + timeout;
+	let T = null;
+	for (;;) {
+		const st = await p.value('window.__shots ? JSON.stringify({ timing: window.__shots.timing, errors: window.__shots.errors }) : null').catch(() => null);
+		if (st !== null) {
+			const x = JSON.parse(st);
+			if (x.errors.length > 0) throw new Error(`the page reported an error: ${x.errors.join('; ')}`);
+			T = x.timing;
+			if (T !== null && T.error) throw new Error(T.error);
+			if (T !== null && T.end !== undefined) break;
+		}
+		if (Date.now() > until) throw new Error(`no redrawn picture within ${timeout / 1000} s (${T === null || T.start === undefined ? 'no request was sent' : T.reply === undefined ? 'no reply' : 'nothing drawn after the reply'})`);
+		await sleep(50);
+	}
+	if (plan.how === 'field' && T.value !== want) throw new Error(`the page sent ${JSON.stringify(T.value)} for ${plan.path.join('.')}, not the ${JSON.stringify(want)} typed`);
+	if (app === 'viewer' && T.ask.example !== shot.id) throw new Error(`the page asked for ${T.ask.example}, not ${shot.id}`);
+	await settled(app, shot, p.value, Date.now() + timeout, [], timeout);
+	await p.value('(window.__shots.timing = null, true)');
+	await lifecycle(p, 'asleep', record);
+	return timeOf(T);
+}
+
+/**
+ * An edit's time from the watcher's timing record (see `watcher`), in ms: from the request to the end of the drawing, less
+ * the time the page only waited for the animation frame it drew in (`wait`: from the moment its listeners of the reply
+ * returned to the frame's time, when the drawing was in a frame that began after them; 0 otherwise). That wait is set by
+ * where the reply fell in the display's frame (0 to 16.7 ms at 60 Hz), not by either build, so it is left out of `ms` and
+ * kept as `raw` and `wait`. `reply`: the request to the reply; `page`: the reply to the end of the drawing, less the wait.
+ */
+export function timeOf(T) {
+	const handled = T.handled ?? T.reply;
+	const wait = T.frame !== null && T.frame !== undefined && T.frame > handled ? T.frame - handled : 0;
+	return { ms: T.end - T.start - wait, raw: T.end - T.start, wait, reply: T.reply - T.start, page: T.end - T.reply - wait };
+}
+
 // ------------------------------------------------------------------------------------------------ the builds
 
 /** The newest modification time of the files under `dir`, skipping the directories named in `skip`. */
@@ -478,7 +790,7 @@ export function staleApp(app, root) {
 // ------------------------------------------------------------------------------------------------ the command
 
 function options(argv) {
-	const opt = { app: null, root: '.', before: null, only: null, repeat: '1', out: null, chrome: process.env.CHROME || DEFAULT_CHROME, timeout: String(DEFAULT_TIMEOUT / 1000), diagnose: false, flags: null, seconds: '30' };
+	const opt = { app: null, root: '.', before: null, only: null, repeat: '1', out: null, chrome: process.env.CHROME || DEFAULT_CHROME, timeout: String(DEFAULT_TIMEOUT / 1000), diagnose: false, flags: null, seconds: '30', time: null, 'scene-times': null };
 	for (let i = 0; i < argv.length; i++) {
 		const k = argv[i].replace(/^--/, '');
 		if (!argv[i].startsWith('--') || !(k in opt)) throw new Error(`unknown argument ${argv[i]}`);
@@ -488,6 +800,12 @@ function options(argv) {
 	if (opt.app === null) throw new Error('give --app editor, --app viewer or --app editor,viewer');
 	opt.apps = opt.app.split(',');
 	for (const a of opt.apps) if (!(a in APPS)) throw new Error(`no app "${a}": give --app editor, --app viewer or --app editor,viewer`);
+	if (opt.time !== null) {
+		const n = Number(opt.time);
+		if (!Number.isInteger(n) || n < MIN_RUNS) throw new Error(`refused: --time ${opt.time}; at least ${MIN_RUNS} timed runs per build are needed for a median and a spread`);
+		if (opt.before === null) throw new Error('refused: --time compares two builds: give --before <root>');
+		if (opt['scene-times'] === null) throw new Error('refused: --time needs the scene times measured in Node: give --scene-times <speed.json>');
+	}
 	return opt;
 }
 
@@ -590,7 +908,7 @@ export async function run(argv, log = () => {}) {
 			const dirty = stateOf(r).dirty;
 			if (dirty.length > 0) throw new Error(`refused: the tree at ${r} has uncommitted changes (${dirty.slice(0, 3).join('; ')}): the pictures must describe one commit`);
 		}
-		return pairs(opt, root, before, { chrome, flags, timeout }, log);
+		return opt.time !== null ? times(opt, root, before, { chrome, flags, timeout }, log) : pairs(opt, root, before, { chrome, flags, timeout }, log);
 	}
 	const results = [], unstable = [];
 	for (const app of opt.apps) {

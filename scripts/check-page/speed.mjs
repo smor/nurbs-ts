@@ -1,6 +1,9 @@
 // What the glTF scene costs the editor's edit-to-redraw time, and whether every array is handed over (#194, D-07, D-08).
 //
 //   node scripts/check-page/speed.mjs --before <root> [--root <root>] [--runs N] [--only <title> [--edit <path>]] --out speed.json
+//   node scripts/check-page/speed.mjs --apps viewer [--root <root>] [--runs N] [--only <id>] --out speed.json
+//
+// (`--apps viewer`: the scene time of each of the viewer's examples, see `viewerSceneTimes`; `--apps editor,viewer` both.)
 //
 // For each of the editor's samples (editor/samples.ts), in Node: the engine as the editor drives it (one `EngineClient`
 // per sample and build, kept across runs as an editing session is, over a real `node:worker_threads` MessageChannel), each
@@ -370,7 +373,7 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 			const rs = [ ...timedRuns(b) ].sort((x, y) => x.bytes.total - y.bytes.total), r = rs[Math.floor((rs.length - 1) / 2)];
 			return { total: r.bytes.total, scene: r.bytes.scene, flat: r.bytes.flat, triangles: r.triangles };
 		};
-		const after = timedRuns('after'), shares = after.map(r => r.share), sh = spread(shares);
+		const after = timedRuns('after'), shares = after.map(r => r.share), sh = spread(shares), scenes = after.map(r => r.scene);
 		let meshReplies = 0, calls = 0;
 		for (const r of all('after')) { meshReplies += r.meshReplies; calls += r.calls; }
 		const cornerNormals = all('after').every(r => r.cornerNormals);
@@ -382,6 +385,8 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 			// the verdict: what the after build adds to the edit, the median paired difference over the before median
 			added, addedOk: added <= SHARE_LIMIT,
 			share: { ...sh, all: shares },
+			// the scene's own time in each run, in ms (what the browser's share divides, screens.mjs --time)
+			sceneMs: { ...spread(scenes), all: scenes },
 			bytes: { before: bytesOf('before'), after: bytesOf('after') },
 			transferred: transferOf(await sessions.after.log()), transferredBefore: transferOf(await sessions.before.log()),
 			distinct: new Set(fingerprints).size === fingerprints.length,
@@ -406,45 +411,118 @@ export async function loadSamples(root) {
 	return m.exports.SAMPLES;
 }
 
+/**
+ * The scene's own time in a row's timed runs, in ms, with its median and spread: the row's `sceneMs`, or, for a row written
+ * before it was recorded, each run's from its share and time (a run's share is scene / (ms - scene), so its scene time is
+ * share * ms / (1 + share)).
+ */
+export function sceneMsOf(row) {
+	if (row.sceneMs != null) return row.sceneMs;
+	const all = row.after.all.map((ms, i) => row.share.all[i] * ms / (1 + row.share.all[i]));
+	return { ...spread(all), all };
+}
+
+// a static method of a library class wrapped with a timer that adds to `stats.acc` (a call inside another counts once)
+const timedStatic = (owner, name, stats) => {
+	const fn = owner[name];
+	return function (...a) {
+		if (stats.depth++ > 0) { try { return fn.apply(owner, a); } finally { stats.depth--; } }
+		const t = performance.now();
+		try { return fn.apply(owner, a); } finally { stats.acc += performance.now() - t; stats.depth--; }
+	};
+};
+
+/**
+ * The scene's own time for each of the viewer's examples, in Node (#194, plan 02-08): the viewer's worker
+ * (viewer/worker.ts of `root`), bundled with esbuild against the built library and run with a stand-in `self`, as
+ * test/testViewerScene.cjs runs it, answers `{ id, example }` as it does in the page; the time spent in `ViewScene.of` (the
+ * Inspect view made into a glTF scene) and `Scenes.transfer` (its buffers listed for the hand-over) is the scene's. Each
+ * example is asked `warmups` times, then `runs` timed times (the worker keeps its caches, as in the page). There is no build
+ * before to compare with here: the viewer's scene is new in this phase, and the browser's before-and-after times are
+ * screens.mjs --time's.
+ * @returns per example `{ id, title, group, runs, sceneMs, workerMs }` (`workerMs`: the worker's whole answer, its `ms`)
+ */
+export async function viewerSceneTimes(root, { runs, warmups = 2, only = null } = {}) {
+	const lib = await load(root);
+	const out = await build({ entryPoints: [ path.join(root, 'viewer', 'worker.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent', external: [ '../src/index.js' ] });
+	const stats = { acc: 0, depth: 0 };
+	const of = timedStatic(lib.ViewScene, 'of', stats), transfer = timedStatic(lib.Scenes, 'transfer', stats);
+	const view = new Proxy(lib.ViewScene, { get: (t, k) => k === 'of' ? of : t[k] });
+	const scenes = new Proxy(lib.Scenes, { get: (t, k) => k === 'transfer' ? transfer : t[k] });
+	const wrapped = Object.assign({}, lib, { ViewScene: view, Scenes: scenes });
+	const posted = [], self = { postMessage: m => posted.push(m) };
+	const m = { exports: {} };
+	new Function('module', 'exports', 'require', 'self', out.outputFiles[0].text)(m, m.exports, p => p === '../src/index.js' ? wrapped : require(p), self);
+	const examples = only === null ? m.exports.EXAMPLES : m.exports.EXAMPLES.filter(e => e.id === only || e.name === only);
+	if (examples.length === 0) throw new Error(`no viewer example ${JSON.stringify(only)}`);
+	const rows = [];
+	let id = 0;
+	for (const e of examples) {
+		const scene = [], worker = [];
+		for (let j = 0; j < warmups + runs; j++) {
+			posted.length = 0; stats.acc = 0;
+			self.onmessage({ data: { id: ++id, example: e.id } });
+			const msg = posted[0];
+			if (posted.length !== 1 || !msg.ok) throw new Error(`the viewer's worker could not show ${e.id}: ${msg ? msg.message : posted.length + ' messages'}`);
+			if (j >= warmups) { scene.push(stats.acc); worker.push(msg.ms); }
+		}
+		rows.push({ id: e.id, title: e.name, group: e.group, runs, sceneMs: { ...spread(scene), all: scene }, workerMs: { ...spread(worker), all: worker } });
+	}
+	return rows;
+}
+
 /** The machine the numbers come from. */
 export const machine = () => ({ cpu: os.cpus()[0].model, cores: os.cpus().length, node: process.version, platform: `${process.platform} ${os.arch()}` });
 
 /**
  * Runs the measurement from command-line arguments, refusing a dirty tree, a stale build or fewer than MIN_RUNS runs.
+ * `--apps editor` (the default) measures the editor's samples against `--before`; `--apps viewer` the scene time of the
+ * viewer's examples on `--root` alone (`viewerSceneTimes`), written under `viewer`; `--apps editor,viewer` both.
  * @returns `{ data, out }` as data.mjs's `run`
  */
 export async function run(argv, log = () => {}) {
-	const opt = { root: process.cwd(), before: null, out: null, runs: '9', only: null, edit: null };
+	const opt = { root: process.cwd(), before: null, out: null, runs: '9', only: null, edit: null, apps: 'editor' };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i].slice(2);
 		if (argv[i].startsWith('--') && a in opt) opt[a] = argv[++i];
 		else throw new Error(`unknown option ${argv[i]}`);
 	}
-	if (!opt.before) throw new Error('give --before <root>: a build of main as it was before the phase');
+	const apps = opt.apps.split(',');
+	for (const a of apps) if (a !== 'editor' && a !== 'viewer') throw new Error(`no app "${a}": give --apps editor, viewer or editor,viewer`);
+	const editor = apps.includes('editor');
+	if (editor && !opt.before) throw new Error('give --before <root>: a build of main as it was before the phase');
 	const runs = Number(opt.runs);
 	if (!Number.isInteger(runs) || runs < MIN_RUNS) throw new Error(`refused: ${opt.runs} runs; at least ${MIN_RUNS} are needed for a median and a spread`);
 	if (opt.edit !== null && opt.only === null) throw new Error('refused: --edit names the edit of one sample: give --only <title> with it');
 	opt.root = path.resolve(opt.root);
-	opt.before = path.resolve(opt.before);
-	for (const [ root, label ] of [ [ opt.root, 'the tree' ], [ opt.before, 'the before tree' ] ]) {
+	if (opt.before) opt.before = path.resolve(opt.before);
+	for (const [ root, label ] of [ [ opt.root, 'the tree' ], ...(editor ? [ [ opt.before, 'the before tree' ] ] : []) ]) {
 		const why = refusal({ ...stateOf(root), label });
 		if (why !== null) throw new Error(`refused: ${why} (${root})`);
 	}
-	const after = await load(opt.root);
-	const all = await loadSamples(opt.root);
-	const samples = opt.only === null ? all : all.filter(s => s.title === opt.only);
-	if (samples.length === 0) throw new Error(`no sample is titled ${JSON.stringify(opt.only)}`);
 	const rows = [];
-	for (const s of samples) {
-		const shelf = s.doc.view != null && s.doc.view.shelf != null;
-		const { edit, reason } = await findEdit(after, s.doc, shelf, runs + 2, opt.edit);
-		if (edit === null) { rows.push({ title: s.title, group: s.group, shelf, edit: null, reason }); log(`${s.title}: ${reason}`); continue; }
-		const r = await measureSample(s, { roots: { before: opt.before, after: opt.root } }, { runs, edit });
-		rows.push(r);
-		log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, added ${(100 * r.added).toFixed(2)}%, ${r.addedOk ? 'ok' : 'OVER 5%'} (the scene's own share ${(100 * r.share.median).toFixed(2)}%), transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
+	if (editor) {
+		const after = await load(opt.root);
+		const all = await loadSamples(opt.root);
+		const samples = opt.only === null ? all : all.filter(s => s.title === opt.only);
+		if (samples.length === 0) throw new Error(`no sample is titled ${JSON.stringify(opt.only)}`);
+		for (const s of samples) {
+			const shelf = s.doc.view != null && s.doc.view.shelf != null;
+			const { edit, reason } = await findEdit(after, s.doc, shelf, runs + 2, opt.edit);
+			if (edit === null) { rows.push({ title: s.title, group: s.group, shelf, edit: null, reason }); log(`${s.title}: ${reason}`); continue; }
+			const r = await measureSample(s, { roots: { before: opt.before, after: opt.root } }, { runs, edit });
+			rows.push(r);
+			log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, added ${(100 * r.added).toFixed(2)}%, ${r.addedOk ? 'ok' : 'OVER 5%'} (the scene's own share ${(100 * r.share.median).toFixed(2)}%), transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
+		}
+	}
+	let viewer;
+	if (apps.includes('viewer')) {
+		const examples = await viewerSceneTimes(opt.root, { runs, warmups: 2, only: editor ? null : opt.only });
+		for (const e of examples) log(`viewer ${e.title}: the scene ${e.sceneMs.median.toFixed(2)} ms of the worker's ${e.workerMs.median.toFixed(1)} ms`);
+		viewer = { commit: commitOf(opt.root), runs, warmups: 2, examples };
 	}
 	return {
-		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, commit: commitOf(opt.root), before: commitOf(opt.before), samples: rows },
+		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, commit: commitOf(opt.root), before: editor ? commitOf(opt.before) : null, samples: rows, ...(viewer ? { viewer } : {}) },
 		out: opt.out,
 	};
 }

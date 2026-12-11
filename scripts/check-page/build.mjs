@@ -1,7 +1,7 @@
 // Builds a pull request's check page (#278): one self-contained HTML file from the measured data and a small JSON
 // of hand-written texts. See docs/check-pages.md.
 //
-//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--screens screens.json] doc.graph.json[:outs] ...
+//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--times times.json] [--screens screens.json] doc.graph.json[:outs] ...
 //   npm run check-page -- --texts texts.json --out page.html --data data.json [--gate-log gate.log]
 //
 // The first form measures the documents with data.mjs (refusing a dirty tree or a stale build); the second reuses
@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { commitOf, parseGateLog, run } from './data.mjs';
 import { decode, diff, encode } from './png.mjs';
+import { timeRow } from './screens.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -62,7 +63,7 @@ const KEEP = name => new RegExp(`^<!--/?${name}-->\\n`, 'gm');
  */
 export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
-	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'screens', !!(data && data.screens) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
@@ -103,6 +104,25 @@ export function screensData(file) {
 	return { chrome: record.chrome, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, apps };
 }
 
+/**
+ * The browser's speed band's data (#194, D-07, plan 02-08): the record `screens.mjs --time` wrote (`times.json`). Each
+ * row's verdict is computed again here from its runs (`timeRow` on the two builds' times and the Node scene time it
+ * names), and a record whose medians, added time, share or verdict disagree is refused, naming the row.
+ * @param file the path of times.json
+ */
+export function timesData(file) {
+	const record = JSON.parse(readFileSync(file, 'utf8'));
+	for (const r of record.rows) {
+		if (r.refused) continue;
+		const again = timeRow({ before: r.before.all, after: r.after.all, sceneMs: r.sceneMs, limit: record.limit });
+		for (const k of [ 'runs', 'added', 'share', 'ok', 'diff' ]) {
+			if (again[k] !== r[k]) throw new Error(`refused: times.json gives ${k} ${JSON.stringify(r[k])} for ${r.app} "${r.title}", but its runs give ${JSON.stringify(again[k])}`);
+		}
+		for (const side of [ 'before', 'after' ]) if (again[side].median !== r[side].median) throw new Error(`refused: times.json gives the ${side} median ${r[side].median} for ${r.app} "${r.title}", but its runs give ${again[side].median}`);
+	}
+	return record;
+}
+
 /** Why data measured earlier cannot be used for the checkout at `root`, or null when it can. */
 export function reuseRefusal(data, head) {
 	if (!data || !data.commit || data.commit.sha !== head) {
@@ -114,7 +134,7 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null, screens: null };
+		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
@@ -130,6 +150,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		} else data = (await run(rest)).data;
 		if (opt['gate-log']) data.gate = { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) };
 		if (opt.speed) data.speed = JSON.parse(readFileSync(opt.speed, 'utf8'));
+		if (opt.times) data.times = timesData(opt.times);
 		if (opt.screens) data.screens = screensData(opt.screens);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));

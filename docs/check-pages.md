@@ -163,8 +163,14 @@ How it measures:
   and including the redraw reply, in the run that is the middle one by total bytes (so that the scene's bytes and the rest add
   up to the total shown).
 
-Limits: this is Node on one machine, not the browser (its drawing time comes in the pull request that makes the editor draw the
-scene). The per-face split is moved, not added: when the editor draws the scene's split instead of splitting on the page, the
+`--apps viewer` measures the viewer's examples instead (`--apps editor,viewer` both), on `--root` alone: their scene is
+written by the viewer's own worker (`viewer/worker.ts`, bundled against the built library and run with a stand-in `self`,
+as `test/testViewerScene.cjs` runs it), and there is no build before the phase that wrote one, so only the scene's own time
+is measured: the time in `ViewScene.of` and `Scenes.transfer` per answer, 2 warm-ups then `--runs` timed answers per example.
+It goes under `viewer` in speed.json, and the browser's band (below, `--time`) divides it. Each editor row also keeps the
+scene's own time per run (`sceneMs`); for a row written before it did, `sceneMsOf` recovers it from the run's share and time.
+
+Limits: this is Node on one machine, not the browser (the browser's time is `screens.mjs --time`'s, below). The per-face split is moved, not added: when the editor draws the scene's split instead of splitting on the page, the
 page's own split goes away, and this measurement does not subtract it. The share is not the whole cost of the scene: it
 times the scene's building only, and the memory that building leaves to collect, the transfer and the reading fall outside
 it (#194: on the pottery shelf, a share of 2.94% beside an edit 19% slower than before). They show in the "After minus
@@ -286,6 +292,56 @@ Limits:
 - The web fonts are not loaded (the network is off), so a text inside the view (the viewer's status, the editor's shelf
   labels) is in the fallback font on both sides.
 - The page grows by about two pictures per sample (a few tens to a few hundred kB each).
+
+### The time of an edit in the browser: `--time`
+
+D-07 asks for the time from an edit to the redrawn picture. The speed table above times the engine in Node; `--time N`
+times the whole edit in the browser, on both builds, through the apps' own controls:
+
+```
+node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json   # the viewer's scene times, on this build
+node scripts/check-page/screens.mjs --app editor,viewer --root . --before "$BEFORE" --time 7 --scene-times speed.json --out times
+npm run check-page -- --texts texts.json --out index.html --speed speed.json --times times/times.json ...
+```
+
+`--scene-times` is a speed.json of this branch with the editor's rows and, for the viewer, its `viewer` part (the two
+measured apart may be joined into one file). It writes `<out>/times.json`; `--times` adds the band "Speed in the browser:
+from an edit to the redrawn picture". N below 7, and `--time` with no `--before` or no `--scene-times`, are refused before
+any browser starts; dirty trees and stale builds are refused as for the pictures.
+
+How it measures:
+
+- Per sample, one Chrome per build, each on a fresh profile, opens the sample as for a picture and waits until the app has
+  finished. Then 2 warm-up edits per build, dropped, and N timed ones, the builds taking turns as in speed.mjs (before then
+  after on even runs, after then before on odd ones). Meanwhile the other build's window is minimized, so its page is hidden
+  and draws nothing (the viewer draws every frame); a page is woken, given its frames and half a second, before its edit.
+- The editor's edit: the field that shows the number or text the speed table edits for that sample (its row's `edit.path`,
+  so that Node and the browser time the same change; the first `number` node's value when there is no row) is found in the
+  page (the number field `#p-<node>-<key>`, or the input of the node's box whose text is the document's, for a profile written
+  as text), focused, its text selected and replaced with `Input.insertText` by the value of run k (times 1 + k/1000, as
+  `editedDocument` gives it in Node), and committed with an Enter key. The watcher reads the document the page then sends,
+  and a run whose value is not exactly the one typed is refused. A sample with no such field would be timed on opening (the
+  page reloaded), and the band would say so.
+- The viewer's edit: its example menu is set to the example and its change event sent, as choosing it does; the worker
+  builds the example again (keeping its own caches, as in the page).
+- The time is taken in the page, by the watcher (`watcher` in screens.mjs): from the app's request to its worker to the end
+  of the first WebGL drawing after the reply that redraws (the editor's `result`, or `shelf` for a shelf document; the
+  viewer's answer). When the page's code that made the first draw call has returned, the context's `finish()` waits for the
+  drawing to be done. The editor's draw after its `result` is the result's mesh (checked on the box: its finer mesh,
+  `refine`, arrives 0.3 s later and is not timed, as in Node). When the drawing is made in an animation frame (the viewer
+  draws in its animation loop), the time between the moment the page's listeners of the reply returned and that frame's time
+  is left out: the page only waited, for 0 to 16.7 ms depending on where in the display's frame the reply fell, not on the
+  build. times.json keeps each run's time with it (`raw`) and the wait.
+- Per row: the medians and spreads, the paired differences, what the after build adds (the median paired difference over the
+  before median: the verdict, as in Node), the scene's own time in Node for the same edit, and the scene's share: that time
+  over the browser's after median minus it. A row is within the limit when both are at most 5%. The band also shows the
+  page's own part (from the reply to the end of the drawing), before and after: the editor's split per face was there
+  before the scene, and is now done in the scene, so the share counts it while After minus before shows it moved.
+- The page script computes each row's verdict again from its runs and refuses a times.json that disagrees.
+
+Limits: one machine and one Chrome version. SwiftShader draws on the processor, so the drawing takes longer than on a
+graphics card and the scene's share is smaller than it would be there. Headless Chrome's frames are not a display's. The
+time ends at the end of the drawing, not when the picture reaches the screen (compositing is not timed).
 
 ## A change with nothing visible
 

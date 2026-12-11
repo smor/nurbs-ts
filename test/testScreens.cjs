@@ -205,12 +205,130 @@ describe('the pictures of the apps: when a page has finished (#194)', function (
 	});
 });
 
+describe('the time of an edit in the browser, and its band (#194, D-07)', function () {
+	var S, B, Sp, dir;
+	var fs = require('fs'), os = require('os'), vm = require('vm');
+	before(async function () { S = await mod('screens.mjs'); B = await mod('build.mjs'); Sp = await mod('speed.mjs'); });
+	beforeEach(function () { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-times-')); });
+	afterEach(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+
+	it('refuses fewer than 7 timed runs, and a timing with no build before or no scene times, before starting any browser', async function () {
+		var base = [ '--app', 'editor', '--root', root, '--out', dir ];
+		await S.run(base.concat([ '--before', root, '--time', '6', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time 6; at least 7 timed runs per build/);
+		await S.run(base.concat([ '--before', root, '--time', 'seven', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time seven; at least 7/);
+		await S.run(base.concat([ '--time', '7', '--scene-times', 'x.json' ])).should.be.rejectedWith(/give --before <root>/);
+		await S.run(base.concat([ '--before', root, '--time', '7' ])).should.be.rejectedWith(/give --scene-times <speed.json>/);
+	});
+
+	it("computes the share from a speed.json row's scene time and the browser's runs, and the added time from the paired runs", function () {
+		// a row of speed.mjs written before it kept the scene's time: each run's share is scene / (ms - scene), so its
+		// scene time is share * ms / (1 + share): 20, 40 and 60 ms here, median 40
+		var row = { title: 'Box', edit: { path: 'nodes.h.in.value' }, after: { all: [ 100, 200, 300 ] }, share: { all: [ 0.25, 0.25, 0.25 ] } };
+		var speed = { samples: [ row ], viewer: { examples: [ { id: 'torus', sceneMs: { median: 1.5 } } ] } };
+		Sp.sceneMsOf(row).all.should.eql([ 20, 40, 60 ]);
+		S.nodeSceneTime(speed, 'editor', { title: 'Box' }).should.equal(40);
+		S.nodeSceneTime(speed, 'viewer', { id: 'torus' }).should.equal(1.5);
+		(S.nodeSceneTime(speed, 'viewer', { id: 'circle' }) === null).should.be.true();
+		var seven = function (x) { return [ x, x, x, x, x, x, x ]; };
+		// 840 ms after against 800 before: 40 / 800 added, and the scene's 40 ms over the other 800: both exactly 5%, a tick
+		var r = S.timeRow({ before: seven(800), after: seven(840), sceneMs: 40 });
+		r.runs.should.equal(7);
+		r.added.should.equal(0.05);
+		r.share.should.equal(0.05);
+		r.ok.should.be.true();
+		r.why.should.eql([]);
+		// 848 after: 6% added, a cross with its reason; the share, 40 / 808, stays within
+		var over = S.timeRow({ before: seven(800), after: seven(848), sceneMs: 40 });
+		over.ok.should.be.false();
+		over.why.should.eql([ 'adds 6.00% to the edit, over 5%' ]);
+		over.share.should.equal(40 / 808);
+		// pairs are taken run by run: a drift on both builds cancels in the paired differences
+		var drift = S.timeRow({ before: [ 700, 750, 800, 850, 900, 950, 1000 ], after: [ 710, 760, 810, 860, 910, 960, 1010 ], sceneMs: null });
+		drift.pairDiff.median.should.equal(10);
+		drift.added.should.equal(10 / 850);
+		drift.why.should.eql([ 'no scene time measured in Node for this edit' ]);
+		(function () { S.timeRow({ before: [ 1, 2 ], after: [ 1 ], sceneMs: 0 }); }).should.throw(/must pair/);
+	});
+
+	it('leaves out the wait for the animation frame a picture is drawn in, and only that wait', function () {
+		// drawn in a frame that began 8 ms after the page's listeners of the reply returned: 8 ms left out
+		var t = S.timeOf({ start: 100, reply: 150, handled: 152, frame: 160, drawn: 161, end: 170 });
+		t.should.eql({ ms: 62, raw: 70, wait: 8, reply: 50, page: 12 });
+		// drawn outside any frame (the editor draws when React has run its effects): nothing left out
+		S.timeOf({ start: 100, reply: 150, handled: 152, frame: null, drawn: 161, end: 170 }).ms.should.equal(70);
+	});
+
+	it("edits the number or text the speed table edits, or else the first number node's value", function () {
+		var doc = { nodes: { a: { type: 'box', in: { width: 4, outer: '17 0; 23 4' } }, h: { type: 'number', in: { value: 24 } } } };
+		S.editorEdit(doc, { edit: { path: 'nodes.a.in.outer', given: true } }).should.eql({ path: [ 'nodes', 'a', 'in', 'outer' ], node: 'a', key: 'outer', given: true });
+		S.editorEdit(doc, null).should.eql({ path: [ 'nodes', 'h', 'in', 'value' ], node: 'h', key: 'value', given: false });
+		(S.editorEdit({ nodes: { a: { type: 'box', in: { width: 4 } } } }, null) === null).should.be.true();
+	});
+
+	// a times.json of two rows, the second adding 6% to its edit
+	var write = function () {
+		var seven = function (x) { return [ x, x, x, x, x, x, x ]; };
+		var row = function (app, id, title, after, edit) {
+			var r = S.timeRow({ before: seven(800), after: seven(after), sceneMs: 40 });
+			var sp = { median: 1, p25: 1, p75: 1 };
+			return Object.assign({ app: app, id: id, title: title, edit: edit }, r, { reply: { before: sp, after: sp }, page: { before: { median: 30, p25: 30, p75: 30 }, after: { median: 5, p25: 5, p75: 5 } }, raw: { before: r.before, after: r.after }, wait: { before: sp, after: sp } });
+		};
+		var record = { chrome: 'Chrome/159.0.8154.58', flags: [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ], window: { width: 1024, height: 768 }, machine: { cpu: 'Apple M5', cores: 10 },
+			runs: 7, warmups: 2, limit: 0.05, before: { commit: { short: '8f7c34a' } }, after: { commit: { short: 'abc1234' } }, sceneTimes: { file: 'speed.json', commit: { short: '9bc9c65' }, viewer: { short: 'abc1234' } }, asleep: true,
+			rows: [ row('editor', 'vase', 'Vase <b>bold</b>', 840, { how: 'field', path: 'nodes.h.in.value', given: false }), row('viewer', 'torus', 'Torus', 848, { how: 'example', control: '#example', path: null, given: false }) ] };
+		var file = path.join(dir, 'times.json');
+		fs.writeFileSync(file, JSON.stringify(record));
+		return file;
+	};
+
+	it('shows each row with its tick, a row over 5% with a cross and its reason, and keeps a tag in a name as text', function () {
+		var times = B.timesData(write());
+		var html = B.page({ commit: { sha: 'abc1234', short: 'abc1234', branch: 'b', date: '2026-12-11' }, before: null, sameCommit: false, gate: null, docs: [], times: times }, { title: 'x' });
+		html.should.containEql('id="times-band"');
+		html.should.not.containEql('<!--times-->');
+		html.should.not.containEql('<b>bold');
+		B.page({ commit: { sha: 'a', short: 'a', branch: 'b', date: '2026-12-11' }, before: null, docs: [] }, { title: 'x' }).should.not.containEql('times-band');
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var band = html.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.times') >= 0; });
+		band.should.have.length(1);
+		var doc = fakeDocument(json);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc });
+		var rows = walk(doc.byId['times-table'], []).filter(function (n) { return n && n.tagName === 'TR'; }).slice(1);
+		rows.should.have.length(2);
+		var texts = function (n) { return walk(n, []).map(function (x) { return typeof x === 'string' ? x : x.textContent; }); };
+		var first = texts(rows[0]), second = texts(rows[1]);
+		first.should.containEql('The editor: Vase <b>bold</b>');
+		first.should.containEql('types into the field of nodes.h.in.value');
+		first.should.containEql('+5.00% ');
+		first.should.containEql('\u2713');
+		first.should.not.containEql('\u2717');
+		first.should.containEql('30.0 \u2192 5.00');
+		second.should.containEql('The viewer: Torus');
+		second.should.containEql('+6.00% ');
+		second.should.containEql('\u2717');
+		second.should.containEql('over 5.00%');
+		doc.byId['times-lead'].textContent.should.containEql('1 of 2 rows are not within 5.00%: Torus (adds 6.00% to the edit, over 5%)');
+		doc.byId['times-lead'].textContent.should.containEql('speed.json: the editor\'s at 9bc9c65, the viewer\'s at abc1234');
+	});
+
+	it('refuses a times.json whose verdict or medians disagree with its runs', function () {
+		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		r.rows[1].ok = true;
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/gives ok true for viewer "Torus", but its runs give false/);
+		r.rows[1].ok = false;
+		r.rows[0].after.median = 830;
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/the after median 830 for editor "Vase <b>bold<\/b>", but its runs give 840/);
+	});
+});
+
 // a document with just what the check page's scripts use, so that a band's script runs in Node: elements by id, new
 // elements, append and the properties Object.assign sets; nothing parses markup, so a text can only ever be text
 function fakeDocument(dataJson) {
 	var byId = {};
 	var make = function (tag) {
-		var e = { tagName: tag.toUpperCase(), children: [], textContent: '', append: function () { for (var i = 0; i < arguments.length; i++) e.children.push(arguments[i]); } };
+		var e = { tagName: tag.toUpperCase(), children: [], textContent: '', dataset: {}, append: function () { for (var i = 0; i < arguments.length; i++) e.children.push(arguments[i]); } };
 		return e;
 	};
 	return {
