@@ -88,6 +88,7 @@ seams, and names the face under the pointer or the finger, read from the file's 
 `EXT_structural_metadata`. It contains no nurbs-ts code: `build.mjs` refuses a bundle with an input under `src/` or
 `dist/`, and `test/testScenePage.cjs` runs the bundle in Node against the library's files. The band loads nothing from the
 network (the parts viewer above it still loads three.js r128 from cdnjs).
+The `.gltf` names its `.bin` by an encoded URI (`part%25.bin` for `part%.bin`), while the download keeps the plain name.
 
 `--scenes` adds a table, "Scenes, per document": a row for the analysis mesh and one for the view mesh of every output
 given, each a glTF part (taken from the scene the engine's reply carries, through `EngineClient.local()`, and said by the row's `source`

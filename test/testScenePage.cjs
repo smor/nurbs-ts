@@ -21,11 +21,27 @@ var read = function (p) { return JSON.parse(fs.readFileSync(path.join(root, p), 
 var mod = function (f) { return import(url.pathToFileURL(path.join(root, 'scripts/check-page', f)).href); };
 var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
 // the viewer's bundle run with the globals a loader needs and nothing else: no window, no document, no nurbs-ts
-var run = function (bundle) {
-	var sandbox = { AbortController : AbortController, TextDecoder : TextDecoder, TextEncoder : TextEncoder, navigator : { userAgent : 'node' }, setTimeout : setTimeout, clearTimeout : clearTimeout, console : console };
+var run = function (bundle, more) {
+	var sandbox = Object.assign({ AbortController : AbortController, TextDecoder : TextDecoder, TextEncoder : TextEncoder, navigator : { userAgent : 'node' }, setTimeout : setTimeout, clearTimeout : clearTimeout, console : console }, more || {});
 	vm.runInNewContext(bundle, sandbox, { filename : 'scene-viewer.bundle.js' });
 	return sandbox.SceneViewer;
 };
+// a small part: two triangles on a 10 mm square, two named faces, one edge
+var nothing = function () { return { pos : new Float32Array(0), idx : new Uint32Array(0) }; };
+var tiny = function () {
+	return lib.Scenes.part({ id : 'tiny', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2, 0, 2, 3]), face : Uint32Array.from([0, 1]),
+		names : ['a', 'b'], normal : new Float32Array(18) }, edges : { pos : Float32Array.from([0, 0, 0, 10, 0, 0]), idx : Uint32Array.from([0, 1]) }, seams : nothing(), looks : [] });
+};
+// a .glb of a glTF JSON and its BIN bytes, as docs/scene.md lays it out
+var glbOf = function (json, bin) {
+	var j = new TextEncoder().encode(JSON.stringify(json)), jl = Math.ceil(j.length / 4) * 4, bl = Math.ceil(bin.length / 4) * 4;
+	var out = new Uint8Array(28 + jl + bl), dv = new DataView(out.buffer);
+	dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+	dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true); out.fill(0x20, 20, 20 + jl); out.set(j, 20);
+	dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true); out.set(bin, 28 + jl);
+	return out;
+};
+
 // the first output of a document with its packed meshes, the analysis mesh first (the engine's order)
 var evaluate = function (file) {
 	var d = read(file), out = Object.keys(d.outputs)[0], graph = new lib.Graph(), r = graph.evaluate(d, { output : out });
@@ -95,6 +111,19 @@ describe('the check page: the scene viewer (#194)', function () {
 		refused = null;
 		try { await V.load({ gltf : g.json.replace('"vase.bin"', '"data:application/octet-stream;base64,AAAA"'), bin : g.bin }); } catch (x) { refused = x.message; }
 		should(refused).match(/must name a \.bin file next to it/);
+	});
+
+	it('the scene file names its .bin by an encoded URI and keeps the plain name for the download; the viewer opens the pair', async function () {
+		var D = await mod('data.mjs'), V = run(bundle.text);
+		var engine = new Map([[ 'body', { view : { scene : tiny() } } ]]);
+		var f = D.sceneFileOf(lib, { outputs : { body : '@body' } }, 'samples/part%.graph.json', engine);
+		f.name.should.equal('part%');
+		JSON.parse(f.gltf).buffers[0].uri.should.equal('part%25.bin');
+		decodeURIComponent(JSON.parse(f.gltf).buffers[0].uri).should.equal(f.name + '.bin');
+		var loaded = await V.load({ gltf : f.gltf, bin : Buffer.from(f.bin, 'base64'), binName : 'part%.bin' });
+		JSON.stringify(loaded.parts[0].names).should.equal('["a","b"]');
+		// a plain name is written as it is
+		JSON.parse(D.sceneFileOf(lib, { outputs : { body : '@body' } }, 'samples/vase.graph.json', engine).gltf).buffers[0].uri.should.equal('vase.bin');
 	});
 
 	it('the viewer names the face under a ray, as the library names that triangle: rays onto every 7th triangle of the vase\'s view part @slow', async function () {
