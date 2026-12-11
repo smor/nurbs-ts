@@ -1,3 +1,4 @@
+import { FACE_EDGE_JOIN_TOLERANCE, FACE_EDGE_ZERO_LENGTH, FACE_POLE_TOLERANCE, FACE_SIDE_TOLERANCE } from "../core/Constants.js";
 import type { Point } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
 import { Fdlibm } from "../core/Fdlibm.js";
@@ -25,19 +26,15 @@ export interface FaceEdgeLines {
     lengths : Array<{ trim : number, natural : number, seam : number }>;
 }
 
-// A domain side is "on" the domain's edge within this fraction of the domain's size (1 + the two parameter spans), in
-// parameter units.
-const SIDE_TOLERANCE = 1e-9;
-// A domain side collapses to a point (a pole) when POLE_STEPS + 1 samples of it all lie within this fraction of
-// (1 + the first sample's distance from the origin), in mm, of the first.
-const POLE_TOLERANCE = 1e-9;
+// The tolerances (named in core/Constants): a side on the domain's edge, a side collapsed to a pole (POLE_STEPS + 1
+// samples), a piece too short to be an edge, and two pieces that join.
+const SIDE_TOLERANCE = FACE_SIDE_TOLERANCE;
+const POLE_TOLERANCE = FACE_POLE_TOLERANCE;
 const POLE_STEPS = 6;
 // A domain side is sampled at most this many times along its longest parameter span, as a curve in space.
 const SIDE_SAMPLES = 96;
-// A sampled piece shorter than this (mm) is no edge: it is nothing at a pole.
-const ZERO_LENGTH = 1e-12;
-// Two pieces of one kind join into one polyline when the second starts within this fraction of (1 + its distance from the origin) of the first's end.
-const JOIN_TOLERANCE = 1e-9;
+const ZERO_LENGTH = FACE_EDGE_ZERO_LENGTH;
+const JOIN_TOLERANCE = FACE_EDGE_JOIN_TOLERANCE;
 
 /**
  * The edges and seams of a Boolean result's exact faces as lines. Pure and static, naming the class, never `this`.

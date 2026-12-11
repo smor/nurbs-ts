@@ -1,3 +1,4 @@
+import { VIEW_NORMAL_LENGTH_TOL } from "../core/Constants.js";
 import { GLTF } from "../scene/Gltf.js";
 import type { Gltf, GltfExtras, GltfMaterial, GltfMesh, GltfNode, GltfPrimitive } from "../scene/Gltf.js";
 import { MODEL_FRAME, Pack, SCENE_VERSION, Scenes } from "../scene/Scene.js";
@@ -11,13 +12,7 @@ import type { LayerKind, View, ViewLayer } from "./Inspect.js";
 // with a mesh of one primitive (POINTS, LINES or TRIANGLES), custom attributes that start with "_" for what glTF has no
 // semantic for, and our own data in `extras` under the one key "nurbs-ts".
 
-/**
- * How far the length of a view normal may be from 1 (a pure number: the length of a vector meant to be of unit length)
- * for the layer's normals to be written as glTF's NORMAL, which must be unit length. A layer whose normals are all
- * finite and each within this of 1 gets NORMAL; any other gets the attribute `_VIEW_NORMAL`, which no tool checks. It is
- * stricter than the Khronos validator's own tolerance, so a layer this constant lets through is never a validator error.
- */
-export const VIEW_NORMAL_LENGTH_TOL = 5e-4;
+export { VIEW_NORMAL_LENGTH_TOL }; // named in core/Constants (#297): how far from 1 a view normal's length may be for NORMAL
 
 /**
  * The value a non-finite number of a float attribute is written as, glTF having no NaN: the lowest float32
