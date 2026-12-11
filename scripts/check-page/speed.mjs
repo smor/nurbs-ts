@@ -279,7 +279,9 @@ async function runOnce(s, doc, shelf, stats) {
 		bytes: { total: sum(() => true), scene: sum(b => b.field.startsWith('scene.')), flat: sum(b => !b.field.startsWith('scene.')) },
 		triangles: upTo.reduce((a, x) => a + x.triangles, 0),
 		fingerprint: fingerprint(got.replies), entries, meshReplies: meshes.length, calls: stats ? stats.calls - calls0 : null,
-		scenes: got.replies.filter(r => r.pos instanceof Float32Array).map(r => r.scene),
+		// every mesh reply of the after build carries a scene whose parts keep every corner's exact normal: read now, so
+		// that no run keeps its scenes alive (the pottery sample's 73 outputs would fill the heap)
+		cornerNormals: !stats || meshes.every(r => r.scene != null && s.lib.Scenes.parts(r.scene).every(p => p.cornerNormals != null)),
 	};
 }
 
@@ -319,17 +321,9 @@ export async function measureSample(sample, libs, { runs, warmups = 2, edit, fil
 			return { total: median(rs.map(r => r.bytes.total)), scene: median(rs.map(r => r.bytes.scene)), flat: median(rs.map(r => r.bytes.flat)), triangles: median(rs.map(r => r.triangles)) };
 		};
 		const after = timedRuns('after'), shares = after.map(r => r.share), sh = spread(shares);
-		const lib = libs.after;
-		// every mesh reply of the after build carries a scene whose parts keep every corner's exact normal
-		let cornerNormals = true, meshReplies = 0, calls = 0;
-		for (const r of all('after')) {
-			meshReplies += r.meshReplies;
-			calls += r.calls;
-			for (const sc of r.scenes) {
-				if (sc == null) { cornerNormals = false; continue; }
-				for (const p of lib.Scenes.parts(sc)) if (p.cornerNormals == null) cornerNormals = false;
-			}
-		}
+		let meshReplies = 0, calls = 0;
+		for (const r of all('after')) { meshReplies += r.meshReplies; calls += r.calls; }
+		const cornerNormals = all('after').every(r => r.cornerNormals);
 		const b = ms('before'), a = ms('after');
 		return {
 			title: sample.title, group: sample.group, shelf, edit: { path: edit.path, base: edit.base, given: edit.given === true }, runs,
