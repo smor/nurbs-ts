@@ -12,7 +12,7 @@ Code: `/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps`, branch `claude
 ## In progress (uncommitted, does not pass yet)
 
 - `test/support/engineHash.cjs` (modified, not committed): `digest` now hashes the reply's scene part (POSITION, NORMAL, per-vertex face, index, corner normals, names) and the old recipe is kept as `flatDigest`. Committing it alone would break every spec that compares digests with `test/fixtures/engine-meshes.json` (still the flat recipe). It belongs to the amendment commit.
-- Re-derivation of `engine-meshes.json` (scratch `/private/tmp/claude-502/s/546047625057/scratchpad/02-07/rederive.cjs`): at 0c8156a, for each key, the flat digest of each reply is checked against the recorded one before the scene digest is taken. It ran and may finish by itself; its output goes to `.../02-07/engine-meshes.scene.json`, its log to `.../02-07/rederive.log`. Run it again before using it, to be sure it finished.
+- Re-derivation of `engine-meshes.json` (scratch `/private/tmp/claude-502/s/546047625057/scratchpad/02-07/rederive.cjs`): at 0c8156a, for each key, the flat digest of each reply is checked against the recorded one before the scene digest is taken. It finished at 17:43: "30 keys: every flat digest is the recorded one" (the 3 other keys record an error). Output: `.../02-07/engine-meshes.scene.json` (the recorded file with `analysis` and `view` replaced by scene digests), log `.../02-07/rederive.log`.
 
 ## Next
 
