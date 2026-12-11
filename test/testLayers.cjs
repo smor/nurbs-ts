@@ -117,7 +117,10 @@ describe("Layering: the scene's import rule and the package rule", function(){
 	});
 
 	it('passes the real tree: npm run layers', function(){
-		var r = child.spawnSync(process.platform == 'win32' ? 'npm.cmd' : 'npm', [ 'run', '--silent', 'layers' ], { cwd : root, encoding : 'utf8', env : env, shell : process.platform == 'win32' });
+		// what `npm run layers` runs, run without npm: npm's own start-up took over 20 s under a full parallel run (a push's
+		// check, 2026-12-11), for a check that takes 0.05 s
+		JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts.layers.should.equal('node scripts/check-layers.mjs');
+		var r = child.spawnSync(process.execPath, [ 'scripts/check-layers.mjs' ], { cwd : root, encoding : 'utf8', env : env });
 		r.status.should.equal(0, r.stdout + r.stderr);
 		r.stdout.should.containEql('Layering: every import in src/ follows docs/packages.md.');
 	});
