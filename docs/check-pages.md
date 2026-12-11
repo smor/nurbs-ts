@@ -90,7 +90,9 @@ seams, and names the face under the pointer or the finger, read from the file's 
 network (the parts viewer above it still loads three.js r128 from cdnjs).
 
 `--scenes` adds a table, "Scenes, per document": a row for the analysis mesh and one for the view mesh of every output
-given, each made into a glTF part by `Parts.of`, with its counts (triangles, the engine's vertices and the scene's after the
+given, each a glTF part (taken from the scene the engine's reply carries, through `EngineClient.local()`, and said by the row's `source`
+"engine"; a build whose engine sends no scene makes it with `Parts.of`, `source` "Parts.of"; the vase's downloadable files are taken the
+same way), with its counts (triangles, the engine's vertices and the scene's after the
 split per face, faces, edge and seam segments, the size of the `.glb`) and five results. Each is computed from the built
 `dist/`, shown as a tick, or a cross with its reason, or "not compared" with why:
 

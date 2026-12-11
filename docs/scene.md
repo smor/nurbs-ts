@@ -10,8 +10,10 @@ alone can write a scene that `Scenes.parts` reads.
 
 ## Who writes it, who reads it
 
-* **Writers.** The engine writes a scene for a document's outputs (`Parts.of`, which calls `Scenes.part`; the engine's
-  replies carry it from PR 2 of #194). `ViewScene.of` writes an Inspect view as a scene, in the same layer rules.
+* **Writers.** The engine writes a scene for a document's outputs (`Parts.of`, which calls `Scenes.part`): every mesh
+  reply of the engine carries a one-part scene in its `scene` field (`result`, `refine` and each shelf `part`, see
+  [engine.md](engine.md)), in a buffer of its own that is handed over with the reply, and the check page's per-document
+  table and downloads take their scenes from those replies. `ViewScene.of` writes an Inspect view as a scene, in the same layer rules.
 * **Readers.** The editor and the viewer read it (PR 3 of #194 and the milestone's later plans), the check page's
   stand-alone glTF viewer, any glTF viewer, and phase 3's adapter. `Scenes.parts` gives the parts of a scene as typed
   arrays; `ViewScene.read` gives a view back as the arrays the viewer draws.

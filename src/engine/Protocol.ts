@@ -103,6 +103,14 @@ export type RefineReply = {
     seq : number;
     refine : true;
     deviation : number | null;
+    /**
+     * A one-part glTF scene (`Scene`, docs/scene.md) built from this reply's mesh: the part is named for the output, its
+     * vertices are the mesh split per face, with the exact normal of every corner, its edges and seams, and the result's
+     * looks as materials (so the scene is complete by itself). It has a buffer of its own that is handed over with the
+     * reply (transferred, never copied); only the small glTF JSON object is cloned. The parts of one request together
+     * make the document's scene (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
+     */
+    scene : Scene;
 } & MeshArrays;
 
 /**
@@ -170,6 +178,14 @@ export type PartReply = {
     refine? : true;
     /** On a refine part: the largest deviation of the view mesh from the exact faces (null: not measured). */
     deviation? : number | null;
+    /**
+     * A one-part glTF scene (`Scene`, docs/scene.md) built from this reply's mesh: the part is named for the output, its
+     * vertices are the mesh split per face, with the exact normal of every corner, its edges and seams, and the result's
+     * looks as materials (so the scene is complete by itself). It has a buffer of its own that is handed over with the
+     * reply (transferred, never copied); only the small glTF JSON object is cloned. The parts of one request together
+     * make the document's scene (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
+     */
+    scene : Scene;
 } & MeshArrays;
 
 /** The answer after every analysis mesh of a shelf: its outputs together, then the view meshes follow. */
