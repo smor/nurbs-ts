@@ -1,0 +1,52 @@
+# CodeRabbit (#296): a second opinion on every pull request, from another model than the builder's and the fresh
+# reviewer's. It reads AGENTS.md like everyone else; the strictness list below is what the routine looks for.
+language: "en-US"
+tone_instructions: "Plain, direct English. Name the file and line, what is wrong and why it matters. No praise, no summary poems."
+
+reviews:
+  profile: "assertive"
+  poem: false
+  sequence_diagrams: false
+  high_level_summary: true
+  request_changes_workflow: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!eslint-suppressions.json"
+    - "!quality-baseline.json"
+    - "!package-lock.json"
+    - "!test/fixtures/**"
+    - "!examples/js/**"
+  path_instructions:
+    - path: "src/**/*.ts"
+      instructions: |
+        This is a NURBS geometry kernel. Look hardest for hidden failures and silent adjustments (#296):
+        - a tolerance written in place instead of a named one that says what it measures and its unit;
+        - a function that compares lengths or angles without taking an explicit `tol` and passing it on;
+        - a `catch` that drops the error, or a `return null` / fallback that hides why something failed;
+        - an input changed without saying so: a direction normalized, a plane squared, a parameter clamped,
+          a gap closed, a tolerance widened, another mesh used instead;
+        - vertices welded, snapped or merged to hide a crack (forbidden: fix the geometry);
+        - output bigger than it needs to be (duplicated normals, data repeated per vertex);
+        - Math.sin/cos/pow/** and other transcendental functions instead of core/Fdlibm, or Math.random;
+        - a numerical formulation that is badly conditioned where a stable one exists;
+        - an operation built on a mesh where the exact surfaces could be used.
+        A test must state a geometric property and check it numerically; a test that only checks that
+        something returns a result is not enough.
+    - path: "test/**/*.cjs"
+      instructions: |
+        Tests must read the real output (the built part, the evaluated surface), never constants retyped from
+        the code or a function checked against itself. Flag any .only, .skip, or loosened tolerance.
+    - path: "scripts/**"
+      instructions: |
+        These are the gates. A change must never loosen one (a cap raised, a threshold lowered, a check
+        bypassed with `|| true`, a count allowed to rise). Flag anything that makes a gate pass without checking.
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "docs/architecture.md"
+      - "test/README.md"

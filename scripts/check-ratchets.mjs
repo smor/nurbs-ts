@@ -113,7 +113,9 @@ const runsAudit = pkg => /^node scripts\/audit-tools\.mjs$/.test(pkg.scripts?.["
 // a gate is a plain chain: commands joined by `&&` only, so no `||`, `;`, `|` or `&` can turn a failure into a pass
 const chain = cmd => cmd.split("&&").map(c => c.trim());
 const plain = cmd => !/\|\||;|(^|[^&])&([^&]|$)|\|/.test(cmd);
-const gates = pkg => [ "gate:fast", "check" ].filter(k => plain(pkg.scripts?.[k] ?? "") && chain(pkg.scripts?.[k] ?? "").includes("npm run audit:tools"));
+// `npm run --silent audit:tools` (or `-s`) runs the same script, only quieter
+const runsAuditStep = c => /^npm run (?:(?:--silent|-s) )?audit:tools$/.test(c);
+const gates = pkg => [ "gate:fast", "check" ].filter(k => plain(pkg.scripts?.[k] ?? "") && chain(pkg.scripts?.[k] ?? "").some(runsAuditStep));
 if (runsAudit(was) && !runsAudit(now)) problems.push(`the audit:tools script no longer runs scripts/audit-tools.mjs as it did: "${now.scripts?.["audit:tools"] ?? ""}"`);
 for (const k of gates(was)) if (!gates(now).includes(k)) problems.push(`audit:tools was taken out of the ${k} script`);
 const fullWasText = atBase("scripts/gate-full.mjs");

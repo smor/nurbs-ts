@@ -232,6 +232,17 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.not.match(/out of the check script/);
 		});
 
+		it('check-ratchets accepts a gate that runs audit:tools quietly with --silent or -s', function(){
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : 'npm run --silent audit:tools && npm run build', check : 'npm run -s audit:tools' } }));
+			var r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.stderr.should.not.match(/audit:tools was taken out/);
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : 'npm run --silent audit:tools:skip && npm run build', check : 'npm run -s audit:tools' } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.stderr.should.match(/audit:tools was taken out of the gate:fast script/);
+		});
+
 		it('audit-tools refuses to count when tsc fails before reaching the files, instead of recording zeros @slow', function(){
 			var ts = JSON.parse(fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8'));
 			ts.compilerOptions.types = [ 'no-such-type-package' ];
