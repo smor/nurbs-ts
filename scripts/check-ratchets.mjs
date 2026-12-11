@@ -101,10 +101,21 @@ if (qualityWasText !== null) {
             if (n > (was[f] ?? 0)) problems.push(`quality-baseline.json: ${flag} errors in ${f} went up: ${was[f] ?? 0} → ${n}`);
         }
     }
+    // a flag leaves the baseline only by being turned on
+    const tsNow = json(current("tsconfig.json")).compilerOptions ?? {};
+    for (const flag of Object.keys(qWas.tsc ?? {})) {
+        if (!(flag in (qNow.tsc ?? {})) && tsNow[flag] !== true) problems.push(`quality-baseline.json: ${flag} was dropped while tsconfig.json leaves it off`);
+    }
     if ((qNow.cycles ?? 0) > (qWas.cycles ?? 0)) problems.push(`quality-baseline.json: import cycles went up: ${qWas.cycles} → ${qNow.cycles}`);
 }
-const gates = pkg => [ "gate:fast", "check" ].filter(k => /\baudit:tools\b/.test(pkg.scripts?.[k] ?? ""));
+// audit:tools must still run the script, and the gates must still run it, with nothing after it that hides a failure
+const runsAudit = pkg => /^node scripts\/audit-tools\.mjs$/.test(pkg.scripts?.["audit:tools"] ?? "");
+const gates = pkg => [ "gate:fast", "check" ].filter(k => /(^|&&\s*)npm run audit:tools(\s*&&|$)/.test(pkg.scripts?.[k] ?? ""));
+if (runsAudit(was) && !runsAudit(now)) problems.push(`the audit:tools script no longer runs scripts/audit-tools.mjs as it did: "${now.scripts?.["audit:tools"] ?? ""}"`);
 for (const k of gates(was)) if (!gates(now).includes(k)) problems.push(`audit:tools was taken out of the ${k} script`);
+const fullWasText = atBase("scripts/gate-full.mjs");
+const fullRuns = text => /\[ 'audit:tools', npm, \[ 'run', '--silent', 'audit:tools' \] \]/.test(text);
+if (fullWasText !== null && fullRuns(fullWasText) && !fullRuns(current("scripts/gate-full.mjs"))) problems.push("audit:tools was taken out of scripts/gate-full.mjs");
 
 const tsWasText = atBase("tsconfig.json");
 if (tsWasText !== null) {
