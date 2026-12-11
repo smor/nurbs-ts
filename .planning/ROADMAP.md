@@ -104,7 +104,7 @@ Plans:
   2. For every fixture, each part in the scene carries one face name per triangle (the number of names equals the number of triangles), the tessellation's exact normals (bit-equal), edges and seams as polylines, a look and a transform.
   3. A test round-trips a scene (JSON plus binary buffers with typed views, as glTF does) and gets every array back bit for bit. Every field, known or unknown, comes back deep-equal, and no mesh array (positions, normals, indices, face names) is stored inside the JSON.
   4. A schema or TypeScript types document every field of the scene. `npm run layers` passes with the scene in the plain-data layers and no framework (three.js, React) imported by it.
-**Plans:** 4/8 plans executed (sequential, in three stacked pull requests built tonight without waiting for merges, the owner's decision of 2026-12-10 on #194, issuecomment-7600600988: PR 1 against main, PR 2 against PR 1's branch, PR 3 against PR 2's branch; each PR's branch is made from the pushed tip of the one below; the owner merges them in order 1, 2, 3)
+**Plans:** 5/8 plans executed (sequential, in three stacked pull requests built tonight without waiting for merges, the owner's decision of 2026-12-10 on #194, issuecomment-7600600988: PR 1 against main, PR 2 against PR 1's branch, PR 3 against PR 2's branch; each PR's branch is made from the pushed tip of the one below; the owner merges them in order 1, 2, 3)
 
 Plans:
 **PR 1, `claude/194-scene-format` ("Part of #194")**
@@ -129,7 +129,7 @@ Plans:
 **PR 3, `claude/194-scene-apps` ("Fixes #194"), made from the pushed tip of `claude/194-scene-engine`, PR base `claude/194-scene-engine`**
 
 **Wave 6** *(blocked on Wave 5 completion: PR 2's branch on origin and its SUMMARYs written; no merge awaited)*
-- [ ] 02-06-PLAN.md — Headless pictures made reliable first: the 2026-12-10 stall explained, three identical shots per sample, the pictures band (SCN-05)
+- [x] 02-06-PLAN.md — Headless pictures made reliable first: the 2026-12-10 stall explained, three identical shots per sample, the pictures band (SCN-05)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 02-07-PLAN.md — The editor (single outputs, refinements, shelves via Shelf.arrange in src/scene) draws the glTF scene's split with no split of its own, and the viewer (ViewScene) draws from glTF scenes; Inspect on FaceEdges (SCN-05, SCN-03)
@@ -293,7 +293,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Engine package | 10/10 | Complete | 2026-12-02 (#221) |
-| 2. Scene | 4/8 | In Progress | - |
+| 2. Scene | 5/8 | In Progress | - |
 | 3. Drawing adapter | 0/TBD | Not started | - |
 | 4. Wire types | 10/10 | Complete; the plane warning in PR #288 | 2026-12-09 (#228) |
 | 5. Seeds and random generator | 0/TBD | Not started | - |
