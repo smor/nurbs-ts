@@ -175,6 +175,17 @@ describe("the engine's scenes (src/engine)", function () {
 			});
 			replies[replies.length - 1].kind.should.equal('done');
 		});
+
+		it("is that output's error on the check page, and the others keep the engine's scenes @slow", async function () {
+			var D = await import(url.pathToFileURL(path.join(ROOT, 'scripts/check-page/data.mjs')).href);
+			var italy = doc(ITALY), first = Object.keys(italy.outputs).slice(0, 3), kept = {};
+			first.forEach(function (n) { kept[n] = italy.outputs[n]; });
+			italy.outputs = kept;
+			var got = await breaking(first[1], function () { return D.engineParts(lib, italy, first); });
+			should(got).not.be.null();
+			got.get(first[1]).error.should.equal('the engine built no scene for this reply: no scene for ' + first[1]);
+			[ first[0], first[2] ].forEach(function (o) { should(got.get(o).error).be.undefined(); lib.Scenes.parts(got.get(o).analysis.scene)[0].id.should.equal(o); });
+		});
 	});
 
 	describe("the replies cross a real worker boundary", function () {

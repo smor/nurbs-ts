@@ -151,7 +151,14 @@ describe('the check page: the speed table (#194)', function () {
 		r.share.all.length.should.equal(7);
 		r.share.median.should.be.above(0).and.below(1);
 		r.share.all.forEach(function (x) { Number.isFinite(x).should.be.true(); x.should.be.above(0); });
-		r.shareOk.should.equal(r.share.median <= 0.05);
+		// the verdict is the whole edit (the owner, 2026-12-11): the median paired difference over the before median
+		var pairs = r.after.all.map(function (x, i) { return x - r.before.all[i]; });
+		r.added.should.equal(S.median(pairs) / r.before.median);
+		r.addedOk.should.equal(r.added <= 0.05);
+		should(r.shareOk).be.undefined();
+		// each build in a Node process of its own, neither this one (the owner, 2026-12-11)
+		r.processes.before.should.not.equal(r.processes.after);
+		[ r.processes.before, r.processes.after ].should.not.containEql(process.pid);
 		r.transferred.should.eql({ ok : true, reason : null });
 		r.transferredBefore.ok.should.be.true();
 		r.distinct.should.be.true();

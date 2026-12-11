@@ -382,27 +382,34 @@ export async function engineParts(lib, doc, outputs, resolve = undefined) {
 async function asked(view, doc, outputs) {
 	const got = new Map();
 	const piece = r => ({ scene: r.scene, mesh: { pos: r.pos, idx: r.idx, face: r.face, names: r.names, normal: r.normal } });
+	// a build that sends scenes says why a reply has none (`sceneError`); a build that sends none says nothing
+	const sendsNone = r => r.scene === undefined && r.sceneError === undefined;
+	const noScene = r => `the engine built no scene for this reply: ${r.sceneError}`;
 	if (outputs.length === 1) {
 		const replies = await view.run({ doc, output: outputs[0] }), result = replies.find(r => r.kind === 'result');
 		if (result === undefined) return null;
 		if (!result.ok) got.set(outputs[0], { error: result.error });
 		else {
-			if (result.scene === undefined) return null;
+			if (sendsNone(result)) return null;
 			const refine = replies.find(r => r.kind === 'refine');
-			got.set(outputs[0], { analysis: piece(result), view: refine === undefined ? null : piece(refine) });
+			if (result.sceneError !== undefined) got.set(outputs[0], { error: noScene(result) });
+			else if (refine !== undefined && refine.sceneError !== undefined) got.set(outputs[0], { error: noScene(refine) });
+			else got.set(outputs[0], { analysis: piece(result), view: refine === undefined ? null : piece(refine) });
 		}
 		return got;
 	}
 	const replies = await view.run({ doc, shelf: true }), shelf = replies.find(r => r.kind === 'shelf');
 	if (shelf === undefined) return null;
 	const parts = replies.filter(r => r.kind === 'part');
-	if (parts.length > 0 && parts.some(r => r.scene === undefined)) return null;
+	if (parts.length > 0 && parts.some(sendsNone)) return null;
 	for (const out of outputs) {
 		const failure = shelf.failures.find(f => f.output === out);
 		if (failure !== undefined) { got.set(out, { error: failure.error }); continue; }
 		if (shelf.off.includes(out)) { got.set(out, { error: `the output ${out} is switched off` }); continue; }
 		const a = parts.find(r => r.part === out && !r.refine), v = parts.find(r => r.part === out && r.refine);
 		if (a === undefined) { got.set(out, { error: `the shelf has no part for the output ${out}` }); continue; }
+		const failed = [ a, v ].find(r => r !== undefined && r.sceneError !== undefined);
+		if (failed !== undefined) { got.set(out, { error: noScene(failed) }); continue; }
 		got.set(out, { analysis: piece(a), view: v === undefined ? null : piece(v) });
 	}
 	return got;

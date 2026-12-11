@@ -145,9 +145,14 @@ How it measures:
 - The scene's share is measured inside each run, on the after build only: `Parts.lines` and `Parts.of` (which calls
   `Scenes.part`, the glTF scene as built: the edges, the split per face and its normals, the corners whose exact
   normal is not their vertex's, the feature IDs and materials, the JSON and the buffer) are wrapped with timers, and the run's share is the time
-  spent in them until the redraw reply over the rest of that same run's time. The verdict per sample is the median share, at
-  most 5% (D-07). The page also shows the difference of the two builds' times and the spread of the paired differences, so
-  that the noise level is in view: a difference smaller than that spread is noise, a share of 5% is a signal.
+  spent in them until the redraw reply over the rest of that same run's time. It is shown for information: it does not
+  count the memory the building leaves to collect, nor the hand-over.
+- The verdict per sample (D-07, read by the owner on 2026-12-11 as the whole edit) is what the after build adds: the median
+  of the paired differences (after minus before, run by run) over the before build's median, at most 5%. Each build runs in
+  a Node process of its own (`speed-child.mjs`), its session kept across the runs: with both in one process they share
+  one heap, and collecting it slowed both and inflated the after build's extra memory (#194: the pottery sample's edit took
+  26 s in one process and 16 s alone, and the after build added 19% against about 4%). The page also shows the spread of
+  the paired differences, so that the noise level is in view.
 - The same runs check that every `ArrayBuffer` reachable from every reply (the flat arrays' buffers and the scene's) is in the
   reply's transfer list, once, that no listed buffer is one no field reaches, and that each reads 0 bytes after the post: the
   tick "handed over, not cloned". A failure names the reply and the field. The bytes handed over are those of the replies up to

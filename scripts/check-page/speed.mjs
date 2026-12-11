@@ -3,13 +3,17 @@
 //   node scripts/check-page/speed.mjs --before <root> [--root <root>] [--runs N] [--only <title> [--edit <path>]] --out speed.json
 //
 // For each of the editor's samples (editor/samples.ts), in Node: the engine as the editor drives it (one `EngineClient`
-// per sample and build, kept across runs as an editing session is, over a real `node:worker_threads` MessageChannel),
+// per sample and build, kept across runs as an editing session is, over a real `node:worker_threads` MessageChannel), each
+// build in a Node process of its own (speed-child.mjs; the owner's decision of 2026-12-11 on #194: two builds in one
+// process share one heap, and collecting it slowed both and inflated the after build's extra memory),
 // from sending an edited document to receiving the reply that redraws the picture (`result` for one output, `shelf` for a
 // document with a shelf view), before (`--before`, a build of main as it was before the phase) and after (`--root`, this
 // build). Each run edits the document to a value never evaluated before. The runs alternate the builds (before then after
 // on even runs, after then before on odd runs), so that drift falls on both.
 //
-// The scene's share is measured inside each run, not as the difference of two noisy totals: on the after build,
+// The verdict (D-07, read by the owner on 2026-12-11 as the whole edit) is the time the after build adds: the median of the
+// paired differences (after minus before, run by run) over the before build's median, at most 5%. Beside it, as
+// information, the scene's share is measured inside each run: on the after build,
 // `Parts.lines` and `Parts.of` are wrapped with timers (the engine calls them through the class), and a run's share is the
 // time spent inside them until the redraw reply, over the rest of that run's time. The same runs check that every
 // ArrayBuffer of every reply is in its transfer list once and reads byteLength 0 after the post, and count the bytes handed
@@ -17,11 +21,12 @@
 //
 // The time of this script's own recording (walking each reply for its buffers) is taken out of every run's time. The
 // numbers are of one machine and Node, not of the browser: see docs/check-pages.md, "The speed table".
+import { fork } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MessageChannel } from 'node:worker_threads';
 import { build } from 'esbuild';
 import { commitOf, load, refusal, stateOf } from './data.mjs';
@@ -29,7 +34,7 @@ import { commitOf, load, refusal, stateOf } from './data.mjs';
 const require = createRequire(import.meta.url);
 const hash = require('../../test/support/engineHash.cjs');
 
-/** A sample's median share of at most this is a tick (D-07: 5% is a signal, not noise). */
+/** The time the after build adds to a sample's edit, at most this share of the before time, is a tick (D-07: 5% is a signal, not noise). */
 export const SHARE_LIMIT = 0.05;
 /** The fewest timed runs the script accepts. */
 export const MIN_RUNS = 7;
@@ -237,13 +242,37 @@ export function wrapParts(lib) {
 
 // ------------------------------------------------------------------------------------------------ a session and its runs
 
-// an engine served on a real MessageChannel, and a client of it: what an editing session is
-function session(lib, stats, filter) {
+// an engine served on a real MessageChannel, and a client of it: what an editing session is. `run` is one edit (runOnce),
+// `log` the recorder's entries, `close` ends it.
+export function session(lib, stats, filter) {
 	const channel = new MessageChannel();
 	const rec = recorder(channel, { filter, snap: () => ({ scene: stats ? stats.acc : 0 }) });
 	lib.Engine.serve(rec.port);
 	const client = new lib.EngineClient(channel.port2);
-	return { lib, channel, rec, client, view: client.view('speed'), seq: 0, close() { client.close(); channel.port1.close(); channel.port2.close(); } };
+	const s = { lib, channel, rec, client, view: client.view('speed'), seq: 0 };
+	return {
+		pid: process.pid,
+		run: (doc, shelf) => runOnce(s, doc, shelf, stats),
+		log: async () => rec.log,
+		close: async () => { client.close(); channel.port1.close(); channel.port2.close(); },
+	};
+}
+
+// The same session in a Node process of its own (speed-child.mjs), on the build at `root`; `wrap` times the scene there.
+// Only numbers and plain records cross; the times are taken in the child.
+function apart(root, wrap) {
+	const child = fork(path.join(path.dirname(fileURLToPath(import.meta.url)), 'speed-child.mjs'), [], { stdio: [ 'ignore', 'inherit', 'inherit', 'ipc' ] });
+	let pending = null;
+	child.on('message', m => { const p = pending; pending = null; if (p) (m.error !== undefined ? p.reject(new Error(m.error)) : p.resolve(m.value)); });
+	child.on('exit', code => { if (pending) { pending.reject(new Error(`the ${root} process ended (${code})`)); pending = null; } });
+	const ask = message => new Promise((resolve, reject) => { pending = { resolve, reject }; child.send(message); });
+	const ready = ask({ type: 'init', root, wrap });
+	return {
+		pid: child.pid,
+		run: async (doc, shelf) => { await ready; return ask({ type: 'run', doc, shelf }); },
+		log: async () => { await ready; return ask({ type: 'log' }); },
+		close: async () => { try { await ready; await ask({ type: 'close' }); } catch { /* already gone */ } child.kill(); },
+	};
 }
 
 // one edit: the document sent, and every reply until done, with the times
@@ -290,14 +319,19 @@ async function runOnce(s, doc, shelf, stats) {
  * whether every buffer was handed over.
  *
  * @param sample `{ title, doc }`
- * @param libs `{ before, after }`: two loaded libraries (the same one is allowed)
+ * @param builds `{ before, after }`: two loaded libraries, measured in this process (the same one is allowed; the tests'
+ * way, with `filter`), or `{ roots: { before, after } }`, two build roots, each measured in a process of its own (the
+ * script's way)
  * @param opt `runs` timed runs (after `warmups` discarded ones), the `edit` (`findEdit`'s) and `filter` (see `recorder`,
- * applied to the after build's port)
+ * applied to the after build's port; in this process only)
  */
-export async function measureSample(sample, libs, { runs, warmups = 2, edit, filter = null }) {
+export async function measureSample(sample, builds, { runs, warmups = 2, edit, filter = null }) {
 	const shelf = sample.doc.view != null && sample.doc.view.shelf != null;
-	const wrapped = wrapParts(libs.after);
-	const sessions = { before: session(libs.before, null, null), after: session(libs.after, wrapped.stats, filter) };
+	if (builds.roots !== undefined && filter !== null) throw new Error('a filter works in this process only');
+	const wrapped = builds.roots === undefined ? wrapParts(builds.after) : null;
+	const sessions = builds.roots === undefined
+		? { before: session(builds.before, null, null), after: session(builds.after, wrapped.stats, filter) }
+		: { before: apart(builds.roots.before, false), after: apart(builds.roots.after, true) };
 	const done = { before: [], after: [] };
 	const fingerprints = [];
 	try {
@@ -306,7 +340,7 @@ export async function measureSample(sample, libs, { runs, warmups = 2, edit, fil
 			const timed = j >= warmups, sequence = timed ? order(runs)[j - warmups] : [ 'before', 'after' ];
 			const doc = editedDocument(sample.doc, edit.keys, j + 1);
 			const pair = {};
-			for (const b of sequence) pair[b] = await runOnce(sessions[b], doc, shelf, b === 'after' ? wrapped.stats : null);
+			for (const b of sequence) pair[b] = await sessions[b].run(doc, shelf);
 			for (const b of [ 'before', 'after' ]) {
 				const r = pair[b];
 				if (r.error) throw new Error(`${sample.title}: the ${b} build gave ${r.error}`);
@@ -327,21 +361,25 @@ export async function measureSample(sample, libs, { runs, warmups = 2, edit, fil
 		let meshReplies = 0, calls = 0;
 		for (const r of all('after')) { meshReplies += r.meshReplies; calls += r.calls; }
 		const cornerNormals = all('after').every(r => r.cornerNormals);
-		const b = ms('before'), a = ms('after');
+		const b = ms('before'), a = ms('after'), pairs = a.map((x, i) => x - b[i]), added = median(pairs) / median(b);
 		return {
 			title: sample.title, group: sample.group, shelf, edit: { path: edit.path, base: edit.base, given: edit.given === true }, runs,
 			before: { ...spread(b), all: b }, after: { ...spread(a), all: a },
-			diff: median(a) - median(b), pairDiff: spread(a.map((x, i) => x - b[i])),
-			share: { ...sh, all: shares }, shareOk: sh.median <= SHARE_LIMIT,
+			diff: median(a) - median(b), pairDiff: spread(pairs),
+			// the verdict: what the after build adds to the edit, the median paired difference over the before median
+			added, addedOk: added <= SHARE_LIMIT,
+			share: { ...sh, all: shares },
 			bytes: { before: bytesOf('before'), after: bytesOf('after') },
-			transferred: transferOf(sessions.after.rec.log), transferredBefore: transferOf(sessions.before.rec.log),
+			transferred: transferOf(await sessions.after.log()), transferredBefore: transferOf(await sessions.before.log()),
 			distinct: new Set(fingerprints).size === fingerprints.length,
 			wrapped: { calls, meshReplies }, cornerNormals,
+			// the process each build ran in
+			processes: { before: sessions.before.pid, after: sessions.after.pid },
 		};
 	} finally {
-		wrapped.restore();
-		sessions.before.close();
-		sessions.after.close();
+		if (wrapped !== null) wrapped.restore();
+		await sessions.before.close();
+		await sessions.after.close();
 	}
 }
 
@@ -379,18 +417,18 @@ export async function run(argv, log = () => {}) {
 		const why = refusal({ ...stateOf(root), label });
 		if (why !== null) throw new Error(`refused: ${why} (${root})`);
 	}
-	const libs = { before: await load(opt.before), after: await load(opt.root) };
+	const after = await load(opt.root);
 	const all = await loadSamples(opt.root);
 	const samples = opt.only === null ? all : all.filter(s => s.title === opt.only);
 	if (samples.length === 0) throw new Error(`no sample is titled ${JSON.stringify(opt.only)}`);
 	const rows = [];
 	for (const s of samples) {
 		const shelf = s.doc.view != null && s.doc.view.shelf != null;
-		const { edit, reason } = await findEdit(libs.after, s.doc, shelf, runs + 2, opt.edit);
+		const { edit, reason } = await findEdit(after, s.doc, shelf, runs + 2, opt.edit);
 		if (edit === null) { rows.push({ title: s.title, group: s.group, shelf, edit: null, reason }); log(`${s.title}: ${reason}`); continue; }
-		const r = await measureSample(s, libs, { runs, edit });
+		const r = await measureSample(s, { roots: { before: opt.before, after: opt.root } }, { runs, edit });
 		rows.push(r);
-		log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, share ${(100 * r.share.median).toFixed(2)}%, ${r.shareOk ? 'ok' : 'OVER 5%'}, transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
+		log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, added ${(100 * r.added).toFixed(2)}%, ${r.addedOk ? 'ok' : 'OVER 5%'} (the scene's own share ${(100 * r.share.median).toFixed(2)}%), transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
 	}
 	return {
 		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, commit: commitOf(opt.root), before: commitOf(opt.before), samples: rows },
@@ -403,7 +441,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		const { data, out } = await run(process.argv.slice(2), m => console.error(m));
 		const text = JSON.stringify(data);
 		if (out) writeFileSync(out, text); else process.stdout.write(text + '\n');
-		const over = data.samples.filter(s => s.edit !== null && !s.shareOk);
+		const over = data.samples.filter(s => s.edit !== null && !s.addedOk);
 		console.error(`speed: ${data.samples.length} samples at ${data.commit.short}, ${over.length} over ${100 * SHARE_LIMIT}%`);
 	} catch (e) {
 		console.error(e.message);
