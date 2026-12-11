@@ -1,0 +1,165 @@
+var should = require('should');
+var fs = require('fs');
+var path = require('path');
+var esbuild = require('esbuild');
+var validator = require('gltf-validator');
+var lib = require('../dist/index.js');
+var budget = require('./support/budget.cjs');
+
+// The shelf on a glTF scene (#194, SCN-03; the owner's decisions of 2026-12-03 and 2026-12-09): src/scene/Shelf.ts lays
+// the parts of a merged scene out by writing a `translation` on each part's node, from each part's bounds (the POSITION
+// accessor's min and max), and keeps every field it does not know. On the pottery sample through the engine, each
+// part's bounds are the box three.js gives on the geometry the editor draws, and the moves are the ones the editor's
+// layout of main gave on those boxes, so the shelf stands exactly as before.
+
+var root = path.join(__dirname, '..');
+var E, THREE;
+before(function () {
+	var out = esbuild.buildSync({ stdin : { contents : 'export * from "./geometry.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
+		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error', external : ['../src/index.js'] });
+	var m = { exports : {} };
+	var req = function (p) { return p == '../src/index.js' ? lib : require(p); };
+	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, req);
+	E = m.exports; THREE = E.THREE;
+});
+
+// editor/shelf.ts `layout` as it stands on main at 8f7c34a (the phase's base), re-typed here: the reference the moves are
+// checked against, sharing no code with src/scene/Shelf.ts
+var GAP = 0.25;
+function mainLayout(boxes, spec, minGap) {
+	if (minGap === undefined) minGap = 5;
+	var names = Object.keys(boxes);
+	var size = function (b) { return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]; };
+	var largest = Math.max.apply(null, [1].concat(names.map(function (n) { return Math.max.apply(null, size(boxes[n])); })));
+	var gap = Math.max(minGap, GAP * largest);
+	var rows, columns, at = {};
+	if (spec != null) {
+		rows = spec.rows.slice(); columns = spec.columns.slice();
+		var extra = [];
+		names.forEach(function (n) {
+			var p = spec.place[n];
+			var r = p == null ? -1 : rows.findIndex(function (x) { return x.key == p[0]; }), c = p == null ? -1 : columns.findIndex(function (x) { return x.key == p[1]; });
+			if (r < 0 || c < 0) extra.push(n); else at[n] = [r, c];
+		});
+		if (extra.length > 0) {
+			rows.push({ key : '', label : '' });
+			extra.forEach(function (n, i) { while (columns.length <= i) columns.push({ key : '', label : '' }); at[n] = [rows.length - 1, i]; });
+		}
+	} else {
+		var k = Math.max(1, Math.ceil(Math.sqrt(names.length)));
+		rows = Array.from({ length : Math.ceil(names.length / k) }, function () { return { key : '', label : '' }; });
+		columns = Array.from({ length : Math.min(k, names.length) }, function () { return { key : '', label : '' }; });
+		names.forEach(function (n, i) { at[n] = [Math.floor(i / k), i % k]; });
+	}
+	var height = rows.map(function () { return 0; }), width = columns.map(function () { return 0; });
+	names.forEach(function (n) { var rc = at[n], s = size(boxes[n]); height[rc[0]] = Math.max(height[rc[0]], s[2]); width[rc[1]] = Math.max(width[rc[1]], s[0], s[1]); });
+	var xs = [], zs = [], x = 0, z = 0;
+	for (var c = 0; c < columns.length; c++) { xs.push(x); x += (width[c] || largest * 0.3) + gap; }
+	for (var r = 0; r < rows.length; r++) { z -= (height[r] || largest * 0.3); zs.push(z); z -= gap; }
+	var move = {};
+	names.forEach(function (n) { var rc = at[n], b = boxes[n], cx = xs[rc[1]] + (width[rc[1]] || largest * 0.3) / 2; move[n] = [cx - (b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, zs[rc[0]] - b.min[2]]; });
+	return { move : move, size : [x - gap, -(z + gap)] };
+}
+
+var validate = async function (scene, label) {
+	var report = await validator.validateBytes(new Uint8Array(lib.Scenes.toGlb(scene)), { maxIssues : 0, writeTimestamp : false, format : 'glb' });
+	var first = report.issues.messages.filter(function (m) { return m.severity == 0; })[0];
+	if (report.issues.numErrors != 0) throw new Error(label + ': the Khronos validator found ' + report.issues.numErrors + ' errors, the first ' + first.code + ' at ' + first.pointer + ': ' + first.message);
+};
+var none = function () { return { pos : new Float32Array(0), idx : new Uint32Array(0) }; };
+// a part of one quad (two triangles on one face) spanning the box from `min` to `max` (z from min[2] to max[2] on a slope)
+var quad = function (id, min, max) {
+	var pos = Float32Array.from([min[0], min[1], min[2], max[0], min[1], min[2], max[0], max[1], max[2], min[0], max[1], max[2]]);
+	return lib.Scenes.part({ id : id, mesh : { pos : pos, idx : Uint32Array.from([0, 1, 2, 0, 2, 3]), face : Uint32Array.from([0, 0]), names : ['f'],
+		normal : new Float32Array(18) }, edges : none(), seams : none(), looks : [] });
+};
+var emptyPart = function (id) {
+	return lib.Scenes.part({ id : id, mesh : { pos : new Float32Array(0), idx : new Uint32Array(0), face : new Uint32Array(0), names : [], normal : new Float32Array(0) }, edges : none(), seams : none(), looks : [] });
+};
+var partNode = function (scene, name) { return scene.gltf.nodes.find(function (n) { return n.name == name && n.extras && n.extras['nurbs-ts'] && n.extras['nurbs-ts'].part; }); };
+
+describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN-03)', function () {
+	this.timeout(budget(600000));
+
+	it('writes each part node\'s translation as the layout\'s move, keeps every unknown field, shares the buffers and leaves an empty part in place', async function () {
+		var boxes = { a : { min : [0, 0, 0], max : [10, 20, 30] }, b : { min : [-5, -5, 2], max : [5, 5, 12] }, c : { min : [100, 0, -4], max : [140, 8, 4] } };
+		var merged = lib.Scenes.merge([quad('a', boxes.a.min, boxes.a.max), quad('b', boxes.b.min, boxes.b.max), emptyPart('nothing'), quad('c', boxes.c.min, boxes.c.max)]);
+		// an extra and an unknown extension on a node, on its mesh and on the root
+		var na = partNode(merged, 'a');
+		na.extras.mine = { keep : [1, 2] }; na.extensions = { ACME_thing : { x : 1 } };
+		merged.gltf.meshes[na.mesh].extras.mine = 'mesh extra'; merged.gltf.meshes[na.mesh].extensions = { ACME_thing : { y : 2 } };
+		merged.gltf.extras = { mine : 'root extra' }; merged.gltf.extensions.ACME_thing = { z : 3 };
+		merged.gltf.extensionsUsed.push('ACME_thing');
+		var before = JSON.stringify(merged.gltf);
+		var spec = { rows : [{ key : 'r1', label : 'One' }, { key : 'r2', label : 'Two' }], columns : [{ key : 'k1', label : 'K' }], place : { a : ['r1', 'k1'], b : ['r2', 'k1'] } };
+		var got = lib.Shelf.arrange(merged, spec), want = mainLayout(boxes, spec);
+		// the input is not changed; the output has the same buffers, not copies
+		JSON.stringify(merged.gltf).should.equal(before);
+		got.scene.buffers.length.should.equal(merged.buffers.length);
+		got.scene.buffers.forEach(function (b, i) { b.should.equal(merged.buffers[i]); });
+		['a', 'b', 'c'].forEach(function (n) { partNode(got.scene, n).translation.should.eql(want.move[n], n); });
+		got.layout.move.should.eql(want.move);
+		got.layout.size.should.eql(want.size);
+		got.layout.rows.map(function (r) { return r.label; }).should.eql(['One', 'Two', '']);
+		// the part with no triangles: no box, no move, listed
+		got.empty.should.eql(['nothing']);
+		should.not.exist(partNode(got.scene, 'nothing').translation);
+		// every other field kept
+		var ga = partNode(got.scene, 'a');
+		ga.extras.mine.should.eql({ keep : [1, 2] }); ga.extensions.should.eql({ ACME_thing : { x : 1 } });
+		got.scene.gltf.meshes[ga.mesh].extras.mine.should.equal('mesh extra'); got.scene.gltf.meshes[ga.mesh].extensions.should.eql({ ACME_thing : { y : 2 } });
+		got.scene.gltf.extras.should.eql({ mine : 'root extra' }); got.scene.gltf.extensions.ACME_thing.should.eql({ z : 3 });
+		var strip = function (g) { var c = JSON.parse(JSON.stringify(g)); c.nodes.forEach(function (n) { delete n.translation; }); return JSON.stringify(c); };
+		strip(got.scene.gltf).should.equal(before);
+		// what a reader sees: each part's transform is its move
+		lib.Scenes.parts(got.scene).filter(function (p) { return p.id != 'nothing'; }).forEach(function (p) { p.transform.slice(12, 15).should.eql(want.move[p.id]); });
+		await validate(got.scene, 'the arranged scene');
+		// a part turned or scaled is refused: its box under the model frame would not be its bounds
+		partNode(merged, 'b').scale = [2, 2, 2];
+		(function () { lib.Shelf.arrange(merged, null); }).should.throw(/part "b".*scale/);
+	});
+
+	it('the pottery sample: every part\'s bounds are three\'s box of the geometry the editor draws, and the moves are main\'s layout on them @slow', async function () {
+		var d = JSON.parse(fs.readFileSync(path.join(root, 'editor/samples/ceramics/italy-by-period.graph.json'), 'utf8'));
+		var spec = d.view.shelf, view = lib.EngineClient.local().view('shelf');
+		var sets = { analysis : { scenes : [], boxes : {} }, view : { scenes : [], boxes : {} } }, checked = { analysis : 0, view : 0 };
+		var arrangeSet = function (which) {
+			var s = sets[which];
+			var got = lib.Shelf.arrange(lib.Scenes.merge(s.scenes), spec), want = mainLayout(s.boxes, spec);
+			got.empty.should.eql([]);
+			Object.keys(s.boxes).forEach(function (n) { partNode(got.scene, n).translation.should.eql(want.move[n], which + ' ' + n); });
+			s.scenes = [];
+			return Object.keys(s.boxes).length;
+		};
+		var counts = await new Promise(function (resolve, reject) {
+			var out = {};
+			var stop = view.listen(function (r) {
+				try {
+					if (r.kind == 'part') {
+						should.exist(r.scene, r.part + ': a scene');
+						var which = r.refine ? 'view' : 'analysis', part = lib.Scenes.parts(r.scene)[0], g = E.geometryOf(part);
+						g.computeBoundingBox();
+						var b = { min : g.boundingBox.min.toArray(), max : g.boundingBox.max.toArray() };
+						part.bounds.should.eql(b, which + ' ' + r.part + ': the bounds are three\'s box of the drawn geometry');
+						sets[which].boxes[r.part] = b; sets[which].scenes.push(r.scene); checked[which]++;
+					} else if (r.kind == 'shelf') out.analysis = arrangeSet('analysis');
+					else if (r.kind == 'done') { stop(); out.view = arrangeSet('view'); resolve(out); }
+				} catch (e) { stop(); reject(e); }
+			});
+			view.evaluate({ seq : 1, doc : d, shelf : true });
+		});
+		counts.analysis.should.equal(Object.keys(d.outputs).length);
+		counts.view.should.equal(counts.analysis);
+		checked.view.should.equal(checked.analysis);
+	});
+
+	it('editor/shelf.ts re-exports the scene\'s layout, so the editor and test/testCeramics.cjs use the moved code', function () {
+		var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'shelf.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+		m.exports.GAP.should.equal(lib.Shelf.GAP);
+		var boxes = { p : { min : [0, 0, 0], max : [3, 4, 5] }, q : { min : [1, 1, 1], max : [9, 2, 3] }, r : { min : [-2, -2, 0], max : [2, 2, 8] } };
+		m.exports.layout(boxes, null).should.eql(lib.Shelf.layout(boxes, null));
+		lib.Shelf.layout(boxes, null).move.should.eql(mainLayout(boxes, null).move);
+	});
+});

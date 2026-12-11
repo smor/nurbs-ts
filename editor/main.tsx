@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { Graph, Expr, EngineClient, Scenes } from "../src/index.js";
+import { Graph, Expr, EngineClient, Scenes, Shelf } from "../src/index.js";
 import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType, Scene, ScenePart } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
@@ -17,12 +17,11 @@ import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js
 import { ParamMenu } from "./controls/ParamMenu.js";
 import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
-import { layout } from "./shelf.js";
 import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge, dragClass, dragType, FAMILIES,
     literalText, literalHint, parseLiteral, writeLiteral, chipOf, chipAlways, conversionNote, failedText, LEGEND } from "./wires.js";
 import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
-import type { ShelfSpec, Box } from "./shelf.js";
+import type { ShelfSpec, ShelfLayout } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
 import { geometryOf, light } from "./geometry.js";
@@ -694,13 +693,16 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
             t.shelf.add( mesh );
         }
         for (const [name, m] of have) if (!parts.has( name )) { drop( m.geometry ); t.shelf.remove( m ); }
-        const boxes : { [name : string] : Box } = {};
-        for (const c of t.shelf.children) {
-            const b = (c as THREE.Mesh).geometry.boundingBox!;
-            boxes[c.name] = { min : [b.min.x, b.min.y, b.min.z], max : [b.max.x, b.max.y, b.max.z] };
-        }
-        const L = layout( boxes, shelfSpec() );
-        for (const c of t.shelf.children) c.position.set( ...L.move[c.name] );
+        // the drawn pieces' scenes as one, in the order they are drawn, laid out on its part nodes (Shelf.arrange: each
+        // part's box is its POSITION's bounds, the box of the vertices drawn); each piece goes where its node's translation says
+        const drawn = t.shelf.children.map( c => (c.userData.part as Part).scene! );
+        let L : ShelfLayout;
+        if (drawn.length > 0) {
+            const arranged = Shelf.arrange( Scenes.merge( drawn ), shelfSpec() );
+            const at = new Map( (arranged.scene.gltf.nodes ?? []).filter( n => n.translation != null ).map( n => [n.name ?? "", n.translation!] as [string, Array<number>] ) );
+            for (const c of t.shelf.children) { const m = at.get( c.name ); if (m != null) c.position.set( m[0], m[1], m[2] ); }
+            L = arranged.layout;
+        } else L = Shelf.layout( {}, shelfSpec() );
         // labels: periods on the left of their rows, forms above their columns
         for (const c of [...t.labels.children]) { t.labels.remove( c ); (c as CSS2DObject).element.remove(); }
         const label = ( text : string, note : string | undefined, cls : string, x : number, z : number ) => {
