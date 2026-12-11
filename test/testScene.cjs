@@ -550,6 +550,18 @@ describe("the scene file's rules", function () {
 		await validate(glb, 'UTF-8 names');
 	});
 
+	it("docs/scene.md's one-triangle part is what Scenes.part writes for one triangle named top with no looks, edges or seams, field for field", function () {
+		var md = fs.readFileSync(path.join(ROOT, 'docs/scene.md'), 'utf8'), at = md.indexOf('### A one-triangle part');
+		at.should.be.above(0);
+		var start = md.indexOf('```json', at) + 7, json = JSON.parse(md.slice(start, md.indexOf('```', start)));
+		var s = lib.Scenes.part({ id : 'tri', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['top'], normal : Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1]) }, edges : noLines(), seams : noLines(), looks : [] });
+		should(json).eql(JSON.parse(JSON.stringify(s.gltf)));
+		// the text around it: the buffer's bytes, and the views that hold the names and their offsets
+		md.slice(at, start).should.containEql('the binary\nbuffer has ' + s.buffers[0].byteLength + ' bytes');
+		var table = s.gltf.extensions.EXT_structural_metadata.propertyTables[0].properties.name, after = md.slice(md.indexOf('```', start) + 3, md.indexOf('```', start) + 200);
+		after.should.containEql('Buffer view ' + table.values + ' holds the UTF-8 bytes of the names, buffer view ' + table.stringOffsets + ' the offsets `[0, 3]`');
+	});
+
 	it("-0 in a float accessor comes back byte-equal; -0 in the JSON comes back as 0, as docs/scene.md says", function () {
 		var o = { pos : Float32Array.from([-0, -0, 0, 1, 0, -0, 0, 1, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : new Float32Array(9) };
 		var s = lib.Scenes.part({ id : 'z', mesh : o, edges : noLines(), seams : noLines(), looks : [] });

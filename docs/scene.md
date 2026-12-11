@@ -98,9 +98,16 @@ buffer has 128 bytes; the corners' normals are all their vertices' NORMAL, so `c
       "attributes": { "POSITION": 0, "NORMAL": 1, "_FEATURE_ID_0": 2 }, "indices": 3, "mode": 4,
       "extensions": { "EXT_mesh_features": { "featureIds": [
         { "featureCount": 1, "attribute": 0, "propertyTable": 0, "label": "face" }] } },
-      "extras": { "nurbs-ts": { "role": "faces" } }
+      "extras": { "nurbs-ts": { "role": "faces" } },
+      "material": 0
     }],
     "extras": { "nurbs-ts": { "looks": [], "cornerNormals": {} } }
+  }],
+  "materials": [{
+    "name": "plain",
+    "pbrMetallicRoughness": { "baseColorFactor": [0.27467731206038465, 0.386429433787049, 0.5209955732043543, 1],
+      "metallicFactor": 0.15, "roughnessFactor": 0.45 },
+    "extras": { "nurbs-ts": { "role": "plain" } }
   }],
   "accessors": [
     { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [10, 10, 0] },
@@ -124,7 +131,9 @@ buffer has 128 bytes; the corners' normals are all their vertices' NORMAL, so `c
 }
 ```
 
-(Buffer view 5 holds the UTF-8 bytes of the names, buffer view 6 the offsets `[0, 3]` of each name in them.)
+(Buffer view 4 holds the UTF-8 bytes of the names, buffer view 5 the offsets `[0, 3]` of each name in them. The triangle
+wears the plain material, the editor's plain look, since no look names its face. `test/testScene.cjs` checks that this
+example is what `Scenes.part` writes.)
 
 ## A view as a scene
 
