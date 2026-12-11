@@ -3,7 +3,8 @@
 //   node scripts/check-ratchets.mjs [base]      base defaults to $RATCHET_BASE, then origin/main
 //
 // Compared: the lint warning cap, the coverage thresholds, the strict compiler flags, the list of files exempt from
-// the determinism rule, and that the ratchets script still checks the strictness counts (audit-strictness.mjs).
+// the determinism rule, that the ratchets script still checks the strictness counts (audit-strictness.mjs), and the
+// counts the standard tools are held to: eslint-suppressions.json and quality-baseline.json (audit-tools.mjs).
 // Exits non-zero, naming each loosened gate.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -18,8 +19,10 @@ function atBase(path) {
     }
 }
 
+// the working tree of the repository the script runs in, so that it can be tested on a repository made for the test
+const top = execFileSync("git", [ "rev-parse", "--show-toplevel" ], { encoding: "utf8" }).trim();
 function current(path) {
-    return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+    return readFileSync(`${top}/${path}`, "utf8");
 }
 
 // tsconfig.json may hold comments; strip them before parsing
@@ -67,6 +70,41 @@ for (const [ k, v ] of Object.entries(covWas)) {
 // the strictness counts (scripts/audit-strictness.mjs, #297) are checked by the ratchets script itself
 const audits = pkg => /audit-strictness\.mjs\s+--check/.test(pkg.scripts?.ratchets ?? "");
 if (audits(was) && !audits(now)) problems.push("the strictness counts (audit-strictness.mjs --check) were taken out of the ratchets script");
+
+// the typed lint problems held by ESLint's suppressions, and the counts in the tools' baseline (#299), may only fall
+const suppressed = text => {
+    const out = new Map();
+    for (const [ file, rules ] of Object.entries(JSON.parse(text))) {
+        for (const [ rule, { count } ] of Object.entries(rules)) out.set(`${file}: ${rule}`, count);
+    }
+    return out;
+};
+const supWasText = atBase("eslint-suppressions.json");
+if (supWasText !== null) {
+    let supNowText = null;
+    try { supNowText = current("eslint-suppressions.json"); } catch { problems.push("eslint-suppressions.json was removed"); }
+    if (supNowText !== null) {
+        const was = suppressed(supWasText);
+        for (const [ k, n ] of suppressed(supNowText)) {
+            if (n > (was.get(k) ?? 0)) problems.push(`eslint-suppressions.json holds more for ${k}: ${was.get(k) ?? 0} → ${n}`);
+        }
+    }
+}
+const qualityWasText = atBase("quality-baseline.json");
+if (qualityWasText !== null) {
+    const qWas = JSON.parse(qualityWasText), qNow = JSON.parse(current("quality-baseline.json"));
+    for (const [ flag, files ] of Object.entries(qNow.tsc ?? {})) {
+        // a flag the base had already turned on is held by the compiler flag check below
+        const was = qWas.tsc?.[flag];
+        if (was === undefined) continue;
+        for (const [ f, n ] of Object.entries(files)) {
+            if (n > (was[f] ?? 0)) problems.push(`quality-baseline.json: ${flag} errors in ${f} went up: ${was[f] ?? 0} → ${n}`);
+        }
+    }
+    if ((qNow.cycles ?? 0) > (qWas.cycles ?? 0)) problems.push(`quality-baseline.json: import cycles went up: ${qWas.cycles} → ${qNow.cycles}`);
+}
+const gates = pkg => [ "gate:fast", "check" ].filter(k => /\baudit:tools\b/.test(pkg.scripts?.[k] ?? ""));
+for (const k of gates(was)) if (!gates(now).includes(k)) problems.push(`audit:tools was taken out of the ${k} script`);
 
 const tsWasText = atBase("tsconfig.json");
 if (tsWasText !== null) {
