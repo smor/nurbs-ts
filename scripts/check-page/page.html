@@ -335,19 +335,25 @@ const draw = loaded => {
   if (handle === null) handle = SceneViewer.mount($('scene-cv'), $('scene-label'), loaded); else handle.show(loaded);
   $('scene-hint').textContent = handle === null ? '' : 'Drag to turn · pinch or scroll to zoom · point at a face';
 };
-const open = async files => {
+// Each load (the embedded file, then each selection) takes the next generation before it reads anything; only the latest
+// may draw or write its error, so a slow earlier file that finishes, or fails, after a later one changes nothing.
+let generation = 0;
+const open = async read => {
+  const mine = ++generation;
   error('');
   try {
     if (typeof SceneViewer === 'undefined') throw new Error('the glTF viewer did not load');
-    draw(await SceneViewer.load(files));
-  } catch (e) { error('This file could not be drawn: ' + String(e && e.message || e)); }
+    const loaded = await SceneViewer.load(await read());
+    if (mine === generation) draw(loaded);
+  } catch (e) { if (mine === generation) error('This file could not be drawn: ' + String(e && e.message || e)); }
 };
-open({ glb });
-$('scene-input').addEventListener('change', async e => {
+open(async () => ({ glb }));
+$('scene-input').addEventListener('change', e => {
   const list = [ ...e.target.files ], by = ext => list.find(f => f.name.toLowerCase().endsWith(ext));
   if (list.length === 0) return;
-  if (by('.glb')) return open({ glb: new Uint8Array(await by('.glb').arrayBuffer()) });
-  if (by('.gltf') && by('.bin')) return open({ gltf: await by('.gltf').text(), bin: new Uint8Array(await by('.bin').arrayBuffer()), binName: by('.bin').name });
+  if (by('.glb')) return open(async () => ({ glb: new Uint8Array(await by('.glb').arrayBuffer()) }));
+  if (by('.gltf') && by('.bin')) return open(async () => ({ gltf: await by('.gltf').text(), bin: new Uint8Array(await by('.bin').arrayBuffer()), binName: by('.bin').name }));
+  generation++;
   error(by('.gltf') ? 'Pick the .gltf together with the .bin it names.' : 'Pick a .glb, or a .gltf together with its .bin.');
 });
 }

@@ -18,6 +18,8 @@ describe("Layering: the scene's import rule and the package rule", function(){
 		fs.mkdirSync(path.join(dir, 'scripts'));
 		fs.copyFileSync(script, path.join(dir, 'scripts', 'check-layers.mjs'));
 		fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ dependencies : pkg.dependencies }));
+		// the script reads the sources with TypeScript's parser, which it imports from node_modules
+		fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
 	});
 	afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
 
@@ -101,8 +103,8 @@ describe("Layering: the scene's import rule and the package rule", function(){
 		r.status.should.equal(0, r.out);
 	});
 
-	// The comment blanking has to know no JavaScript grammar to be safe: the `from` form is read on the raw source, as it was
-	// before #194, so a regex literal or a template string that looks like the start of a comment hides nothing.
+	// The sources are read by TypeScript's parser, which knows regex literals, template strings and comments: a regex literal
+	// that looks like the start of a comment hides nothing, and a specifier inside a string is no import (CodeRabbit on #295).
 	it('refuses a view import that follows a regex literal that looks like a block comment', function(){
 		refused({ 'view/Inspect.ts' : 'export const i = 1;\n',
 			'scene/A.ts' : 'const r = /a\\/*/;\nimport { X } from "../view/Inspect.js";\n/** doc */\nexport const a = [r, X];\n' },
@@ -114,6 +116,23 @@ describe("Layering: the scene's import rule and the package rule", function(){
 			'scene/B.ts' : 'const r = /`/;\nimport * as THREE from "three";\nexport const b = [r, THREE];\n',
 			'solid/C.ts' : 'const q = /"/;\nconst d = /\\/*/;\nimport * as R from "react";\nexport const c = [q, d, R];\n' },
 			[ 'scene/B.ts:2', 'solid/C.ts:3', '"three"', '"react"' ]);
+	});
+
+	it('refuses a side-effect import of a package that follows a regex literal that looks like a block comment', function(){
+		refused({ 'scene/A.ts' : 'const r = /a\\/*/;\nimport "three";\n/** doc */\nexport const a = r;\n' },
+			[ 'scene/A.ts:2', '"three"', 'the scene imports no package' ]);
+	});
+
+	it('refuses a side-effect import that follows another statement on the same line', function(){
+		refused({ 'scene/A.ts' : 'export const n = 1; import "three";\n' }, [ 'scene/A.ts:1', '"three"', 'the scene imports no package' ]);
+	});
+
+	it('takes a require call inside a string for no import, and still finds one inside a template interpolation', function(){
+		write('scene/A.ts', 'export const text = \'require("three")\';\n');
+		var r = check();
+		r.status.should.equal(0, r.out);
+		write('scene/B.ts', 'export const t = `${ require( "three" ) }`;\n');
+		refused({}, [ 'scene/B.ts:1', '"three"', '1 layering violation(s)' ]);
 	});
 
 	it('passes the real tree: npm run layers', function(){

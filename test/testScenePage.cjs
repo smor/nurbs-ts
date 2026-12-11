@@ -21,11 +21,27 @@ var read = function (p) { return JSON.parse(fs.readFileSync(path.join(root, p), 
 var mod = function (f) { return import(url.pathToFileURL(path.join(root, 'scripts/check-page', f)).href); };
 var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
 // the viewer's bundle run with the globals a loader needs and nothing else: no window, no document, no nurbs-ts
-var run = function (bundle) {
-	var sandbox = { AbortController : AbortController, TextDecoder : TextDecoder, TextEncoder : TextEncoder, navigator : { userAgent : 'node' }, setTimeout : setTimeout, clearTimeout : clearTimeout, console : console };
+var run = function (bundle, more) {
+	var sandbox = Object.assign({ AbortController : AbortController, TextDecoder : TextDecoder, TextEncoder : TextEncoder, navigator : { userAgent : 'node' }, setTimeout : setTimeout, clearTimeout : clearTimeout, console : console }, more || {});
 	vm.runInNewContext(bundle, sandbox, { filename : 'scene-viewer.bundle.js' });
 	return sandbox.SceneViewer;
 };
+// a small part: two triangles on a 10 mm square, two named faces, one edge
+var nothing = function () { return { pos : new Float32Array(0), idx : new Uint32Array(0) }; };
+var tiny = function () {
+	return lib.Scenes.part({ id : 'tiny', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2, 0, 2, 3]), face : Uint32Array.from([0, 1]),
+		names : ['a', 'b'], normal : new Float32Array(18) }, edges : { pos : Float32Array.from([0, 0, 0, 10, 0, 0]), idx : Uint32Array.from([0, 1]) }, seams : nothing(), looks : [] });
+};
+// a .glb of a glTF JSON and its BIN bytes, as docs/scene.md lays it out
+var glbOf = function (json, bin) {
+	var j = new TextEncoder().encode(JSON.stringify(json)), jl = Math.ceil(j.length / 4) * 4, bl = Math.ceil(bin.length / 4) * 4;
+	var out = new Uint8Array(28 + jl + bl), dv = new DataView(out.buffer);
+	dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+	dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true); out.fill(0x20, 20, 20 + jl); out.set(j, 20);
+	dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true); out.set(bin, 28 + jl);
+	return out;
+};
+
 // the first output of a document with its packed meshes, the analysis mesh first (the engine's order)
 var evaluate = function (file) {
 	var d = read(file), out = Object.keys(d.outputs)[0], graph = new lib.Graph(), r = graph.evaluate(d, { output : out });
@@ -68,6 +84,14 @@ describe('the check page: the scene viewer (#194)', function () {
 		}
 	});
 
+	it('the viewer keeps a face name that starts with U+FEFF, as Scenes.parts does (CodeRabbit on #295, finding 9)', async function () {
+		var V = run(bundle.text);
+		var scene = lib.Scenes.part({ id : 'bom', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2, 0, 2, 3]), face : Uint32Array.from([0, 1]),
+			names : ['\uFEFFtop', 'top'], normal : new Float32Array(18) }, edges : nothing(), seams : nothing(), looks : [] });
+		var loaded = await V.load({ glb : lib.Scenes.toGlb(scene) });
+		JSON.stringify(loaded.parts[0].names).should.equal(JSON.stringify(['\uFEFFtop', 'top']));
+	});
+
 	it('the viewer reads the library\'s files: the same arrays and the same face names, from a .glb and from a .gltf plus .bin @slow', async function () {
 		var V = run(bundle.text);
 		for (var f of [ VASE, SIX ]) {
@@ -95,6 +119,106 @@ describe('the check page: the scene viewer (#194)', function () {
 		refused = null;
 		try { await V.load({ gltf : g.json.replace('"vase.bin"', '"data:application/octet-stream;base64,AAAA"'), bin : g.bin }); } catch (x) { refused = x.message; }
 		should(refused).match(/must name a \.bin file next to it/);
+	});
+
+	it('the viewer fetches nothing: a .glb naming an external buffer and a .gltf naming an external image are refused, naming the URL, before any fetch', async function () {
+		var fetched = [];
+		var V = run(bundle.text, { fetch : function (r) { fetched.push(String(r && r.url || r)); return Promise.reject(new Error('no network in this test')); }, Request : Request, Headers : Headers, AbortSignal : AbortSignal, self : { URL : URL } });
+		var scene = tiny(), glb = lib.Scenes.toGlb(scene), jl = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);
+		var json = JSON.parse(Buffer.from(glb.subarray(20, 20 + jl)).toString('utf8')), bin = glb.subarray(28 + jl);
+		// the POSITION view moved to a second buffer that names an https URL
+		json.buffers.push({ uri : 'https://example.invalid/far.bin', byteLength : 64 });
+		json.bufferViews[json.accessors[json.meshes[0].primitives[0].attributes.POSITION].bufferView].buffer = 1;
+		var refused = null;
+		try { await V.load({ glb : glbOf(json, bin) }); } catch (e) { refused = e.message; }
+		should(refused).match(/loads nothing from the network: the file names "https:\/\/example\.invalid\/far\.bin"/);
+		// a .gltf whose material names an image by a URL relative to the page
+		var gl = lib.Scenes.toGltf(scene, 'tiny.bin'), g = JSON.parse(gl.json);
+		g.images = [{ uri : 'texture.png' }]; g.textures = [{ source : 0 }]; g.materials[0].pbrMetallicRoughness.baseColorTexture = { index : 0 };
+		refused = null;
+		try { await V.load({ gltf : JSON.stringify(g), bin : gl.bin, binName : 'tiny.bin' }); } catch (e) { refused = e.message; }
+		should(refused).match(/loads nothing from the network: the file names "texture\.png"/);
+		fetched.should.eql([]);
+		// the file as written still loads, its two names read
+		JSON.stringify((await V.load({ glb : glb })).parts[0].names).should.equal('["a","b"]');
+	});
+
+	it('the viewer releases a replaced scene: every geometry, material and texture of the old one that the new one does not share is disposed, none of the new', async function () {
+		var V = run(bundle.text), glb = lib.Scenes.toGlb(tiny());
+		var a = await V.load({ glb : glb }), b = await V.load({ glb : glb });
+		var listen = function (root) {
+			var list = [], seen = new Set();
+			root.traverse(function (o) {
+				[o.geometry].concat(o.material || []).forEach(function (r) {
+					if (!r || seen.has(r)) return; seen.add(r);
+					var item = { r : r, disposed : 0 }; r.addEventListener('dispose', function () { item.disposed++; }); list.push(item);
+				});
+			});
+			return list;
+		};
+		var la = listen(a.gltf.scene), lb = listen(b.gltf.scene);
+		la.length.should.be.above(2); // two primitives' geometries (faces, edges) and their materials
+		V.release(a.gltf.scene, b.gltf.scene).should.equal(la.length);
+		la.forEach(function (x) { x.disposed.should.equal(1); });
+		lb.forEach(function (x) { x.disposed.should.equal(0); });
+		// a replacement that shares the old one's geometries and materials (a clone) frees nothing; neither does showing the same scene again
+		V.release(b.gltf.scene, b.gltf.scene.clone()).should.equal(0);
+		V.release(b.gltf.scene, b.gltf.scene).should.equal(0);
+		lb.forEach(function (x) { x.disposed.should.equal(0); });
+	});
+
+	it('the scene file names its .bin by an encoded URI and keeps the plain name for the download; the viewer opens the pair', async function () {
+		var D = await mod('data.mjs'), V = run(bundle.text);
+		var engine = new Map([[ 'body', { view : { scene : tiny() } } ]]);
+		var f = D.sceneFileOf(lib, { outputs : { body : '@body' } }, 'samples/part%.graph.json', engine);
+		f.name.should.equal('part%');
+		JSON.parse(f.gltf).buffers[0].uri.should.equal('part%25.bin');
+		decodeURIComponent(JSON.parse(f.gltf).buffers[0].uri).should.equal(f.name + '.bin');
+		var loaded = await V.load({ gltf : f.gltf, bin : Buffer.from(f.bin, 'base64'), binName : 'part%.bin' });
+		JSON.stringify(loaded.parts[0].names).should.equal('["a","b"]');
+		// a plain name is written as it is
+		JSON.parse(D.sceneFileOf(lib, { outputs : { body : '@body' } }, 'samples/vase.graph.json', engine).gltf).buffers[0].uri.should.equal('vase.bin');
+	});
+
+	it('the scene band draws only the latest file: an earlier one that finishes or fails late changes nothing, the embedded file included', async function () {
+		var html = fs.readFileSync(path.join(root, 'scripts/check-page/page.html'), 'utf8');
+		var band = html.slice(html.lastIndexOf('<!--scene-file-->'), html.lastIndexOf('<!--/scene-file-->')); // the band's script, after its markup
+		var code = band.slice(band.lastIndexOf('<script>') + 8, band.lastIndexOf('</script>'));
+		// a page of stubs: elements that keep their text, and a viewer whose loads finish when the test says
+		var els = {}, $ = function (id) { return els[id] || (els[id] = { id : id, textContent : '', listeners : {}, append : function () {}, addEventListener : function (t, f) { this.listeners[t] = f; } }); };
+		var pending = [], drawn = [];
+		var SceneViewer = {
+			load : function (files) { return new Promise(function (resolve, reject) { pending.push({ files : files, resolve : resolve, reject : reject }); }); },
+			mount : function (cv, label, loaded) { drawn.push(loaded); return { show : function (l) { drawn.push(l); } }; }
+		};
+		var data = { data : { sceneFile : { name : 'x', glb : Buffer.from('glb').toString('base64'), gltf : '{}', bin : '' } } };
+		els.data = { textContent : JSON.stringify(data) };
+		var context = { document : { getElementById : $, createElement : function () { return { append : function () {}, addEventListener : function () {} }; }, body : { append : function () {} } },
+			SceneViewer : SceneViewer, atob : function (b) { return Buffer.from(b, 'base64').toString('latin1'); }, TextEncoder : TextEncoder, Uint8Array : Uint8Array, URL : URL, Blob : Blob, setTimeout : setTimeout, console : console };
+		vm.runInNewContext(code, context, { filename : 'scene-band.js' });
+		var tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+		var file = function (name) { return { name : name, arrayBuffer : function () { return Promise.resolve(new TextEncoder().encode(name).buffer); }, text : function () { return Promise.resolve(name); } }; };
+		var pick = async function (names) { $('scene-input').listeners.change({ target : { files : names.map(file) } }); await tick(); };
+		await tick();
+		pending.length.should.equal(1); // the embedded file is loading
+		// A, then B; B finishes first, then the embedded file and A finish late: only B is drawn
+		await pick(['a.glb']); await pick(['b.glb']);
+		pending.length.should.equal(3);
+		pending[2].resolve('B'); await tick();
+		pending[0].resolve('embedded'); pending[1].resolve('A'); await tick();
+		drawn.should.eql(['B']);
+		// C fails late after D was picked and drawn: C's error is not shown beside D
+		await pick(['c.glb']); await pick(['d.glb']);
+		pending[4].resolve('D'); await tick();
+		pending[3].reject(new Error('C is broken')); await tick();
+		drawn.should.eql(['B', 'D']);
+		$('scene-error').textContent.should.equal('');
+		// the latest one's own error is shown; a wrong selection after a pending load wins over it
+		await pick(['e.glb']); pending[5].reject(new Error('E is broken')); await tick();
+		$('scene-error').textContent.should.match(/E is broken/);
+		await pick(['f.glb']); await pick(['g.gltf']); pending[6].resolve('F'); await tick();
+		drawn.should.eql(['B', 'D']);
+		$('scene-error').textContent.should.match(/Pick the \.gltf together with the \.bin it names/);
 	});
 
 	it('the viewer names the face under a ray, as the library names that triangle: rays onto every 7th triangle of the vase\'s view part @slow', async function () {

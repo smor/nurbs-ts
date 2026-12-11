@@ -104,12 +104,13 @@ export class ViewScene {
      * named by the primitive's extras, one number per segment or triangle (item indices are exact in float32).
      *
      * A non-finite number in a normal or a field is written as -3.4028234663852886e38 (glTF has no NaN), which the
-     * primitive's extras name and `read` turns back into NaN.
+     * primitive's extras name and `read` turns back into NaN. A finite field value or `_VIEW_NORMAL` number that is that
+     * marker in float32 is refused, since it would come back as NaN.
      *
      * Refuses what no viewer could draw, naming the layer and the problem: a non-finite position, positions that are
      * not three per vertex, normals or field values that are not as many as the vertices, indices that are not whole
      * numbers within the vertices or not a multiple of two (lines) or three (triangles), and a pick that is not a
-     * whole number below 2^24.
+     * whole number below 2^24, and a finite field value or normal number equal to the no-data marker.
      */
     public static of( view : View ) : Scene {
         const pack = new Pack(), materials : Array<GltfMaterial> = [], meshes : Array<GltfMesh> = [];
@@ -183,12 +184,18 @@ export class ViewScene {
             let unit = true;
             for (let i = 0; i < nVert && unit; i++) { const len = lengthOf( nrm, i ); unit = Number.isFinite( len ) && Math.abs( len - 1 ) < VIEW_NORMAL_LENGTH_TOL; }
             if (unit) attributes["NORMAL"] = array( nrm, "VEC3" );
-            else attributes["_VIEW_NORMAL"] = array( nrm.map( x => Number.isFinite( x ) ? x : NO_DATA ), "VEC3" );
+            else {
+                for (let i = 0; i < nrm.length; i++) if (nrm[i] == NO_DATA) refuse( `normals[${i}] is ${l.normals[i]}, the marker of no data, which would read back as NaN` );
+                attributes["_VIEW_NORMAL"] = array( nrm.map( x => Number.isFinite( x ) ? x : NO_DATA ), "VEC3" );
+                extras["noData"] = NO_DATA;
+            }
         }
         const fields = Object.entries( l.fields ?? {} );
         if (fields.length > 0) {
             extras["fields"] = fields.map( ( [name, f], n ) => {
                 if (f.values.length != nVert) refuse( `field "${name}" has ${f.values.length} values for ${nVert} vertices` );
+                // a finite value that is the marker once in float32 would read back as NaN: refused, never changed
+                for (let i = 0; i < nVert; i++) if (Math.fround( f.values[i] ) == NO_DATA) refuse( `field "${name}" value ${i} is ${f.values[i]}, the marker of no data, which would read back as NaN` );
                 attributes[`_FIELD_${n}`] = array( Float32Array.from( f.values, x => Number.isFinite( Math.fround( x ) ) ? x : NO_DATA ), "SCALAR" );
                 return { name, unit : f.unit, symmetric : f.symmetric };
             } );
@@ -218,6 +225,7 @@ export class ViewScene {
      * scene's buffer (nothing is copied), except a normal list or a field that held a non-finite number, which is copied
      * once to put NaN back. A layer with no mesh reads back with empty arrays.
      *
+     * The nodes of parts (`extras["nurbs-ts"].part`, which `Scenes.merge` puts after a view) are not layers and are passed by.
      * Refuses a scene that is not a view (no view data in the scene's extras, or a node with no layer data), one written
      * by a newer version of the scene's conventions, and an accessor `Scenes.array` refuses.
      */
@@ -228,7 +236,8 @@ export class ViewScene {
         if (typeof v["title"] != "string" || !VIEW_KINDS.includes( v["kind"] as string ) || !isFacts( v["facts"] ) || !Array.isArray( v["items"] ))
             throw new Error( "ViewScene.read: the scene holds no view (its extras have no title, kind, facts and items)" );
         const root = g.nodes?.[g.scenes?.[g.scene ?? 0]?.nodes?.[0] ?? 0];
-        const layers = ( root?.children ?? [] ).map( n => ViewScene.layer( scene, n ) );
+        // (a part that Scenes.merge put after the view, under the same frame, is no layer: Scenes.parts reads it)
+        const layers = ( root?.children ?? [] ).filter( n => ours( g.nodes?.[n] )["part"] !== true ).map( n => ViewScene.layer( scene, n ) );
         const items = ( v["items"] as Array<GltfExtras> ).map( ( it, i ) => {
             if (typeof it["label"] != "string" || typeof it["type"] != "string" || !isFacts( it["facts"] ) || !Array.isArray( it["overlay"] ))
                 throw new Error( `ViewScene.read: item ${i} of the scene's extras is not a label, type, facts and overlay` );

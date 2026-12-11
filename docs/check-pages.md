@@ -87,7 +87,11 @@ the page as a data URL, plus a face-name lookup written from `scene.md` alone. I
 seams, and names the face under the pointer or the finger, read from the file's `_FEATURE_ID_0` and the property table of
 `EXT_structural_metadata`. It contains no nurbs-ts code: `build.mjs` refuses a bundle with an input under `src/` or
 `dist/`, and `test/testScenePage.cjs` runs the bundle in Node against the library's files. The band loads nothing from the
-network (the parts viewer above it still loads three.js r128 from cdnjs).
+network (the parts viewer above it still loads three.js r128 from cdnjs): the viewer's loading manager refuses any resource
+URL but `blob:` and `data:`, so a file that names an external buffer or image is refused, naming the URL, before any fetch.
+The `.gltf` names its `.bin` by an encoded URI (`part%25.bin` for `part%.bin`), while the download keeps the plain name. Only
+the latest file picked is drawn: an earlier one that finishes or fails later changes nothing, and a scene that is replaced has
+its geometries, materials and textures disposed.
 
 `--scenes` adds a table, "Scenes, per document": a row for the analysis mesh and one for the view mesh of every output
 given, each a glTF part (taken from the scene the engine's reply carries, through `EngineClient.local()`, and said by the row's `source`
