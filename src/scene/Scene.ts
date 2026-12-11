@@ -186,23 +186,29 @@ interface Built {
  */
 const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
     const { pos, idx, face, normal } = mesh, nTri = face.length, nPos = pos.length / 3;
-    const at = new Map<number, number>();
+    // the split vertices of each mesh vertex, one per face it is on, as a list through typed arrays: `first[v]` is the
+    // latest split vertex made from v (-1: none yet), `next[m]` the one made before m from the same vertex, `from[m]`
+    // the corner that made m (its face is that corner's triangle's). The split vertices are numbered in the order their
+    // first corner comes. Every array is then made at its final size (#194: on the pottery shelf, arrays sized for
+    // every corner and then copied were about 650 MB a request, and their collection fell outside the timed scene).
+    const first = new Int32Array( nPos ).fill( -1 ), next = new Int32Array( idx.length ), from = new Uint32Array( idx.length );
     const out = new Uint32Array( idx.length );
-    const position = new Float32Array( idx.length * 3 ), vnormal = new Float32Array( idx.length * 3 ), vface = new Float32Array( idx.length );
-    const given = new Uint8Array( idx.length );
     let n = 0;
     for (let t = 0; t < nTri; t++) for (let k = 0; k < 3; k++) {
-        const v = idx[3 * t + k], key = face[t] * nPos + v;
-        let m = at.get( key );
-        if (m == null) {
-            m = n++; at.set( key, m );
-            position[3 * m] = pos[3 * v]; position[3 * m + 1] = pos[3 * v + 1]; position[3 * m + 2] = pos[3 * v + 2];
-            vface[m] = face[t];
-            const c = 9 * t + 3 * k, x = normal[c], y = normal[c + 1], z = normal[c + 2];
-            // the engine's exact normal where it has one: (0, 0, 0) and -0 both mean none, as in the editor
-            if (x != 0 || y != 0 || z != 0) { vnormal[3 * m] = x; vnormal[3 * m + 1] = y; vnormal[3 * m + 2] = z; given[m] = 1; }
-        }
+        const v = idx[3 * t + k], f = face[t];
+        let m = first[v];
+        while (m >= 0 && face[(from[m] - from[m] % 3) / 3] != f) m = next[m];
+        if (m < 0) { m = n++; from[m] = 3 * t + k; next[m] = first[v]; first[v] = m; }
         out[3 * t + k] = m;
+    }
+    const position = new Float32Array( 3 * n ), vnormal = new Float32Array( 3 * n ), vface = new Float32Array( n ), given = new Uint8Array( n );
+    for (let m = 0; m < n; m++) {
+        const c = from[m], t = (c - c % 3) / 3, v = idx[c];
+        position[3 * m] = pos[3 * v]; position[3 * m + 1] = pos[3 * v + 1]; position[3 * m + 2] = pos[3 * v + 2];
+        vface[m] = face[t];
+        const x = normal[3 * c], y = normal[3 * c + 1], z = normal[3 * c + 2];
+        // the engine's exact normal where it has one: (0, 0, 0) and -0 both mean none, as in the editor
+        if (x != 0 || y != 0 || z != 0) { vnormal[3 * m] = x; vnormal[3 * m + 1] = y; vnormal[3 * m + 2] = z; given[m] = 1; }
     }
     // three.js computeVertexNormals on the split vertices: for each triangle in order, the cross product
     // (c - b) x (a - b) of its float32 corners added to each vertex's sum, every sum rounded to float32 after each
@@ -229,7 +235,7 @@ const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
         const s = 1 / len;
         vnormal[3 * m] = x * s; vnormal[3 * m + 1] = y * s; vnormal[3 * m + 2] = z * s;
     }
-    return { nVertices : n, position : position.slice( 0, 3 * n ), normal : vnormal.slice( 0, 3 * n ), face : vface.slice( 0, n ), out };
+    return { nVertices : n, position, normal : vnormal, face : vface, out };
 };
 
 // ---------------------------------------------------------------- reading helpers
