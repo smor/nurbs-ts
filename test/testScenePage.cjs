@@ -172,6 +172,47 @@ describe('the check page: the scene viewer (#194)', function () {
 		JSON.parse(D.sceneFileOf(lib, { outputs : { body : '@body' } }, 'samples/vase.graph.json', engine).gltf).buffers[0].uri.should.equal('vase.bin');
 	});
 
+	it('the scene band draws only the latest file: an earlier one that finishes or fails late changes nothing, the embedded file included', async function () {
+		var html = fs.readFileSync(path.join(root, 'scripts/check-page/page.html'), 'utf8');
+		var band = html.slice(html.lastIndexOf('<!--scene-file-->'), html.lastIndexOf('<!--/scene-file-->')); // the band's script, after its markup
+		var code = band.slice(band.lastIndexOf('<script>') + 8, band.lastIndexOf('</script>'));
+		// a page of stubs: elements that keep their text, and a viewer whose loads finish when the test says
+		var els = {}, $ = function (id) { return els[id] || (els[id] = { id : id, textContent : '', listeners : {}, append : function () {}, addEventListener : function (t, f) { this.listeners[t] = f; } }); };
+		var pending = [], drawn = [];
+		var SceneViewer = {
+			load : function (files) { return new Promise(function (resolve, reject) { pending.push({ files : files, resolve : resolve, reject : reject }); }); },
+			mount : function (cv, label, loaded) { drawn.push(loaded); return { show : function (l) { drawn.push(l); } }; }
+		};
+		var data = { data : { sceneFile : { name : 'x', glb : Buffer.from('glb').toString('base64'), gltf : '{}', bin : '' } } };
+		els.data = { textContent : JSON.stringify(data) };
+		var context = { document : { getElementById : $, createElement : function () { return { append : function () {}, addEventListener : function () {} }; }, body : { append : function () {} } },
+			SceneViewer : SceneViewer, atob : function (b) { return Buffer.from(b, 'base64').toString('latin1'); }, TextEncoder : TextEncoder, Uint8Array : Uint8Array, URL : URL, Blob : Blob, setTimeout : setTimeout, console : console };
+		vm.runInNewContext(code, context, { filename : 'scene-band.js' });
+		var tick = function () { return new Promise(function (r) { setImmediate(r); }); };
+		var file = function (name) { return { name : name, arrayBuffer : function () { return Promise.resolve(new TextEncoder().encode(name).buffer); }, text : function () { return Promise.resolve(name); } }; };
+		var pick = async function (names) { $('scene-input').listeners.change({ target : { files : names.map(file) } }); await tick(); };
+		await tick();
+		pending.length.should.equal(1); // the embedded file is loading
+		// A, then B; B finishes first, then the embedded file and A finish late: only B is drawn
+		await pick(['a.glb']); await pick(['b.glb']);
+		pending.length.should.equal(3);
+		pending[2].resolve('B'); await tick();
+		pending[0].resolve('embedded'); pending[1].resolve('A'); await tick();
+		drawn.should.eql(['B']);
+		// C fails late after D was picked and drawn: C's error is not shown beside D
+		await pick(['c.glb']); await pick(['d.glb']);
+		pending[4].resolve('D'); await tick();
+		pending[3].reject(new Error('C is broken')); await tick();
+		drawn.should.eql(['B', 'D']);
+		$('scene-error').textContent.should.equal('');
+		// the latest one's own error is shown; a wrong selection after a pending load wins over it
+		await pick(['e.glb']); pending[5].reject(new Error('E is broken')); await tick();
+		$('scene-error').textContent.should.match(/E is broken/);
+		await pick(['f.glb']); await pick(['g.gltf']); pending[6].resolve('F'); await tick();
+		drawn.should.eql(['B', 'D']);
+		$('scene-error').textContent.should.match(/Pick the \.gltf together with the \.bin it names/);
+	});
+
 	it('the viewer names the face under a ray, as the library names that triangle: rays onto every 7th triangle of the vase\'s view part @slow', async function () {
 		var V = run(bundle.text), e = evaluate(VASE), scene = lib.Parts.of(e.out, e.r, e.view).scene, part = lib.Scenes.parts(scene)[0];
 		var loaded = await V.load({ glb : lib.Scenes.toGlb(scene) });
