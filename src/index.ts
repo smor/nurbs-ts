@@ -164,7 +164,7 @@ import { Meshes } from "./engine/Meshes.js";
 import { Parts } from "./engine/Parts.js";
 import { FaceEdges } from "./solid/FaceEdges.js";
 export type { EdgeLines, FaceEdgeLines } from "./solid/FaceEdges.js";
-export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
+export type { CornerNormal, PackedMesh, PackOptions } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
 export type { EngineSend, EngineOptions } from "./engine/Engine.js";
 import { EngineClient, EngineView } from "./engine/Client.js";

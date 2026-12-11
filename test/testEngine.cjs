@@ -106,6 +106,40 @@ describe("engine (src/engine)", function () {
 		failed[0].ms.should.be.a.Number();
 	});
 
+	it("packs into working buffers with reuse: the same bytes as fresh arrays, nothing to transfer, overwritten by the next packing", function () {
+		var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
+		var same = function (got, want, what) {
+			['pos', 'idx', 'face', 'normal'].forEach(function (k) {
+				got[k].constructor.should.equal(want[k].constructor, what + ' ' + k);
+				Buffer.compare(bytes(got[k]), bytes(want[k])).should.equal(0, what + ' ' + k + ' byte for byte');
+			});
+			got.names.should.eql(want.names, what + ' names');
+		};
+		// a large mesh then a small one, so the second packing reuses (and only partly overwrites) the first one's buffers;
+		// the small one has corners with no normal, which must read 0, 0, 0 although the buffer held the large one's
+		var g = new lib.Graph(), big = g.evaluate(doc('test/fixtures/formats/cone-cut.graph.json')), small = g.evaluate(doc('test/fixtures/507/D-six-windows.graph.json'));
+		var freshBig = lib.Meshes.analysis(big), freshSmall = lib.Meshes.analysis(small), freshView = lib.Meshes.view(g, small);
+		var b = lib.Meshes.analysis(big, { reuse : true });
+		same(b, freshBig, 'cone-cut');
+		b.transfer.should.eql([], 'the working buffers stay with the engine');
+		var s = lib.Meshes.analysis(small, { reuse : true });
+		same(s, freshSmall, '507/D after cone-cut');
+		(s.pos.buffer === b.pos.buffer || s.pos.length > b.pos.length).should.be.true('the next packing reuses the buffer when it is large enough');
+		var v = lib.Meshes.view(g, small, { reuse : true });
+		same(v, freshView, '507/D view');
+		v.deviation.should.equal(freshView.deviation);
+		// corners with no normal read 0, 0, 0, although the working buffer held cone-cut's normals there: a quad of two
+		// triangles packed by hand, the second triangle's corners given none
+		var m = new lib.TriMesh();
+		[[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]].forEach(function (p) { m.addVertex(p); });
+		m.addTriangle(0, 1, 2); m.addTriangle(0, 2, 3);
+		var at = function (t) { return t == 0 ? [0, 0, 2] : null; };
+		lib.Meshes.analysis(big, { reuse : true });
+		var q = lib.Meshes.pack(m, ['a', 'b'], at, { reuse : true }), fresh = lib.Meshes.pack(m, ['a', 'b'], at);
+		same(q, fresh, 'the quad');
+		Array.from(q.normal).should.eql([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+	});
+
 	it("hands the engine a copy of the request, so a change made after posting changes nothing", async function () {
 		var d = doc('test/fixtures/formats/cone-cut.graph.json'), view = lib.EngineClient.local().view("v");
 		var pending = view.run({ doc : d });

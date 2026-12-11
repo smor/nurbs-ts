@@ -156,6 +156,11 @@ the scene alone, an edit hands over one buffer per reply, and the page no longer
 split). The five names stay in `PROTOCOL_FIELDS`, reserved, so that an extra never takes a name an older client reads as a mesh.
 `Meshes.analysis` and `Meshes.view` still pack the mesh the scene is made from; a script that wants the flat arrays calls them.
 
+The engine packs each mesh (`Meshes.analysis`, `Meshes.view`) into working buffers that it reuses from one output to the
+next (`{ reuse : true }`, `PackOptions`): the packed mesh only feeds `Scenes.part`, which copies it into the scene at once.
+Fresh arrays for every output made V8 collect the whole heap several times an edit on a large shelf (the pottery sample:
+8 full collections and about 1.5 s an edit, #194). The buffers keep the size of the largest mesh packed so far.
+
 `scene` costs no copy: it has an ArrayBuffer of its own, which is the reply's transfer list (with a preview's arrays). Only the
 small glTF JSON object is cloned. `test/testEngineScene.cjs` checks over a real `MessageChannel` that every buffer of a reply is
 in its transfer list once, reads `byteLength` 0 on the sending side after the post, and that no reply carries a flat mesh. A

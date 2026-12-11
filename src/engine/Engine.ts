@@ -25,6 +25,10 @@ const yieldToQueue = () => new Promise<void>( res => setTimeout( res, 0 ) );
 
 const messageOf = ( err : unknown ) : string => err instanceof Error ? err.message : String( err );
 
+// The engine's packed meshes go into working buffers (Meshes, PackOptions): each feeds sceneOf at once, before any await,
+// and Scenes.part copies it into the scene's own buffer, so the next packing may overwrite it (#194)
+const REUSE = { reuse : true } as const;
+
 // A result's edges and seams (`Parts.lines`), or why they could not be drawn
 const linesOf = ( r : GraphResult ) : PartLines | { error : string } => {
     try { return Parts.lines( r ); } catch (err) { return { error : messageOf( err ) }; }
@@ -187,7 +191,7 @@ export class Engine {
         }
         // the analysis mesh before the view mesh, as the editor's worker builds them: building the view first changes
         // the analysis mesh of some results (#220)
-        const a = Meshes.analysis( r ), ms = performance.now() - t, found = this.values( doc );
+        const a = Meshes.analysis( r, REUSE ), ms = performance.now() - t, found = this.values( doc );
         // the result's edges and seams once; each reply's scene writes them into its own buffer (PD-7)
         const lines = linesOf( r ), sa = sceneOf( r.output, r, a, lines );
         say( { kind : "result", view, seq, ok : true, ms,
@@ -198,7 +202,7 @@ export class Engine {
             say( { kind : "done", view, seq, superseded : true } );
             return;
         }
-        const v = Meshes.view( this.graph, r );
+        const v = Meshes.view( this.graph, r, REUSE );
         if (v != null) {
             // complete by itself: the same lines and looks as the result reply's scene, in a buffer of its own
             const sv = sceneOf( r.output, r, v, lines );
@@ -226,7 +230,7 @@ export class Engine {
             let r : GraphResult, a : ReturnType<typeof Meshes.analysis>;
             try {
                 r = this.graph.evaluate( doc, { output : name, resolve : this.options.resolve } );
-                a = Meshes.analysis( r );
+                a = Meshes.analysis( r, REUSE );
             } catch (err) {
                 // an output switched off is left off the shelf, not a failure
                 if (/is switched off/.test( messageOf( err ) )) off.push( name );
@@ -249,7 +253,7 @@ export class Engine {
             ...(failed.length > 0 ? { error : failed.join( "; " ) } : {}), failures, values : this.values( doc, [] ).values } );
         for (const [name, r, lines] of built) {
             if (await stale()) return;
-            const v = Meshes.view( this.graph, r );
+            const v = Meshes.view( this.graph, r, REUSE );
             if (v != null) {
                 const sv = sceneOf( name, r, v, lines );
                 say( { kind : "part", view, seq, part : name, refine : true, verdict : r.verdict.kind, looks : looksOf( r ), deviation : v.deviation, ...sv.part }, sv.transfer );
