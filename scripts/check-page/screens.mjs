@@ -202,7 +202,11 @@ export function watcher(storage = {}) {
 					: (b.kind === T.redraw || b.kind === 'refused') && s.posted.some(p => p.kind === 'evaluate' && p.t >= T.start && p.view === b.view && p.seq === b.seq);
 				if (!mine) return;
 				T.reply = b.t;
-				if (b.kind === 'refused' || b.ok === false) T.error = 'the reply says ' + (b.error || b.message || 'it failed');
+				// a refusal, a single result that failed and a viewer answer that failed draw no new picture: the run stops
+				// there. A shelf whose some outputs failed is drawn with the others, as before the change, so it is timed,
+				// and its failure is kept as a note (the pottery shelf in the browser, #312)
+				if (b.kind === 'refused' || (b.ok === false && b.kind !== 'shelf')) T.error = 'the reply says ' + (b.error || b.message || 'it failed');
+				else if (b.ok === false) T.note = String(b.error || 'some outputs failed');
 			});
 			this.addEventListener('error', e => s.errors.push('worker: ' + (e.message || 'error')));
 		}
@@ -649,8 +653,12 @@ async function timeSample(app, shots, { samples, speed, runs, record }, { chrome
 	}
 	const pages = {};
 	try {
-		const opened = await Promise.all([ 'before', 'after' ].map(side => openApp(app, shots[side], { chrome, flags, timeout })));
-		pages.before = opened[0]; pages.after = opened[1];
+		// both open at once; when one is refused, the other's browser is closed too (finally, below)
+		const tries = await Promise.allSettled([ 'before', 'after' ].map(side => openApp(app, shots[side], { chrome, flags, timeout })));
+		tries.forEach((t, i) => { if (t.status === 'fulfilled') pages[i === 0 ? 'before' : 'after'] = t.value; });
+		const failed = tries.find(t => t.status === 'rejected');
+		if (failed !== undefined) throw failed.reason;
+		const opened = [ pages.before, pages.after ];
 		record.chrome = opened[1].product;
 		log(`${app} "${s.title}": opened on both builds in ${((Date.now() - Math.min(opened[0].t0, opened[1].t0)) / 1000).toFixed(1)} s`);
 		if (plan.how === 'field') {
@@ -664,11 +672,12 @@ async function timeSample(app, shots, { samples, speed, runs, record }, { chrome
 		}
 		for (const side of [ 'before', 'after' ]) await lifecycle(pages[side], 'asleep', record);
 		const got = { before: [], after: [] }, reply = { before: [], after: [] }, page = { before: [], after: [] }, raw = { before: [], after: [] }, wait = { before: [], after: [] };
-		const total = TIME_WARMUPS + runs;
+		const total = TIME_WARMUPS + runs, notes = new Set();
 		for (let j = 0; j < total; j++) {
 			const timed = j >= TIME_WARMUPS, sequence = timed ? order(runs)[j - TIME_WARMUPS] : [ 'before', 'after' ];
 			for (const side of sequence) {
 				const r = await timeOne(app, shots[side], pages[side], plan, { doc, redraw, k: j + 1, timeout, record });
+				if (r.note) notes.add(`${side}: ${r.note}`);
 				if (timed) { got[side].push(r.ms); reply[side].push(r.reply); page[side].push(r.page); raw[side].push(r.raw); wait[side].push(r.wait); }
 				log(`${app} "${s.title}" ${side} ${timed ? 'run ' + (j - TIME_WARMUPS + 1) + '/' + runs : 'warm-up ' + (j + 1)}: ${r.ms.toFixed(1)} ms (reply ${r.reply.toFixed(1)}, page ${r.page.toFixed(1)}, frame wait ${r.wait.toFixed(1)} left out)`);
 			}
@@ -676,7 +685,7 @@ async function timeSample(app, shots, { samples, speed, runs, record }, { chrome
 		const row = timeRow({ before: got.before, after: got.after, sceneMs: nodeSceneTime(speed, app, s) });
 		const edit = { how: plan.how, control: plan.control, path: plan.path === null ? null : plan.path.join('.'), given: plan.given, ...(plan.missing ? { missing: true } : {}) };
 		log(`${app} "${s.title}": before ${row.before.median.toFixed(1)} ms, after ${row.after.median.toFixed(1)} ms, added ${(100 * row.added).toFixed(2)}%, share ${row.share === null ? 'none' : (100 * row.share).toFixed(2) + '%'}, ${row.ok ? 'ok' : row.why.join('; ')}`);
-		return { app, id: s.id, title: s.title, edit, ...row, reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },
+		return { app, id: s.id, title: s.title, edit, ...row, notes: [ ...notes ], reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },
 			raw: { before: { ...spread(raw.before), all: raw.before }, after: { ...spread(raw.after), all: raw.after } }, wait: { before: spread(wait.before), after: spread(wait.after) } };
 	} finally {
 		for (const p of Object.values(pages)) await p.b.close();
@@ -745,7 +754,7 @@ async function timeOne(app, shot, p, plan, { doc, redraw, k, timeout, record }) 
 	await settled(app, shot, p.value, Date.now() + timeout, [], timeout);
 	await p.value('(window.__shots.timing = null, true)');
 	await lifecycle(p, 'asleep', record);
-	return timeOf(T);
+	return { ...timeOf(T), ...(T.note ? { note: T.note } : {}) };
 }
 
 /**

@@ -276,6 +276,7 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		var record = { chrome: 'Chrome/159.0.8154.58', flags: [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ], window: { width: 1024, height: 768 }, machine: { cpu: 'Apple M5', cores: 10 },
 			runs: 7, warmups: 2, limit: 0.05, before: { commit: { short: '8f7c34a' } }, after: { commit: { short: 'abc1234' } }, sceneTimes: { file: 'speed.json', commit: { short: '9bc9c65' }, viewer: { short: 'abc1234' } }, asleep: true,
 			rows: [ row('editor', 'vase', 'Vase <b>bold</b>', 840, { how: 'field', path: 'nodes.h.in.value', given: false }), row('viewer', 'torus', 'Torus', 848, { how: 'example', control: '#example', path: null, given: false }) ] };
+		record.rows[0].notes = [ 'before: jar: failed', 'after: jar: failed' ];
 		var file = path.join(dir, 'times.json');
 		fs.writeFileSync(file, JSON.stringify(record));
 		return file;
@@ -303,6 +304,7 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		first.should.containEql('\u2713');
 		first.should.not.containEql('\u2717');
 		first.should.containEql('30.0 \u2192 5.00');
+		first.should.containEql('Note: on both builds: jar: failed'); // a shelf whose some outputs failed, noted once
 		second.should.containEql('The viewer: Torus');
 		second.should.containEql('+6.00% ');
 		second.should.containEql('\u2717');

@@ -321,7 +321,9 @@ How it measures:
   as text), focused, its text selected and replaced with `Input.insertText` by the value of run k (times 1 + k/1000, as
   `editedDocument` gives it in Node), and committed with an Enter key. The watcher reads the document the page then sends,
   and a run whose value is not exactly the one typed is refused. A sample with no such field would be timed on opening (the
-  page reloaded), and the band would say so.
+  page reloaded), and the band would say so. A refusal, or a single result that failed, draws no new picture and stops the
+  sample's timing; a shelf whose some outputs failed is drawn with the others, so it is timed, and the band notes the failure
+  (the pottery shelf in the browser, #312, on both builds).
 - The viewer's edit: its example menu is set to the example and its change event sent, as choosing it does; the worker
   builds the example again (keeping its own caches, as in the page).
 - The time is taken in the page, by the watcher (`watcher` in screens.mjs): from the app's request to its worker to the end

@@ -446,7 +446,9 @@ const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...k
 const how = r => r.app === 'viewer' ? 'chooses the example again in its menu' : r.edit.how === 'field' ? 'types into the field of ' + r.edit.path + (r.edit.given ? ' (named by hand in the Node table)' : '') : 'timed on opening: no field shows ' + (r.edit.path || 'a number of it');
 rows.forEach(r => {
   const tr = el('tr');
-  tr.append(cell(heads[0], '', (APP[r.app] || r.app) + ': ' + r.title, el('span', { className: 'diff', textContent: r.refused ? '' : how(r) })));
+  // a note the replies carried (a shelf whose some outputs failed is drawn with the others, and timed), once when both builds gave it
+  const notes = (r.notes || []).map(n => n.replace(/^(before|after): /, '')), said = [ ...new Set(notes) ].map(n => (notes.filter(x => x === n).length > 1 ? 'on both builds: ' : '') + n);
+  tr.append(cell(heads[0], '', (APP[r.app] || r.app) + ': ' + r.title, el('span', { className: 'diff', textContent: r.refused ? '' : how(r) }), ...said.map(n => el('span', { className: 'diff', textContent: 'Note: ' + n }))));
   if (r.refused) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: 'Not timed: ' + r.refused })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
   const addOk = r.added <= S.limit, shareOk = r.share !== null && r.share <= S.limit;
   tr.append(cell(heads[1], 'n', sp(r.before)), cell(heads[2], 'n', sp(r.after)),
