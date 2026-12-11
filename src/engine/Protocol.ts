@@ -1,4 +1,5 @@
 import type { GraphDocument, GraphResult, GraphValue } from "../model/Graph.js";
+import type { Scene } from "../scene/Scene.js";
 
 /**
  * The version of the engine's message protocol. A page, a worker and a Node script that talk to the same engine agree
@@ -71,6 +72,14 @@ export type ResultReply = {
     values : Array<GraphValue>;
     /** Why `Graph.values` could not be asked (then `values` is empty); absent otherwise. */
     error? : string;
+    /**
+     * A one-part glTF scene (`Scene`, docs/scene.md) built from this reply's mesh: the part is named for the output, its
+     * vertices are the mesh split per face, with the exact normal of every corner, its edges and seams, and the result's
+     * looks as materials. It has a buffer of its own that is handed over with the reply (transferred, never copied); only
+     * the small glTF JSON object is cloned. The parts of one request together make the document's scene
+     * (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
+     */
+    scene : Scene;
 } & MeshArrays | {
     kind : "result";
     view : string;
@@ -222,7 +231,7 @@ export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply |
 export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
     "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
     "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
-    "off", "data", "triangles", "superseded", "values",
+    "off", "data", "triangles", "superseded", "values", "scene",
 ] );
 
 /**

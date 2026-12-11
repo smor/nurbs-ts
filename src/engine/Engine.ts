@@ -1,6 +1,8 @@
 import { Graph, GraphError } from "../model/Graph.js";
 import type { GraphDocument, GraphOptions, GraphResult, GraphValue, GraphValues } from "../model/Graph.js";
+import { Scenes } from "../scene/Scene.js";
 import { Meshes } from "./Meshes.js";
+import { Parts } from "./Parts.js";
 import { PROTOCOL_FIELDS } from "./Protocol.js";
 import type { EngineFailure, EngineLook, EnginePort, EngineReply, EvaluateRequest, ExportRequest, Extras, ShelfReply } from "./Protocol.js";
 
@@ -14,7 +16,7 @@ export interface EngineOptions {
 }
 
 // the looks of a result, each with the names of the faces it covers (a mesh's faces are named, in any order)
-const looksOf = ( r : GraphResult ) : Array<EngineLook> | undefined => r.looks?.map( l => ({ ...l, faces : l.faces.map( i => r.faceNames[i] ) }) );
+const looksOf = ( r : GraphResult ) : Array<EngineLook> | undefined => Parts.looks( r );
 
 // let a newer request in: one macrotask, so that a message already queued is delivered before the work goes on
 const yieldToQueue = () => new Promise<void>( res => setTimeout( res, 0 ) );
@@ -168,10 +170,12 @@ export class Engine {
         // the analysis mesh before the view mesh, as the editor's worker builds them: building the view first changes
         // the analysis mesh of some results (#220)
         const a = Meshes.analysis( r ), ms = performance.now() - t, found = this.values( doc );
+        // the result's edges and seams once; each reply's scene writes them into its own buffer (PD-7)
+        const lines = Parts.lines( r ), { scene } = Parts.of( r.output, r, a, lines );
         say( { kind : "result", view, seq, ok : true, pos : a.pos, idx : a.idx, face : a.face, names : a.names, normal : a.normal, ms,
             volume : r.result.report.volume, faces : r.faceNames.length, verdict : { kind : r.verdict.kind, reasons : r.verdict.reasons }, nodes : r.nodes,
-            model : r.model, params : r.parameters, looks : looksOf( r ), values : found.values, ...(found.error != null ? { error : found.error } : {}) },
-            [...a.transfer, ...buffersOf( found.values )] );
+            model : r.model, params : r.parameters, looks : looksOf( r ), values : found.values, scene, ...(found.error != null ? { error : found.error } : {}) },
+            [...a.transfer, ...Scenes.transfer( scene ), ...buffersOf( found.values )] );
         if (await this.superseded( send, view, seq )) {
             say( { kind : "done", view, seq, superseded : true } );
             return;
