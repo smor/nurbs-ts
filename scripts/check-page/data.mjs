@@ -96,12 +96,13 @@ export async function load(root) {
  * each triangle's face, so that a face boundary that moves over an unchanged mesh is seen too.
  * @param lib the built library (`load(root)`)
  * @param {boolean} withMesh whether to keep the view mesh itself (to draw it)
+ * @param resolve the document's components (`componentsNextTo`), or undefined for a document that uses none
  */
-export function measure(lib, doc, output, withMesh) {
+export function measure(lib, doc, output, withMesh, resolve = undefined) {
 	let g, r;
 	try {
 		g = new lib.Graph();
-		r = g.evaluate(doc, { output });
+		r = g.evaluate(doc, { output, resolve });
 	} catch (e) {
 		return { error: String(e && e.message || e) };
 	}
@@ -187,19 +188,20 @@ export function changes(before, after) {
 
 /**
  * Measures documents on a library, and on a second library for "before" when one is given.
- * @param {{ file: string, doc: object, outputs?: string[] }[]} docs
+ * @param {{ file: string, doc: object, outputs?: string[], resolve?: Function }[]} docs (`resolve`: the document's
+ *   components, `componentsNextTo`)
  */
 export function collect(lib, docs, beforeLib = null) {
-	return docs.map(({ file, doc, outputs }) => ({
+	return docs.map(({ file, doc, outputs, resolve }) => ({
 		file,
 		name: doc.meta && doc.meta.name || file,
 		outputs: (outputs && outputs.length ? outputs : Object.keys(doc.outputs || {})).map(out => {
-			const after = measure(lib, doc, out, true);
+			const after = measure(lib, doc, out, true, resolve);
 			if (beforeLib === null) return { out, after, before: null, changed: [], volumeDiff: null };
-			const before = measure(beforeLib, doc, out, false);
+			const before = measure(beforeLib, doc, out, false, resolve);
 			const changed = changes(before, after);
 			// the before mesh is drawn only when something changed
-			if (changed.length > 0 && before.error === undefined) before.mesh = measure(beforeLib, doc, out, true).mesh;
+			if (changed.length > 0 && before.error === undefined) before.mesh = measure(beforeLib, doc, out, true, resolve).mesh;
 			const volumeDiff = typeof before.volume === 'number' && typeof after.volume === 'number' ? after.volume - before.volume : null;
 			return { out, after, before, changed, volumeDiff };
 		}),
@@ -226,6 +228,17 @@ export function inside(root, p) {
 	const rel = path.relative(root, path.resolve(root, p));
 	if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`refused: ${p} is outside the repository (${root})`);
 	return rel;
+}
+
+/**
+ * The components of the document at `file` (relative to `root`): a component's `use` names a graph document in the same
+ * folder, read as the editor and the tests read it (test/testEngine.cjs `resolveNextTo`). Without it a document with
+ * components is refused ("nothing was given to resolve components") by both builds alike, and its outputs are not
+ * compared (#194: crank-pair's flywheel-1, flywheel-2 and rod-2). Refuses a `use` that leaves the document's folder.
+ */
+export function componentsNextTo(root, file) {
+	const dir = path.join(root, path.dirname(file));
+	return use => JSON.parse(readFileSync(path.join(dir, inside(dir, use)), 'utf8'));
 }
 
 // ---------------------------------------------------------------- scenes (#194)
@@ -352,11 +365,12 @@ const baseline = () => BASELINE ??= JSON.parse(readFileSync(path.join(HERE, '..'
  * @param lib the built library
  * @param doc the document
  * @param {string[]} outputs the outputs wanted
+ * @param resolve the document's components (`componentsNextTo`), or undefined
  * @returns {Promise<Map<string, { analysis?: object | null, view?: object | null, error?: string }> | null>}
  */
-export async function engineParts(lib, doc, outputs) {
+export async function engineParts(lib, doc, outputs, resolve = undefined) {
 	if (typeof lib.EngineClient?.local !== 'function' || outputs.length === 0) return null;
-	const view = lib.EngineClient.local().view('check-page'), got = new Map();
+	const view = lib.EngineClient.local(new lib.Engine({ resolve })).view('check-page'), got = new Map();
 	const piece = r => ({ scene: r.scene, mesh: { pos: r.pos, idx: r.idx, face: r.face, names: r.names, normal: r.normal } });
 	if (outputs.length === 1) {
 		const replies = await view.run({ doc, output: outputs[0] }), result = replies.find(r => r.kind === 'result');
@@ -388,11 +402,12 @@ export async function engineParts(lib, doc, outputs) {
  * The scene parts of one output and the five results of each, computed on the built library (never typed).
  * @param lib the built library
  * @param beforeLib the library of main's build, or null
- * @param {{ file: string, doc: object, out: string }} o the document and its output
+ * @param {{ file: string, doc: object, out: string, resolve?: Function }} o the document, its output and its components
+ *   (`componentsNextTo`)
  * @param engine what the build's engine sent for this output (`engineParts`): the scenes and the meshes of its replies,
  *   and each row says `source: "engine"`; without it the scenes are made with `Parts.of` and the rows say `source: "Parts.of"`
  */
-export async function sceneRows(lib, beforeLib, { file, doc, out }, engine = null) {
+export async function sceneRows(lib, beforeLib, { file, doc, out, resolve }, engine = null) {
 	const rows = [], source = engine === null ? 'Parts.of' : 'engine';
 	let r = null, meshes, scenes = null;
 	if (engine !== null) {
@@ -401,14 +416,14 @@ export async function sceneRows(lib, beforeLib, { file, doc, out }, engine = nul
 		scenes = { analysis: engine.analysis?.scene ?? null, view: engine.view?.scene ?? null };
 	} else {
 		const graph = new lib.Graph();
-		try { r = graph.evaluate(doc, { output: out }); } catch (e) { return [ { file, out, source, error: String(e && e.message || e) } ]; }
+		try { r = graph.evaluate(doc, { output: out, resolve }); } catch (e) { return [ { file, out, source, error: String(e && e.message || e) } ]; }
 		// the engine's order: the analysis mesh first, then the view mesh
 		try { meshes = { analysis: lib.Meshes.analysis(r), view: lib.Meshes.view(graph, r) }; } catch (e) { return [ { file, out, source, error: `the output has no mesh to pack: ${String(e && e.message || e)}` } ]; }
 	}
 	let main = null;
 	if (beforeLib !== null) {
 		try {
-			const bg = new beforeLib.Graph(), br = bg.evaluate(doc, { output: out });
+			const bg = new beforeLib.Graph(), br = bg.evaluate(doc, { output: out, resolve });
 			main = { analysis: beforeLib.Meshes.analysis(br), view: beforeLib.Meshes.view(bg, br) };
 		} catch (e) { main = { error: String(e && e.message || e) }; }
 	}
@@ -461,8 +476,9 @@ export async function sceneRows(lib, beforeLib, { file, doc, out }, engine = nul
  * @param engine what the build's engine sent for the document's outputs (`engineParts`): the view part of each output is
  *   the scene of its refine reply (`source: "engine"` in the result); without it the scenes are made with `Parts.of`
  *   (`source: "Parts.of"`)
+ * @param resolve the document's components (`componentsNextTo`), or undefined
  */
-export function sceneFileOf(lib, doc, file, engine = null) {
+export function sceneFileOf(lib, doc, file, engine = null, resolve = undefined) {
 	const name = path.basename(file).replace(/\.graph\.json$/, ''), graph = new lib.Graph(), scenes = [], skipped = [];
 	for (const out of Object.keys(doc.outputs || {})) {
 		if (engine !== null) {
@@ -474,7 +490,7 @@ export function sceneFileOf(lib, doc, file, engine = null) {
 			continue;
 		}
 		let r;
-		try { r = graph.evaluate(doc, { output: out }); } catch (e) { skipped.push({ output: out, reason: `it does not evaluate: ${e.message}` }); continue; }
+		try { r = graph.evaluate(doc, { output: out, resolve }); } catch (e) { skipped.push({ output: out, reason: `it does not evaluate: ${e.message}` }); continue; }
 		const view = lib.Meshes.view(graph, r);
 		if (view === null) { skipped.push({ output: out, reason: 'it has no view mesh' }); continue; }
 		scenes.push(lib.Parts.of(out, r, view).scene);
@@ -510,7 +526,7 @@ export async function run(argv) {
 	}
 	const docs = opt.docs.map(parseDocArg).map(d => {
 		const file = inside(opt.root, d.path);
-		return { file, doc: JSON.parse(readFileSync(path.join(opt.root, file), 'utf8')), outputs: d.outputs };
+		return { file, doc: JSON.parse(readFileSync(path.join(opt.root, file), 'utf8')), outputs: d.outputs, resolve: componentsNextTo(opt.root, file) };
 	});
 	const lib = await load(opt.root), beforeLib = opt.before ? await load(path.resolve(opt.before)) : null;
 	const commit = commitOf(opt.root), before = opt.before ? commitOf(path.resolve(opt.before)) : null;
@@ -525,17 +541,18 @@ export async function run(argv) {
 	};
 	if (sceneFile !== null) {
 		const sceneDoc = JSON.parse(readFileSync(path.join(opt.root, sceneFile), 'utf8'));
-		data.sceneFile = sceneFileOf(lib, sceneDoc, sceneFile, await engineParts(lib, sceneDoc, Object.keys(sceneDoc.outputs || {})));
+		const sceneResolve = componentsNextTo(opt.root, sceneFile);
+		data.sceneFile = sceneFileOf(lib, sceneDoc, sceneFile, await engineParts(lib, sceneDoc, Object.keys(sceneDoc.outputs || {}), sceneResolve), sceneResolve);
 		// an output left out of the scene file is said, not dropped
 		for (const s of data.sceneFile.skipped) console.error(`warning: ${sceneFile}: the output ${s.output} is not in the scene file: ${s.reason}`);
 	}
 	if (opt.scenes) {
 		const rows = [];
-		for (const { file, doc, outputs } of docs) {
+		for (const { file, doc, outputs, resolve } of docs) {
 			const wanted = outputs.length ? outputs : Object.keys(doc.outputs || {});
 			// every scene comes from the engine's replies when the build's engine sends one, else from Parts.of
-			const engine = await engineParts(lib, doc, wanted);
-			for (const out of wanted) rows.push(...await sceneRows(lib, beforeLib, { file, doc, out }, engine === null ? null : engine.get(out)));
+			const engine = await engineParts(lib, doc, wanted, resolve);
+			for (const out of wanted) rows.push(...await sceneRows(lib, beforeLib, { file, doc, out, resolve }, engine === null ? null : engine.get(out)));
 		}
 		data.scenes = { compared: before === null ? 'recorded' : 'before', rows };
 	}
