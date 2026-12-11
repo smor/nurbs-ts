@@ -178,7 +178,7 @@ describe("the scene (src/scene): the engine's part builder", function () {
 });
 
 describe("the scene (src/scene): edges and seams, and every fixture", function () {
-	this.timeout(budget(1500000));
+	this.timeout(budget(600000));
 
 	var validator = require('gltf-validator');
 	var validate = async function (glb, label, seen) {

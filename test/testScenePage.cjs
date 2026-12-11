@@ -125,7 +125,7 @@ describe('the check page: the scene viewer (#194)', function () {
 });
 
 describe('the check page: the scene band and the scene table (#194)', function () {
-	this.timeout(budget(1500000));
+	this.timeout(budget(600000));
 	var D, B, bundle, repo;
 
 	// a temporary repository holding the given documents, with a build that re-exports this checkout's dist/, so that the
