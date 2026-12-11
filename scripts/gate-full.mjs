@@ -1,7 +1,7 @@
 // The nightly gate (`npm run gate:full`): every check and every test, on a quiet machine. See test/README.md,
 // "Two levels". Its exit code is the verdict; each step runs even after one fails, so a night reports them all.
 //
-//   1. typecheck, layers, lint and ratchets;
+//   1. typecheck, layers, lint, ratchets and audit:tools (the counts of the standard tools against their baseline);
 //   2. the build, then every test, @slow included, with the wall-clock budgets on (NIGHTLY=1, test/support/perf.cjs),
 //      written as a mocha JSON report (--report <path>, out/test-report.json by default): the night's timings;
 //   3. check-slow on that report: no untagged test takes 3 s or more;
@@ -39,6 +39,7 @@ const steps = [
 	[ 'layers', npm, [ 'run', '--silent', 'layers' ] ],
 	[ 'lint', npm, [ 'run', '--silent', 'lint' ] ],
 	[ 'ratchets', npm, [ 'run', '--silent', 'ratchets' ] ],
+	[ 'audit:tools', npm, [ 'run', '--silent', 'audit:tools' ] ],
 	[ 'build', npm, [ 'run', '--silent', 'build' ] ],
 	[ 'every test', path.join('node_modules', '.bin', 'mocha'), [ '--reporter', 'json', '--reporter-option', `output=${report}` ], { NIGHTLY: '1' } ],
 	[ 'check-slow', process.execPath, [ 'scripts/check-slow.mjs', report ] ],
