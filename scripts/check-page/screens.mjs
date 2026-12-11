@@ -2,9 +2,12 @@
 // (viewer/dist/index.html), opened from file:// in the Google Chrome installed on the machine, headless, drawing WebGL
 // with SwiftShader (Chrome's CPU implementation of the GPU). See docs/check-pages.md, "Pictures of the apps".
 //
-//   node scripts/check-page/screens.mjs --app editor|viewer [--root <root>] [--only <sample>] [--repeat N] --out <dir>
-//   node scripts/check-page/screens.mjs --app editor|viewer [--root <root>] --before <root> [--only <sample>] --out <dir>
-//   node scripts/check-page/screens.mjs --app editor|viewer [--root <root>] --only <sample> --diagnose [--flags "<flags>"]
+//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] [--only <sample>] [--repeat N] --out <dir>
+//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--only <sample>] --out <dir>
+//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --only <sample> --diagnose [--flags "<flags>"]
+//
+// <apps> is editor, viewer or editor,viewer. Both roots' apps are built by the caller (npm run editor && npm run viewer);
+// a build older than its sources is refused. --timeout <s> (600 by default) and --chrome <path> (or CHROME) are optional.
 //
 // Chrome is driven through the DevTools protocol, spoken here over Node's own WebSocket (no package: the tool must not
 // move with a library's release). Each shot starts Chrome on a fresh temporary profile (removed afterwards), with the
@@ -25,7 +28,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { decode, diff } from './png.mjs';
+import { commitOf, stateOf } from './data.mjs';
+import { decode, diff, encode } from './png.mjs';
 import { loadSamples } from './speed.mjs';
 
 /** The Chrome used when neither `--chrome` nor the CHROME variable names one. */
@@ -44,8 +48,11 @@ export const GPU_FLAGS = [ '--use-angle=swiftshader', '--enable-unsafe-swiftshad
 /** The window every shot is taken in, in CSS pixels at device scale 1. */
 export const WINDOW = { width: 1024, height: 768 };
 
-/** How long a page may take to finish, by default, in ms. */
-export const DEFAULT_TIMEOUT = 60000;
+/**
+ * How long a page may take to finish, by default, in ms: it only bounds a page that never finishes. The editor's pottery
+ * shelf (73 vessels) takes about 3.5 minutes in headless Chrome on an Apple M5; every other sample takes under 10 s.
+ */
+export const DEFAULT_TIMEOUT = 600000;
 
 /** How many times a picture is taken again, two frames apart, before a page whose picture keeps changing is refused. */
 export const MAX_RESHOTS = 20;
@@ -173,7 +180,14 @@ export function watcher(storage = {}) {
 		}
 		postMessage(m, t) { s.posted.push(brief(m)); return super.postMessage(m, t); }
 	};
-	addEventListener('error', e => s.errors.push(String(e.message || e.error)));
+	// the one error event that is not an error of the page: a ResizeObserver whose callback changed a size again in the
+	// same frame has its last notifications put off to the next frame, and the browser says so with this message and no
+	// error object (Resize Observer, W3C, 2020, "deliver resize loop error notification"); it is kept as a note, and the
+	// picture is taken only once two shots in a row are identical anyway
+	addEventListener('error', e => {
+		if (e.error == null && e.message === 'ResizeObserver loop completed with undelivered notifications.') { (s.notes = s.notes || []).push(e.message); return; }
+		s.errors.push(String(e.message || e.error));
+	});
 	addEventListener('unhandledrejection', e => s.errors.push('unhandled rejection: ' + String(e.reason && e.reason.message || e.reason)));
 })();`;
 }
@@ -269,10 +283,39 @@ export function pick(list, only) {
 
 // ------------------------------------------------------------------------------------------------ one shot
 
+/**
+ * A page expression that hides (`visibility: hidden`) every element drawn over or under the 3D view's box that is
+ * neither inside the view nor one of its ancestors, the outermost such element of each branch, and gives their
+ * descriptions (`tag.class`, with a count when several share one; an element clipped away by its parent, such as a node
+ * of the editor's graph beyond the graph's edge, is hidden too, which changes nothing in the picture). The picture is then of the 3D view alone. Found on the editor's pottery shelf
+ * (2026-12-11): in the large view the editor's toolbar, from the graph's side, overflows onto the 3D view, and its sample
+ * menu was 358 px wide in some runs of Chrome and 362 px in others, which moved its edge over the view's labels (39 to
+ * 147 differing pixels between runs, none in the 3D drawing).
+ * @param view the 3D view's selector
+ */
+export function hideOverlaps(view) {
+	return `(() => {
+	const v = document.querySelector(${JSON.stringify(view)}), r = v.getBoundingClientRect(), hid = [];
+	const over = e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; };
+	const visit = e => {
+		for (const c of e.children) {
+			if (c === v || c.contains(v)) { if (c !== v) visit(c); continue; }
+			if (getComputedStyle(c).visibility === 'hidden') continue;
+			if (over(c)) { c.style.setProperty('visibility', 'hidden', 'important'); hid.push(c.tagName.toLowerCase() + (c.classList.length ? '.' + [ ...c.classList ].join('.') : '')); }
+			else visit(c);
+		}
+	};
+	visit(document.body);
+	const count = {};
+	for (const h of hid) count[h] = (count[h] || 0) + 1;
+	return Object.keys(count).map(h => count[h] > 1 ? count[h] + ' x ' + h : h);
+})()`;
+}
+
 const frames = 'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))';
 
 /**
- * Opens one sample in a fresh Chrome and shoots its 3D view. Returns `{ png, width, height, ms, reshots, blocked }`,
+ * Opens one sample in a fresh Chrome and shoots its 3D view. Returns `{ png, width, height, ms, reshots, blocked, chrome, notes, markup, window, hidden }` (`window`: the whole window, for tracing a difference; `hidden`: what `hideOverlaps` hid),
  * or throws a refusal naming the sample (still "Building", an error, a time-out, a picture that keeps changing).
  */
 export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
@@ -281,6 +324,7 @@ export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FL
 	const blocked = [], logs = [];
 	try {
 		const { cdp } = b;
+		const { product } = await cdp.send('Browser.getVersion');
 		const { targetInfos } = await cdp.send('Target.getTargets');
 		const page = targetInfos.find(t => t.type === 'page');
 		const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: page.targetId, flatten: true });
@@ -325,6 +369,8 @@ export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FL
 		const box = await value(`(() => { const r = document.querySelector(${JSON.stringify(view)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
 		const clip = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height), scale: 1 };
 		if (!(clip.width > 0 && clip.height > 0)) throw new Error(`refused: ${app} "${shot.title}": the 3D view ${view} has no size`);
+		const hidden = await value(hideOverlaps(view));
+		await value(frames);
 		let previous = null, reshots = 0;
 		for (;;) {
 			const { data } = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: false });
@@ -333,7 +379,12 @@ export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FL
 				const late = JSON.parse(await value('JSON.stringify(window.__shots.errors)'));
 				if (late.length > 0) throw new Error(`refused: ${app} "${shot.title}" reported an error: ${late.join('; ')}`);
 				const { width, height } = decode(png);
-				return { png, width, height, ms: Date.now() - t0, reshots, blocked };
+				const notes = JSON.parse(await value('JSON.stringify(window.__shots.notes || [])'));
+				// the 3D view's own markup (the canvas's attributes, the labels and their positions), to tell, when two
+				// pictures differ, whether the page differed or only its drawing
+				const markup = await value(`document.querySelector(${JSON.stringify(view)}).innerHTML`);
+				const whole = Buffer.from((await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64');
+				return { png, width, height, ms: Date.now() - t0, reshots, blocked, chrome: product, notes, markup, window: whole, hidden };
 			}
 			if (previous !== null) reshots++;
 			if (reshots > MAX_RESHOTS) throw new Error(`refused: ${app} "${shot.title}": its picture still changed after ${MAX_RESHOTS} shots two frames apart`);
@@ -434,51 +485,135 @@ function options(argv) {
 		if (k === 'diagnose') opt.diagnose = true;
 		else opt[k] = argv[++i];
 	}
-	if (opt.app === null) throw new Error('give --app editor or --app viewer');
+	if (opt.app === null) throw new Error('give --app editor, --app viewer or --app editor,viewer');
+	opt.apps = opt.app.split(',');
+	for (const a of opt.apps) if (!(a in APPS)) throw new Error(`no app "${a}": give --app editor, --app viewer or --app editor,viewer`);
 	return opt;
 }
 
+/** A pixel count in words: "0 pixels differ", "1 pixel differs", "12 pixels differ". */
+export const differWords = n => n === 1 ? '1 pixel differs' : `${n} pixels differ`;
+
 /**
- * Runs the command. Without `--before`: each sample shot `--repeat` times, the shots compared, any differing pixel
- * failing the run. With `--before`: each sample shot on both roots, alternating, and `screens.json` written with the
- * pair, their size and the count of differing pixels. Returns the summary.
+ * Shoots each sample of `apps` on the two roots, alternating which goes first from one sample to the next so that a
+ * drift of the machine falls on both, and writes `<out>/<app>/<id>.before.png`, `.after.png`, `.diff.png` when they
+ * differ, and `<out>/screens.json`: the browser, the flags, both roots' commits, and per app and sample the two
+ * pictures' paths (relative to screens.json), their size and the count of differing pixels. A sample missing from one
+ * root is recorded with `missing` naming the root; one that could not be shot with `refused` and its reason, and the run
+ * then fails once every sample has been tried.
+ */
+async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
+	const out = path.resolve(opt.out);
+	const roots = { before, after: root };
+	const record = { chrome: null, flags, window: WINDOW, made: new Date().toISOString(), before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, apps: [] };
+	let n = 0;
+	for (const app of opt.apps) {
+		const dir = path.join(out, app);
+		mkdirSync(dir, { recursive: true });
+		const lists = { before: await shotsOf(app, before), after: pick(await shotsOf(app, root), opt.only) };
+		const samples = [];
+		for (const s of lists.after) {
+			const other = lists.before.find(x => x.id === s.id);
+			if (other === undefined) { samples.push({ id: s.id, title: s.title, missing: 'before' }); log(`${app} "${s.title}": not in the before build`); continue; }
+			const got = {};
+			let refused = null;
+			for (const side of n++ % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]) {
+				try {
+					const r = await shoot(app, side === 'before' ? other : s, { chrome, flags, timeout });
+					record.chrome = r.chrome;
+					writeFileSync(path.join(dir, `${s.id}.${side}.png`), r.png);
+					got[side] = r;
+					log(`${app} "${s.title}" ${side} (${roots[side]}): ${r.width} by ${r.height}, ${(r.ms / 1000).toFixed(1)} s${r.notes.length ? ', note: ' + r.notes[0] : ''}`);
+				} catch (e) {
+					refused = `${side}: ${e.message}`;
+					log(`${app} "${s.title}" ${refused}`);
+					break;
+				}
+			}
+			if (refused !== null) { samples.push({ id: s.id, title: s.title, refused }); continue; }
+			const a = decode(got.before.png), b = decode(got.after.png);
+			const sized = a.width === b.width && a.height === b.height;
+			const d = sized ? diff(a, b) : null;
+			const row = { id: s.id, title: s.title, before: `${app}/${s.id}.before.png`, after: `${app}/${s.id}.after.png`, width: b.width, height: b.height,
+				differing: d === null ? b.width * b.height : d.count, sizes: sized ? null : `${a.width} by ${a.height} before, ${b.width} by ${b.height} after`, diff: null, hidden: got.after.hidden };
+			if (d !== null && d.count > 0) {
+				row.diff = `${app}/${s.id}.diff.png`;
+				writeFileSync(path.join(out, row.diff), encode(d.image));
+				row.sameMarkup = got.before.markup === got.after.markup;
+				for (const side of [ 'before', 'after' ]) { writeFileSync(path.join(dir, `${s.id}.${side}.html`), got[side].markup); writeFileSync(path.join(dir, `${s.id}.${side}.window.png`), got[side].window); }
+			}
+			samples.push(row);
+			log(`${app} "${s.title}": ${row.sizes ?? differWords(row.differing)}`);
+		}
+		record.apps.push({ app, samples });
+	}
+	writeFileSync(path.join(out, 'screens.json'), JSON.stringify(record, null, 2) + '\n');
+	const bad = record.apps.flatMap(a => a.samples.filter(x => x.refused).map(x => `${a.app} "${x.title}" ${x.refused}`));
+	if (bad.length > 0) throw new Error(`screens.json written to ${out}, but some samples could not be shot:\n${bad.join('\n')}`);
+	return record;
+}
+
+/**
+ * Runs the command. Without `--before`: each sample shot `--repeat` times, the shots compared; every sample is tried,
+ * then the run fails if any of them was refused or had a differing pixel, naming each with its counts. With `--before <root>`: the
+ * pairs (`pairs`), refusing a root whose tree is dirty. Either refuses an app build older than its sources. Returns the
+ * summary (with `--before`, the record written to screens.json).
  */
 export async function run(argv, log = () => {}) {
 	const opt = options(argv);
-	const root = path.resolve(opt.root);
+	const root = path.resolve(opt.root), before = opt.before === null ? null : path.resolve(opt.before);
 	const chrome = opt.chrome, timeout = Number(opt.timeout) * 1000;
 	if (!existsSync(chrome)) throw new Error(`no Chrome at ${chrome}: give --chrome <path> or set CHROME`);
 	const flags = opt.flags === null ? GPU_FLAGS : opt.flags.split(/\s+/).filter(f => f !== '');
-	const why = staleApp(opt.app, root);
-	if (why !== null) throw new Error(`refused: ${why}`);
-	const list = pick(await shotsOf(opt.app, root), opt.only);
+	for (const r of before === null ? [ root ] : [ root, before ]) {
+		for (const app of opt.apps) { const why = staleApp(app, r); if (why !== null) throw new Error(`refused: ${why}`); }
+	}
 	if (opt.diagnose) {
 		const out = [];
-		for (const s of list) out.push({ sample: s.title, ...await diagnose(opt.app, s, { chrome, flags, seconds: Number(opt.seconds) }) });
+		for (const app of opt.apps) for (const s of pick(await shotsOf(app, root), opt.only)) out.push({ app, sample: s.title, ...await diagnose(app, s, { chrome, flags, seconds: Number(opt.seconds) }) });
 		return out;
 	}
 	if (opt.out === null) throw new Error('give --out <dir>');
-	const dir = path.join(path.resolve(opt.out), opt.app);
-	mkdirSync(dir, { recursive: true });
+	if (before !== null) {
+		for (const r of [ root, before ]) {
+			const dirty = stateOf(r).dirty;
+			if (dirty.length > 0) throw new Error(`refused: the tree at ${r} has uncommitted changes (${dirty.slice(0, 3).join('; ')}): the pictures must describe one commit`);
+		}
+		return pairs(opt, root, before, { chrome, flags, timeout }, log);
+	}
 	const repeat = Number(opt.repeat);
 	if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`--repeat ${opt.repeat}: give a whole number of shots, 1 or more`);
-	const results = [];
-	for (const s of list) {
-		const shots = [];
-		for (let k = 0; k < repeat; k++) {
-			const r = await shoot(opt.app, s, { chrome, flags, timeout });
-			const file = path.join(dir, repeat === 1 ? `${s.id}.png` : `${s.id}.${k + 1}.png`);
-			writeFileSync(file, r.png);
-			shots.push({ file, ...r });
-			log(`${opt.app} "${s.title}" shot ${k + 1}/${repeat}: ${r.width} by ${r.height}, ${(r.ms / 1000).toFixed(1)} s, ${r.reshots} reshots`);
+	const results = [], unstable = [];
+	for (const app of opt.apps) {
+		const dir = path.join(path.resolve(opt.out), app);
+		mkdirSync(dir, { recursive: true });
+		for (const s of pick(await shotsOf(app, root), opt.only)) {
+			const shots = [];
+			try {
+				for (let k = 0; k < repeat; k++) {
+					const r = await shoot(app, s, { chrome, flags, timeout });
+					const file = path.join(dir, repeat === 1 ? `${s.id}.png` : `${s.id}.${k + 1}.png`);
+					writeFileSync(file, r.png);
+					shots.push({ file, ...r });
+					log(`${app} "${s.title}" shot ${k + 1}/${repeat}: ${r.width} by ${r.height}, ${(r.ms / 1000).toFixed(1)} s, ${r.reshots} reshots${r.notes.length ? ', note: ' + r.notes[0] : ''}`);
+				}
+			} catch (e) {
+				unstable.push(e.message);
+				log(e.message);
+				continue;
+			}
+			const first = decode(shots[0].png), counts = shots.slice(1).map(x => diff(first, decode(x.png)).count);
+			results.push({ app, id: s.id, title: s.title, width: shots[0].width, height: shots[0].height, shots: shots.length, differing: counts, seconds: shots.map(x => x.ms / 1000), reshots: shots.map(x => x.reshots), notes: [ ...new Set(shots.flatMap(x => x.notes)) ], hidden: shots[0].hidden, chrome: shots[0].chrome });
+			if (counts.some(c => c > 0)) {
+				const same = shots.every(x => x.markup === shots[0].markup);
+				for (const x of shots) { writeFileSync(x.file.replace(/\.png$/, '.html'), x.markup); writeFileSync(x.file.replace(/\.png$/, '.window.png'), x.window); }
+				unstable.push(`${app} "${s.title}": its ${repeat} shots of the same build differ, by ${counts.join(', ')} pixels against the first (${shots.map(x => x.file).join(', ')}); the 3D view's markup is ${same ? 'the same in every shot' : 'not the same'} (written beside each picture, .html, with the whole window, .window.png)`);
+			}
+			log(`${app} "${s.title}": ${repeat} shots, ${repeat === 1 ? 'one shot' : counts.every(c => c === 0) ? 'all identical' : 'NOT identical'}`);
 		}
-		const first = decode(shots[0].png), counts = shots.slice(1).map(x => diff(first, decode(x.png)).count);
-		const worst = Math.max(0, ...counts);
-		results.push({ id: s.id, title: s.title, width: shots[0].width, height: shots[0].height, shots: shots.length, differing: counts, seconds: shots.map(x => x.ms / 1000) });
-		if (worst > 0) throw new Error(`${opt.app} "${s.title}": its ${repeat} shots of the same build differ, by ${counts.join(', ')} pixels against the first (${shots.map(x => x.file).join(', ')})`);
-		log(`${opt.app} "${s.title}": ${repeat} shots, ${repeat > 1 ? 'all identical' : 'one shot'}`);
 	}
-	return { app: opt.app, root, chrome, flags, results };
+	if (unstable.length > 0) throw new Error(unstable.join('\n'));
+	return { apps: opt.apps, root, chrome, flags, results };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -169,6 +169,32 @@ describe('the pictures of the apps: when a page has finished (#194)', function (
 		S.viewerReady(st, 'torus').error.should.match(/could not show it: boom/);
 	});
 
+	it("hides what lies over the 3D view from outside it (the editor's toolbar in the large view), and keeps the view, its ancestors and its own labels", function () {
+		var vm = require('vm');
+		// a page laid out by hand: the graph's section beside the side panel, its toolbar overflowing onto the 3D view
+		var node = function (tag, cls, box, kids) {
+			var e = { tagName: tag.toUpperCase(), classList: cls ? cls.split(' ') : [], children: kids || [], style: { props: {}, setProperty: function (k, v) { this.props[k] = v; } }, box: box };
+			e.getBoundingClientRect = function () { return { left: box[0], top: box[1], right: box[0] + box[2], bottom: box[1] + box[3], width: box[2], height: box[3] }; };
+			e.contains = function (x) { return x === e || e.children.some(function (c) { return c.contains(x); }); };
+			return e;
+		};
+		var label = node('div', 'shelf-label', [ 420, 60, 80, 14 ]);
+		var view = node('div', 'view3d', [ 395, 8, 621, 384 ], [ node('canvas', '', [ 395, 8, 621, 384 ]), label ]);
+		var readout = node('div', 'readout', [ 395, 392, 621, 40 ]);
+		var side = node('aside', 'side', [ 395, 0, 629, 768 ], [ view, readout ]);
+		var toolbar = node('div', 'toolbar', [ 208, 18, 358, 120 ], [ node('select', '', [ 208, 49, 358, 27 ]) ]);
+		var flow = node('div', 'react-flow', [ 197, 0, 198, 768 ]);
+		var canvas = node('section', 'canvas', [ 197, 0, 198, 768 ], [ toolbar, flow ]);
+		var body = node('body', '', [ 0, 0, 1024, 768 ], [ node('nav', 'palette', [ 0, 0, 190, 768 ]), canvas, side ]);
+		var hidden = vm.runInNewContext(S.hideOverlaps('.view3d'), {
+			document: { body: body, querySelector: function (q) { q.should.equal('.view3d'); return view; } },
+			getComputedStyle: function (e) { return { visibility: e.style.props.visibility || 'visible' }; },
+		});
+		Array.from(hidden).should.eql([ 'div.toolbar' ]);
+		toolbar.style.props.should.eql({ visibility: 'hidden' });
+		[ body, canvas, flow, side, view, label, readout, toolbar.children[0] ].forEach(function (e) { e.style.props.should.eql({}); });
+	});
+
 	it('takes a sample by title, by id, or the first, and refuses a name that matches none', function () {
 		var list = [ { id: 'a-vase', title: 'A vase' }, { id: 'b', title: 'Bee' } ];
 		S.pick(list, null).should.have.length(2);
@@ -176,5 +202,100 @@ describe('the pictures of the apps: when a page has finished (#194)', function (
 		S.pick(list, 'a vase').should.eql([ list[0] ]);
 		S.pick(list, 'B').should.eql([ list[1] ]);
 		(function () { S.pick(list, 'cup'); }).should.throw(/no sample "cup": the samples are "A vase" \(a-vase\), "Bee" \(b\)/);
+	});
+});
+
+// a document with just what the check page's scripts use, so that a band's script runs in Node: elements by id, new
+// elements, append and the properties Object.assign sets; nothing parses markup, so a text can only ever be text
+function fakeDocument(dataJson) {
+	var byId = {};
+	var make = function (tag) {
+		var e = { tagName: tag.toUpperCase(), children: [], textContent: '', append: function () { for (var i = 0; i < arguments.length; i++) e.children.push(arguments[i]); } };
+		return e;
+	};
+	return {
+		byId: byId,
+		getElementById: function (id) {
+			if (id === 'data') return { textContent: dataJson };
+			return byId[id] || (byId[id] = make('div'));
+		},
+		createElement: make,
+	};
+}
+// every element and text of a tree, depth first
+function walk(node, out) {
+	out.push(node);
+	if (node && node.children) node.children.forEach(function (k) { walk(k, out); });
+	return out;
+}
+
+describe('the pictures of the apps: the band of the check page (#194)', function () {
+	var B, P, dir;
+	var fs = require('fs'), os = require('os'), vm = require('vm');
+	before(async function () { B = await mod('build.mjs'); P = await mod('png.mjs'); });
+	beforeEach(function () { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-page-')); });
+	afterEach(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+
+	// two synthetic pairs: one equal, one whose after differs in 4 pixels; a title holding a tag
+	var write = function (differing) {
+		var w = 6, h = 4, a = new Uint8Array(w * h * 4);
+		for (var i = 0; i < a.length; i++) a[i] = (i * 13) % 256;
+		var b = new Uint8Array(a);
+		[ 0, 5, 11, 23 ].forEach(function (p) { b[p * 4 + 1] ^= 0x10; });
+		fs.mkdirSync(path.join(dir, 'editor'));
+		var files = { 'editor/v.before.png': a, 'editor/v.after.png': a, 'editor/x.before.png': a, 'editor/x.after.png': b };
+		Object.keys(files).forEach(function (f) { fs.writeFileSync(path.join(dir, f), P.encode({ width: w, height: h, rgba: files[f] })); });
+		var record = { chrome: 'Chrome/159.0.8154.58', flags: [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ], window: { width: 1024, height: 768 }, made: '2026-12-11T00:00:00Z',
+			before: { commit: { sha: '8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5', short: '8f7c34a' } }, after: { commit: { sha: 'c464fa5d9cd9264b8e3624aabd6d8b8f5d0af5c1', short: 'c464fa5' } },
+			apps: [ { app: 'editor', samples: [
+				{ id: 'v', title: 'Vase <b>bold</b>', before: 'editor/v.before.png', after: 'editor/v.after.png', width: w, height: h, differing: 0, sizes: null, diff: null },
+				{ id: 'x', title: 'Box', before: 'editor/x.before.png', after: 'editor/x.after.png', width: w, height: h, differing: differing, sizes: null, diff: null } ] } ] };
+		var file = path.join(dir, 'screens.json');
+		fs.writeFileSync(file, JSON.stringify(record));
+		return file;
+	};
+	var data = function (screens) { return { commit: { sha: 'c464fa5', short: 'c464fa5', branch: 'b', date: '2026-12-11' }, before: null, sameCommit: false, gate: null, docs: [], screens: screens }; };
+
+	it('shows each pair side by side with "0 pixels differ" and "4 pixels differ", embeds the exact bytes, and keeps a tag in a name as text', function () {
+		var screens = B.screensData(write(4));
+		var html = B.page(data(screens), { title: 'x' });
+		html.should.containEql('id="screens-band"');
+		html.should.not.containEql('<!--screens-->');
+		html.should.not.containEql('<b>bold'); // the name is in the data, its "<" escaped
+		B.page(data(undefined), { title: 'x' }).should.not.containEql('screens-band');
+		// run the band's script against the page's own data
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var band = html.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.screens') >= 0; });
+		band.should.have.length(1);
+		var doc = fakeDocument(json);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc });
+		var nodes = walk(doc.byId['screens-apps'], []);
+		var texts = nodes.map(function (n) { return typeof n === 'string' ? n : n.textContent; });
+		texts.should.containEql('0 pixels differ');
+		texts.should.containEql('4 pixels differ');
+		texts.should.containEql('Vase <b>bold</b>'); // as text, never parsed
+		texts.should.containEql('before (main 8f7c34a)');
+		texts.should.containEql('after');
+		// the pictures are the files' exact bytes, two per pair, and the differing pair has its difference picture
+		var srcs = nodes.filter(function (n) { return n && n.tagName === 'IMG'; }).map(function (n) { return n.src; });
+		var b64 = function (f) { return 'data:image/png;base64,' + fs.readFileSync(path.join(dir, f)).toString('base64'); };
+		srcs.slice(0, 4).should.eql([ b64('editor/v.before.png'), b64('editor/v.after.png'), b64('editor/x.before.png'), b64('editor/x.after.png') ]);
+		srcs.should.have.length(5);
+		var marked = P.decode(Buffer.from(srcs[4].split(',')[1], 'base64')), red = [];
+		for (var q = 0; q < 24; q++) if (marked.rgba[q * 4] === 220 && marked.rgba[q * 4 + 1] === 0 && marked.rgba[q * 4 + 2] === 0) red.push(q);
+		red.should.eql([ 0, 5, 11, 23 ]); // the 4 differing pixels in red, and only they
+		// the changed count is marked as a change, the equal one is not
+		var counts = nodes.filter(function (n) { return n && n.tagName === 'P' && /pixels? differ/.test(n.textContent); });
+		counts.map(function (n) { return n.className; }).should.eql([ 'count', 'count changed' ]);
+		doc.byId['screens-lead'].textContent.should.match(/^2 pairs of pictures, 1 of them not identical/);
+	});
+
+	it('refuses a screens.json whose count disagrees with its pictures, and one that names a file outside its folder', function () {
+		(function () { B.screensData(write(0)); }).should.throw(/says 0 pixels differ for editor "Box", but its pictures differ in 4/);
+		var file = path.join(dir, 'screens.json'), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		r.apps[0].samples[1].differing = 4;
+		r.apps[0].samples[0].before = '../elsewhere.png';
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.screensData(file); }).should.throw(/outside its own folder/);
 	});
 });

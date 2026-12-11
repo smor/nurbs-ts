@@ -115,6 +115,25 @@ li{margin-bottom:6px}
   <p class="meta" id="speed-meaning"></p>
 </section>
 <!--/speed-->
+<!--screens-->
+<style>
+.app-pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,30em),1fr));gap:28px 32px;margin:12px 0 28px}
+.pair h4{font-size:16px;margin:0 0 6px;font-weight:600}
+.pair .two-up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.pair figure{margin:0}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:4px;background:#fff}
+.pair figcaption{font-size:13px;color:var(--mute);margin-top:2px}
+.pair .count{margin:6px 0 0;font-size:15px}
+.pair .count.changed{background:var(--chg);color:var(--bad);font-weight:600;padding:2px 6px;border-radius:4px}
+.pair .diffpic{margin-top:8px;max-width:50%}
+</style>
+<section class="band" id="screens-band">
+  <h2>Pictures: before and after</h2>
+  <p id="screens-lead"></p>
+  <div id="screens-apps"></div>
+  <p class="meta" id="screens-limits"></p>
+</section>
+<!--/screens-->
 <!--scenes-->
 <style>#scenes-table td:first-child{min-width:12em}</style>
 <section class="band" id="scenes-band">
@@ -429,5 +448,37 @@ $('scenes-meaning').textContent = 'One face name per triangle: the three vertice
 }
 </script>
 <!--/scenes-->
+<!--screens-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const S = D.screens;
+const words = n => n === 1 ? '1 pixel differs' : n + ' pixels differ';
+const png = b64 => 'data:image/png;base64,' + b64;
+const NAMES = { editor: [ 'The editor', 'sample', 'samples' ], viewer: [ 'The viewer', 'example', 'examples' ] };
+const all = S.apps.flatMap(a => a.samples), changed = all.filter(s => s.missing || s.refused || s.differing !== 0);
+$('screens-lead').textContent = all.length + ' pairs of pictures, ' + (changed.length === 0 ? 'and in every pair 0 pixels differ.' : changed.length + ' of them not identical (marked below).') +
+  ' Before is the build of main at ' + S.before.commit.short + ', after is ' + S.after.commit.short + '. Each picture is the 3D view only (not the panels), shot in ' + S.chrome + ', headless, with WebGL drawn by SwiftShader (' + S.flags.join(' ') + '), in a ' + S.window.width + ' by ' + S.window.height + ' window at device scale 1, once the app had answered and drawn; the same build shot three times gives identical pictures. The count is of pixels whose colour differs in any channel, with no tolerance.';
+for (const a of S.apps) {
+  const n = NAMES[a.app] || [ a.app, 'sample', 'samples' ];
+  const box = el('div', { className: 'app-pairs' });
+  for (const s of a.samples) {
+    const fig = el('div', { className: 'pair' }, el('h4', { textContent: s.title }));
+    if (s.missing) { fig.append(el('p', { className: 'count changed', textContent: 'Not in the ' + s.missing + ' build.' })); box.append(fig); continue; }
+    if (s.refused) { fig.append(el('p', { className: 'count changed', textContent: 'Could not be shot: ' + s.refused })); box.append(fig); continue; }
+    const pic = (b64, label) => el('figure', {}, el('img', { src: png(b64), alt: label + ': ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: label }));
+    fig.append(el('div', { className: 'two-up' }, pic(s.beforePng, 'before (main ' + S.before.commit.short + ')'), pic(s.afterPng, 'after')));
+    fig.append(el('p', { className: 'count' + (s.differing === 0 ? '' : ' changed'), textContent: s.sizes ? 'The pictures differ in size: ' + s.sizes : words(s.differing) }));
+    if (s.diffPng) fig.append(el('figure', { className: 'diffpic' }, el('img', { src: png(s.diffPng), alt: 'the differing pixels of ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: 'the differing pixels, in red' })));
+    box.append(fig);
+  }
+  $('screens-apps').append(el('h3', { textContent: n[0] + ': ' + a.samples.length + ' ' + (a.samples.length === 1 ? n[1] : n[2]) }), box);
+}
+$('screens-limits').textContent = 'Limits: one machine and one Chrome version; SwiftShader draws on the CPU, not on your GPU, so a difference only a GPU shows is not seen; the 3D view only, not the panels around it; the web fonts are not loaded (the network is off for the shots), so any text inside the view is in the fallback font on both sides.';
+}
+</script>
+<!--/screens-->
 </body>
 </html>

@@ -200,8 +200,29 @@ How a picture is taken:
   them for the link's document; the viewer when its worker has answered the example asked. Then two animation frames, and
   the 3D view's element (the editor's `.view3d`, the viewer's `#stage`) is shot. It is shot again two frames later until
   two shots in a row are identical.
-- A page that still shows "Building", reported an error or an unhandled rejection, or has not finished after 60 s
-  (`--timeout <s>`) is refused, naming the sample.
+- The picture is of the 3D view alone: an element from outside the view that lies over or under its box is hidden
+  (`visibility: hidden`) before the shot. Only the editor's large view has one: its toolbar, on the graph's side,
+  overflows onto the 3D view (see "The pottery shelf" below).
+- A page that still shows "Building", reported an error or an unhandled rejection, or has not finished after 10 minutes
+  (`--timeout <s>`) is refused, naming the sample. The pottery shelf takes about 3 to 6 minutes, every other sample under
+  10 s. One browser message is not counted as an error: "ResizeObserver loop completed with undelivered notifications",
+  which says that some size notifications were put off to the next frame (the editor's shelf gives it); the shot waits
+  for two identical pictures anyway.
+- When the shots of a sample differ, the 3D view's markup (`.html`) and the whole window (`.window.png`) are written
+  beside each picture, to trace the difference.
+
+### The pottery shelf: what moved between runs, and what was done
+
+On 2026-12-11 the first full run gave 11 of the 12 editor samples identical three times, and the pottery shelf ("Pottery
+of ancient Italy, by period and form") differed: 39 pixels between its first shot and the two others. Further runs gave
+three stable states (39, 109 and 147 pixels apart), each identical within a run of three shots. The differing pixels were
+all along the shelf's labels, none in the 3D drawing. The whole window showed why: in the large view (which the shelf
+turns on) the editor's toolbar overflows from the graph onto the 3D view and is drawn over its labels, and the toolbar's
+sample menu was 358 px wide in some runs of Chrome and 362 px in others, which moved its edge over the labels. Why Chrome
+gives the menu one width or the other was not found (it came with a heavily loaded machine, but not always). The fix is
+on the tool's side: the toolbar is not part of the 3D view, so it is hidden before the shot (above); with it hidden, a
+menu made 4 px wider moves no pixel of the shot. The editor's own layout is unchanged: a person sees the toolbar over the
+large view, as before.
 
 ### Why the pictures stalled on 2026-12-10
 
@@ -227,6 +248,38 @@ whether a `webgl2` and a `webgl` context can be made, and `SystemInfo.getInfo`'s
 
 The fix is on the tool's side: the pictures wait for the app's own last answer, as described above, and use the two
 flags. The vase in the editor and the first viewer example shot three times each gave identical pictures.
+
+### Before and after, and the band `--screens`
+
+With `--before <root>` the script shoots every sample on both builds, once each, the order of the two builds alternating
+from one sample to the next, and writes `<out>/screens.json` with, per app and sample, the two pictures
+(`<out>/<app>/<id>.before.png` and `.after.png`), their size and the number of pixels that differ in any channel (no
+tolerance), plus a difference picture (`.diff.png`, the differing pixels in red) when that number is not 0. Both trees must
+be committed and both apps built (`npm run editor && npm run viewer` in each root; a build older than its sources is
+refused). The before root is made as in "Making one", step 2, at the commit to compare with:
+
+```
+(cd "$BEFORE" && npm run build && npm run editor && npm run viewer)
+npm run editor && npm run viewer
+node scripts/check-page/screens.mjs --app editor,viewer --root . --before "$BEFORE" --out shots
+npm run check-page -- --texts texts.json --out index.html --screens shots/screens.json ...
+```
+
+`--screens shots/screens.json` adds the band "Pictures: before and after": per app and per sample, the two pictures side
+by side (the files' exact bytes, as data URLs), labelled "before (main <commit>)" and "after", and under each pair "0 pixels
+differ" or the number marked as a change, with the difference picture. The page script counts the pixels again from the
+files and refuses a screens.json whose count disagrees. Names are set as text.
+
+Limits:
+
+- One machine and one Chrome version (the page names it). Another version of Chrome or SwiftShader may draw some pixels
+  differently: compare two builds shot on the same machine with the same Chrome, in one run.
+- SwiftShader draws on the CPU, not on the owner's GPU: a difference only a GPU shows (a driver's precision, a feature
+  SwiftShader lacks) is not seen.
+- The 3D view only, not the panels around it (the editor's readout, its graph, the viewer's side panel).
+- The web fonts are not loaded (the network is off), so a text inside the view (the viewer's status, the editor's shelf
+  labels) is in the fallback font on both sides.
+- The page grows by about two pictures per sample (a few tens to a few hundred kB each).
 
 ## A change with nothing visible
 

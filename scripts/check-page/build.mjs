@@ -1,7 +1,7 @@
 // Builds a pull request's check page (#278): one self-contained HTML file from the measured data and a small JSON
 // of hand-written texts. See docs/check-pages.md.
 //
-//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] doc.graph.json[:outs] ...
+//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--screens screens.json] doc.graph.json[:outs] ...
 //   npm run check-page -- --texts texts.json --out page.html --data data.json [--gate-log gate.log]
 //
 // The first form measures the documents with data.mjs (refusing a dirty tree or a stale build); the second reuses
@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { commitOf, parseGateLog, run } from './data.mjs';
+import { decode, diff, encode } from './png.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -61,7 +62,7 @@ const KEEP = name => new RegExp(`^<!--/?${name}-->\\n`, 'gm');
  */
 export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
-	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'screens', !!(data && data.screens) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
@@ -70,6 +71,36 @@ export function page(data, texts, template = readFileSync(path.join(here, 'page.
 		__VIEWER__: () => 'data:text/javascript;base64,' + Buffer.from(viewer || '', 'utf8').toString('base64'),
 	};
 	return template.replace(/__TITLE__|__DATA__|__VIEWER__/g, k => put[k]());
+}
+
+/**
+ * The pictures band's data (#194, D-02): the record screens.mjs wrote (`screens.json`), with each pair's pictures read
+ * from the files it names (relative to it) and put in as base64 (`beforePng`, `afterPng`: the files' exact bytes). The
+ * count of differing pixels is computed again here from those bytes, with png.mjs, and a record whose count disagrees
+ * is refused, naming the sample; a pair that differs gets its difference picture (`diffPng`).
+ * @param file the path of screens.json
+ */
+export function screensData(file) {
+	const record = JSON.parse(readFileSync(file, 'utf8'));
+	const dir = path.dirname(path.resolve(file));
+	const read = rel => {
+		const p = path.resolve(dir, rel);
+		if (p !== dir && !p.startsWith(dir + path.sep)) throw new Error(`refused: screens.json names ${rel}, outside its own folder`);
+		return readFileSync(p);
+	};
+	const apps = record.apps.map(a => ({ app: a.app, samples: a.samples.map(s => {
+		if (s.missing) return { id: s.id, title: s.title, missing: s.missing };
+		if (s.refused) return { id: s.id, title: s.title, refused: s.refused };
+		const bytes = { before: read(s.before), after: read(s.after) };
+		const pics = { before: decode(bytes.before), after: decode(bytes.after) };
+		const sized = pics.before.width === pics.after.width && pics.before.height === pics.after.height;
+		const d = sized ? diff(pics.before, pics.after) : null;
+		const differing = d === null ? pics.after.width * pics.after.height : d.count;
+		if (differing !== s.differing) throw new Error(`refused: screens.json says ${s.differing} pixels differ for ${a.app} "${s.title}", but its pictures differ in ${differing}`);
+		return { id: s.id, title: s.title, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
+			beforePng: bytes.before.toString('base64'), afterPng: bytes.after.toString('base64'), diffPng: d !== null && d.count > 0 ? encode(d.image).toString('base64') : null };
+	}) }));
+	return { chrome: record.chrome, flags: record.flags, window: record.window, made: record.made, before: record.before, after: record.after, apps };
 }
 
 /** Why data measured earlier cannot be used for the checkout at `root`, or null when it can. */
@@ -83,7 +114,7 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null };
+		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null, screens: null };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
@@ -99,6 +130,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		} else data = (await run(rest)).data;
 		if (opt['gate-log']) data.gate = { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) };
 		if (opt.speed) data.speed = JSON.parse(readFileSync(opt.speed, 'utf8'));
+		if (opt.screens) data.screens = screensData(opt.screens);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
 		writeFileSync(opt.out, page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null));
