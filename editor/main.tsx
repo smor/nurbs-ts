@@ -8,10 +8,9 @@ import flowCss from "@xyflow/react/dist/style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { Graph, Expr, EngineClient } from "../src/index.js";
-import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType } from "../src/index.js";
+import { Graph, Expr, EngineClient, Scenes } from "../src/index.js";
+import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType, Scene, ScenePart } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -26,9 +25,9 @@ import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, fo
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
+import { geometryOf, light } from "./geometry.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
-import type { Look } from "./looks.js";
 
 declare const WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
@@ -94,10 +93,11 @@ function record( key : string | null = null ) {
 }
 
 // ---------------------------------------------------------------- evaluation: one job in flight, the latest edit wins
-// A mesh as the worker sends it: positions, triangles, and per triangle the index of its face's persistent name.
-// The analysis mesh comes first; the view mesh (from the exact shell, within 0.1 mm) replaces it when ready (refine).
-interface Mesh { pos? : Float32Array; idx? : Uint32Array; face? : Uint32Array; names? : Array<string>; normal? : Float32Array; refine? : boolean; deviation? : number | null;
-    looks? : Array<Look> }
+// A mesh as the engine sends it (#194, D-17): a one-part glTF scene (`scene`), read here once into `scenePart` (Scenes.parts:
+// the vertices split per face, the index, one face index per vertex into the part's face names, and the looks); or, when
+// the scene could not be built, why (`sceneError`). No flat mesh field of the reply is read. The analysis mesh comes
+// first; the view mesh (from the exact shell, within 0.1 mm) replaces it when ready (refine).
+interface Mesh { scene? : Scene; sceneError? : string; scenePart? : ScenePart; refine? : boolean; deviation? : number | null }
 interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? : string; volume? : number; faces? : number;
     verdict? : { kind : string, reasons : string[] }; nodes? : Record<string, string>; model? : unknown; shelf? : boolean; params? : Record<string, number>;
     off? : Array<string>;
@@ -107,7 +107,7 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
     // in view.preview (a shelf's summary has none). Read by the readouts and the previews (Plans 08 and 09)
     values? : Array<GraphValue> }
 // one output of a shelf evaluation, sent as soon as it is built, and again with its view mesh
-interface Part extends Mesh { seq : number; part : string; pos : Float32Array; idx : Uint32Array; verdict : string }
+interface Part extends Mesh { seq : number; part : string; verdict : string }
 // the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
 const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) ) );
 const shown3d = engine.view( "editor" );
@@ -118,6 +118,14 @@ let fitWanted = true, fitAt = 0;
 let SHELF = false;
 let busy = false, pending = false, seq = 0, listener : ( r : Result ) => void = () => {}, partListener : ( p : Part ) => void = () => {},
     refineListener : ( m : Mesh ) => void = () => {};
+// a mesh reply with the one part of its scene read (a scene that cannot be read is a scene error, as one the engine could not build)
+const withPart = <M extends Mesh,>( r : M ) : M => {
+    if (r.scene == null) return r;
+    try {
+        const p = Scenes.parts( r.scene )[0];
+        return p == null ? { ...r, sceneError : "the scene has no part" } : { ...r, scenePart : p };
+    } catch (e) { return { ...r, sceneError : `the scene could not be read: ${(e as Error).message}` }; }
+};
 // ---------------------------------------------------------------- parameters
 // How a number node shows lives in view.params[id] (it never changes what is built). Its range is fixed for the session
 // once seen (a range recomputed from the current value would move under the thumb), and soft: typing beyond is allowed.
@@ -165,13 +173,13 @@ shown3d.listen( r => {
     // a refusal has the seq of the request when it could be read; it ends the job like a failed result
     const at = typeof r.seq == "number" ? r.seq : seq;
     if (at != seq && (SHELF || r.kind == "part")) return;
-    if (r.kind == "part") { partListener( r ); return; }
+    if (r.kind == "part") { partListener( withPart( r ) ); return; }
     // a finer mesh of the solid on display: not a new evaluation
-    if (r.kind == "refine") { if (at == seq) refineListener( r ); return; }
+    if (r.kind == "refine") { if (at == seq) refineListener( withPart( r ) ); return; }
     // anything else an engine may send an editor that does not know it
     if (r.kind != "result" && r.kind != "shelf" && r.kind != "refused") return;
     busy = false;
-    listener( r.kind == "refused" ? { seq : at, ok : false, ms : 0, error : r.error } : r );
+    listener( r.kind == "refused" ? { seq : at, ok : false, ms : 0, error : r.error } : r.kind == "result" && r.ok ? withPart( r ) : r );
     if (pending) { pending = false; evaluate(); }
 } );
 
@@ -535,64 +543,10 @@ const shelfSpec = () : ShelfSpec | null => {
     const s = DOC.view?.shelf as ShelfSpec | undefined;
     return s != null && Array.isArray( s.rows ) && Array.isArray( s.columns ) && typeof s.place == "object" ? s : null;
 };
-// A mesh as a geometry shaded face by face: a vertex shared by two faces is split, so normals are smooth within each
-// face (one exact surface) and sharp where faces meet. Keeps, per triangle, its face (userData.face, .names) and a
-// colour per vertex, so a face can be lit up.
-const BASE = new THREE.Color( 1, 1, 1 ), LIT = new THREE.Color( 1.25, 0.78, 0.45 );
-const toGeometry = ( m : Mesh ) => {
-    const pos = m.pos!, idx = m.idx!, face = m.face;
-    if (face == null || face.length * 3 != idx.length) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute( "position", new THREE.BufferAttribute( pos, 3 ) );
-        g.setIndex( new THREE.BufferAttribute( idx, 1 ) );
-        const c = toCreasedNormals( g, Math.PI / 6 );
-        g.dispose(); c.computeBoundingBox();
-        c.setAttribute( "color", new THREE.Float32BufferAttribute( new Float32Array( c.getAttribute( "position" ).count * 3 ).fill( 1 ), 3 ) );
-        return c;
-    }
-    const at = new Map<number, number>(), p : Array<number> = [], vface : Array<number> = [], vn : Array<number> = [];
-    const given = m.normal != null && m.normal.length == idx.length * 3 ? m.normal : null;
-
-    const out = new Uint32Array( idx.length );
-    for (let t = 0; t < face.length; t++) for (let k = 0; k < 3; k++) {
-        const v = idx[3 * t + k], key = face[t] * pos.length + v;
-        let n = at.get( key );
-        if (n == null) {
-            n = vface.length; at.set( key, n ); p.push( pos[3 * v], pos[3 * v + 1], pos[3 * v + 2] ); vface.push( face[t] );
-            const c = 9 * t + 3 * k;
-            if (given) vn.push( given[c], given[c + 1], given[c + 2] ); else vn.push( 0, 0, 0 );
-        }
-        out[3 * t + k] = n;
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute( "position", new THREE.Float32BufferAttribute( p, 3 ) );
-    g.setAttribute( "color", new THREE.Float32BufferAttribute( new Float32Array( vface.length * 3 ).fill( 1 ), 3 ) );
-    g.setIndex( new THREE.BufferAttribute( out, 1 ) );
-    // the exact normals the worker gives, where it could; the triangles' average elsewhere
-    g.computeVertexNormals();
-    const nrm = g.getAttribute( "normal" ) as THREE.BufferAttribute;
-    for (let i = 0; i < vface.length; i++) if (vn[3 * i] != 0 || vn[3 * i + 1] != 0 || vn[3 * i + 2] != 0) nrm.setXYZ( i, vn[3 * i], vn[3 * i + 1], vn[3 * i + 2] );
-    g.computeBoundingBox();
-    g.userData = { face, names : m.names ?? [], vface : Uint32Array.from( vface ), lit : -1 };
-    return g;
-};
 // a geometry and the materials its looks made
 const drop = ( g : THREE.BufferGeometry ) => { for (const m of (g.userData.looks ?? []) as Array<THREE.Material>) m.dispose(); g.dispose(); };
 // what a face without a material wears: the view's own colour
 const plainLook = () => ({ color : getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf", roughness : 0.45, metalness : 0.15 });
-// lights up one face of a geometry (or none: -1)
-const light = ( g : THREE.BufferGeometry, f : number ) => {
-    const u = g.userData as { vface? : Uint32Array, lit? : number };
-    const col = g.getAttribute( "color" ) as THREE.BufferAttribute | undefined;
-    if (u.vface == null || col == null || u.lit == f) return;
-    for (let i = 0; i < u.vface.length; i++) {
-        const c = u.vface[i] == f ? LIT : BASE;
-        col.setXYZ( i, c.r, c.g, c.b );
-    }
-    col.needsUpdate = true;
-    u.lit = f;
-};
-
 interface Three {
     mesh : THREE.Mesh, shelf : THREE.Group, labels : THREE.Group, previews : THREE.Group, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void, render : () => void,
     fit : ( o : THREE.Object3D, front : boolean ) => void, material : THREE.Material, pick : ( x : number, y : number ) => { name : string, value? : GraphValue } | null,
@@ -707,9 +661,10 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
     // one solid
     useEffect( () => {
         const t = three.current;
-        if (!t || shelfMode || !result?.ok || !result.pos) return;
-        drop( t.mesh.geometry ); t.mesh.geometry = toGeometry( result );
-        t.mesh.material = dress( t.mesh.geometry, result.looks, t.material, plainLook() );
+        const part = result?.ok ? result.scenePart : undefined;
+        if (!t || shelfMode || result == null || part == null) return;
+        drop( t.mesh.geometry ); t.mesh.geometry = geometryOf( part );
+        t.mesh.material = dress( t.mesh.geometry, part.looks, t.material, plainLook() );
         if (fitAt > 0 && result.seq >= fitAt) { fitAt = 0; t.fit( t.mesh, false ); }
         t.render();
     }, [result, shelfMode] );
@@ -730,9 +685,11 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         for (const [name, p] of parts) {
             const m = have.get( name );
             if (m != null && m.userData.part === p) continue;
+            // (a part whose scene could not be built keeps the piece drawn before it, if any)
+            if (p.scenePart == null) continue;
             if (m != null) { drop( m.geometry ); t.shelf.remove( m ); }
-            const g = toGeometry( p );
-            const mesh = new THREE.Mesh( g, dress( g, p.looks, t.material, plainLook() ) );
+            const g = geometryOf( p.scenePart );
+            const mesh = new THREE.Mesh( g, dress( g, p.scenePart.looks, t.material, plainLook() ) );
             mesh.name = name; mesh.userData.part = p;
             t.shelf.add( mesh );
         }
@@ -939,7 +896,8 @@ function App() {
             if (r.shelf) setParts( m => new Map( [...m].filter( ([k]) => G().outputs?.[k] != null && !(r.off ?? []).includes( k ) ) ) );
         };
         partListener = p => setParts( m => new Map( m ).set( p.part, p ) );
-        refineListener = m => setResult( r => r == null ? r : { ...r, ...m } );
+        // a view mesh whose scene could not be built leaves the analysis mesh drawn, and says why
+        refineListener = m => setResult( r => r == null ? r : m.scenePart != null ? { ...r, ...m } : { ...r, sceneError : m.sceneError } );
         setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null );
         evaluate();
         historyListener = () => setTick( x => x + 1 );
@@ -1183,9 +1141,10 @@ function App() {
                             {result.shelf ? <span className="num">{parts.size} pieces</span> : <span className="num">{result.faces} faces</span>}
                         </div>
                         <p className="muted small">{result.verdict!.reasons.join( "; " )}</p>
-                        {!result.shelf && result.idx && <p className="muted small">{result.refine
-                            ? `View mesh: ${(result.idx.length / 3).toLocaleString()} triangles from the exact faces, within ${result.deviation != null ? result.deviation.toFixed( 2 ) : "0.1"} mm`
-                            : `Analysis mesh: ${(result.idx.length / 3).toLocaleString()} triangles; meshing the exact faces…`}</p>}
+                        {!result.shelf && result.scenePart && <p className="muted small">{result.refine
+                            ? `View mesh: ${(result.scenePart.index.length / 3).toLocaleString()} triangles from the exact faces, within ${result.deviation != null ? result.deviation.toFixed( 2 ) : "0.1"} mm`
+                            : `Analysis mesh: ${(result.scenePart.index.length / 3).toLocaleString()} triangles; meshing the exact faces…`}</p>}
+                        {!result.shelf && result.sceneError != null && <p className="err small">The 3D view could not be drawn: {result.sceneError}</p>}
                         <p className="small" title={(rebuilt.length ? "Rebuilt: " + rebuilt.join( ", " ) : "") + (reused.length ? "\nFrom cache: " + reused.join( ", " ) : "")}>
                             <b>Rebuilt</b> {rebuilt.length <= 6 ? rebuilt.join( ", " ) || "nothing" : `${rebuilt.length} nodes`}
                             {reused.length > 0 && <> · <b>from cache</b> {reused.length <= 6 ? reused.join( ", " ) : `${reused.length} nodes`}</>}</p>
