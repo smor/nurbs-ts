@@ -120,6 +120,42 @@ glTF says them, not the band and motif looks. An output whose mesh cannot be pac
 The output is one self-contained HTML file (three.js r128 comes from cdnjs for the parts viewer). It is published privately for the owner,
 and **the pull request links it** in its "Check" section.
 
+## The speed table (#194): `speed.mjs` and `--speed`
+
+A change that adds work to every edit says what the work costs. `node scripts/check-page/speed.mjs --before <root> [--root
+<root>] [--runs N] [--only <title>] --out speed.json` measures, for each of the editor's samples (`editor/samples.ts`), the
+time from an edit to the reply that redraws the picture, before (`--before`, a build of main as it was before the change) and
+after (`--root`, this build), and `--speed speed.json` on the page script adds the band "Speed: what the scene costs". Like
+the other measurements it refuses a dirty tree and a stale `dist/`, and it refuses fewer than 7 runs.
+
+How it measures:
+
+- In Node, the engine as the editor drives it: per sample and build, one `Engine` served on a real `node:worker_threads`
+  `MessageChannel` and one `EngineClient` on the other end, kept across the runs as an editing session is. The time runs from
+  sending the edited document to receiving the `result` reply (or the `shelf` reply, for a document whose `view.shelf` is set,
+  as the editor sets `SHELF`), with the script's own recording of each reply taken out.
+- Each run edits the document to a value never evaluated before: the first `number` node's value times 1 + k/1000 for run k
+  (or, when that does not change the mesh by every factor used, the first number of the nodes that does), so the engine's cache
+  never answers the whole request; the script checks beforehand that every edit gives a mesh no other edit gives. Two warm-up
+  runs per build are dropped; then the builds alternate (before then after on even runs, after then before on odd runs), so
+  that drift falls on both. The page shows the median and the 25th to 75th percentile of the runs.
+- The scene's share is measured inside each run, on the after build only: `Parts.lines` and `Parts.of` (which calls
+  `Scenes.part`, the glTF scene as built: the edges, the split per face and its normals, the copy of every corner's exact
+  normal, the feature IDs and materials, the JSON and the buffer) are wrapped with timers, and the run's share is the time
+  spent in them until the redraw reply over the rest of that same run's time. The verdict per sample is the median share, at
+  most 5% (D-07). The page also shows the difference of the two builds' times and the spread of the paired differences, so
+  that the noise level is in view: a difference smaller than that spread is noise, a share of 5% is a signal.
+- The same runs check that every `ArrayBuffer` reachable from every reply (the flat arrays' buffers and the scene's) is in the
+  reply's transfer list, once, that no listed buffer is one no field reaches, and that each reads 0 bytes after the post: the
+  tick "handed over, not cloned". A failure names the reply and the field. The bytes handed over are those of the replies up to
+  and including the redraw reply.
+
+Limits: this is Node on one machine, not the browser (its drawing time comes in the pull request that makes the editor draw the
+scene). The per-face split is moved, not added: when the editor draws the scene's split instead of splitting on the page, the
+page's own split goes away, and this measurement does not subtract it, so the share is an upper bound of the share of the whole
+edit-to-picture time. The share times the scene's building (not its transfer or its reading); the transfer shows in the
+redraw time of the after build and in the bytes. The numbers are of the machine and Node version the page names.
+
 ## A change with nothing visible
 
 A change with nothing to see (a refactoring, a speed-up, a tool) says so in its finding, and shows that nothing

@@ -1,7 +1,7 @@
 // Builds a pull request's check page (#278): one self-contained HTML file from the measured data and a small JSON
 // of hand-written texts. See docs/check-pages.md.
 //
-//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] doc.graph.json[:outs] ...
+//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] doc.graph.json[:outs] ...
 //   npm run check-page -- --texts texts.json --out page.html --data data.json [--gate-log gate.log]
 //
 // The first form measures the documents with data.mjs (refusing a dirty tree or a stale build); the second reuses
@@ -61,7 +61,7 @@ const KEEP = name => new RegExp(`^<!--/?${name}-->\\n`, 'gm');
  */
 export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
-	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
@@ -83,7 +83,7 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null };
+		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
@@ -98,6 +98,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			if (why !== null) throw new Error(`refused: ${why}`);
 		} else data = (await run(rest)).data;
 		if (opt['gate-log']) data.gate = { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) };
+		if (opt.speed) data.speed = JSON.parse(readFileSync(opt.speed, 'utf8'));
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
 		writeFileSync(opt.out, page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null));

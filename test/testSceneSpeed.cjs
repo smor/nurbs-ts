@@ -1,0 +1,212 @@
+var should = require('should');
+var fs = require('fs');
+var path = require('path');
+var url = require('url');
+var os = require('os');
+var vm = require('vm');
+var cp = require('child_process');
+var lib = require('../dist/index.js');
+var budget = require('./support/budget.cjs');
+var hash = require('./support/engineHash.cjs');
+
+// The speed table of the check page (#194, D-07, D-08): the statistics, the edits that never repeat a value, the
+// interleaving of the two builds, and one short real run of the engine over a worker_threads MessageChannel, checked
+// for the scene's share, the bytes handed over and that every array's buffer is handed over and none is cloned.
+
+var root = path.join(__dirname, '..');
+var VASE = 'editor/samples/art-nouveau-vase.graph.json';
+var mod = function (f) { return import(url.pathToFileURL(path.join(root, 'scripts/check-page', f)).href); };
+var read = function (p) { return JSON.parse(fs.readFileSync(path.join(root, p), 'utf8')); };
+
+// the files editor/samples.ts imports, which the script bundles from its root
+var SAMPLE_FILES = [ 'editor/samples.ts', 'editor/sample.ts', 'test/fixtures/formats/crank.graph.json', 'test/fixtures/507/A-pin-overhanging-window.graph.json',
+	'test/fixtures/507/D-six-windows.graph.json', 'test/fixtures/507/E-flush-union.graph.json' ];
+
+describe('the check page: the speed table (#194)', function () {
+	this.timeout(budget(900000));
+	var S, D, B, repo, repoDirty;
+
+	// a temporary repository holding the editor's samples, with a build that re-exports this checkout's dist/ (as
+	// test/testScenePage.cjs does), so that the script, which refuses a dirty tree and a stale build, runs on a committed tree
+	var makeRepo = function () {
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-speed-'));
+		var git = function () { return cp.execFileSync('git', Array.prototype.slice.call(arguments), { cwd : dir, encoding : 'utf8', env : D.gitEnv() }).trim(); };
+		fs.mkdirSync(path.join(dir, 'src'));
+		fs.mkdirSync(path.join(dir, 'dist'));
+		fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'export const a = 1;\n');
+		fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{}\n');
+		fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n');
+		fs.writeFileSync(path.join(dir, '.gitignore'), 'dist/\nnode_modules\n');
+		fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'));
+		var copy = function (f) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive : true }); fs.copyFileSync(path.join(root, f), path.join(dir, f)); };
+		SAMPLE_FILES.forEach(copy);
+		var walk = function (d) { fs.readdirSync(path.join(root, d), { withFileTypes : true }).forEach(function (e) { if (e.isDirectory()) walk(d + '/' + e.name); else copy(d + '/' + e.name); }); };
+		walk('editor/samples');
+		git('init', '-q');
+		git('add', '-A');
+		git('-c', 'user.name=check-page test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'Fixture for the speed test (#194)');
+		var t = Date.now() / 1000;
+		fs.utimesSync(path.join(dir, 'src', 'a.ts'), t - 100, t - 100);
+		fs.utimesSync(path.join(dir, 'tsconfig.json'), t - 100, t - 100);
+		fs.writeFileSync(path.join(dir, 'dist', 'index.js'), 'export * from ' + JSON.stringify(url.pathToFileURL(path.join(root, 'dist', 'index.js')).href) + ';\n');
+		return dir;
+	};
+
+	before(async function () {
+		S = await mod('speed.mjs');
+		D = await mod('data.mjs');
+		B = await mod('build.mjs');
+		repo = makeRepo();
+	});
+
+	after(function () {
+		[ repo, repoDirty ].forEach(function (d) { if (d) fs.rmSync(d, { recursive : true, force : true }); });
+	});
+
+	it('takes the median and the percentiles of a list by linear interpolation between ranks, whatever its order', function () {
+		S.median([ 5, 1, 3 ]).should.equal(3);
+		S.median([ 4, 1, 2, 3 ]).should.equal(2.5);
+		S.percentile([ 10, 20, 30, 40, 50 ], 0.25).should.equal(20);
+		S.percentile([ 10, 20, 30, 40, 50 ], 0.75).should.equal(40);
+		S.percentile([ 1, 2, 3, 4 ], 0.25).should.be.approximately(1.75, 1e-12);
+		S.percentile([ 7 ], 0.9).should.equal(7);
+		S.percentile([], 0.5).should.be.NaN();
+		S.spread([ 9, 1, 5, 3, 7 ]).should.eql({ median : 5, p25 : 3, p75 : 7 });
+	});
+
+	it('alternates the builds: before then after on even runs, after then before on odd runs (PD-10), 9 runs', function () {
+		var o = S.order(9);
+		o.length.should.equal(9);
+		o.forEach(function (pair, j) { pair.should.eql(j % 2 == 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]); });
+		o.filter(function (p) { return p[0] == 'before'; }).length.should.equal(5);
+		S.order(0).should.eql([]);
+	});
+
+	it('lists a document\'s number nodes first, then its other numbers, and edits one value by 1 + k/1000 on a copy', function () {
+		var doc = { version : 2, nodes : { a : { type : 'primitive/box', in : { width : 5, height : '@h', flags : [ 2, 'x' ] } }, h : { type : 'number', in : { value : 24 } } } };
+		S.candidates(doc).map(function (p) { return p.join('.'); }).should.eql([ 'nodes.h.in.value', 'nodes.a.in.width', 'nodes.a.in.flags.0' ]);
+		var d = S.editedDocument(doc, [ 'nodes', 'h', 'in', 'value' ], 5);
+		d.nodes.h.in.value.should.be.approximately(24 * 1.005, 1e-12);
+		doc.nodes.h.in.value.should.equal(24);
+		S.candidates({ version : 2, nodes : { a : { type : 'primitive/box', in : { width : 5, depth : 4 } } } }).map(function (p) { return p.join('.'); }).should.eql([ 'nodes.a.in.width', 'nodes.a.in.depth' ]);
+	});
+
+	it('edits the vase 9 times to 9 values never used before, each giving a mesh no other edit gives @slow', async function () {
+		var doc = read(VASE), p = S.candidates(doc)[0];
+		doc.nodes[p[1]].type.should.equal('number');
+		var values = [], digests = new Set(), client = lib.EngineClient.local(), view = client.view('edits');
+		try {
+			var one = async function (d) {
+				var replies = await view.run({ doc : d });
+				var r = replies.filter(function (x) { return x.kind == 'result'; })[0];
+				should(r).not.be.undefined();
+				return hash.digest(r);
+			};
+			digests.add(await one(doc));
+			for (var k = 1; k <= 9; k++) {
+				var d = S.editedDocument(doc, p, k);
+				values.push(d.nodes[p[1]].in.value);
+				digests.add(await one(d));
+			}
+		} finally {
+			client.close();
+		}
+		new Set(values).size.should.equal(9);
+		digests.size.should.equal(10);
+	});
+
+	it('refuses fewer than 7 runs and a dirty tree, and names what it is missing', async function () {
+		var message = async function (argv) { try { await S.run(argv); } catch (e) { return e.message; } return null; };
+		(await message([ '--root', repo, '--before', repo, '--runs', '6' ])).should.match(/at least 7/);
+		(await message([ '--root', repo ])).should.match(/--before/);
+		(await message([ '--root', repo, '--before', repo, '--only', 'No such sample' ])).should.match(/no sample is titled/);
+		repoDirty = makeRepo();
+		fs.writeFileSync(path.join(repoDirty, 'stray.txt'), 'not committed\n');
+		(await message([ '--root', repoDirty, '--before', repo ])).should.match(/uncommitted changes/);
+	});
+
+	it('a real run on "Fern sprout" gives finite times, a share between 0 and 1, every buffer handed over, the corner normals in every scene and as many wrapped Parts.of calls as mesh replies @slow', async function () {
+		var out = await S.run([ '--root', repo, '--before', repo, '--runs', '7', '--only', 'Fern sprout' ]);
+		var d = out.data;
+		d.samples.length.should.equal(1);
+		var r = d.samples[0];
+		r.title.should.equal('Fern sprout');
+		should(r.edit).not.be.null();
+		d.runs.should.equal(7);
+		[ r.before, r.after ].forEach(function (t) {
+			t.all.length.should.equal(7);
+			t.all.forEach(function (x) { Number.isFinite(x).should.be.true(); x.should.be.above(0); });
+			t.median.should.be.within(t.p25, t.p75);
+			Number.isFinite(t.p75).should.be.true();
+		});
+		r.share.all.length.should.equal(7);
+		r.share.median.should.be.above(0).and.below(1);
+		r.share.all.forEach(function (x) { Number.isFinite(x).should.be.true(); x.should.be.above(0); });
+		r.shareOk.should.equal(r.share.median <= 0.05);
+		r.transferred.should.eql({ ok : true, reason : null });
+		r.transferredBefore.ok.should.be.true();
+		r.distinct.should.be.true();
+		// the timers wrapped every Parts.of call the engine made, and the engine made one per reply that carries a mesh
+		r.wrapped.meshReplies.should.be.above(0);
+		r.wrapped.calls.should.equal(r.wrapped.meshReplies);
+		// every scene read with Scenes.parts keeps every corner's exact normal, so the timed calls wrote them; they travel
+		// with the scene: 3 corners of 3 floats of 4 bytes, 36 bytes per triangle of the reply's mesh, in the scene's own buffer
+		r.cornerNormals.should.be.true();
+		r.bytes.after.triangles.should.be.above(1000);
+		r.bytes.after.scene.should.be.aboveOrEqual(36 * r.bytes.after.triangles);
+		r.bytes.after.flat.should.equal(r.bytes.before.flat);
+		r.bytes.after.total.should.equal(r.bytes.after.flat + r.bytes.after.scene);
+		// the data's machine line and the page that shows it
+		d.machine.cpu.should.be.a.String();
+		d.machine.node.should.equal(process.version);
+		var html = B.page({ commit : d.commit, before : d.before, sameCommit : false, gate : null, docs : [], speed : d }, { title : 'x' });
+		html.should.containEql('id="speed-band"');
+		html.should.not.containEql('<!--speed-->');
+		var bare = B.page({ commit : d.commit, before : d.before, sameCommit : false, gate : null, docs : [] }, { title : 'x' });
+		bare.should.not.containEql('speed-band');
+		// every inline script of the page still compiles
+		var scripts = html.match(/<script>[\s\S]*?<\/script>/g);
+		scripts.length.should.be.above(0);
+		scripts.forEach(function (s) { new vm.Script(s.slice(8, -9)); });
+	});
+
+	it('gives transferred.ok false, naming the field, when a reply\'s buffer is left out of its transfer list @slow', async function () {
+		var samples = await S.loadSamples(repo), sample = samples.filter(function (s) { return s.title == 'Box less a cone, rounded'; })[0];
+		should(sample).not.be.undefined();
+		var found = await S.findEdit(lib, sample.doc, false, 1);
+		should(found.edit).not.be.null();
+		var libs = { before : lib, after : lib };
+		var whole = await S.measureSample(sample, libs, { runs : 1, warmups : 0, edit : found.edit });
+		whole.transferred.should.eql({ ok : true, reason : null });
+		// a port that drops the first buffer of every list
+		var bad = await S.measureSample(sample, libs, { runs : 1, warmups : 0, edit : found.edit, filter : function (t) { return t.slice(1); } });
+		bad.transferred.ok.should.be.false();
+		bad.transferred.reason.should.match(/the field \S+ \(\d+ bytes\) is not in the transfer list/);
+		bad.transferredBefore.ok.should.be.true();
+		// a list that holds a buffer twice
+		var twice = await S.measureSample(sample, libs, { runs : 1, warmups : 0, edit : found.edit, filter : function (t) { return t.concat(t.slice(0, 1)); } });
+		twice.transferred.ok.should.be.false();
+		twice.transferred.reason.should.match(/listed twice/);
+	});
+
+	it('wraps Parts.lines and Parts.of with timers that count only while active, and restores them', function () {
+		var P = lib.Parts, lines = P.lines, of = P.of, w = S.wrapParts(lib);
+		try {
+			P.lines.should.not.equal(lines);
+			var d = read('test/fixtures/formats/cone-cut.graph.json'), g = new lib.Graph(), r = g.evaluate(d, { output : Object.keys(d.outputs)[0] }), m = lib.Meshes.analysis(r);
+			P.of('v', r, m);
+			w.stats.acc.should.equal(0);
+			w.stats.calls.should.equal(0);
+			w.stats.active = true;
+			P.of('v', r, m);
+			// Parts.of without lines calls Parts.lines inside: counted once, in the outer call
+			w.stats.calls.should.equal(1);
+			w.stats.acc.should.be.above(0);
+			w.stats.depth.should.equal(0);
+		} finally {
+			w.restore();
+		}
+		P.lines.should.equal(lines);
+		P.of.should.equal(of);
+	});
+});
