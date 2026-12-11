@@ -7,7 +7,7 @@
 // Limits: it draws materials as glTF says them. The band and motif looks (the mesh's `extras["nurbs-ts"].looks`) are
 // not drawn. It reads face names from EXT_mesh_features (the attribute `_FEATURE_ID_0`) and the property table that
 // EXT_structural_metadata gives, as docs/scene.md describes them; a file without them is drawn without names.
-import { Box3, Color, DirectionalLight, AmbientLight, PerspectiveCamera, Raycaster, Scene as ThreeScene, Vector2, Vector3, WebGLRenderer } from 'three';
+import { Box3, Color, DirectionalLight, AmbientLight, LoadingManager, PerspectiveCamera, Raycaster, Scene as ThreeScene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -74,16 +74,36 @@ async function readNames( parser, table ) {
 	return names;
 }
 
+// A loading manager that lets the loader reach no network: every resource URL it would fetch (a buffer's or an image's
+// `uri`, in a .glb as in a .gltf) must be a blob: URL (the images the loader makes from the file's own bytes) or a data:
+// URL. Any other is refused, before any fetch, and listed in `refused`, so that `load` can name it even where the loader
+// would swallow the error (an image that does not load is only a missing texture to GLTFLoader).
+const closed = refused => {
+	const manager = new LoadingManager();
+	manager.setURLModifier( url => {
+		if ( /^(blob|data):/i.test( url ) ) return url;
+		refused.push( url );
+		throw new Error( 'this viewer loads nothing from the network: the file names "' + String( url ).slice( 0, 80 ) + '"' );
+	} );
+	return manager;
+};
+
 /**
  * Loads a file. `files` is `{ glb }` (the bytes) or `{ gltf, bin, binName? }` (the JSON text, the bytes of the .bin its
  * `buffers[0].uri` names, and the name of the file the .bin came from, which the uri must equal). Returns a promise of
  * `{ gltf, names, parts }`: `gltf` is the GLTFLoader's result, `names` maps each three Mesh that carries a face
  * feature ID to the list of its part's face names, and `parts` lists, for each glTF mesh with names, `{ name, names,
- * objects }` (the glTF mesh's name, its face names, and its triangle meshes in three.js).
+ * objects }` (the glTF mesh's name, its face names, and its triangle meshes in three.js). Refuses a file that names any
+ * resource URL other than blob: and data: (an external buffer or image), fetching nothing.
  */
 export async function load( files ) {
 	const bytes = files.glb !== undefined ? own( files.glb ) : pack( files.gltf, files.bin, files.binName );
-	const gltf = await new Promise( ( resolve, reject ) => new GLTFLoader().parse( bytes.buffer, '', resolve, e => reject( e instanceof Error ? e : new Error( String( e && e.message || e ) ) ) ) );
+	const refused = [];
+	const gltf = await new Promise( ( resolve, reject ) => new GLTFLoader( closed( refused ) ).parse( bytes.buffer, '', resolve, e => reject( e instanceof Error ? e : new Error( String( e && e.message || e ) ) ) ) );
+	if ( refused.length > 0 ) {
+		release( gltf.scene, null );
+		throw new Error( 'this viewer loads nothing from the network: the file names "' + String( refused[ 0 ] ).slice( 0, 80 ) + '"' + ( refused.length > 1 ? ' and ' + ( refused.length - 1 ) + ' more' : '' ) );
+	}
 	const parser = gltf.parser, json = parser.json, names = new Map(), parts = [];
 	const tables = ( json.extensions && json.extensions.EXT_structural_metadata && json.extensions.EXT_structural_metadata.propertyTables ) || [];
 	const cache = new Map();
@@ -138,11 +158,41 @@ export function nameAt( loaded, origin, direction ) {
 	return null;
 }
 
+// the geometries, materials and textures of a three.js tree
+const resources = root => {
+	const out = new Set();
+	if ( ! root ) return out;
+	root.traverse( o => {
+		if ( o.geometry ) out.add( o.geometry );
+		for ( const m of [].concat( o.material || [] ) ) {
+			out.add( m );
+			for ( const v of Object.values( m ) ) if ( v && v.isTexture ) out.add( v );
+		}
+	} );
+	return out;
+};
+
+/**
+ * Frees the GPU state of a scene that is replaced: disposes every geometry, material and texture of `old` that `next`
+ * does not also use (three.js keeps a geometry's buffers and binding states until it is disposed). Returns how many were
+ * disposed.
+ * @param old the three.js tree that is no longer drawn, or null
+ * @param next the tree drawn instead, or null
+ */
+export function release( old, next ) {
+	if ( ! old || old === next ) return 0;
+	const keep = resources( next );
+	let n = 0;
+	for ( const r of resources( old ) ) if ( ! keep.has( r ) ) { r.dispose(); n++; }
+	return n;
+}
+
 /**
  * Draws a loaded file on a canvas: a camera framing the scene's bounding box, an ambient and a directional light,
  * OrbitControls (mouse and touch: drag turns, wheel or pinch zooms), the LINES primitives as GLTFLoader gives them (the
  * edges and seams). On hover and on a tap the face under the pointer is written, as text, into `label`. Returns
- * `{ show( loaded ), dispose() }`, or null when the browser cannot draw WebGL (the sentence is then in `label`).
+ * `{ show( loaded ), dispose() }`, or null when the browser cannot draw WebGL (the sentence is then in `label`). `show`
+ * releases the scene it replaces (`release`), and `dispose` the one it shows.
  * @param canvas the canvas to draw on
  * @param label an element whose textContent receives the face name
  * @param loaded what `load` gave, or null to show it later
@@ -175,9 +225,11 @@ export function mount( canvas, label, loaded ) {
 		draw();
 	};
 	const show = next => {
-		if ( drawn ) scene.remove( drawn );
+		const was = drawn;
+		if ( was ) scene.remove( was );
 		current = next;
 		drawn = next ? next.gltf.scene : null;
+		release( was, drawn );
 		label.textContent = '';
 		if ( ! drawn ) { draw(); return; }
 		// the faces sit a little behind their edges, so that the edges and seams stay visible
@@ -213,6 +265,6 @@ export function mount( canvas, label, loaded ) {
 	show( loaded || null );
 	return {
 		show,
-		dispose() { observer.disconnect(); controls.dispose(); renderer.dispose(); },
+		dispose() { observer.disconnect(); controls.dispose(); release( drawn, null ); renderer.dispose(); },
 	};
 }

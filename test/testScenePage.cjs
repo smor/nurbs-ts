@@ -113,6 +113,52 @@ describe('the check page: the scene viewer (#194)', function () {
 		should(refused).match(/must name a \.bin file next to it/);
 	});
 
+	it('the viewer fetches nothing: a .glb naming an external buffer and a .gltf naming an external image are refused, naming the URL, before any fetch', async function () {
+		var fetched = [];
+		var V = run(bundle.text, { fetch : function (r) { fetched.push(String(r && r.url || r)); return Promise.reject(new Error('no network in this test')); }, Request : Request, Headers : Headers, AbortSignal : AbortSignal, self : { URL : URL } });
+		var scene = tiny(), glb = lib.Scenes.toGlb(scene), jl = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);
+		var json = JSON.parse(Buffer.from(glb.subarray(20, 20 + jl)).toString('utf8')), bin = glb.subarray(28 + jl);
+		// the POSITION view moved to a second buffer that names an https URL
+		json.buffers.push({ uri : 'https://example.invalid/far.bin', byteLength : 64 });
+		json.bufferViews[json.accessors[json.meshes[0].primitives[0].attributes.POSITION].bufferView].buffer = 1;
+		var refused = null;
+		try { await V.load({ glb : glbOf(json, bin) }); } catch (e) { refused = e.message; }
+		should(refused).match(/loads nothing from the network: the file names "https:\/\/example\.invalid\/far\.bin"/);
+		// a .gltf whose material names an image by a URL relative to the page
+		var gl = lib.Scenes.toGltf(scene, 'tiny.bin'), g = JSON.parse(gl.json);
+		g.images = [{ uri : 'texture.png' }]; g.textures = [{ source : 0 }]; g.materials[0].pbrMetallicRoughness.baseColorTexture = { index : 0 };
+		refused = null;
+		try { await V.load({ gltf : JSON.stringify(g), bin : gl.bin, binName : 'tiny.bin' }); } catch (e) { refused = e.message; }
+		should(refused).match(/loads nothing from the network: the file names "texture\.png"/);
+		fetched.should.eql([]);
+		// the file as written still loads, its two names read
+		JSON.stringify((await V.load({ glb : glb })).parts[0].names).should.equal('["a","b"]');
+	});
+
+	it('the viewer releases a replaced scene: every geometry, material and texture of the old one that the new one does not share is disposed, none of the new', async function () {
+		var V = run(bundle.text), glb = lib.Scenes.toGlb(tiny());
+		var a = await V.load({ glb : glb }), b = await V.load({ glb : glb });
+		var listen = function (root) {
+			var list = [], seen = new Set();
+			root.traverse(function (o) {
+				[o.geometry].concat(o.material || []).forEach(function (r) {
+					if (!r || seen.has(r)) return; seen.add(r);
+					var item = { r : r, disposed : 0 }; r.addEventListener('dispose', function () { item.disposed++; }); list.push(item);
+				});
+			});
+			return list;
+		};
+		var la = listen(a.gltf.scene), lb = listen(b.gltf.scene);
+		la.length.should.be.above(2); // two primitives' geometries (faces, edges) and their materials
+		V.release(a.gltf.scene, b.gltf.scene).should.equal(la.length);
+		la.forEach(function (x) { x.disposed.should.equal(1); });
+		lb.forEach(function (x) { x.disposed.should.equal(0); });
+		// a replacement that shares the old one's geometries and materials (a clone) frees nothing; neither does showing the same scene again
+		V.release(b.gltf.scene, b.gltf.scene.clone()).should.equal(0);
+		V.release(b.gltf.scene, b.gltf.scene).should.equal(0);
+		lb.forEach(function (x) { x.disposed.should.equal(0); });
+	});
+
 	it('the scene file names its .bin by an encoded URI and keeps the plain name for the download; the viewer opens the pair', async function () {
 		var D = await mod('data.mjs'), V = run(bundle.text);
 		var engine = new Map([[ 'body', { view : { scene : tiny() } } ]]);
