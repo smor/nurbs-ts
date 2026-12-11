@@ -136,7 +136,10 @@ How it measures:
   as the editor sets `SHELF`), with the script's own recording of each reply taken out.
 - Each run edits the document to a value never evaluated before: the first `number` node's value times 1 + k/1000 for run k
   (or, when that does not change the mesh by every factor used, the first number of the nodes that does), so the engine's cache
-  never answers the whole request; the script checks beforehand that every edit gives a mesh no other edit gives. Two warm-up
+  never answers the whole request; the script checks beforehand that every edit gives a mesh no other edit gives. A document
+  whose geometry is written in text (the freeform vessels of the pottery sample are profiles such as `"17 0; 23.2 3.9"`) has no
+  such number: `--only <title> --edit <path>` names one by hand, and the first number written in that text is the one
+  multiplied. The page says when an edit was named by hand. Two warm-up
   runs per build are dropped; then the builds alternate (before then after on even runs, after then before on odd runs), so
   that drift falls on both. The page shows the median and the 25th to 75th percentile of the runs.
 - The scene's share is measured inside each run, on the after build only: `Parts.lines` and `Parts.of` (which calls

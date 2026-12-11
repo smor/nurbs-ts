@@ -373,7 +373,7 @@ const body = $('speed-table').querySelector('tbody');
 const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...kids); td.dataset.l = l; return td; };
 rows.forEach(r => {
   const tr = el('tr');
-  tr.append(cell(heads[0], '', r.title));
+  tr.append(cell(heads[0], '', r.title, r.edit === null ? '' : el('span', { className: 'diff', textContent: 'edits ' + r.edit.path + (r.edit.given ? ' (named by hand, ' + (typeof r.edit.base === 'string' ? 'its first number' : 'a number') + ')' : '') })));
   if (r.edit === null) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: r.reason })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
   tr.append(cell(heads[1], 'n', sp(r.before)), cell(heads[2], 'n', sp(r.after)),
     cell(heads[3], 'n', ms(r.diff), el('span', { className: 'diff', textContent: 'pairs: ' + sp(r.pairDiff) })),

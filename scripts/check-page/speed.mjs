@@ -1,6 +1,6 @@
 // What the glTF scene costs the editor's edit-to-redraw time, and whether every array is handed over (#194, D-07, D-08).
 //
-//   node scripts/check-page/speed.mjs --before <root> [--root <root>] [--runs N] [--only <title>] --out speed.json
+//   node scripts/check-page/speed.mjs --before <root> [--root <root>] [--runs N] [--only <title> [--edit <path>]] --out speed.json
 //
 // For each of the editor's samples (editor/samples.ts), in Node: the engine as the editor drives it (one `EngineClient`
 // per sample and build, kept across runs as an editing session is, over a real `node:worker_threads` MessageChannel),
@@ -79,14 +79,19 @@ export function candidates(doc) {
 
 const valueAt = (doc, p) => p.reduce((x, k) => x[k], doc);
 
+// the first number written in a text, as a profile such as "17 0; 23.2 3.9" writes its points
+const TOKEN = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/;
+
 /**
  * The document of run `k`: a copy with the number at `p` multiplied by 1 + k/1000, so that run k's value is one that no
- * other run has.
+ * other run has. At a text (a freeform vessel's profile is one), the first number written in it is multiplied, to 12
+ * significant digits.
  */
 export function editedDocument(doc, p, k) {
 	const d = structuredClone(doc);
-	const parent = valueAt(d, p.slice(0, -1));
-	parent[p[p.length - 1]] *= 1 + k / 1000;
+	const parent = valueAt(d, p.slice(0, -1)), key = p[p.length - 1], f = 1 + k / 1000;
+	if (typeof parent[key] === 'string') parent[key] = parent[key].replace(TOKEN, t => String(Number((Number(t) * f).toPrecision(12))));
+	else parent[key] *= f;
 	return d;
 }
 
@@ -107,15 +112,17 @@ function fingerprint(replies) {
  * @param doc the document
  * @param shelf whether the editor asks for the shelf of this document
  * @param count how many edits are needed
+ * @param given the dotted path of the one number (or text) to edit, when the caller names it: it is checked as a candidate
+ * is, and `null` when it fails
  */
-export async function findEdit(lib, doc, shelf, count) {
+export async function findEdit(lib, doc, shelf, count, given = null) {
 	const client = lib.EngineClient.local();
 	try {
 		const view = client.view('edit');
 		const ask = async d => fingerprint(await view.run({ doc: d, shelf }));
 		const base = await ask(doc);
 		if (base.startsWith('refused')) return { edit: null, reason: base };
-		for (const p of candidates(doc)) {
+		for (const p of given === null ? candidates(doc) : [ given.split('.') ]) {
 			const base0 = valueAt(doc, p);
 			const seen = new Set([ base ]);
 			let ok = true;
@@ -124,9 +131,9 @@ export async function findEdit(lib, doc, shelf, count) {
 				if (f.startsWith('refused') || seen.has(f)) ok = false;
 				seen.add(f);
 			}
-			if (ok) return { edit: { path: p.join('.'), keys: p, base: base0 }, reason: null };
+			if (ok) return { edit: { path: p.join('.'), keys: p, base: base0, given: given !== null }, reason: null };
 		}
-		return { edit: null, reason: 'no edit found: no number of the nodes changes the mesh by each of ' + count + ' factors' };
+		return { edit: null, reason: given === null ? 'no edit found: no number of the nodes changes the mesh by each of ' + count + ' factors' : `the edit ${given} does not change the mesh by each of ${count} factors` };
 	} finally {
 		client.close();
 	}
@@ -325,7 +332,7 @@ export async function measureSample(sample, libs, { runs, warmups = 2, edit, fil
 		}
 		const b = ms('before'), a = ms('after');
 		return {
-			title: sample.title, group: sample.group, shelf, edit: { path: edit.path, base: edit.base }, runs,
+			title: sample.title, group: sample.group, shelf, edit: { path: edit.path, base: edit.base, given: edit.given === true }, runs,
 			before: { ...spread(b), all: b }, after: { ...spread(a), all: a },
 			diff: median(a) - median(b), pairDiff: spread(a.map((x, i) => x - b[i])),
 			share: { ...sh, all: shares }, shareOk: sh.median <= SHARE_LIMIT,
@@ -359,7 +366,7 @@ export const machine = () => ({ cpu: os.cpus()[0].model, cores: os.cpus().length
  * @returns `{ data, out }` as data.mjs's `run`
  */
 export async function run(argv, log = () => {}) {
-	const opt = { root: process.cwd(), before: null, out: null, runs: '9', only: null };
+	const opt = { root: process.cwd(), before: null, out: null, runs: '9', only: null, edit: null };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i].slice(2);
 		if (argv[i].startsWith('--') && a in opt) opt[a] = argv[++i];
@@ -368,6 +375,7 @@ export async function run(argv, log = () => {}) {
 	if (!opt.before) throw new Error('give --before <root>: a build of main as it was before the phase');
 	const runs = Number(opt.runs);
 	if (!Number.isInteger(runs) || runs < MIN_RUNS) throw new Error(`refused: ${opt.runs} runs; at least ${MIN_RUNS} are needed for a median and a spread`);
+	if (opt.edit !== null && opt.only === null) throw new Error('refused: --edit names the edit of one sample: give --only <title> with it');
 	opt.root = path.resolve(opt.root);
 	opt.before = path.resolve(opt.before);
 	for (const [ root, label ] of [ [ opt.root, 'the tree' ], [ opt.before, 'the before tree' ] ]) {
@@ -381,7 +389,7 @@ export async function run(argv, log = () => {}) {
 	const rows = [];
 	for (const s of samples) {
 		const shelf = s.doc.view != null && s.doc.view.shelf != null;
-		const { edit, reason } = await findEdit(libs.after, s.doc, shelf, runs + 2);
+		const { edit, reason } = await findEdit(libs.after, s.doc, shelf, runs + 2, opt.edit);
 		if (edit === null) { rows.push({ title: s.title, group: s.group, shelf, edit: null, reason }); log(`${s.title}: ${reason}`); continue; }
 		const r = await measureSample(s, libs, { runs, edit });
 		rows.push(r);

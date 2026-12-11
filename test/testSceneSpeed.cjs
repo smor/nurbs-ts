@@ -91,6 +91,14 @@ describe('the check page: the speed table (#194)', function () {
 		S.candidates({ version : 2, nodes : { a : { type : 'primitive/box', in : { width : 5, depth : 4 } } } }).map(function (p) { return p.join('.'); }).should.eql([ 'nodes.a.in.width', 'nodes.a.in.depth' ]);
 	});
 
+	it('edits the first number written in a text, such as a freeform profile, and names an edit given by hand', function () {
+		var doc = { version : 2, nodes : { v : { type : 'freeform/vessel', in : { outer : '17 0; 23.2 3.9', height : 4 } } } };
+		S.editedDocument(doc, [ 'nodes', 'v', 'in', 'outer' ], 10).nodes.v.in.outer.should.equal('17.17 0; 23.2 3.9');
+		S.editedDocument(doc, [ 'nodes', 'v', 'in', 'outer' ], 1).nodes.v.in.outer.should.equal('17.017 0; 23.2 3.9');
+		doc.nodes.v.in.outer.should.equal('17 0; 23.2 3.9');
+		S.editedDocument(doc, [ 'nodes', 'v', 'in', 'height' ], 10).nodes.v.in.height.should.be.approximately(4.04, 1e-12);
+	});
+
 	it('edits the vase 9 times to 9 values never used before, each giving a mesh no other edit gives @slow', async function () {
 		var doc = read(VASE), p = S.candidates(doc)[0];
 		doc.nodes[p[1]].type.should.equal('number');
@@ -119,6 +127,7 @@ describe('the check page: the speed table (#194)', function () {
 		var message = async function (argv) { try { await S.run(argv); } catch (e) { return e.message; } return null; };
 		(await message([ '--root', repo, '--before', repo, '--runs', '6' ])).should.match(/at least 7/);
 		(await message([ '--root', repo ])).should.match(/--before/);
+		(await message([ '--root', repo, '--before', repo, '--edit', 'nodes.h.in.value' ])).should.match(/give --only/);
 		(await message([ '--root', repo, '--before', repo, '--only', 'No such sample' ])).should.match(/no sample is titled/);
 		repoDirty = makeRepo();
 		fs.writeFileSync(path.join(repoDirty, 'stray.txt'), 'not committed\n');
