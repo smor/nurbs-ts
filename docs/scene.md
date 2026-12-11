@@ -1,0 +1,209 @@
+# The scene
+
+The scene is what is shown, described once, as **glTF 2.0** itself. The owner decided this on 2026-12-10 (issue #194,
+issuecomment-7600426552): there is no scene format of our own, only glTF 2.0 with the extensions and `extras` that glTF
+provides for the rest. Any glTF viewer opens what the library writes, and the Khronos glTF Validator checks every scene
+the tests make. The code is `src/scene` (types in `Gltf.ts`, the writers and readers in `Scene.ts`) and
+`src/view/ViewScene.ts`; their TSDoc is the reference for each function and each field, and this note says how the pieces
+fit. A reader of this note and of the [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
+alone can write a scene that `Scenes.parts` reads.
+
+## Who writes it, who reads it
+
+* **Writers.** The engine writes a scene for a document's outputs (`Parts.of`, which calls `Scenes.part`; the engine's
+  replies carry it from PR 2 of #194). `ViewScene.of` writes an Inspect view as a scene, in the same layer rules.
+* **Readers.** The editor and the viewer read it (PR 3 of #194 and the milestone's later plans), the check page's
+  stand-alone glTF viewer, any glTF viewer, and phase 3's adapter. `Scenes.parts` gives the parts of a scene as typed
+  arrays; `ViewScene.read` gives a view back as the arrays the viewer draws.
+* **Where it sits.** The scene layer is below the engine, the view and the apps (see [packages.md](packages.md)). It
+  imports no package, no framework and no library file but `core/Fdlibm`; `npm run layers` checks this on every commit. A
+  three.js adapter, when it comes in phase 3, lives in an app or in a package of its own, never in `src/scene`.
+
+## What a scene holds
+
+In memory a scene is `{ gltf, buffers }`: the glTF JSON, and its binary buffers as `ArrayBuffer`s with no `uri`. A worker
+hands the buffers to a page without copying them (`Scenes.transfer` lists each once). Every position in the file is
+the engine's number, in millimetres.
+
+* **The model frame.** Node 0 is the root of every scene. Its `matrix` (`MODEL_FRAME`) maps the engine's millimetres to
+  glTF's metres and the engine's z-up to glTF's y-up, so that any glTF viewer shows a part upright and at its size. Its
+  extras say `{ "nurbs-ts": { "frame": true } }`.
+* **A part** is a node under the model frame, named for the output, with `extras["nurbs-ts"].part = true`, and one mesh.
+  The mesh has one TRIANGLES primitive per material, in the order the first triangle of each comes, then one LINES primitive
+  for the edges and one for the seams, each with `extras["nurbs-ts"].role` (`"faces"`, `"edges"`, `"seams"`).
+* **Vertices are split per face**, as the editor splits them, so that each face keeps its own normals. POSITION, NORMAL and
+  `_FEATURE_ID_0` are shared by a part's triangle primitives; the indices are UNSIGNED_INT. NORMAL is what the editor draws:
+  the engine's exact normal at the corner that made the vertex, or the average that three.js's `computeVertexNormals`
+  gives where there is none. The array is the same for every reader.
+* **Looks** are materials: a look of kind `material` becomes a glTF material (`baseColorFactor` from the look's colour
+  through the sRGB transfer function, `metallicFactor`, `roughnessFactor`; `KHR_materials_clearcoat` only for a look with a
+  clearcoat). A look names the faces it covers. Every TRIANGLES primitive has a material and every material has all three
+  factors, because glTF's own defaults (metallic 1, roughness 1) would draw a face as a black metal: the faces no
+  material look names wear the editor's plain look (`#8fa7bf`, roughness 0.45, metalness 0.15, the material with
+  `role: "plain"`), a value a look lacks (or that is no colour, or no number) is the plain look's, and a metalness or roughness
+  outside [0, 1] is clamped. Band and motif looks stay in the mesh's extras
+  (`extras["nurbs-ts"].looks`, as the engine sends them), because glTF has no counterpart.
+* **Face names** use `EXT_mesh_features` (a feature ID per vertex, the attribute `_FEATURE_ID_0`, the property table that
+  names the faces) and `EXT_structural_metadata` (a schema with the class `face` and its STRING property `name`, and a
+  property table per part). Why these two, not extras: the names are stored once each in the binary, as UTF-8 and the
+  offsets of each, instead of once per triangle in the JSON; any viewer that supports the extensions can pick a face by name;
+  and the arrays stay typed. The Khronos validator does not know these two extensions, so it cannot check them: it reports an
+  information, `UNSUPPORTED_EXTENSION`. `test/testScene.cjs` checks their rules instead. Two faces that share one name
+  are one entry of the table, and a part's feature IDs index only its own table.
+* **Edges and seams** are the exact boundaries of the faces, sampled to the view mesh's chordal tolerance: trims and
+  natural edges are one LINES primitive, seams another, each with its own material (`#111827` and `#0891b2`).
+
+### Our extras, under the key `nurbs-ts`
+
+Our own data sits inside any `extras` under the single key `"nurbs-ts"`, so that it never collides with another tool's.
+
+| Where | Key | Holds |
+|---|---|---|
+| `asset.extras` | `version` | the version of the scene's conventions (`SCENE_VERSION`, 1) |
+| model frame node | `frame` | `true` |
+| a part's node | `part` | `true` |
+| a part's mesh | `looks` | the looks, as the engine sends them |
+| a part's mesh | `cornerNormals` | the index of the accessor of every triangle corner's exact normal: 9 float32 per triangle, in the order of the part's index, (0, 0, 0) where the engine found none |
+| a primitive | `role` | `"faces"`, `"edges"` or `"seams"` |
+| a line material | `role` | `"edges"` or `"seams"` |
+| a look's material | `look` | the look's id |
+| the plain material | `role` | `"plain"` (the faces no look names) |
+
+A view (`ViewScene`) adds, in the glTF scene's `extras["nurbs-ts"]`, the view's `title`, `kind`, `facts` and `items`
+(`{ label, type, facts, overlay }`, `overlay` the indices of the overlay layers' nodes); in a layer's node, `layer` (`kind`,
+`color`, `visible`, `dashed`, `itemColors`); and in a layer's primitive, `fields` (`name`, `unit`, `symmetric`), `noData`
+and `pick` (the index of the accessor of the item index of each segment or triangle).
+
+### A one-triangle part
+
+This is what `Scenes.part` writes for one triangle, one face named `top`, with no looks, edges or seams (the binary
+buffer has 168 bytes; accessor 3 holds the corner normals):
+
+```json
+{
+  "asset": { "version": "2.0", "generator": "nurbs-ts", "extras": { "nurbs-ts": { "version": 1 } } },
+  "extensionsUsed": ["EXT_mesh_features", "EXT_structural_metadata"],
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [
+    { "name": "model frame", "matrix": [0.001, 0, 0, 0, 0, 0, -0.001, 0, 0, 0.001, 0, 0, 0, 0, 0, 1],
+      "children": [1], "extras": { "nurbs-ts": { "frame": true } } },
+    { "name": "tri", "mesh": 0, "extras": { "nurbs-ts": { "part": true } } }
+  ],
+  "meshes": [{
+    "name": "tri",
+    "primitives": [{
+      "attributes": { "POSITION": 0, "NORMAL": 1, "_FEATURE_ID_0": 2 }, "indices": 4, "mode": 4,
+      "extensions": { "EXT_mesh_features": { "featureIds": [
+        { "featureCount": 1, "attribute": 0, "propertyTable": 0, "label": "face" }] } },
+      "extras": { "nurbs-ts": { "role": "faces" } }
+    }],
+    "extras": { "nurbs-ts": { "looks": [], "cornerNormals": 3 } }
+  }],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [10, 10, 0] },
+    { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3" },
+    { "bufferView": 2, "componentType": 5126, "count": 3, "type": "SCALAR" },
+    { "bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC3", "name": "corner normals" },
+    { "bufferView": 3, "componentType": 5125, "count": 3, "type": "SCALAR" }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36, "target": 34962 },
+    { "buffer": 0, "byteOffset": 40, "byteLength": 36, "target": 34962 },
+    { "buffer": 0, "byteOffset": 80, "byteLength": 12, "target": 34962 },
+    { "buffer": 0, "byteOffset": 96, "byteLength": 12, "target": 34963 },
+    { "buffer": 0, "byteOffset": 112, "byteLength": 36 },
+    { "buffer": 0, "byteOffset": 152, "byteLength": 3 },
+    { "buffer": 0, "byteOffset": 160, "byteLength": 8 }
+  ],
+  "buffers": [{ "byteLength": 168 }],
+  "extensions": { "EXT_structural_metadata": {
+    "schema": { "id": "nurbs_ts_scene", "classes": { "face": { "name": "Face", "properties": { "name": { "type": "STRING" } } } } },
+    "propertyTables": [{ "name": "tri", "class": "face", "count": 1, "properties": { "name": { "values": 5, "stringOffsets": 6 } } }]
+  } }
+}
+```
+
+(Buffer view 5 holds the UTF-8 bytes of the names, buffer view 6 the offsets `[0, 3]` of each name in them.)
+
+## A view as a scene
+
+`ViewScene.of( view )` writes an Inspect `View` as a scene, and `ViewScene.read( scene )` gives back what the viewer draws.
+The view layer does this, since the scene layer sits below it and needs nothing of Inspect (reading 3 of the owner's
+comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View` has its place in the scene:
+
+| Field of the view | Its place in the glTF |
+|---|---|
+| `title`, `kind`, `facts`, `items` | the glTF scene's `extras["nurbs-ts"]` |
+| a layer, in the view's order | a node under the model frame; the overlay layers of the items are nodes of their own that the scene's tree does not reach, named by the item's `overlay` |
+| `name` | the node's `name` |
+| `kind` | the primitive's `mode` (POINTS, LINES, TRIANGLES) and the node's `layer.kind` |
+| `color` | the material's `baseColorFactor` (linear) and, exactly as written, `layer.color` |
+| `visible`, `dashed`, `itemColors` | the node's `layer` extras |
+| `positions` | POSITION (float32; min and max are set) |
+| `indices` | the primitive's indices (UNSIGNED_INT) |
+| `normals` | NORMAL when every one is finite and its length is within `VIEW_NORMAL_LENGTH_TOL` (5e-4) of 1, else `_VIEW_NORMAL` |
+| `pick` | a FLOAT SCALAR accessor, one per segment or triangle, that the primitive's extras name (item indices are exact in float32 below 2^24) |
+| `fields` | `_FIELD_n` (FLOAT SCALAR, n in the order of the layer's fields), with name, unit and `symmetric` in the primitive's extras |
+| an item's `label`, `type`, `facts`, `overlay` | the scene's extras `items` |
+
+`test/testViewScene.cjs` proves it with a table that places each field and fails when a field of `View` has no row.
+
+## Files, versions and stability
+
+* **Files.** `Scenes.toGlb` and `Scenes.fromGlb` write and read a `.glb`: the 12-byte header, a JSON chunk padded with
+  spaces and a BIN chunk padded with zeros, both to 4 bytes. `Scenes.toGltf` and `Scenes.fromGltf` write and read a `.gltf`
+  text and its `.bin`. Every buffer view starts at a multiple of 8 bytes and none overlap. The same scene written twice gives
+  the same bytes.
+* **Versions.** The glTF version is 2.0; a reader refuses another major version and a `minVersion` above 2.0. Our own
+  conventions have a version, `asset.extras["nurbs-ts"].version` (`SCENE_VERSION`). Fields are only added: a reader
+  that knows version *n* refuses a scene of version *n* + 1 (`Scenes.parts` throws) rather than misread it.
+* **What passes through.** The scene's readers and writers keep every field and every extension they do
+  not know, at every level of the glTF (the asset, the root, the scene, the nodes, meshes, primitives, materials, accessors,
+  buffer views and buffers) and inside our own extras, as parsed. An unknown extension listed in `extensionsUsed` stays
+  listed. Copies are made with `structuredClone`, never `Object.assign`, so a key named `__proto__` stays a field and sets
+  no prototype. `Scenes.merge` keeps every field and extension of the nodes, meshes, primitives, materials, accessors,
+  buffer views and buffers of every scene, offsets the indices that are ours (nodes, meshes, materials, accessors, buffer
+  views, buffers, the property tables of the two extensions, a mesh's `cornerNormals` and a primitive's `pick`), copies no
+  byte and lists the `ArrayBuffer`s. Where the scenes meet at the top (the asset, the glTF's own `extras` and `extensions`,
+  the glTF scene, the model frame), it keeps the first scene's value, adds what only a later scene holds, and takes the
+  union of `extensionsUsed` and `extensionsRequired`. What it has no rule to join it **refuses**, naming the scene, and
+  never drops: a later scene that has textures, images, samplers, cameras, skins or animations, more than one glTF scene,
+  a view's `items` (their node indices name the view's own nodes, so a view can only be the first scene), or another
+  `nurbs-ts` version than the first scene's. The first scene is taken whole, whatever it holds.
+* **An extension of ours** would carry a prefix of its own, as `src/engine/Protocol.ts` asks of an extension field, so
+  that glTF or the protocol can add a name later without taking one that is in use.
+* **Refusals.** A reader refuses, naming the object: a glTF version other than 2.x, a GLB with a wrong magic, container
+  version or length, a BIN chunk shorter than its buffer, a buffer view past its buffer, an accessor past its view, an
+  unknown component type, a sparse accessor read as an array, and, when writing, a number in the JSON that is not finite
+  (the path is named). `Scenes.part` refuses a NaN or an infinity in a position or a normal, and a mesh whose arrays do not
+  agree. glTF has no NaN: `ViewScene` writes a view's non-finite normals and field values as `-3.4028234663852886e38`, the
+  lowest float32, which the primitive's extras name as `noData`, and reads them back as NaN.
+* **Numbers.** Float accessors keep their bytes exactly, `-0` included. JSON has no `-0`: a `-0` in the JSON (a node's
+  translation, say) comes back as `0`.
+
+## Limits
+
+* **One drawn normal per face and vertex.** A part's NORMAL is the first corner's, as the editor draws it (the vertices are
+  split per face, not per corner). The engine's exact normal at every corner travels beside it in the corner normals, so
+  nothing is lost; the check page's table counts the corners where the two differ.
+* **No normal.** Where the engine found no normal for a triangle corner (a triangle of no area) the drawn NORMAL is
+  (0, 0, 1) (`NO_NORMAL`), where the editor's is (0, 0, 0). Such a triangle covers no pixel, so no picture differs; a reader
+  that tests the normal for zero length will not find those.
+* **Looks.** Band and motif looks are in the mesh's extras only: a generic viewer shows the material looks and nothing else.
+* **Edges and seams** are samples of the exact boundaries, within the view mesh's chordal tolerance, not the exact curves.
+* **Views.** A generic viewer draws the hidden layers (`KHR_node_visibility` is not used), ignores `_VIEW_NORMAL`
+  (it then computes its own normals for that layer) and the `_FIELD_n` attributes, and reports the overlay nodes as
+  possibly unused. A layer with no vertices, or whose indices are an empty list, is a node with no mesh and is read back empty.
+* **Not yet in the scene** (later in #194): curves, points, planes, sections, exploded steps, measurements, annotations and
+  camera views.
+* **Buffers.** A file holds one buffer; a scene made by `Scenes.merge` has several in memory and puts them one after another
+  when written.
+
+## Exact NURBS data
+
+The scene holds meshes, edges and seams, not the exact surfaces. Exact NURBS data is not in this phase. Issue #254
+(milestone 5) is to carry it, following Khronos's proposed **KHR_brep**
+([KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), a draft opened on 2026-12-08: B-rep data on nodes,
+the tessellated mesh an approximation of it), in the room that `extensions` and `extras` leave: a scene that carries
+the extension today passes through every reader and writer here untouched, as the section "What passes through" says.

@@ -128,6 +128,8 @@ export type { VesselHarmonic, FreeformVesselParams, FreeformVessel } from "./rec
 import { SweptObjectsRecipe } from "./recipes/SweptObjects.js";
 export type { SweptObject, KnotPipeParams, TwistedRingParams, RibbonKnotParams } from "./recipes/SweptObjects.js";
 import { Inspect } from "./view/Inspect.js";
+import { ViewScene, VIEW_NORMAL_LENGTH_TOL } from "./view/ViewScene.js";
+export type { ViewSceneField, ViewSceneLayer, ViewSceneItem, ViewSceneRead } from "./view/ViewScene.js";
 export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOptions } from "./view/Inspect.js";
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
@@ -152,7 +154,14 @@ export type { GraphValues } from "./model/Graph.js";
 export type { GraphValuesOptions } from "./model/Graph.js";
 export type { WirePreview } from "./model/Graph.js";
 export type { GraphResolved } from "./model/Graph.js";
+import { Scenes, SCENE_VERSION, MODEL_FRAME, NO_NORMAL } from "./scene/Scene.js";
+export type { Scene, SceneLook, SceneLines, ScenePartInput, ScenePart, SceneArray } from "./scene/Scene.js";
+import { GLTF } from "./scene/Gltf.js";
+export type { Gltf, GltfObject, GltfAsset, GltfScene, GltfNode, GltfMesh, GltfPrimitive, GltfMaterial, GltfAccessor, GltfBufferView, GltfBuffer, GltfExtras, MeshFeatures, StructuralMetadata } from "./scene/Gltf.js";
 import { Meshes } from "./engine/Meshes.js";
+import { Parts } from "./engine/Parts.js";
+import { FaceEdges } from "./solid/FaceEdges.js";
+export type { EdgeLines, FaceEdgeLines } from "./solid/FaceEdges.js";
 export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
 export type { EngineSend, EngineOptions } from "./engine/Engine.js";
@@ -277,6 +286,8 @@ export {
     FreeformVesselRecipe,
     SweptObjectsRecipe,
     Inspect,
+    ViewScene,
+    VIEW_NORMAL_LENGTH_TOL,
     Step,
     Model,
     Graph,
@@ -285,7 +296,14 @@ export {
     WireValues,
     ModelError,
     Expr,
+    Scenes,
+    SCENE_VERSION,
+    MODEL_FRAME,
+    NO_NORMAL,
+    GLTF,
     Meshes,
+    Parts,
+    FaceEdges,
     Engine,
     EngineClient,
     EngineView,

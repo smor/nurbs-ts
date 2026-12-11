@@ -8,13 +8,23 @@
 // bounding box). With `--before <root>` it evaluates the same documents on that root's dist/ too (a build of main) and
 // marks what changed. With `--gate-log <file>` it reads the test counts from a gate's log.
 //
+// `--scenes` adds, for every output, the checks of its scene parts (the analysis and the view part as glTF): one face
+// name per triangle, the editor's bytes, every corner's exact normal, a bit-for-bit round trip and the Khronos
+// validator's verdict (#194). `--scene-file <doc.graph.json>` adds the document's scene as a .glb and as a .gltf plus
+// .bin, for the page to offer and to draw in its stand-alone glTF viewer.
+//
 // It refuses to run on a dirty tree or on a dist/ older than the sources, so the page always describes a commit.
 // See docs/check-pages.md.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+
+// the tests' one definition of each scene check (test/support), and the Khronos validator, loaded when a scene is checked
+const require = createRequire(import.meta.url);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** Vertices of the view mesh are rounded to this step (mm): enough to draw, and it keeps the page small. */
 const MESH_STEP = 1e-3;
@@ -218,15 +228,214 @@ export function inside(root, p) {
 	return rel;
 }
 
+// ---------------------------------------------------------------- scenes (#194)
+
+/** A result of the scenes table: `ok` is true (a tick), false (a cross, with its `reason`) or null (not compared, with why). */
+const pass = () => ({ ok: true, reason: null });
+const fail = reason => ({ ok: false, reason });
+const unknown = reason => ({ ok: null, reason });
+
+/**
+ * One face name per triangle: the three vertices of every triangle share one feature ID, below the property table's
+ * count, which equals the number of names.
+ * @param scene the part's scene
+ * @param part `lib.Scenes.parts( scene )[ 0 ]`
+ */
+export function oneNamePerTriangle(scene, part) {
+	const v = part.vertices, n = part.names.length;
+	const faces = scene.gltf.meshes && scene.gltf.meshes[0].primitives.filter(p => p.mode === 4);
+	for (const prim of faces || []) {
+		const f = prim.extensions.EXT_mesh_features.featureIds[0];
+		const table = scene.gltf.extensions.EXT_structural_metadata.propertyTables[f.propertyTable];
+		if (f.featureCount !== n || table.count !== n) return fail(`the feature count ${f.featureCount}, the property table's count ${table.count} and the number of names ${n} are not equal`);
+	}
+	for (let s = 0; s < part.index.length / 3; s++) {
+		const a = v.face[part.index[3 * s]], b = v.face[part.index[3 * s + 1]], c = v.face[part.index[3 * s + 2]];
+		if (a !== b || b !== c) return fail(`triangle ${s}: its vertices name different faces (feature IDs ${a}, ${b}, ${c})`);
+		if (!(a < n)) return fail(`triangle ${s}: feature ID ${a} is beyond the ${n} names`);
+	}
+	return pass();
+}
+
+const bytesOf = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+const bitsOf = a => new Uint32Array(a.buffer, a.byteOffset, a.length);
+
+/**
+ * The part's vertices against the mesh the engine of main sends the editor, split as the editor splits it
+ * (test/support/editorSplit.cjs): POSITION and the drawn NORMAL byte for byte, and the face every vertex names. A vertex
+ * with no engine normal and only zero-area triangles has the unit NO_NORMAL in the scene where the editor leaves (0, 0, 0)
+ * (PD-16).
+ * @param lib the built library (for NO_NORMAL)
+ * @param part the part
+ * @param mesh the engine's packed mesh
+ */
+export async function sameAsEditor(lib, part, mesh) {
+	const e = await require('../../test/support/editorSplit.cjs').split(mesh), v = part.vertices;
+	if (e.position.length !== v.position.length) return fail(`the editor splits into ${e.position.length / 3} vertices, the scene has ${v.position.length / 3}`);
+	const eb = bitsOf(e.position), vb = bitsOf(v.position);
+	for (let i = 0; i < eb.length; i++) if (eb[i] !== vb[i]) return fail(`vertex ${Math.floor(i / 3)}: position component ${i % 3} is not the editor's (the scene has 0x${vb[i].toString(16)}, the editor 0x${eb[i].toString(16)})`);
+	for (let i = 0; i < e.vface.length; i++) if (part.names[v.face[i]] !== mesh.names[e.vface[i]]) return fail(`vertex ${i}: the scene names the face '${part.names[v.face[i]]}', the editor's is '${mesh.names[e.vface[i]]}'`);
+	const none = bitsOf(Float32Array.from(lib.NO_NORMAL)), nb = bitsOf(v.normal), en = bitsOf(e.normal);
+	for (let i = 0; i < e.vface.length; i++) {
+		const zero = e.normal[3 * i] === 0 && e.normal[3 * i + 1] === 0 && e.normal[3 * i + 2] === 0;
+		for (let c = 0; c < 3; c++) {
+			const want = zero ? none[c] : en[3 * i + c];
+			if (nb[3 * i + c] !== want) return fail(`vertex ${i}: the drawn normal's component ${c} is 0x${nb[3 * i + c].toString(16)}, the editor's is 0x${want.toString(16)}`);
+		}
+	}
+	return pass();
+}
+
+/**
+ * Every triangle corner's exact normal against the engine's `normal` array, bit for bit (the tests' one definition,
+ * `cornerNormalsDiffer` of test/support/sceneChecks.cjs).
+ */
+export function cornerNormals(part, mesh) {
+	const checks = require('../../test/support/sceneChecks.cjs');
+	const why = checks.cornerNormalsDiffer(part, mesh, checks.engineOrder(mesh, part.looks));
+	return why === null ? pass() : fail(why);
+}
+
+/**
+ * Saved and read back: `fromGlb( toGlb( s ) )` and `fromGltf( toGltf( s ) )` give every accessor's bytes (the corner
+ * normals included) and the other fields as they were, and writing again gives the same bytes.
+ */
+export function roundTrip(lib, scene) {
+	const checks = require('../../test/support/sceneChecks.cjs');
+	const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+	try {
+		const glb = lib.Scenes.toGlb(scene), read = lib.Scenes.fromGlb(glb);
+		checks.sameScene(lib, scene, read, 'the .glb');
+		if (!same(lib.Scenes.toGlb(read), glb)) return fail('writing the .glb that was read gives other bytes');
+		const gl = lib.Scenes.toGltf(scene, 'part.bin'), read2 = lib.Scenes.fromGltf(gl.json, gl.bin), again = lib.Scenes.toGltf(read2, 'part.bin');
+		checks.sameScene(lib, scene, read2, 'the .gltf');
+		if (again.json !== gl.json || !same(again.bin, gl.bin)) return fail('writing the .gltf and .bin that were read gives other files');
+		const a = lib.Scenes.parts(scene)[0].cornerNormals, b = lib.Scenes.parts(read2)[0].cornerNormals;
+		if (a !== null && !same(bytesOf(a), bytesOf(b))) return fail('the corner normals changed in the .gltf round trip');
+	} catch (e) {
+		return fail(String(e && e.message || e));
+	}
+	return pass();
+}
+
+const SEVERITY = [ 'errors', 'warnings', 'informations', 'hints' ];
+
+/**
+ * The Khronos glTF Validator's verdict on a .glb: `ok` when it reports 0 errors. The record keeps the counts of errors,
+ * warnings, informations and hints, and the codes of the warnings and informations with how often each occurs.
+ * @param glb the file's bytes
+ */
+export async function validGlb(glb) {
+	const report = await require('gltf-validator').validateBytes(new Uint8Array(glb), { maxIssues: 0, writeTimestamp: false, format: 'glb' });
+	const counts = { errors: 0, warnings: 0, informations: 0, hints: 0 }, codes = { warnings: {}, informations: {} };
+	for (const m of report.issues.messages) {
+		counts[SEVERITY[m.severity]]++;
+		if (m.severity === 1 || m.severity === 2) codes[SEVERITY[m.severity]][m.code] = (codes[SEVERITY[m.severity]][m.code] || 0) + 1;
+	}
+	const first = report.issues.messages.find(m => m.severity === 0);
+	return { ok: counts.errors === 0, reason: first ? `${first.code} at ${first.pointer}: ${first.message} (${counts.errors} errors)` : null, ...counts, codes };
+}
+
+/** The key under which test/fixtures/engine-meshes.json records an output's meshes. */
+const bakedKey = (file, out) => `${file}#${out}`;
+
+let BASELINE;
+const baseline = () => BASELINE ??= JSON.parse(readFileSync(path.join(HERE, '..', '..', 'test', 'fixtures', 'engine-meshes.json'), 'utf8'));
+
+/**
+ * The scene parts of one output and the five results of each, computed on the built library (never typed).
+ * @param lib the built library
+ * @param beforeLib the library of main's build, or null
+ * @param {{ file: string, doc: object, out: string }} o the document and its output
+ */
+export async function sceneRows(lib, beforeLib, { file, doc, out }) {
+	const rows = [], graph = new lib.Graph();
+	let r;
+	try { r = graph.evaluate(doc, { output: out }); } catch (e) { return [ { file, out, error: String(e && e.message || e) } ]; }
+	// the engine's order: the analysis mesh first, then the view mesh
+	let meshes;
+	try { meshes = { analysis: lib.Meshes.analysis(r), view: lib.Meshes.view(graph, r) }; } catch (e) { return [ { file, out, error: `the output has no mesh to pack: ${String(e && e.message || e)}` } ]; }
+	let main = null;
+	if (beforeLib !== null) {
+		try {
+			const bg = new beforeLib.Graph(), br = bg.evaluate(doc, { output: out });
+			main = { analysis: beforeLib.Meshes.analysis(br), view: beforeLib.Meshes.view(bg, br) };
+		} catch (e) { main = { error: String(e && e.message || e) }; }
+	}
+	const digest = require('../../test/support/engineHash.cjs').digest, recorded = baseline()[bakedKey(file, out)];
+	for (const kind of [ 'analysis', 'view' ]) {
+		const mesh = meshes[kind];
+		if (mesh === null) { rows.push({ file, out, kind, error: `the engine gives no ${kind} mesh for this output` }); continue; }
+		const row = { file, out, kind };
+		try {
+			const scene = lib.Parts.of(out, r, mesh).scene, part = lib.Scenes.parts(scene)[0], glb = lib.Scenes.toGlb(scene);
+			Object.assign(row, {
+				triangles: mesh.idx.length / 3, engineVertices: mesh.pos.length / 3, vertices: part.vertices.position.length / 3, faces: part.names.length,
+				edgeSegments: part.edges ? part.edges.index.length / 2 : 0, seamSegments: part.seams ? part.seams.index.length / 2 : 0, glbBytes: glb.length,
+			});
+			// the engine mesh of main that the editor receives, or the after mesh when its digest is the recorded one
+			let reference = null, why = null;
+			if (main !== null) {
+				if (main.error !== undefined) why = `the build before refused this output: ${main.error}`;
+				else if (main[kind] === null) why = `the build before gives no ${kind} mesh`;
+				else reference = main[kind];
+			} else if (recorded !== undefined && recorded.error === undefined && typeof recorded[kind] === 'string') {
+				if (digest(mesh) === recorded[kind]) reference = mesh;
+				else why = `the ${kind} mesh's digest is not the recorded one (${digest(mesh)} against ${recorded[kind]}), so the editor's mesh is not at hand`;
+			} else why = 'no build before was given and no mesh of this output is recorded';
+			const results = {
+				oneNamePerTriangle: oneNamePerTriangle(scene, part),
+				sameAsEditor: reference === null ? unknown(why) : await sameAsEditor(lib, part, reference),
+				cornerNormals: reference === null ? unknown(why) : cornerNormals(part, reference),
+				roundTrip: roundTrip(lib, scene),
+			};
+			const v = await validGlb(glb);
+			results.valid = { ok: v.ok, reason: v.reason };
+			Object.assign(row, { results, validator: { errors: v.errors, warnings: v.warnings, informations: v.informations, hints: v.hints, codes: v.codes } });
+			if (part.cornerNormals !== null) Object.assign(row, require('../../test/support/sceneChecks.cjs').cornerStats(part));
+		} catch (e) {
+			row.error = String(e && e.message || e);
+		}
+		rows.push(row);
+	}
+	return rows;
+}
+
+/**
+ * A document's scene as files, for the page to offer: the view part of every output, merged, written as a .glb and as a
+ * .gltf plus .bin. `glb` and `bin` are base64, `gltf` is text. An output that does not evaluate or has no view mesh is
+ * not in the files and is listed in `skipped` with its reason (`run` prints it); with no output left, it is an error.
+ * @param lib the built library
+ * @param doc the document
+ * @param {string} file the document's path, whose name (without `.graph.json`) names the files
+ */
+export function sceneFileOf(lib, doc, file) {
+	const name = path.basename(file).replace(/\.graph\.json$/, ''), graph = new lib.Graph(), scenes = [], skipped = [];
+	for (const out of Object.keys(doc.outputs || {})) {
+		let r;
+		try { r = graph.evaluate(doc, { output: out }); } catch (e) { skipped.push({ output: out, reason: `it does not evaluate: ${e.message}` }); continue; }
+		const view = lib.Meshes.view(graph, r);
+		if (view === null) { skipped.push({ output: out, reason: 'it has no view mesh' }); continue; }
+		scenes.push(lib.Parts.of(out, r, view).scene);
+	}
+	if (scenes.length === 0) throw new Error(`${file} has no output with a view mesh: there is no scene to show` + skipped.map(s => `; ${s.output}: ${s.reason}`).join(''));
+	const scene = lib.Scenes.merge(scenes), gl = lib.Scenes.toGltf(scene, `${name}.bin`);
+	return { name, glb: Buffer.from(lib.Scenes.toGlb(scene)).toString('base64'), gltf: gl.json, bin: Buffer.from(gl.bin).toString('base64'), skipped };
+}
+
+/** Whether a row of the scenes table has all five ticks. */
+export const allFive = row => row.error === undefined && Object.values(row.results).every(x => x.ok === true);
+
 /**
  * Runs the whole measurement from command-line arguments, refusing a dirty tree, a stale build or a document
  * outside the repository.
  */
 export async function run(argv) {
-	const opt = { root: process.cwd(), before: null, out: null, 'gate-log': null, docs: [] };
+	const opt = { root: process.cwd(), before: null, out: null, 'gate-log': null, 'scene-file': null, scenes: false, docs: [] };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i];
-		if (a === '--root' || a === '--before' || a === '--out' || a === '--gate-log') opt[a.slice(2)] = argv[++i];
+		if (a === '--root' || a === '--before' || a === '--out' || a === '--gate-log' || a === '--scene-file') opt[a.slice(2)] = argv[++i];
+		else if (a === '--scenes') opt.scenes = true;
 		else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
 		else opt.docs.push(a);
 	}
@@ -244,6 +453,7 @@ export async function run(argv) {
 	});
 	const lib = await load(opt.root), beforeLib = opt.before ? await load(path.resolve(opt.before)) : null;
 	const commit = commitOf(opt.root), before = opt.before ? commitOf(path.resolve(opt.before)) : null;
+	const sceneFile = opt['scene-file'] ? inside(opt.root, opt['scene-file']) : null;
 	const data = {
 		commit,
 		before,
@@ -252,6 +462,18 @@ export async function run(argv) {
 		gate: opt['gate-log'] ? { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) } : null,
 		docs: collect(lib, docs, beforeLib),
 	};
+	if (sceneFile !== null) {
+		data.sceneFile = sceneFileOf(lib, JSON.parse(readFileSync(path.join(opt.root, sceneFile), 'utf8')), sceneFile);
+		// an output left out of the scene file is said, not dropped
+		for (const s of data.sceneFile.skipped) console.error(`warning: ${sceneFile}: the output ${s.output} is not in the scene file: ${s.reason}`);
+	}
+	if (opt.scenes) {
+		const rows = [];
+		for (const { file, doc, outputs } of docs) {
+			for (const out of outputs.length ? outputs : Object.keys(doc.outputs || {})) rows.push(...await sceneRows(lib, beforeLib, { file, doc, out }));
+		}
+		data.scenes = { compared: before === null ? 'recorded' : 'before', rows };
+	}
 	return { data, out: opt.out };
 }
 

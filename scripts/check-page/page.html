@@ -94,6 +94,30 @@ li{margin-bottom:6px}
   <p class="meta">Volumes in mm³. "Closed" means a watertight solid with no open edges; "holes" is the genus, the number of holes through it. A highlighted cell differs from the build before: a volume beyond a relative 1e-9 (the round-off of the volume sum), and the shape when the view mesh, rounded to 0.001 mm, differs; "position" means its bounding box moved, and "face boundaries" that triangles passed from one face to another.</p>
 </section>
 
+<!--scene-file-->
+<section class="band" id="scene-band">
+  <h2>The scene, as a plain glTF file read without nurbs-ts</h2>
+  <p id="scene-lead"></p>
+  <div class="chips" id="scene-downloads" role="group" aria-label="Download the scene"></div>
+  <p class="meta" id="scene-sizes"></p>
+  <div class="view" id="scene-view"><canvas id="scene-cv" aria-label="3D view of the scene file"></canvas><span class="hint" id="scene-hint"></span></div>
+  <p id="scene-label" class="lead" aria-live="polite" style="min-height:1.6em;margin-top:10px"></p>
+  <p><label>Open another file: <input type="file" id="scene-input" accept=".glb,.gltf,.bin" multiple></label> <span class="meta">a .glb, or a .gltf together with its .bin</span></p>
+  <p class="no" id="scene-error"></p>
+</section>
+<!--/scene-file-->
+<!--scenes-->
+<style>#scenes-table td:first-child{min-width:12em}</style>
+<section class="band" id="scenes-band">
+  <h2>Scenes, per document</h2>
+  <p id="scenes-lead"></p>
+  <div class="scroll"><table class="stack" id="scenes-table"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <p class="meta" id="scenes-apart"></p>
+  <p class="meta" id="scenes-notcompared"></p>
+  <p class="meta" id="scenes-codes"></p>
+  <p class="meta" id="scenes-meaning"></p>
+</section>
+<!--/scenes-->
 <section class="band two">
   <div>
     <h2>What was not checked</h2>
@@ -274,5 +298,91 @@ if (shown.length === 0) { $('viewer-band').hidden = true; } else {
 }
 }
 </script>
+<!--scene-file-->
+<script src="__VIEWER__"></script>
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const S = D.sceneFile, $ = id => document.getElementById(id);
+// every value from the data is set as text, never as markup
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const unbase64 = b => { const t = atob(b), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out; };
+const size = n => n < 1024 ? n + ' bytes' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(2) + ' MB';
+const glb = unbase64(S.glb), bin = unbase64(S.bin), gltf = new TextEncoder().encode(S.gltf);
+$('scene-lead').textContent = 'This is the scene of ' + S.name + ' as the library writes it: a glTF 2.0 file, which any glTF viewer opens. It is drawn below by three.js\'s own glTF loader, with no nurbs-ts code: the faces with their edges and seams, and the name of the face under the pointer or the finger, read from the file\'s own extensions. This page loads nothing from the network for it.';
+const files = [ [ S.name + '.glb', glb, 'model/gltf-binary' ], [ S.name + '.gltf', gltf, 'model/gltf+json' ], [ S.name + '.bin', bin, 'application/octet-stream' ] ];
+$('scene-downloads').append(...files.map(f => {
+  const b = el('button', { type: 'button', textContent: 'Download ' + f[0] });
+  b.addEventListener('click', () => {
+    const a = el('a', { href: URL.createObjectURL(new Blob([ f[1] ], { type: f[2] })), download: f[0] });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  });
+  return b;
+}));
+$('scene-sizes').textContent = files.map(f => f[0] + ': ' + size(f[1].length)).join(' · ') + '. The .gltf names ' + S.name + '.bin as its buffer, so keep the two files together.';
+let handle = null;
+const error = m => { $('scene-error').textContent = m; };
+const draw = loaded => {
+  if (handle === null) handle = SceneViewer.mount($('scene-cv'), $('scene-label'), loaded); else handle.show(loaded);
+  $('scene-hint').textContent = handle === null ? '' : 'Drag to turn · pinch or scroll to zoom · point at a face';
+};
+const open = async files => {
+  error('');
+  try {
+    if (typeof SceneViewer === 'undefined') throw new Error('the glTF viewer did not load');
+    draw(await SceneViewer.load(files));
+  } catch (e) { error('This file could not be drawn: ' + String(e && e.message || e)); }
+};
+open({ glb });
+$('scene-input').addEventListener('change', async e => {
+  const list = [ ...e.target.files ], by = ext => list.find(f => f.name.toLowerCase().endsWith(ext));
+  if (list.length === 0) return;
+  if (by('.glb')) return open({ glb: new Uint8Array(await by('.glb').arrayBuffer()) });
+  if (by('.gltf') && by('.bin')) return open({ gltf: await by('.gltf').text(), bin: new Uint8Array(await by('.bin').arrayBuffer()), binName: by('.bin').name });
+  error(by('.gltf') ? 'Pick the .gltf together with the .bin it names.' : 'Pick a .glb, or a .gltf together with its .bin.');
+});
+}
+</script>
+<!--/scene-file-->
+<!--scenes-->
+<script>
+{
+const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const rows = D.scenes.rows, name = r => { const d = D.docs.find(x => x.file === r.file); return (((X.labels || {})[r.out]) || ((d ? d.name : r.file) + ' \u00b7 ' + r.out)) + (r.kind ? ' \u00b7 ' + r.kind : ''); };
+const RESULTS = [ [ 'oneNamePerTriangle', 'One face name per triangle' ], [ 'sameAsEditor', 'Bytes the editor gets' ], [ 'cornerNormals', 'Every corner\'s exact normal' ], [ 'roundTrip', 'Saved and read back' ], [ 'valid', 'Valid glTF' ] ];
+const COUNTS = [ [ 'Triangles', 'triangles' ], [ 'Engine vertices', 'engineVertices' ], [ 'Scene vertices', 'vertices' ], [ 'Faces', 'faces' ], [ 'Edge segments', 'edgeSegments' ], [ 'Seam segments', 'seamSegments' ], [ '.glb bytes', 'glbBytes' ] ];
+const n = x => x === undefined || x === null ? '\u2014' : x.toLocaleString('en-GB');
+const full = rows.filter(r => r.error === undefined && RESULTS.every(k => r.results[k[0]].ok === true));
+const bad = rows.filter(r => r.error !== undefined || RESULTS.some(k => r.results[k[0]].ok === false));
+$('scenes-lead').textContent = full.length + ' of ' + rows.length + ' rows have all five ticks' + (bad.length ? '; ' + bad.length + ' ' + (bad.length === 1 ? 'row has' : 'rows have') + ' a cross or a refusal, shown below with the reason' : '') + '. A row is one output\'s analysis mesh or its view mesh, as the engine packs it, made into a glTF part. ' +
+  (D.scenes.compared === 'before' ? 'The editor\'s bytes are those of the build before (' + D.before.short + ').' : 'No build before was given: the editor\'s bytes are compared only where the engine\'s mesh matches the digest recorded before the phase.');
+const head = $('scenes-table').querySelector('thead tr'), body = $('scenes-table').querySelector('tbody');
+head.append(...[ [ 'Part', false ], ...COUNTS.map(c => [ c[0], true ]), ...RESULTS.map(k => [ k[1], false ]), [ 'Corners apart (information)', true ] ].map(h => el('th', { className: h[1] ? 'n' : '', textContent: h[0] })));
+const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...kids); td.dataset.l = l; return td; };
+rows.forEach(r => {
+  const tr = el('tr');
+  tr.append(cell('Part', '', name(r)));
+  if (r.error !== undefined) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: 'Refused: ' + r.error })); td.colSpan = COUNTS.length + RESULTS.length + 1; tr.append(td); body.append(tr); return; }
+  COUNTS.forEach(c => tr.append(cell(c[0], 'n', n(r[c[1]]))));
+  RESULTS.forEach(k => {
+    const x = r.results[k[0]];
+    tr.append(cell(k[1], x.ok === false ? 'chg' : '', el('span', { className: x.ok === true ? 'yes' : x.ok === false ? 'no' : '', textContent: x.ok === true ? '\u2713' : x.ok === false ? '\u2717' : 'not compared' }), x.reason ? el('span', { className: 'diff', textContent: x.reason }) : ''));
+  });
+  tr.append(cell('Corners apart (information)', 'n', r.cornersApart === undefined ? '\u2014' : n(r.cornersApart) + (r.cornersApart ? ' (up to ' + r.maxAngle.toFixed(3) + '\u00b0)' : '')));
+  body.append(tr);
+});
+const apart = rows.filter(r => r.cornersApart);
+$('scenes-apart').textContent = 'Corners apart is information, not a result: ' + apart.reduce((s, r) => s + r.cornersApart, 0).toLocaleString('en-GB') + ' triangle corners in ' + apart.length + ' rows have an exact normal that differs from the one drawn at their vertex (the drawn normal stays one per face and vertex, as the editor draws it; the exact one travels beside it, bit for bit)' + (apart.length ? ', the largest difference being ' + Math.max(...apart.map(r => r.maxAngle)).toFixed(3) + '\u00b0' : '') + '.';
+const skipped = {};
+rows.forEach(r => { if (r.error === undefined) RESULTS.forEach(k => { const x = r.results[k[0]]; if (x.ok === null) (skipped[x.reason] = skipped[x.reason] || []).push(k[1] + ' of ' + name(r)); }); });
+$('scenes-notcompared').textContent = Object.keys(skipped).length === 0 ? 'Every result was compared.' : 'Not compared: ' + Object.keys(skipped).map(w => skipped[w].length + ' results (' + w + ')').join('; ') + '.';
+const codes = (kind) => { const t = {}; rows.forEach(r => { if (r.validator) Object.entries(r.validator.codes[kind]).forEach(([ c, k ]) => { t[c] = (t[c] || 0) + k; }); }); return Object.keys(t).length ? Object.entries(t).sort().map(([ c, k ]) => c + ' ' + k).join(', ') : 'none'; };
+$('scenes-codes').textContent = 'Khronos glTF Validator, over all rows: warnings by code: ' + codes('warnings') + '; informations by code: ' + codes('informations') + '. It reports EXT_mesh_features and EXT_structural_metadata as extensions it does not know (UNSUPPORTED_EXTENSION), so it does not check them; test/testScene.cjs checks their rules.';
+$('scenes-meaning').textContent = 'One face name per triangle: the three vertices of every triangle carry one feature ID, below the number of names. Bytes the editor gets: the part\'s vertices, drawn normals and face names equal, bit for bit, what the engine sends the editor, split as the editor splits it. Every corner\'s exact normal: the normal kept for each triangle corner equals the engine\'s own normal for that corner, bit for bit. Saved and read back: the .glb, and the .gltf with its .bin, read back give every array and field as written, and writing again gives the same bytes. Valid glTF: the Khronos glTF Validator reports 0 errors on the .glb.';
+}
+</script>
+<!--/scenes-->
 </body>
 </html>

@@ -31,6 +31,10 @@ through it, which invariants hold everywhere, and where to start reading for eac
    geom          │ NurbsCurve, NurbsSurface, primitives          │
                  └───────────────────────▲───────────────────────┘
                  ┌───────────────────────┴───────────────────────┐
+   scene         │ glTF 2.0 data: what is shown (Scenes, Gltf);  │
+                 │ imports no package, only core/Fdlibm          │
+                 └───────────────────────▲───────────────────────┘
+                 ┌───────────────────────┴───────────────────────┐
    core + eval   │ data types, Vec/Mat, evaluation, fitting,     │
                  │ intersection, tessellation, sweeps, offsets,  │
                  │ transfinite patches                           │
@@ -39,7 +43,10 @@ through it, which invariants hold everywhere, and where to start reading for eac
 
 Imports only point down. `docs/packages.md` records how these layers become separate packages, and the rules
 that keep that split possible. `npm run layers` (`scripts/check-layers.mjs`) enforces it on every commit and
-in the nightly gate, so a wrong import fails the build rather than waiting for a reviewer to spot it.
+in the nightly gate, so a wrong import fails the build rather than waiting for a reviewer to spot it. The
+scene layer (`src/scene`, [scene.md](scene.md)) holds what is shown as plain glTF 2.0 data. It imports no package and no
+library file but `core/Fdlibm`, so it sits under the engine and the apps and any glTF viewer can read what it writes;
+the same check refuses any package in `src/` that is not a runtime dependency.
 
 ## Data model
 

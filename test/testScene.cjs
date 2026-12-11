@@ -1,0 +1,951 @@
+var should = require('should');
+var fs = require('fs');
+var path = require('path');
+var lib = require('../dist/index.js');
+var budget = require('./support/budget.cjs');
+var hash = require('./support/engineHash.cjs');
+var checks = require('./support/sceneChecks.cjs');
+
+// The scene (src/scene): glTF 2.0 itself (#194). The vase's engine mesh becomes a part of a glTF scene, is written as a .glb
+// and as a .gltf plus a .bin, and comes back bit for bit. The engine meshes are the ones the editor received before
+// (test/fixtures/engine-meshes.json): their digests are compared first, then the scene's corners with the meshes.
+
+var ROOT = path.join(__dirname, '..');
+var VASE = 'editor/samples/art-nouveau-vase.graph.json';
+var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
+var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
+var bits = function (a) { return new Uint32Array(a.buffer, a.byteOffset, a.length); };
+var empty = function () { return { pos : new Float32Array(0), idx : new Uint32Array(0) }; };
+
+describe("the scene (src/scene)", function () {
+	this.timeout(budget(240000));
+
+	it("makes the vase's engine mesh a glTF part with every corner's exact normal, written as .glb and .gltf plus .bin and read back bit for bit @slow", function () {
+		var d = doc(VASE), output = Object.keys(d.outputs)[0], key = VASE + '#' + output;
+		var r = new lib.Graph().evaluate(d, { output : output });
+		var packed = lib.Meshes.analysis(r);
+		// the mesh is the one the editor received
+		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
+		var scene = lib.Scenes.part({ id : output, mesh : packed, edges : empty(), seams : empty(), looks : [] });
+		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, "Scenes.part changed the mesh");
+
+		var parts = lib.Scenes.parts(scene);
+		parts.length.should.equal(1);
+		var part = parts[0], v = part.vertices, nTri = packed.idx.length / 3;
+		part.id.should.equal(output);
+		part.groups.length.should.equal(1);
+		part.index.length.should.equal(packed.idx.length);
+
+		// (a) at every corner: the engine's position, bit for bit, and the face the triangle has
+		var pb = bits(packed.pos), vb = bits(v.position);
+		for (var t = 0; t < nTri; t++) {
+			for (var k = 0; k < 3; k++) {
+				var vi = part.index[3 * t + k], ei = packed.idx[3 * t + k];
+				for (var c = 0; c < 3; c++) if (vb[3 * vi + c] !== pb[3 * ei + c]) throw new Error("triangle " + t + " corner " + k + ": position " + c + " differs from the engine's");
+				if (part.names[v.face[vi]] !== packed.names[packed.face[t]]) throw new Error("triangle " + t + " corner " + k + ": the vertex names a different face");
+				// (e) one feature ID per triangle, below featureCount
+				if (v.face[vi] !== v.face[part.index[3 * t]]) throw new Error("triangle " + t + ": its vertices have different feature IDs");
+				if (!(v.face[vi] < part.names.length)) throw new Error("triangle " + t + ": its feature ID is beyond featureCount");
+			}
+		}
+		// (b) every corner's exact normal, bit for bit: with one group in the engine's order the bytes are the engine's
+		should(part.cornerNormals).not.be.null();
+		Buffer.compare(bytes(part.cornerNormals), bytes(packed.normal)).should.equal(0);
+		var named = scene.gltf.meshes[0].extras['nurbs-ts'].cornerNormals, acc = scene.gltf.accessors[named];
+		acc.name.should.equal('corner normals');
+		acc.count.should.equal(3 * nTri);
+		scene.gltf.accessors.filter(function (a) { return a.bufferView === acc.bufferView; }).length.should.equal(1);
+		should(scene.gltf.bufferViews[acc.bufferView].target).be.undefined();
+		// (c) every NORMAL has unit length
+		for (var i = 0; i < v.normal.length / 3; i++) {
+			var len = Math.hypot(v.normal[3 * i], v.normal[3 * i + 1], v.normal[3 * i + 2]);
+			if (!(Math.abs(len - 1) < 1e-6)) throw new Error("vertex " + i + ": normal of length " + len);
+		}
+		// (d) POSITION's min and max are the vertices', and the part's bounds
+		var mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+		for (var j = 0; j < v.position.length; j++) { mn[j % 3] = Math.min(mn[j % 3], v.position[j]); mx[j % 3] = Math.max(mx[j % 3], v.position[j]); }
+		var pa = scene.gltf.accessors[scene.gltf.meshes[0].primitives[0].attributes.POSITION];
+		pa.min.should.eql(mn); pa.max.should.eql(mx);
+		part.bounds.should.eql({ min : mn, max : mx });
+		// (e) featureCount, the property table's count and the names
+		var prim = scene.gltf.meshes[0].primitives[0], f = prim.extensions.EXT_mesh_features.featureIds[0];
+		var table = scene.gltf.extensions.EXT_structural_metadata.propertyTables[f.propertyTable];
+		f.featureCount.should.equal(part.names.length);
+		table.count.should.equal(part.names.length);
+		f.label.should.equal('face');
+		part.names.should.eql(packed.names);
+		// (i) every bufferView at a multiple of 8, none overlapping
+		var views = scene.gltf.bufferViews.map(function (b) { return [b.byteOffset, b.byteOffset + b.byteLength]; }).sort(function (a, b) { return a[0] - b[0]; });
+		views.forEach(function (w, n) {
+			(w[0] % 8).should.equal(0, "bufferView at " + w[0]);
+			if (n > 0) w[0].should.not.be.below(views[n - 1][1], "bufferViews overlap");
+		});
+		// (j) one ArrayBuffer, listed once
+		lib.Scenes.transfer(scene).should.have.length(1);
+		lib.Scenes.transfer(lib.Scenes.merge([scene, scene])).should.have.length(1);
+
+		// (g) nothing large in the JSON, and the names not as a list
+		var text = JSON.stringify(scene.gltf);
+		var walk = function (x, p) {
+			if (Array.isArray(x)) {
+				if (x.length > 16 && x.every(function (e) { return typeof e == 'number'; })) throw new Error(p + " holds " + x.length + " numbers");
+				x.forEach(function (e, n) { walk(e, p + "[" + n + "]"); });
+			} else if (x != null && typeof x == 'object') Object.keys(x).forEach(function (k) { walk(x[k], p + "." + k); });
+		};
+		walk(scene.gltf, 'gltf');
+		text.indexOf(JSON.stringify(packed.names)).should.equal(-1);
+		text.length.should.be.below(4096);
+
+		// (f) round trips: .glb, and .gltf plus .bin
+		var accessorBytes = function (s, n) { var a = lib.Scenes.array(s, n); return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
+		var same = function (a, b) {
+			a.gltf.accessors.length.should.equal(b.gltf.accessors.length);
+			a.gltf.accessors.forEach(function (x, n) { Buffer.compare(accessorBytes(a, n), accessorBytes(b, n)).should.equal(0, "accessor " + n); });
+			var strip = function (g) { var c = JSON.parse(JSON.stringify(g)); delete c.buffers; c.bufferViews.forEach(function (w) { delete w.buffer; delete w.byteOffset; }); return c; };
+			strip(b.gltf).should.eql(strip(a.gltf));
+		};
+		var glb = lib.Scenes.toGlb(scene), back = lib.Scenes.fromGlb(glb);
+		same(scene, back);
+		Buffer.compare(Buffer.from(lib.Scenes.toGlb(back)), Buffer.from(glb)).should.equal(0);
+		var gl = lib.Scenes.toGltf(scene, 'vase.bin'), back2 = lib.Scenes.fromGltf(gl.json, gl.bin);
+		same(scene, back2);
+		var again = lib.Scenes.toGltf(back2, 'vase.bin');
+		again.json.should.equal(gl.json);
+		Buffer.compare(Buffer.from(again.bin), Buffer.from(gl.bin)).should.equal(0);
+		JSON.parse(gl.json).buffers[0].uri.should.equal('vase.bin');
+		var cn = lib.Scenes.parts(back2)[0].cornerNormals;
+		Buffer.compare(bytes(cn), bytes(packed.normal)).should.equal(0);
+		// (h) the mesh still has its digest
+		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis);
+	});
+});
+
+describe("the scene (src/scene): the engine's part builder", function () {
+	this.timeout(budget(240000));
+
+	// the vase's first output evaluated once, its analysis mesh packed, and its recorded digest
+	var vase = function () {
+		var d = doc(VASE), output = Object.keys(d.outputs)[0], key = VASE + '#' + output;
+		var r = new lib.Graph().evaluate(d, { output : output }), packed = lib.Meshes.analysis(r);
+		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
+		return { output : output, key : key, r : r, packed : packed };
+	};
+	// a deep copy of a scene, buffers included
+	var copy = function (s) { return { gltf : JSON.parse(JSON.stringify(s.gltf)), buffers : s.buffers.map(function (b) { return b.slice(0); }) }; };
+	var rejects = async function (promise, pattern) {
+		var message = null;
+		try { await promise; } catch (e) { message = e.message; }
+		should(message).not.be.null();
+		message.should.match(pattern);
+	};
+
+	it("Parts.of builds the vase's part: what the editor draws, bit for bit, and every corner's exact normal @slow", async function () {
+		var v = vase(), scene = lib.Parts.of(v.output, v.r, v.packed).scene;
+		var info = await checks.checkPart(lib, scene, v.packed, v.key);
+		console.log("      " + v.key + ": " + info.vertices + " split vertices over " + v.packed.pos.length / 3 + " engine vertices, " + info.triangles + " triangles; "
+			+ info.cornersApart + " corners have an exact normal apart from their vertex's, the largest by " + info.maxAngle.toFixed(3) + " degrees");
+		hash.digest(v.packed).should.equal(require('./fixtures/engine-meshes.json')[v.key].analysis);
+	});
+
+	it("a part with several triangle groups keeps the engine's triangles in the order the groups give @slow", async function () {
+		var v = vase();
+		var looks = [
+			{ id : 'ware', kind : 'material', values : { color : '#b5653a', roughness : 0.88, metalness : 0, clearcoat : 0 }, faces : v.packed.names.slice(0, 3) },
+			{ id : 'glaze', kind : 'material', values : { color : '#2f6f78', roughness : 0.15, metalness : 0, clearcoat : 0.9 }, faces : v.packed.names.slice(3, 5) },
+			{ id : 'band', kind : 'band', values : { color : '#ffffff' }, faces : v.packed.names.slice(5, 7) }
+		];
+		var scene = lib.Scenes.part({ id : v.output, mesh : v.packed, edges : empty(), seams : empty(), looks : looks });
+		var part = lib.Scenes.parts(scene)[0];
+		part.groups.length.should.be.aboveOrEqual(2);
+		scene.gltf.materials.length.should.equal(3); // ware, glaze, and the plain look of the faces no look names (the band's too)
+		scene.gltf.extensionsUsed.should.containEql('KHR_materials_clearcoat');
+		var order = checks.engineOrder(v.packed, looks);
+		order.length.should.equal(v.packed.face.length);
+		new Set(order).size.should.equal(order.length);
+		await checks.checkPart(lib, scene, v.packed, v.key + " with looks");
+	});
+
+	it("fails where it must: one flipped bit of one corner normal, or no corner normals @slow", async function () {
+		var v = vase(), scene = lib.Parts.of(v.output, v.r, v.packed).scene;
+		// one bit of the corner normal at triangle 7, corner 1, component 0 (the float's lowest bit)
+		var bad = copy(scene), acc = bad.gltf.accessors[bad.gltf.meshes[0].extras['nurbs-ts'].cornerNormals], view = bad.gltf.bufferViews[acc.bufferView];
+		new Uint8Array(bad.buffers[view.buffer])[view.byteOffset + 4 * (3 * 7 + 1) * 3] ^= 1;
+		await rejects(checks.checkPart(lib, bad, v.packed, "flipped"), /flipped.*triangle 7 corner 1/);
+		var none = copy(scene);
+		delete none.gltf.meshes[0].extras['nurbs-ts'].cornerNormals;
+		await rejects(checks.checkPart(lib, none, v.packed, "no normals"), /no normals.*no corner normals/);
+	});
+});
+
+describe("the scene (src/scene): edges and seams, and every fixture", function () {
+	this.timeout(budget(600000));
+
+	var validator = require('gltf-validator');
+	var validate = async function (glb, label, seen) {
+		var report = await validator.validateBytes(new Uint8Array(glb), { maxIssues : 0, writeTimestamp : false, format : 'glb' });
+		var first = report.issues.messages.filter(function (m) { return m.severity == 0; })[0];
+		if (report.issues.numErrors != 0) throw new Error(label + ": the Khronos validator found " + report.issues.numErrors + " errors, the first " + first.code + " at " + first.pointer + ": " + first.message);
+		if (seen) report.issues.messages.forEach(function (m) { var k = ["error", "warning", "information", "hint"][m.severity] + " " + m.code; seen[k] = (seen[k] || 0) + 1; });
+	};
+	// a result of the first output of a document, and its packed meshes: analysis first, then the view (the engine's order)
+	var evaluate = function (file, output, resolve) {
+		var d = doc(file), out = output || Object.keys(d.outputs)[0], graph = new lib.Graph();
+		var r = graph.evaluate(d, { output : out, resolve : resolve });
+		return { graph : graph, r : r, output : out, key : file + '#' + out };
+	};
+	var round = function (x) { return Math.round(x * 1e3) / 1e3; };
+	var layerOf = function (view, name) { return view.layers.filter(function (l) { return l.name == name; })[0]; };
+	// the polylines of a lines set as one list of segments' end points, in order
+	var close = function (a, b, label) {
+		a.length.should.equal(b.length, label + ": length");
+		for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) throw new Error(label + ": number " + i + " is " + a[i] + " against " + b[i]);
+	};
+	var FILES = [VASE, 'test/fixtures/507/D-six-windows.graph.json', 'test/fixtures/formats/cone-cut.graph.json'];
+
+	it("FaceEdges gives the lines Inspect.brep draws, on the result's own mesh and on a view mesh @slow", function () {
+		FILES.forEach(function (file) {
+			var e = evaluate(file), R = e.r.result;
+			// on the result's own mesh: every sample a segment
+			var plain = lib.Inspect.brep(R, 'brep'), mine = lib.FaceEdges.lines(R, null);
+			[['Trim edges', 'trim'], ['Natural edges', 'natural'], ['Seams', 'seam']].forEach(function (p) {
+				var layer = layerOf(plain, p[0]);
+				close(mine[p[1]].positions, layer.positions, e.key + " " + p[0] + " positions");
+				close(mine[p[1]].indices, layer.indices, e.key + " " + p[0] + " indices");
+			});
+			mine.lengths.length.should.equal(R.faces.length);
+			// on a view export mesh: polylines thinned to the tolerance, compared after Inspect's micrometre rounding
+			var tol = lib.ShellMesher.tolerance(lib.Meshes.DISPLAY).chordal, ex = e.graph.exportMesh(e.r, lib.Meshes.DISPLAY);
+			var lean = lib.Inspect.brep(R, 'brep', { mesh : ex, tolerance : tol }), thin = lib.FaceEdges.lines(R, tol);
+			[['Trim edges', 'trim'], ['Natural edges', 'natural'], ['Seams', 'seam']].forEach(function (p) {
+				var layer = layerOf(lean, p[0]);
+				close(thin[p[1]].positions.map(round), layer.positions, e.key + " lean " + p[0] + " positions");
+				close(thin[p[1]].indices, layer.indices, e.key + " lean " + p[0] + " indices");
+			});
+			console.log("      " + e.key + ": " + mine.trim.indices.length / 2 + " trim, " + mine.natural.indices.length / 2 + " natural, " + mine.seam.indices.length / 2 + " seam segments on the result's mesh; "
+				+ thin.trim.indices.length / 2 + ", " + thin.natural.indices.length / 2 + ", " + thin.seam.indices.length / 2 + " on the view mesh");
+		});
+	});
+
+	it("edges and seams lie on the drawn surface @slow", function () {
+		[VASE, 'test/fixtures/507/D-six-windows.graph.json'].forEach(function (file) {
+			var e = evaluate(file);
+			var analysis = lib.Meshes.analysis(e.r), view = lib.Meshes.view(e.graph, e.r);
+			should(view).not.be.null();
+			var scene = lib.Parts.of(e.output, e.r, view).scene, part = lib.Scenes.parts(scene)[0];
+			var allowed = Math.max(lib.ShellMesher.tolerance(lib.Meshes.DISPLAY).chordal, view.deviation == null ? 0 : view.deviation) + 1e-4;
+			var pos = view.pos, idx = view.idx, nTri = idx.length / 3;
+			// distance from p to triangle abc (Ericson, Real-Time Collision Detection, 5.1.5)
+			var dist2 = function (p, a, b, c) {
+				var sub = function (u, v) { return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]; }, dot = function (u, v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; };
+				var ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap), q;
+				var at = function (u, s) { return [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s]; };
+				var done = function (x) { var d = sub(p, x); return dot(d, d); };
+				if (d1 <= 0 && d2 <= 0) return done(a);
+				var bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+				if (d3 >= 0 && d4 <= d3) return done(b);
+				var vc = d1 * d4 - d3 * d2;
+				if (vc <= 0 && d1 >= 0 && d3 <= 0) return done(at(ab, d1 / (d1 - d3)));
+				var cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+				if (d6 >= 0 && d5 <= d6) return done(c);
+				var vb = d5 * d2 - d1 * d6;
+				if (vb <= 0 && d2 >= 0 && d6 <= 0) return done(at(ac, d2 / (d2 - d6)));
+				var va = d3 * d6 - d5 * d4;
+				if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { var w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return done([b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]); }
+				var den = 1 / (va + vb + vc), vv = vb * den, ww = vc * den;
+				q = [a[0] + ab[0] * vv + ac[0] * ww, a[1] + ab[1] * vv + ac[1] * ww, a[2] + ab[2] * vv + ac[2] * ww];
+				return done(q);
+			};
+			var tri = []; for (var t = 0; t < nTri; t++) tri.push([0, 1, 2].map(function (k) { var i = idx[3 * t + k]; return [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]; }));
+			var far = 0, count = 0;
+			[part.edges, part.seams].forEach(function (set, which) {
+				should(set).not.be.null();
+				var seen = {};
+				for (var i = 0; i < set.index.length; i++) {
+					if (seen[set.index[i]]) continue; seen[set.index[i]] = true;
+					var p = [set.position[3 * set.index[i]], set.position[3 * set.index[i] + 1], set.position[3 * set.index[i] + 2]], best = Infinity;
+					for (var t = 0; t < nTri; t++) {
+						var T = tri[t];
+						// a triangle whose box is farther than the best so far cannot be nearer
+						var lo = Math.min(T[0][0], T[1][0], T[2][0]) - p[0], hi = p[0] - Math.max(T[0][0], T[1][0], T[2][0]);
+						if (lo > 0 && lo * lo > best || hi > 0 && hi * hi > best) continue;
+						var d = dist2(p, T[0], T[1], T[2]);
+						if (d < best) best = d;
+					}
+					count++;
+					far = Math.max(far, Math.sqrt(best));
+				}
+			});
+			console.log("      " + e.key + ": " + count + " line vertices, the farthest " + far.toExponential(2) + " mm from the view mesh (allowed " + allowed.toExponential(2) + ")");
+			far.should.be.belowOrEqual(allowed, e.key);
+			if (file == VASE) part.seams.index.length.should.be.above(0, "the vase has a seam");
+			analysis.pos.length.should.be.above(0);
+		});
+	});
+
+	it("every fixture: one face name per triangle, the editor's bytes, valid glTF, a bit-for-bit round trip @slow", async function () {
+		var baseline = require('./fixtures/engine-meshes.json'), seen = {}, checked = 0, parts = 0, worst = { angle : 0, key : null }, started = Date.now();
+		var apartTotal = 0, vertices = 0, engineVertices = 0, mergedParts = 0;
+		var byFile = {};
+		hash.KEYS.filter(function (k) { return baseline[k].error == null; }).forEach(function (k) { var f = k.slice(0, k.indexOf('#')); (byFile[f] = byFile[f] || []).push(k); });
+		var files = Object.keys(byFile);
+		for (var fi = 0; fi < files.length; fi++) {
+			var scenes = [], single = [];
+			var graph = new lib.Graph(), d = doc(files[fi]);
+			for (var ki = 0; ki < byFile[files[fi]].length; ki++) {
+				var key = byFile[files[fi]][ki], output = key.slice(key.indexOf('#') + 1), base = baseline[key];
+				var r = graph.evaluate(d, { output : output });
+				// the engine's order: the analysis mesh first, then the view mesh
+				var analysis = lib.Meshes.analysis(r), view = lib.Meshes.view(graph, r);
+				hash.digest(analysis).should.equal(base.analysis, key + ": the analysis mesh is not the one the editor received");
+				if (base.view == null) should(view).be.null(); else hash.digest(view).should.equal(base.view, key + ": the view mesh is not the one the editor received");
+				var todo = [['analysis', analysis]]; if (view != null) todo.push(['view', view]);
+				for (var ti = 0; ti < todo.length; ti++) {
+					var label = key + " (" + todo[ti][0] + ")", scene = lib.Parts.of(output, r, todo[ti][1]).scene;
+					var info = await checks.checkPart(lib, scene, todo[ti][1], label, { validate : function (glb) { return validate(glb, label, seen); } });
+					// the lines: pairs, and only existing vertices
+					var part = lib.Scenes.parts(scene)[0];
+					[part.edges, part.seams].forEach(function (set) { if (set != null) { (set.index.length % 2).should.equal(0, label); set.index.forEach(function (i) { (i < set.position.length / 3).should.be.true(label); }); } });
+					// every triangle primitive has a material with its three factors (glTF's default is a black metal)
+					scene.gltf.meshes[0].primitives.filter(function (p) { return p.mode == 4; }).forEach(function (p) {
+						should(typeof p.material).equal("number", label);
+						var pbr = scene.gltf.materials[p.material].pbrMetallicRoughness;
+						pbr.baseColorFactor.length.should.equal(4, label);
+						[pbr.metallicFactor, pbr.roughnessFactor].forEach(function (x) { should(x).be.a.Number(); x.should.be.within(0, 1); });
+					});
+					scenes.push(scene); single.push(part); parts++;
+					apartTotal += info.cornersApart; vertices += info.vertices; engineVertices += todo[ti][1].pos.length / 3;
+					if (info.maxAngle > worst.angle) worst = { angle : info.maxAngle, key : label };
+				}
+				checked++;
+			}
+			// the document's parts together
+			var merged = lib.Scenes.merge(scenes), glb = lib.Scenes.toGlb(merged);
+			await validate(glb, files[fi] + " (merged)", seen);
+			checks.sameScene(lib, merged, lib.Scenes.fromGlb(glb), files[fi] + " merged .glb");
+			var gl = lib.Scenes.toGltf(merged, 'merged.bin');
+			checks.sameScene(lib, merged, lib.Scenes.fromGltf(gl.json, gl.bin), files[fi] + " merged .gltf");
+			var after = lib.Scenes.parts(merged);
+			after.length.should.equal(single.length, files[fi]);
+			after.forEach(function (p, i) {
+				Buffer.compare(bytes(p.cornerNormals), bytes(single[i].cornerNormals)).should.equal(0, files[fi] + " merged part " + i + ": corner normals");
+				p.names.should.eql(single[i].names);
+			});
+			mergedParts += after.length;
+		}
+		console.log("      " + checked + " keys checked (" + parts + " parts, " + mergedParts + " in " + files.length + " merged scenes) in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
+		console.log("      " + vertices + " split vertices over " + engineVertices + " engine vertices; " + apartTotal + " corners have an exact normal apart from their vertex's; the largest angle " + worst.angle.toFixed(4) + " degrees at " + worst.key);
+		console.log("      the validator's warnings and informations by code: " + JSON.stringify(seen));
+		checked.should.be.aboveOrEqual(30);
+	});
+});
+
+// The scene file's rules (#194, SCN-02, SCN-03, SCN-06): what passes through untouched, every edge of the file forms, and
+// every refusal with its message. The parts here are tiny, so each test is quick; the vase's view part has the two
+// extensions' rules.
+describe("the scene file's rules", function () {
+	this.timeout(budget(240000));
+	var validator = require('gltf-validator');
+	var NS = 'nurbs-ts';
+	var noLines = function () { return { pos : new Float32Array(0), idx : new Uint32Array(0) }; };
+	var validate = async function (glb, label) {
+		var report = await validator.validateBytes(new Uint8Array(glb), { maxIssues : 0, writeTimestamp : false, format : 'glb' });
+		var first = report.issues.messages.filter(function (m) { return m.severity == 0; })[0];
+		if (report.issues.numErrors != 0) throw new Error(label + ": the Khronos validator found " + report.issues.numErrors + " errors, the first " + first.code + " at " + first.pointer + ": " + first.message);
+	};
+	// a part of two triangles on a quad, two faces named as given, one material look on the first
+	var tiny = function (id, names, extra) {
+		names = names || ['Fläche', 'été'];
+		var o = Object.assign({
+			pos : Float32Array.from([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2, 0, 2, 3]), face : Uint32Array.from([0, names.length > 1 ? 1 : 0]),
+			names : names, normal : Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1])
+		}, extra || {});
+		return lib.Scenes.part({ id : id, mesh : o, edges : { pos : Float32Array.from([0, 0, 0, 10, 0, 0]), idx : Uint32Array.from([0, 1]) }, seams : noLines(),
+			looks : [{ id : 'red', kind : 'material', values : { color : '#ff0000', metalness : 0.5 }, faces : [names[0]] }] });
+	};
+	var KEYS = ['extras', 'extensions'];
+	// an extras value holding every JSON type
+	var everyType = function (tag) {
+		return { string : tag, empty : '', int : 3, float : -1.5e-7, big : 1e21, yes : true, no : false, nothing : null, list : [1, 'two', [3], { four : 4 }, null, true], deep : { a : { b : { c : [] } } }, emptyObject : {} };
+	};
+	// extras and an unknown extension at every level of a scene, and inside our own extras
+	var dress = function (scene, tag) {
+		var g = scene.gltf, put = function (o, level) {
+			o.extras = Object.assign({}, o.extras, { ['other ' + level] : everyType(tag + level) });
+			o.extras[NS] = Object.assign({}, o.extras[NS], { ['future ' + level] : everyType(tag + 'ours ' + level) });
+			o.extensions = Object.assign({}, o.extensions, { ['VENDOR_' + level] : everyType(tag + 'ext ' + level) });
+		};
+		put(g.asset, 'asset'); put(g, 'root'); put(g.scenes[0], 'scene'); put(g.nodes[1], 'node'); put(g.meshes[0], 'mesh'); put(g.meshes[0].primitives[0], 'primitive');
+		put(g.materials[0], 'material'); put(g.accessors[0], 'accessor'); put(g.bufferViews[0], 'bufferView'); put(g.buffers[0], 'buffer');
+		// every extension in the file is declared, as glTF asks and the validator checks
+		g.extensionsUsed = (g.extensionsUsed || []).concat(['asset', 'root', 'scene', 'node', 'mesh', 'primitive', 'material', 'accessor', 'bufferView', 'buffer'].map(function (l) { return 'VENDOR_' + l; }));
+		return scene;
+	};
+	var LEVELS = [['asset'], ['scenes', 0], ['nodes', 1], ['meshes', 0], ['meshes', 0, 'primitives', 0], ['materials', 0], ['accessors', 0], ['bufferViews', 0], ['buffers', 0]];
+	var at = function (g, path) { return path.reduce(function (o, k) { return o[k]; }, g); };
+	// the extras and extensions of every level, with our own accessor index of a mesh left out
+	var carried = function (g, offset) {
+		var out = {};
+		LEVELS.concat([[]]).forEach(function (path) {
+			var o = at(g, path), c = {};
+			KEYS.forEach(function (k) { if (o[k] !== undefined) c[k] = JSON.parse(JSON.stringify(o[k])); });
+			if (path[0] == 'meshes' && path.length == 2 && c.extras && c.extras[NS]) delete c.extras[NS].cornerNormals;
+			// the two extensions of ours hold indices of their own (the property table of a primitive, the views of its names): Scenes.merge offsets them
+			if (c.extensions) { delete c.extensions.EXT_mesh_features; delete c.extensions.EXT_structural_metadata; if (Object.keys(c.extensions).length == 0) delete c.extensions; }
+			out[path.join('.')] = c;
+		});
+		return out;
+	};
+	var sameGltf = function (a, b, label) { should(JSON.parse(JSON.stringify(b.gltf))).eql(JSON.parse(JSON.stringify(a.gltf)), label); };
+	var glbOf = function (json, bin) {
+		var j = new TextEncoder().encode(JSON.stringify(json)), jl = Math.ceil(j.length / 4) * 4, bl = bin ? Math.ceil(bin.length / 4) * 4 : 0;
+		var out = new Uint8Array(20 + jl + (bin ? 8 + bl : 0)), dv = new DataView(out.buffer);
+		dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+		dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true); out.fill(0x20, 20, 20 + jl); out.set(j, 20);
+		if (bin) { dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true); out.set(bin, 28 + jl); }
+		return out;
+	};
+	var glbParts = function (scene) { var b = lib.Scenes.toGlb(scene), dv = new DataView(b.buffer, b.byteOffset, b.byteLength), jl = dv.getUint32(12, true); return { bytes : b, dv : dv, jl : jl, json : b.subarray(20, 20 + jl), binAt : 20 + jl }; };
+	var refuses = function (f, re) { f.should.throw(re); };
+
+	it("extras and extensions at every level, an unknown extension and every JSON type come back deep-equal through toGlb and fromGlb", async function () {
+		var scene = dress(tiny('part'), 'a ');
+		var glb = lib.Scenes.toGlb(scene), back = lib.Scenes.fromGlb(glb);
+		sameGltf(scene, back, 'the whole glTF');
+		should(carried(back.gltf)).eql(carried(scene.gltf));
+		back.gltf.extensionsUsed.should.containEql('VENDOR_root');
+		back.gltf.asset.extras[NS]['future asset'].list.should.eql([1, 'two', [3], { four : 4 }, null, true]);
+		await validate(glb, 'dressed part');
+		// what the typed readers keep: the part is read as before
+		lib.Scenes.parts(back)[0].names.should.eql(['Fläche', 'été']);
+	});
+
+	it("extras and extensions at every level come back deep-equal through toGltf and fromGltf", function () {
+		var scene = dress(tiny('part'), 'b '), f = lib.Scenes.toGltf(scene, 'part.bin'), back = lib.Scenes.fromGltf(f.json, f.bin);
+		should(JSON.parse(f.json).buffers[0].uri).equal('part.bin');
+		should(back.gltf.buffers[0].uri).be.undefined();
+		sameGltf(scene, back, 'the whole glTF');
+		should(carried(back.gltf)).eql(carried(scene.gltf));
+	});
+
+	it("extras and extensions at every level survive Scenes.merge; only our own accessor index, a mesh's cornerNormals, is offset", function () {
+		var a = dress(tiny('first'), 'a '), b = dress(tiny('second', ['x', 'y']), 'b ');
+		b.gltf.extras['only in b'] = { list : [1, { two : 2 }] }; b.gltf.extensions['VENDOR_only_in_b'] = { x : null }; b.gltf.extensionsUsed.push('VENDOR_only_in_b');
+		var merged = lib.Scenes.merge([a, b]), g = merged.gltf;
+		var aAcc = a.gltf.accessors.length;
+		// the second scene's own objects, level by level, carry everything they carried
+		var second = carried(b.gltf);
+		var nBase = a.gltf.nodes.length - 1 + 1, mBase = a.gltf.meshes.length, matBase = a.gltf.materials.length, vBase = a.gltf.bufferViews.length, bBase = a.gltf.buffers.length;
+		var map = { nodes : nBase, meshes : mBase, materials : matBase, accessors : aAcc, bufferViews : vBase, buffers : bBase };
+		['nodes.1', 'meshes.0', 'meshes.0.primitives.0', 'materials.0', 'accessors.0', 'bufferViews.0', 'buffers.0'].forEach(function (key) {
+			var p = key.split('.').map(function (x) { return /^\d+$/.test(x) ? +x : x; }), kind = p[0], i = p[1];
+			var target = kind == 'nodes' ? map.nodes + (i - 1) : map[kind] + i;
+			var path = [kind, target].concat(p.slice(2)), o = at(g, path), c = {};
+			KEYS.forEach(function (k) { if (o[k] !== undefined) c[k] = JSON.parse(JSON.stringify(o[k])); });
+			if (kind == 'meshes' && p.length == 2) delete c.extras[NS].cornerNormals;
+			if (c.extensions) { delete c.extensions.EXT_mesh_features; delete c.extensions.EXT_structural_metadata; if (Object.keys(c.extensions).length == 0) delete c.extensions; }
+			should(c).eql(second[key], key);
+		});
+		// our own accessor index is offset and still names the corner normals, whose bytes are unchanged
+		var own = g.meshes[mBase].extras[NS].cornerNormals;
+		own.should.equal(b.gltf.meshes[0].extras[NS].cornerNormals + aAcc);
+		g.accessors[own].name.should.equal('corner normals');
+		var parts = lib.Scenes.parts(merged), single = lib.Scenes.parts(b)[0];
+		Buffer.compare(bytes(parts[1].cornerNormals), bytes(single.cornerNormals)).should.equal(0);
+		// the top: the first scene's own, and what only the second holds
+		g.asset.extras['other asset'].string.should.equal('a asset');
+		g.extensions['VENDOR_root'].string.should.equal('a ext root');
+		g.extensionsUsed.should.containEql('VENDOR_root').and.containEql('VENDOR_only_in_b');
+		should(g.extras['only in b']).eql({ list : [1, { two : 2 }] });
+		should(g.extensions['VENDOR_only_in_b']).eql({ x : null });
+	});
+
+	it("an own __proto__ key stays an own field, and no object's prototype changes, through every reader and merge", function () {
+		JSON.parse('{"a":{"__proto__":{"x":1}}}').a.hasOwnProperty('__proto__').should.be.true();
+		var base = dress(tiny('part'), 'p ');
+		var glb = lib.Scenes.toGlb(base);
+		// a file whose asset extras carry a __proto__ key: written by hand, since a JS object literal would set the prototype
+		var gl = lib.Scenes.toGltf(base, 'p.bin');
+		var patched = gl.json.replace('"extras":{"nurbs-ts":{"version"', '"extras":{"__proto__":{"polluted":true},"nurbs-ts":{"version"');
+		patched.should.not.equal(gl.json);
+		var scene = lib.Scenes.fromGltf(patched, gl.bin);
+		var protoOwn = function (o) { return Object.prototype.hasOwnProperty.call(o, '__proto__'); };
+		protoOwn(scene.gltf.asset.extras).should.be.true();
+		Object.getPrototypeOf(scene.gltf.asset.extras).should.equal(Object.prototype);
+		should(({}).polluted).be.undefined();
+		// every object of every reader and of merge and the writers has Object.prototype, and the field survives
+		var walk = function (v, label) {
+			if (v == null || typeof v != 'object') return;
+			var p = Object.getPrototypeOf(v); (p === Object.prototype || p === Array.prototype).should.be.true(label);
+			Object.keys(v).forEach(function (k) { walk(v[k], label + '.' + k); });
+		};
+		var other = tiny('other');
+		[scene, lib.Scenes.merge([scene, other]), lib.Scenes.merge([other, scene]), lib.Scenes.fromGltf(lib.Scenes.toGltf(scene, 'p.bin').json, gl.bin)].forEach(function (s, i) {
+			walk(s.gltf, 'scene ' + i);
+		});
+		protoOwn(lib.Scenes.merge([scene, other]).gltf.asset.extras).should.be.true();
+		// the second scene's __proto__ key is adopted by merge as an own field, not as a prototype
+		var adopted = lib.Scenes.merge([other, scene]);
+		protoOwn(adopted.gltf.asset.extras).should.be.true();
+		Object.getPrototypeOf(adopted.gltf.asset.extras).should.equal(Object.prototype);
+		should(({}).polluted).be.undefined();
+		lib.Scenes.fromGlb(glb); // and a written file reads as before
+	});
+
+	it("a scene with no parts writes no buffer and passes the validator; a part with no triangle and no line is a node with no mesh", async function () {
+		var none = lib.Scenes.merge([lib.Scenes.part({ id : 'x', mesh : { pos : new Float32Array(0), idx : new Uint32Array(0), face : new Uint32Array(0), names : [], normal : new Float32Array(0) }, edges : noLines(), seams : noLines(), looks : [] })]);
+		// a scene with no part at all: the model frame alone
+		var frame = { gltf : structuredClone({ asset : none.gltf.asset, scene : 0, scenes : [{ nodes : [0] }], nodes : [none.gltf.nodes[0]] }), buffers : [] };
+		delete frame.gltf.nodes[0].children;
+		[frame, none].forEach(function (s, i) {
+			s.buffers.length.should.equal(0);
+			var glb = lib.Scenes.toGlb(s), back = lib.Scenes.fromGlb(glb);
+			should(back.gltf.buffers).be.undefined();
+			sameGltf(s, back, 'empty scene ' + i);
+			lib.Scenes.parts(back).length.should.equal(i);
+			// no BIN chunk: the file is the header and the JSON chunk
+			new DataView(glb.buffer, glb.byteOffset, glb.byteLength).getUint32(12, true).should.equal(glb.length - 20);
+		});
+		return validate(lib.Scenes.toGlb(frame), 'a scene with no parts').then(function () { return validate(lib.Scenes.toGlb(none), 'a part with no triangle'); }).then(function () {
+			var part = lib.Scenes.parts(none)[0];
+			part.id.should.equal('x'); part.index.length.should.equal(0); part.names.should.eql([]); should(part.bounds).be.null();
+			should(none.gltf.nodes[1].mesh).be.undefined();
+			should(none.gltf.meshes).be.undefined();
+		});
+	});
+
+	it("face names outside ASCII, one outside the Basic Multilingual Plane too, come back string-equal through the UTF-8 string table", async function () {
+		var names = ['Fläche', 'été', '面\u{1D4B3}😀', 'plain'];
+		var s = lib.Scenes.part({ id : 'u', mesh : { pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), idx : Uint32Array.from([0, 1, 2, 2, 1, 3, 0, 1, 3, 0, 2, 3]), face : Uint32Array.from([0, 1, 2, 3]), names : names, normal : new Float32Array(36) }, edges : noLines(), seams : noLines(), looks : [] });
+		lib.Scenes.parts(s)[0].names.should.eql(names);
+		var glb = lib.Scenes.toGlb(s);
+		lib.Scenes.parts(lib.Scenes.fromGlb(glb))[0].names.should.eql(names);
+		var f = lib.Scenes.toGltf(s, 'u.bin');
+		lib.Scenes.parts(lib.Scenes.fromGltf(f.json, f.bin))[0].names.should.eql(names);
+		// the names are UTF-8 bytes in the binary, once each, and not in the JSON
+		Buffer.from(lib.Scenes.toGlb(s).buffer).includes(Buffer.from('😀', 'utf8')).should.be.true();
+		f.json.includes('😀').should.be.false();
+		await validate(glb, 'UTF-8 names');
+	});
+
+	it("-0 in a float accessor comes back byte-equal; -0 in the JSON comes back as 0, as docs/scene.md says", function () {
+		var o = { pos : Float32Array.from([-0, -0, 0, 1, 0, -0, 0, 1, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : new Float32Array(9) };
+		var s = lib.Scenes.part({ id : 'z', mesh : o, edges : noLines(), seams : noLines(), looks : [] });
+		var vertices = lib.Scenes.fromGlb(lib.Scenes.toGlb(s)).gltf && lib.Scenes.parts(lib.Scenes.fromGlb(lib.Scenes.toGlb(s)))[0].vertices.position;
+		Object.is(vertices[0], -0).should.be.true(); Object.is(vertices[1], -0).should.be.true(); Object.is(vertices[2], 0).should.be.true(); Object.is(vertices[5], -0).should.be.true();
+		var p = lib.Scenes.parts(s)[0].vertices.position;
+		Buffer.compare(bytes(p), bytes(vertices)).should.equal(0);
+		var t = tiny('t'); t.gltf.nodes[1].translation = [-0, 2, -0];
+		var back = lib.Scenes.fromGlb(lib.Scenes.toGlb(t));
+		Object.is(back.gltf.nodes[1].translation[0], 0).should.be.true(); Object.is(back.gltf.nodes[1].translation[2], 0).should.be.true();
+		back.gltf.nodes[1].translation[1].should.equal(2);
+	});
+
+	it("every bufferView starts at a multiple of 8 and none overlap, in a part, a merged scene and the files written from them", function () {
+		var a = tiny('a'), b = tiny('b', ['p', 'q', 'r']), merged = lib.Scenes.merge([a, b]);
+		var check = function (scene, label) {
+			var views = scene.gltf.bufferViews.map(function (v, i) { return { i : i, buffer : v.buffer, at : v.byteOffset || 0, len : v.byteLength }; });
+			views.forEach(function (v) { (v.at % 8).should.equal(0, label + " view " + v.i); (v.at + v.len <= scene.gltf.buffers[v.buffer].byteLength).should.be.true(label + " view " + v.i); });
+			views.sort(function (x, y) { return x.buffer - y.buffer || x.at - y.at; });
+			for (var i = 1; i < views.length; i++) if (views[i].buffer == views[i - 1].buffer) (views[i].at >= views[i - 1].at + views[i - 1].len).should.be.true(label + " views " + views[i - 1].i + " and " + views[i].i + " overlap");
+		};
+		check(a, 'a'); check(merged, 'merged'); merged.gltf.buffers.length.should.equal(2);
+		check(lib.Scenes.fromGlb(lib.Scenes.toGlb(merged)), 'merged .glb');
+		var f = lib.Scenes.toGltf(merged, 'm.bin'); check(lib.Scenes.fromGltf(f.json, f.bin), 'merged .gltf');
+		lib.Scenes.fromGlb(lib.Scenes.toGlb(merged)).gltf.buffers.length.should.equal(1);
+	});
+
+	it("GLB chunks are padded to 4 bytes: the JSON with spaces, the BIN with zeros", function () {
+		var odd = { gltf : { asset : { version : '2.0' }, buffers : [{ byteLength : 5 }], bufferViews : [{ buffer : 0, byteLength : 5 }], accessors : [{ bufferView : 0, componentType : 5121, count : 5, type : 'SCALAR' }] }, buffers : [Uint8Array.from([1, 2, 3, 4, 5]).buffer] };
+		var p = glbParts(odd);
+		(p.jl % 4).should.equal(0);
+		var text = Buffer.from(p.json).toString('latin1'), end = text.lastIndexOf('}') + 1;
+		end.should.equal(JSON.stringify(odd.gltf).length);
+		Array.from(p.json.subarray(end)).every(function (x) { return x == 0x20; }).should.be.true();
+		var bl = p.dv.getUint32(p.binAt, true);
+		bl.should.equal(8); p.dv.getUint32(p.binAt + 4, true).should.equal(0x004E4942);
+		Array.from(p.bytes.subarray(p.binAt + 8, p.binAt + 8 + bl)).should.eql([1, 2, 3, 4, 5, 0, 0, 0]);
+		p.dv.getUint32(8, true).should.equal(p.bytes.length); (p.bytes.length % 4).should.equal(0);
+		// and a part: both chunks end on a multiple of 4, and read back
+		var q = glbParts(tiny('t'));
+		(q.jl % 4).should.equal(0); (q.dv.getUint32(q.binAt, true) % 4).should.equal(0);
+		lib.Scenes.fromGlb(p.bytes).buffers[0].byteLength.should.equal(5);
+	});
+
+	it("writing the same scene twice gives byte-identical files, and so does building it twice", function () {
+		var s = tiny('t');
+		Buffer.compare(Buffer.from(lib.Scenes.toGlb(s)), Buffer.from(lib.Scenes.toGlb(s))).should.equal(0);
+		Buffer.compare(Buffer.from(lib.Scenes.toGlb(tiny('t'))), Buffer.from(lib.Scenes.toGlb(s))).should.equal(0);
+		var a = lib.Scenes.toGltf(s, 't.bin'), b = lib.Scenes.toGltf(tiny('t'), 't.bin');
+		a.json.should.equal(b.json); Buffer.compare(Buffer.from(a.bin), Buffer.from(b.bin)).should.equal(0);
+		var m = lib.Scenes.merge([s, tiny('u')]), n = lib.Scenes.merge([tiny('t'), tiny('u')]);
+		Buffer.compare(Buffer.from(lib.Scenes.toGlb(m)), Buffer.from(lib.Scenes.toGlb(n))).should.equal(0);
+	});
+
+	it("two faces that share one name are one entry of the property table, a part's feature IDs index only its own table, and names keep the order in which triangles first meet them", function () {
+		// a name shared by two faces is listed once: Meshes.pack's dedup (#122)
+		var m = new lib.TriMesh(), v = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]].map(function (p) { return m.addVertex(p); });
+		m.addTriangle(v[0], v[1], v[2]); m.addTriangle(v[2], v[1], v[3]);
+		var packed = lib.Meshes.pack(m, ['side', 'side'], function () { return null; });
+		packed.names.should.eql(['side']); Array.from(packed.face).should.eql([0, 0]);
+		var scene = lib.Scenes.part({ id : 'cyl', mesh : packed, edges : noLines(), seams : noLines(), looks : [] });
+		var table = scene.gltf.extensions.EXT_structural_metadata.propertyTables[0];
+		table.count.should.equal(1);
+		var part = lib.Scenes.parts(scene)[0];
+		part.names.should.eql(['side']);
+		Array.from(part.vertices.face).every(function (x) { return x === 0; }).should.be.true();
+		// names keep the order in which the triangles first meet them; two parts, each its own table
+		var first = tiny('first', ['b', 'a']), second = tiny('second', ['z', 'y', 'x'], { face : Uint32Array.from([2, 0]) });
+		var two = lib.Scenes.merge([first, second]), tables = two.gltf.extensions.EXT_structural_metadata.propertyTables;
+		tables.length.should.equal(2); tables.map(function (t) { return t.count; }).should.eql([2, 3]);
+		var parts = lib.Scenes.parts(two);
+		parts[0].names.should.eql(['b', 'a']); parts[1].names.should.eql(['z', 'y', 'x']);
+		two.gltf.meshes.map(function (me) { return me.primitives[0].extensions.EXT_mesh_features.featureIds[0].propertyTable; }).should.eql([0, 1]);
+		parts[1].vertices.face.every(function (f) { return f < parts[1].names.length; }).should.be.true();
+		parts.map(function (p) { return Array.from(new Set(p.vertices.face)).sort(); }).should.eql([[0, 1], [0, 2]]);
+		parts[0].id.should.equal('first'); parts[1].id.should.equal('second');
+	});
+
+	it("Scenes.merge offsets every index, copies no byte, and Scenes.transfer lists each buffer once", function () {
+		var a = tiny('a'), b = tiny('b', ['p', 'q']), merged = lib.Scenes.merge([a, b]), g = merged.gltf;
+		merged.buffers.length.should.equal(2);
+		merged.buffers[0].should.equal(a.buffers[0]); merged.buffers[1].should.equal(b.buffers[0]);
+		var nB = a.gltf.nodes.length - 1, mB = a.gltf.meshes.length, matB = a.gltf.materials.length, aB = a.gltf.accessors.length, vB = a.gltf.bufferViews.length, bB = a.gltf.buffers.length;
+		g.nodes[0].children.should.eql([1, 2]);
+		var node = g.nodes[2 + nB - 1 + 0];
+		node.mesh.should.equal(mB);
+		g.meshes[mB].primitives.forEach(function (p, i) {
+			var o = b.gltf.meshes[0].primitives[i];
+			Object.keys(o.attributes).forEach(function (k) { p.attributes[k].should.equal(o.attributes[k] + aB); });
+			if (o.indices != null) p.indices.should.equal(o.indices + aB);
+			if (o.material != null) p.material.should.equal(o.material + matB);
+			if (o.extensions && o.extensions.EXT_mesh_features) p.extensions.EXT_mesh_features.featureIds[0].propertyTable.should.equal(1);
+		});
+		b.gltf.accessors.forEach(function (x, i) { g.accessors[aB + i].bufferView.should.equal(x.bufferView + vB); });
+		b.gltf.bufferViews.forEach(function (x, i) { g.bufferViews[vB + i].buffer.should.equal(x.buffer + bB); g.bufferViews[vB + i].byteOffset.should.equal(x.byteOffset); });
+		var t = g.extensions.EXT_structural_metadata.propertyTables[1].properties.name;
+		t.values.should.equal(b.gltf.extensions.EXT_structural_metadata.propertyTables[0].properties.name.values + vB);
+		t.stringOffsets.should.equal(b.gltf.extensions.EXT_structural_metadata.propertyTables[0].properties.name.stringOffsets + vB);
+		// both parts read as before
+		lib.Scenes.parts(merged).map(function (p) { return p.names; }).should.eql([['Fläche', 'été'], ['p', 'q']]);
+		g.buffers.length.should.equal(2);
+		// the inputs are not changed
+		should(a.gltf).eql(tiny('a').gltf); should(b.gltf).eql(tiny('b', ['p', 'q']).gltf);
+		// transfer: each ArrayBuffer once, and a buffer listed twice is one
+		lib.Scenes.transfer(merged).should.eql([a.buffers[0], b.buffers[0]]);
+		lib.Scenes.transfer(lib.Scenes.merge([a, a])).length.should.equal(1);
+		lib.Scenes.transfer(lib.Scenes.merge([a, a]))[0].should.equal(a.buffers[0]);
+	});
+
+	describe("refusals, each naming the object", function () {
+		var good = function () { return lib.Scenes.toGlb(tiny('t')); };
+		var modify = function (edit) { var s = tiny('t'); edit(s); return lib.Scenes.toGlb(s); };
+
+		// A glTF written by hand, as another tool would: no NORMAL, no feature ID, no min and max, no material, 16-bit indices, a
+		// second primitive with no indices, accessors of every component type, a node with no name. The scene reads it as it is.
+		var handScene = function () {
+			var bin = new Uint8Array(60), dv = new DataView(bin.buffer);
+			[0, 0, 0, 4, 0, 0, 0, 4, 0].forEach(function (x, i) { dv.setFloat32(4 * i, x, true); });
+			[0, 1, 2].forEach(function (x, i) { dv.setUint16(36 + 2 * i, x, true); });
+			for (var i = 0; i < 16; i++) bin[44 + i] = i + 1;
+			var acc = function (bv, ct, type, count, off) { var a = { bufferView : bv, componentType : ct, count : count, type : type }; if (off) a.byteOffset = off; return a; };
+			return { gltf : { asset : { version : '2.0' }, scene : 0, scenes : [{ nodes : [0] }],
+				nodes : [{ matrix : lib.MODEL_FRAME.slice(), children : [1, 9], extras : { 'nurbs-ts' : { frame : true } } }, { mesh : 0, extras : { 'nurbs-ts' : { part : true } } }],
+				meshes : [{ primitives : [{ attributes : { POSITION : 0 }, indices : 1 }, { attributes : { POSITION : 0 }, mode : 4 }, { attributes : { POSITION : 0 }, mode : 1 }] }],
+				accessors : [acc(0, 5126, 'VEC3', 3), acc(1, 5123, 'SCALAR', 3), acc(2, 5121, 'SCALAR', 16), acc(2, 5120, 'SCALAR', 4), acc(2, 5122, 'SCALAR', 4, 1), acc(2, 5123, 'SCALAR', 4)],
+				bufferViews : [{ buffer : 0, byteLength : 36 }, { buffer : 0, byteOffset : 36, byteLength : 6 }, { buffer : 0, byteOffset : 44, byteLength : 16 }],
+				buffers : [{ byteLength : 60 }] }, buffers : [bin.buffer] };
+		};
+		var emptyScene = function () { return { gltf : { asset : { version : '2.0' }, scene : 0, scenes : [{ nodes : [0] }], nodes : [{ matrix : lib.MODEL_FRAME.slice(), extras : { 'nurbs-ts' : { frame : true } } }] }, buffers : [] }; };
+		var chunks = function (list, total) {
+			var n = 12; list.forEach(function (c) { n += 8 + c[1].length; });
+			var out = new Uint8Array(Math.max(n, 32)), dv = new DataView(out.buffer), at = 12;
+			dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total == null ? n : total, true);
+			list.forEach(function (c) { dv.setUint32(at, c[2] == null ? c[1].length : c[2], true); dv.setUint32(at + 4, c[0], true); out.set(c[1], at + 8); at += 8 + c[1].length; });
+			return out;
+		};
+		var JSONC = 0x4E4F534A, BINC = 0x004E4942, text = function (t) { return new TextEncoder().encode(t); };
+
+		it("reads a glTF written by hand as it is: 16-bit indices, no normals, no names, accessors of every component type", function () {
+			var h = handScene(), part = lib.Scenes.parts(h)[0];
+			part.id.should.equal(''); part.names.should.eql([]); part.vertices.position.length.should.equal(9);
+			part.index.should.be.instanceof(Uint32Array); Array.from(part.index).should.eql([0, 1, 2, 0, 1, 2]);
+			part.groups.should.eql([{ start : 0, count : 1, material : null }, { start : 1, count : 1, material : null }]);
+			part.bounds.should.eql({ min : [0, 0, 0], max : [4, 4, 0] });
+			should(part.cornerNormals).be.null(); should(part.edges).be.null();
+			[[2, Uint8Array, 16], [3, Int8Array, 4], [4, Int16Array, 4], [5, Uint16Array, 4]].forEach(function (c) {
+				var a = lib.Scenes.array(h, c[0]); a.should.be.instanceof(c[1]); a.length.should.equal(c[2]);
+			});
+			Array.from(lib.Scenes.array(h, 2)).should.eql([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+			Array.from(lib.Scenes.array(h, 4)).should.eql([0x0302, 0x0504, 0x0706, 0x0908]); // byteOffset 1 of a view: not aligned, copied
+			// it is written, read back, and a stride wider than its elements is copied out
+			var back = lib.Scenes.fromGlb(lib.Scenes.toGlb(h));
+			Array.from(lib.Scenes.parts(back)[0].index).should.eql([0, 1, 2, 0, 1, 2]);
+			var strided = handScene(); strided.gltf.bufferViews[2].byteStride = 4; strided.gltf.accessors[2] = { bufferView : 2, componentType : 5121, count : 4, type : 'SCALAR' };
+			Array.from(lib.Scenes.array(strided, 2)).should.eql([1, 5, 9, 13]);
+			// a scene with no glTF scene lists no part; one whose first primitive is not FLOAT is refused
+			lib.Scenes.parts({ gltf : { asset : { version : '2.0' } }, buffers : [] }).should.eql([]);
+			var notFloat = handScene(); notFloat.gltf.accessors[0].componentType = 5123;
+			refuses(function () { lib.Scenes.parts(notFloat); }, /POSITION is not FLOAT/);
+		});
+
+		it("refuses what no reader could read, in a hand-made glTF or in the bytes of a file, naming the problem", function () {
+			var gltf = function (edit) { var h = handScene(); edit(h.gltf); return JSON.stringify(h.gltf); }, bin = new Uint8Array(handScene().buffers[0]);
+			var from = function (edit) { return function () { lib.Scenes.fromGltf(gltf(edit), bin); }; };
+			refuses(function () { lib.Scenes.fromGltf('{}', bin); }, /not a glTF \(no asset\.version\)/);
+			refuses(function () { lib.Scenes.fromGltf('null', bin); }, /not a glTF/);
+			refuses(function () { lib.Scenes.fromGltf('{nope', bin); }, /the JSON does not parse/);
+			refuses(from(function (g) { g.asset.minVersion = '3.0'; }), /needs glTF 3\.0, newer than 2\.0/);
+			['1.0', '2.0', '2'].forEach(function (v) { from(function (g) { g.asset.minVersion = v; })(); });
+			refuses(from(function (g) { g.buffers.push({ byteLength : 4 }); }), /2 buffers; one is supported/);
+			refuses(from(function (g) { g.bufferViews[0].buffer = 5; }), /bufferView 0 reads buffer 5, which does not exist/);
+			refuses(from(function (g) { g.accessors[0].type = 'VEC9'; }), /accessor 0 has the unknown type VEC9/);
+			refuses(from(function (g) { g.accessors[0].count = -1; }), /accessor 0 has the count -1/);
+			refuses(from(function (g) { g.accessors[0].count = 1.5; }), /accessor 0 has the count 1\.5/);
+			refuses(from(function (g) { g.accessors[0].bufferView = 9; }), /accessor 0 reads bufferView 9, which does not exist/);
+			refuses(from(function (g) { g.bufferViews[0].byteStride = 4; }), /accessor 0: the stride 4 is smaller than its elements/);
+			from(function (g) { delete g.accessors[0].bufferView; })(); // an accessor with no view is all zeros: not read here
+			// bytes of a file: the chunks
+			refuses(function () { lib.Scenes.fromGlb(chunks([[JSONC, text('{}  ')]], 28)); }, /a chunk header runs past the end/);
+			refuses(function () { lib.Scenes.fromGlb(chunks([[JSONC, text('{}  '), 3]])); }, /the chunk at 12 has length 3, not a multiple of 4/);
+			refuses(function () { lib.Scenes.fromGlb(chunks([[JSONC, text('{}  '), 64]])); }, /the chunk at 12 runs past the end/);
+			refuses(function () { lib.Scenes.fromGlb(chunks([[BINC, text('{}  ')]])); }, /the first chunk is not JSON/);
+			refuses(function () { lib.Scenes.fromGlb(chunks([[JSONC, text('{no ')]])); }, /the JSON chunk does not parse/);
+			// an ArrayBuffer is read as well as a Uint8Array; a second BIN chunk and a chunk of another type are ignored
+			var js = JSON.stringify(emptyScene().gltf), one = chunks([[JSONC, text(js + ' '.repeat((4 - js.length % 4) % 4))], [BINC, new Uint8Array(4)], [BINC, new Uint8Array(4)], [0x12345678, new Uint8Array(4)]]);
+			var h = handScene(); var glb = lib.Scenes.toGlb(h);
+			lib.Scenes.parts(lib.Scenes.fromGlb(glb.slice().buffer))[0].names.should.eql([]);
+			lib.Scenes.fromGltf(JSON.stringify(handScene().gltf), handScene().buffers[0]).gltf.asset.version.should.equal('2.0');
+			lib.Scenes.fromGlb(one).gltf.nodes.length.should.equal(1); // a scene with no buffer: the BIN chunks are not used
+			// writing: the buffers listed and the glTF's agree
+			var wrong = handScene(); wrong.buffers[0] = new ArrayBuffer(8);
+			refuses(function () { lib.Scenes.toGlb(wrong); }, /buffer 0 has 8 bytes but the glTF says 60/);
+			var two = handScene(); two.gltf.buffers.push({ byteLength : 8 });
+			refuses(function () { lib.Scenes.toGlb(two); }, /the glTF and the scene list different numbers of buffers/);
+			// accessors, as Scenes.array reads them
+			var arr = function (edit) { var x = handScene(); edit(x.gltf); return function () { lib.Scenes.array(x, 2); }; };
+			refuses(arr(function (g) { g.accessors[2].type = 'VEC9'; }), /accessor 2 has an unknown type or component type/);
+			refuses(arr(function (g) { delete g.accessors[2].bufferView; }), /accessor 2 has no bufferView/);
+			refuses(arr(function (g) { g.accessors[2].bufferView = 9; }), /bufferView 9 does not exist/);
+			refuses(arr(function (g) { g.bufferViews[2].buffer = 3; }), /buffer 3 does not exist/);
+			refuses(arr(function (g) { g.accessors[2].count = 99; }), /accessor 2 reaches outside its bytes/);
+			refuses(arr(function (g) { g.bufferViews[2].byteStride = 0; }), /accessor 2 reaches outside its bytes/);
+		});
+
+		it("Scenes.part refuses an input that does not hold together, and a scene with no part and no buffer merges", function () {
+			var mesh = function (over) { return Object.assign({ pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : new Float32Array(9) }, over || {}); };
+			var make = function (m, e, sm) { return function () { lib.Scenes.part({ id : 'x', mesh : m, edges : e || noLines(), seams : sm || noLines(), looks : [] }); }; };
+			make(mesh())(); // the base case holds
+			refuses(make(mesh({ idx : Uint32Array.from([0, 1]), face : new Uint32Array(0), normal : new Float32Array(0) })), /idx is not three per triangle/);
+			refuses(make(mesh({ face : Uint32Array.from([0, 0]) })), /face is not one per triangle/);
+			refuses(make(mesh({ pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1]) })), /pos is not three per vertex/);
+			refuses(make(mesh({ idx : new Uint32Array(0), face : new Uint32Array(0), normal : new Float32Array(0), names : new Array((1 << 24) + 1) })), /16777217 face names; at most 16777216 are kept/);
+			refuses(make(mesh({ idx : Uint32Array.from([0, 1, 3]) })), /idx\[2\] is out of range/);
+			refuses(make(mesh({ face : Uint32Array.from([1]) })), /face\[0\] is not a name/);
+			var line = function (pos, idx) { return { pos : Float32Array.from(pos), idx : Uint32Array.from(idx) }; };
+			refuses(make(mesh(), line([0, 0, 0, 1, 0, 0], [0, 1, 0])), /edges indices are not in pairs/);
+			refuses(make(mesh(), line([0, 0, 0, 1, 0], [0, 1])), /edges positions are not in threes/);
+			refuses(make(mesh(), null, line([0, 0, 0, 1, 0, 0], [0, 2])), /seams index 1 is out of range/);
+			// a mesh with a triangle and lines on a few of the vertices only
+			var sc = lib.Scenes.part({ id : 'x', mesh : mesh(), edges : line([0, 0, 0, 1, 0, 0, 5, 5, 5], [0, 1]), seams : noLines(), looks : [] });
+			lib.Scenes.parts(sc)[0].edges.index.length.should.equal(2);
+			// a scene with no part, merged: no mesh, no buffer, no accessor in the result
+			var m = lib.Scenes.merge([emptyScene(), emptyScene()]);
+			m.gltf.nodes.length.should.equal(1); m.buffers.length.should.equal(0); lib.Scenes.parts(m).should.eql([]);
+			refuses(function () { lib.Scenes.merge([]); }, /no scenes/);
+			var noFrame = emptyScene(); noFrame.gltf.scenes[0].nodes = [0, 0];
+			refuses(function () { lib.Scenes.merge([emptyScene(), noFrame]); }, /scene 1 does not have the model frame as its node 0/);
+			var noScene = emptyScene(); delete noScene.gltf.scenes;
+			refuses(function () { lib.Scenes.merge([emptyScene(), noScene]); }, /scene 1 does not have the model frame/);
+		});
+
+		it("Scenes.merge refuses what it cannot join in a later scene, and offsets a primitive's pick accessor", function () {
+			var NSK = 'nurbs-ts';
+			// a later scene with textures, images, samplers, cameras, skins or animations: refused by name, not dropped
+			['textures', 'images', 'samplers', 'cameras', 'skins', 'animations'].forEach(function (k) {
+				var later = tiny('b'); later.gltf[k] = [{}];
+				refuses(function () { lib.Scenes.merge([tiny('a'), later]); }, new RegExp('scene 1 has ' + k + ', which merge does not join'));
+				later.gltf[k] = []; lib.Scenes.merge([tiny('a'), later]).gltf.nodes.length.should.equal(3); // an empty list is nothing
+				var firstOnly = tiny('a'); firstOnly.gltf[k] = [{}];
+				lib.Scenes.merge([firstOnly, tiny('b')]).gltf[k].length.should.equal(1); // the first scene is taken whole
+			});
+			var many = tiny('b'); many.gltf.scenes.push({ nodes : [] });
+			refuses(function () { lib.Scenes.merge([tiny('a'), many]); }, /scene 1 has 2 glTF scenes/);
+			var view = tiny('b'); view.gltf.scenes[0].extras = { [NSK] : { title : 'v', kind : 'brep', facts : [], items : [] } };
+			refuses(function () { lib.Scenes.merge([tiny('a'), view]); }, /scene 1 is a view with items/);
+			lib.Scenes.merge([view, tiny('a')]).gltf.scenes[0].extras[NSK].items.should.eql([]); // a view first is kept
+			var newer = tiny('b'); newer.gltf.asset.extras[NSK].version = lib.SCENE_VERSION + 1;
+			refuses(function () { lib.Scenes.merge([tiny('a'), newer]); }, new RegExp('scene 1 is version ' + (lib.SCENE_VERSION + 1) + ', scene 0 is version ' + lib.SCENE_VERSION));
+			var bare = tiny('b'); delete bare.gltf.asset.extras;
+			refuses(function () { lib.Scenes.merge([tiny('a'), bare]); }, /scene 1 is version undefined/);
+			// a primitive's own pick accessor index is offset with the accessors
+			var a = tiny('a'), b = tiny('b'), prim = b.gltf.meshes[0].primitives[0];
+			prim.extras[NSK].pick = 2;
+			var merged = lib.Scenes.merge([a, b]);
+			merged.gltf.meshes[1].primitives[0].extras[NSK].pick.should.equal(a.gltf.accessors.length + 2);
+			b.gltf.meshes[0].primitives[0].extras[NSK].pick.should.equal(2); // the argument is not changed
+		});
+
+		it("asset.version 3.0", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.version = '3.0'; })); }, /glTF version 3\.0 is not 2\.x/); });
+		it("asset.minVersion 2.1", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.minVersion = '2.1'; })); }, /needs glTF 2\.1/); });
+		it("a GLB with a wrong magic", function () { var b = good(); b[0] = 0x58; refuses(function () { lib.Scenes.fromGlb(b); }, /the magic is not glTF/); });
+		it("a GLB with a wrong container version", function () { var b = good(); new DataView(b.buffer, b.byteOffset).setUint32(4, 1, true); refuses(function () { lib.Scenes.fromGlb(b); }, /container version 1, not 2/); });
+		it("a GLB with a wrong length", function () {
+			var b = good(), dv = new DataView(b.buffer, b.byteOffset);
+			dv.setUint32(8, b.length + 4, true); refuses(function () { lib.Scenes.fromGlb(b); }, /the header says \d+ bytes, \d+ given/);
+			dv.setUint32(8, 8, true); refuses(function () { lib.Scenes.fromGlb(b); }, /the header says 8 bytes/);
+			refuses(function () { lib.Scenes.fromGlb(b.subarray(0, 12)); }, /fewer than 20 bytes/);
+		});
+		it("a BIN chunk shorter than its buffer", function () {
+			var s = tiny('t'), n = s.buffers[0].byteLength;
+			refuses(function () { lib.Scenes.fromGlb(glbOf(s.gltf, new Uint8Array(s.buffers[0], 0, n - 8))); }, new RegExp('buffer 0 says ' + n + ' bytes, the file holds ' + (n - 8)));
+			refuses(function () { lib.Scenes.fromGlb(glbOf(s.gltf, null)); }, /buffer 0 has no bytes/);
+		});
+		it("a bufferView past its buffer", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.bufferViews[1].byteLength += 1 << 20; })); }, /bufferView 1 lies outside buffer 0/); });
+		it("an accessor past its view", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.accessors[0].count += 1 << 20; })); }, /accessor 0 needs \d+ bytes of bufferView \d+, which has \d+/); });
+		it("a negative or fractional byteOffset, byteLength or byteStride, in a file and given to Scenes.array", function () {
+			// a negative accessor byteOffset would hand out the bytes of another view
+			[[-64, /accessor 0: byteOffset -64 is not a whole number of bytes/], [0.5, /accessor 0: byteOffset 0\.5 is not a whole number/]].forEach(function (c) {
+				refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.accessors[0].byteOffset = c[0]; })); }, c[1]);
+				var s = tiny('t'); s.gltf.accessors[0].byteOffset = c[0];
+				refuses(function () { lib.Scenes.array(s, 0); }, c[1]);
+			});
+			[['byteOffset', -4], ['byteLength', 1.5], ['byteStride', -12], ['byteStride', 4.5]].forEach(function (c) {
+				var re = new RegExp('bufferView 1: ' + c[0] + ' ' + String(c[1]).replace('.', '\\.') + ' is not a whole number of bytes');
+				refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.bufferViews[1][c[0]] = c[1]; })); }, re);
+			});
+			var t = tiny('t'), bv = t.gltf.accessors[0].bufferView; t.gltf.bufferViews[bv].byteOffset = -4;
+			refuses(function () { lib.Scenes.array(t, 0); }, new RegExp('bufferView ' + bv + ': byteOffset -4 is not a whole number'));
+		});
+		it("an unknown componentType", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.accessors[1].componentType = 5124; })); }, /accessor 1 has the unknown component type 5124/); });
+		it("a sparse accessor read as an array", function () {
+			var s = tiny('t'); s.gltf.accessors[0].sparse = { count : 1 };
+			refuses(function () { lib.Scenes.array(s, 0); }, /accessor 0 is sparse/);
+			refuses(function () { lib.Scenes.array(s, 99); }, /accessor 99 does not exist/);
+		});
+		it("a NaN or an infinity in a float array given to Scenes.part", function () {
+			var pos = function (x) { return Float32Array.from([0, 0, 0, 10, x, 0, 10, 10, 0]); };
+			[NaN, Infinity, -Infinity].forEach(function (x) {
+				refuses(function () { lib.Scenes.part({ id : 'n', mesh : { pos : pos(x), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : new Float32Array(9) }, edges : noLines(), seams : noLines(), looks : [] }); }, /pos\[4\] is not finite/);
+			});
+			refuses(function () { lib.Scenes.part({ id : 'n', mesh : { pos : pos(0), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : Float32Array.from([0, 0, 1, 0, NaN, 1, 0, 0, 1]) }, edges : noLines(), seams : noLines(), looks : [] }); }, /normal\[4\] is not finite/);
+		});
+		it("a normal that is not nine per triangle given to Scenes.part", function () {
+			refuses(function () { lib.Scenes.part({ id : 'n', mesh : { pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : new Float32Array(8) }, edges : noLines(), seams : noLines(), looks : [] }); }, /normal is not nine per triangle/);
+		});
+		it("a non-finite number in the JSON, at write time, naming its path", function () {
+			var s = tiny('t'); s.gltf.nodes[1].translation = [0, Infinity, 0];
+			refuses(function () { lib.Scenes.toGlb(s); }, /gltf\.nodes\[1\]\.translation\[1\] is not finite/);
+			refuses(function () { lib.Scenes.toGltf(s, 't.bin'); }, /gltf\.nodes\[1\]\.translation\[1\] is not finite/);
+			var t = tiny('t'); t.gltf.accessors[0].min[2] = NaN;
+			refuses(function () { lib.Scenes.toGlb(t); }, /gltf\.accessors\[0\]\.min\[2\] is not finite/);
+		});
+		it("a nurbs-ts version one above SCENE_VERSION given to Scenes.parts", function () {
+			var s = tiny('t'); s.gltf.asset.extras[NS].version = lib.SCENE_VERSION + 1;
+			refuses(function () { lib.Scenes.parts(s); }, new RegExp('the scene is version ' + (lib.SCENE_VERSION + 1) + '; this reader knows up to ' + lib.SCENE_VERSION));
+			s.gltf.asset.extras[NS].version = lib.SCENE_VERSION; lib.Scenes.parts(s).length.should.equal(1);
+		});
+	});
+
+	// the editor's plain look (editor/main.tsx plainLook): what a face with no look wears, and the value a look lacks
+	var linear = function (hex) { return [1, 3, 5].map(function (i) { var c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); };
+	it("a triangle group with no look wears the editor's plain look, and a look's missing or out-of-range factor is the plain look's or clamped", function () {
+		var src = fs.readFileSync(path.join(__dirname, '..', 'editor', 'main.tsx'), 'utf8').match(/const plainLook = \(\) => \(\{[^\n]*\}\);/)[0];
+		src.should.containEql('"#8fa7bf"').and.containEql('roughness : 0.45').and.containEql('metalness : 0.15');
+		var plain = function (m) {
+			m.pbrMetallicRoughness.metallicFactor.should.equal(0.15); m.pbrMetallicRoughness.roughnessFactor.should.equal(0.45);
+			m.pbrMetallicRoughness.baseColorFactor.slice(0, 3).forEach(function (x, i) { x.should.be.approximately(linear('#8fa7bf')[i], 1e-6); });
+			m.pbrMetallicRoughness.baseColorFactor[3].should.equal(1);
+		};
+		// the two faces, the look names the first only: its group has the look, the other group the plain look
+		var s = tiny('t'), prims = s.gltf.meshes[0].primitives.filter(function (p) { return p.mode == 4; });
+		prims.length.should.equal(2);
+		prims.forEach(function (p) { should(p.material).be.a.Number(); });
+		var red = s.gltf.materials[prims[0].material], pl = s.gltf.materials[prims[1].material];
+		red.name.should.equal('red'); red.pbrMetallicRoughness.baseColorFactor.should.eql([1, 0, 0, 1]);
+		red.pbrMetallicRoughness.metallicFactor.should.equal(0.5);
+		red.pbrMetallicRoughness.roughnessFactor.should.equal(0.45); // red names no roughness: the plain look's
+		plain(pl);
+		// no looks at all: one plain material, shared by the group
+		var none = lib.Scenes.part({ id : 'n', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1]) }, edges : noLines(), seams : noLines(), looks : [] });
+		none.gltf.materials.length.should.equal(1); plain(none.gltf.materials[0]);
+		none.gltf.meshes[0].primitives[0].material.should.equal(0);
+		// a look with no values, and with numbers out of range, or not numbers
+		var odd = function (values) {
+			var sc = lib.Scenes.part({ id : 'o', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1]) }, edges : noLines(), seams : noLines(), looks : [{ id : 'odd', kind : 'material', values : values, faces : ['a'] }] });
+			return sc.gltf.materials[sc.gltf.meshes[0].primitives[0].material];
+		};
+		plain(odd({}));
+		var hi = odd({ metalness : 7, roughness : -2, color : '#ffffff' }).pbrMetallicRoughness;
+		hi.metallicFactor.should.equal(1); hi.roughnessFactor.should.equal(0); hi.baseColorFactor.should.eql([1, 1, 1, 1]);
+		plain(odd({ metalness : NaN, roughness : 'rough', color : 'blue' }));
+	});
+
+	// EXT_structural_metadata has stringOffsetType on the property table's property (default UINT32), not on the schema's class
+	it("the face names' offsets are read as the property's stringOffsetType says: UINT16, UINT8, the default UINT32, and UINT64 is refused", function () {
+		var withOffsets = function (Type, name) {
+			var s = tiny('t'), g = s.gltf, prop = g.extensions.EXT_structural_metadata.propertyTables[0].properties.name;
+			var v = g.bufferViews[prop.stringOffsets], old = new Uint32Array(s.buffers[0], v.byteOffset, 3), narrow = Type.from(old);
+			// the narrow offsets go to the end of the buffer, in a bufferView of their own
+			var at = Math.ceil(s.buffers[0].byteLength / 8) * 8, bigger = new Uint8Array(at + 8);
+			bigger.set(new Uint8Array(s.buffers[0])); bigger.set(new Uint8Array(narrow.buffer), at);
+			s.buffers[0] = bigger.buffer; g.buffers[0].byteLength = bigger.length;
+			g.bufferViews.push({ buffer : 0, byteOffset : at, byteLength : narrow.byteLength });
+			prop.stringOffsets = g.bufferViews.length - 1;
+			if (name) prop.stringOffsetType = name;
+			return s;
+		};
+		var names = lib.Scenes.parts(tiny('t'))[0].names;
+		names.should.eql(['Fläche', 'été']);
+		lib.Scenes.parts(withOffsets(Uint16Array, 'UINT16'))[0].names.should.eql(names);
+		lib.Scenes.parts(withOffsets(Uint8Array, 'UINT8'))[0].names.should.eql(names);
+		// it survives the file, as a field of the property
+		var back = lib.Scenes.fromGlb(lib.Scenes.toGlb(withOffsets(Uint16Array, 'UINT16')));
+		back.gltf.extensions.EXT_structural_metadata.propertyTables[0].properties.name.stringOffsetType.should.equal('UINT16');
+		lib.Scenes.parts(back)[0].names.should.eql(names);
+		// a class-level stringOffsetType is not the property's: UINT16 offsets read as UINT32 are too short, and refused, not misread
+		var wrong = withOffsets(Uint16Array, null);
+		wrong.gltf.extensions.EXT_structural_metadata.schema.classes.face.properties.name.stringOffsetType = 'UINT16';
+		refuses(function () { lib.Scenes.parts(wrong); }, /the face names' offsets are too short for their count/);
+		var big = withOffsets(Uint16Array, 'UINT64');
+		refuses(function () { lib.Scenes.parts(big); }, /the type UINT64, which is not read/);
+	});
+
+	it("the two extensions' rules hold on the vase's view part (the Khronos validator does not check them) @slow", function () {
+		var d = doc(VASE), output = Object.keys(d.outputs)[0], graph = new lib.Graph(), r = graph.evaluate(d, { output : output });
+		var view = lib.Meshes.view(graph, r);
+		should(view).not.be.null();
+		var scene = lib.Parts.of(output, r, view).scene, g = scene.gltf, part = lib.Scenes.parts(scene)[0];
+		var prims = g.meshes[0].primitives.filter(function (p) { return p.extensions && p.extensions.EXT_mesh_features; });
+		prims.length.should.be.above(0);
+		prims.forEach(function (p) {
+			// the feature ID attribute is _FEATURE_ID_0 and the extension names it by its number
+			Object.keys(p.attributes).should.containEql('_FEATURE_ID_0');
+			p.extensions.EXT_mesh_features.featureIds.length.should.equal(1);
+			p.extensions.EXT_mesh_features.featureIds[0].attribute.should.equal(0);
+			p.extensions.EXT_mesh_features.featureIds[0].propertyTable.should.equal(0);
+			p.extensions.EXT_mesh_features.featureIds[0].featureCount.should.equal(part.names.length);
+		});
+		// the property table's stringOffsets start at 0, never decrease, end at the values view's length, and decode to the names
+		var md = g.extensions.EXT_structural_metadata, table = md.propertyTables[0], name = table.properties.name;
+		table.class.should.equal('face'); table.count.should.equal(part.names.length);
+		var offs = lib.Scenes.array({ gltf : { asset : { version : '2.0' }, bufferViews : g.bufferViews, buffers : g.buffers, accessors : [{ bufferView : name.stringOffsets, componentType : 5125, count : table.count + 1, type : 'SCALAR' }] }, buffers : scene.buffers }, 0);
+		offs[0].should.equal(0);
+		for (var i = 1; i < offs.length; i++) offs[i].should.be.aboveOrEqual(offs[i - 1]);
+		offs[offs.length - 1].should.equal(g.bufferViews[name.values].byteLength);
+		var vb = g.bufferViews[name.values], values = new Uint8Array(scene.buffers[vb.buffer], vb.byteOffset, vb.byteLength), dec = new TextDecoder(), decoded = [];
+		for (var j = 0; j < table.count; j++) decoded.push(dec.decode(values.subarray(offs[j], offs[j + 1])));
+		decoded.should.eql(part.names);
+		// the schema's class face has the STRING property name
+		md.schema.classes.face.properties.name.type.should.equal('STRING');
+		// the vase has no look: every triangle primitive wears the editor's plain look (#8fa7bf, roughness 0.45, metalness 0.15), not glTF's black metal
+		prims.forEach(function (p) {
+			var pbr = g.materials[p.material].pbrMetallicRoughness;
+			pbr.metallicFactor.should.equal(0.15); pbr.roughnessFactor.should.equal(0.45);
+			pbr.baseColorFactor.slice(0, 3).forEach(function (x, i) { x.should.be.approximately(linear('#8fa7bf')[i], 1e-6); });
+		});
+		// the extensions in use; none required
+		g.extensionsUsed.should.containEql('EXT_mesh_features').and.containEql('EXT_structural_metadata');
+		should(g.extensionsRequired).be.undefined();
+		(g.extensionsUsed.indexOf('KHR_materials_clearcoat') >= 0).should.equal(g.materials.some(function (m) { return m.extensions && m.extensions.KHR_materials_clearcoat; }));
+	});
+});
