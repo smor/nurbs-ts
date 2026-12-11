@@ -2,8 +2,9 @@
 //
 //   node scripts/check-ratchets.mjs [base]      base defaults to $RATCHET_BASE, then origin/main
 //
-// Compared: the lint warning cap, the coverage thresholds, the strict compiler flags, and the list of files
-// exempt from the determinism rule. Exits non-zero, naming each loosened gate.
+// Compared: the lint warning cap, the coverage thresholds, the strict compiler flags, the list of files exempt from
+// the determinism rule, and that the ratchets script still checks the strictness counts (audit-strictness.mjs).
+// Exits non-zero, naming each loosened gate.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -62,6 +63,10 @@ for (const [ k, v ] of Object.entries(covWas)) {
     if (!(k in covNow)) problems.push(`coverage threshold --${k} was removed (was ${v})`);
     else if (covNow[k] < v) problems.push(`coverage threshold --${k} went down: ${v} → ${covNow[k]}`);
 }
+
+// the strictness counts (scripts/audit-strictness.mjs, #297) are checked by the ratchets script itself
+const audits = pkg => /audit-strictness\.mjs\s+--check/.test(pkg.scripts?.ratchets ?? "");
+if (audits(was) && !audits(now)) problems.push("the strictness counts (audit-strictness.mjs --check) were taken out of the ratchets script");
 
 const tsWasText = atBase("tsconfig.json");
 if (tsWasText !== null) {
