@@ -189,6 +189,23 @@ describe("ViewScene: an Inspect view as a glTF scene (src/view/ViewScene.ts)", f
 		same(back.layers[0].fields.k.values, [1, above, NaN]);
 	});
 
+	it("a view merged first with a part after it reads back as the view, and the part as a part", function () {
+		var l = { name : 'm', kind : 'mesh', color : '#ff0000', visible : true, positions : [0, 0, 0, 1, 0, 0, 0, 1, 0], indices : [0, 1, 2], normals : [0, 0, 1, 0, 0, 1, 0, 0, 1] };
+		var o = { name : 'o', kind : 'lines', color : '#00ff00', visible : true, positions : [0, 0, 0, 1, 1, 1], indices : [0, 1] };
+		var v = { title : 'with a part', kind : 'brep', layers : [l], items : [{ label : 'one', type : 'face', facts : [], overlay : [o] }], facts : [['k', 'v']] };
+		var nothing = { pos : new Float32Array(0), idx : new Uint32Array(0) };
+		var part = lib.Scenes.part({ id : 'p', mesh : { pos : Float32Array.from([0, 0, 0, 5, 0, 0, 0, 5, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['top'], normal : new Float32Array(9) }, edges : nothing, seams : nothing, looks : [] });
+		var merged = lib.Scenes.merge([lib.ViewScene.of(v), part]);
+		checkView(lib.ViewScene.read(merged), v, 'merged');
+		var glb = lib.Scenes.toGlb(merged);
+		checkView(lib.ViewScene.read(lib.Scenes.fromGlb(glb)), v, 'merged, from .glb');
+		var parts = lib.Scenes.parts(merged);
+		parts.length.should.equal(1); parts[0].id.should.equal('p'); parts[0].names.should.eql(['top']);
+		// a node under the frame that is neither a layer nor a part is still refused
+		var broken = lib.Scenes.merge([lib.ViewScene.of(v), part]); delete broken.gltf.nodes[1].extras;
+		(function () { lib.ViewScene.read(broken); }).should.throw(/node 1 holds no layer/);
+	});
+
 	it("refuses what no viewer could draw, naming the layer", function () {
 		var base = function () { return { name : 'bad', kind : 'mesh', color : '#336699', visible : true, positions : [0, 0, 0, 1, 0, 0, 0, 1, 0], indices : [0, 1, 2] }; };
 		var of = function (edit) { var l = base(); edit(l); return function () { lib.ViewScene.of({ title : 't', kind : 'mesh', layers : [l], items : [], facts : [] }); }; };

@@ -171,7 +171,8 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   never drops: a later scene that has textures, images, samplers, cameras, skins or animations, a sparse accessor (its
   buffer views are not offset), more than one glTF scene,
   a view's `items` (their node indices name the view's own nodes, so a view can only be the first scene), or another
-  `nurbs-ts` version than the first scene's. The first scene is taken whole, whatever it holds.
+  `nurbs-ts` version than the first scene's. The first scene is taken whole, whatever it holds. A view merged first with
+  parts after it stays a view: `ViewScene.read` passes by the part nodes under its frame, and `Scenes.parts` finds them.
 * **An extension of ours** would carry a prefix of its own, as `src/engine/Protocol.ts` asks of an extension field, so
   that glTF or the protocol can add a name later without taking one that is in use.
 * **Refusals.** A reader refuses, naming the object: a glTF version other than 2.x, a GLB with a wrong magic, container

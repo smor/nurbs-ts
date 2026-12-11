@@ -225,6 +225,7 @@ export class ViewScene {
      * scene's buffer (nothing is copied), except a normal list or a field that held a non-finite number, which is copied
      * once to put NaN back. A layer with no mesh reads back with empty arrays.
      *
+     * The nodes of parts (`extras["nurbs-ts"].part`, which `Scenes.merge` puts after a view) are not layers and are passed by.
      * Refuses a scene that is not a view (no view data in the scene's extras, or a node with no layer data), one written
      * by a newer version of the scene's conventions, and an accessor `Scenes.array` refuses.
      */
@@ -235,7 +236,8 @@ export class ViewScene {
         if (typeof v["title"] != "string" || !VIEW_KINDS.includes( v["kind"] as string ) || !isFacts( v["facts"] ) || !Array.isArray( v["items"] ))
             throw new Error( "ViewScene.read: the scene holds no view (its extras have no title, kind, facts and items)" );
         const root = g.nodes?.[g.scenes?.[g.scene ?? 0]?.nodes?.[0] ?? 0];
-        const layers = ( root?.children ?? [] ).map( n => ViewScene.layer( scene, n ) );
+        // (a part that Scenes.merge put after the view, under the same frame, is no layer: Scenes.parts reads it)
+        const layers = ( root?.children ?? [] ).filter( n => ours( g.nodes?.[n] )["part"] !== true ).map( n => ViewScene.layer( scene, n ) );
         const items = ( v["items"] as Array<GltfExtras> ).map( ( it, i ) => {
             if (typeof it["label"] != "string" || typeof it["type"] != "string" || !isFacts( it["facts"] ) || !Array.isArray( it["overlay"] ))
                 throw new Error( `ViewScene.read: item ${i} of the scene's extras is not a label, type, facts and overlay` );
