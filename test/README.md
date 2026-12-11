@@ -9,8 +9,8 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 | Level | Command | When | What runs |
 |---|---|---|---|
-| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, the build, every test not tagged `@slow`, and the `@slow` tests of the spec files the change touches |
-| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
+| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, every test not tagged `@slow`, and the `@slow` tests of the spec files the change touches |
+| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, `audit:tools`, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
 
@@ -52,6 +52,31 @@ The first two are ratchets: `npm run ratchets` (in both levels) fails when eithe
 with `origin/main`, and `check-ratchets` fails when that check is taken out of the script. On 2026-12-11 they stood
 at 459 and 11. Like the other ratchets, the check passes with a note when `origin/main` is not there (run
 `git fetch` first). `--json` prints the counts and the files for other tools.
+
+### What the standard tools find
+
+What the usual TypeScript tools find is held to today's level and may only fall (#299, part of #296):
+
+- **typescript-eslint `strict-type-checked`** on `src/` (the rules that read the types: conditions that are always
+  true, errors thrown as strings, `!` assertions, unsafe `any`). On 2026-12-11 (with the scene work of #194), 960 problems are held in
+  `eslint-suppressions.json`, ESLint's own bulk suppressions: a new problem fails `npm run lint`, and so does a fixed
+  one until its entry is pruned with `npx eslint --prune-suppressions`. Never add to the file with `--suppress-all`.
+- **`npm run audit:tools`** (`scripts/audit-tools.mjs`), in `gate:fast`, `gate:full` and `check`:
+  - the compiler flags `tsconfig.json` does not turn on yet, counted per file with `tsc` (2026-12-11:
+    `noUncheckedIndexedAccess` 9526, `exactOptionalPropertyTypes` 37, `strictPropertyInitialization` 10). When a
+    flag reaches 0 the script asks for it to be turned on, and the compiler then holds it;
+  - import cycles in `src/` from dependency-cruiser (`.dependency-cruiser.cjs`, `npm run cycles` shows them): 12;
+  - knip (`knip.jsonc`): unused files, exports, types and dependencies. It must find none.
+
+  The counts are in `quality-baseline.json`. A count above it fails; a count below it fails too and asks for
+  `npm run audit:tools -- --update`, so an improvement is recorded and can't be lost.
+
+The tools need a newer Node than the library: Node 20.19 or later on the 20 line, 22.13 or later on the 22 line, or
+24 and later (knip and dependency-cruiser 17 refuse the others), while the library itself runs on Node 20 and later
+(`engines` in `package.json`). The gates are run on those versions.
+
+`check-ratchets` refuses a change that raises any count in `eslint-suppressions.json` or `quality-baseline.json`
+against `origin/main`, or that takes `audit:tools` out of `gate:fast` or `check`.
 
 ### Running one spec
 
