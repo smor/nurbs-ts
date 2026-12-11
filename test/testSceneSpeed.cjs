@@ -159,10 +159,11 @@ describe('the check page: the speed table (#194)', function () {
 		r.wrapped.meshReplies.should.be.above(0);
 		r.wrapped.calls.should.equal(r.wrapped.meshReplies);
 		// every scene read with Scenes.parts keeps every corner's exact normal, so the timed calls wrote them; they travel
-		// with the scene: 3 corners of 3 floats of 4 bytes, 36 bytes per triangle of the reply's mesh, in the scene's own buffer
+		// with the scene: at least its triangles' indices, 3 corners of 4 bytes, 12 bytes per triangle of the reply's mesh, in the
+		// scene's own buffer (the corner normals are only those that are not their vertex's NORMAL, so they set no lower bound)
 		r.cornerNormals.should.be.true();
 		r.bytes.after.triangles.should.be.above(1000);
-		r.bytes.after.scene.should.be.aboveOrEqual(36 * r.bytes.after.triangles);
+		r.bytes.after.scene.should.be.aboveOrEqual(12 * r.bytes.after.triangles);
 		r.bytes.after.flat.should.equal(r.bytes.before.flat);
 		r.bytes.after.total.should.equal(r.bytes.after.flat + r.bytes.after.scene);
 		// the data's machine line and the page that shows it

@@ -51,11 +51,10 @@ describe("the scene (src/scene)", function () {
 		// (b) every corner's exact normal, bit for bit: with one group in the engine's order the bytes are the engine's
 		should(part.cornerNormals).not.be.null();
 		Buffer.compare(bytes(part.cornerNormals), bytes(packed.normal)).should.equal(0);
-		var named = scene.gltf.meshes[0].extras['nurbs-ts'].cornerNormals, acc = scene.gltf.accessors[named];
-		acc.name.should.equal('corner normals');
-		acc.count.should.equal(3 * nTri);
-		scene.gltf.accessors.filter(function (a) { return a.bufferView === acc.bufferView; }).length.should.equal(1);
-		should(scene.gltf.bufferViews[acc.bufferView].target).be.undefined();
+		// only the corners whose exact normal is not their vertex's NORMAL are listed: some, and few, on the vase
+		should(checks.listedCorners(scene, part)).be.null();
+		var listed = scene.gltf.accessors[scene.gltf.meshes[0].extras['nurbs-ts'].cornerNormals.corners].count;
+		listed.should.be.above(0).and.below(3 * nTri / 10);
 		// (c) every NORMAL has unit length
 		for (var i = 0; i < v.normal.length / 3; i++) {
 			var len = Math.hypot(v.normal[3 * i], v.normal[3 * i + 1], v.normal[3 * i + 2]);
@@ -167,13 +166,31 @@ describe("the scene (src/scene): the engine's part builder", function () {
 
 	it("fails where it must: one flipped bit of one corner normal, or no corner normals @slow", async function () {
 		var v = vase(), scene = lib.Parts.of(v.output, v.r, v.packed).scene;
-		// one bit of the corner normal at triangle 7, corner 1, component 0 (the float's lowest bit)
-		var bad = copy(scene), acc = bad.gltf.accessors[bad.gltf.meshes[0].extras['nurbs-ts'].cornerNormals], view = bad.gltf.bufferViews[acc.bufferView];
-		new Uint8Array(bad.buffers[view.buffer])[view.byteOffset + 4 * (3 * 7 + 1) * 3] ^= 1;
-		await rejects(checks.checkPart(lib, bad, v.packed, "flipped"), /flipped.*triangle 7 corner 1/);
+		// one bit of the first listed corner's normal, component 0 (the float's lowest bit)
+		var bad = copy(scene), own = bad.gltf.meshes[0].extras['nurbs-ts'].cornerNormals;
+		var cAcc = bad.gltf.accessors[own.corners], cView = bad.gltf.bufferViews[cAcc.bufferView];
+		var first = new Uint32Array(bad.buffers[cView.buffer], cView.byteOffset, cAcc.count)[0];
+		var nAcc = bad.gltf.accessors[own.normals], nView = bad.gltf.bufferViews[nAcc.bufferView];
+		new Uint8Array(bad.buffers[nView.buffer])[nView.byteOffset] ^= 1;
+		await rejects(checks.checkPart(lib, bad, v.packed, "flipped"), new RegExp('flipped.*triangle ' + Math.floor(first / 3) + ' corner ' + (first % 3)));
 		var none = copy(scene);
 		delete none.gltf.meshes[0].extras['nurbs-ts'].cornerNormals;
 		await rejects(checks.checkPart(lib, none, v.packed, "no normals"), /no normals.*no corner normals/);
+	});
+
+	it("refuses a broken list of corner normals: one list without the other, a corner out of range or out of order, counts that differ", function () {
+		var v = vase(), scene = lib.Parts.of(v.output, v.r, v.packed).scene;
+		var broken = function (change) {
+			var s = copy(scene), own = s.gltf.meshes[0].extras['nurbs-ts'].cornerNormals, acc = s.gltf.accessors[own.corners], view = s.gltf.bufferViews[acc.bufferView];
+			change(s, own, new Uint32Array(s.buffers[view.buffer], view.byteOffset, acc.count), acc);
+			return function () { lib.Scenes.parts(s); };
+		};
+		broken(function (s, own) { delete own.normals; }).should.throw(/corners and normals come together/);
+		broken(function (s, own, c) { c[c.length - 1] = 3 * v.packed.idx.length; }).should.throw(/corner \d+ is out of range/);
+		broken(function (s, own, c) { var t = c[0]; c[0] = c[1]; c[1] = t; }).should.throw(/not in increasing order/);
+		broken(function (s, own, c, acc) { acc.count -= 1; }).should.throw(/\d+ corners, \d+ normals/);
+		broken(function (s, own) { own.corners = own.normals; }).should.throw(/the corners are not UNSIGNED_INT/);
+		broken(function (s) { var p = s.gltf.meshes[0].primitives[0]; s.gltf.accessors[p.attributes.NORMAL].count -= 1; }).should.throw(/NORMAL is not one per vertex/);
 	});
 });
 
@@ -427,8 +444,10 @@ describe("the scene file's rules", function () {
 		should(carried(back.gltf)).eql(carried(scene.gltf));
 	});
 
-	it("extras and extensions at every level survive Scenes.merge; only our own accessor index, a mesh's cornerNormals, is offset", function () {
-		var a = dress(tiny('first'), 'a '), b = dress(tiny('second', ['x', 'y']), 'b ');
+	it("extras and extensions at every level survive Scenes.merge; only our own accessor indices, a mesh's corner normals, are offset", function () {
+		// the second's triangle 1 has no exact normal at its corner 0: its vertex draws three.js's, so that corner is listed
+		var odd = { normal : Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1]) };
+		var a = dress(tiny('first'), 'a '), b = dress(tiny('second', ['x', 'y'], odd), 'b ');
 		b.gltf.extras['only in b'] = { list : [1, { two : 2 }] }; b.gltf.extensions['VENDOR_only_in_b'] = { x : null }; b.gltf.extensionsUsed.push('VENDOR_only_in_b');
 		var merged = lib.Scenes.merge([a, b]), g = merged.gltf;
 		var aAcc = a.gltf.accessors.length;
@@ -445,10 +464,12 @@ describe("the scene file's rules", function () {
 			if (c.extensions) { delete c.extensions.EXT_mesh_features; delete c.extensions.EXT_structural_metadata; if (Object.keys(c.extensions).length == 0) delete c.extensions; }
 			should(c).eql(second[key], key);
 		});
-		// our own accessor index is offset and still names the corner normals, whose bytes are unchanged
-		var own = g.meshes[mBase].extras[NS].cornerNormals;
-		own.should.equal(b.gltf.meshes[0].extras[NS].cornerNormals + aAcc);
-		g.accessors[own].name.should.equal('corner normals');
+		// our own accessor indices are offset and still name the corner normals, whose bytes are unchanged
+		var own = g.meshes[mBase].extras[NS].cornerNormals, theirs = b.gltf.meshes[0].extras[NS].cornerNormals;
+		own.corners.should.equal(theirs.corners + aAcc); own.normals.should.equal(theirs.normals + aAcc);
+		g.accessors[own.corners].name.should.equal('corner normals: corners'); g.accessors[own.corners].count.should.equal(1);
+		g.accessors[own.normals].name.should.equal('corner normals: normals');
+		should(a.gltf.meshes[0].extras[NS].cornerNormals).eql({});
 		var parts = lib.Scenes.parts(merged), single = lib.Scenes.parts(b)[0];
 		Buffer.compare(bytes(parts[1].cornerNormals), bytes(single.cornerNormals)).should.equal(0);
 		// the top: the first scene's own, and what only the second holds

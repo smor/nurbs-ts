@@ -65,7 +65,7 @@ Our own data sits inside any `extras` under the single key `"nurbs-ts"`, so that
 | model frame node | `frame` | `true` |
 | a part's node | `part` | `true` |
 | a part's mesh | `looks` | the looks, as the engine sends them |
-| a part's mesh | `cornerNormals` | the index of the accessor of every triangle corner's exact normal: 9 float32 per triangle, in the order of the part's index, (0, 0, 0) where the engine found none |
+| a part's mesh | `cornerNormals` | every triangle corner's exact normal, as the corners where it is not, bit for bit, the NORMAL of the corner's vertex: `corners`, the index of an accessor of their corner numbers (UNSIGNED_INT, increasing; corner `3t + k` is corner `k` of triangle `t` in the order of the part's index), and `normals`, the index of an accessor of their normals (VEC3 float32, (0, 0, 0) where the engine found none). `{}` when every corner's normal is its vertex's. Every other corner's exact normal is its vertex's NORMAL |
 | a primitive | `role` | `"faces"`, `"edges"` or `"seams"` |
 | a line material | `role` | `"edges"` or `"seams"` |
 | a look's material | `look` | the look's id |
@@ -79,7 +79,7 @@ and `pick` (the index of the accessor of the item index of each segment or trian
 ### A one-triangle part
 
 This is what `Scenes.part` writes for one triangle, one face named `top`, with no looks, edges or seams (the binary
-buffer has 168 bytes; accessor 3 holds the corner normals):
+buffer has 128 bytes; the corners' normals are all their vertices' NORMAL, so `cornerNormals` lists no corner):
 
 ```json
 {
@@ -95,33 +95,31 @@ buffer has 168 bytes; accessor 3 holds the corner normals):
   "meshes": [{
     "name": "tri",
     "primitives": [{
-      "attributes": { "POSITION": 0, "NORMAL": 1, "_FEATURE_ID_0": 2 }, "indices": 4, "mode": 4,
+      "attributes": { "POSITION": 0, "NORMAL": 1, "_FEATURE_ID_0": 2 }, "indices": 3, "mode": 4,
       "extensions": { "EXT_mesh_features": { "featureIds": [
         { "featureCount": 1, "attribute": 0, "propertyTable": 0, "label": "face" }] } },
       "extras": { "nurbs-ts": { "role": "faces" } }
     }],
-    "extras": { "nurbs-ts": { "looks": [], "cornerNormals": 3 } }
+    "extras": { "nurbs-ts": { "looks": [], "cornerNormals": {} } }
   }],
   "accessors": [
     { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [10, 10, 0] },
     { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3" },
     { "bufferView": 2, "componentType": 5126, "count": 3, "type": "SCALAR" },
-    { "bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC3", "name": "corner normals" },
-    { "bufferView": 3, "componentType": 5125, "count": 3, "type": "SCALAR" }
+    { "bufferView": 3, "byteOffset": 0, "componentType": 5125, "count": 3, "type": "SCALAR" }
   ],
   "bufferViews": [
     { "buffer": 0, "byteOffset": 0, "byteLength": 36, "target": 34962 },
     { "buffer": 0, "byteOffset": 40, "byteLength": 36, "target": 34962 },
     { "buffer": 0, "byteOffset": 80, "byteLength": 12, "target": 34962 },
     { "buffer": 0, "byteOffset": 96, "byteLength": 12, "target": 34963 },
-    { "buffer": 0, "byteOffset": 112, "byteLength": 36 },
-    { "buffer": 0, "byteOffset": 152, "byteLength": 3 },
-    { "buffer": 0, "byteOffset": 160, "byteLength": 8 }
+    { "buffer": 0, "byteOffset": 112, "byteLength": 3 },
+    { "buffer": 0, "byteOffset": 120, "byteLength": 8 }
   ],
-  "buffers": [{ "byteLength": 168 }],
+  "buffers": [{ "byteLength": 128 }],
   "extensions": { "EXT_structural_metadata": {
     "schema": { "id": "nurbs_ts_scene", "classes": { "face": { "name": "Face", "properties": { "name": { "type": "STRING" } } } } },
-    "propertyTables": [{ "name": "tri", "class": "face", "count": 1, "properties": { "name": { "values": 5, "stringOffsets": 6 } } }]
+    "propertyTables": [{ "name": "tri", "class": "face", "count": 1, "properties": { "name": { "values": 4, "stringOffsets": 5 } } }]
   } }
 }
 ```
@@ -166,7 +164,7 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   listed. Copies are made with `structuredClone`, never `Object.assign`, so a key named `__proto__` stays a field and sets
   no prototype. `Scenes.merge` keeps every field and extension of the nodes, meshes, primitives, materials, accessors,
   buffer views and buffers of every scene, offsets the indices that are ours (nodes, meshes, materials, accessors, buffer
-  views, buffers, the property tables of the two extensions, a mesh's `cornerNormals` and a primitive's `pick`), copies no
+  views, buffers, the property tables of the two extensions, a mesh's `cornerNormals` (its `corners` and `normals`) and a primitive's `pick`), copies no
   byte and lists the `ArrayBuffer`s. Where the scenes meet at the top (the asset, the glTF's own `extras` and `extensions`,
   the glTF scene, the model frame), it keeps the first scene's value, adds what only a later scene holds, and takes the
   union of `extensionsUsed` and `extensionsRequired`. What it has no rule to join it **refuses**, naming the scene, and
@@ -187,8 +185,10 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 ## Limits
 
 * **One drawn normal per face and vertex.** A part's NORMAL is the first corner's, as the editor draws it (the vertices are
-  split per face, not per corner). The engine's exact normal at every corner travels beside it in the corner normals, so
-  nothing is lost; the check page's table counts the corners where the two differ.
+  split per face, not per corner). The engine's exact normal at every corner where it is not that NORMAL travels beside
+  it in the corner normals, so nothing is lost; `Scenes.parts` gives every corner's, bit for bit. The check page's table
+  counts the corners where the two differ. Only those corners are written (#194: on the pottery shelf, 0.5% of 25.5 M
+  corners; every corner's normal in full was two thirds of the scene's bytes and of the time spent copying them).
 * **No normal.** Where the engine found no normal for a triangle corner (a triangle of no area) the drawn NORMAL is
   (0, 0, 1) (`NO_NORMAL`), where the editor's is (0, 0, 0). Such a triangle covers no pixel, so no picture differs; a reader
   that tests the normal for zero length will not find those.
