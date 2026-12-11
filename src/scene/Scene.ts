@@ -341,6 +341,11 @@ const joined = ( scene : Scene, uri : string | null ) : { gltf : Gltf, bin : Uin
     let bin : Uint8Array;
     if (scene.buffers.length == 1) bin = new Uint8Array( scene.buffers[0] );
     else {
+        // a buffer's own fields (its extras, extensions, name) have no place in the one buffer of the file: refused, never dropped
+        g.buffers!.forEach( ( b, i ) => {
+            for (const k of Object.keys( b )) if (k != "byteLength")
+                throw new Error( `Scenes: buffer ${i} has ${k}, which cannot be kept when ${scene.buffers.length} buffers are joined into one` );
+        } );
         const base = [0];
         scene.buffers.forEach( ( b, i ) => base.push( align( base[i] + b.byteLength ) ) );
         const total = base[scene.buffers.length - 1] + scene.buffers[scene.buffers.length - 1].byteLength;
@@ -694,7 +699,7 @@ export class Scenes {
      * Every field and extension of every object of the scenes' meshes, nodes, materials, accessors, buffer views and buffers
      * is kept as it is (SCN-03). What merge has no rule to join, it refuses rather than drops: a later scene that has
      * textures, images, samplers, cameras, skins or animations (their indices, in nodes and materials, would need offsets
-     * that are not written), a second glTF scene, a view's items (a `ViewScene`'s item and overlay indices name its own
+     * that are not written), a sparse accessor (its buffer views are not offset), a second glTF scene, a view's items (a `ViewScene`'s item and overlay indices name its own
      * nodes: a view can be the first scene only), or another version of the scene's conventions than the first's.
      * The first scene is taken whole, whatever it holds. A primitive's own `pick` accessor index (a view layer's) is offset
      * with the accessors. At the top (the asset, the
@@ -739,6 +744,9 @@ export class Scenes {
             if (ours( h.scenes?.[h.scene ?? 0] )["items"] != null) throw new Error( `Scenes.merge: scene ${i} is a view with items, whose indices name its own nodes; a view can only be the first scene` );
             const other = ours( h.asset )["version"];
             if (other !== version) throw new Error( `Scenes.merge: scene ${i} is version ${other}, scene 0 is version ${version}` );
+            (h.accessors ?? []).forEach( ( a, k ) => {
+                if (a.sparse != null) throw new Error( `Scenes.merge: scene ${i}: accessor ${k} is sparse, whose buffer views merge does not offset` );
+            } );
             const nBase = g.nodes.length, mBase = g.meshes.length, matBase = g.materials.length, aBase = g.accessors.length, vBase = g.bufferViews.length, bBase = g.buffers.length;
             const tables = md( g )?.propertyTables.length ?? 0;
             const reach = ( c : number ) => nBase + c - 1;
@@ -793,7 +801,8 @@ export class Scenes {
 
     /**
      * The scene as one .glb file: the 12-byte header, the JSON chunk padded with spaces to 4 bytes and the BIN chunk
-     * padded with zeros to 4 bytes. A scene of several buffers has them put one after another at multiples of 8. The
+     * padded with zeros to 4 bytes. A scene of several buffers has them put one after another at multiples of 8, and
+     * a buffer of such a scene with a field other than `byteLength` (extras, extensions, a name) is refused, naming the field. The
      * JSON is `JSON.stringify` of the object as it is, so the same scene gives the same bytes. glTF forbids NaN and
      * infinities: a non-finite number in the JSON is refused, naming its path; JSON has no -0, so one is written as 0
      * (an accessor's bytes keep -0 bit for bit).

@@ -848,6 +848,30 @@ describe("the scene file's rules", function () {
 			var s = lib.Scenes.fromGlb(host.subarray(8, 8 + b.length));
 			lib.Scenes.parts(s)[0].names.should.eql(['Fläche', 'été']);
 		});
+		it("Scenes.merge refuses a sparse accessor in a later scene, whose views it does not offset; the first scene's is kept", function () {
+			var later = tiny('b');
+			later.gltf.accessors.push({ componentType : 5126, count : 3, type : 'SCALAR', sparse : { count : 1, indices : { bufferView : 0, componentType : 5125 }, values : { bufferView : 1 } } });
+			refuses(function () { lib.Scenes.merge([tiny('a'), later]); }, new RegExp('scene 1: accessor ' + (later.gltf.accessors.length - 1) + ' is sparse, whose buffer views merge does not offset'));
+			var first = tiny('a'); first.gltf.accessors.push(later.gltf.accessors[later.gltf.accessors.length - 1]);
+			var merged = lib.Scenes.merge([first, tiny('b')]);
+			merged.gltf.accessors[first.gltf.accessors.length - 1].sparse.values.bufferView.should.equal(1);
+		});
+		it("writing a merged scene refuses a buffer field that joining the buffers into one would drop, naming it; one buffer keeps it", function () {
+			['extras', 'extensions', 'name'].forEach(function (k) {
+				var a = tiny('a'), b = tiny('b');
+				b.gltf.buffers[0][k] = k == 'name' ? 'mine' : { VENDOR : { x : 1 } };
+				var merged = lib.Scenes.merge([a, b]);
+				should(merged.gltf.buffers[1][k]).eql(b.gltf.buffers[0][k]); // kept in memory
+				var re = new RegExp('buffer 1 has ' + k + ', which cannot be kept when 2 buffers are joined into one');
+				refuses(function () { lib.Scenes.toGlb(merged); }, re);
+				refuses(function () { lib.Scenes.toGltf(merged, 'm.bin'); }, re);
+				// a single buffer is written as it is, with the field
+				should(lib.Scenes.fromGlb(lib.Scenes.toGlb(b)).gltf.buffers[0][k]).eql(b.gltf.buffers[0][k]);
+			});
+			// buffers with only their byteLength join, as before
+			lib.Scenes.fromGlb(lib.Scenes.toGlb(lib.Scenes.merge([tiny('a'), tiny('b')]))).gltf.buffers.length.should.equal(1);
+		});
+
 		it("asset.version 3.0", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.version = '3.0'; })); }, /glTF version 3\.0 is not 2\.x/); });
 		it("asset.minVersion 2.1", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.minVersion = '2.1'; })); }, /needs glTF 2\.1/); });
 		it("a GLB with a wrong magic", function () { var b = good(); b[0] = 0x58; refuses(function () { lib.Scenes.fromGlb(b); }, /the magic is not glTF/); });

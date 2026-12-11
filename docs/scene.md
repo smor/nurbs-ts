@@ -168,7 +168,8 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   byte and lists the `ArrayBuffer`s. Where the scenes meet at the top (the asset, the glTF's own `extras` and `extensions`,
   the glTF scene, the model frame), it keeps the first scene's value, adds what only a later scene holds, and takes the
   union of `extensionsUsed` and `extensionsRequired`. What it has no rule to join it **refuses**, naming the scene, and
-  never drops: a later scene that has textures, images, samplers, cameras, skins or animations, more than one glTF scene,
+  never drops: a later scene that has textures, images, samplers, cameras, skins or animations, a sparse accessor (its
+  buffer views are not offset), more than one glTF scene,
   a view's `items` (their node indices name the view's own nodes, so a view can only be the first scene), or another
   `nurbs-ts` version than the first scene's. The first scene is taken whole, whatever it holds.
 * **An extension of ours** would carry a prefix of its own, as `src/engine/Protocol.ts` asks of an extension field, so
@@ -202,7 +203,8 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 * **Not yet in the scene** (later in #194): curves, points, planes, sections, exploded steps, measurements, annotations and
   camera views.
 * **Buffers.** A file holds one buffer; a scene made by `Scenes.merge` has several in memory and puts them one after another
-  when written.
+  when written. A buffer's own fields (its `extras`, `extensions` or `name`) have no place in that one buffer: writing a
+  scene of several buffers refuses one that has any, naming the buffer and the field, rather than drop it.
 
 ## Exact NURBS data
 
