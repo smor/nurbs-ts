@@ -98,9 +98,16 @@ buffer has 128 bytes; the corners' normals are all their vertices' NORMAL, so `c
       "attributes": { "POSITION": 0, "NORMAL": 1, "_FEATURE_ID_0": 2 }, "indices": 3, "mode": 4,
       "extensions": { "EXT_mesh_features": { "featureIds": [
         { "featureCount": 1, "attribute": 0, "propertyTable": 0, "label": "face" }] } },
-      "extras": { "nurbs-ts": { "role": "faces" } }
+      "extras": { "nurbs-ts": { "role": "faces" } },
+      "material": 0
     }],
     "extras": { "nurbs-ts": { "looks": [], "cornerNormals": {} } }
+  }],
+  "materials": [{
+    "name": "plain",
+    "pbrMetallicRoughness": { "baseColorFactor": [0.27467731206038465, 0.386429433787049, 0.5209955732043543, 1],
+      "metallicFactor": 0.15, "roughnessFactor": 0.45 },
+    "extras": { "nurbs-ts": { "role": "plain" } }
   }],
   "accessors": [
     { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [10, 10, 0] },
@@ -124,7 +131,9 @@ buffer has 128 bytes; the corners' normals are all their vertices' NORMAL, so `c
 }
 ```
 
-(Buffer view 5 holds the UTF-8 bytes of the names, buffer view 6 the offsets `[0, 3]` of each name in them.)
+(Buffer view 4 holds the UTF-8 bytes of the names, buffer view 5 the offsets `[0, 3]` of each name in them. The triangle
+wears the plain material, the editor's plain look, since no look names its face. `test/testScene.cjs` checks that this
+example is what `Scenes.part` writes.)
 
 ## A view as a scene
 
@@ -168,17 +177,22 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   byte and lists the `ArrayBuffer`s. Where the scenes meet at the top (the asset, the glTF's own `extras` and `extensions`,
   the glTF scene, the model frame), it keeps the first scene's value, adds what only a later scene holds, and takes the
   union of `extensionsUsed` and `extensionsRequired`. What it has no rule to join it **refuses**, naming the scene, and
-  never drops: a later scene that has textures, images, samplers, cameras, skins or animations, more than one glTF scene,
+  never drops: a later scene that has textures, images, samplers, cameras, skins or animations, a sparse accessor (its
+  buffer views are not offset), more than one glTF scene,
   a view's `items` (their node indices name the view's own nodes, so a view can only be the first scene), or another
-  `nurbs-ts` version than the first scene's. The first scene is taken whole, whatever it holds.
+  `nurbs-ts` version than the first scene's. The first scene is taken whole, whatever it holds. A view merged first with
+  parts after it stays a view: `ViewScene.read` passes by the part nodes under its frame, and `Scenes.parts` finds them.
 * **An extension of ours** would carry a prefix of its own, as `src/engine/Protocol.ts` asks of an extension field, so
   that glTF or the protocol can add a name later without taking one that is in use.
 * **Refusals.** A reader refuses, naming the object: a glTF version other than 2.x, a GLB with a wrong magic, container
-  version or length, a BIN chunk shorter than its buffer, a buffer view past its buffer, an accessor past its view, an
-  unknown component type, a sparse accessor read as an array, and, when writing, a number in the JSON that is not finite
+  version or length (bytes after the length the header declares included), a BIN chunk shorter than its buffer, a byte
+  length or offset that is not a whole number of bytes, a buffer view past its buffer, an accessor past its view, an
+  unknown component type, a MAT2 of 1-byte components or a MAT3 of 1- or 2-byte components (glTF pads each of their
+  columns to 4 bytes, so they are refused rather than misread), a sparse accessor read as an array, and, when writing, a number in the JSON that is not finite
   (the path is named). `Scenes.part` refuses a NaN or an infinity in a position or a normal, and a mesh whose arrays do not
-  agree. glTF has no NaN: `ViewScene` writes a view's non-finite normals and field values as `-3.4028234663852886e38`, the
-  lowest float32, which the primitive's extras name as `noData`, and reads them back as NaN.
+  agree. glTF has no NaN: `ViewScene` writes a view's non-finite normals (in `_VIEW_NORMAL`) and field values as
+  `-3.4028234663852886e38`, the lowest float32, which the primitive's extras name as `noData` (a layer with such normals
+  and no field names it too), and reads them back as NaN.
 * **Numbers.** Float accessors keep their bytes exactly, `-0` included. JSON has no `-0`: a `-0` in the JSON (a node's
   translation, say) comes back as `0`.
 
@@ -193,14 +207,26 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   (0, 0, 1) (`NO_NORMAL`), where the editor's is (0, 0, 0). Such a triangle covers no pixel, so no picture differs; a reader
   that tests the normal for zero length will not find those.
 * **Looks.** Band and motif looks are in the mesh's extras only: a generic viewer shows the material looks and nothing else.
-* **Edges and seams** are samples of the exact boundaries, within the view mesh's chordal tolerance, not the exact curves.
+* **Edges and seams** are samples of the exact boundaries, thinned to the view mesh's chordal tolerance, not the exact curves.
+* **Edges sampled on a fixed grid.** `FaceEdges` samples each boundary segment on a grid of 96 steps of the face's larger
+  domain span, whatever the tolerance asked and the knot spans: detail of a boundary finer than a step (a bump between
+  two samples) is drawn as a straight line, beyond the tolerance. Inspect samples the same way. Issue #303 is to start at
+  the knots and refine to the tolerance (CodeRabbit on #295, 2026-12-11).
+* **Edges that meet a pole.** Where a side of a face's domain collapses to a point (a cone's apex, a sphere's pole),
+  `FaceEdges` drops every boundary segment with an end on that side, so a real edge that runs into the pole is not in the
+  scene. Inspect drops the same, so the two draw the same lines. Issue #302 is to keep them in both (CodeRabbit on #295,
+  2026-12-11).
 * **Views.** A generic viewer draws the hidden layers (`KHR_node_visibility` is not used), ignores `_VIEW_NORMAL`
   (it then computes its own normals for that layer) and the `_FIELD_n` attributes, and reports the overlay nodes as
   possibly unused. A layer with no vertices, or whose indices are an empty list, is a node with no mesh and is read back empty.
+* **The no-data marker.** A view's finite field value or `_VIEW_NORMAL` number that is `-3.4028234663852886e38` in float32
+  cannot be told from a missing one: `ViewScene.of` refuses the layer, naming the value, rather than read it back as NaN.
+  No field Inspect computes reaches it; a layer that needs it would need a validity list of its own.
 * **Not yet in the scene** (later in #194): curves, points, planes, sections, exploded steps, measurements, annotations and
   camera views.
 * **Buffers.** A file holds one buffer; a scene made by `Scenes.merge` has several in memory and puts them one after another
-  when written.
+  when written. A buffer's own fields (its `extras`, `extensions` or `name`) have no place in that one buffer: writing a
+  scene of several buffers refuses one that has any, naming the buffer and the field, rather than drop it.
 
 ## Exact NURBS data
 

@@ -245,58 +245,82 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 		});
 	});
 
-	it("edges and seams lie on the drawn surface @slow", function () {
+	// The farthest that the points of a set of segments lie from a triangle mesh: both ends of every segment and the points
+	// at 1/4, 1/2 and 3/4 of it, so that a chord that cuts across a curved surface between two ends on it is measured too
+	// (CodeRabbit on #295). Returns { ends, inside, worst } (distances in mm, worst the segment whose inside is farthest).
+	var segmentDistances = function (mesh, sets) {
+		var pos = mesh.pos, idx = mesh.idx, nTri = idx.length / 3;
+		// distance from p to triangle abc (Ericson, Real-Time Collision Detection, 5.1.5)
+		var dist2 = function (p, a, b, c) {
+			var sub = function (u, v) { return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]; }, dot = function (u, v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; };
+			var ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+			var at = function (u, s) { return [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s]; };
+			var done = function (x) { var d = sub(p, x); return dot(d, d); };
+			if (d1 <= 0 && d2 <= 0) return done(a);
+			var bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+			if (d3 >= 0 && d4 <= d3) return done(b);
+			var vc = d1 * d4 - d3 * d2;
+			if (vc <= 0 && d1 >= 0 && d3 <= 0) return done(at(ab, d1 / (d1 - d3)));
+			var cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+			if (d6 >= 0 && d5 <= d6) return done(c);
+			var vb = d5 * d2 - d1 * d6;
+			if (vb <= 0 && d2 >= 0 && d6 <= 0) return done(at(ac, d2 / (d2 - d6)));
+			var va = d3 * d6 - d5 * d4;
+			if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { var w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return done([b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]); }
+			var den = 1 / (va + vb + vc), vv = vb * den, ww = vc * den;
+			return done([a[0] + ab[0] * vv + ac[0] * ww, a[1] + ab[1] * vv + ac[1] * ww, a[2] + ab[2] * vv + ac[2] * ww]);
+		};
+		var tri = []; for (var t = 0; t < nTri; t++) tri.push([0, 1, 2].map(function (k) { var i = idx[3 * t + k]; return [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]; }));
+		var near = function (p) {
+			var best = Infinity;
+			for (var t = 0; t < nTri; t++) {
+				var T = tri[t];
+				// a triangle whose box is farther than the best so far cannot be nearer
+				var lo = Math.min(T[0][0], T[1][0], T[2][0]) - p[0], hi = p[0] - Math.max(T[0][0], T[1][0], T[2][0]);
+				if (lo > 0 && lo * lo > best || hi > 0 && hi * hi > best) continue;
+				var d = dist2(p, T[0], T[1], T[2]);
+				if (d < best) best = d;
+			}
+			return Math.sqrt(best);
+		};
+		var out = { ends : 0, inside : 0, worst : null, segments : 0 };
+		sets.forEach(function (set) {
+			var P = function (i) { return [set.position[3 * i], set.position[3 * i + 1], set.position[3 * i + 2]]; };
+			for (var s = 0; s < set.index.length; s += 2) {
+				var a = P(set.index[s]), b = P(set.index[s + 1]);
+				out.ends = Math.max(out.ends, near(a), near(b));
+				[0.25, 0.5, 0.75].forEach(function (f) {
+					var d = near([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
+					if (d > out.inside) { out.inside = d; out.worst = [a, b]; }
+				});
+				out.segments++;
+			}
+		});
+		return out;
+	};
+
+	it("edges and seams lie on the drawn surface, their ends and the points inside each segment @slow", function () {
 		[VASE, 'test/fixtures/507/D-six-windows.graph.json'].forEach(function (file) {
 			var e = evaluate(file);
 			var analysis = lib.Meshes.analysis(e.r), view = lib.Meshes.view(e.graph, e.r);
 			should(view).not.be.null();
 			var scene = lib.Parts.of(e.output, e.r, view).scene, part = lib.Scenes.parts(scene)[0];
 			var allowed = Math.max(lib.ShellMesher.tolerance(lib.Meshes.DISPLAY).chordal, view.deviation == null ? 0 : view.deviation) + 1e-4;
-			var pos = view.pos, idx = view.idx, nTri = idx.length / 3;
-			// distance from p to triangle abc (Ericson, Real-Time Collision Detection, 5.1.5)
-			var dist2 = function (p, a, b, c) {
-				var sub = function (u, v) { return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]; }, dot = function (u, v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; };
-				var ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap), q;
-				var at = function (u, s) { return [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s]; };
-				var done = function (x) { var d = sub(p, x); return dot(d, d); };
-				if (d1 <= 0 && d2 <= 0) return done(a);
-				var bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
-				if (d3 >= 0 && d4 <= d3) return done(b);
-				var vc = d1 * d4 - d3 * d2;
-				if (vc <= 0 && d1 >= 0 && d3 <= 0) return done(at(ab, d1 / (d1 - d3)));
-				var cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
-				if (d6 >= 0 && d5 <= d6) return done(c);
-				var vb = d5 * d2 - d1 * d6;
-				if (vb <= 0 && d2 >= 0 && d6 <= 0) return done(at(ac, d2 / (d2 - d6)));
-				var va = d3 * d6 - d5 * d4;
-				if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { var w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return done([b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]); }
-				var den = 1 / (va + vb + vc), vv = vb * den, ww = vc * den;
-				q = [a[0] + ab[0] * vv + ac[0] * ww, a[1] + ab[1] * vv + ac[1] * ww, a[2] + ab[2] * vv + ac[2] * ww];
-				return done(q);
-			};
-			var tri = []; for (var t = 0; t < nTri; t++) tri.push([0, 1, 2].map(function (k) { var i = idx[3 * t + k]; return [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]; }));
-			var far = 0, count = 0;
-			[part.edges, part.seams].forEach(function (set, which) {
-				should(set).not.be.null();
-				var seen = {};
-				for (var i = 0; i < set.index.length; i++) {
-					if (seen[set.index[i]]) continue; seen[set.index[i]] = true;
-					var p = [set.position[3 * set.index[i]], set.position[3 * set.index[i] + 1], set.position[3 * set.index[i] + 2]], best = Infinity;
-					for (var t = 0; t < nTri; t++) {
-						var T = tri[t];
-						// a triangle whose box is farther than the best so far cannot be nearer
-						var lo = Math.min(T[0][0], T[1][0], T[2][0]) - p[0], hi = p[0] - Math.max(T[0][0], T[1][0], T[2][0]);
-						if (lo > 0 && lo * lo > best || hi > 0 && hi * hi > best) continue;
-						var d = dist2(p, T[0], T[1], T[2]);
-						if (d < best) best = d;
-					}
-					count++;
-					far = Math.max(far, Math.sqrt(best));
-				}
-			});
-			console.log("      " + e.key + ": " + count + " line vertices, the farthest " + far.toExponential(2) + " mm from the view mesh (allowed " + allowed.toExponential(2) + ")");
-			far.should.be.belowOrEqual(allowed, e.key);
-			if (file == VASE) part.seams.index.length.should.be.above(0, "the vase has a seam");
+			[part.edges, part.seams].forEach(function (set) { should(set).not.be.null(); });
+			var d = segmentDistances(view, [part.edges, part.seams]);
+			console.log("      " + e.key + ": " + d.segments + " segments, ends at most " + d.ends.toExponential(2) + " mm and points inside at most " + d.inside.toExponential(2) + " mm from the view mesh (allowed " + allowed.toExponential(2) + ")");
+			d.ends.should.be.belowOrEqual(allowed, e.key + ": an end");
+			d.inside.should.be.belowOrEqual(allowed, e.key + ": a point inside a segment, of the segment " + JSON.stringify(d.worst));
+			if (file == VASE) {
+				part.seams.index.length.should.be.above(0, "the vase has a seam");
+				// the check catches a chord that cuts across the surface between two ends that lie on it: the first edge vertex
+				// joined to the edge vertex farthest from it
+				var pos = part.edges.position, far = 0, bestJ = 0;
+				for (var j = 0; j < pos.length / 3; j++) { var dj = Math.hypot(pos[3 * j] - pos[0], pos[3 * j + 1] - pos[1], pos[3 * j + 2] - pos[2]); if (dj > far) { far = dj; bestJ = j; } }
+				var cut = segmentDistances(view, [{ position : pos, index : Uint32Array.from([0, bestJ]) }]);
+				cut.ends.should.be.belowOrEqual(allowed, "the cutting chord's ends lie on the surface");
+				cut.inside.should.be.above(allowed, "the cutting chord's inside is caught");
+			}
 			analysis.pos.length.should.be.above(0);
 		});
 	});
@@ -550,6 +574,18 @@ describe("the scene file's rules", function () {
 		await validate(glb, 'UTF-8 names');
 	});
 
+	it("docs/scene.md's one-triangle part is what Scenes.part writes for one triangle named top with no looks, edges or seams, field for field", function () {
+		var md = fs.readFileSync(path.join(ROOT, 'docs/scene.md'), 'utf8'), at = md.indexOf('### A one-triangle part');
+		at.should.be.above(0);
+		var start = md.indexOf('```json', at) + 7, json = JSON.parse(md.slice(start, md.indexOf('```', start)));
+		var s = lib.Scenes.part({ id : 'tri', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['top'], normal : Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1]) }, edges : noLines(), seams : noLines(), looks : [] });
+		should(json).eql(JSON.parse(JSON.stringify(s.gltf)));
+		// the text around it: the buffer's bytes, and the views that hold the names and their offsets
+		md.slice(at, start).should.containEql('the binary\nbuffer has ' + s.buffers[0].byteLength + ' bytes');
+		var table = s.gltf.extensions.EXT_structural_metadata.propertyTables[0].properties.name, after = md.slice(md.indexOf('```', start) + 3, md.indexOf('```', start) + 200);
+		after.should.containEql('Buffer view ' + table.values + ' holds the UTF-8 bytes of the names, buffer view ' + table.stringOffsets + ' the offsets `[0, 3]`');
+	});
+
 	it("-0 in a float accessor comes back byte-equal; -0 in the JSON comes back as 0, as docs/scene.md says", function () {
 		var o = { pos : Float32Array.from([-0, -0, 0, 1, 0, -0, 0, 1, 0]), idx : Uint32Array.from([0, 1, 2]), face : Uint32Array.from([0]), names : ['a'], normal : new Float32Array(9) };
 		var s = lib.Scenes.part({ id : 'z', mesh : o, edges : noLines(), seams : noLines(), looks : [] });
@@ -681,7 +717,8 @@ describe("the scene file's rules", function () {
 		var emptyScene = function () { return { gltf : { asset : { version : '2.0' }, scene : 0, scenes : [{ nodes : [0] }], nodes : [{ matrix : lib.MODEL_FRAME.slice(), extras : { 'nurbs-ts' : { frame : true } } }] }, buffers : [] }; };
 		var chunks = function (list, total) {
 			var n = 12; list.forEach(function (c) { n += 8 + c[1].length; });
-			var out = new Uint8Array(Math.max(n, 32)), dv = new DataView(out.buffer), at = 12;
+			// exactly the bytes the header declares (a reader refuses bytes past them)
+			var out = new Uint8Array(total == null ? n : Math.max(n, total)), dv = new DataView(out.buffer), at = 12;
 			dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total == null ? n : total, true);
 			list.forEach(function (c) { dv.setUint32(at, c[2] == null ? c[1].length : c[2], true); dv.setUint32(at + 4, c[0], true); out.set(c[1], at + 8); at += 8 + c[1].length; });
 			return out;
@@ -806,6 +843,69 @@ describe("the scene file's rules", function () {
 			var merged = lib.Scenes.merge([a, b]);
 			merged.gltf.meshes[1].primitives[0].extras[NSK].pick.should.equal(a.gltf.accessors.length + 2);
 			b.gltf.meshes[0].primitives[0].extras[NSK].pick.should.equal(2); // the argument is not changed
+		});
+
+		it("a face name that starts with U+FEFF keeps it, apart from the same name without it, in memory and through both files", function () {
+			var names = ['﻿top', 'top'];
+			var s = lib.Scenes.part({ id : 'bom', mesh : { pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), idx : Uint32Array.from([0, 1, 2, 2, 1, 3]), face : Uint32Array.from([0, 1]), names : names, normal : new Float32Array(18) }, edges : noLines(), seams : noLines(), looks : [] });
+			var read = [lib.Scenes.parts(s)[0].names, lib.Scenes.parts(lib.Scenes.fromGlb(lib.Scenes.toGlb(s)))[0].names];
+			var f = lib.Scenes.toGltf(s, 'bom.bin'); read.push(lib.Scenes.parts(lib.Scenes.fromGltf(f.json, f.bin))[0].names);
+			read.forEach(function (r) { r.should.eql(names); r[0].length.should.equal(4); r[0].charCodeAt(0).should.equal(0xFEFF); });
+		});
+		it("a buffer whose byteLength is not a whole number, in a .glb and a .gltf, before any byte is sliced", function () {
+			var s = tiny('t'), n = s.buffers[0].byteLength;
+			var g = JSON.parse(JSON.stringify(s.gltf)); g.buffers[0].byteLength = n - 0.5;
+			refuses(function () { lib.Scenes.fromGlb(glbOf(g, new Uint8Array(s.buffers[0]))); }, new RegExp('buffer 0: byteLength ' + (n - 0.5) + ' is not a whole number of bytes'));
+			refuses(function () { lib.Scenes.fromGltf(JSON.stringify(g), new Uint8Array(s.buffers[0])); }, /buffer 0: byteLength .* is not a whole number of bytes/);
+			// the whole length still reads, every byte of the buffer kept
+			lib.Scenes.fromGlb(glbOf(s.gltf, new Uint8Array(s.buffers[0]))).buffers[0].byteLength.should.equal(n);
+		});
+		it("a MAT2 of 1-byte components or a MAT3 of 1- or 2-byte components, whose columns are padded, in a file and given to Scenes.array; MAT2 of SHORT reads its numbers", function () {
+			// a MAT3 of bytes, columns [1,2,3,pad, 4,5,6,pad, 7,8,9,pad] as glTF lays them out: read as nine bytes it would give 1..3, 0, 4..6, 0, 7
+			var bin = Uint8Array.from([1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 1, 0, 2, 0, 3, 0, 4, 0]);
+			var hand = function (type, componentType, offset) {
+				return { asset : { version : '2.0' }, accessors : [{ bufferView : 0, byteOffset : offset || 0, componentType : componentType, count : 1, type : type }],
+					bufferViews : [{ buffer : 0, byteLength : 20 }], buffers : [{ byteLength : 20 }] };
+			};
+			[['MAT3', 5121, 'UNSIGNED_BYTE'], ['MAT3', 5120, 'BYTE'], ['MAT3', 5123, 'UNSIGNED_SHORT'], ['MAT3', 5122, 'SHORT'], ['MAT2', 5121, 'UNSIGNED_BYTE'], ['MAT2', 5120, 'BYTE']].forEach(function (c) {
+				var re = new RegExp('accessor 0 is a ' + c[0] + ' of ' + c[2] + ', whose columns glTF pads to 4 bytes; it is not read');
+				refuses(function () { lib.Scenes.fromGlb(glbOf(hand(c[0], c[1]), bin)); }, re);
+				refuses(function () { lib.Scenes.array({ gltf : hand(c[0], c[1]), buffers : [bin.slice().buffer] }, 0); }, re);
+			});
+			// MAT2 of SHORT has columns of 4 bytes, no padding: its four numbers come back
+			var m2 = lib.Scenes.fromGlb(glbOf(hand('MAT2', 5123, 12), bin));
+			Array.from(lib.Scenes.array(m2, 0)).should.eql([1, 2, 3, 4]);
+		});
+		it("a GLB with bytes after the length its header declares; an exact view of a larger ArrayBuffer still reads", function () {
+			var b = good(), longer = new Uint8Array(b.length + 4); longer.set(b);
+			refuses(function () { lib.Scenes.fromGlb(longer); }, new RegExp('the header says ' + b.length + ' bytes, ' + (b.length + 4) + ' given'));
+			refuses(function () { lib.Scenes.fromGlb(longer.buffer); }, new RegExp('the header says ' + b.length + ' bytes, ' + (b.length + 4) + ' given'));
+			var host = new Uint8Array(b.length + 16); host.set(b, 8);
+			var s = lib.Scenes.fromGlb(host.subarray(8, 8 + b.length));
+			lib.Scenes.parts(s)[0].names.should.eql(['Fläche', 'été']);
+		});
+		it("Scenes.merge refuses a sparse accessor in a later scene, whose views it does not offset; the first scene's is kept", function () {
+			var later = tiny('b');
+			later.gltf.accessors.push({ componentType : 5126, count : 3, type : 'SCALAR', sparse : { count : 1, indices : { bufferView : 0, componentType : 5125 }, values : { bufferView : 1 } } });
+			refuses(function () { lib.Scenes.merge([tiny('a'), later]); }, new RegExp('scene 1: accessor ' + (later.gltf.accessors.length - 1) + ' is sparse, whose buffer views merge does not offset'));
+			var first = tiny('a'); first.gltf.accessors.push(later.gltf.accessors[later.gltf.accessors.length - 1]);
+			var merged = lib.Scenes.merge([first, tiny('b')]);
+			merged.gltf.accessors[first.gltf.accessors.length - 1].sparse.values.bufferView.should.equal(1);
+		});
+		it("writing a merged scene refuses a buffer field that joining the buffers into one would drop, naming it; one buffer keeps it", function () {
+			['extras', 'extensions', 'name'].forEach(function (k) {
+				var a = tiny('a'), b = tiny('b');
+				b.gltf.buffers[0][k] = k == 'name' ? 'mine' : { VENDOR : { x : 1 } };
+				var merged = lib.Scenes.merge([a, b]);
+				should(merged.gltf.buffers[1][k]).eql(b.gltf.buffers[0][k]); // kept in memory
+				var re = new RegExp('buffer 1 has ' + k + ', which cannot be kept when 2 buffers are joined into one');
+				refuses(function () { lib.Scenes.toGlb(merged); }, re);
+				refuses(function () { lib.Scenes.toGltf(merged, 'm.bin'); }, re);
+				// a single buffer is written as it is, with the field
+				should(lib.Scenes.fromGlb(lib.Scenes.toGlb(b)).gltf.buffers[0][k]).eql(b.gltf.buffers[0][k]);
+			});
+			// buffers with only their byteLength join, as before
+			lib.Scenes.fromGlb(lib.Scenes.toGlb(lib.Scenes.merge([tiny('a'), tiny('b')]))).gltf.buffers.length.should.equal(1);
 		});
 
 		it("asset.version 3.0", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.version = '3.0'; })); }, /glTF version 3\.0 is not 2\.x/); });

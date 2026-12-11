@@ -513,7 +513,8 @@ export function sceneFileOf(lib, doc, file, engine = null, resolve = undefined) 
 		scenes.push(lib.Parts.of(out, r, view).scene);
 	}
 	if (scenes.length === 0) throw new Error(`${file} has no output with a view mesh: there is no scene to show` + skipped.map(s => `; ${s.output}: ${s.reason}`).join(''));
-	const scene = lib.Scenes.merge(scenes), gl = lib.Scenes.toGltf(scene, `${name}.bin`);
+	// the .gltf names its .bin by a URI, so the name is encoded (`part%.bin` is `part%25.bin`); the download keeps the plain name
+	const scene = lib.Scenes.merge(scenes), gl = lib.Scenes.toGltf(scene, encodeURIComponent(`${name}.bin`));
 	return { name, source: engine === null ? 'Parts.of' : 'engine', glb: Buffer.from(lib.Scenes.toGlb(scene)).toString('base64'), gltf: gl.json, bin: Buffer.from(gl.bin).toString('base64'), skipped };
 }
 
