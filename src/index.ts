@@ -170,7 +170,7 @@ export type { EngineSend, EngineOptions } from "./engine/Engine.js";
 import { EngineClient, EngineView } from "./engine/Client.js";
 export type { EngineListener } from "./engine/Client.js";
 import { ENGINE_PROTOCOL, PROTOCOL_FIELDS } from "./engine/Protocol.js";
-export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, MeshArrays, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
+export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";

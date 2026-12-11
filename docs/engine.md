@@ -60,8 +60,8 @@ export that waits settles that export first, even when it also names a view (a r
 `view`). Call `engine.close()` when
 the client is done.
 
-The buffers of a reply (`pos`, `idx`, `face`, `normal`, a file's `data`) are transferred, not copied: the page owns
-them.
+The buffers of a reply (a scene's `buffers`, a preview's arrays, a file's `data`) are transferred, not copied: the page
+owns them.
 
 ## In Node
 
@@ -136,32 +136,32 @@ new request supersedes the old one in the engine.
 
 ## Replies
 
-Every reply has a `kind`. The meshes are arrays: `pos` (Float32Array, three numbers a vertex), `idx` (Uint32Array, three
-vertices a triangle), `face` (Uint32Array, for each triangle the index of its face's name in `names`), `names` (an array
-of strings, the faces' persistent names) and `normal` (Float32Array, the exact normal of the face's surface at each
-triangle corner; 0, 0, 0 where none could be had). Every reply that answers a request also carries the request's extra
-fields.
+Every reply has a `kind`. Every reply that answers a request also carries the request's extra fields.
 
-Every reply that carries a mesh (an ok `result`, a `refine`, and each `part`) also carries `scene`: a one-part glTF scene
-(`{ gltf, buffers }`, see [scene.md](scene.md)) built from that reply's mesh. Its part is named for the output; its vertices
-are the mesh split per face as the editor draws it; every triangle corner keeps the exact `normal` of the flat array bit for
-bit; it has the output's edges and seams and the result's looks as materials, so each scene is complete by itself (the refine
-reply's too). The flat arrays stay exactly as they were, and stay until the apps no longer read them, so a page or a Node
-script that ignores `scene` is unchanged. The parts of one request together make the document's scene (`Scenes.merge`); the
-engine never lays them out, the apps arrange the parts and the engine reports exact bounds. A scene that cannot be built
+Every reply that carries a mesh (an ok `result`, a `refine`, and each `part`) carries it as `scene`: a one-part glTF scene
+(`{ gltf, buffers }`, see [scene.md](scene.md)). Its part is named for the output; its vertices are the mesh split per face as
+the editor draws it, each with one face index into the part's face names; every triangle corner keeps the exact normal of the
+face's surface there bit for bit; it has the output's edges and seams and the result's looks as materials, so each scene is
+complete by itself (the refine reply's too). The apps read it with `Scenes.parts( reply.scene )`. The parts of one request
+together make the document's scene (`Scenes.merge`); the engine never lays them out: the apps arrange the parts (the shelf:
+`Shelf.arrange`, which writes each part node's translation) from the bounds the scene reports. A scene that cannot be built
 (`Scenes.part` refuses a non-finite number or more than 2^24 face names; the edges can fail to draw) leaves only itself out:
-that reply carries `sceneError`, the reason, instead of `scene`, and keeps its flat mesh; a shelf sends every other part
-and its `shelf` reply as before.
+that reply carries `sceneError`, the reason, instead of `scene`, and then has no mesh; a shelf sends every other part and its
+`shelf` reply as before.
 
-`scene` costs no copy: the scene's vertices are split per face, so it cannot share the flat arrays and has an ArrayBuffer of
-its own, which joins the reply's transfer list and is handed over like the flat arrays are. Only the small glTF JSON object
-is cloned. What a reply hands over grows by the size of that buffer, which is about the size of the split mesh plus the lines
-(the scene's buffer is in `scene.buffers`; `test/testEngineScene.cjs` checks over a real `MessageChannel` that every
-buffer of a reply is in its transfer list once, reads `byteLength` 0 on the sending side after the post, and that no
-buffer is shared between the flat arrays and the scene). A part's edges and seams are computed once per result
-(`Parts.lines`) and written into each reply's own buffer, so one reply's transfer never detaches another reply's lines.
-Adding `scene` and `sceneError` does not change `ENGINE_PROTOCOL` (an added field does not), and both are protocol fields: a
-request extra of either name is refused.
+**The flat mesh fields are gone (ENGINE_PROTOCOL 2, #194).** Up to version 1 a mesh reply also carried the mesh as flat arrays:
+`pos`, `idx`, `face`, `names` and `normal`. The owner decided on 2026-12-11 (#194, issuecomment-7618867097) that this project
+aims for the best performance now and that 507, which read those fields, is on hold and catches up later: so the engine sends
+the scene alone, an edit hands over one buffer per reply, and the page no longer splits the mesh itself (the scene arrives
+split). The five names stay in `PROTOCOL_FIELDS`, reserved, so that an extra never takes a name an older client reads as a mesh.
+`Meshes.analysis` and `Meshes.view` still pack the mesh the scene is made from; a script that wants the flat arrays calls them.
+
+`scene` costs no copy: it has an ArrayBuffer of its own, which is the reply's transfer list (with a preview's arrays). Only the
+small glTF JSON object is cloned. `test/testEngineScene.cjs` checks over a real `MessageChannel` that every buffer of a reply is
+in its transfer list once, reads `byteLength` 0 on the sending side after the post, and that no reply carries a flat mesh. A
+part's edges and seams are computed once per result (`Parts.lines`) and written into each reply's own buffer, so one reply's
+transfer never detaches another reply's lines. `scene` and `sceneError` are protocol fields: a request extra of either name is
+refused.
 
 **result**: the first answer to an evaluate request for one output.
 
@@ -179,8 +179,7 @@ request extra of either name is refused.
 | `looks` | array, optional | The looks that reach the output: `{ id, kind, values, faces }`, `faces` being face names |
 | `values` | array | Every value the document gives (`Graph.values`, #175): `{ node, port, type, kind?, name, value?, error?, preview? }`. The nodes in the document's `view.preview` carry `preview`, the data to draw them (a curve's `polyline`, a surface's or a mesh's `pos`, `idx` and `loops`), whose buffers are transferred |
 | `error` | string, optional | Why `Graph.values` could not be asked (then `values` is empty); the result itself is ok |
-| `pos`, `idx`, `face`, `names`, `normal` | | The analysis mesh: the Booleans' own, at once |
-| `scene` | `Scene` | The one-part glTF scene of that mesh, in a buffer of its own that is handed over with the reply |
+| `scene` | `Scene` | The analysis mesh (the Booleans' own, at once) as a one-part glTF scene, in a buffer of its own that is handed over with the reply |
 
 Or, when the evaluation fails: `kind`, `view`, `seq`, `ok` false, `error` (the message), `ms`, `failure` when the
 evaluation says where (see below), and `values`: the values that compile, as on an ok result, previews included.
@@ -192,8 +191,7 @@ evaluation says where (see below), and `values`: the values that compile, as on 
 | `kind`, `view`, `seq` | `"refine"`, string, number | |
 | `refine` | `true` | |
 | `deviation` | number or null | The largest deviation of the view mesh from the exact faces (null: not measured) |
-| `pos`, `idx`, `face`, `names`, `normal` | | The view mesh, tessellated from the exact shell within 0.1 mm with far fewer triangles |
-| `scene` | `Scene` | The one-part glTF scene of the view mesh, with the result's looks, edges and seams, in a buffer of its own |
+| `scene` | `Scene` | The view mesh (tessellated from the exact shell within 0.1 mm with far fewer triangles) as a one-part glTF scene, with the result's looks, edges and seams, in a buffer of its own |
 
 It is absent when a newer request of the view came in first, or when the view mesh could not be built.
 
@@ -207,8 +205,7 @@ It is absent when a newer request of the view came in first, or when the view me
 | `looks` | array, optional | As in result |
 | `refine` | `true`, optional | Present on the part that carries the output's view mesh |
 | `deviation` | number or null, optional | On a part with `refine`, as in refine |
-| `pos`, `idx`, `face`, `names`, `normal` | | The analysis mesh, or (with `refine`) the view mesh |
-| `scene` | `Scene` | The one-part glTF scene of that mesh, named for the output, in a buffer of its own |
+| `scene` | `Scene` | The analysis mesh, or (with `refine`) the view mesh, as a one-part glTF scene named for the output, in a buffer of its own |
 
 **shelf**: the outputs of a shelf together, after every analysis mesh.
 
@@ -320,10 +317,12 @@ for several clients is the in-process version.
 
 ## Versions
 
-`ENGINE_PROTOCOL` (1) names the version of the protocol. A page, a worker and a Node script that talk to each other agree
-on it. Fields and kinds are only ever added; a change that removes or renames a field or a kind raises the version. A
-client written for version 1 keeps working with a later engine that adds fields, because it ignores what it does not
-know.
+`ENGINE_PROTOCOL` (2) names the version of the protocol. A page, a worker and a Node script that talk to each other agree
+on it. A field or a kind only added keeps the version; a change that removes or renames a field or a kind raises it. A
+client keeps working with a later engine of the same version that adds fields, because it ignores what it does not know.
+
+Version 2 (#194, PR 3) removed the flat mesh fields (`pos`, `idx`, `face`, `names`, `normal`) from the result, refine and
+part replies: their mesh is the glTF `scene` alone (see "Replies"). Version 1 added `scene` and `sceneError` beside them.
 
 The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on the result and shelf replies, with
 `ENGINE_PROTOCOL` unchanged.

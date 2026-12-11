@@ -3,14 +3,11 @@
 // with SwiftShader (Chrome's CPU implementation of the GPU). See docs/check-pages.md, "Pictures of the apps".
 //
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] [--only <sample>] [--repeat N] --out <dir>
-//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--only <sample>] [--repeat N] [--strip-flat] --out <dir>
+//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--only <sample>] [--repeat N] --out <dir>
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --only <sample> --diagnose [--flags "<flags>"]
 //
 // <apps> is editor, viewer or editor,viewer. Both roots' apps are built by the caller (npm run editor && npm run viewer);
 // a build older than its sources is refused. --timeout <s> (600 by default) and --chrome <path> (or CHROME) are optional.
-// --strip-flat (#194, PD-12) deletes the flat mesh fields (pos, idx, face, names, normal, looks) from every engine reply
-// that carries a glTF scene before the app sees it (on the after side of a pair), so the pictures show what the app
-// draws from the scene alone; a mesh reply without a scene then fails the run.
 //
 // Chrome is driven through the DevTools protocol, spoken here over Node's own WebSocket (no package: the tool must not
 // move with a library's release). Each shot starts Chrome on a fresh temporary profile (removed afterwards), with the
@@ -157,20 +154,14 @@ export async function launch(chrome, flags = GPU_FLAGS) {
 
 // ------------------------------------------------------------------------------------------------ the page's side
 
-/** The flat mesh fields of an engine reply that `--strip-flat` deletes when the reply carries a scene. */
-export const FLAT_FIELDS = [ 'pos', 'idx', 'face', 'names', 'normal', 'looks' ];
-
 /**
  * The script run before the page's own scripts (`Page.addScriptToEvaluateOnNewDocument`): it records, in
  * `window.__shots`, a summary of every message posted to a `Worker` and from it, and the page's errors. With `storage`,
- * it first writes those localStorage entries (the viewer reads its example there). With `strip`, it deletes the flat
- * mesh fields (`FLAT_FIELDS`) of every reply that carries a `scene`, before any listener of the page runs (its own
- * listener is the first one added), and records an error for a result, refine or part reply that carries `pos` but no
- * scene.
+ * it first writes those localStorage entries (the viewer reads its example there).
  */
-export function watcher(storage = {}, strip = false) {
+export function watcher(storage = {}) {
 	return `(() => {
-	const storage = ${JSON.stringify(storage)}, strip = ${JSON.stringify(strip)}, flat = ${JSON.stringify(FLAT_FIELDS)};
+	const storage = ${JSON.stringify(storage)};
 	const s = window.__shots = { posted: [], replies: [], errors: [] };
 	try { for (const k of Object.keys(storage)) localStorage.setItem(k, storage[k]); } catch (e) { s.errors.push('localStorage: ' + e.message); }
 	const brief = m => {
@@ -184,14 +175,7 @@ export function watcher(storage = {}, strip = false) {
 	window.Worker = class extends W {
 		constructor(...a) {
 			super(...a);
-			this.addEventListener('message', e => {
-				const m = e.data;
-				if (strip && m !== null && typeof m === 'object') {
-					if (m.scene != null) { for (const k of flat) delete m[k]; s.stripped = (s.stripped || 0) + 1; }
-					else if (m.pos !== undefined && (m.kind === 'result' || m.kind === 'refine' || m.kind === 'part')) s.errors.push('a ' + m.kind + ' reply carries a flat mesh but no scene');
-				}
-				s.replies.push(brief(m));
-			});
+			this.addEventListener('message', e => s.replies.push(brief(e.data)));
 			this.addEventListener('error', e => s.errors.push('worker: ' + (e.message || 'error')));
 		}
 		postMessage(m, t) { s.posted.push(brief(m)); return super.postMessage(m, t); }
@@ -334,7 +318,7 @@ const frames = 'new Promise(r => requestAnimationFrame(() => requestAnimationFra
  * Opens one sample in a fresh Chrome and shoots its 3D view. Returns `{ png, width, height, ms, reshots, blocked, chrome, notes, markup, window, hidden }` (`window`: the whole window, for tracing a difference; `hidden`: what `hideOverlaps` hid),
  * or throws a refusal naming the sample (still "Building", an error, a time-out, a picture that keeps changing).
  */
-export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT, strip = false } = {}) {
+export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
 	const t0 = Date.now();
 	const b = await launch(chrome, flags);
 	const blocked = [], logs = [];
@@ -358,7 +342,7 @@ export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FL
 		await send('Fetch.enable', { patterns: [ { urlPattern: 'http://*' }, { urlPattern: 'https://*' } ] });
 		await send('Emulation.setDeviceMetricsOverride', { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 1, mobile: false });
 		await send('Emulation.setEmulatedMedia', { features: [ { name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' } ] });
-		await send('Page.addScriptToEvaluateOnNewDocument', { source: watcher(shot.storage, strip) });
+		await send('Page.addScriptToEvaluateOnNewDocument', { source: watcher(shot.storage) });
 		await send('Page.navigate', { url: shot.url });
 		const value = async expr => {
 			const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
@@ -400,9 +384,7 @@ export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FL
 				// pictures differ, whether the page differed or only its drawing
 				const markup = await value(`document.querySelector(${JSON.stringify(view)}).innerHTML`);
 				const whole = Buffer.from((await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64');
-				const stripped = await value('window.__shots.stripped || 0');
-				if (strip && stripped === 0) throw new Error(`refused: ${app} "${shot.title}": --strip-flat saw no reply with a scene`);
-				return { png, width, height, ms: Date.now() - t0, reshots, blocked, chrome: product, notes, markup, window: whole, hidden, stripped };
+				return { png, width, height, ms: Date.now() - t0, reshots, blocked, chrome: product, notes, markup, window: whole, hidden };
 			}
 			if (previous !== null) reshots++;
 			if (reshots > MAX_RESHOTS) throw new Error(`refused: ${app} "${shot.title}": its picture still changed after ${MAX_RESHOTS} shots two frames apart`);
@@ -496,11 +478,11 @@ export function staleApp(app, root) {
 // ------------------------------------------------------------------------------------------------ the command
 
 function options(argv) {
-	const opt = { app: null, root: '.', before: null, only: null, repeat: '1', out: null, chrome: process.env.CHROME || DEFAULT_CHROME, timeout: String(DEFAULT_TIMEOUT / 1000), diagnose: false, flags: null, seconds: '30', 'strip-flat': false };
+	const opt = { app: null, root: '.', before: null, only: null, repeat: '1', out: null, chrome: process.env.CHROME || DEFAULT_CHROME, timeout: String(DEFAULT_TIMEOUT / 1000), diagnose: false, flags: null, seconds: '30' };
 	for (let i = 0; i < argv.length; i++) {
 		const k = argv[i].replace(/^--/, '');
 		if (!argv[i].startsWith('--') || !(k in opt)) throw new Error(`unknown argument ${argv[i]}`);
-		if (k === 'diagnose' || k === 'strip-flat') opt[k] = true;
+		if (k === 'diagnose') opt.diagnose = true;
 		else opt[k] = argv[++i];
 	}
 	if (opt.app === null) throw new Error('give --app editor, --app viewer or --app editor,viewer');
@@ -525,8 +507,7 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 	const out = path.resolve(opt.out);
 	const roots = { before, after: root };
 	const repeat = Number(opt.repeat);
-	const strip = opt['strip-flat'];
-	const record = { chrome: null, flags, window: WINDOW, repeat, stripFlat: strip, made: new Date().toISOString(), before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, apps: [] };
+	const record = { chrome: null, flags, window: WINDOW, repeat, made: new Date().toISOString(), before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, apps: [] };
 	let n = 0;
 	for (const app of opt.apps) {
 		const dir = path.join(out, app);
@@ -543,7 +524,7 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 					// with --repeat N, each build is shot N times and its shots must be identical before the pair is compared
 					const shots = [];
 					for (let k = 0; k < repeat; k++) {
-						const r = await shoot(app, side === 'before' ? other : s, { chrome, flags, timeout, strip: strip && side === 'after' && app === 'editor' });
+						const r = await shoot(app, side === 'before' ? other : s, { chrome, flags, timeout });
 						record.chrome = r.chrome;
 						shots.push(r);
 						log(`${app} "${s.title}" ${side} (${roots[side]})${repeat > 1 ? ` shot ${k + 1}/${repeat}` : ''}: ${r.width} by ${r.height}, ${(r.ms / 1000).toFixed(1)} s${r.notes.length ? ', note: ' + r.notes[0] : ''}`);
@@ -619,7 +600,7 @@ export async function run(argv, log = () => {}) {
 			const shots = [];
 			try {
 				for (let k = 0; k < repeat; k++) {
-					const r = await shoot(app, s, { chrome, flags, timeout, strip: opt['strip-flat'] && app === 'editor' });
+					const r = await shoot(app, s, { chrome, flags, timeout });
 					const file = path.join(dir, repeat === 1 ? `${s.id}.png` : `${s.id}.${k + 1}.png`);
 					writeFileSync(file, r.png);
 					shots.push({ file, ...r });

@@ -157,7 +157,7 @@ How it measures:
   one heap, and collecting it slowed both and inflated the after build's extra memory (#194: the pottery sample's edit took
   26 s in one process and 16 s alone, and the after build added 19% against about 4%). The page also shows the spread of
   the paired differences, so that the noise level is in view.
-- The same runs check that every `ArrayBuffer` reachable from every reply (the flat arrays' buffers and the scene's) is in the
+- The same runs check that every `ArrayBuffer` reachable from every reply (a scene's buffers, and the flat arrays of a build before the scene) is in the
   reply's transfer list, once, that no listed buffer is one no field reaches, and that each reads 0 bytes after the post: the
   tick "handed over, not cloned". A failure names the reply and the field. The bytes handed over are those of the replies up to
   and including the redraw reply, in the run that is the middle one by total bytes (so that the scene's bytes and the rest add

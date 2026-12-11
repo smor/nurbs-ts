@@ -100,12 +100,25 @@ export function editedDocument(doc, p, k) {
 	return d;
 }
 
+// whether a reply carries a mesh: a scene (since ENGINE_PROTOCOL 2, #194, the only one), or the flat arrays of a build before
+const hasMesh = r => r.scene != null || r.pos instanceof Float32Array;
+
 // the first-output meshes a request's replies carry (a shelf's parts too), as one string: what the edit changed
 function fingerprint(replies) {
 	const refused = replies.find(r => r.kind === 'refused');
 	if (refused) return 'refused: ' + refused.error;
-	return replies.filter(r => (r.kind === 'result' || r.kind === 'part') && !r.refine && r.pos != null)
-		.map(r => (r.part || '') + ':' + hash.digest(r)).sort().join(',');
+	return replies.filter(r => (r.kind === 'result' || r.kind === 'part') && !r.refine && hasMesh(r))
+		.map(r => (r.part || '') + ':' + (r.scene != null ? hash.digest(r) : hash.flatDigest(r))).sort().join(',');
+}
+
+// the triangles of a scene, read from its glTF JSON: the index counts of its triangle primitives (not its edges or seams)
+function sceneTriangles(scene) {
+	let n = 0;
+	for (const m of scene.gltf.meshes ?? []) for (const p of m.primitives) {
+		const role = p.extras?.['nurbs-ts']?.role;
+		if ((p.mode ?? 4) === 4 && role !== 'edges' && role !== 'seams' && p.indices != null) n += scene.gltf.accessors[p.indices].count / 3;
+	}
+	return n;
 }
 
 /**
@@ -176,7 +189,7 @@ export function recorder(channel, { filter = null, snap = () => ({}) } = {}) {
 			const all = reachable(message), listed = filter ? filter(transfer) : transfer;
 			const unique = [ ...new Set(listed) ];
 			const entry = {
-				kind: message.kind, refine: message.refine === true, triangles: message.idx ? message.idx.length / 3 : 0,
+				kind: message.kind, refine: message.refine === true, triangles: message.idx ? message.idx.length / 3 : message.scene ? sceneTriangles(message.scene) : 0,
 				duplicates: listed.length - unique.length,
 				unreached: unique.filter(b => !all.has(b)).length,
 				buffers: [ ...all ].map(([ b, field ]) => ({ field, bytes: b.byteLength, listed: unique.includes(b) })),
@@ -302,7 +315,7 @@ async function runOnce(s, doc, shelf, stats) {
 	const ms = got.t - s.t0 - (e.overhead - overhead0);
 	const scene = stats ? e.scene - scene0 : null;
 	const sum = f => upTo.reduce((a, x) => a + x.buffers.filter(f).reduce((b, y) => b + y.bytes, 0), 0);
-	const meshes = got.replies.filter(r => r.pos instanceof Float32Array);
+	const meshes = got.replies.filter(hasMesh);
 	return {
 		ms, scene, share: scene === null ? null : scene / (ms - scene),
 		bytes: { total: sum(() => true), scene: sum(b => b.field.startsWith('scene.')), flat: sum(b => !b.field.startsWith('scene.')) },

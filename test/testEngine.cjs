@@ -71,27 +71,28 @@ describe("engine (src/engine)", function () {
 		replies.map(function (r) { return r.kind; }).should.eql(["result", "refine", "done"]);
 		var result = replies[0], refine = replies[1], r = new lib.Graph().evaluate(d), a = lib.Meshes.analysis(r);
 		result.ok.should.equal(true);
-		["kind", "view", "seq", "ok", "pos", "idx", "face", "names", "normal", "ms", "volume", "faces", "verdict", "nodes", "model", "params", "looks"].forEach(function (k) {
+		["kind", "view", "seq", "ok", "scene", "ms", "volume", "faces", "verdict", "nodes", "model", "params", "looks"].forEach(function (k) {
 			result.should.have.property(k);
 		});
+		// the mesh is the scene alone: no flat mesh field since ENGINE_PROTOCOL 2 (#194)
+		["pos", "idx", "face", "names", "normal"].forEach(function (k) { result.should.not.have.property(k); refine.should.not.have.property(k); });
+		lib.ENGINE_PROTOCOL.should.equal(2);
 		result.view.should.equal("v");
 		result.seq.should.equal(1);
-		result.pos.should.be.instanceof(Float32Array);
-		result.idx.should.be.instanceof(Uint32Array);
 		result.ms.should.be.a.Number();
-		// the same values the evaluation gives, by name
-		hash.digest(result).should.equal(hash.digest(a));
+		// the same values the evaluation gives, by name: the scene is the one of the analysis mesh
+		hash.digest(result).should.equal(hash.digest(lib.Parts.of(r.output, r, a)));
 		result.volume.should.equal(r.result.report.volume);
 		result.faces.should.equal(r.faceNames.length);
 		result.verdict.should.eql({ kind : r.verdict.kind, reasons : r.verdict.reasons });
 		result.nodes.should.eql(r.nodes);
 		JSON.stringify(result.model).should.equal(JSON.stringify(r.model));
 		result.params.should.eql(r.parameters);
-		["kind", "view", "seq", "refine", "pos", "idx", "face", "names", "normal", "deviation"].forEach(function (k) {
+		["kind", "view", "seq", "refine", "scene", "deviation"].forEach(function (k) {
 			refine.should.have.property(k);
 		});
 		refine.refine.should.equal(true);
-		hash.digest(refine).should.equal(hash.digest(lib.Meshes.view(new lib.Graph(), r)));
+		hash.digest(refine).should.equal(hash.digest(lib.Parts.of(r.output, r, lib.Meshes.view(new lib.Graph(), r))));
 		should(refine.deviation).equal(lib.Meshes.view(new lib.Graph(), r).deviation);
 		replies[2].should.eql({ kind : "done", view : "v", seq : 1, superseded : false });
 	});

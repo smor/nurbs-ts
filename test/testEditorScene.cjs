@@ -5,10 +5,13 @@ var esbuild = require('esbuild');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
 var editorSplit = require('./support/editorSplit.cjs');
+var hash = require('./support/engineHash.cjs');
 
 // The editor draws from the engine's glTF scene (#194, D-17, D-19, D-20): editor/geometry.ts `geometryOf` makes the
 // three.js geometry straight from a scene part, with no split of its own. What it gives is checked against the editor's
-// own split of the flat arrays as main drew them (test/support/editorSplit.cjs, the loop of editor/main.tsx at 8f7c34a):
+// own split of the flat arrays as main drew them (test/support/editorSplit.cjs, the loop of editor/main.tsx at 8f7c34a;
+// since ENGINE_PROTOCOL 2 the replies carry no flat arrays, so they are the packed mesh the scene was made from, built here
+// and checked to be that mesh by test/support/engineHash.cjs `flatOf`):
 // the same vertices, normals and per-vertex faces bit for bit, the same triangles with the same faces, the same box, and
 // after editor/looks.ts `dress` the same index and the same groups. The editor files are bundled with esbuild against the
 // built library, three from node_modules, as test/testEditorPreviews.cjs bundles previews.ts.
@@ -51,10 +54,12 @@ var triangles = function (g) {
 	return out.sort();
 };
 
-// (`looks`: what the editor dressed the flat mesh in on main; a refine reply has none, the editor kept the result's)
-var compare = async function (r, what, looks) {
+// (`flat`: the packed mesh the reply's scene was made from, as the flat reply of main carried it; `looks`: what the editor
+// dressed the flat mesh in on main; a refine reply has none, the editor kept the result's)
+var compare = async function (r, flat, what, looks) {
 	should.exist(r.scene, what + ': the reply has a scene');
-	var part = lib.Scenes.parts(r.scene)[0], g = E.geometryOf(part), m = await mainGeometry(r);
+	(r.pos === undefined).should.be.true(what + ': no flat mesh in the reply (ENGINE_PROTOCOL 2)');
+	var part = lib.Scenes.parts(r.scene)[0], g = E.geometryOf(part), m = await mainGeometry(flat);
 	// the drawn arrays, bit for bit (the views of the scene's buffer, not copies)
 	g.getAttribute('position').array.should.equal(part.vertices.position);
 	bytes(g.getAttribute('position').array).equals(bytes(m.getAttribute('position').array)).should.be.true(what + ': position');
@@ -64,7 +69,7 @@ var compare = async function (r, what, looks) {
 	g.userData.names.should.eql(m.userData.names);
 	g.userData.lit.should.equal(-1);
 	// the same triangles, each on the same face (the scene groups them by material, so their order may differ)
-	g.userData.face.length.should.equal(r.face.length);
+	g.userData.face.length.should.equal(flat.face.length);
 	triangles(g).should.eql(triangles(m), what + ': the triangles and their faces');
 	g.boundingBox.min.toArray().should.eql(m.boundingBox.min.toArray());
 	g.boundingBox.max.toArray().should.eql(m.boundingBox.max.toArray());
@@ -75,7 +80,7 @@ var compare = async function (r, what, looks) {
 	bytes(g.getIndex().array).equals(bytes(m.getIndex().array)).should.be.true(what + ': the dressed index');
 	g.groups.should.eql(m.groups, what + ': the groups');
 	bytes(g.userData.face).equals(bytes(m.userData.face)).should.be.true(what + ': the dressed faces');
-	return { triangles : r.face.length, groups : g.groups.length };
+	return { triangles : flat.face.length, groups : g.groups.length };
 };
 
 // the result and the refine reply of one output, through the engine as the editor asks for them
@@ -84,7 +89,9 @@ var each = async function (d, output, what) {
 	var result = replies.find(function (x) { return x.kind == 'result'; }), refine = replies.find(function (x) { return x.kind == 'refine'; });
 	should.exist(result, what + ': a result'); result.ok.should.be.true(what + ': ' + result.error);
 	should.exist(refine, what + ': a refine reply');
-	return [await compare(result, what + ' (result)', result.looks), await compare(refine, what + ' (refine)', result.looks)];
+	var p = hash.packed(lib, d, output);
+	return [await compare(result, hash.flatOf(lib, result, p), what + ' (result)', result.looks),
+		await compare(refine, hash.flatOf(lib, refine, p), what + ' (refine)', result.looks)];
 };
 
 describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20)', function () {
@@ -127,7 +134,7 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 		result.ok.should.be.true(result.error);
 		var part = lib.Scenes.parts(result.scene)[0];
 		part.groups.length.should.be.above(1, 'two materials: the scene has a triangle group for each');
-		var got = await compare(result, 'union (result)', result.looks);
+		var got = await compare(result, hash.flatOf(lib, result, hash.packed(lib, d)), 'union (result)', result.looks);
 		got.groups.should.be.above(1);
 	});
 

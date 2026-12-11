@@ -8,8 +8,12 @@
 // (`EngineClient` -> `Engine` -> `Meshes`), so the phase's claim "the engine gives the editor's meshes byte for byte" is
 // checked against bytes that were recorded before the move, never against the code that is being checked.
 //
-// A mesh is equal when the little-endian bytes of its pos, idx, face and normal buffers are equal and its names are
-// equal as JSON in UTF-8; an STL file is equal when the whole file is. Both are the first 16 hex characters of a
+// Since PR 3 of #194 (the owner's decision of 2026-12-11) the engine sends each mesh as a glTF scene alone, so a mesh is
+// equal when the arrays of its scene's part are (`digest`: POSITION, NORMAL, the per-vertex face, the index and every
+// corner's exact normal, little-endian, and the names as JSON in UTF-8). The analysis and view digests were re-derived
+// for that, once, at 0c8156a, the last commit whose replies still carried the flat mesh: for each key, the flat digest of
+// the reply (`flatDigest`: the bytes of pos, idx, face and normal, and the names) was checked equal to the one recorded
+// before, then the scene digest of the same reply was recorded in its place. An STL file is equal when the whole file is. Both are the first 16 hex characters of a
 // SHA-256 (`digest` and `fileDigest`, one recipe). The STL file is the one the editor saves for an output: editor/main.tsx
 // requestStl keys the first STL file of an output `<output>#1`, and editor/worker.ts writes it with `printStl`, whose
 // header (`<key>, from nurbs-ts`) is part of the bytes. `collect` takes the STL file from the engine's export request
@@ -34,9 +38,43 @@ function sha(chunks) {
 
 var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
 
-// a packed mesh: its four buffers (little-endian, as on every machine CI runs), then its names as JSON in UTF-8
-function digest(m) {
+// a packed mesh (`Meshes.analysis`, `Meshes.view`): its four buffers (little-endian, as on every machine CI runs), then its
+// names as JSON in UTF-8. The recipe of the digests recorded up to the engine's flat mesh fields (#194, PR 3)
+function flatDigest(m) {
 	return sha([bytes(m.pos), bytes(m.idx), bytes(m.face), bytes(m.normal), Buffer.from(JSON.stringify(m.names), 'utf8')]);
+}
+
+// the built library, read when a scene is first digested (this file is also required by scripts that pass their own)
+var built = null;
+var library = function () { return built || (built = require('../../dist/index.js')); };
+
+// a mesh reply (result, refine or part), or anything with a one-part `scene`: the arrays of its part as Scenes.parts reads
+// them (POSITION, NORMAL, the per-vertex face, the index, every corner's exact normal in the order of the index), then
+// its names as JSON in UTF-8. The engine sends the scene alone since PR 3 of #194 (the owner's decision of 2026-12-11).
+function digest(m) {
+	var parts = library().Scenes.parts(m.scene);
+	if (parts.length != 1) throw new Error('engineHash.digest: the scene has ' + parts.length + ' parts, not one');
+	var p = parts[0], v = p.vertices;
+	return sha([bytes(v.position), bytes(v.normal), bytes(v.face), bytes(p.index), bytes(p.cornerNormals || new Float32Array(0)), Buffer.from(JSON.stringify(p.names), 'utf8')]);
+}
+
+// The packed meshes the engine builds for one output (`Meshes.analysis`, then `Meshes.view`, on a Graph of their own, in the
+// engine's order): the flat arrays the engine no longer sends, for the checks that compare a scene with the mesh it was
+// made from. `{ r, analysis, view }`; `view` is null when there is none.
+function packed(lib, doc, output, resolve) {
+	var g = new lib.Graph(), r = g.evaluate(doc, { output : output, resolve : resolve });
+	return { r : r, analysis : lib.Meshes.analysis(r), view : lib.Meshes.view(g, r) || null };
+}
+
+// the packed mesh (`packed`) that a mesh reply's scene was made from, after checking that it is: the reply's scene and
+// Parts.of of that mesh have one digest (the digest reads no edge, so the scene is made here without them)
+function flatOf(lib, reply, p) {
+	var kind = reply.kind == 'refine' || reply.refine === true ? 'view' : 'analysis', m = p[kind];
+	if (m == null) throw new Error('engineHash.flatOf: no ' + kind + ' mesh to compare with');
+	var none = { pos : new Float32Array(0), idx : new Uint32Array(0) };
+	var made = lib.Parts.of(reply.part || p.r.output, p.r, m, { edges : none, seams : none });
+	if (digest(reply) !== digest(made)) throw new Error('engineHash.flatOf: the reply\'s ' + kind + ' scene is not made from the mesh built here');
+	return m;
 }
 
 // a whole file (an ArrayBuffer or a typed array), byte for byte
@@ -118,7 +156,7 @@ async function collectShelf(lib, resolve) {
 	return out;
 }
 
-module.exports = { FIXTURES : FIXTURES, KEYS : KEYS, digest : digest, fileDigest : fileDigest, looksDigest : looksDigest, collect : collect, collectShelf : collectShelf };
+module.exports = { FIXTURES : FIXTURES, KEYS : KEYS, digest : digest, flatDigest : flatDigest, packed : packed, flatOf : flatOf, fileDigest : fileDigest, looksDigest : looksDigest, collect : collect, collectShelf : collectShelf };
 
 // run as a script: print the records, and end by itself so that a pipe receives every byte
 if (require.main === module) collect(require('../../dist/index.js')).then(function (records) { process.stdout.write(JSON.stringify(records, null, 1) + '\n'); });
