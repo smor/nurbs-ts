@@ -166,6 +166,68 @@ times the scene's building only, and the memory that building leaves to collect,
 it (#194: on the pottery shelf, a share of 2.94% beside an edit 19% slower than before). They show in the "After minus
 before" column, which the page gives in ms and as a percentage of the before time, with the spread of the paired runs. The numbers are of the machine and Node version the page names.
 
+## Pictures of the apps (#194): `screens.mjs`
+
+A change that must not change what the editor or the viewer draws shows it with pictures: the 3D view of every editor
+sample and every viewer example, before and after, with the number of pixels that differ (D-02 on #194: it must be 0).
+The pictures are worth something only if the same build always gives the same picture (D-03), so that comes first.
+
+```
+npm run editor && npm run viewer
+node scripts/check-page/screens.mjs --app editor --repeat 3 --root . --out shots
+node scripts/check-page/screens.mjs --app viewer --repeat 3 --root . --out shots
+```
+
+`--repeat 3` shoots each sample three times, each time in a new browser, and fails the run, naming the sample and the
+count, if any pixel differs between them. `--only <title or id>` (or `--only first`) takes one sample. `--diagnose` prints
+what the browser reports instead of a picture (below). The pictures are `shots/<app>/<id>.<n>.png`.
+
+How a picture is taken:
+
+- The Google Chrome installed on the machine (`--chrome <path>` or the CHROME variable otherwise), headless, driven
+  through the DevTools protocol, which the script speaks over Node's own WebSocket (no package). Every shot starts Chrome
+  on a fresh temporary profile, removed afterwards, with the debugging port chosen by Chrome and bound to 127.0.0.1.
+- WebGL is drawn by SwiftShader, Chrome's CPU implementation of the GPU, not by the machine's GPU: the flags
+  `--use-angle=swiftshader --enable-unsafe-swiftshader` (below).
+- The window is 1024 by 768 at device scale 1, light colour scheme, reduced motion. Every http(s) request is failed: the
+  apps load their fonts from Google Fonts, and a font that arrives in one shot and not in the next would change the
+  picture. The pictures therefore show the system's fallback font, on both sides of a comparison.
+- The editor opens each sample from its link (`#g=` and `editor/storage.ts`'s `encode`), with no saved state; the viewer
+  opens each example from its saved choice (localStorage `verb-viewer`, written before the page's scripts run).
+- A picture is taken when the app has finished, seen from outside and with no change to the apps: a script that runs
+  before the page's own wraps the page's `Worker` and records what is posted to it and what it answers, and the page's
+  errors. The editor has finished when its engine has answered `done` (not superseded) to every evaluate request, one of
+  them for the link's document; the viewer when its worker has answered the example asked. Then two animation frames, and
+  the 3D view's element (the editor's `.view3d`, the viewer's `#stage`) is shot. It is shot again two frames later until
+  two shots in a row are identical.
+- A page that still shows "Building", reported an error or an unhandled rejection, or has not finished after 60 s
+  (`--timeout <s>`) is refused, naming the sample.
+
+### Why the pictures stalled on 2026-12-10
+
+Seen on 2026-12-10: headless Chrome "with SwiftShader" left the 3D view on "Building…" on every page, including one that
+had rendered earlier that day. The flags that session used were not written down. Found on 2026-12-11, with Google Chrome
+159.0.8154.58 on macOS (Apple M5), from what the browser itself reports (`--diagnose`: the console, the exceptions,
+whether a `webgl2` and a `webgl` context can be made, and `SystemInfo.getInfo`'s GPU report), on the editor's vase:
+
+- The cause is when the picture is taken, not SwiftShader. Chrome's own one-shot `--screenshot` shoots the page as soon as
+  it has loaded, before the engine's worker has answered: the picture shows "Building…" and an empty grid, every time.
+  Adding `--virtual-time-budget` (the usual way to "wait for the page") makes it worse: virtual time holds the page's
+  dedicated worker too, so after the budget the engine has answered nothing, and 15 s later still nothing, while the vase
+  is built in about 5 s when time runs. Any page whose drawing waits for a worker stays on "Building…" this way.
+- With SwiftShader the page finishes: `--use-angle=swiftshader --enable-unsafe-swiftshader` gives both contexts on
+  "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)), SwiftShader driver)", and the vase is done in about
+  5.5 s.
+- Other flags, one at a time: `--headless=new` alone draws on the machine's GPU ("ANGLE Metal Renderer: Apple M5"), so the
+  pictures would depend on the machine's GPU and driver. `--disable-gpu` and the older `--use-gl=swiftshader` give no
+  WebGL context at all: three.js throws "Error creating WebGL context" and the editor shows nothing. `--use-angle=swiftshader`
+  alone works through Chrome's "automatic fallback to software WebGL", which Chrome warns is deprecated; the opt-in
+  `--enable-unsafe-swiftshader` is kept so that the flags keep working when the fallback goes. ("Unsafe" is about running
+  untrusted pages on a CPU renderer; here the browser opens only the built apps from file://, with the network off.)
+
+The fix is on the tool's side: the pictures wait for the app's own last answer, as described above, and use the two
+flags. The vase in the editor and the first viewer example shot three times each gave identical pictures.
+
 ## A change with nothing visible
 
 A change with nothing to see (a refactoring, a speed-up, a tool) says so in its finding, and shows that nothing
