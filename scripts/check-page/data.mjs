@@ -238,7 +238,11 @@ export function inside(root, p) {
  */
 export function componentsNextTo(root, file) {
 	const dir = path.join(root, path.dirname(file));
-	return use => JSON.parse(readFileSync(path.join(dir, inside(dir, use)), 'utf8'));
+	return use => {
+		const rel = path.relative(dir, path.resolve(dir, use));
+		if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`refused: the component ${use} is outside the folder of ${file}`);
+		return JSON.parse(readFileSync(path.join(dir, rel), 'utf8'));
+	};
 }
 
 // ---------------------------------------------------------------- scenes (#194)
@@ -370,7 +374,13 @@ const baseline = () => BASELINE ??= JSON.parse(readFileSync(path.join(HERE, '..'
  */
 export async function engineParts(lib, doc, outputs, resolve = undefined) {
 	if (typeof lib.EngineClient?.local !== 'function' || outputs.length === 0) return null;
-	const view = lib.EngineClient.local(new lib.Engine({ resolve })).view('check-page'), got = new Map();
+	const client = lib.EngineClient.local(new lib.Engine({ resolve }));
+	try { return await asked(client.view('check-page'), doc, outputs); } finally { client.close?.(); } // (an older build's client has no close)
+}
+
+// engineParts's questions to one view of the engine
+async function asked(view, doc, outputs) {
+	const got = new Map();
 	const piece = r => ({ scene: r.scene, mesh: { pos: r.pos, idx: r.idx, face: r.face, names: r.names, normal: r.normal } });
 	if (outputs.length === 1) {
 		const replies = await view.run({ doc, output: outputs[0] }), result = replies.find(r => r.kind === 'result');

@@ -107,7 +107,7 @@ describe('check pages (#278)', function () {
 		var parts = await D.engineParts(L, d, [ 'flywheel-1' ], resolve), f = parts.get('flywheel-1');
 		should(f.error).be.undefined();
 		f.analysis.scene.buffers.length.should.equal(1);
-		(function () { resolve('../wires/curve-shared.graph.json'); }).should.throw(/outside the repository/);
+		(function () { resolve('../wires/curve-shared.graph.json'); }).should.throw(/the component \.\.\/wires\/curve-shared\.graph\.json is outside the folder of test\/fixtures\/formats\/crank-pair\.graph\.json/);
 	});
 
 	it('reports triangles that pass to the neighbouring face, over the same vertices and triangles, as face boundaries and nothing else', async function () {

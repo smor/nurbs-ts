@@ -217,7 +217,7 @@ export function transferOf(entries) {
  * Wraps `Parts.lines` and `Parts.of` of a loaded library with timers (the engine calls them through the class, so replacing
  * the static property wraps the engine's calls). A call counts only while `stats.active`, and a call inside another is part
  * of the outer one. `Parts.of` calls `Scenes.part`, so its time holds the whole glTF scene as built: the per-face split,
- * its normals, the copy of every corner's exact normal, the feature IDs, the materials, the JSON and the buffer.
+ * its normals, the corners whose exact normal is not their vertex's, the feature IDs, the materials, the JSON and the buffer.
  *
  * @returns the stats (`acc` ms spent, `calls` of Parts.of) and `restore`
  */

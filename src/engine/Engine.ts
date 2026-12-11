@@ -1,6 +1,7 @@
 import { Graph, GraphError } from "../model/Graph.js";
 import type { GraphDocument, GraphOptions, GraphResult, GraphValue, GraphValues } from "../model/Graph.js";
 import { Scenes } from "../scene/Scene.js";
+import type { Scene } from "../scene/Scene.js";
 import { Meshes } from "./Meshes.js";
 import { Parts } from "./Parts.js";
 import type { PartLines } from "./Parts.js";
@@ -23,6 +24,21 @@ const looksOf = ( r : GraphResult ) : Array<EngineLook> | undefined => Parts.loo
 const yieldToQueue = () => new Promise<void>( res => setTimeout( res, 0 ) );
 
 const messageOf = ( err : unknown ) : string => err instanceof Error ? err.message : String( err );
+
+// A result's edges and seams (`Parts.lines`), or why they could not be drawn
+const linesOf = ( r : GraphResult ) : PartLines | { error : string } => {
+    try { return Parts.lines( r ); } catch (err) { return { error : messageOf( err ) }; }
+};
+
+// The scene of one reply and its buffers to hand over, or, when it cannot be built, why: a scene that fails never takes
+// the reply's flat mesh, or the rest of a shelf, with it (#194)
+const sceneOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.of>[2], lines : PartLines | { error : string } ) : { part : { scene : Scene } | { sceneError : string }, transfer : Array<ArrayBuffer> } => {
+    if ("error" in lines) return { part : { sceneError : `the edges could not be drawn: ${lines.error}` }, transfer : [] };
+    try {
+        const { scene } = Parts.of( id, r, mesh, lines );
+        return { part : { scene }, transfer : Scenes.transfer( scene ) };
+    } catch (err) { return { part : { sceneError : messageOf( err ) }, transfer : [] }; }
+};
 
 // the buffers of the previews' typed arrays, to transfer with the reply (each preview made its own)
 const buffersOf = ( values : Array<GraphValue> ) : Array<ArrayBuffer> => values.flatMap( v => {
@@ -172,11 +188,11 @@ export class Engine {
         // the analysis mesh of some results (#220)
         const a = Meshes.analysis( r ), ms = performance.now() - t, found = this.values( doc );
         // the result's edges and seams once; each reply's scene writes them into its own buffer (PD-7)
-        const lines = Parts.lines( r ), { scene } = Parts.of( r.output, r, a, lines );
+        const lines = linesOf( r ), sa = sceneOf( r.output, r, a, lines );
         say( { kind : "result", view, seq, ok : true, pos : a.pos, idx : a.idx, face : a.face, names : a.names, normal : a.normal, ms,
             volume : r.result.report.volume, faces : r.faceNames.length, verdict : { kind : r.verdict.kind, reasons : r.verdict.reasons }, nodes : r.nodes,
-            model : r.model, params : r.parameters, looks : looksOf( r ), values : found.values, scene, ...(found.error != null ? { error : found.error } : {}) },
-            [...a.transfer, ...Scenes.transfer( scene ), ...buffersOf( found.values )] );
+            model : r.model, params : r.parameters, looks : looksOf( r ), values : found.values, ...sa.part, ...(found.error != null ? { error : found.error } : {}) },
+            [...a.transfer, ...sa.transfer, ...buffersOf( found.values )] );
         if (await this.superseded( send, view, seq )) {
             say( { kind : "done", view, seq, superseded : true } );
             return;
@@ -184,9 +200,9 @@ export class Engine {
         const v = Meshes.view( this.graph, r );
         if (v != null) {
             // complete by itself: the same lines and looks as the result reply's scene, in a buffer of its own
-            const { scene : viewScene } = Parts.of( r.output, r, v, lines );
-            say( { kind : "refine", view, seq, refine : true, pos : v.pos, idx : v.idx, face : v.face, names : v.names, normal : v.normal, deviation : v.deviation, scene : viewScene },
-                [...v.transfer, ...Scenes.transfer( viewScene )] );
+            const sv = sceneOf( r.output, r, v, lines );
+            say( { kind : "refine", view, seq, refine : true, pos : v.pos, idx : v.idx, face : v.face, names : v.names, normal : v.normal, deviation : v.deviation, ...sv.part },
+                [...v.transfer, ...sv.transfer] );
         }
         say( { kind : "done", view, seq, superseded : false } );
     }
@@ -197,7 +213,7 @@ export class Engine {
         this.newest( send ).set( view, seq );
         const t = performance.now();
         const names = Object.keys( doc.outputs ?? {} );
-        const nodes : GraphResult["nodes"] = {}, failed : Array<string> = [], failures : ShelfReply["failures"] = [], off : Array<string> = [], built : Array<[string, GraphResult, PartLines]> = [];
+        const nodes : GraphResult["nodes"] = {}, failed : Array<string> = [], failures : ShelfReply["failures"] = [], off : Array<string> = [], built : Array<[string, GraphResult, PartLines | { error : string }]> = [];
         let params : GraphResult["parameters"] = {};
         let volume = 0, buildable = 0, unproven = 0;
         const stale = async () => {
@@ -222,10 +238,10 @@ export class Engine {
             params = { ...params, ...r.parameters };
             if (r.verdict.kind == "buildable") buildable++; else if (r.verdict.kind == "unproven") unproven++;
             // the output's edges and seams once, kept with it for its view part (PD-7)
-            const lines = Parts.lines( r ), { scene } = Parts.of( name, r, a, lines );
+            const lines = linesOf( r ), sa = sceneOf( name, r, a, lines );
             built.push( [name, r, lines] );
-            say( { kind : "part", view, seq, part : name, pos : a.pos, idx : a.idx, face : a.face, names : a.names, normal : a.normal, verdict : r.verdict.kind, looks : looksOf( r ), scene },
-                [...a.transfer, ...Scenes.transfer( scene )] );
+            say( { kind : "part", view, seq, part : name, pos : a.pos, idx : a.idx, face : a.face, names : a.names, normal : a.normal, verdict : r.verdict.kind, looks : looksOf( r ), ...sa.part },
+                [...a.transfer, ...sa.transfer] );
         }
         const shown = names.length - off.length;
         say( { kind : "shelf", view, seq, ok : failed.length == 0, shelf : true, off, ms : performance.now() - t, volume, faces : 0, nodes, params,
@@ -236,9 +252,9 @@ export class Engine {
             if (await stale()) return;
             const v = Meshes.view( this.graph, r );
             if (v != null) {
-                const { scene } = Parts.of( name, r, v, lines );
-                say( { kind : "part", view, seq, part : name, refine : true, pos : v.pos, idx : v.idx, face : v.face, names : v.names, normal : v.normal, verdict : r.verdict.kind, looks : looksOf( r ), deviation : v.deviation, scene },
-                    [...v.transfer, ...Scenes.transfer( scene )] );
+                const sv = sceneOf( name, r, v, lines );
+                say( { kind : "part", view, seq, part : name, refine : true, pos : v.pos, idx : v.idx, face : v.face, names : v.names, normal : v.normal, verdict : r.verdict.kind, looks : looksOf( r ), deviation : v.deviation, ...sv.part },
+                    [...v.transfer, ...sv.transfer] );
             }
         }
         say( { kind : "done", view, seq, superseded : false } );

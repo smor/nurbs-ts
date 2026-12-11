@@ -148,7 +148,10 @@ are the mesh split per face as the editor draws it; every triangle corner keeps 
 bit; it has the output's edges and seams and the result's looks as materials, so each scene is complete by itself (the refine
 reply's too). The flat arrays stay exactly as they were, and stay until the apps no longer read them, so a page or a Node
 script that ignores `scene` is unchanged. The parts of one request together make the document's scene (`Scenes.merge`); the
-engine never lays them out, the apps arrange the parts and the engine reports exact bounds.
+engine never lays them out, the apps arrange the parts and the engine reports exact bounds. A scene that cannot be built
+(`Scenes.part` refuses a non-finite number or more than 2^24 face names; the edges can fail to draw) leaves only itself out:
+that reply carries `sceneError`, the reason, instead of `scene`, and keeps its flat mesh; a shelf sends every other part
+and its `shelf` reply as before.
 
 `scene` costs no copy: the scene's vertices are split per face, so it cannot share the flat arrays and has an ArrayBuffer of
 its own, which joins the reply's transfer list and is handed over like the flat arrays are. Only the small glTF JSON object
@@ -157,8 +160,8 @@ is cloned. What a reply hands over grows by the size of that buffer, which is ab
 buffer of a reply is in its transfer list once, reads `byteLength` 0 on the sending side after the post, and that no
 buffer is shared between the flat arrays and the scene). A part's edges and seams are computed once per result
 (`Parts.lines`) and written into each reply's own buffer, so one reply's transfer never detaches another reply's lines.
-Adding `scene` does not change `ENGINE_PROTOCOL` (an added field does not), and `scene` is a protocol field: a request extra
-of that name is refused.
+Adding `scene` and `sceneError` does not change `ENGINE_PROTOCOL` (an added field does not), and both are protocol fields: a
+request extra of either name is refused.
 
 **result**: the first answer to an evaluate request for one output.
 

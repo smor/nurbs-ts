@@ -263,7 +263,7 @@ const cornerNormalsOf = ( scene : Scene, own : { corners? : unknown, normals? : 
     if (own.corners == null && own.normals == null) return out;
     if (typeof own.corners != "number" || typeof own.normals != "number") throw new Error( `${what}: corners and normals come together` );
     const corners = Scenes.array( scene, own.corners ), values = floatsOf( scene, own.normals, "corner normals: normals" );
-    if (!(corners instanceof Uint32Array)) throw new Error( `${what}: the corners are not UNSIGNED_INT` );
+    if (!(corners instanceof Uint32Array) || scene.gltf.accessors![own.corners].type != "SCALAR") throw new Error( `${what}: the corners are not SCALAR UNSIGNED_INT` );
     if (values.length != 3 * corners.length) throw new Error( `${what}: ${corners.length} corners, ${values.length / 3} normals` );
     const vb = bitsOf( values );
     for (let i = 0; i < corners.length; i++) {
@@ -614,7 +614,9 @@ export class Scenes {
             let at = 0;
             tris.forEach( ( p, i ) => { part.groups.push( { start : at, count : arrays[i].length / 3, material : p.material ?? null } ); at += arrays[i].length / 3; } );
             const c = ours( mesh )["cornerNormals"];
-            if (typeof c == "object" && c != null) part.cornerNormals = cornerNormalsOf( scene, c, part.index, part.vertices.normal, g.accessors![posAcc].count );
+            // (a number is the layout of PR 1 of #194, an accessor of every corner, never released: refused, not misread)
+            if (c !== undefined && (typeof c != "object" || c == null || Array.isArray( c ))) throw new Error( "Scenes.parts: the corner normals are not { corners, normals }" );
+            if (c !== undefined) part.cornerNormals = cornerNormalsOf( scene, c, part.index, part.vertices.normal, g.accessors![posAcc].count );
         }
         for (const kind of ["edges", "seams"] as const) {
             const p = prims.find( q => role( q ) == kind );

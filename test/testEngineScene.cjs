@@ -58,12 +58,14 @@ describe("the engine's scenes (src/engine)", function () {
 			await checks.checkPart(lib, result.scene, result, 'vase');
 		});
 
-		it("lists `scene` among the protocol's fields, so that a request extra of that name is refused", async function () {
-			lib.PROTOCOL_FIELDS.should.containEql("scene");
+		it("lists `scene` and `sceneError` among the protocol's fields, so that a request extra of either name is refused", async function () {
 			lib.ENGINE_PROTOCOL.should.equal(1);
-			var replies = await lib.EngineClient.local().view("v").run({ doc : doc('test/fixtures/formats/cone-cut.graph.json'), scene : 1 });
-			replies.map(function (r) { return r.kind; }).should.eql(["refused"]);
-			replies[0].error.should.match(/"scene"/);
+			for (var k of [ "scene", "sceneError" ]) {
+				lib.PROTOCOL_FIELDS.should.containEql(k);
+				var replies = await lib.EngineClient.local().view("v").run(Object.assign({ doc : doc('test/fixtures/formats/cone-cut.graph.json') }, { [k] : 1 }));
+				replies.map(function (r) { return r.kind; }).should.eql(["refused"]);
+				replies[0].error.should.match(new RegExp('"' + k + '"'));
+			}
 		});
 	});
 	// every ArrayBuffer reachable from a message: the buffers of typed arrays, and ArrayBuffers themselves, each once
@@ -131,6 +133,49 @@ describe("the engine's scenes (src/engine)", function () {
 		}
 		return part;
 	};
+
+	describe("a scene that cannot be built", function () {
+		this.timeout(budget(600000));
+
+		// Parts.of throws for one output, as Scenes.part does on a non-finite number or too many names (#194 review)
+		var breaking = async function (broken, run) {
+			var orig = lib.Parts.of;
+			lib.Parts.of = function (id) { if (id === broken) throw new Error('no scene for ' + id); return orig.apply(lib.Parts, arguments); };
+			try { return await run(); } finally { lib.Parts.of = orig; }
+		};
+
+		it("leaves only that reply's scene out: the result and refine replies still carry their meshes, with the reason @slow", async function () {
+			var d = doc(VASE), out = Object.keys(d.outputs)[0];
+			var replies = await breaking(out, function () { return lib.EngineClient.local().view('v').run({ doc : d, output : out }); });
+			replies.map(function (r) { return r.kind; }).should.eql([ 'result', 'refine', 'done' ]);
+			replies.slice(0, 2).forEach(function (r) {
+				should(r.scene).be.undefined();
+				r.sceneError.should.equal('no scene for ' + out);
+				(r.idx.length / 3).should.be.above(1000);
+				r.face.length.should.equal(r.idx.length / 3);
+			});
+			replies[0].ok.should.be.true();
+			replies[0].volume.should.be.above(0);
+		});
+
+		it("leaves one output's scene out of a shelf: every part still comes, the others with their scenes, and the shelf reply is ok @slow", async function () {
+			var italy = doc(ITALY), first = Object.keys(italy.outputs).slice(0, 3), kept = {};
+			first.forEach(function (n) { kept[n] = italy.outputs[n]; });
+			italy.outputs = kept;
+			var replies = await breaking(first[1], function () { return lib.EngineClient.local().view('v').run({ doc : italy, shelf : true }); });
+			var shelf = replies.find(function (r) { return r.kind === 'shelf'; });
+			shelf.ok.should.be.true();
+			shelf.failures.should.eql([]);
+			var parts = replies.filter(function (r) { return r.kind === 'part'; });
+			parts.length.should.equal(6);
+			parts.forEach(function (r) {
+				(r.idx.length / 3).should.be.above(0);
+				if (r.part === first[1]) { should(r.scene).be.undefined(); r.sceneError.should.equal('no scene for ' + first[1]); }
+				else { should(r.sceneError).be.undefined(); lib.Scenes.parts(r.scene)[0].id.should.equal(r.part); }
+			});
+			replies[replies.length - 1].kind.should.equal('done');
+		});
+	});
 
 	describe("the replies cross a real worker boundary", function () {
 		this.timeout(budget(600000));

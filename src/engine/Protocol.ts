@@ -79,7 +79,9 @@ export type ResultReply = {
      * the small glTF JSON object is cloned. The parts of one request together make the document's scene
      * (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
      */
-    scene : Scene;
+    scene? : Scene;
+    /** Why this reply's scene could not be built (then `scene` is absent; the flat mesh is sent all the same); absent otherwise. */
+    sceneError? : string;
 } & MeshArrays | {
     kind : "result";
     view : string;
@@ -110,7 +112,9 @@ export type RefineReply = {
      * reply (transferred, never copied); only the small glTF JSON object is cloned. The parts of one request together
      * make the document's scene (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
      */
-    scene : Scene;
+    scene? : Scene;
+    /** Why this reply's scene could not be built (then `scene` is absent; the flat mesh is sent all the same); absent otherwise. */
+    sceneError? : string;
 } & MeshArrays;
 
 /**
@@ -185,7 +189,9 @@ export type PartReply = {
      * reply (transferred, never copied); only the small glTF JSON object is cloned. The parts of one request together
      * make the document's scene (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
      */
-    scene : Scene;
+    scene? : Scene;
+    /** Why this reply's scene could not be built (then `scene` is absent; the flat mesh is sent all the same); absent otherwise. */
+    sceneError? : string;
 } & MeshArrays;
 
 /** The answer after every analysis mesh of a shelf: its outputs together, then the view meshes follow. */
@@ -247,7 +253,7 @@ export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply |
 export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
     "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
     "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
-    "off", "data", "triangles", "superseded", "values", "scene",
+    "off", "data", "triangles", "superseded", "values", "scene", "sceneError",
 ] );
 
 /**

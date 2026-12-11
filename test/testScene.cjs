@@ -189,7 +189,9 @@ describe("the scene (src/scene): the engine's part builder", function () {
 		broken(function (s, own, c) { c[c.length - 1] = 3 * v.packed.idx.length; }).should.throw(/corner \d+ is out of range/);
 		broken(function (s, own, c) { var t = c[0]; c[0] = c[1]; c[1] = t; }).should.throw(/not in increasing order/);
 		broken(function (s, own, c, acc) { acc.count -= 1; }).should.throw(/\d+ corners, \d+ normals/);
-		broken(function (s, own) { own.corners = own.normals; }).should.throw(/the corners are not UNSIGNED_INT/);
+		broken(function (s, own) { own.corners = own.normals; }).should.throw(/the corners are not SCALAR UNSIGNED_INT/);
+		broken(function (s, own, c, acc) { acc.type = 'VEC3'; acc.count = Math.floor(acc.count / 3); }).should.throw(/the corners are not SCALAR UNSIGNED_INT/);
+		[ 3, [], null ].forEach(function (x) { broken(function (s) { s.gltf.meshes[0].extras['nurbs-ts'].cornerNormals = x; }).should.throw(/the corner normals are not \{ corners, normals \}/); });
 		broken(function (s) { var p = s.gltf.meshes[0].primitives[0]; s.gltf.accessors[p.attributes.NORMAL].count -= 1; }).should.throw(/NORMAL is not one per vertex/);
 	});
 });

@@ -156,9 +156,10 @@ How it measures:
 
 Limits: this is Node on one machine, not the browser (its drawing time comes in the pull request that makes the editor draw the
 scene). The per-face split is moved, not added: when the editor draws the scene's split instead of splitting on the page, the
-page's own split goes away, and this measurement does not subtract it, so the share is an upper bound of the share of the whole
-edit-to-picture time. The share times the scene's building (not its transfer or its reading); the transfer shows in the
-redraw time of the after build and in the bytes. The numbers are of the machine and Node version the page names.
+page's own split goes away, and this measurement does not subtract it. The share is not the whole cost of the scene: it
+times the scene's building only, and the memory that building leaves to collect, the transfer and the reading fall outside
+it (#194: on the pottery shelf, a share of 2.94% beside an edit 19% slower than before). They show in the "After minus
+before" column, which the page gives in ms and as a percentage of the before time, with the spread of the paired runs. The numbers are of the machine and Node version the page names.
 
 ## A change with nothing visible
 
