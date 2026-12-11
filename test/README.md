@@ -50,7 +50,8 @@ adjustments (#297, part of the routine in #296):
 
 The first two are ratchets: `npm run ratchets` (in both levels) fails when either is higher than on the merge base
 with `origin/main`, and `check-ratchets` fails when that check is taken out of the script. On 2026-12-11 they stood
-at 459 and 11. `--json` prints the counts and the files for other tools.
+at 459 and 11. Like the other ratchets, the check passes with a note when `origin/main` is not there (run
+`git fetch` first). `--json` prints the counts and the files for other tools.
 
 ### Running one spec
 

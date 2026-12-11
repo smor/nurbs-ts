@@ -148,6 +148,16 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.match(/tolerance-literals 0, silent-catches 0/);
 		});
 
+		it('a throw in a nested function, a property name or a rebound name does not make a catch speak', function(){
+			write(dir, 'src/solid/C.ts', [
+				'export function a(){ try { g(); } catch (e) { const f = () => { throw new Error("later"); }; return f; } }',
+				'export function b(o : any){ try { g(); } catch (e) { o.e = 1; return { e : 2 }; } }',
+				'export function c(){ try { g(); } catch (e) { return [ 1 ].map(e => e); } }',
+				'export function d(){ try { g(); } catch (e) { return [ 1 ].map(x => x + String(e)); } }', // reads e: speaks
+				'' ].join('\n'));
+			signs()['silent-catches'].now.should.equal(2 + 3);
+		});
+
 		it('a tolerance named in Constants.ts does not count', function(){
 			write(dir, 'src/core/Constants.ts', 'export class Constants { static TOLERANCE = 1e-6; static EPSILON = 1e-3; static ANGLE = 1e-12; }\n');
 			audit([ '--check' ]).status.should.equal(0);

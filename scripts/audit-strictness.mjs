@@ -63,19 +63,36 @@ function calleeName(e) {
     return null;
 }
 
-// no `throw` in the block, and the caught binding (if any) is never read
+// No `throw` in the block, and the caught binding (if any) is never read. A throw inside a nested function doesn't
+// speak for the catch (it runs later, if ever); a property name (`o.e`, `{ e: 1 }`) is not a read, and neither is a
+// name inside a nested function that binds the same name again (`xs.map(e => e)`).
 function silent(clause) {
     const decl = clause.variableDeclaration;
     const names = new Set();
     if (decl) collectNames(decl.name, names);
     let speaks = false;
-    const visit = n => {
+    const visit = (n, inner, bound) => {
         if (speaks) return;
-        if (ts.isThrowStatement(n) || (ts.isIdentifier(n) && names.has(n.text))) { speaks = true; return; }
-        ts.forEachChild(n, visit);
+        if (ts.isThrowStatement(n) && !inner) { speaks = true; return; }
+        if (ts.isIdentifier(n) && bound.has(n.text) && !isPropertyName(n)) { speaks = true; return; }
+        if (ts.isFunctionLike(n)) {
+            const rebound = new Set();
+            for (const p of n.parameters ?? []) collectNames(p.name, rebound);
+            if (n.name && ts.isIdentifier(n.name)) rebound.add(n.name.text);
+            const still = new Set([ ...bound ].filter(x => !rebound.has(x)));
+            ts.forEachChild(n, c => { if (!(n.parameters ?? []).includes(c)) visit(c, true, still); });
+            return;
+        }
+        ts.forEachChild(n, c => visit(c, inner, bound));
     };
-    visit(clause.block);
+    visit(clause.block, false, names);
     return !speaks;
+}
+
+function isPropertyName(id) {
+    const p = id.parent;
+    return (ts.isPropertyAccessExpression(p) && p.name === id) || (ts.isPropertyAssignment(p) && p.name === id) ||
+        (ts.isMethodDeclaration(p) && p.name === id) || (ts.isPropertyDeclaration(p) && p.name === id);
 }
 
 function collectNames(name, into) {
