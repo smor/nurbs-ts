@@ -3,7 +3,7 @@
 // with SwiftShader (Chrome's CPU implementation of the GPU). See docs/check-pages.md, "Pictures of the apps".
 //
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] [--only <sample>] [--repeat N] --out <dir>
-//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--only <sample>] --out <dir>
+//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--only <sample>] [--repeat N] --out <dir>
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --only <sample> --diagnose [--flags "<flags>"]
 //
 // <apps> is editor, viewer or editor,viewer. Both roots' apps are built by the caller (npm run editor && npm run viewer);
@@ -496,7 +496,8 @@ export const differWords = n => n === 1 ? '1 pixel differs' : `${n} pixels diffe
 
 /**
  * Shoots each sample of `apps` on the two roots, alternating which goes first from one sample to the next so that a
- * drift of the machine falls on both, and writes `<out>/<app>/<id>.before.png`, `.after.png`, `.diff.png` when they
+ * drift of the machine falls on both (with `--repeat N`, each build N times, its shots required identical), and writes
+ * `<out>/<app>/<id>.before.png`, `.after.png`, `.diff.png` when they
  * differ, and `<out>/screens.json`: the browser, the flags, both roots' commits, and per app and sample the two
  * pictures' paths (relative to screens.json), their size and the count of differing pixels. A sample missing from one
  * root is recorded with `missing` naming the root; one that could not be shot with `refused` and its reason, and the run
@@ -505,7 +506,8 @@ export const differWords = n => n === 1 ? '1 pixel differs' : `${n} pixels diffe
 async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 	const out = path.resolve(opt.out);
 	const roots = { before, after: root };
-	const record = { chrome: null, flags, window: WINDOW, made: new Date().toISOString(), before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, apps: [] };
+	const repeat = Number(opt.repeat);
+	const record = { chrome: null, flags, window: WINDOW, repeat, made: new Date().toISOString(), before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, apps: [] };
 	let n = 0;
 	for (const app of opt.apps) {
 		const dir = path.join(out, app);
@@ -519,11 +521,18 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 			let refused = null;
 			for (const side of n++ % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]) {
 				try {
-					const r = await shoot(app, side === 'before' ? other : s, { chrome, flags, timeout });
-					record.chrome = r.chrome;
-					writeFileSync(path.join(dir, `${s.id}.${side}.png`), r.png);
-					got[side] = r;
-					log(`${app} "${s.title}" ${side} (${roots[side]}): ${r.width} by ${r.height}, ${(r.ms / 1000).toFixed(1)} s${r.notes.length ? ', note: ' + r.notes[0] : ''}`);
+					// with --repeat N, each build is shot N times and its shots must be identical before the pair is compared
+					const shots = [];
+					for (let k = 0; k < repeat; k++) {
+						const r = await shoot(app, side === 'before' ? other : s, { chrome, flags, timeout });
+						record.chrome = r.chrome;
+						shots.push(r);
+						log(`${app} "${s.title}" ${side} (${roots[side]})${repeat > 1 ? ` shot ${k + 1}/${repeat}` : ''}: ${r.width} by ${r.height}, ${(r.ms / 1000).toFixed(1)} s${r.notes.length ? ', note: ' + r.notes[0] : ''}`);
+					}
+					const first = decode(shots[0].png), counts = shots.slice(1).map(x => diff(first, decode(x.png)).count);
+					if (counts.some(c => c > 0)) throw new Error(`its ${repeat} shots of the same build differ, by ${counts.join(', ')} pixels against the first`);
+					writeFileSync(path.join(dir, `${s.id}.${side}.png`), shots[0].png);
+					got[side] = shots[0];
 				} catch (e) {
 					refused = `${side}: ${e.message}`;
 					log(`${app} "${s.title}" ${refused}`);
@@ -574,6 +583,8 @@ export async function run(argv, log = () => {}) {
 		return out;
 	}
 	if (opt.out === null) throw new Error('give --out <dir>');
+	const repeat = Number(opt.repeat);
+	if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`--repeat ${opt.repeat}: give a whole number of shots, 1 or more`);
 	if (before !== null) {
 		for (const r of [ root, before ]) {
 			const dirty = stateOf(r).dirty;
@@ -581,8 +592,6 @@ export async function run(argv, log = () => {}) {
 		}
 		return pairs(opt, root, before, { chrome, flags, timeout }, log);
 	}
-	const repeat = Number(opt.repeat);
-	if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`--repeat ${opt.repeat}: give a whole number of shots, 1 or more`);
 	const results = [], unstable = [];
 	for (const app of opt.apps) {
 		const dir = path.join(path.resolve(opt.out), app);

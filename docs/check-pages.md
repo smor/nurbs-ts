@@ -254,14 +254,16 @@ flags. The vase in the editor and the first viewer example shot three times each
 With `--before <root>` the script shoots every sample on both builds, once each, the order of the two builds alternating
 from one sample to the next, and writes `<out>/screens.json` with, per app and sample, the two pictures
 (`<out>/<app>/<id>.before.png` and `.after.png`), their size and the number of pixels that differ in any channel (no
-tolerance), plus a difference picture (`.diff.png`, the differing pixels in red) when that number is not 0. Both trees must
+tolerance), plus a difference picture (`.diff.png`, the differing pixels in red) when that number is not 0. With
+`--repeat 3` each build is shot three times per sample, and its three shots must be identical before the pair is
+compared (a sample whose shots differ is recorded as not shot, and the run fails); the band then says so. Both trees must
 be committed and both apps built (`npm run editor && npm run viewer` in each root; a build older than its sources is
 refused). The before root is made as in "Making one", step 2, at the commit to compare with:
 
 ```
 (cd "$BEFORE" && npm run build && npm run editor && npm run viewer)
 npm run editor && npm run viewer
-node scripts/check-page/screens.mjs --app editor,viewer --root . --before "$BEFORE" --out shots
+node scripts/check-page/screens.mjs --app editor,viewer --root . --before "$BEFORE" --repeat 3 --out shots
 npm run check-page -- --texts texts.json --out index.html --screens shots/screens.json ...
 ```
 

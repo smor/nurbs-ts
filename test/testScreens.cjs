@@ -288,6 +288,12 @@ describe('the pictures of the apps: the band of the check page (#194)', function
 		var counts = nodes.filter(function (n) { return n && n.tagName === 'P' && /pixels? differ/.test(n.textContent); });
 		counts.map(function (n) { return n.className; }).should.eql([ 'count', 'count changed' ]);
 		doc.byId['screens-lead'].textContent.should.match(/^2 pairs of pictures, 1 of them not identical/);
+		doc.byId['screens-lead'].textContent.should.containEql('Each build was shot once for this page');
+		// a record of a run that shot each build three times says so
+		screens.repeat = 3;
+		var again = B.page(data(screens), { title: 'x' }), doc3 = fakeDocument(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(again)[1]);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc3 });
+		doc3.byId['screens-lead'].textContent.should.containEql('Each build was shot 3 times, each time in a new browser, and its 3 shots were identical');
 	});
 
 	it('refuses a screens.json whose count disagrees with its pictures, and one that names a file outside its folder', function () {

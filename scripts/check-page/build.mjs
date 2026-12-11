@@ -100,7 +100,7 @@ export function screensData(file) {
 		return { id: s.id, title: s.title, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
 			beforePng: bytes.before.toString('base64'), afterPng: bytes.after.toString('base64'), diffPng: d !== null && d.count > 0 ? encode(d.image).toString('base64') : null };
 	}) }));
-	return { chrome: record.chrome, flags: record.flags, window: record.window, made: record.made, before: record.before, after: record.after, apps };
+	return { chrome: record.chrome, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, apps };
 }
 
 /** Why data measured earlier cannot be used for the checkout at `root`, or null when it can. */
