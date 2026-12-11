@@ -106,6 +106,15 @@ li{margin-bottom:6px}
   <p class="no" id="scene-error"></p>
 </section>
 <!--/scene-file-->
+<!--speed-->
+<section class="band" id="speed-band">
+  <h2>Speed: what the scene costs</h2>
+  <p id="speed-lead"></p>
+  <div class="scroll"><table class="stack" id="speed-table"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <p class="meta" id="speed-split"></p>
+  <p class="meta" id="speed-meaning"></p>
+</section>
+<!--/speed-->
 <!--scenes-->
 <style>#scenes-table td:first-child{min-width:12em}</style>
 <section class="band" id="scenes-band">
@@ -344,6 +353,42 @@ $('scene-input').addEventListener('change', async e => {
 }
 </script>
 <!--/scene-file-->
+<!--speed-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const S = D.speed, rows = S.samples;
+const ms = x => x.toFixed(x < 10 ? 2 : 1), pct = x => (100 * x).toFixed(2) + '%';
+const sp = x => ms(x.median) + ' (' + ms(x.p25) + ' to ' + ms(x.p75) + ')';
+const kb = n => n < 1024 ? n.toFixed(0) + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(2) + ' MB';
+const tick = (ok, why) => ok ? el('span', { className: 'yes', textContent: '\u2713' }) : el('span', {}, el('span', { className: 'no', textContent: '\u2717' }), why ? el('span', { className: 'diff', textContent: why }) : '');
+const timed = rows.filter(r => r.edit !== null), over = timed.filter(r => !r.addedOk), notTimed = rows.filter(r => r.edit === null);
+$('speed-lead').textContent = 'Measured in Node, on ' + S.machine.cpu + ' (' + S.machine.cores + ' cores, Node ' + S.machine.node + '), the engine as the editor drives it: one engine per sample and build, each build in a Node process of its own, kept across edits, from sending an edited document to receiving the reply that redraws the picture (the result, or the shelf for a document with a shelf view). Each row is the median of ' + S.runs + ' runs (after ' + S.warmups + ' discarded), with the 25th to 75th percentile in brackets; each run edits the document to a value never evaluated before, and the builds take turns, before then after and after then before, so that drift falls on both. Before is ' + S.before.short + ' (main before the scene), after is ' + S.commit.short + '. The verdict is what the after build adds to the edit: the median of the paired differences (after minus before, run by run) over the before median, at most ' + pct(S.limit) + '. Beside it, for information, the scene\'s share is measured inside each run: the time spent building the glTF scene (the edges, the split per face and its normals, the corners whose exact normal is not their vertex\'s, the glTF JSON and its buffer), over the rest of that same run\'s time. ' +
+  (over.length ? over.length + ' of ' + timed.length + ' samples are over ' + pct(S.limit) + ': ' + over.map(r => r.title).join('; ') + '.' : 'All ' + timed.length + ' timed samples are at most ' + pct(S.limit) + '.') + (notTimed.length ? ' Not timed: ' + notTimed.map(r => r.title + ' (' + r.reason + ')').join('; ') + '.' : '');
+const heads = [ 'Sample', 'Before, ms', 'After, ms', 'After minus before, ms', 'Added to the edit', 'The scene\'s own share', 'Bytes handed over, before', 'Bytes handed over, after', 'Handed over, not cloned' ];
+$('speed-table').querySelector('thead tr').append(...heads.map((h, i) => el('th', { className: i && i < 8 ? 'n' : '', textContent: h })));
+const body = $('speed-table').querySelector('tbody');
+const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...kids); td.dataset.l = l; return td; };
+rows.forEach(r => {
+  const tr = el('tr');
+  tr.append(cell(heads[0], '', r.title, r.edit === null ? '' : el('span', { className: 'diff', textContent: 'edits ' + r.edit.path + (r.edit.given ? ' (named by hand, ' + (typeof r.edit.base === 'string' ? 'its first number' : 'a number') + ')' : '') })));
+  if (r.edit === null) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: r.reason })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
+  tr.append(cell(heads[1], 'n', sp(r.before)), cell(heads[2], 'n', sp(r.after)),
+    cell(heads[3], 'n', ms(r.diff) + ' (' + (r.diff >= 0 ? '+' : '') + pct(r.diff / r.before.median) + ')', el('span', { className: 'diff', textContent: 'pairs: ' + sp(r.pairDiff) })),
+    cell(heads[4], r.addedOk ? '' : 'chg', el('span', {}, (r.added >= 0 ? '+' : '') + pct(r.added) + ' '), tick(r.addedOk, r.addedOk ? '' : 'over ' + pct(S.limit))),
+    cell(heads[5], 'n', pct(r.share.median) + ' (' + pct(r.share.p25) + ' to ' + pct(r.share.p75) + ')'),
+    cell(heads[6], 'n', kb(r.bytes.before.total)),
+    cell(heads[7], 'n', kb(r.bytes.after.total), el('span', { className: 'diff', textContent: 'the scene: ' + kb(r.bytes.after.scene) + ', for ' + r.bytes.after.triangles.toLocaleString('en-GB') + ' triangles (a corner\'s exact normal is written only where it is not its vertex\'s)' })),
+    cell(heads[8], r.transferred.ok ? '' : 'chg', tick(r.transferred.ok, r.transferred.reason)));
+  body.append(tr);
+});
+$('speed-split').textContent = 'The per-face split is moved, not added: in the next pull request the editor draws the scene\'s split instead of splitting on the page, so the share here counts the split in full while the page\'s own split, which it replaces, is not subtracted. The share is not the whole cost of the scene: it times only the scene\'s building, and the memory that building leaves to collect, and the hand-over of its bytes, fall outside it. They show in After minus before, which is the whole difference between the builds (with its percentage of Before) and is noise when it is within the spread of the pairs.';
+$('speed-meaning').textContent = 'Bytes handed over are those of the buffers in the replies up to and including the redraw reply, in the timed run that is in the middle by total bytes. Handed over, not cloned: in every reply of every run, each array\'s buffer (the flat arrays and the scene\'s) was in the transfer list once and read 0 bytes after the post. This is one machine and Node, not the browser.';
+}
+</script>
+<!--/speed-->
 <!--scenes-->
 <script>
 {

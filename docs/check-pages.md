@@ -90,7 +90,9 @@ seams, and names the face under the pointer or the finger, read from the file's 
 network (the parts viewer above it still loads three.js r128 from cdnjs).
 
 `--scenes` adds a table, "Scenes, per document": a row for the analysis mesh and one for the view mesh of every output
-given, each made into a glTF part by `Parts.of`, with its counts (triangles, the engine's vertices and the scene's after the
+given, each a glTF part (taken from the scene the engine's reply carries, through `EngineClient.local()`, and said by the row's `source`
+"engine"; a build whose engine sends no scene makes it with `Parts.of`, `source` "Parts.of"; the vase's downloadable files are taken the
+same way), with its counts (triangles, the engine's vertices and the scene's after the
 split per face, faces, edge and seam segments, the size of the `.glb`) and five results. Each is computed from the built
 `dist/`, shown as a tick, or a cross with its reason, or "not compared" with why:
 
@@ -117,6 +119,52 @@ glTF says them, not the band and motif looks. An output whose mesh cannot be pac
 
 The output is one self-contained HTML file (three.js r128 comes from cdnjs for the parts viewer). It is published privately for the owner,
 and **the pull request links it** in its "Check" section.
+
+## The speed table (#194): `speed.mjs` and `--speed`
+
+A change that adds work to every edit says what the work costs. `node scripts/check-page/speed.mjs --before <root> [--root
+<root>] [--runs N] [--only <title>] --out speed.json` measures, for each of the editor's samples (`editor/samples.ts`), the
+time from an edit to the reply that redraws the picture, before (`--before`, a build of main as it was before the change) and
+after (`--root`, this build), and `--speed speed.json` on the page script adds the band "Speed: what the scene costs". Like
+the other measurements it refuses a dirty tree and a stale `dist/`, and it refuses fewer than 7 runs.
+
+How it measures:
+
+- In Node, the engine as the editor drives it: per sample and build, one `Engine` served on a real `node:worker_threads`
+  `MessageChannel` and one `EngineClient` on the other end, kept across the runs as an editing session is. The time runs from
+  sending the edited document to receiving the `result` reply (or the `shelf` reply, for a document whose `view.shelf` is set,
+  as the editor sets `SHELF`), with the script's own recording of each reply taken out.
+- Each run edits the document to a value never evaluated before: the first `number` node's value times 1 + k/1000 for run k
+  (or, when that does not change the mesh by every factor used, the first number of the nodes that does), so the engine's cache
+  never answers the whole request; the script checks beforehand that every edit gives a mesh no other edit gives. A document
+  whose geometry is written in text (the freeform vessels of the pottery sample are profiles such as `"17 0; 23.2 3.9"`) has no
+  such number: `--only <title> --edit <path>` names one by hand, and the first number written in that text is the one
+  multiplied. The page says when an edit was named by hand. Two warm-up
+  runs per build are dropped; then the builds alternate (before then after on even runs, after then before on odd runs), so
+  that drift falls on both. The page shows the median and the 25th to 75th percentile of the runs.
+- The scene's share is measured inside each run, on the after build only: `Parts.lines` and `Parts.of` (which calls
+  `Scenes.part`, the glTF scene as built: the edges, the split per face and its normals, the corners whose exact
+  normal is not their vertex's, the feature IDs and materials, the JSON and the buffer) are wrapped with timers, and the run's share is the time
+  spent in them until the redraw reply over the rest of that same run's time. It is shown for information: it does not
+  count the memory the building leaves to collect, nor the hand-over.
+- The verdict per sample (D-07, read by the owner on 2026-12-11 as the whole edit) is what the after build adds: the median
+  of the paired differences (after minus before, run by run) over the before build's median, at most 5%. Each build runs in
+  a Node process of its own (`speed-child.mjs`), its session kept across the runs: with both in one process they share
+  one heap, and collecting it slowed both and inflated the after build's extra memory (#194: the pottery sample's edit took
+  26 s in one process and 16 s alone, and the after build added 19% against about 4%). The page also shows the spread of
+  the paired differences, so that the noise level is in view.
+- The same runs check that every `ArrayBuffer` reachable from every reply (the flat arrays' buffers and the scene's) is in the
+  reply's transfer list, once, that no listed buffer is one no field reaches, and that each reads 0 bytes after the post: the
+  tick "handed over, not cloned". A failure names the reply and the field. The bytes handed over are those of the replies up to
+  and including the redraw reply, in the run that is the middle one by total bytes (so that the scene's bytes and the rest add
+  up to the total shown).
+
+Limits: this is Node on one machine, not the browser (its drawing time comes in the pull request that makes the editor draw the
+scene). The per-face split is moved, not added: when the editor draws the scene's split instead of splitting on the page, the
+page's own split goes away, and this measurement does not subtract it. The share is not the whole cost of the scene: it
+times the scene's building only, and the memory that building leaves to collect, the transfer and the reading fall outside
+it (#194: on the pottery shelf, a share of 2.94% beside an edit 19% slower than before). They show in the "After minus
+before" column, which the page gives in ms and as a percentage of the before time, with the spread of the paired runs. The numbers are of the machine and Node version the page names.
 
 ## A change with nothing visible
 

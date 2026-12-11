@@ -68,11 +68,12 @@ describe("the editor's worker sends values and failures (#175)", function () {
 		received.values.filter(function (v) { return v.node != 'rail' && v.preview != null; }).should.eql([]);
 	});
 
-	it('keeps every field a result already carried, and adds only values', async function () {
+	it('keeps every field a result already carried, and adds only values (and, since #194, its glTF scene)', async function () {
 		var doc = fixture('curve-shared');
 		var got = await ask({ seq : 4, doc : doc });
 		var result = got.replies.filter(function (r) { return r.kind == 'result'; })[0];
-		Object.keys(result).sort().should.eql(['face', 'faces', 'idx', 'kind', 'looks', 'model', 'ms', 'names', 'nodes', 'normal', 'ok', 'params', 'pos', 'seq', 'values', 'verdict', 'view', 'volume'].sort());
+		// `scene`: the reply's glTF scene (#194, PR 2); the list stays exact, so any other new field still fails here
+		Object.keys(result).sort().should.eql(['face', 'faces', 'idx', 'kind', 'looks', 'model', 'ms', 'names', 'nodes', 'normal', 'ok', 'params', 'pos', 'scene', 'seq', 'values', 'verdict', 'view', 'volume'].sort());
 		result.ok.should.equal(true);
 		result.volume.should.be.above(0);
 		result.faces.should.be.above(0);

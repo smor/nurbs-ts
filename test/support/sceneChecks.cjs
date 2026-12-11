@@ -143,10 +143,8 @@ async function checkPart(lib, scene, packed, label, options) {
 	var back = new Float32Array(9 * nTri);
 	for (var q = 0; q < nTri; q++) back.set(part.cornerNormals.subarray(9 * q, 9 * q + 9), 9 * order[q]);
 	if (Buffer.compare(bytes(back), bytes(packed.normal)) != 0) fail("the corner normals, put back in the engine's order, are not the engine's normal bytes");
-	var named = scene.gltf.meshes && scene.gltf.meshes[0].extras['nurbs-ts'].cornerNormals;
-	if (typeof named != 'number' || scene.gltf.accessors[named].name != 'corner normals') fail("the mesh's extras do not name the corner normals' accessor");
-	var sharing = scene.gltf.accessors.filter(function (a) { return a.bufferView === scene.gltf.accessors[named].bufferView; }).length;
-	if (sharing != 1) fail("the corner normals' bufferView is used by " + sharing + " accessors");
+	var why2 = listedCorners(scene, part);
+	if (why2 != null) fail(why2);
 
 	// (c) unit NORMALs
 	for (var i = 0; i < v.normal.length / 3; i++) {
@@ -203,4 +201,28 @@ async function checkPart(lib, scene, packed, label, options) {
 	return { cornersApart : info.cornersApart, maxAngle : info.maxAngle, vertices : v.position.length / 3, triangles : nTri };
 }
 
-module.exports = { engineOrder : engineOrder, cornerStats : cornerStats, cornerNormalsDiffer : cornerNormalsDiffer, checkPart : checkPart, accessorBytes : accessorBytes, sameScene : sameScene, checkJson : checkJson, checkViews : checkViews };
+// Null when the scene's mesh lists exactly the corners whose exact normal is not, bit for bit, the NORMAL of their vertex
+// (#194: the others are read from NORMAL), each in its own accessor and bufferView; else what is wrong.
+function listedCorners(scene, part) {
+	var g = scene.gltf, own = g.meshes && g.meshes[0].extras['nurbs-ts'].cornerNormals;
+	if (own == null || typeof own != 'object') return "the mesh's extras hold no corner normals";
+	var cb = bits(part.cornerNormals), nb = bits(part.vertices.normal), odd = 0;
+	for (var c = 0; c < part.index.length; c++) {
+		var w = 3 * part.index[c];
+		if (cb[3 * c] != nb[w] || cb[3 * c + 1] != nb[w + 1] || cb[3 * c + 2] != nb[w + 2]) odd++;
+	}
+	var listed = own.corners == null ? 0 : g.accessors[own.corners].count;
+	if (listed != odd) return "the scene lists " + listed + " corners whose normal is not their vertex's; " + odd + " are";
+	if (listed == 0) return own.normals == null ? null : "normals are listed with no corners";
+	var named = [ [ own.corners, 'corner normals: corners' ], [ own.normals, 'corner normals: normals' ] ];
+	for (var i = 0; i < named.length; i++) {
+		var acc = g.accessors[named[i][0]];
+		if (acc == null || acc.name != named[i][1]) return "the mesh's extras do not name the accessor of the " + named[i][1];
+		var sharing = g.accessors.filter(function (a) { return a.bufferView === acc.bufferView; }).length;
+		if (sharing != 1) return "the " + named[i][1] + "' bufferView is used by " + sharing + " accessors";
+		if (g.bufferViews[acc.bufferView].target !== undefined) return "the " + named[i][1] + "' bufferView has a target";
+	}
+	return null;
+}
+
+module.exports = { listedCorners : listedCorners, engineOrder : engineOrder, cornerStats : cornerStats, cornerNormalsDiffer : cornerNormalsDiffer, checkPart : checkPart, accessorBytes : accessorBytes, sameScene : sameScene, checkJson : checkJson, checkViews : checkViews };

@@ -94,6 +94,22 @@ describe('check pages (#278)', function () {
 		D.changes(D.measure(L, doc, 'lever', false), D.measure(L, mirrored, 'lever', false)).should.eql([]);
 	});
 
+	it("reads a document's components from its own folder: crank-pair's flywheel-1, flywheel-2 and rod-2 are closed solids, not refused, and a component outside the folder is refused", async function () {
+		var L = await D.load(root), file = 'test/fixtures/formats/crank-pair.graph.json', d = read(file), resolve = D.componentsNextTo(root, file);
+		[ 'flywheel-1', 'flywheel-2', 'rod-2' ].forEach(function (out) {
+			D.measure(L, d, out, false).error.should.match(/nothing was given to resolve components/);
+			var m = D.measure(L, d, out, false, resolve);
+			should(m.error).be.undefined();
+			m.closed.should.be.true(out);
+			m.volume.should.be.above(0);
+		});
+		// the engine's reply too: a scene from its own mesh
+		var parts = await D.engineParts(L, d, [ 'flywheel-1' ], resolve), f = parts.get('flywheel-1');
+		should(f.error).be.undefined();
+		f.analysis.scene.buffers.length.should.equal(1);
+		(function () { resolve('../wires/curve-shared.graph.json'); }).should.throw(/the component \.\.\/wires\/curve-shared\.graph\.json is outside the folder of test\/fixtures\/formats\/crank-pair\.graph\.json/);
+	});
+
 	it('reports triangles that pass to the neighbouring face, over the same vertices and triangles, as face boundaries and nothing else', async function () {
 		var L = await D.load(root);
 		// a kernel whose view meshes give the last quarter of the first face's triangles to the second face

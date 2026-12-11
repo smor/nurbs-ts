@@ -142,6 +142,27 @@ of strings, the faces' persistent names) and `normal` (Float32Array, the exact n
 triangle corner; 0, 0, 0 where none could be had). Every reply that answers a request also carries the request's extra
 fields.
 
+Every reply that carries a mesh (an ok `result`, a `refine`, and each `part`) also carries `scene`: a one-part glTF scene
+(`{ gltf, buffers }`, see [scene.md](scene.md)) built from that reply's mesh. Its part is named for the output; its vertices
+are the mesh split per face as the editor draws it; every triangle corner keeps the exact `normal` of the flat array bit for
+bit; it has the output's edges and seams and the result's looks as materials, so each scene is complete by itself (the refine
+reply's too). The flat arrays stay exactly as they were, and stay until the apps no longer read them, so a page or a Node
+script that ignores `scene` is unchanged. The parts of one request together make the document's scene (`Scenes.merge`); the
+engine never lays them out, the apps arrange the parts and the engine reports exact bounds. A scene that cannot be built
+(`Scenes.part` refuses a non-finite number or more than 2^24 face names; the edges can fail to draw) leaves only itself out:
+that reply carries `sceneError`, the reason, instead of `scene`, and keeps its flat mesh; a shelf sends every other part
+and its `shelf` reply as before.
+
+`scene` costs no copy: the scene's vertices are split per face, so it cannot share the flat arrays and has an ArrayBuffer of
+its own, which joins the reply's transfer list and is handed over like the flat arrays are. Only the small glTF JSON object
+is cloned. What a reply hands over grows by the size of that buffer, which is about the size of the split mesh plus the lines
+(the scene's buffer is in `scene.buffers`; `test/testEngineScene.cjs` checks over a real `MessageChannel` that every
+buffer of a reply is in its transfer list once, reads `byteLength` 0 on the sending side after the post, and that no
+buffer is shared between the flat arrays and the scene). A part's edges and seams are computed once per result
+(`Parts.lines`) and written into each reply's own buffer, so one reply's transfer never detaches another reply's lines.
+Adding `scene` and `sceneError` does not change `ENGINE_PROTOCOL` (an added field does not), and both are protocol fields: a
+request extra of either name is refused.
+
 **result**: the first answer to an evaluate request for one output.
 
 | Field | Type | Meaning |
@@ -159,6 +180,7 @@ fields.
 | `values` | array | Every value the document gives (`Graph.values`, #175): `{ node, port, type, kind?, name, value?, error?, preview? }`. The nodes in the document's `view.preview` carry `preview`, the data to draw them (a curve's `polyline`, a surface's or a mesh's `pos`, `idx` and `loops`), whose buffers are transferred |
 | `error` | string, optional | Why `Graph.values` could not be asked (then `values` is empty); the result itself is ok |
 | `pos`, `idx`, `face`, `names`, `normal` | | The analysis mesh: the Booleans' own, at once |
+| `scene` | `Scene` | The one-part glTF scene of that mesh, in a buffer of its own that is handed over with the reply |
 
 Or, when the evaluation fails: `kind`, `view`, `seq`, `ok` false, `error` (the message), `ms`, `failure` when the
 evaluation says where (see below), and `values`: the values that compile, as on an ok result, previews included.
@@ -171,6 +193,7 @@ evaluation says where (see below), and `values`: the values that compile, as on 
 | `refine` | `true` | |
 | `deviation` | number or null | The largest deviation of the view mesh from the exact faces (null: not measured) |
 | `pos`, `idx`, `face`, `names`, `normal` | | The view mesh, tessellated from the exact shell within 0.1 mm with far fewer triangles |
+| `scene` | `Scene` | The one-part glTF scene of the view mesh, with the result's looks, edges and seams, in a buffer of its own |
 
 It is absent when a newer request of the view came in first, or when the view mesh could not be built.
 
@@ -185,6 +208,7 @@ It is absent when a newer request of the view came in first, or when the view me
 | `refine` | `true`, optional | Present on the part that carries the output's view mesh |
 | `deviation` | number or null, optional | On a part with `refine`, as in refine |
 | `pos`, `idx`, `face`, `names`, `normal` | | The analysis mesh, or (with `refine`) the view mesh |
+| `scene` | `Scene` | The one-part glTF scene of that mesh, named for the output, in a buffer of its own |
 
 **shelf**: the outputs of a shelf together, after every analysis mesh.
 

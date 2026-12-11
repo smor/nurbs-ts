@@ -188,23 +188,29 @@ interface Built {
  */
 const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
     const { pos, idx, face, normal } = mesh, nTri = face.length, nPos = pos.length / 3;
-    const at = new Map<number, number>();
+    // the split vertices of each mesh vertex, one per face it is on, as a list through typed arrays: `first[v]` is the
+    // latest split vertex made from v (-1: none yet), `next[m]` the one made before m from the same vertex, `from[m]`
+    // the corner that made m (its face is that corner's triangle's). The split vertices are numbered in the order their
+    // first corner comes. Every array is then made at its final size (#194: on the pottery shelf, arrays sized for
+    // every corner and then copied were about 650 MB a request, and their collection fell outside the timed scene).
+    const first = new Int32Array( nPos ).fill( -1 ), next = new Int32Array( idx.length ), from = new Uint32Array( idx.length );
     const out = new Uint32Array( idx.length );
-    const position = new Float32Array( idx.length * 3 ), vnormal = new Float32Array( idx.length * 3 ), vface = new Float32Array( idx.length );
-    const given = new Uint8Array( idx.length );
     let n = 0;
     for (let t = 0; t < nTri; t++) for (let k = 0; k < 3; k++) {
-        const v = idx[3 * t + k], key = face[t] * nPos + v;
-        let m = at.get( key );
-        if (m == null) {
-            m = n++; at.set( key, m );
-            position[3 * m] = pos[3 * v]; position[3 * m + 1] = pos[3 * v + 1]; position[3 * m + 2] = pos[3 * v + 2];
-            vface[m] = face[t];
-            const c = 9 * t + 3 * k, x = normal[c], y = normal[c + 1], z = normal[c + 2];
-            // the engine's exact normal where it has one: (0, 0, 0) and -0 both mean none, as in the editor
-            if (x != 0 || y != 0 || z != 0) { vnormal[3 * m] = x; vnormal[3 * m + 1] = y; vnormal[3 * m + 2] = z; given[m] = 1; }
-        }
+        const v = idx[3 * t + k], f = face[t];
+        let m = first[v];
+        while (m >= 0 && face[(from[m] - from[m] % 3) / 3] != f) m = next[m];
+        if (m < 0) { m = n++; from[m] = 3 * t + k; next[m] = first[v]; first[v] = m; }
         out[3 * t + k] = m;
+    }
+    const position = new Float32Array( 3 * n ), vnormal = new Float32Array( 3 * n ), vface = new Float32Array( n ), given = new Uint8Array( n );
+    for (let m = 0; m < n; m++) {
+        const c = from[m], t = (c - c % 3) / 3, v = idx[c];
+        position[3 * m] = pos[3 * v]; position[3 * m + 1] = pos[3 * v + 1]; position[3 * m + 2] = pos[3 * v + 2];
+        vface[m] = face[t];
+        const x = normal[3 * c], y = normal[3 * c + 1], z = normal[3 * c + 2];
+        // the engine's exact normal where it has one: (0, 0, 0) and -0 both mean none, as in the editor
+        if (x != 0 || y != 0 || z != 0) { vnormal[3 * m] = x; vnormal[3 * m + 1] = y; vnormal[3 * m + 2] = z; given[m] = 1; }
     }
     // three.js computeVertexNormals on the split vertices: for each triangle in order, the cross product
     // (c - b) x (a - b) of its float32 corners added to each vertex's sum, every sum rounded to float32 after each
@@ -231,7 +237,7 @@ const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
         const s = 1 / len;
         vnormal[3 * m] = x * s; vnormal[3 * m + 1] = y * s; vnormal[3 * m + 2] = z * s;
     }
-    return { nVertices : n, position : position.slice( 0, 3 * n ), normal : vnormal.slice( 0, 3 * n ), face : vface.slice( 0, n ), out };
+    return { nVertices : n, position, normal : vnormal, face : vface, out };
 };
 
 // ---------------------------------------------------------------- reading helpers
@@ -242,6 +248,33 @@ const viewBytes = ( scene : Scene, view : number, what : string ) : Uint8Array =
     const b = scene.buffers[v.buffer];
     if (b == null) throw new Error( `Scenes: ${what}: buffer ${v.buffer} does not exist` );
     return new Uint8Array( b, v.byteOffset ?? 0, v.byteLength );
+};
+
+// the bits of a float array, to compare and copy floats exactly (-0 and 0 stay apart)
+const bitsOf = ( a : Float32Array ) => new Uint32Array( a.buffer, a.byteOffset, a.length );
+
+// Every corner's exact normal, 3 floats per corner in the order of `index`: its vertex's NORMAL, except at the corners
+// that `own` lists (a mesh's extras["nurbs-ts"].cornerNormals: `corners`, increasing corner numbers, and `normals`, the
+// normal at each). Refuses lists of different lengths, a corner out of range or out of order, and a NORMAL that is not
+// one per vertex.
+const cornerNormalsOf = ( scene : Scene, own : { corners? : unknown, normals? : unknown }, index : Uint32Array, normal : Float32Array, nVertices : number ) : Float32Array => {
+    const what = "Scenes.parts: corner normals";
+    if (normal.length != 3 * nVertices) throw new Error( `${what}: the part's NORMAL is not one per vertex` );
+    const out = new Float32Array( 3 * index.length ), o = bitsOf( out ), n = bitsOf( normal );
+    for (let c = 0; c < index.length; c++) { const v = 3 * index[c]; o[3 * c] = n[v]; o[3 * c + 1] = n[v + 1]; o[3 * c + 2] = n[v + 2]; }
+    if (own.corners == null && own.normals == null) return out;
+    if (typeof own.corners != "number" || typeof own.normals != "number") throw new Error( `${what}: corners and normals come together` );
+    const corners = Scenes.array( scene, own.corners ), values = floatsOf( scene, own.normals, "corner normals: normals" );
+    if (!(corners instanceof Uint32Array) || scene.gltf.accessors![own.corners].type != "SCALAR") throw new Error( `${what}: the corners are not SCALAR UNSIGNED_INT` );
+    if (values.length != 3 * corners.length) throw new Error( `${what}: ${corners.length} corners, ${values.length / 3} normals` );
+    const vb = bitsOf( values );
+    for (let i = 0; i < corners.length; i++) {
+        const c = corners[i];
+        if (c >= index.length) throw new Error( `${what}: corner ${c} is out of range` );
+        if (i > 0 && c <= corners[i - 1]) throw new Error( `${what}: the corners are not in increasing order` );
+        o[3 * c] = vb[3 * i]; o[3 * c + 1] = vb[3 * i + 1]; o[3 * c + 2] = vb[3 * i + 2];
+    }
+    return out;
 };
 
 const floatsOf = ( scene : Scene, accessor : number, what : string ) : Float32Array => {
@@ -377,8 +410,8 @@ const wholeBytes = ( where : string, o : { byteOffset? : number, byteLength? : n
  *
  * A scene has one root node, the model frame (`MODEL_FRAME`), and a node per part, named for its output, whose mesh
  * has the triangles, the edges and the seams as primitives. Face names ride on EXT_mesh_features and
- * EXT_structural_metadata; every triangle corner's exact normal rides in an accessor named by the mesh's
- * `extras["nurbs-ts"].cornerNormals`; looks are materials (band and motif looks stay in the mesh's extras).
+ * EXT_structural_metadata; every triangle corner's exact normal rides in the mesh's `extras["nurbs-ts"].cornerNormals`
+ * (the corners whose normal is not their vertex's NORMAL, and their normals); looks are materials (band and motif looks stay in the mesh's extras).
  */
 export class Scenes {
 
@@ -386,7 +419,8 @@ export class Scenes {
      * The one-part scene of an engine mesh. The vertices are split per face as the editor splits them, so every
      * face keeps its own normals; NORMAL is what the editor draws (the engine's exact normal at the corner that made
      * the vertex, or the average three.js gives where there is none), and the engine's exact normal at every corner
-     * is kept bit for bit in the corner normals' accessor. The inputs are read, never changed.
+     * is kept bit for bit: NORMAL where they agree, the corner normals' accessors where they do not. The inputs are
+     * read, never changed.
      *
      * Refuses an index list that is not three per triangle, a face list that is not one per triangle, a normal list
      * that is not nine per triangle, an index out of range, more than 2^24 names, and a non-finite number.
@@ -426,11 +460,19 @@ export class Scenes {
                 gOf[t] = g; counts[g]++;
             }
             const start = [0]; counts.forEach( ( c, g ) => start.push( start[g] + c ) );
-            const cursor = start.slice(), index = new Uint32Array( idx.length ), corner = new Float32Array( normal.length );
+            const cursor = start.slice(), index = new Uint32Array( idx.length ), from = new Uint32Array( nTri );
             for (let t = 0; t < nTri; t++) {
                 const s = cursor[gOf[t]]++;
                 index[3 * s] = b.out[3 * t]; index[3 * s + 1] = b.out[3 * t + 1]; index[3 * s + 2] = b.out[3 * t + 2];
-                corner.set( normal.subarray( 9 * t, 9 * t + 9 ), 9 * s );
+                from[s] = t;
+            }
+            // the corners whose exact normal is not, bit for bit, the NORMAL of their vertex, in the order of `index`
+            // (#194: 0.5% of the pottery shelf's 25.5 M corners; every corner's normal in full was two thirds of its
+            // scene's bytes)
+            const exact = bitsOf( normal ), drawn = bitsOf( b.normal ), odd : Array<number> = [];
+            for (let s = 0; s < nTri; s++) for (let k = 0; k < 3; k++) {
+                const c = 9 * from[s] + 3 * k, v = 3 * index[3 * s + k];
+                if (exact[c] != drawn[v] || exact[c + 1] != drawn[v + 1] || exact[c + 2] != drawn[v + 2]) odd.push( 3 * s + k );
             }
             // vertices
             const bb = boundsOf( b.position, null );
@@ -438,8 +480,14 @@ export class Scenes {
             const aNrm = pack.accessor( { bufferView : pack.view( b.normal, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "VEC3" } );
             const aFace = pack.accessor( { bufferView : pack.view( b.face, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "SCALAR" } );
             const vIndex = pack.view( index, GLTF.ELEMENT_ARRAY_BUFFER );
-            const aCorner = pack.accessor( { bufferView : pack.view( corner ), componentType : GLTF.FLOAT, count : 3 * nTri, type : "VEC3", name : "corner normals" } );
-            meshExtras["cornerNormals"] = aCorner;
+            const own : { corners? : number, normals? : number } = {};
+            if (odd.length > 0) {
+                const corners = Uint32Array.from( odd ), values = new Uint32Array( 3 * odd.length );
+                odd.forEach( ( c, i ) => { const e = 9 * from[(c - c % 3) / 3] + 3 * (c % 3); values[3 * i] = exact[e]; values[3 * i + 1] = exact[e + 1]; values[3 * i + 2] = exact[e + 2]; } );
+                own.corners = pack.accessor( { bufferView : pack.view( corners ), componentType : GLTF.UNSIGNED_INT, count : odd.length, type : "SCALAR", name : "corner normals: corners" } );
+                own.normals = pack.accessor( { bufferView : pack.view( values ), componentType : GLTF.FLOAT, count : odd.length, type : "VEC3", name : "corner normals: normals" } );
+            }
+            meshExtras["cornerNormals"] = own;
             // the names, once each, as UTF-8 and the offsets of each in it (EXT_structural_metadata STRING)
             const enc = new TextEncoder(), encoded = names.map( n => enc.encode( n ) ), offsets = new Uint32Array( names.length + 1 );
             encoded.forEach( ( e, i ) => { offsets[i + 1] = offsets[i] + e.length; } );
@@ -568,7 +616,9 @@ export class Scenes {
             let at = 0;
             tris.forEach( ( p, i ) => { part.groups.push( { start : at, count : arrays[i].length / 3, material : p.material ?? null } ); at += arrays[i].length / 3; } );
             const c = ours( mesh )["cornerNormals"];
-            if (typeof c == "number") part.cornerNormals = floatsOf( scene, c, "corner normals" );
+            // (a number is the layout of PR 1 of #194, an accessor of every corner, never released: refused, not misread)
+            if (c !== undefined && (typeof c != "object" || c == null || Array.isArray( c ))) throw new Error( "Scenes.parts: the corner normals are not { corners, normals }" );
+            if (c !== undefined) part.cornerNormals = cornerNormalsOf( scene, c, part.index, part.vertices.normal, g.accessors![posAcc].count );
         }
         for (const kind of ["edges", "seams"] as const) {
             const p = prims.find( q => role( q ) == kind );
@@ -689,7 +739,8 @@ export class Scenes {
                     for (const f of (p.extensions?.["EXT_mesh_features"] as MeshFeatures | undefined)?.featureIds ?? []) if (f.propertyTable != null) f.propertyTable += tables;
                 }
                 const mine = ours( m );
-                if (typeof mine["cornerNormals"] == "number") mine["cornerNormals"] += aBase;
+                const cn = mine["cornerNormals"] as { corners? : unknown, normals? : unknown } | undefined;
+                if (typeof cn == "object" && cn != null) for (const k of ["corners", "normals"] as const) { const x = cn[k]; if (typeof x == "number") cn[k] = x + aBase; }
             }
             const nodes = (h.nodes ?? []).slice( 1 );
             for (const n of nodes) {
