@@ -91,4 +91,66 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.match(/3 tests, 2 tagged @slow, 1 untagged at 3 to 5 s, 0 at 5 s or more/);
 		});
 	});
+
+	// #297: the signs of hidden failures are counted from the parsed sources, and a change may not add one
+	describe('audit-strictness counts tolerances written in place and silent catches', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'src/core/Constants.ts', 'export class Constants { static TOLERANCE = 1e-6; static EPSILON = 1e-3; }\n');
+			write(dir, 'src/solid/A.ts', [
+				'// 1e-9 in a comment is not a number',
+				'const s = "1e-9";',
+				'export function f(x : number) : number | null {',
+				'    if (x < 1e-9 || x < 0.0005 || x < 1e-3) return null;', // three tolerances, one return null
+				'    if (x < 0.01 || x < 1e-2 || x > 1e3) return 2;',      // not tolerances
+				'    try { g(); } catch (e) { return null; }',            // silent, a second return null
+				'    try { g(); } catch { }',                              // silent
+				'    try { g(); } catch (e) { report(e); }',               // reports
+				'    try { g(); } catch (e) { throw new Error("x"); }',   // rethrows
+				'    try { g(); } catch ({ message }) { report(message); }',// reads the error
+				'    return Fillet.clampTo(x);',
+				'}', '' ].join('\n'));
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var audit = function(args){ return node(dir, 'audit-strictness.mjs', [ '--base', 'main' ].concat(args)); };
+		var signs = function(){
+			var r = audit([ '--json' ]);
+			r.status.should.equal(0, r.stderr);
+			return JSON.parse(r.stdout).signs;
+		};
+
+		it('counts the literals 0 < v <= 1e-3 outside Constants.ts, and the catches that drop their error', function(){
+			var s = signs();
+			s['tolerance-literals'].should.containEql({ ratchet : true, now : 3, base : 3, files : { 'src/solid/A.ts' : 3 } });
+			s['silent-catches'].should.containEql({ ratchet : true, now : 2, base : 2 });
+			s['return-null'].should.containEql({ ratchet : false, now : 2 });
+			s['clamp-calls'].should.containEql({ ratchet : false, now : 1 });
+		});
+
+		it('--check fails when a ratcheted count rose against the base, naming the sign and both counts', function(){
+			write(dir, 'src/solid/B.ts', 'export const tiny = 1e-12;\nexport function h(){ try { g(); } catch (_e) { return 0; } }\n');
+			var r = audit([ '--check' ]);
+			r.status.should.equal(1);
+			r.stderr.should.match(/tolerance literals \(0 < v ≤ 1e-3\): 3 on main, 4 now/);
+			r.stderr.should.match(/silent catches: 2 on main, 3 now/);
+		});
+
+		it('--check passes when the counts stay or fall, and a reported-only count may rise', function(){
+			write(dir, 'src/solid/A.ts', 'export function f(){ return null; }\nexport function k(){ return null; }\nexport function m(){ return null; }\n');
+			var r = audit([ '--check' ]);
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.match(/tolerance-literals 0, silent-catches 0/);
+		});
+
+		it('a tolerance named in Constants.ts does not count', function(){
+			write(dir, 'src/core/Constants.ts', 'export class Constants { static TOLERANCE = 1e-6; static EPSILON = 1e-3; static ANGLE = 1e-12; }\n');
+			audit([ '--check' ]).status.should.equal(0);
+		});
+	});
 });

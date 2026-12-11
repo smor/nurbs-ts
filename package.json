@@ -29,7 +29,8 @@
     "demo:step": "npm run build && node examples/step-export.mjs",
     "playground": "node playground/build.mjs",
     "viewer": "node viewer/build.mjs",
-    "ratchets": "node scripts/check-ratchets.mjs",
+    "ratchets": "node scripts/check-ratchets.mjs && node scripts/audit-strictness.mjs --check",
+    "audit:strictness": "node scripts/audit-strictness.mjs",
     "editor": "node editor/build.mjs",
     "schema": "node scripts/schema.mjs",
     "check-page": "node scripts/check-page/build.mjs"

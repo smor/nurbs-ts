@@ -37,6 +37,21 @@ A test that asserts how long an operation took takes its budget from `support/pe
 `NIGHTLY=1`; in the everyday gate a busy machine makes a run slow, not red, and the test still checks its geometry.
 Time budgets of slow suites scale under coverage (`support/budget.cjs`).
 
+### Strictness counts
+
+`npm run audit:strictness` counts, in the parsed sources of `src/`, the signs of hidden failures and silent
+adjustments (#297, part of the routine in #296):
+
+- **tolerance literals**: numeric literals with 0 < v ≤ 1e-3 written in place, outside `src/core/Constants.ts` where
+  named tolerances live (AGENTS.md, "Tolerances");
+- **silent catches**: a `catch` that neither rethrows nor reads the error it caught, so the failure and its reason
+  are lost;
+- reported only, to be sorted by hand: `return null` statements and calls to `clamp…` functions.
+
+The first two are ratchets: `npm run ratchets` (in both levels) fails when either is higher than on the merge base
+with `origin/main`, and `check-ratchets` fails when that check is taken out of the script. On 2026-12-11 they stood
+at 459 and 11. `--json` prints the counts and the files for other tools.
+
 ### Running one spec
 
 ```
