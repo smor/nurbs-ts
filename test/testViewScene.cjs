@@ -163,6 +163,32 @@ describe("ViewScene: an Inspect view as a glTF scene (src/view/ViewScene.ts)", f
 		(await attr(0, 'zero normals')).should.containEql('_VIEW_NORMAL');
 	});
 
+	it("a layer with NaN normals and no field names the no-data marker in its primitive's extras, as a layer with fields does", async function () {
+		var l = { name : 'n', kind : 'mesh', color : '#ff0000', visible : true, positions : [0, 0, 0, 1, 0, 0, 0, 1, 0], indices : [0, 1, 2], normals : [0, 0, 1, NaN, 0, 1, 0, 0, 1] };
+		var scene = await roundTrip({ title : 't', kind : 'mesh', layers : [l], items : [], facts : [] }, 'NaN normals, no field');
+		var prim = scene.gltf.meshes[0].primitives[0];
+		should(prim.extras && prim.extras['nurbs-ts'] && prim.extras['nurbs-ts'].noData).equal(NO_DATA);
+		// the marker sits in the bytes where the NaN was, and nowhere else
+		var a = lib.Scenes.array(scene, prim.attributes._VIEW_NORMAL);
+		same(Array.from(a).map(function (x, i) { return x == NO_DATA ? i : -1; }).filter(function (i) { return i >= 0; }), [3]);
+	});
+
+	it("refuses a finite field value or _VIEW_NORMAL number equal to the no-data marker, naming the layer and the value, rather than read it back as NaN", function () {
+		var layer = function () { return { name : 'f', kind : 'mesh', color : '#336699', visible : true, positions : [0, 0, 0, 1, 0, 0, 0, 1, 0], indices : [0, 1, 2] }; };
+		var of = function (l) { return function () { lib.ViewScene.of({ title : 't', kind : 'mesh', layers : [l], items : [], facts : [] }); }; };
+		var l = layer(); l.fields = { k : { values : [1, NO_DATA, 2], unit : '1/mm', symmetric : false } };
+		of(l).should.throw(/layer 0 "f": field "k" value 1 is -3\.4028234663852886e\+38, the marker of no data/);
+		// a double that float32 rounds to the marker is the marker once written
+		l.fields.k.values[1] = NO_DATA * (1 + 1e-9);
+		of(l).should.throw(/field "k" value 1 is .*the marker of no data/);
+		var n = layer(); n.normals = [0, 0, 2, NO_DATA, 0, 1, 0, 0, 1];
+		of(n).should.throw(/layer 0 "f": normals\[3\] is -3\.4028234663852886e\+38, the marker of no data/);
+		// the float32 just above the marker is kept, exactly
+		var above = fround(NO_DATA * (1 - Math.pow(2, -23))), ok = layer(); ok.fields = { k : { values : [1, above, NaN], unit : '', symmetric : true } };
+		var back = lib.ViewScene.read(lib.ViewScene.of({ title : 't', kind : 'mesh', layers : [ok], items : [], facts : [] }));
+		same(back.layers[0].fields.k.values, [1, above, NaN]);
+	});
+
 	it("refuses what no viewer could draw, naming the layer", function () {
 		var base = function () { return { name : 'bad', kind : 'mesh', color : '#336699', visible : true, positions : [0, 0, 0, 1, 0, 0, 0, 1, 0], indices : [0, 1, 2] }; };
 		var of = function (edit) { var l = base(); edit(l); return function () { lib.ViewScene.of({ title : 't', kind : 'mesh', layers : [l], items : [], facts : [] }); }; };

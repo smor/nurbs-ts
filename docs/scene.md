@@ -180,8 +180,9 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   unknown component type, a MAT2 of 1-byte components or a MAT3 of 1- or 2-byte components (glTF pads each of their
   columns to 4 bytes, so they are refused rather than misread), a sparse accessor read as an array, and, when writing, a number in the JSON that is not finite
   (the path is named). `Scenes.part` refuses a NaN or an infinity in a position or a normal, and a mesh whose arrays do not
-  agree. glTF has no NaN: `ViewScene` writes a view's non-finite normals and field values as `-3.4028234663852886e38`, the
-  lowest float32, which the primitive's extras name as `noData`, and reads them back as NaN.
+  agree. glTF has no NaN: `ViewScene` writes a view's non-finite normals (in `_VIEW_NORMAL`) and field values as
+  `-3.4028234663852886e38`, the lowest float32, which the primitive's extras name as `noData` (a layer with such normals
+  and no field names it too), and reads them back as NaN.
 * **Numbers.** Float accessors keep their bytes exactly, `-0` included. JSON has no `-0`: a `-0` in the JSON (a node's
   translation, say) comes back as `0`.
 
@@ -200,6 +201,9 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 * **Views.** A generic viewer draws the hidden layers (`KHR_node_visibility` is not used), ignores `_VIEW_NORMAL`
   (it then computes its own normals for that layer) and the `_FIELD_n` attributes, and reports the overlay nodes as
   possibly unused. A layer with no vertices, or whose indices are an empty list, is a node with no mesh and is read back empty.
+* **The no-data marker.** A view's finite field value or `_VIEW_NORMAL` number that is `-3.4028234663852886e38` in float32
+  cannot be told from a missing one: `ViewScene.of` refuses the layer, naming the value, rather than read it back as NaN.
+  No field Inspect computes reaches it; a layer that needs it would need a validity list of its own.
 * **Not yet in the scene** (later in #194): curves, points, planes, sections, exploded steps, measurements, annotations and
   camera views.
 * **Buffers.** A file holds one buffer; a scene made by `Scenes.merge` has several in memory and puts them one after another
