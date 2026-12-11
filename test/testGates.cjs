@@ -220,7 +220,7 @@ describe("Gates: the two test levels", function(){
 			check().status.should.equal(0);
 			write(dir, 'quality-baseline.json', JSON.stringify({ tsc : { noUncheckedIndexedAccess : { 'src/index.ts' : 2 } }, cycles : 1 }));
 			write(dir, 'eslint-suppressions.json', JSON.stringify({ 'src/index.ts' : { 'no-x' : { count : 3 } }, 'src/b.ts' : { 'no-y' : { count : 1 } } }));
-			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'true', 'gate:fast' : 'npm run audit:tools || true', check : 'npm run audit:tools' } }));
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'true', 'gate:fast' : 'npm run audit:tools && npm run build || true', check : 'npm run audit:tools' } }));
 			var r = check();
 			r.status.should.equal(1);
 			r.stderr.should.match(/noUncheckedIndexedAccess errors in src\/index\.ts went up: 1 → 2/);
@@ -230,6 +230,16 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.match(/audit:tools was taken out of the gate:fast script/);
 			r.stderr.should.match(/the audit:tools script no longer runs scripts\/audit-tools\.mjs as it did: "true"/);
 			r.stderr.should.not.match(/out of the check script/);
+		});
+
+		it('audit-tools refuses to count when tsc fails before reaching the files, instead of recording zeros @slow', function(){
+			var ts = JSON.parse(fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8'));
+			ts.compilerOptions.types = [ 'no-such-type-package' ];
+			write(dir, 'tsconfig.json', JSON.stringify(ts));
+			var r = audit([ '--update' ]);
+			r.status.should.not.equal(0);
+			r.stderr.should.match(/tsc --noUncheckedIndexedAccess failed before counting: error TS2688/);
+			fs.existsSync(path.join(dir, 'quality-baseline.json')).should.be.false();
 		});
 
 		it('check-ratchets lets a flag leave the baseline only when tsconfig.json turns it on', function(){

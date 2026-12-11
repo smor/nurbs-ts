@@ -62,6 +62,12 @@ export async function measure(cwd = process.cwd()) {
         output(bin("depcruise"), [ "src", "--output-type", "json" ], cwd),
         output(bin("knip"), [ "--reporter", "json", "--no-progress" ], cwd),
     ]);
+    // an error tied to no file (a missing type package, a broken tsconfig) hides every per-file error: refuse it
+    // rather than count zero
+    flags.forEach((f, i) => {
+        const global = tscOut[i].split("\n").filter(l => /^error TS\d+:/.test(l));
+        if (global.length) throw new Error(`tsc --${f} failed before counting: ${global.join("; ")}`);
+    });
     const tsc = Object.fromEntries(flags.map((f, i) => [ f, sorted(parseTsc(tscOut[i])) ]));
     const cycles = JSON.parse(dc).summary.violations.filter(v => v.rule.name === "no-circular")
         .map(v => [ v.from, ...v.cycle.map(c => c.name ?? c) ].join(" > ")).sort();
