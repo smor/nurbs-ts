@@ -23,7 +23,7 @@ var SAMPLE_FILES = [ 'editor/samples.ts', 'editor/sample.ts', 'test/fixtures/for
 	'test/fixtures/507/D-six-windows.graph.json', 'test/fixtures/507/E-flush-union.graph.json' ];
 
 describe('the check page: the speed table (#194)', function () {
-	this.timeout(budget(900000));
+	this.timeout(budget(600000));
 	var S, D, B, repo, repoDirty;
 
 	// a temporary repository holding the editor's samples, with a build that re-exports this checkout's dist/ (as

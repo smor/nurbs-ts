@@ -230,7 +230,7 @@ describe("the engine's scenes (src/engine)", function () {
 		});
 	});
 	describe("the scenes of every fixture", function () {
-		this.timeout(budget(3600000));
+		this.timeout(budget(600000));
 
 		var validator = require('gltf-validator');
 		var validate = async function (glb, label) {
@@ -279,7 +279,7 @@ describe("the engine's scenes (src/engine)", function () {
 	});
 
 	describe("the check page", function () {
-		this.timeout(budget(900000));
+		this.timeout(budget(600000));
 
 		it("reads the engine's scenes: every row says so, and the .glb files are those of the replies' scenes @slow", async function () {
 			var D = await import(url.pathToFileURL(path.join(ROOT, 'scripts/check-page/data.mjs')).href);
