@@ -52,6 +52,7 @@ var library = function () { return built || (built = require('../../dist/index.j
 // them (POSITION, NORMAL, the per-vertex face, the index, every corner's exact normal in the order of the index), then
 // its names as JSON in UTF-8. The engine sends the scene alone since PR 3 of #194 (the owner's decision of 2026-12-11).
 function digest(m) {
+	if (m == null || m.scene == null) throw new Error('engineHash.digest: no scene to digest (a packed mesh goes through meshDigest)');
 	var parts = library().Scenes.parts(m.scene);
 	if (parts.length != 1) throw new Error('engineHash.digest: the scene has ' + parts.length + ' parts, not one');
 	var p = parts[0], v = p.vertices;
@@ -71,10 +72,15 @@ function packed(lib, doc, output, resolve) {
 function flatOf(lib, reply, p) {
 	var kind = reply.kind == 'refine' || reply.refine === true ? 'view' : 'analysis', m = p[kind];
 	if (m == null) throw new Error('engineHash.flatOf: no ' + kind + ' mesh to compare with');
-	var none = { pos : new Float32Array(0), idx : new Uint32Array(0) };
-	var made = lib.Parts.of(reply.part || p.r.output, p.r, m, { edges : none, seams : none });
-	if (digest(reply) !== digest(made)) throw new Error('engineHash.flatOf: the reply\'s ' + kind + ' scene is not made from the mesh built here');
+	if (digest(reply) !== meshDigest(lib, reply.part || p.r.output, p.r, m)) throw new Error('engineHash.flatOf: the reply\'s ' + kind + ' scene is not made from the mesh built here');
 	return m;
+}
+
+// the digest of the scene the engine makes from a packed mesh (`Meshes.analysis` or `Meshes.view` of the result `r` of
+// `output`): what a reply carrying that mesh records (the digest reads no edge, so the scene is made here without them)
+function meshDigest(lib, output, r, m) {
+	var none = { pos : new Float32Array(0), idx : new Uint32Array(0) };
+	return digest(lib.Parts.of(output, r, m, { edges : none, seams : none }));
 }
 
 // a whole file (an ArrayBuffer or a typed array), byte for byte
@@ -156,7 +162,7 @@ async function collectShelf(lib, resolve) {
 	return out;
 }
 
-module.exports = { FIXTURES : FIXTURES, KEYS : KEYS, digest : digest, flatDigest : flatDigest, packed : packed, flatOf : flatOf, fileDigest : fileDigest, looksDigest : looksDigest, collect : collect, collectShelf : collectShelf };
+module.exports = { FIXTURES : FIXTURES, KEYS : KEYS, digest : digest, flatDigest : flatDigest, meshDigest : meshDigest, packed : packed, flatOf : flatOf, fileDigest : fileDigest, looksDigest : looksDigest, collect : collect, collectShelf : collectShelf };
 
 // run as a script: print the records, and end by itself so that a pipe receives every byte
 if (require.main === module) collect(require('../../dist/index.js')).then(function (records) { process.stdout.write(JSON.stringify(records, null, 1) + '\n'); });

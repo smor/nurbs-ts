@@ -25,9 +25,9 @@ describe("the scene (src/scene)", function () {
 		var r = new lib.Graph().evaluate(d, { output : output });
 		var packed = lib.Meshes.analysis(r);
 		// the mesh is the one the editor received
-		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
+		hash.meshDigest(lib, output, r, packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
 		var scene = lib.Scenes.part({ id : output, mesh : packed, edges : empty(), seams : empty(), looks : [] });
-		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, "Scenes.part changed the mesh");
+		hash.meshDigest(lib, output, r, packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, "Scenes.part changed the mesh");
 
 		var parts = lib.Scenes.parts(scene);
 		parts.length.should.equal(1);
@@ -115,7 +115,7 @@ describe("the scene (src/scene)", function () {
 		var cn = lib.Scenes.parts(back2)[0].cornerNormals;
 		Buffer.compare(bytes(cn), bytes(packed.normal)).should.equal(0);
 		// (h) the mesh still has its digest
-		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis);
+		hash.meshDigest(lib, output, r, packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis);
 	});
 });
 
@@ -126,7 +126,7 @@ describe("the scene (src/scene): the engine's part builder", function () {
 	var vase = function () {
 		var d = doc(VASE), output = Object.keys(d.outputs)[0], key = VASE + '#' + output;
 		var r = new lib.Graph().evaluate(d, { output : output }), packed = lib.Meshes.analysis(r);
-		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
+		hash.meshDigest(lib, output, r, packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
 		return { output : output, key : key, r : r, packed : packed };
 	};
 	// a deep copy of a scene, buffers included
@@ -143,7 +143,7 @@ describe("the scene (src/scene): the engine's part builder", function () {
 		var info = await checks.checkPart(lib, scene, v.packed, v.key);
 		console.log("      " + v.key + ": " + info.vertices + " split vertices over " + v.packed.pos.length / 3 + " engine vertices, " + info.triangles + " triangles; "
 			+ info.cornersApart + " corners have an exact normal apart from their vertex's, the largest by " + info.maxAngle.toFixed(3) + " degrees");
-		hash.digest(v.packed).should.equal(require('./fixtures/engine-meshes.json')[v.key].analysis);
+		hash.meshDigest(lib, v.output, v.r, v.packed).should.equal(require('./fixtures/engine-meshes.json')[v.key].analysis);
 	});
 
 	it("a part with several triangle groups keeps the engine's triangles in the order the groups give @slow", async function () {
@@ -339,8 +339,8 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 				var r = graph.evaluate(d, { output : output });
 				// the engine's order: the analysis mesh first, then the view mesh
 				var analysis = lib.Meshes.analysis(r), view = lib.Meshes.view(graph, r);
-				hash.digest(analysis).should.equal(base.analysis, key + ": the analysis mesh is not the one the editor received");
-				if (base.view == null) should(view).be.null(); else hash.digest(view).should.equal(base.view, key + ": the view mesh is not the one the editor received");
+				hash.meshDigest(lib, output, r, analysis).should.equal(base.analysis, key + ": the analysis mesh is not the one the editor received");
+				if (base.view == null) should(view).be.null(); else hash.meshDigest(lib, output, r, view).should.equal(base.view, key + ": the view mesh is not the one the editor received");
 				var todo = [['analysis', analysis]]; if (view != null) todo.push(['view', view]);
 				for (var ti = 0; ti < todo.length; ti++) {
 					var label = key + " (" + todo[ti][0] + ")", scene = lib.Parts.of(output, r, todo[ti][1]).scene;
