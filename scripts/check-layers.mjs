@@ -2,8 +2,8 @@
 // Architecture check: every import in src/ must respect the layering in docs/packages.md, so the library can be split
 // into packages (nurbs, mesh, brep, recipes, inspect) without untangling cycles first. Run by `npm run check` and the gates.
 //
-// Two kinds of rule are checked, on every module specifier of a file (a static import or export with `from`, a bare
-// side-effect import, a dynamic import call and a require call):
+// Two kinds of rule are checked, on every module specifier of a file as TypeScript's parser reads it (a static import or
+// export with `from`, a bare side-effect import, `import = require`, a dynamic import call, an import type and a require call):
 //   the layer rules   a relative specifier must follow the table below (and the mesh and scene lists);
 //   the package rule  a specifier that names a package must name one of the runtime `dependencies` of package.json,
 //                     and a file under src/scene may name no package at all. The scene is plain glTF data that sits
@@ -14,6 +14,7 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, dirname, resolve } from "node:path";
+import ts from "typescript";
 
 const SRC = resolve( dirname( new URL( import.meta.url ).pathname ), "..", "src" );
 
@@ -51,30 +52,26 @@ function files( dir ) {
 // the runtime dependencies: the only packages src/ may import (the scene imports none)
 const DEPENDENCIES = Object.keys( JSON.parse( readFileSync( resolve( SRC, "..", "package.json" ), "utf8" ) ).dependencies ?? {} );
 
-// Blank the comments (keeping every character count and newline, so offsets and line numbers stay) and keep the strings,
-// so that a specifier named in a comment is not taken for an import.
-function withoutComments( src ) {
-    return src.replace( /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`/g,
-        t => t[0] == "/" ? t.replace( /[^\n]/g, " " ) : t );
-}
-
-// every module specifier of a file, with its offset: the four import forms.
-// The `from` form is read on the raw source, as the script always did: blanking comments needs a tokenizer that knows
-// regex literals and template strings (`const r = /a\/*/;` looks like the start of a block comment), and a mistake there
-// would hide every import after it. The gate must be at least as strict as it was, so the old form keeps the old reading
-// (it may take a specifier named at the start of a line inside a comment, which is the safe side). The new forms (a bare
-// side-effect import, a dynamic import, a require) are read on the text without comments, so that prose such as
-// "call require( "x" )" in a comment is not taken for code.
-const FROM = /^\s*(?:import|export)[^;]*?from\s+["']([^"']+)["']/gms; // import x from "…", export * from "…"
-const OTHER_FORMS = [
-    /^\s*import\s+["']([^"']+)["']/gm,                       // import "…"
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,               // import( "…" )
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,              // require( "…" )
-];
-function specifiers( src ) {
-    const clean = withoutComments( src );
-    const at = ( text, re ) => [...text.matchAll( re )].map( m => ( { spec : m[1], index : m.index + m[0].lastIndexOf( m[1] ) } ) );
-    return [...at( src, FROM ), ...OTHER_FORMS.flatMap( re => at( clean, re ) )];
+// Every module specifier of a file, with its offset, read by TypeScript's own parser (typescript is a devDependency): a
+// static import or export with `from`, a bare side-effect import, `import x = require( "…" )`, a dynamic import call, an
+// `import( "…" )` type and a require call. The parser knows comments, strings, template strings and regex literals, so a
+// specifier named in a comment or a string is not taken for an import, and a regex literal that looks like the start of a
+// comment (`/a\/*/`) hides nothing after it. (`ts.preProcessFile`, TypeScript's light scanner, was tried first: it loses
+// the imports after such a regex literal and a require inside a template string, #194.)
+function specifiers( src, file ) {
+    const sf = ts.createSourceFile( file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS );
+    const out = [];
+    const add = n => { if (n != null && ts.isStringLiteralLike( n )) out.push( { spec : n.text, index : n.getStart( sf ) + 1 } ); };
+    const visit = n => {
+        if ((ts.isImportDeclaration( n ) || ts.isExportDeclaration( n )) && n.moduleSpecifier != null) add( n.moduleSpecifier );
+        else if (ts.isImportEqualsDeclaration( n ) && ts.isExternalModuleReference( n.moduleReference )) add( n.moduleReference.expression );
+        else if (ts.isCallExpression( n ) && n.arguments.length > 0
+            && (n.expression.kind == ts.SyntaxKind.ImportKeyword || (ts.isIdentifier( n.expression ) && n.expression.text == "require"))) add( n.arguments[0] );
+        else if (ts.isImportTypeNode( n ) && ts.isLiteralTypeNode( n.argument )) add( n.argument.literal );
+        ts.forEachChild( n, visit );
+    };
+    visit( sf );
+    return out;
 }
 
 // the package a specifier names: its first path segment, or the first two of a scoped name
@@ -88,7 +85,7 @@ for (const file of files( SRC )) {
     const rel = relative( SRC, file ).split( "\\" ).join( "/" );
     const layer = rel.split( "/" )[0];
     const src = readFileSync( file, "utf8" );
-    for (const { spec, index } of specifiers( src )) {
+    for (const { spec, index } of specifiers( src, file )) {
         const line = src.slice( 0, index ).split( "\n" ).length;
         if (!spec.startsWith( "." )) {
             const pkg = packageOf( spec );

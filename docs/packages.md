@@ -50,7 +50,9 @@ Dependencies only point down this table: no folder imports from one below it.
   file but `core/Fdlibm.ts`. A framework (three.js, React, React Flow) is a dependency of an app, never of `src/`.
 * `src/index.ts` is generated; each package would get its own index the same way.
 
-The layer rules and the package rule are checked by `npm run layers` (`scripts/check-layers.mjs`), on every commit and in the nightly gate. The
+The layer rules and the package rule are checked by `npm run layers` (`scripts/check-layers.mjs`), on every commit and in the nightly gate. It reads
+every import form (`import`, `export … from`, a side-effect import, `import = require`, a dynamic import, an import type and a
+`require` call) with TypeScript's own parser, so comments, strings and regex literals neither hide an import nor make one. The
 table in that script is the source of truth: narrowing it is always fine, widening it needs a line here saying
 why.
 
