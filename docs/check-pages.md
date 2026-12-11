@@ -143,15 +143,16 @@ How it measures:
   runs per build are dropped; then the builds alternate (before then after on even runs, after then before on odd runs), so
   that drift falls on both. The page shows the median and the 25th to 75th percentile of the runs.
 - The scene's share is measured inside each run, on the after build only: `Parts.lines` and `Parts.of` (which calls
-  `Scenes.part`, the glTF scene as built: the edges, the split per face and its normals, the copy of every corner's exact
-  normal, the feature IDs and materials, the JSON and the buffer) are wrapped with timers, and the run's share is the time
+  `Scenes.part`, the glTF scene as built: the edges, the split per face and its normals, the corners whose exact
+  normal is not their vertex's, the feature IDs and materials, the JSON and the buffer) are wrapped with timers, and the run's share is the time
   spent in them until the redraw reply over the rest of that same run's time. The verdict per sample is the median share, at
   most 5% (D-07). The page also shows the difference of the two builds' times and the spread of the paired differences, so
   that the noise level is in view: a difference smaller than that spread is noise, a share of 5% is a signal.
 - The same runs check that every `ArrayBuffer` reachable from every reply (the flat arrays' buffers and the scene's) is in the
   reply's transfer list, once, that no listed buffer is one no field reaches, and that each reads 0 bytes after the post: the
   tick "handed over, not cloned". A failure names the reply and the field. The bytes handed over are those of the replies up to
-  and including the redraw reply.
+  and including the redraw reply, in the run that is the middle one by total bytes (so that the scene's bytes and the rest add
+  up to the total shown).
 
 Limits: this is Node on one machine, not the browser (its drawing time comes in the pull request that makes the editor draw the
 scene). The per-face split is moved, not added: when the editor draws the scene's split instead of splitting on the page, the

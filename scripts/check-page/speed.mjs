@@ -316,9 +316,12 @@ export async function measureSample(sample, libs, { runs, warmups = 2, edit, fil
 		}
 		const all = b => done[b], timedRuns = b => done[b].slice(warmups);
 		const ms = b => timedRuns(b).map(r => r.ms);
+		// the bytes of one run, the middle one by total (the lower of the two middle ones for an even count): medians taken
+		// field by field need not add up, as a scene's size is not in step with its triangles (it lists only the corners
+		// whose exact normal is not their vertex's)
 		const bytesOf = b => {
-			const rs = timedRuns(b);
-			return { total: median(rs.map(r => r.bytes.total)), scene: median(rs.map(r => r.bytes.scene)), flat: median(rs.map(r => r.bytes.flat)), triangles: median(rs.map(r => r.triangles)) };
+			const rs = [ ...timedRuns(b) ].sort((x, y) => x.bytes.total - y.bytes.total), r = rs[Math.floor((rs.length - 1) / 2)];
+			return { total: r.bytes.total, scene: r.bytes.scene, flat: r.bytes.flat, triangles: r.triangles };
 		};
 		const after = timedRuns('after'), shares = after.map(r => r.share), sh = spread(shares);
 		let meshReplies = 0, calls = 0;
