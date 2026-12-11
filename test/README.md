@@ -71,6 +71,10 @@ What the usual TypeScript tools find is held to today's level and may only fall 
   The counts are in `quality-baseline.json`. A count above it fails; a count below it fails too and asks for
   `npm run audit:tools -- --update`, so an improvement is recorded and can't be lost.
 
+The tools need a newer Node than the library: Node 20.19 or later on the 20 line, 22.13 or later on the 22 line, or
+24 and later (knip and dependency-cruiser 17 refuse the others), while the library itself runs on Node 20 and later
+(`engines` in `package.json`). The gates are run on those versions.
+
 `check-ratchets` refuses a change that raises any count in `eslint-suppressions.json` or `quality-baseline.json`
 against `origin/main`, or that takes `audit:tools` out of `gate:fast` or `check`.
 
