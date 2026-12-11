@@ -1,0 +1,19 @@
+{
+  "title": "The editor and the viewer now draw from the scene, and nothing you see has changed (closes #194)",
+  "finding": "The editor now draws every shape from the glTF scenes the engine sends, and no longer splits the mesh itself: the scene arrives split. The viewer draws from a glTF scene its own worker writes from each example. Every picture of the editor's 12 samples and the viewer's 20 examples is the same as on main before the phase, to the pixel, and the editor gets nothing but the scene. An edit costs at most @MAXADD@ more in the browser (@MAXADDROW@), and at most 3.14% in Node (507: six windows); the scene's own share is at most @MAXSHARE@ in the browser and 2.97% in Node. The time the page no longer spends splitting the mesh is shown beside it.",
+  "notChecked": [
+    "A real graphics card: the pictures and the browser times are drawn by SwiftShader, Chrome's software renderer, on one Mac (Apple M5).",
+    "The playground: it keeps its own drawing until the drawing adapter (#195).",
+    "gate:full (the nightly run): only gate:fast was run on this commit.",
+    "The Node speed table was measured at 9bc9c65; the commits since then change types and the check-page tools only, not the bits the engine sends.",
+    "The pottery shelf's seven vessels that fail in the browser with \"Maximum call stack size exceeded\" (#312) fail the same way before the phase; their pictures and times are of the shelf as it shows."
+  ],
+  "verdict": "@VERDICT@",
+  "gate": "gate:full was not run. The 32 picture pairs and the browser times were run on the commits named in their bands, with the apps built from them.",
+  "howToTry": {
+    "intro": "On your Mac, from the repository:",
+    "commands": "git pull\nnpm run editor",
+    "then": "Open editor/dist/index.html, choose the Art nouveau vase, change a number (its height, say) and press Enter: it redraws as before. Hover a face to see its name."
+  },
+  "labels": {}
+}

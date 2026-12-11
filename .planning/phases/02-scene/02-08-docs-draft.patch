@@ -1,0 +1,191 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 78a2641..4e4ed39 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -31,8 +31,8 @@ through it, which invariants hold everywhere, and where to start reading for eac
+    geom          │ NurbsCurve, NurbsSurface, primitives          │
+                  └───────────────────────▲───────────────────────┘
+                  ┌───────────────────────┴───────────────────────┐
+-   scene         │ glTF 2.0 data: what is shown (Scenes, Gltf);  │
+-                 │ imports no package, only core/Fdlibm          │
++   scene         │ glTF 2.0 data: what is shown (Scenes, Gltf,   │
++                 │ Shelf); imports no package, only core/Fdlibm  │
+                  └───────────────────────▲───────────────────────┘
+                  ┌───────────────────────┴───────────────────────┐
+    core + eval   │ data types, Vec/Mat, evaluation, fitting,     │
+@@ -44,9 +44,12 @@ through it, which invariants hold everywhere, and where to start reading for eac
+ Imports only point down. `docs/packages.md` records how these layers become separate packages, and the rules
+ that keep that split possible. `npm run layers` (`scripts/check-layers.mjs`) enforces it on every commit and
+ in the nightly gate, so a wrong import fails the build rather than waiting for a reviewer to spot it. The
+-scene layer (`src/scene`, [scene.md](scene.md)) holds what is shown as plain glTF 2.0 data. It imports no package and no
++scene layer (`src/scene`, [scene.md](scene.md)) holds what is shown as plain glTF 2.0 data, and the shelf's layout of
++parts (`Shelf`, `src/scene/Shelf.ts`), written into the scene as each part node's `translation`. It imports no package and no
+ library file but `core/Fdlibm`, so it sits under the engine and the apps and any glTF viewer can read what it writes;
+-the same check refuses any package in `src/` that is not a runtime dependency.
++the same check refuses any package in `src/` that is not a runtime dependency. The engine writes the scene of every
++mesh it sends, and the editor draws from it; the viewer draws from scenes its own worker writes (`ViewScene`), until the
++drawing adapter (#195).
+ 
+ ## Data model
+ 
+diff --git a/docs/engine.md b/docs/engine.md
+index 3ef6be3..84ff8c1 100644
+--- a/docs/engine.md
++++ b/docs/engine.md
+@@ -14,9 +14,12 @@ each request with typed messages. It lives in `src/engine/` and is exported from
+   [scene.md](scene.md), and sits in `src/scene`, a layer below the engine).
+ 
+ The engine is a layer folder of the library, not a package of its own yet: it imports `core`, `eval`, `solid`,
+-`model` and `scene`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor (its worker serves the
+-engine on its own global scope, `self`), Node scripts (`examples/engine.mjs`), and 507 next. The viewer and the playground keep their own
+-workers until the scene (#194) and the adapter (#195) are built; they then talk to the engine too.
++`model` and `scene`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor, which draws every
++mesh from the engine's glTF scenes (its worker serves the engine on its own global scope, `self`), and Node scripts
++(`examples/engine.mjs`). 507, which read the flat mesh fields, is on hold and reads the scene when it resumes (see "The flat
++mesh fields are gone" below). The viewer and the playground keep their own workers until the drawing adapter (#195); the
++viewer already draws from glTF scenes, which its worker writes from its examples ([scene.md](scene.md)), and then talks to the
++engine too.
+ 
+ The engine is pure. It imports no package, and it touches no worker or DOM global except the port it is handed.
+ 
+@@ -142,7 +145,8 @@ Every reply that carries a mesh (an ok `result`, a `refine`, and each `part`) ca
+ (`{ gltf, buffers }`, see [scene.md](scene.md)). Its part is named for the output; its vertices are the mesh split per face as
+ the editor draws it, each with one face index into the part's face names; every triangle corner keeps the exact normal of the
+ face's surface there bit for bit; it has the output's edges and seams and the result's looks as materials, so each scene is
+-complete by itself (the refine reply's too). The apps read it with `Scenes.parts( reply.scene )`. The parts of one request
++complete by itself (the refine reply's too). The editor reads only `scene` for a mesh, with `Scenes.parts( reply.scene )`
++(`editor/geometry.ts`), and draws its split vertices as they are. The parts of one request
+ together make the document's scene (`Scenes.merge`); the engine never lays them out: the apps arrange the parts (the shelf:
+ `Shelf.arrange`, which writes each part node's translation) from the bounds the scene reports. A scene that cannot be built
+ (`Scenes.part` refuses a non-finite number or more than 2^24 face names; the edges can fail to draw) leaves only itself out:
+diff --git a/docs/packages.md b/docs/packages.md
+index a721e01..e062570 100644
+--- a/docs/packages.md
++++ b/docs/packages.md
+@@ -14,7 +14,7 @@ boundaries and how they would map to packages, so new code respects them now.
+ | `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`, `Expr`) | core, eval, solid |
+ | `io` | file formats: STEP export of B-rep results (`Step`) | core, eval, solid |
+ | `view` | `Inspect`, display data for curves, surfaces, B-reps and meshes, and `ViewScene`, which writes such a view as a scene | core, eval, solid, scene |
+-| `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, and how .glb and .gltf files are written and read (`Scenes`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
++| `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, how .glb and .gltf files are written and read (`Scenes`), and the shelf's layout of parts, written as each part node's translation (`Shelf`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
+ | `engine` | the graph engine: evaluates documents for a page, a worker or a Node script through a typed message protocol (`Engine`, `EngineClient`, `Meshes`; [engine.md](engine.md)). It emits scenes (`Parts`) | core, eval, solid, model, scene |
+ | `playground/`, `viewer/` | single-file web apps (three.js) | the library |
+ | `experimental` | parked work that no model, recipe or app uses yet: `IGA` (isogeometric analysis). Not in `src/index.ts`; import it by path (`dist/experimental/IGA.js`) | core, eval |
+@@ -36,8 +36,9 @@ Dependencies only point down this table: no folder imports from one below it.
+    scene. Depends on nurbs, brep, mesh and scene.
+ 8. **engine**: `engine/`. Depends on nurbs, brep, model and scene. Evaluates documents off the main thread for the editor,
+    Node scripts and 507; the apps talk to it through its protocol.
+-9. **scene**: `scene/`. What is shown, as glTF 2.0 data ([scene.md](scene.md)). It depends on nothing but nurbs's
+-   `core/Fdlibm` (one function of it, for a colour), so it can serve any app, and no engine or view code.
++9. **scene**: `scene/`. What is shown, as glTF 2.0 data ([scene.md](scene.md)), and the shelf's layout of parts
++   (`Shelf`). It depends on nothing but nurbs's `core/Fdlibm` (one function of it, for a colour), so it can serve any app,
++   and no engine or view code.
+ 10. **apps**: the playground, the viewer and the editor, which depend on everything above and on three.js.
+ 
+ ## Rules to keep the split easy
+@@ -72,6 +73,9 @@ Changes to the table, recorded:
+   agree on every engine). `SCENE_ALLOWED` in `scripts/check-layers.mjs` narrows the table at once: a file under
+   `src/scene` may import only `core/Fdlibm.ts` and the scene's own files, checked as `MESH_ALLOWED` is. The scene is
+   the proposed package "scene", between `core` and the engine.
++* The shelf's layout moved from the editor into the scene layer (#194, `src/scene/Shelf.ts`): the apps arrange the
++  engine's parts from data the scene holds, and any reader sees them where the editor draws them. It imports only the
++  scene's own files, so `SCENE_ALLOWED` holds it as it stands and the table does not change (D-23 on #194).
+ * The `view` row gains `scene` (#194) and widens the table. The view layer turns an Inspect view into a scene
+   (`ViewScene`, `src/view/ViewScene.ts`) by one function, so that every field of a view has its place in the glTF scene
+   and the viewer can read it back. This is reading 3 of the owner's comment of 2026-12-10 on #194
+diff --git a/docs/scene.md b/docs/scene.md
+index 58fc6a2..b734603 100644
+--- a/docs/scene.md
++++ b/docs/scene.md
+@@ -12,11 +12,23 @@ alone can write a scene that `Scenes.parts` reads.
+ 
+ * **Writers.** The engine writes a scene for a document's outputs (`Parts.of`, which calls `Scenes.part`): every mesh
+   reply of the engine carries a one-part scene in its `scene` field (`result`, `refine` and each shelf `part`, see
+-  [engine.md](engine.md)), in a buffer of its own that is handed over with the reply, and the check page's per-document
+-  table and downloads take their scenes from those replies. `ViewScene.of` writes an Inspect view as a scene, in the same layer rules.
+-* **Readers.** The editor and the viewer read it (PR 3 of #194 and the milestone's later plans), the check page's
+-  stand-alone glTF viewer, any glTF viewer, and phase 3's adapter. `Scenes.parts` gives the parts of a scene as typed
+-  arrays; `ViewScene.read` gives a view back as the arrays the viewer draws.
++  [engine.md](engine.md)), and nothing else for its mesh, in a buffer of its own that is handed over with the reply; the
++  check page's per-document table and downloads take their scenes from those replies. `ViewScene.of` writes an Inspect
++  view as a scene, in the same layer rules: the viewer's worker writes its examples that way.
++* **Readers.**
++  * **The editor** draws every mesh from the engine's scenes: a single output's `result` and `refine`, and each `part` of a
++    shelf, read with `Scenes.parts( reply.scene )` (`editor/geometry.ts`). It draws the scene's vertices, split per face, and
++    their NORMAL as they are, with no split or normal averaging of its own. A shelf's parts are laid out by `Shelf.arrange`
++    (below) on the scene of the parts drawn (`Scenes.merge` of the part replies).
++  * **The viewer** draws from glTF scenes too, but its own worker writes them: `ViewScene.of` in `viewer/worker.ts` (its one
++    buffer handed over), `ViewScene.read` in the page. Its examples are code (Inspect views of curves, surfaces and solids),
++    not documents, so the engine, which evaluates documents, has nothing to emit for them. This is reading 2 of the owner's
++    comment of 2026-12-10 on #194 (issuecomment-7601860089), which the owner can overrule; the viewer moves to the engine
++    with the drawing adapter (#195). Every document's scene comes from the engine.
++  * **A reader of the exact normals.** The corner normals (`cornerNormals`, below) give every triangle corner's exact
++    normal, bit for bit, through `Scenes.parts`. The editor does not draw them: it draws NORMAL, as it always has.
++  * The check page's stand-alone glTF viewer (three.js's own glTF loader, no nurbs-ts code), any glTF viewer, and phase 3's
++    adapter (#195).
+ * **Where it sits.** The scene layer is below the engine, the view and the apps (see [packages.md](packages.md)). It
+   imports no package, no framework and no library file but `core/Fdlibm`; `npm run layers` checks this on every commit. A
+   three.js adapter, when it comes in phase 3, lives in an app or in a package of its own, never in `src/scene`.
+@@ -135,6 +147,37 @@ buffer has 128 bytes; the corners' normals are all their vertices' NORMAL, so `c
+ wears the plain material, the editor's plain look, since no look names its face. `test/testScene.cjs` checks that this
+ example is what `Scenes.part` writes.)
+ 
++## The shelf's layout
++
++A document with a shelf (`view.shelf`) shows its outputs side by side, in rows and columns. The layout is in the scene layer
++(`src/scene/Shelf.ts`, exported as `Shelf`; the editor re-exports it from `editor/shelf.ts`), so that any reader of the
++scene sees the parts where the editor draws them. `Shelf.layout( boxes, spec )` places boxes in the document's rows and
++columns; `Shelf.arrange( scene, spec )` takes a scene of several parts, reads each part's box from its POSITION accessor's
++`min` and `max` (the box of the drawn vertices, without reading the arrays), and writes the part's move as the
++`translation` of its node, in millimetres under the model frame. It copies the glTF JSON (`structuredClone`), keeps every
++other field and extension, shares the buffers (no byte copied), leaves a part with no triangles in place (listed in
++`empty`), and refuses a part node with a `matrix`, `rotation` or `scale`, or two parts of one name. The engine never lays
++parts out: the shelf is an exhibit of the document, and the app arranges it (the owner's decision of 2026-12-09 on #194).
++
++## What it costs
++
++The scene is built on every edit, so the phase measured what it adds (D-07 on #194: at most 5% of any sample's time from
++an edit to the redrawn picture, read by the owner on 2026-12-11 as the whole edit, after against before). On an Apple M5
++(10 cores), against main before the phase (8f7c34a):
++
++* **In Node** (the engine as the editor drives it, each build in its own process, 9 runs after 2 discarded, at 9bc9c65):
++  every one of the 12 editor samples adds at most 3.14% ("507: six windows"); the pottery shelf's edit is 4.97% faster than
++  before. The scene's own time is at most 2.97% of an edit (the pottery shelf) beside the rest of it.
++* **In the browser** (headless Chrome 159, WebGL on SwiftShader, from the edit in the app's own field to the end of the
++  drawing, @BROWSER@
++* What made it cheap: the buffers are handed over, never copied; face names are one small integer per vertex, the names
++  stored once; a corner's exact normal is written only where it is not its vertex's NORMAL; the engine packs each mesh into
++  working buffers it reuses, which the scene copies at once (fresh arrays each edit made V8 collect the whole heap); and the
++  page no longer splits the mesh, which the scene arrives having done.
++
++The numbers, with every sample's row and spread, are on the check page of PR 3 of #194 (`docs/check-pages.md`, "The speed
++table" and "The time of an edit in the browser"). They are one machine's.
++
+ ## A view as a scene
+ 
+ `ViewScene.of( view )` writes an Inspect `View` as a scene, and `ViewScene.read( scene )` gives back what the viewer draws.
+@@ -222,6 +265,13 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
+ * **The no-data marker.** A view's finite field value or `_VIEW_NORMAL` number that is `-3.4028234663852886e38` in float32
+   cannot be told from a missing one: `ViewScene.of` refuses the layer, naming the value, rather than read it back as NaN.
+   No field Inspect computes reaches it; a layer that needs it would need a validity list of its own.
++* **Bounds are the drawn mesh's box.** A part's `bounds` (and the box the shelf lays it out by) is the POSITION accessor's
++  `min` and `max`: the box of the drawn vertices, not of the exact surfaces, which can bulge between vertices by up to the
++  mesh's chordal tolerance. A box of the exact surfaces can be added as another field when a reader needs it.
++* **No flat mesh fields.** Since `ENGINE_PROTOCOL` 2 the engine's mesh replies carry the scene alone: `pos`, `idx`, `face`,
++  `names` and `normal` are gone (the owner's decision of 2026-12-11 on #194, issuecomment-7618867097: performance first,
++  507 catches up later). A reader of those fields reads the scene instead (`Scenes.parts`), or packs the mesh itself with
++  `Meshes.analysis` and `Meshes.view` ([engine.md](engine.md)).
+ * **Not yet in the scene** (later in #194): curves, points, planes, sections, exploded steps, measurements, annotations and
+   camera views.
+ * **Buffers.** A file holds one buffer; a scene made by `Scenes.merge` has several in memory and puts them one after another
+@@ -230,8 +280,8 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
+ 
+ ## Exact NURBS data
+ 
+-The scene holds meshes, edges and seams, not the exact surfaces. Exact NURBS data is not in this phase. Issue #254
+-(milestone 5) is to carry it, following Khronos's proposed **KHR_brep**
++The scene holds meshes, edges and seams, not the exact surfaces. Exact NURBS data is not in this phase (D-24 on #194).
++Issue #254 (milestone 5) is to carry it, following Khronos's proposed **KHR_brep**
+ ([KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), a draft opened on 2026-12-08: B-rep data on nodes,
+ the tessellated mesh an approximation of it), in the room that `extensions` and `extras` leave: a scene that carries
+ the extension today passes through every reader and writer here untouched, as the section "What passes through" says.

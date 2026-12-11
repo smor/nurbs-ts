@@ -1,0 +1,451 @@
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "repeat": 1,
+  "made": "2026-12-11T22:33:21.483Z",
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "apps": [
+    {
+      "app": "editor",
+      "samples": [
+        {
+          "id": "art-nouveau-vase",
+          "title": "Art nouveau vase",
+          "before": "editor/art-nouveau-vase.before.png",
+          "after": "editor/art-nouveau-vase.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "vine-column",
+          "title": "Vine column",
+          "before": "editor/vine-column.before.png",
+          "after": "editor/vine-column.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "fern-sprout",
+          "title": "Fern sprout",
+          "before": "editor/fern-sprout.before.png",
+          "after": "editor/fern-sprout.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "tulip-lamp",
+          "title": "Tulip lamp",
+          "before": "editor/tulip-lamp.before.png",
+          "after": "editor/tulip-lamp.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "helix-frames-planes-facing-every-way",
+          "title": "Helix frames: planes facing every way",
+          "before": "editor/helix-frames-planes-facing-every-way.before.png",
+          "after": "editor/helix-frames-planes-facing-every-way.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "pottery-of-ancient-italy-by-period-and-form",
+          "title": "Pottery of ancient Italy, by period and form",
+          "before": "editor/pottery-of-ancient-italy-by-period-and-form.before.png",
+          "after": "editor/pottery-of-ancient-italy-by-period-and-form.after.png",
+          "width": 621,
+          "height": 384,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.toolbar",
+            "20 x g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "37 x div.react-flow__node.react-flow__node-g.nopan.selectable.draggable",
+            "4 x div.react-flow__handle.react-flow__handle-left.nodrag.nopan.h-solid.target.connectable.connectablestart.connectableend.connectionindicator",
+            "16 x div.react-flow__handle.react-flow__handle-left.nodrag.nopan.h-number.target.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "wall-bracket-with-options-switches-a-component",
+          "title": "Wall bracket, with options (switches, a component)",
+          "before": "editor/wall-bracket-with-options-switches-a-component.before.png",
+          "after": "editor/wall-bracket-with-options-switches-a-component.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "2 x div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "box-less-a-cone-rounded",
+          "title": "Box less a cone, rounded",
+          "before": "editor/box-less-a-cone-rounded.before.png",
+          "after": "editor/box-less-a-cone-rounded.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "crank-and-connecting-rod",
+          "title": "Crank and connecting rod",
+          "before": "editor/crank-and-connecting-rod.before.png",
+          "after": "editor/crank-and-connecting-rod.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "507-flywheel-with-a-pin",
+          "title": "507: flywheel with a pin",
+          "before": "editor/507-flywheel-with-a-pin.before.png",
+          "after": "editor/507-flywheel-with-a-pin.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "4 x g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "3 x div.react-flow__node.react-flow__node-g.nopan.selectable.draggable"
+          ]
+        },
+        {
+          "id": "507-six-windows",
+          "title": "507: six windows",
+          "before": "editor/507-six-windows.before.png",
+          "after": "editor/507-six-windows.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "2 x g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "2 x div.react-flow__node.react-flow__node-g.nopan.selectable.draggable"
+          ]
+        },
+        {
+          "id": "507-rim-and-spoke",
+          "title": "507: rim and spoke",
+          "before": "editor/507-rim-and-spoke.before.png",
+          "after": "editor/507-rim-and-spoke.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        }
+      ]
+    },
+    {
+      "app": "viewer",
+      "samples": [
+        {
+          "id": "circle",
+          "title": "Exact circle",
+          "before": "viewer/circle.before.png",
+          "after": "viewer/circle.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "trefoil",
+          "title": "Interpolated trefoil",
+          "before": "viewer/trefoil.before.png",
+          "after": "viewer/trefoil.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "superellipse",
+          "title": "Fitted superellipse",
+          "before": "viewer/superellipse.before.png",
+          "after": "viewer/superellipse.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "rail",
+          "title": "Handle rail",
+          "before": "viewer/rail.before.png",
+          "after": "viewer/rail.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "sphere",
+          "title": "Sphere",
+          "before": "viewer/sphere.before.png",
+          "after": "viewer/sphere.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "torus",
+          "title": "Torus",
+          "before": "viewer/torus.before.png",
+          "after": "viewer/torus.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "saddle",
+          "title": "Saddle",
+          "before": "viewer/saddle.before.png",
+          "after": "viewer/saddle.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "wall",
+          "title": "Vessel wall",
+          "before": "viewer/wall.before.png",
+          "after": "viewer/wall.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "grip",
+          "title": "Sculpted grip",
+          "before": "viewer/grip.before.png",
+          "after": "viewer/grip.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "mug",
+          "title": "Mug with filleted handle",
+          "before": "viewer/mug.before.png",
+          "after": "viewer/mug.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "boss1",
+          "title": "Boss, circular fillet (G1)",
+          "before": "viewer/boss1.before.png",
+          "after": "viewer/boss1.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "corners",
+          "title": "Box, G2 corners",
+          "before": "viewer/corners.before.png",
+          "after": "viewer/corners.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "boss2",
+          "title": "Boss, G2 fillet",
+          "before": "viewer/boss2.before.png",
+          "after": "viewer/boss2.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "lid",
+          "title": "Appliance lid",
+          "before": "viewer/lid.before.png",
+          "after": "viewer/lid.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "cup",
+          "title": "Measuring cup",
+          "before": "viewer/cup.before.png",
+          "after": "viewer/cup.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "base",
+          "title": "Appliance base",
+          "before": "viewer/base.before.png",
+          "after": "viewer/base.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "pipe",
+          "title": "Capped pipe",
+          "before": "viewer/pipe.before.png",
+          "after": "viewer/pipe.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "baseMesh",
+          "title": "Appliance base mesh",
+          "before": "viewer/baseMesh.before.png",
+          "after": "viewer/baseMesh.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "open",
+          "title": "Mesh with holes",
+          "before": "viewer/open.before.png",
+          "after": "viewer/open.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "nonManifold",
+          "title": "Two cubes on one edge",
+          "before": "viewer/nonManifold.before.png",
+          "after": "viewer/nonManifold.after.png",
+          "width": 684,
+          "height": 693,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        }
+      ]
+    }
+  ]
+}
