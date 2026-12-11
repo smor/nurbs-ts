@@ -207,7 +207,15 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   (0, 0, 1) (`NO_NORMAL`), where the editor's is (0, 0, 0). Such a triangle covers no pixel, so no picture differs; a reader
   that tests the normal for zero length will not find those.
 * **Looks.** Band and motif looks are in the mesh's extras only: a generic viewer shows the material looks and nothing else.
-* **Edges and seams** are samples of the exact boundaries, within the view mesh's chordal tolerance, not the exact curves.
+* **Edges and seams** are samples of the exact boundaries, thinned to the view mesh's chordal tolerance, not the exact curves.
+* **Edges sampled on a fixed grid.** `FaceEdges` samples each boundary segment on a grid of 96 steps of the face's larger
+  domain span, whatever the tolerance asked and the knot spans: detail of a boundary finer than a step (a bump between
+  two samples) is drawn as a straight line, beyond the tolerance. Inspect samples the same way. Issue #303 is to start at
+  the knots and refine to the tolerance (CodeRabbit on #295, 2026-12-11).
+* **Edges that meet a pole.** Where a side of a face's domain collapses to a point (a cone's apex, a sphere's pole),
+  `FaceEdges` drops every boundary segment with an end on that side, so a real edge that runs into the pole is not in the
+  scene. Inspect drops the same, so the two draw the same lines. Issue #302 is to keep them in both (CodeRabbit on #295,
+  2026-12-11).
 * **Views.** A generic viewer draws the hidden layers (`KHR_node_visibility` is not used), ignores `_VIEW_NORMAL`
   (it then computes its own normals for that layer) and the `_FIELD_n` attributes, and reports the overlay nodes as
   possibly unused. A layer with no vertices, or whose indices are an empty list, is a node with no mesh and is read back empty.
