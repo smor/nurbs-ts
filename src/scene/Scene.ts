@@ -18,7 +18,9 @@ export const SCENE_VERSION = 1;
  * metres and the engine's z up to glTF's y up (x stays x, y becomes -z, z becomes y), so any glTF viewer shows a part
  * upright and at its size, while every position in the file stays the engine's number.
  */
-export const MODEL_FRAME : ReadonlyArray<number> = [0.001, 0, 0, 0, 0, 0, -0.001, 0, 0, 0.001, 0, 0, 0, 0, 0, 1];
+// A unit conversion, not a tolerance: 1 / 1000 is the same double as the literal 0.001.
+const METRES_PER_MM = 1 / 1000;
+export const MODEL_FRAME : ReadonlyArray<number> = [METRES_PER_MM, 0, 0, 0, 0, 0, -METRES_PER_MM, 0, 0, METRES_PER_MM, 0, 0, 0, 0, 0, 1];
 
 /**
  * The normal of a vertex whose triangles all have zero area and that the engine gave no exact normal: those triangles
