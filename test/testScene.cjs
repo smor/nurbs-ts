@@ -681,7 +681,8 @@ describe("the scene file's rules", function () {
 		var emptyScene = function () { return { gltf : { asset : { version : '2.0' }, scene : 0, scenes : [{ nodes : [0] }], nodes : [{ matrix : lib.MODEL_FRAME.slice(), extras : { 'nurbs-ts' : { frame : true } } }] }, buffers : [] }; };
 		var chunks = function (list, total) {
 			var n = 12; list.forEach(function (c) { n += 8 + c[1].length; });
-			var out = new Uint8Array(Math.max(n, 32)), dv = new DataView(out.buffer), at = 12;
+			// exactly the bytes the header declares (a reader refuses bytes past them)
+			var out = new Uint8Array(total == null ? n : Math.max(n, total)), dv = new DataView(out.buffer), at = 12;
 			dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total == null ? n : total, true);
 			list.forEach(function (c) { dv.setUint32(at, c[2] == null ? c[1].length : c[2], true); dv.setUint32(at + 4, c[0], true); out.set(c[1], at + 8); at += 8 + c[1].length; });
 			return out;
@@ -808,6 +809,45 @@ describe("the scene file's rules", function () {
 			b.gltf.meshes[0].primitives[0].extras[NSK].pick.should.equal(2); // the argument is not changed
 		});
 
+		it("a face name that starts with U+FEFF keeps it, apart from the same name without it, in memory and through both files", function () {
+			var names = ['﻿top', 'top'];
+			var s = lib.Scenes.part({ id : 'bom', mesh : { pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), idx : Uint32Array.from([0, 1, 2, 2, 1, 3]), face : Uint32Array.from([0, 1]), names : names, normal : new Float32Array(18) }, edges : noLines(), seams : noLines(), looks : [] });
+			var read = [lib.Scenes.parts(s)[0].names, lib.Scenes.parts(lib.Scenes.fromGlb(lib.Scenes.toGlb(s)))[0].names];
+			var f = lib.Scenes.toGltf(s, 'bom.bin'); read.push(lib.Scenes.parts(lib.Scenes.fromGltf(f.json, f.bin))[0].names);
+			read.forEach(function (r) { r.should.eql(names); r[0].length.should.equal(4); r[0].charCodeAt(0).should.equal(0xFEFF); });
+		});
+		it("a buffer whose byteLength is not a whole number, in a .glb and a .gltf, before any byte is sliced", function () {
+			var s = tiny('t'), n = s.buffers[0].byteLength;
+			var g = JSON.parse(JSON.stringify(s.gltf)); g.buffers[0].byteLength = n - 0.5;
+			refuses(function () { lib.Scenes.fromGlb(glbOf(g, new Uint8Array(s.buffers[0]))); }, new RegExp('buffer 0: byteLength ' + (n - 0.5) + ' is not a whole number of bytes'));
+			refuses(function () { lib.Scenes.fromGltf(JSON.stringify(g), new Uint8Array(s.buffers[0])); }, /buffer 0: byteLength .* is not a whole number of bytes/);
+			// the whole length still reads, every byte of the buffer kept
+			lib.Scenes.fromGlb(glbOf(s.gltf, new Uint8Array(s.buffers[0]))).buffers[0].byteLength.should.equal(n);
+		});
+		it("a MAT2 of 1-byte components or a MAT3 of 1- or 2-byte components, whose columns are padded, in a file and given to Scenes.array; MAT2 of SHORT reads its numbers", function () {
+			// a MAT3 of bytes, columns [1,2,3,pad, 4,5,6,pad, 7,8,9,pad] as glTF lays them out: read as nine bytes it would give 1..3, 0, 4..6, 0, 7
+			var bin = Uint8Array.from([1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 1, 0, 2, 0, 3, 0, 4, 0]);
+			var hand = function (type, componentType, offset) {
+				return { asset : { version : '2.0' }, accessors : [{ bufferView : 0, byteOffset : offset || 0, componentType : componentType, count : 1, type : type }],
+					bufferViews : [{ buffer : 0, byteLength : 20 }], buffers : [{ byteLength : 20 }] };
+			};
+			[['MAT3', 5121, 'UNSIGNED_BYTE'], ['MAT3', 5120, 'BYTE'], ['MAT3', 5123, 'UNSIGNED_SHORT'], ['MAT3', 5122, 'SHORT'], ['MAT2', 5121, 'UNSIGNED_BYTE'], ['MAT2', 5120, 'BYTE']].forEach(function (c) {
+				var re = new RegExp('accessor 0 is a ' + c[0] + ' of ' + c[2] + ', whose columns glTF pads to 4 bytes; it is not read');
+				refuses(function () { lib.Scenes.fromGlb(glbOf(hand(c[0], c[1]), bin)); }, re);
+				refuses(function () { lib.Scenes.array({ gltf : hand(c[0], c[1]), buffers : [bin.slice().buffer] }, 0); }, re);
+			});
+			// MAT2 of SHORT has columns of 4 bytes, no padding: its four numbers come back
+			var m2 = lib.Scenes.fromGlb(glbOf(hand('MAT2', 5123, 12), bin));
+			Array.from(lib.Scenes.array(m2, 0)).should.eql([1, 2, 3, 4]);
+		});
+		it("a GLB with bytes after the length its header declares; an exact view of a larger ArrayBuffer still reads", function () {
+			var b = good(), longer = new Uint8Array(b.length + 4); longer.set(b);
+			refuses(function () { lib.Scenes.fromGlb(longer); }, new RegExp('the header says ' + b.length + ' bytes, ' + (b.length + 4) + ' given'));
+			refuses(function () { lib.Scenes.fromGlb(longer.buffer); }, new RegExp('the header says ' + b.length + ' bytes, ' + (b.length + 4) + ' given'));
+			var host = new Uint8Array(b.length + 16); host.set(b, 8);
+			var s = lib.Scenes.fromGlb(host.subarray(8, 8 + b.length));
+			lib.Scenes.parts(s)[0].names.should.eql(['Fläche', 'été']);
+		});
 		it("asset.version 3.0", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.version = '3.0'; })); }, /glTF version 3\.0 is not 2\.x/); });
 		it("asset.minVersion 2.1", function () { refuses(function () { lib.Scenes.fromGlb(modify(function (s) { s.gltf.asset.minVersion = '2.1'; })); }, /needs glTF 2\.1/); });
 		it("a GLB with a wrong magic", function () { var b = good(); b[0] = 0x58; refuses(function () { lib.Scenes.fromGlb(b); }, /the magic is not glTF/); });

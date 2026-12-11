@@ -174,8 +174,10 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 * **An extension of ours** would carry a prefix of its own, as `src/engine/Protocol.ts` asks of an extension field, so
   that glTF or the protocol can add a name later without taking one that is in use.
 * **Refusals.** A reader refuses, naming the object: a glTF version other than 2.x, a GLB with a wrong magic, container
-  version or length, a BIN chunk shorter than its buffer, a buffer view past its buffer, an accessor past its view, an
-  unknown component type, a sparse accessor read as an array, and, when writing, a number in the JSON that is not finite
+  version or length (bytes after the length the header declares included), a BIN chunk shorter than its buffer, a byte
+  length or offset that is not a whole number of bytes, a buffer view past its buffer, an accessor past its view, an
+  unknown component type, a MAT2 of 1-byte components or a MAT3 of 1- or 2-byte components (glTF pads each of their
+  columns to 4 bytes, so they are refused rather than misread), a sparse accessor read as an array, and, when writing, a number in the JSON that is not finite
   (the path is named). `Scenes.part` refuses a NaN or an infinity in a position or a normal, and a mesh whose arrays do not
   agree. glTF has no NaN: `ViewScene` writes a view's non-finite normals and field values as `-3.4028234663852886e38`, the
   lowest float32, which the primitive's extras name as `noData`, and reads them back as NaN.

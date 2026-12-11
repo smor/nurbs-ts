@@ -302,7 +302,8 @@ const namesOf = ( scene : Scene, prim : GltfPrimitive ) : Array<string> => {
     const width = Offsets.BYTES_PER_ELEMENT;
     if (ob.byteLength < width * (table.count + 1)) throw new Error( "Scenes.parts: the face names' offsets are too short for their count" );
     const offsets = ob.byteOffset % width == 0 ? new Offsets( ob.buffer as ArrayBuffer, ob.byteOffset, table.count + 1 ) : new Offsets( ob.slice( 0, width * (table.count + 1) ).buffer as ArrayBuffer );
-    const names : Array<string> = [], dec = new TextDecoder();
+    // ignoreBOM: a name may start with U+FEFF, which the default decoder takes for a byte order mark and drops
+    const names : Array<string> = [], dec = new TextDecoder( "utf-8", { ignoreBOM : true } );
     for (let i = 0; i < table.count; i++) {
         if (offsets[i + 1] < offsets[i] || offsets[i + 1] > values.byteLength) throw new Error( `Scenes.parts: face name ${i} lies outside its bytes` );
         names.push( dec.decode( values.subarray( offsets[i], offsets[i + 1] ) ) );
@@ -365,6 +366,7 @@ const read = ( gltf : Gltf, bin : Uint8Array | null, what : string ) : Scene => 
     if (bufs.length > 1) throw new Error( `${what}: ${bufs.length} buffers; one is supported` );
     bufs.forEach( ( b, i ) => {
         if (bin == null) throw new Error( `${what}: buffer ${i} has no bytes` );
+        wholeBytes( `${what}: buffer ${i}`, b );
         if (!(b.byteLength >= 1) || b.byteLength > bin.byteLength) throw new Error( `${what}: buffer ${i} says ${b.byteLength} bytes, the file holds ${bin.byteLength}` );
         buffers.push( bin.buffer.slice( bin.byteOffset, bin.byteOffset + b.byteLength ) as ArrayBuffer );
         delete b.uri;
@@ -380,6 +382,7 @@ const read = ( gltf : Gltf, bin : Uint8Array | null, what : string ) : Scene => 
         if (comps == null) throw new Error( `${what}: accessor ${i} has the unknown type ${a.type}` );
         if (size == null) throw new Error( `${what}: accessor ${i} has the unknown component type ${a.componentType}` );
         if (!Number.isInteger( a.count ) || a.count < 0) throw new Error( `${what}: accessor ${i} has the count ${a.count}` );
+        refusePadded( what, i, a );
         if (a.bufferView == null) return;
         const v = gltf.bufferViews?.[a.bufferView];
         if (v == null) throw new Error( `${what}: accessor ${i} reads bufferView ${a.bufferView}, which does not exist` );
@@ -390,6 +393,17 @@ const read = ( gltf : Gltf, bin : Uint8Array | null, what : string ) : Scene => 
         if (need > v.byteLength) throw new Error( `${what}: accessor ${i} needs ${need} bytes of bufferView ${a.bufferView}, which has ${v.byteLength}` );
     } );
     return { gltf, buffers };
+};
+
+// glTF starts every column of a matrix at a multiple of 4 bytes (glTF 2.0, 3.6.2.4 "Data Alignment"): a MAT2 of 1-byte
+// components, and a MAT3 of 1- or 2-byte components, have padding after each column, which a reader of contiguous
+// components would take for numbers. Those accessors are refused rather than misread; a MAT2 of 2-byte and a MAT4 of
+// any components have no padding.
+const PADDED : { [type : string] : ReadonlyArray<number> } = { MAT2 : [1], MAT3 : [1, 2] };
+const COMPONENT_NAMES : { [componentType : number] : string } = { 5120 : "BYTE", 5121 : "UNSIGNED_BYTE", 5122 : "SHORT", 5123 : "UNSIGNED_SHORT", 5125 : "UNSIGNED_INT", 5126 : "FLOAT" };
+const refusePadded = ( what : string, i : number, a : GltfAccessor ) : void => {
+    if (PADDED[a.type]?.includes( GLTF.BYTES[a.componentType] ) === true)
+        throw new Error( `${what}: accessor ${i} is a ${a.type} of ${COMPONENT_NAMES[a.componentType]}, whose columns glTF pads to 4 bytes; it is not read` );
 };
 
 // A byte position or length in a glTF file is a whole number of bytes, never negative: a negative `byteOffset` would read
@@ -644,6 +658,7 @@ export class Scenes {
         if (a.sparse != null) throw new Error( `Scenes.array: accessor ${accessor} is sparse` );
         const comps = GLTF.COMPONENTS[a.type], size = GLTF.BYTES[a.componentType];
         if (comps == null || size == null) throw new Error( `Scenes.array: accessor ${accessor} has an unknown type or component type` );
+        refusePadded( "Scenes.array", accessor, a );
         if (a.bufferView == null) throw new Error( `Scenes.array: accessor ${accessor} has no bufferView` );
         const v = scene.gltf.bufferViews?.[a.bufferView];
         if (v == null) throw new Error( `Scenes.array: bufferView ${a.bufferView} does not exist` );
@@ -812,7 +827,8 @@ export class Scenes {
         if (dv.getUint32( 0, true ) != 0x46546C67) throw new Error( "Scenes.fromGlb: the magic is not glTF" );
         if (dv.getUint32( 4, true ) != 2) throw new Error( `Scenes.fromGlb: container version ${dv.getUint32( 4, true )}, not 2` );
         const total = dv.getUint32( 8, true );
-        if (total > u.byteLength || total < 20) throw new Error( `Scenes.fromGlb: the header says ${total} bytes, ${u.byteLength} given` );
+        // the whole of the bytes given is the file: bytes after the declared length are refused, not ignored
+        if (total != u.byteLength || total < 20) throw new Error( `Scenes.fromGlb: the header says ${total} bytes, ${u.byteLength} given` );
         let at = 12, json : Gltf | null = null, bin : Uint8Array | null = null;
         while (at < total) {
             if (at + 8 > total) throw new Error( "Scenes.fromGlb: a chunk header runs past the end" );
