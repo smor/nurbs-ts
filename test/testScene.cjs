@@ -245,58 +245,82 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 		});
 	});
 
-	it("edges and seams lie on the drawn surface @slow", function () {
+	// The farthest that the points of a set of segments lie from a triangle mesh: both ends of every segment and the points
+	// at 1/4, 1/2 and 3/4 of it, so that a chord that cuts across a curved surface between two ends on it is measured too
+	// (CodeRabbit on #295). Returns { ends, inside, worst } (distances in mm, worst the segment whose inside is farthest).
+	var segmentDistances = function (mesh, sets) {
+		var pos = mesh.pos, idx = mesh.idx, nTri = idx.length / 3;
+		// distance from p to triangle abc (Ericson, Real-Time Collision Detection, 5.1.5)
+		var dist2 = function (p, a, b, c) {
+			var sub = function (u, v) { return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]; }, dot = function (u, v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; };
+			var ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+			var at = function (u, s) { return [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s]; };
+			var done = function (x) { var d = sub(p, x); return dot(d, d); };
+			if (d1 <= 0 && d2 <= 0) return done(a);
+			var bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+			if (d3 >= 0 && d4 <= d3) return done(b);
+			var vc = d1 * d4 - d3 * d2;
+			if (vc <= 0 && d1 >= 0 && d3 <= 0) return done(at(ab, d1 / (d1 - d3)));
+			var cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+			if (d6 >= 0 && d5 <= d6) return done(c);
+			var vb = d5 * d2 - d1 * d6;
+			if (vb <= 0 && d2 >= 0 && d6 <= 0) return done(at(ac, d2 / (d2 - d6)));
+			var va = d3 * d6 - d5 * d4;
+			if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { var w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return done([b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]); }
+			var den = 1 / (va + vb + vc), vv = vb * den, ww = vc * den;
+			return done([a[0] + ab[0] * vv + ac[0] * ww, a[1] + ab[1] * vv + ac[1] * ww, a[2] + ab[2] * vv + ac[2] * ww]);
+		};
+		var tri = []; for (var t = 0; t < nTri; t++) tri.push([0, 1, 2].map(function (k) { var i = idx[3 * t + k]; return [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]; }));
+		var near = function (p) {
+			var best = Infinity;
+			for (var t = 0; t < nTri; t++) {
+				var T = tri[t];
+				// a triangle whose box is farther than the best so far cannot be nearer
+				var lo = Math.min(T[0][0], T[1][0], T[2][0]) - p[0], hi = p[0] - Math.max(T[0][0], T[1][0], T[2][0]);
+				if (lo > 0 && lo * lo > best || hi > 0 && hi * hi > best) continue;
+				var d = dist2(p, T[0], T[1], T[2]);
+				if (d < best) best = d;
+			}
+			return Math.sqrt(best);
+		};
+		var out = { ends : 0, inside : 0, worst : null, segments : 0 };
+		sets.forEach(function (set) {
+			var P = function (i) { return [set.position[3 * i], set.position[3 * i + 1], set.position[3 * i + 2]]; };
+			for (var s = 0; s < set.index.length; s += 2) {
+				var a = P(set.index[s]), b = P(set.index[s + 1]);
+				out.ends = Math.max(out.ends, near(a), near(b));
+				[0.25, 0.5, 0.75].forEach(function (f) {
+					var d = near([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
+					if (d > out.inside) { out.inside = d; out.worst = [a, b]; }
+				});
+				out.segments++;
+			}
+		});
+		return out;
+	};
+
+	it("edges and seams lie on the drawn surface, their ends and the points inside each segment @slow", function () {
 		[VASE, 'test/fixtures/507/D-six-windows.graph.json'].forEach(function (file) {
 			var e = evaluate(file);
 			var analysis = lib.Meshes.analysis(e.r), view = lib.Meshes.view(e.graph, e.r);
 			should(view).not.be.null();
 			var scene = lib.Parts.of(e.output, e.r, view).scene, part = lib.Scenes.parts(scene)[0];
 			var allowed = Math.max(lib.ShellMesher.tolerance(lib.Meshes.DISPLAY).chordal, view.deviation == null ? 0 : view.deviation) + 1e-4;
-			var pos = view.pos, idx = view.idx, nTri = idx.length / 3;
-			// distance from p to triangle abc (Ericson, Real-Time Collision Detection, 5.1.5)
-			var dist2 = function (p, a, b, c) {
-				var sub = function (u, v) { return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]; }, dot = function (u, v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; };
-				var ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap), q;
-				var at = function (u, s) { return [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s]; };
-				var done = function (x) { var d = sub(p, x); return dot(d, d); };
-				if (d1 <= 0 && d2 <= 0) return done(a);
-				var bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
-				if (d3 >= 0 && d4 <= d3) return done(b);
-				var vc = d1 * d4 - d3 * d2;
-				if (vc <= 0 && d1 >= 0 && d3 <= 0) return done(at(ab, d1 / (d1 - d3)));
-				var cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
-				if (d6 >= 0 && d5 <= d6) return done(c);
-				var vb = d5 * d2 - d1 * d6;
-				if (vb <= 0 && d2 >= 0 && d6 <= 0) return done(at(ac, d2 / (d2 - d6)));
-				var va = d3 * d6 - d5 * d4;
-				if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { var w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return done([b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]); }
-				var den = 1 / (va + vb + vc), vv = vb * den, ww = vc * den;
-				q = [a[0] + ab[0] * vv + ac[0] * ww, a[1] + ab[1] * vv + ac[1] * ww, a[2] + ab[2] * vv + ac[2] * ww];
-				return done(q);
-			};
-			var tri = []; for (var t = 0; t < nTri; t++) tri.push([0, 1, 2].map(function (k) { var i = idx[3 * t + k]; return [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]; }));
-			var far = 0, count = 0;
-			[part.edges, part.seams].forEach(function (set, which) {
-				should(set).not.be.null();
-				var seen = {};
-				for (var i = 0; i < set.index.length; i++) {
-					if (seen[set.index[i]]) continue; seen[set.index[i]] = true;
-					var p = [set.position[3 * set.index[i]], set.position[3 * set.index[i] + 1], set.position[3 * set.index[i] + 2]], best = Infinity;
-					for (var t = 0; t < nTri; t++) {
-						var T = tri[t];
-						// a triangle whose box is farther than the best so far cannot be nearer
-						var lo = Math.min(T[0][0], T[1][0], T[2][0]) - p[0], hi = p[0] - Math.max(T[0][0], T[1][0], T[2][0]);
-						if (lo > 0 && lo * lo > best || hi > 0 && hi * hi > best) continue;
-						var d = dist2(p, T[0], T[1], T[2]);
-						if (d < best) best = d;
-					}
-					count++;
-					far = Math.max(far, Math.sqrt(best));
-				}
-			});
-			console.log("      " + e.key + ": " + count + " line vertices, the farthest " + far.toExponential(2) + " mm from the view mesh (allowed " + allowed.toExponential(2) + ")");
-			far.should.be.belowOrEqual(allowed, e.key);
-			if (file == VASE) part.seams.index.length.should.be.above(0, "the vase has a seam");
+			[part.edges, part.seams].forEach(function (set) { should(set).not.be.null(); });
+			var d = segmentDistances(view, [part.edges, part.seams]);
+			console.log("      " + e.key + ": " + d.segments + " segments, ends at most " + d.ends.toExponential(2) + " mm and points inside at most " + d.inside.toExponential(2) + " mm from the view mesh (allowed " + allowed.toExponential(2) + ")");
+			d.ends.should.be.belowOrEqual(allowed, e.key + ": an end");
+			d.inside.should.be.belowOrEqual(allowed, e.key + ": a point inside a segment, of the segment " + JSON.stringify(d.worst));
+			if (file == VASE) {
+				part.seams.index.length.should.be.above(0, "the vase has a seam");
+				// the check catches a chord that cuts across the surface between two ends that lie on it: the first edge vertex
+				// joined to the edge vertex farthest from it
+				var pos = part.edges.position, far = 0, bestJ = 0;
+				for (var j = 0; j < pos.length / 3; j++) { var dj = Math.hypot(pos[3 * j] - pos[0], pos[3 * j + 1] - pos[1], pos[3 * j + 2] - pos[2]); if (dj > far) { far = dj; bestJ = j; } }
+				var cut = segmentDistances(view, [{ position : pos, index : Uint32Array.from([0, bestJ]) }]);
+				cut.ends.should.be.belowOrEqual(allowed, "the cutting chord's ends lie on the surface");
+				cut.inside.should.be.above(allowed, "the cutting chord's inside is caught");
+			}
 			analysis.pos.length.should.be.above(0);
 		});
 	});
