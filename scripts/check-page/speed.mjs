@@ -1,0 +1,450 @@
+// What the glTF scene costs the editor's edit-to-redraw time, and whether every array is handed over (#194, D-07, D-08).
+//
+//   node scripts/check-page/speed.mjs --before <root> [--root <root>] [--runs N] [--only <title> [--edit <path>]] --out speed.json
+//
+// For each of the editor's samples (editor/samples.ts), in Node: the engine as the editor drives it (one `EngineClient`
+// per sample and build, kept across runs as an editing session is, over a real `node:worker_threads` MessageChannel), each
+// build in a Node process of its own (speed-child.mjs; the owner's decision of 2026-12-11 on #194: two builds in one
+// process share one heap, and collecting it slowed both and inflated the after build's extra memory),
+// from sending an edited document to receiving the reply that redraws the picture (`result` for one output, `shelf` for a
+// document with a shelf view), before (`--before`, a build of main as it was before the phase) and after (`--root`, this
+// build). Each run edits the document to a value never evaluated before. The runs alternate the builds (before then after
+// on even runs, after then before on odd runs), so that drift falls on both.
+//
+// The verdict (D-07, read by the owner on 2026-12-11 as the whole edit) is the time the after build adds: the median of the
+// paired differences (after minus before, run by run) over the before build's median, at most 5%. Beside it, as
+// information, the scene's share is measured inside each run: on the after build,
+// `Parts.lines` and `Parts.of` are wrapped with timers (the engine calls them through the class), and a run's share is the
+// time spent inside them until the redraw reply, over the rest of that run's time. The same runs check that every
+// ArrayBuffer of every reply is in its transfer list once and reads byteLength 0 after the post, and count the bytes handed
+// over until the redraw reply.
+//
+// The time of this script's own recording (walking each reply for its buffers) is taken out of every run's time. The
+// numbers are of one machine and Node, not of the browser: see docs/check-pages.md, "The speed table".
+import { fork } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MessageChannel } from 'node:worker_threads';
+import { build } from 'esbuild';
+import { commitOf, load, refusal, stateOf } from './data.mjs';
+
+const require = createRequire(import.meta.url);
+const hash = require('../../test/support/engineHash.cjs');
+
+/** The time the after build adds to a sample's edit, at most this share of the before time, is a tick (D-07: 5% is a signal, not noise). */
+export const SHARE_LIMIT = 0.05;
+/** The fewest timed runs the script accepts. */
+export const MIN_RUNS = 7;
+
+// ------------------------------------------------------------------------------------------------ statistics
+
+/**
+ * The p-th percentile (p from 0 to 1) of a list, by linear interpolation between the closest ranks. NaN for an empty list.
+ */
+export function percentile(xs, p) {
+	const s = [ ...xs ].sort((a, b) => a - b);
+	if (s.length === 0) return NaN;
+	const r = (s.length - 1) * p, lo = Math.floor(r), hi = Math.ceil(r);
+	return s[lo] + (s[hi] - s[lo]) * (r - lo);
+}
+
+/** The median of a list. */
+export const median = xs => percentile(xs, 0.5);
+
+/** The median with the 25th and 75th percentile. */
+export const spread = xs => ({ median: median(xs), p25: percentile(xs, 0.25), p75: percentile(xs, 0.75) });
+
+/**
+ * The order the two builds run in for `n` timed runs: before then after on even runs, after then before on odd runs.
+ */
+export const order = n => Array.from({ length: n }, (_, j) => j % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]);
+
+// ------------------------------------------------------------------------------------------------ edits
+
+/**
+ * The numbers of a document's nodes that an edit may change, in order: the `in.value` of each `number` node first (what a
+ * slider changes), then every other finite number in the nodes' fields, in document order. Each is a path of keys.
+ */
+export function candidates(doc) {
+	const found = [], seen = new Set();
+	const add = p => { const k = JSON.stringify(p); if (!seen.has(k)) { seen.add(k); found.push(p); } };
+	const nodes = doc.nodes || {};
+	for (const [ id, n ] of Object.entries(nodes)) if (n && n.type === 'number' && n.in && Number.isFinite(n.in.value)) add([ 'nodes', id, 'in', 'value' ]);
+	const walk = (x, p) => {
+		if (typeof x === 'number') { if (Number.isFinite(x)) add(p); return; }
+		if (x === null || typeof x !== 'object') return;
+		for (const k of Object.keys(x)) walk(x[k], [ ...p, Array.isArray(x) ? Number(k) : k ]);
+	};
+	for (const [ id, n ] of Object.entries(nodes)) walk(n, [ 'nodes', id ]);
+	return found;
+}
+
+const valueAt = (doc, p) => p.reduce((x, k) => x[k], doc);
+
+// the first number written in a text, as a profile such as "17 0; 23.2 3.9" writes its points
+const TOKEN = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/;
+
+/**
+ * The document of run `k`: a copy with the number at `p` multiplied by 1 + k/1000, so that run k's value is one that no
+ * other run has. At a text (a freeform vessel's profile is one), the first number written in it is multiplied, to 12
+ * significant digits.
+ */
+export function editedDocument(doc, p, k) {
+	const d = structuredClone(doc);
+	const parent = valueAt(d, p.slice(0, -1)), key = p[p.length - 1], f = 1 + k / 1000;
+	if (typeof parent[key] === 'string') parent[key] = parent[key].replace(TOKEN, t => String(Number((Number(t) * f).toPrecision(12))));
+	else parent[key] *= f;
+	return d;
+}
+
+// the first-output meshes a request's replies carry (a shelf's parts too), as one string: what the edit changed
+function fingerprint(replies) {
+	const refused = replies.find(r => r.kind === 'refused');
+	if (refused) return 'refused: ' + refused.error;
+	return replies.filter(r => (r.kind === 'result' || r.kind === 'part') && !r.refine && r.pos != null)
+		.map(r => (r.part || '') + ':' + hash.digest(r)).sort().join(',');
+}
+
+/**
+ * The edit of a document: the first number (`candidates` order) whose change by every factor 1 + k/1000 for k = 1 to
+ * `count` gives a mesh no other k gives and different from the unedited document's, found with one evaluation per k and
+ * candidate on `lib`. `null` when none does.
+ *
+ * @param lib the built library
+ * @param doc the document
+ * @param shelf whether the editor asks for the shelf of this document
+ * @param count how many edits are needed
+ * @param given the dotted path of the one number (or text) to edit, when the caller names it: it is checked as a candidate
+ * is, and `null` when it fails
+ */
+export async function findEdit(lib, doc, shelf, count, given = null) {
+	const client = lib.EngineClient.local();
+	try {
+		const view = client.view('edit');
+		const ask = async d => fingerprint(await view.run({ doc: d, shelf }));
+		const base = await ask(doc);
+		if (base.startsWith('refused')) return { edit: null, reason: base };
+		for (const p of given === null ? candidates(doc) : [ given.split('.') ]) {
+			const base0 = valueAt(doc, p);
+			const seen = new Set([ base ]);
+			let ok = true;
+			for (let k = 1; k <= count && ok; k++) {
+				const f = await ask(editedDocument(doc, p, k));
+				if (f.startsWith('refused') || seen.has(f)) ok = false;
+				seen.add(f);
+			}
+			if (ok) return { edit: { path: p.join('.'), keys: p, base: base0, given: given !== null }, reason: null };
+		}
+		return { edit: null, reason: given === null ? 'no edit found: no number of the nodes changes the mesh by each of ' + count + ' factors' : `the edit ${given} does not change the mesh by each of ${count} factors` };
+	} finally {
+		client.close();
+	}
+}
+
+// ------------------------------------------------------------------------------------------------ the buffers of a reply
+
+/**
+ * Every ArrayBuffer reachable from a message (a typed array's buffer, or an ArrayBuffer itself), each once, with the field
+ * it was first reached by (`scene.buffers[0]`, `pos`, ...).
+ */
+export function reachable(message) {
+	const seen = new Set(), found = new Map();
+	const walk = (x, p) => {
+		if (x === null || typeof x !== 'object' || seen.has(x)) return;
+		seen.add(x);
+		if (x instanceof ArrayBuffer) { if (!found.has(x)) found.set(x, p); return; }
+		if (ArrayBuffer.isView(x)) { if (!found.has(x.buffer)) found.set(x.buffer, p); return; }
+		for (const k of Object.keys(x)) walk(x[k], Array.isArray(x) ? `${p}[${k}]` : p ? `${p}.${k}` : k);
+	};
+	walk(message, '');
+	return found;
+}
+
+/**
+ * The port the engine posts to: it records, for every reply, what the post did to the buffers reachable from it, and hands
+ * the reply to `channel.port1` as a real `MessagePort` does. `filter` (a test's way to drop a buffer from the transfer list)
+ * changes the list that is posted. The time spent recording is kept in `overhead`.
+ */
+export function recorder(channel, { filter = null, snap = () => ({}) } = {}) {
+	const log = [], me = { log, overhead: 0 };
+	me.port = {
+		postMessage(message, transfer) {
+			const t0 = performance.now();
+			const all = reachable(message), listed = filter ? filter(transfer) : transfer;
+			const unique = [ ...new Set(listed) ];
+			const entry = {
+				kind: message.kind, refine: message.refine === true, triangles: message.idx ? message.idx.length / 3 : 0,
+				duplicates: listed.length - unique.length,
+				unreached: unique.filter(b => !all.has(b)).length,
+				buffers: [ ...all ].map(([ b, field ]) => ({ field, bytes: b.byteLength, listed: unique.includes(b) })),
+				...snap(),
+			};
+			entry.overhead = me.overhead;
+			const mid = performance.now();
+			// the post itself is the engine's own cost: it stays in the run's time
+			channel.port1.postMessage(message, unique);
+			const t1 = performance.now();
+			entry.after = [ ...all.keys() ].map(b => b.byteLength);
+			me.overhead += (mid - t0) + (performance.now() - t1);
+			entry.overhead = me.overhead;
+			log.push(entry);
+		},
+		addEventListener: (type, listener) => channel.port1.addEventListener(type, listener),
+		start: () => channel.port1.start(),
+	};
+	return me;
+}
+
+/**
+ * Whether every reply of `entries` handed its buffers over: each reachable buffer is in the transfer list, once, nothing is
+ * listed that no field reaches, and each reads byteLength 0 after the post. `{ ok, reason }`, the reason naming the first
+ * reply and field that fails.
+ */
+export function transferOf(entries) {
+	for (const e of entries) {
+		const at = `the ${e.kind}${e.refine ? ' (refine)' : ''} reply`;
+		const out = e.buffers.find(b => !b.listed);
+		if (out) return { ok: false, reason: `${at}: the field ${out.field} (${out.bytes} bytes) is not in the transfer list` };
+		if (e.duplicates > 0) return { ok: false, reason: `${at}: ${e.duplicates} buffer(s) listed twice in the transfer list` };
+		if (e.unreached > 0) return { ok: false, reason: `${at}: ${e.unreached} buffer(s) listed that no field reaches` };
+		const kept = e.buffers.findIndex((b, i) => b.bytes > 0 && e.after[i] !== 0);
+		if (kept >= 0) return { ok: false, reason: `${at}: the field ${e.buffers[kept].field} still has ${e.after[kept]} bytes after the post (cloned, not handed over)` };
+	}
+	return { ok: true, reason: null };
+}
+
+// ------------------------------------------------------------------------------------------------ the scene's timers
+
+/**
+ * Wraps `Parts.lines` and `Parts.of` of a loaded library with timers (the engine calls them through the class, so replacing
+ * the static property wraps the engine's calls). A call counts only while `stats.active`, and a call inside another is part
+ * of the outer one. `Parts.of` calls `Scenes.part`, so its time holds the whole glTF scene as built: the per-face split,
+ * its normals, the corners whose exact normal is not their vertex's, the feature IDs, the materials, the JSON and the buffer.
+ *
+ * @returns the stats (`acc` ms spent, `calls` of Parts.of) and `restore`
+ */
+export function wrapParts(lib) {
+	const P = lib.Parts, orig = { lines: P.lines, of: P.of }, stats = { acc: 0, calls: 0, depth: 0, active: false };
+	const timed = (fn, count) => function (...a) {
+		if (!stats.active) return fn.apply(P, a);
+		if (count) stats.calls++;
+		if (stats.depth++ > 0) { try { return fn.apply(P, a); } finally { stats.depth--; } }
+		const t = performance.now();
+		try { return fn.apply(P, a); } finally { stats.acc += performance.now() - t; stats.depth--; }
+	};
+	P.lines = timed(orig.lines, false);
+	P.of = timed(orig.of, true);
+	return { stats, restore() { P.lines = orig.lines; P.of = orig.of; } };
+}
+
+// ------------------------------------------------------------------------------------------------ a session and its runs
+
+// an engine served on a real MessageChannel, and a client of it: what an editing session is. `run` is one edit (runOnce),
+// `log` the recorder's entries, `close` ends it.
+export function session(lib, stats, filter) {
+	const channel = new MessageChannel();
+	const rec = recorder(channel, { filter, snap: () => ({ scene: stats ? stats.acc : 0 }) });
+	lib.Engine.serve(rec.port);
+	const client = new lib.EngineClient(channel.port2);
+	const s = { lib, channel, rec, client, view: client.view('speed'), seq: 0 };
+	return {
+		pid: process.pid,
+		run: (doc, shelf) => runOnce(s, doc, shelf, stats),
+		log: async () => rec.log,
+		close: async () => { client.close(); channel.port1.close(); channel.port2.close(); },
+	};
+}
+
+// The same session in a Node process of its own (speed-child.mjs), on the build at `root`; `wrap` times the scene there.
+// Only numbers and plain records cross; the times are taken in the child.
+function apart(root, wrap) {
+	const child = fork(path.join(path.dirname(fileURLToPath(import.meta.url)), 'speed-child.mjs'), [], { stdio: [ 'ignore', 'inherit', 'inherit', 'ipc' ] });
+	let pending = null;
+	child.on('message', m => { const p = pending; pending = null; if (p) (m.error !== undefined ? p.reject(new Error(m.error)) : p.resolve(m.value)); });
+	child.on('exit', code => { if (pending) { pending.reject(new Error(`the ${root} process ended (${code})`)); pending = null; } });
+	const ask = message => new Promise((resolve, reject) => { pending = { resolve, reject }; child.send(message); });
+	const ready = ask({ type: 'init', root, wrap });
+	return {
+		pid: child.pid,
+		run: async (doc, shelf) => { await ready; return ask({ type: 'run', doc, shelf }); },
+		log: async () => { await ready; return ask({ type: 'log' }); },
+		close: async () => { try { await ready; await ask({ type: 'close' }); } catch { /* already gone */ } child.kill(); },
+	};
+}
+
+// one edit: the document sent, and every reply until done, with the times
+async function runOnce(s, doc, shelf, stats) {
+	const seq = ++s.seq, start = s.rec.log.length, redraw = shelf ? 'shelf' : 'result';
+	const overhead0 = s.rec.overhead, scene0 = stats ? stats.acc : 0, calls0 = stats ? stats.calls : 0;
+	if (stats) stats.active = true;
+	const got = await new Promise(resolve => {
+		const replies = [];
+		let t = null;
+		const stop = s.view.listen(r => {
+			if (r.seq !== seq) return;
+			// only a reference is kept here: nothing is computed while the engine still works on this request
+			if (t === null && r.kind === redraw) t = performance.now();
+			if (r.kind === 'refused' && t === null) t = performance.now();
+			replies.push(r);
+			if (r.kind === 'done' || r.kind === 'refused') { stop(); resolve({ replies, t }); }
+		});
+		s.t0 = performance.now();
+		s.view.evaluate({ doc, seq, shelf });
+	});
+	if (stats) stats.active = false;
+	const entries = s.rec.log.slice(start), at = entries.findIndex(e => e.kind === redraw);
+	const refused = got.replies.find(r => r.kind === 'refused');
+	if (refused || at < 0) return { error: refused ? refused.error : 'no ' + redraw + ' reply', entries };
+	const upTo = entries.slice(0, at + 1), e = entries[at];
+	const ms = got.t - s.t0 - (e.overhead - overhead0);
+	const scene = stats ? e.scene - scene0 : null;
+	const sum = f => upTo.reduce((a, x) => a + x.buffers.filter(f).reduce((b, y) => b + y.bytes, 0), 0);
+	const meshes = got.replies.filter(r => r.pos instanceof Float32Array);
+	return {
+		ms, scene, share: scene === null ? null : scene / (ms - scene),
+		bytes: { total: sum(() => true), scene: sum(b => b.field.startsWith('scene.')), flat: sum(b => !b.field.startsWith('scene.')) },
+		triangles: upTo.reduce((a, x) => a + x.triangles, 0),
+		fingerprint: fingerprint(got.replies), entries, meshReplies: meshes.length, calls: stats ? stats.calls - calls0 : null,
+		// every mesh reply of the after build carries a scene whose parts keep every corner's exact normal: read now, so
+		// that no run keeps its scenes alive (the pottery sample's 73 outputs would fill the heap)
+		cornerNormals: !stats || meshes.every(r => r.scene != null && s.lib.Scenes.parts(r.scene).every(p => p.cornerNormals != null)),
+	};
+}
+
+/**
+ * Measures one sample on both builds: the runs of `order`, the scene's share inside each, the bytes handed over and
+ * whether every buffer was handed over.
+ *
+ * @param sample `{ title, doc }`
+ * @param builds `{ before, after }`: two loaded libraries, measured in this process (the same one is allowed; the tests'
+ * way, with `filter`), or `{ roots: { before, after } }`, two build roots, each measured in a process of its own (the
+ * script's way)
+ * @param opt `runs` timed runs (after `warmups` discarded ones), the `edit` (`findEdit`'s) and `filter` (see `recorder`,
+ * applied to the after build's port; in this process only)
+ */
+export async function measureSample(sample, builds, { runs, warmups = 2, edit, filter = null }) {
+	const shelf = sample.doc.view != null && sample.doc.view.shelf != null;
+	if (builds.roots !== undefined && filter !== null) throw new Error('a filter works in this process only');
+	const wrapped = builds.roots === undefined ? wrapParts(builds.after) : null;
+	const sessions = builds.roots === undefined
+		? { before: session(builds.before, null, null), after: session(builds.after, wrapped.stats, filter) }
+		: { before: apart(builds.roots.before, false), after: apart(builds.roots.after, true) };
+	const done = { before: [], after: [] };
+	const fingerprints = [];
+	try {
+		const total = warmups + runs;
+		for (let j = 0; j < total; j++) {
+			const timed = j >= warmups, sequence = timed ? order(runs)[j - warmups] : [ 'before', 'after' ];
+			const doc = editedDocument(sample.doc, edit.keys, j + 1);
+			const pair = {};
+			for (const b of sequence) pair[b] = await sessions[b].run(doc, shelf);
+			for (const b of [ 'before', 'after' ]) {
+				const r = pair[b];
+				if (r.error) throw new Error(`${sample.title}: the ${b} build gave ${r.error}`);
+				if (b === 'after') fingerprints.push(r.fingerprint);
+				done[b].push(r);
+			}
+		}
+		const all = b => done[b], timedRuns = b => done[b].slice(warmups);
+		const ms = b => timedRuns(b).map(r => r.ms);
+		// the bytes of one run, the middle one by total (the lower of the two middle ones for an even count): medians taken
+		// field by field need not add up, as a scene's size is not in step with its triangles (it lists only the corners
+		// whose exact normal is not their vertex's)
+		const bytesOf = b => {
+			const rs = [ ...timedRuns(b) ].sort((x, y) => x.bytes.total - y.bytes.total), r = rs[Math.floor((rs.length - 1) / 2)];
+			return { total: r.bytes.total, scene: r.bytes.scene, flat: r.bytes.flat, triangles: r.triangles };
+		};
+		const after = timedRuns('after'), shares = after.map(r => r.share), sh = spread(shares);
+		let meshReplies = 0, calls = 0;
+		for (const r of all('after')) { meshReplies += r.meshReplies; calls += r.calls; }
+		const cornerNormals = all('after').every(r => r.cornerNormals);
+		const b = ms('before'), a = ms('after'), pairs = a.map((x, i) => x - b[i]), added = median(pairs) / median(b);
+		return {
+			title: sample.title, group: sample.group, shelf, edit: { path: edit.path, base: edit.base, given: edit.given === true }, runs,
+			before: { ...spread(b), all: b }, after: { ...spread(a), all: a },
+			diff: median(a) - median(b), pairDiff: spread(pairs),
+			// the verdict: what the after build adds to the edit, the median paired difference over the before median
+			added, addedOk: added <= SHARE_LIMIT,
+			share: { ...sh, all: shares },
+			bytes: { before: bytesOf('before'), after: bytesOf('after') },
+			transferred: transferOf(await sessions.after.log()), transferredBefore: transferOf(await sessions.before.log()),
+			distinct: new Set(fingerprints).size === fingerprints.length,
+			wrapped: { calls, meshReplies }, cornerNormals,
+			// the process each build ran in
+			processes: { before: sessions.before.pid, after: sessions.after.pid },
+		};
+	} finally {
+		if (wrapped !== null) wrapped.restore();
+		await sessions.before.close();
+		await sessions.after.close();
+	}
+}
+
+// ------------------------------------------------------------------------------------------------ the samples and the script
+
+/** The editor's samples (editor/samples.ts of `root`, bundled with esbuild against the built library): `{ group, title, doc }`. */
+export async function loadSamples(root) {
+	const out = await build({ entryPoints: [ path.join(root, 'editor', 'samples.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent', external: [ '../src/index.js' ] });
+	const m = { exports: {} };
+	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, p => p === '../src/index.js' ? {} : require(p));
+	return m.exports.SAMPLES;
+}
+
+/** The machine the numbers come from. */
+export const machine = () => ({ cpu: os.cpus()[0].model, cores: os.cpus().length, node: process.version, platform: `${process.platform} ${os.arch()}` });
+
+/**
+ * Runs the measurement from command-line arguments, refusing a dirty tree, a stale build or fewer than MIN_RUNS runs.
+ * @returns `{ data, out }` as data.mjs's `run`
+ */
+export async function run(argv, log = () => {}) {
+	const opt = { root: process.cwd(), before: null, out: null, runs: '9', only: null, edit: null };
+	for (let i = 0; i < argv.length; i++) {
+		const a = argv[i].slice(2);
+		if (argv[i].startsWith('--') && a in opt) opt[a] = argv[++i];
+		else throw new Error(`unknown option ${argv[i]}`);
+	}
+	if (!opt.before) throw new Error('give --before <root>: a build of main as it was before the phase');
+	const runs = Number(opt.runs);
+	if (!Number.isInteger(runs) || runs < MIN_RUNS) throw new Error(`refused: ${opt.runs} runs; at least ${MIN_RUNS} are needed for a median and a spread`);
+	if (opt.edit !== null && opt.only === null) throw new Error('refused: --edit names the edit of one sample: give --only <title> with it');
+	opt.root = path.resolve(opt.root);
+	opt.before = path.resolve(opt.before);
+	for (const [ root, label ] of [ [ opt.root, 'the tree' ], [ opt.before, 'the before tree' ] ]) {
+		const why = refusal({ ...stateOf(root), label });
+		if (why !== null) throw new Error(`refused: ${why} (${root})`);
+	}
+	const after = await load(opt.root);
+	const all = await loadSamples(opt.root);
+	const samples = opt.only === null ? all : all.filter(s => s.title === opt.only);
+	if (samples.length === 0) throw new Error(`no sample is titled ${JSON.stringify(opt.only)}`);
+	const rows = [];
+	for (const s of samples) {
+		const shelf = s.doc.view != null && s.doc.view.shelf != null;
+		const { edit, reason } = await findEdit(after, s.doc, shelf, runs + 2, opt.edit);
+		if (edit === null) { rows.push({ title: s.title, group: s.group, shelf, edit: null, reason }); log(`${s.title}: ${reason}`); continue; }
+		const r = await measureSample(s, { roots: { before: opt.before, after: opt.root } }, { runs, edit });
+		rows.push(r);
+		log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, added ${(100 * r.added).toFixed(2)}%, ${r.addedOk ? 'ok' : 'OVER 5%'} (the scene's own share ${(100 * r.share.median).toFixed(2)}%), transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
+	}
+	return {
+		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, commit: commitOf(opt.root), before: commitOf(opt.before), samples: rows },
+		out: opt.out,
+	};
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+	try {
+		const { data, out } = await run(process.argv.slice(2), m => console.error(m));
+		const text = JSON.stringify(data);
+		if (out) writeFileSync(out, text); else process.stdout.write(text + '\n');
+		const over = data.samples.filter(s => s.edit !== null && !s.addedOk);
+		console.error(`speed: ${data.samples.length} samples at ${data.commit.short}, ${over.length} over ${100 * SHARE_LIMIT}%`);
+	} catch (e) {
+		console.error(e.message);
+		process.exit(1);
+	}
+}

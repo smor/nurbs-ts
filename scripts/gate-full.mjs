@@ -8,9 +8,15 @@
 //   4. `npm run apps`: the demos, the playground, the viewer, the editor and the API docs build;
 //   5. the suite again under coverage, which fails below the thresholds of the `coverage` script.
 // There is no CI on GitHub: this run, on the owner's machine, is where these steps are checked.
+//
+// The two steps that run the suite are watched (scripts/mocha-watchdog.mjs, #272): a run that prints nothing and
+// finishes no test for `IDLE_LIMIT_MS` (times the coverage slowdown, under coverage) is stopped and fails, its failures
+// so far are printed, and the spec files it had not finished are run again one at a time without --parallel.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
+import { IDLE_LIMIT_MS, runWatched } from './mocha-watchdog.mjs';
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--report');
@@ -18,6 +24,16 @@ const report = path.resolve(at >= 0 ? args[at + 1] : 'out/test-report.json');
 mkdirSync(path.dirname(report), { recursive: true });
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const mocha = path.join('node_modules', '.bin', 'mocha');
+const require = createRequire(import.meta.url);
+const config = require(path.resolve('.mocharc.cjs'));
+const { COVERAGE_SLOWDOWN } = require(path.resolve('test/support/budget.cjs'));
+const specs = readdirSync('test').filter(f => f.endsWith('.cjs')).map(f => path.join('test', f));
+// one spec file on its own, without --parallel, with the config's other settings
+const rerun = f => [ mocha, [ '--no-config', '--forbid-only', '--timeout', String(config.timeout), ...config.require.flatMap(r => [ '--require', r ]), f ] ];
+// the steps that run the suite, and how long each may stay quiet
+const watched = { 'every test' : IDLE_LIMIT_MS, coverage : IDLE_LIMIT_MS * COVERAGE_SLOWDOWN };
+
 const steps = [
 	[ 'typecheck', npm, [ 'run', '--silent', 'typecheck' ] ],
 	[ 'layers', npm, [ 'run', '--silent', 'layers' ] ],
@@ -39,9 +55,14 @@ for (const [ label, cmd, argv, env ] of steps) {
 		continue;
 	}
 	const t0 = Date.now();
-	const r = spawnSync(cmd, argv, { stdio: 'inherit', env: { ...process.env, ...env } });
-	results.push({ label, status: r.status, s: Math.round((Date.now() - t0) / 1000) });
-	console.log(`gate:full: ${label} ${r.status === 0 ? 'passed' : 'FAILED'} in ${results.at(-1).s} s`);
+	let status, hung = false;
+	if (label in watched) {
+		const r = await runWatched({ label : `gate:full: ${label}`, cmd, argv, files : specs, rerun, env, idleMs : watched[label] });
+		status = r.ok ? 0 : 1;
+		hung = r.hung;
+	} else status = spawnSync(cmd, argv, { stdio: 'inherit', env: { ...process.env, ...env } }).status;
+	results.push({ label, status, s: Math.round((Date.now() - t0) / 1000) });
+	console.log(`gate:full: ${label} ${status === 0 ? 'passed' : hung ? 'HUNG and was stopped' : 'FAILED'} in ${results.at(-1).s} s`);
 }
 
 const failed = results.filter(r => r.status !== 0 && r.status !== null).map(r => r.label);

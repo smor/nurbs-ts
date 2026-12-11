@@ -58,12 +58,12 @@ at 459 and 11. Like the other ratchets, the check passes with a note when `origi
 What the usual TypeScript tools find is held to today's level and may only fall (#299, part of #296):
 
 - **typescript-eslint `strict-type-checked`** on `src/` (the rules that read the types: conditions that are always
-  true, errors thrown as strings, `!` assertions, unsafe `any`). On 2026-12-11, 813 problems are held in
+  true, errors thrown as strings, `!` assertions, unsafe `any`). On 2026-12-11 (with the scene work of #194), 960 problems are held in
   `eslint-suppressions.json`, ESLint's own bulk suppressions: a new problem fails `npm run lint`, and so does a fixed
   one until its entry is pruned with `npx eslint --prune-suppressions`. Never add to the file with `--suppress-all`.
 - **`npm run audit:tools`** (`scripts/audit-tools.mjs`), in `gate:fast`, `gate:full` and `check`:
   - the compiler flags `tsconfig.json` does not turn on yet, counted per file with `tsc` (2026-12-11:
-    `noUncheckedIndexedAccess` 9205, `exactOptionalPropertyTypes` 37, `strictPropertyInitialization` 10). When a
+    `noUncheckedIndexedAccess` 9526, `exactOptionalPropertyTypes` 37, `strictPropertyInitialization` 10). When a
     flag reaches 0 the script asks for it to be turned on, and the compiler then holds it;
   - import cycles in `src/` from dependency-cruiser (`.dependency-cruiser.cjs`, `npm run cycles` shows them): 12;
   - knip (`knip.jsonc`): unused files, exports, types and dependencies. It must find none.
@@ -85,3 +85,32 @@ npm run build && npx mocha --no-config --timeout 60000 test/testFillet.cjs -g "b
 ```
 
 `-g @slow` or `-g @slow --invert` picks one level within a spec.
+
+### When a run hangs
+
+A gate ends red with the failure; it never hangs (#272). Two things hold that:
+
+* **The cause, fixed.** Under `--parallel`, mocha 10.7 sends each finished test back from its worker with the test's
+  `err` (`Test#serialize`) and walks that error's enumerable properties to make it sendable, with no check for a
+  reference cycle: only the event's own error goes through `breakCircularDeps`. should.js's `AssertionError` holds a cycle
+  (`err.assertion.params.assertion` is `err.assertion`), so every failed should.js assertion made the worker spin for
+  ever, and the run printed nothing more and never ended. A plain `Error` or a `node:assert` failure did not hang, and
+  neither did the size of the values compared nor a MessagePort left open: those were what made the hangs look
+  random. The root hooks in `test/support/gateHooks.cjs` (loaded by `.mocharc.cjs` and by the gates' own runs) make the
+  property that leads back non-enumerable after each test, so the error is sent with its message, actual, expected and
+  diff. It was seen on 2026-12-02 in four runs (#264's branch three times, #228's merge once); each failure was an
+  ordinary should.js assertion.
+* **A watchdog, for any other cause.** `scripts/mocha-watchdog.mjs` runs the suite for `gate:fast` and for `gate:full`
+  ("every test" and "coverage"). A run that prints nothing and finishes no test for 10 minutes (`IDLE_LIMIT_MS`, the longest
+  budget a test declares; times
+  `COVERAGE_SLOWDOWN` under coverage) is stopped with its workers. The gate prints the failures the run had recorded, lists the spec
+  files that had not finished, runs each of them on its own without `--parallel` (where it prints its failure, or is
+  named as hanging on its own too), and fails. The root hooks write each finished test to the file named by
+  `GATE_PROGRESS`, which is how the watchdog tells a parallel run that is working (a spec file prints only when all of
+  it is done) from one that hangs. If a spec's own `afterEach` fails, mocha skips the root hook after it, so that test's
+  error keeps its cycle and can still hang the run: the watchdog catches it then, as any other hang. A signal that ends
+  the gate (Ctrl-C, SIGTERM, SIGHUP) is passed on to the run's process group, and the group is killed when the gate
+  exits, so a stopped gate leaves no mocha behind.
+
+`test/testGateWatchdog.cjs` runs the fixture specs of `test/fixtures/gate/` (a should.js failure, one on a large
+Float32Array, one that leaves a MessagePort open, a test that never ends) under the watchdog.

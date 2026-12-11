@@ -167,6 +167,11 @@
       "count": 2
     }
   },
+  "src/engine/Parts.ts": {
+    "@typescript-eslint/no-extraneous-class": {
+      "count": 1
+    }
+  },
   "src/eval/Analyze.ts": {
     "@typescript-eslint/no-extraneous-class": {
       "count": 1
@@ -520,6 +525,29 @@
       "count": 1
     }
   },
+  "src/scene/Scene.ts": {
+    "@typescript-eslint/no-confusing-void-expression": {
+      "count": 3
+    },
+    "@typescript-eslint/no-extraneous-class": {
+      "count": 1
+    },
+    "@typescript-eslint/no-non-null-assertion": {
+      "count": 8
+    },
+    "@typescript-eslint/no-unnecessary-boolean-literal-compare": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 19
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 5
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 72
+    }
+  },
   "src/solid/Brep.ts": {
     "@typescript-eslint/no-extraneous-class": {
       "count": 1
@@ -610,6 +638,11 @@
       "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
+      "count": 1
+    }
+  },
+  "src/solid/FaceEdges.ts": {
+    "@typescript-eslint/no-extraneous-class": {
       "count": 1
     }
   },
@@ -865,6 +898,26 @@
     },
     "@typescript-eslint/restrict-plus-operands": {
       "count": 24
+    }
+  },
+  "src/view/ViewScene.ts": {
+    "@typescript-eslint/no-extraneous-class": {
+      "count": 1
+    },
+    "@typescript-eslint/no-non-null-assertion": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unnecessary-type-conversion": {
+      "count": 1
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 27
     }
   }
 }

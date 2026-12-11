@@ -7,4 +7,7 @@ module.exports = {
 	timeout : budget(20000),
 	parallel : true,
 	'forbid-only' : true,
+	// root hooks in every process: a failed test's error is made safe for --parallel, and the gates' watchdog sees
+	// progress (test/support/gateHooks.cjs, #272)
+	require : [ './test/support/gateHooks.cjs' ],
 };

@@ -1,7 +1,7 @@
 // Builds a pull request's check page (#278): one self-contained HTML file from the measured data and a small JSON
 // of hand-written texts. See docs/check-pages.md.
 //
-//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] doc.graph.json[:outs] ...
+//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] doc.graph.json[:outs] ...
 //   npm run check-page -- --texts texts.json --out page.html --data data.json [--gate-log gate.log]
 //
 // The first form measures the documents with data.mjs (refusing a dirty tree or a stale build); the second reuses
@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 import { commitOf, parseGateLog, run } from './data.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -29,12 +30,46 @@ export function scriptJson(value) {
 
 const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[c]);
 
-/** The page: the template with the data and texts put in. */
-export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8')) {
+/**
+ * The scene viewer of #194, bundled for the page: esbuild on scripts/check-page/scene-viewer.mjs as an IIFE whose only
+ * global is `SceneViewer`, minified. The viewer must load no nurbs-ts code (D-04): the bundle's metafile is checked and
+ * any input under `src/` or `dist/` is refused, naming it. Returns the bundle's text and the metafile's inputs.
+ * @param entry the viewer's file
+ * @param root the directory the metafile's paths are relative to (the repository's root)
+ */
+export async function sceneViewerBundle(entry = path.join(here, 'scene-viewer.mjs'), root = path.resolve(here, '..', '..')) {
+	const result = await build({ entryPoints: [ entry ], absWorkingDir: root, bundle: true, format: 'iife', globalName: 'SceneViewer', minify: true, write: false, metafile: true, platform: 'browser', logLevel: 'silent' });
+	const inputs = Object.keys(result.metafile.inputs).map(i => i.replace(/\\/g, '/'));
+	for (const input of inputs) {
+		if (input.startsWith('src/') || input.startsWith('dist/')) throw new Error(`refused: the scene viewer ${path.basename(entry)} loads ${input}, which is nurbs-ts code; the viewer must stand alone`);
+	}
+	return { text: result.outputFiles[0].text, inputs };
+}
+
+/** The bundled scene viewer's text (see `sceneViewerBundle`). */
+export const bundleSceneViewer = async (...a) => (await sceneViewerBundle(...a)).text;
+
+// A block of the template that belongs to one option: its lines, from a line holding only `<!--NAME-->` to the line
+// holding only `<!--/NAME-->`, are dropped, markers included, when the data has none of that option, so that a page
+// built without the options is the page the template gave before the option existed.
+const BLOCK = name => new RegExp(`^<!--${name}-->\\n[\\s\\S]*?^<!--/${name}-->\\n`, 'gm');
+const KEEP = name => new RegExp(`^<!--/?${name}-->\\n`, 'gm');
+
+/**
+ * The page: the template with the data and texts put in. `viewer` is the bundled scene viewer (`bundleSceneViewer()`),
+ * needed when the data has a `sceneFile`: it is put in as a base64 data URL, so that no sequence in it can close the tag.
+ */
+export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null) {
+	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
+	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
-	const put = { __TITLE__: () => escapeHtml(texts.title || 'Check page'), __DATA__: () => scriptJson({ data, texts }) };
-	return template.replace(/__TITLE__|__DATA__/g, k => put[k]());
+	const put = {
+		__TITLE__: () => escapeHtml(texts.title || 'Check page'),
+		__DATA__: () => scriptJson({ data, texts }),
+		__VIEWER__: () => 'data:text/javascript;base64,' + Buffer.from(viewer || '', 'utf8').toString('base64'),
+	};
+	return template.replace(/__TITLE__|__DATA__|__VIEWER__/g, k => put[k]());
 }
 
 /** Why data measured earlier cannot be used for the checkout at `root`, or null when it can. */
@@ -48,11 +83,11 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null };
+		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
-			else rest.push(argv[i], ...(argv[i] === '--before' || argv[i] === '--root' ? [ argv[++i] ] : []));
+			else rest.push(argv[i], ...(argv[i] === '--before' || argv[i] === '--root' || argv[i] === '--scene-file' ? [ argv[++i] ] : []));
 		}
 		if (!opt.texts || !opt.out) throw new Error('give --texts <texts.json> and --out <page.html>');
 		let data;
@@ -63,9 +98,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			if (why !== null) throw new Error(`refused: ${why}`);
 		} else data = (await run(rest)).data;
 		if (opt['gate-log']) data.gate = { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) };
+		if (opt.speed) data.speed = JSON.parse(readFileSync(opt.speed, 'utf8'));
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
-		writeFileSync(opt.out, page(data, JSON.parse(readFileSync(opt.texts, 'utf8'))));
+		writeFileSync(opt.out, page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null));
 		console.error(`check page written to ${opt.out} (commit ${data.commit.short})`);
 	} catch (e) {
 		console.error(e.message);
