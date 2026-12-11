@@ -35,14 +35,21 @@ const SIDE_SAMPLES = 96;
 const ZERO_LENGTH = FACE_EDGE_ZERO_LENGTH;
 const JOIN_TOLERANCE = FACE_EDGE_JOIN_TOLERANCE;
 
+// A point in space and a point of a face's domain, as their fixed lengths: Eval.rationalSurfacePoint gives three numbers
+// and a loop's vertex is (u, v). Reading them through these types costs nothing at run time (the walk is hot).
+type Xyz = [number, number, number];
+type Uv = [number, number];
+
 // Vec.dist and Vec.norm of points of three numbers, with Vec's arithmetic in Vec's order (the sum of squares from 0, as
 // its reduce adds them), so they give the same bits, but without the arrays and the closure Vec allocates: the walk
 // calls them for every sample, and on the editor's box sample they were half the time of the edges (#194, 02-07).
-const dist3 = ( a : Point, b : Point ) : number => {
+const dist3 = ( p : Point, q : Point ) : number => {
+    const a = p as Xyz, b = q as Xyz;
     const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2], n2 = 0 + x * x + y * y + z * z;
     return n2 != 0 ? Math.sqrt( n2 ) : n2;
 };
-const norm3 = ( a : Point ) : number => {
+const norm3 = ( p : Point ) : number => {
+    const a = p as Xyz;
     const n2 = 0 + a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
     return n2 != 0 ? Math.sqrt( n2 ) : n2;
 };
@@ -63,27 +70,29 @@ export class FaceEdges {
      *     on a lean export mesh, without the micrometre rounding that is the view's)
      */
     public static lines( r : BooleanResult, tol : number | null ) : FaceEdgeLines {
-        const layers = { trim : { positions : [], indices : [] }, natural : { positions : [], indices : [] }, seam : { positions : [], indices : [] } } as { [k : string] : EdgeLines };
+        const layers : { trim : EdgeLines, natural : EdgeLines, seam : EdgeLines } = { trim : { positions : [], indices : [] }, natural : { positions : [], indices : [] }, seam : { positions : [], indices : [] } };
         const lengths = r.faces.map( f => {
             const s = f.surface;
-            const d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
-            const per = [Analyze.isRationalSurfaceClosed( s, true ), Analyze.isRationalSurfaceClosed( s, false )];
+            // (a surface's knot vectors are never empty)
+            const d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]] as [number, number, number, number];
+            const per : [boolean, boolean] = [Analyze.isRationalSurfaceClosed( s, true ), Analyze.isRationalSurfaceClosed( s, false )];
             const eps = SIDE_TOLERANCE * (1 + Math.abs( d[1] - d[0] ) + Math.abs( d[3] - d[2] ));
-            const on = ( uv : Array<number> ) => [Math.abs( uv[0] - d[0] ) < eps || Math.abs( uv[0] - d[1] ) < eps,
-                                                Math.abs( uv[1] - d[2] ) < eps || Math.abs( uv[1] - d[3] ) < eps];
+            const on = ( uv : Uv ) : [boolean, boolean] => [Math.abs( uv[0] - d[0] ) < eps || Math.abs( uv[0] - d[1] ) < eps,
+                                                          Math.abs( uv[1] - d[2] ) < eps || Math.abs( uv[1] - d[3] ) < eps];
             // sides of the domain that collapse to a point: the mesh fans out from there, and those fan edges are no edges
             const pole = ( g : ( t : number ) => Point ) => { const a = g( 0 ); for (let k = 1; k <= POLE_STEPS; k++) if (dist3( a, g( k / POLE_STEPS ) ) > POLE_TOLERANCE * (1 + norm3( a ))) return false; return true; };
-            const poleSide = [pole( t => Eval.rationalSurfacePoint( s, d[0], d[2] + (d[3] - d[2]) * t ) ), pole( t => Eval.rationalSurfacePoint( s, d[1], d[2] + (d[3] - d[2]) * t ) ),
+            const poleSide : [boolean, boolean, boolean, boolean] = [pole( t => Eval.rationalSurfacePoint( s, d[0], d[2] + (d[3] - d[2]) * t ) ), pole( t => Eval.rationalSurfacePoint( s, d[1], d[2] + (d[3] - d[2]) * t ) ),
                               pole( t => Eval.rationalSurfacePoint( s, d[0] + (d[1] - d[0]) * t, d[2] ) ), pole( t => Eval.rationalSurfacePoint( s, d[0] + (d[1] - d[0]) * t, d[3] ) )];
-            const atPole = ( uv : Array<number> ) => (poleSide[0] && Math.abs( uv[0] - d[0] ) < eps) || (poleSide[1] && Math.abs( uv[0] - d[1] ) < eps)
+            const atPole = ( uv : Uv ) => (poleSide[0] && Math.abs( uv[0] - d[0] ) < eps) || (poleSide[1] && Math.abs( uv[0] - d[1] ) < eps)
                 || (poleSide[2] && Math.abs( uv[1] - d[2] ) < eps) || (poleSide[3] && Math.abs( uv[1] - d[3] ) < eps);
             const edges = { trim : 0, natural : 0, seam : 0 };
             // (with a tolerance: each run of one kind as a polyline, thinned to it)
-            let run : { layer : EdgeLines, pts : Array<Point> } | null = null;
+            let run : { layer : EdgeLines, pts : Array<Point>, last : Point } | null = null;
             const flush = () => { if (run != null && tol != null) FaceEdges.polyline( run.layer, FaceEdges.thin( run.pts, tol ) ); run = null; };
             const step = Math.max( Math.abs( d[1] - d[0] ), Math.abs( d[3] - d[2] ) ) / SIDE_SAMPLES;
             for (const loop of f.loops) for (let k = 0; k < loop.length; k++) {
-                const a = loop[k], c = loop[(k + 1) % loop.length];
+                // (k and k + 1 modulo the length are in the loop)
+                const a = loop[k] as Uv, c = loop[(k + 1) % loop.length] as Uv;
                 if (atPole( a ) || atPole( c )) continue;
                 const oa = on( a ), oc = on( c );
                 const alongU = oa[0] && oc[0] && Math.abs( a[0] - c[0] ) < eps, alongV = oa[1] && oc[1] && Math.abs( a[1] - c[1] ) < eps;
@@ -102,8 +111,8 @@ export class FaceEdges {
                         edges[kind] += len;
                         if (tol == null) FaceEdges.segment( layer, prev, p );
                         else {
-                            if (run == null || run.layer != layer || dist3( run.pts[run.pts.length - 1], prev ) > JOIN_TOLERANCE * (1 + norm3( prev ))) { flush(); run = { layer, pts : [prev] }; }
-                            run.pts.push( p );
+                            if (run == null || run.layer != layer || dist3( run.last, prev ) > JOIN_TOLERANCE * (1 + norm3( prev ))) { flush(); run = { layer, pts : [prev], last : prev }; }
+                            run.pts.push( p ); run.last = p;
                         }
                     }
                     prev = p;
@@ -112,7 +121,7 @@ export class FaceEdges {
             flush();
             return edges;
         } );
-        return { trim : layers["trim"], natural : layers["natural"], seam : layers["seam"], lengths };
+        return { trim : layers.trim, natural : layers.natural, seam : layers.seam, lengths };
     }
 
     // A polyline thinned (Douglas and Peucker): the points it can do without, staying within tol of the rest. Douglas, D. H. and
@@ -125,11 +134,11 @@ export class FaceEdges {
         while (stack.length > 0) {
             const [a, b] = stack.pop() as [number, number];
             // Vec.sub, Vec.dot (a sum from 0, in order), Vec.mul and Vec.norm written out on three numbers: the same bits
-            const A = pts[a], B = pts[b], abx = B[0] - A[0], aby = B[1] - A[1], abz = B[2] - A[2];
+            const A = pts[a] as Xyz, B = pts[b] as Xyz, abx = B[0] - A[0], aby = B[1] - A[1], abz = B[2] - A[2];
             let l2 = 0; l2 += abx * abx; l2 += aby * aby; l2 += abz * abz;
             let worst = -1, wd = tol;
             for (let k = a + 1; k < b; k++) {
-                const P = pts[k], apx = P[0] - A[0], apy = P[1] - A[1], apz = P[2] - A[2];
+                const P = pts[k] as Xyz, apx = P[0] - A[0], apy = P[1] - A[1], apz = P[2] - A[2];
                 let d = 0; d += apx * abx; d += apy * aby; d += apz * abz;
                 const t = l2 > 0 ? Math.max( 0, Math.min( 1, d / l2 ) ) : 0;
                 const ex = apx - t * abx, ey = apy - t * aby, ez = apz - t * abz, e2 = 0 + ex * ex + ey * ey + ez * ez;
@@ -144,12 +153,12 @@ export class FaceEdges {
     // A polyline into a lines set, each point once.
     private static polyline( l : EdgeLines, pts : Array<Point> ) {
         const k0 = l.positions.length / 3;
-        for (const p of pts) l.positions.push( p[0], p[1], p[2] );
+        for (const q of pts) { const p = q as Xyz; l.positions.push( p[0], p[1], p[2] ); }
         for (let k = 1; k < pts.length; k++) l.indices.push( k0 + k - 1, k0 + k );
     }
 
-    private static segment( l : EdgeLines, a : Point, b : Point ) {
-        const k = l.positions.length / 3;
+    private static segment( l : EdgeLines, p : Point, q : Point ) {
+        const a = p as Xyz, b = q as Xyz, k = l.positions.length / 3;
         l.positions.push( a[0], a[1], a[2], b[0], b[1], b[2] );
         l.indices.push( k, k + 1 );
     }

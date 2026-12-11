@@ -44,16 +44,18 @@ export const GAP = 0.25;
  */
 export function layout( boxes : { [output : string] : Box }, spec : ShelfSpec | null, minGap = 5 ) : ShelfLayout {
     const names = Object.keys( boxes );
-    const size = ( b : Box ) => [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
-    const largest = Math.max( 1, ...names.map( n => Math.max( ...size( boxes[n] ) ) ) );
+    const size = ( b : Box ) : [number, number, number] => [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+    // (Object.values is in the order of the keys, as names)
+    const largest = Math.max( 1, ...Object.values( boxes ).map( b => Math.max( ...size( b ) ) ) );
     const gap = Math.max( minGap, GAP * largest );
     let rows : Array<{ key : string, label : string, note? : string }>, columns : Array<{ key : string, label : string }>;
-    const at : { [output : string] : [number, number] } = {};
+    // (the records are read by key, so a read may find nothing)
+    const at : { [output : string] : [number, number] | undefined } = {};
     if (spec != null) {
         rows = spec.rows.slice(); columns = spec.columns.slice();
-        const extra : Array<string> = [];
+        const place : { [output : string] : [string, string] | undefined } = spec.place, extra : Array<string> = [];
         for (const n of names) {
-            const p = spec.place[n];
+            const p = place[n];
             const r = p == null ? -1 : rows.findIndex( x => x.key == p[0] ), c = p == null ? -1 : columns.findIndex( x => x.key == p[1] );
             if (r < 0 || c < 0) extra.push( n ); else at[n] = [r, c];
         }
@@ -70,28 +72,40 @@ export function layout( boxes : { [output : string] : Box }, spec : ShelfSpec | 
         columns = Array.from( { length : Math.min( k, names.length ) }, () => ({ key : "", label : "" }) );
         names.forEach( ( n, i ) => { at[n] = [Math.floor( i / k ), i % k]; } );
     }
+    // every piece has its cell: [row, column, box], in the order of names
+    const cells : Array<[string, number, number, Box]> = [];
+    for (const [n, b] of Object.entries( boxes )) {
+        const p = at[n];
+        if (p == null) throw new Error( `Shelf.layout: "${n}" was given no place` );
+        cells.push( [n, p[0], p[1], b] );
+    }
     const height = rows.map( () => 0 ), width = columns.map( () => 0 );
-    for (const n of names) {
-        const [r, c] = at[n], s = size( boxes[n] );
-        height[r] = Math.max( height[r], s[2] );
-        width[c] = Math.max( width[c], s[0], s[1] );
+    // (a cell's row and column are rows' and columns' indices, so these reads are in bounds)
+    const of = ( a : ReadonlyArray<number | undefined>, i : number ) : number => {
+        const v = a[i];
+        if (v == null) throw new Error( `Shelf.layout: no row or column ${String( i )}` );
+        return v;
+    };
+    for (const [, r, c, b] of cells) {
+        const s = size( b );
+        height[r] = Math.max( of( height, r ), s[2] );
+        width[c] = Math.max( of( width, c ), s[0], s[1] );
     }
     // empty rows and columns (no piece built yet) keep a little room, so the grid does not jump much as pieces arrive
     const xs : Array<number> = [], zs : Array<number> = [];
     let x = 0;
-    for (let c = 0; c < columns.length; c++) { xs.push( x ); x += (width[c] || largest * 0.3) + gap; }
+    for (const w of width) { xs.push( x ); x += (w || largest * 0.3) + gap; }
     let z = 0;
-    for (let r = 0; r < rows.length; r++) { z -= (height[r] || largest * 0.3); zs.push( z ); z -= gap; }
+    for (const h of height) { z -= (h || largest * 0.3); zs.push( z ); z -= gap; }
     const move : ShelfLayout["move"] = {};
-    for (const n of names) {
-        const [r, c] = at[n], b = boxes[n];
-        const cx = xs[c] + (width[c] || largest * 0.3) / 2;
-        move[n] = [cx - (b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, zs[r] - b.min[2]];
+    for (const [n, r, c, b] of cells) {
+        const cx = of( xs, c ) + (of( width, c ) || largest * 0.3) / 2;
+        move[n] = [cx - (b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, of( zs, r ) - b.min[2]];
     }
     return {
         move,
-        rows : rows.map( ( r, i ) => ({ label : r.label, note : r.note, z : zs[i], height : height[i] || largest * 0.3 }) ),
-        columns : columns.map( ( c, i ) => ({ label : c.label, x : xs[i], width : width[i] || largest * 0.3 }) ),
+        rows : rows.map( ( r, i ) => ({ label : r.label, ...(r.note != null ? { note : r.note } : {}), z : of( zs, i ), height : of( height, i ) || largest * 0.3 }) ),
+        columns : columns.map( ( c, i ) => ({ label : c.label, x : of( xs, i ), width : of( width, i ) || largest * 0.3 }) ),
         size : [x - gap, -(z + gap)],
     };
 }
@@ -120,37 +134,47 @@ const isFaces = ( p : GltfPrimitive ) => {
  * @param spec where the document puts its outputs (`view.shelf`), or null for a grid in their order
  */
 export function arrange( scene : Scene, spec : ShelfSpec | null ) : { scene : Scene, layout : ShelfLayout, empty : Array<string> } {
-    const gltf = structuredClone( scene.gltf ), nodes = gltf.nodes ?? [];
+    // (a node's index comes from the file, so it may name no node)
+    const gltf = structuredClone( scene.gltf ), nodes : ReadonlyArray<GltfNode | undefined> = gltf.nodes ?? [];
     const found : Array<number> = [], seen = new Set<number>();
     const walk = ( n : number ) => {
-        if (seen.has( n ) || nodes[n] == null) return;
+        const node = nodes[n];
+        if (seen.has( n ) || node == null) return;
         seen.add( n );
-        if (isPart( nodes[n] )) found.push( n );
-        for (const c of nodes[n].children ?? []) walk( c );
+        if (isPart( node )) found.push( n );
+        for (const c of node.children ?? []) walk( c );
     };
     for (const n of gltf.scenes?.[gltf.scene ?? 0]?.nodes ?? []) walk( n );
     const boxes : { [output : string] : Box } = {}, at = new Map<string, GltfNode>(), empty : Array<string> = [];
     for (const i of found) {
-        const node = nodes[i], name = node.name ?? "";
-        if (node.matrix != null || node.rotation != null || node.scale != null) throw new Error( `Shelf.arrange: part "${name}" (node ${i}) has a matrix, a rotation or a scale` );
+        const node = nodes[i];
+        if (node == null) continue; // (found holds only nodes that exist)
+        const name = node.name ?? "";
+        if (node.matrix != null || node.rotation != null || node.scale != null) throw new Error( `Shelf.arrange: part "${name}" (node ${String( i )}) has a matrix, a rotation or a scale` );
         if (at.has( name ) || empty.includes( name )) throw new Error( `Shelf.arrange: two parts are named "${name}"` );
         const prim = node.mesh != null ? gltf.meshes?.[node.mesh]?.primitives.find( isFaces ) : undefined;
         const pos = prim?.attributes["POSITION"];
         if (pos == null) { empty.push( name ); continue; }
         const a = gltf.accessors?.[pos];
-        if (a == null) throw new Error( `Shelf.arrange: part "${name}": accessor ${pos} does not exist` );
+        if (a == null) throw new Error( `Shelf.arrange: part "${name}": accessor ${String( pos )} does not exist` );
         let box : Box;
-        if (a.min != null && a.max != null && a.min.length == 3 && a.max.length == 3) box = { min : [a.min[0], a.min[1], a.min[2]], max : [a.max[0], a.max[1], a.max[2]] };
+        const lo : ReadonlyArray<number | undefined> = a.min ?? [], hi : ReadonlyArray<number | undefined> = a.max ?? [];
+        const [x0, y0, z0] = lo, [x1, y1, z1] = hi;
+        if (lo.length == 3 && hi.length == 3 && x0 != null && y0 != null && z0 != null && x1 != null && y1 != null && z1 != null) box = { min : [x0, y0, z0], max : [x1, y1, z1] };
         else {
             // (a file from another tool may leave them out: the box of the vertices, as Scenes.parts makes it)
             const p = Scenes.array( scene, pos ), min : Box["min"] = [Infinity, Infinity, Infinity], max : Box["max"] = [-Infinity, -Infinity, -Infinity];
-            for (let v = 0; v < p.length / 3; v++) for (let c = 0; c < 3; c++) { const x = p[3 * v + c]; if (x < min[c]) min[c] = x; if (x > max[c]) max[c] = x; }
+            for (const [k, x] of p.entries()) { const c = (k % 3) as 0 | 1 | 2; if (x < min[c]) min[c] = x; if (x > max[c]) max[c] = x; }
             box = { min, max };
         }
         boxes[name] = box; at.set( name, node );
     }
     const L = layout( boxes, spec );
-    for (const [name, node] of at) node.translation = L.move[name].slice() as [number, number, number];
+    const move : { [output : string] : [number, number, number] | undefined } = L.move;
+    for (const [name, node] of at) {
+        const m = move[name];
+        if (m != null) node.translation = [m[0], m[1], m[2]];
+    }
     return { scene : { gltf, buffers : scene.buffers.slice() }, layout : L, empty };
 }
 
