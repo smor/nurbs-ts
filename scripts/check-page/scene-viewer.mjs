@@ -66,7 +66,7 @@ async function readNames( parser, table ) {
 	const values = new Uint8Array( await parser.getDependency( 'bufferView', p.values ) );
 	const offsets = new Offsets( await parser.getDependency( 'bufferView', p.stringOffsets ) );
 	if ( offsets.length < table.count + 1 ) throw new Error( 'the property table holds ' + offsets.length + ' offsets for ' + table.count + ' names' );
-	const decoder = new TextDecoder( 'utf-8', { fatal: true } ), names = [];
+	const decoder = new TextDecoder( 'utf-8', { fatal: true, ignoreBOM: true } ), names = []; // ignoreBOM: a name may start with U+FEFF
 	for ( let i = 0; i < table.count; i++ ) {
 		if ( offsets[ i ] > offsets[ i + 1 ] || offsets[ i + 1 ] > values.length ) throw new Error( 'the name ' + i + ' lies outside its bytes' );
 		names.push( decoder.decode( values.subarray( offsets[ i ], offsets[ i + 1 ] ) ) );

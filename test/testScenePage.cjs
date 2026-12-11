@@ -84,6 +84,14 @@ describe('the check page: the scene viewer (#194)', function () {
 		}
 	});
 
+	it('the viewer keeps a face name that starts with U+FEFF, as Scenes.parts does (CodeRabbit on #295, finding 9)', async function () {
+		var V = run(bundle.text);
+		var scene = lib.Scenes.part({ id : 'bom', mesh : { pos : Float32Array.from([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0]), idx : Uint32Array.from([0, 1, 2, 0, 2, 3]), face : Uint32Array.from([0, 1]),
+			names : ['\uFEFFtop', 'top'], normal : new Float32Array(18) }, edges : nothing(), seams : nothing(), looks : [] });
+		var loaded = await V.load({ glb : lib.Scenes.toGlb(scene) });
+		JSON.stringify(loaded.parts[0].names).should.equal(JSON.stringify(['\uFEFFtop', 'top']));
+	});
+
 	it('the viewer reads the library\'s files: the same arrays and the same face names, from a .glb and from a .gltf plus .bin @slow', async function () {
 		var V = run(bundle.text);
 		for (var f of [ VASE, SIX ]) {
