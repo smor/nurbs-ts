@@ -3,16 +3,16 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { EXAMPLES } from "./examples.js";
+import { ViewScene } from "../src/view/ViewScene.js";
+import type { ViewSceneField, ViewSceneLayer, ViewSceneRead } from "../src/view/ViewScene.js";
+import type { Scene } from "../src/scene/Scene.js";
 
 declare const WORKER_SOURCE : string;
 
-interface Field { values : Float32Array; unit : string; symmetric : boolean }
-interface Layer {
-    name : string; kind : "points" | "lines" | "mesh"; color : string; visible : boolean; dashed : boolean; itemColors : boolean;
-    pos : Float32Array; idx : Uint32Array | null; pick : Int32Array | null; nrm : Float32Array | null; fields : Record<string, Field>;
-}
-interface Item { label : string; type : string; facts : Array<[string, string]>; overlay : Array<Layer> }
-interface ViewMsg { id : number; ok : boolean; message? : string; title : string; kind : string; facts : Array<[string, string]>; layers : Array<Layer>; items : Array<Item>; ms : number; solid? : boolean }
+// The worker posts a view as a glTF scene (#194, D-13): ViewScene.read turns it back into the arrays drawn here
+type Field = ViewSceneField;
+type Layer = ViewSceneLayer;
+interface ViewReply { id : number; ok : boolean; message? : string; ms : number; solid? : boolean; scene? : Scene }
 interface StepMsg { id : number; ok : true; step : string; name : string }
 
 const $ = (id : string) => document.getElementById( id )!;
@@ -73,7 +73,8 @@ const ITEM_COLORS = ["#8fb8c9", "#b9c99a", "#d9b48f", "#a9a3cf", "#9cc9b4", "#cf
 const FILLET_COLOR = "#e3c15a";
 
 // ---------- state ----------
-let view : ViewMsg | null = null;
+// the view on show, with how long the worker took and whether it can be written as STEP
+let view : (ViewSceneRead & { ms : number, solid : boolean }) | null = null;
 let group : typeof GROUPS[number] = "B-reps";
 let example = "mug";
 let colourMode = "";
@@ -219,7 +220,7 @@ function clear( g : THREE.Group ) {
     }
 }
 
-function show( v : ViewMsg ) {
+function show( v : ViewSceneRead & { ms : number, solid : boolean } ) {
     view = v; picked = -1;
     clear( root ); clear( overlayRoot ); objects.clear(); pickMesh = null;
     for (const l of v.layers) {
@@ -365,13 +366,18 @@ worker.onmessage = (e : MessageEvent) => {
         status( "Saved " + a.download + ": a closed solid of trimmed NURBS faces.", "good" );
         return;
     }
-    const r = e.data as ViewMsg;
+    const r = e.data as ViewReply;
     if (r.id != seq) return;
     $( "stepRow" ).style.display = r.ok && r.solid ? "" : "none";
     if (!r.ok) { status( "Can't show this: " + r.message, "bad" ); return; }
-    show( r );
-    const hint = r.items.length > 0 ? " Click a face to inspect it." : "";
-    status( r.title + "." + hint, "good" );
+    let v : ViewSceneRead;
+    try {
+        if (r.scene == null) throw new Error( "the worker sent no scene" );
+        v = ViewScene.read( r.scene );
+    } catch (err) { status( "Can't show this: " + String( (err as Error).message ?? err ), "bad" ); return; }
+    show( { ...v, ms : r.ms, solid : r.solid === true } );
+    const hint = v.items.length > 0 ? " Click a face to inspect it." : "";
+    status( v.title + "." + hint, "good" );
 };
 
 // ---------- controls ----------
