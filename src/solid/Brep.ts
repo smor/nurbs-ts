@@ -193,11 +193,23 @@ export class BrepSolid {
 
     // A watertight triangle mesh of the solid (outward facing once `orient` has run).
     public tessellate( welder? : Welder ) : TriMesh {
-        if (this.boundary != null && welder == null) return this.boundary;
+        return this.tessellation( welder ).mesh;
+    }
+
+    /**
+     * The solid's mesh, as `tessellate` gives it, with the uncut mesh of each face it was made of (`faces`, in the
+     * order of `this.faces`), or `null` there when the solid's own boundary stands for it and no face was meshed.
+     * A face's points, parameters and triangles do not depend on the welder; its vertex ids, and the twins found
+     * from them, do.
+     */
+    public tessellation( welder? : Welder ) : { mesh : TriMesh, faces : Array<FaceTessellation> | null } {
+        if (this.boundary != null && welder == null) return { mesh : this.boundary, faces : null };
         if (welder == null) welder = new Welder( this.weldTolerance() );
         const out = new TriMesh();
+        const faces : Array<FaceTessellation> = [];
         for (const f of this.faces) {
             const t = FaceMesher.mesh( f, [], welder );
+            faces.push( t );
             for (const tri of t.triangles) {
                 const a = t.ids[tri[0]], b = t.ids[tri[1]], c = t.ids[tri[2]];
                 if (f.reversed) out.addTriangle( a, c, b ); else out.addTriangle( a, b, c );
@@ -205,7 +217,7 @@ export class BrepSolid {
         }
         out.vertices = welder.mesh.vertices;
         out.compact();
-        return out;
+        return { mesh : out, faces : faces };
     }
 
     public boundingBox() : { min : Point, max : Point } {
