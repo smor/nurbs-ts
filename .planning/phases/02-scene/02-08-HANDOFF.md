@@ -1,10 +1,80 @@
-# 02-08 handoff (2026-12-12): stopped twice on the browser times; on the quiet re-run 7 viewer rows are over 5% and pottery did not open
+# 02-08 handoff (2026-12-12): stopped on the browser times; with 21 edits per build, 3 rows are over 5%
 
-## Re-run on a quiet machine (the owner's decision of 2026-12-12 on #194)
+## Run 3: 21 timed edits per build (the owner's decision of 2026-12-12 on #194)
+
+At 78da2fc against 8f7c34a, 2026-12-12 00:05 to 01:14 UTC. Method as runs 1 and 2 (one Chrome 159 per build on a
+fresh profile, SwiftShader, 2 warm-up edits per build dropped, builds taking turns, the 5% rule on the median of the
+paired differences), with 21 timed edits per build instead of 7. Each sample ran in its own process
+(`screens.mjs --only <id>`), so every sample had fresh Chromes; the pottery shelf ran last, alone, with
+`--timeout 1800` (the limit was already an option, `--timeout <s>`: no code change). The 32 files were merged by
+`02-08-run3/merge-times.mjs`, which refuses parts that disagree on the commits, Chrome, flags, runs, warm-ups or
+limit; `build.mjs`'s `timesData` recomputes every row of the merged file and accepts it. Data: `02-08-times.json`;
+logs, the list, the scripts and `runs.log` in `02-08-run3/`.
+
+Machine (`sysctl vm.loadavg vm.swapusage`; load is the 1, 5 and 15 min averages):
+
+- start, 00:05:12: load 1.27 2.60 4.26, swap 1350.5 MB used of 3072 MB;
+- after the 31 other rows, 00:50:51 (= pottery's start): load 7.66 8.75 6.84 (the run's own Chromes), swap 1342.5 MB;
+- after pottery, 01:13:59: load 15.57 16.97 14.95, swap 1254.75 MB used of 2048 MB. Nothing else was busy just after
+  (the top processes under 10% of a core each), so the load was the pottery run's own two Chromes (SwiftShader
+  draws on every core).
+
+Pottery opened on both builds in 183.5 s (the same as run 1). Its shelf reply says on both builds that 7 vessels
+failed (#312).
+
+| Sample | Before ms | After ms | Added | Paired diff ms, median (p25/p75) | Scene's share | Worker before → after | Drawing before → after |
+|---|---|---|---|---|---|---|---|
+| Editor: Art nouveau vase | 1938.6 | 1953.4 | 1.23% | 23.9 (-23.3/36.7) | 0.60% | 1931.5 → 1950.9 | 7.2 → 2.6 |
+| Editor: Vine column | 1872.2 | 1870.1 | 0.45% | 8.4 (-16.3/18.6) | 0.69% | 1865.3 → 1867.5 | 7.0 → 2.4 |
+| Editor: Fern sprout | 584.5 | 588.8 | 1.69% | 9.9 (-3.2/23.1) | 0.64% | 580.2 → 586.5 | 4.3 → 1.9 |
+| Editor: Tulip lamp | 733.9 | 732.2 | -0.01% | -0.1 (-20.7/11.6) | 0.50% | 728.2 → 730.0 | 5.4 → 2.1 |
+| Editor: Helix frames: planes facing every way | 196.0 | 194.9 | -0.26% | -0.5 (-5.0/1.4) | 0.52% | 173.3 → 173.1 | 22.5 → 21.7 |
+| Editor: Pottery of ancient Italy, by period and form | 14988.0 | 16790.9 | **11.97%** | 1793.4 (408.1/2401.6) | 2.90% | 13670.5 → 14555.5 | 1541.1 → 1757.5 |
+| Editor: Wall bracket, with options (switches, a component) | 557.5 | 554.2 | -0.61% | -3.4 (-7.8/1.0) | 0.52% | 555.1 → 552.1 | 2.7 → 2.1 |
+| Editor: Box less a cone, rounded | 102.2 | 103.7 | 0.68% | 0.7 (-5.7/3.0) | 2.44% | 100.5 → 102.4 | 1.6 → 1.3 |
+| Editor: Crank and connecting rod | 397.6 | 391.8 | 0.23% | 0.9 (-18.5/11.2) | 0.63% | 394.7 → 390.1 | 3.2 → 1.8 |
+| Editor: 507: flywheel with a pin | 1511.1 | 1512.0 | 1.34% | 20.3 (-55.1/62.1) | 0.35% | 1507.0 → 1509.8 | 3.9 → 2.1 |
+| Editor: 507: six windows | 697.7 | 693.5 | -0.50% | -3.5 (-14.0/7.7) | 0.40% | 695.0 → 690.8 | 2.7 → 1.8 |
+| Editor: 507: rim and spoke | 164.1 | 163.3 | 0.00% | 0.0 (-8.2/2.4) | 0.90% | 162.7 → 162.4 | 1.3 → 1.1 |
+| Viewer: Exact circle | 7.5 | 7.5 | 0.00% | 0.0 (-0.5/0.4) | 2.71% | 0.5 → 0.7 | 7.0 → 6.8 |
+| Viewer: Interpolated trefoil | 7.6 | 7.0 | 0.00% | 0.0 (-1.0/0.4) | 0.91% | 0.8 → 0.9 | 6.6 → 6.3 |
+| Viewer: Fitted superellipse | 7.4 | 7.3 | 2.70% | 0.2 (-0.5/0.8) | 0.70% | 0.9 → 0.9 | 6.5 → 6.1 |
+| Viewer: Handle rail | 7.4 | 7.2 | -1.35% | -0.1 (-0.5/0.4) | 0.65% | 0.4 → 0.5 | 7.0 → 6.7 |
+| Viewer: Sphere | 21.4 | 23.8 | **9.35%** | 2.0 (1.6/2.9) | 2.67% | 4.3 → 4.8 | 17.0 → 19.0 |
+| Viewer: Torus | 21.4 | 22.0 | 3.74% | 0.8 (-1.2/2.4) | 2.36% | 4.4 → 4.7 | 16.6 → 17.0 |
+| Viewer: Saddle | 21.7 | 20.9 | -1.84% | -0.4 (-1.5/0.2) | 2.59% | 4.3 → 4.6 | 17.5 → 16.3 |
+| Viewer: Vessel wall | 77.8 | 78.5 | 1.41% | 1.1 (-7.4/12.9) | 1.42% | 13.6 → 13.4 | 63.3 → 63.7 |
+| Viewer: Sculpted grip | 68.4 | 63.8 | -7.89% | -5.4 (-18.7/12.3) | 1.98% | 15.5 → 15.9 | 50.7 → 47.2 |
+| Viewer: Mug with filleted handle | 220.8 | 227.7 | 4.12% | 9.1 (-2.5/17.3) | 4.17% | 122.3 → 129.4 | 98.8 → 98.5 |
+| Viewer: Boss, circular fillet (G1) | 343.1 | 345.0 | -0.03% | -0.1 (-16.7/13.8) | 1.87% | 274.9 → 278.1 | 67.2 → 66.5 |
+| Viewer: Box, G2 corners | 848.1 | 846.4 | -0.17% | -1.4 (-5.1/6.6) | 0.46% | 775.9 → 775.5 | 73.8 → 71.5 |
+| Viewer: Boss, G2 fillet | 353.7 | 354.4 | 2.18% | 7.7 (-12.0/13.6) | 1.92% | 290.6 → 291.8 | 59.9 → 62.2 |
+| Viewer: Appliance lid | 1188.6 | 1164.4 | -3.01% | -35.8 (-526.3/-6.5) | 0.69% | 1117.0 → 1095.6 | 69.6 → 66.4 |
+| Viewer: Measuring cup | 979.4 | 992.1 | 1.75% | 17.1 (4.1/30.5) | 1.07% | 882.8 → 889.0 | 86.8 → 91.9 |
+| Viewer: Appliance base | 162.2 | 166.7 | 3.95% | 6.4 (-5.2/9.8) | 4.57% | 88.4 → 93.5 | 73.1 → 72.5 |
+| Viewer: Capped pipe | 128.9 | 131.6 | 0.39% | 0.5 (-4.6/8.5) | 1.52% | 114.8 → 117.0 | 13.9 → 14.1 |
+| Viewer: Appliance base mesh | 98.0 | 101.7 | 1.02% | 1.0 (-5.0/13.0) | 1.19% | 40.2 → 40.2 | 57.6 → 59.3 |
+| Viewer: Mesh with holes | 97.8 | 104.0 | 2.15% | 2.1 (-16.7/14.0) | 1.36% | 15.4 → 15.7 | 82.1 → 87.2 |
+| Viewer: Two cubes on one edge | 9.7 | 10.4 | **7.22%** | 0.7 (-0.2/0.8) | 0.08% | 0.2 → 0.3 | 9.5 → 10.0 |
+
+Over 5%: 3. (a) before 20 ms or more: Editor: Pottery of ancient Italy, by period and form 11.97%; Viewer: Sphere 9.35%. (b) under 20 ms: Viewer: Two cubes on one edge 7.22%.
+Within 5%: 29 (the largest 4.12%); scene's share at most 4.57%; refused 0; runs 21.
+
+Run 3 compared with runs 1 and 2 (added): pottery 15.88%, refused, 11.97%; sphere -0.90%, 0.90%, 9.35%; two cubes
+on one edge -0.93%, 5.50%, 7.22%. No row is over 5% in all three runs: fitted superellipse (8.77%, 8.00%) and
+appliance base (9.10%, 5.15%) are within 5% in run 3 (2.70%, 3.95%). The sphere's drawing median moved 17.0 → 19.0 ms
+with its worker 4.3 → 4.8 ms; the paired difference's p25 is 1.6 ms, so after was slower on most pairs in this run.
+
+Not traced, as asked. Found while running, not fixed (no code change in scope): a `screens.mjs` process lingers
+after `run()` has returned and printed its result (vine column: about 7.5 min, until about 600 s after it opened),
+on a pending handle. `02-08-run3/watchdog.sh` stopped such processes once the result was printed and no Chrome was
+left (exit 143 in `runs.log`; 17 of 32); the data had been written before.
+
+# Run 2 (2026-12-11, night): the quiet re-run, 7 viewer rows over 5% and pottery did not open
 
 Same command and method as run 1, at 78da2fc against 8f7c34a, 2026-12-11 23:29 to 23:54 UTC. At the start: load
 2.38 (1, 5, 15 min: 2.38 4.30 6.62), swap 1406.5 MB used of 3072 MB. At the end: load 6.81 (the run's own two
-Chromes), swap 1350.5 MB. Data: `02-08-times.json` (run 2) and `02-08-times.log`; run 1 is kept as
+Chromes), swap 1350.5 MB. Data: `02-08-times.run2.json` and `02-08-times.run2.log`; run 1 is kept as
 `02-08-times.run1.json`.
 
 Result: 24 rows within 5% (the largest 4.32%, "507: flywheel with a pin"), 7 viewer rows over 5%, and the pottery

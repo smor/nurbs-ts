@@ -1,0 +1,277 @@
+viewer "Handle rail": opened on both builds in 3.3 s
+viewer "Handle rail" before warm-up 1: 7.7 ms (reply 0.7, page 7.0, frame wait 8.8 left out)
+viewer "Handle rail" after warm-up 1: 7.2 ms (reply 1.1, page 6.1, frame wait 10.6 left out)
+viewer "Handle rail" before warm-up 2: 7.5 ms (reply 0.5, page 7.0, frame wait 10.3 left out)
+viewer "Handle rail" after warm-up 2: 8.1 ms (reply 0.7, page 7.4, frame wait 9.1 left out)
+viewer "Handle rail" before run 1/21: 8.0 ms (reply 0.6, page 7.4, frame wait 12.3 left out)
+viewer "Handle rail" after run 1/21: 8.0 ms (reply 0.8, page 7.2, frame wait 9.7 left out)
+viewer "Handle rail" after run 2/21: 7.9 ms (reply 0.7, page 7.2, frame wait 9.0 left out)
+viewer "Handle rail" before run 2/21: 6.3 ms (reply 0.5, page 5.8, frame wait 9.5 left out)
+viewer "Handle rail" before run 3/21: 6.5 ms (reply 0.3, page 6.2, frame wait 10.5 left out)
+viewer "Handle rail" after run 3/21: 6.6 ms (reply 0.7, page 5.9, frame wait 9.3 left out)
+viewer "Handle rail" after run 4/21: 7.1 ms (reply 0.6, page 6.5, frame wait 9.9 left out)
+viewer "Handle rail" before run 4/21: 7.8 ms (reply 0.4, page 7.4, frame wait 11.6 left out)
+viewer "Handle rail" before run 5/21: 7.4 ms (reply 0.3, page 7.1, frame wait 11.4 left out)
+viewer "Handle rail" after run 5/21: 7.8 ms (reply 0.8, page 7.0, frame wait 9.5 left out)
+viewer "Handle rail" after run 6/21: 4.3 ms (reply 0.5, page 3.8, frame wait 10.6 left out)
+viewer "Handle rail" before run 6/21: 5.4 ms (reply 0.4, page 5.0, frame wait 11.4 left out)
+viewer "Handle rail" before run 7/21: 5.4 ms (reply 0.5, page 4.9, frame wait 11.7 left out)
+viewer "Handle rail" after run 7/21: 4.9 ms (reply 0.5, page 4.4, frame wait 10.3 left out)
+viewer "Handle rail" after run 8/21: 7.1 ms (reply 0.5, page 6.6, frame wait 11.9 left out)
+viewer "Handle rail" before run 8/21: 7.8 ms (reply 0.4, page 7.4, frame wait 9.5 left out)
+viewer "Handle rail" before run 9/21: 7.6 ms (reply 0.5, page 7.1, frame wait 12.3 left out)
+viewer "Handle rail" after run 9/21: 7.5 ms (reply 0.5, page 7.0, frame wait 9.8 left out)
+viewer "Handle rail" after run 10/21: 5.6 ms (reply 0.6, page 5.0, frame wait 11.2 left out)
+viewer "Handle rail" before run 10/21: 7.7 ms (reply 0.4, page 7.3, frame wait 11.4 left out)
+viewer "Handle rail" before run 11/21: 7.5 ms (reply 0.3, page 7.2, frame wait 11.8 left out)
+viewer "Handle rail" after run 11/21: 7.3 ms (reply 0.6, page 6.7, frame wait 9.7 left out)
+viewer "Handle rail" after run 12/21: 7.4 ms (reply 0.5, page 6.9, frame wait 10.2 left out)
+viewer "Handle rail" before run 12/21: 7.4 ms (reply 0.4, page 7.0, frame wait 11.3 left out)
+viewer "Handle rail" before run 13/21: 7.7 ms (reply 0.5, page 7.2, frame wait 10.9 left out)
+viewer "Handle rail" after run 13/21: 7.2 ms (reply 0.5, page 6.7, frame wait 10.0 left out)
+viewer "Handle rail" after run 14/21: 7.1 ms (reply 0.4, page 6.7, frame wait 10.1 left out)
+viewer "Handle rail" before run 14/21: 5.8 ms (reply 0.4, page 5.4, frame wait 9.7 left out)
+viewer "Handle rail" before run 15/21: 7.7 ms (reply 0.3, page 7.4, frame wait 9.6 left out)
+viewer "Handle rail" after run 15/21: 7.6 ms (reply 0.9, page 6.7, frame wait 10.2 left out)
+viewer "Handle rail" after run 16/21: 7.1 ms (reply 0.4, page 6.7, frame wait 9.8 left out)
+viewer "Handle rail" before run 16/21: 5.7 ms (reply 0.4, page 5.3, frame wait 9.7 left out)
+viewer "Handle rail" before run 17/21: 7.1 ms (reply 0.4, page 6.7, frame wait 13.3 left out)
+viewer "Handle rail" after run 17/21: 5.7 ms (reply 0.5, page 5.2, frame wait 9.7 left out)
+viewer "Handle rail" after run 18/21: 6.9 ms (reply 0.5, page 6.4, frame wait 9.9 left out)
+viewer "Handle rail" before run 18/21: 6.7 ms (reply 0.5, page 6.2, frame wait 10.4 left out)
+viewer "Handle rail" before run 19/21: 7.4 ms (reply 0.4, page 7.0, frame wait 9.8 left out)
+viewer "Handle rail" after run 19/21: 7.2 ms (reply 0.5, page 6.7, frame wait 10.6 left out)
+viewer "Handle rail" after run 20/21: 7.2 ms (reply 0.4, page 6.8, frame wait 9.7 left out)
+viewer "Handle rail" before run 20/21: 5.2 ms (reply 0.4, page 4.8, frame wait 10.1 left out)
+viewer "Handle rail" before run 21/21: 5.7 ms (reply 0.3, page 5.4, frame wait 9.8 left out)
+viewer "Handle rail" after run 21/21: 7.3 ms (reply 0.5, page 6.8, frame wait 12.6 left out)
+viewer "Handle rail": before 7.4 ms, after 7.2 ms, added -1.35%, share 0.65%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T00:36:56.887Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "78da2fc2215b3f3eac24364d58adf4a71b4d2156",
+      "short": "78da2fc",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:54:39+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "rail",
+      "title": "Handle rail",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 7.399999999999636,
+        "p25": 5.799999997019768,
+        "p75": 7.700000002980232,
+        "all": [
+          7.999999997019586,
+          6.29999999850952,
+          6.499999997020495,
+          7.799999995530015,
+          7.399999999999636,
+          5.399999997020132,
+          5.399999998509884,
+          7.799999994040263,
+          7.600000000000364,
+          7.700000002980232,
+          7.499999994040991,
+          7.4000000059604645,
+          7.7000000044718035,
+          5.799999997019768,
+          7.7000000044718035,
+          5.699999997021223,
+          7.09999999701904,
+          6.700000000000728,
+          7.4000000059604645,
+          5.19999999403808,
+          5.700000002980232
+        ]
+      },
+      "after": {
+        "median": 7.199999992550147,
+        "p25": 6.900000004468893,
+        "p75": 7.40000000298096,
+        "all": [
+          7.999999991059667,
+          7.899999998509884,
+          6.600000000000364,
+          7.099999995529288,
+          7.799999992548692,
+          4.299999994040263,
+          4.90000000298096,
+          7.100000000000364,
+          7.5,
+          5.599999995531107,
+          7.299999999999272,
+          7.40000000298096,
+          7.199999992550147,
+          7.0999999940395355,
+          7.599999992547964,
+          7.0999999940395355,
+          5.699999998509156,
+          6.900000004468893,
+          7.200000005959737,
+          7.200000000000728,
+          7.299999997019768
+        ]
+      },
+      "diff": -0.2000000074494892,
+      "pairDiff": {
+        "median": -0.1000000000003638,
+        "p25": -0.5000000119216566,
+        "p75": 0.3999999925490556
+      },
+      "added": -0.013513513513563339,
+      "sceneMs": 0.04679099999975733,
+      "share": 0.006541260020291197,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 0.3999999985098839,
+          "p25": 0.3999999985098839,
+          "p75": 0.5
+        },
+        "after": {
+          "median": 0.5,
+          "p25": 0.5,
+          "p75": 0.6000000014901161
+        }
+      },
+      "page": {
+        "before": {
+          "median": 7.000000007450581,
+          "p25": 5.4000000059604645,
+          "p75": 7.2000000044718035
+        },
+        "after": {
+          "median": 6.699999995529652,
+          "p25": 6.400000004468893,
+          "p75": 6.800000001490844
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 17.299999997019768,
+          "p25": 16.799999997019768,
+          "p75": 19.100000001490116,
+          "all": [
+            20.299999997019768,
+            15.799999997019768,
+            17,
+            19.399999998509884,
+            18.799999997019768,
+            16.799999997019768,
+            17.100000001490116,
+            17.299999997019768,
+            19.899999998509884,
+            19.100000001490116,
+            19.299999997019768,
+            18.700000002980232,
+            18.600000001490116,
+            15.5,
+            17.30000000447035,
+            15.399999998509884,
+            20.399999998509884,
+            17.100000001490116,
+            17.200000002980232,
+            15.299999997019768,
+            15.5
+          ]
+        },
+        "after": {
+          "median": 17,
+          "p25": 16.80000000447035,
+          "p75": 17.600000001490116,
+          "all": [
+            17.69999999552965,
+            16.899999998509884,
+            15.899999998509884,
+            17,
+            17.299999997019768,
+            14.899999998509884,
+            15.200000002980232,
+            19,
+            17.30000000447035,
+            16.799999997019768,
+            17,
+            17.600000001490116,
+            17.19999999552965,
+            17.19999999552965,
+            17.799999997019768,
+            16.899999998509884,
+            15.399999998509884,
+            16.80000000447035,
+            17.80000000447035,
+            16.899999998509884,
+            19.899999998509884
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 10.899999997018313,
+          "p25": 9.799999997019768,
+          "p75": 11.600000002979868
+        },
+        "after": {
+          "median": 9.900000004470712,
+          "p25": 9.700000000000728,
+          "p75": 10.299999999999272
+        }
+      }
+    }
+  ]
+}

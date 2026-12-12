@@ -1,0 +1,277 @@
+viewer "Measuring cup": opened on both builds in 3.5 s
+viewer "Measuring cup" before warm-up 1: 968.7 ms (reply 879.8, page 88.9, frame wait 5.0 left out)
+viewer "Measuring cup" after warm-up 1: 948.7 ms (reply 858.8, page 89.9, frame wait 10.6 left out)
+viewer "Measuring cup" before warm-up 2: 948.0 ms (reply 852.7, page 95.3, frame wait 0.2 left out)
+viewer "Measuring cup" after warm-up 2: 959.4 ms (reply 870.5, page 88.9, frame wait 0.0 left out)
+viewer "Measuring cup" before run 1/21: 940.9 ms (reply 846.1, page 94.8, frame wait 0.0 left out)
+viewer "Measuring cup" after run 1/21: 992.1 ms (reply 884.6, page 107.5, frame wait 0.0 left out)
+viewer "Measuring cup" after run 2/21: 1561.5 ms (reply 1474.0, page 87.5, frame wait 0.0 left out)
+viewer "Measuring cup" before run 2/21: 1536.2 ms (reply 1443.5, page 92.7, frame wait 0.0 left out)
+viewer "Measuring cup" before run 3/21: 966.2 ms (reply 868.3, page 97.9, frame wait 0.0 left out)
+viewer "Measuring cup" after run 3/21: 982.6 ms (reply 889.0, page 93.6, frame wait 5.3 left out)
+viewer "Measuring cup" after run 4/21: 1585.2 ms (reply 1485.0, page 100.2, frame wait 0.0 left out)
+viewer "Measuring cup" before run 4/21: 1554.7 ms (reply 1465.5, page 89.2, frame wait 3.2 left out)
+viewer "Measuring cup" before run 5/21: 938.2 ms (reply 849.9, page 88.3, frame wait 0.0 left out)
+viewer "Measuring cup" after run 5/21: 948.9 ms (reply 852.5, page 96.4, frame wait 0.0 left out)
+viewer "Measuring cup" after run 6/21: 1589.0 ms (reply 1496.3, page 92.7, frame wait 0.0 left out)
+viewer "Measuring cup" before run 6/21: 1584.9 ms (reply 1498.3, page 86.6, frame wait 0.0 left out)
+viewer "Measuring cup" before run 7/21: 952.6 ms (reply 863.0, page 89.6, frame wait 7.5 left out)
+viewer "Measuring cup" after run 7/21: 969.7 ms (reply 873.2, page 96.5, frame wait 0.0 left out)
+viewer "Measuring cup" after run 8/21: 1612.2 ms (reply 1529.0, page 83.2, frame wait 0.0 left out)
+viewer "Measuring cup" before run 8/21: 1534.9 ms (reply 1446.1, page 88.8, frame wait 4.5 left out)
+viewer "Measuring cup" before run 9/21: 957.2 ms (reply 877.6, page 79.6, frame wait 0.0 left out)
+viewer "Measuring cup" after run 9/21: 955.4 ms (reply 874.5, page 80.9, frame wait 0.0 left out)
+viewer "Measuring cup" after run 10/21: 1595.3 ms (reply 1504.8, page 90.5, frame wait 0.0 left out)
+viewer "Measuring cup" before run 10/21: 1551.4 ms (reply 1466.9, page 84.5, frame wait 0.0 left out)
+viewer "Measuring cup" before run 11/21: 928.5 ms (reply 847.9, page 80.6, frame wait 0.0 left out)
+viewer "Measuring cup" after run 11/21: 953.3 ms (reply 866.7, page 86.6, frame wait 0.0 left out)
+viewer "Measuring cup" after run 12/21: 1612.6 ms (reply 1514.5, page 98.1, frame wait 4.5 left out)
+viewer "Measuring cup" before run 12/21: 1579.5 ms (reply 1487.3, page 92.2, frame wait 0.0 left out)
+viewer "Measuring cup" before run 13/21: 934.9 ms (reply 843.6, page 91.3, frame wait 0.0 left out)
+viewer "Measuring cup" after run 13/21: 943.2 ms (reply 854.8, page 88.4, frame wait 0.0 left out)
+viewer "Measuring cup" after run 14/21: 1560.5 ms (reply 1462.7, page 97.8, frame wait 7.5 left out)
+viewer "Measuring cup" before run 14/21: 1557.6 ms (reply 1471.2, page 86.4, frame wait 9.9 left out)
+viewer "Measuring cup" before run 15/21: 967.9 ms (reply 882.0, page 85.9, frame wait 0.0 left out)
+viewer "Measuring cup" after run 15/21: 970.4 ms (reply 885.2, page 85.2, frame wait 0.0 left out)
+viewer "Measuring cup" after run 16/21: 1604.1 ms (reply 1504.9, page 99.2, frame wait 0.0 left out)
+viewer "Measuring cup" before run 16/21: 1556.8 ms (reply 1472.7, page 84.1, frame wait 0.0 left out)
+viewer "Measuring cup" before run 17/21: 939.9 ms (reply 856.9, page 83.0, frame wait 0.0 left out)
+viewer "Measuring cup" after run 17/21: 942.4 ms (reply 848.1, page 94.3, frame wait 4.2 left out)
+viewer "Measuring cup" after run 18/21: 1579.3 ms (reply 1487.4, page 91.9, frame wait 0.0 left out)
+viewer "Measuring cup" before run 18/21: 1562.8 ms (reply 1476.0, page 86.8, frame wait 0.0 left out)
+viewer "Measuring cup" before run 19/21: 937.6 ms (reply 852.0, page 85.6, frame wait 0.0 left out)
+viewer "Measuring cup" after run 19/21: 957.0 ms (reply 868.1, page 88.9, frame wait 0.0 left out)
+viewer "Measuring cup" after run 20/21: 1579.9 ms (reply 1490.2, page 89.7, frame wait 10.5 left out)
+viewer "Measuring cup" before run 20/21: 1550.1 ms (reply 1468.0, page 82.1, frame wait 0.0 left out)
+viewer "Measuring cup" before run 21/21: 979.4 ms (reply 882.8, page 96.6, frame wait 2.9 left out)
+viewer "Measuring cup" after run 21/21: 961.9 ms (reply 870.2, page 91.7, frame wait 0.0 left out)
+viewer "Measuring cup": before 979.4 ms, after 992.1 ms, added 1.75%, share 1.07%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T00:45:56.452Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "78da2fc2215b3f3eac24364d58adf4a71b4d2156",
+      "short": "78da2fc",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:54:39+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "cup",
+      "title": "Measuring cup",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 979.3999999910593,
+        "p25": 940.8999999985099,
+        "p75": 1554.6999999925501,
+        "all": [
+          940.8999999985099,
+          1536.1999999955297,
+          966.2000000029802,
+          1554.6999999925501,
+          938.2000000029802,
+          1584.8999999985099,
+          952.599999998507,
+          1534.9000000029773,
+          957.2000000029802,
+          1551.4000000059605,
+          928.5,
+          1579.5,
+          934.8999999985099,
+          1557.5999999970227,
+          967.8999999985099,
+          1556.7999999970198,
+          939.8999999985099,
+          1562.8000000044703,
+          937.6000000014901,
+          1550.1000000014901,
+          979.3999999910593
+        ]
+      },
+      "after": {
+        "median": 992.1000000014901,
+        "p25": 957,
+        "p75": 1585.2000000029802,
+        "all": [
+          992.1000000014901,
+          1561.5,
+          982.5999999985106,
+          1585.2000000029802,
+          948.8999999985099,
+          1589,
+          969.7000000029802,
+          1612.2000000029802,
+          955.3999999985099,
+          1595.2999999970198,
+          953.2999999970198,
+          1612.5999999999985,
+          943.1999999955297,
+          1560.4999999985084,
+          970.3999999985099,
+          1604.0999999940395,
+          942.3999999999942,
+          1579.2999999970198,
+          957,
+          1579.900000001493,
+          961.9000000059605
+        ]
+      },
+      "diff": 12.700000010430813,
+      "pairDiff": {
+        "median": 17.10000000447326,
+        "p25": 4.100000001490116,
+        "p75": 30.500000010430085
+      },
+      "added": 0.01745966918994217,
+      "sceneMs": 10.496166999997513,
+      "share": 0.01069287491258355,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 882.7999999970198,
+          "p25": 856.8999999985099,
+          "p75": 1468
+        },
+        "after": {
+          "median": 889,
+          "p25": 870.2000000029802,
+          "p75": 1490.1999999955297
+        }
+      },
+      "page": {
+        "before": {
+          "median": 86.80000000447035,
+          "p25": 84.5,
+          "p75": 91.29999999701977
+        },
+        "after": {
+          "median": 91.89999999850988,
+          "p25": 88.39999999850988,
+          "p75": 96.5
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 982.2999999970198,
+          "p25": 940.8999999985099,
+          "p75": 1556.7999999970198,
+          "all": [
+            940.8999999985099,
+            1536.1999999955297,
+            966.2000000029802,
+            1557.8999999985099,
+            938.2000000029802,
+            1584.8999999985099,
+            960.1000000014901,
+            1539.4000000059605,
+            957.2000000029802,
+            1551.4000000059605,
+            928.5,
+            1579.5,
+            934.8999999985099,
+            1567.5,
+            967.8999999985099,
+            1556.7999999970198,
+            939.8999999985099,
+            1562.8000000044703,
+            937.6000000014901,
+            1550.1000000014901,
+            982.2999999970198
+          ]
+        },
+        "after": {
+          "median": 992.1000000014901,
+          "p25": 957,
+          "p75": 1589,
+          "all": [
+            992.1000000014901,
+            1561.5,
+            987.8999999985099,
+            1585.2000000029802,
+            948.8999999985099,
+            1589,
+            969.7000000029802,
+            1612.2000000029802,
+            955.3999999985099,
+            1595.2999999970198,
+            953.2999999970198,
+            1617.1000000014901,
+            943.1999999955297,
+            1568,
+            970.3999999985099,
+            1604.0999999940395,
+            946.6000000014901,
+            1579.2999999970198,
+            957,
+            1590.3999999985099,
+            961.9000000059605
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

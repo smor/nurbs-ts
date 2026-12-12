@@ -1,0 +1,277 @@
+viewer "Boss, circular fillet (G1)": opened on both builds in 2.8 s
+viewer "Boss, circular fillet (G1)" before warm-up 1: 361.8 ms (reply 284.8, page 77.0, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after warm-up 1: 347.3 ms (reply 314.5, page 32.8, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before warm-up 2: 310.8 ms (reply 261.2, page 49.6, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after warm-up 2: 348.5 ms (reply 280.1, page 68.4, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 1/21: 332.5 ms (reply 266.9, page 65.6, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 1/21: 363.5 ms (reply 295.2, page 68.3, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 2/21: 331.0 ms (reply 276.9, page 54.1, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 2/21: 358.9 ms (reply 296.6, page 62.3, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 3/21: 339.9 ms (reply 266.9, page 73.0, frame wait 3.6 left out)
+viewer "Boss, circular fillet (G1)" after run 3/21: 353.7 ms (reply 275.7, page 78.0, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 4/21: 350.3 ms (reply 302.6, page 47.7, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 4/21: 350.2 ms (reply 270.0, page 80.2, frame wait 3.0 left out)
+viewer "Boss, circular fillet (G1)" before run 5/21: 334.2 ms (reply 254.6, page 79.6, frame wait 1.4 left out)
+viewer "Boss, circular fillet (G1)" after run 5/21: 343.9 ms (reply 276.8, page 67.1, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 6/21: 348.2 ms (reply 283.3, page 64.9, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 6/21: 348.1 ms (reply 282.5, page 65.6, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 7/21: 327.5 ms (reply 282.3, page 45.2, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 7/21: 372.4 ms (reply 302.7, page 69.7, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 8/21: 332.4 ms (reply 278.9, page 53.5, frame wait 8.0 left out)
+viewer "Boss, circular fillet (G1)" before run 8/21: 339.2 ms (reply 272.4, page 66.8, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 9/21: 352.7 ms (reply 285.0, page 67.7, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 9/21: 347.6 ms (reply 280.4, page 67.2, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 10/21: 358.4 ms (reply 291.9, page 66.5, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 10/21: 329.3 ms (reply 266.2, page 63.1, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 11/21: 352.2 ms (reply 276.9, page 75.3, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 11/21: 335.5 ms (reply 264.5, page 71.0, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 12/21: 345.0 ms (reply 278.1, page 66.9, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 12/21: 358.0 ms (reply 287.2, page 70.8, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 13/21: 345.5 ms (reply 274.1, page 71.4, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 13/21: 332.0 ms (reply 278.2, page 53.8, frame wait 8.6 left out)
+viewer "Boss, circular fillet (G1)" after run 14/21: 300.8 ms (reply 260.0, page 40.8, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 14/21: 343.1 ms (reply 272.7, page 70.4, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 15/21: 360.7 ms (reply 293.5, page 67.2, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 15/21: 368.9 ms (reply 297.9, page 71.0, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 16/21: 323.2 ms (reply 271.1, page 52.1, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 16/21: 341.4 ms (reply 275.7, page 65.7, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 17/21: 318.9 ms (reply 272.0, page 46.9, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 17/21: 318.8 ms (reply 259.0, page 59.8, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 18/21: 322.1 ms (reply 272.1, page 50.0, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 18/21: 346.8 ms (reply 288.9, page 57.9, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 19/21: 347.1 ms (reply 274.9, page 72.2, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 19/21: 379.1 ms (reply 305.8, page 73.3, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 20/21: 311.6 ms (reply 260.9, page 50.7, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" before run 20/21: 342.5 ms (reply 270.4, page 72.1, frame wait 0.9 left out)
+viewer "Boss, circular fillet (G1)" before run 21/21: 335.6 ms (reply 287.1, page 48.5, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)" after run 21/21: 353.2 ms (reply 275.8, page 77.4, frame wait 0.0 left out)
+viewer "Boss, circular fillet (G1)": before 343.1 ms, after 345.0 ms, added -0.03%, share 1.87%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T00:41:24.069Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "78da2fc2215b3f3eac24364d58adf4a71b4d2156",
+      "short": "78da2fc",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:54:39+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "boss1",
+      "title": "Boss, circular fillet (G1)",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 343.1000000014901,
+        "p25": 335.59999999403954,
+        "p75": 350.2000000000007,
+        "all": [
+          332.5,
+          358.8999999985099,
+          339.89999999702013,
+          350.2000000000007,
+          334.19999999552965,
+          348.1000000014901,
+          327.5,
+          339.19999999552965,
+          352.69999999552965,
+          329.30000000447035,
+          352.19999999552965,
+          358,
+          345.5,
+          343.1000000014901,
+          360.69999999552965,
+          341.3999999985099,
+          318.8999999985099,
+          346.80000000447035,
+          347.09999999403954,
+          342.50000000894215,
+          335.59999999403954
+        ]
+      },
+      "after": {
+        "median": 345,
+        "p25": 331,
+        "p75": 353.69999999552965,
+        "all": [
+          363.5,
+          331,
+          353.69999999552965,
+          350.30000000447035,
+          343.8999999985099,
+          348.19999999552965,
+          372.40000000596046,
+          332.3999999985099,
+          347.6000000014901,
+          358.3999999985099,
+          335.5,
+          345,
+          332.0000000074506,
+          300.79999999701977,
+          368.8999999985099,
+          323.20000000298023,
+          318.79999999701977,
+          322.1000000014901,
+          379.1000000014901,
+          311.6000000014901,
+          353.20000000298023
+        ]
+      },
+      "diff": 1.8999999985098839,
+      "pairDiff": {
+        "median": -0.10000000149011612,
+        "p25": -16.69999999552965,
+        "p75": 13.79999999850952
+      },
+      "added": -0.0002914602200223894,
+      "sceneMs": 6.318957999999839,
+      "share": 0.018657548597006607,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 274.8999999985099,
+          "p25": 270.40000000596046,
+          "p75": 285
+        },
+        "after": {
+          "median": 278.1000000014901,
+          "p25": 272.1000000014901,
+          "p75": 291.8999999985099
+        }
+      },
+      "page": {
+        "before": {
+          "median": 67.19999999552965,
+          "p25": 63.100000001490116,
+          "p75": 72.10000000298169
+        },
+        "after": {
+          "median": 66.5,
+          "p25": 53.5,
+          "p75": 69.70000000298023
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 343.5,
+          "p25": 335.59999999403954,
+          "p75": 352.19999999552965,
+          "all": [
+            332.5,
+            358.8999999985099,
+            343.5,
+            353.20000000298023,
+            335.59999999403954,
+            348.1000000014901,
+            327.5,
+            339.19999999552965,
+            352.69999999552965,
+            329.30000000447035,
+            352.19999999552965,
+            358,
+            345.5,
+            343.1000000014901,
+            360.69999999552965,
+            341.3999999985099,
+            318.8999999985099,
+            346.80000000447035,
+            347.09999999403954,
+            343.40000000596046,
+            335.59999999403954
+          ]
+        },
+        "after": {
+          "median": 345,
+          "p25": 331,
+          "p75": 353.69999999552965,
+          "all": [
+            363.5,
+            331,
+            353.69999999552965,
+            350.30000000447035,
+            343.8999999985099,
+            348.19999999552965,
+            372.40000000596046,
+            340.3999999985099,
+            347.6000000014901,
+            358.3999999985099,
+            335.5,
+            345,
+            340.6000000014901,
+            300.79999999701977,
+            368.8999999985099,
+            323.20000000298023,
+            318.79999999701977,
+            322.1000000014901,
+            379.1000000014901,
+            311.6000000014901,
+            353.20000000298023
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

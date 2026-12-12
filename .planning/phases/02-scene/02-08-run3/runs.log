@@ -1,0 +1,43 @@
+start 22:32:37 at 77186f5, load { 1.89 2.40 2.75 }
+speed-viewer exit 0 22:33:21
+join exit 0 12 editor rows at 9bc9c65, 20 viewer examples at 77186f5
+pairs exit 0 22:44:03, load { 8.12 7.29 5.25 }
+times start 22:55:02 at 78da2fc, load { 3.20 7.30 6.42 }
+times exit 0 23:20:47, load { 8.17 9.16 9.22 }
+times run2 start 23:29:37 at 78da2fc, load { 2.38 4.30 6.62 }, swap total = 3072.00M  used = 1406.50M  free = 1665.50M  (encrypted)
+times run2 exit 1 23:54:05, load { 6.81 7.25 6.28 }, swap total = 3072.00M  used = 1350.50M  free = 1721.50M  (encrypted)
+run3 start 00:05:12 at 78da2fc, load { 1.27 2.60 4.26 }, swap total = 3072.00M  used = 1350.50M  free = 1721.50M
+  1 editor art-nouveau-vase exit 0 00:11:18
+  2 editor vine-column exit 0 00:21:49
+  3 editor fern-sprout exit 143 00:23:11
+  4 editor tulip-lamp exit 0 00:24:51
+  5 editor helix-frames-planes-facing-every-way exit 0 00:25:48
+  6 editor wall-bracket-with-options-switches-a-component exit 143 00:26:53
+  7 editor box-less-a-cone-rounded exit 0 00:27:49
+  8 editor crank-and-connecting-rod exit 0 00:29:00
+  9 editor 507-flywheel-with-a-pin exit 0 00:32:21
+  10 editor 507-six-windows exit 0 00:34:03
+  11 editor 507-rim-and-spoke exit 143 00:35:06
+  12 viewer circle exit 0 00:35:42
+  13 viewer trefoil exit 143 00:36:16
+  14 viewer superellipse exit 143 00:36:56
+  15 viewer rail exit 0 00:37:33
+  16 viewer sphere exit 143 00:38:07
+  17 viewer torus exit 0 00:38:45
+  18 viewer saddle exit 0 00:39:23
+  19 viewer wall exit 143 00:39:57
+  20 viewer grip exit 143 00:40:38
+  21 viewer mug exit 0 00:41:23
+  22 viewer boss1 exit 143 00:42:18
+  23 viewer corners exit 143 00:43:29
+  24 viewer boss2 exit 143 00:44:19
+  25 viewer lid exit 0 00:45:56
+  26 viewer cup exit 0 00:47:27
+  27 viewer base exit 143 00:48:10
+  28 viewer pipe exit 143 00:48:51
+  29 viewer baseMesh exit 143 00:49:31
+  30 viewer open exit 143 00:50:11
+  31 viewer nonManifold exit 143 00:50:51
+run3 others done 00:50:51, load { 7.66 8.75 6.84 }, swap total = 3072.00M  used = 1342.50M  free = 1729.50M
+run3 pottery start 00:50:51 (pottery-of-ancient-italy-by-period-and-form), load { 7.66 8.75 6.84 }, swap total = 3072.00M  used = 1342.50M  free = 1729.50M
+run3 pottery exit 143 01:13:59, load { 15.57 16.97 14.95 }, swap total = 2048.00M  used = 1254.75M  free = 793.25M
