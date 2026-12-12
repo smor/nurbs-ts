@@ -85,8 +85,10 @@ come from.
   unreadable without clusters and naming; modular ones are understood and changed faster. The case for groups from
   the first version.
 * **Incremental rebuilds.** A. Mokhov, N. Mitchell, S. Peyton Jones, "Build systems à la carte", *ICFP* 2018:
-  `Model`'s cache is a build system with constructive traces keyed by content hashes, the strongest kind (it allows
-  early cut-off: a node whose inputs changed but whose result did not stops the rebuild). M. A. Hammer et al.,
+  `Model`'s cache is a build system with *deep* constructive traces: a feature's key hashes its type, its resolved
+  values and its inputs' keys, not their results. That is the Nix/Buck row of the paper's Table 2, which has no early
+  cut-off (§5.4): an edit that changes an upstream value but not its solid still rebuilds everything below it. Early
+  cut-off needs the results' hashes in the keys (§5.3, §7.3; `docs/research/best-of-the-science.md`, §4.2). M. A. Hammer et al.,
   "Adapton: composable, demand-driven incremental computation", *PLDI* 2014: demand-driven, so only what the
   viewport shows is computed.
 * **Persistent naming**, already cited in `docs/model.md` (Kripac 1997; Capoyleas, Chen, Hoffmann 1996): it is what
@@ -295,8 +297,9 @@ What changes from version 1, and why none of it gets in the way of hierarchy:
   function. The editor's palette, the document validator and the evaluator read the same table. `Catalog.ENTRIES`
   and `Nodes` generate their entries.
 * **Pull evaluation with content hashes.** The output (or any node the viewport shows) pulls its inputs; each node's
-  hash covers its type, resolved values and its inputs' hashes; a hit in the cache is returned as is. Early cut-off:
-  a node whose recomputed result has the same hash as before stops the rebuild there.
+  hash covers its type, resolved values and its inputs' hashes; a hit in the cache is returned as is. Early cut-off
+  (a node whose recomputed result has the same hash as before stops the rebuild there) is not built yet: it needs
+  the results' hashes in the keys, above.
 * **CSG stays one Boolean per tree.** Boolean nodes pass a CSG expression downstream rather than a cut solid, and
   the evaluator compiles a connected run of them into one N-ary Boolean, as `Model` does now. A node that needs the
   boundary (round, shell, STEP, a face query) forces it.
