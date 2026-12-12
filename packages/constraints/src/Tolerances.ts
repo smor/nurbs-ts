@@ -1,0 +1,48 @@
+// The solver's named tolerances and limits (#320). Every number the solver compares against is here, with what it
+// measures. The library's own tolerances module is planned in #296; this package imports nothing (docs/packages.md), so
+// it keeps its own, and the library will re-export them from there once it exists.
+
+/**
+ * The largest absolute residual for which an equation counts as held, in the unit of the equations (millimetres for a
+ * sketch). It is about 1e6 units in the last place at 100 mm, so a solve that converges always reaches it; once it is
+ * reached, the solver keeps taking steps while each one lowers the residuals, so the result usually lies at the
+ * floating-point floor, far below it (the report gives each residual).
+ */
+export const RESIDUAL_TOLERANCE = 1e-10;
+
+/**
+ * The most trial steps one solve of one component may take, accepted or refused. Started near a solution, the
+ * Levenberg–Marquardt iteration converges quadratically in a handful of steps; this bound only stops a solve that does
+ * not converge, which then reports each residual.
+ */
+export const MAX_STEPS = 200;
+
+/**
+ * The Levenberg–Marquardt damping at the first step, relative to the largest squared column norm of J D^½ (D the inverse
+ * weights of the unknowns). Madsen, Nielsen and Tingleff ("Methods for non-linear least squares problems", DTU, 2004,
+ * §3.2) suggest 1e-6 for a start known to be good and up to 1 otherwise. 0.1 is chosen on the corpus of #320: with
+ * 1e-3, the first steps of one nearly flexible framework out of 200 are long enough to jump to another solution than the
+ * one nearest the start; with 0.1 every case lands on the solution it was drawn from, for at most 69 steps.
+ */
+export const INITIAL_DAMPING = 0.1;
+
+/**
+ * The smallest damping, relative as above. It keeps the least-squares matrix [J D^½; √λ I] of full column rank when the
+ * system is under-constrained or redundant, so the QR factorisation never meets a zero pivot, while a step stays a
+ * Newton step of minimum norm to about 1e-12 relative, below what the residuals can show.
+ */
+export const MIN_DAMPING = 1e-12;
+
+/**
+ * The largest damping, relative as above. Past it, a step is a tiny gradient step that cannot lower the residuals any
+ * more: the solve stops and reports that it did not converge, with each residual.
+ */
+export const MAX_DAMPING = 1e12;
+
+/**
+ * How much more a dragged unknown weighs than another in the minimum-norm step (the soft constraint of dragging): a step
+ * moves the other unknowns about this many times more, so the dragged point stays near the mouse and the rest of the
+ * sketch follows. SolveSpace does the same in `System::SolveLeastSquares` (solvespace/src/system.cpp), where a dragged
+ * parameter's column is scaled by 1/20, a weight of 400.
+ */
+export const DRAG_WEIGHT = 1e3;
