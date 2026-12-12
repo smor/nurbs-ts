@@ -11,9 +11,9 @@
 //     path as a string, in quotes (testScene reads 'docs/scene.md'; a bare path in a comment does not count, a
 //     quoted one does: the search reads the text, not the code, and errs toward running a spec);
 //   - a workspace package's file (packages/<p>/**): the specs of <p> and of the packages that depend on it (by their
-//     manifests or their imports), and every spec that names "@nurbs-ts/<p>" or one of those dependents; but every
-//     spec when the library's src/ imports <p> or one of those dependents, since a library spec then reaches it
-//     through dist/ without naming it;
+//     manifests, or by their sources naming it in any form), and every spec that names "@nurbs-ts/<p>" or one of those
+//     dependents; but every spec when the library's src/ names <p> or one of those dependents, since a library spec
+//     then reaches it through dist/ without naming it;
 //   - anything else (src/**, scripts/**, test/support/**, package.json, the lock file, a tsconfig, an unknown file):
 //     every spec. An unknown file means "run everything", never "run nothing"; so does a change with no file at all.
 // The specs of all the changed files run together.
@@ -54,7 +54,7 @@ const hasSlow = f => source.get(f).includes('@slow');
 // --- the untagged specs: by the case of each changed file ---
 
 // the workspace packages by folder: their package name, and the packages they use. A package uses another when its
-// manifest lists it or when its sources import it: npm's workspaces link every package at the root, so an import works
+// manifest lists it or when its sources name it: npm's workspaces link every package at the root, so an import works
 // even when the manifest forgets it.
 const packageDirs = existsSync('packages') ? readdirSync('packages', { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort() : [];
 const manifest = p => {
@@ -64,9 +64,10 @@ const manifest = p => {
 const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
 const codeFiles = dir => existsSync(dir) ? readdirSync(dir, { recursive : true, withFileTypes : true })
 	.filter(e => e.isFile() && CODE.test(e.name)).map(e => path.join(e.parentPath ?? e.path, e.name)) : [];
-// the packages a folder's code imports by name: `from "…"`, `import "…"`, `import("…")`, `require("…")`
-const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"](@nurbs-ts\/[\w.-]+)['"]/g;
-const importsOf = dir => new Set(codeFiles(dir).flatMap(f => [ ...readFileSync(f, 'utf8').matchAll(IMPORT) ].map(m => m[1])));
+// the packages a folder's code may import: every "@nurbs-ts/<name>" its text names, in any form (from "…", import(`…`),
+// require('…'), a comment). Reading the text, not the import syntax, can only find a use too many, never miss one
+const NAMED = /@nurbs-ts\/[\w.-]+/g;
+const importsOf = dir => new Set(codeFiles(dir).flatMap(f => readFileSync(f, 'utf8').match(NAMED) ?? []));
 const packages = new Map(packageDirs.map(p => {
 	const m = manifest(p);
 	return [ p, { name : m.name ?? `@nurbs-ts/${p}`, uses : [ ...Object.keys({ ...m.dependencies, ...m.devDependencies, ...m.peerDependencies }), ...importsOf(path.join('packages', p, 'src')) ] } ];

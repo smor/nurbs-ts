@@ -155,9 +155,9 @@ describe("Gates: the two test levels", function(){
 			picked().should.eql({ kind : 'spec, docs', specs : [ 'testVec.cjs' ] });
 		});
 
-		it('a package that imports another without listing it in its manifest still counts as its dependent', function(){
+		it('a package that imports another without listing it in its manifest, even by a template literal, still counts as its dependent', function(){
 			write(dir, 'packages/sketch/package.json', '{ "name" : "@nurbs-ts/sketch" }\n');
-			write(dir, 'packages/sketch/src/index.ts', 'import { c } from "@nurbs-ts/constraints";\nexport const s = c;\n');
+			write(dir, 'packages/sketch/src/index.ts', 'export const s = require(`@nurbs-ts/constraints`).c;\n');
 			git(dir, 'commit', '-q', '-am', 'the manifest forgets constraints');
 			git(dir, 'branch', '-f', 'main');
 			write(dir, 'packages/constraints/src/index.ts', 'export const c = 2;\n');

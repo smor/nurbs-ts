@@ -27,7 +27,7 @@ changed since the merge base with `origin/main` (#337), each changed file by its
 |---|---|
 | a spec file (`test/*.cjs`, `packages/*/test/*.cjs`) | that spec |
 | docs: Markdown anywhere, `docs/**`, an image outside a `src/` folder | none, except a spec that writes the file's path as a quoted string (`testScene` reads `'docs/scene.md'`; a bare path in a comment does not count; a quoted one in a comment does, which only runs a spec too many) |
-| a package's file (`packages/<p>/**`) | the specs of `<p>` and of the packages that depend on it (by their manifest or their imports), and every spec that names `@nurbs-ts/<p>` or one of those; every spec when the library's `src/` imports `<p>` or one of those, since a library spec then reaches it through `dist/` |
+| a package's file (`packages/<p>/**`) | the specs of `<p>` and of the packages that depend on it (by their manifest, or by their sources naming `@nurbs-ts/<p>` in any form), and every spec that names `@nurbs-ts/<p>` or one of those; every spec when the library's `src/` names `<p>` or one of those, since a library spec then reaches it through `dist/` |
 | anything else: `src/**`, `scripts/**`, `test/support/**`, `package.json`, the lock file, a `tsconfig*.json`, `.mocharc.cjs`, `eslint.config.js`, an unknown file | every spec |
 
 The specs of all the changed files run together, and one file of the last row runs everything: an unknown file means
