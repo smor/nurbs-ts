@@ -45,12 +45,13 @@ Dependencies only point down this table: no folder imports from one below it.
 nurbs-ts is an npm workspace (`workspaces` in `package.json`). **The owner's decision, 2026-12-12** (#197): sketches are
 built as packages of their own first, and joined to the kernel later, so that the work runs beside the engine's. The
 packages live under `packages/`, are private (nothing is published), and `npm install` links them into
-`node_modules/@nurbs-ts/`.
+`node_modules/@nurbs-ts/`. The layout is the proposal's ([research/sketches-proposal.md](research/sketches-proposal.md),
+section 4).
 
 | Package | Folder | What it holds | May import |
 |---|---|---|---|
-| `@nurbs-ts/constraints` | `packages/constraints` | the numeric core of the constraint solver: unknowns, equations, residuals, Jacobians; no geometry, so that sketches, joints and rigs share it (#320, #321) | nothing |
-| `@nurbs-ts/sketch` | `packages/sketch` | constrained 2D sketches on a plane and the curves they make (#322) | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
+| `@nurbs-ts/constraints` | `packages/constraints` | the solving core shared by sketches, joints (#152) and rigging (#313): expression trees with exact derivatives, exact elimination, damped Newton, SVD and a named report; no geometry (#320, #321) | nothing |
+| `@nurbs-ts/sketch` | `packages/sketch` | the 2D sketch: entities, constraints, 2D constructions, arrangement, named regions, SVG (#322 and after) | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
 
 How the sketch reaches the kernel without a cycle. The kernel's `model` will import the sketch (the sketch node, #323),
 and the sketch needs `core` and `eval`, so neither can be a package the other installs. Until `core` and `eval` move into
@@ -79,10 +80,11 @@ What covers the packages, from the start:
   no folder of `src/` imports `@nurbs-ts/constraints` yet. The refused tree `test/fixtures/layers/forbidden` breaks each
   rule once.
 
-A limit to settle with the sketch node (#323): an import of `@nurbs-ts/sketch` from `src/model` must also be a runtime
-dependency of the library (the package rule below), and the published `nurbs-ts` would then depend on a package that is
-not published. #323 has to choose: publish the packages, bundle the sketch into the library's build, or wait for the
-package "nurbs".
+How a developer gets them (decided on #323, 2026-12-12): one install, `nurbs-ts`, which exposes `nurbs-ts/sketch` and
+`nurbs-ts/constraints`; the library's build bundles the two packages into its own `dist/`, so the published `nurbs-ts`
+never depends on an unpublished `@nurbs-ts/*` package. Until #323 builds that, an import of `@nurbs-ts/sketch` from
+`src/model` would also have to be a runtime dependency (the package rule below). The packages are published on their
+own only when `core` and `eval` become the package "nurbs".
 
 ## Rules to keep the split easy
 
