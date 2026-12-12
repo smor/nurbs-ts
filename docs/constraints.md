@@ -95,6 +95,11 @@ drags and the largest residual. The same system gives the same bits on every run
   preview.
 * **Residuals through an infinity.** A residual is computed with `Expr.residual`, which gives NaN as soon as any node of
   the tree is not finite, so `1/(1/x) − x` at x = 0 is not held even though plain `evaluate` gives 0.
+* **A zero folded away hides a domain.** The builders fold `e * 0` and `0 / e` to the constant 0, so an equation written
+  `0 / x` (or `sqrt(x) * 0`) loses the domain of `x`: dragged to x = 0 it reports held, where the tree as written would
+  have no value. The folding keeps derivative trees small; keeping such a node only when its operand contains a division
+  or a square root would remove the gap, at the price of larger derivatives. The sketch (#322) never writes such
+  equations.
 * **Within the tolerance.** Two equations that contradict each other by less than 2 × `RESIDUAL_TOLERANCE` both count as
   held; the diagnosis (#321) tells such a pair apart by rank.
 * **An index belongs to its system.** `System.equation` checks that an expression's variables are in range, not that
