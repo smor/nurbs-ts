@@ -129,7 +129,7 @@ const isFaces = ( p : GltfPrimitive ) => {
  *
  * @param scene a scene with parts (one part's scene from the engine, or several merged)
  */
-export function boxes( scene : Scene ) : { boxes : { [output : string] : Box }, empty : Array<string> } {
+function boxes( scene : Scene ) : { boxes : { [output : string] : Box }, empty : Array<string> } {
     const { boxes : b, empty } = partBoxes( scene, scene.gltf );
     return { boxes : b, empty };
 }

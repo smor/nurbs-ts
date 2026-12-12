@@ -152,15 +152,19 @@ export class ViewScene {
         const nVert = l.positions.length / 3;
         if (nVert == 0) return null;
         const pos = new Float32Array( l.positions );
-        const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+        // the box in six numbers, each coordinate read once (`?? NaN` only types the read: the index is in range, and a NaN
+        // would be refused as not finite)
+        let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
         for (let i = 0; i < pos.length; i += 3) {
-            for (let c = 0; c < 3; c++) {
-                const x = pos[i + c];
-                if (!Number.isFinite( x )) refuse( `positions[${i + c}] is not a finite float32 number` );
-                if (x < min[c]) min[c] = x;
-                if (x > max[c]) max[c] = x;
-            }
+            const x = pos[i] ?? NaN, y = pos[i + 1] ?? NaN, z = pos[i + 2] ?? NaN;
+            if (!Number.isFinite( x )) refuse( `positions[${String( i )}] is not a finite float32 number` );
+            if (!Number.isFinite( y )) refuse( `positions[${String( i + 1 )}] is not a finite float32 number` );
+            if (!Number.isFinite( z )) refuse( `positions[${String( i + 2 )}] is not a finite float32 number` );
+            if (x < x0) x0 = x; if (x > x1) x1 = x;
+            if (y < y0) y0 = y; if (y > y1) y1 = y;
+            if (z < z0) z0 = z; if (z > z1) z1 = z;
         }
+        const min = [x0, y0, z0], max = [x1, y1, z1];
         const per = l.kind == "lines" ? 2 : l.kind == "mesh" ? 3 : 1;
         const indexed = l.indices != null && l.indices.length > 0;
         if (l.indices != null && l.indices.length == 0 && l.kind != "points") return null; // no segment or triangle: nothing to draw

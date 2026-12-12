@@ -914,7 +914,7 @@
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 27
+      "count": 26
     }
   }
 }
