@@ -72,7 +72,8 @@ What covers the packages, from the start:
   exists on main (it compares with main, so the pull request that adds a package is not held by it).
 * Lint applies the library's rules to `packages/*/src` (the typed rules and the determinism rules included), under the
   same warning cap; coverage counts `packages/*/src` with the library's thresholds; `audit:strictness` and the import
-  cycles of `audit:tools` read the packages' sources too; knip treats each package as a workspace.
+  cycles of `audit:tools` read the packages' sources too (a package names its tolerances in its own `src/Tolerances.ts`,
+  which `audit:strictness` counts like `src/core/Constants.ts`: the owner's decision, 2026-12-12, on #320); knip treats each package as a workspace.
 * The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
 * `npm run layers` checks the table above: a package not listed in `scripts/check-layers.mjs` is refused, a package
   imports another one by name only, reads the library only through `dist/` and only the folders listed, and no file of
