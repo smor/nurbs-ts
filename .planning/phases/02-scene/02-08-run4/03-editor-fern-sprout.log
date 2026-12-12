@@ -1,0 +1,280 @@
+editor "Fern sprout": opened on both builds in 5.9 s
+editor "Fern sprout" before warm-up 1: 611.4 ms (reply 606.3, page 5.1, frame wait 0.0 left out)
+editor "Fern sprout" after warm-up 1: 606.7 ms (reply 604.4, page 2.3, frame wait 0.0 left out)
+editor "Fern sprout" before warm-up 2: 623.5 ms (reply 618.9, page 4.6, frame wait 0.0 left out)
+editor "Fern sprout" after warm-up 2: 582.8 ms (reply 580.8, page 2.0, frame wait 0.0 left out)
+editor "Fern sprout" before run 1/21: 583.7 ms (reply 579.1, page 4.6, frame wait 0.0 left out)
+editor "Fern sprout" after run 1/21: 566.6 ms (reply 564.5, page 2.1, frame wait 0.0 left out)
+editor "Fern sprout" after run 2/21: 611.6 ms (reply 609.7, page 1.9, frame wait 0.0 left out)
+editor "Fern sprout" before run 2/21: 581.0 ms (reply 576.5, page 4.5, frame wait 0.0 left out)
+editor "Fern sprout" before run 3/21: 573.6 ms (reply 569.3, page 4.3, frame wait 0.0 left out)
+editor "Fern sprout" after run 3/21: 591.4 ms (reply 589.5, page 1.9, frame wait 0.0 left out)
+editor "Fern sprout" after run 4/21: 598.2 ms (reply 596.3, page 1.9, frame wait 0.0 left out)
+editor "Fern sprout" before run 4/21: 574.5 ms (reply 568.7, page 5.8, frame wait 0.0 left out)
+editor "Fern sprout" before run 5/21: 574.7 ms (reply 569.3, page 5.4, frame wait 0.0 left out)
+editor "Fern sprout" after run 5/21: 578.1 ms (reply 576.3, page 1.8, frame wait 0.0 left out)
+editor "Fern sprout" after run 6/21: 573.2 ms (reply 571.3, page 1.9, frame wait 0.0 left out)
+editor "Fern sprout" before run 6/21: 618.6 ms (reply 614.4, page 4.2, frame wait 0.0 left out)
+editor "Fern sprout" before run 7/21: 591.5 ms (reply 587.3, page 4.2, frame wait 0.0 left out)
+editor "Fern sprout" after run 7/21: 626.5 ms (reply 623.7, page 2.8, frame wait 0.0 left out)
+editor "Fern sprout" after run 8/21: 598.3 ms (reply 596.4, page 1.9, frame wait 0.0 left out)
+editor "Fern sprout" before run 8/21: 595.6 ms (reply 591.4, page 4.2, frame wait 0.0 left out)
+editor "Fern sprout" before run 9/21: 612.2 ms (reply 608.0, page 4.2, frame wait 0.0 left out)
+editor "Fern sprout" after run 9/21: 568.0 ms (reply 565.8, page 2.2, frame wait 0.0 left out)
+editor "Fern sprout" after run 10/21: 587.7 ms (reply 585.6, page 2.1, frame wait 0.0 left out)
+editor "Fern sprout" before run 10/21: 580.9 ms (reply 576.7, page 4.2, frame wait 0.0 left out)
+editor "Fern sprout" before run 11/21: 591.1 ms (reply 586.8, page 4.3, frame wait 0.0 left out)
+editor "Fern sprout" after run 11/21: 601.0 ms (reply 598.8, page 2.2, frame wait 0.0 left out)
+editor "Fern sprout" after run 12/21: 622.6 ms (reply 620.8, page 1.8, frame wait 0.0 left out)
+editor "Fern sprout" before run 12/21: 600.7 ms (reply 596.4, page 4.3, frame wait 0.0 left out)
+editor "Fern sprout" before run 13/21: 593.8 ms (reply 589.2, page 4.6, frame wait 0.0 left out)
+editor "Fern sprout" after run 13/21: 610.0 ms (reply 607.7, page 2.3, frame wait 0.0 left out)
+editor "Fern sprout" after run 14/21: 612.7 ms (reply 610.8, page 1.9, frame wait 0.0 left out)
+editor "Fern sprout" before run 14/21: 631.4 ms (reply 626.5, page 4.9, frame wait 0.0 left out)
+editor "Fern sprout" before run 15/21: 606.4 ms (reply 601.7, page 4.7, frame wait 0.0 left out)
+editor "Fern sprout" after run 15/21: 614.9 ms (reply 612.7, page 2.2, frame wait 0.0 left out)
+editor "Fern sprout" after run 16/21: 628.4 ms (reply 626.6, page 1.8, frame wait 0.0 left out)
+editor "Fern sprout" before run 16/21: 633.9 ms (reply 629.4, page 4.5, frame wait 0.0 left out)
+editor "Fern sprout" before run 17/21: 626.8 ms (reply 622.5, page 4.3, frame wait 0.0 left out)
+editor "Fern sprout" after run 17/21: 579.5 ms (reply 577.8, page 1.7, frame wait 0.0 left out)
+editor "Fern sprout" after run 18/21: 585.1 ms (reply 583.4, page 1.7, frame wait 0.0 left out)
+editor "Fern sprout" before run 18/21: 610.3 ms (reply 605.8, page 4.5, frame wait 0.0 left out)
+editor "Fern sprout" before run 19/21: 610.6 ms (reply 606.2, page 4.4, frame wait 0.0 left out)
+editor "Fern sprout" after run 19/21: 586.6 ms (reply 584.9, page 1.7, frame wait 0.0 left out)
+editor "Fern sprout" after run 20/21: 585.6 ms (reply 583.8, page 1.8, frame wait 0.0 left out)
+editor "Fern sprout" before run 20/21: 608.6 ms (reply 603.7, page 4.9, frame wait 0.0 left out)
+editor "Fern sprout" before run 21/21: 617.9 ms (reply 613.6, page 4.3, frame wait 0.0 left out)
+editor "Fern sprout" after run 21/21: 626.4 ms (reply 624.4, page 2.0, frame wait 0.0 left out)
+editor "Fern sprout": before 600.7 ms, after 598.2 ms, added 0.57%, share 0.63%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T03:08:22.432Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "8028f0d8bfcf57af6015dbae1e8814661a16bfa8",
+      "short": "8028f0d",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T03:52:32+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "editor",
+      "id": "fern-sprout",
+      "title": "Fern sprout",
+      "edit": {
+        "how": "field",
+        "control": {
+          "selector": "#p-a-value",
+          "index": 0
+        },
+        "path": "nodes.a.in.value",
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 600.7000000029802,
+        "p25": 583.7000000029802,
+        "p75": 612.1999999955297,
+        "all": [
+          583.7000000029802,
+          581,
+          573.6000000014901,
+          574.5,
+          574.7000000029802,
+          618.6000000014901,
+          591.5,
+          595.6000000014901,
+          612.1999999955297,
+          580.8999999985099,
+          591.1000000014901,
+          600.7000000029802,
+          593.8000000044703,
+          631.3999999985099,
+          606.3999999985099,
+          633.9000000059605,
+          626.8000000044703,
+          610.3000000044703,
+          610.6000000014901,
+          608.6000000014901,
+          617.8999999985099
+        ]
+      },
+      "after": {
+        "median": 598.2000000029802,
+        "p25": 585.1000000014901,
+        "p75": 612.7000000029802,
+        "all": [
+          566.6000000014901,
+          611.6000000014901,
+          591.4000000059605,
+          598.2000000029802,
+          578.1000000014901,
+          573.2000000029802,
+          626.5,
+          598.2999999970198,
+          568,
+          587.7000000029802,
+          601,
+          622.5999999940395,
+          610,
+          612.7000000029802,
+          614.8999999985099,
+          628.3999999985099,
+          579.5,
+          585.1000000014901,
+          586.6000000014901,
+          585.6000000014901,
+          626.3999999985099
+        ]
+      },
+      "diff": -2.5,
+      "pairDiff": {
+        "median": 3.399999998509884,
+        "p25": -23,
+        "p75": 16.19999999552965
+      },
+      "added": 0.005660063257021833,
+      "sceneMs": 3.738832999999431,
+      "share": 0.006289448676435889,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 596.3999999985099,
+          "p25": 579.1000000014901,
+          "p75": 608
+        },
+        "after": {
+          "median": 596.3000000044703,
+          "p25": 583.3999999985099,
+          "p75": 610.7999999970198
+        }
+      },
+      "page": {
+        "before": {
+          "median": 4.4000000059604645,
+          "p25": 4.299999997019768,
+          "p75": 4.600000001490116
+        },
+        "after": {
+          "median": 1.9000000059604645,
+          "p25": 1.8000000044703484,
+          "p75": 2.100000001490116
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 600.7000000029802,
+          "p25": 583.7000000029802,
+          "p75": 612.1999999955297,
+          "all": [
+            583.7000000029802,
+            581,
+            573.6000000014901,
+            574.5,
+            574.7000000029802,
+            618.6000000014901,
+            591.5,
+            595.6000000014901,
+            612.1999999955297,
+            580.8999999985099,
+            591.1000000014901,
+            600.7000000029802,
+            593.8000000044703,
+            631.3999999985099,
+            606.3999999985099,
+            633.9000000059605,
+            626.8000000044703,
+            610.3000000044703,
+            610.6000000014901,
+            608.6000000014901,
+            617.8999999985099
+          ]
+        },
+        "after": {
+          "median": 598.2000000029802,
+          "p25": 585.1000000014901,
+          "p75": 612.7000000029802,
+          "all": [
+            566.6000000014901,
+            611.6000000014901,
+            591.4000000059605,
+            598.2000000029802,
+            578.1000000014901,
+            573.2000000029802,
+            626.5,
+            598.2999999970198,
+            568,
+            587.7000000029802,
+            601,
+            622.5999999940395,
+            610,
+            612.7000000029802,
+            614.8999999985099,
+            628.3999999985099,
+            579.5,
+            585.1000000014901,
+            586.6000000014901,
+            585.6000000014901,
+            626.3999999985099
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

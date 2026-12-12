@@ -1,0 +1,279 @@
+viewer "Saddle": opened on both builds in 2.5 s
+viewer "Saddle" before warm-up 1: 23.9 ms (reply 7.4, page 16.5, frame wait 0.0 left out)
+viewer "Saddle" after warm-up 1: 12.4 ms (reply 8.0, page 4.4, frame wait 1.4 left out)
+viewer "Saddle" before warm-up 2: 22.4 ms (reply 5.1, page 17.3, frame wait 1.0 left out)
+viewer "Saddle" after warm-up 2: 10.0 ms (reply 5.9, page 4.1, frame wait 11.2 left out)
+viewer "Saddle" before run 1/21: 22.3 ms (reply 4.6, page 17.7, frame wait 1.5 left out)
+viewer "Saddle" after run 1/21: 8.2 ms (reply 5.6, page 2.6, frame wait 6.1 left out)
+viewer "Saddle" after run 2/21: 9.1 ms (reply 5.4, page 3.7, frame wait 7.1 left out)
+viewer "Saddle" before run 2/21: 22.8 ms (reply 4.7, page 18.1, frame wait 1.2 left out)
+viewer "Saddle" before run 3/21: 20.2 ms (reply 4.6, page 15.6, frame wait 0.0 left out)
+viewer "Saddle" after run 3/21: 8.6 ms (reply 4.9, page 3.7, frame wait 7.5 left out)
+viewer "Saddle" after run 4/21: 6.9 ms (reply 4.6, page 2.3, frame wait 5.3 left out)
+viewer "Saddle" before run 4/21: 22.3 ms (reply 4.3, page 18.0, frame wait 1.5 left out)
+viewer "Saddle" before run 5/21: 20.2 ms (reply 4.1, page 16.1, frame wait 0.0 left out)
+viewer "Saddle" after run 5/21: 8.4 ms (reply 4.4, page 4.0, frame wait 5.9 left out)
+viewer "Saddle" after run 6/21: 6.8 ms (reply 4.4, page 2.4, frame wait 8.2 left out)
+viewer "Saddle" before run 6/21: 24.6 ms (reply 5.5, page 19.1, frame wait 1.2 left out)
+viewer "Saddle" before run 7/21: 20.8 ms (reply 4.9, page 15.9, frame wait 1.7 left out)
+viewer "Saddle" after run 7/21: 6.8 ms (reply 4.5, page 2.3, frame wait 7.6 left out)
+viewer "Saddle" after run 8/21: 8.2 ms (reply 4.5, page 3.7, frame wait 8.6 left out)
+viewer "Saddle" before run 8/21: 21.3 ms (reply 4.2, page 17.1, frame wait 2.6 left out)
+viewer "Saddle" before run 9/21: 21.9 ms (reply 4.4, page 17.5, frame wait 0.4 left out)
+viewer "Saddle" after run 9/21: 8.4 ms (reply 4.6, page 3.8, frame wait 6.0 left out)
+viewer "Saddle" after run 10/21: 10.1 ms (reply 6.3, page 3.8, frame wait 3.9 left out)
+viewer "Saddle" before run 10/21: 22.9 ms (reply 4.8, page 18.1, frame wait 3.2 left out)
+viewer "Saddle" before run 11/21: 21.2 ms (reply 4.3, page 16.9, frame wait 0.0 left out)
+viewer "Saddle" after run 11/21: 8.8 ms (reply 5.1, page 3.7, frame wait 5.2 left out)
+viewer "Saddle" after run 12/21: 6.9 ms (reply 4.9, page 2.0, frame wait 5.1 left out)
+viewer "Saddle" before run 12/21: 21.6 ms (reply 4.5, page 17.1, frame wait 4.4 left out)
+viewer "Saddle" before run 13/21: 21.3 ms (reply 4.0, page 17.3, frame wait 0.7 left out)
+viewer "Saddle" after run 13/21: 8.5 ms (reply 4.7, page 3.8, frame wait 5.2 left out)
+viewer "Saddle" after run 14/21: 6.7 ms (reply 4.4, page 2.3, frame wait 7.7 left out)
+viewer "Saddle" before run 14/21: 20.0 ms (reply 4.2, page 15.8, frame wait 2.4 left out)
+viewer "Saddle" before run 15/21: 21.2 ms (reply 4.2, page 17.0, frame wait 1.2 left out)
+viewer "Saddle" after run 15/21: 8.4 ms (reply 4.5, page 3.9, frame wait 5.0 left out)
+viewer "Saddle" after run 16/21: 8.2 ms (reply 4.4, page 3.8, frame wait 7.5 left out)
+viewer "Saddle" before run 16/21: 22.1 ms (reply 4.1, page 18.0, frame wait 3.0 left out)
+viewer "Saddle" before run 17/21: 21.0 ms (reply 4.1, page 16.9, frame wait 1.0 left out)
+viewer "Saddle" after run 17/21: 8.4 ms (reply 4.5, page 3.9, frame wait 6.2 left out)
+viewer "Saddle" after run 18/21: 8.4 ms (reply 4.4, page 4.0, frame wait 6.0 left out)
+viewer "Saddle" before run 18/21: 23.5 ms (reply 4.2, page 19.3, frame wait 3.0 left out)
+viewer "Saddle" before run 19/21: 21.8 ms (reply 4.2, page 17.6, frame wait 0.2 left out)
+viewer "Saddle" after run 19/21: 8.3 ms (reply 4.6, page 3.7, frame wait 4.2 left out)
+viewer "Saddle" after run 20/21: 8.2 ms (reply 4.4, page 3.8, frame wait 7.4 left out)
+viewer "Saddle" before run 20/21: 20.3 ms (reply 4.0, page 16.3, frame wait 2.5 left out)
+viewer "Saddle" before run 21/21: 22.1 ms (reply 4.2, page 17.9, frame wait 3.1 left out)
+viewer "Saddle" after run 21/21: 9.3 ms (reply 4.5, page 4.8, frame wait 5.9 left out)
+viewer "Saddle": before 21.6 ms, after 8.4 ms, added -61.57%, share 6.69%, the scene's share is 6.69%, over 5%
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T03:25:25.981Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "8028f0d8bfcf57af6015dbae1e8814661a16bfa8",
+      "short": "8028f0d",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T03:52:32+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "saddle",
+      "title": "Saddle",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 21.59999999701904,
+        "p25": 20.99999999850843,
+        "p75": 22.300000001489934,
+        "all": [
+          22.300000001489934,
+          22.79999999850952,
+          20.19999999552965,
+          22.3000000059601,
+          20.19999999552965,
+          24.599999994039536,
+          20.799999995530015,
+          21.299999995530015,
+          21.899999992549056,
+          22.90000000148939,
+          21.19999999552965,
+          21.59999999701904,
+          21.299999997019768,
+          20,
+          21.199999998509156,
+          22.09999999701904,
+          20.99999999850843,
+          23.50000000149157,
+          21.800000001490844,
+          20.300000001490844,
+          22.09999999851061
+        ]
+      },
+      "after": {
+        "median": 8.399999994038808,
+        "p25": 8.199999998509156,
+        "p75": 8.5,
+        "all": [
+          8.199999998510066,
+          9.100000001490116,
+          8.600000001490116,
+          6.899999995530379,
+          8.39999999553038,
+          6.799999999999272,
+          6.799999997019768,
+          8.200000000000728,
+          8.400000001489389,
+          10.100000001490116,
+          8.799999998511339,
+          6.899999997018313,
+          8.5,
+          6.700000000000728,
+          8.399999994038808,
+          8.200000002980232,
+          8.399999997018313,
+          8.399999994038808,
+          8.300000001490844,
+          8.199999998509156,
+          9.300000004470348
+        ]
+      },
+      "diff": -13.200000002980232,
+      "pairDiff": {
+        "median": -13.299999999999272,
+        "p25": -13.999999998510248,
+        "p75": -12.799999994040263
+      },
+      "added": -0.6157407408256839,
+      "sceneMs": 0.5266659999999774,
+      "share": 0.06689237372614121,
+      "ok": false,
+      "why": [
+        "the scene's share is 6.69%, over 5%"
+      ],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 4.200000002980232,
+          "p25": 4.199999995529652,
+          "p75": 4.600000001490116
+        },
+        "after": {
+          "median": 4.5,
+          "p25": 4.4000000059604645,
+          "p75": 4.899999998509884
+        }
+      },
+      "page": {
+        "before": {
+          "median": 17.299999997019768,
+          "p25": 16.899999997018313,
+          "p75": 17.999999995528924
+        },
+        "after": {
+          "median": 3.7000000029802322,
+          "p25": 2.6000000044705303,
+          "p75": 3.8000000044703484
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 22.80000000447035,
+          "p25": 22,
+          "p75": 25.100000001490116,
+          "all": [
+            23.80000000447035,
+            24,
+            20.19999999552965,
+            23.80000000447035,
+            20.19999999552965,
+            25.799999997019768,
+            22.5,
+            23.899999998509884,
+            22.299999997019768,
+            26.100000001490116,
+            21.19999999552965,
+            26,
+            22,
+            22.399999998509884,
+            22.399999998509884,
+            25.100000001490116,
+            22,
+            26.5,
+            22,
+            22.80000000447035,
+            25.200000002980232
+          ]
+        },
+        "after": {
+          "median": 14.399999998509884,
+          "p25": 14,
+          "p75": 15.200000002980232,
+          "all": [
+            14.299999997019768,
+            16.200000002980232,
+            16.100000001490116,
+            12.199999995529652,
+            14.299999997019768,
+            15,
+            14.399999998509884,
+            16.80000000447035,
+            14.400000005960464,
+            14,
+            14,
+            12,
+            13.700000002980232,
+            14.399999998509884,
+            13.399999998509884,
+            15.700000002980232,
+            14.600000001490116,
+            14.399999998509884,
+            12.5,
+            15.600000001490116,
+            15.200000002980232
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 1.4999999985102477,
+          "p25": 0.7000000029802322,
+          "p75": 2.6000000029798684
+        },
+        "after": {
+          "median": 6.000000004471076,
+          "p25": 5.200000002980232,
+          "p75": 7.5
+        }
+      }
+    }
+  ]
+}

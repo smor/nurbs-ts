@@ -1,0 +1,277 @@
+viewer "Mesh with holes": opened on both builds in 3.8 s
+viewer "Mesh with holes" before warm-up 1: 85.4 ms (reply 29.3, page 56.1, frame wait 12.0 left out)
+viewer "Mesh with holes" after warm-up 1: 45.2 ms (reply 23.2, page 22.0, frame wait 1.1 left out)
+viewer "Mesh with holes" before warm-up 2: 101.6 ms (reply 16.1, page 85.5, frame wait 1.6 left out)
+viewer "Mesh with holes" after warm-up 2: 24.7 ms (reply 17.2, page 7.5, frame wait 8.7 left out)
+viewer "Mesh with holes" before run 1/21: 113.7 ms (reply 16.6, page 97.1, frame wait 6.6 left out)
+viewer "Mesh with holes" after run 1/21: 28.7 ms (reply 15.8, page 12.9, frame wait 0.0 left out)
+viewer "Mesh with holes" after run 2/21: 35.4 ms (reply 18.7, page 16.7, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 2/21: 114.1 ms (reply 15.6, page 98.5, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 3/21: 107.9 ms (reply 15.3, page 92.6, frame wait 0.0 left out)
+viewer "Mesh with holes" after run 3/21: 27.8 ms (reply 15.8, page 12.0, frame wait 7.4 left out)
+viewer "Mesh with holes" after run 4/21: 19.6 ms (reply 14.8, page 4.8, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 4/21: 114.2 ms (reply 15.2, page 99.0, frame wait 6.1 left out)
+viewer "Mesh with holes" before run 5/21: 128.9 ms (reply 15.7, page 113.2, frame wait 0.0 left out)
+viewer "Mesh with holes" after run 5/21: 31.3 ms (reply 16.2, page 15.1, frame wait 9.8 left out)
+viewer "Mesh with holes" after run 6/21: 42.2 ms (reply 21.6, page 20.6, frame wait 5.9 left out)
+viewer "Mesh with holes" before run 6/21: 120.2 ms (reply 15.9, page 104.3, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 7/21: 113.1 ms (reply 20.3, page 92.8, frame wait 4.2 left out)
+viewer "Mesh with holes" after run 7/21: 34.6 ms (reply 15.4, page 19.2, frame wait 1.2 left out)
+viewer "Mesh with holes" after run 8/21: 26.3 ms (reply 15.4, page 10.9, frame wait 9.8 left out)
+viewer "Mesh with holes" before run 8/21: 100.2 ms (reply 16.3, page 83.9, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 9/21: 109.1 ms (reply 16.6, page 92.5, frame wait 10.4 left out)
+viewer "Mesh with holes" after run 9/21: 31.5 ms (reply 16.0, page 15.5, frame wait 5.0 left out)
+viewer "Mesh with holes" after run 10/21: 24.3 ms (reply 16.0, page 8.3, frame wait 8.6 left out)
+viewer "Mesh with holes" before run 10/21: 106.0 ms (reply 18.2, page 87.8, frame wait 15.5 left out)
+viewer "Mesh with holes" before run 11/21: 110.2 ms (reply 16.0, page 94.2, frame wait 8.9 left out)
+viewer "Mesh with holes" after run 11/21: 26.1 ms (reply 14.6, page 11.5, frame wait 6.5 left out)
+viewer "Mesh with holes" after run 12/21: 24.0 ms (reply 16.6, page 7.4, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 12/21: 79.6 ms (reply 14.3, page 65.3, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 13/21: 112.3 ms (reply 16.3, page 96.0, frame wait 8.1 left out)
+viewer "Mesh with holes" after run 13/21: 29.5 ms (reply 16.3, page 13.2, frame wait 0.0 left out)
+viewer "Mesh with holes" after run 14/21: 34.9 ms (reply 16.0, page 18.9, frame wait 2.7 left out)
+viewer "Mesh with holes" before run 14/21: 95.0 ms (reply 15.0, page 80.0, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 15/21: 74.4 ms (reply 14.9, page 59.5, frame wait 0.0 left out)
+viewer "Mesh with holes" after run 15/21: 24.6 ms (reply 15.4, page 9.2, frame wait 8.2 left out)
+viewer "Mesh with holes" after run 16/21: 32.3 ms (reply 16.0, page 16.3, frame wait 4.9 left out)
+viewer "Mesh with holes" before run 16/21: 117.2 ms (reply 16.7, page 100.5, frame wait 5.5 left out)
+viewer "Mesh with holes" before run 17/21: 112.6 ms (reply 14.7, page 97.9, frame wait 0.0 left out)
+viewer "Mesh with holes" after run 17/21: 31.8 ms (reply 18.7, page 13.1, frame wait 5.6 left out)
+viewer "Mesh with holes" after run 18/21: 20.1 ms (reply 15.7, page 4.4, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 18/21: 107.2 ms (reply 14.4, page 92.8, frame wait 10.1 left out)
+viewer "Mesh with holes" before run 19/21: 113.7 ms (reply 18.2, page 95.5, frame wait 0.0 left out)
+viewer "Mesh with holes" after run 19/21: 30.8 ms (reply 15.3, page 15.5, frame wait 0.0 left out)
+viewer "Mesh with holes" after run 20/21: 33.5 ms (reply 16.4, page 17.1, frame wait 4.4 left out)
+viewer "Mesh with holes" before run 20/21: 96.6 ms (reply 15.9, page 80.7, frame wait 0.0 left out)
+viewer "Mesh with holes" before run 21/21: 115.9 ms (reply 18.8, page 97.1, frame wait 6.0 left out)
+viewer "Mesh with holes" after run 21/21: 28.9 ms (reply 20.3, page 8.6, frame wait 4.4 left out)
+viewer "Mesh with holes": before 112.3 ms, after 29.5 ms, added -71.95%, share 4.95%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T03:36:09.653Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "8028f0d8bfcf57af6015dbae1e8814661a16bfa8",
+      "short": "8028f0d",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T03:52:32+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "open",
+      "title": "Mesh with holes",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 112.29999999701977,
+        "p25": 106,
+        "p75": 114.10000000149012,
+        "all": [
+          113.70000000298023,
+          114.10000000149012,
+          107.89999999850988,
+          114.19999999552965,
+          128.89999999850988,
+          120.20000000298023,
+          113.10000000149012,
+          100.20000000298023,
+          109.10000000446962,
+          106,
+          110.20000000148866,
+          79.60000000149012,
+          112.29999999701977,
+          95,
+          74.40000000596046,
+          117.2000000044718,
+          112.60000000149012,
+          107.19999999702122,
+          113.70000000298023,
+          96.60000000149012,
+          115.89999999701831
+        ]
+      },
+      "after": {
+        "median": 29.5,
+        "p25": 26.100000001490116,
+        "p75": 32.30000000297878,
+        "all": [
+          28.700000002980232,
+          35.399999998509884,
+          27.800000001490844,
+          19.599999994039536,
+          31.299999992548692,
+          42.199999991058576,
+          34.59999999701904,
+          26.29999999850952,
+          31.50000000149157,
+          24.299999999999272,
+          26.100000001490116,
+          24,
+          29.5,
+          34.90000000298096,
+          24.59999999701904,
+          32.30000000297878,
+          31.799999994040263,
+          20.100000001490116,
+          30.799999997019768,
+          33.5,
+          28.899999994042446
+        ]
+      },
+      "diff": -82.79999999701977,
+      "pairDiff": {
+        "median": -80.80000000744985,
+        "p25": -84.90000000149303,
+        "p75": -77.60000000297805
+      },
+      "added": -0.7195013357933583,
+      "sceneMs": 1.39208299999882,
+      "share": 0.04952636653931921,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 15.900000005960464,
+          "p25": 15.200000002980232,
+          "p75": 16.600000001490116
+        },
+        "after": {
+          "median": 16,
+          "p25": 15.400000005960464,
+          "p75": 16.399999998509884
+        }
+      },
+      "page": {
+        "before": {
+          "median": 94.20000000148866,
+          "p25": 87.79999999701977,
+          "p75": 97.90000000596046
+        },
+        "after": {
+          "median": 13.09999999106003,
+          "p25": 9.199999998509156,
+          "p75": 16.300000002978777
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 117.29999999701977,
+          "p25": 107.89999999850988,
+          "p75": 120.30000000447035,
+          "all": [
+            120.30000000447035,
+            114.10000000149012,
+            107.89999999850988,
+            120.29999999701977,
+            128.89999999850988,
+            120.20000000298023,
+            117.29999999701977,
+            100.20000000298023,
+            119.5,
+            121.5,
+            119.10000000149012,
+            79.60000000149012,
+            120.39999999850988,
+            95,
+            74.40000000596046,
+            122.70000000298023,
+            112.60000000149012,
+            117.29999999701977,
+            113.70000000298023,
+            96.60000000149012,
+            121.89999999850988
+          ]
+        },
+        "after": {
+          "median": 35.20000000298023,
+          "p25": 30.799999997019768,
+          "p75": 37.20000000298023,
+          "all": [
+            28.700000002980232,
+            35.399999998509884,
+            35.20000000298023,
+            19.599999994039536,
+            41.099999994039536,
+            48.099999994039536,
+            35.79999999701977,
+            36.100000001490116,
+            36.5,
+            32.899999998509884,
+            32.600000001490116,
+            24,
+            29.5,
+            37.600000001490116,
+            32.79999999701977,
+            37.20000000298023,
+            37.399999998509884,
+            20.100000001490116,
+            30.799999997019768,
+            37.899999998509884,
+            33.29999999701977
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 6.600000001490116
+        },
+        "after": {
+          "median": 4.400000002977322,
+          "p25": 0,
+          "p75": 6.5
+        }
+      }
+    }
+  ]
+}
