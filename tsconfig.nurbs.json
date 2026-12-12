@@ -1,0 +1,14 @@
+{
+  // The proposed package "nurbs" as a TypeScript project of its own (docs/packages.md): src/core and src/eval (with the declarations of src/types), which
+  // import each other and nothing else of the library. packages/sketch refers to it, so `tsc -b packages/sketch` builds
+  // these two folders first, into the library's own dist/, and the sketch imports them from there by path (#319). The
+  // library's build (`tsc -p .`) writes the same files from the same sources, so there is one copy of each at run time.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo-nurbs"
+  },
+  "include": ["src/core", "src/eval", "src/types"]
+}
