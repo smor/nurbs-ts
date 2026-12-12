@@ -200,8 +200,10 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 		writeAt('packages/sketch/src/Bad.mts', 'import * as THREE from "three";\nexport const bad = THREE;\n');
 		writeAt('packages/sketch/src/Bad2.cts', 'export const r = require( "react" );\n');
 		writeAt('packages/constraints/src/View.tsx', 'import { v } from "../../../dist/core/Vec.js";\nexport const x = v;\n');
+		// an import inside JSX is read only when the file is parsed as TSX
+		writeAt('packages/sketch/src/El.tsx', 'export const el = <p>{import( "three" )}</p>;\n');
 		refused({ 'core/Vec.ts' : 'export const v = 1;\n' },
-			[ 'packages/sketch/src/Bad.mts:1', '"three"', 'packages/sketch/src/Bad2.cts:1', '"react"', 'packages/constraints/src/View.tsx:1', '3 layering violation(s)' ]);
+			[ 'packages/sketch/src/Bad.mts:1', '"three"', 'packages/sketch/src/Bad2.cts:1', '"react"', 'packages/constraints/src/View.tsx:1', 'packages/sketch/src/El.tsx:1', '4 layering violation(s)' ]);
 	});
 
 	it('refuses a package that reaches another package by path', function(){

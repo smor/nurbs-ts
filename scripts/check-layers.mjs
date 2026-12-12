@@ -83,7 +83,8 @@ const DEPENDENCIES = Object.keys( JSON.parse( readFileSync( resolve( SRC, "..", 
 // comment (`/a\/*/`) hides nothing after it. (`ts.preProcessFile`, TypeScript's light scanner, was tried first: it loses
 // the imports after such a regex literal and a require inside a template string, #194.)
 function specifiers( src, file ) {
-    const sf = ts.createSourceFile( file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS );
+    // a .tsx file is parsed as TSX, so an import inside JSX (`<p>{import( "three" )}</p>`) is read too
+    const sf = ts.createSourceFile( file, src, ts.ScriptTarget.Latest, true, file.endsWith( ".tsx" ) ? ts.ScriptKind.TSX : ts.ScriptKind.TS );
     const out = [];
     const add = n => { if (n != null && ts.isStringLiteralLike( n )) out.push( { spec : n.text, index : n.getStart( sf ) + 1 } ); };
     const visit = n => {
