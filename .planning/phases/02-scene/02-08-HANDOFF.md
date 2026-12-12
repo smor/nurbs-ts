@@ -1,4 +1,42 @@
-# 02-08 handoff (2026-12-12, 10:40 UTC): the warm-up is in; all 32 browser rows now pass both tests, but 2 of the 12 Node rows are over 5% on their own added time; stopped
+# 02-08 handoff (2026-12-12, 14:20 UTC): green. Every row passes both 5% tests in both tables; docs, pairs, page, gate, PR body and SUMMARY done; review, push and PR left to the coordinator
+
+## Where it stands (read this first)
+
+The owner's decision of 2026-12-12 on #194: the Node table's added time is a verdict too, noise is answered with more
+runs under the same rule, and what stays over is traced and cut.
+
+- **Run 7** (10:45 UTC, 8721745, 21 runs, the two rows of run 6 alone): helix frames 2.67%, box less a cone 3.18%.
+- **Run 8** (10:46 to 11:38, the whole table at 21 runs): one row over, "507: rim and spoke" at 5.88% (it was 2.00% at
+  9 runs).
+- **Traced** (`02-08-trace7/`): a CPU profile of rim and spoke on both builds, 41 edits each, shows no cost in the after
+  build (median before 176.1 ms, after 173.5 ms; the self-time difference is under 0.5 ms an edit in every function). Its
+  paired differences are bimodal: the build that runs first in a pair is about 25 ms slower, on both builds. The median
+  of a ±20 ms bimodal spread lands on either cluster's inner edge, so a 9-run or 21-run verdict on a 160 ms edit swings.
+  The 41-run re-time of rim and spoke alone (run 9): 1.39%.
+- **Run 10** (11:43 to 12:50, the whole Node table at 41 runs, one sample per invocation, each build in its own process,
+  merged): **all 12 within 5%**, largest 2.59% (Box less a cone, rounded). Swap rose from 838.69 MB to 1426.75 MB used
+  during the run; load stayed under 3.3.
+- **Browser shares recomputed** with run 10's Node scene times on run 5's runs (57d1242): **32 of 32 within 5% on both**;
+  largest added 2.86% (Box less a cone), largest share 3.98% (pottery).
+- **Docs: dfce4e0** (the draft applied, with run 10's and run 5's numbers and `Shelf.boxes`).
+- **Pictures at dfce4e0: 32 of 32 at 0 pixels** (`02-08-screens-dfce4e0.json`).
+- **gate:fast at dfce4e0** on the clean committed tree: exit 0, 1437 untagged + 106 @slow passing, 0 failing.
+- **Check page** built locally, not published: `/private/tmp/claude-502/s/546047625057/scratchpad/02-08/page/index.html`.
+- **PR body** drafted (`02-08-pr-body.draft.md`): placeholders only for the verdict and the page link.
+- **SUMMARY, STATE, ROADMAP, REQUIREMENTS** updated.
+  - `state.advance-plan` refused STATE.md's position format, and `update-progress` skipped: the milestone heading is
+    missing in ROADMAP.md.
+  - The session, the metric and the decisions are recorded.
+- The before tree was removed at the end, since the work finished green.
+- **Data:**
+  - `02-08-speed.json` is run 10's.
+  - `02-08-times.json` holds run 5's browser runs with run 10's shares; the original run 5 file is
+    `02-08-times.run5.json`.
+  - The rest is in `02-08-run7/`, `02-08-run8/`, `02-08-run9/` and `02-08-run10/` (logs, scripts, `runs.log`, the gate's
+    log).
+
+
+# Run 6 handoff (2026-12-12, 10:40 UTC): the warm-up is in; all 32 browser rows now pass both tests, but 2 of the 12 Node rows are over 5% on their own added time; stopped
 
 ## Where it stands (read this first)
 

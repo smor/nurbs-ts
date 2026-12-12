@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
 status: between phases
-stopped_at: Completed 02-07-PLAN.md
-last_updated: "2026-12-11T21:45:33.022Z"
+stopped_at: Completed 02-08-PLAN.md (review, push, PR and publishing left to the coordinator)
+last_updated: "2026-12-12T13:17:16.771Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 02 execution started
-state_head: 51b8f9b580ea03a665799ab54b19d040c7777b93
+state_head: e0995b1df476ab10156c07f5a52dfcdf9acb6581
 progress:
   total_phases: 7
   completed_phases: 2
@@ -57,6 +57,7 @@ Progress: 2 of 7 phases [███░░░░░░░] 29%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 02 P07 | 5 h 17 min | 3 tasks | 27 files |
+| Phase 02 P08 | about 16 h over five rounds | 2 tasks | 25 files |
 
 ## Accumulated Context
 
@@ -71,6 +72,8 @@ Recent decisions affecting current work:
 - [Phase 02]: ENGINE_PROTOCOL 2: result, refine and part replies carry the glTF scene alone; the flat names stay reserved (owner's decision 2026-12-11)
 - [Phase 02]: The engine packs its meshes into reused working buffers (Meshes PackOptions reuse): fresh packed-mesh ArrayBuffers set off V8 full collections that cost the pottery edit about 1.5 s
 - [Phase 02]: engine-meshes.json digests are of each reply's scene part, re-derived at 0c8156a anchored on the recorded flat digests
+- [Phase 02]: The engine keeps each unchanged output's scene (KeptScenes) and sends a copy; reuse by a verifying trace, with room for #315's fingerprint
+- [Phase 02]: The Node speed table warms each build's engine up once before timing and runs 41 times; the browser shares use those Node scene times on run 5's browser runs
 
 ### Pending Todos
 
@@ -104,8 +107,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-11T21:45:32.953Z
-Stopped at: Completed 02-07-PLAN.md
+Last session: 2026-12-12T13:17:16.704Z
+Stopped at: Completed 02-08-PLAN.md (review, push, PR and publishing left to the coordinator)
 Resume file: None
 
 ## 2026-12-01, afternoon
