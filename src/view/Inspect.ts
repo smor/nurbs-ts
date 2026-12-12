@@ -8,6 +8,7 @@ import { BooleanResult, BrepBoolean } from "../solid/BrepBoolean.js";
 import { MeshBVH } from "../solid/MeshBVH.js";
 import { SurfaceLoops } from "../solid/SurfaceLoops.js";
 import { TriMesh } from "../solid/TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // What a viewer draws, as plain arrays: no rendering library, so it can be built in a worker or in Node and checked.
 //
@@ -214,7 +215,7 @@ export class Inspect {
                 if (kind == "seam" && (alongU ? Math.abs( a[0] - d[1] ) < tol : Math.abs( a[1] - d[3] ) < tol)) continue;
                 const layer = kind == "trim" ? trim : kind == "seam" ? seam : natural;
                 // a side of the domain can be long in (u, v) and still a curve in space: sample it
-                const n = Math.max( 1, Math.ceil( Math.hypot( c[0] - a[0], c[1] - a[1] ) / step ) );
+                const n = Math.max( 1, Math.ceil( Fdlibm.hypot( c[0] - a[0], c[1] - a[1] ) / step ) );
                 let prev = Eval.rationalSurfacePoint( s, a[0], a[1] );
                 for (let j = 1; j <= n; j++) {
                     const t = j / n;
@@ -366,7 +367,7 @@ export class Inspect {
         const near = Transfinite.distances( P, at ).filter( v => v < 1e-9 ).length;
         const step = near >= 2 ? 1e-2 : 3 * h;
         const cx = P.reduce( (s, v) => s + v[0], 0 ) / P.length, cy = P.reduce( (s, v) => s + v[1], 0 ) / P.length;
-        const toC = Math.hypot( cx - at[0], cy - at[1] );
+        const toC = Fdlibm.hypot( cx - at[0], cy - at[1] );
         const x0 = toC > step ? at[0] + step * (cx - at[0]) / toC : at[0], y0 = toC > step ? at[1] + step * (cy - at[1]) / toC : at[1];
         const E = (dx : number, dy : number) => Transfinite.evaluate( ribbons, [x0 + dx * h, y0 + dy * h], P );
         const c = E( 0, 0 ), xp = E( 1, 0 ), xm = E( -1, 0 ), yp = E( 0, 1 ), ym = E( 0, -1 );
@@ -438,7 +439,7 @@ export class Inspect {
             if (l == 0) continue;
             for (let k = 0; k < 3; k++) {
                 const e1 = Vec.normalized( Vec.sub( p[(k + 1) % 3], p[k] ) ), e2 = Vec.normalized( Vec.sub( p[(k + 2) % 3], p[k] ) );
-                const angle = Math.acos( Math.max( -1, Math.min( 1, Vec.dot( e1, e2 ) ) ) );
+                const angle = Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( e1, e2 ) ) ) );
                 nrm[t[k]] = Vec.add( nrm[t[k]], Vec.mul( angle / l, fn ) );
             }
         }

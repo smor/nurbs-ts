@@ -3,6 +3,7 @@ import { Fit } from "../eval/Fit.js";
 import { Sweep, SweepResult } from "../eval/Sweep.js";
 import { Shell } from "../solid/Shell.js";
 import { ManifoldReport, TriMesh } from "../solid/TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 export interface SweptObject {
     rail : NurbsCurveData;
@@ -89,11 +90,11 @@ export class SweptObjectsRecipe {
         const n = 24 * Math.max( p, q );
         for (let i = 0; i < n; i++) {
             const t = 2 * Math.PI * i / n;
-            const rr = R + r * Math.cos( q * t );
-            cps.push( [rr * Math.cos( p * t ), rr * Math.sin( p * t ), -r * Math.sin( q * t )] );
+            const rr = R + r * Fdlibm.cos( q * t );
+            cps.push( [rr * Fdlibm.cos( p * t ), rr * Fdlibm.sin( p * t ), -r * Fdlibm.sin( q * t )] );
         }
         const rail = Fit.periodicCurve( cps, 3 );
-        const sweep = Sweep.pipe( rail, (u : number) => pr * (1 + swell * Math.sin( 2 * Math.PI * q * u )),
+        const sweep = Sweep.pipe( rail, (u : number) => pr * (1 + swell * Fdlibm.sin( 2 * Math.PI * q * u )),
             { tolerance : o.tolerance != null ? o.tolerance : 0.02, noFold : o.noFold !== false } );
         const mesh = Shell.tube( sweep.surface, sweep.closedU, { divsU : o.divsU != null ? o.divsU : 400, divsV : o.divsV != null ? o.divsV : 40 } );
         return SweptObjectsRecipe.finish( rail, null, sweep, mesh );
@@ -108,14 +109,14 @@ export class SweptObjectsRecipe {
         const railCps : Array<Point> = [];
         for (let i = 0; i < 48; i++) {
             const t = 2 * Math.PI * i / 48;
-            railCps.push( [R * Math.cos( t ), R * Math.sin( t ), wave * Math.sin( waves * t )] );
+            railCps.push( [R * Fdlibm.cos( t ), R * Fdlibm.sin( t ), wave * Fdlibm.sin( waves * t )] );
         }
         const rail = Fit.periodicCurve( railCps, 3 );
         const profCps : Array<Point> = [];
         for (let i = 0; i < 32; i++) {
             const t = 2 * Math.PI * i / 32;
-            const c = Math.cos( t ), s = Math.sin( t );
-            profCps.push( [w * Math.sign( c ) * Math.pow( Math.abs( c ), 2 / e ), h * Math.sign( s ) * Math.pow( Math.abs( s ), 2 / e ), 0.0] );
+            const c = Fdlibm.cos( t ), s = Fdlibm.sin( t );
+            profCps.push( [w * Math.sign( c ) * Fdlibm.pow( Math.abs( c ), 2 / e ), h * Math.sign( s ) * Fdlibm.pow( Math.abs( s ), 2 / e ), 0.0] );
         }
         const profile = Fit.periodicCurve( profCps, 3 );
         const sweep = Sweep.surface( rail, profile, { twist : [0, 2 * Math.PI * turns], tolerance : o.tolerance != null ? o.tolerance : 0.01, noFold : o.noFold !== false } );
@@ -135,8 +136,8 @@ export class SweptObjectsRecipe {
         const n = 24 * Math.max( p, q );
         for (let i = 0; i < n; i++) {
             const t = 2 * Math.PI * i / n;
-            const rr = R + r * Math.cos( q * t );
-            cps.push( [rr * Math.cos( p * t ), rr * Math.sin( p * t ), -r * Math.sin( q * t )] );
+            const rr = R + r * Fdlibm.cos( q * t );
+            cps.push( [rr * Fdlibm.cos( p * t ), rr * Fdlibm.sin( p * t ), -r * Fdlibm.sin( q * t )] );
         }
         const rail = Fit.periodicCurve( cps, 3 );
         const tol = o.tolerance != null ? o.tolerance : 0.02;
@@ -151,8 +152,8 @@ export class SweptObjectsRecipe {
             const h = th / 2, e = 6;
             for (let i = 0; i < 40; i++) {
                 const t = 2 * Math.PI * i / 40;
-                const c = Math.cos( t ), s = Math.sin( t );
-                profCps.push( [w * Math.sign( c ) * Math.pow( Math.abs( c ), 2 / e ), h * Math.sign( s ) * Math.pow( Math.abs( s ), 2 / e ), 0.0] );
+                const c = Fdlibm.cos( t ), s = Fdlibm.sin( t );
+                profCps.push( [w * Math.sign( c ) * Fdlibm.pow( Math.abs( c ), 2 / e ), h * Math.sign( s ) * Fdlibm.pow( Math.abs( s ), 2 / e ), 0.0] );
             }
             profile = Fit.periodicCurve( profCps, 3 );
             sweep = Sweep.surface( rail, profile, { twist : [0, 2 * Math.PI * turns], tolerance : tol, noFold : o.noFold !== false } );

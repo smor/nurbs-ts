@@ -10,6 +10,10 @@ through it, which invariants hold everywhere, and where to start reading for eac
    apps          │ viewer/ playground/ editor/ (three.js)         │
                  └───────────────────────▲───────────────────────┘
                  ┌───────────────────────┴───────────────────────┐
+   engine        │ Engine, EngineClient: documents → typed       │
+                 │ replies, in a worker or a Node script         │
+                 └───────────────────────▲───────────────────────┘
+                 ┌───────────────────────┴───────────────────────┐
    view, io,     │ Inspect: objects → plain display layers       │
    model         │ Model, Graph: JSON documents → named solids   │
                  │ Step: B-rep results → STEP files              │
@@ -27,6 +31,10 @@ through it, which invariants hold everywhere, and where to start reading for eac
    geom          │ NurbsCurve, NurbsSurface, primitives          │
                  └───────────────────────▲───────────────────────┘
                  ┌───────────────────────┴───────────────────────┐
+   scene         │ glTF 2.0 data: what is shown (Scenes, Gltf);  │
+                 │ imports no package, only core/Fdlibm          │
+                 └───────────────────────▲───────────────────────┘
+                 ┌───────────────────────┴───────────────────────┐
    core + eval   │ data types, Vec/Mat, evaluation, fitting,     │
                  │ intersection, tessellation, sweeps, offsets,  │
                  │ transfinite patches                           │
@@ -34,21 +42,34 @@ through it, which invariants hold everywhere, and where to start reading for eac
 ```
 
 Imports only point down. `docs/packages.md` records how these layers become separate packages, and the rules
-that keep that split possible. `npm run layers` (`scripts/check-layers.mjs`) enforces it on every commit and in
-CI, so a wrong import fails the build rather than waiting for a reviewer to spot it.
+that keep that split possible. `npm run layers` (`scripts/check-layers.mjs`) enforces it on every commit and
+in the nightly gate, so a wrong import fails the build rather than waiting for a reviewer to spot it. The
+scene layer (`src/scene`, [scene.md](scene.md)) holds what is shown as plain glTF 2.0 data. It imports no package and no
+library file but `core/Fdlibm`, so it sits under the engine and the apps and any glTF viewer can read what it writes;
+the same check refuses any package in `src/` that is not a runtime dependency.
 
 ## Data model
 
 * **Plain data at the bottom.** `NurbsCurveData` and `NurbsSurfaceData` (`src/core/Data.ts`) hold the degree,
   knots and **homogeneous** control points (`[w·x, w·y, w·z, w]`). Every function in `eval/` is a static, pure
-  function of that data, which is what lets the worker dispatcher (`exe/`) run any of them off the main thread.
+  function of that data, so they can run in any worker. Whole documents are evaluated off the main thread by the
+  engine (`src/engine`, [engine.md](engine.md)).
 * **Objects for convenience.** `geom/` wraps the data in classes (`NurbsCurve`, `NurbsSurface`, `Circle`, ...)
-  with methods and `…Async` variants. Nothing below `geom/` depends on these wrappers.
+  with methods and `…Async` variants (promises that compute on the calling thread). Nothing below `geom/` depends on these wrappers.
 * **B-reps.** A `BrepSolid` (`src/solid/Brep.ts`) is a list of `BrepFace`s. Each face is a NURBS surface plus
   trim loops in its own (u, v) domain. Neighbouring faces share seams **vertex for vertex**. This is the invariant
   that makes every tessellated result watertight without welding.
 * **Meshes.** `TriMesh` is an indexed triangle mesh. It is the only output that leaves the library for
   fabrication (STL/OBJ, manifold-3d).
+* **Wires.** In the model layer, `Wires` (`src/model/Wires.ts`) holds the 13 types a wire can carry, the lattice
+  (curves, surfaces, solids and meshes are geometry) and the conversion table, version 1, which the compiler (`Graph`)
+  and the editor both ask, so the editor draws no wire the compiler refuses. A curve is kept as its definition and
+  sampled by each consumer at its own samples. `WireValues` (`src/model/WireValues.ts`) turns a value into numbers and,
+  for a preview, into the data to draw it (a curve's polyline, a surface's or a mesh's triangles) within a tolerance;
+  it is for display only, and nothing builds from it. The graph's formats and limits: [formats.md](formats.md#wire-types).
+* **Values in the editor.** Every evaluation of a document in the editor's worker comes with its values
+  (`Graph.values`: type, persistent name, value, and the preview of the nodes in `view.preview`), and, when it fails,
+  the node and port that failed, so the editor can draw the readouts, the previews and the failed wire.
 
 ## How a Boolean with fillets runs
 
@@ -100,6 +121,7 @@ CI, so a wrong import fails the build rather than waiting for a reviewer to spot
 | Meshes, fabrication checks | `src/solid/TriMesh.ts`, `src/solid/Makeable.ts` |
 | Mass properties, clearance, mechanism measurements | `src/solid/MassProperties.ts`, `src/solid/Clearance.ts`, [mechanics.md](mechanics.md) |
 | Display data | `src/view/Inspect.ts` |
+| Evaluating documents for an app, a worker or a Node script | `src/engine/`, [engine.md](engine.md) |
 | STEP export | `src/io/Step.ts`, [step.md](step.md) |
 | Feature tree, persistent names, verdict | `src/model/Model.ts`, [model.md](model.md) |
 | Node graphs and the node editor | `src/model/Graph.ts`, `editor/`, [visual-programming.md](visual-programming.md) |

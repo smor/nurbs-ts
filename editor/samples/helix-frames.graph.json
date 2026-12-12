@@ -1,0 +1,532 @@
+{
+  "version": 2,
+  "meta": {
+    "name": "Helix frames",
+    "description": "Twelve planes along a helix, each facing a different way, each with a ring of radius 6 around the tube. A plane may face any direction; only its two axes must be at right angles (the owner, 2026-12-10, #175). Change R or H and every frame follows."
+  },
+  "nodes": {
+    "R": {
+      "type": "number",
+      "in": {
+        "value": 25
+      }
+    },
+    "H": {
+      "type": "number",
+      "in": {
+        "value": 70
+      }
+    },
+    "helix": {
+      "type": "curve/function",
+      "in": {
+        "x": "R * cos(3 * pi * t)",
+        "y": "R * sin(3 * pi * t)",
+        "z": "H * t"
+      }
+    },
+    "tube": {
+      "type": "freeform/pipe",
+      "in": {
+        "path": "@helix",
+        "radius": 3,
+        "samples": 64
+      }
+    },
+    "frame0": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 0 / 4)",
+            "R * sin(pi * 0 / 4)",
+            "H * 0 / 12"
+          ],
+          "x": [
+            "-cos(pi * 0 / 4)",
+            "-sin(pi * 0 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 0 / 4)",
+            "-H * cos(pi * 0 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring0": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame0",
+        "radius": 6
+      }
+    },
+    "frame1": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 1 / 4)",
+            "R * sin(pi * 1 / 4)",
+            "H * 1 / 12"
+          ],
+          "x": [
+            "-cos(pi * 1 / 4)",
+            "-sin(pi * 1 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 1 / 4)",
+            "-H * cos(pi * 1 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring1": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame1",
+        "radius": 6
+      }
+    },
+    "frame2": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 2 / 4)",
+            "R * sin(pi * 2 / 4)",
+            "H * 2 / 12"
+          ],
+          "x": [
+            "-cos(pi * 2 / 4)",
+            "-sin(pi * 2 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 2 / 4)",
+            "-H * cos(pi * 2 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring2": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame2",
+        "radius": 6
+      }
+    },
+    "frame3": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 3 / 4)",
+            "R * sin(pi * 3 / 4)",
+            "H * 3 / 12"
+          ],
+          "x": [
+            "-cos(pi * 3 / 4)",
+            "-sin(pi * 3 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 3 / 4)",
+            "-H * cos(pi * 3 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring3": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame3",
+        "radius": 6
+      }
+    },
+    "frame4": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 4 / 4)",
+            "R * sin(pi * 4 / 4)",
+            "H * 4 / 12"
+          ],
+          "x": [
+            "-cos(pi * 4 / 4)",
+            "-sin(pi * 4 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 4 / 4)",
+            "-H * cos(pi * 4 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring4": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame4",
+        "radius": 6
+      }
+    },
+    "frame5": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 5 / 4)",
+            "R * sin(pi * 5 / 4)",
+            "H * 5 / 12"
+          ],
+          "x": [
+            "-cos(pi * 5 / 4)",
+            "-sin(pi * 5 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 5 / 4)",
+            "-H * cos(pi * 5 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring5": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame5",
+        "radius": 6
+      }
+    },
+    "frame6": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 6 / 4)",
+            "R * sin(pi * 6 / 4)",
+            "H * 6 / 12"
+          ],
+          "x": [
+            "-cos(pi * 6 / 4)",
+            "-sin(pi * 6 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 6 / 4)",
+            "-H * cos(pi * 6 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring6": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame6",
+        "radius": 6
+      }
+    },
+    "frame7": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 7 / 4)",
+            "R * sin(pi * 7 / 4)",
+            "H * 7 / 12"
+          ],
+          "x": [
+            "-cos(pi * 7 / 4)",
+            "-sin(pi * 7 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 7 / 4)",
+            "-H * cos(pi * 7 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring7": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame7",
+        "radius": 6
+      }
+    },
+    "frame8": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 8 / 4)",
+            "R * sin(pi * 8 / 4)",
+            "H * 8 / 12"
+          ],
+          "x": [
+            "-cos(pi * 8 / 4)",
+            "-sin(pi * 8 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 8 / 4)",
+            "-H * cos(pi * 8 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring8": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame8",
+        "radius": 6
+      }
+    },
+    "frame9": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 9 / 4)",
+            "R * sin(pi * 9 / 4)",
+            "H * 9 / 12"
+          ],
+          "x": [
+            "-cos(pi * 9 / 4)",
+            "-sin(pi * 9 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 9 / 4)",
+            "-H * cos(pi * 9 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring9": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame9",
+        "radius": 6
+      }
+    },
+    "frame10": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 10 / 4)",
+            "R * sin(pi * 10 / 4)",
+            "H * 10 / 12"
+          ],
+          "x": [
+            "-cos(pi * 10 / 4)",
+            "-sin(pi * 10 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 10 / 4)",
+            "-H * cos(pi * 10 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring10": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame10",
+        "radius": 6
+      }
+    },
+    "frame11": {
+      "type": "plane",
+      "in": {
+        "value": {
+          "origin": [
+            "R * cos(pi * 11 / 4)",
+            "R * sin(pi * 11 / 4)",
+            "H * 11 / 12"
+          ],
+          "x": [
+            "-cos(pi * 11 / 4)",
+            "-sin(pi * 11 / 4)",
+            0
+          ],
+          "y": [
+            "H * sin(pi * 11 / 4)",
+            "-H * cos(pi * 11 / 4)",
+            "3 * pi * R"
+          ]
+        }
+      }
+    },
+    "ring11": {
+      "type": "curve/circle",
+      "in": {
+        "plane": "@frame11",
+        "radius": 6
+      }
+    }
+  },
+  "outputs": {
+    "tube": "@tube"
+  },
+  "view": {
+    "nodes": {
+      "R": {
+        "x": 0,
+        "y": 140
+      },
+      "H": {
+        "x": 0,
+        "y": 340
+      },
+      "helix": {
+        "x": 320,
+        "y": 140
+      },
+      "tube": {
+        "x": 320,
+        "y": 440
+      },
+      "frame0": {
+        "x": 700,
+        "y": 140
+      },
+      "ring0": {
+        "x": 1060,
+        "y": 140
+      },
+      "frame1": {
+        "x": 700,
+        "y": 330
+      },
+      "ring1": {
+        "x": 1060,
+        "y": 330
+      },
+      "frame2": {
+        "x": 700,
+        "y": 520
+      },
+      "ring2": {
+        "x": 1060,
+        "y": 520
+      },
+      "frame3": {
+        "x": 700,
+        "y": 710
+      },
+      "ring3": {
+        "x": 1060,
+        "y": 710
+      },
+      "frame4": {
+        "x": 700,
+        "y": 900
+      },
+      "ring4": {
+        "x": 1060,
+        "y": 900
+      },
+      "frame5": {
+        "x": 700,
+        "y": 1090
+      },
+      "ring5": {
+        "x": 1060,
+        "y": 1090
+      },
+      "frame6": {
+        "x": 700,
+        "y": 1280
+      },
+      "ring6": {
+        "x": 1060,
+        "y": 1280
+      },
+      "frame7": {
+        "x": 700,
+        "y": 1470
+      },
+      "ring7": {
+        "x": 1060,
+        "y": 1470
+      },
+      "frame8": {
+        "x": 700,
+        "y": 1660
+      },
+      "ring8": {
+        "x": 1060,
+        "y": 1660
+      },
+      "frame9": {
+        "x": 700,
+        "y": 1850
+      },
+      "ring9": {
+        "x": 1060,
+        "y": 1850
+      },
+      "frame10": {
+        "x": 700,
+        "y": 2040
+      },
+      "ring10": {
+        "x": 1060,
+        "y": 2040
+      },
+      "frame11": {
+        "x": 700,
+        "y": 2230
+      },
+      "ring11": {
+        "x": 1060,
+        "y": 2230
+      }
+    },
+    "show": "tube",
+    "preview": [
+      "helix",
+      "frame0",
+      "frame1",
+      "frame2",
+      "frame3",
+      "frame4",
+      "frame5",
+      "frame6",
+      "frame7",
+      "frame8",
+      "frame9",
+      "frame10",
+      "frame11",
+      "ring0",
+      "ring1",
+      "ring2",
+      "ring3",
+      "ring4",
+      "ring5",
+      "ring6",
+      "ring7",
+      "ring8",
+      "ring9",
+      "ring10",
+      "ring11"
+    ]
+  }
+}

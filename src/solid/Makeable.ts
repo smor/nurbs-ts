@@ -2,6 +2,7 @@ import { Point } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
 import { MeshBVH } from "./MeshBVH.js";
 import { TriMesh } from "./TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // What a fabrication process can make: its working volume and the thinnest wall it holds reliably (mm).
 export interface Machine {
@@ -155,7 +156,7 @@ export class Makeable {
      */
     public static orient( mesh : TriMesh, overhang : number ) : { up : Point, overhang : number } {
         const f = Makeable.facets( mesh ), v = mesh.vertices;
-        const limit = Math.cos( overhang * Math.PI / 180 );
+        const limit = Fdlibm.cos( overhang * Math.PI / 180 );
         let best = { up : Makeable.AXES[0], overhang : Infinity };
         for (const up of Makeable.AXES) {
             let low = Infinity, high = -Infinity;
@@ -181,7 +182,7 @@ export class Makeable {
      */
     public static release( mesh : TriMesh, draft : number ) : { pull : Point, lowDraft : number, undercut : number } {
         const f = Makeable.facets( mesh ), v = mesh.vertices, bvh = new MeshBVH( mesh );
-        const sin = Math.sin( draft * Math.PI / 180 );
+        const sin = Fdlibm.sin( draft * Math.PI / 180 );
         const bb = mesh.boundingBox(), eps = 1e-7 * Vec.dist( bb.min, bb.max );
         let best = { pull : Makeable.AXES[0], lowDraft : Infinity, undercut : Infinity };
         for (const pull of [Makeable.AXES[0], Makeable.AXES[2], Makeable.AXES[4]]) {

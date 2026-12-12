@@ -3,14 +3,18 @@
 Mocha specs in `test/*.cjs`, run against the build in `dist/`, in parallel (`.mocharc.cjs`). Each test states a
 geometric property and checks it numerically (AGENTS.md, "Definition of done").
 
+The workspace packages (`packages/*`, #319) keep their specs in `packages/<name>/test/*.cjs`, run against the package's
+own `dist/`. Both gates run them with the library's (`scripts/specs.mjs` lists the files), and so does a plain
+`npm test`; `npm test -w packages/<name>` builds and runs one package's alone.
+
 ## Two levels
 
 The tests run at two levels, so that the everyday gate stays under two minutes and nothing is left untested.
 
 | Level | Command | When | What runs |
 |---|---|---|---|
-| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, the build, every test not tagged `@slow`, and the `@slow` tests of the spec files the change touches |
-| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, and the suite again under coverage |
+| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, every test not tagged `@slow`, and the `@slow` tests of the spec files the change touches |
+| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, `audit:tools`, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
 
@@ -23,7 +27,9 @@ Install the night job once per machine with `npx wb schedule --install`; `npx wb
 
 A test that takes 3 seconds or more ends its title with ` @slow`. The fast level runs it only when the change
 touches its spec file, or a source file `src/**/X.ts` whose name `X` the spec file names as a word (for example a
-change to `src/solid/BrepBoolean.ts` runs the `@slow` tests of every spec that names `BrepBoolean`).
+change to `src/solid/BrepBoolean.ts` runs the `@slow` tests of every spec that names `BrepBoolean`). A package's source
+file `packages/<p>/src/**/X.ts` is looked for in the package's own specs and in the specs that name `@nurbs-ts/<p>` only,
+so that a generic name such as `index` does not pull in the library's.
 `node scripts/gate-fast.mjs --list` prints which spec files a change pulls in, without running them. Every `@slow`
 test runs every night.
 
@@ -42,6 +48,47 @@ A test that asserts how long an operation took takes its budget from `support/pe
 `NIGHTLY=1`; in the everyday gate a busy machine makes a run slow, not red, and the test still checks its geometry.
 Time budgets of slow suites scale under coverage (`support/budget.cjs`).
 
+### Strictness counts
+
+`npm run audit:strictness` counts, in the parsed sources of `src/`, the signs of hidden failures and silent
+adjustments (#297, part of the routine in #296):
+
+- **tolerance literals**: numeric literals with 0 < v ≤ 1e-3 written in place, outside `src/core/Constants.ts` where
+  named tolerances live (AGENTS.md, "Tolerances");
+- **silent catches**: a `catch` that neither rethrows nor reads the error it caught, so the failure and its reason
+  are lost;
+- reported only, to be sorted by hand: `return null` statements and calls to `clamp…` functions.
+
+The first two are ratchets: `npm run ratchets` (in both levels) fails when either is higher than on the merge base
+with `origin/main`, and `check-ratchets` fails when that check is taken out of the script. On 2026-12-11 they stood
+at 459 and 11. Like the other ratchets, the check passes with a note when `origin/main` is not there (run
+`git fetch` first). `--json` prints the counts and the files for other tools.
+
+### What the standard tools find
+
+What the usual TypeScript tools find is held to today's level and may only fall (#299, part of #296):
+
+- **typescript-eslint `strict-type-checked`** on `src/` (the rules that read the types: conditions that are always
+  true, errors thrown as strings, `!` assertions, unsafe `any`). On 2026-12-11 (with the scene work of #194), 960 problems are held in
+  `eslint-suppressions.json`, ESLint's own bulk suppressions: a new problem fails `npm run lint`, and so does a fixed
+  one until its entry is pruned with `npx eslint --prune-suppressions`. Never add to the file with `--suppress-all`.
+- **`npm run audit:tools`** (`scripts/audit-tools.mjs`), in `gate:fast`, `gate:full` and `check`:
+  - the compiler flags `tsconfig.json` does not turn on yet, counted per file with `tsc` (2026-12-11:
+    `noUncheckedIndexedAccess` 9526, `exactOptionalPropertyTypes` 37, `strictPropertyInitialization` 10). When a
+    flag reaches 0 the script asks for it to be turned on, and the compiler then holds it;
+  - import cycles in `src/` from dependency-cruiser (`.dependency-cruiser.cjs`, `npm run cycles` shows them): 12;
+  - knip (`knip.jsonc`): unused files, exports, types and dependencies. It must find none.
+
+  The counts are in `quality-baseline.json`. A count above it fails; a count below it fails too and asks for
+  `npm run audit:tools -- --update`, so an improvement is recorded and can't be lost.
+
+The tools need a newer Node than the library: Node 20.19 or later on the 20 line, 22.13 or later on the 22 line, or
+24 and later (knip and dependency-cruiser 17 refuse the others), while the library itself runs on Node 20 and later
+(`engines` in `package.json`). The gates are run on those versions.
+
+`check-ratchets` refuses a change that raises any count in `eslint-suppressions.json` or `quality-baseline.json`
+against `origin/main`, or that takes `audit:tools` out of `gate:fast` or `check`.
+
 ### Running one spec
 
 ```
@@ -49,3 +96,32 @@ npm run build && npx mocha --no-config --timeout 60000 test/testFillet.cjs -g "b
 ```
 
 `-g @slow` or `-g @slow --invert` picks one level within a spec.
+
+### When a run hangs
+
+A gate ends red with the failure; it never hangs (#272). Two things hold that:
+
+* **The cause, fixed.** Under `--parallel`, mocha 10.7 sends each finished test back from its worker with the test's
+  `err` (`Test#serialize`) and walks that error's enumerable properties to make it sendable, with no check for a
+  reference cycle: only the event's own error goes through `breakCircularDeps`. should.js's `AssertionError` holds a cycle
+  (`err.assertion.params.assertion` is `err.assertion`), so every failed should.js assertion made the worker spin for
+  ever, and the run printed nothing more and never ended. A plain `Error` or a `node:assert` failure did not hang, and
+  neither did the size of the values compared nor a MessagePort left open: those were what made the hangs look
+  random. The root hooks in `test/support/gateHooks.cjs` (loaded by `.mocharc.cjs` and by the gates' own runs) make the
+  property that leads back non-enumerable after each test, so the error is sent with its message, actual, expected and
+  diff. It was seen on 2026-12-02 in four runs (#264's branch three times, #228's merge once); each failure was an
+  ordinary should.js assertion.
+* **A watchdog, for any other cause.** `scripts/mocha-watchdog.mjs` runs the suite for `gate:fast` and for `gate:full`
+  ("every test" and "coverage"). A run that prints nothing and finishes no test for 10 minutes (`IDLE_LIMIT_MS`, the longest
+  budget a test declares; times
+  `COVERAGE_SLOWDOWN` under coverage) is stopped with its workers. The gate prints the failures the run had recorded, lists the spec
+  files that had not finished, runs each of them on its own without `--parallel` (where it prints its failure, or is
+  named as hanging on its own too), and fails. The root hooks write each finished test to the file named by
+  `GATE_PROGRESS`, which is how the watchdog tells a parallel run that is working (a spec file prints only when all of
+  it is done) from one that hangs. If a spec's own `afterEach` fails, mocha skips the root hook after it, so that test's
+  error keeps its cycle and can still hang the run: the watchdog catches it then, as any other hang. A signal that ends
+  the gate (Ctrl-C, SIGTERM, SIGHUP) is passed on to the run's process group, and the group is killed when the gate
+  exits, so a stopped gate leaves no mocha behind.
+
+`test/testGateWatchdog.cjs` runs the fixture specs of `test/fixtures/gate/` (a should.js failure, one on a large
+Float32Array, one that leaves a MessagePort open, a test that never ends) under the watchdog.

@@ -6,6 +6,7 @@ import { Fit } from "../eval/Fit.js";
 import { Offset } from "../eval/Offset.js";
 import { Shell } from "../solid/Shell.js";
 import { ManifoldReport, TriMesh } from "../solid/TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // One harmonic of a section outline: r(theta) gets a term amplitude * sin(frequency * theta + phase).
 // Amplitude and phase are given at the base and at the rim and blend smoothly in between.
@@ -106,14 +107,14 @@ export class FreeformVesselRecipe {
             const sc = Math.min( s, 1 );
             const z = H * s;
             const e = ease( sc );
-            const radius = lerp( R[0], R[1], p.linearRadius ? s : e ) + belly * Math.sin( Math.PI * sc );
-            const cx = lean[0] * e, cy = lean[1] * Math.sin( Math.PI * sc );
+            const radius = lerp( R[0], R[1], p.linearRadius ? s : e ) + belly * Fdlibm.sin( Math.PI * sc );
+            const cx = lean[0] * e, cy = lean[1] * Fdlibm.sin( Math.PI * sc );
             const cps : Array<Point> = [];
             for (let i = 0; i < M; i++) {
                 const th = 2 * Math.PI * i / M;
                 let f = 1.0;
-                for (const h of harmonics) f += lerp( h.amplitude[0], h.amplitude[1], e ) * Math.sin( h.frequency * th + lerp( h.phase[0], h.phase[1], e ) );
-                cps.push( [cx + radius * f * Math.cos( th ), cy + radius * f * Math.sin( th ), z] );
+                for (const h of harmonics) f += lerp( h.amplitude[0], h.amplitude[1], e ) * Fdlibm.sin( h.frequency * th + lerp( h.phase[0], h.phase[1], e ) );
+                cps.push( [cx + radius * f * Fdlibm.cos( th ), cy + radius * f * Fdlibm.sin( th ), z] );
             }
             sections.push( Fit.periodicCurve( cps, 3 ) );
         }

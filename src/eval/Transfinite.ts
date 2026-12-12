@@ -2,6 +2,7 @@ import { triangulate } from "./Cdt.js";
 import { NurbsSurfaceData, Point } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
 import { Fit } from "./Fit.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // One side of an n-sided patch: its boundary curve as samples in order around the patch, and at each sample the
 // derivative across the boundary into the patch, per unit of distance in the patch's domain (a regular polygon of
@@ -61,10 +62,10 @@ export class Transfinite {
 
     // The domain: a regular n-gon of side 1, its vertex i at the start of side i, counter-clockwise.
     public static polygon( n : number ) : Array<[number, number]> {
-        const R = 0.5 / Math.sin( Math.PI / n );
+        const R = 0.5 / Fdlibm.sin( Math.PI / n );
         return Array.from( { length : n }, (_, i) => {
             const a = Math.PI / 2 + Math.PI / n + 2 * Math.PI * i / n;
-            return [R * Math.cos( a ), R * Math.sin( a )] as [number, number];
+            return [R * Fdlibm.cos( a ), R * Fdlibm.sin( a )] as [number, number];
         } );
     }
 
@@ -81,7 +82,7 @@ export class Transfinite {
             return Transfinite.at( ribbons[nearest].points, a + b > 0 ? a / (a + b) : 0, undefined, ribbons[nearest].tangents );
         }
         const g2 = ribbons.every( r => r.second != null );
-        const cot = 1 / Math.tan( 2 * Math.PI / n );
+        const cot = 1 / Fdlibm.tan( 2 * Math.PI / n );
         let out : Point = [0, 0, 0], total = 0.0;
         for (let i = 0; i < n; i++) {
             let w = 1.0;
@@ -90,7 +91,7 @@ export class Transfinite {
             const a = d[(i + n - 1) % n], b = d[(i + 1) % n];
             const s = a + b > 0 ? a / (a + b) : 0;
             const rb = ribbons[i];
-            const di = rb.reach != null ? rb.reach * Math.tanh( d[i] / rb.reach ) : d[i];
+            const di = rb.reach != null ? rb.reach * Fdlibm.tanh( d[i] / rb.reach ) : d[i];
             let r = Vec.add( Transfinite.at( rb.points, s, undefined, rb.tangents ), Vec.mul( di, Transfinite.at( rb.cross, s, rb.points ) ) );
             if (g2) {
                 const dr = Transfinite.derivatives( rb );
@@ -128,7 +129,7 @@ export class Transfinite {
         const nb = points.length;
         const edges : Array<[number, number]> = points.map( (_, k) => [k, (k + 1) % nb] as [number, number] );
         const q = density != null ? density : Math.max( 2, Math.round( nb / n ) );
-        const h = 1 / q, R = 0.5 / Math.sin( Math.PI / n );
+        const h = 1 / q, R = 0.5 / Fdlibm.sin( Math.PI / n );
         // the split lines, from each side's split point to the centre
         const sp = Transfinite.splits( ribbons );
         const centre = points.length;
@@ -139,7 +140,7 @@ export class Transfinite {
             let prev = first[i] + x.k;
             const S = xy[prev];
             lines.push( [S, [0, 0]] );
-            const count = Math.max( 1, Math.round( Math.hypot( S[0], S[1] ) / h ) );
+            const count = Math.max( 1, Math.round( Fdlibm.hypot( S[0], S[1] ) / h ) );
             for (let j = 1; j < count; j++) {
                 const f = 1 - j / count;
                 const p : [number, number] = [S[0] * f, S[1] * f];
@@ -152,14 +153,14 @@ export class Transfinite {
         const toLine = (x : [number, number], l : [[number, number], [number, number]]) => {
             const [a, b] = l, dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
             const t = L2 > 0 ? Math.max( 0, Math.min( 1, ((x[0] - a[0]) * dx + (x[1] - a[1]) * dy) / L2 ) ) : 0;
-            return Math.hypot( x[0] - a[0] - t * dx, x[1] - a[1] - t * dy );
+            return Fdlibm.hypot( x[0] - a[0] - t * dx, x[1] - a[1] - t * dy );
         };
         for (let j = -Math.ceil( R / h / 0.866 ) - 1; j <= Math.ceil( R / h / 0.866 ) + 1; j++) {
             for (let i = -Math.ceil( R / h ) - 2; i <= Math.ceil( R / h ) + 2; i++) {
                 const x : [number, number] = [(i + 0.5 * (j & 1)) * h, j * h * 0.8660254037844386];
                 const d = Transfinite.distances( P, x );
                 if (Math.min( ...d ) < 0.45 * h) continue;
-                if (lines.some( l => toLine( x, l ) < 0.45 * h ) || Math.hypot( x[0], x[1] ) < 0.45 * h) continue;
+                if (lines.some( l => toLine( x, l ) < 0.45 * h ) || Fdlibm.hypot( x[0], x[1] ) < 0.45 * h) continue;
                 points.push( Transfinite.evaluate( ribbons, x, P ) ); xy.push( x );
             }
         }
@@ -241,7 +242,7 @@ export class Transfinite {
             if (inside) return i;
         }
         let best = 0;
-        for (let i = 1; i < n; i++) if (Math.hypot( P[i][0] - x[0], P[i][1] - x[1] ) < Math.hypot( P[best][0] - x[0], P[best][1] - x[1] )) best = i;
+        for (let i = 1; i < n; i++) if (Fdlibm.hypot( P[i][0] - x[0], P[i][1] - x[1] ) < Fdlibm.hypot( P[best][0] - x[0], P[best][1] - x[1] )) best = i;
         return best;
     }
 
@@ -312,8 +313,8 @@ export class Transfinite {
                 const du = u[j + 1] - u[j], c = Vec.dist( v[j + 1], v[j] );
                 if (!(du > 1e-15)) continue;
                 const a = Vec.normalized( tangents[j] ), b = Vec.normalized( tangents[j + 1] );
-                const phi = Math.acos( Math.max( -1, Math.min( 1, Vec.dot( a, b ) ) ) );
-                sum += c / du * (phi > 1e-6 && phi < 3 ? 2 * Math.tan( phi / 4 ) / Math.sin( phi / 2 ) : 1);
+                const phi = Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( a, b ) ) ) );
+                sum += c / du * (phi > 1e-6 && phi < 3 ? 2 * Fdlibm.tan( phi / 4 ) / Fdlibm.sin( phi / 2 ) : 1);
                 count++;
             }
             return count > 0 ? Vec.mul( sum / count, dir ) : diff[k];

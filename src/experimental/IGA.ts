@@ -141,7 +141,8 @@ export class IGA {
             const g = IGA.point( s.problem.geometry, pt.uv, 1 ), w = pt.w * Math.abs( g.det );
             const v = IGA.value( s, pt.uv ), e = exact( g.x, g.y ) - v.u, ge = gradient( g.x, g.y );
             l2 += w * e * e;
-            h1 += w * ((ge[0] - v.grad[0]) ** 2 + (ge[1] - v.grad[1]) ** 2);
+            const dx = ge[0] - v.grad[0], dy = ge[1] - v.grad[1];
+            h1 += w * (dx * dx + dy * dy);
         }
         return { l2 : Math.sqrt( l2 ), h1 : Math.sqrt( h1 ) };
     }

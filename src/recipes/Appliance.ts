@@ -7,6 +7,7 @@ import { BrepSolid } from "../solid/Brep.js";
 import { BooleanResult, BrepBoolean } from "../solid/BrepBoolean.js";
 import { TriMesh } from "../solid/TriMesh.js";
 import { BooleanObjectsRecipe, Mug } from "./BooleanObjects.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 export interface ApplianceParams {
     // footprint of the base (x by y) and its height at the front and back of the sloped top
@@ -160,7 +161,7 @@ export class ApplianceRecipe {
 
         // 5. the keyed coupling: the foot's outline, and the pocket's (the outline pushed out by the clearance)
         const cR = p.couplingRadius != null ? p.couplingRadius : 34, cH = p.couplingHeight != null ? p.couplingHeight : 8;
-        const key = (t : number) => cR * (1 + 0.1 * Math.cos( 3 * t ) + 0.05 * Math.cos( t ));
+        const key = (t : number) => cR * (1 + 0.1 * Fdlibm.cos( 3 * t ) + 0.05 * Fdlibm.cos( t ));
         const solids = [block, slab, seatTool, arch];
         let keyFoot : BrepSolid | null = null;
         if (cR > 0 && cH > 0) {
@@ -219,16 +220,16 @@ export class ApplianceRecipe {
         const rIn = (z : number) => bR[0] + slope * z - wall * Math.sqrt( 1 + slope * slope );
 
         // the outline: a circle with a tab of three soft lobes on the right (+x), clear of the handle and the arch
-        const g = (d : number, w : number) => Math.exp( -d * d / (w * w) );
+        const g = (d : number, w : number) => Fdlibm.exp( -d * d / (w * w) );
         const outline = (t : number) => {
-            const d = Math.atan2( Math.sin( t ), Math.cos( t ) );
+            const d = Fdlibm.atan2( Fdlibm.sin( t ), Fdlibm.cos( t ) );
             return bR[1] + over + tab * (g( d, 0.17 ) + 0.55 * (g( d - 0.3, 0.12 ) + g( d + 0.3, 0.12 )));
         };
         const e = Math.min( 2.5, 0.4 * T ), K = 7;
         const sections : Array<NurbsCurveData> = [];
         for (let k = 0; k < K; k++) {
             const phi = Math.PI * k / (K - 1);
-            sections.push( ApplianceRecipe.polar( outline, -e * (1 - Math.sin( phi )), bH + T / 2 - T / 2 * Math.cos( phi ), 144 ) );
+            sections.push( ApplianceRecipe.polar( outline, -e * (1 - Fdlibm.sin( phi )), bH + T / 2 - T / 2 * Fdlibm.cos( phi ), 144 ) );
         }
         const plate = BrepSolid.cappedWall( Fit.loft( sections, 3, sections.map( (_, k) => k / (K - 1) ) ), [fine ? 24 : 16, around] );
         // the plug and its hollow follow the bowl's taper
@@ -254,15 +255,15 @@ export class ApplianceRecipe {
         const R = hole + 8; // the flange's round part overhangs the hole all round
         // the teardrop: a circle drawn out towards -x (the lip) by a smooth bump, tightest at its tip
         const outline = (t : number) => {
-            const d = Math.atan2( Math.sin( t - Math.PI ), Math.cos( t - Math.PI ) );
-            const c = Math.cos( d / 2 );
-            return R + lip * Math.pow( Math.max( 0, c ), 36 );
+            const d = Fdlibm.atan2( Fdlibm.sin( t - Math.PI ), Fdlibm.cos( t - Math.PI ) );
+            const c = Fdlibm.cos( d / 2 );
+            return R + lip * Fdlibm.pow( Math.max( 0, c ), 36 );
         };
         const e = 1.6, K = 7;
         const sections : Array<NurbsCurveData> = [];
         for (let k = 0; k < K; k++) {
             const phi = Math.PI * k / (K - 1);
-            sections.push( ApplianceRecipe.polar( outline, -e * (1 - Math.sin( phi )), zTop + T / 2 - T / 2 * Math.cos( phi ), 160 ) );
+            sections.push( ApplianceRecipe.polar( outline, -e * (1 - Fdlibm.sin( phi )), zTop + T / 2 - T / 2 * Fdlibm.cos( phi ), 160 ) );
         }
         const flange = BrepSolid.cappedWall( Fit.loft( sections, 3, sections.map( (_, k) => k / (K - 1) ) ), [fine ? 24 : 16, around] );
         const taper = 0.06; // the body narrows by this much per mm downwards
@@ -281,7 +282,7 @@ export class ApplianceRecipe {
     // A closed outline in polar form r(t) in a horizontal plane at height z, pushed out by `offset` along its normal,
     // as a periodic cubic B-spline through `samples` points
     public static polar( r : (t : number) => number, offset : number, z : number, samples : number ) : NurbsCurveData {
-        const at = (t : number) : Point => [r( t ) * Math.cos( t ), r( t ) * Math.sin( t ), z];
+        const at = (t : number) : Point => [r( t ) * Fdlibm.cos( t ), r( t ) * Fdlibm.sin( t ), z];
         const pts : Array<Point> = [];
         for (let i = 0; i < samples; i++) {
             const t = 2 * Math.PI * i / samples, h = 1e-5;
@@ -311,9 +312,9 @@ export class ApplianceRecipe {
         const pts : Array<Point> = [];
         for (let i = 0; i < samples; i++) {
             const t = 2 * Math.PI * i / samples;
-            const c = Math.cos( t ), s = Math.sin( t );
-            pts.push( [centre[0] + a * Math.sign( c ) * Math.pow( Math.abs( c ), 2 / n ),
-                       centre[1] + b * Math.sign( s ) * Math.pow( Math.abs( s ), 2 / n ), centre[2]] );
+            const c = Fdlibm.cos( t ), s = Fdlibm.sin( t );
+            pts.push( [centre[0] + a * Math.sign( c ) * Fdlibm.pow( Math.abs( c ), 2 / n ),
+                       centre[1] + b * Math.sign( s ) * Fdlibm.pow( Math.abs( s ), 2 / n ), centre[2]] );
         }
         return Fit.periodicCurve( pts, 3 );
     }

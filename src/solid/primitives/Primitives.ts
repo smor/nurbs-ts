@@ -8,6 +8,7 @@ import { BrepEdges, SolidEdge } from "../BrepEdges.js";
 import { PolyhedronData, Polyhedra } from "./Polyhedra.js";
 import { Profile, ProfileSegment } from "./Profile.js";
 import { Profiles } from "./Profiles.js";
+import { Fdlibm } from "../../core/Fdlibm.js";
 
 // How the top of a prism follows its base: scaled about the profile's centre, turned about it, and moved.
 export interface PrismOptions {
@@ -56,7 +57,7 @@ export class Primitives {
         const twist = options.twist != null ? options.twist : 0, shear = options.shear != null ? options.shear : [0, 0];
         const vd = options.divs != null ? options.divs : DEFAULT_LINE;
         const c = profile.center;
-        const cos = Math.cos( twist ), sin = Math.sin( twist );
+        const cos = Fdlibm.cos( twist ), sin = Fdlibm.sin( twist );
         // p -> R(twist) S(scale) (p - c) + c + (shear, height)
         const m : Matrix = [
             [cos * sc[0], -sin * sc[1], 0, c[0] + shear[0] - (cos * sc[0] * c[0] - sin * sc[1] * c[1])],
@@ -254,12 +255,12 @@ export class Primitives {
     // A cone whose tip is rounded by a sphere of radius `tip` tangent to its side.
     public static roundedCone( radius : number, height : number, tip : number, density : Density = {} ) : BrepSolid {
         Primitives.positive( radius, "radius" ); Primitives.positive( height, "height" ); Primitives.positive( tip, "tip radius" );
-        const a = Math.atan2( radius, height ); // the half angle at the apex
+        const a = Fdlibm.atan2( radius, height ); // the half angle at the apex
         // the sphere's centre on the axis, `tip / sin(a)` below the apex; it touches the side where the side's normal
         // through it meets the side
-        const zc = height - tip / Math.sin( a );
+        const zc = height - tip / Fdlibm.sin( a );
         if (!(zc - tip > 0)) throw new Error( "Primitives: the tip radius is too large for the cone" );
-        const contact : Point = [tip * Math.cos( a ), zc + tip * Math.sin( a )];
+        const contact : Point = [tip * Fdlibm.cos( a ), zc + tip * Fdlibm.sin( a )];
         const l = Primitives.lineDivs( density ), t = Primitives.turn( density );
         return Primitives.revolve( [
             Profile.line( [0, 0], [radius, 0], l ), Profile.line( [radius, 0], contact, l ),
@@ -283,7 +284,7 @@ export class Primitives {
         const t = Primitives.turn( density );
         return Primitives.revolve( [
             Profile.line( [0, 0], [r0, 0], Primitives.lineDivs( density ) ),
-            Profile.arc( [0, zc], radius, Math.atan2( -zc, r0 ), Math.PI / 2, t ),
+            Profile.arc( [0, zc], radius, Fdlibm.atan2( -zc, r0 ), Math.PI / 2, t ),
         ], t, ["base", "cap"] );
     }
 
@@ -298,7 +299,7 @@ export class Primitives {
         const r0 = Math.sqrt( radius * radius - z0 * z0 ), r1 = Math.sqrt( radius * radius - z1 * z1 );
         const l = Primitives.lineDivs( density ), t = Primitives.turn( density );
         return Primitives.revolve( [
-            Profile.line( [0, z0], [r0, z0], l ), Profile.arc( [0, 0], radius, Math.atan2( z0, r0 ), Math.atan2( z1, r1 ), t ), Profile.line( [r1, z1], [0, z1], l ),
+            Profile.line( [0, z0], [r0, z0], l ), Profile.arc( [0, 0], radius, Fdlibm.atan2( z0, r0 ), Fdlibm.atan2( z1, r1 ), t ), Profile.line( [r1, z1], [0, z1], l ),
         ], t, ["bottom", "zone", "top"] );
     }
 
@@ -307,7 +308,7 @@ export class Primitives {
     public static sphericalSector( radius : number, angle : number, density : Density = {} ) : BrepSolid {
         Primitives.positive( radius, "radius" );
         if (!(angle > 0 && angle < Math.PI)) throw new Error( "Primitives: a sector's half angle is between 0 and a half turn" );
-        const p : Point = [radius * Math.sin( angle ), radius * Math.cos( angle )];
+        const p : Point = [radius * Fdlibm.sin( angle ), radius * Fdlibm.cos( angle )];
         const t = Primitives.turn( density );
         return Primitives.revolve( [
             Profile.line( [0, 0], p, Primitives.lineDivs( density ) ), Profile.arc( [0, 0], radius, Math.PI / 2 - angle, Math.PI / 2, t ),
@@ -361,8 +362,8 @@ export class Primitives {
         const h1 = r1 - Math.sqrt( r1 * r1 - a * a ), h2 = r2 - Math.sqrt( r2 * r2 - a * a );
         const t = Primitives.turn( density );
         return Primitives.revolve( [
-            Profile.arc( [0, r1], r1, -Math.PI / 2, Math.atan2( h1 - r1, a ), t ),
-            Profile.arc( [0, h1 + h2 - r2], r2, Math.atan2( r2 - h2, a ), Math.PI / 2, t ),
+            Profile.arc( [0, r1], r1, -Math.PI / 2, Fdlibm.atan2( h1 - r1, a ), t ),
+            Profile.arc( [0, h1 + h2 - r2], r2, Fdlibm.atan2( r2 - h2, a ), Math.PI / 2, t ),
         ], t, ["bottom", "top"] );
     }
 
@@ -429,7 +430,7 @@ export class Primitives {
         Primitives.positive( radius, "radius" ); Primitives.positive( length, "length" );
         // the ogive radius rho = (R^2 + L^2) / (2 R), centred at (R - rho, 0)
         const rho = (radius * radius + length * length) / (2 * radius);
-        const a1 = Math.atan2( length, rho - radius );
+        const a1 = Fdlibm.atan2( length, rho - radius );
         const t = Primitives.turn( density );
         return Primitives.revolve( [
             Profile.line( [0, 0], [radius, 0], Primitives.lineDivs( density ) ), Profile.arc( [radius - rho, 0], rho, 0, a1, t ),
@@ -442,7 +443,7 @@ export class Primitives {
     // along the edge): the edges a fillet can round. A tangent join, as between a torus's two halves or a capsule's
     // cylinder and caps, is an edge of the B-rep but not a crease, and rounding it is meaningless.
     public static creases( solid : BrepSolid, degrees : number = 1 ) : Array<SolidEdge> {
-        const cos = Math.cos( degrees * Math.PI / 180 );
+        const cos = Fdlibm.cos( degrees * Math.PI / 180 );
         const normal = (f : BrepFace, uv : Array<number>) : Point => {
             const d = Eval.rationalSurfaceDerivatives( f.surface, uv[0], uv[1], 1 );
             return Vec.normalized( Vec.mul( f.reversed ? -1 : 1, Vec.cross( d[1][0], d[0][1] ) ) );
@@ -487,7 +488,7 @@ export class Primitives {
     private static gauss( n : number ) : { x : Array<number>, w : Array<number> } {
         const x : Array<number> = [], w : Array<number> = [];
         for (let i = 0; i < n; i++) {
-            let z = Math.cos( Math.PI * (i + 0.75) / (n + 0.5) ), dp = 1.0;
+            let z = Fdlibm.cos( Math.PI * (i + 0.75) / (n + 0.5) ), dp = 1.0;
             for (let it = 0; it < 100; it++) {
                 let p0 = 1.0, p1 = 0.0;
                 for (let k = 1; k <= n; k++) { const p2 = p1; p1 = p0; p0 = ((2 * k - 1) * z * p1 - (k - 1) * p2) / k; }

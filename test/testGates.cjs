@@ -62,6 +62,22 @@ describe("Gates: the two test levels", function(){
 			write(dir, 'src/core/Vec.ts', 'export const v = 2;\n');
 			picked().should.eql([]);
 		});
+
+		// the workspace packages (#319): their specs are the gate's too, and a package's file is looked for only in the
+		// package's own specs and in those that name the package
+		it('a package\'s file brings its own @slow specs and those that name the package, not a library spec that only shares the word', function(){
+			write(dir, 'packages/sketch/src/index.ts', 'export const s = 1;\n');
+			write(dir, 'packages/sketch/test/testSketch.cjs', "it('solves a big one @slow'); // index\n");
+			write(dir, 'test/testIndex.cjs', "it('loads the index @slow');\n");
+			write(dir, 'test/testUsesSketch.cjs', "it('a model with a sketch @slow'); // require('@nurbs-ts/sketch'), its index\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'packages');
+			git(dir, 'checkout', '-q', '-b', 'more');
+			write(dir, 'packages/sketch/src/index.ts', 'export const s = 2;\n');
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'more', '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			/spec files: (.*)$/m.exec(r.stdout)[1].split(' ').should.eql([ 'testSketch.cjs', 'testUsesSketch.cjs' ]);
+		});
 	});
 
 	describe('check-slow keeps the untagged tests fast', function(){
@@ -89,6 +105,226 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.match(/fast now: testA\.cjs: fast now @slow/);
 			r.stdout.should.not.match(/fast now: testA\.cjs: slow @slow/);
 			r.stdout.should.match(/3 tests, 2 tagged @slow, 1 untagged at 3 to 5 s, 0 at 5 s or more/);
+		});
+	});
+
+	// #297: the signs of hidden failures are counted from the parsed sources, and a change may not add one
+	describe('audit-strictness counts tolerances written in place and silent catches', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'src/core/Constants.ts', 'export class Constants { static TOLERANCE = 1e-6; static EPSILON = 1e-3; }\n');
+			write(dir, 'src/solid/A.ts', [
+				'// 1e-9 in a comment is not a number',
+				'const s = "1e-9";',
+				'export function f(x : number) : number | null {',
+				'    if (x < 1e-9 || x < 0.0005 || x < 1e-3) return null;', // three tolerances, one return null
+				'    if (x < 0.01 || x < 1e-2 || x > 1e3) return 2;',      // not tolerances
+				'    try { g(); } catch (e) { return null; }',            // silent, a second return null
+				'    try { g(); } catch { }',                              // silent
+				'    try { g(); } catch (e) { report(e); }',               // reports
+				'    try { g(); } catch (e) { throw new Error("x"); }',   // rethrows
+				'    try { g(); } catch ({ message }) { report(message); }',// reads the error
+				'    return Fillet.clampTo(x);',
+				'}', '' ].join('\n'));
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var audit = function(args){ return node(dir, 'audit-strictness.mjs', [ '--base', 'main' ].concat(args)); };
+		var signs = function(){
+			var r = audit([ '--json' ]);
+			r.status.should.equal(0, r.stderr);
+			return JSON.parse(r.stdout).signs;
+		};
+
+		it('counts the literals 0 < v <= 1e-3 outside Constants.ts, and the catches that drop their error', function(){
+			var s = signs();
+			s['tolerance-literals'].should.containEql({ ratchet : true, now : 3, base : 3, files : { 'src/solid/A.ts' : 3 } });
+			s['silent-catches'].should.containEql({ ratchet : true, now : 2, base : 2 });
+			s['return-null'].should.containEql({ ratchet : false, now : 2 });
+			s['clamp-calls'].should.containEql({ ratchet : false, now : 1 });
+		});
+
+		it('--check fails when a ratcheted count rose against the base, naming the sign and both counts', function(){
+			write(dir, 'src/solid/B.ts', 'export const tiny = 1e-12;\nexport function h(){ try { g(); } catch (_e) { return 0; } }\n');
+			var r = audit([ '--check' ]);
+			r.status.should.equal(1);
+			r.stderr.should.match(/tolerance literals \(0 < v ≤ 1e-3\): 3 on main, 4 now/);
+			r.stderr.should.match(/silent catches: 2 on main, 3 now/);
+		});
+
+		it('--check passes when the counts stay or fall, and a reported-only count may rise', function(){
+			write(dir, 'src/solid/A.ts', 'export function f(){ return null; }\nexport function k(){ return null; }\nexport function m(){ return null; }\n');
+			var r = audit([ '--check' ]);
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.match(/tolerance-literals 0, silent-catches 0/);
+		});
+
+		it('a throw in a nested function, a property name or a rebound name does not make a catch speak', function(){
+			write(dir, 'src/solid/C.ts', [
+				'export function a(){ try { g(); } catch (e) { const f = () => { throw new Error("later"); }; return f; } }',
+				'export function b(o : any){ try { g(); } catch (e) { o.e = 1; return { e : 2 }; } }',
+				'export function c(){ try { g(); } catch (e) { return [ 1 ].map(e => e); } }',
+				'export function d(){ try { g(); } catch (e) { return [ 1 ].map(x => x + String(e)); } }', // reads e: speaks
+				'' ].join('\n'));
+			signs()['silent-catches'].now.should.equal(2 + 3);
+		});
+
+		it('a tolerance named in Constants.ts does not count', function(){
+			write(dir, 'src/core/Constants.ts', 'export class Constants { static TOLERANCE = 1e-6; static EPSILON = 1e-3; static ANGLE = 1e-12; }\n');
+			audit([ '--check' ]).status.should.equal(0);
+		});
+	});
+
+	// #299: what the standard tools find is held to a committed baseline, and the baseline only falls
+	describe('audit-tools holds the tools to their baseline, and check-ratchets holds the baseline', function(){
+		var dir;
+		this.timeout(120000);
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, type : 'module', config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : 'npm run audit:tools && npm run build', check : 'npm run audit:tools' } }));
+			write(dir, 'tsconfig.json', JSON.stringify({ compilerOptions : { strict : true, strictPropertyInitialization : false, noEmit : true, module : 'NodeNext', moduleResolution : 'NodeNext', target : 'ES2020' }, include : [ 'src' ] }));
+			write(dir, 'knip.json', JSON.stringify({ entry : [ 'src/index.ts' ], project : [ 'src/**/*.ts' ] }));
+			write(dir, '.dependency-cruiser.cjs', fs.readFileSync(path.join(scripts, '..', '.dependency-cruiser.cjs'), 'utf8'));
+			write(dir, 'src/index.ts', 'import { b } from "./b.js";\nimport { C } from "./c.js";\nconst o : { p? : number } = { p : undefined };\nexport const a = (x : number[]) : number => x[0] + b + new C().n + (o.p ?? 0);\n');
+			write(dir, 'src/b.ts', 'export const b = 1;\n');
+			write(dir, 'src/c.ts', 'export class C { n : number; }\n');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var audit = function(args){ return node(dir, 'audit-tools.mjs', args || []); };
+		var baseline = function(){ return JSON.parse(fs.readFileSync(path.join(dir, 'quality-baseline.json'), 'utf8')); };
+		var commit = function(){ git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'x'); };
+
+		it('--update records each flag\'s errors per file and the cycles, and the same tree then matches @slow', function(){
+			var r = audit([ '--update' ]);
+			r.status.should.equal(0, r.stderr);
+			baseline().should.eql({ tsc : { noUncheckedIndexedAccess : { 'src/index.ts' : 1 }, exactOptionalPropertyTypes : { 'src/index.ts' : 1 }, strictPropertyInitialization : { 'src/c.ts' : 1 } }, cycles : 0 });
+			r = audit();
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.match(/matches quality-baseline\.json/);
+		});
+
+		it('fails above the baseline (an error, a cycle), below it (asking for --update), and on any knip finding @slow', function(){
+			audit([ '--update' ]).status.should.equal(0);
+			write(dir, 'src/b.ts', 'import { a } from "./index.js";\nexport const b = 1;\nexport const f = (y : number[]) : number => y[1] + a([ 1 ]);\n');
+			var r = audit();
+			r.status.should.equal(1);
+			r.stderr.should.match(/noUncheckedIndexedAccess: src\/b\.ts has 1 errors, the baseline 0/);
+			r.stderr.should.match(/import cycles: [1-9]\d*, the baseline 0/);
+			r.stderr.should.match(/knip: exports src\/b\.ts f/);
+			write(dir, 'src/b.ts', 'export const b = 1;\n');
+			write(dir, 'src/c.ts', 'export class C { n = 0; }\n');
+			r = audit();
+			r.status.should.equal(1);
+			r.stderr.should.match(/strictPropertyInitialization: src\/c\.ts has 0 errors, the baseline 1/);
+			r.stderr.should.match(/strictPropertyInitialization: no error left: turn it on in tsconfig\.json/);
+			r.stderr.should.match(/--update/);
+		});
+
+		it('check-ratchets fails when the baseline or the lint suppressions hold more than on the base, or the gates drop audit:tools', function(){
+			write(dir, 'quality-baseline.json', JSON.stringify({ tsc : { noUncheckedIndexedAccess : { 'src/index.ts' : 1 } }, cycles : 0 }));
+			write(dir, 'eslint-suppressions.json', JSON.stringify({ 'src/index.ts' : { 'no-x' : { count : 2 } } }));
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			var check = function(){ return node(dir, 'check-ratchets.mjs', [ 'main' ]); };
+			check().status.should.equal(0);
+			write(dir, 'quality-baseline.json', JSON.stringify({ tsc : { noUncheckedIndexedAccess : { 'src/index.ts' : 2 } }, cycles : 1 }));
+			write(dir, 'eslint-suppressions.json', JSON.stringify({ 'src/index.ts' : { 'no-x' : { count : 3 } }, 'src/b.ts' : { 'no-y' : { count : 1 } } }));
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'true', 'gate:fast' : 'npm run audit:tools && npm run build || true', check : 'npm run audit:tools' } }));
+			var r = check();
+			r.status.should.equal(1);
+			r.stderr.should.match(/noUncheckedIndexedAccess errors in src\/index\.ts went up: 1 → 2/);
+			r.stderr.should.match(/import cycles went up: 0 → 1/);
+			r.stderr.should.match(/src\/index\.ts: no-x: 2 → 3/);
+			r.stderr.should.match(/src\/b\.ts: no-y: 0 → 1/);
+			r.stderr.should.match(/audit:tools was taken out of the gate:fast script/);
+			r.stderr.should.match(/the audit:tools script no longer runs scripts\/audit-tools\.mjs as it did: "true"/);
+			r.stderr.should.not.match(/out of the check script/);
+		});
+
+		it('audit-tools refuses to count when tsc fails before reaching the files, instead of recording zeros @slow', function(){
+			var ts = JSON.parse(fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8'));
+			ts.compilerOptions.types = [ 'no-such-type-package' ];
+			write(dir, 'tsconfig.json', JSON.stringify(ts));
+			var r = audit([ '--update' ]);
+			r.status.should.not.equal(0);
+			r.stderr.should.match(/tsc --noUncheckedIndexedAccess failed before counting: error TS2688/);
+			fs.existsSync(path.join(dir, 'quality-baseline.json')).should.be.false();
+		});
+
+		it('check-ratchets keeps a workspace package\'s strict flags on, its own and those it inherits from the library', function(){
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strict : true } }));
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : false } }));
+			var r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag noUncheckedIndexedAccess was turned off in packages/sketch/tsconfig.json');
+			r.stderr.should.containEql('compiler flag exactOptionalPropertyTypes was turned off in packages/sketch/tsconfig.json');
+			// strict is on in the library's tsconfig.json, which the package extends
+			r.stderr.should.not.containEql('flag strict was');
+			// a flag the package inherits is held too: turned off in the package, or lost with the extends
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strict : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strict was turned off in packages/sketch/tsconfig.json');
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('packages/sketch/tsconfig.json no longer extends the library\'s tsconfig.json');
+			r.stderr.should.containEql('compiler flag strict was turned off in packages/sketch/tsconfig.json');
+			// a check that the inherited `strict` turns on, turned off by name
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strictNullChecks : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strictNullChecks was turned off in packages/sketch/tsconfig.json');
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, alwaysStrict : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag alwaysStrict was turned off in packages/sketch/tsconfig.json');
+			// a check set to null is unset for TypeScript, so `strict` still turns it on, and turning it off later is refused;
+			// a comment after a value and a trailing comma parse as TypeScript parses them (CodeRabbit on #336)
+			write(dir, 'packages/sketch/tsconfig.json', '{ "extends" : "../../tsconfig.json", "compilerOptions" : { "noUncheckedIndexedAccess" : true, // keep\n "exactOptionalPropertyTypes" : true, "strictNullChecks" : null, }, }');
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'nulls');
+			r = node(dir, 'check-ratchets.mjs', [ 'work' ]);
+			r.status.should.equal(0, r.stderr);
+			write(dir, 'packages/sketch/tsconfig.json', '{ "extends" : "../../tsconfig.json", "compilerOptions" : { "noUncheckedIndexedAccess" : true, // keep\n "exactOptionalPropertyTypes" : true, "strictNullChecks" : false, }, }');
+			r = node(dir, 'check-ratchets.mjs', [ 'work' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strictNullChecks was turned off in packages/sketch/tsconfig.json');
+			git(dir, 'checkout', '-q', '-f', 'work');
+			// the same flags, inherited or set, pass
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(0, r.stderr);
+			fs.rmSync(path.join(dir, 'packages'), { recursive : true });
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('packages/sketch/tsconfig.json was removed');
+		});
+
+		it('check-ratchets lets a flag leave the baseline only when tsconfig.json turns it on', function(){
+			write(dir, 'quality-baseline.json', JSON.stringify({ tsc : { noUncheckedIndexedAccess : { 'src/index.ts' : 1 }, exactOptionalPropertyTypes : { 'src/index.ts' : 1 } }, cycles : 0 }));
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			write(dir, 'quality-baseline.json', JSON.stringify({ tsc : {}, cycles : 0 }));
+			var r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.match(/noUncheckedIndexedAccess was dropped while tsconfig\.json leaves it off/);
+			r.stderr.should.match(/exactOptionalPropertyTypes was dropped/);
+			var ts = JSON.parse(fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8'));
+			ts.compilerOptions.noUncheckedIndexedAccess = true;
+			write(dir, 'tsconfig.json', JSON.stringify(ts));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.stderr.should.not.match(/noUncheckedIndexedAccess was dropped/);
+			r.stderr.should.match(/exactOptionalPropertyTypes was dropped/);
 		});
 	});
 });

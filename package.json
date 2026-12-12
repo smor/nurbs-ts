@@ -9,18 +9,19 @@
   },
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc -p .",
-    "typecheck": "tsc --noEmit -p .",
+    "build": "tsc -p . && tsc -b packages/constraints packages/sketch",
+    "typecheck": "tsc --noEmit -p . && tsc -b packages/constraints packages/sketch",
     "layers": "node scripts/check-layers.mjs",
     "lint": "eslint . --max-warnings $npm_package_config_maxLintWarnings",
     "test": "npm run build && mocha",
     "test:fast": "mocha",
-    "coverage": "npm run build && c8 --check-coverage --lines 95 --branches 89 --functions 91 --reporter=text-summary --reporter=html --reporter=lcov --include 'src/**' --exclude-after-remap mocha",
+    "coverage": "npm run build && c8 --check-coverage --lines 95 --branches 89 --functions 91 --reporter=text-summary --reporter=html --reporter=lcov --include 'src/**' --include 'packages/*/src/**' --exclude-after-remap mocha",
     "docs": "typedoc",
-    "check": "npm run typecheck && npm run layers && npm run lint && npm run ratchets && npm test",
-    "gate:fast": "npm run layers && npm run lint && npm run ratchets && npm run build && node scripts/gate-fast.mjs",
+    "check": "npm run typecheck && npm run layers && npm run lint && npm run ratchets && npm run audit:tools && npm test",
+    "gate:fast": "npm run layers && npm run lint && npm run ratchets && npm run audit:tools && npm run build && node scripts/gate-fast.mjs",
     "gate:full": "node scripts/gate-full.mjs",
     "check-slow": "node scripts/check-slow.mjs",
+    "apps": "npm run build && node examples/aalto-vessel.mjs out && node examples/swept-objects.mjs out && node examples/boolean-objects.mjs out && node examples/step-export.mjs out/step && npm run playground && npm run viewer && npm run editor && npm run docs",
     "prepare": "git config core.hooksPath .githooks || true",
     "demo:vessel": "npm run build && node examples/aalto-vessel.mjs",
     "demo:sweeps": "npm run build && node examples/swept-objects.mjs",
@@ -28,9 +29,13 @@
     "demo:step": "npm run build && node examples/step-export.mjs",
     "playground": "node playground/build.mjs",
     "viewer": "node viewer/build.mjs",
-    "ratchets": "node scripts/check-ratchets.mjs",
+    "ratchets": "node scripts/check-ratchets.mjs && node scripts/audit-strictness.mjs --check",
+    "audit:strictness": "node scripts/audit-strictness.mjs",
+    "audit:tools": "node scripts/audit-tools.mjs",
+    "cycles": "depcruise src",
     "editor": "node editor/build.mjs",
-    "schema": "node scripts/schema.mjs"
+    "schema": "node scripts/schema.mjs",
+    "check-page": "node scripts/check-page/build.mjs"
   },
   "keywords": [
     "NURBS",
@@ -48,6 +53,9 @@
     "src",
     "schema"
   ],
+  "workspaces": [
+    "packages/*"
+  ],
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@smor/workbench": "github:smor/workbench#v0.1.0",
@@ -58,8 +66,11 @@
     "@xyflow/react": "^13.0.3",
     "ajv": "^8.20.0",
     "c8": "^12.0.0",
+    "dependency-cruiser": "^17.4.3",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "knip": "^6.55.0",
     "manifold-3d": "^3.5.5",
     "mocha": "^10.6.0",
     "react": "^18.3.1",

@@ -5,22 +5,28 @@
 // Grammar (precedence low to high): sum := product (("+" | "-") product)*; product := unary (("*" | "/" | "%")
 // unary)*; unary := "-" unary | power; power := atom ("^" unary)?; atom := number | name | name "(" args ")" |
 // "(" sum ")". `^` is right-associative and binds tighter than unary minus on its left (-2^2 is -4), as in
-// mathematics. Names are parameters, or the constants pi and e. Functions: sin, cos, tan (radians), asin, acos,
+// mathematics. Names are parameters, or the constants pi and e. Functions: sin, cos, tan (radians), sind, cosd, tand
+// (degrees, exact at quarter turns), asin, acos,
 // atan, atan2, sqrt, abs, min, max, pow, floor, ceil, round, exp, log, sign, clamp(x, lo, hi), lerp(a, b, t),
 // rad(degrees), deg(radians).
 //
 // Only finite numbers come out: a division by zero or a square root of a negative is an error naming the
 // expression, never a NaN that surfaces three features later.
 
+import { Degrees } from "../core/Degrees.js";
+import { Fdlibm } from "../core/Fdlibm.js";
+
 type Token = { kind : "num", value : number, at : number } | { kind : "name", value : string, at : number } | { kind : "op", value : string, at : number };
 
 const FUNCTIONS : { [name : string] : { arity : [number, number], f : (...x : Array<number>) => number } } = {
-    sin : { arity : [1, 1], f : Math.sin }, cos : { arity : [1, 1], f : Math.cos }, tan : { arity : [1, 1], f : Math.tan },
-    asin : { arity : [1, 1], f : Math.asin }, acos : { arity : [1, 1], f : Math.acos }, atan : { arity : [1, 1], f : Math.atan },
-    atan2 : { arity : [2, 2], f : Math.atan2 }, sqrt : { arity : [1, 1], f : Math.sqrt }, abs : { arity : [1, 1], f : Math.abs },
-    min : { arity : [1, Infinity], f : Math.min }, max : { arity : [1, Infinity], f : Math.max }, pow : { arity : [2, 2], f : Math.pow },
+    sin : { arity : [1, 1], f : Fdlibm.sin }, cos : { arity : [1, 1], f : Fdlibm.cos }, tan : { arity : [1, 1], f : Fdlibm.tan },
+    // in degrees, exact at quarter turns (#231): sind(180) is 0, where sin(rad(180)) is 1.2e-16
+    sind : { arity : [1, 1], f : Degrees.sin }, cosd : { arity : [1, 1], f : Degrees.cos }, tand : { arity : [1, 1], f : Degrees.tan },
+    asin : { arity : [1, 1], f : Fdlibm.asin }, acos : { arity : [1, 1], f : Fdlibm.acos }, atan : { arity : [1, 1], f : Fdlibm.atan },
+    atan2 : { arity : [2, 2], f : Fdlibm.atan2 }, sqrt : { arity : [1, 1], f : Math.sqrt }, abs : { arity : [1, 1], f : Math.abs },
+    min : { arity : [1, Infinity], f : Math.min }, max : { arity : [1, Infinity], f : Math.max }, pow : { arity : [2, 2], f : Fdlibm.pow },
     floor : { arity : [1, 1], f : Math.floor }, ceil : { arity : [1, 1], f : Math.ceil }, round : { arity : [1, 1], f : Math.round },
-    exp : { arity : [1, 1], f : Math.exp }, log : { arity : [1, 1], f : Math.log }, sign : { arity : [1, 1], f : Math.sign },
+    exp : { arity : [1, 1], f : Fdlibm.exp }, log : { arity : [1, 1], f : Fdlibm.log }, sign : { arity : [1, 1], f : Math.sign },
     clamp : { arity : [3, 3], f : (x, lo, hi) => Math.max( lo, Math.min( hi, x ) ) },
     lerp : { arity : [3, 3], f : (a, b, t) => a + (b - a) * t },
     rad : { arity : [1, 1], f : (d) => d * Math.PI / 180 }, deg : { arity : [1, 1], f : (r) => r * 180 / Math.PI },
@@ -71,7 +77,7 @@ export class Expr {
         const power = () : number => {
             const at = peek() != null ? peek().at : text.length;
             const x = atom();
-            if (isOp( "^" )) { i++; return finite( Math.pow( x, unary() ), "the power", at ); }
+            if (isOp( "^" )) { i++; return finite( Fdlibm.pow( x, unary() ), "the power", at ); }
             return x;
         };
         const atom = () : number => {

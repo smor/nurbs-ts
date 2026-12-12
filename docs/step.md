@@ -19,7 +19,7 @@ writeFileSync("box.step", Step.write(r, { name: "rounded box", tolerance: 0.01 }
 | Entity | From |
 |---|---|
 | `B_SPLINE_SURFACE_WITH_KNOTS` (a complex entity with `RATIONAL_B_SPLINE_SURFACE` when weighted) | each face's surface, untouched |
-| `ADVANCED_FACE` + `FACE_BOUND`s | the face, `same_sense` from a vote of its triangles' normals against the surface normal |
+| `ADVANCED_FACE` + `FACE_BOUND`s | the face, `same_sense`: for a face kept from an operand, the Boolean's own flag (`TrimmedFace.reversed`), set when it kept the face, not a vote of its triangles, which a sliver's folded triangles can get wrong (#250); for a fillet or a fillet corner, still a vote of its triangles' normals against the surface normal (its flag does not say which way its triangles face yet) |
 | `EDGE_LOOP` of `ORIENTED_EDGE`s | the face's boundary loops, face on the left |
 | `EDGE_CURVE` on `B_SPLINE_CURVE_WITH_KNOTS` | an edge between two faces, shared by both |
 | `VERTEX_POINT` | a point where three or more faces meet (or one point of a closed edge), where an edge crosses a seam, or a pole |
@@ -48,7 +48,12 @@ see [exact-booleans.md](exact-booleans.md), step A2). `Step.writeShell` writes a
    at its centre) is written with its closed flag set, and each face on it is cut along the surface's seam, where its
    parameter jumps from the end of the domain back to the start. Where a loop crosses the seam a vertex goes on its
    edge; the stretches of the seam inside the face (bounded by those crossings, or by a pole) become seam edges, which
-   the face uses twice, once on each side of the cut. Every face is then a region of its parameter rectangle, which
+   the face uses twice, once on each side of the cut. A loop that runs through a pole (a boundary straight through a
+   disc's centre) has no angle there: it turns at the pole the way that keeps the face on its left, and if that turn
+   passes the seam, the crossing is the pole itself (#234). A stretch of a loop that runs along the seam itself (an edge
+   on the seam meridian of a surface of revolution, in a plane through its axis) has its face on the side the loop's
+   direction says, and crosses the seam where it leaves it; its p-curve is on that side too, left of the edge for the
+   face on its left and right of it for the face on its right (#233). Every face is then a region of its parameter rectangle, which
    is what kernels expect: without the cut, OpenCascade read the mug as four shells. A cut can split a face in two:
    a ring round a hole that the seam passes through is cut above and below the hole into two halves. Each region
    (an outer loop that turns the way the largest loop does, with the holes inside it) is then written as a face of its

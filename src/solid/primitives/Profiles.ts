@@ -1,6 +1,7 @@
 import { NurbsCurveData, Point } from "../../core/Data.js";
 import { Vec } from "../../core/Vec.js";
 import { CapLoop, Profile, ProfileDensity, ProfileSegment } from "./Profile.js";
+import { Fdlibm } from "../../core/Fdlibm.js";
 
 const TAU = 2 * Math.PI;
 
@@ -40,7 +41,7 @@ export class Profiles {
         const pts : Array<Point> = [];
         for (let i = 0; i < 2 * points; i++) {
             const r = i % 2 == 0 ? outer : inner, a = rotation + Math.PI * i / points;
-            pts.push( [r * Math.cos( a ), r * Math.sin( a ), 0] );
+            pts.push( [r * Fdlibm.cos( a ), r * Fdlibm.sin( a ), 0] );
         }
         return Profiles.polygon( pts, [0, 0, 0], density );
     }
@@ -50,7 +51,7 @@ export class Profiles {
     public static starPolygon( n : number, k : number, radius : number, rotation : number = Math.PI / 2, density : ProfileDensity = {} ) : Profile {
         Profiles.require( Number.isInteger( n ) && Number.isInteger( k ) && n >= 5 && k >= 2 && 2 * k < n, "a star polygon {n/k} needs whole n >= 5 and 2 <= k < n/2" );
         // the notch radius: the line from tip 0 to tip k crosses the line from tip 1 to tip 1 - k on the bisector
-        const inner = radius * Math.cos( Math.PI * k / n ) / Math.cos( Math.PI * (k - 1) / n );
+        const inner = radius * Fdlibm.cos( Math.PI * k / n ) / Fdlibm.cos( Math.PI * (k - 1) / n );
         return Profiles.star( n, radius, inner, rotation, density );
     }
 
@@ -68,12 +69,12 @@ export class Profiles {
             const a = Vec.normalized( Vec.sub( v, pts[(i + n - 1) % n] ) ), b = Vec.normalized( Vec.sub( pts[(i + 1) % n], v ) );
             const r = radii[i];
             if (!(r > 0)) return { start : v, end : v, arc : null as ProfileSegment | null };
-            const turn = Math.atan2( a[0] * b[1] - a[1] * b[0], Vec.dot( a, b ) ); // signed: > 0 at a convex corner
-            const d = r * Math.tan( Math.abs( turn ) / 2 );
+            const turn = Fdlibm.atan2( a[0] * b[1] - a[1] * b[0], Vec.dot( a, b ) ); // signed: > 0 at a convex corner
+            const d = r * Fdlibm.tan( Math.abs( turn ) / 2 );
             const p1 = Vec.sub( v, Vec.mul( d, a ) ), p2 = Vec.add( v, Vec.mul( d, b ) );
             const left : Point = [-a[1], a[0], 0];
             const c = Vec.add( p1, Vec.mul( turn > 0 ? r : -r, left ) );
-            const s0 = Math.atan2( p1[1] - c[1], p1[0] - c[0] );
+            const s0 = Fdlibm.atan2( p1[1] - c[1], p1[0] - c[0] );
             return { start : p1, end : p2, arc : Profile.arc( c, r, s0, s0 + turn, density.turn, false ) };
         } );
         // check that neighbouring roundings do not overlap along an edge
@@ -144,7 +145,7 @@ export class Profiles {
         Profiles.positive( radius, "radius" );
         Profiles.require( angle > 0 && angle < TAU, "a sector's angle is between 0 and a full turn" );
         const a0 = -angle / 2, a1 = angle / 2;
-        const p0 : Point = [radius * Math.cos( a0 ), radius * Math.sin( a0 ), 0], p1 : Point = [radius * Math.cos( a1 ), radius * Math.sin( a1 ), 0];
+        const p0 : Point = [radius * Fdlibm.cos( a0 ), radius * Fdlibm.sin( a0 ), 0], p1 : Point = [radius * Fdlibm.cos( a1 ), radius * Fdlibm.sin( a1 ), 0];
         return Profiles.checked( new Profile( [
             Profile.line( [0, 0, 0], p0, density.line ),
             Profile.arc( [0, 0, 0], radius, a0, a1, density.turn ),
@@ -224,13 +225,13 @@ export class Profiles {
         Profiles.require( sides >= 3 && sides % 2 == 1, "a Reuleaux polygon has an odd number of sides, 3 or more" );
         Profiles.positive( width, "width" );
         // the distance from a vertex to the two opposite ones is the width
-        const R = width / (2 * Math.sin( Math.PI * (sides - 1) / (2 * sides) ));
+        const R = width / (2 * Fdlibm.sin( Math.PI * (sides - 1) / (2 * sides) ));
         const v = Profiles.ring( sides, R, rotation );
         const segs : Array<ProfileSegment> = [];
         for (let i = 0; i < sides; i++) {
             const c = v[(i + (sides + 1) / 2) % sides], p = v[i], q = v[(i + 1) % sides];
-            const a0 = Math.atan2( p[1] - c[1], p[0] - c[0] );
-            let a1 = Math.atan2( q[1] - c[1], q[0] - c[0] );
+            const a0 = Fdlibm.atan2( p[1] - c[1], p[0] - c[0] );
+            let a1 = Fdlibm.atan2( q[1] - c[1], q[0] - c[0] );
             while (a1 < a0) a1 += TAU;
             segs.push( Profile.arc( c, width, a0, a1, density.turn ) );
         }
@@ -262,7 +263,7 @@ export class Profiles {
     }
 
     public static ring( n : number, radius : number, rotation : number ) : Array<Point> {
-        return Array.from( { length : n }, (_, i) => [radius * Math.cos( rotation + TAU * i / n ), radius * Math.sin( rotation + TAU * i / n ), 0] );
+        return Array.from( { length : n }, (_, i) => [radius * Fdlibm.cos( rotation + TAU * i / n ), radius * Fdlibm.sin( rotation + TAU * i / n ), 0] );
     }
 
     public static signedArea( pts : Array<Point> ) : number {

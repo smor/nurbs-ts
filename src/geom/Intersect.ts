@@ -1,7 +1,7 @@
 import { Intersect as EvalIntersect } from "../eval/Intersect.js";
 import { NurbsCurveData } from "../core/Data.js";
 import { CurveCurveIntersection, CurveSurfaceIntersection } from "../core/Intersections.js";
-import { Dispatcher } from "../exe/Dispatcher.js";
+import { promised } from "./Promised.js";
 import { ICurve } from "./ICurve.js";
 import { ISurface } from "./ISurface.js";
 import { NurbsCurve } from "./NurbsCurve.js";
@@ -31,7 +31,7 @@ export class Intersect {
     // The async version of `curves`
 
     public static curvesAsync( first : ICurve, second : ICurve, tol? : number) : Promise<Array<CurveCurveIntersection>> { if (tol == null) tol = 1e-3;
-        return Dispatcher.dispatchMethod( EvalIntersect, "curves", [first.asNurbs(), second.asNurbs(), tol ]);
+        return promised( () => EvalIntersect.curves( first.asNurbs(), second.asNurbs(), tol ) );
     }
 
     //Determine the intersection of a curve and a surface
@@ -53,7 +53,7 @@ export class Intersect {
     // The async version of `curveAndSurface`
 
     public static curveAndSurfaceAsync( curve : ICurve, surface : ISurface, tol? : number) : Promise<Array<CurveSurfaceIntersection>> { if (tol == null) tol = 1e-3;
-        return Dispatcher.dispatchMethod( EvalIntersect, "curveAndSurface", [curve.asNurbs(), surface.asNurbs(), tol ]);
+        return promised( () => EvalIntersect.curveAndSurface( curve.asNurbs(), surface.asNurbs(), tol ) );
     }
 
     //Determine the intersection of two surfaces
@@ -75,7 +75,7 @@ export class Intersect {
     // The async version of `surfaces`
 
     public static surfacesAsync( first : ISurface, second : ISurface, tol? : number) : Promise<Array<NurbsCurve>> { if (tol == null) tol = 1e-3;
-        return Dispatcher.dispatchMethod( EvalIntersect, "surfaces", [first.asNurbs(), second.asNurbs(), tol])
+        return promised( () => EvalIntersect.surfaces( first.asNurbs(), second.asNurbs(), tol ) )
             .then(function(cds){
                 return cds.map(function(cd : NurbsCurveData){ return new NurbsCurve(cd); });
             });
