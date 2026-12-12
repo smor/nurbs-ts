@@ -88,7 +88,7 @@ var worker = function () {
 };
 
 describe('the viewer draws from a glTF scene its worker writes (viewer/worker.ts, #194, D-13)', function () {
-	this.timeout(budget(900000));
+	this.timeout(budget(600000));
 	var w = null;
 	before(function () { w = worker(); });
 
