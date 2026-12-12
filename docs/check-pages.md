@@ -143,8 +143,11 @@ How it measures:
   never answers the whole request; the script checks beforehand that every edit gives a mesh no other edit gives. A document
   whose geometry is written in text (the freeform vessels of the pottery sample are profiles such as `"17 0; 23.2 3.9"`) has no
   such number: `--only <title> --edit <path>` names one by hand, and the first number written in that text is the one
-  multiplied. The page says when an edit was named by hand. Two warm-up
-  runs per build are dropped; then the builds alternate (before then after on even runs, after then before on odd runs), so
+  multiplied. The page says when an edit was named by hand. Before any run, each build's session warms its engine up
+  once (the owner's decision of 2026-12-12 on #194, as the browser's timings warm their pages up): `WARMUP_DOC`, a box and
+  a cylinder that every build makes, is evaluated once as a shelf and once as one output, on a view of its own, untimed
+  and not counted in the scene's time (each row records it under `warmup`, with the scene time it added: none). Two warm-up
+  runs of the sample per build are then dropped; then the builds alternate (before then after on even runs, after then before on odd runs), so
   that drift falls on both. The page shows the median and the 25th to 75th percentile of the runs.
 - The scene's share is measured inside each run, on the after build only: `Parts.lines` and `Parts.of` (which calls
   `Scenes.part`, the glTF scene as built: the edges, the split per face and its normals, the corners whose exact
@@ -168,7 +171,10 @@ How it measures:
 `--apps viewer` measures the viewer's examples instead (`--apps editor,viewer` both), on `--root` alone: their scene is
 written by the viewer's own worker (`viewer/worker.ts`, bundled against the built library and run with a stand-in `self`,
 as `test/testViewerScene.cjs` runs it), and there is no build before the phase that wrote one, so only the scene's own time
-is measured: the time in `ViewScene.of` and `Scenes.transfer` per answer, 2 warm-ups then `--runs` timed answers per example.
+is measured: the time in `ViewScene.of` and `Scenes.transfer` per answer. First every example is answered once, untimed,
+before any is timed (the warm-up, recorded under `viewer.warmup`; without it the first example, the exact circle, paid for
+compiling `ViewScene.of`: 0.19 ms against 0.024 ms timed after the other curves), then 2 warm-ups and `--runs` timed answers
+per example.
 It goes under `viewer` in speed.json, and the browser's band (below, `--time`) divides it. Each editor row also keeps the
 scene's own time per run (`sceneMs`); for a row written before it did, `sceneMsOf` recovers it from the run's share and time.
 

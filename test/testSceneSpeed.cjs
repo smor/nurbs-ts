@@ -206,6 +206,44 @@ describe('the check page: the speed table (#194)', function () {
 		twice.transferred.reason.should.match(/listed twice/);
 	});
 
+	it('warms each session\'s engine up once before its first run, untimed and not counted as the scene (#194)', async function () {
+		var P = lib.Parts, w = S.wrapParts(lib), wrappedOf = P.of, built = 0, sess = null;
+		P.of = function () { built++; return wrappedOf.apply(P, arguments); };
+		try {
+			sess = S.session(lib, w.stats, null);
+			var warm = await sess.warmup();
+			// the warm-up ran the scene path: a shelf of two outputs (two scenes each) and one output (two scenes)
+			built.should.equal(6);
+			warm.replies.should.be.above(4);
+			warm.ms.should.be.above(0);
+			// and none of it was counted
+			warm.sceneCounted.should.equal(0);
+			warm.callsCounted.should.equal(0);
+			w.stats.acc.should.equal(0);
+			w.stats.calls.should.equal(0);
+			// a run after it is counted as before, and the warm-up's view kept nothing the timed view could take
+			var doc = JSON.parse(JSON.stringify(S.WARMUP_DOC));
+			doc.nodes.a.in.width = 31;
+			var r = await sess.run(doc, true);
+			(r.error === undefined).should.be.true(String(r.error));
+			r.scene.should.be.above(0);
+			r.calls.should.equal(4, 'both outputs built on the timed view: A changed, and B was kept only on the warm-up view');
+			// counted from the run's start: what it spent until its redraw reply, and then its view parts
+			w.stats.acc.should.be.aboveOrEqual(r.scene);
+		} finally {
+			if (sess !== null) await sess.close();
+			P.of = wrappedOf; w.restore();
+		}
+	});
+
+	it('answers every viewer example once, untimed, before it times any (#194)', async function () {
+		var rows = await S.viewerSceneTimes(path.join(__dirname, '..'), { runs : 1, warmups : 0, only : 'circle' });
+		rows.warmup.examples.should.equal(1);
+		rows.warmup.sceneMs.should.be.above(0);
+		rows.length.should.equal(1);
+		rows[0].sceneMs.all.length.should.equal(1, 'the warm-up answer is not among the timed ones');
+	});
+
 	it('times the copies and surface checks of the kept scenes with the scene, when the build has them (#194)', async function () {
 		var K = await S.loadKept(path.join(__dirname, '..'));
 		(K !== null).should.be.true('this build keeps scenes');

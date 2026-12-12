@@ -270,19 +270,55 @@ export async function loadKept(root) {
 
 // ------------------------------------------------------------------------------------------------ a session and its runs
 
-// an engine served on a real MessageChannel, and a client of it: what an editing session is. `run` is one edit (runOnce),
-// `log` the recorder's entries, `close` ends it.
+/**
+ * The warm-up document (the owner's decision of 2026-12-12 on #194): a box and a cylinder, two outputs, made by every
+ * build. Before a session times anything, its engine evaluates it once as a shelf and once as one output, untimed and
+ * uncounted, each on a view of its own (so that the timed view starts with nothing kept, and each request builds): the
+ * engine's scene path (the meshes, their edges, `Parts.of`, the hand-over) is then compiled before the first sample's
+ * first run, on both builds alike, as the browser's timings warm up their pages before timing.
+ */
+export const WARMUP_DOC = Object.freeze({
+	version: 2,
+	nodes: { a: { type: 'primitive/box', in: { width: 30, depth: 20, height: 10 } }, b: { type: 'primitive/cylinder', in: { radius: 12, height: 25 } } },
+	outputs: { A: '@a', B: '@b' },
+});
+
+// one untimed request of the warm-up on its own view, until done: its replies counted, nothing timed or counted as scene
+function warmOnce(client, view, seq, shelf) {
+	return new Promise((resolve, reject) => {
+		let replies = 0;
+		const stop = view.listen(r => {
+			if (r.seq !== seq) return;
+			replies++;
+			if (r.kind === 'refused') { stop(); reject(new Error(`the warm-up was refused: ${r.error}`)); }
+			if (r.kind === 'done') { stop(); resolve(replies); }
+		});
+		view.evaluate({ doc: structuredClone(WARMUP_DOC), seq, shelf, ...(shelf ? {} : { output: 'A' }) });
+	});
+}
+
+// an engine served on a real MessageChannel, and a client of it: what an editing session is. `warmup` is the warm-up
+// (WARMUP_DOC, run once when the session starts, before any run), `run` one edit (runOnce), `log` the recorder's entries,
+// `close` ends it.
 export function session(lib, stats, filter) {
 	const channel = new MessageChannel();
 	const rec = recorder(channel, { filter, snap: () => ({ scene: stats ? stats.acc : 0 }) });
 	lib.Engine.serve(rec.port);
 	const client = new lib.EngineClient(channel.port2);
 	const s = { lib, channel, rec, client, view: client.view('speed'), seq: 0 };
+	const warm = (async () => {
+		if (stats && stats.active) throw new Error('the warm-up must not be timed');
+		// each request on a view of its own, so that the second builds its scenes too rather than take the first one's
+		const t = performance.now(), scene0 = stats ? stats.acc : 0, calls0 = stats ? stats.calls : 0;
+		const replies = await warmOnce(client, client.view('warm-up shelf'), 1, true) + await warmOnce(client, client.view('warm-up one'), 1, false);
+		return { ms: performance.now() - t, replies, sceneCounted: stats ? stats.acc - scene0 : 0, callsCounted: stats ? stats.calls - calls0 : 0 };
+	})();
 	return {
 		pid: process.pid,
-		run: (doc, shelf) => runOnce(s, doc, shelf, stats),
+		warmup: () => warm,
+		run: async (doc, shelf) => { await warm; return runOnce(s, doc, shelf, stats); },
 		log: async () => rec.log,
-		close: async () => { client.close(); channel.port1.close(); channel.port2.close(); },
+		close: async () => { await warm.catch(() => null); client.close(); channel.port1.close(); channel.port2.close(); },
 	};
 }
 
@@ -297,6 +333,7 @@ function apart(root, wrap) {
 	const ready = ask({ type: 'init', root, wrap });
 	return {
 		pid: child.pid,
+		warmup: () => ready,
 		run: async (doc, shelf) => { await ready; return ask({ type: 'run', doc, shelf }); },
 		log: async () => { await ready; return ask({ type: 'log' }); },
 		close: async () => { try { await ready; await ask({ type: 'close' }); } catch { /* already gone */ } child.kill(); },
@@ -402,6 +439,9 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 			bytes: { before: bytesOf('before'), after: bytesOf('after') },
 			transferred: transferOf(await sessions.after.log()), transferredBefore: transferOf(await sessions.before.log()),
 			distinct: new Set(fingerprints).size === fingerprints.length,
+			// the warm-up each build's session ran before its first run (WARMUP_DOC): its time, its replies, and the scene
+			// time and Parts.of calls it added to the counted ones (none: it runs before the timers count)
+			warmup: { before: await sessions.before.warmup(), after: await sessions.after.warmup() },
 			wrapped: { calls, meshReplies }, cornerNormals,
 			// the process each build ran in
 			processes: { before: sessions.before.pid, after: sessions.after.pid },
@@ -449,7 +489,9 @@ const timedStatic = (owner, name, stats) => {
  * (viewer/worker.ts of `root`), bundled with esbuild against the built library and run with a stand-in `self`, as
  * test/testViewerScene.cjs runs it, answers `{ id, example }` as it does in the page; the time spent in `ViewScene.of` (the
  * Inspect view made into a glTF scene) and `Scenes.transfer` (its buffers listed for the hand-over) is the scene's. Each
- * example is asked `warmups` times, then `runs` timed times (the worker keeps its caches, as in the page). There is no build
+ * example is first asked once, untimed, all of them before any is timed (the warm-up, `warmup` on the returned list:
+ * the examples answered and the scene time set aside), then each is asked `warmups` times, then `runs` timed times (the
+ * worker keeps its caches, as in the page). There is no build
  * before to compare with here: the viewer's scene is new in this phase, and the browser's before-and-after times are
  * screens.mjs --time's.
  * @returns per example `{ id, title, group, runs, sceneMs, workerMs }` (`workerMs`: the worker's whole answer, its `ms`)
@@ -469,6 +511,18 @@ export async function viewerSceneTimes(root, { runs, warmups = 2, only = null } 
 	if (examples.length === 0) throw new Error(`no viewer example ${JSON.stringify(only)}`);
 	const rows = [];
 	let id = 0;
+	// the warm-up (the owner's decision of 2026-12-12 on #194): one untimed answer for every example, before any is timed,
+	// so that ViewScene.of is compiled before the first example's runs and the first example does not pay for it alone (the
+	// exact circle's 0.19 ms, against 0.024 ms timed after the other curves). Its scene time is set aside, not counted
+	const warm = { examples: 0, sceneMs: 0 };
+	for (const e of examples) {
+		posted.length = 0; stats.acc = 0;
+		self.onmessage({ data: { id: ++id, example: e.id } });
+		if (posted.length !== 1 || !posted[0].ok) throw new Error(`the viewer's worker could not show ${e.id} in the warm-up`);
+		warm.examples++; warm.sceneMs += stats.acc;
+	}
+	stats.acc = 0;
+	rows.warmup = warm;
 	for (const e of examples) {
 		const scene = [], worker = [];
 		for (let j = 0; j < warmups + runs; j++) {
@@ -531,7 +585,7 @@ export async function run(argv, log = () => {}) {
 	if (apps.includes('viewer')) {
 		const examples = await viewerSceneTimes(opt.root, { runs, warmups: 2, only: editor ? null : opt.only });
 		for (const e of examples) log(`viewer ${e.title}: the scene ${e.sceneMs.median.toFixed(2)} ms of the worker's ${e.workerMs.median.toFixed(1)} ms`);
-		viewer = { commit: commitOf(opt.root), runs, warmups: 2, examples };
+		viewer = { commit: commitOf(opt.root), runs, warmups: 2, warmup: examples.warmup, examples };
 	}
 	return {
 		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, commit: commitOf(opt.root), before: editor ? commitOf(opt.before) : null, samples: rows, ...(viewer ? { viewer } : {}) },
