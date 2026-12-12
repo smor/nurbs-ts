@@ -46,9 +46,10 @@ export interface SolveOptions {
      * The hard constraints win: a dragged point that a constraint holds ends where the constraint puts it. A target
      * where an equation has no finite value (sqrt of a negative number, a division by zero, at any node of its tree, see
      * `Expr.residual`) starts the solve there, and the solve reports that equation not held, with no retry from the
-     * recorded values (one method, no cascade); the caller drops the preview. So does a target where the Jacobian of an
-     * unsatisfied equation is zero (x² - 1 = 0 dragged to x = 0): no step moves the start, and the solve stops at once,
-     * "not-converged". The drag is not part of the system: the next solve without it starts from the recorded values
+     * recorded values (one method, no cascade); the caller drops the preview. So does a target where the whole
+     * Jacobian of a component with an unsatisfied equation is zero (x² - 1 = 0 alone, dragged to x = 0): no step moves
+     * the start, and that component stops at once, "not-converged". A zero row alone does not stop it: the component's
+     * other equations can still move the shared unknowns. The drag is not part of the system: the next solve without it starts from the recorded values
      * again.
      */
     readonly drag? : readonly Drag[];

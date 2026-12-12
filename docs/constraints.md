@@ -88,9 +88,11 @@ drags and the largest residual. The same system gives the same bits on every run
   coincide; a solve that starts there stops at once, "not-converged". The sketch (#322) writes such distances so that
   they have one (squared, or from a recorded orientation).
 * **A drag to a dead start.** A drag starts its variable at the target. Where an equation has no finite value there (a
-  square root of a negative number, a division by zero, at any node of its tree), or where an unsatisfied equation's
-  derivatives are all zero (x² − 1 = 0 dragged to x = 0), the solve cannot step and reports "not-converged", with the
-  equation not held. It does not retry from the recorded values (one method); the caller drops the preview.
+  square root of a negative number, a division by zero, at any node of its tree), or where the whole Jacobian of a
+  component with an unsatisfied equation is zero (x² − 1 = 0 alone, dragged to x = 0), the solve cannot step and reports
+  "not-converged", with the equation not held (a zero row alone does not stop it: the component's other equations can
+  still move the shared unknowns). It does not retry from the recorded values (one method); the caller drops the
+  preview.
 * **Residuals through an infinity.** A residual is computed with `Expr.residual`, which gives NaN as soon as any node of
   the tree is not finite, so `1/(1/x) − x` at x = 0 is not held even though plain `evaluate` gives 0.
 * **Within the tolerance.** Two equations that contradict each other by less than 2 × `RESIDUAL_TOLERANCE` both count as
