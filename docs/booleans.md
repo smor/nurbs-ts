@@ -101,6 +101,16 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
    This handles any expression over any number of solids in one pass. `union`, `intersection` and `difference` are
    one-line wrappers, and the mug is `(body || handle) && !cavity`.
 
+   Each region is classified on its own, and nothing yet ties neighbours' answers together. The rule that should
+   (Hoffmann, "Geometric and Solid Modeling", Morgan Kaufmann, 1989, section 4.2) is measured: `RegionGraph`
+   (`src/solid/BooleanRegions.ts`) links two regions of one solid that share edges of the welded mesh. Across an own edge
+   of the solid they lie on the same side of every other solid; across a seam with solid *j* they lie on opposite sides
+   of *j*. `report.regionConflicts` counts the pairs of linked regions, and the solid, whose classification breaks that
+   rule, each a region misclassified; `report.regionLinks` counts the links by kind (own, seam, mixed: a link that is
+   both, or whose cut has no single other solid, carries no rule). It changes no result. Carrying the exact seam sides
+   through the graph instead of classifying each region apart is stage 3 of #250, parked until milestone 4
+   (`docs/plans/boolean-propagation.md`): on the fuzz cases, 9 evaluations have conflicts today.
+
 ### Skipping pairs that cannot reach the result
 
 With three operands or more, a pair of faces is skipped when no point where they meet can be on the result's

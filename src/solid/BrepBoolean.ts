@@ -7,6 +7,7 @@ import { BrepFace, BrepSolid, FaceCut, FaceMesher, FaceTessellation, Welder } fr
 import { IntersectionCurve, SurfaceIntersect } from "./SurfaceIntersect.js";
 import { IntersectionCertificate } from "./IntersectionCertificate.js";
 import { MeshBVH } from "./MeshBVH.js";
+import { RegionFace, RegionGraph } from "./BooleanRegions.js";
 import { BrepEdges, DomainSide, SolidEdge } from "./BrepEdges.js";
 import { Fillet, FilletRadius, FilletResult, FilletShape, FilletSide } from "./Fillet.js";
 import { FilletCorner, OpenBlend, ThirdEdge } from "./FilletCorner.js";
@@ -99,6 +100,12 @@ export interface BooleanResult {
         // branches found on no curve)
         certificate? : { pairs : number, proven : number,
                          unproven : Array<{ solids : [number, number], faces : [number, number], unresolved : number, missed : number }> };
+        // pairs of neighbouring regions (and the solid) whose sides break the rule of `RegionGraph`: across an own
+        // edge the same side of every other solid, across a seam with a solid the other side of it. Each is a
+        // region the classification got wrong (#250)
+        regionConflicts : number;
+        // the links between neighbouring regions of one solid, by kind (`RegionLink`)
+        regionLinks : { own : number, seam : number, mixed : number };
     };
 }
 
@@ -690,9 +697,16 @@ export class BrepBoolean {
         let faceOf : Array<number> = [];
         let cornerUV : Array<[UV, UV, UV] | null> = [];
         let patchXY : Array<[XY, XY, XY] | null> = [];
+        // the regions of every face, and the sides each was given (null: not classified, or on a face of another
+        // solid), for the rule that ties neighbours' sides together (`RegionGraph`)
+        const regionFaces : Array<RegionFace> = [];
+        const regionSides : Array<Array<boolean> | null> = [];
         solids.forEach( (solid, si) => solid.faces.forEach( (face, fi) => {
             const t = FaceMesher.mesh( face, cuts[si][fi], welder );
             const regions = BrepBoolean.regions( t );
+            regionFaces.push( { solid : si, face : fi, t : t, regions : regions } );
+            const sidesAt = regionSides.length;
+            for (let k = 0; k < regions.length; k++) regionSides.push( null );
             // the regions kept, with their sides; emitted once all are known: twins both kept are dropped (see
             // `FaceTessellation.twins`)
             const keptRegions : Array<{ reg : Array<number>, flip : boolean }> = [];
@@ -715,7 +729,7 @@ export class BrepBoolean {
             // (the face's other regions are kept with the material on one side: a corner filled in has it there too)
             const fills : Array<{ reg : Array<number> }> = [];
             let keptFlip : boolean | null = null;
-            for (const reg of regions) {
+            for (const [ri, reg] of regions.entries()) {
                 // a trimmed face keeps the regions inside its trims (at the middle of the region's largest triangle)
                 if (face.trims != null) {
                     let big = reg[0], ba = -1;
@@ -745,6 +759,7 @@ export class BrepBoolean {
                 // on a face of another solid (coincident faces): just behind the region, that solid is inside where
                 // its face points the same way, outside where it points against; just in front, the reverse
                 const on = BrepBoolean.coincident( face, t, reg, si, solids, weldTol * 50 );
+                if (on.size == 0) regionSides[sidesAt + ri] = inside;
                 const fin = expr( inside.map( (x, k) => k == si ? true : on.has( k ) ? on.get( k ) as boolean : x ) );
                 const fout = expr( inside.map( (x, k) => k == si ? false : on.has( k ) ? !on.get( k ) : x ) );
                 if (runoutTag >= 0) {
@@ -805,9 +820,20 @@ export class BrepBoolean {
         cornerUV = cornerUV.filter( (_, k) => kept( k ) );
         patchXY = patchXY.filter( (_, k) => kept( k ) );
         out.compact(); // drops the same degenerate triangles
+        // the neighbours whose sides disagree with the edge between them: each is a region misclassified
+        const graph = RegionGraph.build( regionFaces, (s, g) => {
+            if (g < 0 || g >= runs.length || runs[g].own) return -1;
+            const e = curves[runs[g].ci];
+            if (e.trim || (e.solids[0] != s && e.solids[1] != s)) return -1;
+            return e.solids[0] == s ? e.solids[1] : e.solids[0];
+        } );
+        const regionConflicts = graph.conflicts( n => regionSides[n], solids.length ).length;
+        const regionLinks = { own : 0, seam : 0, mixed : 0 };
+        for (const l of graph.links) regionLinks[l.kind]++;
         return { mesh : out, faces : faces, faceOf : faceOf, cornerUV : cornerUV, patchXY : patchXY, curves : curves, fillets : filletInfo, corners : cornerInfo, report : {
             manifold : out.checkClosedManifold(), volume : out.signedVolume(), intersectionCurves : curves.length, tangentContacts : tangentContacts, maxCurveError : maxErr,
-            fillets : blends.length, filletsFailed : failed, filletsSkipped : skipped, filletsReduced : reduced.count, facePairs : facePairs, certificate : certificate } };
+            fillets : blends.length, filletsFailed : failed, filletsSkipped : skipped, filletsReduced : reduced.count, facePairs : facePairs, certificate : certificate,
+            regionConflicts : regionConflicts, regionLinks : regionLinks } };
     }
 
     // Drop a closed branch that only retraces part of another branch: where a branch ends on a face's edge, the marcher
