@@ -71,6 +71,15 @@ describe("Expr (packages/constraints, #320)", function(){
 		x.div(1e-310).derivative(0).evaluate([ 0, 0 ]).should.equal(Infinity);
 	});
 
+	it('as a residual, is NaN as soon as any node is not finite, even where a later operation brings it back', function(){
+		var e = num(1).div(num(1).div(x)).minus(x); // 1 / (1 / x) - x
+		e.evaluate([ 0, 0 ]).should.equal(0); // 1 / Infinity - 0
+		e.residual([ 0, 0 ]).should.be.NaN();
+		e.residual([ 2, 0 ]).should.equal(e.evaluate([ 2, 0 ]));
+		x.minus(4).sqrt().residual([ 3, 0 ]).should.be.NaN();
+		x.times(1e300).times(1e300).times(0.5e-300).residual([ 1, 0 ]).should.be.NaN(); // overflows on the way
+	});
+
 	it('visits a shared node once: a tree of 2^40 paths and 41 nodes is read, differentiated and evaluated at once', function(){
 		var e = x;
 		for (var i = 0; i < 40; i++) e = e.plus(e);

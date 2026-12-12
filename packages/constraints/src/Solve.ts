@@ -44,9 +44,12 @@ export interface SolveOptions {
      * weighs DRAG_WEIGHT times more than another unknown in the minimum-norm step, so the solve keeps it near the target
      * and moves the rest of the system instead: to first order, the solution nearest the target in that weighted norm.
      * The hard constraints win: a dragged point that a constraint holds ends where the constraint puts it. A target
-     * outside an equation's domain (sqrt of a negative number) starts the solve where that equation has no value, and the
-     * solve reports it not held, with no retry from the recorded values (one method, no cascade); the caller drops the
-     * preview. The drag is not part of the system: the next solve without it starts from the recorded values again.
+     * where an equation has no finite value (sqrt of a negative number, a division by zero, at any node of its tree, see
+     * `Expr.residual`) starts the solve there, and the solve reports that equation not held, with no retry from the
+     * recorded values (one method, no cascade); the caller drops the preview. So does a target where the Jacobian of an
+     * unsatisfied equation is zero (x² - 1 = 0 dragged to x = 0): no step moves the start, and the solve stops at once,
+     * "not-converged". The drag is not part of the system: the next solve without it starts from the recorded values
+     * again.
      */
     readonly drag? : readonly Drag[];
 }
@@ -196,7 +199,7 @@ export function solve( system : System, options : SolveOptions = {} ) : SolveRes
     let maxResidual = 0;
     const constraints = system.constraints.map( ( c ) : ConstraintResult => {
         if (c.kind === "equation") {
-            const residual = c.expr.evaluate( x );
+            const residual = c.expr.residual( x );
             const a = Math.abs( residual );
             if (!( a <= maxResidual )) maxResidual = Number.isNaN( a ) ? Infinity : a; // a NaN residual is the largest
             return { name : c.name, kind : c.kind, by : "residual", residual, status : a <= RESIDUAL_TOLERANCE ? "held" : "not-held" };
@@ -246,7 +249,7 @@ function solveComponent( exprs : readonly Expr[], ks : readonly number[], col : 
     const residuals = ( out : Float64Array ) : number => {
         writeValues();
         let cost = 0;
-        for (let i = 0; i < m; i++) { const v = get( exprs, i ).evaluate( x ); out[i] = v; cost += v * v; }
+        for (let i = 0; i < m; i++) { const v = get( exprs, i ).residual( x ); out[i] = v; cost += v * v; }
         return cost;
     };
     const jacobian = () : void => {

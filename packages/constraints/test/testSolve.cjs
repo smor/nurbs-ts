@@ -134,6 +134,29 @@ describe("solve (packages/constraints, #320)", function(){
 		});
 	});
 
+	describe('a start where no step can be taken', function(){
+		it('reports an equation computed through an infinity as not held, never as held', function(){
+			var s = new lib.System();
+			var x = s.variable('x', 0);
+			s.equation('1/(1/x) = x', lib.num(1).div(lib.num(1).div(x.expr)).minus(x.expr));
+			var r = lib.solve(s);
+			r.status.should.equal('not-converged');
+			r.constraints[0].status.should.equal('not-held');
+			r.maxResidual.should.equal(Infinity);
+		});
+
+		it('a drag to where the Jacobian of an unsatisfied equation is zero stops at once, not converged', function(){
+			var s = new lib.System();
+			var x = s.variable('x', 1);
+			s.equation('x² = 1', x.expr.square().minus(1));
+			var r = lib.solve(s, { drag : [ { variable : x, to : 0 } ] });
+			r.status.should.equal('not-converged');
+			r.value('x').should.equal(0);
+			r.constraints[0].status.should.equal('not-held');
+			lib.solve(s).status.should.equal('solved'); // without the drag, from the recorded x = 1
+		});
+	});
+
 	describe('minimum-norm steps from the start', function(){
 		it('a point held only on a circle moves straight to it, the shortest way', function(){
 			[ [ 3, 4 ], [ -0.5, 0.25 ], [ 100, -1 ] ].forEach(function(at){

@@ -115,28 +115,38 @@ export class Expr {
      * derivatives share their operands) is evaluated once per call: the work is linear in the number of distinct nodes.
      */
     evaluate( x : ArrayLike<number> ) : number {
-        return this.evalIn( x, new Map<Expr, number>() );
+        return this.evalIn( x, new Map<Expr, number>(), false );
     }
 
-    private evalIn( x : ArrayLike<number>, memo : Map<Expr, number> ) : number {
+    /**
+     * The value of the tree as a residual: like `evaluate`, but NaN as soon as any node's value is not finite, even when
+     * a later operation would bring it back (`1 / (1 / x)` at x = 0 is NaN here, 0 in `evaluate`). A residual computed
+     * through an infinity or a NaN says nothing about whether its equation holds, so the solver never counts it as held.
+     */
+    residual( x : ArrayLike<number> ) : number {
+        return this.evalIn( x, new Map<Expr, number>(), true );
+    }
+
+    private evalIn( x : ArrayLike<number>, memo : Map<Expr, number>, finite : boolean ) : number {
         if (this.kind === "const") return this.value;
         if (this.kind === "var") {
             const v = x[this.value];
             if (v === undefined) throw new Error( `no value for variable ${String( this.value )}` );
-            return v;
+            return finite && !Number.isFinite( v ) ? NaN : v;
         }
         const known = memo.get( this );
         if (known !== undefined) return known;
-        const a = arg( this.args[0] ).evalIn( x, memo );
+        const a = arg( this.args[0] ).evalIn( x, memo, finite );
         let r : number;
         switch (this.kind) {
             case "neg": r = -a; break;
             case "sqrt": r = Math.sqrt( a ); break;
-            case "add": r = a + arg( this.args[1] ).evalIn( x, memo ); break;
-            case "sub": r = a - arg( this.args[1] ).evalIn( x, memo ); break;
-            case "mul": r = a * arg( this.args[1] ).evalIn( x, memo ); break;
-            case "div": r = a / arg( this.args[1] ).evalIn( x, memo ); break;
+            case "add": r = a + arg( this.args[1] ).evalIn( x, memo, finite ); break;
+            case "sub": r = a - arg( this.args[1] ).evalIn( x, memo, finite ); break;
+            case "mul": r = a * arg( this.args[1] ).evalIn( x, memo, finite ); break;
+            case "div": r = a / arg( this.args[1] ).evalIn( x, memo, finite ); break;
         }
+        if (finite && !Number.isFinite( r )) r = NaN; // NaN then flows through every later operation to the root
         memo.set( this, r );
         return r;
     }
