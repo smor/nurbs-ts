@@ -26,8 +26,9 @@ const yieldToQueue = () => new Promise<void>( res => setTimeout( res, 0 ) );
 const messageOf = ( err : unknown ) : string => err instanceof Error ? err.message : String( err );
 
 // The engine's packed meshes go into working buffers (Meshes, PackOptions): each feeds sceneOf at once, before any await,
-// and Scenes.part copies it into the scene's own buffer, so the next packing may overwrite it (#194)
-const REUSE = { reuse : true } as const;
+// and Scenes.part copies it into the scene's own buffer, so the next packing may overwrite it (#194). Their corner normals
+// are kept with the result, so an output the edit did not change is not projected on its surfaces again (02-08 on #194).
+const REUSE = { reuse : true, keep : true } as const;
 
 // A result's edges and seams (`Parts.lines`), or why they could not be drawn
 const linesOf = ( r : GraphResult ) : PartLines | { error : string } => {

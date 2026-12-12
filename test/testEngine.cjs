@@ -140,6 +140,65 @@ describe("engine (src/engine)", function () {
 		Array.from(q.normal).should.eql([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 	});
 
+	it("keeps the corner normals with keep: a result packed again gives the bytes of a fresh packing, and normals computed on surfaces the exact shell then moved are not taken (#194, #220)", function () {
+		var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
+		var same = function (got, want, what) {
+			['pos', 'idx', 'face', 'normal'].forEach(function (k) {
+				Buffer.compare(bytes(got[k]), bytes(want[k])).should.equal(0, what + ' ' + k + ' byte for byte');
+			});
+			got.names.should.eql(want.names, what + ' names');
+		};
+		var copy = function (p) { return { pos : p.pos.slice(), idx : p.idx.slice(), face : p.face.slice(), normal : p.normal.slice(), names : p.names.slice() }; };
+		// wall-bracket's bracket: building its exact shell (the view mesh) moves control points of five of its surfaces by
+		// rounding, so its analysis normals differ before and after (#220, docs/engine.md)
+		var file = doc('editor/samples/wall-bracket.graph.json'), g = new lib.Graph(), r = g.evaluate(file, { output : 'bracket' });
+		var first = copy(lib.Meshes.analysis(r, { reuse : true, keep : true }));
+		same(first, lib.Meshes.analysis(r), 'the analysis mesh, kept');
+		// taken from what was kept: a result packed again with keep is the same (and much faster, with no projection)
+		var t = process.hrtime.bigint(), again = copy(lib.Meshes.analysis(r, { reuse : true, keep : true }));
+		var kept = Number(process.hrtime.bigint() - t) / 1e6;
+		t = process.hrtime.bigint(); lib.Meshes.analysis(r); var computed = Number(process.hrtime.bigint() - t) / 1e6;
+		same(again, first, 'the analysis mesh from what was kept');
+		kept.should.be.below(computed, 'kept ' + kept.toFixed(1) + ' ms, computed ' + computed.toFixed(1) + ' ms');
+		// the view mesh builds the exact shell: the analysis normals kept before it are not taken any more
+		var view = copy(lib.Meshes.view(g, r, { reuse : true, keep : true }));
+		same(view, lib.Meshes.view(g, r), 'the view mesh, kept');
+		same(copy(lib.Meshes.view(g, r, { reuse : true, keep : true })), view, 'the view mesh from what was kept');
+		var after = copy(lib.Meshes.analysis(r, { reuse : true, keep : true }));
+		same(after, lib.Meshes.analysis(r), 'the analysis mesh after the shell, kept again');
+		Buffer.compare(bytes(after.normal), bytes(first.normal)).should.not.equal(0, 'the shell moved the surfaces: other normals');
+		same(copy(lib.Meshes.analysis(r, { reuse : true, keep : true })), after, 'the analysis mesh after the shell, from what was kept');
+		// the same result from the graph's cache, after an edit elsewhere in the document: what was kept, the same bytes
+		var r2 = g.evaluate(file, { output : 'bracket' });
+		(r2.result === r.result).should.be.true('a cache hit');
+		same(copy(lib.Meshes.analysis(r2, { reuse : true, keep : true })), lib.Meshes.analysis(r2), 'a cache hit, analysis');
+		same(copy(lib.Meshes.view(g, r2, { reuse : true, keep : true })), lib.Meshes.view(g, r2), 'a cache hit, view');
+	});
+
+	it("checks once per result whether its mesh is closed: a cached result's export mesh is the same, and its mesh's edges are not sorted again (#194)", function () {
+		// two results with no exact shell of their own: Graph.exportMesh asks whether the result's mesh is closed (an open
+		// one exports that mesh as it is, #162) before it meshes the exact shell
+		var g = new lib.Graph(), calls = 0, real = lib.TriMesh.prototype.checkClosedManifold;
+		var a = g.evaluate(doc('test/fixtures/export-open/N-stacked-rings.graph.json'), { output : 'solid' });
+		var b = g.evaluate(doc('editor/samples/wall-bracket.graph.json'), { output : 'bracket' });
+		(a.shell == null && b.shell == null).should.be.true('no exact shell of their own');
+		lib.TriMesh.prototype.checkClosedManifold = function () { calls++; return real.call(this); };
+		try {
+			var a1 = g.exportMesh(a, 'view'), b1 = g.exportMesh(b, 'view');
+			calls.should.equal(2, 'once for each result, the first time');
+			calls = 0;
+			var a2 = g.exportMesh(a, 'view'), b2 = g.exportMesh(b, 'view');
+			calls.should.equal(0, 'asked again: answered from what was checked');
+			a2.mesh.should.equal(a1.mesh); b2.mesh.should.equal(b1.mesh);
+			a2.faceNames.should.eql(a1.faceNames); b2.faceNames.should.eql(b1.faceNames);
+			// what was checked is the check's answer: the same export mesh as a graph that checks afresh
+			var fresh = new lib.Graph();
+			fresh.exportMesh(b, 'view').mesh.triangles.should.eql(b1.mesh.triangles);
+			(fresh.exportMesh(a, 'view').mesh === a.result.mesh).should.equal(a1.mesh === a.result.mesh);
+			calls.should.equal(2, 'a new graph checks again');
+		} finally { lib.TriMesh.prototype.checkClosedManifold = real; }
+	});
+
 	it("hands the engine a copy of the request, so a change made after posting changes nothing", async function () {
 		var d = doc('test/fixtures/formats/cone-cut.graph.json'), view = lib.EngineClient.local().view("v");
 		var pending = view.run({ doc : d });

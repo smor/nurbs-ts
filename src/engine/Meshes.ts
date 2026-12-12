@@ -43,7 +43,60 @@ const normalAt = ( s : Parameters<typeof Eval.rationalSurfaceNormal>[0], uv : Ar
 export interface PackOptions {
     /** Write into the working buffers (valid until the next packing with `reuse`), not into new arrays. */
     reuse? : boolean;
+    /**
+     * Keep the corner normals of the analysis or view mesh with the result, and take them from there when the same
+     * result is packed again on the same surfaces (`Meshes.analysis`, `Meshes.view`; `pack` ignores it). The bytes are
+     * the same either way.
+     */
+    keep? : boolean;
 }
+
+// The corner normals of the meshes packed with `keep` (36 bytes a triangle), with the numbers of the surfaces they were
+// computed on: an analysis mesh's by its result, a view mesh's by its export mesh, which the graph keeps per result
+// (Graph.exportMesh). The exact normal at every corner is most of the cost of packing a mesh (Newton projections and
+// surface derivatives: 19 s of each edit of the pottery shelf, in Node, for its 72 outputs the edit did not change,
+// 02-08 on #194), and a result taken from the graph's cache has the same corners as before. Kept in WeakMaps, a result's
+// normals go when the graph's cache lets the result go. The check of the surfaces is exact: building a result's exact
+// shell moves some of its surfaces' control points (#220), which changes its analysis normals afterwards.
+interface Kept {
+    surfaces : Float64Array;
+    normal : Float32Array;
+}
+const KEPT_ANALYSIS = new WeakMap<object, Kept>(), KEPT_VIEW = new WeakMap<object, Kept>();
+
+type Faces = GraphResult["result"]["faces"];
+
+// every number the faces' surfaces are evaluated from (degrees, knots, homogeneous control points), with their counts
+const surfaceNumbers = ( faces : Faces ) : Float64Array => {
+    const out : Array<number> = [faces.length];
+    for (const f of faces) {
+        const s = f.surface;
+        out.push( s.degreeU, s.degreeV, s.knotsU.length, ...s.knotsU, s.knotsV.length, ...s.knotsV, s.controlPoints.length );
+        for (const row of s.controlPoints) {
+            out.push( row.length );
+            for (const q of row) { out.push( q.length ); for (const x of q) out.push( x ); }
+        }
+    }
+    return Float64Array.from( out );
+};
+
+// the same numbers, bit for bit (Object.is: -0 is not 0)
+const sameNumbers = ( a : Float64Array, b : Float64Array ) : boolean => a.length == b.length && a.every( ( x, i ) => Object.is( x, b[i] ) );
+
+// `Meshes.pack`, with the corner normals kept under `key` when `options.keep` asks for it: taken from there when they were
+// computed on the same surfaces, computed by `at` and kept otherwise
+const packKept = ( kept : WeakMap<object, Kept>, key : object, faces : Faces, m : TriMesh, faceNames : Array<string>, at : CornerNormal, options : PackOptions ) : PackedMesh => {
+    if (options.keep !== true) return Meshes.pack( m, faceNames, at, options );
+    const surfaces = surfaceNumbers( faces ), k = kept.get( key );
+    if (k != null && k.normal.length == 9 * m.triangles.length && sameNumbers( k.surfaces, surfaces )) {
+        const p = Meshes.pack( m, faceNames, () => null, options );
+        p.normal.set( k.normal );
+        return p;
+    }
+    const p = Meshes.pack( m, faceNames, at, options );
+    kept.set( key, { surfaces, normal : p.normal.slice() } );
+    return p;
+};
 
 // the working buffers of `reuse`, grown when a mesh needs more (they keep the size of the largest mesh packed so far)
 const WORK = new Map<string, ArrayBuffer>();
@@ -116,11 +169,11 @@ export class Meshes {
      * Booleans keep each corner's parameters on its face's surface).
      *
      * @param r the result
-     * @param options `reuse`: into working buffers (`PackOptions`)
+     * @param options `reuse`: into working buffers; `keep`: the corner normals kept with the result (`PackOptions`)
      */
     public static analysis( r : GraphResult, options : PackOptions = {} ) : PackedMesh {
         const R = r.result;
-        return Meshes.pack( R.mesh, R.faceOf.map( f => r.faceNames[f] ), ( t, k ) => {
+        return packKept( KEPT_ANALYSIS, R, R.faces, R.mesh, R.faceOf.map( f => r.faceNames[f] ), ( t, k ) => {
             const uv = R.cornerUV[t], s = R.faces[R.faceOf[t]].surface;
             if (uv == null) return null;
             return normalAt( s, uv[k] ) ?? normalAt( s, [(uv[0][0] + uv[1][0] + uv[2][0]) / 3, (uv[0][1] + uv[1][1] + uv[2][1]) / 3] );
@@ -135,14 +188,14 @@ export class Meshes {
      *
      * @param graph the graph that evaluated `r`
      * @param r the result
-     * @param options `reuse`: into working buffers (`PackOptions`)
+     * @param options `reuse`: into working buffers; `keep`: the corner normals kept with the export mesh (`PackOptions`)
      */
     public static view( graph : Graph, r : GraphResult, options : PackOptions = {} ) : ( PackedMesh & { deviation : number | null } ) | null {
         let e;
         try { e = graph.exportMesh( r, Meshes.DISPLAY ); } catch { return null; }
         const proj = new Map<number, ReturnType<typeof ShellBuilder.projector>>(), last = new Map<number, [number, number]>(), done = new Map<string, Array<number>>();
         const m = e.mesh;
-        return { ...Meshes.pack( m, e.faceNames, ( t, k ) => {
+        return { ...packKept( KEPT_VIEW, e, r.result.faces, m, e.faceNames, ( t, k ) => {
             // by the face itself, not its name: two faces can share one (the halves of a circle's side, #122)
             const f = e!.faceOf?.[t];
             if (f == null || r.result.faces[f] == null) return null;

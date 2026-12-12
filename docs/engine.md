@@ -352,6 +352,12 @@ The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on th
   after any view mesh of that result gives the analysis mesh as it is after the view mesh (wall-bracket's `bracket` and
   N-stacked-rings' `solid`, see "Several views, one engine"), so two views can get different analysis meshes of one
   document.
+* **The engine keeps every mesh's corner normals.** The exact normal at each triangle corner is most of the cost of packing
+  a mesh, so the engine keeps the normals of each result it has packed, 36 bytes a triangle for the analysis mesh and as
+  much for the view mesh, for as long as the graph's cache keeps the result (`PackOptions.keep`). An edit then packs the
+  outputs it did not change from those normals: on the pottery shelf in Node, 19 s of each edit's 73 outputs became
+  under 1 s, for about 300 MB kept with its 8.5 million triangles. The normals are taken only when the result's surfaces
+  are bit for bit the ones they were computed on, because building the exact shell moves some control points (#220).
 * **verb's async methods compute on the calling thread.** `NurbsCurve.pointAsync` and its siblings still return promises,
   but there is no worker pool behind them: whole documents go off the main thread through the engine, single curve
   and surface functions do not.
