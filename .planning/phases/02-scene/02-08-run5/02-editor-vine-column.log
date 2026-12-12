@@ -1,0 +1,280 @@
+editor "Vine column": opened on both builds in 8.1 s
+editor "Vine column" before warm-up 1: 1916.8 ms (reply 1909.4, page 7.4, frame wait 0.0 left out)
+editor "Vine column" after warm-up 1: 1985.6 ms (reply 1982.7, page 2.9, frame wait 0.0 left out)
+editor "Vine column" before warm-up 2: 1907.4 ms (reply 1899.9, page 7.5, frame wait 0.0 left out)
+editor "Vine column" after warm-up 2: 2496.9 ms (reply 2494.4, page 2.5, frame wait 0.0 left out)
+editor "Vine column" before run 1/21: 1965.7 ms (reply 1957.4, page 8.3, frame wait 0.0 left out)
+editor "Vine column" after run 1/21: 1898.8 ms (reply 1895.9, page 2.9, frame wait 0.0 left out)
+editor "Vine column" after run 2/21: 1941.2 ms (reply 1937.7, page 3.5, frame wait 0.0 left out)
+editor "Vine column" before run 2/21: 1884.1 ms (reply 1875.2, page 8.9, frame wait 0.0 left out)
+editor "Vine column" before run 3/21: 1897.5 ms (reply 1890.4, page 7.1, frame wait 0.0 left out)
+editor "Vine column" after run 3/21: 1882.2 ms (reply 1879.4, page 2.8, frame wait 0.0 left out)
+editor "Vine column" after run 4/21: 1929.0 ms (reply 1926.8, page 2.2, frame wait 0.0 left out)
+editor "Vine column" before run 4/21: 1918.4 ms (reply 1911.2, page 7.2, frame wait 0.0 left out)
+editor "Vine column" before run 5/21: 1860.0 ms (reply 1853.2, page 6.8, frame wait 0.0 left out)
+editor "Vine column" after run 5/21: 1900.8 ms (reply 1897.9, page 2.9, frame wait 0.0 left out)
+editor "Vine column" after run 6/21: 1872.0 ms (reply 1869.8, page 2.2, frame wait 0.0 left out)
+editor "Vine column" before run 6/21: 1900.1 ms (reply 1892.4, page 7.7, frame wait 0.0 left out)
+editor "Vine column" before run 7/21: 1893.0 ms (reply 1886.1, page 6.9, frame wait 0.0 left out)
+editor "Vine column" after run 7/21: 1871.1 ms (reply 1868.8, page 2.3, frame wait 0.0 left out)
+editor "Vine column" after run 8/21: 1861.6 ms (reply 1859.1, page 2.5, frame wait 0.0 left out)
+editor "Vine column" before run 8/21: 1915.7 ms (reply 1908.9, page 6.8, frame wait 0.0 left out)
+editor "Vine column" before run 9/21: 1850.8 ms (reply 1844.2, page 6.6, frame wait 0.0 left out)
+editor "Vine column" after run 9/21: 1882.5 ms (reply 1879.8, page 2.7, frame wait 0.0 left out)
+editor "Vine column" after run 10/21: 1914.9 ms (reply 1912.7, page 2.2, frame wait 0.0 left out)
+editor "Vine column" before run 10/21: 1893.1 ms (reply 1886.9, page 6.2, frame wait 0.0 left out)
+editor "Vine column" before run 11/21: 1892.8 ms (reply 1885.7, page 7.1, frame wait 0.0 left out)
+editor "Vine column" after run 11/21: 1867.9 ms (reply 1865.6, page 2.3, frame wait 0.0 left out)
+editor "Vine column" after run 12/21: 1878.4 ms (reply 1875.9, page 2.5, frame wait 0.0 left out)
+editor "Vine column" before run 12/21: 1914.1 ms (reply 1906.9, page 7.2, frame wait 0.0 left out)
+editor "Vine column" before run 13/21: 1865.9 ms (reply 1858.9, page 7.0, frame wait 0.0 left out)
+editor "Vine column" after run 13/21: 1887.9 ms (reply 1885.4, page 2.5, frame wait 0.0 left out)
+editor "Vine column" after run 14/21: 1830.7 ms (reply 1828.4, page 2.3, frame wait 0.0 left out)
+editor "Vine column" before run 14/21: 1860.1 ms (reply 1852.9, page 7.2, frame wait 0.0 left out)
+editor "Vine column" before run 15/21: 1852.8 ms (reply 1846.1, page 6.7, frame wait 0.0 left out)
+editor "Vine column" after run 15/21: 1878.2 ms (reply 1876.0, page 2.2, frame wait 0.0 left out)
+editor "Vine column" after run 16/21: 1893.9 ms (reply 1891.6, page 2.3, frame wait 0.0 left out)
+editor "Vine column" before run 16/21: 1929.8 ms (reply 1922.8, page 7.0, frame wait 0.0 left out)
+editor "Vine column" before run 17/21: 1853.9 ms (reply 1847.5, page 6.4, frame wait 0.0 left out)
+editor "Vine column" after run 17/21: 1897.3 ms (reply 1894.7, page 2.6, frame wait 0.0 left out)
+editor "Vine column" after run 18/21: 1871.4 ms (reply 1869.2, page 2.2, frame wait 0.0 left out)
+editor "Vine column" before run 18/21: 1887.8 ms (reply 1880.5, page 7.3, frame wait 0.0 left out)
+editor "Vine column" before run 19/21: 1887.6 ms (reply 1880.8, page 6.8, frame wait 0.0 left out)
+editor "Vine column" after run 19/21: 1874.9 ms (reply 1872.7, page 2.2, frame wait 0.0 left out)
+editor "Vine column" after run 20/21: 1878.8 ms (reply 1876.6, page 2.2, frame wait 0.0 left out)
+editor "Vine column" before run 20/21: 1920.3 ms (reply 1913.0, page 7.3, frame wait 0.0 left out)
+editor "Vine column" before run 21/21: 1870.4 ms (reply 1863.9, page 6.5, frame wait 0.0 left out)
+editor "Vine column" after run 21/21: 1886.7 ms (reply 1884.0, page 2.7, frame wait 0.0 left out)
+editor "Vine column": before 1892.8 ms, after 1882.2 ms, added -0.81%, share 1.70%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:11:11.939Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "editor",
+      "id": "vine-column",
+      "title": "Vine column",
+      "edit": {
+        "how": "field",
+        "control": {
+          "selector": "#p-h-value",
+          "index": 0
+        },
+        "path": "nodes.h.in.value",
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 1892.8000000044703,
+        "p25": 1865.8999999985099,
+        "p75": 1914.1000000014901,
+        "all": [
+          1965.6999999955297,
+          1884.0999999940395,
+          1897.5,
+          1918.4000000059605,
+          1860,
+          1900.1000000014901,
+          1893,
+          1915.6999999955297,
+          1850.7999999970198,
+          1893.1000000014901,
+          1892.8000000044703,
+          1914.1000000014901,
+          1865.8999999985099,
+          1860.1000000014901,
+          1852.8000000044703,
+          1929.8000000044703,
+          1853.8999999985099,
+          1887.8000000044703,
+          1887.6000000014901,
+          1920.2999999970198,
+          1870.3999999985099
+        ]
+      },
+      "after": {
+        "median": 1882.1999999955297,
+        "p25": 1872,
+        "p75": 1897.3000000044703,
+        "all": [
+          1898.7999999970198,
+          1941.1999999955297,
+          1882.1999999955297,
+          1929,
+          1900.7999999970198,
+          1872,
+          1871.0999999940395,
+          1861.6000000014901,
+          1882.5,
+          1914.9000000059605,
+          1867.8999999985099,
+          1878.3999999985099,
+          1887.8999999985099,
+          1830.7000000029802,
+          1878.2000000029802,
+          1893.8999999985099,
+          1897.3000000044703,
+          1871.3999999985099,
+          1874.8999999985099,
+          1878.7999999970198,
+          1886.7000000029802
+        ]
+      },
+      "diff": -10.600000008940697,
+      "pairDiff": {
+        "median": -15.300000004470348,
+        "p25": -29.399999998509884,
+        "p75": 22
+      },
+      "added": -0.008083262893297872,
+      "sceneMs": 31.45141600000352,
+      "share": 0.01699388899820417,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 1885.7000000029802,
+          "p25": 1858.8999999985099,
+          "p75": 1906.8999999985099
+        },
+        "after": {
+          "median": 1879.3999999985099,
+          "p25": 1869.8000000044703,
+          "p75": 1894.7000000029802
+        }
+      },
+      "page": {
+        "before": {
+          "median": 7,
+          "p25": 6.799999997019768,
+          "p75": 7.200000002980232
+        },
+        "after": {
+          "median": 2.3000000044703484,
+          "p25": 2.2000000029802322,
+          "p75": 2.6999999955296516
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 1892.8000000044703,
+          "p25": 1865.8999999985099,
+          "p75": 1914.1000000014901,
+          "all": [
+            1965.6999999955297,
+            1884.0999999940395,
+            1897.5,
+            1918.4000000059605,
+            1860,
+            1900.1000000014901,
+            1893,
+            1915.6999999955297,
+            1850.7999999970198,
+            1893.1000000014901,
+            1892.8000000044703,
+            1914.1000000014901,
+            1865.8999999985099,
+            1860.1000000014901,
+            1852.8000000044703,
+            1929.8000000044703,
+            1853.8999999985099,
+            1887.8000000044703,
+            1887.6000000014901,
+            1920.2999999970198,
+            1870.3999999985099
+          ]
+        },
+        "after": {
+          "median": 1882.1999999955297,
+          "p25": 1872,
+          "p75": 1897.3000000044703,
+          "all": [
+            1898.7999999970198,
+            1941.1999999955297,
+            1882.1999999955297,
+            1929,
+            1900.7999999970198,
+            1872,
+            1871.0999999940395,
+            1861.6000000014901,
+            1882.5,
+            1914.9000000059605,
+            1867.8999999985099,
+            1878.3999999985099,
+            1887.8999999985099,
+            1830.7000000029802,
+            1878.2000000029802,
+            1893.8999999985099,
+            1897.3000000044703,
+            1871.3999999985099,
+            1874.8999999985099,
+            1878.7999999970198,
+            1886.7000000029802
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

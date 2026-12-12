@@ -1,0 +1,277 @@
+viewer "Appliance lid": opened on both builds in 3.7 s
+viewer "Appliance lid" before warm-up 1: 1159.1 ms (reply 1094.3, page 64.8, frame wait 0.0 left out)
+viewer "Appliance lid" after warm-up 1: 1077.9 ms (reply 1074.3, page 3.6, frame wait 0.0 left out)
+viewer "Appliance lid" before warm-up 2: 1680.6 ms (reply 1613.6, page 67.0, frame wait 0.0 left out)
+viewer "Appliance lid" after warm-up 2: 1556.6 ms (reply 1539.6, page 17.0, frame wait 0.0 left out)
+viewer "Appliance lid" before run 1/21: 1187.8 ms (reply 1112.1, page 75.7, frame wait 0.0 left out)
+viewer "Appliance lid" after run 1/21: 1066.2 ms (reply 1060.1, page 6.1, frame wait 0.0 left out)
+viewer "Appliance lid" after run 2/21: 1084.5 ms (reply 1077.7, page 6.8, frame wait 0.0 left out)
+viewer "Appliance lid" before run 2/21: 1695.1 ms (reply 1625.2, page 69.9, frame wait 0.0 left out)
+viewer "Appliance lid" before run 3/21: 1150.8 ms (reply 1087.5, page 63.3, frame wait 0.0 left out)
+viewer "Appliance lid" after run 3/21: 1082.1 ms (reply 1072.2, page 9.9, frame wait 0.1 left out)
+viewer "Appliance lid" after run 4/21: 1068.5 ms (reply 1065.1, page 3.4, frame wait 0.0 left out)
+viewer "Appliance lid" before run 4/21: 1694.9 ms (reply 1618.4, page 76.5, frame wait 6.1 left out)
+viewer "Appliance lid" before run 5/21: 1141.8 ms (reply 1074.2, page 67.6, frame wait 0.0 left out)
+viewer "Appliance lid" after run 5/21: 1103.5 ms (reply 1097.7, page 5.8, frame wait 0.0 left out)
+viewer "Appliance lid" after run 6/21: 1551.3 ms (reply 1535.8, page 15.5, frame wait 0.0 left out)
+viewer "Appliance lid" before run 6/21: 1707.4 ms (reply 1645.4, page 62.0, frame wait 0.0 left out)
+viewer "Appliance lid" before run 7/21: 1143.3 ms (reply 1072.4, page 70.9, frame wait 0.0 left out)
+viewer "Appliance lid" after run 7/21: 1091.8 ms (reply 1082.6, page 9.2, frame wait 9.5 left out)
+viewer "Appliance lid" after run 8/21: 1089.8 ms (reply 1086.4, page 3.4, frame wait 2.8 left out)
+viewer "Appliance lid" before run 8/21: 1595.8 ms (reply 1530.0, page 65.8, frame wait 0.0 left out)
+viewer "Appliance lid" before run 9/21: 1169.6 ms (reply 1094.8, page 74.8, frame wait 0.0 left out)
+viewer "Appliance lid" after run 9/21: 1065.2 ms (reply 1061.2, page 4.0, frame wait 0.4 left out)
+viewer "Appliance lid" after run 10/21: 1088.5 ms (reply 1079.7, page 8.8, frame wait 10.2 left out)
+viewer "Appliance lid" before run 10/21: 1703.5 ms (reply 1634.5, page 69.0, frame wait 5.0 left out)
+viewer "Appliance lid" before run 11/21: 1140.0 ms (reply 1083.7, page 56.3, frame wait 3.0 left out)
+viewer "Appliance lid" after run 11/21: 1096.5 ms (reply 1089.5, page 7.0, frame wait 1.0 left out)
+viewer "Appliance lid" after run 12/21: 1536.2 ms (reply 1530.9, page 5.3, frame wait 11.1 left out)
+viewer "Appliance lid" before run 12/21: 1700.0 ms (reply 1637.6, page 62.4, frame wait 0.0 left out)
+viewer "Appliance lid" before run 13/21: 1153.2 ms (reply 1085.2, page 68.0, frame wait 0.0 left out)
+viewer "Appliance lid" after run 13/21: 1085.8 ms (reply 1071.5, page 14.3, frame wait 0.6 left out)
+viewer "Appliance lid" after run 14/21: 1110.3 ms (reply 1101.0, page 9.3, frame wait 0.0 left out)
+viewer "Appliance lid" before run 14/21: 1672.1 ms (reply 1604.8, page 67.3, frame wait 2.7 left out)
+viewer "Appliance lid" before run 15/21: 1153.5 ms (reply 1086.8, page 66.7, frame wait 0.0 left out)
+viewer "Appliance lid" after run 15/21: 1531.7 ms (reply 1522.3, page 9.4, frame wait 3.6 left out)
+viewer "Appliance lid" after run 16/21: 1081.1 ms (reply 1076.4, page 4.7, frame wait 0.4 left out)
+viewer "Appliance lid" before run 16/21: 1704.4 ms (reply 1637.0, page 67.4, frame wait 1.2 left out)
+viewer "Appliance lid" before run 17/21: 1146.1 ms (reply 1071.2, page 74.9, frame wait 1.5 left out)
+viewer "Appliance lid" after run 17/21: 1105.7 ms (reply 1095.5, page 10.2, frame wait 0.0 left out)
+viewer "Appliance lid" after run 18/21: 1526.4 ms (reply 1516.5, page 9.9, frame wait 3.3 left out)
+viewer "Appliance lid" before run 18/21: 1675.9 ms (reply 1612.7, page 63.2, frame wait 0.0 left out)
+viewer "Appliance lid" before run 19/21: 1161.0 ms (reply 1087.6, page 73.4, frame wait 0.0 left out)
+viewer "Appliance lid" after run 19/21: 1088.8 ms (reply 1078.8, page 10.0, frame wait 0.0 left out)
+viewer "Appliance lid" after run 20/21: 1108.1 ms (reply 1093.2, page 14.9, frame wait 1.2 left out)
+viewer "Appliance lid" before run 20/21: 1679.2 ms (reply 1618.5, page 60.7, frame wait 0.0 left out)
+viewer "Appliance lid" before run 21/21: 1141.4 ms (reply 1080.2, page 61.2, frame wait 8.8 left out)
+viewer "Appliance lid" after run 21/21: 1522.2 ms (reply 1514.9, page 7.3, frame wait 0.0 left out)
+viewer "Appliance lid": before 1187.8 ms, after 1091.8 ms, added -10.24%, share 0.26%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:36:41.247Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "lid",
+      "title": "Appliance lid",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 1187.7999999970198,
+        "p25": 1150.7999999970198,
+        "p75": 1694.8999999955304,
+        "all": [
+          1187.7999999970198,
+          1695.1000000014901,
+          1150.7999999970198,
+          1694.8999999955304,
+          1141.7999999970198,
+          1707.3999999985099,
+          1143.2999999970198,
+          1595.8000000044703,
+          1169.6000000014901,
+          1703.5000000014916,
+          1139.9999999985084,
+          1700,
+          1153.2000000029802,
+          1672.099999998507,
+          1153.5,
+          1704.3999999970256,
+          1146.1000000000058,
+          1675.8999999985099,
+          1161,
+          1679.2000000029802,
+          1141.3999999910593
+        ]
+      },
+      "after": {
+        "median": 1091.7999999970198,
+        "p25": 1084.5,
+        "p75": 1110.3000000044703,
+        "all": [
+          1066.2000000029802,
+          1084.5,
+          1082.099999992548,
+          1068.5,
+          1103.5,
+          1551.3000000044703,
+          1091.7999999970198,
+          1089.7999999955282,
+          1065.1999999970212,
+          1088.5000000029831,
+          1096.5000000014916,
+          1536.2000000014887,
+          1085.7999999940366,
+          1110.3000000044703,
+          1531.7000000044645,
+          1081.099999998507,
+          1105.6999999955297,
+          1526.4000000029773,
+          1088.8000000044703,
+          1108.0999999940395,
+          1522.1999999955297
+        ]
+      },
+      "diff": -96,
+      "pairDiff": {
+        "median": -121.59999999403954,
+        "p25": -561.7999999940366,
+        "p75": -51.5
+      },
+      "added": -0.10237413705534992,
+      "sceneMs": 2.7869580000005953,
+      "share": 0.002559159433839199,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 1112.1000000014901,
+          "p25": 1085.2000000029802,
+          "p75": 1618.5
+        },
+        "after": {
+          "median": 1086.3999999985099,
+          "p25": 1076.3999999985099,
+          "p75": 1101
+        }
+      },
+      "page": {
+        "before": {
+          "median": 67.39999999702559,
+          "p25": 63.19999999552965,
+          "p75": 70.89999999850988
+        },
+        "after": {
+          "median": 8.80000000000291,
+          "p25": 5.799999997019768,
+          "p75": 9.900000002977322
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 1187.7999999970198,
+          "p25": 1150.7999999970198,
+          "p75": 1695.1000000014901,
+          "all": [
+            1187.7999999970198,
+            1695.1000000014901,
+            1150.7999999970198,
+            1701,
+            1141.7999999970198,
+            1707.3999999985099,
+            1143.2999999970198,
+            1595.8000000044703,
+            1169.6000000014901,
+            1708.5,
+            1143,
+            1700,
+            1153.2000000029802,
+            1674.7999999970198,
+            1153.5,
+            1705.6000000014901,
+            1147.6000000014901,
+            1675.8999999985099,
+            1161,
+            1679.2000000029802,
+            1150.1999999955297
+          ]
+        },
+        "after": {
+          "median": 1098.7000000029802,
+          "p25": 1084.5,
+          "p75": 1110.3000000044703,
+          "all": [
+            1066.2000000029802,
+            1084.5,
+            1082.1999999955297,
+            1068.5,
+            1103.5,
+            1551.3000000044703,
+            1101.2999999970198,
+            1092.5999999940395,
+            1065.6000000014901,
+            1098.7000000029802,
+            1097.5,
+            1547.3000000044703,
+            1086.3999999985099,
+            1110.3000000044703,
+            1535.3000000044703,
+            1081.5,
+            1105.6999999955297,
+            1529.7000000029802,
+            1088.8000000044703,
+            1109.2999999970198,
+            1522.1999999955297
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 1.5000000014842954
+        },
+        "after": {
+          "median": 0.4000000014930265,
+          "p25": 0,
+          "p75": 2.799999998511339
+        }
+      }
+    }
+  ]
+}

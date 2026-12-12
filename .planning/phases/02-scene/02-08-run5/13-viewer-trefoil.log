@@ -1,0 +1,277 @@
+viewer "Interpolated trefoil": opened on both builds in 3.0 s
+viewer "Interpolated trefoil" before warm-up 1: 9.4 ms (reply 1.8, page 7.6, frame wait 8.0 left out)
+viewer "Interpolated trefoil" after warm-up 1: 5.0 ms (reply 2.2, page 2.8, frame wait 8.6 left out)
+viewer "Interpolated trefoil" before warm-up 2: 8.7 ms (reply 1.3, page 7.4, frame wait 8.9 left out)
+viewer "Interpolated trefoil" after warm-up 2: 4.1 ms (reply 1.4, page 2.7, frame wait 8.9 left out)
+viewer "Interpolated trefoil" before run 1/21: 8.0 ms (reply 1.0, page 7.0, frame wait 10.0 left out)
+viewer "Interpolated trefoil" after run 1/21: 2.8 ms (reply 1.2, page 1.6, frame wait 9.3 left out)
+viewer "Interpolated trefoil" after run 2/21: 2.1 ms (reply 1.0, page 1.1, frame wait 9.4 left out)
+viewer "Interpolated trefoil" before run 2/21: 7.5 ms (reply 1.1, page 6.4, frame wait 9.2 left out)
+viewer "Interpolated trefoil" before run 3/21: 8.0 ms (reply 0.8, page 7.2, frame wait 11.0 left out)
+viewer "Interpolated trefoil" after run 3/21: 3.5 ms (reply 0.8, page 2.7, frame wait 9.0 left out)
+viewer "Interpolated trefoil" after run 4/21: 1.8 ms (reply 1.0, page 0.8, frame wait 9.1 left out)
+viewer "Interpolated trefoil" before run 4/21: 7.9 ms (reply 0.9, page 7.0, frame wait 9.0 left out)
+viewer "Interpolated trefoil" before run 5/21: 8.5 ms (reply 0.9, page 7.6, frame wait 9.1 left out)
+viewer "Interpolated trefoil" after run 5/21: 1.7 ms (reply 1.0, page 0.7, frame wait 9.3 left out)
+viewer "Interpolated trefoil" after run 6/21: 3.5 ms (reply 0.9, page 2.6, frame wait 9.0 left out)
+viewer "Interpolated trefoil" before run 6/21: 4.9 ms (reply 0.5, page 4.4, frame wait 10.0 left out)
+viewer "Interpolated trefoil" before run 7/21: 5.9 ms (reply 0.9, page 5.0, frame wait 9.9 left out)
+viewer "Interpolated trefoil" after run 7/21: 2.6 ms (reply 1.2, page 1.4, frame wait 11.1 left out)
+viewer "Interpolated trefoil" after run 8/21: 1.7 ms (reply 0.9, page 0.8, frame wait 11.2 left out)
+viewer "Interpolated trefoil" before run 8/21: 6.3 ms (reply 1.1, page 5.2, frame wait 10.5 left out)
+viewer "Interpolated trefoil" before run 9/21: 7.5 ms (reply 0.7, page 6.8, frame wait 9.6 left out)
+viewer "Interpolated trefoil" after run 9/21: 2.3 ms (reply 1.1, page 1.2, frame wait 8.9 left out)
+viewer "Interpolated trefoil" after run 10/21: 3.4 ms (reply 0.8, page 2.6, frame wait 11.4 left out)
+viewer "Interpolated trefoil" before run 10/21: 7.5 ms (reply 0.9, page 6.6, frame wait 10.2 left out)
+viewer "Interpolated trefoil" before run 11/21: 7.6 ms (reply 1.0, page 6.6, frame wait 10.9 left out)
+viewer "Interpolated trefoil" after run 11/21: 2.2 ms (reply 0.9, page 1.3, frame wait 9.5 left out)
+viewer "Interpolated trefoil" after run 12/21: 1.8 ms (reply 0.6, page 1.2, frame wait 10.6 left out)
+viewer "Interpolated trefoil" before run 12/21: 7.5 ms (reply 0.8, page 6.7, frame wait 9.4 left out)
+viewer "Interpolated trefoil" before run 13/21: 5.1 ms (reply 0.9, page 4.2, frame wait 9.6 left out)
+viewer "Interpolated trefoil" after run 13/21: 3.4 ms (reply 0.9, page 2.5, frame wait 8.8 left out)
+viewer "Interpolated trefoil" after run 14/21: 3.3 ms (reply 0.7, page 2.6, frame wait 9.6 left out)
+viewer "Interpolated trefoil" before run 14/21: 6.0 ms (reply 0.8, page 5.2, frame wait 11.8 left out)
+viewer "Interpolated trefoil" before run 15/21: 6.0 ms (reply 0.8, page 5.2, frame wait 11.4 left out)
+viewer "Interpolated trefoil" after run 15/21: 3.6 ms (reply 0.8, page 2.8, frame wait 9.3 left out)
+viewer "Interpolated trefoil" after run 16/21: 3.6 ms (reply 1.0, page 2.6, frame wait 10.8 left out)
+viewer "Interpolated trefoil" before run 16/21: 5.8 ms (reply 0.7, page 5.1, frame wait 11.2 left out)
+viewer "Interpolated trefoil" before run 17/21: 5.6 ms (reply 0.7, page 4.9, frame wait 12.9 left out)
+viewer "Interpolated trefoil" after run 17/21: 3.3 ms (reply 0.8, page 2.5, frame wait 10.3 left out)
+viewer "Interpolated trefoil" after run 18/21: 3.3 ms (reply 0.8, page 2.5, frame wait 9.6 left out)
+viewer "Interpolated trefoil" before run 18/21: 6.0 ms (reply 0.7, page 5.3, frame wait 11.4 left out)
+viewer "Interpolated trefoil" before run 19/21: 5.7 ms (reply 0.8, page 4.9, frame wait 11.3 left out)
+viewer "Interpolated trefoil" after run 19/21: 2.2 ms (reply 0.8, page 1.4, frame wait 9.1 left out)
+viewer "Interpolated trefoil" after run 20/21: 3.6 ms (reply 1.0, page 2.6, frame wait 8.9 left out)
+viewer "Interpolated trefoil" before run 20/21: 6.0 ms (reply 0.7, page 5.3, frame wait 11.0 left out)
+viewer "Interpolated trefoil" before run 21/21: 6.3 ms (reply 0.9, page 5.4, frame wait 11.2 left out)
+viewer "Interpolated trefoil" after run 21/21: 3.4 ms (reply 0.9, page 2.5, frame wait 9.8 left out)
+viewer "Interpolated trefoil": before 6.3 ms, after 3.3 ms, added -55.56%, share 1.65%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:28:12.632Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "trefoil",
+      "title": "Interpolated trefoil",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 6.300000002978777,
+        "p25": 5.90000000298096,
+        "p75": 7.500000005960828,
+        "all": [
+          8.000000004470166,
+          7.500000002980414,
+          8.000000005960828,
+          7.90000000298096,
+          8.50000000745058,
+          4.90000001043154,
+          5.90000000298096,
+          6.300000008941424,
+          7.500000005960828,
+          7.500000005959009,
+          7.600000001490116,
+          7.5,
+          5.099999995531107,
+          6.000000007450581,
+          6.000000001491571,
+          5.80000000596192,
+          5.600000005961192,
+          6.000000002979505,
+          5.700000005959737,
+          6.000000002979505,
+          6.300000002978777
+        ]
+      },
+      "after": {
+        "median": 3.2999999955281965,
+        "p25": 2.1999999940380803,
+        "p75": 3.400000004468893,
+        "all": [
+          2.7999999910589395,
+          2.100000001490116,
+          3.5000000029795046,
+          1.7999999970197678,
+          1.7000000000007276,
+          3.5000000014897523,
+          2.59999999701904,
+          1.6999999955296516,
+          2.299999994040263,
+          3.400000000001455,
+          2.1999999940380803,
+          1.799999998511339,
+          3.400000004468893,
+          3.2999999999992724,
+          3.599999999998545,
+          3.5999999985106115,
+          3.2999999970197678,
+          3.2999999955281965,
+          2.2000000044718035,
+          3.599999999998545,
+          3.399999994038808
+        ]
+      },
+      "diff": -3.0000000074505806,
+      "pairDiff": {
+        "median": -3.5000000014879333,
+        "p25": -5.200000013411227,
+        "p75": -2.40000000298096
+      },
+      "added": -0.5555555555290567,
+      "sceneMs": 0.053582999999974845,
+      "share": 0.016505273374856886,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 0.8000000044703484,
+          "p25": 0.7000000029802322,
+          "p75": 0.9000000059604645
+        },
+        "after": {
+          "median": 0.8999999985098839,
+          "p25": 0.7999999970197678,
+          "p75": 1
+        }
+      },
+      "page": {
+        "before": {
+          "median": 5.300000007449853,
+          "p25": 5.100000010432268,
+          "p75": 6.699999995529652
+        },
+        "after": {
+          "median": 2.499999995528924,
+          "p25": 1.2000000044718035,
+          "p75": 2.599999999998545
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 17.100000001490116,
+          "p25": 16.899999998509884,
+          "p75": 17.700000002980232,
+          "all": [
+            18,
+            16.700000002980232,
+            19,
+            16.899999998509884,
+            17.600000001490116,
+            14.900000005960464,
+            15.799999997019768,
+            16.80000000447035,
+            17.100000001490116,
+            17.700000002980232,
+            18.5,
+            16.899999998509884,
+            14.699999995529652,
+            17.80000000447035,
+            17.399999998509884,
+            17,
+            18.5,
+            17.399999998509884,
+            17,
+            17,
+            17.5
+          ]
+        },
+        "after": {
+          "median": 12.5,
+          "p25": 11.699999995529652,
+          "p75": 12.899999998509884,
+          "all": [
+            12.099999994039536,
+            11.5,
+            12.5,
+            10.899999998509884,
+            11,
+            12.5,
+            13.699999995529652,
+            12.899999998509884,
+            11.199999995529652,
+            14.799999997019768,
+            11.699999995529652,
+            12.399999998509884,
+            12.200000002980232,
+            12.899999998509884,
+            12.899999998509884,
+            14.399999998509884,
+            13.599999994039536,
+            12.899999998509884,
+            11.300000004470348,
+            12.5,
+            13.199999995529652
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 10.499999995528924,
+          "p25": 9.599999999998545,
+          "p75": 11.199999997021223
+        },
+        "after": {
+          "median": 9.399999998509884,
+          "p25": 9.099999999998545,
+          "p75": 10.299999997019768
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,277 @@
+viewer "Sphere": opened on both builds in 2.4 s
+viewer "Sphere" before warm-up 1: 80.5 ms (reply 6.0, page 74.5, frame wait 0.0 left out)
+viewer "Sphere" after warm-up 1: 10.5 ms (reply 6.6, page 3.9, frame wait 35.2 left out)
+viewer "Sphere" before warm-up 2: 30.5 ms (reply 4.7, page 25.8, frame wait 0.0 left out)
+viewer "Sphere" after warm-up 2: 9.1 ms (reply 5.0, page 4.1, frame wait 5.1 left out)
+viewer "Sphere" before run 1/21: 20.7 ms (reply 4.6, page 16.1, frame wait 4.0 left out)
+viewer "Sphere" after run 1/21: 8.8 ms (reply 4.7, page 4.1, frame wait 4.9 left out)
+viewer "Sphere" after run 2/21: 11.5 ms (reply 9.6, page 1.9, frame wait 0.3 left out)
+viewer "Sphere" before run 2/21: 21.0 ms (reply 4.7, page 16.3, frame wait 2.7 left out)
+viewer "Sphere" before run 3/21: 20.2 ms (reply 4.7, page 15.5, frame wait 0.0 left out)
+viewer "Sphere" after run 3/21: 6.8 ms (reply 4.5, page 2.3, frame wait 4.9 left out)
+viewer "Sphere" after run 4/21: 10.3 ms (reply 6.7, page 3.6, frame wait 2.8 left out)
+viewer "Sphere" before run 4/21: 20.9 ms (reply 4.4, page 16.5, frame wait 4.3 left out)
+viewer "Sphere" before run 5/21: 19.8 ms (reply 4.4, page 15.4, frame wait 0.0 left out)
+viewer "Sphere" after run 5/21: 8.6 ms (reply 4.5, page 4.1, frame wait 6.8 left out)
+viewer "Sphere" after run 6/21: 8.5 ms (reply 4.5, page 4.0, frame wait 5.7 left out)
+viewer "Sphere" before run 6/21: 23.2 ms (reply 6.4, page 16.8, frame wait 1.9 left out)
+viewer "Sphere" before run 7/21: 21.0 ms (reply 4.4, page 16.6, frame wait 4.5 left out)
+viewer "Sphere" after run 7/21: 8.9 ms (reply 6.1, page 2.8, frame wait 6.1 left out)
+viewer "Sphere" after run 8/21: 9.5 ms (reply 5.6, page 3.9, frame wait 6.4 left out)
+viewer "Sphere" before run 8/21: 21.3 ms (reply 4.4, page 16.9, frame wait 5.1 left out)
+viewer "Sphere" before run 9/21: 19.5 ms (reply 4.2, page 15.3, frame wait 0.0 left out)
+viewer "Sphere" after run 9/21: 6.7 ms (reply 4.4, page 2.3, frame wait 5.3 left out)
+viewer "Sphere" after run 10/21: 8.9 ms (reply 4.8, page 4.1, frame wait 5.2 left out)
+viewer "Sphere" before run 10/21: 21.7 ms (reply 4.7, page 17.0, frame wait 2.8 left out)
+viewer "Sphere" before run 11/21: 20.1 ms (reply 4.7, page 15.4, frame wait 0.0 left out)
+viewer "Sphere" after run 11/21: 6.8 ms (reply 4.2, page 2.6, frame wait 5.1 left out)
+viewer "Sphere" after run 12/21: 6.7 ms (reply 4.3, page 2.4, frame wait 5.6 left out)
+viewer "Sphere" before run 12/21: 23.5 ms (reply 8.1, page 15.4, frame wait 0.0 left out)
+viewer "Sphere" before run 13/21: 19.4 ms (reply 4.2, page 15.2, frame wait 0.0 left out)
+viewer "Sphere" after run 13/21: 8.3 ms (reply 4.2, page 4.1, frame wait 6.2 left out)
+viewer "Sphere" after run 14/21: 8.2 ms (reply 4.3, page 3.9, frame wait 5.6 left out)
+viewer "Sphere" before run 14/21: 21.0 ms (reply 4.2, page 16.8, frame wait 3.8 left out)
+viewer "Sphere" before run 15/21: 19.3 ms (reply 4.2, page 15.1, frame wait 0.0 left out)
+viewer "Sphere" after run 15/21: 8.5 ms (reply 4.3, page 4.2, frame wait 6.0 left out)
+viewer "Sphere" after run 16/21: 7.0 ms (reply 4.4, page 2.6, frame wait 7.2 left out)
+viewer "Sphere" before run 16/21: 21.1 ms (reply 4.3, page 16.8, frame wait 2.8 left out)
+viewer "Sphere" before run 17/21: 20.8 ms (reply 4.1, page 16.7, frame wait 0.0 left out)
+viewer "Sphere" after run 17/21: 7.4 ms (reply 4.5, page 2.9, frame wait 7.5 left out)
+viewer "Sphere" after run 18/21: 8.4 ms (reply 4.3, page 4.1, frame wait 6.1 left out)
+viewer "Sphere" before run 18/21: 21.6 ms (reply 4.2, page 17.4, frame wait 4.0 left out)
+viewer "Sphere" before run 19/21: 19.8 ms (reply 4.2, page 15.6, frame wait 0.0 left out)
+viewer "Sphere" after run 19/21: 8.4 ms (reply 4.4, page 4.0, frame wait 6.4 left out)
+viewer "Sphere" after run 20/21: 8.4 ms (reply 4.4, page 4.0, frame wait 7.2 left out)
+viewer "Sphere" before run 20/21: 22.1 ms (reply 4.3, page 17.8, frame wait 1.7 left out)
+viewer "Sphere" before run 21/21: 20.1 ms (reply 4.3, page 15.8, frame wait 0.0 left out)
+viewer "Sphere" after run 21/21: 9.5 ms (reply 4.3, page 5.2, frame wait 4.8 left out)
+viewer "Sphere": before 20.9 ms, after 8.4 ms, added -61.24%, share 3.37%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:30:01.091Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "sphere",
+      "title": "Sphere",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 20.900000005960464,
+        "p25": 20.100000001490116,
+        "p75": 21.30000000447035,
+        "all": [
+          20.7000000074504,
+          21.000000002980414,
+          20.200000002980232,
+          20.900000005960464,
+          19.799999997019768,
+          23.200000005959737,
+          21.000000002979505,
+          21.30000000447035,
+          19.5,
+          21.700000000000728,
+          20.100000001490116,
+          23.5,
+          19.399999998509884,
+          21.000000010430085,
+          19.299999997019768,
+          21.100000001490116,
+          20.799999997019768,
+          21.60000000446962,
+          19.80000000447035,
+          22.100000007449125,
+          20.100000001490116
+        ]
+      },
+      "after": {
+        "median": 8.400000001489389,
+        "p25": 7.399999995530379,
+        "p75": 8.899999992550875,
+        "all": [
+          8.799999992549601,
+          11.5,
+          6.799999989569187,
+          10.300000001490844,
+          8.59999999701904,
+          8.5,
+          8.899999999999636,
+          9.499999998510248,
+          6.700000000000728,
+          8.899999992550875,
+          6.80000000596192,
+          6.69999999403808,
+          8.299999994040263,
+          8.199999997021223,
+          8.5,
+          6.999999989569915,
+          7.399999995530379,
+          8.400000000001455,
+          8.399999998509884,
+          8.400000001489389,
+          9.499999995528924
+        ]
+      },
+      "diff": -12.500000004471076,
+      "pairDiff": {
+        "median": -12.799999999999272,
+        "p25": -13.400000001489389,
+        "p75": -11.200000000000728
+      },
+      "added": -0.6124401912128634,
+      "sceneMs": 0.27408300000001873,
+      "share": 0.03372948553988221,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 4.399999998509884,
+          "p25": 4.200000002980232,
+          "p75": 4.700000002980232
+        },
+        "after": {
+          "median": 4.4000000059604645,
+          "p25": 4.299999997019768,
+          "p75": 4.699999995529652
+        }
+      },
+      "page": {
+        "before": {
+          "median": 16.300000000000182,
+          "p25": 15.400000005960464,
+          "p75": 16.800000007449853
+        },
+        "after": {
+          "median": 3.900000000001455,
+          "p25": 2.6000000029816874,
+          "p75": 4.099999995531107
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 23.700000002980232,
+          "p25": 20.100000001490116,
+          "p75": 24.80000000447035,
+          "all": [
+            24.700000002980232,
+            23.700000002980232,
+            20.200000002980232,
+            25.200000002980232,
+            19.799999997019768,
+            25.100000001490116,
+            25.5,
+            26.399999998509884,
+            19.5,
+            24.5,
+            20.100000001490116,
+            23.5,
+            19.399999998509884,
+            24.80000000447035,
+            19.299999997019768,
+            23.899999998509884,
+            20.799999997019768,
+            25.600000001490116,
+            19.80000000447035,
+            23.80000000447035,
+            20.100000001490116
+          ]
+        },
+        "after": {
+          "median": 14.200000002980232,
+          "p25": 13.100000001490116,
+          "p75": 14.800000004470348,
+          "all": [
+            13.699999995529652,
+            11.800000004470348,
+            11.699999995529652,
+            13.100000001490116,
+            15.399999998509884,
+            14.200000002980232,
+            15,
+            15.899999998509884,
+            12,
+            14.099999994039536,
+            11.900000005960464,
+            12.299999997019768,
+            14.5,
+            13.799999997019768,
+            14.5,
+            14.199999995529652,
+            14.899999998509884,
+            14.5,
+            14.800000004470348,
+            15.600000001490116,
+            14.299999997019768
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 1.699999997021223,
+          "p25": 0,
+          "p75": 3.799999994040263
+        },
+        "after": {
+          "median": 5.700000002980232,
+          "p25": 5.099999999998545,
+          "p75": 6.399999999999636
+        }
+      }
+    }
+  ]
+}

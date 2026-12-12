@@ -1,4 +1,135 @@
-# 02-08 handoff (2026-12-12): stopped after the cuts; no row adds more than 1.96%, but 9 rows are over 5% on the scene's share
+# 02-08 handoff (2026-12-12, 09:40 UTC): kept scenes built; 31 of 32 rows within 5% on both tests; the exact circle fails on the scene's share (6.19%), a warm-up artefact of the Node measurement; stopped
+
+## Where it stands (read this first)
+
+The owner's decision of 2026-12-12 on #194: start fix (1), keep each unchanged output's scene in the engine, with no
+protocol change; then re-measure the Node speed table, re-time the 32 browser rows and re-take the 32 picture pairs, and
+carry on with the docs and the rest only if every row is within 5% on both the added time and the scene's share. The
+owner's addition of the same day: shape the cache for #315 (fingerprints), with a verifying trace, one entry per output
+and room for its fingerprint.
+
+- **Built**: 57d1242 keeps each output's scenes in the engine (`src/engine/KeptScenes.ts`). On the pottery shelf in Node an
+  edit now builds 2 scenes, not 146: 1.74, 1.97 and 1.88 s for three edits through `Engine.handle` (5de483b: 2.7 s of
+  engine stages). Replies are unchanged (same fields, same bytes; 3 new tests compare kept with scratch, byte for byte).
+- **Run 5** (all 32 rows at 57d1242 against 8f7c34a, 21 edits per build): **no row adds more than 2.86%**; 31 rows are
+  within 5% on the scene's share too (pottery 4.47%, was 8.50%). **One row fails: the exact circle, 6.19% on the share.**
+- **Why the circle fails**: its Node scene time (0.19 ms) is the first example's, not the circle's. `speed.mjs --apps
+  viewer` times the viewer's examples in order, 2 warm-ups each, and the circle comes first, so it pays for warming up
+  `ViewScene.of`. Timed after the other three curve examples, the same scene (19704 bytes) takes 0.024 ms, a share of about
+  0.7% (`02-08-trace/circle-order.mjs`, two processes in each order, below). The rule was not loosened and the measurement
+  was not changed: changing how the speed table warms up is a change to a gate, for the owner to decide.
+- **Pictures**: 32 of 32 pairs at 0 pixels at 57d1242 (`02-08-screens-57d1242.json`).
+- **gate:fast** was red on this branch before this round, from earlier commits (it had not been run on them): at 57d1242
+  `audit:tools` stopped on 5de483b's ViewScene loop (21 indexed-access errors against a baseline of 19) and 2baf6f2's
+  unused export `boxes` in Shelf.ts (knip); 10fee15 fixes both and records the lower count (19 -> 15; same scene bytes
+  on all 20 viewer examples, 21 specs passing). Then one untagged test failed, testGateWatchdog's quiet limit:
+  testViewerScene (f4a90ed) declared `budget(900000)` above the watchdog's 600 s; 24c92db gives it 600 s (its slowest
+  test takes 15.8 s). **`npm run gate:fast` passes at 24c92db on the clean committed tree** (09:31 to 09:39 UTC, exit 0: layers, lint 44
+  warnings of a cap of 50, ratchets, audit:tools, build; 1435 untagged tests passing, then the @slow tests of 33 touched
+  spec files, 106 passing; 0 failing, 0 pending; log `02-08-run5/gate-fast-24c92db.log`). Run 5 and the pairs are at 57d1242; the two later commits change no scene byte (checked
+  above) and were not re-timed.
+- Stopped here, as the decision says. Not done: the docs commit (the draft still applies; its "In Node" numbers must
+  become run 5's and its Shelf section name `Shelf.boxes`), the check page, the PR body, SUMMARY, STATE, ROADMAP.
+  Nothing pushed. Branch head: 24c92db (57d1242, 10fee15, 24c92db new in this round).
+  The before tree is kept: `/private/tmp/claude-502/s/546047625057/scratchpad/02-08/check-before` (8f7c34a, built).
+
+**Question for the owner (one line):** may `speed.mjs` warm up `ViewScene.of` once on every example before it times any of
+them (its own commit, then re-time the circle), or does the circle's 6.19% stand as a failure?
+
+## Fix (1): the kept scenes (57d1242)
+
+- One entry per output name per view of each connection: the result its scenes were built from, and its analysis and
+  view scenes, each with its trace and a `fingerprint` field left null for #315 to fill once, when a scene is built.
+- A scene is reused only when its trace verifies, checked on each request, not by a dirty flag: the same result object
+  from the graph's content-hash cache (the output's node, inputs and every upstream result unchanged), the same output
+  name, face names, looks and mesh settings (`Meshes.DISPLAY`, `Meshes.ON_FACE`), and the result's surfaces bit for bit
+  as they were when the scene was built (the exact shell moves control points in place, #220). Cited: Mokhov, Mitchell and
+  Peyton Jones, "Build Systems a la Carte", ICFP 2018 (the comment on `traceOf`).
+- A renamed or swapped output finds another result object under its name, so it never takes the old entry. An output
+  that leaves the document is let go at the view's next request; a view's entries go with its connection.
+- Copy against rebuild (pottery shelf, Node): copying all 146 kept scenes (217 MB) takes 0.56 to 0.89 s over three
+  rounds, about what `Parts.of` alone takes to build them (0.52 to 0.58 s, the same bytes to allocate); building them from
+  the results costs far more (the exact corner normals alone were 19 s of an edit without kept normals). The engine
+  copies on send, so a transfer never detaches what is kept.
+- Memory: 217 MB of kept scenes for pottery's 73 outputs, on top of the graph's cache (docs/engine.md, known limits). The
+  kept corner normals of 8028f0d (about 300 MB) are removed: a kept scene holds what they saved.
+- The speed table now times `KeptScenes.copy` and `KeptScenes.surfaces` as the scene's time (`speed.mjs` `wrapParts`,
+  docs/check-pages.md), so an output sent from the cache is not counted as free.
+- Tests (`test/testEngineKept.cjs`, 3): an output an edit leaves alone is not rebuilt and equals the scene built from
+  scratch, byte for byte, on the shelf and on one-output requests; wall-bracket (#220) is rebuilt once after the shell,
+  then kept, each equal to scratch; a parameter, an upstream node, the looks, a rename, two names swapped, and a removed
+  then re-added output each rebuild exactly the changed scenes, and a removed output's buffers are let go. Each test fails
+  when the trace leaves out the looks or the surfaces, or when the kept copy itself is sent. 160 engine, scene, speed and
+  graph specs passing, their engine-meshes digests unchanged; testEditorScene 7 passing.
+
+## Run 5: all 32 rows with kept scenes, 21 timed edits per build (2026-12-12 08:08 to 09:03 UTC)
+
+At 57d1242 against 8f7c34a, the method of run 4 (`02-08-run5/run5.sh`: each sample in its own process with fresh
+Chromes, pottery last and alone with `--timeout 1800`), merged by `02-08-run4/merge-times.mjs`. The scene times are the
+Node ones re-measured at 57d1242 (`02-08-speed.json`: `speed.mjs` editor, 12 samples, each build in its own process, 9
+runs after 2; pottery alone with its edit given by hand, `--edit nodes.EBA_cup.in.outer`, put in by
+`02-08-run5/put-row.cjs`; the viewer's 20 examples, 9 runs after 2). Data: `02-08-times.json` (run 4 kept as
+`02-08-times.run4.json`, its speed file as `02-08-speed.run4.json`); logs, scripts and `runs.log` in `02-08-run5/`.
+
+Node speed table at 57d1242: every editor sample adds at most 3.63% ("507: six windows"); pottery 16820 -> 1942 ms
+(-88.24%), its scene 145 ms (7.98% of the rest in Node, the copies of 144 unchanged scenes and the 2 changed ones built).
+
+Machine (`sysctl vm.loadavg vm.swapusage`): Node table from 07:32:00, load 1.66 2.12 2.26, swap 862.69 MB used of
+2048 MB. Browser rows from 08:08:05, load 2.33 2.29 2.23, swap 862.69 MB; after the 31 other rows, 08:43:10, load 8.19
+9.25 7.34 (the run's own Chromes), swap 862.69 MB; after pottery, 09:02:31, load 11.27 12.44 11.46, swap 854.69 MB.
+Exit 0 on all 32.
+
+| Sample | Before ms | After ms | Added | Paired diff ms, median (p25/p75) | Scene's share | Worker before → after | Drawing before → after |
+|---|---|---|---|---|---|---|---|
+| Editor: Art nouveau vase | 1955.3 | 1966.7 | 1.27% | 24.8 (-12.9/42.0) | 0.35% | 1948.0 → 1964.2 | 7.4 → 2.6 |
+| Editor: Vine column | 1892.8 | 1882.2 | -0.81% | -15.3 (-29.4/22.0) | 1.70% | 1885.7 → 1879.4 | 7.0 → 2.3 |
+| Editor: Fern sprout | 583.9 | 594.8 | 2.21% | 12.9 (-12.7/28.4) | 0.70% | 579.4 → 592.8 | 4.4 → 1.9 |
+| Editor: Tulip lamp | 739.6 | 737.1 | -0.39% | -2.9 (-7.5/2.1) | 0.55% | 733.9 → 735.1 | 5.3 → 2.1 |
+| Editor: Helix frames: planes facing every way | 193.8 | 195.5 | -0.41% | -0.8 (-7.3/7.6) | 0.58% | 171.5 → 173.8 | 22.4 → 22.0 |
+| Editor: Pottery of ancient Italy, by period and form | 14433.5 | 3397.0 | -74.50% | -10753.6 (-11953.1/-9524.9) | 4.47% | 13657.8 → 2564.4 | 91.1 → 802.9 |
+| Editor: Wall bracket, with options (switches, a component) | 554.0 | 554.7 | 0.02% | 0.1 (-5.5/3.8) | 0.50% | 551.6 → 552.4 | 2.7 → 2.1 |
+| Editor: Box less a cone, rounded | 101.4 | 103.9 | 2.86% | 2.9 (1.3/5.2) | 2.65% | 99.9 → 102.6 | 1.6 → 1.3 |
+| Editor: Crank and connecting rod | 391.5 | 392.6 | -0.03% | -0.1 (-6.5/6.7) | 0.67% | 388.6 → 390.7 | 3.2 → 1.7 |
+| Editor: 507: flywheel with a pin | 1494.5 | 1506.6 | -0.85% | -12.7 (-54.7/68.9) | 0.39% | 1490.6 → 1504.6 | 3.7 → 2.0 |
+| Editor: 507: six windows | 705.0 | 703.5 | 0.51% | 3.6 (-8.7/21.0) | 0.42% | 702.3 → 701.6 | 2.7 → 1.8 |
+| Editor: 507: rim and spoke | 163.9 | 164.3 | 0.06% | 0.1 (-1.7/2.9) | 0.79% | 162.7 → 163.3 | 1.4 → 1.1 |
+| Viewer: Exact circle | 7.4 | 3.3 | -56.76% | -4.2 (-4.5/-3.8) | 6.19% | 0.6 → 0.7 | 6.9 → 2.6 |
+| Viewer: Interpolated trefoil | 6.3 | 3.3 | -55.56% | -3.5 (-5.2/-2.4) | 1.65% | 0.8 → 0.9 | 5.3 → 2.5 |
+| Viewer: Fitted superellipse | 7.4 | 3.4 | -54.05% | -4.0 (-4.4/-3.2) | 1.29% | 0.8 → 1.0 | 6.4 → 2.6 |
+| Viewer: Handle rail | 7.2 | 3.0 | -61.11% | -4.4 (-5.0/-4.2) | 1.32% | 0.4 → 0.5 | 6.8 → 2.5 |
+| Viewer: Sphere | 20.9 | 8.4 | -61.24% | -12.8 (-13.4/-11.2) | 3.37% | 4.4 → 4.4 | 16.3 → 3.9 |
+| Viewer: Torus | 21.1 | 6.7 | -64.93% | -13.7 (-13.9/-12.7) | 4.11% | 4.4 → 4.4 | 16.5 → 2.3 |
+| Viewer: Saddle | 21.4 | 7.1 | -66.36% | -14.2 (-14.7/-13.3) | 2.24% | 4.3 → 4.3 | 16.9 → 2.6 |
+| Viewer: Vessel wall | 73.4 | 22.0 | -69.89% | -51.3 (-61.4/-41.0) | 1.42% | 12.7 → 12.5 | 62.4 → 7.7 |
+| Viewer: Sculpted grip | 57.5 | 19.1 | -66.96% | -38.5 (-52.3/-32.5) | 1.89% | 13.8 → 13.8 | 43.6 → 5.6 |
+| Viewer: Mug with filleted handle | 221.1 | 132.7 | -38.99% | -86.2 (-91.6/-81.0) | 1.97% | 123.4 → 123.9 | 99.8 → 8.6 |
+| Viewer: Boss, circular fillet (G1) | 326.2 | 277.4 | -12.88% | -42.0 (-65.3/-37.7) | 0.65% | 273.0 → 271.1 | 52.5 → 6.4 |
+| Viewer: Box, G2 corners | 821.4 | 757.1 | -8.18% | -67.2 (-72.0/-60.0) | 0.26% | 750.0 → 745.5 | 70.4 → 8.9 |
+| Viewer: Boss, G2 fillet | 349.4 | 299.3 | -13.25% | -46.3 (-65.6/-34.2) | 0.76% | 288.6 → 286.2 | 56.2 → 12.2 |
+| Viewer: Appliance lid | 1187.8 | 1091.8 | -10.24% | -121.6 (-561.8/-51.5) | 0.26% | 1112.1 → 1086.4 | 67.4 → 8.8 |
+| Viewer: Measuring cup | 955.5 | 880.8 | -8.15% | -77.9 (-656.5/-45.1) | 0.43% | 870.8 → 875.4 | 87.7 → 8.5 |
+| Viewer: Appliance base | 162.1 | 100.3 | -36.15% | -58.6 (-66.8/-55.4) | 2.54% | 88.9 → 89.3 | 73.3 → 9.5 |
+| Viewer: Capped pipe | 128.6 | 118.6 | -8.86% | -11.4 (-13.6/-7.7) | 0.49% | 114.7 → 115.1 | 14.1 → 3.2 |
+| Viewer: Appliance base mesh | 94.1 | 47.7 | -47.29% | -44.5 (-53.8/-37.7) | 0.93% | 40.8 → 40.6 | 54.3 → 7.2 |
+| Viewer: Mesh with holes | 105.2 | 23.1 | -78.61% | -82.7 (-90.6/-77.5) | 2.71% | 15.1 → 15.7 | 90.3 → 7.4 |
+| Viewer: Two cubes on one edge | 11.5 | 2.8 | -76.52% | -8.8 (-9.1/-8.2) | 0.27% | 0.2 → 0.3 | 11.3 → 2.5 |
+
+Over 5%: 1. (a) before 20 ms or more: none. (b) under 20 ms: Viewer: Exact circle -56.76%.
+Within 5%: 31 (the largest 2.86%); scene's share at most 6.19%; refused 0; runs 21.
+
+Pottery: the worker 13658 -> 2564 ms; the page 91 -> 803 ms (the before build's uploads overlap its 13.7 s worker).
+
+### The circle, measured in both orders (`02-08-trace/circle-order.mjs`, the worker driven as `speed.mjs` drives it)
+
+| Order | Circle, median of 9 after 2 | Trefoil | Superellipse | Rail |
+|---|---|---|---|---|
+| circle first (as `speed.mjs`) | 0.192 ms, 0.143 ms | 0.069, 0.044 | 0.041, 0.041 | 0.040, 0.040 |
+| circle last | 0.024 ms, 0.024 ms | 0.073, 0.087 | 0.042, 0.048 | 0.023, 0.024 |
+
+The scenes are 19704 to 21288 bytes each. Against the browser's 3.3 ms, 0.024 ms is a share of 0.73%.
+
+
+# Run 4 handoff (2026-12-12, earlier): stopped after the cuts; no row adds more than 1.96%, but 9 rows are over 5% on the scene's share
 
 ## Where it stands (read this first)
 

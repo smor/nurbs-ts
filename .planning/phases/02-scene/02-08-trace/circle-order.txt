@@ -1,0 +1,16 @@
+first	circle	scene median of 9 after 2: 0.192 ms	first call 0.834 ms	19704 bytes
+first	trefoil	scene median of 9 after 2: 0.069 ms	first call 0.111 ms	20688 bytes
+first	superellipse	scene median of 9 after 2: 0.041 ms	first call 0.079 ms	21288 bytes
+first	rail	scene median of 9 after 2: 0.040 ms	first call 0.100 ms	19608 bytes
+last	trefoil	scene median of 9 after 2: 0.073 ms	first call 0.651 ms	20688 bytes
+last	superellipse	scene median of 9 after 2: 0.042 ms	first call 0.170 ms	21288 bytes
+last	rail	scene median of 9 after 2: 0.023 ms	first call 0.068 ms	19608 bytes
+last	circle	scene median of 9 after 2: 0.024 ms	first call 0.028 ms	19704 bytes
+first	circle	scene median of 9 after 2: 0.143 ms	first call 0.638 ms	19704 bytes
+first	trefoil	scene median of 9 after 2: 0.044 ms	first call 0.072 ms	20688 bytes
+first	superellipse	scene median of 9 after 2: 0.041 ms	first call 0.045 ms	21288 bytes
+first	rail	scene median of 9 after 2: 0.040 ms	first call 0.097 ms	19608 bytes
+last	trefoil	scene median of 9 after 2: 0.087 ms	first call 0.653 ms	20688 bytes
+last	superellipse	scene median of 9 after 2: 0.048 ms	first call 0.080 ms	21288 bytes
+last	rail	scene median of 9 after 2: 0.024 ms	first call 0.069 ms	19608 bytes
+last	circle	scene median of 9 after 2: 0.024 ms	first call 0.026 ms	19704 bytes
