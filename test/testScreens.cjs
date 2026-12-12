@@ -205,6 +205,28 @@ describe('the pictures of the apps: when a page has finished (#194)', function (
 	});
 });
 
+describe('the pictures of the apps: a closed browser lets the tool exit (#194)', function () {
+	// Chrome starts helpers that inherit its standard error and outlive it (chrome_crashpad_handler, GoogleUpdater, seen
+	// 2026-12-12): while they keep the pipe open, a process that still reads it cannot exit, and screens.mjs stayed alive
+	// for minutes after printing its result. A stand-in "Chrome" here leaves such a helper (a sleep holding its standard
+	// error) and exits at once, so launch() refuses it and closes it; the tool's process must then end within seconds.
+	it('ends while a helper Chrome left still holds its standard error open', function () {
+		this.timeout(30000);
+		var fs = require('fs'), os = require('os'), cp = require('child_process');
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-linger-'));
+		var fake = path.join(dir, 'chrome'), pidFile = path.join(dir, 'helper.pid');
+		fs.writeFileSync(fake, '#!/bin/sh\nsleep 20 >/dev/null 2>&2 &\necho $! > ' + JSON.stringify(pidFile) + '\nexit 3\n', { mode: 0o755 });
+		var script = 'import(' + JSON.stringify(url.pathToFileURL(path.join(root, 'scripts/check-page/screens.mjs')).href) + ').then(m => m.launch(' + JSON.stringify(fake) + ')).then(() => process.exit(9), e => console.log(e.message))';
+		var t0 = Date.now(), r = cp.spawnSync(process.execPath, [ '-e', script ], { timeout: 10000, encoding: 'utf8' });
+		var took = Date.now() - t0;
+		try { process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); } catch (e) { /* the helper is gone */ }
+		fs.rmSync(dir, { recursive: true, force: true });
+		r.stdout.should.containEql('Chrome exited (code 3) before opening its debugging port');
+		should(r.error).be.undefined();
+		took.should.be.below(8000);
+	});
+});
+
 describe('the time of an edit in the browser, and its band (#194, D-07)', function () {
 	var S, B, Sp, dir;
 	var fs = require('fs'), os = require('os'), vm = require('vm');

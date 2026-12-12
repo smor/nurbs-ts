@@ -133,6 +133,9 @@ export async function launch(chrome, flags = GPU_FLAGS) {
 		if (cdp !== null) { try { await Promise.race([ cdp.send('Browser.close'), sleep(3000) ]); } catch { /* the browser is closing: its connection drops */ } }
 		if (exited === null) { child.kill('SIGTERM'); await Promise.race([ gone, sleep(5000) ]); }
 		if (exited === null) { child.kill('SIGKILL'); await gone; }
+		// Chrome's helpers that outlive it (chrome_crashpad_handler, GoogleUpdater) inherit its standard error: while one
+		// holds the pipe open, reading it would keep this process alive for minutes after its work is done
+		child.stderr.destroy();
 		process.off('exit', kill);
 		rmSync(profile, { recursive: true, force: true });
 	};
