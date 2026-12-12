@@ -80,6 +80,140 @@ describe("Gates: the two test levels", function(){
 		});
 	});
 
+	// #337: the untagged specs are chosen by the case of each changed file; anything not known runs every spec
+	describe('gate-fast picks the untagged specs by what changed', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', '{ "name" : "t", "workspaces" : [ "packages/*" ] }\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, '.gitignore', 'node_modules\n');
+			write(dir, 'src/core/Vec.ts', 'export const v = 1;\n');
+			write(dir, 'docs/x.md', '# x\n');
+			write(dir, 'docs/scene.md', '# scene\n');
+			write(dir, 'test/testScene.cjs', "fs.readFileSync(path.join(ROOT, 'docs/scene.md'));\n");
+			write(dir, 'test/testMentions.cjs', "// follows the rule of docs/x.md and docs/scene.md, named in a comment only\n");
+			write(dir, 'test/testVec.cjs', "it('adds vectors');\n");
+			write(dir, 'test/testUsesSketch.cjs', "it('a model with a sketch'); // require('@nurbs-ts/sketch')\n");
+			write(dir, 'packages/constraints/package.json', '{ "name" : "@nurbs-ts/constraints" }\n');
+			write(dir, 'packages/constraints/src/index.ts', 'export const c = 1;\n');
+			write(dir, 'packages/constraints/test/testConstraints.cjs', "it('solves');\n");
+			write(dir, 'packages/sketch/package.json', '{ "name" : "@nurbs-ts/sketch", "dependencies" : { "@nurbs-ts/constraints" : "0.0.0" } }\n');
+			write(dir, 'packages/sketch/src/index.ts', 'export const s = 1;\n');
+			write(dir, 'packages/sketch/test/testSketch.cjs', "it('draws');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var ALL = [ 'testMentions.cjs', 'testScene.cjs', 'testUsesSketch.cjs', 'testVec.cjs', 'testConstraints.cjs', 'testSketch.cjs' ];
+		// the case line and the specs it names (every spec when the case is "everything", which lists none)
+		var picked = function(){
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			var m = /^gate:fast: untagged tests, (.+?): (\d+) specs?(?:: (.*))?$/m.exec(r.stdout);
+			should.exist(m, r.stdout);
+			var files = m[1].indexOf('everything') === 0 ? ALL : m[3] === 'none' ? [] : m[3].split(' ');
+			files.length.should.equal(Number(m[2]));
+			return { kind : m[1], specs : files };
+		};
+
+		it('a change to docs/x.md picks no spec, and says "docs only"', function(){
+			write(dir, 'docs/x.md', '# x, changed\n');
+			write(dir, 'docs/picture.png', 'not really a png');
+			picked().should.eql({ kind : 'docs only', specs : [] });
+		});
+
+		it('a change to docs/scene.md picks the spec that reads its path, not one that names it in a comment', function(){
+			write(dir, 'docs/scene.md', '# scene, changed\n');
+			picked().should.eql({ kind : 'docs only', specs : [ 'testScene.cjs' ] });
+		});
+
+		it('a change in packages/sketch/src picks the sketch\'s specs and the library spec that names @nurbs-ts/sketch', function(){
+			write(dir, 'packages/sketch/src/index.ts', 'export const s = 2;\n');
+			picked().should.eql({ kind : 'package sketch', specs : [ 'testUsesSketch.cjs', 'testSketch.cjs' ] });
+		});
+
+		it('a change in packages/constraints also picks the sketch, which depends on it', function(){
+			write(dir, 'packages/constraints/src/index.ts', 'export const c = 2;\n');
+			picked().should.eql({ kind : 'package constraints', specs : [ 'testUsesSketch.cjs', 'testConstraints.cjs', 'testSketch.cjs' ] });
+		});
+
+		it('a change to a spec picks that spec only; with a doc beside it, still that spec, and both are named', function(){
+			write(dir, 'test/testVec.cjs', "it('adds vectors, changed');\n");
+			picked().should.eql({ kind : 'spec only', specs : [ 'testVec.cjs' ] });
+			write(dir, 'docs/x.md', '# x, changed\n');
+			picked().should.eql({ kind : 'spec, docs', specs : [ 'testVec.cjs' ] });
+		});
+
+		it('a package that imports another without listing it in its manifest still counts as its dependent', function(){
+			write(dir, 'packages/sketch/package.json', '{ "name" : "@nurbs-ts/sketch" }\n');
+			write(dir, 'packages/sketch/src/index.ts', 'import { c } from "@nurbs-ts/constraints";\nexport const s = c;\n');
+			git(dir, 'commit', '-q', '-am', 'the manifest forgets constraints');
+			git(dir, 'branch', '-f', 'main');
+			write(dir, 'packages/constraints/src/index.ts', 'export const c = 2;\n');
+			picked().should.eql({ kind : 'package constraints', specs : [ 'testUsesSketch.cjs', 'testConstraints.cjs', 'testSketch.cjs' ] });
+		});
+
+		// a library spec reaches what src/ imports through dist/, without naming the package
+		it('a package the library\'s src/ imports, or one it uses, picks every spec', function(){
+			write(dir, 'src/model/Sketch.ts', 'import { s } from "@nurbs-ts/sketch";\nexport const m = s;\n');
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'the library uses the sketch');
+			git(dir, 'branch', '-f', 'main');
+			write(dir, 'packages/sketch/src/index.ts', 'export const s = 2;\n');
+			picked().should.eql({ kind : 'everything (packages/sketch/src/index.ts: src/ imports @nurbs-ts/sketch)', specs : ALL });
+			git(dir, 'checkout', '-q', '--', '.');
+			write(dir, 'packages/constraints/src/index.ts', 'export const c = 2;\n');
+			picked().kind.should.equal('everything (packages/constraints/src/index.ts: src/ imports @nurbs-ts/sketch)');
+		});
+
+		[ 'src/core/Vec.ts', 'package.json', 'scripts/new-thing.mjs', 'test/support/hooks.cjs', 'tsconfig.json', 'odd.file' ].forEach(function(f){
+			it('a change to ' + f + ' picks every spec', function(){
+				write(dir, f, '// changed\n');
+				picked().should.eql({ kind : 'everything (' + f + ')', specs : ALL });
+			});
+		});
+
+		it('a deleted source file beside a doc change still picks every spec', function(){
+			fs.rmSync(path.join(dir, 'src/core/Vec.ts'));
+			write(dir, 'docs/x.md', '# x, changed\n');
+			picked().should.eql({ kind : 'everything (src/core/Vec.ts)', specs : ALL });
+		});
+
+		// the run itself, and the line workbench reads into the Tested-Affected trailer
+		it('a docs-only change runs no test, passes, and says so in its wb-summary line', function(){
+			write(dir, 'docs/x.md', '# x, changed\n');
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(0, r.stdout + r.stderr);
+			r.stdout.should.match(/^gate:fast: untagged tests: none to run \(docs only: 0 specs\)$/m);
+			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of docs only: 0 specs, @slow of none\)$/m);
+		});
+
+		it('a spec-only change runs that spec\'s tests and no other, and a failing one fails the gate', function(){
+			fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'));
+
+			write(dir, 'test/testVec.cjs', "it('adds vectors in the spec that changed', function(){});\n");
+			write(dir, 'test/testScene.cjs', "it('must not run', function(){ throw new Error('ran a spec the change cannot reach'); });\n");
+			git(dir, 'add', 'test/testScene.cjs');
+			git(dir, 'commit', '-q', '-m', 'a failing spec on the base');
+			git(dir, 'branch', '-f', 'main');
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(0, r.stdout + r.stderr);
+			r.stdout.should.match(/1 passing/);
+			r.stdout.should.not.match(/must not run/);
+			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of spec only: 1 spec, @slow of none\)$/m);
+			write(dir, 'test/testVec.cjs', "it('fails', function(){ throw new Error('red'); });\n");
+			node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]).status.should.equal(1);
+		});
+
+		it('no change at all picks every spec', function(){
+			picked().should.eql({ kind : 'everything (no change)', specs : ALL });
+		});
+	});
+
 	describe('check-slow keeps the untagged tests fast', function(){
 		var dir;
 		beforeEach(function(){ dir = tmp(); });
