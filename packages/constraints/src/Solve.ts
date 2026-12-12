@@ -13,7 +13,8 @@
 // the shortest, so an under-constrained sketch moves as little as it can from where it was drawn. The step is computed
 // by Householder QR of [J D^½; √λ I] (Dense.ts), never by the normal equations, which would square the condition
 // number of a nearly flexible system (AGENTS.md, "Numerics"). λ is the damping of Levenberg (1944) and Marquardt
-// (1963), updated after each step by the gain ratio as Nielsen proposes (Madsen, Nielsen and Tingleff, "Methods for
+// (1963), kept relative to the largest squared column norm of J D^½ at each step (so it scales with the equations),
+// and updated after each step by the gain ratio as Nielsen proposes (Madsen, Nielsen and Tingleff, "Methods for
 // non-linear least squares problems", DTU, 2004, §3.2): a step is accepted when it lowers ‖r‖², and the damping grows
 // faster after each refusal. Once every residual is within RESIDUAL_TOLERANCE, the solve keeps taking steps while they
 // lower ‖r‖², and stops at the first that does not: the result lies at the floating-point floor.
@@ -219,8 +220,8 @@ export function solve( system : System, options : SolveOptions = {} ) : SolveRes
 }
 
 // Levenberg–Marquardt with minimum-norm steps on one component; moves `value` in place. The Jacobian is stored by rows
-// of (column, derivative) pairs, since an equation reads few unknowns (a distance reads four), and J D Jᵀ is summed per
-// column over the pairs of rows that share it.
+// of (column, derivative) pairs, since an equation reads few unknowns (a distance reads four); the rows of each column
+// fill that column of the QR matrix.
 function solveComponent( exprs : readonly Expr[], ks : readonly number[], col : ReadonlyMap<number, number>,
     value : Float64Array, weight : Float64Array, classOf : readonly number[], x : Float64Array,
     writeValues : () => void ) : { steps : number; maxAbs : number } {

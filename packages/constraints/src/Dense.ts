@@ -9,8 +9,9 @@
  * more, which the normal equations would turn into 1e10). Returns null when a diagonal entry of R is zero (A is not of
  * full column rank). `a` and `b` are overwritten. Every loop runs in a fixed order, so the same input gives the same bits.
  *
- * `last(j)`, when given, bounds the rows that can be nonzero in column j and to its right once columns 0 to j − 1 are
- * reduced (exclusive): the Householder reflection of column j then works on rows j to last(j) only. The solver's
+ * `last(j)`, when given, bounds (exclusive) the rows that can be nonzero, once columns 0 to j − 1 are reduced, in column j
+ * and in the part of each later column that the reflection of column j touches: that reflection then works on rows j to
+ * last(j) only. The solver's
  * matrix [J; √λ I] gives m + j + 1: the row m + k of the identity block is zero in column j until the reflection of
  * column k reaches it.
  */

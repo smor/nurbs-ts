@@ -53,7 +53,7 @@ describe("solve (packages/constraints, #320)", function(){
 	});
 
 	describe('a four-bar linkage with one degree of freedom', function(){
-		it('driven by its crank over a full turn, moves along its curve with every constraint held', function(){
+		it('driven by its crank (one more equation, no freedom left) over a full turn, moves along its curve with every constraint held', function(){
 			// crank 2, coupler 4, rocker 3, ground 4: a crank-rocker (Grashof: 2 + 4 <= 3 + 4)
 			var prev = { B : [ 2, 0 ], C : circles([ 2, 0 ], 4, [ 4, 0 ], 3)[0] };
 			var largestJump = 0;
@@ -111,9 +111,11 @@ describe("solve (packages/constraints, #320)", function(){
 			r.status.should.equal('solved');
 			var p = [ r.value('P.x'), r.value('P.y') ], q = [ r.value('Q.x'), r.value('Q.y') ];
 			Math.hypot(p[0] - q[0], p[1] - q[1]).should.be.approximately(10, TOL);
-			// P moves DRAG_WEIGHT times less than Q: about 5 / 1000 of the 5 mm the mouse moved it
-			Math.hypot(p[0] - 3, p[1] - 4).should.be.below(0.01);
-			Math.hypot(q[0] - 10, q[1]).should.be.above(1);
+			// from where the mouse put it, P moves DRAG_WEIGHT times less than Q moves from where it was (the weighted
+			// minimum-norm step, to first order: within 1 %)
+			var moveP = Math.hypot(p[0] - 3, p[1] - 4), moveQ = Math.hypot(q[0] - 10, q[1]);
+			moveQ.should.be.above(1);
+			(moveQ / moveP).should.be.approximately(lib.DRAG_WEIGHT, lib.DRAG_WEIGHT / 100);
 		});
 
 		it('does nothing to a fixed variable, and refuses two different targets for one unknown', function(){

@@ -18,8 +18,9 @@ export type ExprKind = "const" | "var" | "neg" | "sqrt" | "add" | "sub" | "mul" 
  * A node of an expression tree. Trees are immutable and shared: building one never copies its operands.
  *
  * Build them with {@link num}, a variable's {@link Expr} (from `System.variable`), and the methods below. The builders
- * fold constants (`0 + e` is `e`, `1 * e` is `e`, `2 * 3` is `6`) so that derivatives stay small; folding computes the
- * same floating-point operation the evaluation would, so it changes no value.
+ * fold constants (`0 + e` is `e`, `1 * e` is `e`, `2 * 3` is `6`) so that derivatives stay small; folding two constants
+ * computes the same floating-point operation the evaluation would. Dropping a 0 or a 1 changes no finite value, except
+ * the sign of a zero (`0 - e` is `-e`), and `e * 0` is 0 even where e would evaluate to an infinity.
  */
 export class Expr {
     private constructor(

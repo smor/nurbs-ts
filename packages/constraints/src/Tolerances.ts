@@ -4,7 +4,7 @@
 
 /**
  * The largest absolute residual for which an equation counts as held, in the unit of the equations (millimetres for a
- * sketch). It is about 1e6 units in the last place at 100 mm, so a solve that converges always reaches it; once it is
+ * sketch). It is about 7000 units in the last place at 100 mm, so a solve that converges always reaches it; once it is
  * reached, the solver keeps taking steps while each one lowers the residuals, so the result usually lies at the
  * floating-point floor, far below it (the report gives each residual).
  */

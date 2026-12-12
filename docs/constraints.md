@@ -55,7 +55,7 @@ Every number compared against is named in `packages/constraints/src/Tolerances.t
 `solve` returns `status` ("solved", "conflict", "not-converged"), the values, and for **each constraint** in document
 order: how it holds (`by`: "elimination" or "residual"), its `status` ("held", "redundant", "conflict", "not-held") and
 its residual at the returned values. Also the register, the components (their equations, unknowns and steps), the
-drags and the largest residual. The same system gives the same bits on every run, in every process.
+drags and the largest residual. The same system gives the same bits on every run, in every process (the tests check a second run and a child process of the same Node; other engines are expected to agree because only correctly rounded operations are used, not yet tested).
 
 ## What the tests show (`npm test -w packages/constraints`)
 
@@ -83,6 +83,13 @@ drags and the largest residual. The same system gives the same bits on every run
   does not check orientation signs: a flip to the mirror solution is the sketch's check (#322, D1 on #197).
 * **Zero length and other geometric cases** (horizontal and vertical on one segment) are the sketch's register (#322):
   at this level they are two merges like any others.
+* **Points that start at the same place.** A distance written sqrt(dx² + dy²) has no derivative when its two points
+  coincide; a solve that starts there stops at once, "not-converged". The sketch (#322) writes such distances so that
+  they have one (squared, or from a recorded orientation).
+* **Within the tolerance.** Two equations that contradict each other by less than 2 × `RESIDUAL_TOLERANCE` both count as
+  held; the diagnosis (#321) tells such a pair apart by rank.
+* **An index belongs to its system.** `System.equation` checks that an expression's variables are in range, not that
+  they were made by the same system.
 * **Dense algebra.** The QR is dense, (m + n) × n per step: fine for a few hundred unknowns, the size of a sketch.
 * The tolerances live in the package (`src/Tolerances.ts`) because it imports nothing; the library's tolerances module
   is #296.
