@@ -245,6 +245,42 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 		});
 	});
 
+	// FaceEdges evaluates its samples with its own copy of Eval.rationalSurfacePoint's arithmetic (#194, 02-08: without
+	// Eval's working arrays): every vertex of its lines must be, bit for bit, Eval.rationalSurfacePoint at one of the walk's
+	// sample parameters, the corners of each face's loops and the points between them at (c - a) * j / n
+	it("FaceEdges' points are Eval.rationalSurfacePoint's, bit for bit, at the walk's samples (#194) @slow", function () {
+		FILES.concat(['test/fixtures/formats/crank.graph.json']).forEach(function (file) {
+			var e = evaluate(file), R = e.r.result, mine = lib.FaceEdges.lines(R, null), known = new Set(), samples = 0;
+			var key = function (p) { return Buffer.from(new Float64Array([p[0], p[1], p[2]]).buffer).toString('hex'); };
+			R.faces.forEach(function (f) {
+				var s = f.surface, d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
+				var step = Math.max(Math.abs(d[1] - d[0]), Math.abs(d[3] - d[2])) / 96;
+				f.loops.forEach(function (loop) {
+					loop.forEach(function (a, k) {
+						var c = loop[(k + 1) % loop.length], n = Math.max(1, Math.ceil(lib.Fdlibm.hypot(c[0] - a[0], c[1] - a[1]) / step));
+						for (var j = 0; j <= n; j++) {
+							var t = j / n;
+							known.add(key(j == 0 ? lib.Eval.rationalSurfacePoint(s, a[0], a[1]) : lib.Eval.rationalSurfacePoint(s, a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t)));
+							samples++;
+						}
+					});
+				});
+			});
+			var checked = 0;
+			['trim', 'natural', 'seam'].forEach(function (kind) {
+				var p = mine[kind].positions;
+				for (var i = 0; i < p.length; i += 3) {
+					if (!known.has(key([p[i], p[i + 1], p[i + 2]]))) throw new Error(e.key + ': ' + kind + ' vertex ' + i / 3 + ' (' + p[i] + ', ' + p[i + 1] + ', ' + p[i + 2] + ') is no point Eval gives at a sample');
+					checked++;
+				}
+			});
+			checked.should.be.above(100, e.key + ': enough vertices to mean something');
+			// rational faces of degree 2 and 3 among them (the cone, the vase's revolved profile), not only planes
+			R.faces.some(function (f) { return f.surface.degreeU >= 2 || f.surface.degreeV >= 2; }).should.be.true(e.key + ': a curved face');
+			console.log('      ' + e.key + ': ' + checked + ' vertices, every one among the ' + samples + ' points Eval gives at the samples');
+		});
+	});
+
 	// The farthest that the points of a set of segments lie from a triangle mesh: both ends of every segment and the points
 	// at 1/4, 1/2 and 3/4 of it, so that a chord that cuts across a curved surface between two ends on it is measured too
 	// (CodeRabbit on #295). Returns { ends, inside, worst } (distances in mm, worst the segment whose inside is farthest).

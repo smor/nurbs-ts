@@ -1,7 +1,6 @@
-import { FACE_EDGE_JOIN_TOLERANCE, FACE_EDGE_ZERO_LENGTH, FACE_POLE_TOLERANCE, FACE_SIDE_TOLERANCE } from "../core/Constants.js";
-import type { Point } from "../core/Data.js";
+import { Constants, FACE_EDGE_JOIN_TOLERANCE, FACE_EDGE_ZERO_LENGTH, FACE_POLE_TOLERANCE, FACE_SIDE_TOLERANCE } from "../core/Constants.js";
+import type { NurbsSurfaceData, Point } from "../core/Data.js";
 import { Fdlibm } from "../core/Fdlibm.js";
-import { Analyze } from "../eval/Analyze.js";
 import { Eval } from "../eval/Eval.js";
 import type { BooleanResult } from "./BrepBoolean.js";
 
@@ -54,6 +53,76 @@ const norm3 = ( p : Point ) : number => {
     return n2 != 0 ? Math.sqrt( n2 ) : n2;
 };
 
+// Eval.rationalSurfacePoint on one surface, as a function of (u, v), giving the same bits: for control points of four
+// numbers (homogeneous 3D, every exact face's), Eval.surfacePointGivenNM's arithmetic in its order (Piegl and Tiller,
+// "The NURBS Book", 2nd ed., Springer 1997, algorithm A3.5: each u isoline summed from 0.0, then the isolines summed from
+// 0.0, a coordinate at a time) and Eval.dehomogenize's division, with the sums kept in locals instead of the two working
+// arrays and the homogeneous point it allocates for every point, and Eval.basisFunctionsGivenKnotSpanIndex (algorithm
+// A2.2) written into working arrays of this function's own instead of three new ones per call: the walk evaluates a
+// point for every sample, and that was half the time of the edges of the editor's "Box less a cone" (#194, 02-08). Any
+// other surface, and one whose knots do not match its control points (which Eval refuses at every point, with its own
+// error), goes through Eval.
+const pointsOf = ( s : NurbsSurfaceData ) : ( u : number, v : number ) => Point => {
+    const degreeU = s.degreeU, degreeV = s.degreeV, controlPoints = s.controlPoints, knotsU = s.knotsU, knotsV = s.knotsV;
+    if (controlPoints.length == 0 || controlPoints[0].length == 0 || controlPoints[0][0].length != 4 || !Eval.areValidRelations( degreeU, controlPoints.length, knotsU.length )
+        || !Eval.areValidRelations( degreeV, controlPoints[0].length, knotsV.length )) return ( u, v ) => Eval.rationalSurfacePoint( s, u, v );
+    const n = knotsU.length - degreeU - 2, m = knotsV.length - degreeV - 2;
+    const bu = new Float64Array( degreeU + 1 ), lu = new Float64Array( degreeU + 1 ), ru = new Float64Array( degreeU + 1 );
+    const bv = new Float64Array( degreeV + 1 ), lv = new Float64Array( degreeV + 1 ), rv = new Float64Array( degreeV + 1 );
+    return ( u, v ) => {
+        const spanU = Eval.knotSpanGivenN( n, degreeU, u, knotsU ), spanV = Eval.knotSpanGivenN( m, degreeV, v, knotsV );
+        basis( spanU, u, degreeU, knotsU, bu, lu, ru ); basis( spanV, v, degreeV, knotsV, bv, lv, rv );
+        const uind = spanU - degreeU;
+        let x = 0.0, y = 0.0, z = 0.0, w = 0.0;
+        for (let l = 0; l < degreeV + 1; l++) {
+            let tx = 0.0, ty = 0.0, tz = 0.0, tw = 0.0;
+            const vind = spanV - degreeV + l;
+            for (let k = 0; k < degreeU + 1; k++) {
+                const c = bu[k], P = controlPoints[uind + k][vind] as [number, number, number, number];
+                tx = tx + c * P[0]; ty = ty + c * P[1]; tz = tz + c * P[2]; tw = tw + c * P[3];
+            }
+            const c = bv[l];
+            x = x + c * tx; y = y + c * ty; z = z + c * tz; w = w + c * tw;
+        }
+        return [x / w, y / w, z / w];
+    };
+};
+
+// Eval.basisFunctionsGivenKnotSpanIndex into `out` (Piegl and Tiller, "The NURBS Book", algorithm A2.2), its arithmetic in
+// its order, so the same bits, with `left` and `right` as its working arrays: every entry read is written first in the
+// same call, so they need no clearing.
+const basis = ( span : number, u : number, degree : number, knots : Array<number>, out : Float64Array, left : Float64Array, right : Float64Array ) : void => {
+    out[0] = 1.0;
+    for (let j = 1; j < degree + 1; j++) {
+        left[j] = u - knots[span + 1 - j];
+        right[j] = knots[span + j] - u;
+        let saved = 0.0;
+        for (let r = 0; r < j; r++) {
+            const temp = out[r] / (right[r + 1] + left[j - r]);
+            out[r] = saved + right[r + 1] * temp;
+            saved = left[j - r] * temp;
+        }
+        out[j] = saved;
+    }
+};
+
+// Analyze.isRationalSurfaceClosed, giving the same answer: in u, whether each control point of the first row is within
+// Constants.EPSILON of the last row's; in v, of the first column and the last. Vec.dist's arithmetic in its order (the
+// differences, their squares summed from 0 in order, the root unless the sum is 0), without the transposed copy of the
+// control points and the difference array Analyze allocates.
+const closedIn = ( s : NurbsSurfaceData, uDir : boolean ) : boolean => {
+    const P = s.controlPoints, rows = P.length, cols = P[0].length;
+    const count = uDir ? cols : rows;
+    for (let i = 0; i < count; i++) {
+        const a = uDir ? P[0][i] : P[i][0];
+        const b = uDir ? P[rows - 1][i] : P[i][cols - 1];
+        let n2 = 0;
+        for (let j = 0; j < a.length; j++) { const d = a[j] - b[j]; n2 = n2 + d * d; }
+        if (!((n2 != 0 ? Math.sqrt( n2 ) : n2) < Constants.EPSILON)) return false;
+    }
+    return true;
+};
+
 /**
  * The edges and seams of a Boolean result's exact faces as lines. Pure and static, naming the class, never `this`.
  */
@@ -75,14 +144,15 @@ export class FaceEdges {
             const s = f.surface;
             // (a surface's knot vectors are never empty)
             const d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]] as [number, number, number, number];
-            const per : [boolean, boolean] = [Analyze.isRationalSurfaceClosed( s, true ), Analyze.isRationalSurfaceClosed( s, false )];
+            const per : [boolean, boolean] = [closedIn( s, true ), closedIn( s, false )];
             const eps = SIDE_TOLERANCE * (1 + Math.abs( d[1] - d[0] ) + Math.abs( d[3] - d[2] ));
             const on = ( uv : Uv ) : [boolean, boolean] => [Math.abs( uv[0] - d[0] ) < eps || Math.abs( uv[0] - d[1] ) < eps,
                                                           Math.abs( uv[1] - d[2] ) < eps || Math.abs( uv[1] - d[3] ) < eps];
             // sides of the domain that collapse to a point: the mesh fans out from there, and those fan edges are no edges
             const pole = ( g : ( t : number ) => Point ) => { const a = g( 0 ); for (let k = 1; k <= POLE_STEPS; k++) if (dist3( a, g( k / POLE_STEPS ) ) > POLE_TOLERANCE * (1 + norm3( a ))) return false; return true; };
-            const poleSide : [boolean, boolean, boolean, boolean] = [pole( t => Eval.rationalSurfacePoint( s, d[0], d[2] + (d[3] - d[2]) * t ) ), pole( t => Eval.rationalSurfacePoint( s, d[1], d[2] + (d[3] - d[2]) * t ) ),
-                              pole( t => Eval.rationalSurfacePoint( s, d[0] + (d[1] - d[0]) * t, d[2] ) ), pole( t => Eval.rationalSurfacePoint( s, d[0] + (d[1] - d[0]) * t, d[3] ) )];
+            const at = pointsOf( s );
+            const poleSide : [boolean, boolean, boolean, boolean] = [pole( t => at( d[0], d[2] + (d[3] - d[2]) * t ) ), pole( t => at( d[1], d[2] + (d[3] - d[2]) * t ) ),
+                              pole( t => at( d[0] + (d[1] - d[0]) * t, d[2] ) ), pole( t => at( d[0] + (d[1] - d[0]) * t, d[3] ) )];
             const atPole = ( uv : Uv ) => (poleSide[0] && Math.abs( uv[0] - d[0] ) < eps) || (poleSide[1] && Math.abs( uv[0] - d[1] ) < eps)
                 || (poleSide[2] && Math.abs( uv[1] - d[2] ) < eps) || (poleSide[3] && Math.abs( uv[1] - d[3] ) < eps);
             const edges = { trim : 0, natural : 0, seam : 0 };
@@ -102,10 +172,10 @@ export class FaceEdges {
                 const layer = layers[kind];
                 // a side of the domain can be long in (u, v) and still a curve in space: sample it
                 const n = Math.max( 1, Math.ceil( Fdlibm.hypot( c[0] - a[0], c[1] - a[1] ) / step ) );
-                let prev = Eval.rationalSurfacePoint( s, a[0], a[1] );
+                let prev = at( a[0], a[1] );
                 for (let j = 1; j <= n; j++) {
                     const t = j / n;
-                    const p = Eval.rationalSurfacePoint( s, a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t );
+                    const p = at( a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t );
                     const len = dist3( prev, p );
                     if (len > ZERO_LENGTH) { // nothing at a pole
                         edges[kind] += len;
