@@ -157,3 +157,68 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 		for (var j = 0; j < col.count; j++) col.getX(j).should.equal(1);
 	});
 });
+
+// What the editor keeps of the shelf's part replies (editor/replies.ts, #194): a part whose scene could not be drawn
+// takes its output's piece off the shelf (the piece drawn before it is of an earlier edit) and is listed with why; a view
+// mesh that could not be drawn keeps the analysis piece of the same evaluation, and says so. The parts are the engine's
+// replies to a shelf of two outputs, read as the editor reads them; the failed ones are those replies with their scene
+// replaced by an error, as the engine sends a scene it could not build (src/engine/Engine.ts sceneOf).
+describe('the editor\'s shelf parts: a part that could not be drawn is not shown as drawn (#194)', function () {
+	this.timeout(budget(60000));
+	var R;
+	before(function () {
+		var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'replies.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
+			external : ['../src/index.js'] });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, function (p) { return p == '../src/index.js' ? lib : require(p); });
+		R = m.exports;
+	});
+	var SHELF = { version : 2, nodes : {
+		b : { type : 'primitive/box', in : { width : 30, depth : 20, height : 10 } },
+		c : { type : 'primitive/cylinder', in : { radius : 8, height : 25 } } }, outputs : { box : '@b', can : '@c' } };
+	// the part replies of one shelf evaluation, each with its scene read (editor/main.tsx withPart): { box, can } for the
+	// analysis meshes and { boxView, canView } for the view meshes
+	var shelfParts = async function (seq) {
+		var replies = await lib.EngineClient.local().view('v').run({ seq : seq, doc : SHELF, shelf : true });
+		var out = {};
+		replies.filter(function (x) { return x.kind == 'part'; }).forEach(function (x) {
+			var p = Object.assign({}, x, { scenePart : lib.Scenes.parts(x.scene)[0] });
+			out[x.part + (x.refine ? 'View' : '')] = p;
+		});
+		['box', 'can', 'boxView', 'canView'].forEach(function (k) { should.exist(out[k], 'the shelf sends ' + k); should.exist(out[k].scenePart, k + ' has a part'); });
+		return out;
+	};
+	var failed = function (p, why) { var q = Object.assign({}, p, { sceneError : why }); delete q.scene; delete q.scenePart; return q; };
+
+	it('a part of a newer edit whose scene failed drops the piece of the older edit, and is listed with why', async function () {
+		var old = await shelfParts(1), now = await shelfParts(2);
+		var drawn = new Map([['box', old.boxView], ['can', old.canView]]);
+		var parts = new Map([['box', failed(now.box, 'the edges could not be drawn: no loops')], ['can', now.can]]);
+		var c = R.shelfChanges(drawn, parts);
+		c.drop.should.eql(['box'], 'the box drawn from edit 1 is taken off: edit 2 could not draw it');
+		c.draw.should.eql(['can'], 'the can of edit 2 replaces the one of edit 1');
+		R.shelfErrors(parts).should.eql([{ part : 'box', error : 'the edges could not be drawn: no loops', analysis : false }]);
+		// nothing to draw again once the shelf shows what the parts hold
+		R.shelfChanges(new Map([['can', now.can]]), parts).should.eql({ draw : [], drop : [] });
+	});
+
+	it('a view mesh that could not be drawn keeps the analysis piece of the same evaluation, and says so', async function () {
+		var now = await shelfParts(3);
+		var kept = R.arrived(now.box, failed(now.boxView, 'the scene could not be read: bad accessor'));
+		kept.scenePart.should.equal(now.box.scenePart, 'the analysis mesh stays');
+		kept.scene.should.equal(now.box.scene, 'and the scene it was read from (the shelf reads its box from it)');
+		kept.sceneError.should.equal('the scene could not be read: bad accessor');
+		should.not.exist(kept.refine);
+		R.shelfErrors(new Map([['box', kept]])).should.eql([{ part : 'box', error : 'the scene could not be read: bad accessor', analysis : true }]);
+		// a view mesh drawn replaces the analysis mesh; an analysis mesh of a newer evaluation replaces either, error or not
+		R.arrived(now.box, now.boxView).should.equal(now.boxView);
+		var newer = await shelfParts(4);
+		R.arrived(kept, newer.box).should.equal(newer.box);
+		var bad = failed(newer.box, 'no part');
+		R.arrived(now.boxView, bad).should.equal(bad);
+		// a failed view mesh of a newer evaluation keeps nothing of an older one
+		var badView = failed(newer.boxView, 'no part');
+		R.arrived(now.box, badView).should.equal(badView);
+		R.shelfChanges(new Map([['box', now.box]]), new Map([['box', badView]])).drop.should.eql(['box']);
+	});
+});

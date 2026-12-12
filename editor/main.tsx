@@ -10,7 +10,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { Graph, Expr, EngineClient, Scenes, Shelf } from "../src/index.js";
-import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType, Scene, ScenePart } from "../src/index.js";
+import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -25,6 +25,8 @@ import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
 import { geometryOf, light } from "./geometry.js";
+import { arrived, shelfChanges, shelfErrors } from "./replies.js";
+import type { Mesh, Part } from "./replies.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
 
@@ -92,11 +94,10 @@ function record( key : string | null = null ) {
 }
 
 // ---------------------------------------------------------------- evaluation: one job in flight, the latest edit wins
-// A mesh as the engine sends it (#194, D-17): a one-part glTF scene (`scene`), read here once into `scenePart` (Scenes.parts:
-// the vertices split per face, the index, one face index per vertex into the part's face names, and the looks); or, when
-// the scene could not be built, why (`sceneError`). No flat mesh field of the reply is read. The analysis mesh comes
-// first; the view mesh (from the exact shell, within 0.1 mm) replaces it when ready (refine).
-interface Mesh { scene? : Scene; sceneError? : string; scenePart? : ScenePart; refine? : boolean; deviation? : number | null }
+// A mesh as the engine sends it (#194, D-17; editor/replies.ts `Mesh`): a one-part glTF scene (`scene`), read here once into
+// `scenePart` (Scenes.parts: the vertices split per face, the index, one face index per vertex into the part's face names,
+// and the looks); or, when the scene could not be built, why (`sceneError`). No flat mesh field of the reply is read. The
+// analysis mesh comes first; the view mesh (from the exact shell, within 0.1 mm) replaces it when ready (refine).
 interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? : string; volume? : number; faces? : number;
     verdict? : { kind : string, reasons : string[] }; nodes? : Record<string, string>; model? : unknown; shelf? : boolean; params? : Record<string, number>;
     off? : Array<string>;
@@ -105,8 +106,6 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
     // every value of the document (`Graph.values`): its type, kind, persistent name and value; with the data to draw it for the nodes
     // in view.preview (a shelf's summary has none). Read by the readouts and the previews (Plans 08 and 09)
     values? : Array<GraphValue> }
-// one output of a shelf evaluation, sent as soon as it is built, and again with its view mesh
-interface Part extends Mesh { seq : number; part : string; verdict : string }
 // the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
 const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) ) );
 const shown3d = engine.view( "editor" );
@@ -688,18 +687,19 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         t.mesh.visible = !shelfMode; t.shelf.visible = shelfMode; t.labels.visible = shelfMode; t.previews.visible = !shelfMode;
         if (!shelfMode) { t.render(); return; }
         const have = new Map( t.shelf.children.map( c => [c.name, c as THREE.Mesh] ) );
-        for (const [name, p] of parts) {
-            const m = have.get( name );
-            if (m != null && m.userData.part === p) continue;
-            // (a part whose scene could not be built keeps the piece drawn before it, if any)
-            if (p.scenePart == null) continue;
+        // (a part whose scene could not be built takes its output's piece off: the piece is of an earlier edit; the readout
+        // says why it is missing)
+        const change = shelfChanges( new Map( [...have].map( ([name, m]) => [name, m.userData.part as Part] ) ), parts );
+        for (const name of change.drop) { const m = have.get( name ); if (m != null) { drop( m.geometry ); t.shelf.remove( m ); } }
+        for (const name of change.draw) {
+            const p = parts.get( name ), m = have.get( name );
+            if (p?.scenePart == null) continue;
             if (m != null) { drop( m.geometry ); t.shelf.remove( m ); }
             const g = geometryOf( p.scenePart );
             const mesh = new THREE.Mesh( g, dress( g, p.scenePart.looks, t.material, plainLook() ) );
             mesh.name = name; mesh.userData.part = p;
             t.shelf.add( mesh );
         }
-        for (const [name, m] of have) if (!parts.has( name )) { drop( m.geometry ); t.shelf.remove( m ); }
         // the drawn pieces laid out in the order they are drawn, as Shelf.arrange lays out their scenes merged: each part's
         // box is its POSITION's bounds, the box of the vertices drawn (Shelf.boxes, read once per part reply), and each piece
         // goes where the layout moves it, the translation arrange writes on its node. Merging and arranging every drawn
@@ -903,7 +903,8 @@ function App() {
             // a finished shelf: drop pieces of outputs that are gone
             if (r.shelf) setParts( m => new Map( [...m].filter( ([k]) => G().outputs?.[k] != null && !(r.off ?? []).includes( k ) ) ) );
         };
-        partListener = p => setParts( m => new Map( m ).set( p.part, p ) );
+        // (a view mesh that could not be drawn keeps the analysis piece of its evaluation, and says why: editor/replies.ts arrived)
+        partListener = p => setParts( m => new Map( m ).set( p.part, arrived( m.get( p.part ), p ) ) );
         // a view mesh whose scene could not be built leaves the analysis mesh drawn, and says why
         refineListener = m => setResult( r => r == null ? r : m.scenePart != null ? { ...r, ...m } : { ...r, sceneError : m.sceneError } );
         setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null );
@@ -1157,6 +1158,9 @@ function App() {
                             <b>Rebuilt</b> {rebuilt.length <= 6 ? rebuilt.join( ", " ) || "nothing" : `${rebuilt.length} nodes`}
                             {reused.length > 0 && <> · <b>from cache</b> {reused.length <= 6 ? reused.join( ", " ) : `${reused.length} nodes`}</>}</p>
                     </> : <p className="err" role="alert">{result.error}</p>}
+                    {shelfMode && shelfErrors( parts ).map( e => <p key={e.part} className="err small">{e.analysis
+                        ? `The view mesh of ${e.part} could not be drawn, its analysis mesh is shown: ${e.error}`
+                        : `${e.part} could not be drawn, and is not on the shelf: ${e.error}`}</p> )}
                 </div>
                 <div className="json">
                     <div className="tabs" role="tablist">
