@@ -328,6 +328,9 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 			runs: 8, warmups: 2, limit: 0.05, before: { commit: { short: '8f7c34a' } }, after: { commit: { short: 'abc1234' } }, sceneTimes: { file: 'speed.json', commit: { short: '9bc9c65' }, viewer: { short: 'abc1234' } }, asleep: true,
 			rows: [ row('editor', 'vase', 'Vase <b>bold</b>', 840, { how: 'field', path: 'nodes.h.in.value', given: false }), row('viewer', 'torus', 'Torus', 848, { how: 'example', control: '#example', path: null, given: false }) ] };
 		record.rows[0].notes = [ 'before: jar: failed', 'after: jar: failed' ];
+		// the self-test: the after build against itself, 8 runs, 1 ms either way in each order
+		var self = { before: [ 300, 300, 300, 300, 300, 300, 300, 300 ], after: [ 301, 299, 301, 299, 301, 299, 301, 299 ] }, sb = Sp.balanced(self.before, self.after), so = { beforeFirst: sb.beforeFirst, afterFirst: sb.afterFirst };
+		record.selfTest = Sp.selfTestSummary([ Object.assign({ app: 'editor', id: 'box', title: 'Box', runs: 8, before: { all: self.before }, after: { all: self.after }, orders: so, added: sb.added }, Sp.selfTestVerdict(so)) ]);
 		var file = path.join(dir, 'times.json');
 		fs.writeFileSync(file, JSON.stringify(record));
 		return file;
@@ -365,6 +368,30 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		second.should.containEql('over 5.00%');
 		doc.byId['times-lead'].textContent.should.containEql('1 of 2 rows are not within 5.00%: Torus (adds 6.00% to the edit, over 5%)');
 		doc.byId['times-lead'].textContent.should.containEql('speed.json: the editor\'s at 9bc9c65, the viewer\'s at abc1234');
+		// the self-test, with both its orders, before the rows
+		doc.byId['times-lead'].textContent.should.containEql('the self-test timed the after build against itself, two browsers of it, as two builds are timed, on "Box", 8 runs: it read +0.33% in the runs where the first browser ran first and -0.33% in the others, within 3.00% of 0% in both orders');
+	});
+
+	it('refuses a times.json with no self-test or a failing one, and runs the self-test on the sample whose edit is the quickest in Node (#194)', function () {
+		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		var t = r.selfTest.rows[0];
+		delete r.selfTest;
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/times.json has no self-test/);
+		// a 30 ms cost on whichever browser edits first
+		var before = [ 330, 300, 330, 300, 330, 300, 330, 300 ], after = [ 300, 330, 300, 330, 300, 330, 300, 330 ], b = Sp.balanced(before, after), o = { beforeFirst: b.beforeFirst, afterFirst: b.afterFirst };
+		r.selfTest = Sp.selfTestSummary([ Object.assign({}, t, { before: { all: before }, after: { all: after }, orders: o, added: b.added }, Sp.selfTestVerdict(o)) ]);
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/times.json's self-test failed: "Box": the build timed against itself reads -9.52% before first and \+9.52% after first/);
+		// the quickest edit by the Node table's before median, or the viewer worker's
+		var speed = { samples: [ { title: 'Slow one', edit: {}, before: { median: 900 } }, { title: 'Quick one', edit: {}, before: { median: 60 } }, { title: 'Not timed', edit: null } ],
+			viewer: { examples: [ { id: 'a', workerMs: { median: 9 } }, { id: 'b', workerMs: { median: 3 } } ] } };
+		var samples = [ { title: 'Slow one' }, { title: 'Quick one' }, { title: 'Not timed' } ];
+		S.quickest('editor', [ { id: 'slow-one' }, { id: 'quick-one' }, { id: 'not-timed' } ], speed, samples).id.should.equal('quick-one');
+		S.quickest('editor', [ { id: 'not-timed' }, { id: 'slow-one' } ], speed, samples).id.should.equal('slow-one');
+		S.quickest('viewer', [ { id: 'a' }, { id: 'b' } ], speed, samples).id.should.equal('b');
+		S.quickest('editor', [ { id: 'not-timed' } ], speed, samples).id.should.equal('not-timed');
+		(function () { S.quickest('editor', [], speed, samples); }).should.throw(/no editor sample to run the self-test on/);
 	});
 
 	it('refuses a times.json whose verdict or medians disagree with its runs', function () {

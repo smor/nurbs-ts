@@ -31,7 +31,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { commitOf, stateOf } from './data.mjs';
 import { decode, diff, encode } from './png.mjs';
-import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, order, orderLine, runsRefusal, sceneMsOf, spread } from './speed.mjs';
+import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, order, orderLine, runsRefusal, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
 
 /** The Chrome used when neither `--chrome` nor the CHROME variable names one. */
 export const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -624,6 +624,15 @@ async function times(opt, root, before, { chrome, flags, timeout }, log) {
 	const record = { chrome: null, flags, window: WINDOW, machine: machine(), made: new Date().toISOString(), runs, warmups: TIME_WARMUPS, limit: SHARE_LIMIT,
 		before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, sceneTimes: { file: path.basename(opt['scene-times']), commit: speed.commit ?? null, viewer: speed.viewer ? speed.viewer.commit : null }, asleep: true, rows: [] };
 	const samples = { before: await loadSamples(before), after: await loadSamples(root) };
+	// the self-test first (speed.mjs `selfTest`, the owner's decision of 2026-12-12 on #194): the after build timed against
+	// itself, two browsers of it, exactly as two builds are timed below; no row is timed unless it passes
+	const app0 = opt.apps[0], s0 = quickest(app0, pick(await shotsOf(app0, root), opt.only), speed, samples.after);
+	const t = await timeSample(app0, { before: s0, after: s0 }, { samples, speed, runs, record }, { chrome, flags, timeout }, log);
+	const tested = { app: app0, id: s0.id, title: s0.title, runs: t.runs, before: t.before, after: t.after, orders: t.orders, added: t.added, ...selfTestVerdict(t.orders) };
+	record.selfTest = selfTestSummary([ tested ]);
+	writeFileSync(path.join(out, 'times.json'), JSON.stringify(record, null, 2) + '\n');
+	log(selfTestLine(tested));
+	if (!record.selfTest.ok) throw new Error(`refused: ${record.selfTest.why}`);
 	for (const app of opt.apps) {
 		const lists = { before: await shotsOf(app, before), after: pick(await shotsOf(app, root), opt.only) };
 		for (const s of lists.after) {
@@ -642,6 +651,21 @@ async function times(opt, root, before, { chrome, flags, timeout }, log) {
 	const bad = record.rows.filter(r => r.refused).map(r => `${r.app} "${r.title}": ${r.refused}`);
 	if (bad.length > 0) throw new Error(`times.json written to ${out}, but some samples could not be timed:\n${bad.join('\n')}`);
 	return record;
+}
+
+/**
+ * The sample of `list` (shotsOf's, for `app`) with the quickest edit in Node, from the scene times' speed.json (the
+ * editor's before median, the viewer worker's median), where the self-test runs: an order effect from what an edit leaves
+ * running weighs most on the quickest edit. The first of the list when speed.json times none of them.
+ */
+export function quickest(app, list, speed, samples) {
+	const msOf = s => {
+		if (app === 'viewer') { const e = ((speed.viewer || {}).examples || []).find(x => x.id === s.id); return e ? e.workerMs.median : Infinity; }
+		const sample = samples.find(x => slug(x.title) === s.id), row = sample && (speed.samples || []).find(r => r.title === sample.title && r.edit != null);
+		return row ? row.before.median : Infinity;
+	};
+	if (list.length === 0) throw new Error(`no ${app} sample to run the self-test on`);
+	return list.reduce((a, s) => msOf(s) < msOf(a) ? s : a);
 }
 
 // one sample on both builds: the two pages opened, the edit found, the warm-ups and the timed runs

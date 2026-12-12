@@ -38,12 +38,65 @@ import { build } from 'esbuild';
 import { commitOf, load, refusal, stateOf } from './data.mjs';
 
 const require = createRequire(import.meta.url);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const hash = require('../../test/support/engineHash.cjs');
 
 /** The time the after build adds to a sample's edit, at most this share of the before time, is a tick (D-07: 5% is a signal, not noise). */
 export const SHARE_LIMIT = 0.05;
 /** The fewest timed runs the scripts accept (this one's --runs, screens.mjs's --time): 4 in each order. */
 export const MIN_RUNS = 8;
+
+/**
+ * The garbage collector's schedule in each build's process (Node flags, `--gc`; docs/check-pages.md, "How speed is
+ * measured"). V8 times its collections partly by the clock: how fast a process allocated per millisecond, how long it sat
+ * idle, what it can do while idle. A process's history in time then changes how much collecting falls inside its next
+ * edit, and the alternating order gives the two places in a pair different histories: the first build of a pair runs
+ * straight after itself, the second after sitting idle through the other build's edit. Both moved the times by more than
+ * the 5% the verdict reads (A/A runs, one build against a copy of itself: "507: rim and spoke" -13% and +12% by order,
+ * "Fern sprout" +6% and -7%), and by different amounts for builds that allocate differently, which the balanced estimate
+ * cannot cancel.
+ * - `predictable` (the default): `--predictable-gc-schedule`, V8's own switch that "fixes heap growing, idle, and memory
+ *   reducing behavior", so that collections follow the allocations alone. It removed both effects (rim and spoke +0.55%
+ *   and -0.04%, fern +0.40% and +2.51%, with no pause), at the price of more collecting in every edit (rim and spoke
+ *   177 ms against 157 ms).
+ * - `single`: the same, with `--single-threaded-gc` (all of the collecting on the main thread). It read the same, and
+ *   made the heavy edits slower (fern 800 ms against 668 ms); `--single-threaded-gc` alone did not remove the effect
+ *   of a long edit (fern +6.55% and -0.67%).
+ * - `v8`: no flag, V8's clock-driven schedule (what the browser runs), for comparison only: its order effects are above.
+ */
+export const GC_FLAGS = { predictable: [ '--predictable-gc-schedule' ], single: [ '--single-threaded-gc', '--predictable-gc-schedule' ], v8: [] };
+/** The collector the table runs with unless `--gc` says otherwise. */
+export const DEFAULT_GC = 'predictable';
+
+/**
+ * The pause before each edit, in ms, in each build's process alike (`--pause`). With V8's own schedule, an edit that
+ * ended with a marking cycle still under way left it running, and a process asked again at once paid for it: 16 of 21
+ * such runs began with marking in progress, 0 of 23 runs that followed the other build's, about 20 ms of a 160 ms edit;
+ * those cycles ended within 54 ms, and a 50 ms pause removed that effect. The predictable schedule removes it with no
+ * pause; the pause is kept as cheap insurance (A/A: the same with it and without it). It stays short: 100 ms and more of
+ * idle let the processor slow down (an edit took 169 ms after 100 ms, 197 ms after 200 ms, against 162 ms after 50 ms).
+ */
+export const PAUSE_MS = 50;
+
+/**
+ * How far from 0% the self-test may read in each order (`selfTestVerdict`): one build timed against itself, as the table
+ * times two builds. See docs/check-pages.md, "How speed is measured", for the A/A runs it was chosen from.
+ */
+export const SELF_TEST_TOL = 0.03;
+
+/**
+ * The pairs of processes a sample's runs are split over (`--processes`; `measureSample`). Two processes of one build can
+ * differ in speed for their whole life (where their memory lies, which core they land on): in A/A runs of "507: rim and
+ * spoke" with one pair, the second copy read +4.51% and +4.59% in the two orders; pair by pair, the copies of one pair
+ * differed by -3.1% to +5.7%. Iterations inside one process do not average that out (Kalibera and Jones, "Rigorous
+ * Benchmarking in Reasonable Time", ISMM 2013: variation between executions is a level of its own); new processes do.
+ * With 42 runs, the same self-test read balanced 1.94% and -3.16% over 3 pairs, from -3.36% to 1.99% over 7 pairs, and
+ * 0.09%, 0.37%, 0.21% and 0.66% over 21 pairs of 2 runs (one in each order), the default.
+ */
+export const PROCESSES = 21;
+
+/** The self-test times every sample whose edit takes less than this, in ms (findEdit's rough time; see `run`). */
+export const SELF_TEST_MAX_MS = 1000;
 
 /**
  * Why a count of timed runs is refused, or null: it must be a whole number, even (each build runs first in half of the
@@ -88,13 +141,15 @@ const paired = (before, after) => {
 };
 
 /**
- * What the after build adds, balanced over the order the builds ran in (#194, the owner's decision of 2026-12-12). The
- * build that runs second in a pair is helped by the first (a warmer cache, a processor already at speed: about 25 ms of
- * a 160 ms edit for "507: rim and spoke" in Node), so the paired differences of the runs where the before build ran first
- * and of those where the after build ran first form two clusters, and the median of all of them lands on the inner edge
- * of either cluster, swinging with the noise. With a first-run cost `e` common to both builds, the before-first
- * differences are about d + e and the after-first ones d - e, so the mean of the two orders' medians is d, whatever e is;
- * the median within each order keeps the estimate robust to a stray run. `added` is that mean over the median of every
+ * What the after build adds, balanced over the order the builds ran in (#194, the owner's decision of 2026-12-12). When
+ * the order moves the times (in this phase, the first build of a pair ran straight after itself and paid for the garbage
+ * collection its last edit left running: about 20 ms of a 160 ms edit for "507: rim and spoke", see PAUSE_MS), the
+ * paired differences of the runs where the before build ran first and of those where the after build ran first form two
+ * clusters, and the median of all of them lands on the inner edge of either cluster, swinging with the noise. With a
+ * first-run cost `e` common to both builds, the before-first differences are about d + e and the after-first ones d - e,
+ * so the mean of the two orders' medians is d, whatever e is; the median within each order keeps the estimate robust to
+ * a stray run. It cannot cancel an `e` that differs between the builds, which is why the self-test (`selfTestVerdict`)
+ * must find no order effect first. `added` is that mean over the median of every
  * before run; each order's own `added` is its median over the same before median, so `added` is their mean.
  * @param before the before build's times, timed run by timed run, in `order`'s order (run j paired with the after's run j)
  * @param after the after build's
@@ -111,6 +166,24 @@ export function balanced(before, after) {
 	};
 	const beforeFirst = side('before'), afterFirst = side('after');
 	return { beforeFirst, afterFirst, added: (beforeFirst.pairDiff.median + afterFirst.pairDiff.median) / 2 / base, after: (beforeFirst.after + afterFirst.after) / 2 };
+}
+
+/**
+ * The self-test's verdict (#194, the owner's decision of 2026-12-12): the after build timed against itself must read
+ * within `tol` of 0% in each order, not only balanced. The balanced estimate cancels an order effect only when it is the
+ * same size in both orders; one order reading far from 0% while timing a build against itself is an effect of the tool
+ * or the machine (the order effect traced in docs/check-pages.md read -13% and +12% here), and no verdict of the table can
+ * be trusted while it is there.
+ * @param orders `balanced`'s `{ beforeFirst, afterFirst }` of the self-test's runs
+ * @returns `{ ok, why, tol, beforeFirst, afterFirst }` (each order's added share; `why` null when ok)
+ */
+export function selfTestVerdict(orders, tol = SELF_TEST_TOL) {
+	const bf = orders.beforeFirst.added, af = orders.afterFirst.added;
+	const off = [ [ 'before first', bf ], [ 'after first', af ] ].filter(([ , x ]) => !(Math.abs(x) <= tol));
+	const pct = x => `${x >= 0 ? '+' : ''}${(100 * x).toFixed(2)}%`;
+	const why = off.length === 0 ? null
+		: `the build timed against itself reads ${off.map(([ n, x ]) => `${pct(x)} ${n}`).join(' and ')}, beyond ${(100 * tol).toFixed(1)}% of 0%: the order the builds run in moves the times on this machine, so no verdict is given`;
+	return { ok: why === null, why, tol, beforeFirst: bf, afterFirst: af };
 }
 
 /**
@@ -198,7 +271,8 @@ export async function findEdit(lib, doc, shelf, count, given = null) {
 	const client = lib.EngineClient.local();
 	try {
 		const view = client.view('edit');
-		const ask = async d => fingerprint(await view.run({ doc: d, shelf }));
+		const times = [];
+		const ask = async d => { const t = performance.now(), f = fingerprint(await view.run({ doc: d, shelf })); times.push(performance.now() - t); return f; };
 		const base = await ask(doc);
 		if (base.startsWith('refused')) return { edit: null, reason: base };
 		for (const p of given === null ? candidates(doc) : [ given.split('.') ]) {
@@ -210,9 +284,10 @@ export async function findEdit(lib, doc, shelf, count, given = null) {
 				if (f.startsWith('refused') || seen.has(f)) ok = false;
 				seen.add(f);
 			}
-			if (ok) return { edit: { path: p.join('.'), keys: p, base: base0, given: given !== null }, reason: null };
+			// `ms`: the median time of the edits just tried, in this process (a rough one: it chooses the self-test's sample)
+			if (ok) return { edit: { path: p.join('.'), keys: p, base: base0, given: given !== null }, reason: null, ms: median(times.slice(-count)) };
 		}
-		return { edit: null, reason: given === null ? 'no edit found: no number of the nodes changes the mesh by each of ' + count + ' factors' : `the edit ${given} does not change the mesh by each of ${count} factors` };
+		return { edit: null, ms: null, reason: given === null ? 'no edit found: no number of the nodes changes the mesh by each of ' + count + ' factors' : `the edit ${given} does not change the mesh by each of ${count} factors` };
 	} finally {
 		client.close();
 	}
@@ -376,14 +451,18 @@ export function session(lib, stats, filter) {
 		warmup: () => warm,
 		run: async (doc, shelf) => { await warm; return runOnce(s, doc, shelf, stats); },
 		log: async () => rec.log,
+		flags: async () => process.execArgv,
 		close: async () => { await warm.catch(() => null); client.close(); channel.port1.close(); channel.port2.close(); },
 	};
 }
 
 // The same session in a Node process of its own (speed-child.mjs), on the build at `root`; `wrap` times the scene there.
 // Only numbers and plain records cross; the times are taken in the child.
-function apart(root, wrap) {
-	const child = fork(path.join(path.dirname(fileURLToPath(import.meta.url)), 'speed-child.mjs'), [], { stdio: [ 'ignore', 'inherit', 'inherit', 'ipc' ] });
+// `flags`: the child's Node flags (its execArgv: GC_FLAGS', and nothing of this process's). Closing waits for the child to
+// have exited, so that the next sample's processes never start beside a process still ending.
+function apart(root, wrap, flags) {
+	const child = fork(path.join(path.dirname(fileURLToPath(import.meta.url)), 'speed-child.mjs'), [], { stdio: [ 'ignore', 'inherit', 'inherit', 'ipc' ], execArgv: flags });
+	const exited = new Promise(resolve => child.once('exit', resolve));
 	let pending = null;
 	child.on('message', m => { const p = pending; pending = null; if (p) (m.error !== undefined ? p.reject(new Error(m.error)) : p.resolve(m.value)); });
 	child.on('exit', code => { if (pending) { pending.reject(new Error(`the ${root} process ended (${code})`)); pending = null; } });
@@ -394,7 +473,8 @@ function apart(root, wrap) {
 		warmup: () => ready,
 		run: async (doc, shelf) => { await ready; return ask({ type: 'run', doc, shelf }); },
 		log: async () => { await ready; return ask({ type: 'log' }); },
-		close: async () => { try { await ready; await ask({ type: 'close' }); } catch { /* already gone */ } child.kill(); },
+		flags: async () => { await ready; return ask({ type: 'flags' }); },
+		close: async () => { try { await ready; await ask({ type: 'close' }); } catch { /* already gone */ } child.kill(); await exited; },
 	};
 }
 
@@ -438,79 +518,129 @@ async function runOnce(s, doc, shelf, stats) {
 }
 
 /**
+ * Why `runs` timed runs cannot be split over `processes` pairs of processes, or null: each pair runs `runs / processes`
+ * of them, an even count, so that each build runs first in half of every pair's runs.
+ */
+export function processesRefusal(runs, processes) {
+	if (!Number.isInteger(processes) || processes < 1) return `${processes} pairs of processes: give a whole number, 1 or more`;
+	if (runs % (2 * processes) !== 0) return `${runs} runs do not split into ${processes} pairs of processes with an even count each (give a multiple of ${2 * processes})`;
+	return null;
+}
+
+/**
  * Measures one sample on both builds: the runs of `order`, the scene's share inside each, the bytes handed over and
  * whether every buffer was handed over.
+ *
+ * With separate processes, the runs are split over `processes` pairs of them, one after the other (PROCESSES): each pair
+ * is two new processes, warmed up, with `warmups` discarded runs, then its share of the timed runs, in `order`'s order
+ * (run j of the whole sample is before first when j is even, as with one pair). Each process sees each edited value once.
  *
  * @param sample `{ title, doc }`
  * @param builds `{ before, after }`: two loaded libraries, measured in this process (the same one is allowed; the tests'
  * way, with `filter`), or `{ roots: { before, after } }`, two build roots, each measured in a process of its own (the
  * script's way)
- * @param opt `runs` timed runs (after `warmups` discarded ones), the `edit` (`findEdit`'s) and `filter` (see `recorder`,
- * applied to the after build's port; in this process only)
+ * @param opt `runs` timed runs (after `warmups` discarded ones per pair of processes), the `edit` (`findEdit`'s), `filter`
+ * (see `recorder`, applied to the after build's port; in this process only), `pause` (ms before each edit of either build,
+ * PAUSE_MS by default), `gc` (a key of GC_FLAGS: the collector of both builds' processes; DEFAULT_GC by default, separate
+ * processes only), `processes` (the pairs of processes; PROCESSES by default with separate processes, 1 in this process)
+ * and `alike` (separate processes only: the before build's process times its scene too, so that both run the same code:
+ * the self-test's way)
  */
-export async function measureSample(sample, builds, { runs, warmups = 2, edit, filter = null }) {
+export async function measureSample(sample, builds, { runs, warmups = 2, edit, filter = null, pause = PAUSE_MS, gc = DEFAULT_GC, alike = false, processes = null }) {
 	if (runs % 2 !== 0) throw new Error(`${runs} runs, an odd count: each build must run first in as many runs as the other`);
+	if (!Object.hasOwn(GC_FLAGS, gc)) throw new Error(`no collector "${gc}": give ${Object.keys(GC_FLAGS).join(' or ')}`);
+	if (!(Number.isFinite(pause) && pause >= 0)) throw new Error(`a pause of ${pause} ms: give a number of ms, 0 or more`);
+	const apartBuilds = builds.roots !== undefined;
+	const pairsOf = processes ?? (apartBuilds ? PROCESSES : 1);
+	if (!apartBuilds && pairsOf !== 1) throw new Error('in this process there is one pair of sessions');
+	const why = processesRefusal(runs, pairsOf);
+	if (why !== null) throw new Error(why);
 	const shelf = sample.doc.view != null && sample.doc.view.shelf != null;
-	if (builds.roots !== undefined && filter !== null) throw new Error('a filter works in this process only');
-	const wrapped = builds.roots === undefined ? wrapParts(builds.after) : null;
-	const sessions = builds.roots === undefined
-		? { before: session(builds.before, null, null), after: session(builds.after, wrapped.stats, filter) }
-		: { before: apart(builds.roots.before, false), after: apart(builds.roots.after, true) };
-	const done = { before: [], after: [] };
-	const fingerprints = [];
+	if (apartBuilds && filter !== null) throw new Error('a filter works in this process only');
+	const wrapped = apartBuilds ? null : wrapParts(builds.after);
+	const open = () => apartBuilds
+		? { before: apart(builds.roots.before, alike, GC_FLAGS[gc]), after: apart(builds.roots.after, true, GC_FLAGS[gc]) }
+		: { before: session(builds.before, null, null), after: session(builds.after, wrapped.stats, filter) };
+	const per = runs / pairsOf, timedOrder = order(runs);
+	// the timed runs of the whole sample, and every run of the after build (warm-ups included), by build; each pair of
+	// processes' record
+	const done = { before: [], after: [] }, everyAfter = [], timedFingerprints = [], pairs = [];
 	try {
-		const total = warmups + runs;
-		for (let j = 0; j < total; j++) {
-			const timed = j >= warmups, sequence = timed ? order(runs)[j - warmups] : [ 'before', 'after' ];
-			const doc = editedDocument(sample.doc, edit.keys, j + 1);
-			const pair = {};
-			for (const b of sequence) pair[b] = await sessions[b].run(doc, shelf);
-			for (const b of [ 'before', 'after' ]) {
-				const r = pair[b];
-				if (r.error) throw new Error(`${sample.title}: the ${b} build gave ${r.error}`);
-				if (b === 'after') fingerprints.push(r.fingerprint);
-				done[b].push(r);
+		for (let p = 0; p < pairsOf; p++) {
+			const sessions = open();
+			try {
+				const fingerprints = [];
+				for (let k = 0; k < warmups + per; k++) {
+					const timed = k >= warmups, j = p * per + k - warmups;
+					const sequence = timed ? timedOrder[j] : [ 'before', 'after' ];
+					// the warm-ups edit to the values 1 to `warmups` in every pair; the timed runs to values never used before
+					const doc = editedDocument(sample.doc, edit.keys, timed ? warmups + j + 1 : k + 1);
+					const pair = {};
+					for (const b of sequence) {
+						// the same pause before every edit of both builds (PAUSE_MS)
+						if (pause > 0) await sleep(pause);
+						pair[b] = await sessions[b].run(doc, shelf);
+					}
+					for (const b of [ 'before', 'after' ]) {
+						const r = pair[b];
+						if (r.error) throw new Error(`${sample.title}: the ${b} build gave ${r.error}`);
+						if (b === 'after') { fingerprints.push(r.fingerprint); everyAfter.push(r); if (timed) timedFingerprints.push(r.fingerprint); }
+						if (timed) done[b].push(r);
+					}
+				}
+				pairs.push({
+					transferred: transferOf(await sessions.after.log()), transferredBefore: transferOf(await sessions.before.log()),
+					distinct: new Set(fingerprints).size === fingerprints.length,
+					warmup: { before: await sessions.before.warmup(), after: await sessions.after.warmup() },
+					processes: { before: sessions.before.pid, after: sessions.after.pid },
+					flags: { before: await sessions.before.flags(), after: await sessions.after.flags() },
+				});
+			} finally {
+				await sessions.before.close();
+				await sessions.after.close();
 			}
 		}
-		const all = b => done[b], timedRuns = b => done[b].slice(warmups);
-		const ms = b => timedRuns(b).map(r => r.ms);
-		// the bytes of one run, the middle one by total (the lower of the two middle ones for an even count): medians taken
-		// field by field need not add up, as a scene's size is not in step with its triangles (it lists only the corners
-		// whose exact normal is not their vertex's)
-		const bytesOf = b => {
-			const rs = [ ...timedRuns(b) ].sort((x, y) => x.bytes.total - y.bytes.total), r = rs[Math.floor((rs.length - 1) / 2)];
-			return { total: r.bytes.total, scene: r.bytes.scene, flat: r.bytes.flat, triangles: r.triangles };
-		};
-		const after = timedRuns('after'), shares = after.map(r => r.share), sh = spread(shares), scenes = after.map(r => r.scene);
-		let meshReplies = 0, calls = 0;
-		for (const r of all('after')) { meshReplies += r.meshReplies; calls += r.calls; }
-		const cornerNormals = all('after').every(r => r.cornerNormals);
-		const b = ms('before'), a = ms('after'), pairs = a.map((x, i) => x - b[i]), bal = balanced(b, a), added = bal.added;
-		return {
-			title: sample.title, group: sample.group, shelf, edit: { path: edit.path, base: edit.base, given: edit.given === true }, runs,
-			before: { ...spread(b), all: b }, after: { ...spread(a), all: a },
-			diff: median(a) - median(b), pairDiff: spread(pairs),
-			// the verdict: what the after build adds to the edit, balanced over the order the builds ran in (`balanced`), and
-			// both orders' medians
-			added, addedOk: added <= SHARE_LIMIT, orders: { beforeFirst: bal.beforeFirst, afterFirst: bal.afterFirst },
-			share: { ...sh, balanced: balancedMedian(shares), all: shares },
-			// the scene's own time in each run, in ms (what the browser's share divides, screens.mjs --time: `balanced`)
-			sceneMs: { ...spread(scenes), balanced: balancedMedian(scenes), all: scenes },
-			bytes: { before: bytesOf('before'), after: bytesOf('after') },
-			transferred: transferOf(await sessions.after.log()), transferredBefore: transferOf(await sessions.before.log()),
-			distinct: new Set(fingerprints).size === fingerprints.length,
-			// the warm-up each build's session ran before its first run (WARMUP_DOC): its time, its replies, and the scene
-			// time and Parts.of calls it added to the counted ones (none: it runs before the timers count)
-			warmup: { before: await sessions.before.warmup(), after: await sessions.after.warmup() },
-			wrapped: { calls, meshReplies }, cornerNormals,
-			// the process each build ran in
-			processes: { before: sessions.before.pid, after: sessions.after.pid },
-		};
 	} finally {
 		if (wrapped !== null) wrapped.restore();
-		await sessions.before.close();
-		await sessions.after.close();
 	}
+	const timedRuns = b => done[b], ms = b => timedRuns(b).map(r => r.ms);
+	// the bytes of one run, the middle one by total (the lower of the two middle ones for an even count): medians taken
+	// field by field need not add up, as a scene's size is not in step with its triangles (it lists only the corners
+	// whose exact normal is not their vertex's)
+	const bytesOf = b => {
+		const rs = [ ...timedRuns(b) ].sort((x, y) => x.bytes.total - y.bytes.total), r = rs[Math.floor((rs.length - 1) / 2)];
+		return { total: r.bytes.total, scene: r.bytes.scene, flat: r.bytes.flat, triangles: r.triangles };
+	};
+	const after = timedRuns('after'), shares = after.map(r => r.share), sh = spread(shares), scenes = after.map(r => r.scene);
+	let meshReplies = 0, calls = 0;
+	for (const r of everyAfter) { meshReplies += r.meshReplies; calls += r.calls; }
+	const cornerNormals = everyAfter.every(r => r.cornerNormals);
+	const b = ms('before'), a = ms('after'), diffs = a.map((x, i) => x - b[i]), bal = balanced(b, a), added = bal.added;
+	const firstBad = key => (pairs.find(x => !x[key].ok) ?? pairs[0])[key];
+	if (pairs.some(x => JSON.stringify(x.flags) !== JSON.stringify(pairs[0].flags))) throw new Error('the pairs of processes ran with different flags');
+	return {
+		title: sample.title, group: sample.group, shelf, edit: { path: edit.path, base: edit.base, given: edit.given === true }, runs,
+		before: { ...spread(b), all: b }, after: { ...spread(a), all: a },
+		diff: median(a) - median(b), pairDiff: spread(diffs),
+		// the verdict: what the after build adds to the edit, balanced over the order the builds ran in (`balanced`), and
+		// both orders' medians
+		added, addedOk: added <= SHARE_LIMIT, orders: { beforeFirst: bal.beforeFirst, afterFirst: bal.afterFirst },
+		share: { ...sh, balanced: balancedMedian(shares), all: shares },
+		// the scene's own time in each run, in ms (what the browser's share divides, screens.mjs --time: `balanced`)
+		sceneMs: { ...spread(scenes), balanced: balancedMedian(scenes), all: scenes },
+		bytes: { before: bytesOf('before'), after: bytesOf('after') },
+		// every pair's: the first that failed, if any
+		transferred: firstBad('transferred'), transferredBefore: firstBad('transferredBefore'),
+		distinct: pairs.every(x => x.distinct) && new Set(timedFingerprints).size === timedFingerprints.length,
+		// the warm-up each build's session ran before its first run (WARMUP_DOC), in the first pair of processes: its time,
+		// its replies, and the scene time and Parts.of calls it added to the counted ones (none: it runs before the timers count)
+		warmup: pairs[0].warmup,
+		wrapped: { calls, meshReplies }, cornerNormals,
+		// the processes each build ran in (the first pair's, and every pair's), their Node flags as they saw them
+		// (process.execArgv), the collector and the pause before each edit
+		processes: pairs[0].processes, processPairs: pairs.map(x => x.processes),
+		gc: apartBuilds ? gc : null, flags: pairs[0].flags, pause,
+	};
 }
 
 // ------------------------------------------------------------------------------------------------ the samples and the script
@@ -597,6 +727,31 @@ export async function viewerSceneTimes(root, { runs, warmups = 2, only = null } 
 	return rows;
 }
 
+/**
+ * The self-test (#194, the owner's decision of 2026-12-12): the build at `root` timed against itself, each copy in a
+ * process of its own, as `measureSample` times two builds (the same order, pause and collector), both copies timing
+ * their scene (`alike`: the after build's timers alone cost box less a cone about 3% in A/A runs, which is the table's
+ * to count against the after build, not the self-test's to read as an order effect), and judged by `selfTestVerdict`. The table gives no verdict unless it passes (`run`).
+ * @returns `{ title, edit, runs, pause, gc, processes, flags, before, after, orders, added, ok, why, tol, beforeFirst, afterFirst }`
+ */
+export async function selfTest(sample, root, { runs, edit, pause = PAUSE_MS, gc = DEFAULT_GC, processes = PROCESSES }) {
+	const r = await measureSample(sample, { roots: { before: root, after: root } }, { runs, edit, pause, gc, processes, alike: true });
+	return { title: sample.title, edit: r.edit.path, runs, pause, gc, processes, flags: r.flags, before: r.before, after: r.after, orders: r.orders, added: r.added, ...selfTestVerdict(r.orders) };
+}
+
+/** One sample's self-test in one line, for the log and the refusal. */
+export const selfTestLine = t => `self-test on "${t.title}" (the build against itself, ${t.runs} runs): ${orderLine(t.orders)}; ${t.ok ? `within ${(100 * t.tol).toFixed(1)}% of 0% in both orders` : t.why}`;
+
+/**
+ * The self-tests of a run together (`selfTest`'s records, one per sample tested): `{ ok, why, tol, rows }`, ok when every
+ * one passed, `why` naming those that did not (null when ok).
+ */
+export function selfTestSummary(rows) {
+	if (rows.length === 0) throw new Error('no self-test was run');
+	const failed = rows.filter(t => !t.ok);
+	return { ok: failed.length === 0, why: failed.length === 0 ? null : failed.map(selfTestLine).join('; '), tol: SELF_TEST_TOL, rows };
+}
+
 /** Both orders' medians in one line, for the log: `before first: 160.2 -> 162.0 ms, +1.10%; after first: ...`. */
 export const orderLine = orders => [ [ 'before first', orders.beforeFirst ], [ 'after first', orders.afterFirst ] ]
 	.map(([ name, o ]) => `${name}: ${o.before.toFixed(1)} -> ${o.after.toFixed(1)} ms, ${o.added >= 0 ? '+' : ''}${(100 * o.added).toFixed(2)}%`).join('; ');
@@ -609,10 +764,17 @@ export const machine = () => ({ cpu: os.cpus()[0].model, cores: os.cpus().length
  * below MIN_RUNS (`runsRefusal`).
  * `--apps editor` (the default) measures the editor's samples against `--before`; `--apps viewer` the scene time of the
  * viewer's examples on `--root` alone (`viewerSceneTimes`), written under `viewer`; `--apps editor,viewer` both.
+ * `--pause <ms>` (PAUSE_MS by default), `--gc predictable|single|v8` (DEFAULT_GC) and `--processes <n>` (PROCESSES: the
+ * pairs of processes each sample's runs are split over) apply to both builds alike.
+ * Before any editor sample is timed, the self-test (`selfTest`) runs on every sample whose edit takes less than
+ * SELF_TEST_MAX_MS (or, when none does, on the quickest): a cost of a few ms that the order adds weighs most on a short
+ * edit. When any fails, the run is refused with the reasons, and no verdict is given.
+ * @param hooks for the tests only: `selfTest(sample, edit, settings)`, run in place of each measured self-test (to check
+ * what the script does with a failing or passing one without timing a build twice)
  * @returns `{ data, out }` as data.mjs's `run`
  */
-export async function run(argv, log = () => {}) {
-	const opt = { root: process.cwd(), before: null, out: null, runs: '10', only: null, edit: null, apps: 'editor' };
+export async function run(argv, log = () => {}, hooks = {}) {
+	const opt = { root: process.cwd(), before: null, out: null, runs: '42', only: null, edit: null, apps: 'editor', pause: String(PAUSE_MS), gc: DEFAULT_GC, processes: String(PROCESSES) };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i].slice(2);
 		if (argv[i].startsWith('--') && a in opt) opt[a] = argv[++i];
@@ -626,6 +788,13 @@ export async function run(argv, log = () => {}) {
 	const why = runsRefusal(runs);
 	if (why !== null) throw new Error(`refused: ${opt.runs} runs; ${why}`);
 	if (opt.edit !== null && opt.only === null) throw new Error('refused: --edit names the edit of one sample: give --only <title> with it');
+	const pause = Number(opt.pause);
+	if (opt.pause.trim() === '' || !(Number.isFinite(pause) && pause >= 0)) throw new Error(`refused: --pause ${opt.pause}; give a number of ms, 0 or more`);
+	if (!Object.hasOwn(GC_FLAGS, opt.gc)) throw new Error(`refused: --gc ${opt.gc}; give ${Object.keys(GC_FLAGS).join(' or ')}`);
+	const processes = Number(opt.processes);
+	const split = processesRefusal(runs, processes);
+	if (split !== null) throw new Error(`refused: --processes ${opt.processes}; ${split}`);
+	const settings = { pause, gc: opt.gc, processes };
 	opt.root = path.resolve(opt.root);
 	if (opt.before) opt.before = path.resolve(opt.before);
 	for (const [ root, label ] of [ [ opt.root, 'the tree' ], ...(editor ? [ [ opt.before, 'the before tree' ] ] : []) ]) {
@@ -633,16 +802,33 @@ export async function run(argv, log = () => {}) {
 		if (why !== null) throw new Error(`refused: ${why} (${root})`);
 	}
 	const rows = [];
+	let tested = null;
 	if (editor) {
 		const after = await load(opt.root);
 		const all = await loadSamples(opt.root);
 		const samples = opt.only === null ? all : all.filter(s => s.title === opt.only);
 		if (samples.length === 0) throw new Error(`no sample is titled ${JSON.stringify(opt.only)}`);
+		const found = [];
 		for (const s of samples) {
 			const shelf = s.doc.view != null && s.doc.view.shelf != null;
-			const { edit, reason } = await findEdit(after, s.doc, shelf, runs + 2, opt.edit);
+			found.push({ s, shelf, ...await findEdit(after, s.doc, shelf, runs + 2, opt.edit) });
+		}
+		const editable = found.filter(f => f.edit !== null);
+		if (editable.length > 0) {
+			const short = editable.filter(f => f.ms < SELF_TEST_MAX_MS);
+			const chosen = short.length > 0 ? short : [ editable.reduce((a, f) => f.ms < a.ms ? f : a) ];
+			const done = [];
+			for (const f of chosen) {
+				const t = hooks.selfTest ? await hooks.selfTest(f.s, f.edit, settings) : await selfTest(f.s, opt.root, { runs, edit: f.edit, ...settings });
+				log(selfTestLine(t));
+				done.push(t);
+			}
+			tested = selfTestSummary(done);
+			if (!tested.ok) throw new Error(`refused: ${tested.why}`);
+		}
+		for (const { s, shelf, edit, reason } of found) {
 			if (edit === null) { rows.push({ title: s.title, group: s.group, shelf, edit: null, reason }); log(`${s.title}: ${reason}`); continue; }
-			const r = await measureSample(s, { roots: { before: opt.before, after: opt.root } }, { runs, edit });
+			const r = await measureSample(s, { roots: { before: opt.before, after: opt.root } }, { runs, edit, ...settings });
 			rows.push(r);
 			log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, added ${(100 * r.added).toFixed(2)}% balanced, ${r.addedOk ? 'ok' : 'OVER 5%'} (${orderLine(r.orders)}; the scene's own share ${(100 * r.share.balanced).toFixed(2)}%), transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
 		}
@@ -654,7 +840,7 @@ export async function run(argv, log = () => {}) {
 		viewer = { commit: commitOf(opt.root), runs, warmups: 2, warmup: examples.warmup, examples };
 	}
 	return {
-		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, commit: commitOf(opt.root), before: editor ? commitOf(opt.before) : null, samples: rows, ...(viewer ? { viewer } : {}) },
+		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, pause, gc: opt.gc, processes, selfTest: tested, commit: commitOf(opt.root), before: editor ? commitOf(opt.before) : null, samples: rows, ...(viewer ? { viewer } : {}) },
 		out: opt.out,
 	};
 }

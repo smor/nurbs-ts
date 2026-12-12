@@ -117,6 +117,73 @@ describe('the check page: the speed table (#194)', function () {
 		S.orderLine({ beforeFirst: b.beforeFirst, afterFirst: b.afterFirst }).should.equal('before first: 200.0 -> 178.0 ms, -11.73%; after first: 170.0 -> 208.0 ms, +20.27%');
 	});
 
+	// a self-test record as speed.mjs selfTest writes it, from hand-made runs of a build against itself
+	var fakeSelfTest = function (title, before, after) {
+		var b = S.balanced(before, after), orders = { beforeFirst : b.beforeFirst, afterFirst : b.afterFirst };
+		return Object.assign({ title : title, edit : 'nodes.h.in.value', runs : before.length, pause : S.PAUSE_MS, gc : S.DEFAULT_GC, flags : null,
+			before : Object.assign(S.spread(before), { all : before }), after : Object.assign(S.spread(after), { all : after }), orders : orders, added : b.added }, S.selfTestVerdict(orders));
+	};
+	// 10 runs of a 200 ms edit, the same build on both sides, with a first-of-pair cost `e` (ms) and a little noise
+	var aa = function (e) {
+		var before = [], after = [], noise = [ 0, 1, -1, 2, 0, -2, 1, 0, -1, 1 ];
+		for (var j = 0; j < 10; j++) {
+			var beforeFirst = j % 2 == 0;
+			before.push(200 + (beforeFirst ? e : 0) + noise[j]);
+			after.push(200 + (beforeFirst ? 0 : e) - noise[j]);
+		}
+		return { before : before, after : after };
+	};
+
+	it('refuses a self-test with an order effect, though its balanced estimate is 0%, and accepts one without (#194)', function () {
+		// a 30 ms cost on whichever copy runs first: each order reads about 15% off 0%, in opposite directions, and the
+		// balanced estimate cancels it to about 0%: the verdict must not trust it
+		var bad = aa(30), b = S.balanced(bad.before, bad.after);
+		Math.abs(b.added).should.be.below(0.01);
+		b.beforeFirst.added.should.be.below(-0.12);
+		b.afterFirst.added.should.be.above(0.12);
+		var v = S.selfTestVerdict({ beforeFirst : b.beforeFirst, afterFirst : b.afterFirst });
+		v.ok.should.be.false();
+		v.tol.should.equal(S.SELF_TEST_TOL);
+		v.why.should.match(/reads -1\d\.\d\d% before first and \+1\d\.\d\d% after first, beyond 3\.0% of 0%/);
+		v.why.should.match(/no verdict is given/);
+		// the same runs with no first-of-pair cost: both orders within the tolerance
+		var good = aa(0), g = S.balanced(good.before, good.after), ok = S.selfTestVerdict({ beforeFirst : g.beforeFirst, afterFirst : g.afterFirst });
+		ok.ok.should.be.true();
+		should(ok.why).be.null();
+		Math.abs(ok.beforeFirst).should.be.belowOrEqual(S.SELF_TEST_TOL);
+		Math.abs(ok.afterFirst).should.be.belowOrEqual(S.SELF_TEST_TOL);
+		// a cost on one order only fails too, naming that order alone; the tolerance itself passes
+		var one = S.selfTestVerdict({ beforeFirst : { added : 0.001 }, afterFirst : { added : 0.031 } });
+		one.ok.should.be.false();
+		one.why.should.match(/reads \+3\.10% after first, beyond/);
+		one.why.should.not.match(/before first/);
+		S.selfTestVerdict({ beforeFirst : { added : -0.03 }, afterFirst : { added : 0.03 } }).ok.should.be.true();
+		S.selfTestVerdict({ beforeFirst : { added : NaN }, afterFirst : { added : 0 } }).ok.should.be.false();
+		// the page's own check: a record with a failing self-test, none, or one whose verdict disagrees with its runs
+		var file = path.join(os.tmpdir(), 'speed-self-' + process.pid + '.json');
+		var record = function (t) { return { limit : 0.05, selfTest : t === null ? null : S.selfTestSummary([ t ]), samples : [ { title : 'x', edit : { path : 'p' }, before : { all : good.before }, after : { all : good.after }, added : g.added, addedOk : true, orders : { beforeFirst : g.beforeFirst, afterFirst : g.afterFirst } } ] }; };
+		try {
+			fs.writeFileSync(file, JSON.stringify(record(fakeSelfTest('x', good.before, good.after))));
+			B.speedData(file).selfTest.ok.should.be.true();
+			fs.writeFileSync(file, JSON.stringify(record(fakeSelfTest('x', bad.before, bad.after))));
+			(function () { B.speedData(file); }).should.throw(/speed.json's self-test failed: "x": the build timed against itself reads/);
+			fs.writeFileSync(file, JSON.stringify(record(null)));
+			(function () { B.speedData(file); }).should.throw(/speed.json has no self-test/);
+			fs.writeFileSync(file, JSON.stringify(record(Object.assign(fakeSelfTest('x', bad.before, bad.after), { ok : true, why : null }))));
+			(function () { B.speedData(file); }).should.throw(/speed.json's self-test on "x" gives .*, but its runs give/);
+			var loose = record(fakeSelfTest('x', good.before, good.after));
+			loose.selfTest.tol = 0.2;
+			fs.writeFileSync(file, JSON.stringify(loose));
+			(function () { B.speedData(file); }).should.throw(/judged with a tolerance of 0.2, not 0.03/);
+			// a summary that says ok over a failing sample
+			var lying = record(fakeSelfTest('x', bad.before, bad.after));
+			lying.selfTest.ok = true;
+			fs.writeFileSync(file, JSON.stringify(lying));
+			(function () { B.speedData(file); }).should.throw(/says ok true, but its samples say false/);
+			(function () { S.selfTestSummary([]); }).should.throw(/no self-test was run/);
+		} finally { fs.rmSync(file, { force : true }); }
+	});
+
 	it('lists a document\'s number nodes first, then its other numbers, and edits one value by 1 + k/1000 on a copy', function () {
 		var doc = { version : 2, nodes : { a : { type : 'primitive/box', in : { width : 5, height : '@h', flags : [ 2, 'x' ] } }, h : { type : 'number', in : { value : 24 } } } };
 		S.candidates(doc).map(function (p) { return p.join('.'); }).should.eql([ 'nodes.h.in.value', 'nodes.a.in.width', 'nodes.a.in.flags.0' ]);
@@ -168,26 +235,59 @@ describe('the check page: the speed table (#194)', function () {
 		(await message([ '--root', repo ])).should.match(/--before/);
 		(await message([ '--root', repo, '--before', repo, '--edit', 'nodes.h.in.value' ])).should.match(/give --only/);
 		(await message([ '--root', repo, '--before', repo, '--only', 'No such sample' ])).should.match(/no sample is titled/);
+		(await message([ '--root', repo, '--before', repo, '--gc', 'lazy' ])).should.match(/refused: --gc lazy; give predictable or single or v8/);
+		(await message([ '--root', repo, '--before', repo, '--pause', '-5' ])).should.match(/refused: --pause -5; give a number of ms, 0 or more/);
+		(await message([ '--root', repo, '--before', repo, '--pause', '' ])).should.match(/refused: --pause ; give a number of ms/);
+		(await message([ '--root', repo, '--before', repo, '--runs', '10' ])).should.match(/refused: --processes 21; 10 runs do not split into 21 pairs of processes/);
+		(await message([ '--root', repo, '--before', repo, '--runs', '12', '--processes', '4' ])).should.match(/refused: --processes 4; 12 runs do not split into 4 pairs/);
 		repoDirty = makeRepo();
 		fs.writeFileSync(path.join(repoDirty, 'stray.txt'), 'not committed\n');
 		(await message([ '--root', repoDirty, '--before', repo ])).should.match(/uncommitted changes/);
 	});
 
+	it('refuses every verdict when the self-test fails, saying why, after running it on the sample with the quickest edit (#194) @slow', async function () {
+		var asked = [], bad = aa(30);
+		var hooks = { selfTest : async function (sample, edit, settings) { asked.push({ title : sample.title, edit : edit.path, settings : settings }); return fakeSelfTest(sample.title, bad.before, bad.after); } };
+		var message = null, logged = [];
+		try { await S.run([ '--root', repo, '--before', repo, '--runs', '42', '--only', 'Box less a cone, rounded', '--pause', '20', '--gc', 'single' ], function (m) { logged.push(m); }, hooks); } catch (e) { message = e.message; }
+		should(message).not.be.null();
+		message.should.match(/^refused: self-test on "Box less a cone, rounded" \(the build against itself, 10 runs\): before first: .* the build timed against itself reads .* no verdict is given$/);
+		asked.should.eql([ { title : 'Box less a cone, rounded', edit : 'nodes.h.in.value', settings : { pause : 20, gc : 'single', processes : 21 } } ]);
+		// nothing was timed: the only line logged is the self-test's
+		logged.should.have.length(1);
+		logged[0].should.match(/^self-test on "Box less a cone, rounded"/);
+		// without --only, the sample with the quickest edit of all is the one tested (its edits timed while finding them)
+		var quick = [], samples = (await S.loadSamples(repo)).filter(function (x) { return [ 'Box less a cone, rounded', 'Fern sprout' ].indexOf(x.title) >= 0; });
+		for (var i = 0; i < samples.length; i++) quick.push(Object.assign({ title : samples[i].title }, await S.findEdit(lib, samples[i].doc, false, 3)));
+		quick.forEach(function (q) { q.ms.should.be.above(0); });
+		quick.filter(function (q) { return q.title === 'Box less a cone, rounded'; })[0].ms.should.be.below(quick.filter(function (q) { return q.title === 'Fern sprout'; })[0].ms);
+	});
+
 	it('a real run on "Fern sprout" gives finite times, a share between 0 and 1, every buffer handed over, the corner normals in every scene and as many wrapped Parts.of calls as mesh replies @slow', async function () {
-		var out = await S.run([ '--root', repo, '--before', repo, '--runs', '8', '--only', 'Fern sprout' ]);
+		// the self-test is given (a passing one, from hand-made runs): it is measured for real in the next test, and this one
+		// checks the table, which a busy machine running the other tests in parallel could otherwise refuse
+		var good = aa(0), given = null;
+		var out = await S.run([ '--root', repo, '--before', repo, '--runs', '14', '--processes', '7', '--only', 'Fern sprout' ], function () {}, { selfTest : async function (sample) { return (given = fakeSelfTest(sample.title, good.before, good.after)); } });
 		var d = out.data;
+		d.selfTest.ok.should.be.true();
+		d.selfTest.rows.should.have.length(1);
+		d.selfTest.rows[0].should.equal(given);
+		d.selfTest.rows[0].title.should.equal('Fern sprout');
+		d.pause.should.equal(S.PAUSE_MS);
+		d.gc.should.equal('predictable');
 		d.samples.length.should.equal(1);
 		var r = d.samples[0];
 		r.title.should.equal('Fern sprout');
 		should(r.edit).not.be.null();
-		d.runs.should.equal(8);
+		d.runs.should.equal(14);
+		d.processes.should.equal(7);
 		[ r.before, r.after ].forEach(function (t) {
-			t.all.length.should.equal(8);
+			t.all.length.should.equal(14);
 			t.all.forEach(function (x) { Number.isFinite(x).should.be.true(); x.should.be.above(0); });
 			t.median.should.be.within(t.p25, t.p75);
 			Number.isFinite(t.p75).should.be.true();
 		});
-		r.share.all.length.should.equal(8);
+		r.share.all.length.should.equal(14);
 		r.share.median.should.be.above(0).and.below(1);
 		r.share.all.forEach(function (x) { Number.isFinite(x).should.be.true(); x.should.be.above(0); });
 		// the verdict is the whole edit (the owner, 2026-12-11), balanced over the order the builds ran in (the owner,
@@ -196,8 +296,8 @@ describe('the check page: the speed table (#194)', function () {
 		var even = pairs.filter(function (_, i) { return i % 2 == 0; }), odd = pairs.filter(function (_, i) { return i % 2 == 1; });
 		r.added.should.equal((S.median(even) + S.median(odd)) / 2 / r.before.median);
 		r.addedOk.should.equal(r.added <= 0.05);
-		r.orders.beforeFirst.runs.should.equal(4);
-		r.orders.afterFirst.runs.should.equal(4);
+		r.orders.beforeFirst.runs.should.equal(7);
+		r.orders.afterFirst.runs.should.equal(7);
 		r.orders.beforeFirst.pairDiff.median.should.equal(S.median(even));
 		r.orders.afterFirst.pairDiff.median.should.equal(S.median(odd));
 		r.orders.beforeFirst.before.should.equal(S.median(r.before.all.filter(function (_, i) { return i % 2 == 0; })));
@@ -215,8 +315,14 @@ describe('the check page: the speed table (#194)', function () {
 			(function () { B.speedData(file); }).should.throw(/speed.json gives orders/);
 		} finally { fs.rmSync(file, { force: true }); }
 		should(r.shareOk).be.undefined();
-		// each build in a Node process of its own, neither this one (the owner, 2026-12-11)
+		// each build in a Node process of its own, neither this one (the owner, 2026-12-11), with the collector's predictable
+		// schedule and the pause before each edit
+		r.flags.should.eql({ before : [ '--predictable-gc-schedule' ], after : [ '--predictable-gc-schedule' ] });
+		r.gc.should.equal('predictable');
+		r.pause.should.equal(S.PAUSE_MS);
 		r.processes.before.should.not.equal(r.processes.after);
+		r.processPairs.should.have.length(7);
+		new Set(r.processPairs.map(function (x) { return x.before; }).concat(r.processPairs.map(function (x) { return x.after; }))).size.should.equal(14);
 		[ r.processes.before, r.processes.after ].should.not.containEql(process.pid);
 		r.transferred.should.eql({ ok : true, reason : null });
 		r.transferredBefore.ok.should.be.true();
@@ -244,6 +350,48 @@ describe('the check page: the speed table (#194)', function () {
 		var scripts = html.match(/<script>[\s\S]*?<\/script>/g);
 		scripts.length.should.be.above(0);
 		scripts.forEach(function (s) { new vm.Script(s.slice(8, -9)); });
+	});
+
+	it('gives the collector\'s flag to both builds\' processes and pauses before each edit; the self-test times the build against itself, both copies alike (#194) @slow', async function () {
+		var samples = await S.loadSamples(repo), sample = samples.filter(function (x) { return x.title == 'Box less a cone, rounded'; })[0];
+		var found = await S.findEdit(lib, sample.doc, false, 4);
+		var roots = { roots : { before : repo, after : repo } };
+		// --gc single: --single-threaded-gc and the predictable schedule in each child's process.execArgv, as the child reads it
+		var t0 = Date.now();
+		var r = await S.measureSample(sample, roots, { runs : 4, warmups : 0, edit : found.edit, gc : 'single', pause : 150, processes : 2 });
+		r.flags.should.eql({ before : [ '--single-threaded-gc', '--predictable-gc-schedule' ], after : [ '--single-threaded-gc', '--predictable-gc-schedule' ] });
+		r.gc.should.equal('single');
+		r.pause.should.equal(150);
+		// 8 edits, each after a pause of 150 ms
+		(Date.now() - t0).should.be.above(8 * 150);
+		// the 4 runs split over 2 pairs of processes: 4 processes, each pair with 2 runs, before first then after first
+		r.processPairs.should.have.length(2);
+		new Set([ r.processPairs[0].before, r.processPairs[0].after, r.processPairs[1].before, r.processPairs[1].after ]).size.should.equal(4);
+		r.processes.should.eql(r.processPairs[0]);
+		r.before.all.should.have.length(4);
+		r.orders.beforeFirst.runs.should.equal(2);
+		r.distinct.should.be.true();
+		should(S.processesRefusal(42, 3)).be.null();
+		S.processesRefusal(10, 3).should.match(/10 runs do not split into 3 pairs of processes with an even count each \(give a multiple of 6\)/);
+		S.processesRefusal(12, 0).should.match(/0 pairs of processes: give a whole number/);
+		await S.measureSample(sample, roots, { runs : 4, edit : found.edit, processes : 3 }).should.be.rejectedWith(/4 runs do not split into 3 pairs/);
+		await S.measureSample(sample, { before : lib, after : lib }, { runs : 4, edit : found.edit, processes : 2 }).should.be.rejectedWith(/in this process there is one pair of sessions/);
+		r.processes.before.should.not.equal(r.processes.after);
+		await S.measureSample(sample, roots, { runs : 2, edit : found.edit, gc : 'lazy' }).should.be.rejectedWith(/no collector "lazy"/);
+		await S.measureSample(sample, roots, { runs : 2, edit : found.edit, pause : -1 }).should.be.rejectedWith(/a pause of -1 ms/);
+		// the self-test, measured: both copies of the one build, each in its own process with the flags, both timing their
+		// scene; its verdict is selfTestVerdict's on its own runs, whichever it is on this machine now
+		var t = await S.selfTest(sample, repo, { runs : 2, edit : found.edit, gc : 'v8', pause : 0, processes : 1 });
+		t.title.should.equal('Box less a cone, rounded');
+		t.flags.should.eql({ before : [], after : [] });
+		t.gc.should.equal('v8');
+		t.before.all.should.have.length(2);
+		t.after.all.should.have.length(2);
+		var again = S.balanced(t.before.all, t.after.all);
+		t.orders.beforeFirst.added.should.equal(again.beforeFirst.added);
+		t.ok.should.equal(S.selfTestVerdict(t.orders).ok);
+		t.tol.should.equal(S.SELF_TEST_TOL);
+		S.selfTestLine(t).should.match(/^self-test on "Box less a cone, rounded" \(the build against itself, 2 runs\): before first: /);
 	});
 
 	it('gives transferred.ok false, naming the field, when a reply\'s buffer is left out of its transfer list @slow', async function () {
