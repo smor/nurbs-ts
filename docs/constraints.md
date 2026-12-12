@@ -46,7 +46,8 @@ const r = solve(s);                                 // r.value("B.x") === 5
 
 **Dragging** is an option of `solve`, never part of the system: each dragged variable starts at the mouse's value and
 weighs `DRAG_WEIGHT` (1000) times more in the minimum-norm step, so the rest of the system moves instead (SolveSpace does
-the same with a weight of 400). A hard constraint still holds: a crank pin dragged out of reach stops on its circle.
+the same with a weight of 400). The hard constraints win: a crank pin dragged out of reach stops on its circle. A target outside an equation's domain
+(the square root of a negative number) is reported as that equation not held, with no automatic retry.
 
 Every number compared against is named in `packages/constraints/src/Tolerances.ts`, with what it measures.
 

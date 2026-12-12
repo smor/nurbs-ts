@@ -43,8 +43,10 @@ export interface SolveOptions {
      * The soft constraint of dragging. Each dragged variable starts at its target instead of its recorded value, and
      * weighs DRAG_WEIGHT times more than another unknown in the minimum-norm step, so the solve keeps it near the target
      * and moves the rest of the system instead: to first order, the solution nearest the target in that weighted norm.
-     * It never makes a hard constraint fail (a dragged point that a constraint holds stays where the constraint puts it),
-     * and it is not part of the system: the next solve without it starts from the recorded values again.
+     * The hard constraints win: a dragged point that a constraint holds ends where the constraint puts it. A target
+     * outside an equation's domain (sqrt of a negative number) starts the solve where that equation has no value, and the
+     * solve reports it not held, with no retry from the recorded values (one method, no cascade); the caller drops the
+     * preview. The drag is not part of the system: the next solve without it starts from the recorded values again.
      */
     readonly drag? : readonly Drag[];
 }
