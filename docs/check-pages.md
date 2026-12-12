@@ -148,7 +148,9 @@ How it measures:
   that drift falls on both. The page shows the median and the 25th to 75th percentile of the runs.
 - The scene's share is measured inside each run, on the after build only: `Parts.lines` and `Parts.of` (which calls
   `Scenes.part`, the glTF scene as built: the edges, the split per face and its normals, the corners whose exact
-  normal is not their vertex's, the feature IDs and materials, the JSON and the buffer) are wrapped with timers, and the run's share is the time
+  normal is not their vertex's, the feature IDs and materials, the JSON and the buffer) are wrapped with timers, and so are
+  `KeptScenes.copy` and `KeptScenes.surfaces` (an output the edit left unchanged is sent as a copy of the scene the engine
+  kept, once its surfaces are checked: that is the scene's time on such an output), and the run's share is the time
   spent in them until the redraw reply over the rest of that same run's time. It is shown for information: it does not
   count the memory the building leaves to collect, nor the hand-over.
 - The verdict per sample (D-07, read by the owner on 2026-12-11 as the whole edit) is what the after build adds: the median

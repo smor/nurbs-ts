@@ -25,7 +25,7 @@
 // The time of this script's own recording (walking each reply for its buffers) is taken out of every run's time. The
 // numbers are of one machine and Node, not of the browser: see docs/check-pages.md, "The speed table".
 import { fork } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -240,20 +240,32 @@ export function transferOf(entries) {
  * of the outer one. `Parts.of` calls `Scenes.part`, so its time holds the whole glTF scene as built: the per-face split,
  * its normals, the corners whose exact normal is not their vertex's, the feature IDs, the materials, the JSON and the buffer.
  *
+ * With `kept` (the build's `KeptScenes` class, src/engine/KeptScenes.ts, when it has one), `KeptScenes.copy` and
+ * `KeptScenes.surfaces` are timed too: the engine sends an output it left unchanged as a copy of the scene it kept, after
+ * checking its surfaces, and that is the scene's time on such an output.
+ *
  * @returns the stats (`acc` ms spent, `calls` of Parts.of) and `restore`
  */
-export function wrapParts(lib) {
+export function wrapParts(lib, kept = null) {
 	const P = lib.Parts, orig = { lines: P.lines, of: P.of }, stats = { acc: 0, calls: 0, depth: 0, active: false };
-	const timed = (fn, count) => function (...a) {
-		if (!stats.active) return fn.apply(P, a);
+	const timed = (owner, fn, count) => function (...a) {
+		if (!stats.active) return fn.apply(owner, a);
 		if (count) stats.calls++;
-		if (stats.depth++ > 0) { try { return fn.apply(P, a); } finally { stats.depth--; } }
+		if (stats.depth++ > 0) { try { return fn.apply(owner, a); } finally { stats.depth--; } }
 		const t = performance.now();
-		try { return fn.apply(P, a); } finally { stats.acc += performance.now() - t; stats.depth--; }
+		try { return fn.apply(owner, a); } finally { stats.acc += performance.now() - t; stats.depth--; }
 	};
-	P.lines = timed(orig.lines, false);
-	P.of = timed(orig.of, true);
-	return { stats, restore() { P.lines = orig.lines; P.of = orig.of; } };
+	P.lines = timed(P, orig.lines, false);
+	P.of = timed(P, orig.of, true);
+	const K = kept, korig = K === null ? null : { copy: K.copy, surfaces: K.surfaces };
+	if (K !== null) { K.copy = timed(K, korig.copy, false); K.surfaces = timed(K, korig.surfaces, false); }
+	return { stats, restore() { P.lines = orig.lines; P.of = orig.of; if (K !== null) { K.copy = korig.copy; K.surfaces = korig.surfaces; } } };
+}
+
+/** The `KeptScenes` class of the library built in `root`, or null when the build has none (main before #194's cut). */
+export async function loadKept(root) {
+	const file = path.join(root, 'dist', 'engine', 'KeptScenes.js');
+	return existsSync(file) ? (await import(pathToFileURL(file).href)).KeptScenes : null;
 }
 
 // ------------------------------------------------------------------------------------------------ a session and its runs

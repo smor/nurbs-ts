@@ -206,6 +206,30 @@ describe('the check page: the speed table (#194)', function () {
 		twice.transferred.reason.should.match(/listed twice/);
 	});
 
+	it('times the copies and surface checks of the kept scenes with the scene, when the build has them (#194)', async function () {
+		var K = await S.loadKept(path.join(__dirname, '..'));
+		(K !== null).should.be.true('this build keeps scenes');
+		var copy = K.copy, surfaces = K.surfaces, w = S.wrapParts(lib, K);
+		try {
+			K.copy.should.not.equal(copy); K.surfaces.should.not.equal(surfaces);
+			var d = read('test/fixtures/formats/cone-cut.graph.json'), g = new lib.Graph(), r = g.evaluate(d, { output : Object.keys(d.outputs)[0] });
+			var scene = lib.Parts.of('v', r, lib.Meshes.analysis(r)).scene;
+			K.copy(scene); K.surfaces(r.result.faces);
+			w.stats.acc.should.equal(0, 'not counted while inactive');
+			w.stats.active = true;
+			var c = K.copy(scene), n = K.surfaces(r.result.faces);
+			w.stats.acc.should.be.above(0);
+			w.stats.calls.should.equal(0, 'only Parts.of is counted as a scene built');
+			// the copy is the scene, in buffers of its own
+			JSON.stringify(c.gltf).should.equal(JSON.stringify(scene.gltf));
+			Buffer.compare(Buffer.from(c.buffers[0]), Buffer.from(scene.buffers[0])).should.equal(0);
+			(c.buffers[0] === scene.buffers[0]).should.be.false();
+			n.length.should.be.above(r.result.faces.length);
+		} finally { w.restore(); }
+		K.copy.should.equal(copy); K.surfaces.should.equal(surfaces);
+		should(await S.loadKept(path.join(__dirname, 'no-such-build'))).equal(null);
+	});
+
 	it('wraps Parts.lines and Parts.of with timers that count only while active, and restores them', function () {
 		var P = lib.Parts, lines = P.lines, of = P.of, w = S.wrapParts(lib);
 		try {

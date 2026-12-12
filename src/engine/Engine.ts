@@ -2,6 +2,8 @@ import { Graph, GraphError } from "../model/Graph.js";
 import type { GraphDocument, GraphOptions, GraphResult, GraphValue, GraphValues } from "../model/Graph.js";
 import { Scenes } from "../scene/Scene.js";
 import type { Scene } from "../scene/Scene.js";
+import { KeptScenes } from "./KeptScenes.js";
+import type { SentScene } from "./KeptScenes.js";
 import { Meshes } from "./Meshes.js";
 import { Parts } from "./Parts.js";
 import type { PartLines } from "./Parts.js";
@@ -26,9 +28,8 @@ const yieldToQueue = () => new Promise<void>( res => setTimeout( res, 0 ) );
 const messageOf = ( err : unknown ) : string => err instanceof Error ? err.message : String( err );
 
 // The engine's packed meshes go into working buffers (Meshes, PackOptions): each feeds sceneOf at once, before any await,
-// and Scenes.part copies it into the scene's own buffer, so the next packing may overwrite it (#194). Their corner normals
-// are kept with the result, so an output the edit did not change is not projected on its surfaces again (02-08 on #194).
-const REUSE = { reuse : true, keep : true } as const;
+// and Scenes.part copies it into the scene's own buffer, so the next packing may overwrite it (#194)
+const REUSE = { reuse : true } as const;
 
 // A result's edges and seams (`Parts.lines`), or why they could not be drawn
 const linesOf = ( r : GraphResult ) : PartLines | { error : string } => {
@@ -44,6 +45,25 @@ const sceneOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.o
         const { scene } = Parts.of( id, r, mesh, lines );
         return { part : { scene }, transfer : Scenes.transfer( scene ) };
     } catch (err) { return { part : { sceneError : messageOf( err ) }, transfer : [] }; }
+};
+
+// a scene built for a reply, as KeptScenes takes it: the scene and its transfer, or why it could not be built
+const builtOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.of>[2], lines : PartLines | { error : string } ) : SentScene | { sceneError : string } => {
+    const s = sceneOf( id, r, mesh, lines );
+    return "scene" in s.part ? { scene : s.part.scene, transfer : s.transfer } : { sceneError : s.part.sceneError };
+};
+
+// the reply fields of a kept or built scene ({ scene } or { sceneError }), and its transfer
+const partOf = ( s : SentScene | { sceneError : string } ) : { part : { scene : Scene } | { sceneError : string }, transfer : Array<ArrayBuffer> } =>
+    "scene" in s ? { part : { scene : s.scene }, transfer : s.transfer } : { part : { sceneError : s.sceneError }, transfer : [] };
+
+// the names of a document's outputs (a version 1 model document, accepted as it is, has none)
+const outputNames = ( doc : { outputs? : object } ) : Array<string> => Object.keys( doc.outputs ?? {} );
+
+// the edges and seams of a result, computed when first asked (only a scene that is built needs them)
+const lazyLines = ( r : GraphResult ) : () => PartLines | { error : string } => {
+    let lines : PartLines | { error : string } | null = null;
+    return () => lines ??= linesOf( r );
 };
 
 // the buffers of the previews' typed arrays, to transfer with the reply (each preview made its own)
@@ -92,6 +112,9 @@ export class Engine {
     // the newest seq of each view of each connection (the `send` a request came through): the work of an older request
     // stops when it sees that. Keyed by connection, so two clients may both name a view "main" without stopping each other.
     private readonly latest = new WeakMap<EngineSend, Map<string, number>>();
+    // the scenes each view of each connection was sent, so that an edit does not build again an output it left unchanged
+    // (KeptScenes); let go of with the connection
+    private readonly kept = new WeakMap<EngineSend, Map<string, KeptScenes>>();
 
     /** @param options what the engine is made with (`resolve`: how a component's document is read) */
     public constructor( private readonly options : EngineOptions = {} ) {}
@@ -190,11 +213,15 @@ export class Engine {
             say( { kind : "done", view, seq, superseded : false } );
             return;
         }
+        // the outputs of this document are the ones whose scenes stay kept for the view
+        const keep = this.keptOf( send, view );
+        keep.prune( [...outputNames( doc ), r.output] );
         // the analysis mesh before the view mesh, as the editor's worker builds them: building the view first changes
-        // the analysis mesh of some results (#220)
-        const a = Meshes.analysis( r, REUSE ), ms = performance.now() - t, found = this.values( doc );
-        // the result's edges and seams once; each reply's scene writes them into its own buffer (PD-7)
-        const lines = linesOf( r ), sa = sceneOf( r.output, r, a, lines );
+        // the analysis mesh of some results (#220). The result's edges and seams once, when a scene is built; each reply's
+        // scene writes them into its own buffer (PD-7)
+        const lines = lazyLines( r );
+        const sa = partOf( keep.sceneOf( "analysis", r.output, r, () => builtOf( r.output, r, Meshes.analysis( r, REUSE ), lines() ) ) );
+        const ms = performance.now() - t, found = this.values( doc );
         say( { kind : "result", view, seq, ok : true, ms,
             volume : r.result.report.volume, faces : r.faceNames.length, verdict : { kind : r.verdict.kind, reasons : r.verdict.reasons }, nodes : r.nodes,
             model : r.model, params : r.parameters, looks : looksOf( r ), values : found.values, ...sa.part, ...(found.error != null ? { error : found.error } : {}) },
@@ -203,11 +230,11 @@ export class Engine {
             say( { kind : "done", view, seq, superseded : true } );
             return;
         }
-        const v = Meshes.view( this.graph, r, REUSE );
+        const v = keep.sceneOf( "view", r.output, r, () => this.viewOf( r.output, r, lines ) );
         if (v != null) {
             // complete by itself: the same lines and looks as the result reply's scene, in a buffer of its own
-            const sv = sceneOf( r.output, r, v, lines );
-            say( { kind : "refine", view, seq, refine : true, deviation : v.deviation, ...sv.part }, sv.transfer );
+            const sv = partOf( v );
+            say( { kind : "refine", view, seq, refine : true, deviation : v.deviation ?? null, ...sv.part }, sv.transfer );
         }
         say( { kind : "done", view, seq, superseded : false } );
     }
@@ -217,8 +244,10 @@ export class Engine {
         const { view, seq, doc } = q;
         this.newest( send ).set( view, seq );
         const t = performance.now();
-        const names = Object.keys( doc.outputs ?? {} );
-        const nodes : GraphResult["nodes"] = {}, failed : Array<string> = [], failures : ShelfReply["failures"] = [], off : Array<string> = [], built : Array<[string, GraphResult, PartLines | { error : string }]> = [];
+        const names = outputNames( doc );
+        const keep = this.keptOf( send, view );
+        keep.prune( names );
+        const nodes : GraphResult["nodes"] = {}, failed : Array<string> = [], failures : ShelfReply["failures"] = [], off : Array<string> = [], built : Array<[string, GraphResult, () => PartLines | { error : string }]> = [];
         let params : GraphResult["parameters"] = {};
         let volume = 0, buildable = 0, unproven = 0;
         const stale = async () => {
@@ -228,10 +257,12 @@ export class Engine {
         };
         for (const name of names) {
             if (await stale()) return;
-            let r : GraphResult, a : ReturnType<typeof Meshes.analysis>;
+            let r : GraphResult, lines : () => PartLines | { error : string }, sa : ReturnType<typeof partOf>;
             try {
                 r = this.graph.evaluate( doc, { output : name, resolve : this.options.resolve } );
-                a = Meshes.analysis( r, REUSE );
+                const R = r;
+                lines = lazyLines( R );
+                sa = partOf( keep.sceneOf( "analysis", name, R, () => builtOf( name, R, Meshes.analysis( R, REUSE ), lines() ) ) );
             } catch (err) {
                 // an output switched off is left off the shelf, not a failure
                 if (/is switched off/.test( messageOf( err ) )) off.push( name );
@@ -243,7 +274,6 @@ export class Engine {
             params = { ...params, ...r.parameters };
             if (r.verdict.kind == "buildable") buildable++; else if (r.verdict.kind == "unproven") unproven++;
             // the output's edges and seams once, kept with it for its view part (PD-7)
-            const lines = linesOf( r ), sa = sceneOf( name, r, a, lines );
             built.push( [name, r, lines] );
             say( { kind : "part", view, seq, part : name, verdict : r.verdict.kind, looks : looksOf( r ), ...sa.part }, sa.transfer );
         }
@@ -254,13 +284,20 @@ export class Engine {
             ...(failed.length > 0 ? { error : failed.join( "; " ) } : {}), failures, values : this.values( doc, [] ).values } );
         for (const [name, r, lines] of built) {
             if (await stale()) return;
-            const v = Meshes.view( this.graph, r, REUSE );
+            const v = keep.sceneOf( "view", name, r, () => this.viewOf( name, r, lines ) );
             if (v != null) {
-                const sv = sceneOf( name, r, v, lines );
-                say( { kind : "part", view, seq, part : name, refine : true, verdict : r.verdict.kind, looks : looksOf( r ), deviation : v.deviation, ...sv.part }, sv.transfer );
+                const sv = partOf( v );
+                say( { kind : "part", view, seq, part : name, refine : true, verdict : r.verdict.kind, looks : looksOf( r ), deviation : v.deviation ?? null, ...sv.part }, sv.transfer );
             }
         }
         say( { kind : "done", view, seq, superseded : false } );
+    }
+
+    // the view mesh's scene of a result and its deviation, or null when the exact shell cannot be meshed
+    private viewOf( id : string, r : GraphResult, lines : () => PartLines | { error : string } ) : ( SentScene | { sceneError : string, deviation : number | null } ) | null {
+        const v = Meshes.view( this.graph, r, REUSE );
+        if (v == null) return null;
+        return { ...builtOf( id, r, v, lines() ), deviation : v.deviation };
     }
 
     // a print file of one output, apart from the evaluations: it neither starts nor stops one, and reads no `latest`
@@ -281,6 +318,14 @@ export class Engine {
     }
 
     // the newest seq of each view of one connection
+    private keptOf( send : EngineSend, view : string ) : KeptScenes {
+        let m = this.kept.get( send );
+        if (m == null) { m = new Map<string, KeptScenes>(); this.kept.set( send, m ); }
+        let k = m.get( view );
+        if (k == null) { k = new KeptScenes(); m.set( view, k ); }
+        return k;
+    }
+
     private newest( send : EngineSend ) : Map<string, number> {
         let m = this.latest.get( send );
         if (m == null) { m = new Map<string, number>(); this.latest.set( send, m ); }

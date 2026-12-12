@@ -352,12 +352,19 @@ The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on th
   after any view mesh of that result gives the analysis mesh as it is after the view mesh (wall-bracket's `bracket` and
   N-stacked-rings' `solid`, see "Several views, one engine"), so two views can get different analysis meshes of one
   document.
-* **The engine keeps every mesh's corner normals.** The exact normal at each triangle corner is most of the cost of packing
-  a mesh, so the engine keeps the normals of each result it has packed, 36 bytes a triangle for the analysis mesh and as
-  much for the view mesh, for as long as the graph's cache keeps the result (`PackOptions.keep`). An edit then packs the
-  outputs it did not change from those normals: on the pottery shelf in Node, 19 s of each edit's 73 outputs became
-  under 1 s, for about 300 MB kept with its 8.5 million triangles. The normals are taken only when the result's surfaces
-  are bit for bit the ones they were computed on, because building the exact shell moves some control points (#220).
+* **The engine keeps the scenes it sent.** Each view of each connection keeps the analysis and view scenes of the outputs
+  of its latest document (`KeptScenes`, one entry per output), so that an edit does not build again an output it left
+  unchanged. A kept scene is taken only when its trace verifies: the result is the same object from the graph's cache
+  (its node, inputs and upstream results unchanged), with the same output name, face names, looks and mesh settings, and
+  its surfaces bit for bit as they were when the scene was built (building the exact shell moves some control points,
+  #220, and the scene is then built once more on the moved surfaces, as before). Reuse is decided by checking these, not
+  by a flag set when something changes: the verifying traces of Mokhov, Mitchell and Peyton Jones, "Build Systems à la
+  Carte", ICFP 2018. Each kept scene has room for the fingerprint of its bytes that #315 will send. What is sent is a copy, so the transfer never detaches what is kept;
+  copying the pottery shelf's 146 scenes (217 MB) takes 0.56 to 0.89 s in Node, about what `Parts.of` alone takes to build
+  them (0.52 to 0.58 s, the same bytes to allocate), and far less than building them from the results (their exact corner
+  normals alone are 19 s of an edit). The memory is the bytes of those scenes, on top of the graph's cache: 217 MB for
+  the pottery shelf's 73 outputs, about a sixth of what the page uploads for them. An output that leaves the document is let go at the
+  view's next request; a view's scenes stay until its connection goes, even after the view is closed.
 * **verb's async methods compute on the calling thread.** `NurbsCurve.pointAsync` and its siblings still return promises,
   but there is no worker pool behind them: whole documents go off the main thread through the engine, single curve
   and surface functions do not.
