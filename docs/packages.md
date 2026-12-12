@@ -68,7 +68,8 @@ What covers the packages, from the start:
   (for the packages it is the same `tsc -b`, so it also writes their `dist/` and the library's `dist/core` and `dist/eval`).
 * Each package's `tsconfig.json` extends the library's and turns on the three strict flags the library does not have
   yet (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `strictPropertyInitialization`); `npm run ratchets`
-  keeps every strict flag of a package's `tsconfig.json` on, as it does the library's.
+  keeps every strict flag of a package's `tsconfig.json` on, as it does the library's, from the moment the package
+  exists on main (it compares with main, so the pull request that adds a package is not held by it).
 * Lint applies the library's rules to `packages/*/src` (the typed rules and the determinism rules included), under the
   same warning cap; coverage counts `packages/*/src` with the library's thresholds; `audit:strictness` and the import
   cycles of `audit:tools` read the packages' sources too; knip treats each package as a workspace.
