@@ -1,0 +1,24 @@
+{
+  "name": "@nurbs-ts/constraints",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The numeric core of the constraint solver: equations, unknowns, residuals and their Jacobians, with no geometry and no dependency (#197).",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && mocha --no-config --forbid-only 'test/*.cjs'"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false
+}

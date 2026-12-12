@@ -40,17 +40,52 @@ Dependencies only point down this table: no folder imports from one below it.
    `core/Fdlibm` (one function of it, for a colour), so it can serve any app, and no engine or view code.
 10. **apps**: the playground, the viewer and the editor, which depend on everything above and on three.js.
 
-Two more are planned for sketches (#197), and will be the repository's first workspaces (#319). The owner decided on
-2026-12-12 that sketches are built as dedicated monorepo packages first and integrated into the kernel later; the
-layout below is the proposal's ([research/sketches-proposal.md](research/sketches-proposal.md), section 4). Neither
-exists yet, and the layer table does not list them until #319 adds them:
+## The workspace packages (#319)
 
-* **constraints** (`packages/constraints`): the solving core shared by sketches, joints (#152) and rigging (#313):
-  expression trees with exact derivatives, exact elimination, damped Newton, SVD and a named report. No geometry;
-  depends on nothing.
-* **sketch** (`packages/sketch`): the 2D sketch (entities, constraints, 2D constructions, arrangement, named regions,
-  SVG). Depends on `constraints` and only on `core` and `eval` (part of the future nurbs package); in `src/`, only the `model`
-  layer will import it.
+nurbs-ts is an npm workspace (`workspaces` in `package.json`). **The owner's decision, 2026-12-12** (#197): sketches are
+built as packages of their own first, and joined to the kernel later, so that the work runs beside the engine's. The
+packages live under `packages/`, are private (nothing is published), and `npm install` links them into
+`node_modules/@nurbs-ts/`. The layout is the proposal's ([research/sketches-proposal.md](research/sketches-proposal.md),
+section 4).
+
+| Package | Folder | What it holds | May import |
+|---|---|---|---|
+| `@nurbs-ts/constraints` | `packages/constraints` | empty for now (a smoke test only). Planned: the solving core shared by sketches, joints (#152) and rigging (#313): expression trees with exact derivatives, exact elimination, damped Newton, SVD and a named report; no geometry (#320, #321) | nothing |
+| `@nurbs-ts/sketch` | `packages/sketch` | empty for now (a smoke test only). Planned: the 2D sketch: entities, constraints, 2D constructions, arrangement, named regions, SVG (#322 and after) | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
+
+How the sketch reaches the kernel without a cycle. The kernel's `model` will import the sketch (the sketch node, #323),
+and the sketch needs `core` and `eval`, so neither can be a package the other installs. Until `core` and `eval` move into
+the proposed package "nurbs", the sketch imports them by path from the library's build: `../../../dist/core/Vec.js` from
+`packages/sketch/src`, which is the same path from `packages/sketch/dist`, so it works at run time too. Those two folders
+are a TypeScript project of their own, `tsconfig.nurbs.json` (with the declarations of `src/types`), which the sketch's
+`tsconfig.json` refers to: `tsc -b packages/sketch` builds them first, into `dist/`, then the sketch. The library's build
+writes the same files from the same sources, so at run time there is one copy of each module (the sketch's `Vec` is the
+library's `Vec`, which its smoke test checks). When the package "nurbs" exists, the path becomes its name.
+
+What covers the packages, from the start:
+
+* `npm run build` builds the library, then `tsc -b packages/constraints packages/sketch`; `npm run typecheck` checks both
+  (for the packages it is the same `tsc -b`, so it also writes their `dist/` and the library's `dist/core` and `dist/eval`).
+* Each package's `tsconfig.json` extends the library's and turns on the three strict flags the library does not have
+  yet (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `strictPropertyInitialization`); `npm run ratchets`
+  keeps every strict flag of a package's `tsconfig.json` on, as it does the library's, from the moment the package
+  exists on main (it compares with main, so the pull request that adds a package is not held by it).
+* Lint applies the library's rules to `packages/*/src` (the typed rules and the determinism rules included), under the
+  same warning cap; coverage counts `packages/*/src` with the library's thresholds; `audit:strictness` and the import
+  cycles of `audit:tools` read the packages' sources too; knip treats each package as a workspace.
+* The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
+* `npm run layers` checks the table above: a package not listed in `scripts/check-layers.mjs` is refused, a package
+  imports another one by name only, reads the library only through `dist/` and only the folders listed, and no file of
+  `src/` (the entry point included) reaches into `packages/` by path. A workspace package is imported by its bare name,
+  never a subpath, and a `/// <reference path>` counts as an import. Only `src/model` may import `@nurbs-ts/sketch`, and
+  no folder of `src/` imports `@nurbs-ts/constraints` yet. The refused tree `test/fixtures/layers/forbidden` breaks each
+  rule once.
+
+How a developer gets them (decided on #323, 2026-12-12): one install, `nurbs-ts`, which exposes `nurbs-ts/sketch` and
+`nurbs-ts/constraints`; the library's build bundles the two packages into its own `dist/`, so the published `nurbs-ts`
+never depends on an unpublished `@nurbs-ts/*` package. Until #323 builds that, an import of `@nurbs-ts/sketch` from
+`src/model` would also have to be a runtime dependency (the package rule below). The packages are published on their
+own only when `core` and `eval` become the package "nurbs".
 
 ## Rules to keep the split easy
 
@@ -94,3 +129,6 @@ Changes to the table, recorded:
   under `src/scene` may import no package at all, and any other file under `src/` only a runtime dependency of
   `package.json`. Until now the script ignored packages. It narrows what `src/` may do (the only packages imported today
   are `cdt2d` and `robust-in-sphere`, both dependencies); it exempts no file. Its tests are `test/testLayers.cjs`.
+* The workspace packages (#319) add rows of their own, under "The workspace packages" above, and narrow `src/`: a file
+  of `src/` may no longer import anything outside `src/` by path, and only `src/model` may import `@nurbs-ts/sketch`.
+  `constraints` imports nothing; `sketch` imports `@nurbs-ts/constraints` by name and `core` and `eval` through `dist/`.

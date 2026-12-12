@@ -62,6 +62,22 @@ describe("Gates: the two test levels", function(){
 			write(dir, 'src/core/Vec.ts', 'export const v = 2;\n');
 			picked().should.eql([]);
 		});
+
+		// the workspace packages (#319): their specs are the gate's too, and a package's file is looked for only in the
+		// package's own specs and in those that name the package
+		it('a package\'s file brings its own @slow specs and those that name the package, not a library spec that only shares the word', function(){
+			write(dir, 'packages/sketch/src/index.ts', 'export const s = 1;\n');
+			write(dir, 'packages/sketch/test/testSketch.cjs', "it('solves a big one @slow'); // index\n");
+			write(dir, 'test/testIndex.cjs', "it('loads the index @slow');\n");
+			write(dir, 'test/testUsesSketch.cjs', "it('a model with a sketch @slow'); // require('@nurbs-ts/sketch'), its index\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'packages');
+			git(dir, 'checkout', '-q', '-b', 'more');
+			write(dir, 'packages/sketch/src/index.ts', 'export const s = 2;\n');
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'more', '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			/spec files: (.*)$/m.exec(r.stdout)[1].split(' ').should.eql([ 'testSketch.cjs', 'testUsesSketch.cjs' ]);
+		});
 	});
 
 	describe('check-slow keeps the untagged tests fast', function(){
@@ -240,6 +256,58 @@ describe("Gates: the two test levels", function(){
 			r.status.should.not.equal(0);
 			r.stderr.should.match(/tsc --noUncheckedIndexedAccess failed before counting: error TS2688/);
 			fs.existsSync(path.join(dir, 'quality-baseline.json')).should.be.false();
+		});
+
+		it('check-ratchets keeps a workspace package\'s strict flags on, its own and those it inherits from the library', function(){
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strict : true } }));
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : false } }));
+			var r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag noUncheckedIndexedAccess was turned off in packages/sketch/tsconfig.json');
+			r.stderr.should.containEql('compiler flag exactOptionalPropertyTypes was turned off in packages/sketch/tsconfig.json');
+			// strict is on in the library's tsconfig.json, which the package extends
+			r.stderr.should.not.containEql('flag strict was');
+			// a flag the package inherits is held too: turned off in the package, or lost with the extends
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strict : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strict was turned off in packages/sketch/tsconfig.json');
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('packages/sketch/tsconfig.json no longer extends the library\'s tsconfig.json');
+			r.stderr.should.containEql('compiler flag strict was turned off in packages/sketch/tsconfig.json');
+			// a check that the inherited `strict` turns on, turned off by name
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strictNullChecks : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strictNullChecks was turned off in packages/sketch/tsconfig.json');
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, alwaysStrict : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag alwaysStrict was turned off in packages/sketch/tsconfig.json');
+			// a check set to null is unset for TypeScript, so `strict` still turns it on, and turning it off later is refused;
+			// a comment after a value and a trailing comma parse as TypeScript parses them (CodeRabbit on #336)
+			write(dir, 'packages/sketch/tsconfig.json', '{ "extends" : "../../tsconfig.json", "compilerOptions" : { "noUncheckedIndexedAccess" : true, // keep\n "exactOptionalPropertyTypes" : true, "strictNullChecks" : null, }, }');
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'nulls');
+			r = node(dir, 'check-ratchets.mjs', [ 'work' ]);
+			r.status.should.equal(0, r.stderr);
+			write(dir, 'packages/sketch/tsconfig.json', '{ "extends" : "../../tsconfig.json", "compilerOptions" : { "noUncheckedIndexedAccess" : true, // keep\n "exactOptionalPropertyTypes" : true, "strictNullChecks" : false, }, }');
+			r = node(dir, 'check-ratchets.mjs', [ 'work' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strictNullChecks was turned off in packages/sketch/tsconfig.json');
+			git(dir, 'checkout', '-q', '-f', 'work');
+			// the same flags, inherited or set, pass
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(0, r.stderr);
+			fs.rmSync(path.join(dir, 'packages'), { recursive : true });
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('packages/sketch/tsconfig.json was removed');
 		});
 
 		it('check-ratchets lets a flag leave the baseline only when tsconfig.json turns it on', function(){
