@@ -12,10 +12,13 @@
 // from sending an edited document to receiving the reply that redraws the picture (`result` for one output, `shelf` for a
 // document with a shelf view), before (`--before`, a build of main as it was before the phase) and after (`--root`, this
 // build). Each run edits the document to a value never evaluated before. The runs alternate the builds (before then after
-// on even runs, after then before on odd runs), so that drift falls on both.
+// on even runs, after then before on odd runs), so that drift falls on both; their count is even, so that each build
+// runs first in half of them (the owner's decision of 2026-12-12 on #194).
 //
-// The verdict (D-07, read by the owner on 2026-12-11 as the whole edit) is the time the after build adds: the median of the
-// paired differences (after minus before, run by run) over the before build's median, at most 5%. Beside it, as
+// The verdict (D-07, read by the owner on 2026-12-11 as the whole edit) is the time the after build adds, balanced over
+// the order the builds ran in (`balanced`, the owner's decision of 2026-12-12): the mean of the median paired difference
+// (after minus before, run by run) of the runs where the before build ran first and of those where the after build ran
+// first, over the before build's median, at most 5%. Both orders' medians are recorded and printed. Beside it, as
 // information, the scene's share is measured inside each run: on the after build,
 // `Parts.lines` and `Parts.of` are wrapped with timers (the engine calls them through the class), and a run's share is the
 // time spent inside them until the redraw reply, over the rest of that run's time. The same runs check that every
@@ -39,8 +42,18 @@ const hash = require('../../test/support/engineHash.cjs');
 
 /** The time the after build adds to a sample's edit, at most this share of the before time, is a tick (D-07: 5% is a signal, not noise). */
 export const SHARE_LIMIT = 0.05;
-/** The fewest timed runs the script accepts. */
-export const MIN_RUNS = 7;
+/** The fewest timed runs the scripts accept (this one's --runs, screens.mjs's --time): 4 in each order. */
+export const MIN_RUNS = 8;
+
+/**
+ * Why a count of timed runs is refused, or null: it must be a whole number, even (each build runs first in half of the
+ * runs, the owner's decision of 2026-12-12 on #194) and at least MIN_RUNS.
+ */
+export function runsRefusal(n) {
+	if (!Number.isInteger(n) || n < MIN_RUNS) return `at least ${MIN_RUNS} are needed, an even count, for a median and a spread in each order`;
+	if (n % 2 !== 0) return `an odd count: each build must run first in as many runs as the other (an even count, at least ${MIN_RUNS})`;
+	return null;
+}
 
 // ------------------------------------------------------------------------------------------------ statistics
 
@@ -64,6 +77,51 @@ export const spread = xs => ({ median: median(xs), p25: percentile(xs, 0.25), p7
  * The order the two builds run in for `n` timed runs: before then after on even runs, after then before on odd runs.
  */
 export const order = n => Array.from({ length: n }, (_, j) => j % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]);
+
+// the timed runs (their indices) whose pair began with `first`, in `order(n)`
+const runsFirst = (n, first) => order(n).flatMap((p, j) => p[0] === first ? [ j ] : []);
+
+// refuses runs that do not pair, or whose count is odd (each build must run first in as many runs as the other)
+const paired = (before, after) => {
+	if (before.length !== after.length || before.length === 0) throw new Error(`the two builds have ${before.length} and ${after.length} runs: they must pair`);
+	if (before.length % 2 !== 0) throw new Error(`${before.length} runs, an odd count: each build must run first in as many runs as the other`);
+};
+
+/**
+ * What the after build adds, balanced over the order the builds ran in (#194, the owner's decision of 2026-12-12). The
+ * build that runs second in a pair is helped by the first (a warmer cache, a processor already at speed: about 25 ms of
+ * a 160 ms edit for "507: rim and spoke" in Node), so the paired differences of the runs where the before build ran first
+ * and of those where the after build ran first form two clusters, and the median of all of them lands on the inner edge
+ * of either cluster, swinging with the noise. With a first-run cost `e` common to both builds, the before-first
+ * differences are about d + e and the after-first ones d - e, so the mean of the two orders' medians is d, whatever e is;
+ * the median within each order keeps the estimate robust to a stray run. `added` is that mean over the median of every
+ * before run; each order's own `added` is its median over the same before median, so `added` is their mean.
+ * @param before the before build's times, timed run by timed run, in `order`'s order (run j paired with the after's run j)
+ * @param after the after build's
+ * @returns `{ beforeFirst, afterFirst, added, after }`: per order `{ runs, before, after, pairDiff, added }` (the two
+ * builds' medians in that order, the spread of its paired differences, its added share); `after`, the mean of the two
+ * orders' after medians (the balanced after time, which the scene's share divides)
+ */
+export function balanced(before, after) {
+	paired(before, after);
+	const base = median(before);
+	const side = first => {
+		const js = runsFirst(before.length, first), pairs = js.map(j => after[j] - before[j]), d = spread(pairs);
+		return { runs: js.length, before: median(js.map(j => before[j])), after: median(js.map(j => after[j])), pairDiff: d, added: d.median / base };
+	};
+	const beforeFirst = side('before'), afterFirst = side('after');
+	return { beforeFirst, afterFirst, added: (beforeFirst.pairDiff.median + afterFirst.pairDiff.median) / 2 / base, after: (beforeFirst.after + afterFirst.after) / 2 };
+}
+
+/**
+ * A quantity measured once per timed run of the after build (its scene time, its scene share), balanced as `balanced` is:
+ * the mean of its medians over the runs where the before build ran first and over those where the after build did.
+ */
+export function balancedMedian(xs) {
+	if (xs.length === 0 || xs.length % 2 !== 0) throw new Error(`${xs.length} runs: an even count is needed, each build first in half of them`);
+	const pick = first => runsFirst(xs.length, first).map(j => xs[j]);
+	return (median(pick('before')) + median(pick('after'))) / 2;
+}
 
 // ------------------------------------------------------------------------------------------------ edits
 
@@ -391,6 +449,7 @@ async function runOnce(s, doc, shelf, stats) {
  * applied to the after build's port; in this process only)
  */
 export async function measureSample(sample, builds, { runs, warmups = 2, edit, filter = null }) {
+	if (runs % 2 !== 0) throw new Error(`${runs} runs, an odd count: each build must run first in as many runs as the other`);
 	const shelf = sample.doc.view != null && sample.doc.view.shelf != null;
 	if (builds.roots !== undefined && filter !== null) throw new Error('a filter works in this process only');
 	const wrapped = builds.roots === undefined ? wrapParts(builds.after) : null;
@@ -426,16 +485,17 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 		let meshReplies = 0, calls = 0;
 		for (const r of all('after')) { meshReplies += r.meshReplies; calls += r.calls; }
 		const cornerNormals = all('after').every(r => r.cornerNormals);
-		const b = ms('before'), a = ms('after'), pairs = a.map((x, i) => x - b[i]), added = median(pairs) / median(b);
+		const b = ms('before'), a = ms('after'), pairs = a.map((x, i) => x - b[i]), bal = balanced(b, a), added = bal.added;
 		return {
 			title: sample.title, group: sample.group, shelf, edit: { path: edit.path, base: edit.base, given: edit.given === true }, runs,
 			before: { ...spread(b), all: b }, after: { ...spread(a), all: a },
 			diff: median(a) - median(b), pairDiff: spread(pairs),
-			// the verdict: what the after build adds to the edit, the median paired difference over the before median
-			added, addedOk: added <= SHARE_LIMIT,
-			share: { ...sh, all: shares },
-			// the scene's own time in each run, in ms (what the browser's share divides, screens.mjs --time)
-			sceneMs: { ...spread(scenes), all: scenes },
+			// the verdict: what the after build adds to the edit, balanced over the order the builds ran in (`balanced`), and
+			// both orders' medians
+			added, addedOk: added <= SHARE_LIMIT, orders: { beforeFirst: bal.beforeFirst, afterFirst: bal.afterFirst },
+			share: { ...sh, balanced: balancedMedian(shares), all: shares },
+			// the scene's own time in each run, in ms (what the browser's share divides, screens.mjs --time: `balanced`)
+			sceneMs: { ...spread(scenes), balanced: balancedMedian(scenes), all: scenes },
 			bytes: { before: bytesOf('before'), after: bytesOf('after') },
 			transferred: transferOf(await sessions.after.log()), transferredBefore: transferOf(await sessions.before.log()),
 			distinct: new Set(fingerprints).size === fingerprints.length,
@@ -464,14 +524,14 @@ export async function loadSamples(root) {
 }
 
 /**
- * The scene's own time in a row's timed runs, in ms, with its median and spread: the row's `sceneMs`, or, for a row written
- * before it was recorded, each run's from its share and time (a run's share is scene / (ms - scene), so its scene time is
- * share * ms / (1 + share)).
+ * The scene's own time in a row's timed runs, in ms, with its median, its spread and its balanced median
+ * (`balancedMedian`, the time the browser's share divides): the row's `sceneMs`, or, for a row written before it was
+ * recorded, each run's from its share and time (a run's share is scene / (ms - scene), so its scene time is
+ * share * ms / (1 + share)). A row of an odd count of runs has no balanced median and is refused.
  */
 export function sceneMsOf(row) {
-	if (row.sceneMs != null) return row.sceneMs;
-	const all = row.after.all.map((ms, i) => row.share.all[i] * ms / (1 + row.share.all[i]));
-	return { ...spread(all), all };
+	const all = row.sceneMs != null ? row.sceneMs.all : row.after.all.map((ms, i) => row.share.all[i] * ms / (1 + row.share.all[i]));
+	return { ...spread(all), balanced: balancedMedian(all), all };
 }
 
 // a static method of a library class wrapped with a timer that adds to `stats.acc` (a call inside another counts once)
@@ -537,17 +597,22 @@ export async function viewerSceneTimes(root, { runs, warmups = 2, only = null } 
 	return rows;
 }
 
+/** Both orders' medians in one line, for the log: `before first: 160.2 -> 162.0 ms, +1.10%; after first: ...`. */
+export const orderLine = orders => [ [ 'before first', orders.beforeFirst ], [ 'after first', orders.afterFirst ] ]
+	.map(([ name, o ]) => `${name}: ${o.before.toFixed(1)} -> ${o.after.toFixed(1)} ms, ${o.added >= 0 ? '+' : ''}${(100 * o.added).toFixed(2)}%`).join('; ');
+
 /** The machine the numbers come from. */
 export const machine = () => ({ cpu: os.cpus()[0].model, cores: os.cpus().length, node: process.version, platform: `${process.platform} ${os.arch()}` });
 
 /**
- * Runs the measurement from command-line arguments, refusing a dirty tree, a stale build or fewer than MIN_RUNS runs.
+ * Runs the measurement from command-line arguments, refusing a dirty tree, a stale build, or a run count that is odd or
+ * below MIN_RUNS (`runsRefusal`).
  * `--apps editor` (the default) measures the editor's samples against `--before`; `--apps viewer` the scene time of the
  * viewer's examples on `--root` alone (`viewerSceneTimes`), written under `viewer`; `--apps editor,viewer` both.
  * @returns `{ data, out }` as data.mjs's `run`
  */
 export async function run(argv, log = () => {}) {
-	const opt = { root: process.cwd(), before: null, out: null, runs: '9', only: null, edit: null, apps: 'editor' };
+	const opt = { root: process.cwd(), before: null, out: null, runs: '10', only: null, edit: null, apps: 'editor' };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i].slice(2);
 		if (argv[i].startsWith('--') && a in opt) opt[a] = argv[++i];
@@ -558,7 +623,8 @@ export async function run(argv, log = () => {}) {
 	const editor = apps.includes('editor');
 	if (editor && !opt.before) throw new Error('give --before <root>: a build of main as it was before the phase');
 	const runs = Number(opt.runs);
-	if (!Number.isInteger(runs) || runs < MIN_RUNS) throw new Error(`refused: ${opt.runs} runs; at least ${MIN_RUNS} are needed for a median and a spread`);
+	const why = runsRefusal(runs);
+	if (why !== null) throw new Error(`refused: ${opt.runs} runs; ${why}`);
 	if (opt.edit !== null && opt.only === null) throw new Error('refused: --edit names the edit of one sample: give --only <title> with it');
 	opt.root = path.resolve(opt.root);
 	if (opt.before) opt.before = path.resolve(opt.before);
@@ -578,7 +644,7 @@ export async function run(argv, log = () => {}) {
 			if (edit === null) { rows.push({ title: s.title, group: s.group, shelf, edit: null, reason }); log(`${s.title}: ${reason}`); continue; }
 			const r = await measureSample(s, { roots: { before: opt.before, after: opt.root } }, { runs, edit });
 			rows.push(r);
-			log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, added ${(100 * r.added).toFixed(2)}%, ${r.addedOk ? 'ok' : 'OVER 5%'} (the scene's own share ${(100 * r.share.median).toFixed(2)}%), transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
+			log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, added ${(100 * r.added).toFixed(2)}% balanced, ${r.addedOk ? 'ok' : 'OVER 5%'} (${orderLine(r.orders)}; the scene's own share ${(100 * r.share.balanced).toFixed(2)}%), transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
 		}
 	}
 	let viewer;

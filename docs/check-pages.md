@@ -130,7 +130,8 @@ A change that adds work to every edit says what the work costs. `node scripts/ch
 <root>] [--runs N] [--only <title>] --out speed.json` measures, for each of the editor's samples (`editor/samples.ts`), the
 time from an edit to the reply that redraws the picture, before (`--before`, a build of main as it was before the change) and
 after (`--root`, this build), and `--speed speed.json` on the page script adds the band "Speed: what the scene costs". Like
-the other measurements it refuses a dirty tree and a stale `dist/`, and it refuses fewer than 7 runs.
+the other measurements it refuses a dirty tree and a stale `dist/`, and it refuses fewer than 8 runs or an odd count
+(10 by default): each build must run first in as many runs as the other (the owner's decision of 2026-12-12 on #194).
 
 How it measures:
 
@@ -148,7 +149,7 @@ How it measures:
   a cylinder that every build makes, is evaluated once as a shelf and once as one output, on a view of its own, untimed
   and not counted in the scene's time (each row records it under `warmup`, with the scene time it added: none). Two warm-up
   runs of the sample per build are then dropped; then the builds alternate (before then after on even runs, after then before on odd runs), so
-  that drift falls on both. The page shows the median and the 25th to 75th percentile of the runs.
+  that drift falls on both, each build first in half of the runs. The page shows the median and the 25th to 75th percentile of the runs.
 - The scene's share is measured inside each run, on the after build only: `Parts.lines` and `Parts.of` (which calls
   `Scenes.part`, the glTF scene as built: the edges, the split per face and its normals, the corners whose exact
   normal is not their vertex's, the feature IDs and materials, the JSON and the buffer) are wrapped with timers, and so are
@@ -156,8 +157,21 @@ How it measures:
   kept, once its surfaces are checked: that is the scene's time on such an output), and the run's share is the time
   spent in them until the redraw reply over the rest of that same run's time. It is shown for information: it does not
   count the memory the building leaves to collect, nor the hand-over.
-- The verdict per sample (D-07, read by the owner on 2026-12-11 as the whole edit) is what the after build adds: the median
-  of the paired differences (after minus before, run by run) over the before build's median, at most 5%. Each build runs in
+- The verdict per sample (D-07, read by the owner on 2026-12-11 as the whole edit) is what the after build adds, balanced
+  over the order the builds ran in (the owner's decision of 2026-12-12 on #194; `balanced` in speed.mjs): the median of the
+  paired differences (after minus before, run by run) of the runs where the before build ran first, and the same of the
+  runs where the after build ran first, averaged, over the median of every before run; at most 5%. Why: the build that runs
+  second in a pair is helped by the first (a warmer cache, a processor already at speed; about 25 ms of a 160 ms edit for
+  "507: rim and spoke", on both builds alike, plan 02-08's trace), so the paired differences form two clusters, one per
+  order, and the median of all of them lands on the inner edge of one cluster or the other, swinging with the noise (with 9
+  and 21 runs, one or two small samples went over 5% that way, and back under at 41). With a first-run cost `e` common to
+  both builds, the before-first differences are about `d + e` and the after-first ones `d - e`, so the mean of the two
+  orders' medians is `d` whatever `e` is, and the median within each order keeps a stray run from moving it. Each row
+  records and the page shows both orders' medians (`orders.beforeFirst` and `orders.afterFirst`: the number of runs, each
+  build's median, the spread of the paired differences, and its own added share, whose mean is the verdict), and the log
+  prints them. The scene's share and its time (`share.balanced`, `sceneMs.balanced`) are balanced the same way: the mean of
+  the two orders' medians. The page script checks each row's added time and orders against its runs and refuses a
+  speed.json that disagrees (`speedData` in build.mjs). Each build runs in
   a Node process of its own (`speed-child.mjs`), its session kept across the runs: with both in one process they share
   one heap, and collecting it slowed both and inflated the after build's extra memory (#194: the pottery sample's edit took
   26 s in one process and 16 s alone, and the after build added 19% against about 4%). The page also shows the spread of
@@ -314,8 +328,8 @@ npm run check-page -- --texts texts.json --out index.html --speed speed.json --t
 
 `--scene-times` is a speed.json of this branch with the editor's rows and, for the viewer, its `viewer` part (the two
 measured apart may be joined into one file). It writes `<out>/times.json`; `--times` adds the band "Speed in the browser:
-from an edit to the redrawn picture". N below 7, and `--time` with no `--before` or no `--scene-times`, are refused before
-any browser starts; dirty trees and stale builds are refused as for the pictures.
+from an edit to the redrawn picture". N below 8 or odd (each build must run first in half of the runs), and `--time` with
+no `--before` or no `--scene-times`, are refused before any browser starts; dirty trees and stale builds are refused as for the pictures.
 
 How it measures:
 
@@ -342,9 +356,12 @@ How it measures:
   draws in its animation loop), the time between the moment the page's listeners of the reply returned and that frame's time
   is left out: the page only waited, for 0 to 16.7 ms depending on where in the display's frame the reply fell, not on the
   build. times.json keeps each run's time with it (`raw`) and the wait.
-- Per row: the medians and spreads, the paired differences, what the after build adds (the median paired difference over the
-  before median: the verdict, as in Node), the scene's own time in Node for the same edit, and the scene's share: that time
-  over the browser's after median minus it. A row is within the limit when both are at most 5%. The band also shows the
+- Per row: the medians and spreads, the paired differences, what the after build adds (balanced over the order the builds
+  ran in, as in Node: the mean of the two orders' median paired differences over the before median; the verdict), both
+  orders' medians (`orders`, shown under the verdict), the scene's own time in Node for the same edit (for an editor
+  sample, the mean of its two orders' medians, `sceneMs.balanced`; the viewer's is timed on one build, with no order, and
+  its median is used), and the scene's share: that time over the browser's balanced after time (`afterBalanced`, the mean
+  of the two orders' after medians) minus it. A row is within the limit when both are at most 5%. The band also shows the
   page's own part (from the reply to the end of the drawing), before and after: the editor's split per face was there
   before the scene, and is now done in the scene, so the share counts it while After minus before shows it moved.
 - The page script computes each row's verdict again from its runs and refuses a times.json that disagrees.

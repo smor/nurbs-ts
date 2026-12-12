@@ -82,6 +82,41 @@ describe('the check page: the speed table (#194)', function () {
 		S.order(0).should.eql([]);
 	});
 
+	it('balances the added time over the order the builds ran in, from hand-made pairs with an order effect (#194)', function () {
+		// 10 runs: the after build adds 8 ms to a 200 ms edit; the build that runs second is 30 ms quicker. Before-first
+		// runs (even j): before 200, after 208 - 30 = 178, a difference of -22. After-first runs (odd j): after 208, before
+		// 170, +38. Two runs drift: run 4 (+3 ms on both builds), run 7 (+5 on both)
+		var before = [], after = [];
+		for (var j = 0; j < 10; j++) {
+			var drift = j == 4 ? 3 : j == 7 ? 5 : 0;
+			before.push((j % 2 == 0 ? 200 : 170) + drift);
+			after.push((j % 2 == 0 ? 178 : 208) + drift);
+		}
+		var b = S.balanced(before, after);
+		b.beforeFirst.runs.should.equal(5);
+		b.afterFirst.runs.should.equal(5);
+		b.beforeFirst.pairDiff.median.should.equal(-22);
+		b.afterFirst.pairDiff.median.should.equal(38);
+		// the mean of the two orders' medians is the 8 ms the after build adds, whatever the first-run cost, over the median
+		// of every before run (170 four times, 175, 200 four times, 203: 187.5)
+		var base = S.median(before);
+		base.should.equal(187.5);
+		b.added.should.equal(8 / 187.5);
+		b.beforeFirst.added.should.equal(-22 / 187.5);
+		b.afterFirst.added.should.equal(38 / 187.5);
+		// both orders' medians of each build
+		b.beforeFirst.before.should.equal(200); b.beforeFirst.after.should.equal(178);
+		b.afterFirst.before.should.equal(170); b.afterFirst.after.should.equal(208);
+		b.after.should.equal((178 + 208) / 2);
+		// a quantity of the after build's runs (its scene time) balanced the same way: the mean of the two orders' medians
+		S.balancedMedian([ 1, 10, 2, 20, 3, 30 ]).should.equal((2 + 20) / 2);
+		// an odd count cannot be balanced
+		(function () { S.balanced([ 1, 2, 3 ], [ 1, 2, 3 ]); }).should.throw(/3 runs, an odd count/);
+		(function () { S.balancedMedian([ 1, 2, 3 ]); }).should.throw(/3 runs: an even count is needed/);
+		(function () { S.balanced([ 1, 2 ], [ 1 ]); }).should.throw(/must pair/);
+		S.orderLine({ beforeFirst: b.beforeFirst, afterFirst: b.afterFirst }).should.equal('before first: 200.0 -> 178.0 ms, -11.73%; after first: 170.0 -> 208.0 ms, +20.27%');
+	});
+
 	it('lists a document\'s number nodes first, then its other numbers, and edits one value by 1 + k/1000 on a copy', function () {
 		var doc = { version : 2, nodes : { a : { type : 'primitive/box', in : { width : 5, height : '@h', flags : [ 2, 'x' ] } }, h : { type : 'number', in : { value : 24 } } } };
 		S.candidates(doc).map(function (p) { return p.join('.'); }).should.eql([ 'nodes.h.in.value', 'nodes.a.in.width', 'nodes.a.in.flags.0' ]);
@@ -123,9 +158,13 @@ describe('the check page: the speed table (#194)', function () {
 		digests.size.should.equal(10);
 	});
 
-	it('refuses fewer than 7 runs and a dirty tree, and names what it is missing', async function () {
+	it('refuses fewer than 8 runs, an odd count and a dirty tree, and names what it is missing', async function () {
 		var message = async function (argv) { try { await S.run(argv); } catch (e) { return e.message; } return null; };
-		(await message([ '--root', repo, '--before', repo, '--runs', '6' ])).should.match(/at least 7/);
+		(await message([ '--root', repo, '--before', repo, '--runs', '6' ])).should.match(/refused: 6 runs; at least 8 are needed, an even count/);
+		// each build must run first in as many runs as the other (the owner's decision of 2026-12-12 on #194)
+		(await message([ '--root', repo, '--before', repo, '--runs', '41' ])).should.match(/refused: 41 runs; an odd count: each build must run first in as many runs as the other/);
+		should(S.runsRefusal(42)).be.null();
+		should(S.runsRefusal(8)).be.null();
 		(await message([ '--root', repo ])).should.match(/--before/);
 		(await message([ '--root', repo, '--before', repo, '--edit', 'nodes.h.in.value' ])).should.match(/give --only/);
 		(await message([ '--root', repo, '--before', repo, '--only', 'No such sample' ])).should.match(/no sample is titled/);
@@ -135,26 +174,46 @@ describe('the check page: the speed table (#194)', function () {
 	});
 
 	it('a real run on "Fern sprout" gives finite times, a share between 0 and 1, every buffer handed over, the corner normals in every scene and as many wrapped Parts.of calls as mesh replies @slow', async function () {
-		var out = await S.run([ '--root', repo, '--before', repo, '--runs', '7', '--only', 'Fern sprout' ]);
+		var out = await S.run([ '--root', repo, '--before', repo, '--runs', '8', '--only', 'Fern sprout' ]);
 		var d = out.data;
 		d.samples.length.should.equal(1);
 		var r = d.samples[0];
 		r.title.should.equal('Fern sprout');
 		should(r.edit).not.be.null();
-		d.runs.should.equal(7);
+		d.runs.should.equal(8);
 		[ r.before, r.after ].forEach(function (t) {
-			t.all.length.should.equal(7);
+			t.all.length.should.equal(8);
 			t.all.forEach(function (x) { Number.isFinite(x).should.be.true(); x.should.be.above(0); });
 			t.median.should.be.within(t.p25, t.p75);
 			Number.isFinite(t.p75).should.be.true();
 		});
-		r.share.all.length.should.equal(7);
+		r.share.all.length.should.equal(8);
 		r.share.median.should.be.above(0).and.below(1);
 		r.share.all.forEach(function (x) { Number.isFinite(x).should.be.true(); x.should.be.above(0); });
-		// the verdict is the whole edit (the owner, 2026-12-11): the median paired difference over the before median
+		// the verdict is the whole edit (the owner, 2026-12-11), balanced over the order the builds ran in (the owner,
+		// 2026-12-12): the mean of the two orders' median paired differences over the before median, with both orders kept
 		var pairs = r.after.all.map(function (x, i) { return x - r.before.all[i]; });
-		r.added.should.equal(S.median(pairs) / r.before.median);
+		var even = pairs.filter(function (_, i) { return i % 2 == 0; }), odd = pairs.filter(function (_, i) { return i % 2 == 1; });
+		r.added.should.equal((S.median(even) + S.median(odd)) / 2 / r.before.median);
 		r.addedOk.should.equal(r.added <= 0.05);
+		r.orders.beforeFirst.runs.should.equal(4);
+		r.orders.afterFirst.runs.should.equal(4);
+		r.orders.beforeFirst.pairDiff.median.should.equal(S.median(even));
+		r.orders.afterFirst.pairDiff.median.should.equal(S.median(odd));
+		r.orders.beforeFirst.before.should.equal(S.median(r.before.all.filter(function (_, i) { return i % 2 == 0; })));
+		r.orders.afterFirst.after.should.equal(S.median(r.after.all.filter(function (_, i) { return i % 2 == 1; })));
+		r.sceneMs.balanced.should.equal(S.balancedMedian(r.sceneMs.all));
+		r.share.balanced.should.equal(S.balancedMedian(r.share.all));
+		// the record the page reads passes its own check (build.mjs speedData), and one whose added time is changed does not
+		var file = path.join(os.tmpdir(), 'speed-' + process.pid + '.json');
+		try {
+			fs.writeFileSync(file, JSON.stringify(d));
+			B.speedData(file).samples[0].added.should.equal(r.added);
+			fs.writeFileSync(file, JSON.stringify(Object.assign({}, d, { samples: [ Object.assign({}, r, { added: r.added + 0.01 }) ] })));
+			(function () { B.speedData(file); }).should.throw(/speed.json gives added .* for "Fern sprout", but its runs give/);
+			fs.writeFileSync(file, JSON.stringify(Object.assign({}, d, { samples: [ Object.assign({}, r, { orders: { beforeFirst: r.orders.afterFirst, afterFirst: r.orders.beforeFirst } }) ] })));
+			(function () { B.speedData(file); }).should.throw(/speed.json gives orders/);
+		} finally { fs.rmSync(file, { force: true }); }
 		should(r.shareOk).be.undefined();
 		// each build in a Node process of its own, neither this one (the owner, 2026-12-11)
 		r.processes.before.should.not.equal(r.processes.after);
@@ -193,15 +252,15 @@ describe('the check page: the speed table (#194)', function () {
 		var found = await S.findEdit(lib, sample.doc, false, 1);
 		should(found.edit).not.be.null();
 		var libs = { before : lib, after : lib };
-		var whole = await S.measureSample(sample, libs, { runs : 1, warmups : 0, edit : found.edit });
+		var whole = await S.measureSample(sample, libs, { runs : 2, warmups : 0, edit : found.edit });
 		whole.transferred.should.eql({ ok : true, reason : null });
 		// a port that drops the first buffer of every list
-		var bad = await S.measureSample(sample, libs, { runs : 1, warmups : 0, edit : found.edit, filter : function (t) { return t.slice(1); } });
+		var bad = await S.measureSample(sample, libs, { runs : 2, warmups : 0, edit : found.edit, filter : function (t) { return t.slice(1); } });
 		bad.transferred.ok.should.be.false();
 		bad.transferred.reason.should.match(/the field \S+ \(\d+ bytes\) is not in the transfer list/);
 		bad.transferredBefore.ok.should.be.true();
 		// a list that holds a buffer twice
-		var twice = await S.measureSample(sample, libs, { runs : 1, warmups : 0, edit : found.edit, filter : function (t) { return t.concat(t.slice(0, 1)); } });
+		var twice = await S.measureSample(sample, libs, { runs : 2, warmups : 0, edit : found.edit, filter : function (t) { return t.concat(t.slice(0, 1)); } });
 		twice.transferred.ok.should.be.false();
 		twice.transferred.reason.should.match(/listed twice/);
 	});

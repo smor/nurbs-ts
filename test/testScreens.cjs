@@ -234,42 +234,71 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 	beforeEach(function () { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-times-')); });
 	afterEach(function () { fs.rmSync(dir, { recursive: true, force: true }); });
 
-	it('refuses fewer than 7 timed runs, and a timing with no build before or no scene times, before starting any browser', async function () {
+	it('refuses fewer than 8 timed runs, an odd count, and a timing with no build before or no scene times, before starting any browser', async function () {
 		var base = [ '--app', 'editor', '--root', root, '--out', dir ];
-		await S.run(base.concat([ '--before', root, '--time', '6', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time 6; at least 7 timed runs per build/);
-		await S.run(base.concat([ '--before', root, '--time', 'seven', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time seven; at least 7/);
-		await S.run(base.concat([ '--time', '7', '--scene-times', 'x.json' ])).should.be.rejectedWith(/give --before <root>/);
-		await S.run(base.concat([ '--before', root, '--time', '7' ])).should.be.rejectedWith(/give --scene-times <speed.json>/);
+		await S.run(base.concat([ '--before', root, '--time', '6', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time 6 timed runs per build; at least 8 are needed, an even count/);
+		await S.run(base.concat([ '--before', root, '--time', 'eight', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time eight timed runs per build; at least 8/);
+		// each build must run first in as many runs as the other (the owner's decision of 2026-12-12 on #194)
+		await S.run(base.concat([ '--before', root, '--time', '21', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time 21 timed runs per build; an odd count: each build must run first in as many runs as the other/);
+		await S.run(base.concat([ '--time', '8', '--scene-times', 'x.json' ])).should.be.rejectedWith(/give --before <root>/);
+		await S.run(base.concat([ '--before', root, '--time', '8' ])).should.be.rejectedWith(/give --scene-times <speed.json>/);
 	});
 
 	it("computes the share from a speed.json row's scene time and the browser's runs, and the added time from the paired runs", function () {
 		// a row of speed.mjs written before it kept the scene's time: each run's share is scene / (ms - scene), so its
-		// scene time is share * ms / (1 + share): 20, 40 and 60 ms here, median 40
-		var row = { title: 'Box', edit: { path: 'nodes.h.in.value' }, after: { all: [ 100, 200, 300 ] }, share: { all: [ 0.25, 0.25, 0.25 ] } };
+		// scene time is share * ms / (1 + share): 20, 40, 60 and 100 ms here; runs 0 and 2 began with the before build
+		// (20 and 60, median 40), runs 1 and 3 with the after build (40 and 100, median 70): balanced, 55
+		var row = { title: 'Box', edit: { path: 'nodes.h.in.value' }, after: { all: [ 100, 200, 300, 500 ] }, share: { all: [ 0.25, 0.25, 0.25, 0.25 ] } };
 		var speed = { samples: [ row ], viewer: { examples: [ { id: 'torus', sceneMs: { median: 1.5 } } ] } };
-		Sp.sceneMsOf(row).all.should.eql([ 20, 40, 60 ]);
-		S.nodeSceneTime(speed, 'editor', { title: 'Box' }).should.equal(40);
+		Sp.sceneMsOf(row).all.should.eql([ 20, 40, 60, 100 ]);
+		Sp.sceneMsOf(row).balanced.should.equal(55);
+		S.nodeSceneTime(speed, 'editor', { title: 'Box' }).should.equal(55);
+		// a row of an odd count of runs has no balanced scene time
+		(function () { Sp.sceneMsOf({ sceneMs: { all: [ 1, 2, 3 ] } }); }).should.throw(/3 runs: an even count is needed/);
 		S.nodeSceneTime(speed, 'viewer', { id: 'torus' }).should.equal(1.5);
 		(S.nodeSceneTime(speed, 'viewer', { id: 'circle' }) === null).should.be.true();
-		var seven = function (x) { return [ x, x, x, x, x, x, x ]; };
+		var eight = function (x) { return [ x, x, x, x, x, x, x, x ]; };
 		// 840 ms after against 800 before: 40 / 800 added, and the scene's 40 ms over the other 800: both exactly 5%, a tick
-		var r = S.timeRow({ before: seven(800), after: seven(840), sceneMs: 40 });
-		r.runs.should.equal(7);
+		var r = S.timeRow({ before: eight(800), after: eight(840), sceneMs: 40 });
+		r.runs.should.equal(8);
 		r.added.should.equal(0.05);
 		r.share.should.equal(0.05);
 		r.ok.should.be.true();
 		r.why.should.eql([]);
 		// 848 after: 6% added, a cross with its reason; the share, 40 / 808, stays within
-		var over = S.timeRow({ before: seven(800), after: seven(848), sceneMs: 40 });
+		var over = S.timeRow({ before: eight(800), after: eight(848), sceneMs: 40 });
 		over.ok.should.be.false();
 		over.why.should.eql([ 'adds 6.00% to the edit, over 5%' ]);
 		over.share.should.equal(40 / 808);
 		// pairs are taken run by run: a drift on both builds cancels in the paired differences
-		var drift = S.timeRow({ before: [ 700, 750, 800, 850, 900, 950, 1000 ], after: [ 710, 760, 810, 860, 910, 960, 1010 ], sceneMs: null });
+		var drift = S.timeRow({ before: [ 700, 750, 800, 850, 900, 950, 1000, 1050 ], after: [ 710, 760, 810, 860, 910, 960, 1010, 1060 ], sceneMs: null });
 		drift.pairDiff.median.should.equal(10);
-		drift.added.should.equal(10 / 850);
+		drift.added.should.equal(10 / 875);
 		drift.why.should.eql([ 'no scene time measured in Node for this edit' ]);
 		(function () { S.timeRow({ before: [ 1, 2 ], after: [ 1 ], sceneMs: 0 }); }).should.throw(/must pair/);
+		(function () { S.timeRow({ before: [ 1, 2, 3 ], after: [ 1, 2, 3 ], sceneMs: 0 }); }).should.throw(/3 runs, an odd count/);
+	});
+
+	it('balances the browser verdict and the share over the order the builds ran in, and keeps both orders\' medians (#194)', function () {
+		// 8 runs. The after build adds 10 ms; the build that runs second in a pair is 20 ms quicker (helped by the first).
+		// Before-first runs (0, 2, 4, 6): before 800, after 790, a difference of -10, except run 6, a stray +10.
+		// After-first runs (1, 3, 5, 7): after 810, before 780, +30.
+		var before = [], after = [];
+		for (var j = 0; j < 8; j++) {
+			var beforeFirst = j % 2 == 0;
+			before.push(beforeFirst ? 800 : 780);
+			after.push(j == 6 ? 810 : beforeFirst ? 790 : 810);
+		}
+		var r = S.timeRow({ before: before, after: after, sceneMs: 40 });
+		// each order's medians: -10 and +30; the balanced estimate is their mean, 10 ms, over the before median 790
+		r.orders.beforeFirst.should.eql({ runs: 4, before: 800, after: 790, pairDiff: { median: -10, p25: -10, p75: -5 }, added: -10 / 790 });
+		r.orders.afterFirst.should.eql({ runs: 4, before: 780, after: 810, pairDiff: { median: 30, p25: 30, p75: 30 }, added: 30 / 790 });
+		r.added.should.equal(10 / 790);
+		// the median of all eight differences lands on the inner edge of a cluster, (10 + 30) / 2 = 20 ms: twice the cost
+		r.pairDiff.median.should.equal(20);
+		// the share divides by the balanced after time, the mean of the two orders' after medians (790 and 810), less the scene
+		r.afterBalanced.should.equal(800);
+		r.share.should.equal(40 / 760);
 	});
 
 	it('leaves out the wait for the animation frame a picture is drawn in, and only that wait', function () {
@@ -289,14 +318,14 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 
 	// a times.json of two rows, the second adding 6% to its edit
 	var write = function () {
-		var seven = function (x) { return [ x, x, x, x, x, x, x ]; };
+		var eight = function (x) { return [ x, x, x, x, x, x, x, x ]; };
 		var row = function (app, id, title, after, edit) {
-			var r = S.timeRow({ before: seven(800), after: seven(after), sceneMs: 40 });
+			var r = S.timeRow({ before: eight(800), after: eight(after), sceneMs: 40 });
 			var sp = { median: 1, p25: 1, p75: 1 };
 			return Object.assign({ app: app, id: id, title: title, edit: edit }, r, { reply: { before: sp, after: sp }, page: { before: { median: 30, p25: 30, p75: 30 }, after: { median: 5, p25: 5, p75: 5 } }, raw: { before: r.before, after: r.after }, wait: { before: sp, after: sp } });
 		};
 		var record = { chrome: 'Chrome/159.0.8154.58', flags: [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ], window: { width: 1024, height: 768 }, machine: { cpu: 'Apple M5', cores: 10 },
-			runs: 7, warmups: 2, limit: 0.05, before: { commit: { short: '8f7c34a' } }, after: { commit: { short: 'abc1234' } }, sceneTimes: { file: 'speed.json', commit: { short: '9bc9c65' }, viewer: { short: 'abc1234' } }, asleep: true,
+			runs: 8, warmups: 2, limit: 0.05, before: { commit: { short: '8f7c34a' } }, after: { commit: { short: 'abc1234' } }, sceneTimes: { file: 'speed.json', commit: { short: '9bc9c65' }, viewer: { short: 'abc1234' } }, asleep: true,
 			rows: [ row('editor', 'vase', 'Vase <b>bold</b>', 840, { how: 'field', path: 'nodes.h.in.value', given: false }), row('viewer', 'torus', 'Torus', 848, { how: 'example', control: '#example', path: null, given: false }) ] };
 		record.rows[0].notes = [ 'before: jar: failed', 'after: jar: failed' ];
 		var file = path.join(dir, 'times.json');
@@ -323,6 +352,9 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		first.should.containEql('The editor: Vase <b>bold</b>');
 		first.should.containEql('types into the field of nodes.h.in.value');
 		first.should.containEql('+5.00% ');
+		// both orders' medians, under the verdict
+		first.should.containEql('before first (4 runs): 800.0 \u2192 840.0 ms, +5.00%');
+		first.should.containEql('after first (4 runs): 800.0 \u2192 840.0 ms, +5.00%');
 		first.should.containEql('\u2713');
 		first.should.not.containEql('\u2717');
 		first.should.containEql('30.0 \u2192 5.00');
@@ -344,6 +376,10 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		r.rows[0].after.median = 830;
 		fs.writeFileSync(file, JSON.stringify(r));
 		(function () { B.timesData(file); }).should.throw(/the after median 830 for editor "Vase <b>bold<\/b>", but its runs give 840/);
+		r.rows[0].after.median = 840;
+		r.rows[0].orders.afterFirst.after = 830;
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/gives orders .* for editor "Vase <b>bold<\/b>", but its runs give/);
 	});
 });
 

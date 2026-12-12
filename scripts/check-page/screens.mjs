@@ -31,7 +31,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { commitOf, stateOf } from './data.mjs';
 import { decode, diff, encode } from './png.mjs';
-import { MIN_RUNS, SHARE_LIMIT, editedDocument, loadSamples, machine, median, order, sceneMsOf, spread } from './speed.mjs';
+import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, order, orderLine, runsRefusal, sceneMsOf, spread } from './speed.mjs';
 
 /** The Chrome used when neither `--chrome` nor the CHROME variable names one. */
 export const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -545,32 +545,35 @@ export const WAKE_MS = 500;
 export const TIME_WARMUPS = 2;
 
 /**
- * One row of the browser's times (#194, D-07, plan 02-08): from the runs of the two builds (ms, in the order they ran, run
- * i of one paired with run i of the other) and the scene's own time measured in Node for the same edit (`sceneMs`, or
- * null), the medians and spreads, the paired differences, what the after build adds to the edit (the median paired
- * difference over the before median: the verdict, as the owner read D-07 on 2026-12-11), and the scene's share (the Node
- * scene time over the browser's after median minus it). `ok` when both are at most `limit`; `why` says what is not.
+ * One row of the browser's times (#194, D-07, plan 02-08): from the runs of the two builds (ms, in `order`'s order, run i
+ * of one paired with run i of the other, an even count) and the scene's own time measured in Node for the same edit
+ * (`sceneMs`, its balanced median, or null), the medians and spreads, the paired differences, what the after build adds
+ * to the edit (balanced over the order the builds ran in, speed.mjs `balanced`: the verdict, the owner's decisions of
+ * 2026-12-11 and 2026-12-12), both orders' medians (`orders`), and the scene's share (the Node scene time over the
+ * browser's balanced after time minus it). `ok` when both are at most `limit`; `why` says what is not.
  */
 export function timeRow({ before, after, sceneMs, limit = SHARE_LIMIT }) {
-	if (before.length !== after.length || before.length === 0) throw new Error(`the two builds have ${before.length} and ${after.length} runs: they must pair`);
+	const bal = balanced(before, after);
 	const pairs = after.map((x, i) => x - before[i]), b = spread(before), a = spread(after);
-	const added = median(pairs) / b.median;
-	const share = sceneMs === null ? null : sceneMs / (a.median - sceneMs);
+	const added = bal.added;
+	const share = sceneMs === null ? null : sceneMs / (bal.after - sceneMs);
 	const why = [];
 	if (!(added <= limit)) why.push(`adds ${(100 * added).toFixed(2)}% to the edit, over ${100 * limit}%`);
 	if (share === null) why.push('no scene time measured in Node for this edit');
 	else if (!(share <= limit)) why.push(`the scene's share is ${(100 * share).toFixed(2)}%, over ${100 * limit}%`);
-	return { runs: after.length, before: { ...b, all: before }, after: { ...a, all: after }, diff: a.median - b.median, pairDiff: spread(pairs), added, sceneMs, share, ok: why.length === 0, why };
+	return { runs: after.length, before: { ...b, all: before }, after: { ...a, all: after }, diff: a.median - b.median, pairDiff: spread(pairs), added,
+		orders: { beforeFirst: bal.beforeFirst, afterFirst: bal.afterFirst }, afterBalanced: bal.after, sceneMs, share, ok: why.length === 0, why };
 }
 
 /**
- * The scene's own time in Node (its median, ms) for a sample, from a speed.json (speed.mjs on this branch): an editor
- * sample's row by title (`sceneMsOf`), a viewer example's by id (`--apps viewer`). null when the file has none.
+ * The scene's own time in Node (ms) for a sample, from a speed.json (speed.mjs on this branch): an editor sample's
+ * balanced median by title (`sceneMsOf`: its runs ran in both orders), a viewer example's median by id (`--apps viewer`:
+ * the viewer's scene is timed on one build, with no order to balance). null when the file has none.
  */
 export function nodeSceneTime(speed, app, sample) {
 	if (app === 'editor') {
 		const row = (speed.samples || []).find(r => r.title === sample.title && r.edit != null);
-		return row === undefined ? null : sceneMsOf(row).median;
+		return row === undefined ? null : sceneMsOf(row).balanced;
 	}
 	const row = ((speed.viewer || {}).examples || []).find(r => r.id === sample.id);
 	return row === undefined ? null : row.sceneMs.median;
@@ -687,7 +690,7 @@ async function timeSample(app, shots, { samples, speed, runs, record }, { chrome
 		}
 		const row = timeRow({ before: got.before, after: got.after, sceneMs: nodeSceneTime(speed, app, s) });
 		const edit = { how: plan.how, control: plan.control, path: plan.path === null ? null : plan.path.join('.'), given: plan.given, ...(plan.missing ? { missing: true } : {}) };
-		log(`${app} "${s.title}": before ${row.before.median.toFixed(1)} ms, after ${row.after.median.toFixed(1)} ms, added ${(100 * row.added).toFixed(2)}%, share ${row.share === null ? 'none' : (100 * row.share).toFixed(2) + '%'}, ${row.ok ? 'ok' : row.why.join('; ')}`);
+		log(`${app} "${s.title}": before ${row.before.median.toFixed(1)} ms, after ${row.after.median.toFixed(1)} ms, added ${(100 * row.added).toFixed(2)}% balanced (${orderLine(row.orders)}), share ${row.share === null ? 'none' : (100 * row.share).toFixed(2) + '%'}, ${row.ok ? 'ok' : row.why.join('; ')}`);
 		return { app, id: s.id, title: s.title, edit, ...row, notes: [ ...notes ], reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },
 			raw: { before: { ...spread(raw.before), all: raw.before }, after: { ...spread(raw.after), all: raw.after } }, wait: { before: spread(wait.before), after: spread(wait.after) } };
 	} finally {
@@ -814,7 +817,8 @@ function options(argv) {
 	for (const a of opt.apps) if (!(a in APPS)) throw new Error(`no app "${a}": give --app editor, --app viewer or --app editor,viewer`);
 	if (opt.time !== null) {
 		const n = Number(opt.time);
-		if (!Number.isInteger(n) || n < MIN_RUNS) throw new Error(`refused: --time ${opt.time}; at least ${MIN_RUNS} timed runs per build are needed for a median and a spread`);
+		const why = runsRefusal(n);
+		if (why !== null) throw new Error(`refused: --time ${opt.time} timed runs per build; ${why}`);
 		if (opt.before === null) throw new Error('refused: --time compares two builds: give --before <root>');
 		if (opt['scene-times'] === null) throw new Error('refused: --time needs the scene times measured in Node: give --scene-times <speed.json>');
 	}

@@ -18,6 +18,7 @@ import { build } from 'esbuild';
 import { commitOf, parseGateLog, run } from './data.mjs';
 import { decode, diff, encode } from './png.mjs';
 import { timeRow } from './screens.mjs';
+import { balanced } from './speed.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -119,6 +120,24 @@ export function timesData(file) {
 			if (again[k] !== r[k]) throw new Error(`refused: times.json gives ${k} ${JSON.stringify(r[k])} for ${r.app} "${r.title}", but its runs give ${JSON.stringify(again[k])}`);
 		}
 		for (const side of [ 'before', 'after' ]) if (again[side].median !== r[side].median) throw new Error(`refused: times.json gives the ${side} median ${r[side].median} for ${r.app} "${r.title}", but its runs give ${again[side].median}`);
+		if (JSON.stringify(again.orders) !== JSON.stringify(r.orders)) throw new Error(`refused: times.json gives orders ${JSON.stringify(r.orders)} for ${r.app} "${r.title}", but its runs give ${JSON.stringify(again.orders)}`);
+	}
+	return record;
+}
+
+/**
+ * The Node speed band's data (#194, D-07, plan 02-08): the record speed.mjs wrote (`speed.json`). Each timed row's verdict
+ * is computed again from its runs (speed.mjs `balanced` on the two builds' times), and a record whose added time, verdict
+ * or orders disagree is refused, naming the row (a record of an odd count of runs is refused by `balanced` itself).
+ * @param file the path of speed.json
+ */
+export function speedData(file) {
+	const record = JSON.parse(readFileSync(file, 'utf8'));
+	for (const r of record.samples) {
+		if (r.edit === null) continue;
+		const again = balanced(r.before.all, r.after.all), orders = { beforeFirst: again.beforeFirst, afterFirst: again.afterFirst };
+		if (again.added !== r.added || (again.added <= record.limit) !== r.addedOk) throw new Error(`refused: speed.json gives added ${r.added} for "${r.title}", but its runs give ${again.added}`);
+		if (JSON.stringify(orders) !== JSON.stringify(r.orders)) throw new Error(`refused: speed.json gives orders ${JSON.stringify(r.orders)} for "${r.title}", but its runs give ${JSON.stringify(orders)}`);
 	}
 	return record;
 }
@@ -149,7 +168,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			if (why !== null) throw new Error(`refused: ${why}`);
 		} else data = (await run(rest)).data;
 		if (opt['gate-log']) data.gate = { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) };
-		if (opt.speed) data.speed = JSON.parse(readFileSync(opt.speed, 'utf8'));
+		if (opt.speed) data.speed = speedData(opt.speed);
 		if (opt.times) data.times = timesData(opt.times);
 		if (opt.screens) data.screens = screensData(opt.screens);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
