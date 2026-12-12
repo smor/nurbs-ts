@@ -8,7 +8,8 @@
 // Which untagged specs run is chosen by what changed (#337). Each changed file falls in one case:
 //   - a spec file (test/*.cjs, packages/*/test/*.cjs): that spec;
 //   - docs (Markdown anywhere, docs/**, an image outside a src/ folder): no spec, except the specs that write the file's
-//     path as a string, in quotes (testScene reads 'docs/scene.md'; a path named in a comment does not count);
+//     path as a string, in quotes (testScene reads 'docs/scene.md'; a bare path in a comment does not count, a
+//     quoted one does: the search reads the text, not the code, and errs toward running a spec);
 //   - a workspace package's file (packages/<p>/**): the specs of <p> and of the packages that depend on it (by their
 //     manifests or their imports), and every spec that names "@nurbs-ts/<p>" or one of those dependents; but every
 //     spec when the library's src/ imports <p> or one of those dependents, since a library spec then reaches it
@@ -93,7 +94,8 @@ const isDoc = f => /\.(md|markdown)$/i.test(f) || f.startsWith('docs/') || (IMAG
 function caseOf(f) {
 	if (source.has(f)) return { kind : 'spec', specs : [ f ] };
 	if (isDoc(f)) {
-		// a spec reads a doc by its path written as a string ('docs/scene.md'); a path in a comment reads nothing
+		// a spec reads a doc by its path written as a string ('docs/scene.md'). A bare path in a comment is not taken; a
+		// quoted path in a comment is, which runs a spec too many, never one too few (no parser to get wrong)
 		const quoted = new RegExp('([\'"`])' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\1');
 		return { kind : 'docs', specs : specs.filter(s => quoted.test(source.get(s))) };
 	}

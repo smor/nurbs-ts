@@ -94,6 +94,7 @@ describe("Gates: the two test levels", function(){
 			write(dir, 'docs/scene.md', '# scene\n');
 			write(dir, 'test/testScene.cjs', "fs.readFileSync(path.join(ROOT, 'docs/scene.md'));\n");
 			write(dir, 'test/testMentions.cjs', "// follows the rule of docs/x.md and docs/scene.md, named in a comment only\n");
+			write(dir, 'test/testQuotes.cjs', "// see 'docs/quoted.md': quoted, even in a comment\n");
 			write(dir, 'test/testVec.cjs', "it('adds vectors');\n");
 			write(dir, 'test/testUsesSketch.cjs', "it('a model with a sketch'); // require('@nurbs-ts/sketch')\n");
 			write(dir, 'packages/constraints/package.json', '{ "name" : "@nurbs-ts/constraints" }\n');
@@ -108,7 +109,7 @@ describe("Gates: the two test levels", function(){
 		});
 		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
 
-		var ALL = [ 'testMentions.cjs', 'testScene.cjs', 'testUsesSketch.cjs', 'testVec.cjs', 'testConstraints.cjs', 'testSketch.cjs' ];
+		var ALL = [ 'testMentions.cjs', 'testQuotes.cjs', 'testScene.cjs', 'testUsesSketch.cjs', 'testVec.cjs', 'testConstraints.cjs', 'testSketch.cjs' ];
 		// the case line and the specs it names (every spec when the case is "everything", which lists none)
 		var picked = function(){
 			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
@@ -124,6 +125,12 @@ describe("Gates: the two test levels", function(){
 			write(dir, 'docs/x.md', '# x, changed\n');
 			write(dir, 'docs/picture.png', 'not really a png');
 			picked().should.eql({ kind : 'docs only', specs : [] });
+		});
+
+		// the search reads text, not code: a quoted path in a comment is taken, the safe way to err
+		it('a quoted path in a comment picks its spec: one spec too many, never one too few', function(){
+			write(dir, 'docs/quoted.md', '# new\n');
+			picked().should.eql({ kind : 'docs only', specs : [ 'testQuotes.cjs' ] });
 		});
 
 		it('a change to docs/scene.md picks the spec that reads its path, not one that names it in a comment', function(){
