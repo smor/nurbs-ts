@@ -33,6 +33,50 @@ The owner accepted the recommendations after reading them, with notes of the own
 Also decided on 2026-12-12 (same comment): sketches are built as dedicated monorepo packages first, and integrated
 into the kernel later (#319). This was the owner's own proposal; section 4 is how the plan carries it out.
 
+### 1.1 The options the decisions were taken on
+
+What the owner read before answering, kept as the record of each choice: the options, the reasons, and the
+recommendation, which the owner accepted in every case. These are behaviour choices, the ones a user sees.
+
+* **D1. Typed dimension, two solutions.** (a) Orientation signs recorded in the document: deterministic, readable, and
+  a flip becomes a named error; switching solution is done on demand, by choosing a construction step in the editor.
+  **Recommended.** (b) The solution nearest to the previous one, as FreeCAD does: it depends on the history of solves.
+* **D2. A mechanism moving through a dead centre.** (a) It continues smoothly, like the real mechanism, and the passage
+  is logged in the report. **Recommended**, needed for 507's motions. (b) It stops and asks which branch to follow.
+* **D3. A referenced region changes topology.** (a) Cut: take the union of its pieces; vanished or merged: an error
+  naming the candidates. The operation that reads the reference declares what it accepts (Kripac 1997): an extrusion
+  accepts the union, a dimension requires a unique element. **Recommended.** (b) Always an error.
+* **D4. Extrusion faces named by curves** (`boss.sk.a`, then `boss.sk.a[b,c]` with regions) instead of `outer.k`,
+  which is renumbered as soon as a segment is inserted. A format change, allowed while the format is a draft, with a
+  conversion script for 507. **Recommended now**, in #229, before the freeze.
+* **D5. Partial sketches.** (a) Accepted, with their free degrees shown and the pairs of elements that lack a dimension
+  (only 8 % of real sketches are fully constrained, sketches.md, "Recent literature"); a document can require "fully
+  constrained". (b) Always refused. **(a) recommended**, and for 507's models (printing, configurator) **"fully
+  constrained" required**, so that a changed dimension never deforms a part through a forgotten degree of freedom.
+* **D6. Rounds and chamfers of a profile.** (a) A "round the corners" node after the sketch, on its named corners
+  `corner(a|b)`, with a radius. The sketch keeps the sharp corner and all its constraints; the arc is called
+  `round(a|b)`; a radius too large is a named error, never silently reduced. Bouma et al. (1995) recommend this, and
+  Hoffmann and Joan-Arinyo give the example (Handbook 2018, example 27). **Recommended**, without forbidding (b) a
+  tangent arc drawn in the sketch, for shapes where the arc is not a round; then the editor keeps the corner as an
+  auxiliary point lying on the two extended curves, with its constraints carried over onto it (SolidWorks's "virtual
+  sharp", FreeCAD's fillet that keeps the point). The detail is in section 8.
+* **D7. The words of table 3.10.** To confirm or correct, in particular "auxiliary" (rather than "construction", which
+  already has a meaning here) and "driving / measured dimension".
+* **D8. The scope of milestone 2.** (a) Phases 0 to 4: the core, the sketch written in code with its page, the node in
+  the graph with named faces; the rest in a new "Sketches" milestone. **Recommended**: the minimum that passes
+  milestone 2's criterion, and step 1 of the owner's order. (b) Add the standalone editor (phase 9) to milestone 2:
+  longer.
+* **D9. The order.** (a) First the numerical solver with its report (phases 2 to 4), then the constructive layer.
+  **Recommended**: a usable sketch sooner, and the constructive layer never blocks. (b) The constructive layer first:
+  more exact from the start, but later.
+* **D10. A standalone sketch editor** (drawing by hand outside the node editor, with regions, offsets and SVG). (a)
+  Yes, as step 2, before integration into the node editor, which will reuse it. **Recommended**: the owner's order of
+  2026-12-12. (b) Directly in the node editor.
+* **D11. External references** (projecting an edge or a face of another node into the sketch, #225). (a) After
+  milestone 2. **Recommended.** (b) From sketch v0.
+* **D12. An LGPL dependency.** PlaneGCS is LGPL; nurbs-ts is MIT. (a) Our own solver, PlaneGCS only as an oracle in the
+  tests (a dev dependency, never shipped). **Recommended.** (b) PlaneGCS at runtime.
+
 ## 2. In short
 
 * **A sketch is a graph node placed on a plane.** One draws in 2D in the plane, a solver places the geometry, and the
@@ -341,6 +385,8 @@ would be the repository's first workspace. Proposed:
   one writer per branch: the `constraints` core; the entities and constraints of `sketch` (on a core interface fixed
   first); the arrangement and region names; SVG (reading and writing). Only integration into the kernel waits for the
   others.
+* **A GitHub milestone "Sketches"** groups the issues after milestone 2. Under the shared rules a milestone is planned in
+  phases with GSD on a `milestone/sketches` branch, and reaches `main` by pull request.
 
 ## 5. Phases and milestones
 
@@ -365,7 +411,7 @@ reuses the one of step 2. The phases follow this order: 3 and 4 are step 1, 9 is
    as an oracle, as a dev dependency (D12).
 3. **Sketch v0, in the package, written in code** (#322): points, segments, circles, arcs; the constraints and
    dimensions of table 3.10; checks after solving; the sketch document format with stable ids. A sketch is written in
-   TypeScript or JSON, hence by a program, a test or an agent (#287). A standalone **sketch page** draws it with its
+   TypeScript or JSON, hence by a program, a test or an agent (#287). A standalone **sketch page** (#324) draws it with its
    state colours, its free degrees as arrows and its report in plain words: it serves check pages and looking at 507's
    profiles.
 4. **The `sketch` node in the graph** (#323 node, #324 page): on a plane (#224), output to `profile/extrude`, side faces
@@ -403,7 +449,7 @@ The constructive layer (5) and the witness (10) improve confidence and explanati
 These are open, and are decided in the issue named:
 
 * the form of the interface for switching branch (step-by-step tree, neighbouring variants shown at once, or another):
-  to be tried with users, in #332;
+  open, to be tried with users before one is kept;
 * undo and redo: by the history of the sketch editor's document, in #332;
 * trim, split, extend: the kept part keeps the id, a new part gets a new one, and constraints are carried over with a
   message; details in #332;

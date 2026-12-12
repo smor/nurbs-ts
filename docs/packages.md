@@ -49,7 +49,7 @@ exists yet, and the layer table does not list them until #319 adds them:
   expression trees with exact derivatives, exact elimination, damped Newton, SVD and a named report. No geometry;
   depends on nothing.
 * **sketch** (`packages/sketch`): the 2D sketch (entities, constraints, 2D constructions, arrangement, named regions,
-  SVG). Depends on `constraints` and only on `core` and `eval` (the future nurbs package); in `src/`, only the `model`
+  SVG). Depends on `constraints` and only on `core` and `eval` (part of the future nurbs package); in `src/`, only the `model`
   layer will import it.
 
 ## Rules to keep the split easy

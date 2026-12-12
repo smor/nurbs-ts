@@ -65,7 +65,8 @@ From PDFs the owner supplied on 2026-12-12, unless the entry says otherwise:
 * S. H. Farjana, S. Han, "Mechanisms of persistent identification of topological entities in CAD systems: a review",
   *Alexandria Engineering Journal* 57(4), 2837–2849, 2018.
 * M. Gaide, D. Marcheix, A. Arnould, X. Skapin, H. Belhaouari et al., "Reevaluation in rule-based graph
-  transformation modeling systems", WSCG 2024 (HAL hal-04607231). It extends Cardot's 2019 paper (CADA 16(5)).
+  transformation modeling systems", WSCG 2024 (HAL hal-04607231). It extends Cardot's 2019 paper (CADA 16(5)); the
+  research notes first called it "Cardot 2024".
 * D. Cascaval, R. Bodik, A. Schulz, "A lineage-based referencing DSL for computer-aided design", *Proc. ACM Program.
   Lang.* 7 (PLDI), article 109, 2023.
 * M. Sitharam, A. St. John, J. Sidman (eds.), *Handbook of Geometric Constraint Systems Principles*, CRC, 2018: in
@@ -75,7 +76,8 @@ From PDFs the owner supplied on 2026-12-12, unless the entry says otherwise:
   10.7. The other chapters (automated proving, Grassmann–Cayley algebra, distance cones, tensegrity, global rigidity,
   symmetry, polyhedral norms) do not bear on the plan and were not read.
 * I. Fudos, C. M. Hoffmann, R. Joan-Arinyo, "Tree-decomposable and underconstrained geometric constraint problems",
-  arXiv 1608.05205 (2018 version): chapter 6 of the Handbook, read in full in the published version.
+  arXiv 1608.05205 (2018 version): chapter 6 of the Handbook, read in full in the published version (the arXiv
+  version had been read to nine tenths only).
 
 Read in full through a web reader (full text):
 
@@ -394,8 +396,9 @@ The reference text of the bottom-up constructive method, with its proofs.
 * **Finding a real solution is NP-hard**, even for a well-constrained problem of points and lines with dimensions in
   {0, 1, 2} (reduction from 1-in-3 SAT). So "finding the real branch" cannot be promised in general. That justifies
   recorded signs and a named failure.
-* **For us.** (1) Angle classes go next to the exact elimination, with point merges (as equations grouped in classes,
-  not eliminated variables: see the proposal §3.3). (2) The congruence theorem gives the constructive layer its
+* **For us.** (1) Angle classes go next to the exact elimination, with point merges (the research notes first said they
+  go "into the exact elimination"; after the cold review the proposal keeps them as equations grouped in classes, not
+  eliminated variables: see the proposal §3.3). (2) The congruence theorem gives the constructive layer its
   persistence for free, provided their two sign rules are kept. (3) For an under-constrained sketch, the top-down
   decomposition serves the **diagnosis**: it says where to add a dimension, and the editor proposes it. The kernel
   adds no constraint silently, and when a choice must be fixed, the rule is deterministic (never a random draw), and
