@@ -1,0 +1,280 @@
+editor "Tulip lamp": opened on both builds in 6.3 s
+editor "Tulip lamp" before warm-up 1: 794.8 ms (reply 788.8, page 6.0, frame wait 0.0 left out)
+editor "Tulip lamp" after warm-up 1: 865.4 ms (reply 862.8, page 2.6, frame wait 0.0 left out)
+editor "Tulip lamp" before warm-up 2: 755.1 ms (reply 749.7, page 5.4, frame wait 0.0 left out)
+editor "Tulip lamp" after warm-up 2: 789.4 ms (reply 787.3, page 2.1, frame wait 0.0 left out)
+editor "Tulip lamp" before run 1/21: 911.6 ms (reply 906.4, page 5.2, frame wait 0.0 left out)
+editor "Tulip lamp" after run 1/21: 737.7 ms (reply 735.1, page 2.6, frame wait 0.0 left out)
+editor "Tulip lamp" after run 2/21: 774.6 ms (reply 772.3, page 2.3, frame wait 0.0 left out)
+editor "Tulip lamp" before run 2/21: 772.5 ms (reply 767.2, page 5.3, frame wait 0.0 left out)
+editor "Tulip lamp" before run 3/21: 737.6 ms (reply 730.4, page 7.2, frame wait 0.0 left out)
+editor "Tulip lamp" after run 3/21: 725.9 ms (reply 723.7, page 2.2, frame wait 0.0 left out)
+editor "Tulip lamp" after run 4/21: 741.5 ms (reply 739.1, page 2.4, frame wait 0.0 left out)
+editor "Tulip lamp" before run 4/21: 738.5 ms (reply 731.5, page 7.0, frame wait 0.0 left out)
+editor "Tulip lamp" before run 5/21: 788.8 ms (reply 783.8, page 5.0, frame wait 0.0 left out)
+editor "Tulip lamp" after run 5/21: 785.9 ms (reply 782.7, page 3.2, frame wait 0.0 left out)
+editor "Tulip lamp" after run 6/21: 732.6 ms (reply 730.6, page 2.0, frame wait 0.0 left out)
+editor "Tulip lamp" before run 6/21: 730.6 ms (reply 725.6, page 5.0, frame wait 0.0 left out)
+editor "Tulip lamp" before run 7/21: 739.6 ms (reply 733.9, page 5.7, frame wait 0.0 left out)
+editor "Tulip lamp" after run 7/21: 735.6 ms (reply 733.7, page 1.9, frame wait 0.0 left out)
+editor "Tulip lamp" after run 8/21: 739.4 ms (reply 737.3, page 2.1, frame wait 0.0 left out)
+editor "Tulip lamp" before run 8/21: 742.4 ms (reply 737.1, page 5.3, frame wait 0.0 left out)
+editor "Tulip lamp" before run 9/21: 777.2 ms (reply 772.2, page 5.0, frame wait 0.0 left out)
+editor "Tulip lamp" after run 9/21: 780.8 ms (reply 778.8, page 2.0, frame wait 0.0 left out)
+editor "Tulip lamp" after run 10/21: 737.1 ms (reply 735.2, page 1.9, frame wait 0.0 left out)
+editor "Tulip lamp" before run 10/21: 737.6 ms (reply 732.6, page 5.0, frame wait 0.0 left out)
+editor "Tulip lamp" before run 11/21: 739.3 ms (reply 733.7, page 5.6, frame wait 0.0 left out)
+editor "Tulip lamp" after run 11/21: 733.9 ms (reply 731.8, page 2.1, frame wait 0.0 left out)
+editor "Tulip lamp" after run 12/21: 737.8 ms (reply 735.8, page 2.0, frame wait 0.0 left out)
+editor "Tulip lamp" before run 12/21: 745.3 ms (reply 740.0, page 5.3, frame wait 0.0 left out)
+editor "Tulip lamp" before run 13/21: 743.3 ms (reply 738.0, page 5.3, frame wait 0.0 left out)
+editor "Tulip lamp" after run 13/21: 785.8 ms (reply 783.7, page 2.1, frame wait 0.0 left out)
+editor "Tulip lamp" after run 14/21: 745.1 ms (reply 743.2, page 1.9, frame wait 0.0 left out)
+editor "Tulip lamp" before run 14/21: 786.2 ms (reply 781.1, page 5.1, frame wait 0.0 left out)
+editor "Tulip lamp" before run 15/21: 745.1 ms (reply 739.3, page 5.8, frame wait 0.0 left out)
+editor "Tulip lamp" after run 15/21: 733.0 ms (reply 730.7, page 2.3, frame wait 0.0 left out)
+editor "Tulip lamp" after run 16/21: 731.1 ms (reply 729.1, page 2.0, frame wait 0.0 left out)
+editor "Tulip lamp" before run 16/21: 734.8 ms (reply 729.7, page 5.1, frame wait 0.0 left out)
+editor "Tulip lamp" before run 17/21: 726.8 ms (reply 721.5, page 5.3, frame wait 0.0 left out)
+editor "Tulip lamp" after run 17/21: 730.1 ms (reply 728.0, page 2.1, frame wait 0.0 left out)
+editor "Tulip lamp" after run 18/21: 734.5 ms (reply 732.4, page 2.1, frame wait 0.0 left out)
+editor "Tulip lamp" before run 18/21: 732.5 ms (reply 727.4, page 5.1, frame wait 0.0 left out)
+editor "Tulip lamp" before run 19/21: 733.2 ms (reply 727.7, page 5.5, frame wait 0.0 left out)
+editor "Tulip lamp" after run 19/21: 731.2 ms (reply 728.8, page 2.4, frame wait 0.0 left out)
+editor "Tulip lamp" after run 20/21: 769.8 ms (reply 767.5, page 2.3, frame wait 0.0 left out)
+editor "Tulip lamp" before run 20/21: 737.3 ms (reply 732.2, page 5.1, frame wait 0.0 left out)
+editor "Tulip lamp" before run 21/21: 767.3 ms (reply 762.2, page 5.1, frame wait 0.0 left out)
+editor "Tulip lamp" after run 21/21: 729.6 ms (reply 727.6, page 2.0, frame wait 0.0 left out)
+editor "Tulip lamp": before 739.6 ms, after 737.1 ms, added -0.39%, share 0.55%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:15:36.141Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "editor",
+      "id": "tulip-lamp",
+      "title": "Tulip lamp",
+      "edit": {
+        "how": "field",
+        "control": {
+          "selector": "#p-h-value",
+          "index": 0
+        },
+        "path": "nodes.h.in.value",
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 739.6000000014901,
+        "p25": 737.3000000044703,
+        "p75": 767.2999999970198,
+        "all": [
+          911.6000000014901,
+          772.5,
+          737.6000000014901,
+          738.5,
+          788.7999999970198,
+          730.6000000014901,
+          739.6000000014901,
+          742.3999999985099,
+          777.2000000029802,
+          737.5999999940395,
+          739.3000000044703,
+          745.2999999970198,
+          743.3000000044703,
+          786.1999999955297,
+          745.1000000014901,
+          734.7999999970198,
+          726.7999999970198,
+          732.5,
+          733.2000000029802,
+          737.3000000044703,
+          767.2999999970198
+        ]
+      },
+      "after": {
+        "median": 737.0999999940395,
+        "p25": 732.6000000014901,
+        "p75": 745.0999999940395,
+        "all": [
+          737.7000000029802,
+          774.6000000014901,
+          725.8999999985099,
+          741.5,
+          785.8999999985099,
+          732.6000000014901,
+          735.6000000014901,
+          739.3999999985099,
+          780.7999999970198,
+          737.0999999940395,
+          733.8999999985099,
+          737.7999999970198,
+          785.7999999970198,
+          745.0999999940395,
+          733,
+          731.0999999940395,
+          730.1000000014901,
+          734.5,
+          731.2000000029802,
+          769.7999999970198,
+          729.6000000014901
+        ]
+      },
+      "diff": -2.5000000074505806,
+      "pairDiff": {
+        "median": -2.899999998509884,
+        "p25": -7.5,
+        "p75": 2.100000001490116
+      },
+      "added": -0.003921038397112008,
+      "sceneMs": 3.9995829999998023,
+      "share": 0.0054557096235184925,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 733.9000000059605,
+          "p25": 730.3999999985099,
+          "p75": 762.2000000029802
+        },
+        "after": {
+          "median": 735.1000000014901,
+          "p25": 730.6000000014901,
+          "p75": 743.1999999955297
+        }
+      },
+      "page": {
+        "before": {
+          "median": 5.299999997019768,
+          "p25": 5.0999999940395355,
+          "p75": 5.5
+        },
+        "after": {
+          "median": 2.100000001490116,
+          "p25": 2,
+          "p75": 2.2999999970197678
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 739.6000000014901,
+          "p25": 737.3000000044703,
+          "p75": 767.2999999970198,
+          "all": [
+            911.6000000014901,
+            772.5,
+            737.6000000014901,
+            738.5,
+            788.7999999970198,
+            730.6000000014901,
+            739.6000000014901,
+            742.3999999985099,
+            777.2000000029802,
+            737.5999999940395,
+            739.3000000044703,
+            745.2999999970198,
+            743.3000000044703,
+            786.1999999955297,
+            745.1000000014901,
+            734.7999999970198,
+            726.7999999970198,
+            732.5,
+            733.2000000029802,
+            737.3000000044703,
+            767.2999999970198
+          ]
+        },
+        "after": {
+          "median": 737.0999999940395,
+          "p25": 732.6000000014901,
+          "p75": 745.0999999940395,
+          "all": [
+            737.7000000029802,
+            774.6000000014901,
+            725.8999999985099,
+            741.5,
+            785.8999999985099,
+            732.6000000014901,
+            735.6000000014901,
+            739.3999999985099,
+            780.7999999970198,
+            737.0999999940395,
+            733.8999999985099,
+            737.7999999970198,
+            785.7999999970198,
+            745.0999999940395,
+            733,
+            731.0999999940395,
+            730.1000000014901,
+            734.5,
+            731.2000000029802,
+            769.7999999970198,
+            729.6000000014901
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

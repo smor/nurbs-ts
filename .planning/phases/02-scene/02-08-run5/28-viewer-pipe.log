@@ -1,0 +1,277 @@
+viewer "Capped pipe": opened on both builds in 2.7 s
+viewer "Capped pipe" before warm-up 1: 130.7 ms (reply 115.5, page 15.2, frame wait 10.0 left out)
+viewer "Capped pipe" after warm-up 1: 118.2 ms (reply 114.3, page 3.9, frame wait 6.6 left out)
+viewer "Capped pipe" before warm-up 2: 140.6 ms (reply 126.2, page 14.4, frame wait 11.9 left out)
+viewer "Capped pipe" after warm-up 2: 127.3 ms (reply 123.9, page 3.4, frame wait 3.4 left out)
+viewer "Capped pipe" before run 1/21: 138.0 ms (reply 124.0, page 14.0, frame wait 2.7 left out)
+viewer "Capped pipe" after run 1/21: 127.8 ms (reply 124.4, page 3.4, frame wait 2.8 left out)
+viewer "Capped pipe" after run 2/21: 112.2 ms (reply 108.9, page 3.3, frame wait 1.3 left out)
+viewer "Capped pipe" before run 2/21: 122.1 ms (reply 108.2, page 13.9, frame wait 1.0 left out)
+viewer "Capped pipe" before run 3/21: 135.5 ms (reply 121.2, page 14.3, frame wait 0.2 left out)
+viewer "Capped pipe" after run 3/21: 127.8 ms (reply 124.6, page 3.2, frame wait 4.6 left out)
+viewer "Capped pipe" after run 4/21: 115.3 ms (reply 112.2, page 3.1, frame wait 0.0 left out)
+viewer "Capped pipe" before run 4/21: 125.4 ms (reply 113.2, page 12.2, frame wait 0.0 left out)
+viewer "Capped pipe" before run 5/21: 140.2 ms (reply 125.9, page 14.3, frame wait 10.9 left out)
+viewer "Capped pipe" after run 5/21: 128.2 ms (reply 126.2, page 2.0, frame wait 5.9 left out)
+viewer "Capped pipe" after run 6/21: 116.1 ms (reply 114.7, page 1.4, frame wait 14.0 left out)
+viewer "Capped pipe" before run 6/21: 128.6 ms (reply 114.3, page 14.3, frame wait 12.3 left out)
+viewer "Capped pipe" before run 7/21: 137.8 ms (reply 123.4, page 14.4, frame wait 2.3 left out)
+viewer "Capped pipe" after run 7/21: 124.7 ms (reply 123.3, page 1.4, frame wait 6.2 left out)
+viewer "Capped pipe" after run 8/21: 110.2 ms (reply 107.4, page 2.8, frame wait 3.6 left out)
+viewer "Capped pipe" before run 8/21: 125.0 ms (reply 110.9, page 14.1, frame wait 0.0 left out)
+viewer "Capped pipe" before run 9/21: 119.6 ms (reply 107.4, page 12.2, frame wait 0.0 left out)
+viewer "Capped pipe" after run 9/21: 123.1 ms (reply 119.8, page 3.3, frame wait 7.0 left out)
+viewer "Capped pipe" after run 10/21: 113.5 ms (reply 111.3, page 2.2, frame wait 0.0 left out)
+viewer "Capped pipe" before run 10/21: 136.9 ms (reply 122.6, page 14.3, frame wait 3.7 left out)
+viewer "Capped pipe" before run 11/21: 125.9 ms (reply 111.7, page 14.2, frame wait 9.6 left out)
+viewer "Capped pipe" after run 11/21: 112.3 ms (reply 109.0, page 3.3, frame wait 2.2 left out)
+viewer "Capped pipe" after run 12/21: 119.2 ms (reply 117.2, page 2.0, frame wait 11.3 left out)
+viewer "Capped pipe" before run 12/21: 124.0 ms (reply 110.5, page 13.5, frame wait 0.0 left out)
+viewer "Capped pipe" before run 13/21: 132.6 ms (reply 118.4, page 14.2, frame wait 3.7 left out)
+viewer "Capped pipe" after run 13/21: 118.5 ms (reply 115.1, page 3.4, frame wait 11.9 left out)
+viewer "Capped pipe" after run 14/21: 124.9 ms (reply 121.3, page 3.6, frame wait 5.4 left out)
+viewer "Capped pipe" before run 14/21: 131.8 ms (reply 117.4, page 14.4, frame wait 10.0 left out)
+viewer "Capped pipe" before run 15/21: 126.6 ms (reply 114.1, page 12.5, frame wait 0.0 left out)
+viewer "Capped pipe" after run 15/21: 121.0 ms (reply 117.1, page 3.9, frame wait 9.4 left out)
+viewer "Capped pipe" after run 16/21: 118.1 ms (reply 114.6, page 3.5, frame wait 12.0 left out)
+viewer "Capped pipe" before run 16/21: 132.8 ms (reply 120.1, page 12.7, frame wait 7.1 left out)
+viewer "Capped pipe" before run 17/21: 127.3 ms (reply 114.3, page 13.0, frame wait 0.0 left out)
+viewer "Capped pipe" after run 17/21: 127.4 ms (reply 124.5, page 2.9, frame wait 3.5 left out)
+viewer "Capped pipe" after run 18/21: 118.6 ms (reply 115.1, page 3.5, frame wait 12.1 left out)
+viewer "Capped pipe" before run 18/21: 126.8 ms (reply 114.7, page 12.1, frame wait 11.4 left out)
+viewer "Capped pipe" before run 19/21: 138.9 ms (reply 124.8, page 14.1, frame wait 6.5 left out)
+viewer "Capped pipe" after run 19/21: 115.1 ms (reply 114.0, page 1.1, frame wait 0.0 left out)
+viewer "Capped pipe" after run 20/21: 119.6 ms (reply 116.4, page 3.2, frame wait 11.3 left out)
+viewer "Capped pipe" before run 20/21: 131.0 ms (reply 116.8, page 14.2, frame wait 11.0 left out)
+viewer "Capped pipe" before run 21/21: 126.5 ms (reply 114.5, page 12.0, frame wait 0.0 left out)
+viewer "Capped pipe" after run 21/21: 114.7 ms (reply 111.6, page 3.1, frame wait 0.0 left out)
+viewer "Capped pipe": before 128.6 ms, after 118.6 ms, added -8.86%, share 0.49%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:40:30.391Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "pipe",
+      "title": "Capped pipe",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 128.60000000000036,
+        "p25": 125.90000000298096,
+        "p75": 135.5,
+        "all": [
+          138.0000000029804,
+          122.10000000297987,
+          135.5,
+          125.40000000596046,
+          140.20000000000073,
+          128.60000000000036,
+          137.80000000447035,
+          125,
+          119.60000000149012,
+          136.89999999553038,
+          125.90000000298096,
+          124,
+          132.60000000446962,
+          131.80000000297878,
+          126.60000000149012,
+          132.79999999701977,
+          127.29999999701977,
+          126.79999999999927,
+          138.9000000014894,
+          131.00000000298314,
+          126.5
+        ]
+      },
+      "after": {
+        "median": 118.59999999106003,
+        "p25": 115.09999999403954,
+        "p75": 124.70000000149048,
+        "all": [
+          127.80000000148993,
+          112.19999999851007,
+          127.79999999701977,
+          115.30000000149084,
+          128.19999999850916,
+          116.10000000149012,
+          124.70000000149048,
+          110.19999999105858,
+          123.09999999999854,
+          113.5,
+          112.2999999955282,
+          119.19999999552965,
+          118.5,
+          124.9000000044689,
+          121.00000000149157,
+          118.10000000149012,
+          127.39999999553038,
+          118.59999999106003,
+          115.09999999403954,
+          119.59999999850697,
+          114.70000000298023
+        ]
+      },
+      "diff": -10.000000008940333,
+      "pairDiff": {
+        "median": -11.40000000447617,
+        "p25": -13.600000007452763,
+        "p75": -7.700000002980232
+      },
+      "added": -0.08864696737539764,
+      "sceneMs": 0.5824169999978039,
+      "share": 0.004935001931380953,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 114.70000000298023,
+          "p25": 113.20000000298023,
+          "p75": 121.20000000298023
+        },
+        "after": {
+          "median": 115.10000000149012,
+          "p25": 112.20000000298023,
+          "p75": 121.30000000447035
+        }
+      },
+      "page": {
+        "before": {
+          "median": 14.100000001490116,
+          "p25": 12.699999995529652,
+          "p75": 14.299999994040263
+        },
+        "after": {
+          "median": 3.1999999999970896,
+          "p25": 2.1999999955296516,
+          "p75": 3.399999998509884
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 136.30000000447035,
+          "p25": 126.5,
+          "p75": 140.70000000298023,
+          "all": [
+            140.70000000298023,
+            123.10000000149012,
+            135.70000000298023,
+            125.40000000596046,
+            151.10000000149012,
+            140.89999999850988,
+            140.10000000149012,
+            125,
+            119.60000000149012,
+            140.59999999403954,
+            135.5,
+            124,
+            136.30000000447035,
+            141.80000000447035,
+            126.60000000149012,
+            139.89999999850988,
+            127.29999999701977,
+            138.20000000298023,
+            145.39999999850988,
+            142,
+            126.5
+          ]
+        },
+        "after": {
+          "median": 130.30000000447035,
+          "p25": 115.09999999403954,
+          "p75": 130.69999999552965,
+          "all": [
+            130.60000000149012,
+            113.5,
+            132.39999999850988,
+            115.30000000447035,
+            134.10000000149012,
+            130.10000000149012,
+            130.90000000596046,
+            113.79999999701977,
+            130.10000000149012,
+            113.5,
+            114.5,
+            130.5,
+            130.40000000596046,
+            130.30000000447035,
+            130.40000000596046,
+            130.10000000149012,
+            130.89999999850988,
+            130.69999999552965,
+            115.09999999403954,
+            130.89999999850988,
+            114.70000000298023
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 2.699999999999818,
+          "p25": 0,
+          "p75": 9.59999999701904
+        },
+        "after": {
+          "median": 5.400000000001455,
+          "p25": 2.2000000044718035,
+          "p75": 11.30000000000291
+        }
+      }
+    }
+  ]
+}

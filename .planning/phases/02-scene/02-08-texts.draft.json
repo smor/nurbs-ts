@@ -1,0 +1,19 @@
+{
+  "title": "The editor and the viewer now draw from the scene, and nothing you see has changed (closes #194)",
+  "finding": "The editor now draws every shape from the glTF scenes the engine sends, and no longer splits the mesh itself: the scene arrives split. The engine keeps the scene of each output an edit leaves unchanged and sends a copy of it, so a shelf edit builds only what changed. The viewer draws from a glTF scene its own worker writes from each example. Every picture of the editor's 12 samples and the viewer's 20 examples is the same as on main before the phase, to the pixel. In the browser no edit costs more than 2.86% more (Box less a cone, rounded), 26 of the 32 are faster, and the pottery shelf's edit takes 3.4 s against 14.4 s; in Node no editor sample adds more than 2.59%. The scene's own share is at most 3.98% of an edit in the browser (the pottery shelf).",
+  "notChecked": [
+    "A real graphics card: the pictures and the browser times are drawn by SwiftShader, Chrome's software renderer, on one Mac (Apple M5).",
+    "The playground: it keeps its own drawing until the drawing adapter (#195).",
+    "gate:full (the nightly run): only gate:fast was run on this commit.",
+    "The browser times were taken at 57d1242; the commits since then change no byte of any scene (the viewer's scenes compared byte for byte on its 20 examples), and the pictures were taken again at this commit. The Node table was measured at 8721745, whose successor changes only the docs.",
+    "The pottery shelf's seven vessels that fail in the browser with \"Maximum call stack size exceeded\" (#312) fail the same way before the phase; their pictures and times are of the shelf as it shows."
+  ],
+  "verdict": "@VERDICT@",
+  "gate": "gate:full was not run. The picture pairs were taken at this commit; the browser times at 57d1242 and the Node table at 8721745, as their bands say.",
+  "howToTry": {
+    "intro": "On your Mac, from the repository:",
+    "commands": "git pull\nnpm run editor",
+    "then": "Open editor/dist/index.html, choose the Art nouveau vase, change a number (its height, say) and press Enter: it redraws as before. Choose the pottery shelf and change one vessel's profile: the shelf redraws in about 3 seconds, where main took about 14. Hover a face to see its name."
+  },
+  "labels": {}
+}

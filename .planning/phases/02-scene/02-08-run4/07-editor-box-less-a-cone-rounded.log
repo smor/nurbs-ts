@@ -1,0 +1,280 @@
+editor "Box less a cone, rounded": opened on both builds in 5.5 s
+editor "Box less a cone, rounded" before warm-up 1: 99.7 ms (reply 97.9, page 1.8, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after warm-up 1: 102.5 ms (reply 101.0, page 1.5, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before warm-up 2: 114.8 ms (reply 113.1, page 1.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after warm-up 2: 105.0 ms (reply 103.6, page 1.4, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 1/21: 103.9 ms (reply 102.1, page 1.8, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 1/21: 118.8 ms (reply 117.4, page 1.4, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 2/21: 105.1 ms (reply 103.8, page 1.3, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 2/21: 100.3 ms (reply 98.6, page 1.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 3/21: 102.9 ms (reply 101.4, page 1.5, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 3/21: 104.8 ms (reply 103.4, page 1.4, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 4/21: 104.1 ms (reply 102.8, page 1.3, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 4/21: 110.1 ms (reply 108.4, page 1.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 5/21: 103.6 ms (reply 102.1, page 1.5, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 5/21: 108.8 ms (reply 107.5, page 1.3, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 6/21: 92.1 ms (reply 90.9, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 6/21: 101.0 ms (reply 99.3, page 1.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 7/21: 102.3 ms (reply 100.8, page 1.5, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 7/21: 104.3 ms (reply 103.0, page 1.3, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 8/21: 91.5 ms (reply 90.3, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 8/21: 101.9 ms (reply 100.4, page 1.5, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 9/21: 101.8 ms (reply 100.2, page 1.6, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 9/21: 101.5 ms (reply 100.3, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 10/21: 103.0 ms (reply 101.8, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 10/21: 108.7 ms (reply 107.2, page 1.5, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 11/21: 104.3 ms (reply 102.7, page 1.6, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 11/21: 98.8 ms (reply 97.2, page 1.6, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 12/21: 102.4 ms (reply 101.1, page 1.3, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 12/21: 102.6 ms (reply 99.9, page 2.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 13/21: 102.1 ms (reply 100.3, page 1.8, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 13/21: 101.8 ms (reply 100.6, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 14/21: 101.3 ms (reply 100.1, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 14/21: 101.0 ms (reply 99.3, page 1.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 15/21: 101.1 ms (reply 99.4, page 1.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 15/21: 122.7 ms (reply 121.5, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 16/21: 109.1 ms (reply 108.0, page 1.1, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 16/21: 102.7 ms (reply 101.1, page 1.6, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 17/21: 104.8 ms (reply 103.1, page 1.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 17/21: 105.3 ms (reply 104.2, page 1.1, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 18/21: 105.4 ms (reply 104.2, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 18/21: 102.5 ms (reply 100.8, page 1.7, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 19/21: 101.5 ms (reply 100.1, page 1.4, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 19/21: 103.4 ms (reply 102.2, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 20/21: 102.0 ms (reply 100.8, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 20/21: 113.3 ms (reply 111.8, page 1.5, frame wait 0.0 left out)
+editor "Box less a cone, rounded" before run 21/21: 101.8 ms (reply 100.2, page 1.6, frame wait 0.0 left out)
+editor "Box less a cone, rounded" after run 21/21: 102.3 ms (reply 101.1, page 1.2, frame wait 0.0 left out)
+editor "Box less a cone, rounded": before 102.5 ms, after 103.4 ms, added 0.49%, share 2.45%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T03:13:32.896Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "8028f0d8bfcf57af6015dbae1e8814661a16bfa8",
+      "short": "8028f0d",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T03:52:32+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "editor",
+      "id": "box-less-a-cone-rounded",
+      "title": "Box less a cone, rounded",
+      "edit": {
+        "how": "field",
+        "control": {
+          "selector": "#p-h-value",
+          "index": 0
+        },
+        "path": "nodes.h.in.value",
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 102.5,
+        "p25": 101.79999999701977,
+        "p75": 103.89999999850988,
+        "all": [
+          103.89999999850988,
+          100.30000000447035,
+          102.89999999850988,
+          110.10000000149012,
+          103.59999999403954,
+          101,
+          102.30000000447035,
+          101.89999999850988,
+          101.80000000447035,
+          108.70000000298023,
+          104.30000000447035,
+          102.60000000149012,
+          102.09999999403954,
+          101,
+          101.10000000149012,
+          102.69999999552965,
+          104.79999999701977,
+          102.5,
+          101.5,
+          113.30000000447035,
+          101.79999999701977
+        ]
+      },
+      "after": {
+        "median": 103.39999999850988,
+        "p25": 101.79999999701977,
+        "p75": 105.30000000447035,
+        "all": [
+          118.80000000447035,
+          105.10000000149012,
+          104.79999999701977,
+          104.10000000149012,
+          108.79999999701977,
+          92.10000000149012,
+          104.29999999701977,
+          91.5,
+          101.5,
+          103,
+          98.79999999701977,
+          102.39999999850988,
+          101.79999999701977,
+          101.29999999701977,
+          122.70000000298023,
+          109.10000000149012,
+          105.30000000447035,
+          105.39999999850988,
+          103.39999999850988,
+          102,
+          102.30000000447035
+        ]
+      },
+      "diff": 0.8999999985098839,
+      "pairDiff": {
+        "median": 0.5000000074505806,
+        "p25": -5.500000007450581,
+        "p75": 2.899999998509884
+      },
+      "added": 0.004878048853176396,
+      "sceneMs": 2.4712509999999384,
+      "share": 0.02448510483406886,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 100.79999999701977,
+          "p25": 100.10000000149012,
+          "p75": 102.09999999403954
+        },
+        "after": {
+          "median": 102.19999999552965,
+          "p25": 100.59999999403954,
+          "p75": 104.20000000298023
+        }
+      },
+      "page": {
+        "before": {
+          "median": 1.6000000014901161,
+          "p25": 1.5,
+          "p75": 1.7000000029802322
+        },
+        "after": {
+          "median": 1.2000000029802322,
+          "p25": 1.2000000029802322,
+          "p75": 1.2999999970197678
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 102.5,
+          "p25": 101.79999999701977,
+          "p75": 103.89999999850988,
+          "all": [
+            103.89999999850988,
+            100.30000000447035,
+            102.89999999850988,
+            110.10000000149012,
+            103.59999999403954,
+            101,
+            102.30000000447035,
+            101.89999999850988,
+            101.80000000447035,
+            108.70000000298023,
+            104.30000000447035,
+            102.60000000149012,
+            102.09999999403954,
+            101,
+            101.10000000149012,
+            102.69999999552965,
+            104.79999999701977,
+            102.5,
+            101.5,
+            113.30000000447035,
+            101.79999999701977
+          ]
+        },
+        "after": {
+          "median": 103.39999999850988,
+          "p25": 101.79999999701977,
+          "p75": 105.30000000447035,
+          "all": [
+            118.80000000447035,
+            105.10000000149012,
+            104.79999999701977,
+            104.10000000149012,
+            108.79999999701977,
+            92.10000000149012,
+            104.29999999701977,
+            91.5,
+            101.5,
+            103,
+            98.79999999701977,
+            102.39999999850988,
+            101.79999999701977,
+            101.29999999701977,
+            122.70000000298023,
+            109.10000000149012,
+            105.30000000447035,
+            105.39999999850988,
+            103.39999999850988,
+            102,
+            102.30000000447035
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

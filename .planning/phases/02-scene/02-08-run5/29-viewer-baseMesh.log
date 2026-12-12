@@ -1,0 +1,277 @@
+viewer "Appliance base mesh": opened on both builds in 7.8 s
+viewer "Appliance base mesh" before warm-up 1: 116.6 ms (reply 43.7, page 72.9, frame wait 0.0 left out)
+viewer "Appliance base mesh" after warm-up 1: 61.7 ms (reply 51.6, page 10.1, frame wait 0.0 left out)
+viewer "Appliance base mesh" before warm-up 2: 95.0 ms (reply 39.3, page 55.7, frame wait 0.0 left out)
+viewer "Appliance base mesh" after warm-up 2: 47.6 ms (reply 40.3, page 7.3, frame wait 0.8 left out)
+viewer "Appliance base mesh" before run 1/21: 75.5 ms (reply 39.1, page 36.4, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 1/21: 48.7 ms (reply 41.1, page 7.6, frame wait 8.6 left out)
+viewer "Appliance base mesh" after run 2/21: 58.0 ms (reply 44.9, page 13.1, frame wait 10.3 left out)
+viewer "Appliance base mesh" before run 2/21: 93.9 ms (reply 38.7, page 55.2, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 3/21: 99.1 ms (reply 44.8, page 54.3, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 3/21: 61.4 ms (reply 44.6, page 16.8, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 4/21: 51.3 ms (reply 43.8, page 7.5, frame wait 5.4 left out)
+viewer "Appliance base mesh" before run 4/21: 80.8 ms (reply 42.1, page 38.7, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 5/21: 91.9 ms (reply 45.0, page 46.9, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 5/21: 48.9 ms (reply 43.6, page 5.3, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 6/21: 48.8 ms (reply 41.1, page 7.7, frame wait 1.3 left out)
+viewer "Appliance base mesh" before run 6/21: 84.2 ms (reply 43.8, page 40.4, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 7/21: 99.7 ms (reply 40.7, page 59.0, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 7/21: 46.3 ms (reply 38.4, page 7.9, frame wait 1.7 left out)
+viewer "Appliance base mesh" after run 8/21: 44.9 ms (reply 37.8, page 7.1, frame wait 1.2 left out)
+viewer "Appliance base mesh" before run 8/21: 95.3 ms (reply 37.3, page 58.0, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 9/21: 82.3 ms (reply 40.0, page 42.3, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 9/21: 41.3 ms (reply 36.3, page 5.0, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 10/21: 45.0 ms (reply 38.8, page 6.2, frame wait 1.7 left out)
+viewer "Appliance base mesh" before run 10/21: 98.8 ms (reply 40.8, page 58.0, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 11/21: 102.7 ms (reply 37.6, page 65.1, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 11/21: 44.0 ms (reply 36.8, page 7.2, frame wait 3.2 left out)
+viewer "Appliance base mesh" after run 12/21: 45.5 ms (reply 38.2, page 7.3, frame wait 0.8 left out)
+viewer "Appliance base mesh" before run 12/21: 104.4 ms (reply 37.7, page 66.7, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 13/21: 90.2 ms (reply 41.0, page 49.2, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 13/21: 46.2 ms (reply 39.0, page 7.2, frame wait 0.2 left out)
+viewer "Appliance base mesh" after run 14/21: 41.9 ms (reply 36.2, page 5.7, frame wait 2.6 left out)
+viewer "Appliance base mesh" before run 14/21: 107.1 ms (reply 40.1, page 67.0, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 15/21: 94.1 ms (reply 44.9, page 49.2, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 15/21: 47.7 ms (reply 41.3, page 6.4, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 16/21: 55.8 ms (reply 40.6, page 15.2, frame wait 5.3 left out)
+viewer "Appliance base mesh" before run 16/21: 89.9 ms (reply 38.9, page 51.0, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 17/21: 90.3 ms (reply 39.6, page 50.7, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 17/21: 47.7 ms (reply 40.6, page 7.1, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 18/21: 54.4 ms (reply 41.2, page 13.2, frame wait 7.5 left out)
+viewer "Appliance base mesh" before run 18/21: 118.7 ms (reply 53.8, page 64.9, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 19/21: 111.4 ms (reply 47.3, page 64.1, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 19/21: 45.8 ms (reply 38.8, page 7.0, frame wait 1.6 left out)
+viewer "Appliance base mesh" after run 20/21: 49.4 ms (reply 43.2, page 6.2, frame wait 8.9 left out)
+viewer "Appliance base mesh" before run 20/21: 93.9 ms (reply 44.1, page 49.8, frame wait 0.0 left out)
+viewer "Appliance base mesh" before run 21/21: 99.8 ms (reply 43.2, page 56.6, frame wait 0.0 left out)
+viewer "Appliance base mesh" after run 21/21: 47.4 ms (reply 42.1, page 5.3, frame wait 0.0 left out)
+viewer "Appliance base mesh": before 94.1 ms, after 47.7 ms, added -47.29%, share 0.93%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:41:12.410Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "baseMesh",
+      "title": "Appliance base mesh",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 94.10000000149012,
+        "p25": 90.20000000298023,
+        "p75": 99.79999999701977,
+        "all": [
+          75.5,
+          93.89999999850988,
+          99.10000000149012,
+          80.79999999701977,
+          91.89999999850988,
+          84.19999999552965,
+          99.70000000298023,
+          95.29999999701977,
+          82.30000000447035,
+          98.79999999701977,
+          102.69999999552965,
+          104.39999999850988,
+          90.20000000298023,
+          107.10000000149012,
+          94.10000000149012,
+          89.89999999850988,
+          90.29999999701977,
+          118.70000000298023,
+          111.39999999850988,
+          93.89999999850988,
+          99.79999999701977
+        ]
+      },
+      "after": {
+        "median": 47.69999999552965,
+        "p25": 45.49999999850843,
+        "p75": 49.39999999552674,
+        "all": [
+          48.70000000894106,
+          57.999999997020495,
+          61.399999998509884,
+          51.29999999999927,
+          48.900000005960464,
+          48.800000001490844,
+          46.30000000297878,
+          44.89999999403881,
+          41.30000000447035,
+          45.000000004471076,
+          44.00000000745058,
+          45.49999999850843,
+          46.20000000148866,
+          41.90000000298096,
+          47.69999999552965,
+          55.800000001490844,
+          47.69999999552965,
+          54.40000000148939,
+          45.800000001487206,
+          49.39999999552674,
+          47.399999998509884
+        ]
+      },
+      "diff": -46.400000005960464,
+      "pairDiff": {
+        "median": -44.50000000298314,
+        "p25": -53.79999999254869,
+        "p75": -37.70000000298023
+      },
+      "added": -0.47290116899339496,
+      "sceneMs": 0.43754099999932805,
+      "share": 0.009257685894860167,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 40.79999999701977,
+          "p25": 39.100000001490116,
+          "p75": 44.100000001490116
+        },
+        "after": {
+          "median": 40.600000001490116,
+          "p25": 38.399999998509884,
+          "p75": 42.099999994039536
+        }
+      },
+      "page": {
+        "before": {
+          "median": 54.30000000447035,
+          "p25": 49.20000000298023,
+          "p75": 59
+        },
+        "after": {
+          "median": 7.200000001488661,
+          "p25": 6.200000000000728,
+          "p75": 7.700000000000728
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 94.10000000149012,
+          "p25": 90.20000000298023,
+          "p75": 99.79999999701977,
+          "all": [
+            75.5,
+            93.89999999850988,
+            99.10000000149012,
+            80.79999999701977,
+            91.89999999850988,
+            84.19999999552965,
+            99.70000000298023,
+            95.29999999701977,
+            82.30000000447035,
+            98.79999999701977,
+            102.69999999552965,
+            104.39999999850988,
+            90.20000000298023,
+            107.10000000149012,
+            94.10000000149012,
+            89.89999999850988,
+            90.29999999701977,
+            118.70000000298023,
+            111.39999999850988,
+            93.89999999850988,
+            99.79999999701977
+          ]
+        },
+        "after": {
+          "median": 47.69999999552965,
+          "p25": 46.70000000298023,
+          "p75": 57.30000000447035,
+          "all": [
+            57.30000000447035,
+            68.29999999701977,
+            61.399999998509884,
+            56.69999999552965,
+            48.900000005960464,
+            50.100000001490116,
+            48,
+            46.099999994039536,
+            41.30000000447035,
+            46.70000000298023,
+            47.20000000298023,
+            46.29999999701977,
+            46.399999998509884,
+            44.5,
+            47.69999999552965,
+            61.100000001490116,
+            47.69999999552965,
+            61.899999998509884,
+            47.399999998509884,
+            58.29999999701977,
+            47.399999998509884
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 1.5999999970226781,
+          "p25": 0,
+          "p75": 5.299999999999272
+        }
+      }
+    }
+  ]
+}

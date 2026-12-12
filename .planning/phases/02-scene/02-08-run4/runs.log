@@ -1,0 +1,35 @@
+run4 start 03:02:28 at 8028f0d, load { 3.14 4.61 3.73 }, swap total = 2048.00M  used = 1246.75M  free = 801.25M
+  1 editor art-nouveau-vase exit 0 03:05:24
+  2 editor vine-column exit 0 03:08:22
+  3 editor fern-sprout exit 0 03:09:48
+  4 editor tulip-lamp exit 0 03:11:29
+  5 editor helix-frames-planes-facing-every-way exit 0 03:12:26
+  6 editor wall-bracket-with-options-switches-a-component exit 0 03:13:32
+  7 editor box-less-a-cone-rounded exit 0 03:14:29
+  8 editor crank-and-connecting-rod exit 0 03:15:40
+  9 editor 507-flywheel-with-a-pin exit 0 03:19:00
+  10 editor 507-six-windows exit 0 03:20:44
+  11 editor 507-rim-and-spoke exit 0 03:21:47
+  12 viewer circle exit 0 03:22:23
+  13 viewer trefoil exit 0 03:22:59
+  14 viewer superellipse exit 0 03:23:35
+  15 viewer rail exit 0 03:24:12
+  16 viewer sphere exit 0 03:24:48
+  17 viewer torus exit 0 03:25:25
+  18 viewer saddle exit 0 03:26:02
+  19 viewer wall exit 0 03:26:40
+  20 viewer grip exit 0 03:27:18
+  21 viewer mug exit 0 03:28:02
+  22 viewer boss1 exit 0 03:28:52
+  23 viewer corners exit 0 03:30:03
+  24 viewer boss2 exit 0 03:30:52
+  25 viewer lid exit 0 03:32:28
+  26 viewer cup exit 0 03:33:58
+  27 viewer base exit 0 03:34:44
+  28 viewer pipe exit 0 03:35:26
+  29 viewer baseMesh exit 0 03:36:09
+  30 viewer open exit 0 03:36:48
+  31 viewer nonManifold exit 0 03:37:25
+run4 others done 03:37:25, load { 7.03 8.71 6.93 }, swap total = 2048.00M  used = 1246.75M  free = 801.25M
+run4 pottery start 03:37:25 (pottery-of-ancient-italy-by-period-and-form), load { 7.03 8.71 6.93 }, swap total = 2048.00M  used = 1246.75M  free = 801.25M
+run4 pottery exit 0 03:55:31, load { 12.07 12.52 11.19 }, swap total = 2048.00M  used = 1246.75M  free = 801.25M

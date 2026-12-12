@@ -1,0 +1,277 @@
+viewer "Torus": opened on both builds in 2.5 s
+viewer "Torus" before warm-up 1: 24.0 ms (reply 6.2, page 17.8, frame wait 1.0 left out)
+viewer "Torus" after warm-up 1: 21.1 ms (reply 6.7, page 14.4, frame wait 20.9 left out)
+viewer "Torus" before warm-up 2: 20.2 ms (reply 5.0, page 15.2, frame wait 0.0 left out)
+viewer "Torus" after warm-up 2: 9.4 ms (reply 5.5, page 3.9, frame wait 9.1 left out)
+viewer "Torus" before run 1/21: 22.5 ms (reply 6.4, page 16.1, frame wait 0.0 left out)
+viewer "Torus" after run 1/21: 10.7 ms (reply 7.0, page 3.7, frame wait 3.0 left out)
+viewer "Torus" after run 2/21: 8.9 ms (reply 5.3, page 3.6, frame wait 3.9 left out)
+viewer "Torus" before run 2/21: 22.7 ms (reply 5.1, page 17.6, frame wait 1.1 left out)
+viewer "Torus" before run 3/21: 22.2 ms (reply 4.8, page 17.4, frame wait 5.0 left out)
+viewer "Torus" after run 3/21: 8.5 ms (reply 4.7, page 3.8, frame wait 5.7 left out)
+viewer "Torus" after run 4/21: 8.1 ms (reply 4.3, page 3.8, frame wait 5.5 left out)
+viewer "Torus" before run 4/21: 21.3 ms (reply 4.4, page 16.9, frame wait 4.8 left out)
+viewer "Torus" before run 5/21: 20.9 ms (reply 4.5, page 16.4, frame wait 6.2 left out)
+viewer "Torus" after run 5/21: 8.3 ms (reply 4.4, page 3.9, frame wait 5.4 left out)
+viewer "Torus" after run 6/21: 8.0 ms (reply 5.1, page 2.9, frame wait 5.0 left out)
+viewer "Torus" before run 6/21: 21.8 ms (reply 4.4, page 17.4, frame wait 2.6 left out)
+viewer "Torus" before run 7/21: 20.9 ms (reply 4.4, page 16.5, frame wait 3.2 left out)
+viewer "Torus" after run 7/21: 6.3 ms (reply 4.6, page 1.7, frame wait 6.6 left out)
+viewer "Torus" after run 8/21: 7.5 ms (reply 4.5, page 3.0, frame wait 7.5 left out)
+viewer "Torus" before run 8/21: 21.4 ms (reply 4.4, page 17.0, frame wait 2.3 left out)
+viewer "Torus" before run 9/21: 19.7 ms (reply 4.7, page 15.0, frame wait 0.0 left out)
+viewer "Torus" after run 9/21: 6.4 ms (reply 4.7, page 1.7, frame wait 7.1 left out)
+viewer "Torus" after run 10/21: 6.7 ms (reply 4.7, page 2.0, frame wait 7.6 left out)
+viewer "Torus" before run 10/21: 22.0 ms (reply 4.7, page 17.3, frame wait 2.0 left out)
+viewer "Torus" before run 11/21: 19.6 ms (reply 4.5, page 15.1, frame wait 0.0 left out)
+viewer "Torus" after run 11/21: 6.3 ms (reply 4.3, page 2.0, frame wait 7.5 left out)
+viewer "Torus" after run 12/21: 6.3 ms (reply 4.4, page 1.9, frame wait 7.3 left out)
+viewer "Torus" before run 12/21: 21.4 ms (reply 4.2, page 17.2, frame wait 2.0 left out)
+viewer "Torus" before run 13/21: 19.4 ms (reply 4.3, page 15.1, frame wait 0.0 left out)
+viewer "Torus" after run 13/21: 6.5 ms (reply 4.3, page 2.2, frame wait 7.7 left out)
+viewer "Torus" after run 14/21: 6.4 ms (reply 4.4, page 2.0, frame wait 8.3 left out)
+viewer "Torus" before run 14/21: 21.3 ms (reply 4.2, page 17.1, frame wait 2.5 left out)
+viewer "Torus" before run 15/21: 19.1 ms (reply 4.3, page 14.8, frame wait 0.0 left out)
+viewer "Torus" after run 15/21: 6.6 ms (reply 4.3, page 2.3, frame wait 6.8 left out)
+viewer "Torus" after run 16/21: 9.2 ms (reply 6.9, page 2.3, frame wait 4.7 left out)
+viewer "Torus" before run 16/21: 20.0 ms (reply 4.4, page 15.6, frame wait 2.5 left out)
+viewer "Torus" before run 17/21: 20.2 ms (reply 4.3, page 15.9, frame wait 0.0 left out)
+viewer "Torus" after run 17/21: 6.5 ms (reply 4.4, page 2.1, frame wait 6.9 left out)
+viewer "Torus" after run 18/21: 6.6 ms (reply 4.4, page 2.2, frame wait 6.8 left out)
+viewer "Torus" before run 18/21: 21.7 ms (reply 4.2, page 17.5, frame wait 2.2 left out)
+viewer "Torus" before run 19/21: 19.4 ms (reply 4.1, page 15.3, frame wait 0.0 left out)
+viewer "Torus" after run 19/21: 6.7 ms (reply 4.4, page 2.3, frame wait 6.7 left out)
+viewer "Torus" after run 20/21: 7.2 ms (reply 4.3, page 2.9, frame wait 7.3 left out)
+viewer "Torus" before run 20/21: 21.1 ms (reply 4.2, page 16.9, frame wait 2.5 left out)
+viewer "Torus" before run 21/21: 19.4 ms (reply 4.3, page 15.1, frame wait 0.0 left out)
+viewer "Torus" after run 21/21: 7.7 ms (reply 4.3, page 3.4, frame wait 6.4 left out)
+viewer "Torus": before 21.1 ms, after 6.7 ms, added -64.93%, share 4.11%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:30:37.701Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "torus",
+      "title": "Torus",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 21.100000007449125,
+        "p25": 19.700000002980232,
+        "p75": 21.70000000148866,
+        "all": [
+          22.5,
+          22.699999998510066,
+          22.19999999552965,
+          21.3000000059601,
+          20.900000005960464,
+          21.79999999850952,
+          20.900000005960464,
+          21.39999999553038,
+          19.700000002980232,
+          22.000000002979505,
+          19.600000001490116,
+          21.400000004468893,
+          19.399999998509884,
+          21.299999999999272,
+          19.100000001490116,
+          20.000000002979505,
+          20.19999999552965,
+          21.70000000148866,
+          19.400000005960464,
+          21.100000007449125,
+          19.399999998509884
+        ]
+      },
+      "after": {
+        "median": 6.700000002980232,
+        "p25": 6.499999994040991,
+        "p75": 8.09999998956846,
+        "all": [
+          10.700000004469985,
+          8.899999997020132,
+          8.5,
+          8.09999998956846,
+          8.300000002980596,
+          8.000000001489752,
+          6.299999997019768,
+          7.499999995528924,
+          6.4000000014893885,
+          6.700000002980232,
+          6.299999997019768,
+          6.300000002978777,
+          6.500000004471076,
+          6.400000000001455,
+          6.5999999985106115,
+          9.200000005959737,
+          6.499999994040991,
+          6.599999999998545,
+          6.700000000000728,
+          7.199999997021223,
+          7.700000000000728
+        ]
+      },
+      "diff": -14.400000004468893,
+      "pairDiff": {
+        "median": -13.699999995529652,
+        "p25": -13.900000010427902,
+        "p75": -12.700000005959737
+      },
+      "added": -0.649289099084977,
+      "sceneMs": 0.26424999999994725,
+      "share": 0.04105970553200134,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 4.399999998509884,
+          "p25": 4.299999997019768,
+          "p75": 4.5
+        },
+        "after": {
+          "median": 4.4000000059604645,
+          "p25": 4.300000004470348,
+          "p75": 4.700000002980232
+        }
+      },
+      "page": {
+        "before": {
+          "median": 16.50000000745058,
+          "p25": 15.300000004470348,
+          "p75": 17.20000000893924
+        },
+        "after": {
+          "median": 2.2999999999992724,
+          "p25": 2,
+          "p75": 3.40000000298096
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 23.600000001490116,
+          "p25": 19.700000002980232,
+          "p75": 24,
+          "all": [
+            22.5,
+            23.799999997019768,
+            27.19999999552965,
+            26.100000001490116,
+            27.100000001490116,
+            24.399999998509884,
+            24.100000001490116,
+            23.69999999552965,
+            19.700000002980232,
+            24,
+            19.600000001490116,
+            23.399999998509884,
+            19.399999998509884,
+            23.799999997019768,
+            19.100000001490116,
+            22.5,
+            20.19999999552965,
+            23.899999998509884,
+            19.400000005960464,
+            23.600000001490116,
+            19.399999998509884
+          ]
+        },
+        "after": {
+          "median": 13.700000002980232,
+          "p25": 13.399999998509884,
+          "p75": 14.200000002980232,
+          "all": [
+            13.700000002980232,
+            12.799999997019768,
+            14.200000002980232,
+            13.599999994039536,
+            13.700000002980232,
+            13,
+            12.899999998509884,
+            15,
+            13.5,
+            14.300000004470348,
+            13.799999997019768,
+            13.600000001490116,
+            14.200000002980232,
+            14.700000002980232,
+            13.399999998509884,
+            13.900000005960464,
+            13.399999998509884,
+            13.399999998509884,
+            13.399999998509884,
+            14.5,
+            14.100000001490116
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 1.9999999970204954,
+          "p25": 0,
+          "p75": 2.4999999970204954
+        },
+        "after": {
+          "median": 6.799999998511339,
+          "p25": 5.500000004471076,
+          "p75": 7.300000002978777
+        }
+      }
+    }
+  ]
+}

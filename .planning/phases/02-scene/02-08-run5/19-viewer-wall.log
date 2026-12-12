@@ -1,0 +1,277 @@
+viewer "Vessel wall": opened on both builds in 2.4 s
+viewer "Vessel wall" before warm-up 1: 97.3 ms (reply 13.1, page 84.2, frame wait 0.0 left out)
+viewer "Vessel wall" after warm-up 1: 18.2 ms (reply 13.7, page 4.5, frame wait 0.0 left out)
+viewer "Vessel wall" before warm-up 2: 58.0 ms (reply 11.5, page 46.5, frame wait 2.5 left out)
+viewer "Vessel wall" after warm-up 2: 23.5 ms (reply 18.7, page 4.8, frame wait 9.3 left out)
+viewer "Vessel wall" before run 1/21: 72.8 ms (reply 10.9, page 61.9, frame wait 0.0 left out)
+viewer "Vessel wall" after run 1/21: 18.3 ms (reply 11.2, page 7.1, frame wait 11.5 left out)
+viewer "Vessel wall" after run 2/21: 17.2 ms (reply 11.2, page 6.0, frame wait 0.0 left out)
+viewer "Vessel wall" before run 2/21: 73.4 ms (reply 10.7, page 62.7, frame wait 0.0 left out)
+viewer "Vessel wall" before run 3/21: 62.4 ms (reply 10.6, page 51.8, frame wait 0.0 left out)
+viewer "Vessel wall" after run 3/21: 17.8 ms (reply 11.8, page 6.0, frame wait 0.0 left out)
+viewer "Vessel wall" after run 4/21: 18.8 ms (reply 11.8, page 7.0, frame wait 0.0 left out)
+viewer "Vessel wall" before run 4/21: 79.1 ms (reply 12.7, page 66.4, frame wait 0.0 left out)
+viewer "Vessel wall" before run 5/21: 73.3 ms (reply 10.9, page 62.4, frame wait 0.0 left out)
+viewer "Vessel wall" after run 5/21: 22.0 ms (reply 14.3, page 7.7, frame wait 0.0 left out)
+viewer "Vessel wall" after run 6/21: 16.1 ms (reply 11.5, page 4.6, frame wait 4.2 left out)
+viewer "Vessel wall" before run 6/21: 81.4 ms (reply 13.3, page 68.1, frame wait 0.0 left out)
+viewer "Vessel wall" before run 7/21: 85.0 ms (reply 11.5, page 73.5, frame wait 0.0 left out)
+viewer "Vessel wall" after run 7/21: 23.6 ms (reply 13.8, page 9.8, frame wait 6.8 left out)
+viewer "Vessel wall" after run 8/21: 35.7 ms (reply 20.3, page 15.4, frame wait 0.0 left out)
+viewer "Vessel wall" before run 8/21: 76.7 ms (reply 13.5, page 63.2, frame wait 0.0 left out)
+viewer "Vessel wall" before run 9/21: 67.1 ms (reply 16.6, page 50.5, frame wait 0.0 left out)
+viewer "Vessel wall" after run 9/21: 26.6 ms (reply 13.7, page 12.9, frame wait 0.0 left out)
+viewer "Vessel wall" after run 10/21: 19.4 ms (reply 12.9, page 6.5, frame wait 2.7 left out)
+viewer "Vessel wall" before run 10/21: 98.1 ms (reply 12.2, page 85.9, frame wait 0.0 left out)
+viewer "Vessel wall" before run 11/21: 67.3 ms (reply 17.0, page 50.3, frame wait 0.0 left out)
+viewer "Vessel wall" after run 11/21: 25.8 ms (reply 16.3, page 9.5, frame wait 0.0 left out)
+viewer "Vessel wall" after run 12/21: 16.0 ms (reply 12.2, page 3.8, frame wait 0.0 left out)
+viewer "Vessel wall" before run 12/21: 81.2 ms (reply 11.5, page 69.7, frame wait 0.0 left out)
+viewer "Vessel wall" before run 13/21: 78.2 ms (reply 16.4, page 61.8, frame wait 0.0 left out)
+viewer "Vessel wall" after run 13/21: 26.9 ms (reply 13.6, page 13.3, frame wait 0.7 left out)
+viewer "Vessel wall" after run 14/21: 23.4 ms (reply 13.3, page 10.1, frame wait 4.4 left out)
+viewer "Vessel wall" before run 14/21: 63.7 ms (reply 12.7, page 51.0, frame wait 0.0 left out)
+viewer "Vessel wall" before run 15/21: 65.6 ms (reply 12.8, page 52.8, frame wait 0.0 left out)
+viewer "Vessel wall" after run 15/21: 28.4 ms (reply 12.9, page 15.5, frame wait 0.0 left out)
+viewer "Vessel wall" after run 16/21: 24.2 ms (reply 12.3, page 11.9, frame wait 0.0 left out)
+viewer "Vessel wall" before run 16/21: 76.7 ms (reply 11.5, page 65.2, frame wait 0.0 left out)
+viewer "Vessel wall" before run 17/21: 96.5 ms (reply 12.8, page 83.7, frame wait 0.0 left out)
+viewer "Vessel wall" after run 17/21: 16.4 ms (reply 12.5, page 3.9, frame wait 0.0 left out)
+viewer "Vessel wall" after run 18/21: 28.8 ms (reply 12.9, page 15.9, frame wait 0.0 left out)
+viewer "Vessel wall" before run 18/21: 67.2 ms (reply 13.3, page 53.9, frame wait 0.0 left out)
+viewer "Vessel wall" before run 19/21: 63.6 ms (reply 13.5, page 50.1, frame wait 0.0 left out)
+viewer "Vessel wall" after run 19/21: 23.4 ms (reply 11.6, page 11.8, frame wait 0.0 left out)
+viewer "Vessel wall" after run 20/21: 15.1 ms (reply 11.2, page 3.9, frame wait 0.0 left out)
+viewer "Vessel wall" before run 20/21: 91.5 ms (reply 12.0, page 79.5, frame wait 0.0 left out)
+viewer "Vessel wall" before run 21/21: 66.6 ms (reply 13.7, page 52.9, frame wait 0.0 left out)
+viewer "Vessel wall" after run 21/21: 17.5 ms (reply 12.3, page 5.2, frame wait 0.0 left out)
+viewer "Vessel wall": before 73.4 ms, after 22.0 ms, added -69.89%, share 1.42%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:31:51.823Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "wall",
+      "title": "Vessel wall",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 73.40000000596046,
+        "p25": 67.10000000149012,
+        "p75": 81.19999999552965,
+        "all": [
+          72.79999999701977,
+          73.40000000596046,
+          62.399999998509884,
+          79.10000000149012,
+          73.30000000447035,
+          81.39999999850988,
+          85,
+          76.69999999552965,
+          67.10000000149012,
+          98.09999999403954,
+          67.30000000447035,
+          81.19999999552965,
+          78.19999999552965,
+          63.69999999552965,
+          65.60000000149012,
+          76.70000000298023,
+          96.5,
+          67.20000000298023,
+          63.600000001490116,
+          91.5,
+          66.59999999403954
+        ]
+      },
+      "after": {
+        "median": 22,
+        "p25": 17.5,
+        "p75": 25.80000000447035,
+        "all": [
+          18.299999995530015,
+          17.200000002980232,
+          17.80000000447035,
+          18.799999997019768,
+          22,
+          16.10000000297987,
+          23.600000001490116,
+          35.69999999552965,
+          26.600000001490116,
+          19.399999992550875,
+          25.80000000447035,
+          16,
+          26.90000000298096,
+          23.39999999553038,
+          28.400000005960464,
+          24.200000002980232,
+          16.399999998509884,
+          28.799999997019768,
+          23.400000005960464,
+          15.099999994039536,
+          17.5
+        ]
+      },
+      "diff": -51.400000005960464,
+      "pairDiff": {
+        "median": -51.30000000447035,
+        "p25": -61.399999998509884,
+        "p75": -41
+      },
+      "added": -0.6989100817480179,
+      "sceneMs": 0.3069580000001224,
+      "share": 0.014150067104471753,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 12.700000002980232,
+          "p25": 11.5,
+          "p75": 13.5
+        },
+        "after": {
+          "median": 12.5,
+          "p25": 11.799999997019768,
+          "p75": 13.600000001490116
+        }
+      },
+      "page": {
+        "before": {
+          "median": 62.400000005960464,
+          "p25": 52.79999999701977,
+          "p75": 68.09999999403954
+        },
+        "after": {
+          "median": 7.700000002980232,
+          "p25": 6,
+          "p75": 11.899999998509884
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 73.40000000596046,
+          "p25": 67.10000000149012,
+          "p75": 81.19999999552965,
+          "all": [
+            72.79999999701977,
+            73.40000000596046,
+            62.399999998509884,
+            79.10000000149012,
+            73.30000000447035,
+            81.39999999850988,
+            85,
+            76.69999999552965,
+            67.10000000149012,
+            98.09999999403954,
+            67.30000000447035,
+            81.19999999552965,
+            78.19999999552965,
+            63.69999999552965,
+            65.60000000149012,
+            76.70000000298023,
+            96.5,
+            67.20000000298023,
+            63.600000001490116,
+            91.5,
+            66.59999999403954
+          ]
+        },
+        "after": {
+          "median": 23.400000005960464,
+          "p25": 17.80000000447035,
+          "p75": 27.799999997019768,
+          "all": [
+            29.799999997019768,
+            17.200000002980232,
+            17.80000000447035,
+            18.799999997019768,
+            22,
+            20.30000000447035,
+            30.399999998509884,
+            35.69999999552965,
+            26.600000001490116,
+            22.099999994039536,
+            25.80000000447035,
+            16,
+            27.600000001490116,
+            27.799999997019768,
+            28.400000005960464,
+            24.200000002980232,
+            16.399999998509884,
+            28.799999997019768,
+            23.400000005960464,
+            15.099999994039536,
+            17.5
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0.6999999985091563
+        }
+      }
+    }
+  ]
+}

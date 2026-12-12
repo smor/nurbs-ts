@@ -22,12 +22,12 @@ issue is the source of truth for each group; a requirement here never widens its
 
 ### Scene (#194)
 
-- [ ] **SCN-01**: A plain-data scene extending `Inspect`'s `View` describes parts: mesh as transferable arrays, a face name per triangle, exact normals, edges and seams as polylines, a look, a transform
-- [ ] **SCN-02**: Large arrays stay out of JSON as buffers and typed views, as glTF does
-- [ ] **SCN-03**: Extra fields pass through untouched
-- [ ] **SCN-04**: The scene has no framework and sits in the library's plain-data layers (`npm run layers` holds)
-- [ ] **SCN-05**: The engine emits scenes, and the editor and the viewer read them
-- [ ] **SCN-06**: A schema or TypeScript types document the scene, and a test round-trips one
+- [x] **SCN-01**: A plain-data scene extending `Inspect`'s `View` describes parts: mesh as transferable arrays, a face name per triangle, exact normals, edges and seams as polylines, a look, a transform
+- [x] **SCN-02**: Large arrays stay out of JSON as buffers and typed views, as glTF does
+- [x] **SCN-03**: Extra fields pass through untouched
+- [x] **SCN-04**: The scene has no framework and sits in the library's plain-data layers (`npm run layers` holds)
+- [x] **SCN-05**: The engine emits scenes, and the editor and the viewer read them
+- [x] **SCN-06**: A schema or TypeScript types document the scene, and a test round-trips one
 
 ### Drawing adapter (#195)
 
@@ -107,12 +107,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ENG-07 | Phase 1 | Pending |
 | ENG-08 | Phase 1 | Pending |
 | ENG-09 | later milestone | Moved out (owner, 2026-12-03) |
-| SCN-01 | Phase 2 | Pending |
-| SCN-02 | Phase 2 | Pending |
-| SCN-03 | Phase 2 | Pending |
-| SCN-04 | Phase 2 | Pending |
-| SCN-05 | Phase 2 | Pending |
-| SCN-06 | Phase 2 | Pending |
+| SCN-01 | Phase 2 | Complete |
+| SCN-02 | Phase 2 | Complete |
+| SCN-03 | Phase 2 | Complete |
+| SCN-04 | Phase 2 | Complete |
+| SCN-05 | Phase 2 | Complete |
+| SCN-06 | Phase 2 | Complete |
 | DRW-01 | Phase 3 | Pending |
 | DRW-02 | Phase 3 | Pending |
 | DRW-03 | Phase 3 | Pending |

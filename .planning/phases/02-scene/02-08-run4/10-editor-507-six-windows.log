@@ -1,0 +1,280 @@
+editor "507: six windows": opened on both builds in 6.6 s
+editor "507: six windows" before warm-up 1: 813.7 ms (reply 810.2, page 3.5, frame wait 0.0 left out)
+editor "507: six windows" after warm-up 1: 783.0 ms (reply 780.6, page 2.4, frame wait 0.0 left out)
+editor "507: six windows" before warm-up 2: 730.2 ms (reply 727.5, page 2.7, frame wait 0.0 left out)
+editor "507: six windows" after warm-up 2: 727.2 ms (reply 725.3, page 1.9, frame wait 0.0 left out)
+editor "507: six windows" before run 1/21: 773.7 ms (reply 771.0, page 2.7, frame wait 0.0 left out)
+editor "507: six windows" after run 1/21: 736.1 ms (reply 734.1, page 2.0, frame wait 0.0 left out)
+editor "507: six windows" after run 2/21: 719.0 ms (reply 717.1, page 1.9, frame wait 0.0 left out)
+editor "507: six windows" before run 2/21: 693.3 ms (reply 690.6, page 2.7, frame wait 0.0 left out)
+editor "507: six windows" before run 3/21: 691.2 ms (reply 688.6, page 2.6, frame wait 0.0 left out)
+editor "507: six windows" after run 3/21: 697.4 ms (reply 695.7, page 1.7, frame wait 0.0 left out)
+editor "507: six windows" after run 4/21: 736.9 ms (reply 734.9, page 2.0, frame wait 0.0 left out)
+editor "507: six windows" before run 4/21: 717.3 ms (reply 714.7, page 2.6, frame wait 0.0 left out)
+editor "507: six windows" before run 5/21: 683.1 ms (reply 678.3, page 4.8, frame wait 0.0 left out)
+editor "507: six windows" after run 5/21: 747.5 ms (reply 745.0, page 2.5, frame wait 0.0 left out)
+editor "507: six windows" after run 6/21: 693.4 ms (reply 691.5, page 1.9, frame wait 0.0 left out)
+editor "507: six windows" before run 6/21: 687.1 ms (reply 684.0, page 3.1, frame wait 0.0 left out)
+editor "507: six windows" before run 7/21: 690.1 ms (reply 687.2, page 2.9, frame wait 0.0 left out)
+editor "507: six windows" after run 7/21: 684.3 ms (reply 682.6, page 1.7, frame wait 0.0 left out)
+editor "507: six windows" after run 8/21: 698.8 ms (reply 696.9, page 1.9, frame wait 0.0 left out)
+editor "507: six windows" before run 8/21: 787.1 ms (reply 784.0, page 3.1, frame wait 0.0 left out)
+editor "507: six windows" before run 9/21: 704.3 ms (reply 701.8, page 2.5, frame wait 0.0 left out)
+editor "507: six windows" after run 9/21: 713.3 ms (reply 711.5, page 1.8, frame wait 0.0 left out)
+editor "507: six windows" after run 10/21: 684.1 ms (reply 682.4, page 1.7, frame wait 0.0 left out)
+editor "507: six windows" before run 10/21: 688.9 ms (reply 686.4, page 2.5, frame wait 0.0 left out)
+editor "507: six windows" before run 11/21: 691.3 ms (reply 688.9, page 2.4, frame wait 0.0 left out)
+editor "507: six windows" after run 11/21: 691.0 ms (reply 689.2, page 1.8, frame wait 0.0 left out)
+editor "507: six windows" after run 12/21: 689.8 ms (reply 688.1, page 1.7, frame wait 0.0 left out)
+editor "507: six windows" before run 12/21: 693.4 ms (reply 690.3, page 3.1, frame wait 0.0 left out)
+editor "507: six windows" before run 13/21: 692.7 ms (reply 690.0, page 2.7, frame wait 0.0 left out)
+editor "507: six windows" after run 13/21: 694.0 ms (reply 692.2, page 1.8, frame wait 0.0 left out)
+editor "507: six windows" after run 14/21: 690.9 ms (reply 689.1, page 1.8, frame wait 0.0 left out)
+editor "507: six windows" before run 14/21: 695.0 ms (reply 692.1, page 2.9, frame wait 0.0 left out)
+editor "507: six windows" before run 15/21: 709.2 ms (reply 706.5, page 2.7, frame wait 0.0 left out)
+editor "507: six windows" after run 15/21: 722.3 ms (reply 720.3, page 2.0, frame wait 0.0 left out)
+editor "507: six windows" after run 16/21: 716.3 ms (reply 714.6, page 1.7, frame wait 0.0 left out)
+editor "507: six windows" before run 16/21: 711.4 ms (reply 709.0, page 2.4, frame wait 0.0 left out)
+editor "507: six windows" before run 17/21: 710.8 ms (reply 708.4, page 2.4, frame wait 0.0 left out)
+editor "507: six windows" after run 17/21: 772.3 ms (reply 770.5, page 1.8, frame wait 0.0 left out)
+editor "507: six windows" after run 18/21: 727.4 ms (reply 725.8, page 1.6, frame wait 0.0 left out)
+editor "507: six windows" before run 18/21: 712.0 ms (reply 709.0, page 3.0, frame wait 0.0 left out)
+editor "507: six windows" before run 19/21: 699.2 ms (reply 696.5, page 2.7, frame wait 0.0 left out)
+editor "507: six windows" after run 19/21: 694.3 ms (reply 692.6, page 1.7, frame wait 0.0 left out)
+editor "507: six windows" after run 20/21: 696.6 ms (reply 695.0, page 1.6, frame wait 0.0 left out)
+editor "507: six windows" before run 20/21: 691.4 ms (reply 688.5, page 2.9, frame wait 0.0 left out)
+editor "507: six windows" before run 21/21: 696.6 ms (reply 694.0, page 2.6, frame wait 0.0 left out)
+editor "507: six windows" after run 21/21: 695.9 ms (reply 694.2, page 1.7, frame wait 0.0 left out)
+editor "507: six windows": before 695.0 ms, after 697.4 ms, added 0.71%, share 0.40%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T03:19:01.008Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "8028f0d8bfcf57af6015dbae1e8814661a16bfa8",
+      "short": "8028f0d",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T03:52:32+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "editor",
+      "id": "507-six-windows",
+      "title": "507: six windows",
+      "edit": {
+        "how": "field",
+        "control": {
+          "selector": "#p-disc-radius",
+          "index": 0
+        },
+        "path": "nodes.disc.in.radius",
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 695,
+        "p25": 691.2999999970198,
+        "p75": 710.7999999970198,
+        "all": [
+          773.6999999955297,
+          693.3000000044703,
+          691.1999999955297,
+          717.2999999970198,
+          683.1000000014901,
+          687.0999999940395,
+          690.1000000014901,
+          787.1000000014901,
+          704.2999999970198,
+          688.8999999985099,
+          691.2999999970198,
+          693.3999999985099,
+          692.6999999955297,
+          695,
+          709.1999999955297,
+          711.3999999985099,
+          710.7999999970198,
+          712,
+          699.2000000029802,
+          691.3999999985099,
+          696.6000000014901
+        ]
+      },
+      "after": {
+        "median": 697.4000000059605,
+        "p25": 693.3999999985099,
+        "p75": 722.3000000044703,
+        "all": [
+          736.1000000014901,
+          719,
+          697.4000000059605,
+          736.8999999985099,
+          747.5,
+          693.3999999985099,
+          684.2999999970198,
+          698.7999999970198,
+          713.2999999970198,
+          684.1000000014901,
+          691,
+          689.7999999970198,
+          694,
+          690.8999999985099,
+          722.3000000044703,
+          716.2999999970198,
+          772.3000000044703,
+          727.4000000059605,
+          694.2999999970198,
+          696.6000000014901,
+          695.9000000059605
+        ]
+      },
+      "diff": 2.4000000059604645,
+      "pairDiff": {
+        "median": 4.899999998509884,
+        "p25": -4.100000001490116,
+        "p75": 13.100000008940697
+      },
+      "added": 0.0070503597100861634,
+      "sceneMs": 2.777541999999812,
+      "share": 0.0039986354716679455,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 692.1000000014901,
+          "p25": 688.6000000014901,
+          "p75": 708.3999999985099
+        },
+        "after": {
+          "median": 695.7000000029802,
+          "p25": 691.5,
+          "p75": 720.3000000044703
+        }
+      },
+      "page": {
+        "before": {
+          "median": 2.6999999955296516,
+          "p25": 2.5999999940395355,
+          "p75": 2.899999998509884
+        },
+        "after": {
+          "median": 1.7999999970197678,
+          "p25": 1.6999999955296516,
+          "p75": 1.8999999985098839
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 695,
+          "p25": 691.2999999970198,
+          "p75": 710.7999999970198,
+          "all": [
+            773.6999999955297,
+            693.3000000044703,
+            691.1999999955297,
+            717.2999999970198,
+            683.1000000014901,
+            687.0999999940395,
+            690.1000000014901,
+            787.1000000014901,
+            704.2999999970198,
+            688.8999999985099,
+            691.2999999970198,
+            693.3999999985099,
+            692.6999999955297,
+            695,
+            709.1999999955297,
+            711.3999999985099,
+            710.7999999970198,
+            712,
+            699.2000000029802,
+            691.3999999985099,
+            696.6000000014901
+          ]
+        },
+        "after": {
+          "median": 697.4000000059605,
+          "p25": 693.3999999985099,
+          "p75": 722.3000000044703,
+          "all": [
+            736.1000000014901,
+            719,
+            697.4000000059605,
+            736.8999999985099,
+            747.5,
+            693.3999999985099,
+            684.2999999970198,
+            698.7999999970198,
+            713.2999999970198,
+            684.1000000014901,
+            691,
+            689.7999999970198,
+            694,
+            690.8999999985099,
+            722.3000000044703,
+            716.2999999970198,
+            772.3000000044703,
+            727.4000000059605,
+            694.2999999970198,
+            696.6000000014901,
+            695.9000000059605
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

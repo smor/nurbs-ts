@@ -1,0 +1,280 @@
+editor "Wall bracket, with options (switches, a component)": opened on both builds in 5.7 s
+editor "Wall bracket, with options (switches, a component)" before warm-up 1: 608.4 ms (reply 605.3, page 3.1, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after warm-up 1: 574.3 ms (reply 571.7, page 2.6, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before warm-up 2: 581.8 ms (reply 578.8, page 3.0, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after warm-up 2: 569.5 ms (reply 567.1, page 2.4, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 1/21: 553.6 ms (reply 550.0, page 3.6, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 1/21: 551.6 ms (reply 549.4, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 2/21: 566.2 ms (reply 564.0, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 2/21: 571.7 ms (reply 569.0, page 2.7, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 3/21: 553.9 ms (reply 551.3, page 2.6, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 3/21: 553.9 ms (reply 551.9, page 2.0, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 4/21: 551.8 ms (reply 549.6, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 4/21: 550.5 ms (reply 547.7, page 2.8, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 5/21: 559.3 ms (reply 555.5, page 3.8, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 5/21: 583.4 ms (reply 581.2, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 6/21: 554.7 ms (reply 552.6, page 2.1, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 6/21: 553.1 ms (reply 550.2, page 2.9, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 7/21: 557.9 ms (reply 555.2, page 2.7, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 7/21: 549.6 ms (reply 547.4, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 8/21: 558.5 ms (reply 556.4, page 2.1, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 8/21: 556.2 ms (reply 553.3, page 2.9, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 9/21: 540.1 ms (reply 537.1, page 3.0, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 9/21: 555.5 ms (reply 552.4, page 3.1, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 10/21: 554.7 ms (reply 552.5, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 10/21: 566.1 ms (reply 563.6, page 2.5, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 11/21: 556.0 ms (reply 553.4, page 2.6, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 11/21: 575.7 ms (reply 573.6, page 2.1, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 12/21: 553.5 ms (reply 551.3, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 12/21: 553.5 ms (reply 550.9, page 2.6, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 13/21: 556.0 ms (reply 553.4, page 2.6, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 13/21: 556.1 ms (reply 554.0, page 2.1, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 14/21: 555.2 ms (reply 553.2, page 2.0, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 14/21: 547.5 ms (reply 544.8, page 2.7, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 15/21: 565.4 ms (reply 562.9, page 2.5, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 15/21: 548.0 ms (reply 546.1, page 1.9, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 16/21: 557.8 ms (reply 555.6, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 16/21: 554.0 ms (reply 551.6, page 2.4, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 17/21: 550.6 ms (reply 547.8, page 2.8, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 17/21: 552.9 ms (reply 551.0, page 1.9, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 18/21: 548.3 ms (reply 546.3, page 2.0, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 18/21: 548.3 ms (reply 545.4, page 2.9, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 19/21: 548.4 ms (reply 545.6, page 2.8, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 19/21: 571.2 ms (reply 569.1, page 2.1, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 20/21: 552.4 ms (reply 550.2, page 2.2, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 20/21: 598.1 ms (reply 595.4, page 2.7, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" before run 21/21: 555.0 ms (reply 552.6, page 2.4, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)" after run 21/21: 547.0 ms (reply 545.0, page 2.0, frame wait 0.0 left out)
+editor "Wall bracket, with options (switches, a component)": before 554.0 ms, after 554.7 ms, added 0.02%, share 0.50%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:18:13.702Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "editor",
+      "id": "wall-bracket-with-options-switches-a-component",
+      "title": "Wall bracket, with options (switches, a component)",
+      "edit": {
+        "how": "field",
+        "control": {
+          "selector": "#p-width-value",
+          "index": 0
+        },
+        "path": "nodes.width.in.value",
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 554,
+        "p25": 550.6000000014901,
+        "p75": 557.8999999985099,
+        "all": [
+          553.6000000014901,
+          571.7000000029802,
+          553.9000000059605,
+          550.5,
+          559.3000000044703,
+          553.1000000014901,
+          557.8999999985099,
+          556.2000000029802,
+          540.1000000014901,
+          566.1000000014901,
+          556,
+          553.5,
+          556,
+          547.5,
+          565.4000000059605,
+          554,
+          550.6000000014901,
+          548.2999999970198,
+          548.4000000059605,
+          598.0999999940395,
+          555
+        ]
+      },
+      "after": {
+        "median": 554.6999999955297,
+        "p25": 551.7999999970198,
+        "p75": 557.7999999970198,
+        "all": [
+          551.5999999940395,
+          566.1999999955297,
+          553.8999999985099,
+          551.7999999970198,
+          583.3999999985099,
+          554.6999999955297,
+          549.6000000014901,
+          558.5,
+          555.5,
+          554.7000000029802,
+          575.7000000029802,
+          553.5,
+          556.1000000014901,
+          555.1999999955297,
+          548,
+          557.7999999970198,
+          552.9000000059605,
+          548.2999999970198,
+          571.2000000029802,
+          552.3999999985099,
+          547
+        ]
+      },
+      "diff": 0.6999999955296516,
+      "pairDiff": {
+        "median": 0.10000000149011612,
+        "p25": -5.500000007450581,
+        "p75": 3.7999999970197678
+      },
+      "added": 0.00018050541785219517,
+      "sceneMs": 2.786540999999488,
+      "share": 0.00504887306983042,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 551.6000000014901,
+          "p25": 547.8000000044703,
+          "p75": 555.1999999955297
+        },
+        "after": {
+          "median": 552.3999999985099,
+          "p25": 549.6000000014901,
+          "p75": 555.6000000014901
+        }
+      },
+      "page": {
+        "before": {
+          "median": 2.7000000029802322,
+          "p25": 2.600000001490116,
+          "p75": 2.899999998509884
+        },
+        "after": {
+          "median": 2.100000001490116,
+          "p25": 2,
+          "p75": 2.1999999955296516
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 554,
+          "p25": 550.6000000014901,
+          "p75": 557.8999999985099,
+          "all": [
+            553.6000000014901,
+            571.7000000029802,
+            553.9000000059605,
+            550.5,
+            559.3000000044703,
+            553.1000000014901,
+            557.8999999985099,
+            556.2000000029802,
+            540.1000000014901,
+            566.1000000014901,
+            556,
+            553.5,
+            556,
+            547.5,
+            565.4000000059605,
+            554,
+            550.6000000014901,
+            548.2999999970198,
+            548.4000000059605,
+            598.0999999940395,
+            555
+          ]
+        },
+        "after": {
+          "median": 554.6999999955297,
+          "p25": 551.7999999970198,
+          "p75": 557.7999999970198,
+          "all": [
+            551.5999999940395,
+            566.1999999955297,
+            553.8999999985099,
+            551.7999999970198,
+            583.3999999985099,
+            554.6999999955297,
+            549.6000000014901,
+            558.5,
+            555.5,
+            554.7000000029802,
+            575.7000000029802,
+            553.5,
+            556.1000000014901,
+            555.1999999955297,
+            548,
+            557.7999999970198,
+            552.9000000059605,
+            548.2999999970198,
+            571.2000000029802,
+            552.3999999985099,
+            547
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

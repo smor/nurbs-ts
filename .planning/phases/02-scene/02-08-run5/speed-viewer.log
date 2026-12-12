@@ -1,0 +1,21 @@
+viewer Exact circle: the scene 0.19 ms of the worker's 0.5 ms
+viewer Interpolated trefoil: the scene 0.05 ms of the worker's 0.6 ms
+viewer Fitted superellipse: the scene 0.04 ms of the worker's 0.6 ms
+viewer Handle rail: the scene 0.04 ms of the worker's 0.2 ms
+viewer Sphere: the scene 0.27 ms of the worker's 4.7 ms
+viewer Torus: the scene 0.26 ms of the worker's 4.7 ms
+viewer Saddle: the scene 0.16 ms of the worker's 4.6 ms
+viewer Vessel wall: the scene 0.31 ms of the worker's 11.9 ms
+viewer Sculpted grip: the scene 0.36 ms of the worker's 12.1 ms
+viewer Mug with filleted handle: the scene 2.56 ms of the worker's 121.1 ms
+viewer Boss, circular fillet (G1): the scene 1.79 ms of the worker's 235.8 ms
+viewer Box, G2 corners: the scene 1.96 ms of the worker's 832.7 ms
+viewer Boss, G2 fillet: the scene 2.27 ms of the worker's 246.6 ms
+viewer Appliance lid: the scene 2.79 ms of the worker's 976.5 ms
+viewer Measuring cup: the scene 3.78 ms of the worker's 760.8 ms
+viewer Appliance base: the scene 2.48 ms of the worker's 81.1 ms
+viewer Capped pipe: the scene 0.58 ms of the worker's 117.5 ms
+viewer Appliance base mesh: the scene 0.44 ms of the worker's 32.6 ms
+viewer Mesh with holes: the scene 0.61 ms of the worker's 15.3 ms
+viewer Two cubes on one edge: the scene 0.01 ms of the worker's 0.0 ms
+speed: 0 samples at 57d1242, 0 over 5%

@@ -1,0 +1,277 @@
+viewer "Mug with filleted handle": opened on both builds in 3.6 s
+viewer "Mug with filleted handle" before warm-up 1: 172.1 ms (reply 124.0, page 48.1, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after warm-up 1: 203.0 ms (reply 126.4, page 76.6, frame wait 8.0 left out)
+viewer "Mug with filleted handle" before warm-up 2: 210.6 ms (reply 113.2, page 97.4, frame wait 35.4 left out)
+viewer "Mug with filleted handle" after warm-up 2: 202.2 ms (reply 124.2, page 78.0, frame wait 6.2 left out)
+viewer "Mug with filleted handle" before run 1/21: 213.9 ms (reply 117.6, page 96.3, frame wait 10.0 left out)
+viewer "Mug with filleted handle" after run 1/21: 239.2 ms (reply 127.4, page 111.8, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 2/21: 205.9 ms (reply 134.1, page 71.8, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 2/21: 223.8 ms (reply 118.6, page 105.2, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 3/21: 224.2 ms (reply 123.6, page 100.6, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 3/21: 226.9 ms (reply 127.6, page 99.3, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 4/21: 235.7 ms (reply 132.4, page 103.3, frame wait 19.5 left out)
+viewer "Mug with filleted handle" before run 4/21: 222.6 ms (reply 121.6, page 101.0, frame wait 16.9 left out)
+viewer "Mug with filleted handle" before run 5/21: 208.1 ms (reply 129.3, page 78.8, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 5/21: 225.4 ms (reply 126.9, page 98.5, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 6/21: 232.3 ms (reply 134.2, page 98.1, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 6/21: 189.6 ms (reply 120.9, page 68.7, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 7/21: 226.4 ms (reply 124.1, page 102.3, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 7/21: 221.2 ms (reply 125.2, page 96.0, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 8/21: 231.9 ms (reply 139.8, page 92.1, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 8/21: 226.4 ms (reply 119.0, page 107.4, frame wait 8.3 left out)
+viewer "Mug with filleted handle" before run 9/21: 220.9 ms (reply 122.1, page 98.8, frame wait 4.8 left out)
+viewer "Mug with filleted handle" after run 9/21: 234.6 ms (reply 126.5, page 108.1, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 10/21: 226.1 ms (reply 134.2, page 91.9, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 10/21: 220.7 ms (reply 120.7, page 100.0, frame wait 0.6 left out)
+viewer "Mug with filleted handle" before run 11/21: 231.3 ms (reply 128.1, page 103.2, frame wait 7.4 left out)
+viewer "Mug with filleted handle" after run 11/21: 228.8 ms (reply 130.1, page 98.7, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 12/21: 230.7 ms (reply 129.4, page 101.3, frame wait 4.5 left out)
+viewer "Mug with filleted handle" before run 12/21: 221.6 ms (reply 119.1, page 102.5, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 13/21: 215.4 ms (reply 121.9, page 93.5, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 13/21: 212.5 ms (reply 123.4, page 89.1, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 14/21: 236.2 ms (reply 133.0, page 103.2, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 14/21: 204.7 ms (reply 124.2, page 80.5, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 15/21: 218.0 ms (reply 123.5, page 94.5, frame wait 12.5 left out)
+viewer "Mug with filleted handle" after run 15/21: 204.8 ms (reply 124.2, page 80.6, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 16/21: 225.5 ms (reply 128.5, page 97.0, frame wait 7.6 left out)
+viewer "Mug with filleted handle" before run 16/21: 221.8 ms (reply 122.3, page 99.5, frame wait 13.1 left out)
+viewer "Mug with filleted handle" before run 17/21: 186.7 ms (reply 123.0, page 63.7, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 17/21: 226.2 ms (reply 126.9, page 99.3, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 18/21: 233.0 ms (reply 134.1, page 98.9, frame wait 1.7 left out)
+viewer "Mug with filleted handle" before run 18/21: 213.5 ms (reply 119.5, page 94.0, frame wait 17.1 left out)
+viewer "Mug with filleted handle" before run 19/21: 230.1 ms (reply 124.2, page 105.9, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 19/21: 227.3 ms (reply 126.8, page 100.5, frame wait 0.0 left out)
+viewer "Mug with filleted handle" after run 20/21: 230.8 ms (reply 133.5, page 97.3, frame wait 1.9 left out)
+viewer "Mug with filleted handle" before run 20/21: 220.8 ms (reply 122.6, page 98.2, frame wait 0.0 left out)
+viewer "Mug with filleted handle" before run 21/21: 217.9 ms (reply 122.3, page 95.6, frame wait 13.6 left out)
+viewer "Mug with filleted handle" after run 21/21: 227.7 ms (reply 131.4, page 96.3, frame wait 0.0 left out)
+viewer "Mug with filleted handle": before 220.8 ms, after 227.7 ms, added 4.12%, share 4.17%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T00:40:38.200Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "78da2fc2215b3f3eac24364d58adf4a71b4d2156",
+      "short": "78da2fc",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:54:39+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "mug",
+      "title": "Mug with filleted handle",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 220.79999999701977,
+        "p25": 213.90000000745022,
+        "p75": 223.80000000447035,
+        "all": [
+          213.90000000745022,
+          223.80000000447035,
+          224.20000000298023,
+          222.60000000446962,
+          208.10000000149012,
+          189.60000000149012,
+          226.39999999850988,
+          226.40000000000146,
+          220.9000000044689,
+          220.69999999702122,
+          231.29999999404026,
+          221.59999999403954,
+          215.39999999850988,
+          204.70000000298023,
+          218,
+          221.79999999701977,
+          186.69999999552965,
+          213.50000000149157,
+          230.10000000149012,
+          220.79999999701977,
+          217.9000000044689
+        ]
+      },
+      "after": {
+        "median": 227.69999999552965,
+        "p25": 225.49999999254942,
+        "p75": 232.29999999701977,
+        "all": [
+          239.19999999552965,
+          205.89999999850988,
+          226.89999999850988,
+          235.69999999850916,
+          225.40000000596046,
+          232.29999999701977,
+          221.19999999552965,
+          231.89999999850988,
+          234.60000000149012,
+          226.10000000149012,
+          228.80000000447035,
+          230.69999999552965,
+          212.5,
+          236.19999999552965,
+          204.80000000447035,
+          225.49999999254942,
+          226.19999999552965,
+          232.99999999850843,
+          227.29999999701977,
+          230.79999999403663,
+          227.69999999552965
+        ]
+      },
+      "diff": 6.899999998509884,
+      "pairDiff": {
+        "median": 9.100000001490116,
+        "p25": -2.4999999895699148,
+        "p75": 17.30000000447035
+      },
+      "added": 0.04121376812324702,
+      "sceneMs": 9.105207999999948,
+      "share": 0.04165336198945742,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 122.29999999701977,
+          "p25": 120.69999999552965,
+          "p75": 123.60000000149012
+        },
+        "after": {
+          "median": 129.39999999850988,
+          "p25": 126.89999999850988,
+          "p75": 133.5
+        }
+      },
+      "page": {
+        "before": {
+          "median": 98.80000000297878,
+          "p25": 94.00000000149157,
+          "p75": 102.29999999701977
+        },
+        "after": {
+          "median": 98.5,
+          "p25": 96,
+          "p75": 100.5
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 224.20000000298023,
+          "p25": 220.79999999701977,
+          "p75": 230.60000000149012,
+          "all": [
+            223.90000000596046,
+            223.80000000447035,
+            224.20000000298023,
+            239.5,
+            208.10000000149012,
+            189.60000000149012,
+            226.39999999850988,
+            234.69999999552965,
+            225.70000000298023,
+            221.29999999701977,
+            238.69999999552965,
+            221.59999999403954,
+            215.39999999850988,
+            204.70000000298023,
+            230.5,
+            234.89999999850988,
+            186.69999999552965,
+            230.60000000149012,
+            230.10000000149012,
+            220.79999999701977,
+            231.5
+          ]
+        },
+        "after": {
+          "median": 228.80000000447035,
+          "p25": 226.10000000149012,
+          "p75": 234.60000000149012,
+          "all": [
+            239.19999999552965,
+            205.89999999850988,
+            226.89999999850988,
+            255.20000000298023,
+            225.40000000596046,
+            232.29999999701977,
+            221.19999999552965,
+            231.89999999850988,
+            234.60000000149012,
+            226.10000000149012,
+            228.80000000447035,
+            235.19999999552965,
+            212.5,
+            236.19999999552965,
+            204.80000000447035,
+            233.09999999403954,
+            226.19999999552965,
+            234.70000000298023,
+            227.29999999701977,
+            232.69999999552965,
+            227.69999999552965
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 9.999999998510248
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

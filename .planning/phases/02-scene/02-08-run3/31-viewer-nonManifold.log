@@ -1,0 +1,279 @@
+viewer "Two cubes on one edge": opened on both builds in 2.4 s
+viewer "Two cubes on one edge" before warm-up 1: 12.2 ms (reply 0.2, page 12.0, frame wait 10.3 left out)
+viewer "Two cubes on one edge" after warm-up 1: 10.3 ms (reply 0.3, page 10.0, frame wait 10.5 left out)
+viewer "Two cubes on one edge" before warm-up 2: 10.0 ms (reply 0.3, page 9.7, frame wait 0.0 left out)
+viewer "Two cubes on one edge" after warm-up 2: 11.2 ms (reply 0.4, page 10.8, frame wait 10.4 left out)
+viewer "Two cubes on one edge" before run 1/21: 11.3 ms (reply 0.2, page 11.1, frame wait 10.2 left out)
+viewer "Two cubes on one edge" after run 1/21: 10.6 ms (reply 0.3, page 10.3, frame wait 10.4 left out)
+viewer "Two cubes on one edge" after run 2/21: 9.7 ms (reply 0.3, page 9.4, frame wait 10.8 left out)
+viewer "Two cubes on one edge" before run 2/21: 11.6 ms (reply 0.2, page 11.4, frame wait 9.0 left out)
+viewer "Two cubes on one edge" before run 3/21: 11.6 ms (reply 0.2, page 11.4, frame wait 9.1 left out)
+viewer "Two cubes on one edge" after run 3/21: 9.7 ms (reply 0.3, page 9.4, frame wait 10.6 left out)
+viewer "Two cubes on one edge" after run 4/21: 9.7 ms (reply 0.2, page 9.5, frame wait 0.8 left out)
+viewer "Two cubes on one edge" before run 4/21: 11.4 ms (reply 0.2, page 11.2, frame wait 12.8 left out)
+viewer "Two cubes on one edge" before run 5/21: 11.9 ms (reply 0.2, page 11.7, frame wait 8.7 left out)
+viewer "Two cubes on one edge" after run 5/21: 9.9 ms (reply 0.2, page 9.7, frame wait 10.3 left out)
+viewer "Two cubes on one edge" after run 6/21: 9.7 ms (reply 0.3, page 9.4, frame wait 6.6 left out)
+viewer "Two cubes on one edge" before run 6/21: 9.9 ms (reply 0.2, page 9.7, frame wait 9.2 left out)
+viewer "Two cubes on one edge" before run 7/21: 9.2 ms (reply 0.2, page 9.0, frame wait 9.6 left out)
+viewer "Two cubes on one edge" after run 7/21: 10.4 ms (reply 0.3, page 10.1, frame wait 7.4 left out)
+viewer "Two cubes on one edge" after run 8/21: 9.5 ms (reply 0.3, page 9.2, frame wait 10.5 left out)
+viewer "Two cubes on one edge" before run 8/21: 9.5 ms (reply 0.2, page 9.3, frame wait 10.8 left out)
+viewer "Two cubes on one edge" before run 9/21: 9.6 ms (reply 0.2, page 9.4, frame wait 11.1 left out)
+viewer "Two cubes on one edge" after run 9/21: 10.1 ms (reply 0.3, page 9.8, frame wait 12.6 left out)
+viewer "Two cubes on one edge" after run 10/21: 10.0 ms (reply 0.3, page 9.7, frame wait 9.9 left out)
+viewer "Two cubes on one edge" before run 10/21: 9.4 ms (reply 0.1, page 9.3, frame wait 10.8 left out)
+viewer "Two cubes on one edge" before run 11/21: 9.8 ms (reply 0.3, page 9.5, frame wait 9.3 left out)
+viewer "Two cubes on one edge" after run 11/21: 11.3 ms (reply 0.2, page 11.1, frame wait 14.2 left out)
+viewer "Two cubes on one edge" after run 12/21: 10.3 ms (reply 0.3, page 10.0, frame wait 6.9 left out)
+viewer "Two cubes on one edge" before run 12/21: 9.5 ms (reply 0.2, page 9.3, frame wait 10.8 left out)
+viewer "Two cubes on one edge" before run 13/21: 9.5 ms (reply 0.2, page 9.3, frame wait 6.1 left out)
+viewer "Two cubes on one edge" after run 13/21: 10.2 ms (reply 0.2, page 10.0, frame wait 10.9 left out)
+viewer "Two cubes on one edge" after run 14/21: 10.6 ms (reply 0.3, page 10.3, frame wait 10.1 left out)
+viewer "Two cubes on one edge" before run 14/21: 9.7 ms (reply 0.2, page 9.5, frame wait 10.8 left out)
+viewer "Two cubes on one edge" before run 15/21: 9.7 ms (reply 0.2, page 9.5, frame wait 12.3 left out)
+viewer "Two cubes on one edge" after run 15/21: 10.5 ms (reply 0.2, page 10.3, frame wait 9.9 left out)
+viewer "Two cubes on one edge" after run 16/21: 10.4 ms (reply 0.4, page 10.0, frame wait 10.0 left out)
+viewer "Two cubes on one edge" before run 16/21: 10.1 ms (reply 0.2, page 9.9, frame wait 10.5 left out)
+viewer "Two cubes on one edge" before run 17/21: 9.6 ms (reply 0.1, page 9.5, frame wait 12.0 left out)
+viewer "Two cubes on one edge" after run 17/21: 10.4 ms (reply 0.2, page 10.2, frame wait 9.4 left out)
+viewer "Two cubes on one edge" after run 18/21: 10.4 ms (reply 0.3, page 10.1, frame wait 11.2 left out)
+viewer "Two cubes on one edge" before run 18/21: 9.7 ms (reply 0.2, page 9.5, frame wait 10.5 left out)
+viewer "Two cubes on one edge" before run 19/21: 9.7 ms (reply 0.1, page 9.6, frame wait 10.6 left out)
+viewer "Two cubes on one edge" after run 19/21: 10.5 ms (reply 0.3, page 10.2, frame wait 10.1 left out)
+viewer "Two cubes on one edge" after run 20/21: 10.6 ms (reply 0.3, page 10.3, frame wait 10.0 left out)
+viewer "Two cubes on one edge" before run 20/21: 9.7 ms (reply 0.2, page 9.5, frame wait 10.3 left out)
+viewer "Two cubes on one edge" before run 21/21: 10.5 ms (reply 0.3, page 10.2, frame wait 10.2 left out)
+viewer "Two cubes on one edge" after run 21/21: 11.3 ms (reply 0.3, page 11.0, frame wait 9.6 left out)
+viewer "Two cubes on one edge": before 9.7 ms, after 10.4 ms, added 7.22%, share 0.08%, adds 7.22% to the edit, over 5%
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T00:50:11.701Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "78da2fc2215b3f3eac24364d58adf4a71b4d2156",
+      "short": "78da2fc",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:54:39+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "nonManifold",
+      "title": "Two cubes on one edge",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 9.699999998509156,
+        "p25": 9.599999995531107,
+        "p75": 10.49999999404099,
+        "all": [
+          11.299999994039354,
+          11.599999998509702,
+          11.600000000000364,
+          11.399999998509884,
+          11.899999997020132,
+          9.899999998509884,
+          9.199999995529652,
+          9.499999997020495,
+          9.59999999701904,
+          9.399999998509884,
+          9.799999997019768,
+          9.499999998508429,
+          9.499999995528924,
+          9.699999995529652,
+          9.69999999403808,
+          10.09999999701904,
+          9.599999995531107,
+          9.700000002980232,
+          9.69999999403808,
+          9.699999998509156,
+          10.49999999404099
+        ]
+      },
+      "after": {
+        "median": 10.399999994038808,
+        "p25": 9.900000001489389,
+        "p75": 10.500000001491571,
+        "all": [
+          10.600000001490116,
+          9.70000000149048,
+          9.699999997019404,
+          9.699999995529652,
+          9.900000001489389,
+          9.699999997019404,
+          10.40000000298096,
+          9.499999997020495,
+          10.099999995529288,
+          10,
+          11.299999995528196,
+          10.300000002978777,
+          10.199999995529652,
+          10.600000001490116,
+          10.499999995528924,
+          10.399999994038808,
+          10.399999998509884,
+          10.399999997018313,
+          10.500000001491571,
+          10.59999998956846,
+          11.299999995528196
+        ]
+      },
+      "diff": 0.6999999955296516,
+      "pairDiff": {
+        "median": 0.6999999940380803,
+        "p25": -0.20000000149047992,
+        "p75": 0.8000000044703484
+      },
+      "added": 0.07216494785006876,
+      "sceneMs": 0.00866699999460252,
+      "share": 0.0008340604616914897,
+      "ok": false,
+      "why": [
+        "adds 7.22% to the edit, over 5%"
+      ],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 0.20000000298023224,
+          "p25": 0.19999999552965164,
+          "p75": 0.20000000298023224
+        },
+        "after": {
+          "median": 0.29999999701976776,
+          "p25": 0.20000000298023224,
+          "p75": 0.29999999701976776
+        }
+      },
+      "page": {
+        "before": {
+          "median": 9.5,
+          "p25": 9.399999994038808,
+          "p75": 10.199999997021223
+        },
+        "after": {
+          "median": 10.00000000595901,
+          "p25": 9.699999998509156,
+          "p75": 10.299999992548692
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 20.5,
+          "p25": 20.200000002980232,
+          "p75": 20.700000002980232,
+          "all": [
+            21.5,
+            20.600000001490116,
+            20.700000002980232,
+            24.200000002980232,
+            20.600000001490116,
+            19.100000001490116,
+            18.799999997019768,
+            20.299999997019768,
+            20.700000002980232,
+            20.200000002980232,
+            19.100000001490116,
+            20.30000000447035,
+            15.600000001490116,
+            20.5,
+            22,
+            20.600000001490116,
+            21.600000001490116,
+            20.200000002980232,
+            20.299999997019768,
+            20,
+            20.69999999552965
+          ]
+        },
+        "after": {
+          "median": 20.399999998509884,
+          "p25": 19.899999998509884,
+          "p75": 20.899999998509884,
+          "all": [
+            21,
+            20.5,
+            20.299999997019768,
+            10.5,
+            20.200000002980232,
+            16.299999997019768,
+            17.80000000447035,
+            20,
+            22.69999999552965,
+            19.899999998509884,
+            25.5,
+            17.200000002980232,
+            21.099999994039536,
+            20.700000002980232,
+            20.399999998509884,
+            20.399999998509884,
+            19.799999997019768,
+            21.600000001490116,
+            20.600000001490116,
+            20.599999994039536,
+            20.899999998509884
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 10.5,
+          "p25": 9.300000004470348,
+          "p75": 10.800000004470348
+        },
+        "after": {
+          "median": 10.099999999998545,
+          "p25": 9.600000002981687,
+          "p75": 10.600000000000364
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,206 @@
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "repeat": 1,
+  "made": "2026-12-12T13:45:55.082Z",
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "292fd0811efbc1bb66946573c9ae4c745266e960",
+      "short": "292fd08",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T14:45:31+01:00"
+    }
+  },
+  "apps": [
+    {
+      "app": "editor",
+      "samples": [
+        {
+          "id": "art-nouveau-vase",
+          "title": "Art nouveau vase",
+          "before": "editor/art-nouveau-vase.before.png",
+          "after": "editor/art-nouveau-vase.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "vine-column",
+          "title": "Vine column",
+          "before": "editor/vine-column.before.png",
+          "after": "editor/vine-column.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "fern-sprout",
+          "title": "Fern sprout",
+          "before": "editor/fern-sprout.before.png",
+          "after": "editor/fern-sprout.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "tulip-lamp",
+          "title": "Tulip lamp",
+          "before": "editor/tulip-lamp.before.png",
+          "after": "editor/tulip-lamp.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "helix-frames-planes-facing-every-way",
+          "title": "Helix frames: planes facing every way",
+          "before": "editor/helix-frames-planes-facing-every-way.before.png",
+          "after": "editor/helix-frames-planes-facing-every-way.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "pottery-of-ancient-italy-by-period-and-form",
+          "title": "Pottery of ancient Italy, by period and form",
+          "before": "editor/pottery-of-ancient-italy-by-period-and-form.before.png",
+          "after": "editor/pottery-of-ancient-italy-by-period-and-form.after.png",
+          "width": 621,
+          "height": 384,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.toolbar",
+            "20 x g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "37 x div.react-flow__node.react-flow__node-g.nopan.selectable.draggable",
+            "4 x div.react-flow__handle.react-flow__handle-left.nodrag.nopan.h-solid.target.connectable.connectablestart.connectableend.connectionindicator",
+            "16 x div.react-flow__handle.react-flow__handle-left.nodrag.nopan.h-number.target.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "wall-bracket-with-options-switches-a-component",
+          "title": "Wall bracket, with options (switches, a component)",
+          "before": "editor/wall-bracket-with-options-switches-a-component.before.png",
+          "after": "editor/wall-bracket-with-options-switches-a-component.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "2 x div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        },
+        {
+          "id": "box-less-a-cone-rounded",
+          "title": "Box less a cone, rounded",
+          "before": "editor/box-less-a-cone-rounded.before.png",
+          "after": "editor/box-less-a-cone-rounded.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "crank-and-connecting-rod",
+          "title": "Crank and connecting rod",
+          "before": "editor/crank-and-connecting-rod.before.png",
+          "after": "editor/crank-and-connecting-rod.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": []
+        },
+        {
+          "id": "507-flywheel-with-a-pin",
+          "title": "507: flywheel with a pin",
+          "before": "editor/507-flywheel-with-a-pin.before.png",
+          "after": "editor/507-flywheel-with-a-pin.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "4 x g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "3 x div.react-flow__node.react-flow__node-g.nopan.selectable.draggable"
+          ]
+        },
+        {
+          "id": "507-six-windows",
+          "title": "507: six windows",
+          "before": "editor/507-six-windows.before.png",
+          "after": "editor/507-six-windows.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "2 x g.react-flow__edge.react-flow__edge-wire.e-solid.nopan.selectable",
+            "2 x div.react-flow__node.react-flow__node-g.nopan.selectable.draggable"
+          ]
+        },
+        {
+          "id": "507-rim-and-spoke",
+          "title": "507: rim and spoke",
+          "before": "editor/507-rim-and-spoke.before.png",
+          "after": "editor/507-rim-and-spoke.after.png",
+          "width": 320,
+          "height": 338,
+          "differing": 0,
+          "sizes": null,
+          "diff": null,
+          "hidden": [
+            "div.react-flow__handle.react-flow__handle-right.nodrag.nopan.h-solid.source.connectable.connectablestart.connectableend.connectionindicator"
+          ]
+        }
+      ]
+    }
+  ]
+}

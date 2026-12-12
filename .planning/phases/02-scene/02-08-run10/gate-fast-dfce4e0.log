@@ -1,0 +1,2614 @@
+
+> nurbs-ts@4.0.0-alpha.0 gate:fast
+> npm run layers && npm run lint && npm run ratchets && npm run audit:tools && npm run build && node scripts/gate-fast.mjs
+
+
+> nurbs-ts@4.0.0-alpha.0 layers
+> node scripts/check-layers.mjs
+
+Layering: every import in src/ follows docs/packages.md.
+
+> nurbs-ts@4.0.0-alpha.0 lint
+> eslint . --max-warnings $npm_package_config_maxLintWarnings
+
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/playground/main.ts
+  330:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  527:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  528:12  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  528:57  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/core/Mat.ts
+  26:13  warning  The value assigned to 'j' is not used in subsequent statements  no-useless-assignment
+  27:13  warning  The value assigned to 'k' is not used in subsequent statements  no-useless-assignment
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/core/Minimizer.ts
+  22:22  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/core/Serialization.ts
+  14:14  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  17:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  17:30  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  20:16  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  21:40  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  27:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  27:30  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  30:14  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/core/SurfaceBoundingBoxTree.ts
+  27:13  warning  The value assigned to 'divisible' is not used in subsequent statements  no-useless-assignment
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/eval/Eval.ts
+   245:13  warning  The value assigned to 'dd' is not used in subsequent statements      no-useless-assignment
+   450:29  warning  Unexpected any. Specify a different type                             @typescript-eslint/no-explicit-any
+   529:26  warning  Unexpected any. Specify a different type                             @typescript-eslint/no-explicit-any
+   590:26  warning  Unexpected any. Specify a different type                             @typescript-eslint/no-explicit-any
+   692:13  warning  The value assigned to 'dd' is not used in subsequent statements      no-useless-assignment
+   906:13  warning  The value assigned to 'temp' is not used in subsequent statements    no-useless-assignment
+   907:13  warning  The value assigned to 'temp2' is not used in subsequent statements   no-useless-assignment
+   976:13  warning  The value assigned to 'saved' is not used in subsequent statements   no-useless-assignment
+   977:13  warning  The value assigned to 'temp' is not used in subsequent statements    no-useless-assignment
+   999:13  warning  The value assigned to 's1' is not used in subsequent statements      no-useless-assignment
+  1000:13  warning  The value assigned to 's2' is not used in subsequent statements      no-useless-assignment
+  1001:13  warning  The value assigned to 'd' is not used in subsequent statements       no-useless-assignment
+  1002:13  warning  The value assigned to 'rk' is not used in subsequent statements      no-useless-assignment
+  1003:13  warning  The value assigned to 'pk' is not used in subsequent statements      no-useless-assignment
+  1004:13  warning  The value assigned to 'j1' is not used in subsequent statements      no-useless-assignment
+  1005:13  warning  The value assigned to 'j2' is not used in subsequent statements      no-useless-assignment
+  1111:13  warning  The value assigned to 'saved' is not used in subsequent statements   no-useless-assignment
+  1112:13  warning  The value assigned to 'temp' is not used in subsequent statements    no-useless-assignment
+  1330:13  warning  The value assigned to 'wt' is not used in subsequent statements      no-useless-assignment
+  1331:13  warning  The value assigned to 'ref_pt' is not used in subsequent statements  no-useless-assignment
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/eval/Intersect.ts
+  894:13  warning  The value assigned to 'mi' is not used in subsequent statements  no-useless-assignment
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/eval/Make.ts
+  277:13  warning  The value assigned to 'numArcs' is not used in subsequent statements  no-useless-assignment
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/eval/Modify.ts
+  640:11  warning  The value assigned to 'alpha' is not used in subsequent statements  no-useless-assignment
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/eval/Tess.ts
+  60:7  warning  The value assigned to 'u' is not used in subsequent statements  no-useless-assignment
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/geom/NurbsCurve.ts
+  243:36  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/solid/BrepBoolean.ts
+   427:33  warning  The value assigned to 'skipped' is not used in subsequent statements  no-useless-assignment
+  1246:99  warning  Unexpected any. Specify a different type                              @typescript-eslint/no-explicit-any
+
+/Users/mor/dev/nurbs-ts/.claude/worktrees/194-scene-apps/src/solid/ProfileSweep.ts
+  240:13  warning  The value assigned to 'scale' is not used in subsequent statements  no-useless-assignment
+
+✖ 44 problems (0 errors, 44 warnings)
+
+
+> nurbs-ts@4.0.0-alpha.0 ratchets
+> node scripts/check-ratchets.mjs && node scripts/audit-strictness.mjs --check
+
+ratchets: no gate loosened relative to origin/main
+strictness: no count rose relative to origin/main (tolerance-literals 455, silent-catches 11)
+
+> nurbs-ts@4.0.0-alpha.0 audit:tools
+> node scripts/audit-tools.mjs
+
+audit-tools: tsc --noUncheckedIndexedAccess: 9351 errors in 75 files
+audit-tools: tsc --exactOptionalPropertyTypes: 37 errors in 10 files
+audit-tools: tsc --strictPropertyInitialization: 10 errors in 3 files
+audit-tools: import cycles: 12
+audit-tools: knip: 0 findings
+audit-tools: matches quality-baseline.json
+
+> nurbs-ts@4.0.0-alpha.0 build
+> tsc -p .
+
+gate:fast: 43 files changed since origin/main (a22461b1); @slow tests of 33 spec files: test507.cjs testBoolean.cjs testCeramics.cjs testClearance.cjs testDeterminism.cjs testEditorMeshes.cjs testEditorScene.cjs testEngineScene.cjs testExtrusion.cjs testFaceNames.cjs testFillet.cjs testFormats.cjs testFreeform.cjs testGates.cjs testGrowth.cjs testImplicit.cjs testInspect.cjs testLathe.cjs testMakeable.cjs testModel.cjs testNodes.cjs testPrimitives.cjs testProfileSweep.cjs testScene.cjs testScenePage.cjs testSceneShelf.cjs testSceneSpeed.cjs testShell.cjs testShellBoolean.cjs testShellMesh.cjs testSwitches.cjs testViewScene.cjs testViewerScene.cjs
+
+
+  verb.core.BoundingBox.init
+    ✔ should allow array of point arguments
+
+  verb.core.BoundingBox.intersects
+    ✔ returns expected results
+
+  verb.core.BoundingBox.intersect
+    ✔ returns expected results
+
+  verb.core.BoundingBox.intervalsOverlap
+    ✔ returns expected results
+
+  verb.core.BoundingBox.contains
+    ✔ returns expected results
+
+  verb.core.BoundingBox.contains
+    ✔ BoundingBox.clear
+
+  verb.core.BoundingBox.getAxisLength
+    ✔ should return correct value
+
+  verb.core.BoundingBox.getLongestAxis
+    ✔ should return correct value
+
+  verb.core.BoundingBox.getAxisLength
+    ✔ should return 0 when given out of bounds index
+
+  verb.core.BoundingBox.getAxisLength
+    ✔ should return 0 when given out of bounds index
+
+  verb.core.BoundingBox.clear
+    ✔ should set initialized to false
+
+  verb.eval.AdaptiveRefinementNode.constructor
+    ✔ can be instantiated
+
+  verb.eval.AdaptiveRefinementNode.getEdgeCorners
+    ✔ returns expected result for node without children
+    ✔ returns expected result for node with children
+    ✔ returns expected result for node with nested children
+
+  verb.eval.AdaptiveRefinementNode.getAllCorners
+    ✔ returns expected result for edge with more vertices on opposite side
+    ✔ returns expected result for edge with neighbors that has with lesser number of vertices on opposite side
+
+  verb.core.Vec.signedAngleBetween
+    ✔ computes correct area for triangular prism
+
+  verb.core.Trig.isPointInPlane
+    ✔ works for a few basic cases
+
+  verb.eval.AdaptiveRefinementNode.divide
+    ✔ can be called with options.minDepth
+    ✔ can be called with no options provided
+
+  verb.core.Trig.distToSegment
+    ✔ works for simple case
+
+  verb.eval.AdaptiveRefinementNode.evalSrf
+    ✔ works as expected
+
+  verb.eval.AdaptiveRefinementNode.triangulate
+    ✔ can triangulate a square, planar surface with no options defined
+    ✔ can triangulate a warped surface with no options defined
+    ✔ can triangulate a node with children
+    ✔ can triangulate a node with children and un-nested neighbors
+    ✔ can triangulate a node with children and equally nested neighbors
+    ✔ can triangulate a node with children and more nested neighbors
+
+  verb.core.Mat.solve
+    ✔ can solve simple case
+    ✔ can solve complex case
+
+  verb.core.Mesh.makeMeshAabb
+    ✔ should return correct result for planar mesh
+    ✔ makeMeshAabb should return correct result for non-planar mesh
+
+  verb.core.Mesh.getTriangleCentroid
+    ✔ should return origin for zeroed triangle
+    ✔ should return correct value
+
+  verb.eval.Eval.getMinCoordOnAxis
+    ✔ should return correct value
+
+  verb.core.Mesh.sortTrianglesOnLongestAxis
+    ✔ should return correct result with y axis regular array
+    ✔ should return correct result
+
+  verb.core.KdTree
+    ✔ gives correct results when requesting a single node
+    ✔ gives correct results for multiple nodes
+
+  verb.core.Mesh.triangleUVFromPoint
+    ✔ is correct for a basic example
+
+  verb.core.Vec.sortedSetUnion
+    ✔ can merge two empty arrays
+    ✔ can merge array and empty array
+    ✔ can merge two identical arrays
+    ✔ can merge two differing arrays
+
+  verb.core.Vec.sortedSetSub
+    ✔ can handle two empty arrays
+    ✔ can subtract empty array from non-empty array
+    ✔ can subtract two identical arrays
+    ✔ can subtract two non-equal arrays
+
+  verb.core.Mat.mult
+    ✔ works for a few basic cases
+
+  verb.core.MeshIntersectionPoint
+    ✔ keeps the indices of the two faces it lies on (upstream verb dropped them)
+
+
+  verb.solid.IntersectionCertificate
+    ✔ proves a plane through a cylinder complete, and finds the branch when it is left out (251ms)
+    ✔ proves a plane through a sphere complete, poles and knots included (226ms)
+    ✔ does not prove a nearly tangent sphere, whose loop is smaller than any cell (101ms)
+    ✔ proves surfaces apart when their boxes part
+
+  verb.model.Model: certified intersections
+    ✔ proves every pair of faces of a mug's union complete, the handle's pole-centred caps included, and notes it (1247ms)
+    ✔ proves the reference models' intersections complete: a filleted boss, a rounded tray, slot rims (1434ms)
+    ✔ leaves the certificate out unless asked (361ms)
+
+  verb.eval.Make.surfaceIsocurve
+    ✔ matches the surface at an existing knot of full multiplicity
+    ✔ matches the surface within EPSILON of an existing knot, on either side of it, in u and in v
+
+
+  verb.solid.Clearance
+    ✔ two parallel cylinders at a known gap: the gap, on their sides, the contact normal across (604ms)
+    ✔ cylinders turned and stacked, rim to rim, and a box's edge to a side: the exact gaps, witnesses on edges (913ms)
+    ✔ cylinders that overlap: the interference's exact volume, its box and its deepest point (1669ms)
+    ✔ along a motion: a cylinder driven through another overlaps at some time (507ms)
+    ✔ refuses a name that is neither an output nor a node
+    ✔ triangle distances: crossing, parallel, edge to edge
+
+
+  editor number controls: arithmetic (editor/controls/math.ts)
+    ✔ rounds to 1, 2 or 5 times a power of ten, up and down
+    ✔ gives a range at the value's scale: a 3 mm wall slides 0..10 by 0.1, never to 200
+    ✔ keeps given bounds, tames a catalogue range far wider than the value, and keeps whole steps whole
+    ✔ steps to the step's grid with the plain step, by ten with Shift, by a tenth with Alt, and never drifts
+    ✔ scrubs one step per 4 px, holds values in range, and shows them at the step's precision
+
+
+  editor undo history
+    ✔ undoing every edit returns each earlier document byte for byte, and redoing returns the later ones
+    ✔ the document returned is a fresh object: mutating it does not change the history
+    ✔ an edit after an undo drops the redo branch, and an unchanged document records nothing
+    ✔ a slider drag is one step; a pause, another key or an undo starts a new one
+    ✔ dragging a slider back to where it began leaves no step, and the next edit does not merge into an older one
+    ✔ keeps the most recent MAX_STEPS steps
+    ✔ an undone graph evaluates to the solid it had before the edit, from the evaluator's cache (217ms)
+
+
+  graph documents: their own components
+    ✔ builds an instance of "#name" from the document's components, as the nodes themselves (1425ms)
+    ✔ refuses a "#name" the library does not have, and a component with a library of its own
+    ✔ hashes the library: a changed component changes the document's hash, and a document without one keeps its hash
+    ✔ takes components in its schema
+
+  editor components (editor/components.ts)
+    ✔ makes a component of a selection: the same solid, the outer width wired in, the faces it rounds renamed (562ms)
+    ✔ unpacks an instance back into the same nodes (364ms)
+    ✔ names unpacked nodes apart from those already there, inside expressions and patterns too (1478ms)
+    ✔ keeps a selected number node outside when something outside uses it, and refuses a selection that takes a solid
+    ✔ gives a selection nothing outside uses its last solids as outputs, and counts instances (372ms)
+
+
+  editor meshes (editor/meshes.ts)
+    ✔ a cylinder's meshes carry the exact normals: radial on its side, along z on its caps, all outward and of unit length (311ms)
+    ✔ an extruded circle's view mesh has radial normals on both halves of its side, which share one name (#122) (69ms)
+    ✔ an STL file holds every triangle of the print mesh, with unit normals pointing out of the solid (264ms)
+
+
+  the 3D drawings of previewed values (#175, D-10)
+    the colours
+      ✔ reads the six tokens from a style, trimmed, and the light theme where one is missing
+      ✔ draws in the tokens it is given: the same curve is another colour after a theme change
+    a curve
+      ✔ is a 2 px solid line in the curve colour, not tone-mapped, with a 6 px start dot and an 8 px arrowhead at its end
+      ✔ is a closed curve with its dot and no arrowhead
+      ✔ points its arrowhead along the last segment that has a length (a repeated end vertex does not turn it)
+    points
+      ✔ draws three points as one Points object of 3 vertices: a round 8 px sprite with a 1.5 px panel outline, constant screen size
+      ✔ draws 10,000 points as one Points object of 10,000 vertices (one draw call)
+      ✔ draws nothing for a point whose value is not three finite numbers
+    a vector
+      ✔ is a 2 px shaft from the origin of the true length, with a 10 px head at its tip
+      ✔ draws a zero vector as a 6 px diamond and no shaft
+    a plane
+      ✔ is a 56 px glyph at its origin: a 1.5 px square outline, an 18% fill, ticks of 28, 20 and 24 px, and a 6 px dot at the normal tick
+      ✔ turns its glyph to the plane: the x tick along the plane's x axis and the normal tick along its normal
+      ✔ draws nothing for a plane whose axes are missing or have no length
+    lines are solid, and a solid hides them faintly
+      ✔ has no dashed line and no dashed material anywhere
+      ✔ draws a second copy of every line and point that a solid hides, with the greater-depth test, at 30%, writing no depth
+      ✔ keeps the 30% of the fill and of a faint line on top of its own opacity (18% fill hidden: 5.4%)
+    a value without what it needs draws nothing
+      ✔ draws nothing for a curve with no preview data, an error, no value, or a polyline that is not points
+    screen sizes
+      ✔ sets the resolution of every line material, and the pixel ratio of every point
+      ✔ scales a mark from its distance to the camera, so it keeps its size in pixels (10 px of the 600 px view)
+    disposing
+      ✔ frees each geometry and material once, whatever the copies share
+    a surface
+      ✔ is an opaque double-sided sheet in the solid colour with its back 40% darker
+      ✔ draws its boundary as one 1.5 px line per loop in the ink colour at 60%
+      ✔ draws nothing for a surface with no positions, no triangles, or a triangle that names a vertex it does not have
+    a mesh
+      ✔ is flat-shaded triangles in the solid colour, as many as the index holds, each with its own normal
+      ✔ draws its triangle edges as 1 px lines in the ink colour at 25%, each edge once
+      ✔ draws the same copy at 30% where a solid hides it
+    picking
+      ✔ gives the value of the curve under the pointer, and null in empty space so the solid's own picking runs
+      ✔ picks a line a little beside its 2 px, and not far from it
+      ✔ does not pick what a solid hides: only what is nearer than the solid's own hit
+      ✔ picks a vector by its shaft, a point by its sprite among 10,000, a sheet by its face and a plane by its glyph
+    lighting what the pointer is on
+      ✔ lights one curve in the lit colour at 4 px and puts it back, leaving the others alone
+      ✔ lights one point of many: its own vertex only
+      ✔ lights a sheet by tinting its colour, and puts it back
+    the 3D view's name
+      ✔ counts the previews drawn, and keeps the released name when none is
+
+
+  editor links (editor/storage.ts)
+    ✔ a document comes back from its link the same, and the link uses only URL-safe characters
+    ✔ the link is compressed: a large collection fits in a few kilobytes per hundred nodes
+    ✔ zips files as stored entries a reader finds through the central directory, each with its CRC-32
+    ✔ refuses a fragment that is not a deflated document
+
+  editor files (editor/storage.ts)
+    ✔ saves back to an opened file only once its document is kept, and never after forgetting it
+
+  editor autosave (editor/storage.ts)
+    ✔ restores a document autosaved under the old package name once, and moves it to the new key
+    ✔ prefers the new key, and leaves nothing to restore when neither holds a document
+
+
+  exact quarter turns (#231)
+    Degrees.sinCos
+      ✔ gives exactly 0 and 1 or -1 at every multiple of 90 degrees from -720 to 720, never -0
+      ✔ gives exactly 0.5 where the value is a double: sin 30, sin 150, cos 60, cos 300 and their negatives
+      ✔ is as exact for a huge angle as for its remainder: 3 600 090 degrees is 90, and 1e17 + 90 is a whole number of turns
+      ✔ agrees with Math.sin and Math.cos of the radians to 2e-15 at 7201 angles, and sin^2 + cos^2 is 1 to 2 units in the last place
+      ✔ gives NaN for an angle that is not finite, and a tangent of Infinity at 90
+    solids turned by a transform feature
+      ✔ puts every corner of a box turned 90, 180 and 270 degrees about x, y and z exactly where integer arithmetic puts it (450ms)
+      ✔ gives the box back bit for bit after a chain of 100 quarter turns about z, and after 4 of 90 about each axis (661ms)
+      ✔ leaves the coordinate along the axis exactly as it was at any angle: a box turned 91, 93.5, 96.5, 101.1 and 27.432 degrees about x, y and z (#239) (289ms)
+      ✔ keeps the drift of a chain of 8 turns of 45 degrees about z, a full turn, under 8 units in the last place of the largest coordinate (89ms)
+    poses, twists and expressions
+      ✔ turns a pose of 90 degrees about z exactly: two boxes posed a quarter turn about a far point stand exactly 5 apart (141ms)
+      ✔ turns the top of a 90 degree twisted extrusion exactly: the top edge that turns onto x = 0 lies exactly on it
+      ✔ gives sind, cosd and tand in expressions, exact at quarter turns, where sin(rad(...)) is not
+
+
+  freeform/vessel
+    ✔ a straight-walled pot is a cylinder less its cavity: pi (R^2 H - r^2 (H - floor)) (530ms)
+    ✔ a hollow foot is taken from under the base, and a vessel with no cavity is the turned body (813ms)
+    ✔ refuses points that are not pairs of numbers, a one-point profile, and a missing outer profile
+
+  freeform/prism
+    ✔ extrudes its outline: a rectangle with two rounded corners has area w h - 2 (1 - pi / 4) r^2 (56ms)
+    ✔ keeps expressions over number nodes as model parameters, so an edit rebuilds it (71ms)
+    ✔ any simple polygon builds, as an exact extrusion: a T, and an L that is star-shaped about no point of its own (122ms)
+    ✔ caps are trimmed planes: a union no longer depends on where a cap centre falls (#99) (930ms)
+    ✔ a housing of prisms takes a beam flush with its walls' top (as #101's TV-mount part) (1187ms)
+    ✔ refuses an outline that is not points, a name that is not a number node, and fewer than three points
+
+  AIPPD profile reader (scripts/aippd-profile.mjs)
+    ✔ finds the axis at the profile's right edge and gives radii and heights in millimetres
+
+  editor shelf layout (editor/shelf.ts)
+    ✔ places each piece in its row and column, standing on its row, centred in its column, none overlapping
+    ✔ pieces without a place go to a row of their own after the last; without a spec, a square grid
+
+  pottery of ancient Italy (editor/samples/ceramics)
+    ✔ is a valid graph whose every output is documented and placed on the shelf (1367ms)
+
+
+  the editor's value readouts (#175, D-10)
+    the five types that have no place in space
+      ✔ reads a domain "0 → 12.5" with the title "domain from 0 to 12.5"
+      ✔ reads zero as a value: an integer 0 is "0", a domain with equal ends "5 → 5", a boolean false is the off pill "false"
+      ✔ reads an integer by its digits, a negative one with its sign
+      ✔ reads a true boolean as the on pill "true"
+      ✔ reads a colour as its hex with a swatch of the same colour
+      ✔ reads a text of at most 24 code points whole, with the whole text as its title
+      ✔ cuts a text of 30 characters at 24 code points and "…", the whole text in the title
+      ✔ never cuts a text inside a surrogate pair: 30 emoji give 24 whole emoji and "…"
+      ✔ keeps a cut that falls between two halves of a pair out of the text: 23 letters then an emoji, cut at 24, is whole
+      ✔ reads an empty text as an empty readout, without quotes
+    what has no readout
+      ✔ is null for a value with an error, whatever else it holds
+      ✔ is null before the first evaluation, for a missing value and for none at all
+      ✔ is null for a value of the wrong shape for its type, never a made-up text
+      ✔ is null for the types that are drawn or that have their own control: number, solid, point, curve, mesh
+    the text and the colour are text, never markup or a style (T-04-11)
+      ✔ gives a text "<img src=x onerror=1>" as itself, to be rendered as text
+      ✔ gives a colour "red;background:url(x)" as text only, with no swatch to use as a CSS colour
+      ✔ uses a swatch only for #rrggbb: not #rgb, not a name, not a hex with trailing style
+      ✔ cuts a colour that is not a hex at 24 code points like a text
+
+  the Preview toggles and where they are kept (#175, D-07)
+    which types have one
+      ✔ holds exactly point, vector, plane, curve, surface and mesh
+      ✔ has none for number, solid and the five types that read out, and none for the generic geometry
+      ✔ has no type in common with the readouts: what is drawn is not read out and the other way round
+    the toggle's words
+      ✔ reads "Preview" with aria-pressed false when off, and says what it draws
+      ✔ reads "Previewing" with aria-pressed true when on: "Previewing curve (curve)"
+      ✔ names the type in the title and the port label and the type in the label, for each previewable type
+      ✔ keeps the visible text to one word and the whole of a long port label in the aria-label
+      ✔ is disabled on the shelf, with the title "Previews are not drawn on the shelf", whatever its state
+    togglePreview keeps the state in view.preview and changes nothing else
+      ✔ creates view and preview when the document has neither
+      ✔ creates preview in a view that has none, keeping every other key of the view
+      ✔ turns a preview on and off again: the document is the same after two toggles, apart from an empty list
+      ✔ holds each id once, in the order they were turned on, for zero, one and many
+      ✔ turning one on changes no other toggle (partial): the others keep their state
+      ✔ never duplicates an id, even when a hand-written list already holds it twice
+      ✔ reads a preview that is not a list as empty, and a document without view.preview as previewing nothing
+      ✔ does not change what the graph builds: the nodes, inputs and outputs are the same, and the library reads the same values
+    the card of a drawn value (D-10, "3D preview per type")
+      ✔ says "point" and its name, "curve" and its name
+      ✔ says only the kind word without a name: "point", "curve", "surface", "plane"
+      ✔ says "mesh · 12 triangles" and "mesh · 1 triangle"
+      ✔ says only "mesh" when the count is not known
+      ✔ says "vector" with its components
+
+
+  Make component and typed values (#175)
+    typed literals inside a component
+      ✔ keeps the names a point written in a selected node uses: each is copied in as a number node, wired from the original (551ms)
+      ✔ reads the names in a vector, a domain, a plane and a curve too
+      ✔ leaves a name inside a literal alone when it is not a number node
+      ✔ renames a name inside a literal when unpacking gives its node another id
+      ✔ never reads an unknown key of a literal as a place for names, and never touches Object.prototype
+      ✔ keeps a typed literal that is a wire: a string reference is a wire whatever the port
+      ✔ keeps a point node that something outside uses outside, as it does a number node
+    numbers only from outside (D-15)
+      ✔ numbers only from outside: a curve wired into a selected node is refused with the sentence of D-15
+      ✔ numbers only from outside: a point wired into a selected node is refused, naming the point
+      ✔ numbers only from outside: the same sentence for a vector, a plane, a domain, a boolean, a colour, a surface and a mesh
+      ✔ numbers only from outside: a curve from a transform of a curve is named by what it gives, a curve
+      ✔ numbers only from outside: a curve that is selected too comes along, and the component builds (178ms)
+      ✔ copies an integer from outside in as a number, as it does a number, and the graph builds the same (404ms)
+      ✔ keeps the released message for a solid from outside, word for word
+      ✔ states the limit as it stands: the refusal is worded without a passing state, and the file says so
+
+
+  the editor's worker sends values and failures (#175)
+    ✔ answers an evaluation with the document's values: the previewed curve has its name, its kind and a polyline of at least 2 points, transferred (512ms)
+    ✔ keeps every field a result already carried, and adds only values (and, since #194, its glTF scene) (389ms)
+    ✔ sends, for geometry.graph.json, the names Graph.values gives, with no set and with r set to 31 (635ms)
+    ✔ answers a refused document with ok false, the failure the GraphError carries and the values that compile
+    ✔ leaves failure out of a result that is ok, and error out of one whose values were all given (358ms)
+    ✔ gives a shelf's summary the values, with no preview (564ms)
+
+
+  the editor's wire rules ask the compiler's table (#175)
+    verdict, portWire and edgeClass
+      ✔ takes a curve into a pipe path exactly, and refuses a curve into a union and a solid into a path
+      ✔ takes a number into a number port exactly
+      ✔ names the wire a port takes, and none for a port that takes no wire
+      ✔ refuses every wire into a port that takes none
+      ✔ names an edge class after the wire type
+    the editor refuses exactly what Graph.compile refuses
+      ✔ agrees for a curve wire into every curve, solid and number port of the registry
+      ✔ agrees for a solid wire into every curve, solid and number port of the registry
+      ✔ agrees for a number wire into every curve, solid and number port of the registry
+    connect writes a wire into the document
+      ✔ wires a curve into a pipe's path and removes x, y and z, and nothing else
+      ✔ removes the ports of the second rail with its path, and only those
+      ✔ writes the same document as the shared fixture, which the compiler builds as the inline one
+      ✔ leaves the pipe's own functions at their defaults when the wire is deleted
+      ✔ writes an output other than the node's first as @node.output, and the first as @node
+      ✔ deletes nothing when the target port replaces nothing
+    edgesOf draws one edge for each wire
+      ✔ draws two curve edges from the one output handle of a shared rail
+      ✔ keeps e-number and e-solid on the wires that carried them
+      ✔ draws no edge for a reference to an output the node does not have
+    the curve look, read from editor/index.html
+      ✔ sets --w-curve in all three theme blocks
+      ✔ colours the curve handle with the background alone, and draws the curve wire 2px in --w-curve
+      ✔ draws no wire with a dash pattern or a double line
+      ✔ keeps the number and solid rules and tokens as they were
+      ✔ styles the type tag, and lists curve/function under Curves right after Math in the palette
+
+  wire types in the editor: families, rows, the transforms one port, dragging (#175)
+    the colours, read from editor/index.html
+      ✔ sets --w-placement, --w-curve and --w-text in the three theme blocks
+      ✔ gives each new colour a contrast of at least 3:1 against --bg and --panel, as the spec measured
+      ✔ has one handle rule for each of the 13 types and geometry, setting only the background in the spec's token
+      ✔ has one edge rule for each of the 14 and the failed wire: 3px for surface, solid, mesh and failed, 2px for the rest, none dashed
+      ✔ draws the drag rings solid and the refused ports faded, with no dash and no colour alone
+      ✔ keeps the number and solid wires, ports and tokens byte for byte
+    the words
+      ✔ tags every type but number and solid
+      ✔ titles a handle with its type, and the generic port with the kinds it takes
+      ✔ says what an unwired port needs, with the right article
+      ✔ says what is wired, and through a conversion what it becomes (74ms)
+    the editor refuses exactly what Graph.compile refuses, for every port and every type
+      ✔ agrees for a point wire into every port of the registry that takes a wire
+      ✔ agrees for a point wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a vector wire into every port of the registry that takes a wire
+      ✔ agrees for a vector wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a plane wire into every port of the registry that takes a wire
+      ✔ agrees for a plane wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a domain wire into every port of the registry that takes a wire
+      ✔ agrees for a domain wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a curve wire into every port of the registry that takes a wire
+      ✔ agrees for a curve wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a surface wire into every port of the registry that takes a wire
+      ✔ agrees for a surface wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a solid wire into every port of the registry that takes a wire
+      ✔ agrees for a solid wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a mesh wire into every port of the registry that takes a wire
+      ✔ agrees for a mesh wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a number wire into every port of the registry that takes a wire
+      ✔ agrees for a number wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a integer wire into every port of the registry that takes a wire
+      ✔ agrees for a integer wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a boolean wire into every port of the registry that takes a wire
+      ✔ agrees for a boolean wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a text wire into every port of the registry that takes a wire
+      ✔ agrees for a text wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+      ✔ agrees for a colour wire into every port of the registry that takes a wire
+      ✔ agrees for a colour wire into each transform's one input: refused exactly when "of" and "geometry" both refuse
+    a transform's one input and one output (D-12)
+      ✔ draws one input row under the released handle, taking a curve, a surface, a solid or a mesh, and one output row under "solid"
+      ✔ draws a node with no merged port exactly as the registry lists it, one row and one handle per port
+      ✔ writes a box dropped on a move into "of" and deletes "geometry", an arc into "geometry" and deletes "of", in one call
+      ✔ leaves the rest of the document as it was
+      ✔ writes a wire from a move into a port that takes a solid as "@m" and into any other as "@m.geometry", by what the move gives
+      ✔ writes a wire from a move with nothing wired as "@id" into a solid port and "@id.geometry" into any other
+      ✔ writes a plain wire as connect does, and leaves every other node type alone
+      ✔ maps a wire held by "geometry", or leaving a geometry output, onto the merged handles
+      ✔ draws one edge from the same handle for each wire out of a shared curve, each of the curve class
+      ✔ judges a wire a hand-written document holds: a point in "geometry" is refused, with the table's verdict
+    a transform's input and output show what is wired (D-18)
+      ✔ transform input row shows what is wired
+      ✔ follows its input with its output: the released solid output, the type and tag of what is resolved, or the generic port
+      ✔ shows the row of a dropped arc as a curve, while the document before the drop (what undo restores) still shows a solid
+      ✔ existing transforms keep their input row
+    dragging a wire says what fits, what converts and why the rest is refused
+      ✔ refusal, no conversion exists: names both nodes, the port, both types and a different source
+      ✔ refusal, a lossy conversion has a node: names the converter by its title in the registry
+      ✔ refusal, a generic port that does not list the kind: names the kinds it takes and the node and port
+      ✔ refusal, a node's own output
+      ✔ refusal, an output to an output or an input to an input
+      ✔ refusal writes an integer with its article and a text as "some text", and takes the converter title from the registry
+      ✔ refusal never says invalid, error or oops, and keeps a 60-character label whole and a script as plain text
+      ✔ conversion card reads "{src} → {dst}: {note}" with the note from the library's table
+      ✔ classify gives exact for the same type, a curve into a curve port and a listed kind into a transform's one input
+      ✔ classify gives converted for a table entry, refused otherwise, and refused for the dragged port's own node
+      ✔ classify judges a drag from a transform output with nothing wired by the kinds it may give, exact where one fits
+      ✔ judges a drag from a point over a vector port as converted, with the conversion card
+      ✔ judges a drag from a curve over a solid port as refused, with the sentence the note shows
+      ✔ judges a drag from an input too: every output is classified against the port it was dragged from
+      ✔ refuses the own node and the wrong end, naming both ways
+      ✔ judges a drag from a transform output by what it gives now: a solid, a curve, or any geometry while its input is unwired
+      ✔ refuses a point at a transform's one input, naming the kinds it takes and the label the row shows
+      ✔ gives the nodes of a document their names as sentences do: the label as shown, then the id
+    the node view uses the rules above, and nothing from the document reaches the DOM as markup
+      ✔ draws its rows, edges, drops and drags with editor/wires.ts
+      ✔ renders texts as text
+      ✔ writes no conversion note and no converter title of its own
+
+  a control for each value, and its text (#175)
+    literalText and parseLiteral
+      ✔ writes a point, a vector and a domain as comma-separated values, a number as a number and an expression as written
+      ✔ reads comma-separated values into a point, a vector and a domain: a number where it is written as one
+      ✔ writes what it reads: the text of a value reads back as the value
+      ✔ refuses with the reason Wires.check gives
+      ✔ refuses a colour that is not #rrggbb and keeps one that is as written
+      ✔ reads a plane, a curve and a surface as JSON, refusing JSON that is not one with the reason
+      ✔ refuses a type that is wired and never written: a solid, a mesh, a number and a text
+      ✔ parses a plane with a "__proto__" key as an unknown key and leaves Object.prototype as it was
+      ✔ writes a value into a node as a copy
+    the controls in the node view
+      ✔ gives each literal-capable port its control, built on the parsing of editor/wires.ts, one edit being one changed()
+
+  the literal controls look (#175)
+    ✔ marks a field bad in the bad colour, with a ring, so colour is not the only signal (the field also names the reason in its title and name)
+
+  conversions, types and failures on the wire, and the Port types legend (#175)
+    the chip, the label and the words of a wire
+      ✔ says a converted wire "point → vector", with the dot and border of the type it becomes
+      ✔ names the type of any other wire, with its kind when the kind is known
+      ✔ shows no chip on a number wire or a solid wire, which look as they always did
+      ✔ says a failed wire "× point → curve" in the bad colour, whatever its type
+      ✔ labels an edge for a screen reader, ending ", converted" for a converted wire and ", failed" for a failed one
+      ✔ gives every edge of a document its label, from the nodes and ports it joins
+      ✔ reads the row of a failed wire "× {node} gives a {type}"
+      ✔ takes the note of a conversion from the library's table
+    edgesOf draws a failed wire failed, and keeps it
+      ✔ marks the point wired into a Union (a document written by hand) failed, class e-failed, and keeps it in the list
+      ✔ draws the valid wires of the same document as they were
+      ✔ marks the wire into the port an evaluation failed at
+      ✔ marks nothing for a failure that names a node or a port that does not exist, or no port
+      ✔ marks a failure at a transform's "geometry" on the edge held by that port
+      ✔ draws no wire failed in a document that holds none, nor the editor's samples and fixtures of the baseline
+      ✔ is a document the engine refuses with a message naming the node, the port and both types
+      ✔ has one union and one solid output, beside a valid box
+    the Port types legend is a table
+      ✔ has the 13 types and geometry, in the spec's order, each with its family
+      ✔ says "from point", "from number" and "from integer" on vector, domain and number, from the lossless entries of the table, and nothing on the rest
+      ✔ is frozen and writes none of these words in the editor
+    the look, read from editor/index.html
+      ✔ draws the chip 16px high, 8px radius, padding 0 8px, 4px between dot and text, mono 11.5px 500, never interactive
+      ✔ draws the chip's dot 8px, the failed chip in the bad colour, the failed row in the bad colour
+      ✔ draws the legend 280px wide with rows of 24px, a 14px dot, the name in 12px mono, and the family in the muted colour
+      ✔ uses no dash and no double line for a chip, a ring or a wire (D-06)
+    the editor draws them
+      ✔ draws the chip with a custom edge in EdgeLabelRenderer, at the midpoint, with ariaLabel and the table's note
+      ✔ shows a type chip on hover, focus and selection only, and a converted or failed chip always
+      ✔ adds the failure of the evaluation to Result, marks the pill of a failed wire's node bad, and reads the row text through failedText
+      ✔ has a Port types button with aria-expanded that opens a legend closed by Escape and a click outside
+      ✔ draws no marker of its own: no dash, no double line, nothing interactive in the chip
+
+
+  verb.recipes.ApplianceRecipe
+    ✔ base: block - slab - seat - key pocket + arch, all five new edges filleted, a genus 1 solid
+    ✔ bowl: a cone with a sculpted, filleted grip, a keyed foot and three filleted inner ribs, a genus 1 solid
+    ✔ the grip is a variable section: 24 wide across the handle's plane at its ends, swelling to 1.2 times that halfway
+    ✔ the bowl sits in its seat without touching, and the seat holds it (sinking it collides) (138ms)
+    ✔ the coupling is keyed: the bowl turned by any third of a turn, or half a turn, collides with its seat (229ms)
+    ✔ lid: plate + tapered plug - hollow - hole, both hole edges filleted; it rests on the rim, clear of the bowl and the base (174ms)
+    ✔ measuring cup: teardrop flange + tapered body - cavity, two fillets; it plugs the lid's hole and rests on the lid (220ms)
+
+  verb.solid.BrepBoolean with surfaces of revolution
+    ✔ a perfectly round mug (both seams crossing a branch at one point) is watertight (1187ms)
+
+
+  the engine's scenes (src/engine)
+    the result reply
+      ✔ lists `scene` and `sceneError` among the protocol's fields, so that a request extra of either name is refused
+
+
+  507 regressions (test/fixtures/507)
+    ✔ B: a rounded-rectangle prism with a pin and as a slot (#60) (1232ms)
+    ✔ C: a union is the same whichever operand comes first (#61) (1079ms)
+    ✔ F: unions of solids flush at a side as well as a plane: a T, an L, a rim on a disc (#94) (2382ms)
+    ✔ E: a union of solids sharing their top and bottom planes (#63) (262ms)
+    ✔ H: an upright on a foot with rounded corners, sharing its bottom plane, its sides crossing the corner arcs or flush with the foot's (#123) (2283ms)
+    ✔ J: a pulley turned from a profile, on a bored hub, the bores lined up (#121) (1622ms)
+    ✔ L: a bored boss on a bored disc, the boss's bore starting inside the disc (#133 A) (1979ms)
+
+
+  check pages (#278)
+    ✔ records each output of curve-shared with the volume and closedness that Graph.evaluate and checkClosedManifold give (309ms)
+    ✔ lists the face names of each output as r.faceNames without repeats, in order (275ms)
+    ✔ gives a view mesh whose triangles index real vertices and whose face indices name a listed face
+    ✔ marks nothing changed when the same build is before and after, and names the field that differs otherwise (852ms)
+    ✔ reports a moved or mirrored copy of curve-shared as changed in shape, and an identical copy as unchanged (1496ms)
+    ✔ reads a document's components from its own folder: crank-pair's flywheel-1, flywheel-2 and rod-2 are closed solids, not refused, and a component outside the folder is refused (4983ms)
+    ✔ reports triangles that pass to the neighbouring face, over the same vertices and triangles, as face boundaries and nothing else (879ms)
+    ✔ highlights a volume only beyond a relative 1e-9, and keeps the difference
+    ✔ refuses a document outside the repository, and data measured at another commit
+    ✔ reads the test counts from a gate log, summing every mocha run in it
+    ✔ records the commit it ran on (147ms)
+    ✔ refuses a dirty tree, a missing build and a build older than its sources
+    ✔ refuses a real repository that is dirty, then one whose build is older than its sources (1627ms)
+    ✔ builds a page whose data cannot close its script element, and reads back equal (107ms)
+
+
+Execution time (hr): 0s 0.274042ms
+[[0,0,-10,1],[7.76909799445849,0,-3.4255874791004515,1],[13.509546123240899,0,-0.6371214436036015,1],[17.898102631484665,0,-0.009732157285115626,1],[21.59116328107729,0,0,1]]
+[
+  [ 0, 0, 0 ],
+  [ 0.30000000000000004, 0.271, 0.27 ],
+  [ 0.6000000000000001, 0.488, 0.48 ],
+  [ 0.9000000000000001, 0.657, 0.63 ],
+  [ 1.2000000000000002, 0.784, 0.72 ],
+  [ 1.5000000000000002, 0.8750000000000001, 0.75 ],
+  [ 1.8000000000000003, 0.9360000000000002, 0.72 ],
+  [ 2.1000000000000005, 0.9730000000000003, 0.6299999999999999 ],
+  [ 2.4000000000000004, 0.9920000000000004, 0.47999999999999987 ],
+  [ 2.7, 0.9990000000000007, 0.2699999999999998 ],
+  [ 3, 1.0000000000000009, -2.5673907444456745e-16 ]
+]
+++++++++++++
+[
+  [ 0, 0, 0 ],
+  [ 0.3, 0.271, 0.27 ],
+  [ 0.6000000000000001, 0.48800000000000004, 0.48000000000000004 ],
+  [ 0.9000000000000002, 0.6570000000000001, 0.6300000000000001 ],
+  [ 1.2000000000000002, 0.784, 0.72 ],
+  [ 1.5, 0.875, 0.75 ],
+  [ 1.8000000000000003, 0.936, 0.72 ],
+  [ 2.1000000000000005, 0.9730000000000001, 0.63 ],
+  [ 2.4000000000000004, 0.992, 0.4799999999999999 ],
+  [ 2.7, 0.9990000000000001, 0.26999999999999996 ],
+  [ 3, 1, 0 ]
+]
+
+  the engine's kept scenes (src/engine/KeptScenes.ts)
+    ✔ an output an edit leaves unchanged is not built again, and its kept scene is the scene built from scratch, byte for byte (#194) (864ms)
+    ✔ keeps a scene the exact shell changed as the engine sends it: wall-bracket's analysis mesh after its view mesh (#220), the same as from scratch (3061ms)
+    ✔ builds a new scene when what it is built from changes: a parameter, an upstream node, the looks, the output's name, two names swapped; and lets a removed output go (2478ms)
+
+
+  the editor draws from the engine's glTF scene (#194, D-17, D-19, D-20)
+    ✔ 507/D-six-windows: the same, on a solid with holes (5940ms)
+    ✔ formats/cone-cut: the same, on a cut cone (1966ms)
+    ✔ two materials over a union, and a band over both: the scene's groups by material regroup by style as the page's split did (916ms)
+    ✔ a part with no triangles gives an empty geometry
+    ✔ light lights up the vertices of one face and puts them back (949ms)
+
+
+  Face names per triangle
+    ✔ keeps the names when a parameter changes (859ms)
+
+
+  verb.eval.Fair
+    ✔ integrates the energies exactly: (u, u^2, u^3) has 16 of bending and 36 of jerk, however its knots are split
+    ✔ fairs a noisy curve: far fewer curvature extrema, its ends kept to G1 or G2, closer to the curve the noise hid
+    ✔ smoothness 0 changes nothing, and more smoothness always lowers the energy
+    ✔ fairs a noisy surface by the thin plate: the energy falls, the boundary and its cross tangents stay, the noise goes
+    ✔ refuses what it cannot fair
+
+
+  core/Fdlibm (#270)
+    ✔ sin: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ cos: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ tan: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ asin: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ acos: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ atan: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ atan2: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ exp: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ expm1: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ log: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ tanh: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ pow: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ hypot: within 1 ulp of the correctly rounded value at every reference argument, and correctly rounded at most
+    ✔ reduces huge arguments exactly: sin and cos of 1e22 and 1e300, where a reduction with a 53-bit pi is wrong in every digit
+    ✔ gives the special values ECMAScript gives: NaN, infinities and signed zeros
+    ✔ takes integer powers by fdlibm's pow like any other: within 1 ulp, and exact where the power is a double
+    ✔ expressions use it: pow and ^ give the port's bits, as do sin and exp
+
+
+  verb.eval.Eval.knotSpanGivenN
+    ✔ returns correct result
+
+  verb.eval.Eval.knotSpan
+    ✔ returns correct result for degree 2 curve
+
+  verb.eval.Eval.basisFunctions, basisFunctionsGivenKnotSpanIndex
+    ✔ return correct results
+
+  verb.eval.Eval.curvePoint
+    ✔ returns correct result for simple curve
+
+  verb.eval.Eval.curvePointGivenN
+    ✔ returns correct result for simple curve
+
+  verb.eval.Eval.areValidRelations
+    ✔ returns correct result for two cases
+
+  verb.eval.Eval.derivativeBasisFunctionsGivenNI
+    ✔ returns correct results
+
+  verb.eval.Eval.curveDerivativesGivenN
+    ✔ returns correct result for simple curve
+
+  verb.eval.Eval.curveDerivatives
+    ✔ returns correct result for simple curve
+
+  verb.eval.Eval.surfacePointGivenNM
+    ✔ returns correct result for simple surface
+
+  verb.eval.Eval.surfacePoint
+    ✔ returns correct result for simple surface
+    ✔ returns correct result for another simple surface
+
+  verb.eval.Eval.surfaceDerivativesGivenNM
+    ✔ returns correct derivatives for simple surface
+
+  verb.eval.Eval.surfaceDerivatives
+    ✔ returns correct derivatives for simple surface
+
+  verb.eval.Eval.homogenize1d
+    ✔ returns correct results
+
+  verb.eval.Eval.homogenize2d
+    ✔ homogenize2d
+
+  verb.eval.Eval.dehomogenize
+    ✔ returns correct result
+
+  verb.eval.Eval.rationalCurvePoint
+    ✔ returns correct result for quarter circle
+
+  verb.eval.Eval.rationalSurfacePoint
+    ✔ returns correct result for cylinder patch
+
+  verb.eval.Eval.rationalCurveDerivatives
+    ✔ returns expected results with 2 derivatives
+    ✔ returns expected results with 3 derivatives
+
+  verb.eval.Eval.rationalSurfaceDerivatives
+    ✔ returns expected results with 1 derivative
+    ✔ returns expected results with 2 derivatives
+
+  verb.eval.Eval.rationalCurvePoint
+    ✔ returns correct results for a line
+
+  verb.eval.Modify.curveKnotInsert
+    ✔ returns expected results when inserting 1 knot in the middle of a non-rational, cubic b-spline
+    ✔ returns expected results when inserting 3 knots at the middle of a non-rational, cubic b-spline
+    ✔ returns expected results when inserting 1 knots at the beginning of a non-rational, cubic b-spline
+    ✔ returns expected results when inserting 1 knot at the middle of a non-rational, linear b-spline
+
+  verb.eval.Eval.curveKnotRefine
+    ✔ returns expected results when inserting multiple knots in the middle of a non-rational, cubic b-spline
+
+  verb.eval.Divide.curveSplit
+    ✔ returns expected results when splitting a non-rational, cubic b-spline
+
+  verb.eval.Analyze.knotMultiplicities
+    ✔ is correct for a basic example
+
+  verb.eval.Modify.decomposeCurveIntoBeziers
+    ✔ is correct for a basic example
+
+  verb.core.Mat.transpose
+    ✔ is correct for a basic example
+    ✔ is correct for empty array
+
+  verb.eval.Modify.surfaceKnotRefine
+    ✔ can add knots into a surface in the u direction
+    ✔ can add knots into a surface in the v direction
+
+  verb.eval.Divide.surfaceSplit
+    ✔ can split a surface in the u direction
+    ✔ can split a surface in the v direction
+
+  verb.eval.Eval.rationalCurveRegularSample
+    ✔ should return 10 samples when asked to
+
+  verb.eval.Eval.threePointsAreFlat
+    ✔ should identify flat line by returning true
+
+  verb.eval.Tess.rationalCurveAdaptiveSample
+    ✔ returns two end points for a line
+    ✔ returns all the control points for a degree 1 curve
+    ✔ makes more points for an arc
+
+  verb.eval.Tess.rationalSurfaceAdaptive
+    ✔ produces a mesh from a divided surface
+
+  verb.eval.Make.ellipseArc
+    ✔ returns correct result for unit arc from 0 to 90 deg
+    ✔ returns correct result for unit arc from 0 to 90 deg
+    ✔ returns correct result for unit arc from 45 to 135 deg
+    ✔ returns correct result for complete ellipse
+
+  verb.eval.Make.extrudedSurface
+    ✔ can extrude a line into a plane
+    ✔ can extrude a 90 deg quadratic arc bezier curve
+
+  verb.eval.Make.arc
+    ✔ returns correct result for unit arc from 0 to 90 deg
+    ✔ returns correct result for unit arc from 0 to 45 deg
+    ✔ returns correct result for unit arc from 45 to 135 deg
+    ✔ returns correct result for unit circle
+    ✔ returns correct result for unit circle
+
+  verb.eval.Make.polyline
+    ✔ can create a polyline with correct structure
+
+  verb.eval.Make.cylindricalSurface
+    ✔ can create a cylinder
+
+  verb.eval.Make.revolvedSurface
+    ✔ creates a 90 degree cone with the given line for a profile
+    ✔ creates a 180 degree cone with the given line for a profile
+    ✔ creates a 360 degree cone with the given line for a profile
+
+  verb.core.Trig.rayClosestPoint
+    ✔ returns correct result for xaxis and 3d pt
+
+  verb.core.Trig.distToRay
+    ✔ returns correct result for xaxis and 3d pt
+
+  verb.eval.Make.conicalSurface
+    ✔ can create a cone
+
+  verb.eval.Make.sphericalSurface
+    ✔ can create a unit sphere
+    ✔ keeps its poles where the axis meets it, in any frame (a pole a rounding error off the axis)
+
+  verb.eval.Analyze.rationalBezierCurveArcLength
+    ✔ can compute entire arc length of straight cubic bezier parameterized from 0 to 1
+    ✔ can compute entire arc length of straight cubic bezier parameterized from 1 to 4
+
+  verb.eval.Analyze.rationalCurveArcLength
+    ✔ can compute entire arc length of straight nurbs curve parameterized from 0 to 2
+    ✔ can compute entire arc length of curved nurbs curve parameterized from 0 to 1
+    ✔ can compute entire arc length of straight nurbs curve parameterized from 0 to 2
+
+  verb.eval.Analyze.rationalBezierCurveParamAtArcLength
+    ✔ can compute parameter at arc length of straight bezier curve
+    ✔ can compute parameter at arc length of curved bezier curve
+
+  verb.eval.Analyze.rationalCurveParamAtArcLength
+    ✔ can compute parameter at arc length of straight NURBS curve
+    ✔ can compute parameter at arc length of curved NURBS curve
+
+  verb.eval.Divide.rationalCurveByArcLength
+    ✔ can divide a straight NURBS curve
+
+  verb.eval.Divide.rationalCurveByEqualArcLength
+    ✔ can divide a straight NURBS curve
+
+  verb.eval.Analyze.rationalCurveClosestParam
+    ✔ can get closest point to a straight curve
+
+  verb.eval.Analyze.rationalSurfaceClosestParam
+    ✔ can get closest point to flat bezier patch
+
+  verb.eval.Intersect.segmentWithTriangle
+    ✔ gives correct result for intersecting axis aligned segment and triangle 
+    ✔ gives correct result for intersecting axis aligned segment and planar triangle 
+    ✔ gives null for non-intersecting segment and triangle
+
+  verb.eval.Make.fourPointSurface
+    ✔ can create an inclined plane
+    ✔ can create a hypar
+
+  verb.eval.Intersect.polylines
+    ✔ can intersect two simple lines
+    ✔ can intersect a length 2 polyline and line
+    ✔ can intersect two length 2 polylines
+    ✔ correctly misses when two lines do not intersect
+
+  verb.eval.Intersect.threePlanes
+    ✔ is correct for intersection of 3 basis planes
+    ✔ is correct for intersection of shifted basis planes
+    ✔ is null for repeat planes
+
+  verb.eval.Intersect.planes
+    ✔ is correct for intersection of xz and yz planes
+    ✔ is correct for intersection of xz and shifted yz plane
+    ✔ is correct for intersection of shifted xz and yz plane
+
+  verb.eval.Intersect.clipRayInCoplanarTriangle
+    ✔ is correct for a basic example 1
+    ✔ is correct for a basic example 2
+    ✔ is correct for a basic example 3
+    ✔ is correct for a basic example 4
+    ✔ is correct for a basic example 5
+    ✔ is correct for a basic example 6
+
+  verb.eval.Intersect.mergeTriangleClipIntervals
+    ✔ is correct for a basic example
+    ✔ is correct for triangles sharing an edge
+
+  verb.eval.Intersect.triangles
+    ✔ is correct for a basic example
+    ✔ is correct for triangles sharing an edge
+
+  verb.eval.Intersect.curves
+    ✔ gives valid result for two planar lines
+    ✔ gives valid result for planar degree 2 bezier and planar line
+    ✔ gives valid result for planar line and planar degree 2 bezier as second arg
+    ✔ gives valid result for 2 planar degree 2 beziers
+
+  verb.eval.Intersect.curveAndSurface
+    ✔ gives valid result for planar surface and line
+    ✔ gives valid result for planar surface and degree 1 nurbs
+    ✔ gives valid result for planar surface and degree 2 bezier
+    ✔ gives valid result for non-intersecting planar surface and line
+
+  verb.eval.Intersect.curveAndSurfaceWithEstimate
+    ✔ gives valid result for planar surface and degree 2 bezier
+
+  verb.eval.Intersect.lookupAdjacentSegment
+    ✔ returns null when only nearest is argument itself
+    ✔ is correct for a basic example
+
+  verb.eval.Intersect.makeMeshIntersectionPolylines 
+    ✔ is correct for a basic example
+
+  verb.eval.Intersect.kdTreeFromSegments
+    ✔ is correct for a basic example
+
+  verb.eval.Intersect.meshes
+    ✔ is correct for two intersecting triangles
+    ✔ is correct for two non-intersecting triangles
+    ✔ is correct for two intersecting four point surfaces
+
+  verb.eval.Eval.volumePoint
+    ✔ gives valid result for uniform 3x3x3 cube
+
+  verb.eval.Modify.curveElevateDegree
+    ✔ can elevate degree 2 bezier to degree 3
+    ✔ can elevate degree 2 bezier to degree 4
+    ✔ can elevate degree 1 line to degree 3
+
+  verb.eval.Modify.unifyCurveKnotVectors
+    ✔ can handle straight beziers
+
+  verb.eval.Make.loftedSurface
+    ✔ passes through every section, with sections whose control points are unevenly spaced (common v parameters)
+    ✔ can handle straight beziers
+
+  verb.eval.Check.isValidNurbsCurveData
+    ✔ is correct for basic case
+    ✔ detects negative degree
+    ✔ detects low degree
+    ✔ detects high degree
+    ✔ detects null degree
+    ✔ detects null knots
+    ✔ detects null control points
+    ✔ detects too few control points
+    ✔ detects too many control points
+
+  verb.eval.Check.isValidNurbsSurfaceData
+    ✔ is correct for basic case
+    ✔ detects negative degree
+    ✔ detects negative degree
+    ✔ detects low degreeU
+    ✔ detects low degreeV
+    ✔ detects high degreeU
+    ✔ detects high degreeV
+    ✔ detects null degreeU
+    ✔ detects null degreeV
+    ✔ detects null knotsU
+    ✔ detects null knotsV
+    ✔ detects null control points
+    ✔ detects too few control points
+    ✔ detects too many control points
+
+  verb.eval.Check.isValidKnotVector
+    ✔ detects correct knot vector
+    ✔ detects incorrect knot vector 0
+    ✔ detects incorrect knot vector 1
+    ✔ detects incorrect knot vector 2
+    ✔ detects incorrect knot vector 3
+    ✔ detects incorrect knot vector 4
+
+  verb.eval.Intersect.meshes
+    ✔ detects all 4 polylines in nurbs surface plane intersection
+    ✔ detects all 8 intersection lines in torus cylinder intersection (87ms)
+    ✔ detects glancing intersection between cylinder and plane
+
+  verb.eval.Modify.knotsReverse
+    ✔ can reverse basic knot array
+
+  verb.eval.Modify.curveReverse
+    ✔ can reverse curve with uneven parameterization
+
+  verb.eval.Modify.surfaceReverse
+    ✔ is correct for u direction
+    ✔ is correct for v direction
+
+  verb.eval.Intersect.sliceMeshes
+    ✔ is correct for basic example
+
+  verb.eval.Make.rationalTranslationalSurface
+    ✔ provides expected result for linear rail and profile
+    ✔ provides expected result for linear profile, curved rail
+
+  verb.eval.Make.surfaceIsocurve
+    ✔ provides boundary isocurves at extremes of domain
+    ✔ provides isocurves at expected location in v direction
+
+  verb.eval.Make.surfaceBoundaryCurves
+    ✔ provides expected result for planar surface
+
+  verb.eval.Intersect.segmentAndPlane
+    ✔ works for simple cases
+
+  verb.eval.Make.rationalInterpCurve
+    ✔ can compute valid cubic interpolating curve for 4 points
+    ✔ can compute valid degree 4 interpolating curve for 4 points
+    ✔ can compute valid quadratic interpolating curve for 4 points
+    ✔ can compute valid cubic interpolating curve for 100 points
+    ✔ can compute valid cubic interpolating points and tangents
+
+  verb.eval.Eval.surfaceRegularSamplePoints
+    ✔ returns correct result for simple surface
+
+  verb.eval.Eval.curveRegularSample
+    ✔ returns correct result for simple surface
+
+  verb.eval.Cdt.triangulate
+    ✔ makes the triangles of cdt2d, on random points and on cocircular grids, inside and out (1635ms)
+
+
+  the engine carries the wire values (#175)
+    ✔ curve-inline.graph.json: the result's values and previews equal Graph.values for the same document, field by field (453ms)
+    ✔ curve-kinds-inline.graph.json: the result's values and previews equal Graph.values for the same document, field by field (358ms)
+    ✔ curve-kinds.graph.json: the result's values and previews equal Graph.values for the same document, field by field (410ms)
+    ✔ curve-shared.graph.json: the result's values and previews equal Graph.values for the same document, field by field (461ms)
+    ✔ geometry.graph.json: the result's values and previews equal Graph.values for the same document, field by field (441ms)
+    ✔ refused.graph.json: the result's values and previews equal Graph.values for the same document, field by field
+    ✔ types.graph.json: the result's values and previews equal Graph.values for the same document, field by field (61ms)
+    ✔ the fixtures preview at least a curve, a surface and a mesh, so the comparison covers each kind of preview (49ms)
+    ✔ a shelf's summary carries the values Graph.values gives with no preview, for every wires fixture with outputs (4529ms)
+    ✔ a refused wire comes back with the node, type, port and message of the direct evaluation's GraphError
+    ✔ a document without wires gets the values Graph.values gives it too, and its mesh is the same with or without them (2405ms)
+    ✔ values is a protocol field: an extra of that name is refused
+
+
+  Document formats (docs/formats.md)
+    ✔ the checked-in graph schema is the one the registry makes
+    ✔ every released node type, port, kind and default is still there, unchanged
+    ✔ fixture cone-cut.graph.json: valid, and compiles to its checked-in model documents, which are valid
+    ✔ fixture crank-pair.graph.json: valid, and compiles to its checked-in model documents, which are valid
+    ✔ fixture crank.graph.json: valid, and compiles to its checked-in model documents, which are valid
+    ✔ the graph schema and compile refuse the same malformed documents
+    ✔ several outputs: each builds its own part, to the analytic volume, and both are printable (1545ms)
+    ✔ set: a caller gives number nodes their values, and only the parts that read them change (671ms)
+    ✔ an output by reference previews any solid node, and an unknown output name is refused
+    ✔ meta and view change nothing that is built
+    ✔ the model schema accepts the documents of every feature type
+
+  Components (docs/formats.md)
+    ✔ edge and face patterns inside a component select the same edges in every instance (285ms)
+    ✔ refuses a changed component, a component that uses itself, a missing resolver and a wrong port
+    ✔ the hash ignores meta and view
+
+
+  Extrusion of profiles (#85)
+    ✔ gives the exact volume of lines, an arc and a hole, on the exact faces
+    ✔ takes paths either way round, and a cubic Bézier exactly
+    ✔ builds the graph node: closed, buildable, its volume, its export mesh named per face (77ms)
+    ✔ is an operand of Booleans: a gear of 160 segments, bored (592ms)
+    ✔ twists and tapers the top (#86): helical sides of the exact volume, conical ones towards the apex
+    ✔ builds a worm through the graph: a tooth profile turned three times up its length, closed, in seconds rather than minutes (994ms)
+    ✔ cuts with a circle and tapers a circle to a small top: closed, of the exact volumes, named as one face (#122) (552ms)
+    ✔ keeps a circle's side one face, by one name, when the extrusion is moved, turned or mirrored (#122) (161ms)
+    ✔ gives a twisted thin bar its exact volume, in closed form, and the shell the same on its faces (#117) (596ms)
+    ✔ builds a worm of a 60-cubic tooth outline turned 1375 degrees, with its print mesh, in seconds (#117) (2264ms)
+    ✔ tells surfaces apart by the boxes of their knot spans (#146)
+    ✔ refuses an open path, an arc on a line, and a profile that is not one
+
+
+  freeform nodes
+    ✔ a revolve whose radius is linear in t is the frustum: volume pi h (R^2 + R r + r^2) / 3 (120ms)
+    ✔ a revolve follows its radius function between samples: a bulb within 1% of the integral of pi r(z)^2 (281ms)
+    ✔ a pipe along a straight line is a cylinder, and along a helix has volume pi r^2 times the arc length (500ms)
+    ✔ function ports keep the number nodes they name, so the model stays parametric and an edit rebuilds only what follows (345ms)
+    ✔ refuses an unknown name in a function, and samples that are not a whole number written as one
+
+  editor freeform samples (editor/samples)
+    ✔ helix-frames: each of the 12 frames sits on the helix and faces along it, its ring in its plane, before and after R and H change (62ms)
+    ✔ fern-sprout is a valid graph that builds a closed 2-manifold of genus 0 (1107ms)
+    ✔ tulip-lamp is a valid graph that builds a closed 2-manifold of genus 0 (1333ms)
+    ✔ helix-frames is a valid graph that builds a closed 2-manifold of genus 0 (277ms)
+
+
+  the gates end red, never hang, when a test fails (#272)
+    ✔ breaks the reference cycle of a should.js error, keeping the property and its message
+    ✔ reports each kind of failure that hung under --parallel at once, naming the spec file and the assertion (2304ms)
+    ✔ leaves no mocha behind when the gate is ended by SIGTERM during a run that hangs (275ms)
+    ✔ leaves no mocha behind when the gate is ended by SIGINT during a run that hangs (253ms)
+    ✔ leaves no mocha behind when the gate is ended by SIGHUP during a run that hangs (344ms)
+    ✔ waits at least as long as any test may declare it runs: no budget(ms) in the suite exceeds the quiet limit (70ms)
+    ✔ leaves a passing run as it was: its output, exit code 0, no rerun (503ms)
+
+
+  verb.eval.Fit.periodicCurve
+    ✔ is closed and C2 at the seam
+
+  verb.eval.Fit.curveWithKnots
+    ✔ interpolates the points at the given parameters
+
+  verb.eval.Fit.loft
+    ✔ interpolates every section curve
+
+  verb.eval.Offset.curve
+    ✔ offsets a circle (a rational curve) outward to within tolerance
+    ✔ offsets inward with a negative distance
+    ✔ offsets a free-form closed curve and stays at the offset distance
+    ✔ offsets a polyline exactly with miter joins
+    ✔ is available on NurbsCurve
+
+  verb.eval.Offset.surface
+    ✔ offsets a sphere, including its poles, to within tolerance (61ms)
+    ✔ offsets a cylinder along its normal
+    ✔ keeps a smoothly closed wall smooth across its seam (a periodic fit, not just a closed one) (83ms)
+    ✔ is available on NurbsSurface (75ms)
+
+  verb.solid.TriMesh.checkClosedManifold
+    ✔ accepts a closed cube with genus 0 and unit volume
+    ✔ reports holes and flipped triangles
+
+  verb.recipes.FreeformVesselRecipe
+    ✔ builds a closed, oriented, genus 0 solid
+    ✔ is accepted by manifold-3d (53ms)
+
+{"$type":"geom.CylindricalSurface","_data":{"$type":"core.NurbsSurfaceData","degreeU":2,"degreeV":2,"knotsU":[0,0,0,1,1,1],"knotsV":[0,0,0,0.25,0.25,0.5,0.5,0.75,0.75,1,1,1],"controlPoints":[[[3,0,5,1],[2.121320343559643,2.121320343559643,3.5355339059327378,0.7071067811865476],[1.8369701987210297e-16,3,5,1],[-2.121320343559643,2.121320343559643,3.5355339059327378,0.7071067811865476],[-3,3.6739403974420594e-16,5,1],[-2.121320343559643,-2.1213203435596424,3.5355339059327378,0.7071067811865476],[-5.51091059616309e-16,-3,5,1],[2.1213203435596424,-2.121320343559643,3.5355339059327378,0.7071067811865476],[3,-7.347880794884119e-16,5,1]],[[3,0,2.5,1],[2.121320343559643,2.121320343559643,1.7677669529663689,0.7071067811865476],[1.8369701987210297e-16,3,2.5,1],[-2.121320343559643,2.121320343559643,1.7677669529663689,0.7071067811865476],[-3,3.6739403974420594e-16,2.5,1],[-2.121320343559643,-2.1213203435596424,1.7677669529663689,0.7071067811865476],[-5.51091059616309e-16,-3,2.5,1],[2.1213203435596424,-2.121320343559643,1.7677669529663689,0.7071067811865476],[3,-7.347880794884119e-16,2.5,1]],[[3,0,0,1],[2.121320343559643,2.121320343559643,0,0.7071067811865476],[1.8369701987210297e-16,3,0,1],[-2.121320343559643,2.121320343559643,0,0.7071067811865476],[-3,3.6739403974420594e-16,0,1],[-2.121320343559643,-2.1213203435596424,0,0.7071067811865476],[-5.51091059616309e-16,-3,0,1],[2.1213203435596424,-2.121320343559643,0,0.7071067811865476],[3,-7.347880794884119e-16,0,1]]]},"_axis":[0,0,1],"_xaxis":[1,0,0],"_base":[0,0,0],"_height":5,"_radius":3}
+
+  verb.solid.Fillet
+    ✔ arc is an exact circular arc from one point to the other
+    ✔ rounds the edges of a hole: watertight, and removes the volume Pappus predicts (620ms)
+    ✔ fills the concave edges where a rod meets a disc, adding the same volume (596ms)
+    ✔ a variable radius: the ball grows and shrinks along the edge, and the volume follows the integral of r^2 (651ms)
+    ✔ a curvature-continuous section matches each face's position, tangent and normal curvature at its ends (G2)
+    ✔ curvature-continuous fillets keep a Boolean watertight, and fill a little less than circular ones (1002ms)
+    ✔ the ball touches both faces: each section centre is at the radius from both contacts, along their normals (261ms)
+    ✔ leaves an edge sharp, and the solid watertight, when the ball does not fit (130ms)
+    ✔ rounds a solid's own edges, with no boolean: the disc's rims become tori (176ms)
+    ✔ rounds own edges and new edges together: a disc and a rod, every edge rounded, in each section shape (961ms)
+    ✔ rounds every edge of a box: open own edges meeting at ball corners, the volume of a Minkowski sum (74ms)
+    ✔ keeps setback corners inside the faces they round: no corner of a rounded box bulges past the box (1954ms)
+    ✔ keeps circular setback corners flush: within the cylinders of the fillets they join, as a rounded box's corners are (533ms)
+    ✔ rounds a box's edges with three radii: setback corners where they differ, in every section shape (1346ms)
+    ✔ rounds the edges around a boss on a box: concave mitres at a sharp boss, and mixed corners when the boss is rounded too (791ms)
+
+
+  Graph failures
+    ✔ names the node, its type and the port of a node's own failure
+    ✔ names the output of a document's failure
+    ✔ names the node of a build's failure, with the model's error as its cause (160ms)
+    ✔ names nodes inside component instances by their path
+    ✔ gives a model's own failures the feature and its type
+
+
+  verb.geom.NurbsCurve.lengthAtParam
+    ✔ is correct for basic case
+    ✔ is correct for basic case async
+
+  verb.geom.NurbsCurve.derivatives
+    ✔ returns the derivatives for a straight curve
+    ✔ returns the derivatives for a straight curve async
+
+  verb.geom.NurbsCurve.tangent
+    ✔ can get the tangent for a straight curve
+    ✔ can get the tangent for a straight curve async
+
+  verb.geom.NurbsCurve.paramAtLength
+    ✔ can get closest point to straight curve
+    ✔ can get closest point to straight curve async
+
+  verb.geom.NurbsCurve.divideByEqualArcLength
+    ✔ can divide straight curve
+    ✔ can divide straight curve async
+
+  verb.geom.NurbsCurve.divideByArcLength
+    ✔ can divide straight curve
+    ✔ can divide straight curve async
+
+  verb.geom.NurbsCurve.closestParam
+    ✔ can get point on straight curve
+    ✔ can get closest point to straight curve
+    ✔ can get closest point to straight curve async
+    ✔ can get point on straight curve of degree 1
+
+  verb.geom.NurbsCurve.split
+    ✔ returns expected results when splitting curve
+    ✔ returns expected results when splitting curve async
+
+  verb.geom.NurbsCurve.transform
+    ✔ works for basic case
+    ✔ works for basic case async
+
+  verb.geom.Arc.constructor
+    ✔ has correct properties
+
+  verb.geom.Arc.point
+    ✔ returns expected results
+    ✔ creates the expected result when given a callback
+
+  verb.geom.Arc.tessellate
+    ✔ should return a list of vertices
+
+  new verb.geom.Line
+    ✔ can create an instance
+
+  verb.geom.Line.point
+    ✔ evaluates correctly
+
+  verb.geom.Line.derivatives
+    ✔ gives nice result
+
+  verb.geom.Line.tessellate
+    ✔ gives mesh result
+
+  verb.geom.BezierCurve.constructor
+    ✔ can create an instance
+
+  verb.geom.BezierCurve.point
+    ✔ evaluates correctly
+
+  verb.geom.BezierCurve.derivatives
+    ✔ gives nice result
+
+  verb.geom.BezierCurve.tessellate
+    ✔ gives mesh result
+
+  verb.geom.Circle.constructor
+    ✔ can create an instance
+
+  verb.geom.Circle.point
+    ✔ evaluates correctly
+
+  verb.geom.Circle.derivatives
+    ✔ gives correct result
+
+  verb.geom.Circle.tessellate
+    ✔ gives correct result
+
+  verb.geom.Ellipse.constructor
+    ✔ can create an instance
+
+  verb.geom.Ellipse.point
+    ✔ evaluates correctly
+
+  verb.geom.Ellipse.derivatives
+    ✔ gives correct result
+
+  verb.geom.Ellipse.tessellate
+    ✔ gives correct result
+
+  verb.geom.EllipseArc.constructor
+    ✔ can create an instance
+
+  verb.geom.EllipseArc.point
+    ✔ evaluates correctly
+
+  verb.geom.EllipseArc.derivatives
+    ✔ gives correct result
+
+  verb.geom.EllipseArc.tessellate
+    ✔ gives correct result
+
+  verb.geom.NurbsSurface.byKnotsControlPointsWeights
+    ✔ has expected properties
+
+  verb.geom.NurbsSurface.domainU
+    ✔ is correct for basic case
+
+  verb.geom.NurbsSurface.domainV
+    ✔ is correct for basic case
+
+  verb.geom.NurbsSurface.point
+    ✔ is correct for basic case
+    ✔ is correct for basic case async
+
+  verb.geom.NurbsSurface.normal
+    ✔ is correct for basic case
+    ✔ is correct for basic case async
+
+  verb.geom.NurbsSurface.derivatives
+    ✔ is correct for basic case
+    ✔ is correct for basic case async
+
+  verb.geom.NurbsSurface.closestParam
+    ✔ is correct for basic case
+    ✔ is correct for basic case async
+    ✔ is correct for basic case of degree 1 in both directions
+    ✔ is correct for basic case of degree 1 in one direction
+
+  verb.geom.NurbsSurface.closestPoint
+    ✔ is correct for basic case
+    ✔ is correct for basic case async
+
+  verb.geom.NurbsSurface.split
+    ✔ is correct for basic case 1
+    ✔ is correct for basic case 2
+    ✔ is correct for basic case async
+
+  verb.geom.NurbsSurface.tessellate
+    ✔ is correct for basic case with no options
+
+  verb.geom.NurbsSurface.transform
+    ✔ is correct for basic case with no options
+    ✔ is correct for basic case async
+
+  verb.geom.NurbsCurve.byPoints
+    ✔ can compute valid cubic interpolating curve for 4 points
+
+  verb.geom.ExtrudedSurface
+    ✔ can create an instance
+
+  verb.geom.ExtrudedSurface.point
+    ✔ evaluates correctly for middle of surface
+
+  verb.geom.ExtrudedSurface.derivatives
+    ✔ gives expected result for middle of surface
+
+  verb.geom.ExtrudedSurface.tessellate
+    ✔ gives mesh result
+
+  verb.geom.RevolvedSurface.constructor
+    ✔ can create an instance
+
+  verb.geom.RevolvedSurface.point
+    ✔ evaluates correctly for middle of surface
+
+  verb.geom.RevolvedSurface.derivatives
+    ✔ gives expected result for middle of surface
+
+  verb.geom.RevolvedSurface.tessellate
+    ✔ gives mesh result
+
+  verb.geom.SphericalSurface.constructor
+    ✔ can create an instance
+
+  verb.geom.SphericalSurface.point
+    ✔ evaluates correctly for middle of surface
+
+  verb.geom.SphericalSurface.derivatives
+    ✔ gives expected result for middle of surface
+
+  verb.geom.SphericalSurface.tessellate
+    ✔ gives mesh result
+
+  verb.geom.CylindricalSurface.constructor
+    ✔ can create an instance
+
+  verb.geom.CylindricalSurface.point
+    ✔ evaluates correctly for middle of surface
+
+  verb.geom.CylindricalSurface.derivatives
+    ✔ gives expected result for middle of surface
+
+  verb.geom.CylindricalSurface.tessellate
+    ✔ gives mesh result
+
+  verb.geom.NurbsSurface.byCorners
+    ✔ can create an instance
+
+  verb.geom.NurbsSurface.byCorners -> verb.geom.NurbsSurface.point
+    ✔ evaluates correctly for hypar
+
+  verb.geom.NurbsSurface.byCorners -> verb.geom.NurbsSurface.derivatives
+    ✔ gives nice result
+
+  verb.geom.NurbsSurface.byCorners -> verb.geom.NurbsSurface.tessellate
+    ✔ gives mesh result
+
+  verb.geom.ConicalSurface.constructor
+    ✔ can create an instance
+
+  verb.geom.ConicalSurface.point
+    ✔ evaluates correctly for middle of surface
+
+  verb.geom.ConicalSurface.derivatives
+    ✔ gives expected result for middle of surface
+
+  verb.geom.ConicalSurface.tessellate
+    ✔ gives mesh result
+
+  verb.geom.Intersect.curves
+    ✔ gives valid result for 2 planar degree 2 beziers
+    ✔ gives valid result for 2 planar degree 2 beziers async
+
+  verb.geom.Intersect.curveAndSurface
+    ✔ gives valid result for planar surface and degree 2 bezier
+    ✔ gives valid result for planar surface and degree 2 bezier async
+
+  verb.geom.NurbsCurve.reverse
+    ✔ is correct
+    ✔ is correct for 90 degree arc
+
+  verb.geom.NurbsSurface.reverse
+    ✔ is correct for u direction
+
+  verb.geom.Deserializer
+    ✔ foo
+
+  verb.geom.SweptSurface
+    ✔ provides expected result for linear profile, curved rail
+
+  verb.geom.NurbsSurface.isocurve
+    ✔ provides isocurves at expected location in u direction
+    ✔ provides isocurves at expected location in u direction async
+
+
+  Gates: the two test levels
+    check-slow keeps the untagged tests fast
+      ✔ fails on an untagged test of 5 s or more, and names it (46ms)
+      ✔ lists an untagged test between 3 and 5 s without failing, and a tagged test under 0.3 s (52ms)
+    audit-strictness counts tolerances written in place and silent catches
+      ✔ counts the literals 0 < v <= 1e-3 outside Constants.ts, and the catches that drop their error (489ms)
+      ✔ --check fails when a ratcheted count rose against the base, naming the sign and both counts (346ms)
+      ✔ --check passes when the counts stay or fall, and a reported-only count may rise (428ms)
+      ✔ a throw in a nested function, a property name or a rebound name does not make a catch speak (371ms)
+      ✔ a tolerance named in Constants.ts does not count (359ms)
+    audit-tools holds the tools to their baseline, and check-ratchets holds the baseline
+      ✔ check-ratchets fails when the baseline or the lint suppressions hold more than on the base, or the gates drop audit:tools (613ms)
+      ✔ check-ratchets lets a flag leave the baseline only when tsconfig.json turns it on (906ms)
+
+
+  verb.eval.IGA
+    ✔ degree 2: converges at the optimal rates on the quarter annulus, h^3 in L2 and h^2 in H1 (83ms)
+    ✔ degree 3: converges at the optimal rates on the quarter annulus, h^4 in L2 and h^3 in H1 (114ms)
+    ✔ reproduces a linear solution exactly on a bilinear quadrilateral (the patch test), with its boundary values
+    ✔ estimates the error reliably: the residual estimate keeps a steady ratio to the H1 error as the mesh refines
+    ✔ refines adaptively towards an internal layer, reaching the error of a uniform mesh with a fraction of its functions (288ms)
+
+
+  verb.model.Graph
+    ✔ compiles into the model document a person would write, and builds the same solid bit for bit (282ms)
+    ✔ takes the frustum out of the box exactly: the volume of the cut is the box less the frustum, to 0.5% (68ms)
+    ✔ rounds the twelve box edges and nothing else: the hole changes nothing at the edges, and the volume lost is the rolling ball's (235ms)
+    ✔ rounds or chamfers the four edges around one face of a box, mitred where they meet, the third edge sharp (#93) (347ms)
+    ✔ rebuilds only the nodes downstream of an edit, and nothing when nothing changed (333ms)
+    ✔ reads number nodes by wire, by "@id" or by name in an expression, through math nodes
+    ✔ moves, rotates and scales exactly
+    ✔ unites, intersects and shells: exact volumes of boxes (688ms)
+    ✔ refuses text and choices of the wrong kind
+    ✔ refuses a wrong document with a message that names the node and the port
+    ✔ refuses a cycle between number nodes
+    ✔ evaluates version 1 model documents as they are (274ms)
+    ✔ has one primitive node per catalogued shape, with the catalogue's parameters as its ports
+    ✔ builds catalogue primitives from their default ports as closed solids of the catalogue's volume (182ms)
+
+
+  engine views (src/engine)
+    ✔ two views of one client share the cache: the second asks for an evaluated document and 0 nodes are built (1437ms)
+    ✔ two clients on one engine share the cache, and both may name their view "main" (2156ms)
+    ✔ a request of a view named "main" on one client does not supersede the "main" of another client (1764ms)
+    ✔ a newer request of one view stops the older one: result, then done with superseded true and no refine (905ms)
+    ✔ two views, one request each in the same tick: both are served to their done (1844ms)
+    ✔ an export beside views is not stopped by their requests, and stops none (1054ms)
+    ✔ a real MessagePort: Engine.serve and EngineClient give the baseline's meshes, and closing lets the process end (1170ms)
+    ✔ the process ends by itself once the client is closed (a script over a MessageChannel, closing only the client) (1539ms)
+    ✔ opening a view with an id already open throws, and the id is free again after close; replies for a closed view reach the client's own listener (881ms)
+    ✔ a view reopened under a name before the old request's done: run returns only its own replies, and the old work is superseded (761ms)
+    ✔ known limit (#220): with the shared cache, a second view of wall-bracket gets an analysis mesh unlike the baseline's (1523ms)
+    ✔ a failure after the result ends the request with a done that carries the error, never a refusal (one output and a shelf) (179ms)
+    ✔ an export whose request names an open view (a reserved extra) settles with its refusal
+    ✔ a closed client hears nothing more and its closed port takes no more (557ms)
+
+
+  verb.solid.Growth
+    ✔ lays out flat sheets: a disc and a rectangle, each one piece with one boundary (Euler characteristic 1)
+    ✔ grows the rim and buckles it out of plane, keeping the sheet one piece with one boundary
+    ✔ leaves pinned material where it was, and grows only where the zones reach (partial growth)
+    ✔ is deterministic: the same sheet and options grow the same shape (161ms)
+    ✔ grows along a direction only, when the zone has one (112ms)
+
+
+  verb.solid.SurfaceIntersect
+    ✔ finds the two loops where a thin rod crosses a thick one, on both surfaces, across seams (172ms)
+    ✔ splits a loop that crosses a seam into a piece from one side of the domain to the other (88ms)
+
+  verb.solid.BrepSolid
+    ✔ orients the faces of a capped tube outward and tessellates it watertight
+
+  verb.solid.BrepBoolean
+    ✔ union of two rods is watertight and agrees with manifold-3d (542ms)
+    ✔ intersection of two rods is watertight and agrees with manifold-3d (284ms)
+    ✔ difference of two rods is watertight and agrees with manifold-3d (225ms)
+    ✔ intersection of two rods matches the exact common volume (252ms)
+    ✔ inclusion-exclusion holds: |A| + |B| = |A u B| + |A n B| (437ms)
+    ✔ returns trimmed faces with trim loops in their parameter domains (193ms)
+    ✔ evaluates any expression: (A - B) u (A n B) is A (268ms)
+
+  verb.solid.BrepBoolean degenerate configurations
+    ✔ two boxes sharing a face (368ms)
+    ✔ offset boxes, coplanar tops and bottoms (union) (85ms)
+    ✔ offset boxes, coplanar tops and bottoms (difference) (136ms)
+    ✔ a slot flush with top and bottom (94ms)
+    ✔ a pocket flush with the top (75ms)
+    ✔ a notch with three flush faces (209ms)
+    ✔ a box on a box, an edge on a face (91ms)
+    ✔ a box on a box, partly over the edge (85ms)
+    ✔ a box flush with a corner, its edges on the faces (147ms)
+    ✔ equal boxes (union) (438ms)
+    ✔ equal boxes (intersection) (403ms)
+    ✔ boxes touching at a vertex (49ms)
+    ✔ a bore through a box's corner (178ms)
+    ✔ a bore whose axis is a box's edge (240ms)
+    ✔ a blind bore flush with the top (161ms)
+    ✔ a boss standing on a face (175ms)
+    ✔ a boss and a coaxial bore through both (three solids) (657ms)
+    ✔ stacked cylinders (442ms)
+    ✔ stacked cylinders of two radii (563ms)
+    ✔ a counterbore flush with a cylinder's end (266ms)
+    ✔ a bore at half a coaxial cap's radius (1115ms)
+    ✔ a boss and a coaxial bore at half its radius (three solids) (1245ms)
+    ✔ a cylinder flush with a box's top and bottom, wider than it (836ms)
+    ✔ a cylinder lying on a box's face touches it along a line: no branch, the volume of both, not a manifold (216ms)
+    ✔ a disc lying flat on a cylinder, its centre on the line where they touch: no crossing branch (#232) (701ms)
+    ✔ a disc lying on a cylinder, its seam turned every 15° about its centre on the line of contact: no seam crossing placed at the centre, no crossing branch (#235) (3331ms)
+    ✔ a countersink whose cone meets its hole in the plate's top plane: three branches on one circle (#92) (1288ms)
+    ✔ equal cylinders whose axes meet: the four branches end on the two points of tangency, exactly the same points (#240) (445ms)
+    ✔ a slab turned at random through a box: union, common part and both differences closed, their volumes adding up exactly (#250) (847ms)
+    ✔ equal boxes (difference) leave nothing (517ms)
+
+  verb.solid.BrepBoolean fillets across a seam
+    ✔ keeps the bore of radius 2.5 when its rims are rounded (202ms)
+    ✔ keeps the bore of radius 3 when its rims are rounded (175ms)
+    ✔ keeps the bore of radius 4 when its rims are rounded (170ms)
+    ✔ keeps the bore of radius 4.5 when its rims are rounded (187ms)
+
+  verb.solid.BrepBoolean across face edges
+    ✔ union is watertight when branches cross the edge between wall and cap (182ms)
+    ✔ intersection is watertight when branches cross the edge between wall and cap (158ms)
+    ✔ difference is watertight when branches cross the edge between wall and cap (184ms)
+
+  verb.recipes.BooleanObjectsRecipe
+    ✔ mug: (body + handle) - cavity is a genus 1 solid accepted by manifold-3d (1979ms)
+    ✔ rounds the rim too: where three fillets of one radius meet, a ball corner (a spherical triangle) joins them (1212ms)
+    ✔ leaves a notch sharp when its fillets would swallow the rim (radius near half the wall) (1896ms)
+    ✔ pierced vessel has one handle-like hole per tool (1958ms)
+
+
+  verb.solid.Implicit
+    ✔ meshes a field's zero set as a closed manifold, its vertices on the surface (40ms)
+    ✔ relaxes a mesh on its surface: better triangles, still closed, still on the surface (62ms)
+    ✔ smooth and sharp CSG of fields: a smooth union fills the joint, a difference removes the volume (277ms)
+    ✔ strut lattices: one handle per independent loop of struts (genus E - V + 1 of the strut graph) (1070ms)
+    ✔ the signed distance to a closed mesh: its sign agrees with ray parity, its size with the nearest point (149ms)
+
+  verb.model.Model lattices
+    ✔ refuses lattices it cannot build, with the reason (73ms)
+
+
+  looks: materials and paint (look/*)
+    ✔ change nothing that is built: the same model, the same solid (328ms)
+    ✔ cover the faces that come from their solid, innermost first, a band after the material it is painted over (311ms)
+    ✔ take expressions, and pass their solid on to an output and to what is made from them (75ms)
+    ✔ follow a component's instances, named under them (839ms)
+    ✔ refuses a colour that is not "#rrggbb", and a look given no solid
+
+
+  verb.solid.MeshBVH
+    ✔ finds the nearest hit and counts crossings like the brute-force test
+
+  verb.solid.Makeable
+    ✔ measures the wall of a 2 mm plate
+    ✔ flags walls thinner than the machine holds, and parts too big for it
+    ✔ rejects a closed surface that passes through itself, and says where (663ms)
+    ✔ rejects open sheets and inside-out meshes
+    ✔ passes the ribbon knot with thickness, and fails it for ceramics (616ms)
+    ✔ measures the vessel wall at its thickness (115ms)
+    ✔ finds the build direction that needs no supports, and says when every direction needs them (267ms)
+
+
+  verb.view.Inspect
+    ✔ a circle: rational, its curvature comb a ring of teeth of one length, all pointing outward
+    ✔ a sphere: Gaussian curvature 1/r² and mean curvature ±1/r everywhere, two poles found
+    ✔ a saddle: negative Gaussian curvature
+    ✔ a B-rep: one item per trimmed face, each triangle tagged with its face, trims, natural edges, seams and fillet rails (1362ms)
+    ✔ a plain solid is shown as the Boolean of itself: a capped tube has a seam and no trims (70ms)
+    ✔ a mesh: open edges where triangles are missing, a non-manifold edge where two cubes share one, and wall thickness
+    ✔ a B-rep carries exact surface normals at every triangle corner, and its curvature: a capped pipe (43ms)
+    ✔ shades a setback corner from its exact patch: unit normals that agree with the mesh, and a convex corner bulging out on average, its curvature bounded by its blends (1602ms)
+
+
+  Revolved profiles (#87)
+    ✔ turns lines into a cylinder, cones and annuli: a V-pulley with its bore, of the exact volume (796ms)
+    ✔ turns arcs into tori and spheres: a concave pulley, a sphere drawn on the axis, a torus from a circle (1299ms)
+    ✔ is an operand of Booleans: a pulley with a belt groove cut by a torus (391ms)
+    ✔ refuses a path across the axis, two runs along it, a part turn and holes
+
+
+  Layering: the scene's import rule and the package rule
+    ✔ passes a clean tree: the scene imports core/Fdlibm, the engine and the view import the scene (259ms)
+    ✔ refuses a framework imported by a scene file, naming the file and the package (215ms)
+    ✔ refuses a scene file that imports a view file (206ms)
+    ✔ refuses a scene file that imports a library file other than core/Fdlibm (212ms)
+    ✔ refuses a bare side-effect import of a framework in a view file (208ms)
+    ✔ refuses a dynamic import of a scoped framework in an engine file, naming the scoped package whole (195ms)
+    ✔ refuses a package imported by a scene file even when it is a runtime dependency (218ms)
+    ✔ refuses a require call of a framework, and an export from one (171ms)
+    ✔ refuses a framework imported by the entry point (162ms)
+    ✔ still refuses an engine file that imports a view file (177ms)
+    ✔ does not take a specifier named in a comment or a string for an import (210ms)
+    ✔ refuses a view import that follows a regex literal that looks like a block comment (268ms)
+    ✔ refuses a package import that follows a regex literal holding a backtick or a quote (217ms)
+    ✔ refuses a side-effect import of a package that follows a regex literal that looks like a block comment (235ms)
+    ✔ refuses a side-effect import that follows another statement on the same line (175ms)
+    ✔ takes a require call inside a string for no import, and still finds one inside a template interpolation (347ms)
+    ✔ passes the real tree: npm run layers (629ms)
+
+
+  verb.solid.MassPropertiesOf
+    ✔ a box: its mass, centre of mass and textbook inertia (m (b² + c²) / 12), exactly
+    ✔ a cylinder: m r² / 2 about its axis and m (3 r² + h²) / 12 across, to the shell's edge tolerance (2621ms)
+    ✔ a box turned about z and moved: the tensor turns with it (R I Rᵀ), and the centre of mass moves (53ms)
+    ✔ a set of solids, each of its own density: masses add, and the tensors meet at the common centre (63ms)
+    ✔ a Boolean result: a bored disc, its moment about the axis m (R² + r²) / 2 (1127ms)
+    ✔ refuses a set with no parts
+
+
+  promised: the promise API of the ...Async methods
+    ✔ runs the computation before it returns, on the calling thread
+    ✔ turns a throw into a rejection, never a throw at the call
+    ✔ gives an async method the value of its synchronous twin, exactly
+    ✔ rejects an async method whose evaluation throws
+    ✔ is gone from the library surface: no exe namespace and no dispatcher
+
+
+  Nodes (the surface and solid builders of Grasshopper)
+    Plane Surface and 4Point Surface
+      ✔ a plane surface spans its x and y domains in its plane
+      ✔ refuses a plane with parallel axes or an empty domain
+      ✔ four corners make a bilinear patch, three a triangle
+    Boundary Surfaces
+      ✔ fills each closed planar curve with a planar face
+      ✔ refuses holes, open and non-planar curves, and regions not star-shaped
+    Loft
+      ✔ a normal loft passes through every section; a loose one through the ends only
+      ✔ a straight loft is ruled: between two circles it is a cone frustum, exactly
+      ✔ caps closed planar sections into a solid that rounds, subtracts and writes to STEP (705ms)
+      ✔ refuses one section, an unknown type, and open sections for a solid
+    Sweep1 and Sweep2
+      ✔ a section drawn at the start of the rail is carried along it (190ms)
+      ✔ a two-rail sweep keeps its section between the rails, scaled to their distance
+      ✔ a two-rail sweep blends between its sections
+    Pipe
+      ✔ an open pipe is a tube round its curve (38ms)
+      ✔ flat caps close it: a cylinder, a quarter torus (204ms)
+      ✔ round caps are half-spheres that meet the tube exactly (320ms)
+      ✔ a pipe round a closed curve is a torus (899ms)
+      ✔ a tapered pipe takes its end radii (51ms)
+      ✔ refuses a radius that is not positive and unknown caps
+
+THREE.GLTFLoader: Couldn't load texture texture.png
+
+  verb.solid.ProfileOffset and the offset feature
+    ✔ a box grown and shrunk: every face at the distance both ways, and the grown volume Steiner's (818ms)
+    ✔ a cylinder grown and shrunk: at the distance, within the round's fit (1381ms)
+    ✔ a twisted bar grown and shrunk: its screw sides at the distance, within the fit of the section (1601ms)
+    ✔ profile offsets: a square grown gains quarter circles, a circle round the twist's axis stays a circle
+    ✔ refuses what it cannot offset exactly yet: a tapered extrusion
+
+
+  the shelf on a glTF scene's part nodes (src/scene/Shelf.ts, #194, SCN-03)
+    ✔ writes each part node's translation as the layout's move, keeps every unknown field, shares the buffers and leaves an empty part in place
+    ✔ editor/shelf.ts re-exports the scene's layout, so the editor and test/testCeramics.cjs use the moved code
+
+
+  Primitives
+    volumes match their formulas, exactly
+      ✔ box
+      ✔ wedge with a ridge
+      ✔ wedge with a smaller top
+      ✔ parallelepiped
+      ✔ hexagonal prism
+      ✔ twisted hexagonal prism (Simpson: the section area is quadratic)
+      ✔ oblique prism
+      ✔ square pyramid
+      ✔ oblique pyramid
+      ✔ pentagonal frustum
+      ✔ star prism
+      ✔ heart prism
+      ✔ rounded rectangle prism
+      ✔ stadium prism
+      ✔ I section
+      ✔ channel section
+      ✔ T section
+      ✔ angle section
+      ✔ cross
+      ✔ elliptic cylinder
+      ✔ Reuleaux triangle prism
+      ✔ pie slice of 270 degrees
+      ✔ extrusion along a slanted direction
+      ✔ cylinder
+      ✔ cone
+      ✔ cone frustum
+      ✔ sphere
+      ✔ hemisphere
+      ✔ spherical cap
+      ✔ spherical zone (45ms)
+      ✔ spherical sector
+      ✔ spheroid
+      ✔ ellipsoid
+      ✔ capsule
+      ✔ paraboloid
+      ✔ lens
+      ✔ torus
+      ✔ torus of elliptic section
+      ✔ tube
+      ✔ conical tube
+      ✔ two-ellipsoid egg
+      ✔ tangent ogive (Pappus on the circular segment)
+      ✔ antiprism
+      ✔ bipyramid
+    polyhedra
+      ✔ tetrahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ cube: its counts, one edge length, every vertex on the circumsphere
+      ✔ octahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ dodecahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ icosahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ truncatedTetrahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ cuboctahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ truncatedCube: its counts, one edge length, every vertex on the circumsphere
+      ✔ truncatedOctahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ rhombicuboctahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ truncatedCuboctahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ snubCube: its counts, one edge length, every vertex on the circumsphere
+      ✔ icosidodecahedron: its counts, one edge length, every vertex on the circumsphere
+      ✔ truncatedDodecahedron: its counts, one edge length, every vertex on the circumsphere (45ms)
+      ✔ truncatedIcosahedron: its counts, one edge length, every vertex on the circumsphere (48ms)
+      ✔ rhombicosidodecahedron: its counts, one edge length, every vertex on the circumsphere (50ms)
+      ✔ truncatedIcosidodecahedron: its counts, one edge length, every vertex on the circumsphere (685ms)
+      ✔ the Platonic solids as B-reps: closed, with the exact volume for their edge (40ms)
+      ✔ the dual of the cuboctahedron is the rhombic dodecahedron: 12 planar rhombi, 14 vertices
+      ✔ the trapezohedron of a d10 has 10 kites and 12 vertices
+      ✔ truncation and rectification of a cube give the truncated cube and the cuboctahedron
+      ✔ kis puts a pyramid on every face
+    profiles
+      ✔ keep their corners: one side face per smooth piece
+      ✔ have the exact areas of their shapes
+      ✔ round concave corners too (a rounded star stays one smooth face) (108ms)
+      ✔ refuse what is not star-shaped about its cap centre, and out-of-range parameters
+    take part in rounds, Booleans and STEP as they are
+      ✔ every edge of a hexagonal prism is found and rounded, and the result writes to STEP (568ms)
+      ✔ a rounded-rectangle slab rounds along its two closed rims (101ms)
+      ✔ a star prism rounds all its 30 edges (1644ms)
+      ✔ a cylinder minus a torus is one closed solid (553ms)
+      ✔ faces of up to four sides come first, so their edges are found (152ms)
+    the catalogue and the model
+      ✔ the Catalan solids have the face and vertex counts of their Archimedean duals, swapped
+      ✔ refuses unknown shapes, unknown parameters and values out of range
+      ✔ a model document places a hex nut: a primitive less a bore, its creases rounded by name (317ms)
+      ✔ creases leave out tangent joins: a torus has none, a rounded-rectangle slab two (66ms)
+
+
+  the check page: the speed table (#194)
+    ✔ takes the median and the percentiles of a list by linear interpolation between ranks, whatever its order
+    ✔ alternates the builds: before then after on even runs, after then before on odd runs (PD-10), 9 runs
+    ✔ lists a document's number nodes first, then its other numbers, and edits one value by 1 + k/1000 on a copy
+    ✔ edits the first number written in a text, such as a freeform profile, and names an edit given by hand
+    ✔ refuses fewer than 7 runs and a dirty tree, and names what it is missing (566ms)
+    ✔ warms each session's engine up once before its first run, untimed and not counted as the scene (#194) (533ms)
+    ✔ answers every viewer example once, untimed, before it times any (#194)
+    ✔ times the copies and surface checks of the kept scenes with the scene, when the build has them (#194) (148ms)
+    ✔ wraps Parts.lines and Parts.of with timers that count only while active, and restores them (143ms)
+
+
+  Profile sweep (#134)
+    ✔ sweeps a circle round a circle into the torus, its volume 2 pi^2 R r^2 in closed form and on its faces (157ms)
+    ✔ sweeps a profile straight up as its extrusion
+    ✔ gives the ends of a helix, their tangents and frames, in closed form, as graph outputs too (64ms)
+    ✔ unites the groove with the cone tilted 20° to 22° off upright: closed, where the cone's side cuts the groove's corners off (#250) (2776ms)
+    ✔ builds 167's 10° blends, where the section folds over, and says where: proven, a model's verdict visual (205ms)
+    ✔ cuts the folded groove into its drum: open, and with mesh print still a visual verdict with both folds, its own mesh as the export (#162) (1109ms)
+    ✔ refuses the end frame of a rotation-minimizing sweep, and a node named like an output
+    ✔ places a solid in a frame: x along u, y along v, z along u x v
+
+
+  the scene (src/scene): the engine's part builder
+    ✔ refuses a broken list of corner normals: one list without the other, a corner out of range or out of order, counts that differ (3957ms)
+
+  the scene file's rules
+    ✔ extras and extensions at every level, an unknown extension and every JSON type come back deep-equal through toGlb and fromGlb
+    ✔ extras and extensions at every level come back deep-equal through toGltf and fromGltf
+    ✔ extras and extensions at every level survive Scenes.merge; only our own accessor indices, a mesh's corner normals, are offset
+    ✔ an own __proto__ key stays an own field, and no object's prototype changes, through every reader and merge
+    ✔ a scene with no parts writes no buffer and passes the validator; a part with no triangle and no line is a node with no mesh
+    ✔ face names outside ASCII, one outside the Basic Multilingual Plane too, come back string-equal through the UTF-8 string table
+    ✔ docs/scene.md's one-triangle part is what Scenes.part writes for one triangle named top with no looks, edges or seams, field for field
+    ✔ -0 in a float accessor comes back byte-equal; -0 in the JSON comes back as 0, as docs/scene.md says
+    ✔ every bufferView starts at a multiple of 8 and none overlap, in a part, a merged scene and the files written from them
+    ✔ GLB chunks are padded to 4 bytes: the JSON with spaces, the BIN with zeros
+    ✔ writing the same scene twice gives byte-identical files, and so does building it twice
+    ✔ two faces that share one name are one entry of the property table, a part's feature IDs index only its own table, and names keep the order in which triangles first meet them
+    ✔ Scenes.merge offsets every index, copies no byte, and Scenes.transfer lists each buffer once
+    ✔ a triangle group with no look wears the editor's plain look, and a look's missing or out-of-range factor is the plain look's or clamped
+    ✔ the face names' offsets are read as the property's stringOffsetType says: UINT16, UINT8, the default UINT32, and UINT64 is refused
+    refusals, each naming the object
+      ✔ reads a glTF written by hand as it is: 16-bit indices, no normals, no names, accessors of every component type
+      ✔ refuses what no reader could read, in a hand-made glTF or in the bytes of a file, naming the problem
+      ✔ Scenes.part refuses an input that does not hold together, and a scene with no part and no buffer merges (45ms)
+      ✔ Scenes.merge refuses what it cannot join in a later scene, and offsets a primitive's pick accessor
+      ✔ a face name that starts with U+FEFF keeps it, apart from the same name without it, in memory and through both files
+      ✔ a buffer whose byteLength is not a whole number, in a .glb and a .gltf, before any byte is sliced
+      ✔ a MAT2 of 1-byte components or a MAT3 of 1- or 2-byte components, whose columns are padded, in a file and given to Scenes.array; MAT2 of SHORT reads its numbers
+      ✔ a GLB with bytes after the length its header declares; an exact view of a larger ArrayBuffer still reads
+      ✔ Scenes.merge refuses a sparse accessor in a later scene, whose views it does not offset; the first scene's is kept
+      ✔ writing a merged scene refuses a buffer field that joining the buffers into one would drop, naming it; one buffer keeps it
+      ✔ asset.version 3.0
+      ✔ asset.minVersion 2.1
+      ✔ a GLB with a wrong magic
+      ✔ a GLB with a wrong container version
+      ✔ a GLB with a wrong length
+      ✔ a BIN chunk shorter than its buffer
+      ✔ a bufferView past its buffer
+      ✔ an accessor past its view
+      ✔ a negative or fractional byteOffset, byteLength or byteStride, in a file and given to Scenes.array
+      ✔ an unknown componentType
+      ✔ a sparse accessor read as an array
+      ✔ a NaN or an infinity in a float array given to Scenes.part
+      ✔ a normal that is not nine per triangle given to Scenes.part
+      ✔ a non-finite number in the JSON, at write time, naming its path
+      ✔ a nurbs-ts version one above SCENE_VERSION given to Scenes.parts
+
+
+  the pictures of the apps: PNG decoding and the pixel count (#194)
+    ✔ decodes an RGBA and an RGB file whose every scanline uses filter type 0 to the pixels written
+    ✔ decodes an RGBA and an RGB file whose every scanline uses filter type 1 to the pixels written
+    ✔ decodes an RGBA and an RGB file whose every scanline uses filter type 2 to the pixels written
+    ✔ decodes an RGBA and an RGB file whose every scanline uses filter type 3 to the pixels written
+    ✔ decodes an RGBA and an RGB file whose every scanline uses filter type 4 to the pixels written
+    ✔ decodes a file whose scanlines mix the five filter types, split over two IDAT chunks
+    ✔ encodes pixels that decode back to the same bytes
+    ✔ counts 37 differing pixels between two pictures that differ in exactly 37 known pixels, each in one channel, and 0 between equal ones
+    ✔ refuses pictures of different sizes, a bad CRC, a 16-bit or palette file and an interlaced one, each with a message
+
+  the pictures of the apps: when a page has finished (#194)
+    ✔ waits for the editor's done, not superseded, on every evaluate request, one of them for the link's document
+    ✔ waits for the viewer's answer to the example asked, and reports one it could not show
+    ✔ hides what lies over the 3D view from outside it (the editor's toolbar in the large view), and keeps the view, its ancestors and its own labels
+    ✔ takes a sample by title, by id, or the first, and refuses a name that matches none
+
+  the pictures of the apps: a closed browser lets the tool exit (#194)
+    ✔ ends while a helper Chrome left still holds its standard error open (569ms)
+
+  the time of an edit in the browser, and its band (#194, D-07)
+    ✔ refuses fewer than 7 timed runs, and a timing with no build before or no scene times, before starting any browser
+    ✔ computes the share from a speed.json row's scene time and the browser's runs, and the added time from the paired runs
+    ✔ leaves out the wait for the animation frame a picture is drawn in, and only that wait
+    ✔ edits the number or text the speed table edits, or else the first number node's value
+    ✔ shows each row with its tick, a row over 5% with a cross and its reason, and keeps a tag in a name as text (43ms)
+    ✔ refuses a times.json whose verdict or medians disagree with its runs (77ms)
+
+  the pictures of the apps: the band of the check page (#194)
+    ✔ shows each pair side by side with "0 pixels differ" and "4 pixels differ", embeds the exact bytes, and keeps a tag in a name as text (93ms)
+    ✔ refuses a screens.json whose count disagrees with its pictures, and one that names a file outside its folder (166ms)
+
+
+  verb.solid.SurfaceLoops: intersection loops smaller than the search grid
+    ✔ finds a loop of radius 0.014 that the grid search misses, exactly, on both surfaces (85ms)
+    ✔ reports a point where the surfaces touch without crossing (tangency), and no branch (47ms)
+    ✔ finds the closest points of two surfaces that do not meet, as a critical point of their distance
+    ✔ a Boolean of two barely overlapping rods: without loop detection the overlap is lost, with it the result is one watertight solid (232ms)
+    ✔ inside/outside next to a seam is exact: a lens 0.01 thick, thinner than the tessellation, is kept (80ms)
+
+
+  verb.solid.ShellBuilder
+    ✔ makes a closed shell of a bracket whose rim fillet crosses its bore's seam: the blend meets the top within the tolerance (978ms)
+    ✔ cuts faces on closed surfaces along their seams, with each seam edge's two p-curves on the seam's two sides (1124ms)
+
+
+  verb.model.Expr
+    ✔ evaluates arithmetic with the usual precedence, right-associative powers and unary minus below them
+    ✔ knows parameters, constants and functions
+    ✔ names the parameters an expression uses, not its functions or constants
+    ✔ says what is wrong, and never returns a non-finite number
+
+  verb.model.Model
+    ✔ resolves parameters in dependency order, and refuses cycles and unknown names
+    ✔ regenerates a document into a buildable solid whose faces have persistent names (401ms)
+    ✔ is buildable only when every check is proven: a Boolean is unproven without its certificate (857ms)
+    ✔ is deterministic: the same document gives the same mesh, bit for bit, in a fresh model (805ms)
+    ✔ rebuilds only what an edit changes, and keeps the names: rules still select the same edges (1719ms)
+    ✔ names the feature a failure comes from, and keeps the failure in the cache
+    ✔ places copies with transforms, named by their path, and checks against a machine (705ms)
+    ✔ scales, mirrors and rotates about a point, keeping the faces outward
+    ✔ revolves a profile into a solid of revolution and sweeps a pipe along points (180ms)
+    ✔ calls a model visual, with the reason, when a fillet interferes and takes a face with it (394ms)
+    ✔ refuses malformed documents with a plain message (874ms)
+    ✔ hashes canonical JSON: key order and -0 do not matter, values do
+
+  verb.model.Model shells
+    ✔ hollows a box open at the top into a tray whose walls are the thickness asked, the inside named after the shell (116ms)
+    ✔ carries the machine check behind its verdict: the tray's wall measured as the thickness asked (113ms)
+    ✔ offsets a Boolean: a bore through the tray keeps a wall around it (874ms)
+    ✔ rounds a shell: outside radius = inside radius + thickness keeps the wall; a sharp inside under a round outside does not (320ms)
+    ✔ goes through rigid and uniformly scaled transforms, and says what it cannot shell (262ms)
+
+  verb.model.Model fillets that run out onto a face
+    ✔ rounds only the vertical edges of a box: each blend ends on the top and the bottom, cut by them (51ms)
+    ✔ matches an edge pattern either way round, and says when a rule selects no edge (#79) (268ms)
+    ✔ rounds a slot: rims cut off where they leave the block, the bottom filled in on the block's sides (274ms)
+    ✔ rounds the vertical edges of a block with a slanted top, ending on the cut (85ms)
+    ✔ rounds an open tray inside and out, the inside corners filled in up to the rim (184ms)
+    ✔ leaves sharp, and says so, a blend that would need its face carried on past an edge (136ms)
+
+
+  verb.solid.ShellMesher
+    ✔ meshes a lone cylinder in tens of triangles, not thousands (1052ms)
+    ✔ exports a lattice output's own mesh, which has no exact shell behind it (550ms)
+    ✔ meshes a face with no edges, its whole surface: a sphere and a torus, closed across their seams and poles (840ms)
+    ✔ refuses an unknown preset and a tolerance that is not positive
+
+
+  Sweep profile on two rails (#159)
+    ✔ sweeps a rectangle along two parallel straight rails into a box: its volume and faces exact, buildable (62ms)
+    ✔ sweeps a circle along two diverging straight rails into a frustum, or with its height kept a truncated elliptic cone: volumes in closed form (134ms)
+    ✔ gives its ends as the rails' ends, the mean of their tangents, the line between them and the axis square to both, within 1e-6 (50ms)
+    ✔ is a closed, buildable operand of a difference, with a closed print mesh: a tapered slot through a plate (388ms)
+    ✔ leaves a sweep whose sections turn unproven for self-contact, and refuses rails that do not match (39ms)
+
+
+  Node script (examples/engine.mjs)
+    ✔ gives each of the 3 outputs of 507 A the digests, volume, verdict, reasons and looks the editor received (20650ms)
+    ✔ gives the wall bracket (one output) the editor's digests too (2070ms)
+    ✔ resolves a component given by path next to the document, as the in-process engine does (3510ms)
+    ✔ writes <dir>/<output>.stl with the bytes the in-process engine gives for the same export request (3816ms)
+    ✔ exits with code 1 and the error on stderr for a missing file, and does not hang (110ms)
+    ✔ exits with code 1 and the error on stderr for an output that fails or does not exist (479ms)
+
+
+  the viewer draws from a glTF scene its worker writes (viewer/worker.ts, #194, D-13)
+    ✔ says why it cannot show a file, and only a B-rep can be written as STEP
+
+      the validator's warnings and informations by code, over all views: {"information UNUSED_OBJECT":9}
+
+  ViewScene: an Inspect view as a glTF scene (src/view/ViewScene.ts)
+    ✔ a layer whose normals hold a NaN puts them in _VIEW_NORMAL, and reads NaN back at the same places
+    ✔ a layer with no vertices is a node with no mesh and reads back empty; a scene with no layer is valid glTF with no buffer
+    ✔ normals within VIEW_NORMAL_LENGTH_TOL of unit length are NORMAL, and ones a little beyond it are _VIEW_NORMAL, never a validator error
+    ✔ a layer with NaN normals and no field names the no-data marker in its primitive's extras, as a layer with fields does
+    ✔ refuses a finite field value or _VIEW_NORMAL number equal to the no-data marker, naming the layer and the value, rather than read it back as NaN
+    ✔ a view merged first with a part after it reads back as the view, and the part as a part
+    ✔ refuses what no viewer could draw, naming the layer
+    Every field of a View has its place in the scene and comes back from ViewScene.read
+      ✔ a table places each field in the glTF and in what read gives back; a field the table does not place fails the test
+      ✔ the hand-made view is valid glTF and survives .glb and .gltf plus .bin
+
+
+  verb.eval.THB
+    ✔ degree 2: truncated functions are non-negative and sum to one everywhere
+    ✔ degree 2: functions are linearly independent (their finest coefficients have a positive definite Gram matrix)
+    ✔ degree 3: truncated functions are non-negative and sum to one everywhere
+    ✔ degree 3: functions are linearly independent (their finest coefficients have a positive definite Gram matrix)
+    ✔ adds finer functions only where their support fits in the refined region
+    ✔ spans nested spaces: a surface refined elsewhere keeps its shape exactly (291ms)
+    ✔ converts exactly to a B-spline surface of the finest level
+    ✔ refuses to refine a cell outside its level's domain
+    ✔ fits a sharp ridge within tolerance with far fewer functions than uniform refinement (1125ms)
+
+
+  Transfinite n-sided patches
+    ✔ keeps a flat patch flat, and interpolates its boundary
+    ✔ meets its ribbons with tangent-plane (G1) continuity along every side
+    ✔ with second cross derivatives, matches the normal curvature across every side as well (G2)
+    ✔ bends each ribbon over within its reach: the patch stays within reach of its sides, its sides unchanged
+    ✔ fits n four-sided B-spline surfaces that meet along their shared sides and trace the patch (1446ms)
+
+
+  switches: a part included or not (Model.choose, logic/switch)
+    ✔ includes the peg and cuts the hole as their numbers are on or off (804ms)
+    ✔ takes an expression and the other side, and reports what it chose (371ms)
+    ✔ makes nothing of what is made from nothing alone, and refuses an output switched off (166ms)
+    ✔ leaves a document without switches as it is, and builds a switched part from the cache when it comes back (578ms)
+    ✔ switches inside a component as each instance sets it (1245ms)
+
+
+  verb.eval.RotationMinimizingFrames
+    ✔ keeps the plane normal on a planar curve
+    ✔ gives orthonormal frames
+    ✔ does not rotate around the tangent (normal derivative has no binormal part)
+    ✔ closes up on a closed space curve
+
+  verb.eval.Sweep
+    ✔ sweeps a circle along a line into a cylinder
+    ✔ keeps a pipe at its radius from a helix (114ms)
+    ✔ scales and twists the profile
+    ✔ refines only the direction that needs it: a B-spline profile swept with a varying scale keeps its own knots (123ms)
+    ✔ closes a pipe smoothly: across its seam the surface is continuous in position and tangent (111ms)
+    ✔ meshes an open pipe into a capped, genus 0 solid
+
+  verb.recipes.SweptObjectsRecipe
+    ✔ measures how far a section reaches into the bends: past 1 the surface crosses itself, and the measure says so before meshing (432ms)
+    ✔ keeps a sweep from folding by narrowing the section only where a bend is too tight for it (2774ms)
+    ✔ keeps distant parts of a sweep clear of each other: strands of a knot, turns of a coil (717ms)
+    ✔ draws a torus knot whose indices share a factor once, and keeps its tube off the axis (281ms)
+    ✔ knotPipe is a genus 1 solid accepted by manifold-3d (119ms)
+    ✔ twistedRing is a genus 1 solid accepted by manifold-3d (113ms)
+
+
+  wire types (#175)
+    a curve wired into pipes and sweeps equals its inline form
+      ✔ both documents are valid under the checked-in schema
+      ✔ wires one curve into a pipe and a sweep and two into a two-rail sweep, and the pipe and the sweeps are given nothing else for them
+      ✔ compiles to the same features and parameters, expression for expression
+      ✔ gives the sweeps the same end outputs as their inline twins
+      ✔ builds tube to the same volume to 1e-12, the same analysis mesh vertex for vertex and the same face names (316ms)
+      ✔ builds tube as a closed 2-manifold that manifold-3d accepts (182ms)
+      ✔ builds groove to the same volume to 1e-12, the same analysis mesh vertex for vertex and the same face names (126ms)
+      ✔ builds groove as a closed 2-manifold that manifold-3d accepts (49ms)
+      ✔ builds lever to the same volume to 1e-12, the same analysis mesh vertex for vertex and the same face names (77ms)
+      ✔ builds lever as a closed 2-manifold that manifold-3d accepts (45ms)
+    wires that do not fit are refused, naming the node, the port and both types
+      ✔ refuses a curve in a solid port
+      ✔ refuses a solid in a curve port
+      ✔ keeps the opening of the released message for a solid in a number port, and adds the next step
+      ✔ refuses a pipe given a path together with x, y or z, and a two-rail sweep given path2 with x2, y2 or z2
+      ✔ takes an empty x, y or z beside a wired path as not given, as the other replaced ports are read
+      ✔ still builds a pipe and a sweep with no path from their own functions (275ms)
+    the table of conversions, version 1
+      ✔ has version 1 and four entries: point to vector, number to domain, integer to number, solid to mesh
+      ✔ accepts a type into itself, converts the lossless ones, and refuses the lossy one and the rest
+      ✔ writes "an" before integer only
+      ✔ is asked by Graph.accepts for a port: curve into curve exact, solid into curve and curve into solid refused
+    the registry
+      ✔ gives pipes and sweeps their released ports and path (and path2 on sweep2), nothing else
+      ✔ keeps the released rail choice of the two sweeps: open or closed, open by default
+      ✔ has the node type curve/function, which gives a curve and compiles to nothing
+      ✔ is in the schema: the curve node, and the path ports as references like the solid ports
+    every wire type has a node, a JSON form in the schema and its conversions (#175)
+      ✔ has a node for each of the ten value types, in this order after the released ones, each with one input "value" and one output "value"
+      ✔ has the default of each type: integer 1, boolean false, text empty, colour #b5653a, domain [0, 1], point [0, 0, 0], vector [0, 0, 1], the xy plane
+      ✔ takes the default of its type for a value node with no "value", and an empty text is a valid text
+      ✔ is valid under the schema with a node of every type, each literal in its JSON form, and Graph.compile accepts it
+      ✔ refuses one wrong literal per type, in the schema where it can see it and in Graph.compile always, naming the node, the port "value" and the type
+      ✔ checks a literal as the schema does: a colour is #rrggbb in either case, a domain has two values, a point three
+      ✔ reads a coordinate written as text only as a finite decimal number or an expression, refusing "Infinity", "NaN" and "0x10" by node, port and text
+      ✔ keeps a text byte for byte as its JSON string, in the schema as a string, and a colour as written
+      ✔ has the schema of a typed port with a default as the wire or its JSON form, with the default, and of one without as the wire alone
+      ✔ keeps the released text ports as they were: inline text, kind text, and their schema
+    conversions apply the table of version 1 and nothing else (#175)
+      ✔ accepts a point into a vector port, a number into a domain port and an integer into a number port
+      ✔ refuses a vector into a point port, a number into an integer port and a curve into a surface port, with the no-conversion message
+      ✔ refuses the conversions that are not in the table, in every direction: nothing converts transitively or backwards
+      ✔ refuses a text node wired into a number port, naming the node, the port, number and text; no port takes a text wire
+      ✔ keeps every released number port a number (D-09)
+      ✔ writes the value-level message of the UI spec, and refuses a cycle of value wires
+    an integer is a whole number (#175)
+      ✔ accepts 0, -3 and 9007199254740991 and refuses 2.5 and 9007199254740992 at compile, naming the node, the port and the type
+      ✔ refuses at evaluate an expression that is not whole, naming the node, the port and the type, and evaluates one that is
+      ✔ is named by expressions and read by number ports as itself
+    a literal is never read by name from what a document parses (T-04-03, T-04-04)
+      ✔ refuses a plane that carries a "__proto__" key and leaves Object.prototype alone
+      ✔ refuses a degree above 11, more than 10 000 control points and a surface grid beyond 100 by 100, with the bound in the message
+    the format is the same bytes when it is made twice (#175)
+      ✔ lists its types and conversions in a fixed order and makes the same schema every time
+    lines, arcs, circles and NURBS curves feed pipes and sweeps, equal to the inline form (#175)
+      ✔ has curve/line, curve/arc, curve/circle and mesh/from-solid in the registry and 128 definitions in the schema
+      ✔ goes up the lattice for free: every curve kind into a curve port is exact, into a point or a surface port refused
+      ✔ feeds the arc into tube like its inline twin: rail samples within 1e-12, volumes within 1e-12 relative, the same face names, a closed 2-manifold (285ms)
+      ✔ feeds the arc into groove like its inline twin: rail samples within 1e-12, volumes within 1e-12 relative, the same face names, a closed 2-manifold (111ms)
+      ✔ feeds the circle into a closed sweep like its inline twin: 64 samples within 1e-12, no end tangents, the same volume and face names, a closed 2-manifold of genus 1 (123ms)
+      ✔ feeds the line into a pipe at exactly [0, 0, 0], [7.5, 10, 0], [15, 20, 0], [22.5, 30, 0], [30, 40, 0], and a degree 1 curve literal within 1e-12 of its straight pieces
+      ✔ a rational quadratic circle on a wire feeds a closed sweep: every sample equals Eval.rationalCurvePoint within 1e-12 and lies on curve/circle's ring (109ms)
+      ✔ a cubic NURBS on a wire feeds a pipe: every sample, one on each interior knot, equals Eval.rationalCurvePoint within 1e-12 (210ms)
+      ✔ makes the axes of a plane unit, whatever their length, and follows number nodes through expressions
+      ✔ refuses a plane whose y is not at right angles to x: written on a port, wired, on transform/place, in a model frame, and through parameters
+      ✔ checks a component's plane at each instance's values: refused when the instance skews it, naming the path, and built when it squares it (381ms)
+      ✔ refuses a plane with no x axis or a y along x, naming the arc, its port plane and the plane's node
+      ✔ has Solid to mesh: a node that builds nothing, whose mesh no solid port takes, and a lossy wire refused with its name
+      ✔ refuses a required typed port left unwired, naming its type
+    transforms take a curve, a surface or a mesh beside the solid (#175, D-12)
+      ✔ keeps the released ports of the four transforms and adds an optional geometry input and a geometry output after them
+      ✔ writes the geometry port in the schema as the wire form, saying a solid goes to "of"
+      ✔ compiles a box moved through "of" to the model feature it always compiled to, and builds a union with it (150ms)
+      ✔ gives a arc through move.geometry the exact image of the arc: 9 samples within 1e-12
+      ✔ gives a arc through rotate.geometry the exact image of the arc: 9 samples within 1e-12
+      ✔ gives a arc through scale.geometry the exact image of the arc: 9 samples within 1e-12
+      ✔ gives a arc through place.geometry the exact image of the arc: 9 samples within 1e-12
+      ✔ gives a line through move.geometry the exact image of the line: 9 samples within 1e-12
+      ✔ gives a line through rotate.geometry the exact image of the line: 9 samples within 1e-12
+      ✔ gives a line through scale.geometry the exact image of the line: 9 samples within 1e-12
+      ✔ gives a line through place.geometry the exact image of the line: 9 samples within 1e-12
+      ✔ gives a literal through move.geometry the exact image of the literal: 9 samples within 1e-12
+      ✔ gives a literal through rotate.geometry the exact image of the literal: 9 samples within 1e-12
+      ✔ gives a literal through scale.geometry the exact image of the literal: 9 samples within 1e-12
+      ✔ gives a literal through place.geometry the exact image of the literal: 9 samples within 1e-12
+      ✔ gives a function through move.geometry the exact image of the function: 9 samples within 1e-12
+      ✔ gives a function through rotate.geometry the exact image of the function: 9 samples within 1e-12
+      ✔ gives a function through scale.geometry the exact image of the function: 9 samples within 1e-12
+      ✔ gives a function through place.geometry the exact image of the function: 9 samples within 1e-12
+      ✔ gives a circle through move.geometry the exact image of the circle: 9 samples within 1e-12
+      ✔ gives a circle through rotate.geometry the exact image of the circle: 9 samples within 1e-12
+      ✔ gives a circle through scale.geometry the exact image of the circle: 9 samples within 1e-12
+      ✔ gives a circle through place.geometry the exact image of the circle: 9 samples within 1e-12
+      ✔ gives the transformed curve of a moved move the image under both maps, in order
+      ✔ keeps an arc an arc: a mirrored arc is the same circle of radius |factor| r about the scaled centre, in a plane of unit axes
+      ✔ moves every control point of a surface by exactly (0, 0, 7)
+      ✔ keeps a mesh as the source mesh with the rows of the map appended, for evaluation
+      ✔ refuses a point at "geometry", naming the kinds and the point
+      ✔ refuses a solid at "geometry", naming "m.of" as where it goes
+      ✔ refuses "of" and "geometry" together, naming "of" as the input that would be ignored
+      ✔ keeps the released message when neither is given
+      ✔ refuses a moved curve wired into a union, naming curve and solid
+      ✔ refuses the solid output of a move that has only "geometry", naming "m.of" as the input to wire
+      ✔ refuses the geometry output of a move that has only "of", naming "m.geometry" as the input to wire
+      ✔ takes a mesh through "geometry" and refuses the mesh at a solid port as before
+      ✔ reads the geometry port from the same table the editor reads: Graph.accepts of a geometry port
+      ✔ compiles 20 chained moves of a parametric arc in under a second (T-04-05)
+    values carry their persistent names through wires and transforms (#175, WIRE-03)
+      ✔ says, without evaluating, the type, kind and name of an output: a moved arc is "m/a", a moved box "mb"
+      ✔ names a move of a move of a curve "m2/m1/c", a mirrored move of a literal "t/n", and keeps a kind through every step
+      ✔ gives null for both outputs of a transform with nothing wired, never an empty name
+      ✔ names an instance output "{instance}/{output}" and refuses an output the component does not have
+      ✔ holds, on every value the compiler gives for geometry.graph.json, the name resolvedType says: the same type, kind and name
+      ✔ has names that are never empty, never hold an index and are unique in the document
+      ✔ compares names as exact strings: a transform only adds a prefix "{id}/" and never rewrites the name inside it
+      ✔ keeps the source value's name through a converted wire: a point wired into a vector node is the vector node's own value, named by it
+    profile/extrude takes a closed curve in place of its outline (#175, D-13, D-20)
+      ✔ has the port outer on profile/extrude, a curve that replaces profile, and keeps revolve outlines and sweep sections as they were
+      ✔ builds a circle of radius 8 and height 12 in z = 0 at its own radius: faces ex.bottom, ex.outer.0 and ex.top, the released circle's volume, pi 8^2 12 within 1e-9, a closed 2-manifold (65ms)
+      ✔ compiles a circle to one extrude feature of the outline's own circle under the node's id, the released circle's feature, with no transform
+      ✔ offsets the wired circle as the released one: an offset of 1 gives the same volume and faces (55ms)
+      ✔ names the wired circle's top "ex.top" for a shell, which then meets the kernel's limit on extrusions exactly as the released circle does
+      ✔ refuses a circle whose radius or centre is an expression, by name: the extrusion's profile holds numbers only
+      ✔ draws a closed degree 1 curve literal of the rectangle 20 by 10 in z = 0, extruded 5, as 1000 mm^3 with faces outer.0 to outer.3 (46ms)
+      ✔ raises the node's z: a NURBS outline stands at z and rises along +z (43ms)
+      ✔ draws a closed cubic literal in z = 0 as a closed 2-manifold whose top face lies at z = height (40ms)
+      ✔ raises a quadratic piece to a cubic exactly: two parabolic arcs, 2/3 of the chord times the sagitta each, 400 mm^3 at height 3 (44ms)
+      ✔ takes a circle-kind curve in z = 0: an arc of 0 to 360, the circle turned about z, and the circle scaled by -2 (radius 16), each at its own radius (168ms)
+      ✔ refuses a circle off z = 0, naming z = 0 and the way out: on a tilted plane, parallel at z = 5, and a circle of z = 0 turned about x by 20 degrees
+      ✔ refuses an open arc, a line and a function curve, naming the node, the port and the reason, never sampling them
+      ✔ refuses a rational literal, a literal with a point at z = 1 and one whose points are expressions, and an open or too steep one
+      ✔ refuses a closed cubic of one Bezier piece by its reason and next step, not the kernel's "segment 0 has no length", and draws it split in two (42ms)
+      ✔ refuses a NURBS off z = 0, naming z = 0 and the way out: tilted (rotated about x by 30 degrees) and parallel at z = 5
+      ✔ takes a NURBS rotated about z, which stays in z = 0, and builds it at the rotated place (54ms)
+      ✔ refuses outer and profile together, naming "profile" as the input that would be ignored, and a solid in outer by its type
+      ✔ leaves released documents as they were: profile/extrude without outer compiles to the extrude feature of its profile
+
+
+  the check page: the scene viewer (#194)
+    ✔ the viewer stands alone: its bundle holds three.js and itself, and a viewer that imports dist/ is refused (152ms)
+    ✔ the viewer keeps a face name that starts with U+FEFF, as Scenes.parts does (CodeRabbit on #295, finding 9)
+    ✔ the viewer fetches nothing: a .glb naming an external buffer and a .gltf naming an external image are refused, naming the URL, before any fetch
+    ✔ the viewer releases a replaced scene: every geometry, material and texture of the old one that the new one does not share is disposed, none of the new
+    ✔ the scene file names its .bin by an encoded URI and keeps the plain name for the download; the viewer opens the pair
+    ✔ the scene band draws only the latest file: an earlier one that finishes or fails late changes nothing, the embedded file included
+
+  the check page: the scene band and the scene table (#194)
+    ✔ an output that cannot be checked is a row with its message, a scene file outside the repository is refused, and the scenes page is made without the scene band (11373ms)
+
+
+  values on wires (#175)
+    the value of every type, in its JSON form
+      ✔ gives one entry for every value output of types.graph.json, none for its number and its solid, each with the JSON the types describe
+      ✔ keeps every coordinate of a point wired into a vector bit for bit, and gives a number wired into a domain as [0, n]
+      ✔ gives a plane with unit axes and z = x cross y, from axes at right angles of any length
+      ✔ refuses a plane whose y axis is not at right angles to its x axis, naming the angle, and keeps the other values
+      ✔ accepts a y off 90° by rounding (1e-12) and refuses one off by more than SQUARE, giving every digit when 6 would read 90
+      ✔ gives a plane whose axes lie along each other its own error and keeps the other values
+      ✔ gives the resolved numbers of parameters set from outside, and of expressions over them (51ms)
+      ✔ gives a function curve as its expressions with the parameters written in
+    the exact curve
+      ✔ lies on the arc's circle and in its plane at 50 parameters, and the pipe's wired arc is that curve
+      ✔ gives an arc that runs the other way round the same points, and refuses one that runs more than a full turn
+    previews within the tolerance
+      ✔ a arc polyline, tolerance 0.1: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices
+      ✔ a circle polyline, tolerance 0.1: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices
+      ✔ a line polyline, tolerance 0.1: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices
+      ✔ a cubic polyline, tolerance 0.1: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices (44ms)
+      ✔ a fn polyline, tolerance 0.1: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices
+      ✔ a rational polyline, tolerance 0.1: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices (54ms)
+      ✔ a arc polyline, tolerance 0.01: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices (46ms)
+      ✔ a circle polyline, tolerance 0.01: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices (64ms)
+      ✔ a line polyline, tolerance 0.01: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices
+      ✔ a cubic polyline, tolerance 0.01: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices (122ms)
+      ✔ a fn polyline, tolerance 0.01: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices (49ms)
+      ✔ a rational polyline, tolerance 0.01: every vertex on the exact curve, deviation at most the tolerance, at most 65 536 vertices (174ms)
+      ✔ a finer tolerance gives more vertices, and a curve is sampled at the parameter t the pipes sample (45ms)
+      ✔ draws only what view.preview lists, or what options.preview gives, and nothing for a point, a vector or a plane
+      ✔ stops a tiny tolerance at 65 536 vertices, and says how far from the curve it stayed (2869ms)
+      ✔ a surface literal: triangles = 2 x cells, every cell centre within the tolerance of the triangles, four boundary polylines (2698ms)
+    meshes from solids
+      ✔ a mesh from Solid to mesh of a 10 by 20 by 30 box is a closed 2-manifold of volume 6000, with its triangle count as its value
+      ✔ moved by (5, 0, 0) through transform/move.geometry, every vertex has the unmoved x plus 5 exactly, y and z as they were, and the same volume
+      ✔ a mesh mirrored by a negative scale keeps its triangles facing outward: its volume is still 6000
+      ✔ gives a mesh whose solid cannot be built its own error, and the other values
+    a value that cannot be evaluated
+      ✔ gives an integer whose expression is not whole its own error, naming the node, the port and both types, and the other values
+      ✔ gives the values of the nodes that do compile when the document is refused, with the error and the node at fault
+      ✔ gives a value made of the failing node its own error, and the others theirs
+      ✔ gives a document with a key the format does not have its error, keeps its good values, and a model document has none
+    documents without outputs, components and determinism
+      ✔ gives the values of a document with no outputs: one curve and one point
+      ✔ does not list the values inside a component, only those of the top-level nodes
+      ✔ gives the same values twice and from two Graph instances: the same bytes once typed arrays are written as arrays (55ms)
+    names carried by built values (WIRE-03)
+      ✔ keeps the names of the values built from an upstream parameter across three builds, while each value itself changes (69ms)
+      ✔ names a value derived from the built value differ across the same edit: the comparison can fail (71ms)
+
+
+  verb.io.Step
+    ✔ writes each region of a face the seam cuts in two as a face of its own (1020ms)
+    ✔ writes reals the way STEP wants them
+    a box rounded with G2 fillets and setback corners
+      ✔ is a closed 2-manifold shell: every edge in exactly two loops, once each way, and V - E + F - (L - F) = 2 (1 - genus)
+      ✔ cuts faces on closed surfaces along their seams: no edge crosses a seam, and seam edges run along them
+      ✔ fits each edge curve within the tolerance of both faces it joins, ending exactly at its vertices (377ms)
+      ✔ writes a well-formed exchange file: every reference defined, one face per face, one edge curve per edge
+    a rod on a disc, its foot filleted
+      ✔ is a closed 2-manifold shell: every edge in exactly two loops, once each way, and V - E + F - (L - F) = 2 (1 - genus)
+      ✔ cuts faces on closed surfaces along their seams: no edge crosses a seam, and seam edges run along them (119ms)
+      ✔ fits each edge curve within the tolerance of both faces it joins, ending exactly at its vertices
+      ✔ writes a well-formed exchange file: every reference defined, one face per face, one edge curve per edge
+    a mug: walls of revolution with a handle across their seam (genus 1)
+      ✔ is a closed 2-manifold shell: every edge in exactly two loops, once each way, and V - E + F - (L - F) = 2 (1 - genus)
+      ✔ cuts faces on closed surfaces along their seams: no edge crosses a seam, and seam edges run along them (154ms)
+      ✔ fits each edge curve within the tolerance of both faces it joins, ending exactly at its vertices (41ms)
+      ✔ writes a well-formed exchange file: every reference defined, one face per face, one edge curve per edge
+    a ring cut round a rod on a seam: faces the seam splits in two
+      ✔ is a closed 2-manifold shell: every edge in exactly two loops, once each way, and V - E + F - (L - F) = 2 (1 - genus)
+      ✔ cuts faces on closed surfaces along their seams: no edge crosses a seam, and seam edges run along them (144ms)
+      ✔ fits each edge curve within the tolerance of both faces it joins, ending exactly at its vertices (39ms)
+      ✔ writes a well-formed exchange file: every reference defined, one face per face, one edge curve per edge
+
+
+  fixtures keep what they build (#175)
+    ✔ every fixture output gives the recorded model digest, volume and face-name digest (34034ms)
+
+
+  the editor's worker entry on the engine (editor/worker.ts)
+    ✔ saves each output's STL file with the bytes the editor saved before the move (67399ms)
+    ✔ gives each output that has looks the looks the editor received before the move (368ms)
+
+
+  engine (src/engine)
+    ✔ gives each fixture's first output the analysis mesh, then the view mesh, then done, byte for byte as the editor received them (68745ms)
+    ✔ keeps every field the worker sent (1473ms)
+    ✔ answers a document that does not build with its error, then done
+    ✔ packs into working buffers with reuse: the same bytes as fresh arrays, nothing to transfer, overwritten by the next packing (1633ms)
+    ✔ checks once per result whether its mesh is closed: a cached result's export mesh is the same, and its mesh's edges are not sorted again (#194) (1500ms)
+    ✔ hands the engine a copy of the request, so a change made after posting changes nothing (508ms)
+    ✔ an export beside an evaluation stops nothing: the refine still comes, and the file is one reply (800ms)
+    shelf
+      ✔ shelf: every output's analysis mesh, then the summary, then every view mesh, then done, each part as the baseline has it (27515ms)
+      ✔ shelf: an output that is switched off is listed in off, not as a part or a fault
+    STL files
+      ✔ STL file: one reply of 84 + 50 n bytes with unit facet normals, enclosing the print mesh's volume (1474ms)
+      ✔ STL file: every key of the baseline that records one has that digest from the engine's export (9497ms)
+    manifold print meshes
+      ✔ manifold: the print mesh of A-pin-overhanging-window flywheel is a closed 2-manifold that manifold-3d accepts (7190ms)
+      ✔ manifold: the print mesh of B-rounded-rectangle-prism slotted is a closed 2-manifold that manifold-3d accepts (752ms)
+      ✔ manifold: the print mesh of C-operand-order tube-flange is a closed 2-manifold that manifold-3d accepts (1089ms)
+      ✔ manifold: the print mesh of D-six-windows one-by-one-2 is a closed 2-manifold that manifold-3d accepts (3056ms)
+      ✔ manifold: the print mesh of D-six-windows one-by-one-4 is a closed 2-manifold that manifold-3d accepts (6570ms)
+      ✔ manifold: the print mesh of D-six-windows one-by-one-6 is a closed 2-manifold that manifold-3d accepts (11142ms)
+      ✔ manifold: the print mesh of crank flywheel is a closed 2-manifold that manifold-3d accepts (1505ms)
+      ✔ manifold: the print mesh of crank-pair rod-2 is a closed 2-manifold that manifold-3d accepts (893ms)
+      ✔ manifold: the file of crank flywheel holds exactly the print mesh's triangles, with distinct float32 vertices (1483ms)
+    failures
+      ✔ failure: a node that cannot be read is a result with ok false and the node, type and port that failed
+      ✔ failure: a shelf lists each output that failed, with its error and where
+      ✔ failure: a component with nothing to read it is the baseline's error, and with a resolver the output builds (746ms)
+      ✔ failure: an export of a document that fails is a file reply with ok false and the failure
+    unknown fields
+      ✔ unknown field: an evaluate request's extras come back on its result, refine and done (523ms)
+      ✔ unknown field: a shelf's extras come back on every part, the summary and done (511ms)
+      ✔ unknown field: an export's extras come back on its file reply (527ms)
+      ✔ unknown field: a __proto__ key comes back as an own field and pollutes nothing
+    refused requests
+      ✔ refuse: an extra that has a protocol field's name gets one refusal naming it, and no result
+      ✔ refuse: an unknown kind, a request that is no object, and an evaluate request without a view, a seq or a document each get one refusal
+      ✔ refuse: a client's export of a format that is not STL gets the refusal under its id
+      ✔ refuse: a reply that no view and no export claims reaches the client's listeners, until they are removed
+    documents with no outputs
+      ✔ no outputs: one output gives a failed result with an error, then done
+      ✔ no outputs: a shelf gives a summary of 0 parts and no part reply, then done
+
+
+  1437 passing (3m)
+
+gate:fast: untagged tests passed in 156 s
+
+
+  editor meshes (editor/meshes.ts)
+    ✔ the vase's view mesh is a tenth of its analysis mesh, every corner has its face's normal, close to its triangle's @slow (6685ms)
+
+
+  Extrusion of profiles (#85)
+    ✔ bores the worm through its axis fast: the twisted faces are apart from the bore, and their edges stay exact (#146) @slow (7693ms)
+
+
+  Deterministic evaluation
+    ✔ gives byte-identical meshes and face names in two separate processes, and the hashes checked in @slow (7266ms)
+    ✔ gives the same bytes from a warm cache, whatever was evaluated before @slow (6365ms)
+
+
+  Components (docs/formats.md)
+    ✔ an instance builds what its component builds, with its own parameters, under names prefixed with its id @slow (2597ms)
+
+
+  verb.solid.Clearance
+    ✔ along a motion: a cylinder passing by another, the closest approach and when, with a bound @slow (11325ms)
+    ✔ along a motion: an arm turning past a post, its corner nearest (11 - sqrt 101 apart) @slow (10343ms)
+
+
+  the editor draws from the engine's glTF scene (#194, D-17, D-19, D-20)
+    ✔ the vase: geometryOf gives the editor's split, bit for bit, and dress the same groups @slow (13002ms)
+    ✔ a vessel of the pottery sample with a material and painted bands: the same index and groups after dress @slow (11542ms)
+
+
+  verb.solid.Fillet
+    ✔ mug: the handle joint is filleted, the result still a genus 1 solid @slow (3723ms)
+    ✔ pierced vessel: both edges of every hole are rounded @slow (1874ms)
+    ✔ ribs that grow out of a wall: filleted when the ball fits round their ends, left sharp (and watertight) when it does not @slow (5803ms)
+    ✔ gives every face of a rounded solid its trimmed NURBS surface: blends and corners too (A1) @slow (4852ms)
+    ✔ gives curvature-continuous fillets curvature-continuous corners (G2): no jump in curvature across any side @slow (3599ms)
+
+
+  verb.solid.Growth
+    ✔ thickens the grown sheet into a closed solid with walls as thick as asked, makeable in SLS nylon @slow (2747ms)
+
+
+  editor freeform samples (editor/samples)
+    ✔ art-nouveau-vase is a valid graph that builds a closed 2-manifold of genus 2 @slow (3649ms)
+    ✔ vine-column is a valid graph that builds a closed 2-manifold of genus 3 @slow (3551ms)
+    ✔ the vase is hollow: its volume is its body less a cavity that follows it, plus the handles @slow (6318ms)
+
+
+  Revolved profiles (#87)
+    ✔ a belt groove cut through a pulley's side: the export mesh closed, of the exact volume (#116) @slow (3192ms)
+
+
+  Gates: the two test levels
+    gate-fast picks the @slow tests a change can reach
+      ✔ a source file brings the specs that name it as a whole word, and only those with @slow tests (124ms)
+      ✔ an uncommitted new spec, and a committed change to another, both count (228ms)
+      ✔ a source file no spec names brings none (187ms)
+    audit-tools holds the tools to their baseline, and check-ratchets holds the baseline
+      ✔ --update records each flag's errors per file and the cycles, and the same tree then matches @slow (3168ms)
+      ✔ fails above the baseline (an error, a cycle), below it (asking for --update), and on any knip finding @slow (5690ms)
+      ✔ audit-tools refuses to count when tsc fails before reaching the files, instead of recording zeros @slow (1643ms)
+
+
+  verb.solid.Makeable
+    ✔ checks that a cast comes out of its mould: draft along the pull, and no undercuts @slow (2436ms)
+
+
+  verb.view.Inspect
+    ✔ a B-rep drawn on its export mesh: the same faces and facts, many times lighter (#90) @slow (8692ms)
+
+
+  Nodes (the surface and solid builders of Grasshopper)
+    Sweep1 and Sweep2
+      ✔ a section swept round a closed rail makes a ring @slow (4238ms)
+
+
+  Primitives
+    the catalogue and the model
+      ✔ every catalogued primitive builds a closed solid with its defaults @slow (3218ms)
+
+
+  Face names per triangle
+    ✔ names every triangle of every 507 part, in both meshes @slow (31971ms)
+    ✔ nests names through components: each instance's faces carry its id, and two instances share none @slow (3908ms)
+
+      editor/samples/art-nouveau-vase.graph.json#vase: 37173 split vertices over 35528 engine vertices, 71060 triangles; 1224 corners have an exact normal apart from their vertex's, the largest by 0.000 degrees
+
+  verb.model.Model
+    ✔ moves a rounded solid: the round of the moved solid, its fillets named through the move, radii scaled with it @slow (4942ms)
+    ✔ rounds first, then drills: the rounded solid is a stage of its own, the same solid as rounding after the cut @slow (6928ms)
+
+  verb.model.Model shells
+    ✔ shells a mug with a curved handle, open at the rim, rounded inside and out @slow (5023ms)
+
+      editor/samples/art-nouveau-vase.graph.json#vase: 2881 trim, 1113 natural, 537 seam segments on the result's mesh; 354, 282, 82 on the view mesh
+      813 rays cast onto the vase's view part (5688 triangles), 0 wrong
+      test/fixtures/507/D-six-windows.graph.json#one-by-one-2: 3738 trim, 964 natural, 332 seam segments on the result's mesh; 230, 264, 6 on the view mesh
+      test/fixtures/formats/cone-cut.graph.json#solid: 6044 trim, 1789 natural, 68 seam segments on the result's mesh; 344, 24, 1 on the view mesh
+      editor/samples/art-nouveau-vase.graph.json#vase: 718 segments, ends at most 4.87e-2 mm and points inside at most 7.92e-2 mm from the view mesh (allowed 1.02e-1)
+      test/fixtures/507/D-six-windows.graph.json#one-by-one-2: 500 segments, ends at most 4.97e-2 mm and points inside at most 5.88e-2 mm from the view mesh (allowed 1.00e-1)
+
+  verb.solid.Implicit
+    ✔ TPMS sheets are as thick as asked: measured across the sheet along its normal @slow (8158ms)
+    ✔ fills a solid with a gyroid inside a skin: one closed body, the skin solid, nothing outside @slow (7906ms)
+    ✔ opens the skin on chosen faces: the lattice runs out to them, and no void is sealed @slow (9036ms)
+
+  verb.model.Model lattices
+    ✔ a lattice output: the rounded solid filled, judged on its mesh, and rebuilt only when its own values change @slow (26005ms)
+
+
+  verb.solid.BrepBoolean degenerate configurations
+    ✔ notches across a disc's rim, on its seam and off it, and a bored crank pin on the seam's line (#95) @slow (6087ms)
+    ✔ unites a cube with a copy turned about its corner, at any angle: closed, a quarter of the turned one inside (#239) @slow (4036ms)
+    ✔ unites two equal cylinders whose axes meet at any turn: closed, genus 0, volume 2 pi r^2 L - 16 r^3 / 3 (#240) @slow (8653ms)
+
+  verb.recipes.BooleanObjectsRecipe
+    ✔ mug: a short mug with a long handle keeps the handle legs apart, and its joint fillets clear of each other @slow (9828ms)
+    ✔ rim notches on folded and narrowing walls: each notch arc is one branch, from rim to rim @slow (8329ms)
+    ✔ rim notches: three faces meet at triple points, and the result is still watertight @slow (3281ms)
+    ✔ rim notches at a coarse resolution: a triple point on a coarse branch still joins it (watertight) @slow (7295ms)
+    ✔ rounds the edges of rim notches through their corners, mitred where two fillets meet a sharp edge @slow (4683ms)
+    ✔ where three fillets of different radii meet, a setback vertex blend joins them smoothly @slow (3658ms)
+    ✔ curvature-continuous fillets go round the same corners, with curvature-continuous (setback) corners @slow (2602ms)
+    ✔ chamfers the same edges: straight sections, flat corners where equal chamfers meet, facets where unequal ones do @slow (4205ms)
+    ✔ proves the pierced vessel's seams only when asked, without changing the solid, and the verdict reports it @slow (24600ms)
+
+
+  507 regressions (test/fixtures/507)
+    ✔ A: a pin on a face it only partly covers, over a window (#59) @slow (10524ms)
+    ✔ D: windows cut one by one, and a union of disjoint windows (#62) @slow (2699ms)
+    ✔ D: windows cut one after another skip the pairs of faces that cannot meet on the result (#66) @slow (16214ms)
+    ✔ G: extrusions meeting on a cap plane or a side plane: stacked layers, a bar on a hub, a hub on an arm, aligned bores, a T plate (#104, #101) @slow (5956ms)
+    ✔ I: a boss over a plate's hole, and an arm with a hole halfway up a bored hub (#121) @slow (5374ms)
+    ✔ M: a boss under or over a small hole of an extrusion, flush with its cap (#133 B) @slow (2900ms)
+    ✔ K: overlapping blind pockets of one depth, cut one after the other (#120) @slow (41713ms)
+    ✔ N to R: solids meeting along a shared edge or flush faces close, their print meshes too (#166) @slow (6323ms)
+
+
+  verb.solid.ShellBuilder
+    ✔ makes a closed shell of a rounded box: ball corners, and setback corners whose fitted parts set their edges' tolerances @slow (5708ms)
+    ✔ makes closed shells of the mug, plain and filleted (genus 1), and of 507 parts @slow (7985ms)
+
+
+  AIPPD profile reader (scripts/aippd-profile.mjs)
+    ✔ a ring foot leaves a hollow under the base, open below @slow (3641ms)
+
+  pottery of ancient Italy (editor/samples/ceramics)
+    ✔ every vessel is at its documented height and its cavity holds its documented capacity @slow (50989ms)
+    ✔ every fourth vessel, across periods and forms, builds a closed, buildable solid of genus 0 @slow (53428ms)
+
+
+  Profile sweep (#134)
+    ✔ places a cone at both ends of a groove along a helix, cut into a drum: on the cones' union within 0.05 mm @slow (8177ms)
+    ✔ unites a cone placed at a groove's end with the groove, and cuts both ends' cones and the groove from the drum: closed (#163) @slow (13120ms)
+    ✔ meshes the cone united with the groove for export, closed, whatever way its seam is turned (#234) @slow (14641ms)
+    ✔ unites the cone with the groove when the groove's end plane holds the cone's seam meridian: closed, the volume as turned a quarter (#233) @slow (9751ms)
+    ✔ exports the cone united with the groove when its seam is a hair off the end plane: closed, the volume as turned a quarter (#243) @slow (8832ms)
+    ✔ exports the cone united with the groove with one volume whatever its seam turn, to 1e-4 on the print mesh (#238) @slow (7569ms)
+    ✔ cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box @slow (9021ms)
+
+
+  switches: a part included or not (Model.choose, logic/switch)
+    ✔ builds the wall bracket sample (editor/samples) with every option on or off @slow (4262ms)
+
+      six windows: 5 layers, 19 items, 63 nodes, 1614024 buffer bytes
+      the validator's warnings and informations by code, over all views: {"information UNUSED_OBJECT":59}
+
+  ViewScene: an Inspect view as a glTF scene (src/view/ViewScene.ts)
+    ✔ an exact circle, a bicubic patch with its curvature fields and a cube mesh: valid glTF, read back as the arrays the viewer draws @slow (80ms)
+    ✔ a B-rep (507/D-six-windows): items with overlays, valid glTF, read back as the arrays the viewer draws @slow (2131ms)
+
+
+  verb.solid.BrepBoolean on shells
+    ✔ rebuilds a rounded box's shell as a closed solid, and drills it through a face and through a fillet @slow (3911ms)
+    ✔ unites and intersects two rounded boxes, the branches cut where they cross either shell's edges @slow (3918ms)
+    ✔ drills a box with setback corners, whose fitted parts meet their neighbours within 1e-3 of the radius @slow (17169ms)
+
+
+  verb.solid.ShellMesher
+    ✔ meshes a rounded box and a box with setback corners closed, within the tolerance @slow (5844ms)
+    ✔ gives Graph.evaluate an export mesh with a face name per triangle, for 507's parts @slow (8920ms)
+    ✔ closes a face whose loop touches itself where a bar is tangent to a cup (#96) @slow (2506ms)
+
+
+  the viewer draws from a glTF scene its worker writes (viewer/worker.ts, #194, D-13)
+    ✔ reads every example back as the arrays its worker packed before, every buffer handed over once, each scene valid @slow (14337ms)
+
+      one-by-one-2 analysis: 11238 triangles, 5617 -> 7126 vertices, 494 edge and 6 seam segments, 353316 bytes
+      one-by-one-2 view: 438 triangles, 217 -> 470 vertices, 494 edge and 6 seam segments, 33068 bytes
+      vase analysis: 71060 triangles, 35528 -> 37173 vertices, 636 edge and 82 seam segments, 1933020 bytes
+      vase view: 5688 triangles, 2842 -> 3235 vertices, 636 edge and 82 seam segments, 179660 bytes
+
+  the check page: the scene viewer (#194)
+    ✔ the viewer reads the library's files: the same arrays and the same face names, from a .glb and from a .gltf plus .bin @slow (15214ms)
+    ✔ the viewer names the face under a ray, as the library names that triangle: rays onto every 7th triangle of the vase's view part @slow (7826ms)
+
+  the check page: the scene band and the scene table (#194)
+    ✔ the page carries the vase's files, the bytes Scenes.toGlb and Scenes.toGltf give, and the viewer as one data URL @slow (17908ms)
+    ✔ a page built without --scenes and --scene-file is the page main's scripts build from the same data @slow (656ms)
+    ✔ --scenes records every result true on D-six-windows and the vase, against a build before, with 0 validator errors @slow (42956ms)
+    ✔ --scenes without a build before compares with the digests recorded before the phase; the vine column's corners apart are information and no cross @slow (12953ms)
+    ✔ every result fails when its property fails, with the reason, and the information never makes a cross @slow (2312ms)
+
+      30 keys checked (60 parts, 60 in 19 merged scenes) in 74.5 s
+      347858 split vertices over 300355 engine vertices; 8981 corners have an exact normal apart from their vertex's; the largest angle 180.0000 degrees at editor/samples/vine-column.graph.json#column (analysis)
+      the validator's warnings and informations by code: {"information UNSUPPORTED_EXTENSION":158,"information UNUSED_OBJECT":444}
+
+  the scene (src/scene)
+    ✔ makes the vase's engine mesh a glTF part with every corner's exact normal, written as .glb and .gltf plus .bin and read back bit for bit @slow (4194ms)
+
+  the scene (src/scene): the engine's part builder
+    ✔ Parts.of builds the vase's part: what the editor draws, bit for bit, and every corner's exact normal @slow (4181ms)
+    ✔ a part with several triangle groups keeps the engine's triangles in the order the groups give @slow (4270ms)
+    ✔ fails where it must: one flipped bit of one corner normal, or no corner normals @slow (4024ms)
+
+  the scene (src/scene): edges and seams, and every fixture
+    ✔ FaceEdges gives the lines Inspect.brep draws, on the result's own mesh and on a view mesh @slow (10933ms)
+    ✔ edges and seams lie on the drawn surface, their ends and the points inside each segment @slow (9601ms)
+    ✔ every fixture: one face name per triangle, the editor's bytes, valid glTF, a bit-for-bit round trip @slow (74515ms)
+
+  the scene file's rules
+    ✔ the two extensions' rules hold on the vase's view part (the Khronos validator does not check them) @slow (3672ms)
+
+
+  the check page: the speed table (#194)
+    ✔ edits the vase 9 times to 9 values never used before, each giving a mesh no other edit gives @slow (54581ms)
+    ✔ a real run on "Fern sprout" gives finite times, a share between 0 and 1, every buffer handed over, the corner normals in every scene and as many wrapped Parts.of calls as mesh replies @slow (37581ms)
+    ✔ gives transferred.ok false, naming the field, when a reply's buffer is left out of its transfer list @slow (5315ms)
+
+      92 scenes checked in 155 s
+
+  the shelf on a glTF scene's part nodes (src/scene/Shelf.ts, #194, SCN-03)
+    ✔ the pottery sample: every part's bounds are three's box of the geometry the editor draws, and the moves are main's layout on them @slow (236188ms)
+
+
+  the engine's scenes (src/engine)
+    the result reply
+      ✔ carries the vase as a one-part glTF scene made from its own mesh, in a buffer of its own @slow (12916ms)
+    a scene that cannot be built
+      ✔ leaves only that reply's scene out: the result and refine replies still come, with the reason and no mesh @slow (5782ms)
+      ✔ leaves one output's scene out of a shelf: every part still comes, the others with their scenes, and the shelf reply is ok @slow (10389ms)
+      ✔ is that output's error on the check page, and the others keep the engine's scenes @slow (10048ms)
+    the replies cross a real worker boundary
+      ✔ arrays are transferred, not cloned (D-08): every buffer of a reply is in its transfer list once, reads byteLength 0 after the post, and no reply carries a flat mesh @slow (37320ms)
+    the scenes of every fixture
+      ✔ carry the editor's bytes and every corner's exact normal, and are valid glTF, for every key of the recorded meshes @slow (154726ms)
+    the check page
+      ✔ reads the engine's scenes: every row says so, and the .glb files are those of the replies' scenes @slow (65895ms)
+
+
+  106 passing (5m)
+
+gate:fast: @slow tests of the touched spec files passed in 298 s
+wb-summary: gate:fast (untagged tests, @slow of test507, testBoolean, testCeramics, testClearance, testDeterminism, testEditorMeshes, testEditorScene, testEngineScene, testExtrusion, testFaceNames, testFillet, testFormats, testFreeform, testGates, testGrowth, testImplicit, testInspect, testLathe, testMakeable, testModel, testNodes, testPrimitives, testProfileSweep, testScene, testScenePage, testSceneShelf, testSceneSpeed, testShell, testShellBoolean, testShellMesh, testSwitches, testViewScene, testViewerScene)

@@ -1,0 +1,277 @@
+viewer "Exact circle": opened on both builds in 3.1 s
+viewer "Exact circle" before warm-up 1: 8.2 ms (reply 1.2, page 7.0, frame wait 9.6 left out)
+viewer "Exact circle" after warm-up 1: 7.2 ms (reply 1.4, page 5.8, frame wait 6.9 left out)
+viewer "Exact circle" before warm-up 2: 8.3 ms (reply 1.1, page 7.2, frame wait 10.7 left out)
+viewer "Exact circle" after warm-up 2: 6.3 ms (reply 1.2, page 5.1, frame wait 8.5 left out)
+viewer "Exact circle" before run 1/21: 7.8 ms (reply 0.7, page 7.1, frame wait 10.0 left out)
+viewer "Exact circle" after run 1/21: 8.0 ms (reply 1.0, page 7.0, frame wait 11.1 left out)
+viewer "Exact circle" after run 2/21: 6.6 ms (reply 1.0, page 5.6, frame wait 10.0 left out)
+viewer "Exact circle" before run 2/21: 7.6 ms (reply 0.6, page 7.0, frame wait 12.1 left out)
+viewer "Exact circle" before run 3/21: 7.7 ms (reply 0.6, page 7.1, frame wait 9.6 left out)
+viewer "Exact circle" after run 3/21: 7.6 ms (reply 0.8, page 6.8, frame wait 9.5 left out)
+viewer "Exact circle" after run 4/21: 7.4 ms (reply 0.7, page 6.7, frame wait 9.8 left out)
+viewer "Exact circle" before run 4/21: 7.5 ms (reply 0.6, page 6.9, frame wait 11.7 left out)
+viewer "Exact circle" before run 5/21: 7.6 ms (reply 0.5, page 7.1, frame wait 10.3 left out)
+viewer "Exact circle" after run 5/21: 8.0 ms (reply 0.6, page 7.4, frame wait 9.6 left out)
+viewer "Exact circle" after run 6/21: 7.5 ms (reply 0.6, page 6.9, frame wait 11.6 left out)
+viewer "Exact circle" before run 6/21: 5.0 ms (reply 0.4, page 4.6, frame wait 11.2 left out)
+viewer "Exact circle" before run 7/21: 5.2 ms (reply 0.5, page 4.7, frame wait 10.8 left out)
+viewer "Exact circle" after run 7/21: 5.1 ms (reply 0.7, page 4.4, frame wait 11.9 left out)
+viewer "Exact circle" after run 8/21: 6.2 ms (reply 0.6, page 5.6, frame wait 11.5 left out)
+viewer "Exact circle" before run 8/21: 7.6 ms (reply 0.5, page 7.1, frame wait 9.7 left out)
+viewer "Exact circle" before run 9/21: 7.7 ms (reply 0.4, page 7.3, frame wait 10.8 left out)
+viewer "Exact circle" after run 9/21: 6.5 ms (reply 0.7, page 5.8, frame wait 9.5 left out)
+viewer "Exact circle" after run 10/21: 7.1 ms (reply 0.6, page 6.5, frame wait 9.3 left out)
+viewer "Exact circle" before run 10/21: 7.7 ms (reply 0.9, page 6.8, frame wait 10.5 left out)
+viewer "Exact circle" before run 11/21: 7.5 ms (reply 0.5, page 7.0, frame wait 11.1 left out)
+viewer "Exact circle" after run 11/21: 7.3 ms (reply 0.6, page 6.7, frame wait 9.8 left out)
+viewer "Exact circle" after run 12/21: 7.1 ms (reply 0.6, page 6.5, frame wait 9.9 left out)
+viewer "Exact circle" before run 12/21: 7.1 ms (reply 0.5, page 6.6, frame wait 10.2 left out)
+viewer "Exact circle" before run 13/21: 7.5 ms (reply 0.4, page 7.1, frame wait 10.4 left out)
+viewer "Exact circle" after run 13/21: 7.9 ms (reply 0.9, page 7.0, frame wait 9.5 left out)
+viewer "Exact circle" after run 14/21: 7.7 ms (reply 0.7, page 7.0, frame wait 11.5 left out)
+viewer "Exact circle" before run 14/21: 7.6 ms (reply 0.6, page 7.0, frame wait 9.6 left out)
+viewer "Exact circle" before run 15/21: 6.4 ms (reply 0.7, page 5.7, frame wait 9.4 left out)
+viewer "Exact circle" after run 15/21: 7.8 ms (reply 0.6, page 7.2, frame wait 9.3 left out)
+viewer "Exact circle" after run 16/21: 7.7 ms (reply 0.9, page 6.8, frame wait 9.5 left out)
+viewer "Exact circle" before run 16/21: 8.2 ms (reply 0.4, page 7.8, frame wait 11.2 left out)
+viewer "Exact circle" before run 17/21: 6.5 ms (reply 0.6, page 5.9, frame wait 12.3 left out)
+viewer "Exact circle" after run 17/21: 7.3 ms (reply 0.8, page 6.5, frame wait 9.4 left out)
+viewer "Exact circle" after run 18/21: 7.5 ms (reply 0.9, page 6.6, frame wait 9.6 left out)
+viewer "Exact circle" before run 18/21: 5.9 ms (reply 0.7, page 5.2, frame wait 9.8 left out)
+viewer "Exact circle" before run 19/21: 8.1 ms (reply 0.7, page 7.4, frame wait 9.7 left out)
+viewer "Exact circle" after run 19/21: 7.6 ms (reply 0.8, page 6.8, frame wait 10.8 left out)
+viewer "Exact circle" after run 20/21: 7.6 ms (reply 0.7, page 6.9, frame wait 9.4 left out)
+viewer "Exact circle" before run 20/21: 7.4 ms (reply 0.5, page 6.9, frame wait 11.4 left out)
+viewer "Exact circle" before run 21/21: 7.1 ms (reply 0.5, page 6.6, frame wait 10.5 left out)
+viewer "Exact circle" after run 21/21: 7.6 ms (reply 0.6, page 7.0, frame wait 9.5 left out)
+viewer "Exact circle": before 7.5 ms, after 7.5 ms, added 0.00%, share 2.71%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T00:35:06.183Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "78da2fc2215b3f3eac24364d58adf4a71b4d2156",
+      "short": "78da2fc",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:54:39+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "9bc9c65646398bbe1bde23727669809f98bf4161",
+      "short": "9bc9c65",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T22:02:12+01:00"
+    },
+    "viewer": {
+      "sha": "77186f519eba69f5ab87220cdbd31936ffb7abbc",
+      "short": "77186f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-11T23:32:16+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "circle",
+      "title": "Exact circle",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 7.500000007450581,
+        "p25": 7.0999999985106115,
+        "p75": 7.700000002980232,
+        "all": [
+          7.800000002980596,
+          7.600000005960283,
+          7.700000010430813,
+          7.499999998510248,
+          7.600000001490116,
+          5.000000005960828,
+          5.200000002980232,
+          7.5999999985106115,
+          7.700000002980232,
+          7.7000000089392415,
+          7.500000007450581,
+          7.0999999985106115,
+          7.499999998508429,
+          7.5999999985106115,
+          6.40000000298096,
+          8.200000000000728,
+          6.499999998508429,
+          5.9000000059604645,
+          8.100000002981687,
+          7.400000000001455,
+          7.100000004469621
+        ]
+      },
+      "after": {
+        "median": 7.500000002979505,
+        "p25": 7.100000001490116,
+        "p75": 7.699999992550147,
+        "all": [
+          7.9999999955298335,
+          6.599999998509702,
+          7.600000004469621,
+          7.40000000298096,
+          8.000000004471076,
+          7.499999998510248,
+          5.100000000000364,
+          6.199999995529652,
+          6.499999997020495,
+          7.100000000000364,
+          7.2999999955281965,
+          7.100000001490116,
+          7.9000000014893885,
+          7.700000001488661,
+          7.799999998511339,
+          7.699999992550147,
+          7.300000004470348,
+          7.500000002979505,
+          7.599999999998545,
+          7.600000002981687,
+          7.600000001490116
+        ]
+      },
+      "diff": -4.471075953915715e-9,
+      "pairDiff": {
+        "median": 2.979504643008113e-9,
+        "p25": -0.5000000029831426,
+        "p75": 0.40000000298095983
+      },
+      "added": 3.972672853397655e-10,
+      "sceneMs": 0.1980840000000086,
+      "share": 0.02712767442397061,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 0.5,
+          "p25": 0.5,
+          "p75": 0.6000000014901161
+        },
+        "after": {
+          "median": 0.7000000029802322,
+          "p25": 0.6000000014901161,
+          "p75": 0.7999999970197678
+        }
+      },
+      "page": {
+        "before": {
+          "median": 6.999999997020495,
+          "p25": 6.5999999985106115,
+          "p75": 7.100000001490116
+        },
+        "after": {
+          "median": 6.799999994040263,
+          "p25": 6.500000007450581,
+          "p75": 6.9999999955298335
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 17.799999997019768,
+          "p25": 17.299999997019768,
+          "p75": 18.600000001490116,
+          "all": [
+            17.799999997019768,
+            19.700000002980232,
+            17.30000000447035,
+            19.19999999552965,
+            17.899999998509884,
+            16.200000002980232,
+            16,
+            17.299999997019768,
+            18.5,
+            18.200000002980232,
+            18.600000001490116,
+            17.299999997019768,
+            17.899999998509884,
+            17.19999999552965,
+            15.799999997019768,
+            19.399999998509884,
+            18.799999997019768,
+            15.700000002980232,
+            17.799999997019768,
+            18.799999997019768,
+            17.600000001490116
+          ]
+        },
+        "after": {
+          "median": 17.100000001490116,
+          "p25": 17,
+          "p75": 17.600000001490116,
+          "all": [
+            19.099999994039536,
+            16.600000001490116,
+            17.100000001490116,
+            17.200000002980232,
+            17.600000001490116,
+            19.100000001490116,
+            17,
+            17.69999999552965,
+            16,
+            16.399999998509884,
+            17.099999994039536,
+            17,
+            17.399999998509884,
+            19.200000002980232,
+            17.100000001490116,
+            17.19999999552965,
+            16.700000002980232,
+            17.100000001490116,
+            18.399999998509884,
+            17,
+            17.100000001490116
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 10.49999999404099,
+          "p25": 9.799999997019768,
+          "p75": 11.199999997019404
+        },
+        "after": {
+          "median": 9.599999998510611,
+          "p25": 9.499999997020495,
+          "p75": 10.799999998511339
+        }
+      }
+    }
+  ]
+}

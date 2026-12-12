@@ -1,0 +1,280 @@
+editor "507: flywheel with a pin": opened on both builds in 8.4 s
+editor "507: flywheel with a pin" before warm-up 1: 1578.7 ms (reply 1574.5, page 4.2, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after warm-up 1: 1553.3 ms (reply 1550.5, page 2.8, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before warm-up 2: 1533.3 ms (reply 1529.2, page 4.1, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after warm-up 2: 1622.8 ms (reply 1620.3, page 2.5, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 1/21: 1494.5 ms (reply 1490.6, page 3.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 1/21: 1481.8 ms (reply 1479.1, page 2.7, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 2/21: 1523.3 ms (reply 1521.2, page 2.1, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 2/21: 1545.4 ms (reply 1539.9, page 5.5, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 3/21: 1488.4 ms (reply 1484.9, page 3.5, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 3/21: 1554.5 ms (reply 1552.1, page 2.4, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 4/21: 1488.6 ms (reply 1486.7, page 1.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 4/21: 1543.3 ms (reply 1539.1, page 4.2, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 5/21: 1488.6 ms (reply 1484.9, page 3.7, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 5/21: 1556.7 ms (reply 1554.4, page 2.3, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 6/21: 1487.8 ms (reply 1485.5, page 2.3, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 6/21: 1550.9 ms (reply 1547.2, page 3.7, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 7/21: 1485.7 ms (reply 1482.3, page 3.4, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 7/21: 1554.6 ms (reply 1552.6, page 2.0, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 8/21: 1482.7 ms (reply 1480.8, page 1.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 8/21: 1535.6 ms (reply 1532.0, page 3.6, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 9/21: 1482.0 ms (reply 1478.5, page 3.5, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 9/21: 1517.3 ms (reply 1515.0, page 2.3, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 10/21: 1483.8 ms (reply 1481.6, page 2.2, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 10/21: 1537.7 ms (reply 1533.8, page 3.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 11/21: 1477.4 ms (reply 1473.8, page 3.6, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 11/21: 1559.3 ms (reply 1557.2, page 2.1, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 12/21: 1484.0 ms (reply 1481.7, page 2.3, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 12/21: 1508.1 ms (reply 1504.2, page 3.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 13/21: 1471.9 ms (reply 1468.4, page 3.5, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 13/21: 1551.7 ms (reply 1549.8, page 1.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 14/21: 1482.0 ms (reply 1480.1, page 1.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 14/21: 1547.3 ms (reply 1543.4, page 3.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 15/21: 1477.2 ms (reply 1473.7, page 3.5, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 15/21: 1563.2 ms (reply 1561.2, page 2.0, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 16/21: 1479.6 ms (reply 1477.7, page 1.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 16/21: 1548.7 ms (reply 1544.8, page 3.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 17/21: 1478.2 ms (reply 1474.6, page 3.6, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 17/21: 1561.8 ms (reply 1559.9, page 1.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 18/21: 1480.0 ms (reply 1478.2, page 1.8, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 18/21: 1547.5 ms (reply 1543.6, page 3.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 19/21: 1482.6 ms (reply 1479.1, page 3.5, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 19/21: 1506.6 ms (reply 1504.6, page 2.0, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 20/21: 1462.5 ms (reply 1460.3, page 2.2, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 20/21: 1540.4 ms (reply 1536.5, page 3.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin" before run 21/21: 1479.1 ms (reply 1475.7, page 3.4, frame wait 0.0 left out)
+editor "507: flywheel with a pin" after run 21/21: 1558.6 ms (reply 1556.7, page 1.9, frame wait 0.0 left out)
+editor "507: flywheel with a pin": before 1494.5 ms, after 1506.6 ms, added -0.85%, share 0.39%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:21:26.436Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "editor",
+      "id": "507-flywheel-with-a-pin",
+      "title": "507: flywheel with a pin",
+      "edit": {
+        "how": "field",
+        "control": {
+          "selector": "#p-disc-radius",
+          "index": 0
+        },
+        "path": "nodes.disc.in.radius",
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 1494.5,
+        "p25": 1482,
+        "p75": 1543.2999999970198,
+        "all": [
+          1494.5,
+          1545.3999999985099,
+          1488.3999999985099,
+          1543.2999999970198,
+          1488.6000000014901,
+          1550.8999999985099,
+          1485.6999999955297,
+          1535.6000000014901,
+          1482,
+          1537.6999999955297,
+          1477.4000000059605,
+          1508.1000000014901,
+          1471.8999999985099,
+          1547.2999999970198,
+          1477.1999999955297,
+          1548.6999999955297,
+          1478.1999999955297,
+          1547.5,
+          1482.6000000014901,
+          1540.3999999985099,
+          1479.1000000014901
+        ]
+      },
+      "after": {
+        "median": 1506.5999999940395,
+        "p25": 1482.7000000029802,
+        "p75": 1554.6000000014901,
+        "all": [
+          1481.7999999970198,
+          1523.2999999970198,
+          1554.5,
+          1488.6000000014901,
+          1556.7000000029802,
+          1487.7999999970198,
+          1554.6000000014901,
+          1482.7000000029802,
+          1517.2999999970198,
+          1483.7999999970198,
+          1559.3000000044703,
+          1484,
+          1551.7000000029802,
+          1482,
+          1563.1999999955297,
+          1479.6000000014901,
+          1561.7999999970198,
+          1480,
+          1506.5999999940395,
+          1462.5,
+          1558.6000000014901
+        ]
+      },
+      "diff": 12.099999994039536,
+      "pairDiff": {
+        "median": -12.700000002980232,
+        "p25": -54.69999999552965,
+        "p75": 68.90000000596046
+      },
+      "added": -0.008497825361646191,
+      "sceneMs": 5.805749999992258,
+      "share": 0.003868451654858943,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 1490.6000000014901,
+          "p25": 1478.5,
+          "p75": 1539.0999999940395
+        },
+        "after": {
+          "median": 1504.5999999940395,
+          "p25": 1480.8000000044703,
+          "p75": 1552.6000000014901
+        }
+      },
+      "page": {
+        "before": {
+          "median": 3.6999999955296516,
+          "p25": 3.5,
+          "p75": 3.899999998509884
+        },
+        "after": {
+          "median": 2,
+          "p25": 1.9000000059604645,
+          "p75": 2.2999999970197678
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 1494.5,
+          "p25": 1482,
+          "p75": 1543.2999999970198,
+          "all": [
+            1494.5,
+            1545.3999999985099,
+            1488.3999999985099,
+            1543.2999999970198,
+            1488.6000000014901,
+            1550.8999999985099,
+            1485.6999999955297,
+            1535.6000000014901,
+            1482,
+            1537.6999999955297,
+            1477.4000000059605,
+            1508.1000000014901,
+            1471.8999999985099,
+            1547.2999999970198,
+            1477.1999999955297,
+            1548.6999999955297,
+            1478.1999999955297,
+            1547.5,
+            1482.6000000014901,
+            1540.3999999985099,
+            1479.1000000014901
+          ]
+        },
+        "after": {
+          "median": 1506.5999999940395,
+          "p25": 1482.7000000029802,
+          "p75": 1554.6000000014901,
+          "all": [
+            1481.7999999970198,
+            1523.2999999970198,
+            1554.5,
+            1488.6000000014901,
+            1556.7000000029802,
+            1487.7999999970198,
+            1554.6000000014901,
+            1482.7000000029802,
+            1517.2999999970198,
+            1483.7999999970198,
+            1559.3000000044703,
+            1484,
+            1551.7000000029802,
+            1482,
+            1563.1999999955297,
+            1479.6000000014901,
+            1561.7999999970198,
+            1480,
+            1506.5999999940395,
+            1462.5,
+            1558.6000000014901
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        },
+        "after": {
+          "median": 0,
+          "p25": 0,
+          "p75": 0
+        }
+      }
+    }
+  ]
+}

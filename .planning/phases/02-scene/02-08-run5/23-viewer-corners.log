@@ -1,0 +1,277 @@
+viewer "Box, G2 corners": opened on both builds in 3.2 s
+viewer "Box, G2 corners" before warm-up 1: 799.2 ms (reply 774.5, page 24.7, frame wait 0.0 left out)
+viewer "Box, G2 corners" after warm-up 1: 754.2 ms (reply 748.5, page 5.7, frame wait 7.2 left out)
+viewer "Box, G2 corners" before warm-up 2: 810.8 ms (reply 744.0, page 66.8, frame wait 0.6 left out)
+viewer "Box, G2 corners" after warm-up 2: 743.4 ms (reply 739.8, page 3.6, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 1/21: 807.7 ms (reply 735.0, page 72.7, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 1/21: 752.6 ms (reply 746.6, page 6.0, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 2/21: 780.9 ms (reply 774.9, page 6.0, frame wait 12.5 left out)
+viewer "Box, G2 corners" before run 2/21: 848.1 ms (reply 771.6, page 76.5, frame wait 3.6 left out)
+viewer "Box, G2 corners" before run 3/21: 807.8 ms (reply 741.7, page 66.1, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 3/21: 755.3 ms (reply 751.2, page 4.1, frame wait 5.6 left out)
+viewer "Box, G2 corners" after run 4/21: 746.4 ms (reply 740.2, page 6.2, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 4/21: 823.0 ms (reply 749.9, page 73.1, frame wait 4.7 left out)
+viewer "Box, G2 corners" before run 5/21: 826.4 ms (reply 746.1, page 80.3, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 5/21: 757.0 ms (reply 742.9, page 14.1, frame wait 0.6 left out)
+viewer "Box, G2 corners" after run 6/21: 757.1 ms (reply 743.3, page 13.8, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 6/21: 825.0 ms (reply 753.3, page 71.7, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 7/21: 816.6 ms (reply 749.1, page 67.5, frame wait 12.2 left out)
+viewer "Box, G2 corners" after run 7/21: 759.0 ms (reply 742.8, page 16.2, frame wait 0.2 left out)
+viewer "Box, G2 corners" after run 8/21: 760.5 ms (reply 751.6, page 8.9, frame wait 1.1 left out)
+viewer "Box, G2 corners" before run 8/21: 832.9 ms (reply 761.6, page 71.3, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 9/21: 831.6 ms (reply 751.5, page 80.1, frame wait 0.5 left out)
+viewer "Box, G2 corners" after run 9/21: 759.6 ms (reply 746.5, page 13.1, frame wait 4.0 left out)
+viewer "Box, G2 corners" after run 10/21: 761.2 ms (reply 747.2, page 14.0, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 10/21: 823.0 ms (reply 754.6, page 68.4, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 11/21: 819.0 ms (reply 748.6, page 70.4, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 11/21: 743.0 ms (reply 739.9, page 3.1, frame wait 3.1 left out)
+viewer "Box, G2 corners" after run 12/21: 754.7 ms (reply 749.3, page 5.4, frame wait 11.0 left out)
+viewer "Box, G2 corners" before run 12/21: 814.4 ms (reply 747.3, page 67.1, frame wait 12.4 left out)
+viewer "Box, G2 corners" before run 13/21: 817.5 ms (reply 747.8, page 69.7, frame wait 11.7 left out)
+viewer "Box, G2 corners" after run 13/21: 758.6 ms (reply 742.6, page 16.0, frame wait 0.7 left out)
+viewer "Box, G2 corners" after run 14/21: 764.6 ms (reply 754.4, page 10.2, frame wait 6.9 left out)
+viewer "Box, G2 corners" before run 14/21: 829.8 ms (reply 759.7, page 70.1, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 15/21: 825.8 ms (reply 748.5, page 77.3, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 15/21: 759.3 ms (reply 745.5, page 13.8, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 16/21: 750.5 ms (reply 737.1, page 13.4, frame wait 0.1 left out)
+viewer "Box, G2 corners" before run 16/21: 821.4 ms (reply 751.9, page 69.5, frame wait 2.7 left out)
+viewer "Box, G2 corners" before run 17/21: 824.2 ms (reply 750.2, page 74.0, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 17/21: 760.1 ms (reply 748.8, page 11.3, frame wait 2.9 left out)
+viewer "Box, G2 corners" after run 18/21: 742.6 ms (reply 739.3, page 3.3, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 18/21: 820.1 ms (reply 750.0, page 70.1, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 19/21: 815.3 ms (reply 741.1, page 74.2, frame wait 3.3 left out)
+viewer "Box, G2 corners" after run 19/21: 745.4 ms (reply 738.1, page 7.3, frame wait 5.7 left out)
+viewer "Box, G2 corners" after run 20/21: 761.0 ms (reply 757.9, page 3.1, frame wait 0.0 left out)
+viewer "Box, G2 corners" before run 20/21: 821.0 ms (reply 753.5, page 67.5, frame wait 6.1 left out)
+viewer "Box, G2 corners" before run 21/21: 821.3 ms (reply 752.7, page 68.6, frame wait 0.0 left out)
+viewer "Box, G2 corners" after run 21/21: 744.8 ms (reply 739.2, page 5.6, frame wait 3.3 left out)
+viewer "Box, G2 corners": before 821.4 ms, after 757.1 ms, added -8.18%, share 0.26%, ok
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-12T08:34:40.097Z",
+  "runs": 21,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5",
+      "short": "8f7c34a",
+      "branch": "HEAD",
+      "date": "2026-12-10T20:06:35+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    },
+    "viewer": {
+      "sha": "57d124211f022edca9bb219837dde2adbcfe8081",
+      "short": "57d1242",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-12T08:31:20+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [
+    {
+      "app": "viewer",
+      "id": "corners",
+      "title": "Box, G2 corners",
+      "edit": {
+        "how": "example",
+        "control": "#example",
+        "path": null,
+        "given": false
+      },
+      "runs": 21,
+      "before": {
+        "median": 821.4000000029773,
+        "p25": 817.4999999985084,
+        "p75": 825.7999999970198,
+        "all": [
+          807.6999999955297,
+          848.1000000029799,
+          807.8000000044703,
+          822.9999999970205,
+          826.3999999985099,
+          825,
+          816.6000000029817,
+          832.8999999985099,
+          831.6000000074491,
+          823,
+          819,
+          814.4000000104279,
+          817.4999999985084,
+          829.7999999970198,
+          825.7999999970198,
+          821.4000000029773,
+          824.2000000029802,
+          820.1000000014901,
+          815.2999999940366,
+          821.0000000029831,
+          821.3000000044703
+        ]
+      },
+      "after": {
+        "median": 757.1000000014901,
+        "p25": 750.4999999970169,
+        "p75": 760.099999998507,
+        "all": [
+          752.5999999940395,
+          780.8999999970201,
+          755.2999999985113,
+          746.3999999985099,
+          757.0000000029795,
+          757.1000000014901,
+          758.9999999955289,
+          760.5000000029795,
+          759.599999998507,
+          761.2000000029802,
+          742.9999999985084,
+          754.6999999940381,
+          758.6000000014901,
+          764.5999999999985,
+          759.2999999970198,
+          750.4999999970169,
+          760.099999998507,
+          742.5999999940395,
+          745.3999999970183,
+          761,
+          744.8000000029788
+        ]
+      },
+      "diff": -64.3000000014872,
+      "pairDiff": {
+        "median": -67.20000000595974,
+        "p25": -72.00000000894215,
+        "p75": -60.00000000298314
+      },
+      "added": -0.08181154127795977,
+      "sceneMs": 1.962041999999201,
+      "share": 0.002598256357277867,
+      "ok": true,
+      "why": [],
+      "notes": [],
+      "reply": {
+        "before": {
+          "median": 750,
+          "p25": 747.7999999970198,
+          "p75": 753.2999999970198
+        },
+        "after": {
+          "median": 745.5,
+          "p25": 740.2000000029802,
+          "p75": 749.2999999970198
+        }
+      },
+      "page": {
+        "before": {
+          "median": 70.39999999850988,
+          "p25": 68.60000000149012,
+          "p75": 74
+        },
+        "after": {
+          "median": 8.900000001489389,
+          "p25": 5.599999999998545,
+          "p75": 13.799999997019768
+        }
+      },
+      "raw": {
+        "before": {
+          "median": 825.7999999970198,
+          "p25": 821.3000000044703,
+          "p75": 828.7999999970198,
+          "all": [
+            807.6999999955297,
+            851.7000000029802,
+            807.8000000044703,
+            827.6999999955297,
+            826.3999999985099,
+            825,
+            828.7999999970198,
+            832.8999999985099,
+            832.1000000014901,
+            823,
+            819,
+            826.8000000044703,
+            829.1999999955297,
+            829.7999999970198,
+            825.7999999970198,
+            824.1000000014901,
+            824.2000000029802,
+            820.1000000014901,
+            818.5999999940395,
+            827.1000000014901,
+            821.3000000044703
+          ]
+        },
+        "after": {
+          "median": 759.2999999970198,
+          "p25": 751.1000000014901,
+          "p75": 761.6000000014901,
+          "all": [
+            752.5999999940395,
+            793.3999999985099,
+            760.8999999985099,
+            746.3999999985099,
+            757.6000000014901,
+            757.1000000014901,
+            759.1999999955297,
+            761.6000000014901,
+            763.6000000014901,
+            761.2000000029802,
+            746.1000000014901,
+            765.6999999955297,
+            759.3000000044703,
+            771.5,
+            759.2999999970198,
+            750.6000000014901,
+            763,
+            742.5999999940395,
+            751.1000000014901,
+            761,
+            748.1000000014901
+          ]
+        }
+      },
+      "wait": {
+        "before": {
+          "median": 0,
+          "p25": 0,
+          "p75": 3.600000000000364
+        },
+        "after": {
+          "median": 0.7000000029802322,
+          "p25": 0,
+          "p75": 4.000000002983143
+        }
+      }
+    }
+  ]
+}

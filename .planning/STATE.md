@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
-current_phase: null
-current_phase_name: null
 status: between phases
-stopped_at: "Phases 1 and 4 done (#221, #228). The plane warning (#175, 2026-12-01) is PR #288. Phases 2, 3, 5, 6 and 7 not started; none is planned."
-last_updated: "2026-12-10T14:00:00.000Z"
+stopped_at: Completed 02-08-PLAN.md (review, push, PR and publishing left to the coordinator)
+last_updated: "2026-12-12T13:17:16.771Z"
 last_activity: 2026-12-10
-last_activity_desc: "Phases 1 and 4 marked done; #230's plane warning carried to main as PR #288"
-state_head: 1d9de8011179d9bca6a47a6a69ecbbd2882d42ff
+last_activity_desc: Phase 02 execution started
+state_head: e0995b1df476ab10156c07f5a52dfcdf9acb6581
 progress:
   total_phases: 7
   completed_phases: 2
-  total_plans: 20
+  total_plans: 8
   completed_plans: 20
+current_phase: null
+current_phase_name: Scene
 ---
 
 # Project State
@@ -24,13 +24,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-30)
 
 **Core value:** 507 builds its parts through the engine package, and the editor and the viewer draw through the one adapter with no visible change, while every result stays exact, deterministic and manifold.
-**Current focus:** Phase 1, Engine package (#193). Phases 4, 5, 6 and 7 have no dependencies and may run in parallel.
+**Current focus:** Phase 02 — Scene
 
 ## Current Position
 
 Phases 1 (Engine package, #193) and 4 (Wire types, #175) are done: 20 of 20 plans.
 Phases 2, 3, 5, 6 and 7 are not started, and none is planned yet. 2 needs 1 (done); 3 needs 2.
-Last activity: 2026-12-10, phases 1 and 4 marked done; the plane warning carried to main as PR #288.
+Last activity: 2026-12-10 — Phase 02 execution started
 
 Progress: 2 of 7 phases [███░░░░░░░] 29%
 
@@ -52,6 +52,12 @@ Progress: 2 of 7 phases [███░░░░░░░] 29%
 - Trend: -
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 02 P07 | 5 h 17 min | 3 tasks | 27 files |
+| Phase 02 P08 | about 16 h over five rounds | 2 tasks | 25 files |
 
 ## Accumulated Context
 
@@ -63,6 +69,11 @@ Recent decisions affecting current work:
 - [Roadmap]: Seven phases, one per issue of GitHub milestone 1, each landing by its own `claude/<issue>-<slug>` branch and PR to main (the owner, 2026-11-30)
 - [Roadmap]: Platform track 1 → 2 → 3. Phases 4, 5, 6 and 7 have no dependencies and run in parallel with it (roadmap decision)
 - [Roadmap]: The milestone branch holds only `.planning/` notes; `docs/roadmap.md` is not edited by any phase (the owner, 2026-11-30)
+- [Phase 02]: ENGINE_PROTOCOL 2: result, refine and part replies carry the glTF scene alone; the flat names stay reserved (owner's decision 2026-12-11)
+- [Phase 02]: The engine packs its meshes into reused working buffers (Meshes PackOptions reuse): fresh packed-mesh ArrayBuffers set off V8 full collections that cost the pottery edit about 1.5 s
+- [Phase 02]: engine-meshes.json digests are of each reply's scene part, re-derived at 0c8156a anchored on the recorded flat digests
+- [Phase 02]: The engine keeps each unchanged output's scene (KeptScenes) and sends a copy; reuse by a verifying trace, with room for #315's fingerprint
+- [Phase 02]: The Node speed table warms each build's engine up once before timing and runs 41 times; the browser shares use those Node scene times on run 5's browser runs
 
 ### Pending Todos
 
@@ -96,9 +107,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-01T10:30:02.994Z
-Stopped at: Paused: phase 4 at 04-09 3/3 (owner's look and #175 circle question); phase 1 at 01-10 (507 request decision); PR #221 open
-Resume file: .planning/phases/04-wire-types/04-UI-SPEC.md
+Last session: 2026-12-12T13:17:16.704Z
+Stopped at: Completed 02-08-PLAN.md (review, push, PR and publishing left to the coordinator)
+Resume file: None
 
 ## 2026-12-01, afternoon
 - **Phase 4 (#175):**
