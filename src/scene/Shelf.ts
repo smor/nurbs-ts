@@ -119,23 +119,25 @@ const isFaces = ( p : GltfPrimitive ) => {
 };
 
 /**
- * The shelf's layout of a scene's parts (#194, SCN-03): `layout` on each part's box, written as a `translation` on the
- * part's node. Works on a scene with several parts (`Scenes.merge` of the engine's part replies). Each part's box is
- * its `bounds` as `Scenes.parts` gives it (the POSITION accessor's min and max, the box of the drawn vertices), read
- * without reading the part's arrays; a part with no triangles has none, is left in place and is listed in `empty`.
+ * Each part's box in a scene, as the shelf lays it out (#194, SCN-03): its `bounds` as `Scenes.parts` gives it (the
+ * POSITION accessor's min and max, the box of the drawn vertices), read without reading the part's arrays, by its
+ * node's name, in the scene's order; a part with no triangles has none and is listed in `empty`. `Shelf.layout` on
+ * these boxes is the layout `arrange` writes, so a view that receives its parts one at a time can read each part's box
+ * once, when it arrives, and lay them all out again without merging their scenes (the editor's shelf, whose merge of
+ * every part on every arrival grew with the square of their number). Refuses a part node with a `matrix`, a `rotation`
+ * or a `scale` (its box in the model frame would not be its bounds), and two parts of one name.
  *
- * Returns a new scene with the same `buffers` (no byte copied) and a copy of the glTF JSON (`structuredClone`) in which
- * each placed part's node has `translation` = its move, in millimetres under the model frame, every other field of
- * every object kept (extras and extensions included). Parts are laid out in the scene's order. Refuses a part node
- * with a `matrix`, a `rotation` or a `scale` (its box in the model frame would not be its bounds), and two parts of one
- * name; a `translation` already there is replaced.
- *
- * @param scene the scene of the parts
- * @param spec where the document puts its outputs (`view.shelf`), or null for a grid in their order
+ * @param scene a scene with parts (one part's scene from the engine, or several merged)
  */
-export function arrange( scene : Scene, spec : ShelfSpec | null ) : { scene : Scene, layout : ShelfLayout, empty : Array<string> } {
+export function boxes( scene : Scene ) : { boxes : { [output : string] : Box }, empty : Array<string> } {
+    const { boxes : b, empty } = partBoxes( scene, scene.gltf );
+    return { boxes : b, empty };
+}
+
+// the part nodes of a glTF (this scene's, or the copy arrange writes into), each with its box, in the scene's order
+function partBoxes( scene : Scene, gltf : Scene["gltf"] ) : { boxes : { [output : string] : Box }, at : Map<string, GltfNode>, empty : Array<string> } {
     // (a node's index comes from the file, so it may name no node)
-    const gltf = structuredClone( scene.gltf ), nodes : ReadonlyArray<GltfNode | undefined> = gltf.nodes ?? [];
+    const nodes : ReadonlyArray<GltfNode | undefined> = gltf.nodes ?? [];
     const found : Array<number> = [], seen = new Set<number>();
     const walk = ( n : number ) => {
         const node = nodes[n];
@@ -169,6 +171,26 @@ export function arrange( scene : Scene, spec : ShelfSpec | null ) : { scene : Sc
         }
         boxes[name] = box; at.set( name, node );
     }
+    return { boxes, at, empty };
+}
+
+/**
+ * The shelf's layout of a scene's parts (#194, SCN-03): `layout` on each part's box, written as a `translation` on the
+ * part's node. Works on a scene with several parts (`Scenes.merge` of the engine's part replies). Each part's box is
+ * its `bounds` as `Scenes.parts` gives it (the POSITION accessor's min and max, the box of the drawn vertices), read
+ * without reading the part's arrays; a part with no triangles has none, is left in place and is listed in `empty`.
+ *
+ * Returns a new scene with the same `buffers` (no byte copied) and a copy of the glTF JSON (`structuredClone`) in which
+ * each placed part's node has `translation` = its move, in millimetres under the model frame, every other field of
+ * every object kept (extras and extensions included). Parts are laid out in the scene's order. Refuses a part node
+ * with a `matrix`, a `rotation` or a `scale` (its box in the model frame would not be its bounds), and two parts of one
+ * name; a `translation` already there is replaced.
+ *
+ * @param scene the scene of the parts
+ * @param spec where the document puts its outputs (`view.shelf`), or null for a grid in their order
+ */
+export function arrange( scene : Scene, spec : ShelfSpec | null ) : { scene : Scene, layout : ShelfLayout, empty : Array<string> } {
+    const gltf = structuredClone( scene.gltf ), { boxes, at, empty } = partBoxes( scene, gltf );
     const L = layout( boxes, spec );
     const move : { [output : string] : [number, number, number] | undefined } = L.move;
     for (const [name, node] of at) {
@@ -178,5 +200,5 @@ export function arrange( scene : Scene, spec : ShelfSpec | null ) : { scene : Sc
     return { scene : { gltf, buffers : scene.buffers.slice() }, layout : L, empty };
 }
 
-/** The shelf, as one object for the library's index: `Shelf.layout`, `Shelf.arrange` and `Shelf.GAP` (see each). */
-export const Shelf = { layout, arrange, GAP } as const;
+/** The shelf, as one object for the library's index: `Shelf.layout`, `Shelf.boxes`, `Shelf.arrange` and `Shelf.GAP` (see each). */
+export const Shelf = { layout, boxes, arrange, GAP } as const;

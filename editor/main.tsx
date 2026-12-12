@@ -21,7 +21,7 @@ import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, 
     literalText, literalHint, parseLiteral, writeLiteral, chipOf, chipAlways, conversionNote, failedText, LEGEND } from "./wires.js";
 import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
-import type { ShelfSpec, ShelfLayout } from "./shelf.js";
+import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
 import { geometryOf, light } from "./geometry.js";
@@ -117,6 +117,13 @@ let fitWanted = true, fitAt = 0;
 let SHELF = false;
 let busy = false, pending = false, seq = 0, listener : ( r : Result ) => void = () => {}, partListener : ( p : Part ) => void = () => {},
     refineListener : ( m : Mesh ) => void = () => {};
+// a shelf piece's box, read once from its part reply's scene (Shelf.boxes; null for a part with no triangles)
+const boxCache = new WeakMap<Part, ShelfBox | null>();
+const boxOf = ( p : Part ) : ShelfBox | null => {
+    let b = boxCache.get( p );
+    if (b === undefined) { b = p.scene == null ? null : Shelf.boxes( p.scene ).boxes[p.part] ?? null; boxCache.set( p, b ); }
+    return b;
+};
 // a mesh reply with the one part of its scene read (a scene that cannot be read is a scene error, as one the engine could not build)
 const withPart = <M extends Mesh,>( r : M ) : M => {
     if (r.scene == null) return r;
@@ -693,16 +700,15 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
             t.shelf.add( mesh );
         }
         for (const [name, m] of have) if (!parts.has( name )) { drop( m.geometry ); t.shelf.remove( m ); }
-        // the drawn pieces' scenes as one, in the order they are drawn, laid out on its part nodes (Shelf.arrange: each
-        // part's box is its POSITION's bounds, the box of the vertices drawn); each piece goes where its node's translation says
-        const drawn = t.shelf.children.map( c => (c.userData.part as Part).scene! );
-        let L : ShelfLayout;
-        if (drawn.length > 0) {
-            const arranged = Shelf.arrange( Scenes.merge( drawn ), shelfSpec() );
-            const at = new Map( (arranged.scene.gltf.nodes ?? []).filter( n => n.translation != null ).map( n => [n.name ?? "", n.translation!] as [string, Array<number>] ) );
-            for (const c of t.shelf.children) { const m = at.get( c.name ); if (m != null) c.position.set( m[0], m[1], m[2] ); }
-            L = arranged.layout;
-        } else L = Shelf.layout( {}, shelfSpec() );
+        // the drawn pieces laid out in the order they are drawn, as Shelf.arrange lays out their scenes merged: each part's
+        // box is its POSITION's bounds, the box of the vertices drawn (Shelf.boxes, read once per part reply), and each piece
+        // goes where the layout moves it, the translation arrange writes on its node. Merging and arranging every drawn
+        // scene again on each arrival cost time that grew with the square of the number of parts (135 ms an edit of the
+        // pottery shelf, #194)
+        const boxes : { [name : string] : ShelfBox } = {};
+        for (const c of t.shelf.children) { const b = boxOf( c.userData.part as Part ); if (b != null) boxes[c.name] = b; }
+        const L : ShelfLayout = Shelf.layout( boxes, shelfSpec() );
+        for (const c of t.shelf.children) { const m = L.move[c.name]; if (m != null && boxes[c.name] != null) c.position.set( m[0], m[1], m[2] ); }
         // labels: periods on the left of their rows, forms above their columns
         for (const c of [...t.labels.children]) { t.labels.remove( c ); (c as CSS2DObject).element.remove(); }
         const label = ( text : string, note : string | undefined, cls : string, x : number, z : number ) => {

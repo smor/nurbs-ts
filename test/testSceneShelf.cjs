@@ -100,6 +100,10 @@ describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN
 		['a', 'b', 'c'].forEach(function (n) { partNode(got.scene, n).translation.should.eql(want.move[n], n); });
 		got.layout.move.should.eql(want.move);
 		got.layout.size.should.eql(want.size);
+		// the boxes the layout is made of, read alone: the same layout, and the empty part listed
+		var read = lib.Shelf.boxes(merged);
+		read.boxes.should.eql(boxes); read.empty.should.eql(['nothing']);
+		lib.Shelf.layout(read.boxes, spec).should.eql(got.layout);
 		got.layout.rows.map(function (r) { return r.label; }).should.eql(['One', 'Two', '']);
 		// the part with no triangles: no box, no move, listed
 		got.empty.should.eql(['nothing']);
@@ -127,6 +131,10 @@ describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN
 			var s = sets[which];
 			var got = lib.Shelf.arrange(lib.Scenes.merge(s.scenes), spec), want = mainLayout(s.boxes, spec);
 			got.empty.should.eql([]);
+			// what the editor does as parts arrive: each part's box read once from its own scene, then the layout of them all
+			var one = {};
+			s.scenes.forEach(function (sc) { var b = lib.Shelf.boxes(sc); b.empty.should.eql([]); Object.keys(b.boxes).forEach(function (k) { one[k] = b.boxes[k]; }); });
+			lib.Shelf.layout(one, spec).should.eql(got.layout);
 			Object.keys(s.boxes).forEach(function (n) { partNode(got.scene, n).translation.should.eql(want.move[n], which + ' ' + n); });
 			s.scenes = [];
 			return Object.keys(s.boxes).length;
