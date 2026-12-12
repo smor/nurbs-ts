@@ -1,0 +1,2 @@
+Helix frames: planes facing every way: before 152.3 ms, after 155.6 ms, added 1.22% balanced, ok (before first: 152.0 -> 155.5 ms, +0.95%; after first: 152.5 -> 155.6 ms, +1.49%; the scene's own share 0.59%), transferred ok
+speed: 1 samples at e21b29b, 0 over 5%

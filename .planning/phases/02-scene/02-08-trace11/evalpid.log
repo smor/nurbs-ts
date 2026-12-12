@@ -1,0 +1,47 @@
+EVAL 57094 33.6
+EVAL 57094 65.8
+EVAL 57093 31.0
+EVAL 57094 0.1
+EVAL 57093 70.5
+EVAL 57093 0.1
+EVAL 57093 197.4
+EVAL 57094 206.4
+EVAL 57093 168.2
+EVAL 57094 160.4
+EVAL 57093 161.9
+EVAL 57094 156.3
+EVAL 57094 153.5
+EVAL 57093 163.6
+EVAL 57093 180.3
+EVAL 57094 158.8
+EVAL 57094 180.0
+EVAL 57093 158.2
+EVAL 57093 179.2
+EVAL 57094 153.1
+EVAL 57094 156.2
+EVAL 57093 158.9
+EVAL 57093 179.9
+EVAL 57094 154.6
+EVAL 57094 177.2
+EVAL 57093 155.6
+EVAL 57093 177.4
+EVAL 57094 152.5
+EVAL 57094 156.2
+EVAL 57093 152.1
+EVAL 57093 179.9
+EVAL 57094 158.0
+EVAL 57094 177.7
+EVAL 57093 150.3
+run 0 before then after: before 167.1, after 161.0
+run 1 after then before: before 167.8, after 158.9
+run 2 before then after: before 185.0, after 165.4
+run 3 after then before: before 163.1, after 185.8
+run 4 before then after: before 183.5, after 158.1
+run 5 after then before: before 163.9, after 161.1
+run 6 before then after: before 184.0, after 160.5
+run 7 after then before: before 160.4, after 183.4
+run 8 before then after: before 182.2, after 157.4
+run 9 after then before: before 156.5, after 161.8
+run 10 before then after: before 184.6, after 164.6
+run 11 after then before: before 154.0, after 184.2
+added -2.32% before first: 183.7 -> 160.7 ms, -13.01%; after first: 161.7 -> 172.6 ms, +8.37%

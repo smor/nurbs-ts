@@ -1,0 +1,2 @@
+507: six windows: before 741.0 ms, after 754.7 ms, added 0.21% balanced, ok (before first: 741.6 -> 760.9 ms, +0.78%; after first: 738.3 -> 738.1 ms, -0.36%; the scene's own share 0.34%), transferred ok
+speed: 1 samples at 71058ad, 0 over 5%

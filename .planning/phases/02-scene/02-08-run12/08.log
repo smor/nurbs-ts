@@ -1,0 +1,2 @@
+Box less a cone, rounded: before 70.3 ms, after 71.9 ms, added 2.59% balanced, ok (before first: 69.4 -> 71.2 ms, +3.55%; after first: 70.9 -> 71.9 ms, +1.63%; the scene's own share 2.64%), transferred ok
+speed: 1 samples at 71058ad, 0 over 5%

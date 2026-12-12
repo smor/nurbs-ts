@@ -1,3 +1,108 @@
+# 02-08 handoff (2026-12-12, 19:15 UTC): the balanced verdict is in (e21b29b), one cut (71058ad); 11 of 12 Node rows pass, "507: rim and spoke" is over at 7.89% and stayed over after 2 hours of tracing; stopped
+
+## Where it stands (read this first)
+
+**The owner's decision, 2026-12-12 (on #194):** the speed tools use an even run count, with each build first equally
+often; the 5% verdict is read from the order-balanced estimate; both orders' medians are shown on the check page.
+The green state below this section (dfce4e0, the run-10 table) was read with the old estimator (the median of all
+paired differences) and is superseded. SUMMARY.md, STATE.md and ROADMAP.md still describe it; they were not updated,
+because this work is not green.
+
+- **e21b29b, the balanced verdict** (code worktree, branch claude/194-scene-apps):
+  - `speed.mjs` refuses an odd run count and fewer than 8 runs.
+  - `added` = the mean of the before-first and the after-first medians of the paired differences, over the median of
+    all before runs. Each order's runs, medians and added time are recorded and printed.
+  - The browser `--time` verdict (`screens.mjs`) and the scene's share use the same estimate.
+  - The check page shows both orders under each verdict.
+  - Covered by docs/check-pages.md and by tests: testSceneSpeed 13 passing, testScreens 23 passing.
+- **Run 11** (e21b29b, the whole Node table, 42 runs per build, each build in its own process after the warm-up,
+  15:58 to 17:06 UTC): 11 rows OK. Box less a cone was over at 6.11% (before first +5.94%, after first +6.28%).
+- **71058ad, the cut**: `FaceEdges` evaluates its samples with its own loop over reused arrays, the same arithmetic as
+  `Eval.rationalSurfacePoint`.
+  - Same bytes: 204 line sets, 123180 segments, 0 differ (`02-08-trace11/samelines.log`).
+  - A new @slow test in testScene compares every sample bit for bit, on the vase, 507/D, the cone cut and the crank.
+  - Effect: `Parts.lines` went from 2.0 to 1.5 ms an edit in the engine. Box less a cone alone went from 6.11% to
+    1.62%, and to 2.59% in the full table.
+- **Run 12** (71058ad, the whole Node table, 42 runs, 17:52 to 19:00 UTC; load 1.5 to 2.8, swap 966 MB of 2048 MB):
+  every row OK except **"507: rim and spoke", 7.89% balanced, OVER**:
+  - before first: 160.0 to 154.7 ms, -1.79%;
+  - after first: 154.6 to 182.1 ms, +17.57%;
+  - its scene is 1.43 ms an edit, a share of 0.84%.
+
+### The Node table by order (added time, %; 42 runs per build)
+
+| Row | run 11 before first | run 11 after first | run 11 balanced | run 12 before first | run 12 after first | run 12 balanced |
+|---|---|---|---|---|---|---|
+| Art nouveau vase | 5.10 | -3.73 | 0.68 | 3.74 | -4.73 | -0.50 |
+| Vine column | 2.72 | -1.70 | 0.51 | 4.20 | -2.40 | 0.90 |
+| Fern sprout | 10.24 | -6.87 | 1.69 | 9.10 | -7.90 | 0.60 |
+| Tulip lamp | 6.33 | -8.41 | -1.04 | 4.91 | -5.04 | -0.06 |
+| Helix frames | 0.95 | 1.49 | 1.22 | -0.33 | -1.22 | -0.77 |
+| Pottery (informational in Node) | -86.63 | -92.69 | -89.66 | -84.29 | -92.39 | -88.34 |
+| Wall bracket | 1.34 | 0.52 | 0.93 | -0.53 | -1.03 | -0.78 |
+| Box less a cone | 5.94 | 6.28 | **6.11** | 3.55 | 1.63 | 2.59 |
+| Crank and connecting rod | 0.77 | 0.12 | 0.45 | 0.81 | -0.12 | 0.34 |
+| 507: flywheel with a pin | 3.56 | -3.22 | 0.17 | 3.71 | -2.78 | 0.46 |
+| 507: six windows | 1.64 | 1.88 | 1.76 | 0.78 | -0.36 | 0.21 |
+| 507: rim and spoke | -7.34 | 14.67 | 3.66 | -1.79 | 17.57 | **7.89** |
+
+Viewer: 20 examples, 42 runs, in both runs (`02-08-run11/speed-viewer.json`, `02-08-run12/speed-viewer.json`).
+
+### Rim and spoke, traced (`02-08-trace11/`)
+
+The cut in 71058ad can only remove work, yet this row went from 3.66% (run 11) to 7.89% (run 12). On the large rows,
+the build that runs second is slower. On this row, the build that runs first is slower, and by more in one order
+than in the other. The balanced estimator cancels an order effect only when it is the same size in both orders, and
+here it is not.
+
+| Experiment | Tool | Result |
+|---|---|---|
+| The table's way (each build in its own process), 12 runs | `apart.mjs` | 8.99% (before first +2.47%, after first +15.51%) |
+| The same with a copy of the after build | `apart.mjs ... var-control` | 2.96% (-6.55%, +12.46%) |
+| The after build with kept scenes bypassed (`sceneOf` returns `build()`) | `var-nokeep` | 3.50% (-4.97%, +11.97%): the kept scenes are not the cause |
+| The after build's scene timers off (`apart(after, false)`) | `vs/` | 10.38% (+7.41%, +13.34%) |
+| The after build against a copy of itself, twice | `var-same` | -2.71% (-10.31%, +4.88%) and 0.57% (-9.69%, +10.82%) |
+| Collector on the main thread only (`node --single-threaded-gc`), twice | `apart.mjs` | 5.24% (+3.98%, +6.49%) and 2.68% (+0.09%, +5.26%) |
+| One build, one process, edits back to back, 30 runs | `gap.mjs` | before 155.1, after 160.1 ms: +3.2% |
+| The same, with another core kept busy | `gap.mjs` | before 156.1, after 163.8 ms: +4.9% |
+| The same with a 155 ms pause between edits | `gap.mjs` | before 160.1, after 162.2 ms: +1.3% |
+| The same with a 200 ms pause, no busy core | `gap.mjs` | before 196.1, after 199.9 ms: +1.9% |
+| The after build with no view mesh (diagnosis only) | `var-noview` | -6.04% and -9.42%: building the view mesh is this row's added work |
+
+`Graph.evaluate` was timed in each process (`evalpid.log`). The order effect sits in `evaluate`, which is the same
+code on both builds: about 178 ms when the build runs first in a pair and about 153 ms when it runs second. GC traces
+(`apart-gc.log`) show the same collector work in both processes: 949 and 945 scavenges, about 100 ms in total each,
+and 8 mark-compacts each.
+
+**Reading.** On this row the speed table measures a bimodal effect of the process that runs first. The collector's
+helper threads are part of it: with `--single-threaded-gc`, the two orders come within 2 to 5 points of each other.
+The after build's own added work, measured in one process with no pairing, is 1.3 to 4.9%. At 42 runs, the table's
+balanced value on this row moves by about 4 points from run to run (3.66% and 7.89% at code that only lost work), so
+the row sits on the 5% line. Bypassing the kept scenes did not change it (trace7 already found no
+after-build CPU cost over 0.5 ms an edit in any function).
+
+## Not done (the stop, as the task asked: "Stop with the breakdown if a row stays over after about 2 hours of tracing")
+
+- Rim and spoke is over in run 12. The run count was not raised.
+- Questions for the owner:
+  - Should the Node table run with `--single-threaded-gc` in each child, so the order effect is not mostly the
+    collector's threads? That is a change to the measuring tool.
+  - Or should it time each build with a pause between edits?
+- The browser rows were not re-checked with the balanced estimator.
+  - The chosen way is to re-time them with 22 runs (`02-08-run6b/run6b.sh`, about an hour; pottery last, with
+    `--timeout 1800`). It measures the final code, with each build first in 11 runs.
+  - Recomputing run 5's 21 runs by dropping run 21 (`02-08-trace11/rebalance.mjs`) would measure 57d1242's code, not
+    71058ad's, and would drop a pair chosen after the fact.
+- Not run at 71058ad: the pictures (all 32), the check page, `npm run gate:fast`, the full testScene, audit:tools.
+- The PR body draft, SUMMARY, STATE and ROADMAP were not updated.
+- **Before tree kept** for the reruns: `/private/tmp/claude-502/s/546047625057/scratchpad/02-08/check-before`
+  (detached at 8f7c34a, built). Remove it with `git worktree remove --force` when done.
+- The scratch builds `var-*` and `vs/` (under the same `02-08/`) are patched copies used only for diagnosis.
+
+**Data:** `02-08-run11/` and `02-08-run12/` hold per-sample JSON and logs, the scripts, and `runs.log` with load and
+swap for every run. `02-08-trace11/` holds the trace tools and logs.
+
+
 # 02-08 handoff (2026-12-12, 14:20 UTC): green. Every row passes both 5% tests in both tables; docs, pairs, page, gate, PR body and SUMMARY done; review, push and PR left to the coordinator
 
 ## Where it stands (read this first)

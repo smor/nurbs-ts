@@ -1,0 +1,185 @@
+start 22:32:37 at 77186f5, load { 1.89 2.40 2.75 }
+speed-viewer exit 0 22:33:21
+join exit 0 12 editor rows at 9bc9c65, 20 viewer examples at 77186f5
+pairs exit 0 22:44:03, load { 8.12 7.29 5.25 }
+times start 22:55:02 at 78da2fc, load { 3.20 7.30 6.42 }
+times exit 0 23:20:47, load { 8.17 9.16 9.22 }
+times run2 start 23:29:37 at 78da2fc, load { 2.38 4.30 6.62 }, swap total = 3072.00M  used = 1406.50M  free = 1665.50M  (encrypted)
+times run2 exit 1 23:54:05, load { 6.81 7.25 6.28 }, swap total = 3072.00M  used = 1350.50M  free = 1721.50M  (encrypted)
+run3 start 00:05:12 at 78da2fc, load { 1.27 2.60 4.26 }, swap total = 3072.00M  used = 1350.50M  free = 1721.50M
+  1 editor art-nouveau-vase exit 0 00:11:18
+  2 editor vine-column exit 0 00:21:49
+  3 editor fern-sprout exit 143 00:23:11
+  4 editor tulip-lamp exit 0 00:24:51
+  5 editor helix-frames-planes-facing-every-way exit 0 00:25:48
+  6 editor wall-bracket-with-options-switches-a-component exit 143 00:26:53
+  7 editor box-less-a-cone-rounded exit 0 00:27:49
+  8 editor crank-and-connecting-rod exit 0 00:29:00
+  9 editor 507-flywheel-with-a-pin exit 0 00:32:21
+  10 editor 507-six-windows exit 0 00:34:03
+  11 editor 507-rim-and-spoke exit 143 00:35:06
+  12 viewer circle exit 0 00:35:42
+  13 viewer trefoil exit 143 00:36:16
+  14 viewer superellipse exit 143 00:36:56
+  15 viewer rail exit 0 00:37:33
+  16 viewer sphere exit 143 00:38:07
+  17 viewer torus exit 0 00:38:45
+  18 viewer saddle exit 0 00:39:23
+  19 viewer wall exit 143 00:39:57
+  20 viewer grip exit 143 00:40:38
+  21 viewer mug exit 0 00:41:23
+  22 viewer boss1 exit 143 00:42:18
+  23 viewer corners exit 143 00:43:29
+  24 viewer boss2 exit 143 00:44:19
+  25 viewer lid exit 0 00:45:56
+  26 viewer cup exit 0 00:47:27
+  27 viewer base exit 143 00:48:10
+  28 viewer pipe exit 143 00:48:51
+  29 viewer baseMesh exit 143 00:49:31
+  30 viewer open exit 143 00:50:11
+  31 viewer nonManifold exit 143 00:50:51
+run3 others done 00:50:51, load { 7.66 8.75 6.84 }, swap total = 3072.00M  used = 1342.50M  free = 1729.50M
+run3 pottery start 00:50:51 (pottery-of-ancient-italy-by-period-and-form), load { 7.66 8.75 6.84 }, swap total = 3072.00M  used = 1342.50M  free = 1729.50M
+run3 pottery exit 143 01:13:59, load { 15.57 16.97 14.95 }, swap total = 2048.00M  used = 1254.75M  free = 793.25M
+run4 start 03:02:28 at 8028f0d, load { 3.14 4.61 3.73 }, swap total = 2048.00M  used = 1246.75M  free = 801.25M
+  1 editor art-nouveau-vase exit 0 03:05:24
+  2 editor vine-column exit 0 03:08:22
+  3 editor fern-sprout exit 0 03:09:48
+  4 editor tulip-lamp exit 0 03:11:29
+  5 editor helix-frames-planes-facing-every-way exit 0 03:12:26
+  6 editor wall-bracket-with-options-switches-a-component exit 0 03:13:32
+  7 editor box-less-a-cone-rounded exit 0 03:14:29
+  8 editor crank-and-connecting-rod exit 0 03:15:40
+  9 editor 507-flywheel-with-a-pin exit 0 03:19:00
+  10 editor 507-six-windows exit 0 03:20:44
+  11 editor 507-rim-and-spoke exit 0 03:21:47
+  12 viewer circle exit 0 03:22:23
+  13 viewer trefoil exit 0 03:22:59
+  14 viewer superellipse exit 0 03:23:35
+  15 viewer rail exit 0 03:24:12
+  16 viewer sphere exit 0 03:24:48
+  17 viewer torus exit 0 03:25:25
+  18 viewer saddle exit 0 03:26:02
+  19 viewer wall exit 0 03:26:40
+  20 viewer grip exit 0 03:27:18
+  21 viewer mug exit 0 03:28:02
+  22 viewer boss1 exit 0 03:28:52
+  23 viewer corners exit 0 03:30:03
+  24 viewer boss2 exit 0 03:30:52
+  25 viewer lid exit 0 03:32:28
+  26 viewer cup exit 0 03:33:58
+  27 viewer base exit 0 03:34:44
+  28 viewer pipe exit 0 03:35:26
+  29 viewer baseMesh exit 0 03:36:09
+  30 viewer open exit 0 03:36:48
+  31 viewer nonManifold exit 0 03:37:25
+run4 others done 03:37:25, load { 7.03 8.71 6.93 }, swap total = 2048.00M  used = 1246.75M  free = 801.25M
+run4 pottery start 03:37:25 (pottery-of-ancient-italy-by-period-and-form), load { 7.03 8.71 6.93 }, swap total = 2048.00M  used = 1246.75M  free = 801.25M
+run4 pottery exit 0 03:55:31, load { 12.07 12.52 11.19 }, swap total = 2048.00M  used = 1246.75M  free = 801.25M
+run5 node start 07:32:00 at 57d1242, load { 1.66 2.12 2.26 }, swap total = 2048.00M  used = 862.69M  free = 1185.31M
+run5 speed-editor exit 0 07:53:20, load { 1.87 2.47 2.53 }, swap total = 2048.00M  used = 862.69M  free = 1185.31M
+run5 speed-viewer exit 0 07:54:04, load { 1.70 2.33 2.47 }, swap total = 2048.00M  used = 862.69M  free = 1185.31M
+run5 join exit 0 12 editor rows at 57d1242, 20 viewer examples at 57d1242
+run5 pottery node start 07:54:12, load { 1.59 2.29 2.45 }
+run5 pottery node exit 0 08:07:53, load { 2.40 2.30 2.23 }
+run5 start 08:08:05 at 57d1242, load { 2.33 2.29 2.23 }, swap total = 2048.00M  used = 862.69M  free = 1185.31M
+  1 editor art-nouveau-vase exit 0 08:11:11
+  2 editor vine-column exit 0 08:14:10
+  3 editor fern-sprout exit 0 08:15:36
+  4 editor tulip-lamp exit 0 08:17:16
+  5 editor helix-frames-planes-facing-every-way exit 0 08:18:13
+  6 editor wall-bracket-with-options-switches-a-component exit 0 08:19:19
+  7 editor box-less-a-cone-rounded exit 0 08:20:15
+  8 editor crank-and-connecting-rod exit 0 08:21:26
+  9 editor 507-flywheel-with-a-pin exit 0 08:24:47
+  10 editor 507-six-windows exit 0 08:26:30
+  11 editor 507-rim-and-spoke exit 0 08:27:36
+  12 viewer circle exit 0 08:28:12
+  13 viewer trefoil exit 0 08:28:48
+  14 viewer superellipse exit 0 08:29:24
+  15 viewer rail exit 0 08:30:01
+  16 viewer sphere exit 0 08:30:37
+  17 viewer torus exit 0 08:31:14
+  18 viewer saddle exit 0 08:31:51
+  19 viewer wall exit 0 08:32:28
+  20 viewer grip exit 0 08:33:06
+  21 viewer mug exit 0 08:33:50
+  22 viewer boss1 exit 0 08:34:40
+  23 viewer corners exit 0 08:35:51
+  24 viewer boss2 exit 0 08:36:41
+  25 viewer lid exit 0 08:38:16
+  26 viewer cup exit 0 08:39:45
+  27 viewer base exit 0 08:40:30
+  28 viewer pipe exit 0 08:41:12
+  29 viewer baseMesh exit 0 08:41:55
+  30 viewer open exit 0 08:42:33
+  31 viewer nonManifold exit 0 08:43:10
+run5 others done 08:43:10, load { 8.19 9.25 7.34 }, swap total = 2048.00M  used = 862.69M  free = 1185.31M
+run5 pottery start 08:43:10 (pottery-of-ancient-italy-by-period-and-form), load { 8.19 9.25 7.34 }, swap total = 2048.00M  used = 862.69M  free = 1185.31M
+run5 pottery exit 0 09:02:31, load { 11.27 12.44 11.46 }, swap total = 2048.00M  used = 854.69M  free = 1193.31M
+pairs 57d1242 start 09:02:38 at 57d1242, load { 10.45 12.25 11.40 }
+pairs 57d1242 exit 0 09:13:43, load { 5.51 7.35 8.82 }
+circle-order exit 1 09:13:43
+run6 node start 09:56:06 at 8721745, load { 2.45 2.25 4.34 }, swap total = 2048.00M  used = 854.69M  free = 1193.31M
+run6 speed-viewer exit 0 09:56:36, load { 2.24 2.21 4.27 }, swap total = 2048.00M  used = 854.69M  free = 1193.31M
+run6 speed-editor exit 0 10:18:20, load { 3.51 4.76 4.52 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run6 pottery node exit 0 10:32:31, load { 2.89 3.48 3.93 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run6 join exit 0 row Pottery of ancient Italy, by period and form put at 5 of 12 12 editor rows at 8721745, 20 viewer examples at 8721745 
+run7 Helixframesp start 10:45:12 at 8721745, load { 1.74 4.63 4.99 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run7 Helixframesp exit 0 10:45:35, load { 1.66 4.43 4.91 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run7 Boxlessacone start 10:45:35 at 8721745, load { 1.66 4.43 4.91 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run7 Boxlessacone exit 0 10:46:03, load { 1.64 4.16 4.79 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run8 node start 10:46:20 at 8721745, load { 1.49 4.01 4.72 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run8 speed-viewer exit 0 10:47:13, load { 1.80 3.68 4.56 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run8 speed-editor exit 0 11:18:11, load { 2.38 2.20 2.70 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run8 pottery node exit 0 11:37:37, load { 3.42 2.47 2.41 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run8 join exit 0 row Pottery of ancient Italy, by period and form put at 5 of 12 12 editor rows at 8721745, 20 viewer examples at 8721745 
+run9 rim41 start 11:41:13 at 8721745, load { 1.64 1.95 2.18 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run9 rim41 exit 0 11:42:33, load { 1.81 1.93 2.15 }
+run10 node start 11:43:12 at 8721745, load { 1.43 1.82 2.10 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run10 viewer exit 0 11:44:42, load { 1.57 1.77 2.06 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run10 1 exit 0 11:51:15 Art nouveau vase: before 1989.0 ms, after 1990.4 ms, added 0.07%, ok (the scene's own share 0.35%), transferre, load { 2.68 1.96 2.00 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run10 2 exit 0 11:57:56 Vine column: before 1976.4 ms, after 1980.7 ms, added 0.34%, ok (the scene's own share 0.28%), transferred ok, load { 1.83 1.77 1.87 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run10 3 exit 0 12:00:10 Fern sprout: before 591.6 ms, after 602.7 ms, added 1.83%, ok (the scene's own share 0.57%), transferred ok, load { 1.69 1.70 1.82 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run10 4 exit 0 12:03:05 Tulip lamp: before 755.2 ms, after 749.7 ms, added -0.35%, ok (the scene's own share 0.51%), transferred ok, load { 2.52 1.87 1.85 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run10 5 exit 0 12:03:46 Helix frames: planes facing every way: before 153.5 ms, after 154.1 ms, added 0.33%, ok (the scene's own share, load { 2.43 1.93 1.88 }, swap total = 2048.00M  used = 838.69M  free = 1209.31M
+run10 6 exit 0 12:33:42 Pottery of ancient Italy, by period and form: before 17591.5 ms, after 1957.0 ms, added -90.59%, ok (the scene, load { 2.81 3.26 3.18 }, swap total = 2048.00M  used = 1434.75M  free = 613.25M
+run10 7 exit 0 12:35:01 Wall bracket, with options (switches, a component): before 506.9 ms, after 506.0 ms, added 0.03%, ok (the scen, load { 2.33 3.05 3.11 }, swap total = 2048.00M  used = 1434.75M  free = 613.25M
+run10 8 exit 0 12:35:53 Box less a cone, rounded: before 70.5 ms, after 72.4 ms, added 2.59%, ok (the scene's own share 2.82%), transf, load { 1.99 2.85 3.03 }, swap total = 2048.00M  used = 1434.75M  free = 613.25M
+run10 9 exit 0 12:37:16 Crank and connecting rod: before 325.0 ms, after 328.9 ms, added -0.30%, ok (the scene's own share 0.59%), tra, load { 3.13 2.98 3.06 }, swap total = 2048.00M  used = 1434.75M  free = 613.25M
+run10 10 exit 0 12:45:21 507: flywheel with a pin: before 1620.3 ms, after 1630.1 ms, added 0.89%, ok (the scene's own share 0.31%), tr, load { 1.57 1.89 2.43 }, swap total = 2048.00M  used = 1426.75M  free = 621.25M
+run10 11 exit 0 12:48:35 507: six windows: before 768.2 ms, after 745.6 ms, added -2.03%, ok (the scene's own share 0.33%), transferred, load { 1.77 1.92 2.33 }, swap total = 2048.00M  used = 1426.75M  free = 621.25M
+run10 12 exit 0 12:49:55 507: rim and spoke: before 157.7 ms, after 160.5 ms, added 0.59%, ok (the scene's own share 0.61%), transferre, load { 1.59 1.83 2.26 }, swap total = 2048.00M  used = 1426.75M  free = 621.25M
+run10 join exit 0 12 samples at 8721745 against 8f7c34a 12 editor rows at 8721745, 20 viewer examples at 8721745 
+pairs dfce4e0 start 12:51:12, load { 1.50 1.75 2.19 }
+pairs dfce4e0 exit 0 13:01:56
+run11 node start 15:58:23 at e21b29b, load { 2.08 1.75 1.51 }, swap total = 2048.00M  used = 982.19M  free = 1065.81M
+run11 viewer exit 0 15:59:55, load { 1.61 1.69 1.51 }, swap total = 2048.00M  used = 982.19M  free = 1065.81M
+run11 1 exit 0 16:06:38 Art nouveau vase: before 2009.0 ms, after 1994.7 ms, added 0.68% balanced, ok (before first: 1940.0 -> 2045.4 , load { 1.92 1.92 1.67 }, swap total = 2048.00M  used = 982.19M  free = 1065.81M
+run11 2 exit 0 16:13:26 Vine column: before 1964.4 ms, after 1970.5 ms, added 0.51% balanced, ok (before first: 1954.0 -> 1995.5 ms, +, load { 1.69 1.58 1.57 }, swap total = 2048.00M  used = 982.19M  free = 1065.81M
+run11 3 exit 0 16:15:43 Fern sprout: before 596.8 ms, after 604.0 ms, added 1.69% balanced, ok (before first: 565.4 -> 625.0 ms, +10.2, load { 2.54 1.77 1.64 }, swap total = 2048.00M  used = 982.19M  free = 1065.81M
+run11 4 exit 0 16:18:41 Tulip lamp: before 744.1 ms, after 730.4 ms, added -1.04% balanced, ok (before first: 721.0 -> 777.3 ms, +6.33, load { 1.45 1.70 1.64 }, swap total = 2048.00M  used = 982.19M  free = 1065.81M
+run11 5 exit 0 16:19:23 Helix frames: planes facing every way: before 152.3 ms, after 155.6 ms, added 1.22% balanced, ok (before first, load { 1.45 1.67 1.63 }, swap total = 2048.00M  used = 982.19M  free = 1065.81M
+run11 6 exit 0 16:49:39 Pottery of ancient Italy, by period and form: before 17126.5 ms, after 1825.6 ms, added -89.66% balanced, ok (, load { 2.56 2.48 2.46 }, swap total = 2048.00M  used = 974.19M  free = 1073.81M
+run11 7 exit 0 16:51:01 Wall bracket, with options (switches, a component): before 500.4 ms, after 506.2 ms, added 0.93% balanced, ok , load { 1.81 2.29 2.39 }, swap total = 2048.00M  used = 974.19M  free = 1073.81M
+run11 8 exit 0 16:51:55 Box less a cone, rounded: before 68.9 ms, after 73.3 ms, added 6.11% balanced, OVER 5% (before first: 69.0 -> , load { 2.14 2.34 2.41 }, swap total = 2048.00M  used = 974.19M  free = 1073.81M
+run11 9 exit 0 16:53:19 Crank and connecting rod: before 323.4 ms, after 324.4 ms, added 0.45% balanced, ok (before first: 323.6 -> 32, load { 1.46 2.09 2.30 }, swap total = 2048.00M  used = 974.19M  free = 1073.81M
+run11 10 exit 0 17:01:33 507: flywheel with a pin: before 1621.1 ms, after 1630.5 ms, added 0.17% balanced, ok (before first: 1577.4 ->, load { 2.28 1.80 1.99 }, swap total = 2048.00M  used = 974.19M  free = 1073.81M
+run11 11 exit 0 17:04:52 507: six windows: before 737.8 ms, after 760.3 ms, added 1.76% balanced, ok (before first: 752.6 -> 762.4 ms, , load { 1.40 1.72 1.93 }, swap total = 2048.00M  used = 974.19M  free = 1073.81M
+run11 12 exit 0 17:06:14 507: rim and spoke: before 160.0 ms, after 164.8 ms, added 3.66% balanced, ok (before first: 172.5 -> 157.2 ms, load { 1.29 1.64 1.88 }, swap total = 2048.00M  used = 974.19M  free = 1073.81M
+run11 join exit 0 12 samples at e21b29b against 8f7c34a 12 editor rows at e21b29b, 20 viewer examples at e21b29b 
+run12 node start 17:52:49 at 71058ad, load { 1.88 1.75 1.74 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 viewer exit 0 17:54:21, load { 1.60 1.70 1.72 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 1 exit 0 18:01:02 Art nouveau vase: before 2007.3 ms, after 1992.6 ms, added -0.50% balanced, ok (before first: 1959.3 -> 2039.6, load { 1.95 1.82 1.77 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 2 exit 0 18:07:50 Vine column: before 1976.9 ms, after 1969.9 ms, added 0.90% balanced, ok (before first: 1956.2 -> 2026.5 ms, +, load { 1.69 1.72 1.73 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 3 exit 0 18:10:08 Fern sprout: before 599.3 ms, after 605.6 ms, added 0.60% balanced, ok (before first: 571.7 -> 624.4 ms, +9.10, load { 1.88 1.81 1.76 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 4 exit 0 18:13:07 Tulip lamp: before 755.4 ms, after 734.7 ms, added -0.06% balanced, ok (before first: 722.1 -> 767.5 ms, +4.91, load { 1.69 1.75 1.74 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 5 exit 0 18:13:49 Helix frames: planes facing every way: before 153.9 ms, after 152.8 ms, added -0.77% balanced, ok (before firs, load { 1.57 1.72 1.73 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 6 exit 0 18:43:46 Pottery of ancient Italy, by period and form: before 17321.2 ms, after 1930.8 ms, added -88.34% balanced, ok (, load { 2.84 2.79 2.49 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 7 exit 0 18:45:06 Wall bracket, with options (switches, a component): before 508.1 ms, after 501.6 ms, added -0.78% balanced, ok, load { 2.19 2.57 2.43 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 8 exit 0 18:46:00 Box less a cone, rounded: before 70.3 ms, after 71.9 ms, added 2.59% balanced, ok (before first: 69.4 -> 71.2 , load { 1.96 2.43 2.39 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 9 exit 0 18:47:23 Crank and connecting rod: before 320.5 ms, after 320.8 ms, added 0.34% balanced, ok (before first: 318.6 -> 32, load { 1.85 2.29 2.34 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 10 exit 0 18:55:38 507: flywheel with a pin: before 1614.9 ms, after 1621.2 ms, added 0.46% balanced, ok (before first: 1576.2 ->, load { 1.55 1.62 1.93 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 11 exit 0 18:58:58 507: six windows: before 741.0 ms, after 754.7 ms, added 0.21% balanced, ok (before first: 741.6 -> 760.9 ms, , load { 1.49 1.66 1.89 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 12 exit 0 19:00:20 507: rim and spoke: before 156.4 ms, after 172.5 ms, added 7.89% balanced, OVER 5% (before first: 160.0 -> 154, load { 1.62 1.71 1.88 }, swap total = 2048.00M  used = 966.19M  free = 1081.81M
+run12 join exit 0 12 samples at 71058ad against 8f7c34a 12 editor rows at 71058ad, 20 viewer examples at 71058ad 
