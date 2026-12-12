@@ -22,7 +22,7 @@ key-files:
 key-decisions:
   - "The engine keeps each unchanged output's scene and sends a copy (the owner's decision of 2026-12-12, fix 1); copying 217 MB costs about what Parts.of alone does, far less than building from the results; kept memory 217 MB for the pottery shelf, written in docs/engine.md"
   - "Reuse is decided by a verifying trace per output (result object, name, face names, looks, mesh settings, surfaces bit for bit), with a null fingerprint field for #315"
-  - "The Node speed table warms each build's engine up once before timing (the owner's decision of 2026-12-12); with 9 and 21 runs small samples went over 5% by noise (paired differences bimodal by which build ran first in a pair); 41 runs, under the same rule, put all 12 rows within 5%"
+  - "The Node speed table warms each build's engine up once before timing (the owner's decision of 2026-12-12); with 9 and 21 runs small samples went over 5% by noise (paired differences bimodal by which build ran first in a pair); 41 runs, under the same rule, put all 12 rows within 5%. The 21- and 41-run re-timing was the orchestrator's reading of the owner's decisions of 2026-12-11 and 2026-12-12, not an owner's decision in words"
   - "The browser times stay those of run 5 (57d1242); the commits since change no scene byte; the shares are recomputed with the Node scene times of 8721745 by screens.mjs's own timeRow"
 status: complete
 plan_head_before: 204192d77b58dc8ec33e4daa4c697471f88db3f8
@@ -151,7 +151,8 @@ because the engine now keeps each unchanged output's scene and sends a copy of i
 4. **More Node runs:** 9 then 21 runs left one or two small samples over 5% by noise (their paired differences are
    bimodal by which build ran first in a pair, about 20 ms apart for "507: rim and spoke"); a CPU profile of rim and spoke
    on both builds showed no cost in the after build (41 edits: before 176.1 ms, after 173.5 ms); 41 runs for the whole
-   table, under the same rule (the owner's decision of 2026-12-12: noise is answered with more runs).
+   table, under the same rule. The 21- and 41-run re-timing was the orchestrator's reading of the owner's decisions of
+   2026-12-11 and 2026-12-12, not an owner's decision in words (corrected after the review of dfce4e0; see the handoff).
 5. **Not done (by instruction):** the review, the push, the PR, publishing the page.
 
 ## Known Stubs

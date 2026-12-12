@@ -2,8 +2,13 @@
 
 ## Where it stands (read this first)
 
-The owner's decision of 2026-12-12 on #194: the Node table's added time is a verdict too, noise is answered with more
-runs under the same rule, and what stays over is traced and cut.
+**Correction (2026-12-12, after the review of dfce4e0):** an earlier version of this paragraph called the re-timing
+below an owner's decision. It was not one in words. After run 6, the orchestrator read the owner's decisions of
+2026-12-11 and 2026-12-12 on #194 as meaning three things: the Node table's added time is a verdict too, noise is
+answered with more runs under the same rule, and what stays over is traced and cut. On that reading it asked for the
+two rows to be re-timed with 21 runs, then the whole table with 21 and then 41 runs. The owner has not said in words
+that more runs answer noise in the Node table. The runs below rest on the orchestrator's reading, and the owner can
+still overrule it.
 
 - **Run 7** (10:45 UTC, 8721745, 21 runs, the two rows of run 6 alone): helix frames 2.67%, box less a cone 3.18%.
 - **Run 8** (10:46 to 11:38, the whole table at 21 runs): one row over, "507: rim and spoke" at 5.88% (it was 2.00% at
