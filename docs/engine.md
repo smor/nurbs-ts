@@ -14,9 +14,12 @@ each request with typed messages. It lives in `src/engine/` and is exported from
   [scene.md](scene.md), and sits in `src/scene`, a layer below the engine).
 
 The engine is a layer folder of the library, not a package of its own yet: it imports `core`, `eval`, `solid`,
-`model` and `scene`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor (its worker serves the
-engine on its own global scope, `self`), Node scripts (`examples/engine.mjs`), and 507 next. The viewer and the playground keep their own
-workers until the scene (#194) and the adapter (#195) are built; they then talk to the engine too.
+`model` and `scene`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor, which draws every
+mesh from the engine's glTF scenes (its worker serves the engine on its own global scope, `self`), and Node scripts
+(`examples/engine.mjs`). 507, which read the flat mesh fields, is on hold and reads the scene when it resumes (see "The flat
+mesh fields are gone" below). The viewer and the playground keep their own workers until the drawing adapter (#195); the
+viewer already draws from glTF scenes, which its worker writes from its examples ([scene.md](scene.md)), and then talks to the
+engine too.
 
 The engine is pure. It imports no package, and it touches no worker or DOM global except the port it is handed.
 
@@ -142,7 +145,8 @@ Every reply that carries a mesh (an ok `result`, a `refine`, and each `part`) ca
 (`{ gltf, buffers }`, see [scene.md](scene.md)). Its part is named for the output; its vertices are the mesh split per face as
 the editor draws it, each with one face index into the part's face names; every triangle corner keeps the exact normal of the
 face's surface there bit for bit; it has the output's edges and seams and the result's looks as materials, so each scene is
-complete by itself (the refine reply's too). The apps read it with `Scenes.parts( reply.scene )`. The parts of one request
+complete by itself (the refine reply's too). The editor reads only `scene` for a mesh, with `Scenes.parts( reply.scene )`
+(`editor/geometry.ts`), and draws its split vertices as they are. The parts of one request
 together make the document's scene (`Scenes.merge`); the engine never lays them out: the apps arrange the parts (the shelf:
 `Shelf.arrange`, which writes each part node's translation) from the bounds the scene reports. A scene that cannot be built
 (`Scenes.part` refuses a non-finite number or more than 2^24 face names; the edges can fail to draw) leaves only itself out:
