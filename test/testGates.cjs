@@ -279,6 +279,15 @@ describe("Gates: the two test levels", function(){
 			r.status.should.equal(1);
 			r.stderr.should.containEql('packages/sketch/tsconfig.json no longer extends the library\'s tsconfig.json');
 			r.stderr.should.containEql('compiler flag strict was turned off in packages/sketch/tsconfig.json');
+			// a check that the inherited `strict` turns on, turned off by name
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strictNullChecks : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strictNullChecks was turned off in packages/sketch/tsconfig.json');
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, alwaysStrict : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag alwaysStrict was turned off in packages/sketch/tsconfig.json');
 			// the same flags, inherited or set, pass
 			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true } }));
 			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);

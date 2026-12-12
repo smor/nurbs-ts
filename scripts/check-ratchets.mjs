@@ -124,11 +124,21 @@ if (fullWasText !== null && fullRuns(fullWasText) && !fullRuns(current("scripts/
 // the library's tsconfig.json, and each workspace package's (#319): a strict flag that was on stays on. A package's file
 // extends the library's, so its flags are compared as they take effect: its own options over the library's, at the base
 // and now. A package's file must extend the library's, or its inherited flags would be lost without a trace.
-const strictFlag = k => /^(strict|no[A-Z]|exactOptional|useUnknown|forceConsistent)/.test(k);
 const LIBRARY_CONFIG = "../../tsconfig.json";
+// the checks `strict` turns on, each of which a config may still turn off by name: spelled out so that `strict: true`
+// with `strictNullChecks: false` counts as strictNullChecks turned off (TypeScript's documentation of `strict`)
+const STRICT_FAMILY = [ "noImplicitAny", "strictNullChecks", "strictFunctionTypes", "strictBindCallApply", "strictPropertyInitialization",
+    "strictBuiltinIteratorReturn", "noImplicitThis", "alwaysStrict", "useUnknownInCatchVariables" ];
+// a strict flag: by its name's form, or one of the checks `strict` turns on (alwaysStrict has neither prefix)
+const strictFlag = k => /^(strict|no[A-Z]|exactOptional|useUnknown|forceConsistent)/.test(k) || STRICT_FAMILY.includes(k);
+const expand = opts => {
+    const out = { ...opts };
+    if (opts.strict === true) for (const k of STRICT_FAMILY) if (!(k in opts)) out[k] = true;
+    return out;
+};
 const effective = (text, rootText) => {
     const own = json(text);
-    return { ...(own.extends === LIBRARY_CONFIG && rootText !== null ? json(rootText).compilerOptions ?? {} : {}), ...(own.compilerOptions ?? {}) };
+    return expand({ ...(own.extends === LIBRARY_CONFIG && rootText !== null ? json(rootText).compilerOptions ?? {} : {}), ...(own.compilerOptions ?? {}) });
 };
 const packageConfigs = (() => {
     try {
@@ -148,8 +158,8 @@ for (const file of [ "tsconfig.json", ...packageConfigs ]) {
     if (!library && json(wasText).extends === LIBRARY_CONFIG && json(nowText).extends !== LIBRARY_CONFIG) {
         problems.push(`${file} no longer extends the library's tsconfig.json`);
     }
-    const optWas = library ? json(wasText).compilerOptions ?? {} : effective(wasText, rootWasText);
-    const optNow = library ? json(nowText).compilerOptions ?? {} : effective(nowText, rootNowText);
+    const optWas = library ? expand(json(wasText).compilerOptions ?? {}) : effective(wasText, rootWasText);
+    const optNow = library ? expand(json(nowText).compilerOptions ?? {}) : effective(nowText, rootNowText);
     for (const [ k, v ] of Object.entries(optWas)) {
         if (v === true && strictFlag(k) && optNow[k] !== true) {
             problems.push(library ? `compiler flag ${k} was turned off` : `compiler flag ${k} was turned off in ${file}`);

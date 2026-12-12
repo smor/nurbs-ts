@@ -190,9 +190,10 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 		writeAt('packages/constraints/src/index.ts', 'export const c = 1;\n');
 		writeAt('packages/sketch/src/index.ts', 'import { c } from "@nurbs-ts/constraints/dist/index.js";\nexport const s = c;\n');
 		writeAt('packages/sketch/src/Ref.ts', '/// <reference path="../../../src/model/Model.ts" />\nexport const r = 1;\n');
+		writeAt('packages/sketch/src/Abs.ts', '/// <reference path="' + path.join(dir, 'src', 'model', 'Model.ts').split(path.sep).join('/') + '" />\nexport const a = 1;\n');
 		refused({ 'model/Model.ts' : 'export const m = 1;\n' },
 			[ 'packages/sketch/src/index.ts:1', '"@nurbs-ts/constraints/dist/index.js": a workspace package is imported by its bare name',
-				'packages/sketch/src/Ref.ts:1 imports src/model/Model.ts', '2 layering violation(s)' ]);
+				'packages/sketch/src/Ref.ts:1 imports src/model/Model.ts', 'packages/sketch/src/Abs.ts:1 imports src/model/Model.ts', '3 layering violation(s)' ]);
 	});
 
 	it('refuses a package that reaches another package by path', function(){

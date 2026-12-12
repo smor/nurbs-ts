@@ -18,7 +18,7 @@
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, dirname, resolve } from "node:path";
+import { join, relative, dirname, resolve, isAbsolute } from "node:path";
 import ts from "typescript";
 
 const ROOT = resolve( dirname( new URL( import.meta.url ).pathname ), ".." );
@@ -96,8 +96,8 @@ function specifiers( src, file ) {
     visit( sf );
     // a `/// <reference path="…" />` directive pulls a file in as surely as an import: read as a relative specifier
     for (const r of sf.referencedFiles) {
-        const spec = r.fileName.startsWith( "." ) ? r.fileName : `./${r.fileName}`;
-        out.push( { spec, index : r.pos } );
+        const spec = isAbsolute( r.fileName ) ? relative( dirname( file ), r.fileName ) || "." : r.fileName;
+        out.push( { spec : spec.startsWith( "." ) ? spec : `./${spec}`, index : r.pos } );
     }
     return out;
 }
