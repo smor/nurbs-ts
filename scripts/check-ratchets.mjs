@@ -9,6 +9,7 @@
 // Exits non-zero, naming each loosened gate.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 
 const base = process.argv[2] ?? process.env.RATCHET_BASE ?? "origin/main";
 
@@ -26,9 +27,11 @@ function current(path) {
     return readFileSync(`${top}/${path}`, "utf8");
 }
 
-// tsconfig.json may hold comments; strip them before parsing
+// a tsconfig file, read as TypeScript reads it: comments anywhere (a trailing `// keep` included) and trailing commas
 function json(text) {
-    return JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""));
+    const { config, error } = ts.parseConfigFileTextToJson("tsconfig.json", text);
+    if (error !== undefined) throw new Error(`a tsconfig file does not parse: ${ts.flattenDiagnosticMessageText(error.messageText, " ")}`);
+    return config;
 }
 
 function coverage(pkg) {
@@ -133,7 +136,8 @@ const STRICT_FAMILY = [ "noImplicitAny", "strictNullChecks", "strictFunctionType
 const strictFlag = k => /^(strict|no[A-Z]|exactOptional|useUnknown|forceConsistent)/.test(k) || STRICT_FAMILY.includes(k);
 const expand = opts => {
     const out = { ...opts };
-    if (opts.strict === true) for (const k of STRICT_FAMILY) if (!(k in opts)) out[k] = true;
+    // a check left unset, or set to null (which TypeScript reads as unset), takes its value from `strict`
+    if (opts.strict === true) for (const k of STRICT_FAMILY) if (opts[k] == null) out[k] = true;
     return out;
 };
 const effective = (text, rootText) => {

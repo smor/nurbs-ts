@@ -68,7 +68,8 @@ const either = list => list.length == 0 ? "none" : list.join( ", " );
 function files( dir ) {
     return readdirSync( dir ).flatMap( f => {
         const p = join( dir, f );
-        return statSync( p ).isDirectory() ? files( p ) : p.endsWith( ".ts" ) ? [p] : [];
+        // every source extension the compiler reads (.mts and .cts too, and .tsx), declaration files included as before
+        return statSync( p ).isDirectory() ? files( p ) : /\.(ts|tsx|mts|cts)$/.test( p ) ? [p] : [];
     } );
 }
 
@@ -127,7 +128,7 @@ for (const file of files( SRC )) {
                 errors.push( `${rel}:${line} imports the package "${pkg}", which is not a runtime dependency in package.json (package rule, docs/packages.md)` );
             continue;
         }
-        const target = relative( SRC, resolve( dirname( file ), spec ) ).split( "\\" ).join( "/" ).replace( /\.js$/, ".ts" );
+        const target = relative( SRC, resolve( dirname( file ), spec ) ).split( "\\" ).join( "/" ).replace( /\.(m|c)?js$/, ".$1ts" );
         const to = target.split( "/" )[0];
         if (to == "..") { // the entry point too
             errors.push( `${rel}:${line} imports ${slash( relative( ROOT, resolve( dirname( file ), spec ) ) )}: a file of src/ imports nothing outside src/ by path; a workspace package by its name (docs/packages.md)` );

@@ -196,6 +196,14 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 				'packages/sketch/src/Ref.ts:1 imports src/model/Model.ts', 'packages/sketch/src/Abs.ts:1 imports src/model/Model.ts', '3 layering violation(s)' ]);
 	});
 
+	it('reads .mts, .cts and .tsx files of a package as it reads .ts files (CodeRabbit on #336)', function(){
+		writeAt('packages/sketch/src/Bad.mts', 'import * as THREE from "three";\nexport const bad = THREE;\n');
+		writeAt('packages/sketch/src/Bad2.cts', 'export const r = require( "react" );\n');
+		writeAt('packages/constraints/src/View.tsx', 'import { v } from "../../../dist/core/Vec.js";\nexport const x = v;\n');
+		refused({ 'core/Vec.ts' : 'export const v = 1;\n' },
+			[ 'packages/sketch/src/Bad.mts:1', '"three"', 'packages/sketch/src/Bad2.cts:1', '"react"', 'packages/constraints/src/View.tsx:1', '3 layering violation(s)' ]);
+	});
+
 	it('refuses a package that reaches another package by path', function(){
 		writeAt('packages/constraints/src/index.ts', 'export const c = 1;\n');
 		writeAt('packages/sketch/src/index.ts', 'import { c } from "../../constraints/src/index.js";\nexport const s = c;\n');

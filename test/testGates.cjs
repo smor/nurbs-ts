@@ -288,6 +288,18 @@ describe("Gates: the two test levels", function(){
 			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
 			r.status.should.equal(1);
 			r.stderr.should.containEql('compiler flag alwaysStrict was turned off in packages/sketch/tsconfig.json');
+			// a check set to null is unset for TypeScript, so `strict` still turns it on, and turning it off later is refused;
+			// a comment after a value and a trailing comma parse as TypeScript parses them (CodeRabbit on #336)
+			write(dir, 'packages/sketch/tsconfig.json', '{ "extends" : "../../tsconfig.json", "compilerOptions" : { "noUncheckedIndexedAccess" : true, // keep\n "exactOptionalPropertyTypes" : true, "strictNullChecks" : null, }, }');
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'nulls');
+			r = node(dir, 'check-ratchets.mjs', [ 'work' ]);
+			r.status.should.equal(0, r.stderr);
+			write(dir, 'packages/sketch/tsconfig.json', '{ "extends" : "../../tsconfig.json", "compilerOptions" : { "noUncheckedIndexedAccess" : true, // keep\n "exactOptionalPropertyTypes" : true, "strictNullChecks" : false, }, }');
+			r = node(dir, 'check-ratchets.mjs', [ 'work' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strictNullChecks was turned off in packages/sketch/tsconfig.json');
+			git(dir, 'checkout', '-q', '-f', 'work');
 			// the same flags, inherited or set, pass
 			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true } }));
 			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
