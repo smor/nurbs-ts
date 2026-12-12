@@ -40,6 +40,18 @@ Dependencies only point down this table: no folder imports from one below it.
    `core/Fdlibm` (one function of it, for a colour), so it can serve any app, and no engine or view code.
 10. **apps**: the playground, the viewer and the editor, which depend on everything above and on three.js.
 
+Two more are planned for sketches (#197), and will be the repository's first workspaces (#319). The owner decided on
+2026-12-12 that sketches are built as dedicated monorepo packages first and integrated into the kernel later; the
+layout below is the proposal's ([research/sketches-proposal.md](research/sketches-proposal.md), section 4). Neither
+exists yet, and the layer table does not list them until #319 adds them:
+
+* **constraints** (`packages/constraints`): the solving core shared by sketches, joints (#152) and rigging (#313):
+  expression trees with exact derivatives, exact elimination, damped Newton, SVD and a named report. No geometry;
+  depends on nothing.
+* **sketch** (`packages/sketch`): the 2D sketch (entities, constraints, 2D constructions, arrangement, named regions,
+  SVG). Depends on `constraints` and only on `core` and `eval` (the future nurbs package); in `src/`, only the `model`
+  layer will import it.
+
 ## Rules to keep the split easy
 
 * Don't import from a layer above (for example `solid` must not import from `recipes` or `view`).
