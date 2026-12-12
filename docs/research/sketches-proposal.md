@@ -22,7 +22,7 @@ The owner accepted the recommendations after reading them, with notes of the own
 | D3 | A referenced region changes topology? | Cut by a new curve: the reference resolves to the union of its pieces. Vanished or merged: it fails, naming the candidates. The operation that reads a reference declares what it accepts (Kripac 1997). |
 | D4 | Extrusion side faces named by curves rather than numbered? | Yes: `boss.sk.a`, later `boss.sk.a[b,c]`, instead of `outer.k`, now, in #229 before the format freeze, with a conversion script for 507 (#323). |
 | D5 | Partial sketches? | Accepted, with their degrees of freedom and missing dimensions shown ("it happens all the time in Fusion for work in progress"). A document can require "fully constrained", and 507's models do. |
-| D6 | Rounds and chamfers: in the sketch or after? | A node after the sketch, on named corners `corner(a|b)`, producing `round(a|b)`; a radius too large is a named error. An arc drawn in the sketch stays allowed, with the corner kept as an auxiliary point carrying its constraints. |
+| D6 | Rounds and chamfers: in the sketch or after? | A node after the sketch, on named corners `corner(a\|b)`, producing `round(a\|b)`; a radius too large is a named error. An arc drawn in the sketch stays allowed, with the corner kept as an auxiliary point carrying its constraints. |
 | D7 | Words | The word table of section 3.10 (sketch / esquisse, auxiliary / auxiliaire, driving and measured dimensions): English ids, French labels. |
 | D8 | What goes into milestone 2? | #318 to #324: sketches written in code, a page to see them, the sketch node with faces named by curves. The rest goes to the new "Sketches" milestone. |
 | D9 | Solver and report first, or the constructive layer first? | The numerical solver and its report first; the constructive layer (#326) after, never blocking. |
@@ -273,7 +273,8 @@ computed one), like `certify: true` for Booleans.
   added silently.
 * **Writing** (#329): a segment as `L`, a circular or elliptic arc as `A` (centre, axes and rotation computed in
   floating point), a polynomial Bézier of degree 2 or 3 as `Q` or `C` (a parabola is a degree-2 Bézier). Numbers are
-  written with 17 significant digits, so that a round trip finds the same floats. A hyperbola, a NURBS of higher degree
+  written with 17 significant digits, so that each number written reads back as the same float (an arc's `A` values
+  are themselves computed in floating point, so the arc read back is within a named tolerance). A hyperbola, a NURBS of higher degree
   or a rational non-conic one is split into Béziers then approximated to a named tolerance, and the deviation is
   returned. Millimetres and `viewBox`, y axis flipped, each path's `id` is the name of the curve or region. 507 gains
   directly: its laser output (`packages/fab/src/laser.ts`) writes polylines today.
@@ -423,7 +424,8 @@ reuses the one of step 2. The phases follow this order: 3 and 4 are step 1, 9 is
 **Milestone "Sketches" (after milestone 2, in parallel with milestones 3 to 5)**
 
 5. **2D constructions and the constructive layer** (#325, #326): constructions shared with the node variants,
-   Fudos–Hoffmann reduction, signs, flip detection, recomputation limited to the touched clusters.
+   Fudos–Hoffmann reduction, signs, flip detection extended to the constructions (the flip check after solving, with its
+   named error, already comes in phase 3), recomputation limited to the touched clusters.
 6. **Regions and names** (#327 crossings, from #186; #328 regions): crossings in `eval` with degenerate cases,
    arrangement, piece and region names, extrusion by region, event log.
 7. **SVG** (#329 writing, #330 reading, extending #306).
@@ -476,7 +478,9 @@ These are open, and are decided in the issue named, where there is one:
   reference fails, named.
 * Arrangement: tangent contact, overlapping collinear segments, T-junction, a dangling curve in a region: each gives the
   expected map or a named error.
-* SVG round trip of a profile of segments, arcs and cubics: the same floats (17 digits written).
+* SVG round trip of a profile of segments, arcs and cubics: every number written reads back as the same float (17
+  digits written), so segments and cubics come back bit for bit; an arc, whose `A` command is computed from the exact
+  arc in floating point, comes back within a named tolerance.
 * Ait-Aoudia's quadrilateral (four sides and the angle between two opposite sides), the Cramer–Castillon triangle and
   Malfatti's circles: solved, each constraint held to the named residual, and the report says by which layer.
   Irreducible Laman graphs (6 to 30 vertices): solved numerically, diagnosis "rigid" exact at the witness.
