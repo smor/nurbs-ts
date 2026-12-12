@@ -196,7 +196,7 @@ export function solve( system : System, options : SolveOptions = {} ) : SolveRes
         if (c.kind === "equation") {
             const residual = c.expr.evaluate( x );
             const a = Math.abs( residual );
-            if (!( a <= maxResidual )) maxResidual = a;
+            if (!( a <= maxResidual )) maxResidual = Number.isNaN( a ) ? Infinity : a; // a NaN residual is the largest
             return { name : c.name, kind : c.kind, by : "residual", residual, status : a <= RESIDUAL_TOLERANCE ? "held" : "not-held" };
         }
         const residual = c.kind === "merge" ? get( x, c.a ) - get( x, c.b ) : get( x, c.variable ) - c.value;
@@ -255,7 +255,12 @@ function solveComponent( exprs : readonly Expr[], ks : readonly number[], col : 
         }
     };
     const entry = ( i : number, j : number ) : number => get( get( jac, i ), get( rowCols, i ).indexOf( j ) );
-    const maxAbs = ( v : Float64Array ) : number => { let a = 0; for (const e of v) { const b = Math.abs( e ); if (!( b <= a )) a = b; } return a; };
+    // the largest |residual|, a NaN counted as an infinity so that it is never forgotten by a later comparison
+    const maxAbs = ( v : Float64Array ) : number => {
+        let a = 0;
+        for (const e of v) { const b = Number.isNaN( e ) ? Infinity : Math.abs( e ); if (b > a) a = b; }
+        return a;
+    };
 
     let cost = residuals( r );
     jacobian();

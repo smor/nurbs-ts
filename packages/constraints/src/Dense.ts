@@ -25,12 +25,14 @@ export function leastSquares( a : Float64Array, b : Float64Array, rows : number,
         let scale = 0;
         for (let i = j; i < end; i++) { const v = Math.abs( get( a, o + i ) ); if (v > scale) scale = v; }
         if (!( scale > 0 )) return null;
+        // the column divided by its largest entry, in place: the reflection H = I - 2 v vᵀ / vᵀv does not change when v is
+        // scaled, so v is built from the scaled column and vᵀv neither overflows nor underflows (its entries are at most 2)
         let ss = 0;
-        for (let i = j; i < end; i++) { const v = get( a, o + i ) / scale; ss += v * v; }
+        for (let i = j; i < end; i++) { const v = get( a, o + i ) / scale; a[o + i] = v; ss += v * v; }
         const top = get( a, o + j );
-        const alpha = ( top > 0 ? -scale : scale ) * Math.sqrt( ss ); // opposite sign to the top entry: no cancellation
-        diag[j] = alpha;
-        // v = column - alpha e_j, kept in place of the column; H = I - 2 v vᵀ / vᵀv
+        const alpha = ( top > 0 ? -1 : 1 ) * Math.sqrt( ss ); // opposite sign to the top entry: no cancellation
+        diag[j] = alpha * scale;
+        // v = scaled column - alpha e_j, kept in place of the column
         a[o + j] = top - alpha;
         let vv = 0;
         for (let i = j; i < end; i++) { const v = get( a, o + i ); vv += v * v; }

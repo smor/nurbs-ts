@@ -165,6 +165,30 @@ describe("solve (packages/constraints, #320)", function(){
 		});
 	});
 
+	describe('extreme values', function(){
+		it('solves an equation whose slope is 1e154, where the QR reflector would overflow unscaled', function(){
+			var s = new lib.System();
+			var v = s.variable('x', 0);
+			s.equation('1e154 x = 1', v.expr.times(1e154).minus(1));
+			var r = lib.solve(s);
+			r.status.should.equal('solved');
+			r.value('x').should.be.approximately(1e-154, 1e-169);
+		});
+
+		it('a NaN residual is never forgotten: its component and the result are not converged', function(){
+			var s = new lib.System();
+			var v = s.variable('x', -1);
+			s.fix('x = -1', v, -1);
+			var w = s.variable('w', -1);
+			s.equation('sqrt(w) = 0', w.expr.sqrt());
+			s.equation('w + 1 = 0', w.expr.plus(1));
+			var r = lib.solve(s);
+			r.status.should.equal('not-converged');
+			r.components[0].converged.should.be.false();
+			r.maxResidual.should.equal(Infinity);
+		});
+	});
+
 	describe('determinism', function(){
 		it('gives the same bits on a second run and in another process', function(){
 			var cases = [ [ 2654435761, 6 ], [ 387276917, 7 ], [ 2606174792, 60 ] ];

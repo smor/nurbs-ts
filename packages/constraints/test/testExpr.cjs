@@ -60,6 +60,24 @@ describe("Expr (packages/constraints, #320)", function(){
 		num(9).sqrt().value.should.equal(3);
 	});
 
+	it('differentiates a quotient by a tiny or huge constant without squaring it', function(){
+		// (x / 1e-200)' = 1e200 and (x / 1e200)' = 1e-200; the square of either denominator is out of range
+		x.div(1e-200).derivative(0).evaluate([ 3, 0 ]).should.equal(1 / 1e-200);
+		x.div(1e200).derivative(0).evaluate([ 3, 0 ]).should.equal(1 / 1e200);
+		// (1 / y)' = -1 / y² at y = 1e-160, where y² underflows to 0: written (0 - (1 / y) * 1) / y, it stays finite
+		num(1).div(y).derivative(1).evaluate([ 0, 1e-160 ]).should.equal(-(1 / 1e-160) / 1e-160);
+	});
+
+	it('visits a shared node once: a tree of 2^40 paths and 41 nodes is read, differentiated and evaluated at once', function(){
+		var e = x;
+		for (var i = 0; i < 40; i++) e = e.plus(e);
+		var t0 = Date.now();
+		e.variables().should.eql([ 0 ]);
+		e.evaluate([ 1.5, 0 ]).should.equal(1.5 * Math.pow(2, 40));
+		e.derivative(0).evaluate([ 1.5, 0 ]).should.equal(Math.pow(2, 40));
+		(Date.now() - t0).should.be.below(1000);
+	});
+
 	it('refuses what would not be a finite number', function(){
 		(function(){ num(NaN); }).should.throw(/finite/);
 		(function(){ num(Infinity); }).should.throw(/finite/);

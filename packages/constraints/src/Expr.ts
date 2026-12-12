@@ -44,8 +44,8 @@ export class Expr {
         return new Expr( "var", index, [] );
     }
 
-    /** True for a constant node equal to `c`. */
-    private is( c : number ) : boolean { return this.kind === "const" && this.value === c; }
+    /** True for a constant node equal to `c` (compared with ===). */
+    is( c : number ) : boolean { return this.kind === "const" && this.value === c; }
 
     /** `this + b`. */
     plus( b : Expr | number ) : Expr {
@@ -107,60 +107,86 @@ export class Expr {
 
     /**
      * The value of the tree, with `x[i]` the value of variable `i`. Evaluates in a fixed order (left operand first), so
-     * the same tree and values give the same bits on every run and engine.
+     * the same tree and values give the same bits on every run and engine. A node shared by several parents (the
+     * derivatives share their operands) is evaluated once per call: the work is linear in the number of distinct nodes.
      */
     evaluate( x : ArrayLike<number> ) : number {
-        const a = this.args[0], b = this.args[1];
-        switch (this.kind) {
-            case "const": return this.value;
-            case "var": {
-                const v = x[this.value];
-                if (v === undefined) throw new Error( `no value for variable ${String( this.value )}` );
-                return v;
-            }
-            case "neg": return -arg( a ).evaluate( x );
-            case "sqrt": return Math.sqrt( arg( a ).evaluate( x ) );
-            case "add": return arg( a ).evaluate( x ) + arg( b ).evaluate( x );
-            case "sub": return arg( a ).evaluate( x ) - arg( b ).evaluate( x );
-            case "mul": return arg( a ).evaluate( x ) * arg( b ).evaluate( x );
-            case "div": return arg( a ).evaluate( x ) / arg( b ).evaluate( x );
+        return this.evalIn( x, new Map<Expr, number>() );
+    }
+
+    private evalIn( x : ArrayLike<number>, memo : Map<Expr, number> ) : number {
+        if (this.kind === "const") return this.value;
+        if (this.kind === "var") {
+            const v = x[this.value];
+            if (v === undefined) throw new Error( `no value for variable ${String( this.value )}` );
+            return v;
         }
+        const known = memo.get( this );
+        if (known !== undefined) return known;
+        const a = arg( this.args[0] ).evalIn( x, memo );
+        let r : number;
+        switch (this.kind) {
+            case "neg": r = -a; break;
+            case "sqrt": r = Math.sqrt( a ); break;
+            case "add": r = a + arg( this.args[1] ).evalIn( x, memo ); break;
+            case "sub": r = a - arg( this.args[1] ).evalIn( x, memo ); break;
+            case "mul": r = a * arg( this.args[1] ).evalIn( x, memo ); break;
+            case "div": r = a / arg( this.args[1] ).evalIn( x, memo ); break;
+        }
+        memo.set( this, r );
+        return r;
     }
 
     /**
      * The exact derivative with respect to variable `index`, as a new tree (the sum, product, quotient and chain rules;
-     * d sqrt(u) = du / (2 sqrt(u))). A tree that does not contain the variable gives the constant 0.
+     * d sqrt(u) = du / (2 sqrt(u))). A tree that does not contain the variable gives the constant 0. A shared node is
+     * differentiated once, and its derivative is shared in the result.
      */
     derivative( index : number ) : Expr {
-        const a = this.args[0], b = this.args[1];
-        switch (this.kind) {
-            case "const": return ZERO;
-            case "var": return this.value === index ? ONE : ZERO;
-            case "neg": return arg( a ).derivative( index ).neg();
-            case "sqrt": return arg( a ).derivative( index ).div( this.times( 2 ) );
-            case "add": return arg( a ).derivative( index ).plus( arg( b ).derivative( index ) );
-            case "sub": return arg( a ).derivative( index ).minus( arg( b ).derivative( index ) );
-            case "mul": {
-                const u = arg( a ), v = arg( b );
-                return u.derivative( index ).times( v ).plus( u.times( v.derivative( index ) ) );
-            }
-            case "div": {
-                // (u / v)' = u' / v - u v' / v^2
-                const u = arg( a ), v = arg( b );
-                return u.derivative( index ).div( v ).minus( u.times( v.derivative( index ) ).div( v.square() ) );
-            }
-        }
+        return this.derivIn( index, new Map<Expr, Expr>() );
     }
 
-    /** The indices of the variables in the tree, in increasing order. */
+    private derivIn( index : number, memo : Map<Expr, Expr> ) : Expr {
+        if (this.kind === "const") return ZERO;
+        if (this.kind === "var") return this.value === index ? ONE : ZERO;
+        const known = memo.get( this );
+        if (known !== undefined) return known;
+        const u = arg( this.args[0] ), du = u.derivIn( index, memo );
+        let r : Expr;
+        switch (this.kind) {
+            case "neg": r = du.neg(); break;
+            case "sqrt": r = du.div( this.times( 2 ) ); break;
+            case "add": r = du.plus( arg( this.args[1] ).derivIn( index, memo ) ); break;
+            case "sub": r = du.minus( arg( this.args[1] ).derivIn( index, memo ) ); break;
+            case "mul": {
+                const v = arg( this.args[1] );
+                r = du.times( v ).plus( u.times( v.derivIn( index, memo ) ) );
+                break;
+            }
+            case "div": {
+                // (u / v)' = (u' - (u / v) v') / v: the quotient rule without v², which could overflow or underflow where
+                // v and u / v cannot; with v' = 0 it is u' / v
+                const v = arg( this.args[1] ), dv = v.derivIn( index, memo );
+                r = dv.is( 0 ) ? du.div( v ) : du.minus( this.times( dv ) ).div( v );
+                break;
+            }
+        }
+        memo.set( this, r );
+        return r;
+    }
+
+    /** The indices of the variables in the tree, in increasing order. Each distinct node is visited once. */
     variables() : number[] {
-        const seen = new Set<number>();
+        const found = new Set<number>();
+        const visited = new Set<Expr>();
         const walk = ( e : Expr ) : void => {
-            if (e.kind === "var") seen.add( e.value );
+            if (visited.has( e )) return;
+            visited.add( e );
+            if (e.kind === "var") found.add( e.value );
             for (const c of e.args) walk( c );
         };
         walk( this );
-        return [...seen].sort( ( p, q ) => p - q );
+        return [...found].sort( ( p, q ) => p - q );
     }
 
     /** The tree written out, for messages and tests: `(x0 - x2)`, `sqrt(...)`. */
