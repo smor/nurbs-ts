@@ -36,7 +36,7 @@ into the kernel later (#319). This was the owner's own proposal; section 4 is ho
 ### 1.1 The options the decisions were taken on
 
 What the owner read before answering, kept as the record of each choice: the options, the reasons, and the
-recommendation, which the owner accepted in every case. These are behaviour choices, the ones a user sees.
+recommendation, which the owner accepted (with the notes on D5, D8 and D10 recorded above). These are behaviour choices, the ones a user sees.
 
 * **D1. Typed dimension, two solutions.** (a) Orientation signs recorded in the document: deterministic, readable, and
   a flip becomes a named error; switching solution is done on demand, by choosing a construction step in the editor.
@@ -446,7 +446,7 @@ The constructive layer (5) and the witness (10) improve confidence and explanati
 
 ## 6. What the plan does not settle yet
 
-These are open, and are decided in the issue named:
+These are open, and are decided in the issue named, where there is one:
 
 * the form of the interface for switching branch (step-by-step tree, neighbouring variants shown at once, or another):
   open, to be tried with users before one is kept;
