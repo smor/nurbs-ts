@@ -362,21 +362,24 @@ pairs it carries their average.
 ### How to run it, and how long it takes
 
 ```
-# Node: the self-test on every sample under a second, then every editor sample against the build before the change,
-# 42 runs over 21 pairs of processes, and the viewer's scene times (about an hour)
-node scripts/check-page/speed.mjs --apps editor,viewer --before "$BEFORE" --out speed.json
-# The pottery shelf has no number to edit: name one; 7 pairs of processes; its self-test runs on itself (about an hour)
+# Node, one sample per invocation: each runs its own self-test (the build against itself) and then its table row,
+# 42 runs over 21 pairs of processes (about 2.5 hours for the 12 samples, an hour of it the pottery shelf)
+node scripts/check-page/speed.mjs --before "$BEFORE" --only "Box less a cone, rounded" --out speed-box.json
+# the pottery shelf has no number to edit: name one, and use 7 pairs of processes
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Pottery of ancient Italy, by period and form" \
   --edit nodes.EBA_cup.in.outer --processes 7 --out speed-pottery.json
+# the viewer's scene times (a few minutes)
+node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json
 # The browser: its self-test on the quickest editor sample, then every sample of both apps (about 70 minutes)
 node scripts/check-page/screens.mjs --app editor,viewer --before "$BEFORE" --time 22 --scene-times speed.json \
   --timeout 1800 --out times
 npm run check-page -- --texts texts.json --out index.html --speed speed.json --times times/times.json ...
 ```
 
-The two speed.json files of one commit and settings are joined into one for the page: the pottery row in place of the
-first file's (which says "no edit found"), and both files' self-test rows (plan 02-08 did it with
-`.planning/phases/02-scene/02-08-run13/merge-speed2.cjs`).
+One sample per invocation, because without `--only` the search for an edit (`findEdit`) also tries the numbers of the
+pottery shelf one by one, none of which changes its mesh: it had not finished after 15 minutes (and 4 GB) on 2026-12-12. The
+per-sample files of one commit and settings are joined into one speed.json for the page, every row and every self-test
+in it, with the viewer's part (plan 02-08 did it with `.planning/phases/02-scene/02-08-run13/merge-speed2.cjs`).
 
 The tools refuse a dirty tree, a stale build, an odd run count or fewer than 8 runs, and a failing self-test. Run one sample
 with `--only "<title>"`; the self-test then runs on that sample alone. Keep the machine as quiet as you can: close the
@@ -393,9 +396,8 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
   of each run: a verdict closer to 5% than the self-test is to 0% is not decided by the measurement.
 - **The pottery shelf** (17 s an edit) runs with `--processes 7` in this phase's tables: each pair's warm-up and discarded
   runs cost about a minute there, and its Node row is for information only (the browser band times it).
-- **The self-test covers the samples under a second.** The longer ones (the vase, the vine column, the flywheel, the pottery
-  shelf) are not self-tested on each run, to keep the run's length reasonable. The A/A runs above showed the predictable
-  schedule removing the long-edit effect on the vase and the tulip lamp.
+- **Which samples the self-test covers.** Run on all the samples at once, it covers those under a second; run one sample at
+  a time (as above, and as this phase's tables), every sample has its own, the long ones included.
 - **One machine, one Node, one Chrome.** The numbers are of the machine the page names.
 
 ### References
