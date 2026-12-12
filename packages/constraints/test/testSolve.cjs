@@ -175,6 +175,18 @@ describe("solve (packages/constraints, #320)", function(){
 			r.value('x').should.be.approximately(1e-154, 1e-169);
 		});
 
+		it('an equation whose derivative overflows is reported, and the other components are still solved', function(){
+			var s = new lib.System();
+			var v = s.variable('x', 1), w = s.variable('w', 0);
+			s.equation('x / 1e-310 = 0', v.expr.div(1e-310));
+			s.equation('w = 2', w.expr.minus(2));
+			var r = lib.solve(s);
+			r.status.should.equal('not-converged');
+			r.constraints[0].status.should.equal('not-held');
+			r.value('w').should.equal(2);
+			r.constraints[1].status.should.equal('held');
+		});
+
 		it('a NaN residual is never forgotten: its component and the result are not converged', function(){
 			var s = new lib.System();
 			var v = s.variable('x', -1);

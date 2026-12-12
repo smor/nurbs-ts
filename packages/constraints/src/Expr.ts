@@ -44,13 +44,17 @@ export class Expr {
         return new Expr( "var", index, [] );
     }
 
+    // the constant two constants fold to, or null when it is not finite (1 / 1e-310 overflows): the node is then kept,
+    // and its value is the infinity the evaluation gives, which the solver reports as an equation not held, never a throw
+    private static folded( c : number ) : Expr | null { return Number.isFinite( c ) ? new Expr( "const", c, [] ) : null; }
+
     /** True for a constant node equal to `c` (compared with ===). */
     is( c : number ) : boolean { return this.kind === "const" && this.value === c; }
 
     /** `this + b`. */
     plus( b : Expr | number ) : Expr {
         const o = lift( b );
-        if (this.kind === "const" && o.kind === "const") return Expr.constant( this.value + o.value );
+        if (this.kind === "const" && o.kind === "const") { const f = Expr.folded( this.value + o.value ); if (f !== null) return f; return new Expr( "add", 0, [this, o] ); }
         if (this.is( 0 )) return o;
         if (o.is( 0 )) return this;
         return new Expr( "add", 0, [this, o] );
@@ -59,7 +63,7 @@ export class Expr {
     /** `this - b`. */
     minus( b : Expr | number ) : Expr {
         const o = lift( b );
-        if (this.kind === "const" && o.kind === "const") return Expr.constant( this.value - o.value );
+        if (this.kind === "const" && o.kind === "const") { const f = Expr.folded( this.value - o.value ); if (f !== null) return f; return new Expr( "sub", 0, [this, o] ); }
         if (o.is( 0 )) return this;
         if (this.is( 0 )) return o.neg();
         return new Expr( "sub", 0, [this, o] );
@@ -68,7 +72,7 @@ export class Expr {
     /** `this * b`. */
     times( b : Expr | number ) : Expr {
         const o = lift( b );
-        if (this.kind === "const" && o.kind === "const") return Expr.constant( this.value * o.value );
+        if (this.kind === "const" && o.kind === "const") { const f = Expr.folded( this.value * o.value ); if (f !== null) return f; return new Expr( "mul", 0, [this, o] ); }
         if (this.is( 0 ) || o.is( 0 )) return ZERO;
         if (this.is( 1 )) return o;
         if (o.is( 1 )) return this;
@@ -79,7 +83,7 @@ export class Expr {
     div( b : Expr | number ) : Expr {
         const o = lift( b );
         if (o.is( 0 )) throw new Error( "an expression divided by the constant 0" );
-        if (this.kind === "const" && o.kind === "const") return Expr.constant( this.value / o.value );
+        if (this.kind === "const" && o.kind === "const") { const f = Expr.folded( this.value / o.value ); if (f !== null) return f; return new Expr( "div", 0, [this, o] ); }
         if (this.is( 0 )) return ZERO;
         if (o.is( 1 )) return this;
         return new Expr( "div", 0, [this, o] );

@@ -64,8 +64,11 @@ describe("Expr (packages/constraints, #320)", function(){
 		// (x / 1e-200)' = 1e200 and (x / 1e200)' = 1e-200; the square of either denominator is out of range
 		x.div(1e-200).derivative(0).evaluate([ 3, 0 ]).should.equal(1 / 1e-200);
 		x.div(1e200).derivative(0).evaluate([ 3, 0 ]).should.equal(1 / 1e200);
-		// (1 / y)' = -1 / y² at y = 1e-160, where y² underflows to 0: written (0 - (1 / y) * 1) / y, it stays finite
-		num(1).div(y).derivative(1).evaluate([ 0, 1e-160 ]).should.equal(-(1 / 1e-160) / 1e-160);
+		// (1 / y)' = -1 / y² at y = 1e160, where y² overflows (so -1 / y² would be -0): written (0 - (1 / y) * 1) / y, it is
+		// the finite -1e-320
+		num(1).div(y).derivative(1).evaluate([ 0, 1e160 ]).should.equal(-1e-320);
+		// a quotient whose derivative overflows is kept as a node, not folded into a constant that would throw
+		x.div(1e-310).derivative(0).evaluate([ 0, 0 ]).should.equal(Infinity);
 	});
 
 	it('visits a shared node once: a tree of 2^40 paths and 41 nodes is read, differentiated and evaluated at once', function(){
