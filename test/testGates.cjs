@@ -258,7 +258,7 @@ describe("Gates: the two test levels", function(){
 			fs.existsSync(path.join(dir, 'quality-baseline.json')).should.be.false();
 		});
 
-		it('check-ratchets keeps a workspace package\'s strict flags on, counting one it inherits from the library as on', function(){
+		it('check-ratchets keeps a workspace package\'s strict flags on, its own and those it inherits from the library', function(){
 			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strict : true } }));
 			commit();
 			git(dir, 'checkout', '-q', '-b', 'work');
@@ -269,6 +269,20 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.containEql('compiler flag exactOptionalPropertyTypes was turned off in packages/sketch/tsconfig.json');
 			// strict is on in the library's tsconfig.json, which the package extends
 			r.stderr.should.not.containEql('flag strict was');
+			// a flag the package inherits is held too: turned off in the package, or lost with the extends
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strict : false } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('compiler flag strict was turned off in packages/sketch/tsconfig.json');
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.containEql('packages/sketch/tsconfig.json no longer extends the library\'s tsconfig.json');
+			r.stderr.should.containEql('compiler flag strict was turned off in packages/sketch/tsconfig.json');
+			// the same flags, inherited or set, pass
+			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(0, r.stderr);
 			fs.rmSync(path.join(dir, 'packages'), { recursive : true });
 			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
 			r.status.should.equal(1);

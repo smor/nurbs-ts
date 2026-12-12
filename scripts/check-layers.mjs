@@ -94,6 +94,11 @@ function specifiers( src, file ) {
         ts.forEachChild( n, visit );
     };
     visit( sf );
+    // a `/// <reference path="…" />` directive pulls a file in as surely as an import: read as a relative specifier
+    for (const r of sf.referencedFiles) {
+        const spec = r.fileName.startsWith( "." ) ? r.fileName : `./${r.fileName}`;
+        out.push( { spec, index : r.pos } );
+    }
     return out;
 }
 
@@ -112,7 +117,9 @@ for (const file of files( SRC )) {
         const line = src.slice( 0, index ).split( "\n" ).length;
         if (!spec.startsWith( "." )) {
             const pkg = packageOf( spec );
-            if (WORKSPACE.includes( pkg ) && !PACKAGE_USERS[pkg].includes( layer ))
+            if (WORKSPACE.includes( pkg ) && spec != pkg)
+                errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
+            else if (WORKSPACE.includes( pkg ) && !PACKAGE_USERS[pkg].includes( layer ))
                 errors.push( `${rel}:${line} imports the workspace package "${pkg}": the folders of src/ that may import it: ${either( PACKAGE_USERS[pkg] )} (docs/packages.md)` );
             if (layer == "scene")
                 errors.push( `${rel}:${line} imports the package "${pkg}": the scene imports no package (package rule, docs/packages.md)` );
@@ -120,13 +127,13 @@ for (const file of files( SRC )) {
                 errors.push( `${rel}:${line} imports the package "${pkg}", which is not a runtime dependency in package.json (package rule, docs/packages.md)` );
             continue;
         }
-        if (rel == "index.ts") continue; // the entry point re-exports everything
         const target = relative( SRC, resolve( dirname( file ), spec ) ).split( "\\" ).join( "/" ).replace( /\.js$/, ".ts" );
         const to = target.split( "/" )[0];
-        if (to == "..") {
+        if (to == "..") { // the entry point too
             errors.push( `${rel}:${line} imports ${slash( relative( ROOT, resolve( dirname( file ), spec ) ) )}: a file of src/ imports nothing outside src/ by path; a workspace package by its name (docs/packages.md)` );
             continue;
         }
+        if (rel == "index.ts") continue; // the entry point re-exports every layer
         if (to != layer && !(ALLOWED[layer] ?? []).includes( to ))
             errors.push( `${rel}:${line} imports ${target}: "${layer}" may not depend on "${to}" (docs/packages.md)` );
         if (MESH.includes( rel ) && !MESH_ALLOWED.includes( target ))
@@ -154,6 +161,8 @@ for (const dir of packageDirs) {
                 const pkg = packageOf( spec );
                 if (!rules.packages.includes( pkg ))
                     errors.push( `${rel}:${line} imports the package "${pkg}": the packages ${rules.name} may import: ${either( rules.packages )} (docs/packages.md)` );
+                else if (spec != pkg)
+                    errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
                 continue;
             }
             const target = resolve( dirname( file ), spec );

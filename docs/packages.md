@@ -63,7 +63,8 @@ library's `Vec`, which its smoke test checks). When the package "nurbs" exists, 
 
 What covers the packages, from the start:
 
-* `npm run build` builds the library, then `tsc -b packages/constraints packages/sketch`; `npm run typecheck` checks both.
+* `npm run build` builds the library, then `tsc -b packages/constraints packages/sketch`; `npm run typecheck` checks both
+  (for the packages it is the same `tsc -b`, so it also writes their `dist/` and the library's `dist/core` and `dist/eval`).
 * Each package's `tsconfig.json` extends the library's and turns on the three strict flags the library does not have
   yet (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `strictPropertyInitialization`); `npm run ratchets`
   keeps every strict flag of a package's `tsconfig.json` on, as it does the library's.
@@ -73,9 +74,15 @@ What covers the packages, from the start:
 * The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
 * `npm run layers` checks the table above: a package not listed in `scripts/check-layers.mjs` is refused, a package
   imports another one by name only, reads the library only through `dist/` and only the folders listed, and no file of
-  `src/` reaches into `packages/` by path. Only `src/model` may import `@nurbs-ts/sketch`, and no folder of `src/`
-  imports `@nurbs-ts/constraints` yet; such an import must also be a runtime dependency (the package rule below). The
-  refused tree `test/fixtures/layers/forbidden` breaks each rule once.
+  `src/` (the entry point included) reaches into `packages/` by path. A workspace package is imported by its bare name,
+  never a subpath, and a `/// <reference path>` counts as an import. Only `src/model` may import `@nurbs-ts/sketch`, and
+  no folder of `src/` imports `@nurbs-ts/constraints` yet. The refused tree `test/fixtures/layers/forbidden` breaks each
+  rule once.
+
+A limit to settle with the sketch node (#323): an import of `@nurbs-ts/sketch` from `src/model` must also be a runtime
+dependency of the library (the package rule below), and the published `nurbs-ts` would then depend on a package that is
+not published. #323 has to choose: publish the packages, bundle the sketch into the library's build, or wait for the
+package "nurbs".
 
 ## Rules to keep the split easy
 

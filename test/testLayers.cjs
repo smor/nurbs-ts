@@ -181,6 +181,20 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 			[ 'model/Solve.ts:1', '"@nurbs-ts/constraints"', 'the folders of src/ that may import it: none', '1 layering violation(s)' ]);
 	});
 
+	it('refuses the entry point when it reaches into packages/ by path', function(){
+		refused({ 'index.ts' : 'export * from "./core/Vec.js";\nexport * from "../packages/sketch/src/index.js";\n', 'core/Vec.ts' : 'export const v = 1;\n' },
+			[ 'index.ts:2', 'packages/sketch/src/index.js', 'imports nothing outside src/ by path', '1 layering violation(s)' ]);
+	});
+
+	it('refuses a subpath of a workspace package, and reads a triple-slash reference as an import', function(){
+		writeAt('packages/constraints/src/index.ts', 'export const c = 1;\n');
+		writeAt('packages/sketch/src/index.ts', 'import { c } from "@nurbs-ts/constraints/dist/index.js";\nexport const s = c;\n');
+		writeAt('packages/sketch/src/Ref.ts', '/// <reference path="../../../src/model/Model.ts" />\nexport const r = 1;\n');
+		refused({ 'model/Model.ts' : 'export const m = 1;\n' },
+			[ 'packages/sketch/src/index.ts:1', '"@nurbs-ts/constraints/dist/index.js": a workspace package is imported by its bare name',
+				'packages/sketch/src/Ref.ts:1 imports src/model/Model.ts', '2 layering violation(s)' ]);
+	});
+
 	it('refuses a package that reaches another package by path', function(){
 		writeAt('packages/constraints/src/index.ts', 'export const c = 1;\n');
 		writeAt('packages/sketch/src/index.ts', 'import { c } from "../../constraints/src/index.js";\nexport const s = c;\n');

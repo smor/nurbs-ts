@@ -121,8 +121,15 @@ const fullWasText = atBase("scripts/gate-full.mjs");
 const fullRuns = text => /\[ 'audit:tools', npm, \[ 'run', '--silent', 'audit:tools' \] \]/.test(text);
 if (fullWasText !== null && fullRuns(fullWasText) && !fullRuns(current("scripts/gate-full.mjs"))) problems.push("audit:tools was taken out of scripts/gate-full.mjs");
 
-// the library's tsconfig.json, and each workspace package's (#319), which extends it: a strict flag that was on stays on
+// the library's tsconfig.json, and each workspace package's (#319): a strict flag that was on stays on. A package's file
+// extends the library's, so its flags are compared as they take effect: its own options over the library's, at the base
+// and now. A package's file must extend the library's, or its inherited flags would be lost without a trace.
 const strictFlag = k => /^(strict|no[A-Z]|exactOptional|useUnknown|forceConsistent)/.test(k);
+const LIBRARY_CONFIG = "../../tsconfig.json";
+const effective = (text, rootText) => {
+    const own = json(text);
+    return { ...(own.extends === LIBRARY_CONFIG && rootText !== null ? json(rootText).compilerOptions ?? {} : {}), ...(own.compilerOptions ?? {}) };
+};
 const packageConfigs = (() => {
     try {
         return execFileSync("git", [ "ls-tree", "--name-only", base, "packages/" ], { encoding: "utf8", stdio: [ "ignore", "pipe", "ignore" ] })
@@ -131,17 +138,21 @@ const packageConfigs = (() => {
         return [];
     }
 })();
+const rootWasText = atBase("tsconfig.json"), rootNowText = current("tsconfig.json");
 for (const file of [ "tsconfig.json", ...packageConfigs ]) {
     const wasText = atBase(file);
     if (wasText === null) continue;
     let nowText = null;
     try { nowText = current(file); } catch { problems.push(`${file} was removed`); continue; }
-    const optWas = json(wasText).compilerOptions ?? {}, optNow = json(nowText).compilerOptions ?? {};
-    // a package's file inherits the library's flags: a flag it no longer sets counts as on when the library has it on
-    const inherited = file === "tsconfig.json" ? {} : json(current("tsconfig.json")).compilerOptions ?? {};
+    const library = file === "tsconfig.json";
+    if (!library && json(wasText).extends === LIBRARY_CONFIG && json(nowText).extends !== LIBRARY_CONFIG) {
+        problems.push(`${file} no longer extends the library's tsconfig.json`);
+    }
+    const optWas = library ? json(wasText).compilerOptions ?? {} : effective(wasText, rootWasText);
+    const optNow = library ? json(nowText).compilerOptions ?? {} : effective(nowText, rootNowText);
     for (const [ k, v ] of Object.entries(optWas)) {
-        if (v === true && strictFlag(k) && (optNow[k] ?? inherited[k]) !== true) {
-            problems.push(file === "tsconfig.json" ? `compiler flag ${k} was turned off` : `compiler flag ${k} was turned off in ${file}`);
+        if (v === true && strictFlag(k) && optNow[k] !== true) {
+            problems.push(library ? `compiler flag ${k} was turned off` : `compiler flag ${k} was turned off in ${file}`);
         }
     }
 }
