@@ -13,7 +13,8 @@
 // corner's exact normal, little-endian, and the names as JSON in UTF-8). The analysis and view digests were re-derived
 // for that, once, at 0c8156a, the last commit whose replies still carried the flat mesh: for each key, the flat digest of
 // the reply (`flatDigest`: the bytes of pos, idx, face and normal, and the names) was checked equal to the one recorded
-// before, then the scene digest of the same reply was recorded in its place. An STL file is equal when the whole file is. Both are the first 16 hex characters of a
+// before, then the scene digest of the same reply was recorded in its place (test/support/rederiveEngineMeshes.cjs, which
+// reproduces the file byte for byte). An STL file is equal when the whole file is. Both are the first 16 hex characters of a
 // SHA-256 (`digest` and `fileDigest`, one recipe). The STL file is the one the editor saves for an output: editor/main.tsx
 // requestStl keys the first STL file of an output `<output>#1`, and editor/worker.ts writes it with `printStl`, whose
 // header (`<key>, from nurbs-ts`) is part of the bytes. `collect` takes the STL file from the engine's export request
