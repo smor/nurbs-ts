@@ -22,6 +22,8 @@ smor/workbench runs both levels from `workbench.json`: `wb commit` runs `gate:fa
 and records the result in the `Tested-Affected` and `Tested-Tree` trailers, and `wb nightly` runs `gate:full` on
 main's tip at 23:30, in its own worktree, with the report in `.cache/workbench/nightly/` (a red night raises a notification on the Mac, or through ntfy when `notify` is set).
 Install the night job once per machine with `npx wb schedule --install`; `npx wb schedule --print` shows it first.
+The job runs in a login shell (`zsh -l` on a Mac), which reads `~/.zprofile` but not `~/.zshrc`: `node` and `npx` must be
+on the PATH set there, or the night fails at once with `command not found` (507's night jobs did, from 2026-11-30).
 
 ### `@slow`
 
