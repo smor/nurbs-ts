@@ -361,7 +361,11 @@ The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on th
   unchanged. A kept scene is taken only when its trace verifies: the result is the same object from the graph's cache
   (its node, inputs and upstream results unchanged), with the same output name, face names, looks and mesh settings, and
   its surfaces bit for bit as they were when the scene was built (building the exact shell moves some control points,
-  #220, and the scene is then built once more on the moved surfaces, as before). Reuse is decided by checking these, not
+  #220, and the scene is then built once more on the moved surfaces, as before). The trace does not cover the faces'
+  trim loops (`f.loops`), the result's mesh (`R.mesh`) or its corner parameters (`R.cornerUV`), which the scene is also
+  built from: it relies on #220 changing only the surfaces in place, which the review of the kept scenes confirmed on 52
+  outputs. That holds until #220 is fixed; a fix that changes any of those in place has to add them to the trace, or
+  stop the in-place change. Reuse is decided by checking these, not
   by a flag set when something changes: the verifying traces of Mokhov, Mitchell and Peyton Jones, "Build Systems à la
   Carte", ICFP 2018. Each kept scene has room for the fingerprint of its bytes that #315 will send. What is sent is a copy, so the transfer never detaches what is kept;
   copying the pottery shelf's 146 scenes (217 MB) takes 0.56 to 0.89 s in Node, about what `Parts.of` alone takes to build

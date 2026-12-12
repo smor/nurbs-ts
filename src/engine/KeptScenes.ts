@@ -50,7 +50,9 @@ const sameNumbers = ( a : Float64Array, b : Float64Array ) : boolean => a.length
 //    and every upstream result (components' contents included, read through the engine's `resolve`) are unchanged; any
 //    change gives a new object, and the entry starts afresh;
 //  - the result's surfaces, bit for bit: building the exact shell moves some control points in place (#220), which the
-//    result object does not show;
+//    result object does not show. The faces' trim loops (f.loops), the result's mesh (R.mesh) and its corner parameters
+//    (R.cornerUV) are not compared: the trace relies on #220 changing only the surfaces, which the review of the kept
+//    scenes confirmed on 52 outputs, and holds only until #220 is fixed (docs/engine.md, "Known limits");
 //  - the output's name (the part's id), its face names and its looks (a look changes no result, only the scene);
 //  - which mesh, with the settings it is made with: the analysis mesh (the Booleans' own, no setting) or the view mesh
 //    (`Meshes.DISPLAY`, `Meshes.ON_FACE`). They are constants today; listed so that a request option that sets them one
