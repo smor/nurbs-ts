@@ -158,6 +158,15 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 	});
 });
 
+// editor/replies.ts, bundled with esbuild against the built library
+var replies = function () {
+	var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'replies.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
+		external : ['../src/index.js'] });
+	var m = { exports : {} };
+	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, function (p) { return p == '../src/index.js' ? lib : require(p); });
+	return m.exports;
+};
+
 // What the editor keeps of the shelf's part replies (editor/replies.ts, #194): a part whose scene could not be drawn
 // takes its output's piece off the shelf (the piece drawn before it is of an earlier edit) and is listed with why; a view
 // mesh that could not be drawn keeps the analysis piece of the same evaluation, and says so. The parts are the engine's
@@ -166,13 +175,7 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 describe('the editor\'s shelf parts: a part that could not be drawn is not shown as drawn (#194)', function () {
 	this.timeout(budget(60000));
 	var R;
-	before(function () {
-		var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'replies.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
-			external : ['../src/index.js'] });
-		var m = { exports : {} };
-		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, function (p) { return p == '../src/index.js' ? lib : require(p); });
-		R = m.exports;
-	});
+	before(function () { R = replies(); });
 	var SHELF = { version : 2, nodes : {
 		b : { type : 'primitive/box', in : { width : 30, depth : 20, height : 10 } },
 		c : { type : 'primitive/cylinder', in : { radius : 8, height : 25 } } }, outputs : { box : '@b', can : '@c' } };
@@ -220,5 +223,38 @@ describe('the editor\'s shelf parts: a part that could not be drawn is not shown
 		var badView = failed(newer.boxView, 'no part');
 		R.arrived(now.box, badView).should.equal(badView);
 		R.shelfChanges(new Map([['box', now.box]]), new Map([['box', badView]])).drop.should.eql(['box']);
+	});
+});
+
+// The result on display once its view mesh arrives (editor/replies.ts refined, #194): a view mesh drawn clears the error
+// an analysis mesh that could not be drawn left, so the readout does not say "could not be drawn" over a drawn mesh; a
+// view mesh that could not be drawn keeps the analysis mesh and says why. The replies are the engine's for one output.
+describe('the editor\'s result after its view mesh: what the readout says matches what is drawn (#194)', function () {
+	this.timeout(budget(60000));
+	var R;
+	before(function () { R = replies(); });
+	var oneOutput = async function () {
+		var rs = await lib.EngineClient.local().view('v').run({ doc : doc('test/fixtures/formats/cone-cut.graph.json') });
+		var read = function (x) { return Object.assign({}, x, { scenePart : lib.Scenes.parts(x.scene)[0] }); };
+		return { result : read(rs.find(function (x) { return x.kind == 'result'; })), refine : read(rs.find(function (x) { return x.kind == 'refine'; })) };
+	};
+
+	it('a view mesh drawn after an analysis mesh that could not be drawn clears its error', async function () {
+		var got = await oneOutput();
+		var failed = Object.assign({}, got.result, { sceneError : 'the edges could not be drawn: no loops' });
+		delete failed.scene; delete failed.scenePart;
+		var r = R.refined(failed, got.refine);
+		r.scenePart.should.equal(got.refine.scenePart, 'the view mesh is drawn');
+		r.refine.should.be.true();
+		should.not.exist(r.sceneError, 'and no error is shown over it');
+		r.volume.should.equal(got.result.volume, 'the rest of the result stays');
+	});
+
+	it('a view mesh that could not be drawn keeps the analysis mesh and says why', async function () {
+		var got = await oneOutput();
+		var r = R.refined(got.result, { kind : 'refine', seq : got.refine.seq, sceneError : 'the scene could not be read: bad accessor' });
+		r.scenePart.should.equal(got.result.scenePart);
+		should.not.exist(r.refine);
+		r.sceneError.should.equal('the scene could not be read: bad accessor');
 	});
 });

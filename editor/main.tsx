@@ -25,7 +25,7 @@ import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
 import { geometryOf, light } from "./geometry.js";
-import { arrived, shelfChanges, shelfErrors } from "./replies.js";
+import { arrived, refined, shelfChanges, shelfErrors } from "./replies.js";
 import type { Mesh, Part } from "./replies.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
@@ -905,8 +905,9 @@ function App() {
         };
         // (a view mesh that could not be drawn keeps the analysis piece of its evaluation, and says why: editor/replies.ts arrived)
         partListener = p => setParts( m => new Map( m ).set( p.part, arrived( m.get( p.part ), p ) ) );
-        // a view mesh whose scene could not be built leaves the analysis mesh drawn, and says why
-        refineListener = m => setResult( r => r == null ? r : m.scenePart != null ? { ...r, ...m } : { ...r, sceneError : m.sceneError } );
+        // a view mesh drawn clears an earlier scene error; one whose scene could not be built leaves the analysis mesh drawn,
+        // and says why (editor/replies.ts refined)
+        refineListener = m => setResult( r => r == null ? r : refined( r, m ) );
         setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null );
         evaluate();
         historyListener = () => setTick( x => x + 1 );

@@ -48,3 +48,12 @@ export function shelfErrors( parts : ReadonlyMap<string, Part> ) : Array<{ part 
     for (const [name, p] of parts) if (p.sceneError != null) out.push( { part : name, error : p.sceneError, analysis : p.scenePart != null } );
     return out;
 }
+
+/**
+ * The result on display once its view mesh `m` arrives (a refine reply). A view mesh drawn replaces the analysis mesh and
+ * clears the error an analysis mesh that could not be drawn left, so the readout never says "could not be drawn" over a
+ * drawn mesh; one that could not be drawn leaves the analysis mesh drawn, and says why.
+ */
+export function refined<R extends Mesh>( r : R, m : Mesh ) : R {
+    return m.scenePart != null ? { ...r, ...m, sceneError : undefined } : { ...r, sceneError : m.sceneError ?? "the view mesh could not be drawn" };
+}
