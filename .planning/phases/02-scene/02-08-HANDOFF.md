@@ -1,4 +1,73 @@
-# 02-08 handoff (2026-12-12, 09:40 UTC): kept scenes built; 31 of 32 rows within 5% on both tests; the exact circle fails on the scene's share (6.19%), a warm-up artefact of the Node measurement; stopped
+# 02-08 handoff (2026-12-12, 10:40 UTC): the warm-up is in; all 32 browser rows now pass both tests, but 2 of the 12 Node rows are over 5% on their own added time; stopped
+
+## Where it stands (read this first)
+
+The owner's decision of 2026-12-12 on #194: the Node speed table warms the scene code up once before timing any sample,
+as the browser timings do; its own commit; then re-measure the Node table, recompute the browser shares, and carry on
+with the docs, the page, the gate, the PR body and SUMMARY/STATE/ROADMAP if every row passes both 5% tests.
+
+- **Built: 8721745**, "Warm the speed table's scene code up once before it times any sample, on both builds alike
+  (#194)".
+  - Editor rows: each build's session (each in its own process) evaluates `WARMUP_DOC` before its first run, untimed and
+    not counted. `WARMUP_DOC` is a box and a cylinder; it is evaluated once as a shelf and once as one output, each on a
+    view of its own. Both builds answer it the same way (9 replies each, about 0.3 s).
+  - Viewer rows: every example is answered once, untimed, before any is timed.
+  - docs/check-pages.md says so. Two new tests in testSceneSpeed check that the warm-up runs, builds 6 scenes, counts no
+    scene time and no `Parts.of` call, and is not among the timed answers (12 passing).
+- **Node table re-measured at 8721745** (`02-08-run6/`, 10:00 to 10:32 UTC): 12 editor samples, each build in its own
+  process, 9 runs after 2, pottery alone with its edit given by hand; the viewer's 20 examples, 9 runs.
+  - The exact circle's scene time is now 0.030 ms (it was 0.192 ms when timed first).
+- **Browser shares recomputed** with these Node scene times on run 5's browser runs (57d1242; the later commits change no
+  scene byte; `02-08-run6/reshare.mjs`, using screens.mjs's own `timeRow` and `nodeSceneTime`;
+  `02-08-run6/times-reshared.json`). I did not re-time the browser.
+  - **All 32 browser rows are within 5% on both tests.**
+  - Largest added: 2.86% (Box less a cone, rounded). Largest share: 3.63% (Box less a cone); pottery 3.51%; the circle
+    0.90% (was 6.19%).
+- **But the Node table's own verdict now fails on 2 of its 12 rows** (the time the after build adds in Node; speed.mjs
+  marks it "OVER 5%", and the page would show it). Neither row fails in the browser:
+  - "Helix frames: planes facing every way": 5.86% (151.9 -> 156.3 ms; the paired difference's median is 8.9 ms,
+    p25/p75 -1.3/19.5). Run 5 had 0.58%; the browser has -0.41%.
+  - "Box less a cone, rounded": 11.25% (81.7 -> 88.8 ms; median 9.2 ms, p25/p75 -2.9/17.3). Run 5 had -6.23%; the
+    browser has 2.86% over 21 runs.
+  - Both are 9-run medians of edits under 160 ms, with spreads wider than the difference. With the warm-up, the before
+    build got faster on box less a cone (96.6 -> 81.7 ms) and the after build barely moved (90.5 -> 88.8 ms).
+  - I did not run them again looking for a green result.
+- Stopped here, as the decision says ("if anything fails, stop with the breakdown"). Not done: the docs commit, the
+  picture pairs (no code changed since 57d1242 except the check-page tool and tests, and 10fee15's loop, which keeps the
+  same bytes), the check page, the PR body, SUMMARY/STATE/ROADMAP. Nothing pushed.
+- **gate:fast passes at 8721745** on the clean committed tree (exit 0; 1437 untagged tests passing, then 106 @slow
+  tests of the touched spec files, 0 failing; `02-08-run6/gate-fast-8721745.log`). The before tree
+  is kept.
+
+**Question for the owner (one line):** must the Node table's added time pass 5% too, now that both rows it fails
+(helix 5.86%, box less a cone 11.25%, 9-run medians of 9 ms on 80 to 160 ms edits) are within 5% in the browser
+(-0.41%, 2.86% over 21 runs)? Or is the browser the verdict and the Node table the source of scene times only?
+
+### The Node table at 8721745, with the warm-up
+
+| Sample | Before ms | After ms | Added | Paired diff ms, median (p25/p75) | Scene ms | Scene's share in Node |
+|---|---|---|---|---|---|---|
+| Art nouveau vase | 2008.5 | 2029.3 | 0.11% | 2.2 (-7.8/20.8) | 8.80 | 0.44% |
+| Vine column | 1967.5 | 1976.9 | 0.62% | 12.3 (-28.6/29.7) | 6.86 | 0.35% |
+| Fern sprout | 596.9 | 602.2 | 1.95% | 11.7 (-6.1/30.4) | 4.00 | 0.67% |
+| Tulip lamp | 756.1 | 755.9 | 1.13% | 8.5 (-28.1/29.8) | 4.27 | 0.56% |
+| Helix frames: planes facing every way | 151.9 | 156.3 | **5.86%** | 8.9 (-1.3/19.5) | 1.14 | 0.71% |
+| Pottery of ancient Italy, by period and form | 16922.9 | 1886.8 | -89.15% | -15087.3 (-15721.5/-14446.1) | 115.14 | 5.89% |
+| Wall bracket, with options (switches, a component) | 556.6 | 556.8 | 0.14% | 0.8 (-25.9/9.8) | 2.79 | 0.46% |
+| Box less a cone, rounded | 81.7 | 88.8 | **11.25%** | 9.2 (-2.9/17.3) | 3.64 | 3.80% |
+| Crank and connecting rod | 348.1 | 361.8 | 3.50% | 12.2 (7.7/35.2) | 2.72 | 0.73% |
+| 507: flywheel with a pin | 1697.0 | 1700.0 | 0.97% | 16.5 (-24.8/26.2) | 5.60 | 0.33% |
+| 507: six windows | 764.2 | 774.4 | 1.32% | 10.1 (-0.7/14.0) | 2.99 | 0.39% |
+| 507: rim and spoke | 169.7 | 171.0 | 2.00% | 3.4 (1.4/18.7) | 1.17 | 0.71% |
+
+Viewer scene times at 8721745 (ms, median of 9): circle 0.030, trefoil 0.034, superellipse 0.032, rail 0.034, sphere
+0.124, torus 0.131, saddle 0.128, vessel wall 0.306, grip 0.367, mug 2.635, the rest in `02-08-run6/speed.json`.
+
+Machine: start 09:56:06, load 2.45 2.25 4.34, swap 854.69 MB used of 2048 MB; after the editor rows, 10:18:20, load 3.51
+4.76 4.52, swap 838.69 MB; after pottery, 10:32:31, load 2.89 3.48 3.93.
+
+
+# Run 5 handoff (2026-12-12, 09:40 UTC): kept scenes built; 31 of 32 rows within 5% on both tests; the exact circle fails on the scene's share (6.19%), a warm-up artefact of the Node measurement; stopped
 
 ## Where it stands (read this first)
 
