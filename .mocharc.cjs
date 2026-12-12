@@ -3,7 +3,8 @@
 const budget = require('./test/support/budget.cjs');
 
 module.exports = {
-	spec : 'test/*.cjs',
+	// the library's specs, then each workspace package's (#319); scripts/specs.mjs lists the same files for the gates
+	spec : [ 'test/*.cjs', 'packages/*/test/*.cjs' ],
 	timeout : budget(20000),
 	parallel : true,
 	'forbid-only' : true,

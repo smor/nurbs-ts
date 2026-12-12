@@ -2,7 +2,8 @@
 //
 //   node scripts/check-ratchets.mjs [base]      base defaults to $RATCHET_BASE, then origin/main
 //
-// Compared: the lint warning cap, the coverage thresholds, the strict compiler flags, the list of files exempt from
+// Compared: the lint warning cap, the coverage thresholds, the strict compiler flags (the library's and each workspace
+// package's, #319), the list of files exempt from
 // the determinism rule, that the ratchets script still checks the strictness counts (audit-strictness.mjs), and the
 // counts the standard tools are held to: eslint-suppressions.json and quality-baseline.json (audit-tools.mjs).
 // Exits non-zero, naming each loosened gate.
@@ -120,12 +121,27 @@ const fullWasText = atBase("scripts/gate-full.mjs");
 const fullRuns = text => /\[ 'audit:tools', npm, \[ 'run', '--silent', 'audit:tools' \] \]/.test(text);
 if (fullWasText !== null && fullRuns(fullWasText) && !fullRuns(current("scripts/gate-full.mjs"))) problems.push("audit:tools was taken out of scripts/gate-full.mjs");
 
-const tsWasText = atBase("tsconfig.json");
-if (tsWasText !== null) {
-    const optWas = json(tsWasText).compilerOptions ?? {}, optNow = json(current("tsconfig.json")).compilerOptions ?? {};
+// the library's tsconfig.json, and each workspace package's (#319), which extends it: a strict flag that was on stays on
+const strictFlag = k => /^(strict|no[A-Z]|exactOptional|useUnknown|forceConsistent)/.test(k);
+const packageConfigs = (() => {
+    try {
+        return execFileSync("git", [ "ls-tree", "--name-only", base, "packages/" ], { encoding: "utf8", stdio: [ "ignore", "pipe", "ignore" ] })
+            .split("\n").filter(Boolean).map(d => `${d}/tsconfig.json`);
+    } catch {
+        return [];
+    }
+})();
+for (const file of [ "tsconfig.json", ...packageConfigs ]) {
+    const wasText = atBase(file);
+    if (wasText === null) continue;
+    let nowText = null;
+    try { nowText = current(file); } catch { problems.push(`${file} was removed`); continue; }
+    const optWas = json(wasText).compilerOptions ?? {}, optNow = json(nowText).compilerOptions ?? {};
+    // a package's file inherits the library's flags: a flag it no longer sets counts as on when the library has it on
+    const inherited = file === "tsconfig.json" ? {} : json(current("tsconfig.json")).compilerOptions ?? {};
     for (const [ k, v ] of Object.entries(optWas)) {
-        if (v === true && /^(strict|no[A-Z]|exactOptional|useUnknown|forceConsistent)/.test(k) && optNow[k] !== true) {
-            problems.push(`compiler flag ${k} was turned off`);
+        if (v === true && strictFlag(k) && (optNow[k] ?? inherited[k]) !== true) {
+            problems.push(file === "tsconfig.json" ? `compiler flag ${k} was turned off` : `compiler flag ${k} was turned off in ${file}`);
         }
     }
 }

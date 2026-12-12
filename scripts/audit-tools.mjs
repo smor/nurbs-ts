@@ -5,7 +5,7 @@
 // - The compiler flags that tsconfig.json does not turn on yet (FLAGS): `tsc --noEmit` on the library with the flag
 //   on, its errors counted per file. When a flag's count reaches 0 the script asks for it to be turned on in
 //   tsconfig.json, where check-ratchets then keeps it on, and stops counting it.
-// - Import cycles in src/, from dependency-cruiser (.dependency-cruiser.cjs), type-only imports included.
+// - Import cycles in src/ and in the workspace packages' packages/*/src/ (#319), from dependency-cruiser (.dependency-cruiser.cjs), type-only imports included.
 // - knip (knip.jsonc): unused files, exports, types and dependencies. It must find none; there is no baseline.
 //
 // The baseline is quality-baseline.json. A count above it fails, naming the file; a count below it fails too and
@@ -13,7 +13,7 @@
 // next change can't lose it. check-ratchets refuses a baseline with a higher count than on origin/main. The typed
 // lint rules are held the same way by ESLint's own eslint-suppressions.json (`npm run lint`).
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -53,13 +53,21 @@ function tsconfigOn(cwd) {
     return new Set(Object.entries(opts).filter(([ , v ]) => v === true).map(([ k ]) => k));
 }
 
+/** The workspace packages' source folders, relative to cwd: packages/<name>/src. */
+function packageSources(cwd) {
+    const dir = path.join(cwd, "packages");
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && existsSync(path.join(dir, e.name, "src")))
+        .map(e => `packages/${e.name}/src`).sort();
+}
+
 /** Measures everything: { tsc: { <flag>: { <file>: n } }, cycles: [ "a > b > a", … ], knip: [ "<kind> <file> <name>", … ] }. */
 export async function measure(cwd = process.cwd()) {
     const on = tsconfigOn(cwd);
     const flags = FLAGS.filter(f => !on.has(f));
     const [ tscOut, dc, kn ] = await Promise.all([
         Promise.all(flags.map(f => output(bin("tsc"), [ "--noEmit", "-p", ".", "--pretty", "false", `--${f}`, "true" ], cwd))),
-        output(bin("depcruise"), [ "src", "--output-type", "json" ], cwd),
+        output(bin("depcruise"), [ "src", ...packageSources(cwd), "--output-type", "json" ], cwd),
         output(bin("knip"), [ "--reporter", "json", "--no-progress" ], cwd),
     ]);
     // an error tied to no file (a missing type package, a broken tsconfig) hides every per-file error: refuse it

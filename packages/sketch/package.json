@@ -1,0 +1,27 @@
+{
+  "name": "@nurbs-ts/sketch",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Constrained 2D sketches: points, lines, arcs and splines on a plane, their constraints and the curves they make (#197).",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && mocha --no-config --forbid-only 'test/*.cjs'"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@nurbs-ts/constraints": "0.0.0"
+  }
+}

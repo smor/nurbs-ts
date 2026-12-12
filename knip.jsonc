@@ -1,22 +1,32 @@
 // Entries: the library, the three apps and their workers (bundled by their build.mjs), the scripts, examples and specs, and the editor modules that specs bundle with esbuild (test/testEditor*.cjs),
 // which knip cannot follow. A type exported and used in its own file is part of the shape of an exported type, not dead.
+// The workspace packages (packages/*, #319) are workspaces of their own: knip takes each one's entry from its package.json
+// and its specs under test/.
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": [
-    "{editor,viewer,playground}/{main.ts,main.tsx,worker.ts}",
-    "editor/{components,history,meshes,previews,sample,shelf,storage,values,wires}.ts",
-    "editor/controls/math.ts",
-    "{editor,viewer,playground}/build.mjs",
-    "scripts/**/*.mjs",
-    "examples/*.mjs",
-    "test/**/*.cjs"
-  ],
-  "project": [
-    "src/**/*.ts",
-    "{editor,viewer,playground}/**/*.{ts,tsx}",
-    "scripts/**/*.mjs",
-    "examples/*.mjs",
-    "test/**/*.cjs"
-  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "{editor,viewer,playground}/{main.ts,main.tsx,worker.ts}",
+        "editor/{components,history,meshes,previews,sample,shelf,storage,values,wires}.ts",
+        "editor/controls/math.ts",
+        "{editor,viewer,playground}/build.mjs",
+        "scripts/**/*.mjs",
+        "examples/*.mjs",
+        "test/**/*.cjs"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "{editor,viewer,playground}/**/*.{ts,tsx}",
+        "scripts/**/*.mjs",
+        "examples/*.mjs",
+        "test/**/*.cjs"
+      ]
+    },
+    "packages/*": {
+      "entry": [ "test/**/*.cjs" ],
+      "project": [ "src/**/*.ts", "test/**/*.cjs" ]
+    }
+  },
   "ignoreExportsUsedInFile": { "interface": true, "type": true }
 }

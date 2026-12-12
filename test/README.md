@@ -3,6 +3,10 @@
 Mocha specs in `test/*.cjs`, run against the build in `dist/`, in parallel (`.mocharc.cjs`). Each test states a
 geometric property and checks it numerically (AGENTS.md, "Definition of done").
 
+The workspace packages (`packages/*`, #319) keep their specs in `packages/<name>/test/*.cjs`, run against the package's
+own `dist/`. Both gates run them with the library's (`scripts/specs.mjs` lists the files), and so does a plain
+`npm test`; `npm test -w packages/<name>` builds and runs one package's alone.
+
 ## Two levels
 
 The tests run at two levels, so that the everyday gate stays under two minutes and nothing is left untested.
@@ -18,7 +22,9 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 A test that takes 3 seconds or more ends its title with ` @slow`. The fast level runs it only when the change
 touches its spec file, or a source file `src/**/X.ts` whose name `X` the spec file names as a word (for example a
-change to `src/solid/BrepBoolean.ts` runs the `@slow` tests of every spec that names `BrepBoolean`).
+change to `src/solid/BrepBoolean.ts` runs the `@slow` tests of every spec that names `BrepBoolean`). A package's source
+file `packages/<p>/src/**/X.ts` is looked for in the package's own specs and in the specs that name `@nurbs-ts/<p>` only,
+so that a generic name such as `index` does not pull in the library's.
 `node scripts/gate-fast.mjs --list` prints which spec files a change pulls in, without running them. Every `@slow`
 test runs every night.
 
