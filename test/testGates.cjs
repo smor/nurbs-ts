@@ -523,13 +523,20 @@ describe("Gates: the two test levels", function(){
 			write(dir, 'src/core/Vec.ts', 'export const v = 2;\n');
 			git(dir, 'commit', '-q', '-am', 'source');
 			git(dir, 'checkout', '-q', 'docs');
-			var r = push('source:source');
+			git(dir, 'tag', 'source', 'main');   // a tag of the same name: the advice must still pick the branch
+			var r = push('refs/heads/source:source');
 			r.status.should.not.equal(0);
 			r.stdout.should.not.containEql('GATE RAN');
 			r.stderr.should.containEql('push refused');
 			r.stderr.should.match(/refs\/heads\/source \([0-9a-f]{8}\) is not HEAD/);
-			r.stderr.should.containEql('git checkout source && git push origin source:source');
+			r.stderr.should.containEql('git checkout source && git push -- origin refs/heads/source:source');
 			onRemote('source').should.equal('');
+			// the advice, pasted as printed, tests the branch and pushes it
+			var advice = /Test it first: (.*)$/m.exec(r.stderr)[1];
+			var done = child.spawnSync('sh', [ '-c', advice ], { cwd : dir, encoding : 'utf8', env : env });
+			done.status.should.equal(0, done.stderr);
+			done.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'refs/heads/source^{tree}').trim());
+			onRemote('source').should.equal(git(dir, 'rev-parse', 'refs/heads/source').trim());
 		});
 
 		it('a push with uncommitted source edits, or an untracked file, beside a doc-only HEAD is refused and names them', function(){
@@ -577,7 +584,7 @@ describe("Gates: the two test levels", function(){
 			r = child.spawnSync('git', [ 'push', '-q', 'other', 'v0' ], { cwd : dir, encoding : 'utf8', env : env });
 			r.status.should.not.equal(0);
 			r.stderr.should.match(/refs\/tags\/v0 \([0-9a-f]{8}\) is not HEAD/);
-			r.stderr.should.containEql('git checkout refs/tags/v0 && git push other refs/tags/v0:refs/tags/v0');
+			r.stderr.should.containEql('git checkout refs/tags/v0 && git push -- other refs/tags/v0:refs/tags/v0');
 			// a branch of the same name would win a checkout by the short name: the advice keeps refs/tags/
 			git(dir, 'branch', 'v0');
 			r = child.spawnSync('git', [ 'push', '-q', 'origin', 'refs/tags/v0' ], { cwd : dir, encoding : 'utf8', env : env });
@@ -589,7 +596,7 @@ describe("Gates: the two test levels", function(){
 			git(dir, 'branch', 'a;b', 'main~1');
 			var r = push('a;b:a;b');
 			r.status.should.not.equal(0);
-			r.stderr.should.containEql("git checkout 'a;b' && git push origin 'a;b:a;b'");
+			r.stderr.should.containEql("git checkout 'a;b' && git push -- origin 'refs/heads/a;b:a;b'");
 			var head = git(dir, 'rev-parse', 'HEAD').trim();
 			var line = 'refs/heads/docs ' + head + ' refs/heads/docs ' + ZERO + '\n';
 			var forged = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--remote', '--run', process.execPath, '-e', "console.log('FORGED GATE')" ],

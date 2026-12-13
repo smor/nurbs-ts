@@ -52,7 +52,7 @@ for (const [ localRef, sha, remoteRef ] of sent) {
 		// given as a bare sha (`git push origin abc123:x`) has no name of its own: check out the sha itself
 		const target = sh(localRef === sha || localRef === 'HEAD' ? sha : short(localRef));
 		problems.push(`${localRef} (${(commit ?? sha).slice(0, 8)}) is not HEAD (${head.slice(0, 8)}), and gate:fast tests the checked-out folder.\n` +
-			`  Test it first: ${dirty.length > 0 ? 'set the changes below aside, then ' : ''}git checkout ${target} && git push ${sh(remote)} ${sh((localRef === sha ? 'HEAD' : short(localRef)) + ':' + short(remoteRef))}\n` +
+			`  Test it first: ${dirty.length > 0 ? 'set the changes below aside, then ' : ''}git checkout ${target} && git push -- ${sh(remote)} ${sh((localRef === sha ? 'HEAD' : localRef) + ':' + short(remoteRef))}\n` +
 			`  (a sha or a tag leaves HEAD detached; git switch - comes back), or push it from a worktree of it: git worktree add ../push-${sha.slice(0, 8)} ${target}`);
 	}
 }
