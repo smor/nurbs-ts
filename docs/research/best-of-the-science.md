@@ -94,8 +94,12 @@ boxes apart, or normals that cannot be parallel, so no closed loop inside). At s
 
 **What we take, in order:**
 1. **Seed from the certificate, not from a grid.** In a cell pair the certificate proves loop-free, every branch
-   crosses a cell edge, and the certificate already computes those crossings. They are a complete set of start
-   points, so the cost follows the intersection, not 96². (Hass §5 and Theorem 5.1.) 1 to 2 weeks.
+   crosses a cell edge, and the certificate already computes those crossings. All of a pair's crossings are a
+   complete set of start points, so the cost follows the intersection, not 96². (Hass §5 and Theorem 5.1.) The
+   certificate's `missed` list is not that set: it drops a crossing that lies on a curve already found and merges
+   crossings within `10 * tol` of each other (`src/solid/IntersectionCertificate.ts`). Seeding takes the crossings
+   before those filters, or the curves found plus `missed`, and decides how two branches closer than `10 * tol` are
+   told apart, before the grid is replaced. 1 to 2 weeks.
 2. **A winding count in the cells the certificate leaves unresolved**, to prove and seed a small loop (Yang and Jia
    2026 *(abstract)*). After reading that paper: 1 to 2 weeks.
 3. **Join branches by order between turning points** (Hass §4). It targets the seam, tangent-crossing and lost-branch
@@ -200,6 +204,10 @@ et al., "Adapton: composable, demand-driven incremental computation" (the 2013 r
    and its names), and key the features below it on that: a constructive trace with early cut-off (BSalC §5.3, as
    Cloud Shake does in §7.3). Moving a hole that a later cut removes then rebuilds nothing below the cut.
 2. Drop the feature id from the geometry cache key, so two identical subgraphs share one build (BSalC §5.3, §7.4).
+   The shared build must hold no feature's own data. Today a feature's tree keeps its id as its leaf's name and its
+   faces' names, and a failure names the feature (`src/model/Model.ts`), so two identical features `a` and `b` sharing
+   one tree would give `b` the leaf `a`, and their union would fail with `"a" is used twice`. Each feature's leaf
+   name, face names and errors stay outside the shared build and are bound to the feature that asked, on a hit too.
 3. Evaluate on demand: only what a view or an export asks for, dirty then pull (Adapton §2, §6.1), and keep recent
    results so switching a `choose` back is free.
 
