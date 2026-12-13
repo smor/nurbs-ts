@@ -14,10 +14,12 @@ and with Khronos's proposed `KHR_brep` (#293). The research and the plan are oth
 The exact data exists, but the drawing does not use it. Each B-rep face carries its NURBS surface and trim loops, and
 each edge carries its exact curve and a p-curve on both faces (`ShellEdge` in `src/solid/BrepShell.ts`). The engine
 (#193) meshes each output with `ShellMesher` at the "view" preset (0.1 mm, 20 degrees) and sends it as a glTF 2.0 scene
-(#194, [scene.md](../scene.md)): the mesh split per face with its face names, the edges and seams sampled to the same
-chordal tolerance, and every triangle corner's exact normal where it differs from its vertex's (`cornerNormals`). The
+(#194, [scene.md](../scene.md)): the mesh split per face with its face names, the edges and seams sampled from the exact
+boundaries (on a fixed grid that can exceed the mesh's tolerance, #303, and that drops an edge running into a pole,
+#302), and every triangle corner's exact normal where it differs from its vertex's (`cornerNormals`). The
 scene holds no exact surfaces or curves ([scene.md](../scene.md), "Exact NURBS data"). Silhouettes, face outlines and
-edges are chords of up to 0.1 mm, which show from about 3x zoom on a 100 mm part. The mesh is made once per edit.
+edges are chords of up to 0.1 mm, which show from about 3x zoom on a 100 mm part. The meshes are made per edit (a
+quick analysis mesh, then the view mesh: [engine.md](../engine.md)), never again for a zoom.
 
 Whole-part `exportMesh` timings on main (169db9c), Node, one run each (the first column includes building the shell):
 
@@ -83,12 +85,17 @@ trims; OpenCascade.js and rhino3dm hand out fixed meshes.
    follows Khronos's proposed `KHR_brep` (with `KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`;
    [KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), a draft opened on 8 December 2026, not
    ratified) rather than an extension of our own. It carries B-rep topology, NURBS surfaces and curves with 3D and UV
-   trims, optional float64, and lets one node hold the exact solid beside its mesh. #293 reads its state again before
-   #254 is planned and checks that it carries what this plan needs: rational patches, trims, edge curves, the u, v of
-   each vertex and the point-in-face structure (#253). Until then, the scene already passes such an extension through
-   every reader and writer untouched ([scene.md](../scene.md)).
+   trims, optional float64 (`KHR_accessor_float64`), and lets one node hold the exact solid beside its mesh. #293 reads
+   its state again before #254 is planned and checks that it carries what this plan needs: rational patches, trims,
+   edge curves, the u, v of each vertex, the point-in-face structure (#253), and whether its float64 rules fit our
+   tolerances. The scene's readers and writers pass an extension's fields through untouched today
+   ([scene.md](../scene.md)), but they refuse an accessor of a component type they do not know, so a file that uses
+   float64 accessors is refused until #254 reads them.
 3. In the three.js adapter (#195, milestone 1's phase 3), which reads the glTF scene: exact curves (#255), exact
-   shading (#256).
+   shading (#256). #254 also lists GPU evaluation and trimming references added on 10 December 2026 (Krishnamurthy et
+   al. 2007 and 2009; Guthe, Balázs and Klein 2005), with tessellation by WebGPU compute at the current zoom. This plan
+   keeps to what also runs on WebGL 2 (patch grids and per-pixel trimming), with compute only as a speed-up, as the
+   roadmap decided on 30 November 2026.
 4. The pixel test (#257), on #169.
 5. The spike (#258), then exact faces (#259), then closed seams (#260).
 
@@ -103,5 +110,5 @@ top, a hairline left at extreme zoom). Float32 at 1,000x, a cautious rational bo
 
 A lighter engine after each edit (exact data and a coarse mesh instead of a fine view mesh), proven meshing tolerances
 (#252), one fast point-in-face test for Booleans, picking and meshing (#253), tighter bounding volumes (slefes), a push
-on exact p-curves (#32), a new verdict (a crack in the picture is a kernel bug), and possibly a better point
+on exact p-curves (asked by #32, closed on 13 December 2026; STEP is now #292), a new verdict (a crack in the picture is a kernel bug), and possibly a better point
 projection (#261).
