@@ -8,9 +8,10 @@ import { Modify } from "./Modify.js";
 // Crossings of plane curves (#327, from #186): where two curves of a sketch meet, with each degenerate case named.
 //
 // One rule decides everything: two curves are **in contact** wherever they are within `tol` of each other (a length,
-// in the curves' units). A connected stretch of contact is a **zone**, and each zone gives exactly one result:
+// in the curves' units). A connected stretch of contact is a **zone**, and each zone gives one result (two when it holds
+// an end of each curve more than tol apart, each on the other curve: one `end` point per end, each pair within tol):
 //
-// * an **overlap**, when the zone holds ends of the curves more than `tol` apart along the first curve (two collinear
+// * an **overlap**, when the zone holds ends of the curves more than `tol` apart along both curves (two collinear
 //   segments, two arcs of one circle, a curve lying on another);
 // * otherwise a **point**, whose `contact` says what happens there:
 //   - `end`: an end of either curve is in the zone (a T-junction, an end lying on a curve, a shared corner);
@@ -90,7 +91,7 @@ export interface CrossingOverlap {
     sameDirection : boolean;
 }
 
-/** One result of `Crossings.of`: one per zone of contact. */
+/** One result of `Crossings.of`: one per zone of contact (two for two ends more than `tol` apart, see the head). */
 export type Crossing = CrossingPoint | CrossingOverlap;
 
 /** Why `Crossings.of` refused its input. */
@@ -339,12 +340,23 @@ function halve( P : Piece ) : [Piece, Piece] {
 
 const ends = ( P : Piece ) : [P2, P2] => [ flatten( item( P.pts, 0 ) ), flatten( item( P.pts, P.pts.length - 1 ) ) ];
 
-/** How far the piece's control points stray from its chord: the curve lies in their hull, so within this of the chord. */
+/**
+ * A bound on |C(t) − L(t)| over the piece, where L is the chord run at constant speed: the leaf maps chord parameters to
+ * curve parameters linearly, so the curve must follow its chord in parameter, not only in place. With Bernstein weights
+ * B_i, weights w_i, points P_i and L(i/n) the chord's points at i/n:
+ *   C(t) − L(t) = Σ B_i w_i (P_i − L(i/n)) / W + |chord| · Σ B_i (w_i − w_0)(i/n − t) / W,   W = Σ B_i w_i ≥ min w,
+ * since Σ B_i (i/n) = t. So |C − L| ≤ max |P_i − L(i/n)| + |chord| · max |w_i − w_0| / min w. Both terms shrink as the
+ * piece is halved (the first quadratically, the second linearly), and both vanish for a line at constant speed.
+ */
 function flatness( P : Piece ) : number {
-    const [ s, e ] = ends( P ), chord = new SegmentTrack( s, e );
-    let m = 0;
-    for (const p of P.pts) m = Math.max( m, chord.closest( flatten( p ) ).dist );
-    return m;
+    const [ s, e ] = ends( P ), n = P.pts.length - 1, w0 = item( P.pts, 0 )[2];
+    let m = 0, dw = 0, wmin = Infinity;
+    P.pts.forEach( ( p, i ) => {
+        m = Math.max( m, dist( flatten( p ), add( s, mul( n === 0 ? 0 : i / n, sub( e, s ) ) ) ) );
+        dw = Math.max( dw, Math.abs( p[2] - w0 ) );
+        wmin = Math.min( wmin, p[2] );
+    } );
+    return m + dist( s, e ) * dw / wmin;
 }
 
 const boxGap = ( a : Piece["box"], b : Piece["box"] ) : number => {
@@ -357,11 +369,12 @@ class NurbsTrack implements Track {
     public readonly lo : number;
     public readonly hi : number;
     public readonly pieces : Piece[];
-    constructor( public readonly curve : NurbsCurveData, tol : number ) {
+    /** `closed`: given for a primitive's NURBS form (an arc stays open however near its ends); otherwise a NURBS curve is
+     * closed when its two ends are in contact, as a curve that meets its own start has no ends. */
+    constructor( public readonly curve : NurbsCurveData, tol : number, closed : boolean | null ) {
         this.lo = item( curve.knots, 0 );
         this.hi = item( curve.knots, curve.knots.length - 1 );
-        // closed when its two ends are in contact: a curve that meets its own start has no ends
-        this.closed = dist( p2( Eval.rationalCurvePoint( curve, this.lo ) ), p2( Eval.rationalCurvePoint( curve, this.hi ) ) ) <= tol;
+        this.closed = closed ?? dist( p2( Eval.rationalCurvePoint( curve, this.lo ) ), p2( Eval.rationalCurvePoint( curve, this.hi ) ) ) <= tol;
         this.pieces = Modify.decomposeCurveIntoBeziers( curve ).map( b => piece( b.controlPoints.map( h3 ), item( b.knots, 0 ), item( b.knots, b.knots.length - 1 ) ) );
     }
     private wrap( u : number ) : number {
@@ -493,7 +506,12 @@ function touchPoint( A : Track, B : Track, z : Zone ) : number {
 
 /** The point of a zone with both curves going on: a parameter of A, and of B when the hook knows it better than B's
  * closest point to A(u) (a closed form on both carriers). */
-interface Hooks { cross( z : Zone ) : [number, number | null]; touch( z : Zone ) : [number, number | null] }
+interface Hooks {
+    cross( z : Zone ) : [number, number | null];
+    touch( z : Zone ) : [number, number | null];
+    /** The zones along B, for a closed A wholly in contact with an open B. */
+    zonesOnB() : Zone[];
+}
 
 interface EndEvent { who : 0 | 1; end : CurveEnd; uA : number; uB : number }
 
@@ -536,22 +554,40 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
         if (ev.length > 0) {
             const lo = item( ev, 0 ), hi = item( ev, ev.length - 1 );
             // an overlap is longer than tol along both curves, so the test reads the same in either order
-            const vs = ev.map( e => e.uB ), v0 = Math.min( ...vs ), v1 = Math.max( ...vs );
-            if (A.length( lo.uA, hi.uA ) > tol && B.length( v0, v1 ) > tol) {
-                const s = norm0( lo.uA ), dir = same( (lo.uA + hi.uA) / 2 );
-                out.push( { kind : "overlap", u0 : [ s, s + hi.uA - lo.uA ], u1 : seam( B, lo.uB, hi.uB, dir ), sameDirection : dir } );
+            // (on B, the stretch from the first event to the last, unwrapped the way it runs across a closed curve's seam)
+            const dir = same( (lo.uA + hi.uA) / 2 ), u1 = seam( B, lo.uB, hi.uB, dir );
+            if (A.length( lo.uA, hi.uA ) > tol && B.length( Math.min( ...u1 ), Math.max( ...u1 ) ) > tol) {
+                const s = norm0( lo.uA );
+                out.push( { kind : "overlap", u0 : [ s, s + hi.uA - lo.uA ], u1, sameDirection : dir } );
                 return;
             }
+            // an end of each curve, within tol of each other, is one corner; ends farther apart (two ends each lying on
+            // the other curve's inside, one zone) give one point each, so that point0 and point1 stay within tol
             const a = ev.find( e => e.who === 0 ), b = ev.find( e => e.who === 1 );
-            const u0 = a !== undefined ? a.uA : (b as EndEvent).uA, u1 = b !== undefined ? b.uB : (a as EndEvent).uB;
-            out.push( { kind : "point", contact : "end", u0 : norm0( u0 ), u1, point0 : A.at( u0 ), point1 : B.at( u1 ),
-                end0 : a !== undefined ? a.end : null, end1 : b !== undefined ? b.end : null } );
+            const one = ( e : EndEvent ) : CrossingPoint => ({ kind : "point", contact : "end", u0 : norm0( e.uA ), u1 : e.uB,
+                point0 : A.at( e.uA ), point1 : B.at( e.uB ), end0 : e.who === 0 ? e.end : null, end1 : e.who === 1 ? e.end : null });
+            if (a !== undefined && b !== undefined) {
+                if (dist( A.at( a.uA ), B.at( b.uB ) ) <= tol) {
+                    out.push( { kind : "point", contact : "end", u0 : norm0( a.uA ), u1 : b.uB, point0 : A.at( a.uA ),
+                        point1 : B.at( b.uB ), end0 : a.end, end1 : b.end } );
+                } else out.push( one( a ), one( b ) );
+            } else out.push( one( a ?? (b as EndEvent) ) );
             return;
         }
         if (z.full) {
             const v = B.closest( A.at( A.lo ) ).u, dir = same( A.lo );
-            out.push( { kind : "overlap", u0 : [ A.lo, A.hi ], u1 : [ v, v + (dir ? 1 : -1) * (B.hi - B.lo) ], sameDirection : dir } );
-            return;
+            if (B.closed) {
+                out.push( { kind : "overlap", u0 : [ A.lo, A.hi ], u1 : [ v, v + (dir ? 1 : -1) * (B.hi - B.lo) ], sameDirection : dir } );
+                return;
+            }
+            // an open curve running once around the closed one and on (only NURBS can): its stretch is its own longest
+            // zone of contact with the closed curve, and the closed curve's turn starts where that stretch starts
+            const zb = hooks.zonesOnB().reduce<Zone | null>( ( m, w ) => m === null || w.ub - w.ua > m.ub - m.ua ? w : m, null );
+            if (zb !== null) {
+                const first = dir ? zb.ua : zb.ub, s = A.closest( B.at( first ) ).u;
+                out.push( { kind : "overlap", u0 : [ s, s + (A.hi - A.lo) ], u1 : dir ? [ zb.ua, zb.ub ] : [ zb.ub, zb.ua ], sameDirection : dir } );
+                return;
+            }
         }
         const sa = B.side( A.at( z.ua ) ), sb = B.side( A.at( z.ub ) );
         const contact = sa * sb < 0 ? "cross" : "touch";
@@ -563,7 +599,7 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
 }
 
 /** The closed-form point of a primitive zone: the carrier crossing nearest the zone's middle, or the closest approach. */
-function primitiveHooks( A : Primitive, B : Primitive ) : Hooks {
+function primitiveHooks( A : Primitive, B : Primitive, tol : number ) : Hooks {
     const pick = ( z : Zone, us : number[], score : ( u : number ) => number ) : number => {
         const T = A.hi - A.lo, inside = us.flatMap( u => A.closed ? [ u, u + T ] : [ u ] ).filter( u => u >= z.ua && u <= z.ub );
         if (inside.length === 0) return (z.ua + z.ub) / 2;
@@ -591,6 +627,7 @@ function primitiveHooks( A : Primitive, B : Primitive ) : Hooks {
     return {
         cross : z => { const u = pick( z, carrier(), u => Math.abs( u - (z.ua + z.ub) / 2 ) ); return [ u, onB( u ) ]; },
         touch : z => [ pick( z, stationary(), u => B.closest( A.at( u ) ).dist ), null ],
+        zonesOnB : () => zonesFrom( B, A, tol, candidates( B, A, tol ) ),
     };
 }
 
@@ -659,7 +696,7 @@ export const Crossings = {
      * @param b the second curve
      * @param tol the contact distance, a length in the curves' units (for example 1e-6 mm): the curves are in contact
      *   wherever they are within it. Every segment must be longer, and every radius and arc larger.
-     * @returns one result per zone of contact, sorted by `u0` (the start of an overlap)
+     * @returns one result per zone of contact (two for two ends more than tol apart), sorted by `u0` (an overlap by its start)
      * @throws CrossingError naming the reason: `bad-tolerance`, `not-finite`, `too-short`, `not-planar`, `bad-weight`,
      *   or `too-deep` when NURBS subdivision does not separate the curves
      */
@@ -667,14 +704,15 @@ export const Crossings = {
         if (!(tol > 0) || !Number.isFinite( tol )) throw new CrossingError( "bad-tolerance", "Crossings: tol must be a positive finite length" );
         if (a.kind !== "nurbs" && b.kind !== "nurbs") {
             const A = primitive( a, tol ), B = primitive( b, tol );
-            return classify( A, B, zonesFrom( A, B, tol, candidates( A, B, tol ) ), tol, primitiveHooks( A, B ) );
+            return classify( A, B, zonesFrom( A, B, tol, candidates( A, B, tol ) ), tol, primitiveHooks( A, B, tol ) );
         }
         // NURBS: a primitive goes in by its exact NURBS form, and its results come back in its own parameter
         const PA = a.kind === "nurbs" ? null : primitive( a, tol ), PB = b.kind === "nurbs" ? null : primitive( b, tol );
-        const A = new NurbsTrack( a.kind === "nurbs" ? planarNurbs( a.curve ) : asNurbs( PA as Primitive ), tol );
-        const B = new NurbsTrack( b.kind === "nurbs" ? planarNurbs( b.curve ) : asNurbs( PB as Primitive ), tol );
+        const A = new NurbsTrack( a.kind === "nurbs" ? planarNurbs( a.curve ) : asNurbs( PA as Primitive ), tol, PA === null ? null : PA.closed );
+        const B = new NurbsTrack( b.kind === "nurbs" ? planarNurbs( b.curve ) : asNurbs( PB as Primitive ), tol, PB === null ? null : PB.closed );
         const found = classify( A, B, nurbsZones( A, B, tol ), tol, {
-            cross : z => [ newtonCrossing( A, B, z ), null ], touch : z => [ touchPoint( A, B, z ), null ] } );
+            cross : z => [ newtonCrossing( A, B, z ), null ], touch : z => [ touchPoint( A, B, z ), null ],
+            zonesOnB : () => nurbsZones( B, A, tol ) } );
         return found.map( c => back( c, A, B, PA, PB ) );
     },
 };

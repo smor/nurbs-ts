@@ -8,7 +8,7 @@ implementation, in `eval`.
 
 Two curves are **in contact** wherever they are within `tol` of each other. `tol` is a length in the curves' units,
 passed by the caller (for example `1e-6` mm); nothing else is a tolerance. A connected stretch of contact is a **zone**,
-and each zone gives exactly one result. The tolerance only defines the zones: results are never merged afterwards at
+and each zone gives exactly one result (one exception below: two ends that are not a corner). The tolerance only defines the zones: results are never merged afterwards at
 some multiple of it (as `Intersect.curves` does at `tolerance * 5`).
 
 | Result | When | Example |
@@ -32,6 +32,11 @@ Results are sorted along the first curve, which is the order in which a sketch n
 * Two circles of radii `r0`, `r1` with centres `D` apart: two crossings when `|r0 − r1| + tol < D < r0 + r1 − tol`, a
   touch within `tol` of either bound, nothing outside.
 * An end short of a curve by less than `tol` lies on it (`end`); by more, there is no contact.
+* Two ends in one zone make one corner point (both `end0` and `end1`) when they are within `tol` of each other. When
+  each lies on the other curve but they are farther apart (two segments nearly meeting at an angle), the zone gives
+  one `end` point per end, so that every point's `point0` and `point1` stay within `tol`.
+* A straight NURBS curve need not run at constant speed: a piece counts as straight only when it follows its chord in
+  parameter too (the bound is in `flatness`, `src/eval/Crossings.ts`), so its crossings are found where they are.
 * A segment that ends at a shallow angle within `tol` of another gives one `end`, even when the carrier lines cross
   further on: the zone holds the end, so topologically the segment ends on the other.
 * A NURBS curve whose two ends are within `tol` is closed: it has no ends, and a zone may run across its seam.
@@ -87,6 +92,8 @@ and a radius and an arc larger; anything else is refused with a `CrossingError` 
 * **A short curve on a longer one is an overlap.** A segment 2e-3 long tangent to a unit circle stays within 1e-6 of it
   over its whole length, so the rule makes it an overlap, not a touch. Sketches that draw such short pieces should use a
   smaller `tol`.
+* **An open curve that runs once around a closed one and leaves it** (only NURBS can) gives an overlap whose ends are
+  those of its own zone of contact: where it leaves tangentially they are known only to about √(2·r·tol).
 * **A corner at a shallow angle can be an overlap.** Two segments meeting at 30° with their ends 1.9·tol apart stay
   within `tol` over more than `tol` along both: an overlap by the rule (in either order).
 * **Self-crossings** of one curve are not covered yet.

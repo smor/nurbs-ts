@@ -260,6 +260,39 @@ describe('Crossings of plane curves (#327)', () => {
 			r[0].u1[1].should.equal(0.25); // curveSplit keeps the parent's parameters: the piece runs over [0, 0.25]
 		});
 
+		it('a straight NURBS run at uneven speed crosses where it really is, not where its chord parameter says', () => {
+			// found by CodeRabbit: x(u) = 10u / (1 + 9u) is straight but not linear in u; it reaches x = 0.5 at u = 1/11
+			const line = { degree : 1, knots : [ 0, 0, 1, 1 ], controlPoints : [ [ 0, 0, 1 ], [ 10, 0, 10 ] ] };
+			const r = Crossings.of(nurbs(line), seg([ 0.5, -1 ], [ 0.5, 1 ]), TOL);
+			r.map(c => c.contact).should.eql([ 'cross' ]);
+			r[0].u0.should.be.approximately(1 / 11, 1e-15);
+			dist(r[0].point0, [ 0.5, 0 ]).should.be.below(1e-15);
+		});
+
+		it('an arc keeps its two ends against a NURBS curve, however near they are', () => {
+			// found by CodeRabbit: the arc's ends are 1.7e-7 apart; its NURBS form must not be taken for a closed curve
+			const a = arc([ 0, 0 ], 1, 0, 359.99999), want = Crossings.of(a, seg([ 1, -1 ], [ 1, 1 ]), TOL);
+			want.map(c => c.end0).should.eql([ 'start', 'end' ]);
+			Crossings.of(a, asNurbs(seg([ 1, -1 ], [ 1, 1 ])), TOL).map(c => c.end0).should.eql([ 'start', 'end' ]);
+		});
+
+		it('an open curve running once round a circle and away gives an overlap inside its own domain', () => {
+			// found by CodeRabbit: a line in along y = −1, a whole turn of the unit circle (parameters 1 to 5), a line out
+			const w = Math.SQRT1_2, pts = [ [ -2, -1, 1 ], [ -1, -1, 1 ], [ 0, -1, 1 ] ];
+			const q = [ [ 1, -1 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ -1, 1 ], [ -1, 0 ], [ -1, -1 ], [ 0, -1 ] ];
+			for (let i = 0; i < 4; i++) pts.push([ q[2 * i][0] * w, q[2 * i][1] * w, w ], [ q[2 * i + 1][0], q[2 * i + 1][1], 1 ]);
+			pts.push([ 1, -1, 1 ], [ 2, -1, 1 ]);
+			const loop = { degree : 2, knots : [ 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6 ], controlPoints : pts };
+			const r = Crossings.of(circle([ 0, 0 ], 1), nurbs(loop), TOL);
+			r.should.have.length(1);
+			r[0].should.match({ kind : 'overlap', sameDirection : true });
+			// the turn starts and ends at the bottom, where the lines are tangent: known there to √(2·tol) ≈ 1.4e-3
+			r[0].u1[0].should.be.approximately(1, 2e-3);
+			r[0].u1[1].should.be.approximately(5, 2e-3);
+			(r[0].u0[1] - r[0].u0[0]).should.equal(360);
+			r[0].u0[0].should.be.approximately(270, 0.2);
+		});
+
 		it('refuses curves that are not plane, not finite, or with a weight that is not positive', () => {
 			const lift = Make.polyline([ [ 0, 0, 0 ], [ 1, 1, 1 ] ]);
 			(() => Crossings.of(nurbs(lift), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'not-planar' });
@@ -282,15 +315,35 @@ describe('Crossings of plane curves (#327)', () => {
 			(() => Crossings.of(arc([ 0, 0 ], 1, 30, -360), seg([ 1, -1 ], [ 1, 1 ]), TOL)).should.throw(CrossingError, { reason : 'not-finite' });
 		});
 
-		it('a 45° corner whose ends are just over tol apart is one end point in either order, never an overlap', () => {
-			// found by review: the end of the first projects 1.2·tol inside the second, but only 0.85·tol along itself
+		it('a 45° corner whose ends are just over tol apart is never an overlap; each end lies on the other, in either order', () => {
+			// found by review: the end of the first projects 1.2·tol inside the second, but only 0.85·tol along itself; the
+			// two ends are 1.2·tol apart, so they are no corner: each is an end point on the other curve, its pair within tol
 			const a = seg([ 1, 0 ], [ 0.5, 0.5 + 1.2 * TOL ]), b = seg([ 0.5, 1 ], [ 0.5, 0.5 ]);
 			for (const r of [ Crossings.of(a, b, TOL), Crossings.of(b, a, TOL) ]) {
-				r.should.have.length(1);
-				r[0].should.match({ kind : 'point', contact : 'end', end0 : 'end', end1 : 'end' });
+				r.map(c => c.kind + c.contact).should.eql([ 'pointend', 'pointend' ]);
+				r.map(c => (c.end0 ? 'a' : '') + (c.end1 ? 'b' : '')).sort().should.eql([ 'a', 'b' ]);
+				r.forEach(c => dist(c.point0, c.point1).should.be.belowOrEqual(TOL));
 			}
 			const c = seg([ 0, 0 ], [ 1, 0 ]), d = seg([ 1 - 1.2 * TOL, 0 ], [ 2 - 1.2 * TOL, 1 ]);
-			for (const r of [ Crossings.of(c, d, TOL), Crossings.of(d, c, TOL) ]) r.map(x => x.kind + x.contact).should.eql([ 'pointend' ]);
+			for (const r of [ Crossings.of(c, d, TOL), Crossings.of(d, c, TOL) ]) {
+				r.map(x => x.kind + x.contact).should.eql([ 'pointend', 'pointend' ]);
+				r.forEach(x => dist(x.point0, x.point1).should.be.belowOrEqual(TOL));
+			}
+		});
+
+		it('two ends each on the other curve but more than tol apart give two end points, each pair within tol', () => {
+			// found by CodeRabbit: one zone holds both starts, 1.2·tol apart; a single point could not keep its pair within tol
+			const a = seg([ 0, 0 ], [ 1, 0 ]), b = seg([ 0.8 * TOL, 0.9 * TOL ], [ 0.8 * TOL, -1 ]);
+			for (const r of [ Crossings.of(a, b, TOL), Crossings.of(b, a, TOL) ]) {
+				r.should.have.length(2);
+				r.forEach(c => { c.contact.should.equal('end'); dist(c.point0, c.point1).should.be.belowOrEqual(TOL); });
+			}
+		});
+
+		it('a short segment across a circle\'s seam is one point, not an overlap measured the long way round', () => {
+			// found by CodeRabbit: its contact runs 1.8·tol along the segment but 0.2·tol along the circle, across 0°
+			const s = seg([ 1 - 0.9 * TOL, -0.1 * TOL ], [ 1 + 0.9 * TOL, 0.1 * TOL ]), c = circle([ 0, 0 ], 1);
+			for (const r of [ Crossings.of(s, c, TOL), Crossings.of(c, s, TOL) ]) r.map(x => x.kind).should.eql([ 'point' ]);
 		});
 
 		it('of(a, b) and of(b, a) find the same points, swapped, on 300 drawn pairs', () => {
