@@ -14,6 +14,13 @@
 //
 // The code follows fdlibm's line by line, constants and branches included; names are kept where they help the
 // comparison with the C source. Each constant is the double that fdlibm's comment gives in hex.
+//
+// sin, cos and tan, which the geometry calls most, take a faster path to the same bits. Their branches test |x| against
+// doubles where fdlibm reads the high word (the same test, without a round trip through the typed arrays); the reduced
+// argument goes back in a preallocated array rather than a new [y0, y1] per call; and kCos takes x/4 with its low word
+// cleared by an exact floor rather than by writing the word. Every operation on the result path is fdlibm's, in its
+// order, so every result is bit for bit what the line-by-line port gave: test/testFdlibm.cjs checks a digest of sin,
+// cos and tan at about 440,000 arguments against the one recorded before the change.
 
 const F = new Float64Array( 1 ), W = new Int32Array( F.buffer );
 // the index of the high word: the typed arrays use the machine's byte order
@@ -185,58 +192,76 @@ function remPio2Large( x : Array<number>, y : [number, number], e0 : number, nx 
     return n & 7;
 }
 
-// x - n pi/2 as y[0] + y[1], |y[0] + y[1]| <= pi/4; returns n (e_rem_pio2.c)
-function remPio2( x : number, y : [number, number] ) : number {
-    const hx = high( x ), ix = hx & 0x7fffffff;
-    if (ix <= 0x3fe921fb) { y[0] = x; y[1] = 0; return 0; }
-    if (ix < 0x4002d97c) {
+// The reduced argument y0 + y1 that remPio2 returns, in one array for the module, where sin, cos and tan allocated a
+// new [y0, y1] on every call.
+const Y : [number, number] = [0, 0];
+const YL : [number, number] = [0, 0];
+
+// fdlibm tests |x| against thresholds on its high word ix. For |x| not NaN, ix <= h is exactly |x| < fromWords(h + 1, 0),
+// a plain comparison of doubles, which spares the store and load through the typed arrays that reading ix takes.
+const IX_LE_3FE921FB = fromWords( 0x3fe921fc, 0 );                                             // |x| <= ~pi/4
+const IX_LT_4002D97C = fromWords( 0x4002d97c, 0 );                                             // |x| < ~3pi/4
+const IX_GE_3FF921FB = fromWords( 0x3ff921fb, 0 ), IX_LE_3FF921FB = fromWords( 0x3ff921fc, 0 ); // ix == hi(pi/2)
+const IX_LE_413921FB = fromWords( 0x413921fc, 0 );                                             // |x| <= ~2^19 pi/2
+const IX_LT_3E400000 = fromWords( 0x3e400000, 0 );                                             // |x| < 2^-27
+const IX_LT_3FD33333 = fromWords( 0x3FD33333, 0 );                                             // |x| < ~0.3
+const IX_GT_3FE90000 = fromWords( 0x3fe90001, 0 );                                             // |x| > 0.78125
+const TWOM16 = fromWords( 0x3EF00000, 0 ), TWOM23 = fromWords( 0x3E800000, 0 ), TWOM49 = fromWords( 0x3CE00000, 0 ); // 2^-16, 2^-23, 2^-49
+
+// x - n pi/2 as Y[0] + Y[1], |Y[0] + Y[1]| <= pi/4; returns n (e_rem_pio2.c)
+function remPio2( x : number ) : number {
+    let t = Math.abs( x );
+    if (t < IX_LE_3FE921FB) { Y[0] = x; Y[1] = 0; return 0; }
+    if (t < IX_LT_4002D97C) {
         // |x| < 3pi/4, special case with n = +-1
-        if (hx > 0) {
+        const nearPio2 = t >= IX_GE_3FF921FB && t < IX_LE_3FF921FB;
+        if (x > 0) {
             let z = x - PIO2_1;
-            if (ix != 0x3ff921fb) { y[0] = z - PIO2_1T; y[1] = (z - y[0]) - PIO2_1T; }
-            else { z -= PIO2_2; y[0] = z - PIO2_2T; y[1] = (z - y[0]) - PIO2_2T; }
+            if (!nearPio2) { Y[0] = z - PIO2_1T; Y[1] = (z - Y[0]) - PIO2_1T; }
+            else { z -= PIO2_2; Y[0] = z - PIO2_2T; Y[1] = (z - Y[0]) - PIO2_2T; }
             return 1;
         }
         let z = x + PIO2_1;
-        if (ix != 0x3ff921fb) { y[0] = z + PIO2_1T; y[1] = (z - y[0]) + PIO2_1T; }
-        else { z += PIO2_2; y[0] = z + PIO2_2T; y[1] = (z - y[0]) + PIO2_2T; }
+        if (!nearPio2) { Y[0] = z + PIO2_1T; Y[1] = (z - Y[0]) + PIO2_1T; }
+        else { z += PIO2_2; Y[0] = z + PIO2_2T; Y[1] = (z - Y[0]) + PIO2_2T; }
         return -1;
     }
-    if (ix <= 0x413921fb) {
-        // |x| <= 2^19 (pi/2), medium size
-        let t = Math.abs( x );
-        const n = int( t * INVPIO2 + 0.5 ), fn = n;
-        let r = t - fn * PIO2_1, w = fn * PIO2_1T;
-        if (n < 32 && ix != NPIO2_HW[n - 1]) y[0] = r - w;
-        else {
-            const j = ix >> 20;
-            y[0] = r - w;
-            let i = j - ((high( y[0] ) >> 20) & 0x7ff);
-            if (i > 16) {
+    if (t < IX_LE_413921FB) {
+        // |x| <= 2^19 (pi/2), medium size; t * INVPIO2 + 0.5 < 2^31, so | 0 truncates it as int() does
+        const n = (t * INVPIO2 + 0.5) | 0, fn = n;
+        let r = t - fn * PIO2_1, w = fn * PIO2_1T, y0 = r - w;
+        // fdlibm checks the cancellation in r - w unless x is far from n pi/2 (ix != NPIO2_HW[n - 1]). The check compares
+        // exponents, i = e(x) - e(y0) > 16; |y0| >= |x| 2^-16 implies e(y0) >= e(x) - 16, so i <= 16 without reading
+        // the words.
+        if ((n >= 32 || high( t ) == NPIO2_HW[n - 1]) && !(Math.abs( y0 ) >= t * TWOM16)) {
+            // i = e(x) - e(y0) > k is |y0| < 2^(e(x) - k); p = 2^e(x), e(x) in [1, 19] here
+            const p = 1 << ((high( t ) >> 20) - 1023);
+            if (Math.abs( y0 ) < p * TWOM16) {
                 // 2nd iteration needed, good to 118 bits
-                t = r; w = fn * PIO2_2; r = t - w; w = fn * PIO2_2T - ((t - r) - w); y[0] = r - w;
-                i = j - ((high( y[0] ) >> 20) & 0x7ff);
-                if (i > 49) {
+                t = r; w = fn * PIO2_2; r = t - w; w = fn * PIO2_2T - ((t - r) - w); y0 = r - w;
+                if (Math.abs( y0 ) < p * TWOM49) {
                     // 3rd iteration, 151 bits
-                    t = r; w = fn * PIO2_3; r = t - w; w = fn * PIO2_3T - ((t - r) - w); y[0] = r - w;
+                    t = r; w = fn * PIO2_3; r = t - w; w = fn * PIO2_3T - ((t - r) - w); y0 = r - w;
                 }
             }
         }
-        y[1] = (r - y[0]) - w;
-        if (hx < 0) { y[0] = -y[0]; y[1] = -y[1]; return -n; }
+        const y1 = (r - y0) - w;
+        if (x < 0) { Y[0] = -y0; Y[1] = -y1; return -n; }
+        Y[0] = y0; Y[1] = y1;
         return n;
     }
-    if (ix >= 0x7ff00000) { y[0] = y[1] = x - x; return 0; }
+    if (!(t < Infinity)) { Y[0] = Y[1] = x - x; return 0; }
     // z = scalbn(|x|, ilogb(x) - 23), cut into three 24-bit pieces
-    const e0 = (ix >> 20) - 1046;
+    const ix = high( x ) & 0x7fffffff, e0 = (ix >> 20) - 1046;
     let z = fromWords( ix - (e0 << 20), low( x ) );
     const tx : Array<number> = [];
     for (let i = 0; i < 2; i++) { tx[i] = int( z ); z = (z - tx[i]) * TWO24; }
     tx[2] = z;
     let nx = 3;
     while (tx[nx - 1] == 0) nx--;
-    const n = remPio2Large( tx, y, e0, nx );
-    if (hx < 0) { y[0] = -y[0]; y[1] = -y[1]; return -n; }
+    const n = remPio2Large( tx, YL, e0, nx );
+    if (x < 0) { Y[0] = -YL[0]; Y[1] = -YL[1]; return -n; }
+    Y[0] = YL[0]; Y[1] = YL[1];
     return n;
 }
 
@@ -244,24 +269,32 @@ function remPio2( x : number, y : [number, number] ) : number {
 
 const S1 = fromWords( 0xBFC55555, 0x55555549 ), S2 = fromWords( 0x3F811111, 0x1110F8A6 ), S3 = fromWords( 0xBF2A01A0, 0x19C161D5 );
 const S4 = fromWords( 0x3EC71DE3, 0x57B1FE7D ), S5 = fromWords( 0xBE5AE5E6, 0x8A2B9CEB ), S6 = fromWords( 0x3DE5D93A, 0x5ACFD57C );
-function kSin( x : number, y : number, iy : number ) : number {
-    const ix = high( x ) & 0x7fffffff;
-    if (ix < 0x3e400000 && int( x ) == 0) return x; // |x| < 2^-27
+// k_sin.c with iy = 0, for an argument that needed no reduction
+function kSin0( x : number ) : number {
+    if (Math.abs( x ) < IX_LT_3E400000) return x; // |x| < 2^-27
     const z = x * x, v = z * x;
     const r = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
-    if (iy == 0) return x + v * (S1 + z * r);
+    return x + v * (S1 + z * r);
+}
+// k_sin.c with iy = 1
+function kSin( x : number, y : number ) : number {
+    if (Math.abs( x ) < IX_LT_3E400000) return x; // |x| < 2^-27
+    const z = x * x, v = z * x;
+    const r = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
     return x - ((z * (0.5 * y - v * r) - y) - v * S1);
 }
 
 const C1 = fromWords( 0x3FA55555, 0x5555554C ), C2 = fromWords( 0xBF56C16C, 0x16C15177 ), C3 = fromWords( 0x3EFA01A0, 0x19CB1590 );
 const C4 = fromWords( 0xBE927E4F, 0x809C52AD ), C5 = fromWords( 0x3E21EE9E, 0xBDB4B1C4 ), C6 = fromWords( 0xBDA8FAE9, 0xBE8838D4 );
 function kCos( x : number, y : number ) : number {
-    const ix = high( x ) & 0x7fffffff;
-    if (ix < 0x3e400000 && int( x ) == 0) return 1; // |x| < 2^-27
+    const ax = Math.abs( x );
+    if (ax < IX_LT_3E400000) return 1; // |x| < 2^-27
     const z = x * x;
     const r = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
-    if (ix < 0x3FD33333) return 1 - (0.5 * z - (z * r - x * y)); // |x| < 0.3
-    const qx = ix > 0x3fe90000 ? 0.28125 : fromWords( ix - 0x00200000, 0 ); // x/4
+    if (ax < IX_LT_3FD33333) return 1 - (0.5 * z - (z * r - x * y)); // |x| < 0.3
+    // fdlibm's qx is |x|/4 with its low word cleared: 20 bits of mantissa kept. For |x| in [0.3, 0.78125] that is |x|/4
+    // floored to a multiple of 2^-24 below 1/8 and of 2^-23 above, exact operations on doubles.
+    const qx = ax >= IX_GT_3FE90000 ? 0.28125 : ax < 0.5 ? Math.floor( ax * 4194304 ) * TWON24 : Math.floor( ax * 2097152 ) * TWOM23;
     const hz = 0.5 * z - qx, a = 1 - qx;
     return a - (hz - (z * r - x * y));
 }
@@ -380,39 +413,39 @@ export class Fdlibm {
 
     /** sin(x), within 1 ulp (s_sin.c). */
     public static sin( x : number ) : number {
-        const ix = high( x ) & 0x7fffffff;
-        if (ix <= 0x3fe921fb) return kSin( x, 0, 0 );
-        if (ix >= 0x7ff00000) return x - x;
-        const y : [number, number] = [0, 0], n = remPio2( x, y );
+        const t = Math.abs( x );
+        if (t < IX_LE_3FE921FB) return kSin0( x );
+        if (!(t < Infinity)) return x - x;
+        const n = remPio2( x ), y0 = Y[0], y1 = Y[1];
         switch (n & 3) {
-            case 0: return kSin( y[0], y[1], 1 );
-            case 1: return kCos( y[0], y[1] );
-            case 2: return -kSin( y[0], y[1], 1 );
-            default: return -kCos( y[0], y[1] );
+            case 0: return kSin( y0, y1 );
+            case 1: return kCos( y0, y1 );
+            case 2: return -kSin( y0, y1 );
+            default: return -kCos( y0, y1 );
         }
     }
 
     /** cos(x), within 1 ulp (s_cos.c). */
     public static cos( x : number ) : number {
-        const ix = high( x ) & 0x7fffffff;
-        if (ix <= 0x3fe921fb) return kCos( x, 0 );
-        if (ix >= 0x7ff00000) return x - x;
-        const y : [number, number] = [0, 0], n = remPio2( x, y );
+        const t = Math.abs( x );
+        if (t < IX_LE_3FE921FB) return kCos( x, 0 );
+        if (!(t < Infinity)) return x - x;
+        const n = remPio2( x ), y0 = Y[0], y1 = Y[1];
         switch (n & 3) {
-            case 0: return kCos( y[0], y[1] );
-            case 1: return -kSin( y[0], y[1], 1 );
-            case 2: return -kCos( y[0], y[1] );
-            default: return kSin( y[0], y[1], 1 );
+            case 0: return kCos( y0, y1 );
+            case 1: return -kSin( y0, y1 );
+            case 2: return -kCos( y0, y1 );
+            default: return kSin( y0, y1 );
         }
     }
 
     /** tan(x), within 1 ulp (s_tan.c). */
     public static tan( x : number ) : number {
-        const ix = high( x ) & 0x7fffffff;
-        if (ix <= 0x3fe921fb) return kTan( x, 0, 1 );
-        if (ix >= 0x7ff00000) return x - x;
-        const y : [number, number] = [0, 0], n = remPio2( x, y );
-        return kTan( y[0], y[1], 1 - ((n & 1) << 1) );
+        const t = Math.abs( x );
+        if (t < IX_LE_3FE921FB) return kTan( x, 0, 1 );
+        if (!(t < Infinity)) return x - x;
+        const n = remPio2( x );
+        return kTan( Y[0], Y[1], 1 - ((n & 1) << 1) );
     }
 
     /** atan(x), within 1 ulp (s_atan.c). */
