@@ -2,7 +2,7 @@
 
 The long-term plan, agreed on 30 November 2026. Make the exact kernel and the graph engine a platform that 507 and any
 page can embed, with our own view on WebGPU, and build only what no standard or library already gives. Five tracks
-run in parallel over four milestones, and each milestone ends with a test that 507 or a fixture can run.
+run in parallel over five milestones, and each milestone ends with a test that 507 or a fixture can run.
 
 The research behind it: [research/viewers.md](research/viewers.md) (engines, exploded views, materials, standards,
 recipes) and [research/foundations.md](research/foundations.md) (the geometry library, #173 and #174). This file is
@@ -73,12 +73,18 @@ Nothing is removed before what replaces it is in place and tested.
 | materials | a shared library, appearance and physical values | #196 |
 | exchange | STEP import, face names and a recipe link in STEP, glTF, 3MF | #88, #143, #145 |
 | view | scene, WebGPU adapter, view cube, sections with exact caps, measurement, exploded views, picking to nodes | #194, #195, #179 |
+| exact view | curves, shading, silhouettes and face outlines exact to half a pixel at any zoom | milestone 5, #251 to #261, and #293 before #254 |
 | embedding | `nurbs-view`, `nurbs-customizer`, `nurbs-editor` web components | to open |
 | packaging | the packages of [packages.md](packages.md) on npm, a documentation site | no rush |
 
 ## The plan
 
-The milestones are GitHub milestones 1 to 4, each with its issues; new work for a milestone gets an issue there first.
+The milestones are GitHub milestones 1 to 5, each with its issues; new work for a milestone gets an issue there first.
+Milestone 5, the exact view, was planned on 2 December 2026 ([research/exact-view.md](research/exact-view.md)). It
+starts on milestone 1's scene (#194, [scene.md](scene.md)) and adapter (#195). Its kernel issues (#251 to #253, #261)
+need no GPU; they moved to milestone 1 on 2 December 2026 and back to milestone 5 on 13 December 2026 (the owner's
+decisions, on #251 and on #355). The table below has no column for it: its work is in the kernel and view tracks, in
+milestone 5's issues.
 
 | track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
 |---|---|---|---|---|
@@ -102,6 +108,10 @@ The test that closes each milestone:
    STEP cuts its own hole.
 4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
    part and a bill of materials.
+5. **Exact view.** On every fixture, at 1x, 20x and 1,000x, on WebGPU and WebGL 2, the surface point behind each pixel
+   projects within half a pixel of it, the surface that should be in front wins each pixel (covering accuracy, as
+   [research/exact-view.md](research/exact-view.md) defines it), and no background shows through a closed solid,
+   seams included.
 
 ### Where milestone 1 stands (13 December 2026)
 
@@ -143,9 +153,12 @@ Taken on 29 and 30 November 2026:
 
 Taken later:
 
+* 2 December 2026: milestone 5, the exact view, planned ([research/exact-view.md](research/exact-view.md)).
 * 3 December 2026: milestone 1 closes on nurbs-ts's own tests; 507 is left alone while nurbs-ts is nailed down
   (#227).
 * 10 December 2026: 507 building through the engine, #227 and the request to smor/507 belong to milestone 3.
+* 10 December 2026 (on #194): the scene is glTF 2.0, and exact NURBS data in it follows Khronos's proposed `KHR_brep`
+  rather than an extension of our own; #293 looks at it again before #254 is planned.
 * 13 December 2026 (#355): a milestone's phases land on main by pull request, on short branches, each in its own
   worktree, each passing the gate and its check page; a milestone branch only when work cannot land in safe pieces.
   The planning notes land on main too. #250's stages 3 to 6 are in milestone 4; #251, #252, #253 and #261 in
