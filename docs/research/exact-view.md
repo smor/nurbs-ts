@@ -2,16 +2,22 @@
 
 Research for milestone 5 (2 December 2026). The goal is that a model made only of exact shapes shows smooth curves,
 silhouettes and face outlines at any zoom, on WebGPU and on WebGL 2, inside the three.js adapter of #195. The issues
-are #251 to #261. The papers were read in full on 2 December 2026; working notes with formulas and numbers are in the
-project's shared files (`viewer/reading-notes.md`).
+are #251 to #261, all in milestone 5 (the owner's decision of 13 December 2026, on #355). The papers were read in full
+on 2 December 2026; working notes with formulas and numbers are in the project's shared files (`viewer/reading-notes.md`,
+not in this repository).
+
+*Brought up to date on 13 December 2026* with the scene as built in milestone 1's phase 2 (#194, [scene.md](../scene.md))
+and with Khronos's proposed `KHR_brep` (#293). The research and the plan are otherwise as written on 2 December.
 
 ## What the view does today
 
 The exact data exists, but the drawing does not use it. Each B-rep face carries its NURBS surface and trim loops, and
-each edge carries its exact curve and a p-curve on both faces (`ShellEdge` in `src/solid/BrepShell.ts`). The worker
-sends a view mesh from `ShellMesher` at the "view" preset (0.1 mm, 20 degrees), with the exact normal at each triangle
-corner (`editor/meshes.ts`). Silhouettes, face outlines and edges are chords of up to 0.1 mm, which show from about 3x
-zoom on a 100 mm part. The mesh is made once per edit.
+each edge carries its exact curve and a p-curve on both faces (`ShellEdge` in `src/solid/BrepShell.ts`). The engine
+(#193) meshes each output with `ShellMesher` at the "view" preset (0.1 mm, 20 degrees) and sends it as a glTF 2.0 scene
+(#194, [scene.md](../scene.md)): the mesh split per face with its face names, the edges and seams sampled to the same
+chordal tolerance, and every triangle corner's exact normal where it differs from its vertex's (`cornerNormals`). The
+scene holds no exact surfaces or curves ([scene.md](../scene.md), "Exact NURBS data"). Silhouettes, face outlines and
+edges are chords of up to 0.1 mm, which show from about 3x zoom on a 100 mm part. The mesh is made once per edit.
 
 Whole-part `exportMesh` timings on main (169db9c), Node, one run each (the first column includes building the shell):
 
@@ -71,10 +77,18 @@ trims; OpenCascade.js and rhino3dm hand out fixed meshes.
 
 ## The plan
 
-1. Kernel pieces that need no GPU, in milestone 1: the proven grid density (#251), `ShellMesher` seeded from it (#252), the
+1. Kernel pieces that need no GPU, first: the proven grid density (#251), `ShellMesher` seeded from it (#252), the
    point-in-face structure (#253), a second-order point projection (#261).
-2. Exact data in the scene (#254), on #194.
-3. In the adapter (#195): exact curves (#255), exact shading (#256).
+2. Exact data in the scene (#254), in the glTF scene that #194 built. The owner decided on 10 December 2026 that it
+   follows Khronos's proposed `KHR_brep` (with `KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`;
+   [KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), a draft opened on 8 December 2026, not
+   ratified) rather than an extension of our own. It carries B-rep topology, NURBS surfaces and curves with 3D and UV
+   trims, optional float64, and lets one node hold the exact solid beside its mesh. #293 reads its state again before
+   #254 is planned and checks that it carries what this plan needs: rational patches, trims, edge curves, the u, v of
+   each vertex and the point-in-face structure (#253). Until then, the scene already passes such an extension through
+   every reader and writer untouched ([scene.md](../scene.md)).
+3. In the three.js adapter (#195, milestone 1's phase 3), which reads the glTF scene: exact curves (#255), exact
+   shading (#256).
 4. The pixel test (#257), on #169.
 5. The spike (#258), then exact faces (#259), then closed seams (#260).
 
