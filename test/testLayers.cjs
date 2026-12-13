@@ -186,6 +186,16 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 			[ 'index.ts:2', 'packages/sketch/src/index.js', 'imports nothing outside src/ by path', '1 layering violation(s)' ]);
 	});
 
+	it('finds an import written through a link to the repository under the repository (macOS: /var is a link to /private/var)', function(){
+		var link = dir + '-link';
+		fs.symlinkSync(dir, link, 'dir');
+		try {
+			writeAt('packages/sketch/src/index.ts', 'export const s = 1;\n');
+			writeAt('packages/sketch/src/Abs.ts', '/// <reference path="' + path.join(link, 'src', 'model', 'Model.ts').split(path.sep).join('/') + '" />\nexport const a = 1;\n');
+			refused({ 'model/Model.ts' : 'export const m = 1;\n' }, [ 'packages/sketch/src/Abs.ts:1 imports src/model/Model.ts', '1 layering violation(s)' ]);
+		} finally { fs.unlinkSync(link); }
+	});
+
 	it('refuses a subpath of a workspace package, and reads a triple-slash reference as an import', function(){
 		writeAt('packages/constraints/src/index.ts', 'export const c = 1;\n');
 		writeAt('packages/sketch/src/index.ts', 'import { c } from "@nurbs-ts/constraints/dist/index.js";\nexport const s = c;\n');
