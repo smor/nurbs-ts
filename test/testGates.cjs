@@ -700,6 +700,13 @@ describe("Gates: the two test levels", function(){
 			// amended after its test, the trailer names the old tree: HEAD is gated in place on the tree it sends
 			write(dir, 'src/core/Vec.ts', 'export const v = 12;\n');
 			git(dir, 'commit', '-q', '-a', '--amend', '--no-edit');
+			// with a stale trailer, an edit beside HEAD refuses the push, as for a HEAD with none
+			write(dir, 'src/core/Vec.ts', 'export const v = 13;\n');
+			r = push('HEAD:amended');
+			r.status.should.not.equal(0);
+			r.stdout.should.not.containEql('GATE RAN');
+			r.stderr.should.containEql('M src/core/Vec.ts');
+			git(dir, 'checkout', '-q', '--', '.');
 			r = push('HEAD:amended');
 			r.status.should.equal(0, r.stderr);
 			r.stdout.should.containEql('testing HEAD');

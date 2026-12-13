@@ -43,7 +43,8 @@ below it, as for a PR), not for the folder that is checked out:
 - an annotated tag counts by the commit it names; a delete (`git push origin :branch`) sends no tree and is not tested.
 
 A red gate on any of them refuses the push, and so does Ctrl-C (the scratch worktree is still removed). So a green push
-vouches for the tree at the tip of every ref that left the machine.
+vouches for the tree at the tip of every ref that left the machine, a `Tested-Tree:` trailer being taken on trust: the
+hook checks that it names the commit's own tree, not that a gate really ran on it.
 
 Known limit (the owner's decision, 2026-12-13): the scratch worktree is not a sandbox. Its `npm ci` (with the
 packages' install scripts), its build and its `gate:fast` are the pushed commit's own code, and they run with your

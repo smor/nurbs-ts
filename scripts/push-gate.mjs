@@ -59,7 +59,7 @@ for (const [ localRef, sha, remoteRef ] of sent) {
 	const commit = commitOf(sha);
 	if (commit === null) problems.push(`${localRef} (${sha.slice(0, 8)}) is not a commit: there is no tree gate:fast could test.`);
 	// the trailer first, so a HEAD that already passed on this very tree is not gated a second time (the owner's
-	// decision on #340, 2026-12-13, extended to HEAD the same day)
+	// decision on #340: https://github.com/smor/nurbs-ts/issues/340#issuecomment-7669891731)
 	else if (testedTree(commit) === git('rev-parse', `${commit}^{tree}`)) vouched.push(`${short(remoteRef)} (${commit.slice(0, 8)})`);
 	else if (commit === head) inPlace.push(short(remoteRef));
 	else elsewhere.set(commit, [ ...(elsewhere.get(commit) ?? []), short(remoteRef) ]);
