@@ -130,8 +130,9 @@ A change that adds work to every edit says what the work costs. `node scripts/ch
 <root>] [--runs N] [--only <title>] --out speed.json` measures, for each of the editor's samples (`editor/samples.ts`), the
 time from an edit to the reply that redraws the picture, before (`--before`, a build of main as it was before the change) and
 after (`--root`, this build), and `--speed speed.json` on the page script adds the band "Speed: what the scene costs". Like
-the other measurements it refuses a dirty tree and a stale `dist/`, and it refuses fewer than 8 runs or an odd count
-(42 by default): each build must run first in as many runs as the other (the owner's decision of 2026-12-12 on #194).
+the other measurements it refuses a dirty tree and a stale `dist/`, and it refuses fewer than 8 runs or an odd count:
+each build must run first in as many runs as the other (the owner's decision of 2026-12-12 on #194). 42 runs is the
+tool's default (`--runs`), the count this phase's tables used.
 `--gc predictable|single|v8` (the garbage collector's schedule in both builds' processes, `predictable` by default),
 `--pause <ms>` (before each edit of either build, 50 by default), `--processes <n>` (the pairs of new processes each
 sample's runs are split over, 21 by default) and `--settle on|off` (an untimed edit of the same process before each timed
@@ -141,7 +142,8 @@ before any verdict and refuses the run when the order or the processes move the 
 How it measures:
 
 - In Node, the engine as the editor drives it: per sample and build, one `Engine` served on a real `node:worker_threads`
-  `MessageChannel` and one `EngineClient` on the other end, kept across the runs as an editing session is. The time runs from
+  `MessageChannel` and one `EngineClient` on the other end, kept across the runs of one pair of processes as an editing
+  session is (each sample's runs are split over 21 pairs of new processes, "How speed is measured"). The time runs from
   sending the edited document to receiving the `result` reply (or the `shelf` reply, for a document whose `view.shelf` is set,
   as the editor sets `SHELF`), with the script's own recording of each reply taken out.
 - Each run edits the document to a value never evaluated before: the first `number` node's value times 1 + k/1000 for run k
@@ -177,8 +179,9 @@ How it measures:
   prints them. The scene's share and its time (`share.balanced`, `sceneMs.balanced`) are balanced the same way: the mean of
   the two orders' medians. The page script checks each row's added time and orders against its runs and refuses a
   speed.json that disagrees (`speedData` in build.mjs). Each build runs in
-  a Node process of its own (`speed-child.mjs`), its session kept across the runs: with both in one process they share
-  one heap, and collecting it slowed both and inflated the after build's extra memory (#194: the pottery sample's edit took
+  a Node process of its own (`speed-child.mjs`), and each sample's runs are split over 21 pairs of new, short-lived
+  processes (the owner's decision of 2026-12-13 on #194, issuecomment-7671671985, replacing the long-lived process per
+  build of 2026-12-11): with both builds in one process they share one heap, and collecting it slowed both and inflated the after build's extra memory (#194: the pottery sample's edit took
   26 s in one process and 16 s alone, and the after build added 19% against about 4%). The page also shows the spread of
   the paired differences, so that the noise level is in view.
 - The same runs check that every `ArrayBuffer` reachable from every reply (a scene's buffers, and the flat arrays of a build before the scene) is in the
@@ -216,8 +219,9 @@ exactly as two builds are timed: any difference it reads comes from the tool or 
 ### The method, step by step
 
 1. **Two builds, each in a process of its own.** The build before the change and the build after it each run in their own
-   Node process (`speed-child.mjs`), or their own Chrome. Each keeps one editing session across all its runs, as the
-   editor does. *Guards against:* two builds sharing one heap, where collecting it slows both. In one process the pottery
+   Node process (`speed-child.mjs`), or their own Chrome. In Node each process lives for one pair's runs only (step 4),
+   and keeps one editing session across them, as the editor does; in the browser each build's Chrome lives for one
+   sample. *Guards against:* two builds sharing one heap, where collecting it slows both. In one process the pottery
    edit took 26 s against 16 s alone, and the after build seemed to add 19% instead of about 4%.
 2. **A warm-up, then two discarded runs.** Each session first evaluates `WARMUP_DOC` once, untimed; then each build runs
    two discarded edits of the sample. *Guards against:* the first build to reach a code path paying alone for compiling
@@ -227,8 +231,9 @@ exactly as two builds are timed: any difference it reads comes from the tool or 
    build runs first in exactly half of the pairs. *Guards against:* a drift of the machine (heat, another program) falling
    on one build only. The browser takes turns in another order with the same halves, the Thue-Morse sequence (below, "The
    browser's run order"), because a worker there collects every 2nd or 3rd edit.
-4. **Many pairs of processes per sample** (`--processes`, 21 by default: 42 runs are 21 pairs of new processes with 2
-   runs each, one in each order, each pair warmed up and with its own two discarded runs). *Guards against:* two
+4. **Many pairs of short-lived processes per sample** (`--processes`, 21 by default, the owner's decision of 2026-12-13
+   on #194, issuecomment-7671671985, which replaced the long-lived process per build of 2026-12-11: 42 runs are 21 pairs
+   of new processes with 2 runs each, one in each order, each pair warmed up and with its own two discarded runs). *Guards against:* two
    processes of one build differing in speed for their whole life, which no number of runs inside them averages out
    (below).
 5. **A new value on every edit.** Run k multiplies the edited number by 1 + k/1000, and the tool first checks that every edit
@@ -336,8 +341,8 @@ pairs it carries their average.
   nothing (fern +6.52% / -6.94%).
 - *File access and module loading.* Each child loads its modules once, and the warm-up runs before any timed edit. The
   effect was the same in the last pairs of a 42-run sample as in the first.
-- *A child's start overlapping the last child's exit.* The two processes of a sample live for the whole sample, and the
-  effect ran through all 42 pairs. `apart` now waits for each child to have exited before the next sample starts anyway.
+- *A child's start overlapping the last child's exit.* In those experiments the two processes of a sample lived for the
+  whole sample, and the effect ran through all 42 pairs. `apart` now waits for each child to have exited before the next sample starts anyway.
 - *One part of the collector alone.* Turning off concurrent marking, concurrent sweeping or the parallel scavenge one at a
   time left the short-edit effect in place (back to back 179 to 187 ms against 157 to 163 ms); so did V8's memory reducer
   (`--no-memory-reducer`, fern +6.15% / -7.05%) and a fixed young generation (`--min-semi-space-size=16
@@ -524,8 +529,8 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
 - Tomas Kalibera and Richard Jones, "Rigorous Benchmarking in Reasonable Time", ISMM 2013 (ACM SIGPLAN International
   Symposium on Memory Management). The tools follow two of its points: measure after a warm-up, in a steady state, with many
   iterations within each process; and note that variation between processes (execution, in their terms) is a level of its
-  own, which iterations inside one process do not average out. The second is the limit "one process per build per sample"
-  above.
+  own, which iterations inside one process do not average out. The second is why each sample's runs are split over 21
+  pairs of new processes (step 4), where runs 11 and 12 had one process per build per sample.
 - Axel Thue, "Uber die gegenseitige Lage gleicher Teile gewisser Zeichenreihen", Skrifter udgivne af Videnskabs-Selskabet
   i Christiania, 1912, and Jean-Paul Allouche and Jeffrey Shallit, "The ubiquitous Prouhet-Thue-Morse sequence", in
   Sequences and Their Applications (SETA '98), Springer, 1999: the sequence the browser takes turns in, and its

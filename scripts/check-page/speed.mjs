@@ -6,9 +6,11 @@
 // (`--apps viewer`: the scene time of each of the viewer's examples, see `viewerSceneTimes`; `--apps editor,viewer` both.)
 //
 // For each of the editor's samples (editor/samples.ts), in Node: the engine as the editor drives it (one `EngineClient`
-// per sample and build, kept across runs as an editing session is, over a real `node:worker_threads` MessageChannel), each
-// build in a Node process of its own (speed-child.mjs; the owner's decision of 2026-12-11 on #194: two builds in one
-// process share one heap, and collecting it slowed both and inflated the after build's extra memory),
+// per sample and build, kept across the runs of one pair of processes as an editing session is, over a real
+// `node:worker_threads` MessageChannel), each build in a Node process of its own (speed-child.mjs; the owner's decision
+// of 2026-12-11 on #194: two builds in one process share one heap, and collecting it slowed both and inflated the after
+// build's extra memory), each sample's runs split over PROCESSES pairs of new, short-lived processes (the owner's
+// decision of 2026-12-13 on #194, issuecomment-7671671985, replacing the long-lived process per build of 2026-12-11),
 // from sending an edited document to receiving the reply that redraws the picture (`result` for one output, `shelf` for a
 // document with a shelf view), before (`--before`, a build of main as it was before the phase) and after (`--root`, this
 // build). Each run edits the document to a value never evaluated before. The runs alternate the builds (before then after
@@ -105,7 +107,8 @@ export const SELF_TEST_TOL = 0.03;
  * differed by -3.1% to +5.7%. Iterations inside one process do not average that out (Kalibera and Jones, "Rigorous
  * Benchmarking in Reasonable Time", ISMM 2013: variation between executions is a level of its own); new processes do.
  * With 42 runs, the same self-test read balanced 1.94% and -3.16% over 3 pairs, from -3.36% to 1.99% over 7 pairs, and
- * 0.09%, 0.37%, 0.21% and 0.66% over 21 pairs of 2 runs (one in each order), the default.
+ * 0.09%, 0.37%, 0.21% and 0.66% over 21 pairs of 2 runs (one in each order), the default: the owner's decision of
+ * 2026-12-13 on #194 (issuecomment-7671671985), replacing the long-lived process per build of 2026-12-11.
  */
 export const PROCESSES = 21;
 
