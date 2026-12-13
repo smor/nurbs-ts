@@ -363,8 +363,9 @@ The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on th
 * **The engine keeps the scenes it sent.** Each view of each connection keeps the analysis and view scenes of the outputs
   of its latest document (`KeptScenes`, one entry per output), so that an edit does not build again an output it left
   unchanged. A kept scene is taken only when its trace verifies: the result is the same object from the graph's cache
-  (its node, inputs and upstream results unchanged), with the same output name, face names, looks and mesh settings, and
-  its surfaces bit for bit as they were when the scene was built (building the exact shell moves some control points,
+  (its node, inputs and upstream results unchanged), and for a lattice output also the same lattice object (its scene is
+  the lattice's own mesh, and the model keeps the solid it fills across an edit of the lattice alone), with the same
+  output name, face names, looks and mesh settings, and its surfaces bit for bit as they were when the scene was built (building the exact shell moves some control points,
   #220, and the scene is then built once more on the moved surfaces, as before). The trace does not cover the faces'
   trim loops (`f.loops`), the result's mesh (`R.mesh`) or its corner parameters (`R.cornerUV`), which the scene is also
   built from: it relies on #220 changing only the surfaces in place, which the review of the kept scenes confirmed on 52
