@@ -2,13 +2,14 @@
 
 The owner asked, on the night of 2026-12-02: "find the best solutions to make the best NURBS engine, viewer and editor
 that science can do". This file answers it in one place. For each of the three it says what we do today (read from
-the code at main 902c59f), what the literature does best, what fits our rules, and the order to take it in.
+the code at main 902c59f; the line numbers below are main's at bea415b, 2026-12-13), what the literature does best, what fits our rules, and the order to take it in.
 
 It builds on, and does not repeat, `docs/research/viewers.md` (the drawing stack, the scene and glTF),
 `docs/research/exact-view.md` (PR #262, the exact view, milestone 5) and `docs/research/foundations.md` (the geometry
 library). The phase-7 reading for #66 (Rossignac and Voelcker 1989; QuickCSG; Zhou et al. 2016; Cherchi et al.
-2020/2022; Trettner et al. 2022; the TM-26 report) is on the milestone branch under
-`.planning/phases/07-boolean-speed/07-reading/`.
+2020/2022; Trettner et al. 2022; the TM-26 report) is under `.planning/phases/07-boolean-speed/07-reading/` on the
+branch `claude/66-phase7-plan`, not yet on main (the planning notes come to main by their own pull request, the owner's
+decision of 2026-12-13 on #355).
 
 **What every proposal here must keep** (AGENTS.md): exact geometry is the truth and a mesh is only an output or a
 search aid; results are deterministic to the bit; solids are closed 2-manifolds without welding or snapping; no
@@ -26,13 +27,14 @@ These came out of the reading and were checked against the code. Each is small a
 now an issue of its own (filed 2026-12-13), where the work is tracked; this file keeps the reasons.
 
 1. **Two majority votes decide inside or outside.** `BrepBoolean.classify` (src/solid/BrepBoolean.ts, near line
-   2017) casts rays from the five largest triangles of a region against the other operand's mesh and keeps the
-   answer when `votes * 2 > centres.length`; `seamSides` (near line 912) decides a side by a weighted majority of 0.9.
+   2036) casts rays from the five largest triangles of a region against the other operand's mesh and keeps the
+   answer when `votes * 2 > centres.length`; `seamSides` (near line 924) decides a side by a weighted majority of 0.9.
    Both go against the owner's rule. The exact replacement is §2.1 (winding numbers on the trimmed faces); until then
-   a disagreement should be reported, not outvoted. Already raised as the third question of the phase-7 plan. Issue
-   **#356** (report the disagreement as a conflict); the exact replacement is **#357**.
+   a disagreement should be reported, not outvoted. It was the third question of the phase-7 plan; the owner answered
+   it on 2026-12-13 (#66): issue **#356**, which reports the disagreement as a conflict naming the region and its
+   operands, never the majority. The exact replacement is **#357**.
 2. **The model cache has no early cut-off, though the docs say it has.** `Model` keys each feature on
-   `hash(type, resolved values, inputs' hashes)` (src/model/Model.ts, near line 270), and the cache key is
+   `hash(type, resolved values, inputs' hashes)` (src/model/Model.ts, near line 292), and the cache key is
    `stage:id:hash`. That is a *deep constructive trace*: in Mokhov, Mitchell and Peyton Jones's terms it is the
    Nix/Buck row of their Table 2, which has no early cut-off (§5.4). An edit that changes a value but not the solid
    still rebuilds everything below it. `docs/visual-programming.md` said otherwise; this PR corrects it. §4.2 has
@@ -58,8 +60,10 @@ ACM TOG 35(4), 2016) *(read)* and Trettner et al. (EMBER, ACM TOG 41(4), 2022) *
 meshes, and both propagate it across a region graph instead of querying each region.
 
 **What we take:**
-- The region graph already propagates (PR #274, stage 3). Where it cannot reach a region (a shell with no neighbour
-  decided), query the winding number on the exact faces, once per region, at one interior point.
+- The region graph would propagate decisions between neighbouring regions: PR #274 (open) builds it and counts its
+  conflicts, changing no result, and propagating through it is the rest of stage 3, parked until milestone 4 (the
+  owner's decisions of 2026-12-02 and 2026-12-13). Where propagation cannot reach a region (a shell with no neighbour
+  decided), or before it exists, query the winding number on the exact faces, once per region, at one interior point.
 - A value that is not within a stated distance of an integer is **reported**, never rounded and never voted on.
 - Their random rotation for tangent cases becomes `core/Jitter.ts`, so the result is the same on every run.
 - `MeshBVH` stays, as the search aid that skips far patches.
@@ -103,7 +107,7 @@ boxes apart, or normals that cannot be parallel, so no closed loop inside). At s
 
 ### 2.3 Booleans of many operands: decide once, skip what cannot matter
 
-This is phase 7 (#66), planned on the milestone branch. In short:
+This is phase 7 (#66), planned on the branch `claude/66-phase7-plan`. In short:
 - **Active zones** (Rossignac and Voelcker, ACM TOG 8(1), 1989) evaluated three-valued on the expression tree
   (QuickCSG, Douze, Franco and Raffin, 2015/2017), with boxes of sub-patches certified from the control points, so a
   pair of faces whose shared part cannot be on the result is never intersected (07-03).
@@ -224,7 +228,7 @@ section this file had; read them instead.
 | idea | section | where | effort | needs the owner |
 |---|---|---|---|---|
 | active zones and coincident operands | 2.3 | milestone 1, phase 7 (#66), planned | 3 plans | at 07-04's checkpoint |
-| report instead of vote in `classify` and `seamSides` | 1, 2.1 | #356 | days | which reading of "report" |
+| report instead of vote in `classify` and `seamSides` | 1, 2.1 | #356 | days | no: decided 2026-12-13 (#66) |
 | early cut-off from result hashes; no id in the cache key | 4.2 | #358, milestone 2 | about a week | no |
 | seeds from the certificate; oriented boxes | 2.2 | an issue, milestone 2, after phase 7 | 2 weeks | no |
 | winding numbers on trimmed faces | 2.1 | #357, milestone 3, with "Booleans of results" | 2 to 4 weeks | no |

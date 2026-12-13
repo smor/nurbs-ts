@@ -84,7 +84,8 @@ come from.
   Parametric Models in the Practice of Architecture*, PhD thesis, RMIT, 2013. Large Grasshopper models become
   unreadable without clusters and naming; modular ones are understood and changed faster. The case for groups from
   the first version.
-* **Incremental rebuilds.** A. Mokhov, N. Mitchell, S. Peyton Jones, "Build systems à la carte", *ICFP* 2018:
+* **Incremental rebuilds.** A. Mokhov, N. Mitchell, S. Peyton Jones, "Build systems à la carte: theory and
+  practice", *JFP* 30, 2020 (the journal version of their *ICFP* 2018 paper; the sections below are the journal's):
   `Model`'s cache is a build system with *deep* constructive traces: a feature's key hashes its type, its resolved
   values and its inputs' keys, not their results. That is the Nix/Buck row of the paper's Table 2, which has no early
   cut-off (§5.4): an edit that changes an upstream value but not its solid still rebuilds everything below it. Early
