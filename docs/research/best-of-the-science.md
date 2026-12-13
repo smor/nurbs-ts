@@ -2,7 +2,8 @@
 
 The owner asked, on the night of 2026-12-02: "find the best solutions to make the best NURBS engine, viewer and editor
 that science can do". This file answers it in one place. For each of the three it says what we do today (read from
-the code at main 902c59f; the line numbers below are main's at bea415b, 2026-12-13), what the literature does best, what fits our rules, and the order to take it in.
+the code at main 902c59f; the line numbers below are main's at bea415b, 2026-12-13), what the literature does best,
+what fits our rules, and the order to take it in.
 
 It builds on, and does not repeat, `docs/research/viewers.md` (the drawing stack, the scene and glTF),
 `docs/research/exact-view.md` (PR #262, the exact view, milestone 5) and `docs/research/foundations.md` (the geometry
