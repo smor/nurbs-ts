@@ -1,3 +1,23 @@
+# 02-08 handoff (2026-12-13, 12:30 UTC): the review's two blocking findings fixed; gate:fast green at 0dccc3a
+
+**The owner's decision, 2026-12-13 (on #194, issuecomment-7671671985):** each sample's runs are split over 21 pairs of
+short-lived processes, replacing the long-lived process per build of 2026-12-11.
+
+- **0dccc3a** (code): docs/check-pages.md no longer describes a long-lived process (step 1, the speed table section, the
+  ruled-out note on a child's start, the Kalibera and Jones reference); step 4 and the speed table cite
+  issuecomment-7671671985; "42" is the tool's default, not part of the even-count decision. speed.mjs's header and
+  PROCESSES comment say the same. Docs and comments only.
+- **The PR body draft**: the owner's decisions (warm-up, even count and balanced verdict, self-test: 2026-12-12;
+  Thue-Morse: issuecomment-7670186422; 21 short-lived pairs: issuecomment-7671671985) are split from the tool's own
+  choices (the settling edit; `--predictable-gc-schedule`, the recorded departure from `--single-threaded-gc`).
+  "Without an order effect" is gone. Known limits now say Thue-Morse is not a general fix, the browser self-test covers
+  one sample, the two unbuilt fixes go to the standing speed-check issue after PR 3, and `Scenes.part`'s WORK arrays live
+  for the module's life (up to twice the largest part) in the engine and the viewer's worker.
+- **gate:fast** on the clean committed tree at 0dccc3a (tree b4f353dfa23850a085e650fe717bb99ec5033e4a): exit 0; lint 44
+  warnings (cap 50); ratchets; audit:tools matches its baseline; **1449 untagged tests passing, then 109 @slow tests of
+  the 33 touched spec files passing, 0 failing** (`02-08-gate-0dccc3a.log`). The speed tables and pictures are unchanged
+  (no file under src/, editor/ or viewer/ changed since 1c5e0f5). The check page at d0fdf1d was not rebuilt.
+
 # 02-08 handoff (2026-12-13, 11:40 UTC): green. Node run 15 (1c5e0f5) and browser run 17 (d0fdf1d, Thue-Morse order) pass every row with passing self-tests; 32 pairs at 0 pixels; gate:fast green at d0fdf1d; the check page, PR body, SUMMARY and STATE written; one limit of the Thue-Morse order found and written down
 
 ## Where it stands (read this first)
