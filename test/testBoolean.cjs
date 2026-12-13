@@ -183,6 +183,25 @@ describe("verb.solid.BrepBoolean region graph (#250)", function(){
 		sides[1] = [true, false];
 		g.conflicts(at, 2).length.should.equal(0);
 	});
+
+	it("two boxes flush on a third's top face: one seam with each, and the line between them carries no rule", function(){
+		// A = [0,10]^3; B and C stand on A's top face, flush at x = 5. The two branches along x = 5 (A's top with B's
+		// side and with C's) are one cut of A's top: the footprints on either side of it flip with respect to both B
+		// and C, so the cut is mixed, and the exact results report no conflict
+		var RG = lib.RegionGraph, build = RG.build, g = null;
+		RG.build = function(){ g = build.apply(this, arguments); return g; };
+		try {
+			var solids = [BrepSolid.box([0,0,0],[10,10,10]), BrepSolid.box([2,2,5],[5,8,15]), BrepSolid.box([5,2,5],[8,8,15])];
+			[ [function(x){ return x[0] || x[1] || x[2]; }, 1180], [function(x){ return x[0] && !x[1] && !x[2]; }, 820] ].forEach(function(c){
+				var r = BrepBoolean.evaluate(solids, c[0]);
+				r.report.manifold.closedManifold.should.be.true();
+				r.report.volume.should.be.approximately(c[1], 1e-6);
+				r.report.regionConflicts.should.equal(0);
+				var top = g.links.filter(function(l){ var a = g.nodes[l.a], b = g.nodes[l.b]; return a.solid == 0 && b.solid == 0 && a.face == b.face && l.kind != "own"; });
+				top.map(function(l){ return l.kind + ":" + l.other; }).sort().should.eql(["mixed:-1", "seam:1", "seam:2"]);
+			});
+		} finally { RG.build = build; }
+	});
 });
 
 describe("verb.solid.BrepBoolean degenerate configurations", function(){

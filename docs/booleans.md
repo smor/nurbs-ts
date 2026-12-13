@@ -102,12 +102,17 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
    one-line wrappers, and the mug is `(body || handle) && !cavity`.
 
    Each region is classified on its own, and nothing yet ties neighbours' answers together. The rule that should
-   (Hoffmann, "Geometric and Solid Modeling", Morgan Kaufmann, 1989, section 4.2) is measured: `RegionGraph`
+   (Hoffmann, "Geometric and Solid Modeling", Morgan Kaufmann, 1989, chapter 4) is measured: `RegionGraph`
    (`src/solid/BooleanRegions.ts`) links two regions of one solid that share edges of the welded mesh. Across an own edge
    of the solid they lie on the same side of every other solid; across a seam with solid *j* they lie on opposite sides
    of *j*. `report.regionConflicts` counts the pairs of linked regions, and the solid, whose classification breaks that
    rule, each a region misclassified; `report.regionLinks` counts the links by kind (own, seam, mixed: a link that is
-   both, or whose cut has no single other solid, carries no rule). It changes no result. Carrying the exact seam sides
+   both, or whose cut has no single other solid, carries no rule; so is a cut that two coincident faces share, as where
+   two solids stand flush on a third's face, since the regions either side of it flip with respect to both). It changes
+   no result, and it costs no time: the graph reads only the edges that can border a region (each face's boundary and
+   its cuts), from the edge index (`LocalEdges`) that `BrepBoolean.regions` builds for its own grouping, which it made
+   faster than the map it replaced (measured 2026-12-13 on 25 unions of primitives, interleaved with main in one
+   process: 0.99 to 1.00 of main's time). Carrying the exact seam sides
    through the graph instead of classifying each region apart is stage 3 of #250, parked until milestone 4
    (`docs/plans/boolean-propagation.md`): on the fuzz cases, 9 evaluations have conflicts today.
 

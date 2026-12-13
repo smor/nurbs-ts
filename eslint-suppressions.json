@@ -562,7 +562,7 @@
       "count": 1
     },
     "@typescript-eslint/restrict-plus-operands": {
-      "count": 48
+      "count": 44
     },
     "@typescript-eslint/unbound-method": {
       "count": 1
