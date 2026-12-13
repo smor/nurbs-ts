@@ -53,6 +53,17 @@ const norm3 = ( p : Point ) : number => {
     return n2 != 0 ? Math.sqrt( n2 ) : n2;
 };
 
+// Reads by index as the strict compiler flag noUncheckedIndexedAccess (npm run audit:tools) sees them: `maybe` gives the
+// entry or undefined, for a guard; `item` gives an entry the walk knows is there (an index in range by construction), and
+// says so when it is not. Typed through `ArrayLike<T | undefined>`, so that the guard counts with the flag and without it.
+// Neither changes a value: the arithmetic and its order stay the walk's.
+const maybe = <T>( a : ArrayLike<T | undefined>, i : number ) : T | undefined => a[i];
+const item = <T>( a : ArrayLike<T | undefined>, i : number ) : T => {
+    const x = a[i];
+    if (x === undefined) throw new Error( "FaceEdges: no entry at " + String( i ) + " of " + String( a.length ) );
+    return x;
+};
+
 // Eval.rationalSurfacePoint on one surface, as a function of (u, v), giving the same bits: for control points of four
 // numbers (homogeneous 3D, every exact face's), Eval.surfacePointGivenNM's arithmetic in its order (Piegl and Tiller,
 // "The NURBS Book", 2nd ed., Springer 1997, algorithm A3.5: each u isoline summed from 0.0, then the isolines summed from
@@ -64,8 +75,9 @@ const norm3 = ( p : Point ) : number => {
 // error), goes through Eval.
 const pointsOf = ( s : NurbsSurfaceData ) : ( u : number, v : number ) => Point => {
     const degreeU = s.degreeU, degreeV = s.degreeV, controlPoints = s.controlPoints, knotsU = s.knotsU, knotsV = s.knotsV;
-    if (controlPoints.length == 0 || controlPoints[0].length == 0 || controlPoints[0][0].length != 4 || !Eval.areValidRelations( degreeU, controlPoints.length, knotsU.length )
-        || !Eval.areValidRelations( degreeV, controlPoints[0].length, knotsV.length )) return ( u, v ) => Eval.rationalSurfacePoint( s, u, v );
+    const row0 = maybe( controlPoints, 0 ), p00 = row0 === undefined ? undefined : maybe( row0, 0 );
+    if (row0 === undefined || p00 === undefined || p00.length != 4 || !Eval.areValidRelations( degreeU, controlPoints.length, knotsU.length )
+        || !Eval.areValidRelations( degreeV, row0.length, knotsV.length )) return ( u, v ) => Eval.rationalSurfacePoint( s, u, v );
     const n = knotsU.length - degreeU - 2, m = knotsV.length - degreeV - 2;
     const bu = new Float64Array( degreeU + 1 ), lu = new Float64Array( degreeU + 1 ), ru = new Float64Array( degreeU + 1 );
     const bv = new Float64Array( degreeV + 1 ), lv = new Float64Array( degreeV + 1 ), rv = new Float64Array( degreeV + 1 );
@@ -78,10 +90,10 @@ const pointsOf = ( s : NurbsSurfaceData ) : ( u : number, v : number ) => Point 
             let tx = 0.0, ty = 0.0, tz = 0.0, tw = 0.0;
             const vind = spanV - degreeV + l;
             for (let k = 0; k < degreeU + 1; k++) {
-                const c = bu[k], P = controlPoints[uind + k][vind] as [number, number, number, number];
+                const c = item( bu, k ), P = item( item( controlPoints, uind + k ), vind ) as [number, number, number, number];
                 tx = tx + c * P[0]; ty = ty + c * P[1]; tz = tz + c * P[2]; tw = tw + c * P[3];
             }
-            const c = bv[l];
+            const c = item( bv, l );
             x = x + c * tx; y = y + c * ty; z = z + c * tz; w = w + c * tw;
         }
         return [x / w, y / w, z / w];
@@ -94,13 +106,13 @@ const pointsOf = ( s : NurbsSurfaceData ) : ( u : number, v : number ) => Point 
 const basis = ( span : number, u : number, degree : number, knots : Array<number>, out : Float64Array, left : Float64Array, right : Float64Array ) : void => {
     out[0] = 1.0;
     for (let j = 1; j < degree + 1; j++) {
-        left[j] = u - knots[span + 1 - j];
-        right[j] = knots[span + j] - u;
+        left[j] = u - item( knots, span + 1 - j );
+        right[j] = item( knots, span + j ) - u;
         let saved = 0.0;
         for (let r = 0; r < j; r++) {
-            const temp = out[r] / (right[r + 1] + left[j - r]);
-            out[r] = saved + right[r + 1] * temp;
-            saved = left[j - r] * temp;
+            const temp = item( out, r ) / (item( right, r + 1 ) + item( left, j - r ));
+            out[r] = saved + item( right, r + 1 ) * temp;
+            saved = item( left, j - r ) * temp;
         }
         out[j] = saved;
     }
@@ -111,13 +123,13 @@ const basis = ( span : number, u : number, degree : number, knots : Array<number
 // differences, their squares summed from 0 in order, the root unless the sum is 0), without the transposed copy of the
 // control points and the difference array Analyze allocates.
 const closedIn = ( s : NurbsSurfaceData, uDir : boolean ) : boolean => {
-    const P = s.controlPoints, rows = P.length, cols = P[0].length;
+    const P = s.controlPoints, rows = P.length, cols = item( P, 0 ).length;
     const count = uDir ? cols : rows;
     for (let i = 0; i < count; i++) {
-        const a = uDir ? P[0][i] : P[i][0];
-        const b = uDir ? P[rows - 1][i] : P[i][cols - 1];
+        const a = uDir ? item( item( P, 0 ), i ) : item( item( P, i ), 0 );
+        const b = uDir ? item( item( P, rows - 1 ), i ) : item( item( P, i ), cols - 1 );
         let n2 = 0;
-        for (let j = 0; j < a.length; j++) { const d = a[j] - b[j]; n2 = n2 + d * d; }
+        for (let j = 0; j < a.length; j++) { const d = item( a, j ) - item( b, j ); n2 = n2 + d * d; }
         if (!((n2 != 0 ? Math.sqrt( n2 ) : n2) < Constants.EPSILON)) return false;
     }
     return true;
