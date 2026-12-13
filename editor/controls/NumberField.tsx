@@ -8,7 +8,7 @@
 // Two layouts: `compact` (a node row: a label you drag to scrub, the value with a bar showing where it sits in its
 // range, the unit) and full (a panel row: label, −, slider, +, value, unit, and the host's ⋯ button).
 import { useEffect, useRef, useState } from "react";
-import { clamp, format, scrubbed, stepped, stepFor, tidy } from "./math.js";
+import { clamp, format, scrubbed, stepped, tidy } from "./math.js";
 
 export interface NumberFieldProps {
     label : string;
@@ -251,4 +251,3 @@ export function ChoiceField( p : { label : string, value : number, options : Arr
     </span>;
 }
 
-export { stepFor };

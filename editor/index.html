@@ -10,17 +10,17 @@
 /* Layout: graph canvas on the left, 3D view + verdict + JSON on the right; stacked on phones. Drafting-table palette. */
 :root{
   --bg:#eef0f2; --panel:#ffffff; --ink:#1b2430; --muted:#5d6876; --line:#cfd5dc;
-  --accent:#1f6fb2; --solid:#8fa7bf; --num:#b26a1f;
+  --accent:#1f6fb2; --solid:#8fa7bf; --num:#b26a1f; --w-curve:#0a9275; --w-placement:#3d24a8; --w-text:#a81f6e;
   --ok:#2f7d4f; --ok-bg:#e3f2e8; --warn:#9a5b00; --warn-bg:#fbefd9; --bad:#b3261e; --bad-bg:#fbe3e1; --cache:#5d6876; --cache-bg:#eceff2; --built-bg:#e2edf8;
   --sans:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#12161b; --panel:#1a2028; --ink:#e3e8ee; --muted:#97a3b1; --line:#2c3540;
-  --accent:#6fb0ea; --solid:#7f97b0; --num:#e0a060;
+  --accent:#6fb0ea; --solid:#7f97b0; --num:#e0a060; --w-curve:#00d6a3; --w-placement:#6a58d6; --w-text:#e83381;
   --ok:#7fd3a0; --ok-bg:#16301f; --warn:#f0b860; --warn-bg:#352812; --bad:#f2a49c; --bad-bg:#3a1916; --cache:#97a3b1; --cache-bg:#222a33; --built-bg:#17293b; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#12161b; --panel:#1a2028; --ink:#e3e8ee; --muted:#97a3b1; --line:#2c3540;
-  --accent:#6fb0ea; --solid:#7f97b0; --num:#e0a060;
+  --accent:#6fb0ea; --solid:#7f97b0; --num:#e0a060; --w-curve:#00d6a3; --w-placement:#6a58d6; --w-text:#e83381;
   --ok:#7fd3a0; --ok-bg:#16301f; --warn:#f0b860; --warn-bg:#352812; --bad:#f2a49c; --bad-bg:#3a1916; --cache:#97a3b1; --cache-bg:#222a33; --built-bg:#17293b; color-scheme:dark}
 html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
@@ -39,6 +39,7 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .unit{font:11px var(--mono);color:var(--muted)}
 .row select{font:12px var(--sans);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:3px}
 .row .val.wide{width:150px}
+.row input.lit.bad{border-color:var(--bad);color:var(--bad);box-shadow:0 0 0 1px var(--bad) inset}
 .react-flow__minimap{background:var(--panel)}
 .canvas{min-width:0;min-height:0;border-right:1px solid var(--line)}
 .side{display:grid;grid-template-rows:minmax(240px,46%) auto minmax(0,1fr);min-width:0;min-height:0;background:var(--panel);
@@ -54,12 +55,25 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .piece-card{position:fixed;z-index:20;pointer-events:none;max-width:320px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;
   box-shadow:0 6px 24px rgb(0 0 0 / .14);padding:8px 10px;font:12px/1.4 var(--sans)}
 .piece-card b{font:600 12px var(--mono)}
+.piece-card code{font:12px var(--mono)}
 .piece-card dl{margin:6px 0 0;display:grid;gap:2px}
 .piece-card dl div{display:grid;grid-template-columns:92px 1fr;gap:6px}
 .piece-card dt{color:var(--muted)}
 .piece-card dd{margin:0}
+.piece-card.wire-card{overflow-wrap:anywhere}
 .toolbar .note{align-self:center;font:12px var(--sans);color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 8px}
+.toolbar .note{max-width:min(360px,100%);overflow-wrap:anywhere}
 .toolbar button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.toolbar button[aria-expanded="true"]{border-color:var(--accent)}
+/* the Port types legend: one 24px row for each type, its 14px dot in the family colour, its name, its family, and what converts into it */
+.legend{position:fixed;z-index:30;width:280px;box-sizing:border-box;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 10px 32px rgb(0 0 0 / .18);padding:8px 12px;font:12px var(--sans)}
+.legend ul{list-style:none;margin:0;padding:0}
+.legend li{display:flex;align-items:center;gap:6px;height:24px;white-space:nowrap}
+.legend i{display:block;width:14px;height:14px;border-radius:50%;flex:0 0 auto}
+.legend b{font:500 12px var(--mono);min-width:64px}
+.legend .fam{color:var(--muted)}
+.legend .from{margin-left:auto;font:11.5px var(--mono);color:var(--muted)}
 .layout.big{grid-template-columns:190px minmax(0,0.7fr) minmax(360px,2.2fr)}
 .layout.big .side{grid-template-rows:minmax(300px,72%) auto minmax(0,1fr)}
 .readout{padding:10px max(16px,env(safe-area-inset-left,0px)) 6px 16px;border-bottom:1px solid var(--line)}
@@ -78,7 +92,26 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
   --xy-controls-button-color:var(--ink);--xy-controls-button-border-color:var(--line);--xy-background-pattern-dots-color:var(--line);--xy-attribution-background-color:transparent}
 .react-flow__edge.e-number path{stroke:var(--num);stroke-width:2}
 .react-flow__edge.e-solid path{stroke:var(--solid);stroke-width:3}
+.react-flow__edge.e-curve path{stroke:var(--w-curve);stroke-width:2}
+.react-flow__edge.e-integer path{stroke:var(--num);stroke-width:2}
+.react-flow__edge.e-domain path{stroke:var(--num);stroke-width:2}
+.react-flow__edge.e-boolean path{stroke:var(--num);stroke-width:2}
+.react-flow__edge.e-point path{stroke:var(--w-placement);stroke-width:2}
+.react-flow__edge.e-vector path{stroke:var(--w-placement);stroke-width:2}
+.react-flow__edge.e-plane path{stroke:var(--w-placement);stroke-width:2}
+.react-flow__edge.e-surface path{stroke:var(--solid);stroke-width:3}
+.react-flow__edge.e-mesh path{stroke:var(--solid);stroke-width:3}
+.react-flow__edge.e-text path{stroke:var(--w-text);stroke-width:2}
+.react-flow__edge.e-colour path{stroke:var(--w-text);stroke-width:2}
+.react-flow__edge.e-geometry path{stroke:var(--ink);stroke-width:2}
+.react-flow__edge.e-failed path{stroke:var(--bad);stroke-width:3}
 .react-flow__edge.selected path{stroke:var(--accent)}
+/* the chip of a wire: a converted wire's at rest, a type's on hover, focus and selection, a failed wire's in the bad colour; 16px high, never interactive, no dash */
+.wire-chip{position:absolute;display:flex;align-items:center;gap:4px;height:16px;padding:0 8px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;
+  background:var(--panel);color:var(--ink);font:500 11.5px var(--mono);white-space:nowrap;pointer-events:none}
+.wire-chip i{display:block;width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:var(--ink)}
+.wire-chip.failed{border-color:var(--bad);color:var(--bad)}
+.wire-chip.failed i{background:var(--bad)}
 .gn{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-width:230px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .gn.shown{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
 .gn-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px 0;cursor:grab}
@@ -110,11 +143,33 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .row .val:focus-visible,.show:focus-visible,.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .expr-tag{font:11px var(--mono);color:var(--num);width:86px}
 .wired{font:12px var(--mono);color:var(--muted)}
+.wired.bad{color:var(--bad)}
+.row .wired{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ty{font:11.5px var(--mono);color:var(--muted)}
 .show{margin-right:auto;font:500 11.5px var(--sans);border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:3px;padding:2px 8px;cursor:pointer}
 .out-toggle{margin-right:6px}
+.out-value{margin-right:auto;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12px var(--mono);font-variant-numeric:tabular-nums}
+.out-value .swatch{display:inline-block;vertical-align:middle;margin-right:6px;pointer-events:none;cursor:default}
+.show:disabled{opacity:.45;cursor:not-allowed}
 .show[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--panel)}
 .react-flow__handle{width:10px;height:10px;border:2px solid var(--panel)}
 .react-flow__handle.h-number{background:var(--num)} .react-flow__handle.h-solid{background:var(--solid)}
+.react-flow__handle.h-curve{background:var(--w-curve)}
+.react-flow__handle.h-integer{background:var(--num)}
+.react-flow__handle.h-domain{background:var(--num)}
+.react-flow__handle.h-boolean{background:var(--num)}
+.react-flow__handle.h-point{background:var(--w-placement)}
+.react-flow__handle.h-vector{background:var(--w-placement)}
+.react-flow__handle.h-plane{background:var(--w-placement)}
+.react-flow__handle.h-surface{background:var(--solid)}
+.react-flow__handle.h-mesh{background:var(--solid)}
+.react-flow__handle.h-text{background:var(--w-text)}
+.react-flow__handle.h-colour{background:var(--w-text)}
+.react-flow__handle.h-geometry{background:var(--ink)}
+/* dragging a wire: every port says whether the wire fits it (a ring, 2px for as it is and 1px through a conversion) or not (faded); never a dash, never colour alone */
+.react-flow .react-flow__handle.drag-exact{outline:2px solid var(--accent);outline-offset:2px}
+.react-flow .react-flow__handle.drag-converted{outline:1px solid var(--accent);outline-offset:2px}
+.react-flow .react-flow__handle.drag-refused{opacity:.35;cursor:not-allowed}
 .pill{font:500 11px var(--mono);padding:1px 7px;border-radius:10px;text-transform:uppercase;letter-spacing:.04em}
 .pill.built{background:var(--built-bg);color:var(--accent)} .pill.cached{background:var(--cache-bg);color:var(--cache)}
 .pill.idle{background:var(--cache-bg);color:var(--muted)} .pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)}

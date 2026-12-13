@@ -18,7 +18,7 @@ type P = ArrayLike<number>;
 
 /** The sign convention of robust-in-sphere: negative when d lies inside the circle through a, b, c (for the
  * orientation cdt2d hands it). */
-export function inCircle( a : P, b : P, c : P, d : P ) : number {
+function inCircle( a : P, b : P, c : P, d : P ) : number {
     const adx = a[0] - d[0], ady = a[1] - d[1];
     const bdx = b[0] - d[0], bdy = b[1] - d[1];
     const cdx = c[0] - d[0], cdy = c[1] - d[1];
