@@ -18,6 +18,21 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 `npm run check` still runs every check and every test in one go.
 
+### What the pre-push hook tests
+
+`.githooks/pre-push` runs the shared check (nothing is pushed to main), then hands git's lines to
+`scripts/push-gate.mjs` (#340). `gate:fast` tests the checked-out folder, so the hook runs it only when that folder is
+exactly what the push sends:
+
+- every ref the push sends must be `HEAD`. A push of another ref (`git push origin other:branch`) is refused, with the
+  command that tests it: check that ref out (or make a worktree of it) and push from there;
+- the working tree must hold nothing beside `HEAD`: no tracked change and no untracked file (ignored files, such as
+  `dist/`, do not count). Otherwise the push is refused and the files are named: commit them, or `git stash -u`;
+- a delete (`git push origin :branch`) sends no tree and is not tested; a push that only deletes runs no gate.
+
+When both hold, `gate:fast` runs as before and its exit code decides the push. So a green push vouches for the tree
+that left the machine, and a `Tested-Tree` trailer written from it names that tree.
+
 ### What the fast level runs
 
 The quick steps (layers, lint, ratchets, `audit:tools`, the build) always run. The untagged tests are chosen by what

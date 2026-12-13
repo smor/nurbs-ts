@@ -468,4 +468,112 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.match(/exactOptionalPropertyTypes was dropped/);
 		});
 	});
+
+	// The pre-push gate (#340): gate:fast tests the checked-out folder, so the hook runs it only when that folder is
+	// what the push sends. Real pushes to a bare remote, through a hook that pipes git's lines to push-gate.mjs with a
+	// stand-in gate that prints the tree it saw.
+	describe('push-gate runs gate:fast only on what the push sends', function(){
+		var dir, remote;
+		var ZERO = '0000000000000000000000000000000000000000';
+		beforeEach(function(){
+			dir = tmp();
+			remote = tmp();
+			git(remote, 'init', '-q', '--bare');
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'src/core/Vec.ts', 'export const v = 1;\n');
+			write(dir, 'docs/x.md', 'a doc\n');
+			write(dir, '.gitignore', 'dist/\n');
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'remote', 'add', 'origin', remote);
+			// the hook as .githooks/pre-push calls it, the gate replaced by one that prints the tree it tested
+			var gate = "process.stdout.write('GATE RAN on ' + require('child_process').execFileSync('git', [ 'rev-parse', 'HEAD^{tree}' ], { encoding : 'utf8' }))";
+			write(dir, 'hooks/pre-push', '#!/bin/sh\nexec ' + JSON.stringify(process.execPath) + ' ' + JSON.stringify(path.join(scripts, 'push-gate.mjs')) +
+				' --run ' + JSON.stringify(process.execPath) + " -e '" + gate.replace(/'/g, "'\\''") + "'\n");
+			fs.chmodSync(path.join(dir, 'hooks/pre-push'), 0o755);
+			git(dir, 'config', 'core.hooksPath', 'hooks');
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'the hook');
+			git(dir, 'checkout', '-q', '-b', 'docs');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); fs.rmSync(remote, { recursive : true, force : true }); });
+
+		var push = function(){
+			var args = [ '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'push', '-q', 'origin' ].concat(Array.prototype.slice.call(arguments));
+			return child.spawnSync('git', args, { cwd : dir, encoding : 'utf8', env : env });
+		};
+		var onRemote = function(ref){ return child.spawnSync('git', [ 'rev-parse', '--verify', '-q', ref ], { cwd : remote, encoding : 'utf8', env : env }).stdout.trim(); };
+
+		it('a push of a clean HEAD runs the gate on the tree it sends, and a failing gate stops the push', function(){
+			write(dir, 'docs/x.md', 'a doc, changed\n');
+			git(dir, 'commit', '-q', '-am', 'docs');
+			var r = push('HEAD:docs');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'HEAD^{tree}').trim());
+			onRemote('docs').should.equal(git(dir, 'rev-parse', 'HEAD').trim());
+			// the gate's own exit code decides the push
+			var head = git(dir, 'rev-parse', 'HEAD').trim();
+			var red = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--run', process.execPath, '-e', 'process.exit(3)' ],
+				{ cwd : dir, input : 'refs/heads/docs ' + head + ' refs/heads/docs ' + ZERO + '\n', encoding : 'utf8', env : env });
+			red.status.should.equal(3);
+		});
+
+		it('a push of another ref, from a docs-only checkout, is refused with the reason, and nothing reaches the remote', function(){
+			git(dir, 'checkout', '-q', '-b', 'source', 'main');
+			write(dir, 'src/core/Vec.ts', 'export const v = 2;\n');
+			git(dir, 'commit', '-q', '-am', 'source');
+			git(dir, 'checkout', '-q', 'docs');
+			var r = push('source:source');
+			r.status.should.not.equal(0);
+			r.stdout.should.not.containEql('GATE RAN');
+			r.stderr.should.containEql('push refused');
+			r.stderr.should.match(/refs\/heads\/source \([0-9a-f]{8}\) is not HEAD/);
+			r.stderr.should.containEql('git checkout source && git push origin HEAD:source');
+			onRemote('source').should.equal('');
+		});
+
+		it('a push with uncommitted source edits, or an untracked file, beside a doc-only HEAD is refused and names them', function(){
+			write(dir, 'docs/x.md', 'a doc, changed\n');
+			git(dir, 'commit', '-q', '-am', 'docs');
+			write(dir, 'src/core/Vec.ts', 'export const v = 3;\n');
+			write(dir, 'src/core/New.ts', 'export const n = 1;\n');
+			var r = push('HEAD:docs');
+			r.status.should.not.equal(0);
+			r.stdout.should.not.containEql('GATE RAN');
+			r.stderr.should.containEql('the working tree has 2 changes beside HEAD');
+			r.stderr.should.containEql('M src/core/Vec.ts');
+			r.stderr.should.containEql('?? src/core/New.ts');
+			onRemote('docs').should.equal('');
+			// an ignored file does not count: the same push passes once the edits are set aside
+			write(dir, 'dist/index.js', 'built\n');
+			git(dir, 'stash', '-q', '-u');
+			push('HEAD:docs').status.should.equal(0);
+		});
+
+		it('a delete is not tested, and a push that only deletes runs no gate', function(){
+			push('HEAD:old').status.should.equal(0);
+			write(dir, 'src/core/Vec.ts', 'export const v = 4;\n');   // a dirty tree would refuse a push that sends a tree
+			var r = push(':old');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.not.containEql('GATE RAN');
+			onRemote('old').should.equal('');
+			// the lines git gives the hook: a delete beside a sent HEAD still tests the HEAD
+			var head = git(dir, 'rev-parse', 'HEAD').trim();
+			git(dir, 'checkout', '-q', '--', '.');
+			var lines = '(delete) ' + ZERO + ' refs/heads/gone ' + head + '\nrefs/heads/docs ' + head + ' refs/heads/docs ' + ZERO + '\n';
+			var both = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--run', process.execPath, '-e', "console.log('GATE RAN')" ],
+				{ cwd : dir, input : lines, encoding : 'utf8', env : env });
+			both.status.should.equal(0, both.stderr);
+			both.stdout.should.containEql('GATE RAN');
+		});
+
+		it('the repository\'s own pre-push hook hands its lines to push-gate.mjs after the shared check', function(){
+			var hook = fs.readFileSync(path.join(__dirname, '..', '.githooks', 'pre-push'), 'utf8').split('\n');
+			var shared = hook.findIndex(function(l){ return /smor\/pre-push/.test(l); });
+			var gate = hook.findIndex(function(l){ return /\$input.*\|\s*node .*scripts\/push-gate\.mjs/.test(l); });
+			shared.should.be.above(-1);
+			gate.should.be.above(shared);
+			hook.join('\n').should.not.match(/^npm run[^\n]*gate:fast/m);
+		});
+	});
 });

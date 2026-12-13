@@ -1,0 +1,51 @@
+// The pre-push gate (#340): run `npm run gate:fast` only when what it tests is what the push sends.
+//
+// The hook (.githooks/pre-push) pipes git's pre-push lines here, one per ref: `<local ref> <local sha> <remote ref>
+// <remote sha>`. gate:fast tests the checked-out folder, so a push can only be vouched for when every sha it sends is
+// HEAD and the folder holds nothing beside HEAD. Otherwise the push is refused, with the reason and the way out:
+//   - a pushed sha that is not HEAD (`git push origin other:branch`): check that ref out, or push from a worktree of it;
+//   - a working tree with changes beside HEAD, tracked or untracked (ignored files do not count): commit or stash them.
+// A delete (local sha all zeros) sends no tree and is not tested; a push that only deletes runs no gate.
+//
+// `--run <command...>` replaces the gate command (the tests use it); the default is `npm run --silent gate:fast`.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+const args = process.argv.slice(2);
+const at = args.indexOf('--run');
+const gate = at >= 0 ? args.slice(at + 1) : [ 'npm', 'run', '--silent', 'gate:fast' ];
+
+const git = (...a) => execFileSync('git', a, { encoding : 'utf8' }).trim();
+const ZERO = /^0+$/;
+
+const pushed = readFileSync(0, 'utf8').split('\n').map(l => l.trim().split(/\s+/)).filter(p => p.length >= 4);
+const sent = pushed.filter(([ , sha ]) => !ZERO.test(sha));
+if (sent.length === 0) {
+	console.log(`push-gate: ${pushed.length === 0 ? 'nothing pushed' : 'only deletes'}, no gate to run`);
+	process.exit(0);
+}
+
+const head = git('rev-parse', 'HEAD');
+const problems = [];
+for (const [ localRef, sha, remoteRef ] of sent) {
+	if (sha !== head) {
+		problems.push(`${localRef} (${sha.slice(0, 8)}) is not HEAD (${head.slice(0, 8)}), and gate:fast tests the checked-out folder.\n` +
+			`  Test it first: git checkout ${localRef.replace(/^refs\/heads\//, '')} && git push origin HEAD:${remoteRef.replace(/^refs\/heads\//, '')}\n` +
+			`  or from a worktree of it: git worktree add ../push-${sha.slice(0, 8)} ${sha} and push from there.`);
+	}
+}
+// --untracked-files=all names each new file; ignored files are left out, as gate:fast leaves them out
+const dirty = git('status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean);
+if (dirty.length > 0) {
+	const shown = dirty.slice(0, 10).map(l => `    ${l}`).join('\n') + (dirty.length > 10 ? `\n    … and ${dirty.length - 10} more` : '');
+	problems.push(`the working tree has ${dirty.length} change${dirty.length === 1 ? '' : 's'} beside HEAD, which gate:fast would test but the push does not send:\n${shown}\n` +
+		'  Commit them, or set them aside (git stash -u), then push again.');
+}
+if (problems.length > 0) {
+	console.error(`push refused: gate:fast cannot vouch for this push.\n- ${problems.join('\n- ')}`);
+	process.exit(1);
+}
+
+console.log(`push-gate: testing HEAD ${head.slice(0, 8)}, clean, for ${sent.map(([ , , r ]) => r.replace(/^refs\/heads\//, '')).join(', ')}`);
+const r = spawnSync(gate[0], gate.slice(1), { stdio : 'inherit' });
+process.exit(r.status ?? 1);
