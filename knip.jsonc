@@ -13,7 +13,10 @@
         "{editor,viewer,playground}/build.mjs",
         "scripts/**/*.mjs",
         "examples/*.mjs",
-        "test/**/*.cjs"
+        "test/**/*.cjs",
+        // parked modules out of the entry point, loaded by their specs through dist/ (test/testIGA.cjs requires
+        // dist/experimental/IGA.js), a path knip does not map back to src/
+        "src/experimental/*.ts"
       ],
       "project": [
         "src/**/*.ts",
