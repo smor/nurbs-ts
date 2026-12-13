@@ -28,17 +28,19 @@ on the PATH set there, or the night fails at once with `command not found` (507'
 ### What the pre-push hook tests
 
 `.githooks/pre-push` runs the shared check (nothing is pushed to main), then hands git's lines to
-`scripts/push-gate.mjs` (#340). `gate:fast` tests the checked-out folder, so the hook runs it only when that folder is
-exactly what the push sends:
+`scripts/push-gate.mjs` (#340), which vouches for each commit the push sends, not for the folder that is checked out:
 
-- every ref the push sends must be `HEAD` (an annotated tag counts by the commit it names). A push of another ref (`git push origin other:branch`) is refused, with the
-  command that tests it: check that ref out (or make a worktree of it) and push from there;
-- the working tree must hold nothing beside `HEAD`: no tracked change and no untracked file (ignored files, such as
-  `dist/`, do not count). Otherwise the push is refused and the files are named: commit them, or `git stash -u`;
-- a delete (`git push origin :branch`) sends no tree and is not tested; a push that only deletes runs no gate.
+- `HEAD`, with nothing beside it in the working tree: `gate:fast` runs in place, as before. A tracked change or an
+  untracked file beside `HEAD` (ignored files, such as `dist/`, do not count) refuses the push and is named, since
+  `gate:fast` would test it and the push does not send it: commit it, or `git stash -u`;
+- another commit whose `Tested-Tree:` trailer names its own tree (what `wb commit` writes from its gate run): it passed
+  on exactly that tree, and is not run again;
+- any other commit (`git push origin other:branch`, or a landing that `wb land` retested on a newer main, which keeps
+  the old trailer): `gate:fast` runs on it in a scratch worktree, after its own `npm ci --prefer-offline` (a link to this
+  checkout's `node_modules` would lead the workspace packages back here), and the worktree is removed afterwards;
+- an annotated tag counts by the commit it names; a delete (`git push origin :branch`) sends no tree and is not tested.
 
-When both hold, `gate:fast` runs as before and its exit code decides the push. So a green push vouches for the tree
-that left the machine, and a `Tested-Tree` trailer written from it names that tree.
+A red gate on any of them refuses the push. So a green push vouches for every tree that left the machine.
 
 ### What the fast level runs
 

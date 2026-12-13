@@ -4,5 +4,6 @@ set -e
 # The shared check first (smor/.github): nothing is pushed to main.
 input=$(cat)
 printf '%s\n' "$input" | "$(dirname "$0")/smor/pre-push" "$@"
-# Then gate:fast, only when the checked-out folder is what the push sends (#340, test/README.md).
-printf '%s\n' "$input" | node "$(git rev-parse --show-toplevel)/scripts/push-gate.mjs" --remote "${1:-origin}"
+# Then gate:fast on each commit the push sends: in place for a clean HEAD, by its Tested-Tree trailer, or in a scratch
+# worktree (#340, test/README.md).
+printf '%s\n' "$input" | node "$(git rev-parse --show-toplevel)/scripts/push-gate.mjs"

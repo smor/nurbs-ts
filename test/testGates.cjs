@@ -472,7 +472,7 @@ describe("Gates: the two test levels", function(){
 	// The pre-push gate (#340): gate:fast tests the checked-out folder, so the hook runs it only when that folder is
 	// what the push sends. Real pushes to a bare remote, through a hook that pipes git's lines to push-gate.mjs with a
 	// stand-in gate that prints the tree it saw.
-	describe('push-gate runs gate:fast only on what the push sends', function(){
+	describe('push-gate runs gate:fast on each commit the push sends', function(){
 		var dir, remote;
 		var ZERO = '0000000000000000000000000000000000000000';
 		beforeEach(function(){
@@ -489,7 +489,7 @@ describe("Gates: the two test levels", function(){
 			// the hook as .githooks/pre-push calls it, the gate replaced by one that prints the tree it tested
 			var gate = "process.stdout.write('GATE RAN on ' + require('child_process').execFileSync('git', [ 'rev-parse', 'HEAD^{tree}' ], { encoding : 'utf8' }))";
 			write(dir, 'hooks/pre-push', '#!/bin/sh\nexec ' + JSON.stringify(process.execPath) + ' ' + JSON.stringify(path.join(scripts, 'push-gate.mjs')) +
-				' --remote "$1" --run ' + JSON.stringify(process.execPath) + " -e '" + gate.replace(/'/g, "'\\''") + "'\n");
+				' --run ' + JSON.stringify(process.execPath) + " -e '" + gate.replace(/'/g, "'\\''") + "'\n");
 			fs.chmodSync(path.join(dir, 'hooks/pre-push'), 0o755);
 			git(dir, 'config', 'core.hooksPath', 'hooks');
 			git(dir, 'add', '-A');
@@ -515,28 +515,39 @@ describe("Gates: the two test levels", function(){
 			var head = git(dir, 'rev-parse', 'HEAD').trim();
 			var red = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--run', process.execPath, '-e', 'process.exit(3)' ],
 				{ cwd : dir, input : 'refs/heads/docs ' + head + ' refs/heads/docs ' + ZERO + '\n', encoding : 'utf8', env : env });
-			red.status.should.equal(3);
+			red.status.should.equal(1);
+			red.stderr.should.containEql('push refused: gate:fast failed');
 		});
 
-		it('a push of another ref, from a docs-only checkout, is refused with the reason, and nothing reaches the remote', function(){
+		it('a push of another ref, from a docs-only checkout, runs the gate on that ref\'s own tree in a scratch worktree', function(){
 			git(dir, 'checkout', '-q', '-b', 'source', 'main');
 			write(dir, 'src/core/Vec.ts', 'export const v = 2;\n');
 			git(dir, 'commit', '-q', '-am', 'source');
 			git(dir, 'checkout', '-q', 'docs');
-			git(dir, 'tag', 'source', 'main');   // a tag of the same name: the advice must still pick the branch
-			var r = push('refs/heads/source:source');
-			r.status.should.not.equal(0);
-			r.stdout.should.not.containEql('GATE RAN');
-			r.stderr.should.containEql('push refused');
-			r.stderr.should.match(/refs\/heads\/source \([0-9a-f]{8}\) is not HEAD/);
-			r.stderr.should.containEql('git checkout source && git push -- origin refs/heads/source:source');
-			onRemote('source').should.equal('');
-			// the advice, pasted as printed, tests the branch and pushes it
-			var advice = /Test it first: (.*)$/m.exec(r.stderr)[1];
-			var done = child.spawnSync('sh', [ '-c', advice ], { cwd : dir, encoding : 'utf8', env : env });
-			done.status.should.equal(0, done.stderr);
-			done.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'refs/heads/source^{tree}').trim());
-			onRemote('source').should.equal(git(dir, 'rev-parse', 'refs/heads/source').trim());
+			write(dir, 'scratch.txt', 'an untracked file in the checkout: the scratch worktree does not see it\n');
+			var r = push('source:source');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.match(/testing [0-9a-f]{8} for source in a scratch worktree/);
+			r.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'source^{tree}').trim());
+			r.stdout.should.not.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'HEAD^{tree}').trim());
+			onRemote('source').should.equal(git(dir, 'rev-parse', 'source').trim());
+			// the scratch worktree is gone, and the checkout is as it was
+			git(dir, 'worktree', 'list', '--porcelain').match(/^worktree /gm).length.should.equal(1);
+			git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').trim().should.equal('docs');
+		});
+
+		it('a red gate in the scratch worktree refuses the push and still removes the worktree', function(){
+			git(dir, 'checkout', '-q', '-b', 'source', 'main');
+			write(dir, 'RED', 'this tree fails its gate\n');
+			git(dir, 'add', 'RED');
+			git(dir, 'commit', '-q', '-m', 'red');
+			git(dir, 'checkout', '-q', 'docs');
+			var head = git(dir, 'rev-parse', 'source').trim();
+			var red = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--run', process.execPath, '-e', "process.exit(require('fs').existsSync('RED') ? 1 : 0)" ],
+				{ cwd : dir, input : 'refs/heads/source ' + head + ' refs/heads/source ' + ZERO + '\n', encoding : 'utf8', env : env });
+			red.status.should.equal(1);
+			red.stderr.should.match(/push refused: gate:fast failed on [0-9a-f]{8} \(for source\)/);
+			git(dir, 'worktree', 'list', '--porcelain').match(/^worktree /gm).length.should.equal(1);
 		});
 
 		it('a push with uncommitted source edits, or an untracked file, beside a doc-only HEAD is refused and names them', function(){
@@ -574,40 +585,51 @@ describe("Gates: the two test levels", function(){
 			both.stdout.should.containEql('GATE RAN');
 		});
 
-		it('an annotated tag that names HEAD is tested on HEAD, and the advice names the remote the push went to', function(){
+		it('an annotated tag counts by the commit it names: on HEAD it is tested in place, elsewhere in a scratch worktree', function(){
 			git(dir, 'tag', '-a', 'v1', '-m', 'v1');
 			var r = push('v1');
 			r.status.should.equal(0, r.stderr);
+			r.stdout.should.containEql('testing HEAD');
 			r.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'HEAD^{tree}').trim());
 			git(dir, 'tag', '-a', 'v0', '-m', 'v0', 'main~1');
-			git(dir, 'remote', 'add', 'other', remote);
-			r = child.spawnSync('git', [ 'push', '-q', 'other', 'v0' ], { cwd : dir, encoding : 'utf8', env : env });
-			r.status.should.not.equal(0);
-			r.stderr.should.match(/refs\/tags\/v0 \([0-9a-f]{8}\) is not HEAD/);
-			r.stderr.should.containEql('git checkout refs/tags/v0 && git push -- other refs/tags/v0:refs/tags/v0');
-			// a branch of the same name would win a checkout by the short name: the advice keeps refs/tags/
-			git(dir, 'branch', 'v0');
-			r = child.spawnSync('git', [ 'push', '-q', 'origin', 'refs/tags/v0' ], { cwd : dir, encoding : 'utf8', env : env });
-			r.status.should.not.equal(0);
-			r.stderr.should.containEql('git checkout refs/tags/v0 &&');
+			r = push('v0');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.match(/for refs\/tags\/v0 in a scratch worktree/);
+			r.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'main~1^{tree}').trim());
 		});
 
-		it('the advice quotes a name that is not a plain shell word, and a remote named --run cannot choose the command', function(){
-			git(dir, 'branch', 'a;b', 'main~1');
-			var r = push('a;b:a;b');
-			r.status.should.not.equal(0);
-			r.stderr.should.containEql("git checkout 'a;b' && git push -- origin 'refs/heads/a;b:a;b'");
+		it('a commit whose Tested-Tree trailer names its own tree passes without a second run; a stale trailer is tested', function(){
+			git(dir, 'checkout', '-q', '-b', 'landing', 'main');
+			write(dir, 'src/core/Vec.ts', 'export const v = 6;\n');
+			git(dir, 'add', '-A');
+			var tree = git(dir, 'write-tree').trim();
+			git(dir, 'commit', '-q', '-m', 'tested by wb commit\n\nTested-Tree: ' + tree);
+			git(dir, 'checkout', '-q', 'docs');
+			var r = push('landing:landing');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.containEql('passed its gate on this very tree (its Tested-Tree trailer), not run again');
+			r.stdout.should.not.containEql('GATE RAN');
+			// picked onto another base, as wb land does after main moved: the trailer names the old tree, so it is tested
+			write(dir, 'docs/x.md', 'main moved\n');
+			git(dir, 'commit', '-q', '-am', 'main moved');
+			git(dir, 'checkout', '-q', '-b', 'picked', 'docs');
+			git(dir, 'cherry-pick', 'landing');
+			git(dir, 'checkout', '-q', 'docs');
+			r = push('picked:picked');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.match(/for picked in a scratch worktree/);
+			r.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'picked^{tree}').trim());
+		});
+
+		it('the script takes no argument but --run: anything else, even one the hook never passes, stops it', function(){
 			var head = git(dir, 'rev-parse', 'HEAD').trim();
-			var line = 'refs/heads/docs ' + head + ' refs/heads/docs ' + ZERO + '\n';
-			var forged = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--remote', '--run', process.execPath, '-e', "console.log('FORGED GATE')" ],
-				{ cwd : dir, input : line, encoding : 'utf8', env : env });
-			forged.status.should.equal(2);
-			forged.stdout.should.not.containEql('FORGED GATE');
-			forged.stderr.should.containEql('unexpected argument');
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), 'origin', '--run', process.execPath, '-e', "console.log('FORGED GATE')" ],
+				{ cwd : dir, input : 'refs/heads/docs ' + head + ' refs/heads/docs ' + ZERO + '\n', encoding : 'utf8', env : env });
+			r.status.should.equal(2);
+			r.stdout.should.not.containEql('FORGED GATE');
+			r.stderr.should.containEql('unexpected argument');
 		});
 
-		// the repository's own hooks, copied in with the script, and `npm` replaced on the PATH by a stand-in that says
-		// what it was asked to run: the wiring of .githooks/pre-push (its input, the shared check, the pipe) runs for real
 		it('the repository\'s own pre-push hook runs the shared check, then gate:fast only on a clean HEAD', function(){
 			var root = path.join(__dirname, '..');
 			[ '.githooks/pre-push', '.githooks/smor/pre-push', 'scripts/push-gate.mjs' ].forEach(function(f){
