@@ -28,7 +28,8 @@ on the PATH set there, or the night fails at once with `command not found` (507'
 ### What the pre-push hook tests
 
 `.githooks/pre-push` runs the shared check (nothing is pushed to main), then hands git's lines to
-`scripts/push-gate.mjs` (#340), which vouches for each commit the push sends, not for the folder that is checked out:
+`scripts/push-gate.mjs` (#340), which vouches for the commit each pushed ref points to (its tip, not every commit
+below it, as for a PR), not for the folder that is checked out:
 
 - `HEAD`, with nothing beside it in the working tree: `gate:fast` runs in place, as before. A tracked change or an
   untracked file beside `HEAD` (ignored files, such as `dist/`, do not count) refuses the push and is named, since
@@ -40,7 +41,8 @@ on the PATH set there, or the night fails at once with `command not found` (507'
   checkout's `node_modules` would lead the workspace packages back here), and the worktree is removed afterwards;
 - an annotated tag counts by the commit it names; a delete (`git push origin :branch`) sends no tree and is not tested.
 
-A red gate on any of them refuses the push. So a green push vouches for every tree that left the machine.
+A red gate on any of them refuses the push, and so does Ctrl-C (the scratch worktree is still removed). So a green push
+vouches for the tree at the tip of every ref that left the machine.
 
 ### What the fast level runs
 

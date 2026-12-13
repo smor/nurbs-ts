@@ -550,6 +550,20 @@ describe("Gates: the two test levels", function(){
 			git(dir, 'worktree', 'list', '--porcelain').match(/^worktree /gm).length.should.equal(1);
 		});
 
+		it('Ctrl-C during a scratch-worktree gate refuses the push and still removes the worktree', function(){
+			git(dir, 'checkout', '-q', '-b', 'source', 'main');
+			write(dir, 'src/core/Vec.ts', 'export const v = 7;\n');
+			git(dir, 'commit', '-q', '-am', 'source');
+			git(dir, 'checkout', '-q', 'docs');
+			var tip = git(dir, 'rev-parse', 'source').trim();
+			// the stand-in gate signals its parent as a terminal's Ctrl-C would, then finishes green
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--run', process.execPath, '-e', "process.kill(process.ppid, 'SIGINT'); setTimeout(function(){}, 200)" ],
+				{ cwd : dir, input : 'refs/heads/source ' + tip + ' refs/heads/source ' + ZERO + '\n', encoding : 'utf8', env : env });
+			r.status.should.equal(130, r.stderr);
+			r.stderr.should.containEql('push refused: interrupted (SIGINT); the scratch worktree was removed');
+			git(dir, 'worktree', 'list', '--porcelain').match(/^worktree /gm).length.should.equal(1);
+		});
+
 		it('a push with uncommitted source edits, or an untracked file, beside a doc-only HEAD is refused and names them', function(){
 			write(dir, 'docs/x.md', 'a doc, changed\n');
 			git(dir, 'commit', '-q', '-am', 'docs');

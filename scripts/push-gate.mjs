@@ -1,7 +1,8 @@
-// The pre-push gate (#340): vouch for each commit a push sends, not for the folder that happens to be checked out.
+// The pre-push gate (#340): vouch for the commit each pushed ref points to, not for the folder that happens to be checked
+// out. Like the PR flow it guards, it gates each ref's tip, not every commit below it.
 //
 // The hook (.githooks/pre-push) pipes git's pre-push lines here, one per ref: `<local ref> <local sha> <remote ref>
-// <remote sha>`. Each commit sent is vouched for in one of three ways:
+// <remote sha>`. Each ref's commit is vouched for in one of three ways:
 //   - HEAD, with nothing beside it in the working tree: `npm run gate:fast` runs in place, as it always has. Changes
 //     beside HEAD, tracked or untracked (ignored files do not count), refuse the push: gate:fast would test them, the
 //     push does not send them. Commit or stash them;
@@ -82,19 +83,32 @@ if (inPlace.length > 0) {
 }
 // inside a hook git may set GIT_DIR and friends to this checkout: the scratch worktree's commands must see their own
 const ownGit = Object.fromEntries(Object.entries(process.env).filter(([ k ]) => !/^GIT_/.test(k)));
+// Ctrl-C reaches the whole process group: the gate stops, and this process must still remove its worktree. With a
+// handler, Node does not die on the signal; it is handled after the running spawnSync returns, and the finally runs
+let interrupted = null;
+for (const sig of [ 'SIGINT', 'SIGTERM', 'SIGHUP' ]) process.on(sig, () => { interrupted = sig; });
 for (const [ commit, refs ] of elsewhere) {
-	if (!ok) break;
+	if (!ok || interrupted !== null) break;
 	const dir = path.join(mkdtempSync(path.join(os.tmpdir(), 'push-gate-')), 'tree');
 	console.log(`push-gate: testing ${commit.slice(0, 8)} for ${refs.join(', ')} in a scratch worktree (${dir})`);
 	git('worktree', 'add', '--detach', '-q', dir, commit);
 	try {
-		const run = cmd => spawnSync(cmd[0], cmd.slice(1), { stdio : 'inherit', cwd : dir, env : ownGit }).status === 0;
-		ok = setup.every(run) && run(gate);
+		// a signal that came during spawnSync is handled at the next turn of the event loop: yield one after each step
+		const run = async cmd => {
+			const done = spawnSync(cmd[0], cmd.slice(1), { stdio : 'inherit', cwd : dir, env : ownGit }).status === 0;
+			await new Promise(resolve => setImmediate(resolve));
+			return done && interrupted === null;
+		};
+		for (const cmd of [ ...setup, gate ]) if (!(ok = await run(cmd))) break;
 	} finally {
 		git('worktree', 'remove', '--force', dir);
 		rmSync(path.dirname(dir), { recursive : true, force : true });
 	}
 	if (!ok) console.error(`push refused: gate:fast failed on ${commit.slice(0, 8)} (for ${refs.join(', ')})`);
+}
+if (interrupted !== null) {
+	console.error(`push refused: interrupted (${interrupted}); the scratch worktree was removed`);
+	process.exit(130);
 }
 if (!ok && inPlace.length > 0) console.error('push refused: gate:fast failed');
 process.exit(ok ? 0 : 1);
