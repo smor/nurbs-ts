@@ -143,9 +143,6 @@
     "@typescript-eslint/no-confusing-void-expression": {
       "count": 2
     },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 3
     }
@@ -404,23 +401,6 @@
     },
     "@typescript-eslint/unbound-method": {
       "count": 4
-    }
-  },
-  "src/model/Expr.ts": {
-    "@typescript-eslint/no-extraneous-class": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
-    },
-    "@typescript-eslint/restrict-plus-operands": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 4
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 13
     }
   },
   "src/model/Graph.ts": {
@@ -905,7 +885,7 @@
       "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
@@ -917,7 +897,7 @@
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 27
+      "count": 26
     }
   }
 }

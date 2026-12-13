@@ -9,10 +9,11 @@ var editorSplit = require('./support/editorSplit.cjs');
 var wt = require('node:worker_threads');
 var url = require('node:url');
 
-// The scenes on the engine's replies (#194, PD-6): every reply that carries a mesh also carries `scene`, a one-part glTF
-// scene built from that mesh, in a buffer of its own that the reply hands over. The flat arrays stay as they were, so the
-// apps that read them (and 507) are unchanged; the meshes are the ones the editor received before the engine existed
-// (test/fixtures/engine-meshes.json), compared by digest first.
+// The scenes on the engine's replies (#194, PD-6): every reply that carries a mesh carries it as `scene`, a one-part glTF
+// scene built from that mesh, in a buffer of its own that the reply hands over. Since ENGINE_PROTOCOL 2 (the owner's
+// decision of 2026-12-11 on #194) the scene is the reply's only mesh: the flat arrays are not sent. The scenes are the ones
+// recorded in test/fixtures/engine-meshes.json (compared by digest first), and the checks that compare a scene with the
+// packed mesh it was made from build that mesh here (engineHash.packed) after checking it is the one (engineHash.flatOf).
 
 var ROOT = path.join(__dirname, '..');
 var VASE = 'editor/samples/art-nouveau-vase.graph.json';
@@ -31,35 +32,35 @@ describe("the engine's scenes (src/engine)", function () {
 			var replies = await lib.EngineClient.local().view("v").run({ doc : doc(VASE) });
 			var result = replies.find(function (r) { return r.kind == 'result'; });
 			result.ok.should.equal(true);
-			// the flat mesh is the one the editor received
+			// the scene is the recorded one, and the packed mesh it was made from is the one built here
 			var output = Object.keys(doc(VASE).outputs)[0];
 			hash.digest(result).should.equal(baseline[VASE + '#' + output].analysis);
+			var mesh = hash.flatOf(lib, result, hash.packed(lib, doc(VASE), output));
 			// one part, named for the output, with the scene's version
 			var parts = lib.Scenes.parts(result.scene);
 			parts.length.should.equal(1);
 			var part = parts[0];
 			part.id.should.equal(output);
 			result.scene.gltf.asset.extras['nurbs-ts'].version.should.equal(1);
-			// its vertices are the editor's split of the flat arrays, and every corner carries the reply's exact normal bit for bit
-			var split = await editorSplit.split(result);
+			// its vertices are the editor's split of the packed mesh, and every corner carries its exact normal bit for bit
+			var split = await editorSplit.split(mesh);
 			Buffer.compare(bytes(part.vertices.position), bytes(split.position)).should.equal(0);
 			Buffer.compare(bytes(part.vertices.normal), bytes(split.normal)).should.equal(0);
-			should(checks.cornerNormalsDiffer(part, result, checks.engineOrder(result, part.looks))).equal(null);
+			should(checks.cornerNormalsDiffer(part, mesh, checks.engineOrder(mesh, part.looks))).equal(null);
 			// edges and seams, the identity transform, the result's looks
 			part.edges.index.length.should.be.above(0);
 			part.seams.index.length.should.be.above(0);
 			part.transform.should.eql([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 			JSON.parse(JSON.stringify(part.looks)).should.eql(JSON.parse(JSON.stringify(result.looks || [])));
-			// the scene's buffers are its own: no flat array's
-			var flat = new Set([result.pos, result.idx, result.face, result.normal].map(function (a) { return a.buffer; }));
+			// the scene is the reply's only mesh: no flat mesh field, and buffers of its own
+			['pos', 'idx', 'face', 'names', 'normal'].forEach(function (k) { result.should.not.have.property(k); });
 			result.scene.buffers.length.should.be.above(0);
-			result.scene.buffers.forEach(function (b) { flat.has(b).should.equal(false); });
 			// the whole part holds, against the packed mesh
-			await checks.checkPart(lib, result.scene, result, 'vase');
+			await checks.checkPart(lib, result.scene, mesh, 'vase');
 		});
 
 		it("lists `scene` and `sceneError` among the protocol's fields, so that a request extra of either name is refused", async function () {
-			lib.ENGINE_PROTOCOL.should.equal(1);
+			lib.ENGINE_PROTOCOL.should.equal(2);
 			for (var k of [ "scene", "sceneError" ]) {
 				lib.PROTOCOL_FIELDS.should.containEql(k);
 				var replies = await lib.EngineClient.local().view("v").run(Object.assign({ doc : doc('test/fixtures/formats/cone-cut.graph.json') }, { [k] : 1 }));
@@ -120,9 +121,9 @@ describe("the engine's scenes (src/engine)", function () {
 		});
 	};
 
-	// the vertices of a received part are the editor's split of the flat arrays received (the NORMAL where the editor has none: the unit NO_NORMAL)
-	var sameAsEditor = async function (reply, label) {
-		var part = lib.Scenes.parts(reply.scene)[0], e = await editorSplit.split(reply), v = part.vertices;
+	// the vertices of a received part are the editor's split of the packed mesh it was made from (the NORMAL where the editor has none: the unit NO_NORMAL)
+	var sameAsEditor = async function (reply, mesh, label) {
+		var part = lib.Scenes.parts(reply.scene)[0], e = await editorSplit.split(mesh), v = part.vertices;
 		part.id.should.be.a.String();
 		Buffer.compare(bytes(v.position), bytes(e.position)).should.equal(0, label + ': positions');
 		e.vface.length.should.equal(v.face.length, label);
@@ -144,15 +145,14 @@ describe("the engine's scenes (src/engine)", function () {
 			try { return await run(); } finally { lib.Parts.of = orig; }
 		};
 
-		it("leaves only that reply's scene out: the result and refine replies still carry their meshes, with the reason @slow", async function () {
+		it("leaves only that reply's scene out: the result and refine replies still come, with the reason and no mesh @slow", async function () {
 			var d = doc(VASE), out = Object.keys(d.outputs)[0];
 			var replies = await breaking(out, function () { return lib.EngineClient.local().view('v').run({ doc : d, output : out }); });
 			replies.map(function (r) { return r.kind; }).should.eql([ 'result', 'refine', 'done' ]);
 			replies.slice(0, 2).forEach(function (r) {
 				should(r.scene).be.undefined();
 				r.sceneError.should.equal('no scene for ' + out);
-				(r.idx.length / 3).should.be.above(1000);
-				r.face.length.should.equal(r.idx.length / 3);
+				should(r.pos).be.undefined();
 			});
 			replies[0].ok.should.be.true();
 			replies[0].volume.should.be.above(0);
@@ -169,7 +169,7 @@ describe("the engine's scenes (src/engine)", function () {
 			var parts = replies.filter(function (r) { return r.kind === 'part'; });
 			parts.length.should.equal(6);
 			parts.forEach(function (r) {
-				(r.idx.length / 3).should.be.above(0);
+				should(r.pos).be.undefined();
 				if (r.part === first[1]) { should(r.scene).be.undefined(); r.sceneError.should.equal('no scene for ' + first[1]); }
 				else { should(r.sceneError).be.undefined(); lib.Scenes.parts(r.scene)[0].id.should.equal(r.part); }
 			});
@@ -198,7 +198,7 @@ describe("the engine's scenes (src/engine)", function () {
 			return [['the vase', doc(VASE), {}], ['ceramics/italy-by-period, its first three outputs', italy, { shelf : true }], ['507/D-six-windows', doc(SIX), {}]];
 		};
 
-		it("arrays are transferred, not cloned (D-08): every buffer of a reply is in its transfer list once, reads byteLength 0 after the post, and the scene shares none with the flat arrays @slow", async function () {
+		it("arrays are transferred, not cloned (D-08): every buffer of a reply is in its transfer list once, reads byteLength 0 after the post, and no reply carries a flat mesh @slow", async function () {
 			var cs = cases();
 			for (var c = 0; c < cs.length; c++) {
 				var label = cs[c][0], server = served(), request = Object.assign({ kind : 'evaluate', view : 'w', seq : 1, doc : cs[c][1] }, cs[c][2]);
@@ -213,17 +213,19 @@ describe("the engine's scenes (src/engine)", function () {
 					r.transfer.forEach(function (b) { r.all.includes(b).should.equal(true, at + ': a listed buffer no field reaches'); });
 					r.before.forEach(function (n) { n.should.be.above(0, at + ': an empty buffer before the post'); });
 					r.after.forEach(function (n) { n.should.equal(0, at + ': a buffer was not handed over'); });
-					r.own.forEach(function (b) { r.flat.has(b).should.equal(false, at + ': a scene buffer is also a flat array\'s'); });
+					r.flat.size.should.equal(0, at + ': a flat mesh field was sent');
 					if (r.message.scene != null) r.own.size.should.be.above(0, at);
 				});
 				// no buffer of one reply is in another's list: nothing detached earlier reaches a later reply
 				var all = [].concat.apply([], server.posts.map(function (r) { return r.transfer; }));
 				all.length.should.equal(new Set(all).size, label + ': a buffer is handed over by two replies');
-				// the other end: the scene reads, and its vertices are the editor's split of the flat arrays received
-				var got = received.filter(function (r) { return r.scene != null; });
+				// the other end: the scene reads, and its vertices are the editor's split of the packed mesh it was made from
+				var got = received.filter(function (r) { return r.scene != null; }), built = {};
 				got.length.should.equal(meshReplies.length, label);
 				for (var g = 0; g < got.length; g++) {
-					var part = await sameAsEditor(got[g], label + ' reply ' + g);
+					var out = got[g].part || Object.keys(cs[c][1].outputs)[0];
+					built[out] = built[out] || hash.packed(lib, cs[c][1], out);
+					var part = await sameAsEditor(got[g], hash.flatOf(lib, got[g], built[out]), label + ' reply ' + g);
 					if (got[g].kind == 'refine' || got[g].refine) part.edges.index.length.should.be.above(0, label + ': the view part\'s edges, after the first replies were posted');
 				}
 			}
@@ -243,10 +245,13 @@ describe("the engine's scenes (src/engine)", function () {
 
 		it("carry the editor's bytes and every corner's exact normal, and are valid glTF, for every key of the recorded meshes @slow", async function () {
 			var baseline = require('./fixtures/engine-meshes.json'), client = lib.EngineClient.local(), view = client.view(), checked = 0, started = Date.now();
-			var verify = async function (reply, digest, label, want) {
-				if (digest != null) hash.digest(reply).should.equal(digest, label + ': the flat mesh is not the recorded one');
+			// a reply's scene: the recorded digest, then, against the packed mesh built here (when given), every check of the part
+			var verify = async function (reply, digest, label, want, mesh) {
+				if (digest != null) hash.digest(reply).should.equal(digest, label + ': the scene is not the recorded one');
 				reply.scene.should.be.an.Object();
-				var info = await checks.checkPart(lib, reply.scene, reply, label, { validate : function (glb) { return validate(glb, label); } });
+				['pos', 'idx', 'face', 'names', 'normal'].forEach(function (k) { reply.should.not.have.property(k, label); });
+				var info = mesh == null ? await validate(lib.Scenes.toGlb(reply.scene), label)
+					: await checks.checkPart(lib, reply.scene, mesh, label, { validate : function (glb) { return validate(glb, label); } });
 				lib.Scenes.parts(reply.scene)[0].id.should.equal(want, label + ': the part is not named for its output');
 				checked++;
 				return info;
@@ -259,11 +264,13 @@ describe("the engine's scenes (src/engine)", function () {
 				var replies = await view.run({ doc : doc(file), output : output });
 				var result = replies.find(function (r) { return r.kind == 'result'; }), refine = replies.find(function (r) { return r.kind == 'refine'; });
 				result.ok.should.equal(true, keys[i]);
-				await verify(result, rec.analysis, keys[i] + ' (result)', output);
+				var p = hash.packed(lib, doc(file), output);
+				await verify(result, rec.analysis, keys[i] + ' (result)', output, hash.flatOf(lib, result, p));
 				if (rec.view == null) should(refine).equal(undefined, keys[i]);
-				else await verify(refine, rec.view, keys[i] + ' (refine)', output);
+				else await verify(refine, rec.view, keys[i] + ' (refine)', output, hash.flatOf(lib, refine, p));
 			}
-			// the shelf documents again, as one shelf request each: every part reply carries its own scene
+			// the shelf documents again, as one shelf request each: every part reply carries its own scene, the recorded one
+			// (its digest is the single-output request's, whose part was checked in full above), valid glTF
 			var shelves = await hash.collectShelf(lib);
 			var files = Object.keys(shelves);
 			files.length.should.be.above(0);

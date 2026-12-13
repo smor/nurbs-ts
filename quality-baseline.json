@@ -36,7 +36,6 @@
       "src/eval/Transfinite.ts": 136,
       "src/experimental/IGA.ts": 129,
       "src/io/Step.ts": 13,
-      "src/model/Expr.ts": 16,
       "src/model/Graph.ts": 219,
       "src/model/Model.ts": 242,
       "src/model/Wall.ts": 30,
@@ -51,7 +50,6 @@
       "src/solid/BrepShell.ts": 524,
       "src/solid/Clearance.ts": 155,
       "src/solid/Extrusion.ts": 274,
-      "src/solid/FaceEdges.ts": 92,
       "src/solid/Fillet.ts": 268,
       "src/solid/FilletCorner.ts": 652,
       "src/solid/Growth.ts": 126,
@@ -75,8 +73,8 @@
       "src/solid/primitives/Primitives.ts": 90,
       "src/solid/primitives/Profile.ts": 73,
       "src/solid/primitives/Profiles.ts": 65,
-      "src/view/Inspect.ts": 269,
-      "src/view/ViewScene.ts": 19
+      "src/view/Inspect.ts": 190,
+      "src/view/ViewScene.ts": 15
     },
     "exactOptionalPropertyTypes": {
       "src/engine/Engine.ts": 6,

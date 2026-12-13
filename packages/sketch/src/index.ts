@@ -3,7 +3,11 @@
 // `../../../dist/core/…` from this folder, which is also the path from this package's own dist/, so the import works
 // at run time; tsconfig.nurbs.json builds those two folders first (a project reference), and the library's build
 // writes the same files, so there is one copy of each. No file of the library imports this package but src/model.
-// The sketch arrives with #322; for now the package is empty but for what its smoke test reads (#319).
+//
+// #322 brings sketch v0, written in code or JSON: the document (Document), and solving it with its report (Sketch):
+// points, segments, circles and arcs with stable ids, the constraints and dimensions of the word table, recorded
+// orientations (a flip is a named error), checks after solving, and the missing dimensions of a partial sketch
+// (docs/sketch.md).
 import { PACKAGE_NAME as CONSTRAINTS } from "@nurbs-ts/constraints";
 import { Vec } from "../../../dist/core/Vec.js";
 
@@ -15,3 +19,10 @@ export const PACKAGE_NAME = "@nurbs-ts/sketch";
  * package, reached through the workspace link, and the kernel's `Vec`, reached by path.
  */
 export const REACHES = { constraints : CONSTRAINTS, Vec };
+
+export { SKETCH_FORMAT, SketchError, ID_PATTERN, constraintId, isDimension, type SketchDocument, type Entity, type PointEntity,
+    type SegmentEntity, type CircleEntity, type ArcEntity, type ConstraintSpec, type DimensionSpec, type ConstraintKind,
+    type DimensionKind, type SketchErrorReason, type Uv } from "./Document.js";
+export { solveSketch, type SketchResult, type SolveSketchOptions, type SketchState, type ConstraintReport, type GroupReport,
+    type FreeDirection, type EntityMove, type SignReport, type Check, type MissingDimension } from "./Sketch.js";
+export { SIGN_TOLERANCE, ZERO_LENGTH, CONTACT_TOLERANCE, ALIGNED_TOLERANCE, EXPLAINED_TOLERANCE } from "./Tolerances.js";

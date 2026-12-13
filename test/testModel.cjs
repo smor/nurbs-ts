@@ -32,6 +32,9 @@ describe("verb.model.Expr", function(){
 		(function(){ Expr.evaluate('1 / (2 - 2)', {}); }).should.throw(/division by zero/);
 		(function(){ Expr.evaluate('sqrt(-1)', {}); }).should.throw(/not a finite number/);
 		(function(){ Expr.evaluate('foo(1)', {}); }).should.throw(/unknown function "foo"/);
+		// a name only Object.prototype has is no function of expressions (#322: it used to reach the prototype's method)
+		(function(){ Expr.evaluate('toString(1)', {}); }).should.throw(/unknown function "toString"/);
+		(function(){ Expr.evaluate('constructor + 1', {}); }).should.throw(/unknown name "constructor"/);
 		(function(){ Expr.evaluate('min()', {}); }).should.throw(/takes 1 or more/);
 		(function(){ Expr.evaluate('atan2(1)', {}); }).should.throw(/takes 2 argument/);
 		(function(){ Expr.evaluate('(1 + 2', {}); }).should.throw(/expected "\)"/);

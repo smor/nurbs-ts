@@ -1,0 +1,577 @@
+var should = require('should');
+var path = require('path');
+var url = require('url');
+var zlib = require('zlib');
+
+// The pictures of the apps (#194, D-02, D-03): scripts/check-page/png.mjs decodes the PNG files headless Chrome writes
+// and counts differing pixels with no tolerance. Proven here on PNG files built by hand, byte by byte, one per filter
+// type of the PNG specification (W3C, 2003, section 9.2), so that the decoder is checked against the format and not
+// against its own encoder.
+
+var root = path.join(__dirname, '..');
+var mod = function (f) { return import(url.pathToFileURL(path.join(root, 'scripts/check-page', f)).href); };
+
+// a PNG chunk with its CRC-32 over the type and the body, written here from the specification (section 5.3)
+var chunk = function (type, body) {
+	var out = Buffer.alloc(12 + body.length);
+	out.writeUInt32BE(body.length, 0);
+	out.write(type, 4, 'latin1');
+	body.copy(out, 8);
+	out.writeUInt32BE(zlib.crc32(out.subarray(4, 8 + body.length)), 8 + body.length);
+	return out;
+};
+var SIGNATURE = Buffer.from([ 137, 80, 78, 71, 13, 10, 26, 10 ]);
+var png = function (width, height, colour, raw) {
+	var h = Buffer.alloc(13);
+	h.writeUInt32BE(width, 0); h.writeUInt32BE(height, 4); h[8] = 8; h[9] = colour;
+	return Buffer.concat([ SIGNATURE, chunk('IHDR', h), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)) ]);
+};
+
+// a small picture whose bytes vary in both directions, so that every filter's prediction matters
+var W = 5, H = 4;
+var pixels = function (bpp) {
+	var out = [];
+	for (var y = 0; y < H; y++) {
+		var row = [];
+		for (var x = 0; x < W; x++) for (var k = 0; k < bpp; k++) row.push((x * 53 + y * 97 + k * 31 + x * y * 7) % 256);
+		out.push(row);
+	}
+	return out;
+};
+var paeth = function (a, b, c) {
+	var p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+	return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+};
+// the scanlines filtered with one filter type, as an encoder following the specification writes them (section 9.2)
+var filtered = function (rows, bpp, type) {
+	var parts = [];
+	rows.forEach(function (row, y) {
+		var up = y > 0 ? rows[y - 1] : null;
+		var line = [ type ];
+		for (var i = 0; i < row.length; i++) {
+			var a = i >= bpp ? row[i - bpp] : 0, b = up ? up[i] : 0, c = up && i >= bpp ? up[i - bpp] : 0;
+			var pred = type === 0 ? 0 : type === 1 ? a : type === 2 ? b : type === 3 ? Math.floor((a + b) / 2) : paeth(a, b, c);
+			line.push((row[i] - pred + 256) % 256);
+		}
+		parts.push(Buffer.from(line));
+	});
+	return Buffer.concat(parts);
+};
+var rgbaOf = function (rows, bpp) {
+	var out = [];
+	rows.forEach(function (row) { for (var i = 0; i < row.length; i += bpp) out.push(row[i], row[i + 1], row[i + 2], bpp === 4 ? row[i + 3] : 255); });
+	return Array.from(out);
+};
+
+describe('the pictures of the apps: PNG decoding and the pixel count (#194)', function () {
+	var P;
+	before(async function () { P = await mod('png.mjs'); });
+
+	[ 0, 1, 2, 3, 4 ].forEach(function (type) {
+		it('decodes an RGBA and an RGB file whose every scanline uses filter type ' + type + ' to the pixels written', function () {
+			[ 4, 3 ].forEach(function (bpp) {
+				var rows = pixels(bpp);
+				var image = P.decode(png(W, H, bpp === 4 ? 6 : 2, filtered(rows, bpp, type)));
+				image.width.should.equal(W);
+				image.height.should.equal(H);
+				Array.from(image.rgba).should.eql(rgbaOf(rows, bpp));
+			});
+		});
+	});
+
+	it('decodes a file whose scanlines mix the five filter types, split over two IDAT chunks', function () {
+		var rows = pixels(4), lines = [];
+		rows.forEach(function (row, y) { lines.push(filtered(rows, 4, y % 5).subarray(y * (W * 4 + 1), (y + 1) * (W * 4 + 1))); });
+		var z = zlib.deflateSync(Buffer.concat(lines)), h = Buffer.alloc(13);
+		h.writeUInt32BE(W, 0); h.writeUInt32BE(H, 4); h[8] = 8; h[9] = 6;
+		var file = Buffer.concat([ SIGNATURE, chunk('IHDR', h), chunk('IDAT', z.subarray(0, 7)), chunk('IDAT', z.subarray(7)), chunk('IEND', Buffer.alloc(0)) ]);
+		Array.from(P.decode(file).rgba).should.eql(rgbaOf(rows, 4));
+	});
+
+	it('encodes pixels that decode back to the same bytes', function () {
+		var w = 17, h = 9, rgba = new Uint8Array(w * h * 4);
+		for (var i = 0; i < rgba.length; i++) rgba[i] = (i * 131 + (i >> 5)) % 256;
+		var back = P.decode(P.encode({ width: w, height: h, rgba: rgba }));
+		back.width.should.equal(w);
+		back.height.should.equal(h);
+		Buffer.from(back.rgba).equals(Buffer.from(rgba)).should.be.true();
+	});
+
+	it('counts 37 differing pixels between two pictures that differ in exactly 37 known pixels, each in one channel, and 0 between equal ones', function () {
+		var w = 40, h = 30, a = new Uint8Array(w * h * 4);
+		for (var i = 0; i < a.length; i++) a[i] = (i * 7) % 256;
+		var b = new Uint8Array(a), changed = [];
+		for (var k = 0; k < 37; k++) {
+			var p = (k * 31 + 5) % (w * h);
+			changed.push(p);
+			b[p * 4 + (k % 4)] ^= 1; // one bit of one channel
+		}
+		new Set(changed).size.should.equal(37);
+		var d = P.diff({ width: w, height: h, rgba: a }, { width: w, height: h, rgba: b });
+		d.count.should.equal(37);
+		// the difference picture marks exactly those pixels in red
+		var red = [];
+		for (var q = 0; q < w * h; q++) if (d.image.rgba[q * 4] === 220 && d.image.rgba[q * 4 + 1] === 0 && d.image.rgba[q * 4 + 2] === 0) red.push(q);
+		red.should.eql(changed.slice().sort(function (x, y) { return x - y; }));
+		P.diff({ width: w, height: h, rgba: a }, { width: w, height: h, rgba: new Uint8Array(a) }).count.should.equal(0);
+		// through files, as screens.mjs compares them
+		P.diff(P.decode(P.encode({ width: w, height: h, rgba: a })), P.decode(P.encode({ width: w, height: h, rgba: b }))).count.should.equal(37);
+	});
+
+	it('refuses pictures of different sizes, a bad CRC, a 16-bit or palette file and an interlaced one, each with a message', function () {
+		var one = { width: 2, height: 2, rgba: new Uint8Array(16) };
+		(function () { P.diff(one, { width: 2, height: 1, rgba: new Uint8Array(8) }); }).should.throw(/differ in size: 2 by 2 and 2 by 1/);
+		var file = Buffer.from(P.encode(one));
+		file[file.length - 20] ^= 0xff; // a byte inside the IDAT body
+		(function () { P.decode(file); }).should.throw(/bad CRC/);
+		var kind = function (depth, colour, interlace) {
+			var h = Buffer.alloc(13);
+			h.writeUInt32BE(1, 0); h.writeUInt32BE(1, 4); h[8] = depth; h[9] = colour; h[12] = interlace;
+			return Buffer.concat([ SIGNATURE, chunk('IHDR', h), chunk('IDAT', zlib.deflateSync(Buffer.alloc(9))), chunk('IEND', Buffer.alloc(0)) ]);
+		};
+		(function () { P.decode(kind(16, 6, 0)); }).should.throw(/bit depth 16, colour type 6/);
+		(function () { P.decode(kind(8, 3, 0)); }).should.throw(/colour type 3/);
+		(function () { P.decode(kind(8, 6, 1)); }).should.throw(/interlaced/);
+		(function () { P.decode(Buffer.from('not a png')); }).should.throw(/signature/);
+	});
+});
+
+describe('the pictures of the apps: when a page has finished (#194)', function () {
+	var S;
+	before(async function () { S = await mod('screens.mjs'); });
+
+	it("waits for the editor's done, not superseded, on every evaluate request, one of them for the link's document", function () {
+		var ask = function (seq, nodes) { return { kind: 'evaluate', view: 'editor', seq: seq, nodes: nodes }; };
+		var st = { posted: [ ask(1, 'a,b') ], replies: [ { kind: 'result', view: 'editor', seq: 1 } ], errors: [] };
+		S.editorReady(st, 'a,b,c').ready.should.be.false(); // the link's document not asked yet
+		st.posted.push(ask(2, 'a,b,c'));
+		st.replies.push({ kind: 'done', view: 'editor', seq: 1, superseded: true });
+		S.editorReady(st, 'a,b,c').ready.should.be.false(); // the latest request has no done yet
+		st.replies.push({ kind: 'result', view: 'editor', seq: 2 }, { kind: 'refine', view: 'editor', seq: 2 });
+		S.editorReady(st, 'a,b,c').ready.should.be.false();
+		st.replies.push({ kind: 'done', view: 'editor', seq: 2, superseded: false });
+		S.editorReady(st, 'a,b,c').ready.should.be.true();
+		st.posted.push(ask(3, 'a,b,c'));
+		S.editorReady(st, 'a,b,c').ready.should.be.false(); // a newer request is open
+		st.replies.push({ kind: 'refused', view: 'editor', seq: 3, error: 'no such output' });
+		S.editorReady(st, 'a,b,c').error.should.match(/refused the request: no such output/);
+	});
+
+	it("waits for the viewer's answer to the example asked, and reports one it could not show", function () {
+		var st = { posted: [ { id: 1, example: 'torus' } ], replies: [], errors: [] };
+		S.viewerReady(st, 'torus').ready.should.be.false();
+		st.replies.push({ id: 1, ok: true });
+		S.viewerReady(st, 'torus').ready.should.be.true();
+		S.viewerReady(st, 'circle').error.should.match(/asked for torus, not circle/);
+		st.posted.push({ id: 2, example: 'torus' });
+		S.viewerReady(st, 'torus').ready.should.be.false();
+		st.replies.push({ id: 2, ok: false, message: 'boom' });
+		S.viewerReady(st, 'torus').error.should.match(/could not show it: boom/);
+	});
+
+	it("hides what lies over the 3D view from outside it (the editor's toolbar in the large view), and keeps the view, its ancestors and its own labels", function () {
+		var vm = require('vm');
+		// a page laid out by hand: the graph's section beside the side panel, its toolbar overflowing onto the 3D view
+		var node = function (tag, cls, box, kids) {
+			var e = { tagName: tag.toUpperCase(), classList: cls ? cls.split(' ') : [], children: kids || [], style: { props: {}, setProperty: function (k, v) { this.props[k] = v; } }, box: box };
+			e.getBoundingClientRect = function () { return { left: box[0], top: box[1], right: box[0] + box[2], bottom: box[1] + box[3], width: box[2], height: box[3] }; };
+			e.contains = function (x) { return x === e || e.children.some(function (c) { return c.contains(x); }); };
+			return e;
+		};
+		var label = node('div', 'shelf-label', [ 420, 60, 80, 14 ]);
+		var view = node('div', 'view3d', [ 395, 8, 621, 384 ], [ node('canvas', '', [ 395, 8, 621, 384 ]), label ]);
+		var readout = node('div', 'readout', [ 395, 392, 621, 40 ]);
+		var side = node('aside', 'side', [ 395, 0, 629, 768 ], [ view, readout ]);
+		var toolbar = node('div', 'toolbar', [ 208, 18, 358, 120 ], [ node('select', '', [ 208, 49, 358, 27 ]) ]);
+		var flow = node('div', 'react-flow', [ 197, 0, 198, 768 ]);
+		var canvas = node('section', 'canvas', [ 197, 0, 198, 768 ], [ toolbar, flow ]);
+		var body = node('body', '', [ 0, 0, 1024, 768 ], [ node('nav', 'palette', [ 0, 0, 190, 768 ]), canvas, side ]);
+		var hidden = vm.runInNewContext(S.hideOverlaps('.view3d'), {
+			document: { body: body, querySelector: function (q) { q.should.equal('.view3d'); return view; } },
+			getComputedStyle: function (e) { return { visibility: e.style.props.visibility || 'visible' }; },
+		});
+		Array.from(hidden).should.eql([ 'div.toolbar' ]);
+		toolbar.style.props.should.eql({ visibility: 'hidden' });
+		[ body, canvas, flow, side, view, label, readout, toolbar.children[0] ].forEach(function (e) { e.style.props.should.eql({}); });
+	});
+
+	it('takes a sample by title, by id, or the first, and refuses a name that matches none', function () {
+		var list = [ { id: 'a-vase', title: 'A vase' }, { id: 'b', title: 'Bee' } ];
+		S.pick(list, null).should.have.length(2);
+		S.pick(list, 'first').should.eql([ list[0] ]);
+		S.pick(list, 'a vase').should.eql([ list[0] ]);
+		S.pick(list, 'B').should.eql([ list[1] ]);
+		(function () { S.pick(list, 'cup'); }).should.throw(/no sample "cup": the samples are "A vase" \(a-vase\), "Bee" \(b\)/);
+	});
+});
+
+describe('the pictures of the apps: a closed browser lets the tool exit (#194)', function () {
+	// Chrome starts helpers that inherit its standard error and outlive it (chrome_crashpad_handler, GoogleUpdater, seen
+	// 2026-12-12): while they keep the pipe open, a process that still reads it cannot exit, and screens.mjs stayed alive
+	// for minutes after printing its result. A stand-in "Chrome" here leaves such a helper (a sleep holding its standard
+	// error) and exits at once, so launch() refuses it and closes it; the tool's process must then end within seconds.
+	it('ends while a helper Chrome left still holds its standard error open', function () {
+		this.timeout(30000);
+		var fs = require('fs'), os = require('os'), cp = require('child_process');
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-linger-'));
+		var fake = path.join(dir, 'chrome'), pidFile = path.join(dir, 'helper.pid');
+		fs.writeFileSync(fake, '#!/bin/sh\nsleep 20 >/dev/null 2>&2 &\necho $! > ' + JSON.stringify(pidFile) + '\nexit 3\n', { mode: 0o755 });
+		var script = 'import(' + JSON.stringify(url.pathToFileURL(path.join(root, 'scripts/check-page/screens.mjs')).href) + ').then(m => m.launch(' + JSON.stringify(fake) + ')).then(() => process.exit(9), e => console.log(e.message))';
+		var t0 = Date.now(), r = cp.spawnSync(process.execPath, [ '-e', script ], { timeout: 10000, encoding: 'utf8' });
+		var took = Date.now() - t0;
+		try { process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); } catch (e) { /* the helper is gone */ }
+		fs.rmSync(dir, { recursive: true, force: true });
+		r.stdout.should.containEql('Chrome exited (code 3) before opening its debugging port');
+		should(r.error).be.undefined();
+		took.should.be.below(8000);
+	});
+});
+
+describe('the time of an edit in the browser, and its band (#194, D-07)', function () {
+	var S, B, Sp, dir;
+	var fs = require('fs'), os = require('os'), vm = require('vm');
+	before(async function () { S = await mod('screens.mjs'); B = await mod('build.mjs'); Sp = await mod('speed.mjs'); });
+	beforeEach(function () { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-times-')); });
+	afterEach(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+
+	it('refuses fewer than 8 timed runs, an odd count, and a timing with no build before or no scene times, before starting any browser', async function () {
+		var base = [ '--app', 'editor', '--root', root, '--out', dir ];
+		await S.run(base.concat([ '--before', root, '--time', '6', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time 6 timed runs per build; at least 8 are needed, an even count/);
+		await S.run(base.concat([ '--before', root, '--time', 'eight', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time eight timed runs per build; at least 8/);
+		// each build must run first in as many runs as the other (the owner's decision of 2026-12-12 on #194)
+		await S.run(base.concat([ '--before', root, '--time', '21', '--scene-times', 'x.json' ])).should.be.rejectedWith(/--time 21 timed runs per build; an odd count: each build must run first in as many runs as the other/);
+		await S.run(base.concat([ '--time', '8', '--scene-times', 'x.json' ])).should.be.rejectedWith(/give --before <root>/);
+		await S.run(base.concat([ '--before', root, '--time', '8' ])).should.be.rejectedWith(/give --scene-times <speed.json>/);
+	});
+
+	it("computes the share from a speed.json row's scene time and the browser's runs, and the added time from the paired runs", function () {
+		// a row of speed.mjs written before it kept the scene's time: each run's share is scene / (ms - scene), so its
+		// scene time is share * ms / (1 + share): 20, 40, 60 and 100 ms here; runs 0 and 2 began with the before build
+		// (20 and 60, median 40), runs 1 and 3 with the after build (40 and 100, median 70): balanced, 55
+		var row = { title: 'Box', edit: { path: 'nodes.h.in.value' }, after: { all: [ 100, 200, 300, 500 ] }, share: { all: [ 0.25, 0.25, 0.25, 0.25 ] } };
+		var speed = { samples: [ row ], viewer: { examples: [ { id: 'torus', sceneMs: { median: 1.5 } } ] } };
+		Sp.sceneMsOf(row).all.should.eql([ 20, 40, 60, 100 ]);
+		Sp.sceneMsOf(row).balanced.should.equal(55);
+		S.nodeSceneTime(speed, 'editor', { title: 'Box' }).should.equal(55);
+		// a row of an odd count of runs has no balanced scene time
+		(function () { Sp.sceneMsOf({ sceneMs: { all: [ 1, 2, 3 ] } }); }).should.throw(/3 runs: an even count is needed/);
+		S.nodeSceneTime(speed, 'viewer', { id: 'torus' }).should.equal(1.5);
+		(S.nodeSceneTime(speed, 'viewer', { id: 'circle' }) === null).should.be.true();
+		var eight = function (x) { return [ x, x, x, x, x, x, x, x ]; };
+		// 840 ms after against 800 before: 40 / 800 added, and the scene's 40 ms over the other 800: both exactly 5%, a tick
+		var r = S.timeRow({ before: eight(800), after: eight(840), sceneMs: 40 });
+		r.runs.should.equal(8);
+		r.added.should.equal(0.05);
+		r.share.should.equal(0.05);
+		r.ok.should.be.true();
+		r.why.should.eql([]);
+		// 848 after: 6% added, a cross with its reason; the share, 40 / 808, stays within
+		var over = S.timeRow({ before: eight(800), after: eight(848), sceneMs: 40 });
+		over.ok.should.be.false();
+		over.why.should.eql([ 'adds 6.00% to the edit, over 5%' ]);
+		over.share.should.equal(40 / 808);
+		// pairs are taken run by run: a drift on both builds cancels in the paired differences
+		var drift = S.timeRow({ before: [ 700, 750, 800, 850, 900, 950, 1000, 1050 ], after: [ 710, 760, 810, 860, 910, 960, 1010, 1060 ], sceneMs: null });
+		drift.pairDiff.median.should.equal(10);
+		drift.added.should.equal(10 / 875);
+		drift.why.should.eql([ 'no scene time measured in Node for this edit' ]);
+		(function () { S.timeRow({ before: [ 1, 2 ], after: [ 1 ], sceneMs: 0 }); }).should.throw(/must pair/);
+		(function () { S.timeRow({ before: [ 1, 2, 3 ], after: [ 1, 2, 3 ], sceneMs: 0 }); }).should.throw(/3 runs, an odd count/);
+	});
+
+	it('takes turns in the Thue-Morse order: for 22 runs each build first in 11, and no run of every 2nd or 3rd edit all in one order (#194, issuecomment-7670186422)', function () {
+		var o = Sp.thueMorse(22), first = o.map(function (p) { return p[0]; });
+		first.join(' ').should.equal('before after after before after before before after after before before after before after after before after before before after before after');
+		// each pair is the two builds once
+		o.forEach(function (p) { p.slice().sort().should.eql([ 'after', 'before' ]); });
+		// each build first in exactly half of every even count, with no padding (runs 2k and 2k + 1 differ)
+		for (var n = 2; n <= 64; n += 2) Sp.thueMorse(n).filter(function (p) { return p[0] === 'before'; }).length.should.equal(n / 2);
+		first.filter(function (b) { return b === 'before'; }).length.should.equal(11);
+		// the runs of one build's every 2nd or 3rd edit, from any start, fall in both orders
+		var split = function (order, period, from) {
+			var sub = order.filter(function (_, j) { return j % period === from; }).map(function (p) { return p[0]; });
+			return [ sub.filter(function (b) { return b === 'before'; }).length, sub.filter(function (b) { return b === 'after'; }).length ];
+		};
+		[ 2, 3 ].forEach(function (period) {
+			for (var from = 0; from < period; from++) split(o, period, from).forEach(function (k) { k.should.be.above(0); });
+		});
+		// every 2nd edit splits within one of half (t(2k) = t(k)); every 3rd less evenly, 7 and 1, 1 and 6, 3 and 4
+		split(o, 2, 0).should.eql([ 6, 5 ]);
+		split(o, 2, 1).should.eql([ 5, 6 ]);
+		[ 0, 1, 2 ].map(function (from) { return split(o, 3, from); }).should.eql([ [ 7, 1 ], [ 1, 6 ], [ 3, 4 ] ]);
+		// the alternating order (the Node table's) puts every 2nd edit of a build in one order alone
+		split(Sp.order(22), 2, 0).should.eql([ 11, 0 ]);
+		split(Sp.order(22), 2, 1).should.eql([ 0, 11 ]);
+		// the browser's verdict reads its runs in this order; a record names its order, and an unknown one is refused
+		S.BROWSER_ORDER.should.equal('thue-morse');
+		Sp.orderOf('thue-morse').should.equal(Sp.thueMorse);
+		Sp.orderOf('alternating').should.equal(Sp.order);
+		(function () { Sp.orderOf('random'); }).should.throw(/no run order "random"/);
+		(function () { S.timeRow({ before: [ 1, 2, 3 ], after: [ 1, 2, 3 ], sceneMs: 0 }); }).should.throw(/3 runs, an odd count/);
+	});
+
+	it('reads two workers slow on every 2nd and every 3rd edit (run 16\'s pattern) within 0.5% in both orders, where the alternating order read +50% in one; one worker alone slow on every 2nd edit is read in one order in both (#194)', function () {
+		// the after build timed against itself; the second browser's worker collects every 2nd edit (+500 ms on its runs
+		// 2, 4, 6, ...), the first's every 3rd (+500 ms on its runs 3, 6, 9, ...), whatever the order: run 16's pattern
+		var a = [], b = [];
+		for (var j = 0; j < 22; j++) {
+			a.push(1000 + ((j + 1) % 3 === 0 ? 500 : 0) + j % 2);
+			b.push(1000 + ((j + 1) % 2 === 0 ? 500 : 0) + j % 3);
+		}
+		var alt = Sp.balanced(a, b, Sp.order), tm = Sp.balanced(a, b, Sp.thueMorse);
+		// alternating: every slow edit of the second browser lands in the after-first runs, so two thirds of their paired
+		// differences are +500 ms and their median moves by half the edit; the before-first runs read 0
+		alt.afterFirst.added.should.be.above(0.4);
+		Math.abs(alt.beforeFirst.added).should.be.below(0.01);
+		Sp.selfTestVerdict(alt).ok.should.be.false();
+		// Thue-Morse: 5 or 6 of each order's 11 runs have the second browser slow, about a third of them +500 ms once the
+		// first browser's slow runs are counted, so each order's median difference stays at the 0 to 2 ms of the base
+		Math.abs(tm.beforeFirst.added).should.be.below(0.005);
+		Math.abs(tm.afterFirst.added).should.be.below(0.005);
+		Sp.selfTestVerdict(tm).ok.should.be.true();
+		// the limit (docs/check-pages.md): one browser alone slow on every 2nd edit leaves 6 of one order's 11 runs slow, and
+		// that order's median reads it in the Thue-Morse order as in the alternating one
+		var c = [], d = [];
+		for (var k = 0; k < 22; k++) { c.push(1000 + k % 2); d.push(1000 + ((k + 1) % 2 === 0 ? 500 : 0) + k % 3); }
+		[ Sp.thueMorse, Sp.order ].forEach(function (ord) {
+			var r = Sp.balanced(c, d, ord);
+			Math.max(r.beforeFirst.added, r.afterFirst.added).should.be.above(0.4);
+			Sp.selfTestVerdict(r).ok.should.be.false();
+		});
+		// timeRow uses the browser's order; given 'alternating' it reads an old record as it was made
+		S.timeRow({ before: a, after: b, sceneMs: 1 }).added.should.equal(tm.added);
+		S.timeRow({ before: a, after: b, sceneMs: 1, order: 'alternating' }).added.should.equal(alt.added);
+	});
+
+	it('balances the browser verdict and the share over the order the builds ran in, and keeps both orders\' medians (#194)', function () {
+		// 8 runs, in the browser's order (Thue-Morse). The after build adds 10 ms; the build that runs second in a pair is
+		// 20 ms quicker (helped by the first). Before-first runs (0, 3, 5, 6): before 800, after 790, a difference of -10,
+		// except run 6, a stray +10. After-first runs (1, 2, 4, 7): after 810, before 780, +30.
+		var before = [], after = [];
+		Sp.thueMorse(8).map(function (p) { return p[0]; }).should.eql([ 'before', 'after', 'after', 'before', 'after', 'before', 'before', 'after' ]);
+		for (var j = 0; j < 8; j++) {
+			var beforeFirst = Sp.thueMorse(8)[j][0] === 'before';
+			before.push(beforeFirst ? 800 : 780);
+			after.push(j == 6 ? 810 : beforeFirst ? 790 : 810);
+		}
+		var r = S.timeRow({ before: before, after: after, sceneMs: 40 });
+		// each order's medians: -10 and +30; the balanced estimate is their mean, 10 ms, over the before median 790
+		r.orders.beforeFirst.should.eql({ runs: 4, before: 800, after: 790, pairDiff: { median: -10, p25: -10, p75: -5 }, added: -10 / 790 });
+		r.orders.afterFirst.should.eql({ runs: 4, before: 780, after: 810, pairDiff: { median: 30, p25: 30, p75: 30 }, added: 30 / 790 });
+		r.added.should.equal(10 / 790);
+		// the median of all eight differences lands on the inner edge of a cluster, (10 + 30) / 2 = 20 ms: twice the cost
+		r.pairDiff.median.should.equal(20);
+		// the share divides by the balanced after time, the mean of the two orders' after medians (790 and 810), less the scene
+		r.afterBalanced.should.equal(800);
+		r.share.should.equal(40 / 760);
+	});
+
+	it('leaves out the wait for the animation frame a picture is drawn in, and only that wait', function () {
+		// drawn in a frame that began 8 ms after the page's listeners of the reply returned: 8 ms left out
+		var t = S.timeOf({ start: 100, reply: 150, handled: 152, frame: 160, drawn: 161, end: 170 });
+		t.should.eql({ ms: 62, raw: 70, wait: 8, reply: 50, page: 12 });
+		// drawn outside any frame (the editor draws when React has run its effects): nothing left out
+		S.timeOf({ start: 100, reply: 150, handled: 152, frame: null, drawn: 161, end: 170 }).ms.should.equal(70);
+	});
+
+	it("edits the number or text the speed table edits, or else the first number node's value", function () {
+		var doc = { nodes: { a: { type: 'box', in: { width: 4, outer: '17 0; 23 4' } }, h: { type: 'number', in: { value: 24 } } } };
+		S.editorEdit(doc, { edit: { path: 'nodes.a.in.outer', given: true } }).should.eql({ path: [ 'nodes', 'a', 'in', 'outer' ], node: 'a', key: 'outer', given: true });
+		S.editorEdit(doc, null).should.eql({ path: [ 'nodes', 'h', 'in', 'value' ], node: 'h', key: 'value', given: false });
+		(S.editorEdit({ nodes: { a: { type: 'box', in: { width: 4 } } } }, null) === null).should.be.true();
+	});
+
+	// a times.json of two rows, the second adding 6% to its edit
+	var write = function () {
+		var eight = function (x) { return [ x, x, x, x, x, x, x, x ]; };
+		var row = function (app, id, title, after, edit) {
+			var r = S.timeRow({ before: eight(800), after: eight(after), sceneMs: 40 });
+			var sp = { median: 1, p25: 1, p75: 1 };
+			return Object.assign({ app: app, id: id, title: title, edit: edit }, r, { reply: { before: sp, after: sp }, page: { before: { median: 30, p25: 30, p75: 30 }, after: { median: 5, p25: 5, p75: 5 } }, raw: { before: r.before, after: r.after }, wait: { before: sp, after: sp } });
+		};
+		var record = { chrome: 'Chrome/159.0.8154.58', flags: [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ], window: { width: 1024, height: 768 }, machine: { cpu: 'Apple M5', cores: 10 },
+			runs: 8, warmups: 2, limit: 0.05, before: { commit: { short: '8f7c34a' } }, after: { commit: { short: 'abc1234' } }, sceneTimes: { file: 'speed.json', commit: { short: '9bc9c65' }, viewer: { short: 'abc1234' } }, asleep: true,
+			rows: [ row('editor', 'vase', 'Vase <b>bold</b>', 840, { how: 'field', path: 'nodes.h.in.value', given: false }), row('viewer', 'torus', 'Torus', 848, { how: 'example', control: '#example', path: null, given: false }) ] };
+		record.rows[0].notes = [ 'before: jar: failed', 'after: jar: failed' ];
+		// the self-test: the after build against itself, 8 runs, 1 ms either way in each order
+		var self = { before: [ 300, 300, 300, 300, 300, 300, 300, 300 ], after: [ 301, 299, 301, 299, 301, 299, 301, 299 ] }, sb = Sp.balanced(self.before, self.after), so = { beforeFirst: sb.beforeFirst, afterFirst: sb.afterFirst };
+		record.selfTest = Sp.selfTestSummary([ Object.assign({ app: 'editor', id: 'box', title: 'Box', runs: 8, before: { all: self.before }, after: { all: self.after }, orders: so, added: sb.added }, Sp.selfTestVerdict(so)) ]);
+		var file = path.join(dir, 'times.json');
+		fs.writeFileSync(file, JSON.stringify(record));
+		return file;
+	};
+
+	it('shows each row with its tick, a row over 5% with a cross and its reason, and keeps a tag in a name as text', function () {
+		var times = B.timesData(write());
+		var html = B.page({ commit: { sha: 'abc1234', short: 'abc1234', branch: 'b', date: '2026-12-11' }, before: null, sameCommit: false, gate: null, docs: [], times: times }, { title: 'x' });
+		html.should.containEql('id="times-band"');
+		html.should.not.containEql('<!--times-->');
+		html.should.not.containEql('<b>bold');
+		B.page({ commit: { sha: 'a', short: 'a', branch: 'b', date: '2026-12-11' }, before: null, docs: [] }, { title: 'x' }).should.not.containEql('times-band');
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var band = html.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.times') >= 0; });
+		band.should.have.length(1);
+		var doc = fakeDocument(json);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc });
+		var rows = walk(doc.byId['times-table'], []).filter(function (n) { return n && n.tagName === 'TR'; }).slice(1);
+		rows.should.have.length(2);
+		var texts = function (n) { return walk(n, []).map(function (x) { return typeof x === 'string' ? x : x.textContent; }); };
+		var first = texts(rows[0]), second = texts(rows[1]);
+		first.should.containEql('The editor: Vase <b>bold</b>');
+		first.should.containEql('types into the field of nodes.h.in.value');
+		first.should.containEql('+5.00% ');
+		// both orders' medians, under the verdict
+		first.should.containEql('before first (4 runs): 800.0 \u2192 840.0 ms, +5.00%');
+		first.should.containEql('after first (4 runs): 800.0 \u2192 840.0 ms, +5.00%');
+		first.should.containEql('\u2713');
+		first.should.not.containEql('\u2717');
+		first.should.containEql('30.0 \u2192 5.00');
+		first.should.containEql('Note: on both builds: jar: failed'); // a shelf whose some outputs failed, noted once
+		second.should.containEql('The viewer: Torus');
+		second.should.containEql('+6.00% ');
+		second.should.containEql('\u2717');
+		second.should.containEql('over 5.00%');
+		doc.byId['times-lead'].textContent.should.containEql('1 of 2 rows are not within 5.00%: Torus (adds 6.00% to the edit, over 5%)');
+		doc.byId['times-lead'].textContent.should.containEql('speed.json: the editor\'s at 9bc9c65, the viewer\'s at abc1234');
+		// the self-test, with both its orders, before the rows
+		doc.byId['times-lead'].textContent.should.containEql('the self-test timed the after build against itself, two browsers of it, as two builds are timed, on "Box", 8 runs: it read +0.33% in the runs where the first browser ran first and -0.33% in the others, within 3.00% of 0% in both orders');
+	});
+
+	it('refuses a times.json with no self-test or a failing one, and runs the self-test on the sample whose edit is the quickest in Node (#194)', function () {
+		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		var t = r.selfTest.rows[0];
+		delete r.selfTest;
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/times.json has no self-test/);
+		// a 30 ms cost on whichever browser edits first
+		var before = [ 330, 300, 330, 300, 330, 300, 330, 300 ], after = [ 300, 330, 300, 330, 300, 330, 300, 330 ], b = Sp.balanced(before, after), o = { beforeFirst: b.beforeFirst, afterFirst: b.afterFirst };
+		r.selfTest = Sp.selfTestSummary([ Object.assign({}, t, { before: { all: before }, after: { all: after }, orders: o, added: b.added }, Sp.selfTestVerdict(o)) ]);
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/times.json's self-test failed: "Box": the build timed against itself reads -9.52% before first and \+9.52% after first/);
+		// the quickest edit by the Node table's before median, or the viewer worker's
+		var speed = { samples: [ { title: 'Slow one', edit: {}, before: { median: 900 } }, { title: 'Quick one', edit: {}, before: { median: 60 } }, { title: 'Not timed', edit: null } ],
+			viewer: { examples: [ { id: 'a', workerMs: { median: 9 } }, { id: 'b', workerMs: { median: 3 } } ] } };
+		var samples = [ { title: 'Slow one' }, { title: 'Quick one' }, { title: 'Not timed' } ];
+		S.quickest('editor', [ { id: 'slow-one' }, { id: 'quick-one' }, { id: 'not-timed' } ], speed, samples).id.should.equal('quick-one');
+		S.quickest('editor', [ { id: 'not-timed' }, { id: 'slow-one' } ], speed, samples).id.should.equal('slow-one');
+		S.quickest('viewer', [ { id: 'a' }, { id: 'b' } ], speed, samples).id.should.equal('b');
+		S.quickest('editor', [ { id: 'not-timed' } ], speed, samples).id.should.equal('not-timed');
+		(function () { S.quickest('editor', [], speed, samples); }).should.throw(/no editor sample to run the self-test on/);
+	});
+
+	it('refuses a times.json whose verdict or medians disagree with its runs', function () {
+		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		r.rows[1].ok = true;
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/gives ok true for viewer "Torus", but its runs give false/);
+		r.rows[1].ok = false;
+		r.rows[0].after.median = 830;
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/the after median 830 for editor "Vase <b>bold<\/b>", but its runs give 840/);
+		r.rows[0].after.median = 840;
+		r.rows[0].orders.afterFirst.after = 830;
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/gives orders .* for editor "Vase <b>bold<\/b>", but its runs give/);
+	});
+});
+
+// a document with just what the check page's scripts use, so that a band's script runs in Node: elements by id, new
+// elements, append and the properties Object.assign sets; nothing parses markup, so a text can only ever be text
+function fakeDocument(dataJson) {
+	var byId = {};
+	var make = function (tag) {
+		var e = { tagName: tag.toUpperCase(), children: [], textContent: '', dataset: {}, append: function () { for (var i = 0; i < arguments.length; i++) e.children.push(arguments[i]); } };
+		return e;
+	};
+	return {
+		byId: byId,
+		getElementById: function (id) {
+			if (id === 'data') return { textContent: dataJson };
+			return byId[id] || (byId[id] = make('div'));
+		},
+		createElement: make,
+	};
+}
+// every element and text of a tree, depth first
+function walk(node, out) {
+	out.push(node);
+	if (node && node.children) node.children.forEach(function (k) { walk(k, out); });
+	return out;
+}
+
+describe('the pictures of the apps: the band of the check page (#194)', function () {
+	var B, P, dir;
+	var fs = require('fs'), os = require('os'), vm = require('vm');
+	before(async function () { B = await mod('build.mjs'); P = await mod('png.mjs'); });
+	beforeEach(function () { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-page-')); });
+	afterEach(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+
+	// two synthetic pairs: one equal, one whose after differs in 4 pixels; a title holding a tag
+	var write = function (differing) {
+		var w = 6, h = 4, a = new Uint8Array(w * h * 4);
+		for (var i = 0; i < a.length; i++) a[i] = (i * 13) % 256;
+		var b = new Uint8Array(a);
+		[ 0, 5, 11, 23 ].forEach(function (p) { b[p * 4 + 1] ^= 0x10; });
+		fs.mkdirSync(path.join(dir, 'editor'));
+		var files = { 'editor/v.before.png': a, 'editor/v.after.png': a, 'editor/x.before.png': a, 'editor/x.after.png': b };
+		Object.keys(files).forEach(function (f) { fs.writeFileSync(path.join(dir, f), P.encode({ width: w, height: h, rgba: files[f] })); });
+		var record = { chrome: 'Chrome/159.0.8154.58', flags: [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ], window: { width: 1024, height: 768 }, made: '2026-12-11T00:00:00Z',
+			before: { commit: { sha: '8f7c34a9955a8782f56c1cc8916ec6a1ef46b2f5', short: '8f7c34a' } }, after: { commit: { sha: 'c464fa5d9cd9264b8e3624aabd6d8b8f5d0af5c1', short: 'c464fa5' } },
+			apps: [ { app: 'editor', samples: [
+				{ id: 'v', title: 'Vase <b>bold</b>', before: 'editor/v.before.png', after: 'editor/v.after.png', width: w, height: h, differing: 0, sizes: null, diff: null },
+				{ id: 'x', title: 'Box', before: 'editor/x.before.png', after: 'editor/x.after.png', width: w, height: h, differing: differing, sizes: null, diff: null } ] } ] };
+		var file = path.join(dir, 'screens.json');
+		fs.writeFileSync(file, JSON.stringify(record));
+		return file;
+	};
+	var data = function (screens) { return { commit: { sha: 'c464fa5', short: 'c464fa5', branch: 'b', date: '2026-12-11' }, before: null, sameCommit: false, gate: null, docs: [], screens: screens }; };
+
+	it('shows each pair side by side with "0 pixels differ" and "4 pixels differ", embeds the exact bytes, and keeps a tag in a name as text', function () {
+		var screens = B.screensData(write(4));
+		var html = B.page(data(screens), { title: 'x' });
+		html.should.containEql('id="screens-band"');
+		html.should.not.containEql('<!--screens-->');
+		html.should.not.containEql('<b>bold'); // the name is in the data, its "<" escaped
+		B.page(data(undefined), { title: 'x' }).should.not.containEql('screens-band');
+		// run the band's script against the page's own data
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var band = html.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.screens') >= 0; });
+		band.should.have.length(1);
+		var doc = fakeDocument(json);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc });
+		var nodes = walk(doc.byId['screens-apps'], []);
+		var texts = nodes.map(function (n) { return typeof n === 'string' ? n : n.textContent; });
+		texts.should.containEql('0 pixels differ');
+		texts.should.containEql('4 pixels differ');
+		texts.should.containEql('Vase <b>bold</b>'); // as text, never parsed
+		texts.should.containEql('before (main 8f7c34a)');
+		texts.should.containEql('after');
+		// the pictures are the files' exact bytes, two per pair, and the differing pair has its difference picture
+		var srcs = nodes.filter(function (n) { return n && n.tagName === 'IMG'; }).map(function (n) { return n.src; });
+		var b64 = function (f) { return 'data:image/png;base64,' + fs.readFileSync(path.join(dir, f)).toString('base64'); };
+		srcs.slice(0, 4).should.eql([ b64('editor/v.before.png'), b64('editor/v.after.png'), b64('editor/x.before.png'), b64('editor/x.after.png') ]);
+		srcs.should.have.length(5);
+		var marked = P.decode(Buffer.from(srcs[4].split(',')[1], 'base64')), red = [];
+		for (var q = 0; q < 24; q++) if (marked.rgba[q * 4] === 220 && marked.rgba[q * 4 + 1] === 0 && marked.rgba[q * 4 + 2] === 0) red.push(q);
+		red.should.eql([ 0, 5, 11, 23 ]); // the 4 differing pixels in red, and only they
+		// the changed count is marked as a change, the equal one is not
+		var counts = nodes.filter(function (n) { return n && n.tagName === 'P' && /pixels? differ/.test(n.textContent); });
+		counts.map(function (n) { return n.className; }).should.eql([ 'count', 'count changed' ]);
+		doc.byId['screens-lead'].textContent.should.match(/^2 pairs of pictures, 1 of them not identical/);
+		doc.byId['screens-lead'].textContent.should.containEql('Each build was shot once for this page');
+		// a record of a run that shot each build three times says so
+		screens.repeat = 3;
+		var again = B.page(data(screens), { title: 'x' }), doc3 = fakeDocument(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(again)[1]);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc3 });
+		doc3.byId['screens-lead'].textContent.should.containEql('Each build was shot 3 times, each time in a new browser, and its 3 shots were identical');
+	});
+
+	it('refuses a screens.json whose count disagrees with its pictures, and one that names a file outside its folder', function () {
+		(function () { B.screensData(write(0)); }).should.throw(/says 0 pixels differ for editor "Box", but its pictures differ in 4/);
+		var file = path.join(dir, 'screens.json'), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		r.apps[0].samples[1].differing = 4;
+		r.apps[0].samples[0].before = '../elsewhere.png';
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.screensData(file); }).should.throw(/outside its own folder/);
+	});
+});
