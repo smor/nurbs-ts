@@ -17,6 +17,8 @@
 // It reads GitHub through the `gh` CLI: GraphQL, for the threads' resolved state, which GitHub's REST API does not
 // give. Claude Code's cloud sessions have no GraphQL; there `gh` refuses it and names a REST route of its own for review
 // threads (`pulls/<n>/ccr/review_threads`), which the script then uses with the REST comments and reviews.
+// Known limit: only review threads count. Findings CodeRabbit writes in a review's body instead (outside the diff's
+// range, nitpicks) have no thread to resolve, so this script does not see them; the builder reads the review itself.
 // NURBS_GH names another command in place of `gh`; the tests use it to answer from fixtures.
 import { execFileSync } from "node:child_process";
 
@@ -40,7 +42,7 @@ const QUERY = `query($owner: String!, $name: String!, $n: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $n) {
       number title headRefOid mergedAt
-      reviews(first: 100) { nodes { author { login } commit { oid } } }
+      reviews(first: 100) { pageInfo { hasNextPage } nodes { author { login } commit { oid } } }
       reviewThreads(first: 100) {
         pageInfo { hasNextPage }
         nodes { isResolved isOutdated path line comments(first: 1) { nodes { author { login } url body } } }
@@ -64,6 +66,7 @@ export function prState(repo, n) {
     if (pr == null) throw new Error(`PR #${n}: GitHub answered no pull request${r?.errors ? `: ${JSON.stringify(r.errors)}` : ""}`);
     // 100 threads is far above any PR so far; past it the count would be short, so refuse rather than undercount
     if (pr.reviewThreads.pageInfo.hasNextPage) throw new Error(`PR #${n} has more than 100 review threads: not counted`);
+    if (pr.reviews.pageInfo?.hasNextPage) throw new Error(`PR #${n} has more than 100 reviews: not read`);
     const reviews = pr.reviews.nodes.filter(v => isCodeRabbit(v.author?.login));
     const open = pr.reviewThreads.nodes
         .filter(t => !t.isResolved && isCodeRabbit(t.comments.nodes[0]?.author?.login))
@@ -85,8 +88,13 @@ function prStateRest(repo, n) {
     const byId = new Map(all(`${base}/comments`).map(c => [ c.id, c ]));
     const reviews = all(`${base}/reviews`).filter(v => isCodeRabbit(v.user?.login));
     const open = gh([ "api", `${base}/ccr/review_threads` ])
-        .map(t => ({ t, c: byId.get(t.comment_ids?.[0]) }))
-        .filter(({ t, c }) => t.resolved !== true && c !== undefined && isCodeRabbit(c.user?.login))
+        .map(t => {
+            const c = byId.get(t.comment_ids?.[0]);
+            // a thread whose first comment can't be found can't be attributed: refuse rather than drop it unseen
+            if (c === undefined) throw new Error(`PR #${n}: the first comment of the thread on ${t.path}:${t.line} is not among the PR's comments`);
+            return { t, c };
+        })
+        .filter(({ t, c }) => t.resolved !== true && isCodeRabbit(c.user?.login))
         .map(({ t, c }) => ({ path: t.path, line: t.line, outdated: t.outdated === true, url: c.html_url, finding: headline(c.body) }));
     return {
         number: pr.number, title: pr.title, mergedAt: pr.merged_at, open,

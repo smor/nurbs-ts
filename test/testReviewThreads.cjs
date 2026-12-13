@@ -34,6 +34,9 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		fs.writeFileSync(stub, '#!' + process.execPath + '\n' +
 			"var fs = require('fs'), path = require('path'), a = process.argv.slice(2), d = process.env.FIXTURES;\n" +
 			"fs.appendFileSync(path.join(d, 'calls.log'), a.join(' ').replace(/\\n/g, ' ') + '\\n');\n" +
+			"if (a[1] === 'graphql' && fs.existsSync(path.join(d, 'rest'))) { process.stderr.write('gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (HTTP 403)\\n'); process.exit(1); }\n" +
+			"var m = /^repos\\/smor\\/nurbs-ts\\/pulls\\/(\\d+)(\\/[\\w\\/]+)?(?:\\?.*?page=(\\d+))?$/.exec(a[1] || '');\n" +
+			"if (m) { var f = 'rest' + m[1] + (m[2] || '').replace(/\\//g, '_') + (m[3] && m[3] !== '1' ? '_p' + m[3] : '') + '.json'; process.stdout.write(fs.existsSync(path.join(d, f)) ? fs.readFileSync(path.join(d, f)) : '[]'); process.exit(0); }\n" +
 			"if (a[1] === 'graphql') { var n = a.find(function(x){ return /^n=/.test(x); }).slice(2); process.stdout.write(fs.readFileSync(path.join(d, 'pr' + n + '.json'))); }\n" +
 			"else { var p = /[?&]page=(\\d+)/.exec(a[1])[1]; process.stdout.write(fs.readFileSync(path.join(d, 'pulls' + p + '.json'))); }\n");
 		fs.chmodSync(stub, 0o755);
@@ -72,6 +75,37 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		r = run([ '--pr', '10' ]);
 		r.status.should.equal(0, r.stderr);
 		r.stdout.should.match(/#10: CodeRabbit has not reviewed the head commit yet; not waiting for it/);
+	});
+
+	it('reads the same through REST where gh refuses GraphQL, as in a cloud session, comments past the first page included', function(){
+		write('rest', true);
+		var c = function(id, login, title){ return { id : id, user : { login : login }, html_url : 'https://github.com/smor/nurbs-ts/pull/12#discussion_r' + id,
+			body : '**<img alt=""> Minor** · **Quick win**\n\n**' + title + '**\n\nDetails.' }; };
+		write('rest12.json', { number : 12, title : 'PR 12', merged_at : null, head : { sha : 'head12' } });
+		var page1 = []; for (var i = 1; i <= 100; i++) page1.push(c(i, 'smor', 'filler'));
+		write('rest12_comments.json', page1);
+		write('rest12_comments_p2.json', [ c(101, 'coderabbitai[bot]', 'Reject quoted audit text.'), c(102, 'coderabbitai[bot]', 'Already fixed.') ]);
+		write('rest12_reviews.json', [ { user : { login : 'coderabbitai[bot]' }, commit_id : 'older' } ]);
+		write('rest12_ccr_review_threads.json', [
+			{ resolved : false, outdated : false, path : 'scripts/check-ratchets.mjs', line : 123, comment_ids : [ 101 ] },
+			{ resolved : true, outdated : false, path : 'scripts/a.mjs', line : 5, comment_ids : [ 102 ] },
+			{ resolved : false, outdated : false, path : 'scripts/b.mjs', line : 9, comment_ids : [ 7 ] } ]);
+		var r = run([ '--pr', '12' ]);
+		r.status.should.equal(1, r.stderr);
+		r.stdout.should.match(/scripts\/check-ratchets\.mjs:123 {2}Reject quoted audit text\.\n {4}https:\/\/github\.com\/smor\/nurbs-ts\/pull\/12#discussion_r101/);
+		r.stdout.should.not.match(/Already fixed|filler/);
+		r.stdout.should.match(/#12: CodeRabbit has not reviewed the head commit yet/);
+		r.stdout.should.match(/#12: 1 unresolved CodeRabbit thread\(s\)/);
+		write('rest12_reviews.json', [ { user : { login : 'coderabbitai[bot]' }, commit_id : 'head12' } ]);
+		write('rest12_ccr_review_threads.json', [ { resolved : true, path : 'scripts/check-ratchets.mjs', line : 123, comment_ids : [ 101 ] } ]);
+		r = run([ '--pr', '12' ]);
+		r.status.should.equal(0, r.stderr);
+		r.stdout.should.equal('#12: no unresolved CodeRabbit thread\n');
+		// a thread whose first comment is not among the PR's comments is refused, not dropped
+		write('rest12_ccr_review_threads.json', [ { resolved : false, path : 'x.mjs', line : 1, comment_ids : [ 999 ] } ]);
+		r = run([ '--pr', '12' ]);
+		r.status.should.equal(2);
+		r.stderr.should.match(/the first comment of the thread on x\.mjs:1 is not among the PR's comments/);
 	});
 
 	it('refuses to count a PR with more threads than one page holds, and bad arguments', function(){
