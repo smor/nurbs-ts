@@ -92,10 +92,14 @@ and a radius and an arc larger; anything else is refused with a `CrossingError` 
 * **A short curve on a longer one is an overlap.** A segment 2e-3 long tangent to a unit circle stays within 1e-6 of it
   over its whole length, so the rule makes it an overlap, not a touch. Sketches that draw such short pieces should use a
   smaller `tol`.
-* **An open curve that runs once around a closed one and leaves it** (only NURBS can) gives an overlap whose ends are
-  those of its own zone of contact that is longest along it (by length, not parameter span), each projected onto the
-  closed curve: where it leaves tangentially they are known only to about √(2·r·tol). Another, shorter contact of the
-  same open curve with the closed one is not reported separately (zones are taken along the first curve).
+* **A closed curve wholly within `tol` of another curve** gives one overlap: a whole period of each when the second
+  curve is closed and wholly within `tol` of the first too. Otherwise (an open curve that runs once around the closed
+  one and leaves it, which only NURBS can; or a closed curve that follows it but for a detour) its ends are those of
+  the second curve's own zone of contact that is longest along it (by length, not parameter span), each projected onto
+  the first curve, with the turn between them the whole one nearest a period. Where the second curve leaves
+  tangentially those ends are known only to about √(2·r·tol). Another, shorter contact of the second curve with the
+  first is not reported separately, and in the other order (the curve with the detour first) the zone holds no curve
+  end, so the rule makes it one point (zones are taken along the first curve).
 * **A corner at a shallow angle can be an overlap.** Two segments meeting at 30° with their ends 1.9·tol apart stay
   within `tol` over more than `tol` along both: an overlap by the rule (in either order).
 * **Self-crossings** of one curve are not covered yet.

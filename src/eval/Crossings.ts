@@ -415,7 +415,12 @@ class NurbsTrack implements Track {
     }
     public length( ua : number, ub : number ) : number {
         const T = this.hi - this.lo;
-        if (this.closed && ub > this.hi) return this.length( ua, this.hi ) + this.length( this.lo, ub - T );
+        if (this.closed) {
+            // both bounds into the period that holds the first, then split where the stretch crosses the seam
+            const k = Math.floor( (ua - this.lo) / T );
+            if (k !== 0) return this.length( ua - k * T, ub - k * T );
+            if (ub > this.hi) return this.length( ua, this.hi ) + this.length( this.lo, ub - T );
+        }
         // chords within each Bézier piece, so a polyline's length is exact and corners are never cut
         const cuts = [ ua, ...this.pieces.map( P => P.b ).filter( b => b > ua && b < ub ), ub ];
         let s = 0;
@@ -518,7 +523,7 @@ function touchPoint( A : Track, B : Track, z : Zone ) : number {
 interface Hooks {
     cross( z : Zone ) : [number, number | null];
     touch( z : Zone ) : [number, number | null];
-    /** The zones along B, for a closed A wholly in contact with an open B. */
+    /** The zones along B, for a closed A wholly in contact with B. */
     zonesOnB() : Zone[];
 }
 
@@ -585,21 +590,23 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
             return;
         }
         if (z.full) {
-            const v = B.closest( A.at( A.lo ) ).u, dir = same( A.lo );
-            if (B.closed) {
+            // the first curve is closed and wholly in contact with the second. The overlap is the second curve's own
+            // zone of contact with the first that is longest along it (by length, not parameter span): a whole period
+            // when the second is closed and wholly in contact too; otherwise (an open curve running once around the
+            // closed one, which only NURBS can; or a closed one that leaves the first in a detour) each end of that
+            // zone is projected onto the first curve, and the turn between them is the whole one nearest a period
+            // (just short of it when the second curve leaves before closing the loop, just past it when it runs over)
+            const dir = same( A.lo ), T = A.hi - A.lo;
+            const zb = hooks.zonesOnB().reduce<Zone | null>( ( m, w ) => m === null || B.length( w.ua, w.ub ) > B.length( m.ua, m.ub ) ? w : m, null );
+            if (B.closed && (zb === null || zb.full)) {
+                const v = B.closest( A.at( A.lo ) ).u;
                 out.push( { kind : "overlap", u0 : [ A.lo, A.hi ], u1 : [ v, v + (dir ? 1 : -1) * (B.hi - B.lo) ], sameDirection : dir } );
                 return;
             }
-            // an open curve running once around the closed one and on (only NURBS can): its stretch is its own zone of
-            // contact with the closed curve that is longest along it (by length, not by parameter span); each end of that
-            // stretch is projected onto the closed curve, and the turn between them is a whole one, so the second end
-            // lies one period on (just short of it when the open curve leaves before closing the loop, just past it when
-            // it runs over)
-            const zb = hooks.zonesOnB().reduce<Zone | null>( ( m, w ) => m === null || B.length( w.ua, w.ub ) > B.length( m.ua, m.ub ) ? w : m, null );
             if (zb !== null) {
                 const [ first, last ] = dir ? [ zb.ua, zb.ub ] : [ zb.ub, zb.ua ];
-                const s = A.closest( B.at( first ) ).u, e = A.closest( B.at( last ) ).u + (A.hi - A.lo);
-                out.push( { kind : "overlap", u0 : [ s, e ], u1 : [ first, last ], sameDirection : dir } );
+                const s = A.closest( B.at( first ) ).u, p = A.closest( B.at( last ) ).u;
+                out.push( { kind : "overlap", u0 : [ s, p + T * Math.round( (s + T - p) / T ) ], u1 : [ first, last ], sameDirection : dir } );
                 return;
             }
         }

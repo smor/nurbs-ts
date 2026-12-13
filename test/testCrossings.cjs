@@ -322,6 +322,52 @@ describe('Crossings of plane curves (#327)', () => {
 			for (const r of [ Crossings.of(s, c, TOL), Crossings.of(c, s, TOL) ]) r.map(x => x.kind).should.eql([ 'point' ]);
 		});
 
+		it('the open curve round a circle, turned a quarter, still gives a whole turn across the seam', () => {
+			// found by CodeRabbit: the stretch now starts just below 360° and ends just above 0°, and lifting the far end by
+			// one period once left an overlap of 0.16°
+			const w = Math.SQRT1_2, turn = ([ x, y, h ]) => [ -y, x, h ], pts = [ [ -2, -1, 1 ], [ -1, -1, 1 ], [ 0, -1, 1 ] ];
+			const q = [ [ 1, -1 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ -1, 1 ], [ -1, 0 ], [ -1, -1 ], [ 0, -1 ] ];
+			for (let i = 0; i < 4; i++) pts.push([ q[2 * i][0] * w, q[2 * i][1] * w, w ], [ q[2 * i + 1][0], q[2 * i + 1][1], 1 ]);
+			pts.push([ 1, -1, 1 ], [ 2, -1, 1 ]);
+			const loop = { degree : 2, knots : [ 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6 ], controlPoints : pts.map(turn) };
+			const r = Crossings.of(circle([ 0, 0 ], 1), nurbs(loop), TOL);
+			r.should.have.length(1);
+			r[0].kind.should.equal('overlap');
+			(r[0].u0[1] - r[0].u0[0]).should.be.approximately(360, 0.4);
+			const onCircle = u => [ Math.cos(u * Math.PI / 180), Math.sin(u * Math.PI / 180) ];
+			r[0].u0.forEach((u, k) => dist(onCircle(u), verb.eval.Eval.rationalCurvePoint(loop, r[0].u1[k])).should.be.belowOrEqual(1.25 * TOL));
+		});
+
+		it('a short stretch past a closed polyline\'s seam is measured once, not as two pieces', () => {
+			// found by CodeRabbit: both ends lifted past the seam once added their distances to it, 0.2·tol + 0.9·tol
+			const sq = { degree : 1, knots : [ 0, 0, 1, 2, 3, 4, 5, 5 ],
+				controlPoints : [ [ 0.5, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ], [ 0.5, 0 ] ].map(p => [ p[0], p[1], 1 ]) };
+			const s = seg([ 0.5 + 0.2 * TOL, -0.5 * TOL ], [ 0.5 + 0.9 * TOL, 0.5 * TOL ]);
+			for (const r of [ Crossings.of(s, nurbs(sq), TOL), Crossings.of(nurbs(sq), s, TOL) ]) r.map(x => x.kind).should.eql([ 'point' ]);
+		});
+
+		it('a closed square against a closed loop that leaves it in a detour: the overlap leaves the detour out', () => {
+			// found by CodeRabbit: the square is wholly within tol of the loop, but not the loop of the square, and a whole
+			// period of the loop (detour included) was once reported as shared
+			const d = 0.75 * TOL;
+			const poly = p => ({ degree : 1, knots : [ 0, ...p.map((_, i) => i), p.length - 1 ], controlPoints : p.map(q => [ q[0], q[1], 1 ]) });
+			const square = poly([ [ 0, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ] ]);
+			const detour = poly([ [ 0.5 + d, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ], [ 0.5 - d, 0 ], [ 0.5 - d, -1 ], [ 0.5 + d, -1 ], [ 0.5 + d, 0 ] ]);
+			const r = Crossings.of(nurbs(square), nurbs(detour), TOL);
+			r.should.have.length(1);
+			r[0].should.match({ kind : 'overlap', sameDirection : true });
+			// on the loop: from tol down its rising side, round the square, to tol down its falling side (no detour)
+			r[0].u1[0].should.be.approximately(8 - TOL, 1e-9);
+			r[0].u1[1].should.be.approximately(13 + TOL, 1e-9);
+			r[0].u0[0].should.be.approximately(0.5 + d, 1e-9);
+			r[0].u0[1].should.be.approximately(4.5 - d, 1e-9);
+			r[0].u0.forEach((u, k) => dist(verb.eval.Eval.rationalCurvePoint(square, u % 4), verb.eval.Eval.rationalCurvePoint(detour, r[0].u1[k] % 8)).should.be.belowOrEqual(TOL * (1 + 1e-8)));
+			// two closed loops that are wholly within tol of each other still share a whole period
+			const again = Crossings.of(nurbs(square), nurbs(poly([ [ 0, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ] ])), TOL);
+			again.should.have.length(1);
+			(again[0].u1[1] - again[0].u1[0]).should.be.approximately(4, 1e-12);
+		});
+
 		it('refuses curves that are not plane, not finite, or with a weight that is not positive', () => {
 			const lift = Make.polyline([ [ 0, 0, 0 ], [ 1, 1, 1 ] ]);
 			(() => Crossings.of(nurbs(lift), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'not-planar' });
