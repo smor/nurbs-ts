@@ -310,14 +310,20 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
         independent : chosen.map( i => el( rows, i ).name ), rankGap : r - chosen.length, notFinite,
         singularValues : s.values, kernel : kernel.map( copy ), motions : motions.map( m => ( { name : m.name, velocity : copy( m.velocity ) } ) ), names,
     };
-    // the rigidity queries read their own copies, so a caller that edits the report's arrays changes no later answer
-    queries.set( report, { kernel : kernel.map( copy ), units : unitsOf( motions ) } );
+    // the rigidity queries read their own copies, so a caller that edits the report's arrays changes no later answer, and
+    // the system's own variables, which they compare by identity
+    queries.set( report, { kernel : kernel.map( copy ), units : unitsOf( motions ), variables : [...vars] } );
     return report;
 }
 
 // the private copies the rigidity queries read, per report
-const queries = new WeakMap<Diagnosis, { readonly kernel : readonly Float64Array[]; readonly units : readonly Float64Array[] }>();
-function snapshot( d : Diagnosis ) : { readonly kernel : readonly Float64Array[]; readonly units : readonly Float64Array[] } {
+interface Snapshot {
+    readonly kernel : readonly Float64Array[];
+    readonly units : readonly Float64Array[];
+    readonly variables : readonly Variable[];
+}
+const queries = new WeakMap<Diagnosis, Snapshot>();
+function snapshot( d : Diagnosis ) : Snapshot {
     const q = queries.get( d );
     if (q === undefined) throw new Error( "fixedRelative, rigidParts: the report was not made by diagnose" );
     return q;
@@ -336,9 +342,10 @@ export function fixedRelative( d : Diagnosis, a : readonly Variable[], b : reado
     return rigid( d, [...a, ...b].map( v => columnOf( d, v ) ) );
 }
 
-// the column of a variable in a report; throws on a variable of another system (by its index and name)
+// the column of a variable in a report; throws on a variable of another system, told by identity as System does (a
+// variable of another system can have the same name and index)
 function columnOf( d : Diagnosis, v : Variable ) : number {
-    if (d.names[v.index] !== v.name) throw new Error( `the variable "${v.name}" is not one of the diagnosed system's` );
+    if (snapshot( d ).variables[v.index] !== v) throw new Error( `the variable "${v.name}" is not one of the diagnosed system's` );
     return v.index;
 }
 

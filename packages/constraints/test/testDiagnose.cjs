@@ -502,6 +502,16 @@ describe("diagnose (packages/constraints, #321)", function(){
 			var other = new lib.System(); other.variable('a', 0); var b = other.variable('b', 0);
 			(function(){ lib.fixedRelative(d, [ b ], []); }).should.throw(/not one of the diagnosed system/);
 		});
+		it('refuses a variable of another system with the same name and index, and ignores edits to the report\'s names', function(){
+			var s = new lib.System(); var x = s.variable('x', 0); s.variable('y', 0);
+			s.fix('x = 0', x, 0);
+			var d = lib.diagnose(s, [ 0, 0 ]);
+			var other = new lib.System(); var x2 = other.variable('x', 0); var y2 = other.variable('y', 0);
+			(function(){ lib.fixedRelative(d, [ x2 ], []); }).should.throw(/not one of the diagnosed system/);
+			(function(){ lib.rigidParts(d, [ { name : 'P', variables : [ x2, y2 ] } ]); }).should.throw(/not one of the diagnosed system/);
+			d.names[0] = 'renamed';
+			lib.fixedRelative(d, [ x ], []).should.be.true();
+		});
 		it('gives the same bits twice', function(){
 			var a = diagnosed(rectangle(12)).d, b = diagnosed(rectangle(12)).d;
 			bits(a.singularValues).should.equal(bits(b.singularValues));
