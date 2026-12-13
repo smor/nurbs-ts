@@ -104,11 +104,12 @@ describe("core/Fdlibm (#270)", function(){
 		// every power of two, the doubles around each threshold that fdlibm tests on the high word, the doubles next to
 		// n pi/2 where the reduction cancels, random bit patterns over every exponent, and uniform draws up to 1e15. The digest
 		// changes when the reduction drops its 3rd iteration, misplaces its cancellation bounds by one exponent, or takes its
-		// shortcut too loosely (each tried on a mutated build).
+		// shortcut too loosely (each tried on a mutated build). Every NaN is hashed as the one NaN literal: the bits of
+		// Infinity - Infinity are the processor's (7ff8... on arm64, fff8... on x64), and JavaScript cannot tell them apart.
 		var f = new Float64Array(1), w = new Uint32Array(f.buffer), HI = new Uint8Array(new Uint32Array([1]).buffer)[0] == 1 ? 1 : 0, LO = 1 - HI;
 		var seed = 20261213, h1 = 0x811c9dc5, h2 = 0x01000193, count = 0;
 		function r32() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; }
-		function mix(v) { f[0] = v; h1 = Math.imul(h1 ^ w[LO], 0x01000193) >>> 0; h1 = Math.imul(h1 ^ w[HI], 0x01000193) >>> 0; h2 = (Math.imul(h2 ^ h1, 0x5bd1e995) + w[HI]) >>> 0; }
+		function mix(v) { f[0] = v !== v ? NaN : v; h1 = Math.imul(h1 ^ w[LO], 0x01000193) >>> 0; h1 = Math.imul(h1 ^ w[HI], 0x01000193) >>> 0; h2 = (Math.imul(h2 ^ h1, 0x5bd1e995) + w[HI]) >>> 0; }
 		function at(x) { mix(Fdlibm.sin(x)); mix(Fdlibm.cos(x)); mix(Fdlibm.tan(x)); count++; }
 		function near(x, k) { for (var d = -k; d <= k; d++) { f[0] = x; var lo = w[LO] + d, hi = w[HI]; if (lo < 0) { lo += 4294967296; hi--; } else if (lo > 4294967295) { lo -= 4294967296; hi++; } w[LO] = lo; w[HI] = hi; var y = f[0]; at(y); at(-y); } }
 		[0, -0, Infinity, -Infinity, NaN, 5e-324, 1e-310, 2.2250738585072014e-308, 1.7976931348623157e308, 1e22, 1e300].forEach(at);
@@ -140,6 +141,6 @@ describe("core/Fdlibm (#270)", function(){
 		[46066.74387591393, 99037.13760809138].forEach(function(x){ near(x, 2); });
 		[0.785, 2.4, 6.3, 100, 1000, 1e5, 823550, 1e7, 1e15].forEach(function(R){ for (var i = 0; i < 20000; i++) at((r32() / 4294967296 * 2 - 1) * R); });
 		count.should.equal(652183);
-		(('00000000' + h1.toString(16)).slice(-8) + ('00000000' + h2.toString(16)).slice(-8)).should.equal('f456057a86282fdb');
+		(('00000000' + h1.toString(16)).slice(-8) + ('00000000' + h2.toString(16)).slice(-8)).should.equal('c906ba0efe950620');
 	});
 });
