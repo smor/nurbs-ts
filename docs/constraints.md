@@ -143,12 +143,12 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   damping factor stalled. A worse case can still stop at `MAX_STEPS`; it is then reported "not-converged" with each
   residual, never as solved. The diagnosis (#321) shows such a point by its smallest singular values.
 * **Which solution.** The solver goes to a solution near the start (minimum-norm steps, a first damping of 0.1), but it
-  does not check orientation signs: a flip to the mirror solution is the sketch's check (#322, D1 on #197).
-* **Zero length and other geometric cases** (horizontal and vertical on one segment) are the sketch's register (#322):
-  at this level they are two merges like any others.
+  does not check orientation signs: a flip to the mirror solution is the sketch's check ([sketch.md](sketch.md), D1 on #197).
+* **Zero length and other geometric cases** (horizontal and vertical on one segment) are the sketch's checks
+  ([sketch.md](sketch.md)): at this level they are two merges like any others.
 * **Points that start at the same place.** A distance written sqrt(dx² + dy²) has no derivative when its two points
-  coincide; a solve that starts there stops at once, "not-converged". The sketch (#322) writes such distances so that
-  they have one (squared, or from a recorded orientation).
+  coincide; a solve that starts there stops at once, "not-converged". The sketch writes distances squared, so that
+  they have one ([sketch.md](sketch.md)).
 * **A drag to a dead start.** A drag starts its variable at the target. Where an equation has no finite value there (a
   square root of a negative number, a division by zero, at any node of its tree), or where the whole Jacobian of a
   component with an unsatisfied equation is zero (x² − 1 = 0 alone, dragged to x = 0), the solve cannot step and reports
@@ -160,8 +160,7 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
 * **A zero folded away hides a domain.** The builders fold `e * 0` and `0 / e` to the constant 0, so an equation written
   `0 / x` (or `sqrt(x) * 0`) loses the domain of `x`: dragged to x = 0 it reports held, where the tree as written would
   have no value. The folding keeps derivative trees small; keeping such a node only when its operand contains a division
-  or a square root would remove the gap, at the price of larger derivatives. The sketch (#322) never writes such
-  equations.
+  or a square root would remove the gap, at the price of larger derivatives. The sketch never writes such equations.
 * **Within the tolerance.** Two equations that contradict each other by less than 2 × `RESIDUAL_TOLERANCE` both count as
   held; the diagnosis finds them as one dependent group, but calls it redundant, since both residuals are within the
   tolerance.
