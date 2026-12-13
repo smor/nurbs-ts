@@ -26,8 +26,9 @@ import { Modify } from "./Modify.js";
 // one, through its exact NURBS form) are subdivided as Bézier pieces until both are straight to `tol·CROSSING_FLATNESS`,
 // then the zones of the chords are joined: a zone's edges are then known to that fraction of tol, and a decision whose
 // margin is smaller can go either way (docs/crossings.md). Crossing points are refined by Newton's method on
-// the curves themselves. Methods: Bézier subdivision with convex-hull pruning (Lane and Riesenfeld, IEEE PAMI 1980;
-// Sederberg and Nishita, "Curve intersection using Bézier clipping", CAD 1990), and the classification of contacts
+// the curves themselves. Methods: Bézier subdivision pruned by the boxes of the control points, which hold
+// the curve (Lane and Riesenfeld, IEEE PAMI 1980; Bézier clipping, Sederberg and Nishita, CAD 1990, would converge
+// faster and is left for later), and the classification of contacts
 // after Patrikalakis and Maekawa, "Shape Interrogation for Computer Aided Design and Manufacturing", Springer 2002,
 // ch. 5.
 
@@ -42,7 +43,7 @@ export interface CrossingCircle { kind : "circle"; centre : Point; radius : numb
 
 /**
  * A circular arc from the angle `start` (degrees, counter-clockwise from +x) turning by `sweep` degrees: counter-
- * clockwise when positive, clockwise when negative, 0 < |sweep| ≤ 360. Its parameter is the angle turned from its start,
+ * clockwise when positive, clockwise when negative, 0 < |sweep| < 360 (a whole turn is a `circle`, which has no ends). Its parameter is the angle turned from its start,
  * in degrees, from 0 to |sweep|. Its end points come from `Degrees.sinCos`, exact at quarter turns.
  */
 export interface CrossingArc { kind : "arc"; centre : Point; radius : number; start : number; sweep : number }
@@ -132,7 +133,8 @@ interface Track {
     tangent( u : number ) : P2;
     /** The closest point of the curve to x: its parameter and its distance. */
     closest( x : P2 ) : { u : number; dist : number };
-    /** Positive on the left of the curve (outside a circle), negative on the right (inside). */
+    /** A signed distance whose sign tells the two sides of the curve apart (left or right of a segment or NURBS curve,
+     * outside or inside a circle); only its change of sign is read. */
     side( x : P2 ) : number;
     /** The length of the curve from ua to ub (ua ≤ ub; beyond `hi` on a closed curve). */
     length( ua : number, ub : number ) : number;
@@ -533,7 +535,9 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
         const ev = item( events, i ).sort( ( a, b ) => a.uA - b.uA );
         if (ev.length > 0) {
             const lo = item( ev, 0 ), hi = item( ev, ev.length - 1 );
-            if (A.length( lo.uA, hi.uA ) > tol) {
+            // an overlap is longer than tol along both curves, so the test reads the same in either order
+            const vs = ev.map( e => e.uB ), v0 = Math.min( ...vs ), v1 = Math.max( ...vs );
+            if (A.length( lo.uA, hi.uA ) > tol && B.length( v0, v1 ) > tol) {
                 const s = norm0( lo.uA ), dir = same( (lo.uA + hi.uA) / 2 );
                 out.push( { kind : "overlap", u0 : [ s, s + hi.uA - lo.uA ], u1 : seam( B, lo.uB, hi.uB, dir ), sameDirection : dir } );
                 return;
@@ -604,8 +608,8 @@ function primitive( c : CrossingSegment | CrossingCircle | CrossingArc, tol : nu
     if (!finite( ...p2( c.centre ), c.radius )) throw new CrossingError( "not-finite", `Crossings: a ${ c.kind }'s centre and radius must be finite` );
     if (!(c.radius > tol)) throw new CrossingError( "too-short", `Crossings: a radius of ${ String( c.radius ) } is not larger than tol ${ String( tol ) }` );
     if (c.kind === "circle") return new CircleTrack( p2( c.centre ), c.radius, 0, 360, true );
-    if (!finite( c.start, c.sweep ) || c.sweep === 0 || Math.abs( c.sweep ) > 360)
-        throw new CrossingError( "not-finite", "Crossings: an arc's start must be finite and its sweep within 0 < |sweep| ≤ 360" );
+    if (!finite( c.start, c.sweep ) || c.sweep === 0 || Math.abs( c.sweep ) >= 360)
+        throw new CrossingError( "not-finite", "Crossings: an arc's start must be finite and its sweep within 0 < |sweep| < 360 (a whole turn is a circle)" );
     const t = new CircleTrack( p2( c.centre ), c.radius, c.start, c.sweep, false );
     if (!(t.length( 0, t.hi ) > tol)) throw new CrossingError( "too-short", "Crossings: an arc is not longer than tol" );
     return t;

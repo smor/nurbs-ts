@@ -13,7 +13,7 @@ some multiple of it (as `Intersect.curves` does at `tolerance * 5`).
 
 | Result | When | Example |
 |---|---|---|
-| `overlap` | the zone holds ends of the curves more than `tol` apart along the first curve | two collinear segments; two arcs of one circle; an arc on a circle; two equal circles |
+| `overlap` | the zone holds ends of the curves more than `tol` apart along both curves | two collinear segments; two arcs of one circle; an arc on a circle; two equal circles |
 | point, `end` | an end of either curve is in the zone | a T-junction; an arc ending on a line; a shared corner; collinear segments meeting end to end |
 | point, `cross` | both curves go on, and the second passes from one side of the first to the other | an X; a line through a circle; a cubic through its inflection tangent |
 | point, `touch` | both curves go on, and the second leaves on the side it came from | a line tangent to a circle; two circles touching |
@@ -42,7 +42,7 @@ Results are sorted along the first curve, which is the order in which a sketch n
 |---|---|---|
 | `segment` | `from`, `to` | 0 at `from` to 1 at `to` |
 | `circle` | `centre`, `radius` | angle in degrees, counter-clockwise from +x, in [0, 360) |
-| `arc` | `centre`, `radius`, `start` (degrees), `sweep` (degrees, negative = clockwise, 0 < \|sweep\| ≤ 360) | degrees turned from the start, 0 to \|sweep\| |
+| `arc` | `centre`, `radius`, `start` (degrees), `sweep` (degrees, negative = clockwise, 0 < \|sweep\| < 360; a whole turn is a `circle`) | degrees turned from the start, 0 to \|sweep\| |
 | `nurbs` | `curve` (control points with 2 coordinates, or 3 with z exactly 0; weights > 0) | its own |
 
 Angles go through `Degrees.sinCos`, so an arc's ends are exact at quarter turns. A segment must be longer than `tol`,
@@ -63,7 +63,7 @@ and a radius and an arc larger; anything else is refused with a `CrossingError` 
   as above on the curves themselves. A `cross` point is refined by Newton's method on `A(u) − B(v) = 0`; a `touch` point
   is where the tangents are parallel (bisection), or else the closest approach. A primitive enters through its exact
   NURBS form, and its parameters are put back in its own terms.
-  Methods: Lane and Riesenfeld (IEEE PAMI 1980) for subdivision, Sederberg and Nishita (CAD 1990) for hull pruning,
+  Methods: Lane and Riesenfeld (IEEE PAMI 1980) for subdivision, pruned by the boxes of the control points;
   Patrikalakis and Maekawa, *Shape Interrogation for CAD/CAM* (Springer 2002), ch. 5, for the classification of contacts.
 
 ## Known limits
@@ -80,4 +80,13 @@ and a radius and an arc larger; anything else is refused with a `CrossingError` 
   about `tol / sin θ` for a crossing angle `θ`.
 * **No certification yet.** A certified version (interval Newton, Krawczyk) would prove that each crossing exists and is
   unique; it belongs with `certify: true` for Booleans (proposal §3.3).
+* **Speed of NURBS overlaps.** Every pair of pieces along an overlap is halved until flat, so the work grows with the
+  overlap's length over `tol`: a NURBS circle on a circle takes about 0.3 s at radius 1 and tol 1e-6, 2.6 s at radius
+  100, 19 s at radius 100 and tol 1e-8. Detecting coincident pieces before halving (Bézier clipping, or comparing the
+  pieces' control points after reparametrisation) would remove this.
+* **A short curve on a longer one is an overlap.** A segment 2e-3 long tangent to a unit circle stays within 1e-6 of it
+  over its whole length, so the rule makes it an overlap, not a touch. Sketches that draw such short pieces should use a
+  smaller `tol`.
+* **A corner at a shallow angle can be an overlap.** Two segments meeting at 30° with their ends 1.9·tol apart stay
+  within `tol` over more than `tol` along both: an overlap by the rule (in either order).
 * **Self-crossings** of one curve are not covered yet.

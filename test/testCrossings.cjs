@@ -28,7 +28,14 @@ function distTo(c, p) {
 		const t = Math.max(0, Math.min(1, ((p[0] - c.from[0]) * d[0] + (p[1] - c.from[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1])));
 		return dist(p, [ c.from[0] + t * d[0], c.from[1] + t * d[1] ]);
 	}
-	return Math.abs(dist(p, c.centre) - c.radius);
+	const radial = Math.abs(dist(p, c.centre) - c.radius);
+	if (c.kind === 'circle') return radial;
+	// an arc: radial inside its angular range, else the nearer end
+	const ang = Math.atan2(p[1] - c.centre[1], p[0] - c.centre[0]) * 180 / Math.PI;
+	const turned = (((Math.sign(c.sweep) * (ang - c.start)) % 360) + 360) % 360;
+	if (turned <= Math.abs(c.sweep)) return radial;
+	const end = a => [ c.centre[0] + c.radius * Math.cos(a * Math.PI / 180), c.centre[1] + c.radius * Math.sin(a * Math.PI / 180) ];
+	return Math.min(dist(p, end(c.start)), dist(p, end(c.start + c.sweep)));
 }
 
 describe('Crossings of plane curves (#327)', () => {
@@ -249,6 +256,8 @@ describe('Crossings of plane curves (#327)', () => {
 			r[0].sameDirection.should.equal(true);
 			r[0].u0[0].should.equal(0);
 			r[0].u0[1].should.be.approximately(0.25, 1e-6);
+			r[0].u1[0].should.equal(0);
+			r[0].u1[1].should.equal(0.25); // curveSplit keeps the parent's parameters: the piece runs over [0, 0.25]
 		});
 
 		it('refuses curves that are not plane, not finite, or with a weight that is not positive', () => {
@@ -268,6 +277,20 @@ describe('Crossings of plane curves (#327)', () => {
 			(() => Crossings.of(circle([ 0, 0 ], TOL), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'too-short' });
 			(() => Crossings.of(seg([ 0, NaN ], [ 1, 0 ]), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'not-finite' });
 			(() => Crossings.of(arc([ 0, 0 ], 1, 0, 400), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'not-finite' });
+			// a whole turn has no ends: it is a circle, not an arc
+			(() => Crossings.of(arc([ 0, 0 ], 1, 0, 360), seg([ 1, -1 ], [ 1, 1 ]), TOL)).should.throw(CrossingError, { reason : 'not-finite' });
+			(() => Crossings.of(arc([ 0, 0 ], 1, 30, -360), seg([ 1, -1 ], [ 1, 1 ]), TOL)).should.throw(CrossingError, { reason : 'not-finite' });
+		});
+
+		it('a 45° corner whose ends are just over tol apart is one end point in either order, never an overlap', () => {
+			// found by review: the end of the first projects 1.2·tol inside the second, but only 0.85·tol along itself
+			const a = seg([ 1, 0 ], [ 0.5, 0.5 + 1.2 * TOL ]), b = seg([ 0.5, 1 ], [ 0.5, 0.5 ]);
+			for (const r of [ Crossings.of(a, b, TOL), Crossings.of(b, a, TOL) ]) {
+				r.should.have.length(1);
+				r[0].should.match({ kind : 'point', contact : 'end', end0 : 'end', end1 : 'end' });
+			}
+			const c = seg([ 0, 0 ], [ 1, 0 ]), d = seg([ 1 - 1.2 * TOL, 0 ], [ 2 - 1.2 * TOL, 1 ]);
+			for (const r of [ Crossings.of(c, d, TOL), Crossings.of(d, c, TOL) ]) r.map(x => x.kind + x.contact).should.eql([ 'pointend' ]);
 		});
 
 		it('of(a, b) and of(b, a) find the same points, swapped, on 300 drawn pairs', () => {
@@ -294,6 +317,27 @@ describe('Crossings of plane curves (#327)', () => {
 				}
 			}
 			seen.should.be.above(100);
+		});
+
+		it('of(a, b) and of(b, a) agree, overlaps included, on 2000 pairs jittered by ±1.5 tol', () => {
+			let s = 777;
+			const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+			const j = () => (rnd() * 2 - 1) * 1.5 * TOL;
+			const p = () => [ Math.round(rnd() * 4) / 2 + j(), Math.round(rnd() * 4) / 2 + j() ];
+			const pick = () => {
+				const k = rnd();
+				if (k < 0.5) { const a = p(); let b = p(); while (dist(a, b) < 0.1) b = p(); return seg(a, b); }
+				if (k < 0.75) return circle(p(), 0.5 + Math.round(rnd() * 2) / 2 + j());
+				return arc(p(), 0.5 + Math.round(rnd() * 2) / 2 + j(), 45 * Math.round(rnd() * 8), 45 * (1 + Math.round(rnd() * 6)) * (rnd() < 0.5 ? -1 : 1));
+			};
+			const sig = r => r.map(c => c.kind === 'point' ? c.contact : 'overlap').sort().join(',');
+			let overlaps = 0;
+			for (let i = 0; i < 2000; i++) {
+				const a = pick(), b = pick(), ab = Crossings.of(a, b, TOL), ba = Crossings.of(b, a, TOL);
+				sig(ab).should.equal(sig(ba), `pair ${ i }: ${ JSON.stringify([ a, b ]) }`);
+				overlaps += ab.filter(c => c.kind === 'overlap').length;
+			}
+			overlaps.should.be.above(5);
 		});
 	});
 });
