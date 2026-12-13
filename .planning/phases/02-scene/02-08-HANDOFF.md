@@ -1,3 +1,82 @@
+# 02-08 handoff (2026-12-13, 11:40 UTC): green. Node run 15 (1c5e0f5) and browser run 17 (d0fdf1d, Thue-Morse order) pass every row with passing self-tests; 32 pairs at 0 pixels; gate:fast green at d0fdf1d; the check page, PR body, SUMMARY and STATE written; one limit of the Thue-Morse order found and written down
+
+## Where it stands (read this first)
+
+**The owner's decision, 2026-12-13 (on #194, issuecomment-7670186422):** option (a), the browser takes turns in the
+Thue-Morse order; the GC-flag departure (`--predictable-gc-schedule` in place of `--single-threaded-gc`) is recorded
+there too.
+
+- **6d16eb1** (code worktree, claude/194-scene-apps): `screens.mjs --time` takes turns in `BROWSER_ORDER`,
+  `'thue-morse'` (speed.mjs `thueMorse`); times.json records `order`; the page recomputes rows and the self-test in the
+  record's order (alternating for an older record). The Node table keeps the alternating order. An odd count is still
+  refused. Tests: for 22 runs each build first in 11, every even count up to 64 balanced, no run of every 2nd or 3rd
+  edit all in one order; a fake with run 16's pattern reads 0.10% in both orders (alternating: +49.85% in one).
+- **The Appliance lid A/A in the new order** (6d16eb1, 22 runs): -0.18% before first, -0.38% after first: passes
+  (`02-08-trace13/lid-aa-tm.log`).
+- **d0fdf1d**: docs/check-pages.md, "The browser's run order": the periodic worker collection, why the alternating order
+  lined up with it, Thue-Morse's properties, the evidence, and **a limit found while writing it**: with 11 runs an order,
+  the Thue-Morse order still leaves 6 of one order's runs slow when only one browser's worker is periodic (every 2nd
+  edit), so that order's median reads it, as the alternating order did; and it splits every 3rd run 7 and 1 where the
+  alternating order split it evenly. It cancels when both browsers are periodic, which is what run 16 and run 17 saw.
+  The same limit is in the code comment and in a test. My proposal of 2026-12-13 claimed more than this; the owner
+  should know that the order helps in the observed case but is not a general fix. A sturdier fix would be one of: refuse
+  a row whose two orders disagree by more than the self-test's tolerance; or collect the worker's garbage before every
+  timed edit (DevTools `HeapProfiler.collectGarbage` on the worker), as Node's settling edit does. Not done.
+- **Browser, run 17** (d0fdf1d against 8f7c34a, 22 edits per build; 10:25 to 11:18 UTC; a first attempt at 10:13
+  stalled with the vase's before page hidden before run 9, both pages idle for 10 minutes, so I stopped it and ran again,
+  `times-stalled.log`): self-test on Box less a cone +0.29% / -0.39%. **32 of 32 rows within 5%**, the largest 0.50%
+  (crank), 26 faster; the largest share 3.90% (box). The orders disagree widely on four viewer rows, all much faster
+  after: Measuring cup -8.31% / -54.64% (both workers slow every 2nd edit, out of step; means -7.94%), Sculpted grip,
+  Vessel wall and Interpolated trefoil (before medians noisy, the after build 2.7 to 3.8 times faster).
+- **Node, run 15** (1c5e0f5): unchanged and still valid: `git diff --stat 1c5e0f5 -- src/` is empty, and the two commits
+  since touch only scripts/check-page, test/testScreens.cjs and docs/check-pages.md. The pictures at 1c5e0f5 likewise.
+- **gate:fast** at d0fdf1d on the clean committed tree (tree 4f62fe2): exit 0; lint 44 warnings (cap 50); ratchets;
+  audit:tools matches; **1449 untagged tests passing, 109 @slow tests of 33 touched spec files passing, 0 failing**
+  (`02-08-gate-d0fdf1d.log`). gate:full was not run.
+- **Check page:** `/private/tmp/claude-502/s/546047625057/scratchpad/02-08/page2/index.html` (commit d0fdf1d), texts `02-08-texts.json`. Not published.
+- **Written:** `02-08-pr-body.draft.md` (placeholders only for the review verdict and the page link), SUMMARY.md and
+  STATE.md with the final numbers. ROADMAP.md had no numbers to replace (Phase 2 stays "In Progress" until the PR merges).
+- **Not done (by instruction):** review, push, PR, publishing.
+
+## The browser table, run 17 (d0fdf1d, Thue-Morse order)
+
+| Sample | Before ms | After ms | Added (balanced) | Before first | After first | Scene's share | Verdict |
+|---|---|---|---|---|---|---|---|
+| Editor: Art nouveau vase | 1952.6 | 1957.9 | 0.30% | +1.41% | -0.80% | 0.56% | ok |
+| Editor: Vine column | 1878.3 | 1872.5 | -1.07% | -0.58% | -1.57% | 0.49% | ok |
+| Editor: Fern sprout | 592.8 | 592.0 | 0.22% | +0.03% | +0.40% | 1.05% | ok |
+| Editor: Tulip lamp | 734.8 | 733.2 | -0.39% | -0.41% | -0.37% | 1.28% | ok |
+| Editor: Helix frames: planes facing every way | 195.5 | 196.2 | -0.38% | +0.36% | -1.13% | 0.78% | ok |
+| Editor: Pottery of ancient Italy, by period and form | 15261.2 | 3538.4 | -75.36% | -74.58% | -76.13% | 1.85% | ok |
+| Editor: Wall bracket, with options (switches, a component) | 556.9 | 558.2 | -0.04% | -0.02% | -0.07% | 0.78% | ok |
+| Editor: Box less a cone, rounded | 103.0 | 102.9 | -0.19% | -0.97% | +0.58% | 3.90% | ok |
+| Editor: Crank and connecting rod | 392.8 | 394.7 | 0.50% | +1.02% | -0.03% | 0.96% | ok |
+| Editor: 507: flywheel with a pin | 1495.4 | 1508.5 | 0.45% | +3.60% | -2.70% | 0.49% | ok |
+| Editor: 507: six windows | 704.7 | 697.5 | 0.43% | +0.99% | -0.13% | 0.78% | ok |
+| Editor: 507: rim and spoke | 164.3 | 164.2 | 0.15% | +1.03% | -0.73% | 1.67% | ok |
+| Viewer: Exact circle | 7.0 | 3.0 | -58.57% | -58.57% | -58.57% | 0.95% | ok |
+| Viewer: Interpolated trefoil | 7.5 | 2.6 | -59.33% | -64.00% | -54.67% | 0.82% | ok |
+| Viewer: Fitted superellipse | 7.6 | 3.4 | -53.29% | -53.95% | -52.63% | 0.49% | ok |
+| Viewer: Handle rail | 7.2 | 3.1 | -58.62% | -57.93% | -59.31% | 0.51% | ok |
+| Viewer: Sphere | 21.5 | 8.3 | -61.86% | -60.47% | -63.26% | 1.40% | ok |
+| Viewer: Torus | 21.2 | 8.2 | -60.47% | -57.41% | -63.53% | 1.61% | ok |
+| Viewer: Saddle | 21.9 | 7.7 | -64.92% | -62.41% | -67.43% | 1.64% | ok |
+| Viewer: Vessel wall | 72.4 | 19.1 | -68.58% | -61.46% | -75.69% | 1.57% | ok |
+| Viewer: Sculpted grip | 50.3 | 18.6 | -65.11% | -79.32% | -50.89% | 1.93% | ok |
+| Viewer: Mug with filleted handle | 221.9 | 133.3 | -39.97% | -41.01% | -38.94% | 1.88% | ok |
+| Viewer: Boss, circular fillet (G1) | 317.5 | 268.4 | -15.36% | -17.99% | -12.73% | 0.67% | ok |
+| Viewer: Box, G2 corners | 786.8 | 723.0 | -8.23% | -7.79% | -8.67% | 0.27% | ok |
+| Viewer: Boss, G2 fillet | 325.3 | 282.0 | -14.63% | -15.92% | -13.34% | 0.64% | ok |
+| Viewer: Appliance lid | 1149.3 | 1069.0 | -5.11% | -5.34% | -4.88% | 0.22% | ok |
+| Viewer: Measuring cup | 1228.6 | 886.5 | -31.47% | -8.31% | -54.64% | 0.35% | ok |
+| Viewer: Appliance base | 158.5 | 96.5 | -39.17% | -36.27% | -42.07% | 2.55% | ok |
+| Viewer: Capped pipe | 128.6 | 118.1 | -8.40% | -8.71% | -8.09% | 0.52% | ok |
+| Viewer: Appliance base mesh | 91.4 | 46.2 | -51.04% | -47.70% | -54.38% | 0.93% | ok |
+| Viewer: Mesh with holes | 103.0 | 28.3 | -74.72% | -75.30% | -74.14% | 2.24% | ok |
+| Viewer: Two cubes on one edge | 10.0 | 1.6 | -84.00% | -83.00% | -85.00% | 0.48% | ok |
+
+Data: `02-08-run17/`, `02-08-trace13/` (the A/A in both orders, `reorder.mjs`, `peek.mjs`), `02-08-runs.log`.
+
 # 02-08 handoff (2026-12-13, 10:30 UTC): the order effect is traced and the tool fixed; the final Node table passes (12 of 12 rows, 12 of 12 self-tests); the browser passes 31 of 32 rows, and "Appliance lid" reads 13.88% from a measuring flaw its own A/A shows (+40.66% in one order); stopped with one question
 
 ## Where it stands (read this first)

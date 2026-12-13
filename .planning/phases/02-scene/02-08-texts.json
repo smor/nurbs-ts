@@ -1,0 +1,20 @@
+{
+  "title": "The editor and the viewer now draw from the scene, and nothing you see has changed (closes #194)",
+  "finding": "The editor now draws every shape from the glTF scenes the engine sends, and no longer splits the mesh itself: the scene arrives split. The engine keeps the scene of each output an edit leaves unchanged and sends a copy of it, so a shelf edit builds only what changed. The viewer draws from a glTF scene its own worker writes from each example. Every picture of the editor's 12 samples and the viewer's 20 examples is the same as on main before the phase, to the pixel. In the browser no edit costs more than 0.50% more (Crank and connecting rod), 26 of the 32 are faster, and the pottery shelf's edit takes 3.5 s against 15.3 s; in Node no editor sample adds more than 4.18% (507: rim and spoke). The scene's own share is at most 3.90% of an edit in the browser (Box less a cone, rounded). Each speed table first timed the new build against itself, and read within 3% of 0% in both orders on every sample it tested.",
+  "notChecked": [
+    "A real graphics card: the pictures and the browser times are drawn by SwiftShader, Chrome's software renderer, on one Mac (Apple M5).",
+    "The playground: it keeps its own drawing until the drawing adapter (#195).",
+    "gate:full (the nightly run): only gate:fast was run on this commit.",
+    "The Node table and the pictures were taken at 1c5e0f5; the two commits since change only the check-page scripts, their tests and docs/check-pages.md (no file under src/, editor/ or viewer/). The browser times were taken at this commit.",
+    "The browser's self-test runs on the quickest editor sample only. A row whose two orders disagree widely (the viewer's Measuring cup: -8.31% and -54.64%) is read from both orders and its means (-7.94%), not from the balanced figure alone; every such row is much faster after.",
+    "The pottery shelf's seven vessels that fail in the browser with \"Maximum call stack size exceeded\" (#312) fail the same way before the phase; their pictures and times are of the shelf as it shows."
+  ],
+  "verdict": "@VERDICT@",
+  "gate": "gate:full was not run. The browser times were taken at this commit; the Node table (with a self-test on every sample) and the picture pairs at 1c5e0f5, as their bands say.",
+  "howToTry": {
+    "intro": "On your Mac, from the repository:",
+    "commands": "git pull\nnpm run editor",
+    "then": "Open editor/dist/index.html, choose the Art nouveau vase, change a number (its height, say) and press Enter: it redraws as before. Choose the pottery shelf and change one vessel's profile: the shelf redraws in about 3.5 seconds, where main took about 15. Hover a face to see its name."
+  },
+  "labels": {}
+}

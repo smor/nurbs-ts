@@ -3,8 +3,8 @@ gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
 status: between phases
-stopped_at: Completed 02-08-PLAN.md (review, push, PR and publishing left to the coordinator)
-last_updated: "2026-12-12T13:17:16.771Z"
+stopped_at: Completed 02-08-PLAN.md again with the final tables (review, push, PR and publishing left to the coordinator)
+last_updated: "2026-12-13T11:35:00.000Z"
 last_activity: 2026-12-10
 last_activity_desc: Phase 02 execution started
 state_head: e0995b1df476ab10156c07f5a52dfcdf9acb6581
@@ -73,7 +73,9 @@ Recent decisions affecting current work:
 - [Phase 02]: The engine packs its meshes into reused working buffers (Meshes PackOptions reuse): fresh packed-mesh ArrayBuffers set off V8 full collections that cost the pottery edit about 1.5 s
 - [Phase 02]: engine-meshes.json digests are of each reply's scene part, re-derived at 0c8156a anchored on the recorded flat digests
 - [Phase 02]: The engine keeps each unchanged output's scene (KeptScenes) and sends a copy; reuse by a verifying trace, with room for #315's fingerprint
-- [Phase 02]: The Node speed table warms each build's engine up once before timing and runs 41 times; the browser shares use those Node scene times on run 5's browser runs
+- [Phase 02]: The speed tools time each build in 21 pairs of fresh processes, with --predictable-gc-schedule, a 50 ms pause and a settling edit before each timed edit (Node), and take turns in the Thue-Morse order in the browser (the owner's decision 2026-12-13, issuecomment-7670186422); a self-test (the new build against itself, both orders within 3%) comes before any verdict
+- [Phase 02]: The predictable collection schedule replaced the brief's --single-threaded-gc: it alone removed both order effects (recorded on #194)
+- [Phase 02]: Final tables: Node run 15 at 1c5e0f5, 12 of 12 within 5% and 12 self-tests passing; browser run 17 at d0fdf1d, 32 of 32 within 5%; 32 picture pairs at 0 pixels at 1c5e0f5
 
 ### Pending Todos
 
@@ -107,8 +109,8 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-12T13:17:16.704Z
-Stopped at: Completed 02-08-PLAN.md (review, push, PR and publishing left to the coordinator)
+Last session: 2026-12-13T11:35:00.000Z
+Stopped at: Completed 02-08-PLAN.md again with the final tables (review, push, PR and publishing left to the coordinator)
 Resume file: None
 
 ## 2026-12-01, afternoon

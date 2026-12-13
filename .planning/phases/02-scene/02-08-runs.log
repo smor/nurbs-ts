@@ -225,3 +225,10 @@ trace13 lid A/A start 09:40:06, load { 4.04 7.93 8.11 }
 trace13 lid A/A exit 1 (self-test refused: +0.48 / +40.66) 09:42:06
 pairs 1c5e0f5 start 09:42:06 at 1c5e0f5, load { 6.12 8.03 8.16 }
 pairs 1c5e0f5 exit 0 09:52:45, load { 7.02 6.19 6.93 }
+trace13 lid A/A thue-morse start 10:08:46 at 6d16eb1, load { 1.76 1.93 3.37 }
+trace13 lid A/A thue-morse end 10:11:31 self-test on "Appliance lid" (the build against itself, 22 runs): before first: 1106.6 -> 1098.1 ms, -0.18%; after first: 1555.8 -> 1104.4 ms, -0.38%; within 3.0% of 0% in both orders
+run17 browser start 10:13:37 at d0fdf1d, load { 2.87 4.95 4.60 }, swap total = 3072.00M  used = 1955.12M  free = 1116.88M
+run17 browser exit 143 10:24:45 self-test on "Box less a cone, rounded" (the build against itself, 22 runs): before first: 102.5 -> 102.0 ms, -0.78%; after first: 103.0 -> 97.5 ms, -1.07%; within 3.0% of 0% in both orders, load { 1.53 1.96 3.07 }, swap total = 3072.00M  used = 1923.12M  free = 1148.88M
+run17 stopped by hand 10:24:48: the before page of the vase stayed hidden before run 9 for 10 min, both pages idle (trace13/peek.mjs); restarted as run 17b
+run17 browser start 10:24:53 at d0fdf1d, load { 1.45 1.93 3.05 }, swap total = 3072.00M  used = 1923.12M  free = 1148.88M
+run17 browser exit 0 11:18:30 self-test on "Box less a cone, rounded" (the build against itself, 22 runs): before first: 101.8 -> 101.3 ms, +0.29%; after first: 102.9 -> 102.7 ms, -0.39%; within 3.0% of 0% in both orders, load { 8.27 9.96 9.02 }, swap total = 3072.00M  used = 1899.12M  free = 1172.88M

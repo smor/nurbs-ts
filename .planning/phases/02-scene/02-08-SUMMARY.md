@@ -11,11 +11,14 @@ provides:
   - "src/engine/KeptScenes.ts: the engine keeps each output's scenes, reused only when a verifying trace holds; room for #315's fingerprint"
   - "Shelf.boxes: each part's box, read once; the editor lays its shelf out from it"
   - "speed.mjs: one untimed warm-up of each build's engine (and of every viewer example) before timing; KeptScenes.copy and .surfaces counted as scene time"
+  - "speed.mjs and screens.mjs: 21 pairs of fresh processes, --predictable-gc-schedule, a 50 ms pause, a settling edit before each timed edit (Node), the Thue-Morse order (browser), and a self-test (A/A, both orders within 3%) before any verdict"
+  - "Scenes.part computes into working arrays kept between parts"
+  - "docs/check-pages.md: How speed is measured (method, the four effects, what was ruled out, the browser's run order, limits)"
   - "docs: scene.md (readers, the shelf, the cost, the limits), engine.md, architecture.md, packages.md"
 affects: [315 (fingerprints: adds only the fingerprint and the wire fields), 195 (the drawing adapter), 507 (reads the scene when it resumes)]
 tech-stack:
   added: []
-  patterns: ["verifying trace before reuse (Build Systems a la Carte, ICFP 2018)", "copy on send of a kept transferable scene", "an untimed warm-up of both builds before timing"]
+  patterns: ["verifying trace before reuse (Build Systems a la Carte, ICFP 2018)", "copy on send of a kept transferable scene", "an untimed warm-up of both builds before timing", "A/A self-test before any speed verdict", "pairs of fresh processes per sample (Kalibera and Jones, ISMM 2013)", "Thue-Morse run order in the browser"]
 key-files:
   created: [src/engine/KeptScenes.ts, test/testEngineKept.cjs]
   modified: [src/engine/Engine.ts, src/model/Graph.ts, src/scene/Shelf.ts, src/view/ViewScene.ts, editor/main.tsx, viewer/main.ts, scripts/check-page/speed.mjs, scripts/check-page/speed-child.mjs, scripts/check-page/screens.mjs, scripts/check-page/build.mjs, scripts/check-page/page.html, docs/scene.md, docs/engine.md, docs/architecture.md, docs/packages.md, docs/check-pages.md, test/testEngine.cjs, test/testSceneSpeed.cjs, test/testSceneShelf.cjs, test/testScreens.cjs, test/testViewerScene.cjs, eslint-suppressions.json, quality-baseline.json]
@@ -23,104 +26,106 @@ key-decisions:
   - "The engine keeps each unchanged output's scene and sends a copy (the owner's decision of 2026-12-12, fix 1); copying 217 MB costs about what Parts.of alone does, far less than building from the results; kept memory 217 MB for the pottery shelf, written in docs/engine.md"
   - "Reuse is decided by a verifying trace per output (result object, name, face names, looks, mesh settings, surfaces bit for bit), with a null fingerprint field for #315"
   - "The Node speed table warms each build's engine up once before timing (the owner's decision of 2026-12-12); with 9 and 21 runs small samples went over 5% by noise (paired differences bimodal by which build ran first in a pair); 41 runs, under the same rule, put all 12 rows within 5%. The 21- and 41-run re-timing was the orchestrator's reading of the owner's decisions of 2026-12-11 and 2026-12-12, not an owner's decision in words"
-  - "The browser times stay those of run 5 (57d1242); the commits since change no scene byte; the shares are recomputed with the Node scene times of 8721745 by screens.mjs's own timeRow"
+  - "Superseded (2026-12-13): the run-5 and run-10 tables were read with the old estimator and order; the final tables are run 15 (Node, 1c5e0f5) and run 17 (browser, d0fdf1d)"
+  - "The speed tools: 21 pairs of fresh processes, --predictable-gc-schedule (in place of the brief's --single-threaded-gc, recorded on #194), a 50 ms pause, a settling edit before each timed edit in Node, the Thue-Morse order in the browser (the owner's decision 2026-12-13, issuecomment-7670186422), and a self-test before any verdict"
 status: complete
 plan_head_before: 204192d77b58dc8ec33e4daa4c697471f88db3f8
-plan_head_after: dfce4e039b76d6cff3e912456f82e513f5f9c15f
-commits: 12
+plan_head_after: d0fdf1db247a9037d8a3d084ef81a71286a59435
+commits: 28
 metrics:
   started: 2026-12-11T22:30:00Z
-  completed: 2026-12-12T14:20:00Z
-  duration: "about 16 h over five rounds of the owner's decisions (runs 1 to 10), with stops for each"
+  completed: 2026-12-13T11:35:00Z
+  duration: "about 37 h over eight rounds of the owner's decisions (runs 1 to 17), with stops for each"
 actuals:
   tokens: 29257
   tasks: 2
-  commits: 12
+  commits: 28
 ---
 
-# Phase 2 Plan 08: the browser's time per edit, the kept scenes and the phase's docs Summary
+# Phase 2 Plan 08: the browser's time per edit, the kept scenes, the speed tools without an order effect, and the phase's docs Summary
 
-The editor and the viewer draw from the scene with every picture unchanged (32 of 32 pairs at 0 pixels at dfce4e0), every
-edit within 5% in the browser and in Node, and the pottery shelf's edit 3.4 s in the browser against 14.4 s on main,
-because the engine now keeps each unchanged output's scene and sends a copy of it.
+The editor and the viewer draw from the scene with every picture unchanged (32 of 32 pairs at 0 pixels), every edit
+within 5% in the browser and in Node, each table behind a self-test that timed the new build against itself, and the
+pottery shelf's edit 3.5 s in the browser against 15.3 s on main.
 
 ## Results
 
-- **Pictures:** 32 of 32 pairs (the editor's 12 samples, the viewer's 20 examples) at 0 pixels, at dfce4e0
-  (`02-08-screens-dfce4e0.json`).
-- **Browser** (run 5, 57d1242 against 8f7c34a, 21 edits per build after 2, each sample in its own process, pottery alone
-  with `--timeout 1800`; shares from the Node scene times of 8721745): 32 of 32 within 5% on both tests; largest added
-  2.86% (Box less a cone, rounded), 26 rows faster; largest share 3.98% (pottery).
-- **Node** (run 10, 8721745 against 8f7c34a, 41 runs after 2, each build in its own process after one warm-up): 12 of 12
-  within 5%, largest 2.59% (Box less a cone, rounded); pottery 17.6 s -> 1.96 s.
-- **gate:fast** at dfce4e0 on the clean committed tree: exit 0; lint 44 warnings (cap 50); ratchets; audit:tools matches
-  its baseline; 1437 untagged tests passing, then 106 @slow tests of 33 touched spec files passing; 0 failing.
-- **Check page:** built locally, not published:
-  `/private/tmp/claude-502/s/546047625057/scratchpad/02-08/page/index.html` (commit dfce4e0; the documents: the vase,
-  wall-bracket, 507/D-six-windows, wires/curve-shared, formats/cone-cut; `--scenes`, `--scene-file` the vase, `--speed`
-  run 10, `--times` run 5 with run 10's scene times, `--screens` the pairs at dfce4e0, `--gate-log` the gate above).
-- **PR:** not opened (by the coordinator's instruction: no review, push, PR or publishing yet). Body drafted in
-  `02-08-pr-body.draft.md` with placeholders only for the review verdict and the page link; page texts in
-  `02-08-texts.draft.json`. The three PRs: PR 1 (#295) and PR 2 (#301) are merged into main; PR 3 is
-  `claude/194-scene-apps` against main, the last of the three, and closes #194 when the owner merges it.
-- **Flagged readings for the owner (in the PR body):** the shelf moved into the scene layer as node translations; "exact
-  bounds" read as the drawn mesh's box; the viewer's scenes come from its own worker (reading 2 of
-  issuecomment-7601860089, which the owner can overrule); the editor's drawing order kept through `dress`.
+- **Pictures:** 32 of 32 pairs (the editor's 12 samples, the viewer's 20 examples) at 0 pixels, at 1c5e0f5
+  (`02-08-screens-1c5e0f5.json`). The commits since change only the check-page scripts, their tests and the docs
+  (`git diff --stat 1c5e0f5 -- src/` is empty; nothing under editor/ or viewer/ either).
+- **Node** (run 15, 1c5e0f5 against 8f7c34a; 42 runs per build over 21 pairs of processes, the pottery shelf over 3; the
+  predictable collection schedule, a 50 ms pause, a settling edit before each timed edit; 04:08 to 08:43 UTC on
+  2026-12-13): 12 of 12 within 5%, largest 4.18% (507: rim and spoke) and 3.39% (Box less a cone, rounded); 12 of 12
+  self-tests within 3% of 0% in both orders, largest 2.08% (the pottery shelf); pottery 21.2 s -> 1.46 s.
+- **Browser** (run 17, d0fdf1d against 8f7c34a; 22 edits per build after 2, in the Thue-Morse order; 10:25 to 11:18 UTC):
+  self-test on Box less a cone +0.29% / -0.39%; 32 of 32 within 5%, largest 0.50% (Crank and connecting rod), 26 rows
+  faster; largest share 3.90% (Box less a cone). The viewer's Measuring cup reads -31.47% from orders that disagree
+  (-8.31% / -54.64%: both browsers' workers collect every 2nd edit, out of step); its means read -7.94%.
+  A first attempt (10:13) stalled with the vase's before page left hidden before run 9 (both pages idle for 10 minutes);
+  I stopped it and ran again.
+- **gate:fast** at d0fdf1d on the clean committed tree (tree 4f62fe2): exit 0; lint 44 warnings (cap 50); ratchets;
+  audit:tools matches its baseline; 1449 untagged tests passing, then 109 @slow tests of 33 touched spec files passing;
+  0 failing. gate:full was not run.
+- **Check page:** built locally, not published: `/private/tmp/claude-502/s/546047625057/scratchpad/02-08/page2/index.html` (commit d0fdf1d; `--speed` run 15, `--times`
+  run 17, `--screens` the pairs at 1c5e0f5, `--gate-log` the gate above; texts `/private/tmp/claude-502/s/546047625057/scratchpad/02-08/texts-final2.json`).
+- **PR:** not opened (no review, push, PR or publishing yet). Body drafted in `02-08-pr-body.draft.md` with placeholders
+  only for the review verdict and the page link.
+- **Flagged readings for the owner (in the PR body):** unchanged: the shelf as node translations; "exact bounds" as the
+  drawn mesh's box; the viewer's scenes from its own worker; the editor's drawing order kept through `dress`.
 
-### The browser table (run 5's runs, shares with run 10's Node scene times)
+### The Node table (run 15, 1c5e0f5)
 
-| Sample | Before ms | After ms | Added | Scene's share |
-|---|---|---|---|---|
-| Editor: Art nouveau vase | 1955.3 | 1966.7 | 1.27% | 0.36% |
-| Editor: Vine column | 1892.8 | 1882.2 | -0.81% | 0.29% |
-| Editor: Fern sprout | 583.9 | 594.8 | 2.21% | 0.56% |
-| Editor: Tulip lamp | 739.6 | 737.1 | -0.39% | 0.51% |
-| Editor: Helix frames: planes facing every way | 193.8 | 195.5 | -0.41% | 0.46% |
-| Editor: Pottery of ancient Italy, by period and form | 14433.5 | 3397.0 | -74.50% | 3.98% |
-| Editor: Wall bracket, with options (switches, a component) | 554.0 | 554.7 | 0.02% | 0.41% |
-| Editor: Box less a cone, rounded | 101.4 | 103.9 | 2.86% | 2.10% |
-| Editor: Crank and connecting rod | 391.5 | 392.6 | -0.03% | 0.49% |
-| Editor: 507: flywheel with a pin | 1494.5 | 1506.6 | -0.85% | 0.33% |
-| Editor: 507: six windows | 705.0 | 703.5 | 0.51% | 0.35% |
-| Editor: 507: rim and spoke | 163.9 | 164.3 | 0.06% | 0.58% |
-| Viewer: Exact circle | 7.4 | 3.3 | -56.76% | 0.96% |
-| Viewer: Interpolated trefoil | 6.3 | 3.3 | -55.56% | 0.96% |
-| Viewer: Fitted superellipse | 7.4 | 3.4 | -54.05% | 0.51% |
-| Viewer: Handle rail | 7.2 | 3.0 | -61.11% | 0.51% |
-| Viewer: Sphere | 20.9 | 8.4 | -61.24% | 1.37% |
-| Viewer: Torus | 21.1 | 6.7 | -64.93% | 1.95% |
-| Viewer: Saddle | 21.4 | 7.1 | -66.36% | 1.78% |
-| Viewer: Vessel wall | 73.4 | 22.0 | -69.89% | 1.41% |
-| Viewer: Sculpted grip | 57.5 | 19.1 | -66.96% | 1.95% |
-| Viewer: Mug with filleted handle | 221.1 | 132.7 | -38.99% | 1.93% |
-| Viewer: Boss, circular fillet (G1) | 326.2 | 277.4 | -12.88% | 0.64% |
-| Viewer: Box, G2 corners | 821.4 | 757.1 | -8.18% | 0.26% |
-| Viewer: Boss, G2 fillet | 349.4 | 299.3 | -13.25% | 0.61% |
-| Viewer: Appliance lid | 1187.8 | 1091.8 | -10.24% | 0.22% |
-| Viewer: Measuring cup | 955.5 | 880.8 | -8.15% | 0.37% |
-| Viewer: Appliance base | 162.1 | 100.3 | -36.15% | 2.43% |
-| Viewer: Capped pipe | 128.6 | 118.6 | -8.86% | 0.52% |
-| Viewer: Appliance base mesh | 94.1 | 47.7 | -47.29% | 0.89% |
-| Viewer: Mesh with holes | 105.2 | 23.1 | -78.61% | 2.68% |
-| Viewer: Two cubes on one edge | 11.5 | 2.8 | -76.52% | 0.26% |
+| Sample | Before ms | After ms | Added (balanced) | Before first | After first | Scene's share | Self-test before first | Self-test after first |
+|---|---|---|---|---|---|---|---|---|
+| Art nouveau vase | 2162.4 | 2178.1 | 0.85% | +1.04% | +0.66% | 0.50% | -0.10% | +0.02% |
+| Vine column | 2142.6 | 2126.0 | 0.39% | -0.11% | +0.89% | 0.41% | -0.01% | -0.24% |
+| Fern sprout | 671.3 | 673.4 | 0.66% | +0.69% | +0.64% | 0.91% | +0.38% | +0.19% |
+| Tulip lamp | 855.0 | 862.3 | 0.15% | -0.63% | +0.93% | 1.10% | +0.28% | +0.41% |
+| Helix frames: planes facing every way | 185.7 | 187.2 | 0.81% | +0.88% | +0.74% | 0.82% | +0.00% | +0.43% |
+| Pottery of ancient Italy, by period and form | 21179.1 | 1461.2 | -93.04% | -91.96% | -94.12% | 4.47% | +2.08% | -0.90% |
+| Wall bracket, with options (switches, a component) | 624.1 | 626.6 | 0.98% | +0.91% | +1.05% | 0.70% | -0.59% | +0.68% |
+| Box less a cone, rounded | 92.1 | 95.6 | 3.39% | +3.62% | +3.15% | 4.29% | +0.10% | -0.33% |
+| Crank and connecting rod | 415.7 | 419.4 | 0.91% | +0.37% | +1.46% | 0.88% | -0.43% | +0.57% |
+| 507: flywheel with a pin | 1839.3 | 1856.8 | 1.60% | +1.23% | +1.96% | 0.40% | +0.26% | -0.25% |
+| 507: six windows | 858.5 | 860.7 | 1.36% | +1.07% | +1.66% | 0.65% | +0.83% | +0.39% |
+| 507: rim and spoke | 173.2 | 180.7 | 4.18% | +3.28% | +5.09% | 1.48% | -0.61% | -0.35% |
 
-### The Node table (run 10, 41 runs)
+### The browser table (run 17, d0fdf1d)
 
-| Sample | Before ms | After ms | Added | Paired diff ms, median (p25/p75) | Scene ms | Scene's share in Node |
-|---|---|---|---|---|---|---|
-41 2
-| Art nouveau vase | 1989.0 | 1990.4 | 0.07% | 1.4 (-76.0/90.8) | 6.99 | 0.35% |
-| Vine column | 1976.4 | 1980.7 | 0.34% | 6.6 (-54.9/73.9) | 5.49 | 0.28% |
-| Fern sprout | 591.6 | 602.7 | 1.83% | 10.9 (-45.0/49.5) | 3.34 | 0.57% |
-| Tulip lamp | 755.2 | 749.7 | -0.35% | -2.7 (-43.5/43.0) | 3.74 | 0.51% |
-| Helix frames: planes facing every way | 153.5 | 154.1 | 0.33% | 0.5 (-2.1/2.5) | 0.89 | 0.58% |
-| Pottery of ancient Italy, by period and form | 17591.5 | 1957.0 | -90.59% | -15936.4 (-16493.3/-15192.4) | 130.07 | 6.91% |
-| Wall bracket, with options (switches, a component) | 506.9 | 506.0 | 0.03% | 0.2 (-10.7/4.9) | 2.25 | 0.45% |
-| Box less a cone, rounded | 70.5 | 72.4 | 2.59% | 1.8 (-0.8/4.9) | 2.14 | 2.82% |
-| Crank and connecting rod | 325.0 | 328.9 | -0.30% | -1.0 (-8.7/13.7) | 1.90 | 0.59% |
-| 507: flywheel with a pin | 1620.3 | 1630.1 | 0.89% | 14.4 (-47.3/60.3) | 4.98 | 0.31% |
-| 507: six windows | 768.2 | 745.6 | -2.03% | -15.6 (-29.2/3.9) | 2.45 | 0.33% |
-| 507: rim and spoke | 157.7 | 160.5 | 0.59% | 0.9 (-5.1/17.3) | 0.95 | 0.61% |
+| Sample | Before ms | After ms | Added (balanced) | Before first | After first | Scene's share | Verdict |
+|---|---|---|---|---|---|---|---|
+| Editor: Art nouveau vase | 1952.6 | 1957.9 | 0.30% | +1.41% | -0.80% | 0.56% | ok |
+| Editor: Vine column | 1878.3 | 1872.5 | -1.07% | -0.58% | -1.57% | 0.49% | ok |
+| Editor: Fern sprout | 592.8 | 592.0 | 0.22% | +0.03% | +0.40% | 1.05% | ok |
+| Editor: Tulip lamp | 734.8 | 733.2 | -0.39% | -0.41% | -0.37% | 1.28% | ok |
+| Editor: Helix frames: planes facing every way | 195.5 | 196.2 | -0.38% | +0.36% | -1.13% | 0.78% | ok |
+| Editor: Pottery of ancient Italy, by period and form | 15261.2 | 3538.4 | -75.36% | -74.58% | -76.13% | 1.85% | ok |
+| Editor: Wall bracket, with options (switches, a component) | 556.9 | 558.2 | -0.04% | -0.02% | -0.07% | 0.78% | ok |
+| Editor: Box less a cone, rounded | 103.0 | 102.9 | -0.19% | -0.97% | +0.58% | 3.90% | ok |
+| Editor: Crank and connecting rod | 392.8 | 394.7 | 0.50% | +1.02% | -0.03% | 0.96% | ok |
+| Editor: 507: flywheel with a pin | 1495.4 | 1508.5 | 0.45% | +3.60% | -2.70% | 0.49% | ok |
+| Editor: 507: six windows | 704.7 | 697.5 | 0.43% | +0.99% | -0.13% | 0.78% | ok |
+| Editor: 507: rim and spoke | 164.3 | 164.2 | 0.15% | +1.03% | -0.73% | 1.67% | ok |
+| Viewer: Exact circle | 7.0 | 3.0 | -58.57% | -58.57% | -58.57% | 0.95% | ok |
+| Viewer: Interpolated trefoil | 7.5 | 2.6 | -59.33% | -64.00% | -54.67% | 0.82% | ok |
+| Viewer: Fitted superellipse | 7.6 | 3.4 | -53.29% | -53.95% | -52.63% | 0.49% | ok |
+| Viewer: Handle rail | 7.2 | 3.1 | -58.62% | -57.93% | -59.31% | 0.51% | ok |
+| Viewer: Sphere | 21.5 | 8.3 | -61.86% | -60.47% | -63.26% | 1.40% | ok |
+| Viewer: Torus | 21.2 | 8.2 | -60.47% | -57.41% | -63.53% | 1.61% | ok |
+| Viewer: Saddle | 21.9 | 7.7 | -64.92% | -62.41% | -67.43% | 1.64% | ok |
+| Viewer: Vessel wall | 72.4 | 19.1 | -68.58% | -61.46% | -75.69% | 1.57% | ok |
+| Viewer: Sculpted grip | 50.3 | 18.6 | -65.11% | -79.32% | -50.89% | 1.93% | ok |
+| Viewer: Mug with filleted handle | 221.9 | 133.3 | -39.97% | -41.01% | -38.94% | 1.88% | ok |
+| Viewer: Boss, circular fillet (G1) | 317.5 | 268.4 | -15.36% | -17.99% | -12.73% | 0.67% | ok |
+| Viewer: Box, G2 corners | 786.8 | 723.0 | -8.23% | -7.79% | -8.67% | 0.27% | ok |
+| Viewer: Boss, G2 fillet | 325.3 | 282.0 | -14.63% | -15.92% | -13.34% | 0.64% | ok |
+| Viewer: Appliance lid | 1149.3 | 1069.0 | -5.11% | -5.34% | -4.88% | 0.22% | ok |
+| Viewer: Measuring cup | 1228.6 | 886.5 | -31.47% | -8.31% | -54.64% | 0.35% | ok |
+| Viewer: Appliance base | 158.5 | 96.5 | -39.17% | -36.27% | -42.07% | 2.55% | ok |
+| Viewer: Capped pipe | 128.6 | 118.1 | -8.40% | -8.71% | -8.09% | 0.52% | ok |
+| Viewer: Appliance base mesh | 91.4 | 46.2 | -51.04% | -47.70% | -54.38% | 0.93% | ok |
+| Viewer: Mesh with holes | 103.0 | 28.3 | -74.72% | -75.30% | -74.14% | 2.24% | ok |
+| Viewer: Two cubes on one edge | 10.0 | 1.6 | -84.00% | -83.00% | -85.00% | 0.48% | ok |
 
 ## Commits (claude/194-scene-apps)
 
@@ -138,6 +143,17 @@ because the engine now keeps each unchanged output's scene and sends a copy of i
 | 24c92db | testViewerScene's budget at the watchdog's quiet limit |
 | 8721745 | the speed table's warm-up |
 | dfce4e0 | the docs |
+| ae7e9be, 81da496, aec93d9, 292fd08 | the review's findings (kept scenes' trace limits, scene errors, shelf pieces, the digests' script) |
+| e21b29b | the balanced verdict over which build ran first, even run counts, both orders shown |
+| 71058ad | FaceEdges evaluates its samples without Eval's working arrays (same bits) |
+| 8258458 | fresh processes over 21 pairs, the predictable schedule, the pause, the self-test |
+| bc796f7, fc3c1bb | docs/check-pages.md, "How speed is measured"; one sample per invocation |
+| f480f59 | Scenes.part's working arrays |
+| 8cf562f | the settling edit; sceneDigest and keepsCornerNormals |
+| 1ee09a3 | docs: the fourth effect, the tool's garbage, the box cut |
+| 6565014, 1c5e0f5 | FaceEdges' checked index reads, one reader per kind (gate:fast's audit) |
+| 6d16eb1 | the browser's Thue-Morse order |
+| d0fdf1d | docs: the browser's run order and what it does not cancel |
 
 ## Deviations from Plan
 
@@ -153,7 +169,20 @@ because the engine now keeps each unchanged output's scene and sends a copy of i
    on both builds showed no cost in the after build (41 edits: before 176.1 ms, after 173.5 ms); 41 runs for the whole
    table, under the same rule. The 21- and 41-run re-timing was the orchestrator's reading of the owner's decisions of
    2026-12-11 and 2026-12-12, not an owner's decision in words (corrected after the review of dfce4e0; see the handoff).
-5. **Not done (by instruction):** the review, the push, the PR, publishing the page.
+5. **[Owner's decisions] The order effect** (2026-12-12 and 2026-12-13 on #194): traced to four causes (V8's clock-driven
+   collection schedule, an offset between processes, the pages the other process takes back, the tool's own garbage in
+   the after build) and fixed in the tools; the brief's `--single-threaded-gc` was replaced by `--predictable-gc-schedule`
+   (it alone removed both effects; single-threaded collection left the long-edit one and made fern 800 ms against 668),
+   recorded on #194. V8's own schedule with the settling edit was tried and rejected (box A/A +5.75%).
+6. **[Owner's decision 2026-12-13, issuecomment-7670186422] The browser's Thue-Morse order.** Found while writing it
+   down: it cancels a worker's periodic collection when both browsers have one (run 16's pattern), but not when only one
+   does (6 and 5 of 11 runs, so one order's median still lands on the slow side), and it splits every 3rd run unevenly
+   (7 and 1). Stated as a limit in docs/check-pages.md, the code and a test.
+7. **[Rule 1] gate:fast red at 1ee09a3** (30 noUncheckedIndexedAccess errors from 71058ad): fixed in 6565014 and
+   1c5e0f5 with the same bits; one generic reader had made the box's edges 4.4 ms against 2.9.
+8. **The predictable schedule overstates allocation costs** in Node (FaceEdges 2.83 ms against 0.92 under V8's own),
+   written as a limit; the browser band is Chrome's own schedule.
+9. **Not done (by instruction):** the review, the push, the PR, publishing the page.
 
 ## Known Stubs
 
@@ -161,5 +190,5 @@ None.
 
 ## Self-Check: PASSED
 
-The created files exist (src/engine/KeptScenes.ts, test/testEngineKept.cjs); the 12 commits from 77186f5 to dfce4e0 are
-ancestors of HEAD on claude/194-scene-apps; the page file exists.
+The created files exist (src/engine/KeptScenes.ts, test/testEngineKept.cjs); the 28 commits from 204192d to d0fdf1d are
+ancestors of HEAD on claude/194-scene-apps; the page file, the run 15 and run 17 data and the gate log exist.
