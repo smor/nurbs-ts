@@ -3,7 +3,7 @@
 The numeric core that sketches (#322), joints (#152) and rigging (#313) share: unknowns, equations, exact elimination,
 one numerical method and a result that names every constraint. It knows nothing of geometry and imports nothing
 ([packages.md](packages.md)). The plan is [research/sketches-proposal.md](research/sketches-proposal.md), §3.3; this page
-says what is built (#320) and its limits. The diagnosis (rank, degrees of freedom, dependent groups) is #321.
+says what is built (#320 the solver, #321 the diagnosis) and its limits.
 
 ## A system
 
@@ -58,6 +58,48 @@ order: how it holds (`by`: "elimination" or "residual"), its `status` ("held", "
 its residual at the returned values. Also the register, the components (their equations, unknowns and steps), the
 drags and the largest residual. The same system gives the same bits on every run, in every process (the tests check a second run and a child process of the same Node; other engines are expected to agree because only correctly rounded operations are used, not yet tested).
 
+## The diagnosis (#321)
+
+```js
+import { solve, diagnose, rigidParts, fixedRelative } from "@nurbs-ts/constraints";
+const r = solve(s);
+const d = diagnose(s, r.values, { motions });       // motions: from the client, see below
+d.freedom;                                          // free directions left: displacements + flexions
+d.groups;                                           // [{ kind: "redundant" | "conflict", constraint, group: [names] }]
+```
+
+`diagnose` reads the **full Jacobian** at a point, usually the solved one: one row per constraint, in document order.
+An equation gives its gradient; a merge of a and b the row e_a − e_b; a fix of v the row e_v. The merges and fixes that
+the solve eliminated are put back as the linear rows they are, so a group can mix an eliminated horizontal with a
+dimension. Each row is scaled to unit length (its scale is only its equation's unit).
+
+* **Rank and freedom.** One-sided Jacobi SVD (Hestenes 1958; accurate for tiny singular values, Demmel and Veselić 1992).
+  A singular value counts as zero at most `RANK_TOLERANCE` (1e-9) times the largest. `freedom` = variables − rank.
+* **Displacements and flexions** (Foufou and Michelucci 2012). The package knows no geometry, so the client gives
+  `motions`: the velocity of every variable under each motion of the whole (a sketch: slide along x, slide along y, turn
+  about the origin; a point (x, y) moves at (1, 0), (0, 1), (−y, x)). The combinations of motions that the constraints
+  allow are the **displacements**, each led by one motion: a sketch fixed at (1, 2) and nothing else has one, "slide along
+  x − ½ slide along y + ½ turn about the origin", which is the turn about (1, 2). The rest of the free directions are
+  **flexions**, the shape changing. They are written with the displacements held still: the variables that pin the
+  displacements (A.x, A.y and B.x for a sketch whose first points are A and B) do not move in a flexion, so a floating
+  four-bar's flexion reads "with A and B where they are, C and D move". Each direction has a `lead` variable (rate
+  exactly 1), the variables that move with their rates, and its vector. Without motions, every free direction is a
+  flexion.
+* **Dependent groups.** The rows are read in document order; a row is independent when it lies farther than
+  `RANK_TOLERANCE` from the span of the independent rows before it. Every other row is a unique combination of those, and
+  that combination's rows with the row itself are its **fundamental circuit**: a minimal group, which depends only on the
+  document order, not on the order in which constraints were added. The group is **redundant** when each of its
+  constraints holds at the point (residual at most `RESIDUAL_TOLERANCE`), **in conflict** otherwise. It is returned whole,
+  named by its latest constraint; nothing is picked as the culprit. A rectangle fixed at A, with two horizontals, two
+  verticals, a width of 10, a height of 5 and a diagonal gives one group: DC horizontal, BC vertical, width, height,
+  diagonal (redundant for √125, a conflict for 12). The elimination's register is found again this way (a cycle of
+  merges, a value fixed twice).
+* **Rigidity.** `fixedRelative(d, a, b)`: are two elements (their variables) fixed relative to each other? A part is
+  rigid when every free direction, restricted to it, is the restriction of a motion. `rigidParts(d, elements)`: the
+  maximal rigid parts, each grown from an anchor (one or two elements that see every motion: two points at a fixed
+  distance, a line and a point off it), adding elements while the part stays rigid. A four-bar with fixed ground pivots
+  has four: the crank AB, the coupler BC, the rocker CD and the ground AD.
+
 ## What the tests show (`npm test -w packages/constraints`)
 
 * A triangle from three distances matches its closed form to 1e-12 (four triangles).
@@ -73,13 +115,20 @@ drags and the largest residual. The same system gives the same bits on every run
   the two agree to 1e-9. On one seed PlaneGCS lands on another, valid, solution; the fixture lists it and the test
   checks the list is exact.
 
+* **The diagnosis** (`testDiagnose.cjs`): the rectangle above, consistent and inconsistent, gives its group in 30 orders
+  of declaration; with a second width it gives two groups, each minimal (without any one constraint the rest is
+  independent). Free directions of a triangle, a point turning about (1, 2), a four-bar fixed and floating, each in the
+  kernel to 1e-12. On 300 sketches of points and lines with generic values, the rank keeps and drops exactly the
+  constraints that Jackson and Owen's count does (Handbook of Geometric Constraint Systems Principles, 2018, ch. 22; the
+  count, by brute force, is in `test/support/sketch2d.cjs`); three lines tied by three angles are one group.
+
 ## Limits
 
 * **Nearly flexible systems.** Near a singular solution (a framework close to flexing) Newton's method converges slowly
   and its basin shrinks. QR and Nielsen's damping were chosen because they solve the corpus's worst cases (smallest
   singular value of the rigidity matrix about 6e-6 of the largest), where Cholesky on the normal equations and a fixed
   damping factor stalled. A worse case can still stop at `MAX_STEPS`; it is then reported "not-converged" with each
-  residual, never as solved. The diagnosis (#321) will name such a solution as singular.
+  residual, never as solved. The diagnosis (#321) shows such a point by its smallest singular values.
 * **Which solution.** The solver goes to a solution near the start (minimum-norm steps, a first damping of 0.1), but it
   does not check orientation signs: a flip to the mirror solution is the sketch's check (#322, D1 on #197).
 * **Zero length and other geometric cases** (horizontal and vertical on one segment) are the sketch's register (#322):
@@ -101,7 +150,18 @@ drags and the largest residual. The same system gives the same bits on every run
   or a square root would remove the gap, at the price of larger derivatives. The sketch (#322) never writes such
   equations.
 * **Within the tolerance.** Two equations that contradict each other by less than 2 × `RESIDUAL_TOLERANCE` both count as
-  held; the diagnosis (#321) tells such a pair apart by rank.
+  held; the diagnosis finds them as one dependent group, but calls it redundant, since both residuals are within the
+  tolerance.
+* **The diagnosis's two tests of rank.** The SVD gives the rank; the groups come from distances to a span. Both use
+  `RANK_TOLERANCE`, but on a nearly singular system they can disagree by one; `rankGap` then says so, and the SVD rank
+  is the authority. A singular value below 1e-9 of the largest that is not a true zero (a sketch stiff to one part in a
+  billion) is reported as free.
+* **A gradient that is not finite** (a distance between coincident points) leaves its equation out of the diagnosis,
+  named in `notFinite`.
+* **Rigid parts cost** O(e²) small rank tests for e elements; fine for a sketch. A part can be rigid only through the
+  context (rigid in the whole, flexible alone): it is found as rigid, which is what the question asks.
+* **Jackson and Owen's count** covers points and lines only, for generic values; with special values (right angles,
+  zeros) it may differ from the rank, which is not a failure. It lives in the tests, as a second opinion.
 * **An index belongs to its system.** `System.equation` checks that an expression's variables are in range, not that
   they were made by the same system.
 * **Dense algebra.** The QR is dense, (m + n) × n per step: fine for a few hundred unknowns, the size of a sketch.

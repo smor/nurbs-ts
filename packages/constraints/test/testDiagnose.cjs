@@ -1,0 +1,315 @@
+var should = require('should');
+var lib = require('@nurbs-ts/constraints');
+var { sketch, seeded, jacksonOwen } = require('./support/sketch2d.cjs');
+var { bits } = require('./support/systems.cjs');
+
+// The diagnosis (#321): the rank of the full Jacobian at the solved point, its free directions split into displacements
+// and flexions, its dependent groups as fundamental circuits in document order (redundant or in conflict), and the
+// rigid parts. Expected values come from the geometry of each sketch, worked out by hand in the comments.
+
+// J v for a direction v: every row of the full Jacobian, recomputed here from the constraints, applied to v
+function jv(system, values, v) {
+	return system.constraints.map(function(c){
+		if (c.kind === 'merge') return v[c.a] - v[c.b];
+		if (c.kind === 'fix') return v[c.variable];
+		return c.expr.variables().reduce(function(s, i){ return s + c.expr.derivative(i).evaluate(values) * v[i]; }, 0);
+	});
+}
+function maxAbs(a) { return a.reduce(function(m, x){ return Math.max(m, Math.abs(x)); }, 0); }
+
+// A rectangle ABCD, A fixed at the origin, its sides held by two horizontals and two verticals (merges, which the solver
+// eliminates), its width and height by distances, and a diagonal |AC| on top: one dimension too many. `only` keeps the
+// constraints of those names; `order` permutes the declarations.
+var RECTANGLE = [ 'A.x', 'A.y', 'AB horizontal', 'DC horizontal', 'AD vertical', 'BC vertical', 'width', 'height', 'diagonal' ];
+function rectangle(diagonal, opts) {
+	opts = opts || {};
+	var k = sketch(lib);
+	var A = k.point('A', 0, 0), B = k.point('B', 9, 0.5), C = k.point('C', 9.5, 4.6), D = k.point('D', 0.3, 5.2);
+	var add = {
+		'A.x' : function(){ k.fixX('A.x', A, 0); },
+		'A.y' : function(){ k.fixY('A.y', A, 0); },
+		'AB horizontal' : function(){ k.horizontal('AB horizontal', A, B); },
+		'DC horizontal' : function(){ k.horizontal('DC horizontal', D, C); },
+		'AD vertical' : function(){ k.vertical('AD vertical', A, D); },
+		'BC vertical' : function(){ k.vertical('BC vertical', B, C); },
+		'width' : function(){ k.distance('width', A, B, 10); },
+		'height' : function(){ k.distance('height', A, D, 5); },
+		'diagonal' : function(){ k.distance('diagonal', A, C, diagonal); },
+		'width again' : function(){ k.distance('width again', A, B, opts.widthAgain); },
+	};
+	(opts.order || RECTANGLE.concat(opts.widthAgain === undefined ? [] : [ 'width again' ])).forEach(function(name){
+		if (!opts.only || opts.only.indexOf(name) >= 0) add[name]();
+	});
+	return k;
+}
+function diagnosed(k) {
+	var r = lib.solve(k.system);
+	return { solved : r, d : lib.diagnose(k.system, r.values, { motions : k.motions(r.values) }) };
+}
+
+describe("diagnose (packages/constraints, #321)", function(){
+	describe('a rectangle with one dimension too many', function(){
+		// The diagonal is fixed by the width and the height through C = (B.x, D.y): its row is the combination of the
+		// width's (B.x), the height's (D.y) and the merges that carry them to C, BC vertical and DC horizontal. A's fixes
+		// are not in it (A's part of the diagonal is the opposite of C's, which the width and the height cancel), nor
+		// are AB horizontal and AD vertical (the width's row has no A.y part when AB is horizontal).
+		var GROUP = [ 'DC horizontal', 'BC vertical', 'width', 'height', 'diagonal' ];
+
+		it('consistent (diagonal √125): rank 8 of 8 variables, nothing free, one redundant group of five, eliminated merges included', function(){
+			var t = diagnosed(rectangle(Math.sqrt(125)));
+			t.solved.status.should.equal('solved');
+			t.d.variables.should.equal(8);
+			t.d.rank.should.equal(8);
+			t.d.freedom.should.equal(0);
+			t.d.displacements.should.eql([]);
+			t.d.flexions.should.eql([]);
+			t.d.groups.should.eql([ { kind : 'redundant', constraint : 'diagonal', group : GROUP } ]);
+			t.d.independent.should.eql(RECTANGLE.slice(0, 8));
+			t.d.rankGap.should.equal(0);
+			// the ninth singular value is a true zero, the eighth is not small: a clear gap at the threshold
+			t.d.singularValues.length.should.equal(8);
+			t.d.singularValues[7].should.be.above(0.1);
+		});
+
+		it('inconsistent (diagonal 12, where √125 ≈ 11.18 fits): the same group, now in conflict', function(){
+			var t = diagnosed(rectangle(12));
+			t.solved.status.should.equal('not-converged');
+			t.d.groups.should.eql([ { kind : 'conflict', constraint : 'diagonal', group : GROUP } ]);
+			t.d.freedom.should.equal(0);
+		});
+
+		it('gives the same group whatever the order of the constraints; the one named is the latest of the group', function(){
+			var rnd = seeded(321);
+			for (var trial = 0; trial < 30; trial++) {
+				var order = RECTANGLE.slice();
+				for (var i = order.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var x = order[i]; order[i] = order[j]; order[j] = x; }
+				[ Math.sqrt(125), 12 ].forEach(function(diagonal){
+					var d = diagnosed(rectangle(diagonal, { order : order })).d;
+					d.groups.length.should.equal(1, order.join(', '));
+					var expected = order.filter(function(n){ return GROUP.indexOf(n) >= 0; });
+					d.groups[0].group.should.eql(expected, order.join(', '));
+					d.groups[0].constraint.should.equal(expected[expected.length - 1]);
+					d.groups[0].kind.should.equal(diagonal === 12 ? 'conflict' : 'redundant');
+				});
+			}
+		});
+
+		it('two dimensions too many give two groups, each minimal: without any one of its constraints, the rest is independent', function(){
+			var d = diagnosed(rectangle(Math.sqrt(125), { widthAgain : 10 })).d;
+			d.groups.should.eql([
+				{ kind : 'redundant', constraint : 'diagonal', group : [ 'DC horizontal', 'BC vertical', 'width', 'height', 'diagonal' ] },
+				// the second width depends on the first alone: the fundamental circuit is the smallest group, not one mixed
+				// with the diagonal's, which a vector of the kernel of Jᵀ would give
+				{ kind : 'redundant', constraint : 'width again', group : [ 'width', 'width again' ] },
+			]);
+			d.groups.forEach(function(g){
+				g.group.forEach(function(left){
+					var rest = g.group.filter(function(n){ return n !== left; });
+					var sub = diagnosed(rectangle(Math.sqrt(125), { widthAgain : 10, only : rest.concat([ 'A.x', 'A.y' ]) })).d;
+					sub.groups.should.eql([], 'without ' + left);
+				});
+			});
+		});
+	});
+
+	describe('the merges and fixes put back as rows agree with the register of the elimination', function(){
+		function check(build, expected) {
+			var k = sketch(lib); build(k);
+			var r = lib.solve(k.system);
+			var d = lib.diagnose(k.system, r.values);
+			var fromRegister = r.register.map(function(e){ return { kind : e.kind, constraint : e.constraint, group : e.group }; });
+			fromRegister.should.eql(expected);
+			d.groups.should.eql(expected);
+		}
+		it('a cycle of horizontals is redundant, by its three names', function(){
+			check(function(k){
+				var A = k.point('A', 0, 0), B = k.point('B', 1, 0.1), C = k.point('C', 2, 0.3);
+				k.fix('A', A, 0, 0); k.fixX('B.x', B, 1); k.fixX('C.x', C, 2);
+				k.horizontal('AB', A, B); k.horizontal('BC', B, C); k.horizontal('CA', C, A);
+			}, [ { kind : 'redundant', constraint : 'CA', group : [ 'AB', 'BC', 'CA' ] } ]);
+		});
+		it('a value fixed twice through a merge: redundant when equal, a conflict when not', function(){
+			[ [ 3, 'redundant' ], [ 4, 'conflict' ] ].forEach(function(c){
+				check(function(k){
+					var A = k.point('A', 0, 3), B = k.point('B', 1, 3);
+					k.fixX('A.x', A, 0); k.fixX('B.x', B, 1);
+					k.fixY('A.y = 3', A, 3); k.fixY('B.y', B, c[0]); k.horizontal('AB', A, B);
+				}, [ { kind : c[1], constraint : 'AB', group : [ 'A.y = 3', 'B.y', 'AB' ] } ]);
+			});
+		});
+	});
+
+	describe('free directions: displacements and flexions', function(){
+		it('a triangle of three distances, nothing fixed: 3 free directions, the 3 motions of the plane, no flexion, one rigid part', function(){
+			var k = sketch(lib);
+			var A = k.point('A', 0, 0), B = k.point('B', 4.2, 0.1), C = k.point('C', 1, 2.9);
+			k.distance('|AB| = 4', A, B, 4); k.distance('|BC| = 3', B, C, 3); k.distance('|CA| = 5', C, A, 5);
+			var t = diagnosed(k);
+			t.d.freedom.should.equal(3);
+			t.d.displacements.map(function(x){ return x.of; }).should.eql([
+				[ { motion : 'slide along x', weight : 1 } ],
+				[ { motion : 'slide along y', weight : 1 } ],
+				[ { motion : 'turn about the origin', weight : 1 } ] ]);
+			t.d.flexions.should.eql([]);
+			lib.rigidParts(t.d, k.elements()).should.eql([ { elements : [ 'A', 'B', 'C' ] } ]);
+			lib.fixedRelative(t.d, [ A.x, A.y ], [ C.x, C.y ]).should.be.true();
+		});
+
+		it('a point fixed at (1, 2) and two distances: one free direction, the turn about (1, 2), written as motions', function(){
+			// the turn about (1, 2) moves a point p at (−(p.y − 2), p.x − 1) = turn about the origin + 2 × slide along x
+			// − 1 × slide along y; led by the first motion it needs: slide along x + ½ turn − ½ slide along y
+			var k = sketch(lib);
+			var P = k.point('P', 1, 2), Q = k.point('Q', 4, 6.2), R = k.point('R', -1, 5);
+			k.fix('P', P, 1, 2); k.distance('|PQ| = 5', P, Q, 5); k.distance('|QR| = 5', Q, R, 5); k.distance('|RP| = 3', R, P, 3);
+			var t = diagnosed(k);
+			t.d.freedom.should.equal(1);
+			t.d.flexions.should.eql([]);
+			var of = t.d.displacements[0].of;
+			of.map(function(w){ return w.motion; }).should.eql([ 'slide along x', 'slide along y', 'turn about the origin' ]);
+			of[0].weight.should.equal(1);
+			of[1].weight.should.be.approximately(-0.5, 1e-12);
+			of[2].weight.should.be.approximately(0.5, 1e-12);
+			// P does not move in it
+			t.d.displacements[0].moves.map(function(m){ return m.variable; }).should.not.containEql('P.x');
+		});
+
+		it('a four-bar with fixed ground pivots: one flexion, B turning about A and C about D, and its four bars as rigid parts', function(){
+			var k = sketch(lib);
+			var A = k.point('A', 0, 0), B = k.point('B', 0.3, 2), C = k.point('C', 3, 2.8), D = k.point('D', 4, 0);
+			k.fix('A', A, 0, 0); k.fix('D', D, 4, 0);
+			k.distance('crank', A, B, 2); k.distance('coupler', B, C, 4); k.distance('rocker', C, D, 3);
+			var t = diagnosed(k), x = t.solved.values;
+			t.d.freedom.should.equal(1);
+			t.d.displacements.should.eql([]);
+			t.d.flexions.length.should.equal(1);
+			var f = t.d.flexions[0], v = f.vector;
+			f.lead.should.equal('B.x');
+			f.moves.map(function(m){ return m.variable; }).should.eql([ 'B.x', 'B.y', 'C.x', 'C.y' ]);
+			maxAbs(jv(k.system, x, v)).should.be.below(1e-12);
+			// B's velocity is perpendicular to AB, C's to DC, and B and C move alike along BC (the coupler keeps its length)
+			var p = function(n){ return x[k.system.find(n).index]; };
+			var vel = function(n){ return [ v[k.system.find(n + '.x').index], v[k.system.find(n + '.y').index] ]; };
+			var B0 = [ p('B.x'), p('B.y') ], C0 = [ p('C.x'), p('C.y') ];
+			(vel('B')[0] * B0[0] + vel('B')[1] * B0[1]).should.be.approximately(0, 1e-12);
+			(vel('C')[0] * (C0[0] - 4) + vel('C')[1] * C0[1]).should.be.approximately(0, 1e-12);
+			((vel('C')[0] - vel('B')[0]) * (C0[0] - B0[0]) + (vel('C')[1] - vel('B')[1]) * (C0[1] - B0[1])).should.be.approximately(0, 1e-12);
+			lib.rigidParts(t.d, k.elements()).should.eql([
+				{ elements : [ 'A', 'B' ] }, { elements : [ 'A', 'D' ] }, { elements : [ 'B', 'C' ] }, { elements : [ 'C', 'D' ] } ]);
+			lib.fixedRelative(t.d, [ A.x, A.y ], [ B.x, B.y ]).should.be.true();
+			lib.fixedRelative(t.d, [ A.x, A.y ], [ C.x, C.y ]).should.be.false();
+			lib.fixedRelative(t.d, [ B.x, B.y ], [ D.x, D.y ]).should.be.false();
+		});
+
+		it('the same four-bar floating (no fix): 4 free directions, 3 displacements and the flexion, written with A and B held', function(){
+			// the pins are A.x, A.y (the slides) and B.x (the turn): with them still, B cannot move either, since its
+			// velocity is perpendicular to AB; so the flexion moves C and D only, with the bar AB standing where it is
+			var k = sketch(lib);
+			var A = k.point('A', 0, 0), B = k.point('B', 0.3, 2), C = k.point('C', 3, 2.8), D = k.point('D', 4, 0);
+			k.distance('ground', A, D, 4); k.distance('crank', A, B, 2); k.distance('coupler', B, C, 4); k.distance('rocker', C, D, 3);
+			var t = diagnosed(k);
+			t.d.freedom.should.equal(4);
+			t.d.displacements.length.should.equal(3);
+			t.d.flexions.length.should.equal(1);
+			var moving = t.d.flexions[0].moves.map(function(m){ return m.variable; });
+			moving.should.eql([ 'C.x', 'C.y', 'D.x', 'D.y' ]);
+			t.d.flexions[0].lead.should.equal('C.x');
+			t.d.displacements[0].moves.should.eql([ 'A.x', 'B.x', 'C.x', 'D.x' ].map(function(n){ return { variable : n, rate : 1 }; }));
+			maxAbs(jv(k.system, t.solved.values, t.d.flexions[0].vector)).should.be.below(1e-12);
+		});
+
+		it('every free direction is in the kernel, and the motions of the test sketch are free for a floating sketch of points and lines', function(){
+			var k = sketch(lib);
+			var p = k.point('p', 1, 2), q = k.point('q', -2, 0.5), l = k.line('l', 0.4, 1), m = k.line('m', -1.5, 3);
+			k.onLine('p on l', p, l, 0.3); k.distance('|pq|', p, q, 3.5); k.angle('l to m', l, m, 0.7);
+			var x = k.system.variables.map(function(v){ return v.start; });
+			k.motions(x).forEach(function(mo){ maxAbs(jv(k.system, x, mo.velocity)).should.be.below(1e-12, mo.name); });
+			var d = lib.diagnose(k.system, x, { motions : k.motions(x) });
+			d.freedom.should.equal(8 - 3);
+			d.displacements.length.should.equal(3);
+			d.displacements.concat(d.flexions).forEach(function(f){ maxAbs(jv(k.system, x, f.vector)).should.be.below(1e-12); });
+		});
+	});
+
+	describe('Jackson and Owen\'s count for points and lines', function(){
+		it('three lines tied by three angles depend on one another (the angles of a triangle add up to 180°), though Laman\'s 2n − 3 calls them independent', function(){
+			var k = sketch(lib);
+			var t = function(a, b){ return (a - b) / (1 + a * b); };
+			var l = k.line('l', 0.2, 0), m = k.line('m', 1.3, 1), n = k.line('n', -0.7, 2);
+			k.angle('l to m', l, m, t(0.2, 1.3)); k.angle('m to n', m, n, t(1.3, -0.7)); k.angle('n to l', n, l, t(-0.7, 0.2));
+			var x = k.system.variables.map(function(v){ return v.start; });
+			var d = lib.diagnose(k.system, x, { motions : k.motions(x) });
+			d.groups.should.eql([ { kind : 'redundant', constraint : 'n to l', group : [ 'l to m', 'm to n', 'n to l' ] } ]);
+			jacksonOwen([ { u : 'l', v : 'm' }, { u : 'm', v : 'n' }, { u : 'n', v : 'l' } ], function(){ return true; })
+				.should.eql([ true, true, false ]);
+			// 6 variables, rank 2: the 3 motions, and one flexion (the triangle the lines make grows or shrinks)
+			d.freedom.should.equal(4);
+			d.displacements.length.should.equal(3);
+			d.flexions.length.should.equal(1);
+		});
+
+		it('on 300 point-and-line sketches with generic values, the rank keeps and drops exactly the constraints the count does', function(){
+			var rnd = seeded(321), dependent = 0, edges = 0;
+			for (var trial = 0; trial < 300; trial++) {
+				var k = sketch(lib), vs = [];
+				var np = 1 + Math.floor(rnd() * 5), nl = Math.floor(rnd() * 4);
+				for (var i = 0; i < np; i++) vs.push(k.point('p' + i, rnd() * 10 - 5, rnd() * 10 - 5));
+				for (var i = 0; i < nl; i++) vs.push(k.line('l' + i, rnd() * 4 - 2, rnd() * 10 - 5));
+				if (vs.length < 2) continue;
+				var m = 3 + Math.floor(rnd() * 10), list = [];
+				for (var e = 0; e < m; e++) {
+					var u = Math.floor(rnd() * vs.length), w = Math.floor(rnd() * (vs.length - 1));
+					if (w >= u) w++;
+					var P = vs[u], Q = vs[w], s = function(v){ return v.start; }, name = 'e' + e;
+					if (P.kind === 'point' && Q.kind === 'point') k.distance(name, P, Q, Math.hypot(s(P.x) - s(Q.x), s(P.y) - s(Q.y)));
+					else if (P.kind === 'line' && Q.kind === 'line') k.angle(name, P, Q, (s(P.a) - s(Q.a)) / (1 + s(P.a) * s(Q.a)));
+					else {
+						var pt = P.kind === 'point' ? P : Q, ln = P.kind === 'point' ? Q : P;
+						k.onLine(name, pt, ln, (s(pt.x) - s(ln.a) * s(pt.y) - s(ln.b)) / Math.sqrt(1 + s(ln.a) * s(ln.a)));
+					}
+					list.push({ u : P.name, v : Q.name });
+				}
+				var x = k.system.variables.map(s);
+				var d = lib.diagnose(k.system, x, { motions : k.motions(x) });
+				var count = jacksonOwen(list, function(id){ return id[0] === 'l'; });
+				k.system.constraints.map(function(c){ return d.independent.indexOf(c.name) >= 0; }).should.eql(count, 'sketch ' + trial);
+				d.rankGap.should.equal(0);
+				d.groups.forEach(function(g){ g.kind.should.equal('redundant'); });
+				edges += m; dependent += count.filter(function(b){ return !b; }).length;
+			}
+			// the corpus exercises both verdicts
+			dependent.should.be.above(100);
+			(edges - dependent).should.be.above(100);
+		});
+	});
+
+	describe('edge cases', function(){
+		it('a system with no constraint: every variable free', function(){
+			var k = sketch(lib); k.point('p', 1, 2);
+			var d = lib.diagnose(k.system, [ 1, 2 ]);
+			d.rank.should.equal(0); d.freedom.should.equal(2); d.flexions.length.should.equal(2); d.groups.should.eql([]);
+		});
+		it('a distance between coincident points has no finite gradient: named, and left out', function(){
+			var k = sketch(lib); var p = k.point('p', 1, 2), q = k.point('q', 1, 2);
+			k.fix('p', p, 1, 2); k.distance('|pq| = 0', p, q, 0);
+			var d = lib.diagnose(k.system, [ 1, 2, 1, 2 ]);
+			d.notFinite.should.eql([ '|pq| = 0' ]);
+			d.rank.should.equal(2);
+		});
+		it('an equation whose gradient vanishes is a group of its own, redundant where it holds', function(){
+			var s = new lib.System(); var x = s.variable('x', 0);
+			s.equation('x² = 0', x.expr.square());
+			lib.diagnose(s, [ 0 ]).groups.should.eql([ { kind : 'redundant', constraint : 'x² = 0', group : [ 'x² = 0' ] } ]);
+			lib.diagnose(s, [ 0 ]).freedom.should.equal(1);
+		});
+		it('refuses a point of the wrong length or with a value that is not finite, and motions of the wrong length', function(){
+			var s = new lib.System(); s.variable('x', 0);
+			(function(){ lib.diagnose(s, [ 0, 1 ]); }).should.throw(/1 variables/);
+			(function(){ lib.diagnose(s, [ NaN ]); }).should.throw(/not finite/);
+			(function(){ lib.diagnose(s, [ 0 ], { motions : [ { name : 'm', velocity : [ 1, 2 ] } ] }); }).should.throw(/2 velocities/);
+		});
+		it('gives the same bits twice', function(){
+			var a = diagnosed(rectangle(12)).d, b = diagnosed(rectangle(12)).d;
+			bits(a.singularValues).should.equal(bits(b.singularValues));
+		});
+	});
+});
