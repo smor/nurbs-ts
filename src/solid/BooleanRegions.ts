@@ -41,6 +41,13 @@ export interface RegionConflict {
     solid : number;
 }
 
+/** a[i], which the caller knows is there (an index the tessellation or the graph gave): a named failure if it is not. */
+function item<T>( a : readonly T[], i : number ) : T {
+    const v = a[i];
+    if (v === undefined) throw new RangeError( `RegionGraph: no element ${ String( i ) } in ${ String( a.length ) }` );
+    return v;
+}
+
 // The graph of the regions of all faces of all operands of a Boolean, and the rule that ties their sides together
 // (#250, stage 3 of the rebuild).
 //
@@ -66,20 +73,20 @@ export class RegionGraph {
         const g = new RegionGraph();
         // each welded edge (a < b): the regions that have a triangle on it, with what the edge is in their face
         const at = new Map<string, Array<{ node : number, cut : number | null }>>();
-        const key = (a : number, b : number) => a < b ? a + "," + b : b + "," + a;
+        const key = (a : number, b : number) => a < b ? `${ String( a ) },${ String( b ) }` : `${ String( b ) },${ String( a ) }`;
         for (const F of faces) {
             const t = F.t;
             // the face's cut edges by welded ids, with their tags
             const cutTag = new Map<string, number>();
-            t.cutEdges.forEach( (e, k) => cutTag.set( key( t.ids[e[0]], t.ids[e[1]] ), t.cutTags[k] ) );
+            t.cutEdges.forEach( (e, k) => cutTag.set( key( item( t.ids, e[0] ), item( t.ids, e[1] ) ), item( t.cutTags, k ) ) );
             for (const reg of F.regions) {
                 const node = g.nodes.length;
                 g.nodes.push( { solid : F.solid, face : F.face, triangles : reg } );
                 const seen = new Set<string>();
                 for (const k of reg) {
-                    const tri = t.triangles[k];
+                    const tri = item( t.triangles, k );
                     for (let e = 0; e < 3; e++) {
-                        const a = t.ids[tri[e]], b = t.ids[tri[(e + 1) % 3]];
+                        const a = item( t.ids, item( tri, e ) ), b = item( t.ids, item( tri, (e + 1) % 3 ) );
                         if (a == b) continue;
                         const kk = key( a, b );
                         if (seen.has( kk )) continue;
@@ -95,8 +102,8 @@ export class RegionGraph {
         // the links, one per pair of regions of one solid, summed over their shared edges
         const linkOf = new Map<string, number>();
         for (const list of at.values()) {
-            for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
-                const u = list[x], v = list[y], A = g.nodes[u.node], B = g.nodes[v.node];
+            for (const [x, u] of list.entries()) for (const v of list.slice( x + 1 )) {
+                const A = item( g.nodes, u.node ), B = item( g.nodes, v.node );
                 if (u.node == v.node || A.solid != B.solid) continue;
                 let kind : RegionLink["kind"], other = -1;
                 if (A.face == B.face) {
@@ -104,9 +111,9 @@ export class RegionGraph {
                     const o = u.cut != null ? seamOther( A.solid, u.cut ) : -1;
                     if (o >= 0 && o != A.solid) { kind = "seam"; other = o; } else kind = "mixed";
                 } else kind = u.cut == null && v.cut == null ? "own" : "mixed";
-                const lk = Math.min( u.node, v.node ) + ":" + Math.max( u.node, v.node ) + ":" + kind + ":" + other;
+                const lk = `${ String( Math.min( u.node, v.node ) ) }:${ String( Math.max( u.node, v.node ) ) }:${ kind }:${ String( other ) }`;
                 const l = linkOf.get( lk );
-                if (l != null) { g.links[l].edges++; continue; }
+                if (l != null) { item( g.links, l ).edges++; continue; }
                 linkOf.set( lk, g.links.length );
                 g.links.push( { a : Math.min( u.node, v.node ), b : Math.max( u.node, v.node ), kind : kind, other : other, edges : 1 } );
             }
@@ -124,7 +131,7 @@ export class RegionGraph {
             if (l.kind == "mixed") return;
             const a = inside( l.a ), b = inside( l.b );
             if (a == null || b == null) return;
-            const own = this.nodes[l.a].solid;
+            const own = item( this.nodes, l.a ).solid;
             for (let j = 0; j < solids; j++) {
                 if (j == own) continue;
                 const flips = l.kind == "seam" && l.other == j;

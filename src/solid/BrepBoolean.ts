@@ -821,13 +821,16 @@ export class BrepBoolean {
         patchXY = patchXY.filter( (_, k) => kept( k ) );
         out.compact(); // drops the same degenerate triangles
         // the neighbours whose sides disagree with the edge between them: each is a region misclassified
+        // (a tag that names no run, as -1 does, or a run of no curve: not a seam)
+        const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
         const graph = RegionGraph.build( regionFaces, (s, g) => {
-            if (g < 0 || g >= runs.length || runs[g].own) return -1;
-            const e = curves[runs[g].ci];
-            if (e.trim || (e.solids[0] != s && e.solids[1] != s)) return -1;
+            const run = slot( runs, g );
+            if (run === undefined || run.own === true) return -1;
+            const e = slot( curves, run.ci );
+            if (e === undefined || e.trim === true || (e.solids[0] != s && e.solids[1] != s)) return -1;
             return e.solids[0] == s ? e.solids[1] : e.solids[0];
         } );
-        const regionConflicts = graph.conflicts( n => regionSides[n], solids.length ).length;
+        const regionConflicts = graph.conflicts( n => regionSides[n] ?? null, solids.length ).length;
         const regionLinks = { own : 0, seam : 0, mixed : 0 };
         for (const l of graph.links) regionLinks[l.kind]++;
         return { mesh : out, faces : faces, faceOf : faceOf, cornerUV : cornerUV, patchXY : patchXY, curves : curves, fillets : filletInfo, corners : cornerInfo, report : {
