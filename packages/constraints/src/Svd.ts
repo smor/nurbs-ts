@@ -64,20 +64,24 @@ export function svd( matrix : readonly ArrayLike<number>[], cols : number ) : Sv
     return { values : Float64Array.from( order, j => at( norms, j ) ), vectors : order.map( j => el( v, j ) ) };
 }
 
-/** The number of singular values above `tol` times the largest (0 for a zero matrix or one with no row). */
-export function rank( s : Svd, tol : number ) : number {
+/**
+ * The number of singular values above `tol` times the largest, or above `tol` itself when `absolute` (for vectors of
+ * a known scale). 0 for a zero matrix or one with no row.
+ */
+export function rank( s : Svd, tol : number, absolute = false ) : number {
     const top = s.values[0] ?? 0;
     if (!( top > 0 )) return 0;
+    const threshold = absolute ? tol : tol * top;
     let r = 0;
-    for (const x of s.values) if (x > tol * top) r++;
+    for (const x of s.values) if (x > threshold) r++;
     return r;
 }
 
-/** The rank of a set of vectors of one length, relative as in `rank` (0 for none). */
-export function rankOfVectors( vectors : readonly ArrayLike<number>[], length : number, tol : number ) : number {
+/** The rank of a set of vectors of one length, as in `rank` (0 for none). */
+export function rankOfVectors( vectors : readonly ArrayLike<number>[], length : number, tol : number, absolute = false ) : number {
     if (vectors.length === 0) return 0;
     // the vectors as the rows of a matrix: its rank is theirs
-    return rank( svd( vectors, length ), tol );
+    return rank( svd( vectors, length ), tol, absolute );
 }
 
 /** A reduced row echelon form: the rows, and for each the column of its pivot (where it is 1 and the others are 0). */

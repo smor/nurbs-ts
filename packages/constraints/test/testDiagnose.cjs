@@ -230,6 +230,62 @@ describe("diagnose (packages/constraints, #321)", function(){
 		});
 	});
 
+	describe('counts and rigidity in the degenerate cases', function(){
+		function counts(build) {
+			var k = sketch(lib); build(k);
+			var x = k.system.variables.map(function(v){ return v.start; });
+			var d = lib.diagnose(k.system, x, { motions : k.motions(x) });
+			return [ d.freedom, d.displacements.length, d.flexions.length ];
+		}
+		it('displacements and flexions always add up to the freedom, even where motions move nothing or coincide', function(){
+			// a free point: 2 free directions, both slides (the turn about the origin of a point at (1, 2) is a slide too)
+			counts(function(k){ k.point('p', 1, 2); }).should.eql([ 2, 2, 0 ]);
+			// a free point at the origin: the turn moves nothing
+			counts(function(k){ k.point('p', 0, 0); }).should.eql([ 2, 2, 0 ]);
+			// a free line: 2 free directions, both displacements
+			counts(function(k){ k.line('l', 0.5, 1); }).should.eql([ 2, 2, 0 ]);
+			// two points merged into one
+			counts(function(k){ var p = k.point('p', 1, 2), q = k.point('q', 1, 2); k.coincident('p = q', p, q); }).should.eql([ 2, 2, 0 ]);
+			// two parallel lines: the two slides both move only the offsets b. 4 free: the turn, one slide, and the gap
+			// between the lines (a flexion)
+			counts(function(k){ var l = k.line('l', 0.5, 1), m = k.line('m', 0.5, 3); k.angle('l ∥ m', l, m, 0); }).should.eql([ 3, 2, 1 ]);
+		});
+
+		it('without motions, a fixed element is rigid: the four-bar\'s fixed pivots are fixed relative to each other, and form the only part', function(){
+			var k = sketch(lib);
+			var A = k.point('A', 0, 0), B = k.point('B', 0.3, 2), C = k.point('C', 3, 2.8), D = k.point('D', 4, 0);
+			k.fix('A', A, 0, 0); k.fix('D', D, 4, 0);
+			k.distance('crank', A, B, 2); k.distance('coupler', B, C, 4); k.distance('rocker', C, D, 3);
+			var d = lib.diagnose(k.system, lib.solve(k.system).values);
+			d.flexions.length.should.equal(1);
+			lib.fixedRelative(d, [ A.x, A.y ], [ D.x, D.y ]).should.be.true();
+			lib.fixedRelative(d, [ A.x, A.y ], [ B.x, B.y ]).should.be.false();
+			lib.rigidParts(d, k.elements()).should.eql([ { elements : [ 'A', 'D' ] } ]);
+		});
+
+		it('rigidity does not depend on the unit: the four-bar a million times larger has the same four parts', function(){
+			var k = sketch(lib), L = 1e6;
+			var A = k.point('A', 0, 0), B = k.point('B', 0.3 * L, 2 * L), C = k.point('C', 3 * L, 2.8 * L), D = k.point('D', 4 * L, 0);
+			k.fix('A', A, 0, 0); k.fix('D', D, 4 * L, 0);
+			k.distance('crank', A, B, 2 * L); k.distance('coupler', B, C, 4 * L); k.distance('rocker', C, D, 3 * L);
+			var x = lib.solve(k.system).values;
+			var d = lib.diagnose(k.system, x, { motions : k.motions(x) });
+			lib.rigidParts(d, k.elements()).map(function(p){ return p.elements.join(''); }).should.eql([ 'AB', 'AD', 'BC', 'CD' ]);
+		});
+
+		it('two equal widths stay redundant beside a wrong diagonal: a group is judged on its own constraints', function(){
+			// at the least-squares point, the diagonal's error spreads onto the first width, which both groups share
+			var d = diagnosed(rectangle(12, { widthAgain : 10 })).d;
+			d.groups.should.eql([
+				{ kind : 'conflict', constraint : 'diagonal', group : [ 'DC horizontal', 'BC vertical', 'width', 'height', 'diagonal' ] },
+				{ kind : 'redundant', constraint : 'width again', group : [ 'width', 'width again' ] },
+			]);
+			// and two widths that differ conflict, the diagonal fitting the first
+			diagnosed(rectangle(Math.sqrt(125), { widthAgain : 10.5 })).d.groups[1].should.eql(
+				{ kind : 'conflict', constraint : 'width again', group : [ 'width', 'width again' ] });
+		});
+	});
+
 	describe('Jackson and Owen\'s count for points and lines', function(){
 		it('three lines tied by three angles depend on one another (the angles of a triangle add up to 180°), though Laman\'s 2n − 3 calls them independent', function(){
 			var k = sketch(lib);

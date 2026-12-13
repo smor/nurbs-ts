@@ -21,8 +21,10 @@
 //   span of the independent rows before it (a greedy basis, the lexicographically first one). Each other row is a
 //   unique combination of the independent rows; the rows that combination uses, with the row itself, are its
 //   **fundamental circuit** with respect to that basis, which is a minimal dependent group (Oxley, "Matroid theory",
-//   2nd ed., 2011, Corollary 1.2.6). It depends only on document order, never on the order in which the constraints
-//   were added. A group is **redundant** when each of its constraints holds at the point, **in conflict** otherwise. It
+//   2nd ed., 2011, Corollary 1.2.6). It depends only on the order of the system's constraints, which the client makes
+//   the document's (stable), not the order of edits in an editor; with a single dependency the group is the same in
+//   any order. A group is **redundant** when its constraints agree (the row's residual is the same combination of
+//   the others' residuals, to first order), **in conflict** otherwise. It
 //   is returned whole: which one becomes a measured dimension is the user's choice (FreeCAD's `System::diagnose` picks
 //   one by popularity instead; this solver never does);
 // * **rigidity**: `fixedRelative` answers "are these two elements fixed relative to each other?" and `rigidParts` gives
@@ -54,7 +56,10 @@ export interface DiagnoseOptions {
     readonly motions? : readonly Motion[];
 }
 
-/** One variable's rate in a free direction. */
+/**
+ * One variable's rate in a free direction. Directions are given by variables: the client (the sketch, #322) groups them
+ * into its entities ("p3 slides along a").
+ */
 export interface Rate {
     /** The variable's name. */
     readonly variable : string;
@@ -88,7 +93,10 @@ export interface Displacement {
 
 /** A group of constraints tied together: a fundamental circuit of the rows of the full Jacobian. */
 export interface DependentGroup {
-    /** Redundant: every constraint of the group holds at the point. Conflict: one of them does not. */
+    /**
+     * Redundant: the constraints of the group agree (the dependent row's residual equals the same combination of the
+     * others' residuals, within their tolerances). Conflict: they cannot all hold.
+     */
     readonly kind : "redundant" | "conflict";
     /** The constraint whose row depends on the earlier ones: the latest of the group in document order. */
     readonly constraint : string;
@@ -115,7 +123,7 @@ export interface Diagnosis {
     /**
      * The rank minus the number of independent constraints, 0 when they agree. The two use the same relative threshold
      * but not the same test (singular values against distances to a span); on a nearly singular system they can differ,
-     * and the report says so rather than hide it. The SVD rank is the authority.
+     * and the report says so rather than hide it (by a positive or a negative number). The SVD rank is the authority.
      */
     readonly rankGap : number;
     /** The equations whose gradient is not finite at the point (a distance between coincident points): left out. */
@@ -149,7 +157,8 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
     }
 
     // the rows of the full Jacobian, unit length, in document order; and each constraint's residual at the point
-    const rows : { name : string; row : Float64Array; held : boolean }[] = [];
+    // `residual` and `tol` are divided by the row's length like the row, so a combination of rows applies to them alike
+    const rows : { name : string; row : Float64Array; residual : number; tol : number }[] = [];
     const notFinite : string[] = [];
     for (const c of system.constraints) {
         const row = new Float64Array( n );
@@ -169,8 +178,9 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
         let s = 0;
         for (const x of row) s += x * x;
         const norm = Math.sqrt( s );
-        if (norm > 0) for (let i = 0; i < n; i++) row[i] = at( row, i ) / norm;
-        rows.push( { name : c.name, row, held : Math.abs( residual ) <= RESIDUAL_TOLERANCE } );
+        const scale = norm > 0 ? norm : 1;
+        for (let i = 0; i < n; i++) row[i] = at( row, i ) / scale;
+        rows.push( { name : c.name, row, residual : residual / scale, tol : RESIDUAL_TOLERANCE / scale } );
     }
 
     // rank and kernel by SVD (a system with no constraint has every direction free)
@@ -203,31 +213,42 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
         v.set( w, n );
         return v;
     } );
-    const dRows = echelon( augmented, motions.map( ( _, j ) => n + j ), RANK_TOLERANCE ).rows;
-    // the variables that pin the displacements: the pivots of their echelon form over the variables
-    const pins = echelon( dRows.map( row => row.slice( 0, n ) ), vars.map( v => v.index ), RANK_TOLERANCE ).pivots;
-    // the kernel in echelon form, the pins first: rows led by a pin span, with the flexions, the displacements; the
-    // other rows are zero on every pin, so they are the flexions with the displacements held still
-    const pinned = new Set( pins );
-    const kEchelon = echelon( kernel, [...pins, ...vars.map( v => v.index ).filter( i => !pinned.has( i ) )], RANK_TOLERANCE );
+    // A combination of motions that moves nothing (the turn about the origin of a point at the origin, the two slides
+    // of parallel lines, which both move only their offsets) is in that kernel too, but it is no direction: each row's
+    // vector, recomputed from its cleaned weights so that a displacement that is one motion is that motion exactly, is
+    // kept only when it lies outside the span of the vectors kept before it. The kept ones are a basis of the
+    // displacements, as many as the dimension of the kernel's part that the motions span.
     const names = vars.map( v => v.name );
-    const direction = ( v : Float64Array, lead : number ) : Direction => ( {
-        lead : el( names, lead ),
-        moves : names.flatMap( ( name, i ) => at( v, i ) === 0 ? [] : [{ variable : name, rate : at( v, i ) }] ),
-        vector : v,
-    } );
-    const displacements = dRows.map( ( row ) : Displacement => {
-        // the vector recomputed from the cleaned weights, so that a displacement that is one motion is that motion exactly
+    const displacements : Displacement[] = [];
+    const spanned : Float64Array[] = [];
+    for (const row of echelon( augmented, motions.map( ( _, j ) => n + j ), RANK_TOLERANCE ).rows) {
         const v = new Float64Array( n );
         motions.forEach( ( m, j ) => { const c = at( row, n + j ); if (c !== 0) for (let i = 0; i < n; i++) v[i] = at( v, i ) + c * at( m.velocity, i ); } );
         // a variable the displacement leaves still (a fixed point under the turn about it) moves by rounding only
         const big = maxAbs( v );
         for (let i = 0; i < n; i++) if (Math.abs( at( v, i ) ) <= RANK_TOLERANCE * big) v[i] = 0;
-        return {
+        const w = Float64Array.from( v );
+        for (let pass = 0; pass < 2; pass++)
+            for (const q of spanned) { const d = dot( q, w ); for (let k = 0; k < n; k++) w[k] = at( w, k ) - d * at( q, k ); }
+        const dist = norm2( w );
+        if (!( dist > RANK_TOLERANCE * norm2( v ) )) continue;
+        spanned.push( w.map( x => x / dist ) );
+        displacements.push( {
             of : motions.flatMap( ( m, j ) => at( row, n + j ) === 0 ? [] : [{ motion : m.name, weight : at( row, n + j ) }] ),
             moves : names.flatMap( ( name, i ) => at( v, i ) === 0 ? [] : [{ variable : name, rate : at( v, i ) }] ),
             vector : v,
-        };
+        } );
+    }
+    // the variables that pin the displacements: the pivots of their echelon form over the variables
+    const pins = echelon( displacements.map( m => m.vector ), vars.map( v => v.index ), RANK_TOLERANCE ).pivots;
+    // the kernel in echelon form, the pins first: rows led by a pin span, with the flexions, the displacements; the
+    // other rows are zero on every pin, so they are the flexions with the displacements held still
+    const pinned = new Set( pins );
+    const kEchelon = echelon( kernel, [...pins, ...vars.map( v => v.index ).filter( i => !pinned.has( i ) )], RANK_TOLERANCE );
+    const direction = ( v : Float64Array, lead : number ) : Direction => ( {
+        lead : el( names, lead ),
+        moves : names.flatMap( ( name, i ) => at( v, i ) === 0 ? [] : [{ variable : name, rate : at( v, i ) }] ),
+        vector : v,
     } );
     const flexions = kEchelon.rows.flatMap( ( v, k ) => pinned.has( at( kEchelon.pivots, k ) ) ? [] : [direction( v, at( kEchelon.pivots, k ) )] );
 
@@ -249,9 +270,15 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
             return;
         }
         const members = combination( rows, chosen, row.row, n );
-        const group = [...members.map( j => el( rows, j ) ), row];
+        const group = [...members.map( m => el( rows, m.row ) ), row];
+        // The row is Σ c_j row_j, so to first order its residual is Σ c_j r_j wherever the other constraints of the
+        // group hold: the group is consistent when r − Σ c_j r_j vanishes, within the residuals' own tolerances combined
+        // the same way. This reads the group alone: at a least-squares point, the error of another conflict spread onto a
+        // shared constraint cancels here, so two equal widths stay redundant beside a wrong diagonal.
+        let gap = row.residual, bound = row.tol;
+        for (const m of members) { const g = el( rows, m.row ); gap -= m.c * g.residual; bound += Math.abs( m.c ) * g.tol; }
         groups.push( {
-            kind : group.every( g => g.held ) ? "redundant" : "conflict",
+            kind : Math.abs( gap ) <= bound ? "redundant" : "conflict",
             constraint : row.name,
             group : group.map( g => g.name ),
         } );
@@ -292,15 +319,17 @@ export interface RigidPart {
  * on them (in 2D, two points at a fixed distance, or a line and a point off it; one point alone is not one, since it
  * does not see the rotation about itself). From an anchor, each other element is added, in the order given, when the
  * part stays rigid; the part an anchor grows into is unique, so the order changes nothing. Anchors are tried in the
- * order given, skipping those already inside a part. Parts can share elements (two bars hinged at a point). Cost:
+ * order given, skipping those already inside a part. Parts can share elements (two bars hinged at a point). An element
+ * in no anchored part (a lone free point) is in no part listed. Cost:
  * O(e²) rigidity tests of small matrices for e elements, enough for a sketch.
  */
 export function rigidParts( d : Diagnosis, elements : readonly Element[] ) : readonly RigidPart[] {
-    const full = rankOfVectors( d.motions.map( m => m.velocity ), d.variables, RANK_TOLERANCE );
+    const motions = unitMotions( d );
+    const full = rankOfVectors( motions, d.variables, RANK_TOLERANCE );
     const cols = elements.map( e => e.variables.map( v => v.index ) );
     const parts : number[][] = [];
     const covered = ( ids : readonly number[] ) : boolean => parts.some( p => ids.every( i => p.includes( i ) ) );
-    const sees = ( ys : readonly number[] ) : number => rankOfVectors( d.motions.map( m => restrict( m.velocity, ys ) ), ys.length, RANK_TOLERANCE );
+    const sees = ( ys : readonly number[] ) : number => rankOfVectors( motions.map( m => restrict( m, ys ) ), ys.length, RANK_TOLERANCE, true );
     for (let i = 0; i < elements.length; i++) {
         for (let j = i; j < elements.length; j++) {
             const anchor = i === j ? [i] : [i, j];
@@ -322,23 +351,31 @@ export function rigidParts( d : Diagnosis, elements : readonly Element[] ) : rea
 }
 
 // whether the part of variables ys is rigid: the free directions restricted to ys add no rank to the motions there
+// Every vector compared is of unit length over all the variables (the kernel's by construction, the motions scaled
+// here), so the ranks of their restrictions are judged against an absolute RANK_TOLERANCE: rounding noise on fixed
+// variables (1e-18) is then zero, and the answer does not depend on the unit of the coordinates.
 function rigid( d : Diagnosis, ys : readonly number[] ) : boolean {
-    const ms = d.motions.map( m => restrict( m.velocity, ys ) );
+    const ms = unitMotions( d ).map( m => restrict( m, ys ) );
     const ks = d.kernel.map( k => restrict( k, ys ) );
-    return rankOfVectors( [...ms, ...ks], ys.length, RANK_TOLERANCE ) === rankOfVectors( ms, ys.length, RANK_TOLERANCE );
+    return rankOfVectors( [...ms, ...ks], ys.length, RANK_TOLERANCE, true ) === rankOfVectors( ms, ys.length, RANK_TOLERANCE, true );
 }
 
-// the unique combination of the chosen rows that gives `row`: the indices (into rows) of the rows it uses
-function combination( rows : readonly { row : Float64Array }[], chosen : readonly number[], row : Float64Array, n : number ) : number[] {
+// the client's motions scaled to unit length; a motion that moves nothing stays zero
+function unitMotions( d : Diagnosis ) : Float64Array[] {
+    return d.motions.map( m => { const v = Float64Array.from( m.velocity ), l = norm2( v ); return l > 0 ? v.map( x => x / l ) : v; } );
+}
+
+// the unique combination of the chosen rows that gives `row`: the rows it uses (indices into rows) and their coefficients
+function combination( rows : readonly { row : Float64Array }[], chosen : readonly number[], row : Float64Array, n : number ) : { row : number; c : number }[] {
     const k = chosen.length;
-    if (k === 0) return []; // a zero row: a group of its own
+    if (k === 0) return []; // no independent row yet: the row is a zero row, a group of its own
     // the chosen rows as the columns of an n × k matrix of full column rank (k ≤ n, they are independent)
     const a = new Float64Array( n * k );
     chosen.forEach( ( i, j ) => { a.set( el( rows, i ).row, j * n ); } );
     const c = leastSquares( a, Float64Array.from( row ), n, k );
     if (c === null) throw new Error( "diagnose: the independent rows are not of full rank" );
     const big = maxAbs( c );
-    return chosen.filter( ( _, j ) => Math.abs( at( c, j ) ) > RANK_TOLERANCE * big );
+    return chosen.flatMap( ( i, j ) => Math.abs( at( c, j ) ) > RANK_TOLERANCE * big ? [{ row : i, c : at( c, j ) }] : [] );
 }
 
 function restrict( v : ArrayLike<number>, ys : readonly number[] ) : Float64Array { return Float64Array.from( ys, i => at( v, i ) ); }
