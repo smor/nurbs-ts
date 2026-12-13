@@ -678,6 +678,41 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'picked^{tree}').trim());
 		});
 
+		it('a HEAD whose Tested-Tree trailer names its own tree is not gated again, even beside local edits; a stale one is gated in place', function(){
+			write(dir, 'src/core/Vec.ts', 'export const v = 10;\n');
+			git(dir, 'add', '-A');
+			var tree = git(dir, 'write-tree').trim();
+			git(dir, 'commit', '-q', '-m', 'tested by wb commit\n\nTested-Tree: ' + tree);
+			var r = push('HEAD:docs');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.containEql('passed its gate on this very tree (its Tested-Tree trailer), not run again');
+			r.stdout.should.not.containEql('GATE RAN');
+			onRemote('docs').should.equal(git(dir, 'rev-parse', 'HEAD').trim());
+			// nothing runs in place, so an edit or an untracked file beside HEAD neither refuses the push nor is sent
+			write(dir, 'src/core/Vec.ts', 'export const v = 11;\n');
+			write(dir, 'src/core/New.ts', 'export const n = 1;\n');
+			r = push('HEAD:again');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.not.containEql('GATE RAN');
+			git(remote, 'rev-parse', 'again^{tree}').trim().should.equal(tree);
+			git(dir, 'checkout', '-q', '--', '.');
+			fs.rmSync(path.join(dir, 'src/core/New.ts'));
+			// amended after its test, the trailer names the old tree: HEAD is gated in place on the tree it sends
+			write(dir, 'src/core/Vec.ts', 'export const v = 12;\n');
+			git(dir, 'commit', '-q', '-a', '--amend', '--no-edit');
+			// with a stale trailer, an edit beside HEAD refuses the push, as for a HEAD with none
+			write(dir, 'src/core/Vec.ts', 'export const v = 13;\n');
+			r = push('HEAD:amended');
+			r.status.should.not.equal(0);
+			r.stdout.should.not.containEql('GATE RAN');
+			r.stderr.should.containEql('M src/core/Vec.ts');
+			git(dir, 'checkout', '-q', '--', '.');
+			r = push('HEAD:amended');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.containEql('testing HEAD');
+			r.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'HEAD^{tree}').trim());
+		});
+
 		it('the script takes no argument but --run: anything else, even one the hook never passes, stops it', function(){
 			var head = git(dir, 'rev-parse', 'HEAD').trim();
 			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), 'origin', '--run', process.execPath, '-e', "console.log('FORGED GATE')" ],
