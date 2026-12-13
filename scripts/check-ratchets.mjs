@@ -119,7 +119,11 @@ const chain = cmd => cmd.split("&&").map(c => c.trim());
 const plain = cmd => !/\|\||;|(^|[^&])&([^&]|$)|\|/.test(cmd);
 // `npm run --silent audit:tools` (or `-s`) runs the same script, only quieter
 const runsAuditStep = c => /^npm run (?:(?:--silent|-s) )?audit:tools$/.test(c);
-const gates = pkg => [ "gate:fast", "check" ].filter(k => plain(pkg.scripts?.[k] ?? "") && chain(pkg.scripts?.[k] ?? "").some(runsAuditStep));
+// every step before the audit runs a program (npm, npx or node) in its own process: a shell builtin such as `exit 0`,
+// `exec …` or `return` could end the gate's shell with success before the audit runs (CodeRabbit's note on #314)
+const runsProgram = c => /^(?:npm|npx|node) /.test(c);
+const reachesAudit = steps => { const i = steps.findIndex(runsAuditStep); return i >= 0 && steps.slice(0, i).every(runsProgram); };
+const gates = pkg => [ "gate:fast", "check" ].filter(k => plain(pkg.scripts?.[k] ?? "") && reachesAudit(chain(pkg.scripts?.[k] ?? "")));
 if (runsAudit(was) && !runsAudit(now)) problems.push(`the audit:tools script no longer runs scripts/audit-tools.mjs as it did: "${now.scripts?.["audit:tools"] ?? ""}"`);
 for (const k of gates(was)) if (!gates(now).includes(k)) problems.push(`audit:tools was taken out of the ${k} script`);
 const fullWasText = atBase("scripts/gate-full.mjs");

@@ -20,7 +20,7 @@ reviews:
     - "!examples/js/**"
   path_instructions:
     - path: "src/**/*.ts"
-      instructions: |
+      instructions: &kernel |
         This is a NURBS geometry kernel. Look hardest for hidden failures and silent adjustments (#296):
         - a tolerance written in place instead of a named one that says what it measures and its unit;
         - a function that compares lengths or angles without taking an explicit `tol` and passing it on;
@@ -34,6 +34,9 @@ reviews:
         - an operation built on a mesh where the exact surfaces could be used.
         A test must state a geometric property and check it numerically; a test that only checks that
         something returns a result is not enough.
+    # the workspace packages (#319) are held to the same list
+    - path: "packages/*/src/**/*.ts"
+      instructions: *kernel
     - path: "test/**/*.cjs"
       instructions: |
         Tests must read the real output (the built part, the evaluated surface), never constants retyped from
