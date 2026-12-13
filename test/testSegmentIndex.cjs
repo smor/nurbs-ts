@@ -34,7 +34,7 @@ describe("SegmentIndex", function() {
 		for (var k = 0; k < 2000; k++) {
 			var r = 0.02 + 0.5 * jitter(k, 1);
 			var p = [-4 + 8 * jitter(k, 2), -4 + 8 * jitter(k, 3), -1 + 9 * jitter(k, 4)];
-			var got = index.near(p, r);
+			var got = index.near(p, r).map(function(c) { return c.index; });
 			for (var j = 1; j < got.length; j++) got[j].should.be.above(got[j - 1]);
 			for (var i = 0; i + 1 < pts.length; i++) if (dist(p, pts[i], pts[i + 1]) <= r) {
 				got.should.containEql(i);
@@ -46,12 +46,14 @@ describe("SegmentIndex", function() {
 		within.should.be.above(100);
 	});
 
-	it("names a chord at exactly r: the boundary counts", function() {
+	it("names a chord at exactly r, with its two ends: the boundary counts", function() {
 		var pts = [[0, 0, 0], [1, 0, 0], [2, 0, 0]], index = new SegmentIndex(pts);
-		index.near([0.5, 0.25, 0], 0.25).should.eql([0]);
-		index.near([1, 0.25, 0], 0.25).should.eql([0, 1]);
-		index.near([2.25, 0, 0], 0.25).should.eql([1]);
-		index.near([2.25 + 1e-9, 0, 0], 0.25).should.eql([]);
+		var at = function(p) { return index.near(p, 0.25).map(function(c) { return c.index; }); };
+		at([0.5, 0.25, 0]).should.eql([0]);
+		at([1, 0.25, 0]).should.eql([0, 1]);
+		at([2.25, 0, 0]).should.eql([1]);
+		at([2.25 + 1e-9, 0, 0]).should.eql([]);
+		index.near([1, 0.25, 0], 0.25).forEach(function(c) { c.a.should.equal(pts[c.index]); c.b.should.equal(pts[c.index + 1]); });
 	});
 
 	it("gives the same nearest chord (the first of equals) as a loop over all chords", function() {
@@ -64,7 +66,7 @@ describe("SegmentIndex", function() {
 			var all = -1, bestAll = Infinity;
 			for (var i = 0; i + 1 < pts.length; i++) { var d = dist(p, pts[i], pts[i + 1]); if (d < bestAll) { bestAll = d; all = i; } }
 			var near = -1, bestNear = Infinity;
-			index.near(p, r).forEach(function(i) { var d = dist(p, pts[i], pts[i + 1]); if (d < bestNear) { bestNear = d; near = i; } });
+			index.near(p, r).forEach(function(c) { var d = dist(p, c.a, c.b); if (d < bestNear) { bestNear = d; near = c.index; } });
 			near.should.equal(all);
 			bestNear.should.equal(bestAll);
 		}

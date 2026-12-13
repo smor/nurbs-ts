@@ -1512,9 +1512,9 @@ export class BrepBoolean {
         return null;
     }
 
-    // The distance from p to chord i of a polyline (from pts[i] to pts[i + 1]), computed as `onto` computes it.
-    private static chordDistance( pts : Array<Point>, i : number, p : Point ) : number {
-        const a = pts[i], ab = Vec.sub( pts[i + 1], a ), l2 = Vec.dot( ab, ab );
+    // The distance from p to the chord from a to b of a polyline, computed as `onto` computes it.
+    private static chordDistance( a : Point, b : Point, p : Point ) : number {
+        const ab = Vec.sub( b, a ), l2 = Vec.dot( ab, ab );
         const t = l2 > 0 ? Math.max( 0, Math.min( 1, Vec.dot( Vec.sub( p, a ), ab ) / l2 ) ) : 0;
         return Vec.dist( p, Vec.add( a, Vec.mul( t, ab ) ) );
     }
@@ -1798,19 +1798,18 @@ export class BrepBoolean {
         // box grown by eps, so the chords measured are those a loop over all of them would find within eps, measured
         // the same way, in the same order (twice eps: eps, 50 weld tolerances, is far above the rounding of the boxes'
         // sides; more chords only cost time)
-        const rings = curves.map( e => ring( e.curve ) );
-        const index = rings.map( Q => new SegmentIndex( Q ) );
-        const along = (ib : number, p : Point) => index[ib].near( p, 2 * eps ).some( i => BrepBoolean.chordDistance( rings[ib], i, p ) < eps );
+        const indexed = curves.map( e => ({ B : e, index : new SegmentIndex( ring( e.curve ) ) }) );
+        const along = (index : SegmentIndex, p : Point) => index.near( p, 2 * eps ).some( c => BrepBoolean.chordDistance( c.a, c.b, p ) < eps );
         const adds : Array<{ to : number, p : Point, uvA : UV, uvB : UV }> = [];
-        curves.forEach( (A, ia) => curves.forEach( (B, ib) => {
+        curves.forEach( (A, ia) => indexed.forEach( ({ B, index }, ib) => {
             // (a branch along an edge of a solid made from a shell takes the edge's points in alongEdges, between its
             // corners; here an edge only takes a branch's, as where pockets cut one after another overlap)
             if (ia == ib || A.trim) return;
             const shared = keys[ia].findIndex( k => keys[ib].includes( k ) );
             if (shared < 0) return;
             if ([0, 1, 2].some( a => boxes[ia].lo[a] > boxes[ib].hi[a] + eps || boxes[ib].lo[a] > boxes[ia].hi[a] + eps )) return;
-            const P = A.curve.points, Q = rings[ib], n = P.length;
-            const on = P.map( p => along( ib, p ) );
+            const P = A.curve.points, n = P.length;
+            const on = P.map( p => along( index, p ) );
             if (!on.some( x => x )) return;
             const side = keys[ib].indexOf( keys[ia][shared] );
             const other = solids[B.solids[1 - side]].faces[B.faces[1 - side]];
@@ -1827,11 +1826,11 @@ export class BrepBoolean {
                     // the nearest chord (the first of equals): p is within eps of some chord (on[k]), so the nearest is
                     // among those the index gives
                     let best = Infinity, dir : Point = [0, 0, 0];
-                    for (const i of index[ib].near( p, 2 * eps )) {
-                        const ab = Vec.sub( Q[i + 1], Q[i] ), l2 = Vec.dot( ab, ab );
+                    for (const c of index.near( p, 2 * eps )) {
+                        const ab = Vec.sub( c.b, c.a ), l2 = Vec.dot( ab, ab );
                         if (l2 == 0) continue;
-                        const t = Math.max( 0, Math.min( 1, Vec.dot( Vec.sub( p, Q[i] ), ab ) / l2 ) );
-                        const dd = Vec.dist( p, Vec.add( Q[i], Vec.mul( t, ab ) ) );
+                        const t = Math.max( 0, Math.min( 1, Vec.dot( Vec.sub( p, c.a ), ab ) / l2 ) );
+                        const dd = Vec.dist( p, Vec.add( c.a, Vec.mul( t, ab ) ) );
                         if (dd < best) { best = dd; dir = Vec.mul( 1 / Math.sqrt( l2 ), ab ); }
                     }
                     return Vec.norm( Vec.cross( Vec.mul( 1 / l, d ), dir ) ) < 1e-3;

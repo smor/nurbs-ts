@@ -1,88 +1,91 @@
 import { Point } from "./Data.js";
 
+/** A chord of the polyline a {@link SegmentIndex} was built on: chord `index` runs from `a` to `b`. */
+export interface Chord {
+    readonly index : number;
+    readonly a : Point;
+    readonly b : Point;
+}
+
+type Box = [number, number, number];
+
+// a chord with its bounding box
+interface Boxed extends Chord { readonly lo : Box; readonly hi : Box }
+
+// a node of the tree: its box (the exact union of its chords' boxes), and either two children or, at a leaf, its chords
+interface TreeNode {
+    readonly lo : Box;
+    readonly hi : Box;
+    readonly children : [TreeNode, TreeNode] | null;
+    readonly chords : Array<Boxed>;
+}
+
+// a leaf holds a few chords
+const LEAF_SIZE = 4;
+
+// coordinate a of p; a missing one reads as NaN, which every comparison below refuses (as an undefined would)
+const at = (p : Point, a : 0 | 1 | 2) : number => p[a] ?? NaN;
+
 /**
- * A search aid over the segments of a polyline: which segments may come within a distance of a point. It answers with
- * every segment whose bounding box, grown by that distance, holds the point (a superset of the segments within the
- * distance), in increasing order, so that a caller who measures the candidates itself finds the same nearest segment,
+ * A search aid over the chords of a polyline: which chords may come within a distance of a point. It answers with
+ * every chord whose bounding box, grown by that distance, holds the point (a superset of the chords within the
+ * distance), in increasing order, so that a caller who measures the candidates itself finds the same nearest chord,
  * ties included, as a loop over all of them would. It measures nothing itself and changes no geometry.
  *
- * A bounding-box tree over the segments, split at the median of their centres along the longest side of each node's
+ * A bounding-box tree over the chords, split at the median of their centres along the longest side of each node's
  * box (no surface-area heuristic: the boxes are those of short chords of a curve, alike in size).
  */
 export class SegmentIndex {
 
-    private readonly lo : Float64Array;
-    private readonly hi : Float64Array;
-    // the tree: per node, its box (in nodeLo, nodeHi), and either two children or a range of `order`
-    private readonly nodeLo : Array<Point> = [];
-    private readonly nodeHi : Array<Point> = [];
-    private readonly left : Array<number> = [];
-    private readonly right : Array<number> = [];
-    private readonly start : Array<number> = [];
-    private readonly end : Array<number> = [];
-    private readonly order : Array<number>;
+    private readonly root : TreeNode | null;
 
-    /** The number of segments: one less than the points. */
+    /** The number of chords: one less than the points. */
     public readonly size : number;
 
-    /** The index of the segments between consecutive `points` (segment i runs from points[i] to points[i + 1]). */
+    /** The index of the chords between consecutive `points` (chord i runs from points[i] to points[i + 1]). */
     public constructor( points : Array<Point> ) {
-        const n = Math.max( 0, points.length - 1 );
-        this.size = n;
-        this.lo = new Float64Array( 3 * n );
-        this.hi = new Float64Array( 3 * n );
-        for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) {
-            this.lo[3 * i + a] = Math.min( points[i][a], points[i + 1][a] );
-            this.hi[3 * i + a] = Math.max( points[i][a], points[i + 1][a] );
+        const chords : Array<Boxed> = [];
+        let a : Point | null = null;
+        for (const b of points) {
+            if (a != null) chords.push( { index : chords.length, a : a, b : b,
+                lo : [Math.min( at( a, 0 ), at( b, 0 ) ), Math.min( at( a, 1 ), at( b, 1 ) ), Math.min( at( a, 2 ), at( b, 2 ) )],
+                hi : [Math.max( at( a, 0 ), at( b, 0 ) ), Math.max( at( a, 1 ), at( b, 1 ) ), Math.max( at( a, 2 ), at( b, 2 ) )] } );
+            a = b;
         }
-        this.order = Array.from( { length : n }, (_, i) => i );
-        if (n > 0) this.build( 0, n );
+        this.size = chords.length;
+        this.root = chords.length > 0 ? SegmentIndex.build( chords ) : null;
     }
 
     /**
-     * The segments whose box, grown by `r` on every side (touching counts), holds `p`, in increasing order. Every
-     * segment that comes within `r` of `p` is among them.
+     * The chords whose box, grown by `r` on every side (touching counts), holds `p`, in increasing order of their
+     * index. Every chord that comes within `r` of `p` is among them.
      */
-    public near( p : Point, r : number ) : Array<number> {
-        const out : Array<number> = [];
-        if (this.size == 0) return out;
-        const stack = [0];
+    public near( p : Point, r : number ) : Array<Chord> {
+        const out : Array<Chord> = [];
+        if (this.root == null) return out;
+        const x = at( p, 0 ), y = at( p, 1 ), z = at( p, 2 );
+        const holds = (lo : Box, hi : Box) => x >= lo[0] - r && x <= hi[0] + r && y >= lo[1] - r && y <= hi[1] + r && z >= lo[2] - r && z <= hi[2] + r;
+        const stack = [this.root];
         for (let k = stack.pop(); k !== undefined; k = stack.pop()) {
-            const lo = this.nodeLo[k], hi = this.nodeHi[k];
-            if (p[0] < lo[0] - r || p[0] > hi[0] + r || p[1] < lo[1] - r || p[1] > hi[1] + r || p[2] < lo[2] - r || p[2] > hi[2] + r) continue;
-            if (this.left[k] < 0) {
-                for (let j = this.start[k]; j < this.end[k]; j++) {
-                    const i = this.order[j];
-                    let inside = true;
-                    for (let a = 0; a < 3 && inside; a++) inside = p[a] >= this.lo[3 * i + a] - r && p[a] <= this.hi[3 * i + a] + r;
-                    if (inside) out.push( i );
-                }
-            } else stack.push( this.left[k], this.right[k] );
+            if (!holds( k.lo, k.hi )) continue;
+            if (k.children != null) stack.push( ...k.children );
+            else for (const c of k.chords) if (holds( c.lo, c.hi )) out.push( { index : c.index, a : c.a, b : c.b } );
         }
-        return out.sort( (a, b) => a - b );
+        return out.sort( (c, d) => c.index - d.index );
     }
 
-    // builds the node over order[s..e) and returns its index
-    private build( s : number, e : number ) : number {
-        const k = this.nodeLo.length;
-        const lo : Point = [Infinity, Infinity, Infinity], hi : Point = [-Infinity, -Infinity, -Infinity];
-        for (let j = s; j < e; j++) {
-            const i = this.order[j];
-            for (let a = 0; a < 3; a++) { lo[a] = Math.min( lo[a], this.lo[3 * i + a] ); hi[a] = Math.max( hi[a], this.hi[3 * i + a] ); }
-        }
-        this.nodeLo.push( lo ); this.nodeHi.push( hi );
-        this.left.push( -1 ); this.right.push( -1 ); this.start.push( s ); this.end.push( e );
-        // a leaf holds a few segments
-        if (e - s <= 4) return k;
-        let axis = 0;
-        for (let a = 1; a < 3; a++) if (hi[a] - lo[a] > hi[axis] - lo[axis]) axis = a;
-        const centre = (i : number) => this.lo[3 * i + axis] + this.hi[3 * i + axis];
+    // the node over `chords`: its box is the exact union of theirs, so a node's test never drops a chord its leaf test
+    // would keep (both grow the boxes by r the same way)
+    private static build( chords : Array<Boxed> ) : TreeNode {
+        const lo : Box = [Infinity, Infinity, Infinity], hi : Box = [-Infinity, -Infinity, -Infinity];
+        for (const c of chords) for (const a of [0, 1, 2] as const) { lo[a] = Math.min( lo[a], c.lo[a] ); hi[a] = Math.max( hi[a], c.hi[a] ); }
+        if (chords.length <= LEAF_SIZE) return { lo, hi, children : null, chords : chords };
+        let axis : 0 | 1 | 2 = 0;
+        for (const a of [1, 2] as const) if (hi[a] - lo[a] > hi[axis] - lo[axis]) axis = a;
+        const centre = (c : Boxed) => c.lo[axis] + c.hi[axis];
         // sorted by centre, ties by index, so the tree is the same on every engine
-        const part = this.order.slice( s, e ).sort( (x, y) => centre( x ) - centre( y ) || x - y );
-        for (let j = s; j < e; j++) this.order[j] = part[j - s];
-        const m = (s + e) >> 1;
-        const l = this.build( s, m ), r = this.build( m, e );
-        this.left[k] = l; this.right[k] = r;
-        return k;
+        const sorted = chords.slice().sort( (c, d) => centre( c ) - centre( d ) || c.index - d.index );
+        const m = sorted.length >> 1;
+        return { lo, hi, children : [SegmentIndex.build( sorted.slice( 0, m ) ), SegmentIndex.build( sorted.slice( m ) )], chords : [] };
     }
 }
