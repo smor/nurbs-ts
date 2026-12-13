@@ -1,0 +1,23 @@
+potcpu j0 after afterOther wall 125617.6 cpu 190198.5 sys 3492.3 minflt 1266996 nivcsw 302771 nvcsw 7 done 213938 gap 52
+potcpu j1 before afterOther wall 2157.8 cpu 5558.5 sys 1910.5 minflt 504583 nivcsw 14980 nvcsw 0 done 3203 gap 55
+potcpu j1 after afterOther wall 2194.8 cpu 5641.3 sys 1867.6 minflt 513745 nivcsw 14459 nvcsw 0 done 3175 gap 52
+potcpu j2 before afterOther wall 2166.5 cpu 5508.1 sys 1939.5 minflt 497260 nivcsw 15715 nvcsw 0 done 3219 gap 57
+potcpu j2 after afterOther wall 2066.2 cpu 5233.7 sys 1627.8 minflt 441334 nivcsw 12400 nvcsw 0 done 3050 gap 52
+potcpu j3 after backToBack wall 1493.6 cpu 3263.7 sys 131.6 minflt 43083 nivcsw 3820 nvcsw 0 done 2367 gap 53
+potcpu j3 before afterOther wall 2118.7 cpu 5312.0 sys 1764.2 minflt 486458 nivcsw 11704 nvcsw 0 done 3172 gap 52
+potcpu j4 before backToBack wall 1462.5 cpu 2675.5 sys 144.3 minflt 56033 nivcsw 2750 nvcsw 0 done 2326 gap 53
+potcpu j4 after afterOther wall 2148.3 cpu 5334.3 sys 1675.6 minflt 467792 nivcsw 12854 nvcsw 0 done 3097 gap 51
+potcpu j5 after backToBack wall 1574.8 cpu 3320.2 sys 114.5 minflt 39574 nivcsw 3732 nvcsw 0 done 2420 gap 53
+potcpu j5 before afterOther wall 2115.1 cpu 5236.1 sys 1713.2 minflt 486655 nivcsw 12137 nvcsw 0 done 3141 gap 52
+potcpu j6 before backToBack wall 1439.8 cpu 2808.1 sys 132.3 minflt 47327 nivcsw 3279 nvcsw 0 done 2276 gap 53
+potcpu j6 after afterOther wall 2121.0 cpu 5208.8 sys 1696.2 minflt 484540 nivcsw 12248 nvcsw 0 done 3069 gap 52
+potcpu j7 after backToBack wall 1738.3 cpu 4001.6 sys 671.1 minflt 161057 nivcsw 10711 nvcsw 0 done 2836 gap 53
+potcpu j7 before afterOther wall 2189.0 cpu 5519.5 sys 1876.0 minflt 515205 nivcsw 13598 nvcsw 0 done 3188 gap 52
+potcpu j8 before backToBack wall 1442.6 cpu 2797.3 sys 162.3 minflt 60048 nivcsw 2890 nvcsw 0 done 2284 gap 53
+potcpu j8 after afterOther wall 2192.5 cpu 5517.0 sys 1842.8 minflt 505556 nivcsw 13483 nvcsw 0 done 3202 gap 51
+potcpu j9 after backToBack wall 1514.6 cpu 3460.6 sys 205.2 minflt 62794 nivcsw 3955 nvcsw 0 done 2421 gap 53
+potcpu j9 before afterOther wall 2197.9 cpu 5455.9 sys 1829.7 minflt 508765 nivcsw 13475 nvcsw 0 done 3191 gap 50
+potcpu backToBack (7): wall 1493.6 cpu 3263.7 sys 144.3 minflt 56033 nivcsw 3732
+potcpu afterOther (9): wall 2148.3 cpu 5334.3 sys 1764.2 minflt 486655 nivcsw 12854
+potcpu added 2.38% before first: 1452.6 -> 2134.6 ms, +32.29%; after first: 2153.8 -> 1544.7 ms, -27.53%
+done

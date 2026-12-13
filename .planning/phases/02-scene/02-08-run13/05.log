@@ -1,0 +1,3 @@
+self-test on "Helix frames: planes facing every way" (the build against itself, 42 runs): before first: 188.8 -> 189.9 ms, +0.66%; after first: 189.9 -> 187.7 ms, -1.08%; within 3.0% of 0% in both orders
+Helix frames: planes facing every way: before 186.2 ms, after 188.6 ms, added 1.51% balanced, ok (before first: 187.6 -> 190.6 ms, +1.71%; after first: 185.6 -> 187.4 ms, +1.32%; the scene's own share 0.86%), transferred ok
+speed: 1 samples at fc3c1bb, 0 over 5%

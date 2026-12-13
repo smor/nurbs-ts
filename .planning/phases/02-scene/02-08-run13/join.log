@@ -1,0 +1,22 @@
+node:fs:483
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open '/private/tmp/claude-502/s/546047625057/scratchpad/02-08/run13/06.json'
+    at Object.readFileSync (node:fs:483:20)
+    at /private/tmp/claude-502/s/546047625057/scratchpad/02-08/run13/merge-speed2.cjs:8:42
+    at Array.map (<anonymous>)
+    at Object.<anonymous> (/private/tmp/claude-502/s/546047625057/scratchpad/02-08/run13/merge-speed2.cjs:8:19)
+    at Module._compile (node:internal/modules/cjs/loader:1929:14)
+    at Object..js (node:internal/modules/cjs/loader:2060:10)
+    at Module.load (node:internal/modules/cjs/loader:1651:32)
+    at Module._load (node:internal/modules/cjs/loader:1443:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5) {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: '/private/tmp/claude-502/s/546047625057/scratchpad/02-08/run13/06.json'
+}
+
+Node.js v24.21.0

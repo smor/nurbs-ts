@@ -1,0 +1,3 @@
+self-test on "Wall bracket, with options (switches, a component)" (the build against itself, 42 runs): before first: 625.6 -> 626.6 ms, -0.29%; after first: 624.8 -> 629.1 ms, +1.36%; within 3.0% of 0% in both orders
+Wall bracket, with options (switches, a component): before 625.5 ms, after 628.3 ms, added 0.21% balanced, ok (before first: 620.1 -> 629.8 ms, +0.80%; after first: 627.1 -> 627.7 ms, -0.38%; the scene's own share 0.81%), transferred ok
+speed: 1 samples at fc3c1bb, 0 over 5%

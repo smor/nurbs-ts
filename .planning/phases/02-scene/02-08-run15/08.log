@@ -1,0 +1,3 @@
+self-test on "Box less a cone, rounded" (the build against itself, 42 runs): before first: 96.4 -> 96.2 ms, +0.10%; after first: 90.7 -> 90.4 ms, -0.33%; within 3.0% of 0% in both orders
+Box less a cone, rounded: before 92.1 ms, after 95.6 ms, added 3.39% balanced, ok (before first: 93.5 -> 96.6 ms, +3.62%; after first: 87.7 -> 90.6 ms, +3.15%; the scene's own share 4.29%), transferred ok
+speed: 1 samples at 1c5e0f5, 0 over 5%

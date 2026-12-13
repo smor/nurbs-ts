@@ -1,0 +1,3 @@
+self-test on "Fern sprout" (the build against itself, 42 runs): before first: 688.7 -> 688.6 ms, +0.12%; after first: 689.6 -> 675.7 ms, -0.32%; within 3.0% of 0% in both orders
+Fern sprout: before 672.6 ms, after 684.1 ms, added 1.67% balanced, ok (before first: 673.9 -> 689.7 ms, +2.00%; after first: 669.9 -> 678.9 ms, +1.33%; the scene's own share 1.07%), transferred ok
+speed: 1 samples at fc3c1bb, 0 over 5%

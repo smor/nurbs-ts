@@ -1,0 +1,46 @@
+boxcpu j0 after afterOther wall 138.8 cpu 333.8 sys 5.6 minflt 616 nivcsw 1414 nvcsw 0 done 480 gap 52
+boxcpu j1 before afterOther wall 108.0 cpu 244.1 sys 3.4 minflt 385 nivcsw 787 nvcsw 0 done 432 gap 52
+boxcpu j1 after afterOther wall 114.6 cpu 249.4 sys 3.4 minflt 339 nivcsw 831 nvcsw 0 done 445 gap 52
+boxcpu j2 before afterOther wall 95.3 cpu 160.6 sys 2.5 minflt 17 nivcsw 681 nvcsw 0 done 430 gap 51
+boxcpu j2 after afterOther wall 102.6 cpu 175.5 sys 3.9 minflt 30 nivcsw 838 nvcsw 0 done 441 gap 52
+boxcpu j3 after backToBack wall 96.2 cpu 172.5 sys 2.3 minflt 27 nivcsw 642 nvcsw 0 done 434 gap 52
+boxcpu j3 before afterOther wall 98.2 cpu 200.3 sys 2.5 minflt 25 nivcsw 637 nvcsw 0 done 425 gap 52
+boxcpu j4 before backToBack wall 85.7 cpu 140.5 sys 2.2 minflt 15 nivcsw 635 nvcsw 0 done 417 gap 52
+boxcpu j4 after afterOther wall 92.0 cpu 157.8 sys 2.4 minflt 31 nivcsw 632 nvcsw 0 done 421 gap 52
+boxcpu j5 after backToBack wall 92.8 cpu 169.5 sys 2.2 minflt 38 nivcsw 604 nvcsw 0 done 418 gap 52
+boxcpu j5 before afterOther wall 86.5 cpu 142.0 sys 2.1 minflt 22 nivcsw 587 nvcsw 0 done 415 gap 52
+boxcpu j6 before backToBack wall 86.4 cpu 152.3 sys 2.2 minflt 15 nivcsw 581 nvcsw 0 done 412 gap 51
+boxcpu j6 after afterOther wall 88.8 cpu 133.5 sys 2.0 minflt 15 nivcsw 564 nvcsw 0 done 420 gap 52
+boxcpu j7 after backToBack wall 89.2 cpu 155.0 sys 2.0 minflt 64 nivcsw 584 nvcsw 0 done 406 gap 52
+boxcpu j7 before afterOther wall 89.4 cpu 177.7 sys 2.2 minflt 32 nivcsw 608 nvcsw 0 done 415 gap 52
+boxcpu j8 before backToBack wall 84.7 cpu 137.8 sys 2.1 minflt 20 nivcsw 601 nvcsw 0 done 413 gap 52
+boxcpu j8 after afterOther wall 90.5 cpu 148.4 sys 2.3 minflt 32 nivcsw 624 nvcsw 0 done 408 gap 52
+boxcpu j9 after backToBack wall 87.6 cpu 145.0 sys 2.1 minflt 17 nivcsw 595 nvcsw 0 done 407 gap 52
+boxcpu j9 before afterOther wall 84.6 cpu 139.2 sys 2.1 minflt 17 nivcsw 602 nvcsw 0 done 416 gap 52
+boxcpu j10 before backToBack wall 82.9 cpu 116.3 sys 2.1 minflt 15 nivcsw 598 nvcsw 0 done 414 gap 52
+boxcpu j10 after afterOther wall 88.2 cpu 124.7 sys 2.2 minflt 17 nivcsw 604 nvcsw 0 done 419 gap 52
+boxcpu j11 after backToBack wall 92.9 cpu 160.0 sys 2.3 minflt 17 nivcsw 571 nvcsw 0 done 416 gap 52
+boxcpu j11 before afterOther wall 88.5 cpu 158.2 sys 2.2 minflt 15 nivcsw 577 nvcsw 0 done 414 gap 52
+boxcpu j12 before backToBack wall 90.2 cpu 190.6 sys 2.6 minflt 751 nivcsw 531 nvcsw 0 done 415 gap 52
+boxcpu j12 after afterOther wall 93.1 cpu 201.7 sys 2.4 minflt 426 nivcsw 485 nvcsw 0 done 421 gap 52
+boxcpu j13 after backToBack wall 88.4 cpu 137.8 sys 2.2 minflt 18 nivcsw 640 nvcsw 0 done 404 gap 51
+boxcpu j13 before afterOther wall 85.8 cpu 132.8 sys 2.3 minflt 15 nivcsw 632 nvcsw 0 done 404 gap 52
+boxcpu j14 before backToBack wall 89.0 cpu 166.5 sys 1.9 minflt 19 nivcsw 519 nvcsw 0 done 422 gap 52
+boxcpu j14 after afterOther wall 96.1 cpu 169.8 sys 2.3 minflt 18 nivcsw 588 nvcsw 0 done 425 gap 52
+boxcpu j15 after backToBack wall 87.5 cpu 123.1 sys 2.0 minflt 16 nivcsw 604 nvcsw 0 done 404 gap 52
+boxcpu j15 before afterOther wall 86.2 cpu 119.0 sys 2.1 minflt 15 nivcsw 620 nvcsw 0 done 404 gap 52
+boxcpu j16 before backToBack wall 86.0 cpu 130.0 sys 1.9 minflt 18 nivcsw 579 nvcsw 0 done 427 gap 52
+boxcpu j16 after afterOther wall 92.6 cpu 140.4 sys 2.7 minflt 16 nivcsw 641 nvcsw 0 done 431 gap 51
+boxcpu j17 after backToBack wall 96.8 cpu 180.3 sys 2.8 minflt 17 nivcsw 765 nvcsw 0 done 410 gap 52
+boxcpu j17 before afterOther wall 87.5 cpu 129.1 sys 2.2 minflt 16 nivcsw 587 nvcsw 0 done 424 gap 52
+boxcpu j18 before backToBack wall 87.4 cpu 137.5 sys 2.1 minflt 16 nivcsw 618 nvcsw 0 done 428 gap 52
+boxcpu j18 after afterOther wall 93.0 cpu 144.7 sys 3.3 minflt 19 nivcsw 1024 nvcsw 0 done 412 gap 52
+boxcpu j19 after backToBack wall 88.8 cpu 126.3 sys 2.0 minflt 15 nivcsw 602 nvcsw 0 done 407 gap 52
+boxcpu j19 before afterOther wall 94.6 cpu 177.2 sys 2.2 minflt 17 nivcsw 597 nvcsw 0 done 415 gap 51
+boxcpu j20 before backToBack wall 82.8 cpu 110.8 sys 2.1 minflt 15 nivcsw 589 nvcsw 0 done 399 gap 51
+boxcpu j20 after afterOther wall 95.8 cpu 165.3 sys 2.2 minflt 15 nivcsw 599 nvcsw 0 done 421 gap 52
+boxcpu j21 after backToBack wall 85.9 cpu 129.8 sys 2.1 minflt 22 nivcsw 598 nvcsw 0 done 400 gap 52
+boxcpu j21 before afterOther wall 84.1 cpu 129.6 sys 2.0 minflt 16 nivcsw 589 nvcsw 0 done 398 gap 51
+boxcpu backToBack (19): wall 87.6 cpu 140.5 sys 2.1 minflt 17 nivcsw 598
+boxcpu afterOther (21): wall 90.5 cpu 148.4 sys 2.2 minflt 17 nivcsw 604
+boxcpu added 4.78% before first: 86.2 -> 92.8 ms, +7.01%; after first: 87.0 -> 89.0 ms, +2.55%

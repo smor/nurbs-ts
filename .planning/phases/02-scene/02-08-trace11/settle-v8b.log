@@ -1,0 +1,2 @@
+box A/A settle [] added 3.26% before first: 72.6 -> 77.2 ms, +5.75%; after first: 75.1 -> 73.8 ms, +0.77%; back to back 73.5 ms (41), after the other 76.5 ms (43); main-thread GC in a run: back to back 2.5 ms, after the other 2.3 ms
+box B/A settle [] again added 6.90% before first: 70.3 -> 75.8 ms, +10.76%; after first: 70.9 -> 73.3 ms, +3.04%; back to back 71.8 ms (41), after the other 73.9 ms (43); main-thread GC in a run: back to back 2.4 ms, after the other 2.5 ms

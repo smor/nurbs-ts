@@ -1,0 +1,3 @@
+self-test on "507: six windows" (the build against itself, 42 runs): before first: 867.6 -> 870.3 ms, +0.83%; after first: 863.4 -> 871.8 ms, +0.39%; within 3.0% of 0% in both orders
+507: six windows: before 858.5 ms, after 860.7 ms, added 1.36% balanced, ok (before first: 860.0 -> 859.5 ms, +1.07%; after first: 853.4 -> 866.0 ms, +1.66%; the scene's own share 0.65%), transferred ok
+speed: 1 samples at 1c5e0f5, 0 over 5%

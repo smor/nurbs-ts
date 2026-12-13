@@ -1,3 +1,161 @@
+# 02-08 handoff (2026-12-13, 10:30 UTC): the order effect is traced and the tool fixed; the final Node table passes (12 of 12 rows, 12 of 12 self-tests); the browser passes 31 of 32 rows, and "Appliance lid" reads 13.88% from a measuring flaw its own A/A shows (+40.66% in one order); stopped with one question
+
+## Where it stands (read this first)
+
+**The owner's decision, 2026-12-12 (on #194):** "Yes, let's get to the bottom of this, then document it for the future so
+that the next tests are crystal clear!" Then, from the orchestrator after talking with the owner (2026-12-13): run the
+full verdict table once, at the final commit, after the box cut and the pottery self-test fix are in; check the changes
+on those two samples alone while working (working numbers, not the verdict).
+
+**The question (one line):** the browser's "Appliance lid" row fails its own A/A (+0.48% / +40.66%): may I change the
+browser's run order so that it cannot line up with a worker's garbage collection every 2nd or 3rd edit (proposal below,
+about 2 hours with the re-run), or do you want something else?
+
+- **Node, run 15** (1c5e0f5 against 8f7c34a, the tool's defaults: 42 runs over 21 pairs of processes, the predictable
+  collection schedule, a 50 ms pause, a settling edit before each timed edit; 04:08 to 08:43 UTC; load 1.5 to 3.1,
+  swap 1.5 to 1.8 GB): **all 12 rows within 5%, all 12 self-tests within 3% of 0% in both orders.** Largest: box less a
+  cone 3.39%, rim and spoke 4.18%. The pottery shelf 21.2 s -> 1.46 s.
+- **Browser, run 16** (1c5e0f5 against 8f7c34a, 22 timed edits per build after 2 warm-ups; 08:44 to 09:39 UTC): the
+  self-test on box less a cone read -0.39% / +0.48%. **31 of 32 rows within 5%.** "Appliance lid" (viewer) reads
+  **13.88%, over**: before first -6.16%, after first +33.93%. Its means are 1273.3 ms before and 1284.1 ms after (+0.85%).
+- **Why Appliance lid reads 13.88%** (traced, 09:40 to 09:50 UTC):
+  - Each browser's worker makes a slow edit (about 1.55 s against 1.08 s: the reply itself, so the worker's own garbage
+    collection) at a fixed period of edits. In run 16 the before build was slow on runs 3, 6, 9, ... (every 3rd) and the
+    after build on runs 2, 4, 6, ... (every 2nd). In run 5 (57d1242) it was the other way round: before every 2nd, after
+    on 6, 12, 15, 18, 21. So the period is the heap's state on the day, not a build.
+  - The run order alternates with period 2 (`order`: before first on even j). A build slow on every 2nd edit has all its
+    slow edits in one order, so that order's median moves by 40% and the balanced mean by 14 to 20%.
+  - The A/A proves it: the after build against itself on Appliance lid, the same tool, 22 runs
+    (`02-08-trace13/lid-aa.log`): before first +0.48%, after first **+40.66%**, balanced 20.57%; the self-test refuses.
+  - Node does not show this: its predictable schedule and settling edits make every timed edit's history the same
+    (12 of 12 self-tests within 2.1%).
+- **Proposal (not done):** run the browser in an order that has no short period, so that a period-2 or period-4 effect
+  lands in both orders alike: the Thue-Morse sequence (ABBA BAAB ...: t(2k) = t(k), so the edits of every 2nd run follow
+  the same sequence and split evenly; Prouhet 1851, Thue 1912; used for fair alternation by Palacios-Huerta, "Tennis
+  tiebreaks and the Thue-Morse sequence", 2012), padded to an even count with each build first in half. Then the A/A on
+  Appliance lid in the browser (5 min), and the browser table again (70 min). The Node table keeps its order (its
+  self-tests pass). Alternatives: (b) the browser self-test on every sample (about 2.5 hours a run), which would refuse
+  the row rather than measure it; (c) take the row as measured, with this evidence.
+- **gate:fast** on the clean committed tree at 1c5e0f5 (tree 2f3ef20): exit 0; layers; lint 44 warnings (cap 50);
+  ratchets; audit:tools matches its baseline; build; **1447 untagged tests passing**, then **109 @slow tests of the 33
+  touched spec files passing**, 0 failing (`gate-1c5e0f5.log`). gate:full was not run.
+- **Pictures** at 1c5e0f5: **32 of 32 pairs at 0 pixels** (the editor's 12 samples, the viewer's 20 examples; 09:42 to 09:53 UTC; `02-08-screens-1c5e0f5.json`).
+- **Not done, because the browser is not green:** the check page, the final PR body, SUMMARY.md, STATE.md and ROADMAP.md
+  (they still show dfce4e0). No push, PR, review or publishing.
+
+## The commits of this round (code worktree, claude/194-scene-apps, on top of fc3c1bb)
+
+| Commit | What |
+|---|---|
+| 8258458 | The speed tables: each build in fresh processes over 21 pairs, the predictable collection schedule, a 50 ms pause, and the self-test (A/A, both orders within 3%) before any verdict, in Node and the browser |
+| bc796f7 | docs/check-pages.md, "How speed is measured" |
+| fc3c1bb | One sample per invocation (without `--only`, findEdit tried every pottery number for 15 min and 4 GB) |
+| f480f59 | `Scenes.part` computes into working arrays kept between parts (about 5 MB of new arrays a request on the box, twice a request); 36 scenes, 0 differ |
+| 8cf562f | The settling edit before each timed edit (`--settle`, on by default), and the tool's own checks without garbage in one build (`sceneDigest`, `keepsCornerNormals`) |
+| 1ee09a3 | The docs: the fourth effect, the tool's garbage, V8's schedule with the settling edit, the box cut |
+| 6565014 | FaceEdges' index reads through checked helpers (gate:fast's audit was red at 1ee09a3: 30 noUncheckedIndexedAccess errors from 71058ad) |
+| 1c5e0f5 | One reader per kind of array in FaceEdges (the generic one cost 4.4 ms a box request against 2.9) |
+
+## The four effects found, and what was ruled out
+
+1. **V8's clock-driven collection schedule** (runs 12 and 13's traces): a marking cycle started by time, finished in the
+   next edit of whichever process ran. Fixed by `--predictable-gc-schedule` in both builds' processes.
+2. **A process-level offset**: two fresh processes of the same build differ by up to 4%. Fixed by 21 pairs of processes
+   (3 and 7 pairs let a rim and spoke self-test read over 3%).
+3. **The pages the other process takes** (the pottery self-test refused in run 13: +28.47% / -31.05%). After the other
+   process's edit, an edit took 2148 ms against 1494 back to back, with 486 655 minor page faults against 56 033 and
+   1764 ms of system time against 144. A 3 s pause changed nothing. Fixed by the settling edit; the pottery self-test then
+   read +0.33% / +0.52% (working number, 2 pairs) and +2.08% / -0.90% in run 15.
+4. **The tool's own garbage in the after build's process**: the fingerprint and the corner-normals check read the
+   scene through `Scenes.parts` (every corner's normal anew), collected in the next timed edit. Fixed by `sceneDigest`
+   and `keepsCornerNormals`.
+
+Ruled out, each with its experiment (docs/check-pages.md, "Ruled out, and why", has the numbers): the processor's clock,
+efficiency cores and thread placement (another core kept busy, or each waiting process kept busy, changed neither effect;
+strictly alternating runs removed the short-edit effect); the shared caches (256 MB swept before every edit changed
+nothing); file access and module loading (the warm-up runs first, and the effect was the same in the last pairs as in
+the first); a child's start overlapping the last child's exit (the two processes live for the whole sample); one part of
+the collector alone (concurrent marking, concurrent sweeping, the parallel scavenge, the memory reducer, a fixed young
+generation); `--single-threaded-gc` alone (it left the long-edit effect, fern +6.55% / -0.67%, and with the predictable
+schedule fern took 800 against 668 ms); and V8's own schedule with the settling edit (rim and fern within 0.5% A/A, but
+the box +5.75% A/A and 2.25% then 6.90% B/A).
+
+## Run 13 (fc3c1bb, before the settling edit) and the working numbers
+
+Run 13 (42 runs, 21 pairs, no settling edit): 10 rows within 5% with passing self-tests; box less a cone **5.35%**
+(self-test +1.39 / -0.98); the pottery shelf **refused** (self-test +28.47 / -31.05). Data: `02-08-run13/`.
+
+Working numbers, on those two samples alone, with the real tool's `measureSample` (`02-08-trace12/ab.mjs`,
+`work1.log`); these were never a verdict:
+
+- box B/A after the settling edit, `sceneDigest` and the working arrays (8cf562f's tree): 3.93%;
+- the old after build against the new one (working arrays alone): -0.49%;
+- box B/A at 6565014 (one generic reader): 5.53%; with one reader per kind (1c5e0f5): 3.51%;
+- the pottery self-test with the settling edit, 8 runs over 2 pairs: +0.33% / +0.52%.
+
+## The Node table, run 15 (1c5e0f5, 42 runs over 21 pairs; the pottery shelf 3 pairs)
+
+| Sample | Before ms | After ms | Added (balanced) | Before first | After first | Scene's share | Self-test before first | Self-test after first |
+|---|---|---|---|---|---|---|---|---|
+| Art nouveau vase | 2162.4 | 2178.1 | 0.85% | +1.04% | +0.66% | 0.50% | -0.10% | +0.02% |
+| Vine column | 2142.6 | 2126.0 | 0.39% | -0.11% | +0.89% | 0.41% | -0.01% | -0.24% |
+| Fern sprout | 671.3 | 673.4 | 0.66% | +0.69% | +0.64% | 0.91% | +0.38% | +0.19% |
+| Tulip lamp | 855.0 | 862.3 | 0.15% | -0.63% | +0.93% | 1.10% | +0.28% | +0.41% |
+| Helix frames: planes facing every way | 185.7 | 187.2 | 0.81% | +0.88% | +0.74% | 0.82% | +0.00% | +0.43% |
+| Pottery of ancient Italy, by period and form | 21179.1 | 1461.2 | -93.04% | -91.96% | -94.12% | 4.47% | +2.08% | -0.90% |
+| Wall bracket, with options (switches, a component) | 624.1 | 626.6 | 0.98% | +0.91% | +1.05% | 0.70% | -0.59% | +0.68% |
+| Box less a cone, rounded | 92.1 | 95.6 | 3.39% | +3.62% | +3.15% | 4.29% | +0.10% | -0.33% |
+| Crank and connecting rod | 415.7 | 419.4 | 0.91% | +0.37% | +1.46% | 0.88% | -0.43% | +0.57% |
+| 507: flywheel with a pin | 1839.3 | 1856.8 | 1.60% | +1.23% | +1.96% | 0.40% | +0.26% | -0.25% |
+| 507: six windows | 858.5 | 860.7 | 1.36% | +1.07% | +1.66% | 0.65% | +0.83% | +0.39% |
+| 507: rim and spoke | 173.2 | 180.7 | 4.18% | +3.28% | +5.09% | 1.48% | -0.61% | -0.35% |
+
+The rim and spoke row moved from -0.41% (run 13) to 4.18%: its before build took 173.2 ms against 180.7 ms in run 13,
+the after build 180.7 against 178.6. The settling edit sped the before build's rim edit by 4% and not the after
+build's; its self-test passed (-0.61% / -0.35%). It is within 5%, but it is the row nearest the limit, and its share of
+scene time is 1.48%: the rest is not the scene's.
+
+## The browser table, run 16 (1c5e0f5, 22 edits per build; self-test on box less a cone -0.39% / +0.48%)
+
+| Sample | Before ms | After ms | Added (balanced) | Before first | After first | Scene's share | Verdict |
+|---|---|---|---|---|---|---|---|
+| Editor: Art nouveau vase | 1945.1 | 1946.7 | -0.08% | +1.35% | -1.51% | 0.56% | ok |
+| Editor: Vine column | 1876.5 | 1881.6 | -0.25% | +1.12% | -1.61% | 0.48% | ok |
+| Editor: Fern sprout | 591.9 | 590.5 | -1.55% | -0.56% | -2.53% | 1.05% | ok |
+| Editor: Tulip lamp | 738.2 | 735.0 | -0.41% | -0.28% | -0.53% | 1.28% | ok |
+| Editor: Helix frames: planes facing every way | 193.4 | 195.7 | 1.65% | -2.27% | +5.58% | 0.77% | ok |
+| Editor: Pottery of ancient Italy, by period and form | 14897.4 | 3300.6 | -76.87% | -74.19% | -79.56% | 1.94% | ok |
+| Editor: Wall bracket, with options (switches, a component) | 558.7 | 556.8 | -0.26% | -0.82% | +0.30% | 0.79% | ok |
+| Editor: Box less a cone, rounded | 102.1 | 103.2 | 1.37% | +0.69% | +2.06% | 3.90% | ok |
+| Editor: Crank and connecting rod | 391.8 | 390.2 | 0.17% | +0.00% | +0.33% | 0.97% | ok |
+| Editor: 507: flywheel with a pin | 1500.7 | 1504.2 | 0.66% | +5.02% | -3.70% | 0.49% | ok |
+| Editor: 507: six windows | 698.3 | 702.5 | 1.73% | +3.21% | +0.24% | 0.77% | ok |
+| Editor: 507: rim and spoke | 163.7 | 165.3 | 1.01% | +0.92% | +1.10% | 1.68% | ok |
+| Viewer: Exact circle | 6.4 | 2.8 | -56.25% | -54.69% | -57.81% | 1.02% | ok |
+| Viewer: Interpolated trefoil | 7.1 | 2.0 | -65.49% | -56.34% | -74.65% | 1.17% | ok |
+| Viewer: Fitted superellipse | 6.7 | 2.6 | -61.94% | -64.18% | -59.70% | 0.65% | ok |
+| Viewer: Handle rail | 5.7 | 1.6 | -73.04% | -73.04% | -73.04% | 0.97% | ok |
+| Viewer: Sphere | 20.5 | 7.3 | -64.72% | -62.29% | -67.15% | 1.60% | ok |
+| Viewer: Torus | 21.3 | 7.4 | -63.53% | -58.82% | -68.24% | 1.82% | ok |
+| Viewer: Saddle | 21.7 | 8.0 | -63.51% | -62.82% | -64.20% | 1.59% | ok |
+| Viewer: Vessel wall | 73.5 | 19.2 | -69.43% | -63.17% | -75.70% | 1.56% | ok |
+| Viewer: Sculpted grip | 46.7 | 18.6 | -61.50% | -68.02% | -54.97% | 1.93% | ok |
+| Viewer: Mug with filleted handle | 216.8 | 131.6 | -39.68% | -39.08% | -40.28% | 1.92% | ok |
+| Viewer: Boss, circular fillet (G1) | 334.9 | 268.1 | -19.24% | -17.80% | -20.69% | 0.66% | ok |
+| Viewer: Box, G2 corners | 783.8 | 715.8 | -8.30% | -7.83% | -8.76% | 0.27% | ok |
+| Viewer: Boss, G2 fillet | 325.9 | 281.7 | -13.38% | -15.87% | -10.89% | 0.64% | ok |
+| Viewer: Appliance lid | 1118.5 | 1071.7 | 13.88% | -6.16% | +33.93% | 0.18% | adds 13.88% to the edit, over 5% |
+| Viewer: Measuring cup | 1208.7 | 1141.4 | -6.48% | -5.45% | -7.50% | 0.27% | ok |
+| Viewer: Appliance base | 158.2 | 94.3 | -40.71% | -40.46% | -40.96% | 2.63% | ok |
+| Viewer: Capped pipe | 128.4 | 117.8 | -8.64% | -8.64% | -8.64% | 0.52% | ok |
+| Viewer: Appliance base mesh | 92.2 | 45.1 | -48.81% | -46.75% | -50.87% | 0.95% | ok |
+| Viewer: Mesh with holes | 102.0 | 26.4 | -75.63% | -78.57% | -72.68% | 2.36% | ok |
+| Viewer: Two cubes on one edge | 11.4 | 2.7 | -76.75% | -77.19% | -76.32% | 0.27% | ok |
+
+Data: `02-08-run15/` (per-sample logs and JSON, `speed.json`, `speed-viewer.json`, the script), `02-08-run16/`
+(`times/times.json`, `times.log`, the script), `02-08-trace13/` (the Appliance lid A/A), `02-08-trace11/` and
+`02-08-trace12/` (the experiments). The load and swap of every run are in `02-08-runs.log`.
+
 # 02-08 handoff (2026-12-12, 19:15 UTC): the balanced verdict is in (e21b29b), one cut (71058ad); 11 of 12 Node rows pass, "507: rim and spoke" is over at 7.89% and stayed over after 2 hours of tracing; stopped
 
 ## Where it stands (read this first)

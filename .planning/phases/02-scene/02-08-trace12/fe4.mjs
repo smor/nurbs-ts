@@ -1,0 +1,12 @@
+import path from 'path'; import { pathToFileURL } from 'url';
+const [ tool, root ] = process.argv.slice(2);
+const S = await import(pathToFileURL(path.join(tool, 'scripts/check-page/speed.mjs')).href);
+const D = await import(pathToFileURL(path.join(tool, 'scripts/check-page/data.mjs')).href);
+const lib = await D.load(root);
+const sample = (await S.loadSamples(tool)).find(s => s.title === 'Box less a cone, rounded');
+const r = new lib.Graph().evaluate(S.editedDocument(sample.doc, [ 'nodes', 'h', 'in', 'value' ], 3), {});
+const tol = lib.ShellMesher.tolerance(lib.Meshes.DISPLAY).chordal;
+globalThis.FE_AT = 0; const l = lib.FaceEdges.lines(r.result, tol);
+let loopPts = 0; for (const f of r.result.faces) for (const lp of f.loops) loopPts += lp.length;
+console.log('surface points evaluated', globalThis.FE_AT, '; loop vertices', loopPts, '; faces', r.result.faces.length, '; output points', (l.trim.positions.length + l.natural.positions.length + l.seam.positions.length) / 3);
+process.exit(0);

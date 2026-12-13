@@ -1,0 +1,6 @@
+start 21:58:12 load { 2.20 2.17 2.18 }
+rim 21pairs 1 self-test on "507: rim and spoke" before first: 182.4 -> 182.8 ms, -0.10%; after first: 178.3 -> 179.5 ms, +0.29%; within 3.0% of 0% in both orders | balanced 0.09% | 21 pairs of processes
+rim 21pairs 2 self-test on "507: rim and spoke" before first: 181.8 -> 183.1 ms, +0.65%; after first: 179.2 -> 180.2 ms, +0.10%; within 3.0% of 0% in both orders | balanced 0.37% | 21 pairs of processes
+rim 21pairs 3 self-test on "507: rim and spoke" before first: 182.0 -> 183.8 ms, +0.70%; after first: 179.8 -> 177.8 ms, -0.28%; within 3.0% of 0% in both orders | balanced 0.21% | 21 pairs of processes
+rim 21pairs 4 self-test on "507: rim and spoke" before first: 179.7 -> 183.2 ms, +0.52%; after first: 179.9 -> 181.3 ms, +0.81%; within 3.0% of 0% in both orders | balanced 0.66% | 21 pairs of processes
+end 22:06:51

@@ -1,0 +1,9 @@
+start 21:04:46 load { 1.43 1.72 1.81 } total = 2048.00M  used = 942.19M  free = 1105.81M  (encrypted)
+rim p0 pred added 0.26% before first: 176.7 -> 177.7 ms, +0.55%; after first: 176.2 -> 177.1 ms, -0.04%; b2b 176.7 ms (21), after the other 177.4 ms (23) | gc back to back 12.5 ms, after the other 12.5 ms
+rim p50 pred added -1.13% before first: 176.4 -> 176.1 ms, -0.44%; after first: 178.7 -> 175.7 ms, -1.83%; b2b 176.2 ms (21), after the other 177.1 ms (23) | gc back to back 12.4 ms, after the other 12.6 ms
+box p50 pred added -0.19% before first: 92.4 -> 91.8 ms, +0.93%; after first: 93.9 -> 90.0 ms, -1.30%; b2b 90.8 ms (21), after the other 91.9 ms (23) | gc back to back 7.0 ms, after the other 7.1 ms
+fern p0 pred added 1.45% before first: 695.1 -> 694.8 ms, +0.40%; after first: 689.4 -> 703.8 ms, +2.51%; b2b 696.4 ms (21), after the other 690.9 ms (23) | gc back to back 74.7 ms, after the other 70.3 ms
+tulip p50 pred added -0.76% before first: 858.0 -> 853.7 ms, -1.14%; after first: 862.8 -> 872.7 ms, -0.38%; b2b 866.1 ms (21), after the other 856.6 ms (23) | gc back to back 88.2 ms, after the other 83.7 ms
+tulip p50 added -0.94% before first: 877.5 -> 859.0 ms, -1.61%; after first: 868.6 -> 853.4 ms, -0.27%; b2b 856.0 ms (21), after the other 868.3 ms (23) | gc back to back 87.1 ms, after the other 87.2 ms
+vase p50 pred added -0.41% before first: 2213.9 -> 2200.0 ms, -1.52%; after first: 2225.3 -> 2208.7 ms, +0.69%; b2b 2213.9 ms (21), after the other 2208.5 ms (23) | gc back to back 193.8 ms, after the other 190.4 ms
+end 21:12:34 load { 3.28 3.03 2.50 } total = 2048.00M  used = 942.19M  free = 1105.81M  (encrypted)

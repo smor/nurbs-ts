@@ -1,0 +1,155 @@
+{
+  "chrome": "Chrome/159.0.8154.58",
+  "flags": [
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader"
+  ],
+  "window": {
+    "width": 1024,
+    "height": 768
+  },
+  "machine": {
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v24.21.0",
+    "platform": "darwin arm64"
+  },
+  "made": "2026-12-13T09:40:06.179Z",
+  "runs": 22,
+  "warmups": 2,
+  "limit": 0.05,
+  "before": {
+    "commit": {
+      "sha": "1c5e0f5f2d1229d818f6cd4e47ee33e446bbcc0c",
+      "short": "1c5e0f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-13T04:59:30+01:00"
+    }
+  },
+  "after": {
+    "commit": {
+      "sha": "1c5e0f5f2d1229d818f6cd4e47ee33e446bbcc0c",
+      "short": "1c5e0f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-13T04:59:30+01:00"
+    }
+  },
+  "sceneTimes": {
+    "file": "speed.json",
+    "commit": {
+      "sha": "1c5e0f5f2d1229d818f6cd4e47ee33e446bbcc0c",
+      "short": "1c5e0f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-13T04:59:30+01:00"
+    },
+    "viewer": {
+      "sha": "1c5e0f5f2d1229d818f6cd4e47ee33e446bbcc0c",
+      "short": "1c5e0f5",
+      "branch": "claude/194-scene-apps",
+      "date": "2026-12-13T04:59:30+01:00"
+    }
+  },
+  "asleep": true,
+  "rows": [],
+  "selfTest": {
+    "ok": false,
+    "why": "self-test on \"Appliance lid\" (the build against itself, 22 runs): before first: 1073.1 -> 1078.3 ms, +0.48%; after first: 1089.6 -> 1512.0 ms, +40.66%; the build timed against itself reads +40.66% after first, beyond 3.0% of 0%: the order the builds run in moves the times on this machine, so no verdict is given",
+    "tol": 0.03,
+    "rows": [
+      {
+        "app": "viewer",
+        "id": "lid",
+        "title": "Appliance lid",
+        "runs": 22,
+        "before": {
+          "median": 1088.75,
+          "p25": 1057.4750000014901,
+          "p75": 1116.9750000178828,
+          "all": [
+            1000.2999999821186,
+            977.6000000238419,
+            990.2999999821186,
+            977.6999999880791,
+            1023.5,
+            1064.9000000059605,
+            1055,
+            1069.2999999821186,
+            1073.1000000119238,
+            1632.4000000000015,
+            1065.2000000059634,
+            1087.9000000059605,
+            1645,
+            1089.5999999940395,
+            1102.0999999880805,
+            1667.8000000178872,
+            1095.6000000178756,
+            1117.1000000238419,
+            1659.2000000178814,
+            1107.2000000178814,
+            1116.6000000000058,
+            1688
+          ]
+        },
+        "after": {
+          "median": 1110.1000000119238,
+          "p25": 1076.6499999940406,
+          "p75": 1506.47499999702,
+          "all": [
+            1005.2000000119206,
+            1421.9000000059605,
+            1023.8000000238426,
+            1020.0999999940395,
+            1035.6000000298009,
+            1489.8999999880798,
+            1074.9000000059605,
+            1512,
+            1078.300000011921,
+            1112.5999999940395,
+            1076.0999999880805,
+            1643.5999999940395,
+            1106.0000000178843,
+            1542.6000000178828,
+            1098.2000000417247,
+            1142.7000000178814,
+            1088.300000011921,
+            1591.2000000178814,
+            1107.6000000298081,
+            1554.4000000238448,
+            1126.9000000178785,
+            1551.7999999821186
+          ]
+        },
+        "orders": {
+          "beforeFirst": {
+            "runs": 11,
+            "before": 1073.1000000119238,
+            "after": 1078.300000011921,
+            "pairDiff": {
+              "median": 5.19999999999709,
+              "p25": -5.599999976155232,
+              "p75": 11.50000000595901
+            },
+            "added": 0.0047761194029824015
+          },
+          "afterFirst": {
+            "runs": 11,
+            "before": 1089.5999999940395,
+            "after": 1512,
+            "pairDiff": {
+              "median": 442.7000000178814,
+              "p25": -46.900000005960464,
+              "p75": 450.10000001490334
+            },
+            "added": 0.406613088420557
+          }
+        },
+        "added": 0.2056946039117697,
+        "ok": false,
+        "why": "the build timed against itself reads +40.66% after first, beyond 3.0% of 0%: the order the builds run in moves the times on this machine, so no verdict is given",
+        "tol": 0.03,
+        "beforeFirst": 0.0047761194029824015,
+        "afterFirst": 0.406613088420557
+      }
+    ]
+  }
+}

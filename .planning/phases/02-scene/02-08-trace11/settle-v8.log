@@ -1,0 +1,7 @@
+rim A/A settle [] added -0.34% before first: 155.5 -> 155.6 ms, -0.50%; after first: 157.3 -> 155.3 ms, -0.17%; back to back 155.3 ms (41), after the other 156.2 ms (43); main-thread GC in a run: back to back 2.2 ms, after the other 2.2 ms
+fern A/A settle [] added -0.20% before first: 579.9 -> 579.1 ms, -0.06%; after first: 580.1 -> 579.4 ms, -0.34%; back to back 579.4 ms (41), after the other 579.8 ms (43); main-thread GC in a run: back to back 20.2 ms, after the other 18.7 ms
+box B/A settle [] added 2.25% before first: 71.5 -> 75.5 ms, +4.91%; after first: 73.2 -> 73.3 ms, -0.40%; back to back 72.5 ms (41), after the other 74.8 ms (43); main-thread GC in a run: back to back 2.2 ms, after the other 2.6 ms
+rim A/A settle [--predictable-gc-schedule] added -0.39% before first: 172.9 -> 170.2 ms, -0.32%; after first: 174.9 -> 174.3 ms, -0.46%; back to back 173.0 ms (41), after the other 173.4 ms (43); main-thread GC in a run: back to back 11.6 ms, after the other 11.6 ms
+fern A/A settle [--predictable-gc-schedule] added -0.05% before first: 691.1 -> 679.3 ms, +0.69%; after first: 687.4 -> 673.6 ms, -0.79%; back to back 676.2 ms (41), after the other 683.5 ms (43); main-thread GC in a run: back to back 83.4 ms, after the other 82.2 ms
+box B/A settle [--predictable-gc-schedule] added 5.36% before first: 82.3 -> 86.9 ms, +5.43%; after first: 81.9 -> 87.1 ms, +5.28%; back to back 83.4 ms (41), after the other 84.9 ms (43); main-thread GC in a run: back to back 6.9 ms, after the other 6.7 ms
+end

@@ -1,0 +1,3 @@
+self-test on "Tulip lamp" (the build against itself, 42 runs): before first: 857.1 -> 853.1 ms, -0.47%; after first: 868.5 -> 873.4 ms, -0.80%; within 3.0% of 0% in both orders
+Tulip lamp: before 855.3 ms, after 870.4 ms, added 0.99% balanced, ok (before first: 856.6 -> 870.5 ms, +1.06%; after first: 854.1 -> 868.5 ms, +0.92%; the scene's own share 1.12%), transferred ok
+speed: 1 samples at fc3c1bb, 0 over 5%

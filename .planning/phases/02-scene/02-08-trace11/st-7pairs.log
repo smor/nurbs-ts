@@ -1,0 +1,8 @@
+start 21:46:19 load { 2.12 2.22 2.29 }
+rim 7pairs 1 self-test on "507: rim and spoke" (the build against itself, 42 runs): before first: 179.8 -> 180.4 ms, -1.12%; after first: 179.7 -> 176.0 ms, -0.72%; within 3.0% of 0% in both orders | balanced -0.92% | 7 pairs of processes
+rim 7pairs 2 self-test on "507: rim and spoke" (the build against itself, 42 runs): before first: 177.6 -> 184.2 ms, +2.33%; after first: 177.4 -> 181.0 ms, +1.66%; within 3.0% of 0% in both orders | balanced 1.99% | 7 pairs of processes
+rim 7pairs 3 self-test on "507: rim and spoke" (the build against itself, 42 runs): before first: 181.7 -> 177.9 ms, -3.96%; after first: 181.2 -> 176.1 ms, -2.75%; the build timed against itself reads -3.96% before first, beyond 3.0% of 0%: the order the builds run in moves the times on this machine, so no verdict is given | balanced -3.36% | 7 pairs of processes
+rim 7pairs 4 self-test on "507: rim and spoke" (the build against itself, 42 runs): before first: 181.0 -> 179.2 ms, -0.05%; after first: 179.2 -> 178.0 ms, -0.87%; within 3.0% of 0% in both orders | balanced -0.46% | 7 pairs of processes
+box 7pairs 1 self-test on "Box less a cone, rounded" (the build against itself, 42 runs): before first: 95.8 -> 96.3 ms, -0.10%; after first: 93.2 -> 92.7 ms, -0.51%; within 3.0% of 0% in both orders | balanced -0.30% | 7 pairs of processes
+box 7pairs 2 self-test on "Box less a cone, rounded" (the build against itself, 42 runs): before first: 92.0 -> 93.3 ms, +0.29%; after first: 91.2 -> 91.0 ms, +0.58%; within 3.0% of 0% in both orders | balanced 0.43% | 7 pairs of processes
+end 21:53:45 load { 2.47 2.21 2.21 }

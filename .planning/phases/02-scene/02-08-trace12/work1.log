@@ -1,0 +1,6 @@
+box B/A, settle, working arrays Box less a cone, rounded: 91.1 -> 94.8 ms, added 3.93% (before first: 93.1 -> 96.6 ms, +4.23%; after first: 87.2 -> 90.5 ms, +3.63%), scene 3.77 ms, distinct true, settled {"before":42,"after":42}
+pottery self-test, settle, 2 pairs self-test on "Pottery of ancient Italy, by period and form" (the build against itself, 8 runs): before first: 1435.6 -> 1440.3 ms, +0.33%; after first: 1441.6 -> 1447.3 ms, +0.52%; within 3.0% of 0% in both orders | balanced 0.42% | 2 pairs of processes
+end
+box B/A at 6565014 Box less a cone, rounded: 91.4 -> 96.8 ms, added 5.53% (before first: 92.7 -> 98.5 ms, +5.99%; after first: 87.4 -> 92.1 ms, +5.08%), scene 5.39 ms, distinct true, settled {"before":42,"after":42}
+{ 2.51 3.07 3.68 }
+box B/A, readers per kind (uncommitted) Box less a cone, rounded: 92.6 -> 95.0 ms, added 3.51% (before first: 93.8 -> 96.4 ms, +3.04%; after first: 86.9 -> 91.2 ms, +3.98%), scene 3.84 ms, distinct true, settled {"before":42,"after":42}

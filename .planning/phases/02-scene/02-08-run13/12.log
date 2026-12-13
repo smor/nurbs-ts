@@ -1,0 +1,3 @@
+self-test on "507: rim and spoke" (the build against itself, 42 runs): before first: 182.2 -> 184.3 ms, -0.20%; after first: 180.1 -> 178.8 ms, -0.25%; within 3.0% of 0% in both orders
+507: rim and spoke: before 180.7 ms, after 178.6 ms, added -0.41% balanced, ok (before first: 181.4 -> 181.0 ms, -0.60%; after first: 178.8 -> 178.1 ms, -0.22%; the scene's own share 1.45%), transferred ok
+speed: 1 samples at fc3c1bb, 0 over 5%

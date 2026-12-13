@@ -1,0 +1,3 @@
+self-test on "Art nouveau vase" (the build against itself, 42 runs): before first: 2184.4 -> 2184.2 ms, -0.10%; after first: 2177.4 -> 2187.6 ms, +0.02%; within 3.0% of 0% in both orders
+Art nouveau vase: before 2162.4 ms, after 2178.1 ms, added 0.85% balanced, ok (before first: 2166.0 -> 2184.7 ms, +1.04%; after first: 2155.4 -> 2172.6 ms, +0.66%; the scene's own share 0.50%), transferred ok
+speed: 1 samples at 1c5e0f5, 0 over 5%

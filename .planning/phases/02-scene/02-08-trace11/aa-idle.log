@@ -1,0 +1,12 @@
+start 20:39:57 load { 1.78 1.83 1.87 } total = 2048.00M  used = 942.19M  free = 1105.81M  (encrypted)
+fern p50 added -0.72% before first: 573.6 -> 609.5 ms, +5.82%; after first: 614.3 -> 573.4 ms, -7.25%; back to back 573.4 ms (21), after the other 610.6 ms (23) | gc back to back 15.1 ms, after the other 20.3 ms
+fern p50 spin added 0.40% before first: 580.7 -> 623.8 ms, +7.09%; after first: 617.5 -> 579.1 ms, -6.28%; back to back 579.1 ms (21), after the other 619.6 ms (23) | gc back to back 15.8 ms, after the other 24.1 ms
+fern p300 added -1.35% before first: 619.1 -> 647.4 ms, +4.02%; after first: 659.3 -> 612.1 ms, -6.72%; back to back 615.2 ms (21), after the other 651.8 ms (23) | gc back to back 18.1 ms, after the other 23.6 ms
+/private/tmp/claude-502/s/546047625057/scratchpad/02-08/trace11/aa-idle.sh: line 6: 65511 Terminated: 15          node -e 'const end = Date.now() + 120000; while (Date.now() < end) {}'
+rim p50 added -0.52% before first: 158.6 -> 164.9 ms, +2.82%; after first: 163.4 -> 157.4 ms, -3.87%; back to back 158.0 ms (21), after the other 163.6 ms (23) | gc back to back 2.3 ms, after the other 1.9 ms
+rim p50 spin added 2.54% before first: 162.5 -> 164.0 ms, +0.83%; after first: 156.9 -> 164.2 ms, +4.25%; back to back 163.7 ms (21), after the other 162.4 ms (23) | gc back to back 1.9 ms, after the other 2.2 ms
+rim p300 added 1.12% before first: 204.1 -> 206.1 ms, +0.83%; after first: 204.5 -> 206.1 ms, +1.42%; back to back 205.7 ms (21), after the other 205.2 ms (23) | gc back to back 2.2 ms, after the other 2.3 ms
+/private/tmp/claude-502/s/546047625057/scratchpad/02-08/trace11/aa-idle.sh: line 6: 65626 Terminated: 15          node -e 'const end = Date.now() + 120000; while (Date.now() < end) {}'
+rim p0 spin added -4.50% before first: 177.4 -> 160.2 ms, -13.35%; after first: 162.8 -> 169.9 ms, +4.35%; back to back 177.4 ms (21), after the other 161.4 ms (23) | gc back to back 7.7 ms, after the other 2.2 ms
+end 20:45:10 load { 2.49 2.31 2.09 } total = 2048.00M  used = 942.19M  free = 1105.81M  (encrypted)
+/private/tmp/claude-502/s/546047625057/scratchpad/02-08/trace11/aa-idle.sh: line 17: 65678 Terminated: 15          node -e 'const end = Date.now() + 120000; while (Date.now() < end) {}'

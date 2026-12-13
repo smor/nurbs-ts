@@ -1,0 +1,3 @@
+self-test on "Vine column" (the build against itself, 42 runs): before first: 2129.5 -> 2126.2 ms, -0.01%; after first: 2147.1 -> 2119.5 ms, -0.24%; within 3.0% of 0% in both orders
+Vine column: before 2142.6 ms, after 2126.0 ms, added 0.39% balanced, ok (before first: 2435.4 -> 2121.2 ms, -0.11%; after first: 2132.3 -> 2133.7 ms, +0.89%; the scene's own share 0.41%), transferred ok
+speed: 1 samples at 1c5e0f5, 0 over 5%

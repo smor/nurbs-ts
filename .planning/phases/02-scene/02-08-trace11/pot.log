@@ -1,0 +1,7 @@
+pause 50 start 01:34:05 compressor:=203048 Decompressions:=558284601 Compressions:=637772288 Swapins:=1841079 Swapouts:=2892982 
+pottery p50 self-test on "Pottery of ancient Italy, by period and form" (the build against itself, 8 runs): before first: 1592.3 -> 2330.3 ms, +31.82%; after first: 2293.7 -> 1571.4 ms, -31.40%; the build timed against itself reads +31.82% before first and -31.40% after first, beyond 3.0% of 0%: the order the builds run in moves the times on this machine, so no verdict is given | balanced 0.21% | 
+pause 50 end 01:42:21 compressor:=307320 Decompressions:=568089647 Compressions:=649099792 Swapins:=1841143 Swapouts:=2898146 
+pause 3000 start 01:42:21 compressor:=306736 Decompressions:=568090505 Compressions:=649099792 Swapins:=1841143 Swapouts:=2898146 
+pottery p3000 self-test on "Pottery of ancient Italy, by period and form" (the build against itself, 8 runs): before first: 1480.5 -> 2169.0 ms, +30.65%; after first: 2173.1 -> 1498.3 ms, -30.65%; the build timed against itself reads +30.65% before first and -30.65% after first, beyond 3.0% of 0%: the order the builds run in moves the times on this machine, so no verdict is given | balanced 0.00% 
+pause 3000 end 01:51:26 compressor:=287295 Decompressions:=575453500 Compressions:=657716919 Swapins:=1842393 Swapouts:=2898146 
+end
