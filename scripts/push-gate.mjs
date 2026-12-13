@@ -14,6 +14,8 @@ import { readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const at = args.indexOf('--run');
 const gate = at >= 0 ? args.slice(at + 1) : [ 'npm', 'run', '--silent', 'gate:fast' ];
+// git hands the hook the remote's name and URL; the hook passes them on, for the advice only
+const remote = (at >= 0 ? args.slice(0, at) : args)[0] ?? 'origin';
 
 const git = (...a) => execFileSync('git', a, { encoding : 'utf8' }).trim();
 const ZERO = /^0+$/;
@@ -26,16 +28,26 @@ if (sent.length === 0) {
 }
 
 const head = git('rev-parse', 'HEAD');
-const problems = [];
-for (const [ localRef, sha, remoteRef ] of sent) {
-	if (sha !== head) {
-		problems.push(`${localRef} (${sha.slice(0, 8)}) is not HEAD (${head.slice(0, 8)}), and gate:fast tests the checked-out folder.\n` +
-			`  Test it first: git checkout ${localRef.replace(/^refs\/heads\//, '')} && git push origin HEAD:${remoteRef.replace(/^refs\/heads\//, '')}\n` +
-			`  or from a worktree of it: git worktree add ../push-${sha.slice(0, 8)} ${sha} and push from there.`);
-	}
-}
+// an annotated tag is sent as the tag object's sha: what it sends is the commit it names. A sha that names no commit
+// (a tree or a blob pushed by itself) has no folder gate:fast could test, and is refused like another commit
+const commitOf = sha => {
+	try { return git('rev-parse', '--verify', '-q', `${sha}^{commit}`); } catch { return null; }
+};
 // --untracked-files=all names each new file; ignored files are left out, as gate:fast leaves them out
 const dirty = git('status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean);
+const problems = [];
+const short = ref => ref.replace(/^refs\/heads\//, '');
+for (const [ localRef, sha, remoteRef ] of sent) {
+	const commit = commitOf(sha);
+	if (commit !== head) {
+		const name = localRef.replace(/^refs\/(heads|tags)\//, '');
+		// a ref given as a bare sha (`git push origin abc123:x`) has no name of its own: check out the sha itself
+		const target = localRef === sha || localRef === '(delete)' || localRef === 'HEAD' ? sha : name;
+		problems.push(`${localRef} (${(commit ?? sha).slice(0, 8)}) is not HEAD (${head.slice(0, 8)}), and gate:fast tests the checked-out folder.\n` +
+			`  Test it first: ${dirty.length > 0 ? 'set the changes below aside, then ' : ''}git checkout ${target} && git push ${remote} ${localRef === sha ? 'HEAD' : short(localRef)}:${short(remoteRef)}\n` +
+			`  (a sha or a tag leaves HEAD detached; git switch - comes back), or push it from a worktree of it: git worktree add ../push-${sha.slice(0, 8)} ${target}`);
+	}
+}
 if (dirty.length > 0) {
 	const shown = dirty.slice(0, 10).map(l => `    ${l}`).join('\n') + (dirty.length > 10 ? `\n    … and ${dirty.length - 10} more` : '');
 	problems.push(`the working tree has ${dirty.length} change${dirty.length === 1 ? '' : 's'} beside HEAD, which gate:fast would test but the push does not send:\n${shown}\n` +

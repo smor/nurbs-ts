@@ -24,7 +24,7 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 `scripts/push-gate.mjs` (#340). `gate:fast` tests the checked-out folder, so the hook runs it only when that folder is
 exactly what the push sends:
 
-- every ref the push sends must be `HEAD`. A push of another ref (`git push origin other:branch`) is refused, with the
+- every ref the push sends must be `HEAD` (an annotated tag counts by the commit it names). A push of another ref (`git push origin other:branch`) is refused, with the
   command that tests it: check that ref out (or make a worktree of it) and push from there;
 - the working tree must hold nothing beside `HEAD`: no tracked change and no untracked file (ignored files, such as
   `dist/`, do not count). Otherwise the push is refused and the files are named: commit them, or `git stash -u`;

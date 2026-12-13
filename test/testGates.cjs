@@ -489,7 +489,7 @@ describe("Gates: the two test levels", function(){
 			// the hook as .githooks/pre-push calls it, the gate replaced by one that prints the tree it tested
 			var gate = "process.stdout.write('GATE RAN on ' + require('child_process').execFileSync('git', [ 'rev-parse', 'HEAD^{tree}' ], { encoding : 'utf8' }))";
 			write(dir, 'hooks/pre-push', '#!/bin/sh\nexec ' + JSON.stringify(process.execPath) + ' ' + JSON.stringify(path.join(scripts, 'push-gate.mjs')) +
-				' --run ' + JSON.stringify(process.execPath) + " -e '" + gate.replace(/'/g, "'\\''") + "'\n");
+				' "$@" --run ' + JSON.stringify(process.execPath) + " -e '" + gate.replace(/'/g, "'\\''") + "'\n");
 			fs.chmodSync(path.join(dir, 'hooks/pre-push'), 0o755);
 			git(dir, 'config', 'core.hooksPath', 'hooks');
 			git(dir, 'add', '-A');
@@ -528,7 +528,7 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.not.containEql('GATE RAN');
 			r.stderr.should.containEql('push refused');
 			r.stderr.should.match(/refs\/heads\/source \([0-9a-f]{8}\) is not HEAD/);
-			r.stderr.should.containEql('git checkout source && git push origin HEAD:source');
+			r.stderr.should.containEql('git checkout source && git push origin source:source');
 			onRemote('source').should.equal('');
 		});
 
@@ -567,13 +567,52 @@ describe("Gates: the two test levels", function(){
 			both.stdout.should.containEql('GATE RAN');
 		});
 
-		it('the repository\'s own pre-push hook hands its lines to push-gate.mjs after the shared check', function(){
-			var hook = fs.readFileSync(path.join(__dirname, '..', '.githooks', 'pre-push'), 'utf8').split('\n');
-			var shared = hook.findIndex(function(l){ return /smor\/pre-push/.test(l); });
-			var gate = hook.findIndex(function(l){ return /\$input.*\|\s*node .*scripts\/push-gate\.mjs/.test(l); });
-			shared.should.be.above(-1);
-			gate.should.be.above(shared);
-			hook.join('\n').should.not.match(/^npm run[^\n]*gate:fast/m);
+		it('an annotated tag that names HEAD is tested on HEAD, and the advice names the remote the push went to', function(){
+			git(dir, 'tag', '-a', 'v1', '-m', 'v1');
+			var r = push('v1');
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.containEql('GATE RAN on ' + git(dir, 'rev-parse', 'HEAD^{tree}').trim());
+			git(dir, 'tag', '-a', 'v0', '-m', 'v0', 'main~1');
+			git(dir, 'remote', 'add', 'other', remote);
+			r = child.spawnSync('git', [ 'push', '-q', 'other', 'v0' ], { cwd : dir, encoding : 'utf8', env : env });
+			r.status.should.not.equal(0);
+			r.stderr.should.match(/refs\/tags\/v0 \([0-9a-f]{8}\) is not HEAD/);
+			r.stderr.should.containEql('git checkout v0 && git push other refs/tags/v0:refs/tags/v0');
+		});
+
+		// the repository's own hooks, copied in with the script, and `npm` replaced on the PATH by a stand-in that says
+		// what it was asked to run: the wiring of .githooks/pre-push (its input, the shared check, the pipe) runs for real
+		it('the repository\'s own pre-push hook runs the shared check, then gate:fast only on a clean HEAD', function(){
+			var root = path.join(__dirname, '..');
+			[ '.githooks/pre-push', '.githooks/smor/pre-push', 'scripts/push-gate.mjs' ].forEach(function(f){
+				write(dir, f, fs.readFileSync(path.join(root, f), 'utf8'));
+				fs.chmodSync(path.join(dir, f), 0o755);
+			});
+			var bin = tmp();
+			write(bin, 'npm', '#!/bin/sh\necho "NPM RAN $*"\n');
+			fs.chmodSync(path.join(bin, 'npm'), 0o755);
+			git(dir, 'config', 'core.hooksPath', '.githooks');
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'the real hooks');
+			var withNpm = Object.assign({}, env, { PATH : bin + path.delimiter + env.PATH });
+			var real = function(){
+				return child.spawnSync('git', [ 'push', '-q', 'origin' ].concat(Array.prototype.slice.call(arguments)), { cwd : dir, encoding : 'utf8', env : withNpm });
+			};
+			try {
+				var r = real('HEAD:docs');
+				r.status.should.equal(0, r.stderr);
+				r.stdout.should.containEql('NPM RAN run --silent gate:fast');
+				r = real('HEAD:main');
+				r.status.should.not.equal(0);
+				r.stderr.should.containEql('Main only moves by a merged pull request');
+				r.stdout.should.not.containEql('NPM RAN');
+				write(dir, 'src/core/Vec.ts', 'export const v = 5;\n');
+				git(dir, 'commit', '-q', '--allow-empty', '-m', 'one more');
+				r = real('HEAD:docs');
+				r.status.should.not.equal(0);
+				r.stderr.should.containEql('the working tree has 1 change beside HEAD');
+				r.stdout.should.not.containEql('NPM RAN');
+			} finally { fs.rmSync(bin, { recursive : true, force : true }); }
 		});
 	});
 });
