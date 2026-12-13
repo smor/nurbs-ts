@@ -5,7 +5,9 @@
 // Every `src/**/*.ts` file, and every `packages/*/src/**/*.ts` file of the workspace packages (#319), is parsed with the TypeScript compiler, so a number in a comment or a string is not counted.
 // The signs:
 //   - tolerance literals: a numeric literal v with 0 < v ≤ 1e-3, outside src/core/Constants.ts, where named tolerances
-//     live. AGENTS.md: "No new magic epsilons; when a constant is needed, name it and say what it measures".
+//     live, and outside a workspace package's src/Tolerances.ts, its own file of named tolerances (a package that
+//     imports nothing, such as packages/constraints, cannot reach Constants.ts; #320). AGENTS.md: "No new magic
+//     epsilons; when a constant is needed, name it and say what it measures".
 //   - silent catches: a `catch` whose block has no `throw` and never names the error it caught (or catches none), such
 //     as `catch (e) { return null; }`: the failure and its reason are dropped.
 //   - reported only, because many are legitimate and need sorting by hand: `return null` statements, and calls to a
@@ -24,6 +26,9 @@ import ts from "typescript";
 /** Where named tolerances live: literals there are names, not magic numbers. */
 export const NAMED_TOLERANCES = "src/core/Constants.ts";
 
+/** A workspace package's own file of named tolerances (#320): `packages/<name>/src/Tolerances.ts`, and nothing else. */
+export const PACKAGE_TOLERANCES = /^packages\/[^/]+\/src\/Tolerances\.ts$/;
+
 /** The largest literal counted as a tolerance. */
 export const TOLERANCE_CEILING = 1e-3;
 
@@ -39,7 +44,7 @@ export const SIGNS = [
 export function countFile(file, text) {
     const out = Object.fromEntries(SIGNS.map(s => [ s.key, 0 ]));
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-    const named = file === NAMED_TOLERANCES;
+    const named = file === NAMED_TOLERANCES || PACKAGE_TOLERANCES.test(file);
     const visit = node => {
         if (ts.isNumericLiteral(node) && !named) {
             const v = Number(node.text.replace(/_/g, ""));
@@ -187,7 +192,7 @@ function main(argv) {
     if (rose.length) {
         console.error(`strictness: counts rose relative to ${ref} (merge base ${rev.slice(0, 7)}):\n` +
             rose.map(s => `  - ${s.label}: ${was[s.key].total} on ${ref}, ${now[s.key].total} now`).join("\n"));
-        console.error("Name a new tolerance in src/core/Constants.ts and say what it measures; let a caught error be rethrown or reported. " +
+        console.error("Name a new tolerance in src/core/Constants.ts (a workspace package: in its src/Tolerances.ts) and say what it measures; let a caught error be rethrown or reported. " +
             "`npm run audit:strictness` lists the files (AGENTS.md, \"Tolerances\").");
         return 1;
     }

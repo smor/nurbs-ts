@@ -50,7 +50,7 @@ section 4).
 
 | Package | Folder | What it holds | May import |
 |---|---|---|---|
-| `@nurbs-ts/constraints` | `packages/constraints` | empty for now (a smoke test only). Planned: the solving core shared by sketches, joints (#152) and rigging (#313): expression trees with exact derivatives, exact elimination, damped Newton, SVD and a named report; no geometry (#320, #321) | nothing |
+| `@nurbs-ts/constraints` | `packages/constraints` | the solving core shared by sketches, joints (#152) and rigging (#313), with no geometry ([constraints.md](constraints.md)): expression trees with exact derivatives, exact elimination of merges and fixes with its register, Levenberg–Marquardt with minimum-norm steps, the soft constraint of dragging, a result that names each constraint (#320). Planned: the diagnosis by SVD (#321) | nothing |
 | `@nurbs-ts/sketch` | `packages/sketch` | empty for now (a smoke test only). Planned: the 2D sketch: entities, constraints, 2D constructions, arrangement, named regions, SVG (#322 and after) | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
 
 How the sketch reaches the kernel without a cycle. The kernel's `model` will import the sketch (the sketch node, #323),
@@ -72,7 +72,8 @@ What covers the packages, from the start:
   exists on main (it compares with main, so the pull request that adds a package is not held by it).
 * Lint applies the library's rules to `packages/*/src` (the typed rules and the determinism rules included), under the
   same warning cap; coverage counts `packages/*/src` with the library's thresholds; `audit:strictness` and the import
-  cycles of `audit:tools` read the packages' sources too; knip treats each package as a workspace.
+  cycles of `audit:tools` read the packages' sources too (a package names its tolerances in its own `src/Tolerances.ts`,
+  which `audit:strictness` counts like `src/core/Constants.ts`: the owner's decision, 2026-12-12, on #320); knip treats each package as a workspace.
 * The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
 * `npm run layers` checks the table above: a package not listed in `scripts/check-layers.mjs` is refused, a package
   imports another one by name only, reads the library only through `dist/` and only the folders listed, and no file of
