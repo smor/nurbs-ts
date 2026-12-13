@@ -13,10 +13,34 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 | Level | Command | When | What runs |
 |---|---|---|---|
-| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, every test not tagged `@slow`, and the `@slow` tests of the spec files the change touches |
+| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, the tests not tagged `@slow` of the spec files the change can reach (below), and the `@slow` tests of the spec files the change touches |
 | Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, `audit:tools`, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
+
+### What the fast level runs
+
+The quick steps (layers, lint, ratchets, `audit:tools`, the build) always run. The untagged tests are chosen by what
+changed since the merge base with `origin/main` (#337), each changed file by its case:
+
+| The file | The specs that run |
+|---|---|
+| a spec file (`test/*.cjs`, `packages/*/test/*.cjs`) | that spec |
+| docs: Markdown anywhere, `docs/**`, an image outside a `src/` folder | none, except a spec that writes the file's path as a quoted string (`testScene` reads `'docs/scene.md'`; a bare path in a comment does not count; a quoted one in a comment does, which only runs a spec too many) |
+| a package's file (`packages/<p>/**`) | the specs of `<p>` and of the packages that depend on it (by their manifest, or by their sources naming `@nurbs-ts/<p>` in any form), and every spec that names `@nurbs-ts/<p>` or one of those; every spec when the library's `src/` names `<p>` or one of those, since a library spec then reaches it through `dist/` |
+| anything else: `src/**`, `scripts/**`, `test/support/**`, `package.json`, the lock file, a `tsconfig*.json`, `.mocharc.cjs`, `eslint.config.js`, an unknown file | every spec |
+
+The specs of all the changed files run together, and one file of the last row runs everything: an unknown file means
+"run everything", never "run nothing". So does a branch with no change at all. The gate prints the case it chose, for
+example `docs only: 0 specs`, `package sketch: 3 specs`, `spec, docs: 1 spec` or `everything (src/core/Vec.ts): 74 specs`, and the same
+words go into its `wb-summary` line (the `Tested-Affected` trailer). `node scripts/gate-fast.mjs --list` prints the
+choice, untagged and `@slow`, without running anything. Inside a package, `npm test -w packages/<p>` builds that
+package and what it references when they are stale (`tsc -b`), and runs that package's specs only. The nightly
+`gate:full` still runs every spec.
+
+A limit: a doc counts as read by a spec only when the spec writes its whole path from the repository's root in quotes.
+A spec that builds the path in pieces (`path.join(ROOT, 'docs', 'scene.md')`) or relative to itself
+(`'../docs/scene.md'`) is not found, and a change to that doc alone would run none of its tests. Write the path whole.
 
 ### `@slow`
 
