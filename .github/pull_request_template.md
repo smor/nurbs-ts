@@ -22,6 +22,7 @@
 - [ ] No gate was loosened: strict flags, lint warning cap, coverage thresholds, layer table
 - [ ] Public API has TSDoc; `docs/` updated if behaviour, limits or layering changed
 - [ ] No new runtime dependency, or the reason is given above
+- [ ] `npm run review-threads -- --pr <n>` passes: every CodeRabbit finding fixed, answered or filed, and its thread resolved
 
 ## Known limits
 

@@ -33,6 +33,7 @@
     "ratchets": "node scripts/check-ratchets.mjs && node scripts/audit-strictness.mjs --check",
     "audit:strictness": "node scripts/audit-strictness.mjs",
     "audit:tools": "node scripts/audit-tools.mjs",
+    "review-threads": "node scripts/review-threads.mjs",
     "cycles": "depcruise src",
     "editor": "node editor/build.mjs",
     "schema": "node scripts/schema.mjs",

@@ -207,6 +207,13 @@ and explain why.
   not checked, the gate counts and the reviewer's verdict. When something must run locally, it is one command on the
   page. A change with nothing visible says so, and its page shows that nothing visible changed. A question to the
   owner is a decision about behaviour (the options, with a recommendation), never "is this code right?".
+- **CodeRabbit's findings are dealt with on the pull request** (#296, the owner's request of 2026-12-12). Before saying
+  a pull request is ready to merge, its builder runs `npm run review-threads -- --pr <n>`, which fails while a CodeRabbit
+  thread is unresolved. Each finding is fixed (reply with the commit), answered (why it does not hold), or filed as a
+  `quality` issue when it is outside the PR's scope (reply with the issue); then its thread is resolved. Nobody waits
+  for CodeRabbit: when it has not reviewed the head commit yet, the script says so and passes, and it is never a
+  required check. `npm run review-threads -- --merged-since <date>` is the nightly safety net over merged PRs, and
+  lists the ones CodeRabbit never reviewed.
 
 ## For AI agents in particular
 
