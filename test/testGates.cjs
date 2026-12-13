@@ -480,6 +480,11 @@ describe("Gates: the two test levels", function(){
 			remote = tmp();
 			git(remote, 'init', '-q', '--bare');
 			git(dir, 'init', '-q', '-b', 'main');
+			// no background housekeeping in either repository: git 2.55 starts a detached auto-pack after a push (in the
+			// remote) and after a commit (in the checkout), which can still be writing objects/info/packs when afterEach
+			// removes the folder (ENOTEMPTY)
+			[ remote, dir ].forEach(function(r){ git(r, 'config', 'gc.auto', '0'); git(r, 'config', 'maintenance.auto', 'false'); });
+			git(remote, 'config', 'receive.autogc', 'false');
 			write(dir, 'src/core/Vec.ts', 'export const v = 1;\n');
 			write(dir, 'docs/x.md', 'a doc\n');
 			write(dir, '.gitignore', 'dist/\n');
