@@ -88,7 +88,7 @@ come from.
   `Model`'s cache is a build system with *deep* constructive traces: a feature's key hashes its type, its resolved
   values and its inputs' keys, not their results. That is the Nix/Buck row of the paper's Table 2, which has no early
   cut-off (§5.4): an edit that changes an upstream value but not its solid still rebuilds everything below it. Early
-  cut-off needs the results' hashes in the keys (§5.3, §7.3; `docs/research/best-of-the-science.md`, §4.2). M. A. Hammer et al.,
+  cut-off needs the results' hashes in the keys (§5.3, §7.3; `docs/research/best-of-the-science.md`, §4.2; #358). M. A. Hammer et al.,
   "Adapton: composable, demand-driven incremental computation", *PLDI* 2014: demand-driven, so only what the
   viewport shows is computed.
 * **Persistent naming**, already cited in `docs/model.md` (Kripac 1997; Capoyleas, Chen, Hoffmann 1996): it is what

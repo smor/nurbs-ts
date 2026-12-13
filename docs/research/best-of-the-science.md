@@ -22,22 +22,24 @@ open copies worth downloading by hand are listed at the end.
 
 ## 1. Three findings in our own code
 
-These came out of the reading and were checked against the code. Each is small and needs no paper to fix.
+These came out of the reading and were checked against the code. Each is small and needs no paper to fix. Each is
+now an issue of its own (filed 2026-12-13), where the work is tracked; this file keeps the reasons.
 
 1. **Two majority votes decide inside or outside.** `BrepBoolean.classify` (src/solid/BrepBoolean.ts, near line
    2017) casts rays from the five largest triangles of a region against the other operand's mesh and keeps the
    answer when `votes * 2 > centres.length`; `seamSides` (near line 912) decides a side by a weighted majority of 0.9.
    Both go against the owner's rule. The exact replacement is §2.1 (winding numbers on the trimmed faces); until then
-   a disagreement should be reported, not outvoted. Already raised as the third question of the phase-7 plan.
+   a disagreement should be reported, not outvoted. Already raised as the third question of the phase-7 plan. Issue
+   **#356** (report the disagreement as a conflict); the exact replacement is **#357**.
 2. **The model cache has no early cut-off, though the docs say it has.** `Model` keys each feature on
    `hash(type, resolved values, inputs' hashes)` (src/model/Model.ts, near line 270), and the cache key is
    `stage:id:hash`. That is a *deep constructive trace*: in Mokhov, Mitchell and Peyton Jones's terms it is the
    Nix/Buck row of their Table 2, which has no early cut-off (§5.4). An edit that changes a value but not the solid
    still rebuilds everything below it. `docs/visual-programming.md` said otherwise; this PR corrects it. §4.2 has
-   the fix.
+   the fix; issue **#358**.
 3. **The pieces of a split face are named by area.** `#k` numbers the pieces "by decreasing area, then by centroid":
    when a cutter slides, two pieces of similar size swap names, and a `round` or `look` aimed at one moves to the
-   other. FreeCAD's 1.0 naming has the same weakness and says so. §4.1 has the literature's answer.
+   other. FreeCAD's 1.0 naming has the same weakness and says so. §4.1 has the literature's answer; issue **#359**.
 
 ## 2. The kernel
 
@@ -63,7 +65,7 @@ meshes, and both propagate it across a region graph instead of querying each reg
 - `MeshBVH` stays, as the search aid that skips far patches.
 
 **Effort and risk:** 2 to 4 weeks. The risk is points close to trim curves, where the line integrals need care
-(their §3.2.3 and §5.1.3 say how).
+(their §3.2.3 and §5.1.3 say how). Issue **#357**.
 
 ### 2.2 Surface intersection: seeds from the certificate, branches joined by order
 
@@ -149,9 +151,12 @@ and a WebGL 2 fallback) and `docs/research/exact-view.md` (PR #262, milestone 5:
 GPU, after Schollmeyer and Fröhlich 2009 and 2019, Zhu et al. 2025, Yeo, Bin and Peters 2012, ETER 2023, WATER 2025,
 PaRas 2025). The reading this night adds three points:
 
-1. **The scene carries the exact data from the start.** Phase 2's plan (#194) reserves `Part.exact` (surfaces, trim
-   curves, edge curves, 64-bit), so milestone 5 adds data and does not change the format. This is glTF's lesson
-   (`viewers.md` §6) and what WATER's closing remark asks of a kernel.
+1. **The exact data goes in the scene's standard room, not a slot of our own.** The scene as built in phase 2 (#194,
+   `docs/scene.md`) is plain glTF 2.0 and holds meshes, edges and seams, not the exact surfaces. The owner decided on
+   2026-12-10 that exact NURBS data follows Khronos's proposed `KHR_brep` rather than an extension of our own; #293
+   reviews its state before #254 (milestone 5) is planned, and the scene already passes such an extension through
+   untouched (`docs/scene.md`, "Exact NURBS data"). This is glTF's lesson (`viewers.md` §6) and what WATER's closing
+   remark asks of a kernel.
 2. **Seams between faces close by construction**, because each edge is one exact curve sampled once (§2.4). WATER
    leaves these cracks to "dirty geometry"; we do not have that excuse, which makes a crack in the picture a kernel
    bug (#260).
@@ -178,7 +183,7 @@ symmetric cases that no topology can tell apart (Capoyleas §3.3 gives a toroida
 down. A rule that modifies (`round`, `look`) applies to every match; a reference that needs exactly one entity
 reports the ambiguity instead of guessing (Capoyleas §5, Marcheix §5). A naming-scheme version in the document lets
 a change of rules be noticed (FreeCAD's element-map versioning). **This changes names the owner and 507 see: it
-needs the owner's decision first.** Medium effort.
+needs the owner's decision first** (#359). Medium effort.
 
 ### 4.2 Rebuild only what changed, and stop when a result did not
 
@@ -193,27 +198,14 @@ et al., "Adapton: composable, demand-driven incremental computation" (the 2013 r
 3. Evaluate on demand: only what a view or an export asks for, dirty then pull (Adapton §2, §6.1), and keep recent
    results so switching a `choose` back is free.
 
-None of the sources covers incremental Booleans. Caching intersection curves per pair of faces, keyed by the two
+Issue #358 holds points 1 and 2. None of the sources covers incremental Booleans. Caching intersection curves per pair of faces, keyed by the two
 faces' exact data, is our own idea and untested.
 
-### 4.3 Sketches that feel solved (#197)
+### 4.3 Sketches (#197)
 
-**Read:** Zou et al., "A review on geometric constraint solving", arXiv 2202.13795, 2022; Bettig and Hoffmann,
-"Geometric constraint solving in parametric CAD", JCISE 11(2), 2011; Gleicher and Witkin, "Briar", 1993; SolveSpace's
-technology notes.
-
-**Take:**
-- An equation graph split by the **Dulmage–Mendelsohn decomposition** (Zou §5.3 to 5.4.1): it gives the solving order
-  and, for each entity, whether it is well, under or over constrained, which is what milestone 2's test asks ("says
-  whether it is fully constrained").
-- Each block solved by damped Newton (Levenberg–Marquardt), least squares where it is under-constrained (SolveSpace).
-- Degrees of freedom and redundant constraints from the Jacobian's rank at the solved sketch; conflicts reported as a
-  set, since greedy detection is not minimal (Zou §6.4).
-- Dragging by the smallest change from the solved state (Briar §3.1); the stored positions choose among the roots
-  (SolveSpace; Bettig and Hoffmann §4.2.5) and live in the document, so the same document gives the same bytes.
-- Sketch entities carry stable ids, because the faces an extrusion makes are named from them (§4.1).
-
-Two or three pull requests, in milestone 2 as planned.
+The reading for constrained sketches is now its own file, `docs/research/sketches.md` (2026-12-12, checked by a
+fresh reviewer), with the proposal that follows it, `docs/research/sketches-proposal.md`. It replaces the short
+section this file had; read them instead.
 
 ## 5. Not taken
 
@@ -232,15 +224,15 @@ Two or three pull requests, in milestone 2 as planned.
 | idea | section | where | effort | needs the owner |
 |---|---|---|---|---|
 | active zones and coincident operands | 2.3 | milestone 1, phase 7 (#66), planned | 3 plans | at 07-04's checkpoint |
-| report instead of vote in `classify` and `seamSides` | 1, 2.1 | an issue now | days | which reading of "report" |
-| early cut-off from result hashes; no id in the cache key | 4.2 | an issue, milestone 2 | about a week | no |
+| report instead of vote in `classify` and `seamSides` | 1, 2.1 | #356 | days | which reading of "report" |
+| early cut-off from result hashes; no id in the cache key | 4.2 | #358, milestone 2 | about a week | no |
 | seeds from the certificate; oriented boxes | 2.2 | an issue, milestone 2, after phase 7 | 2 weeks | no |
-| winding numbers on trimmed faces | 2.1 | milestone 3, with "Booleans of results" | 2 to 4 weeks | no |
-| sketch solver with Dulmage–Mendelsohn | 4.3 | milestone 2 (#197), as planned | 2 or 3 PRs | no |
-| names of split pieces by their neighbours | 4.1 | after a decision | medium | **yes**: changes names |
+| winding numbers on trimmed faces | 2.1 | #357, milestone 3, with "Booleans of results" | 2 to 4 weeks | no |
+| sketch solver | 4.3 | milestone 2 (#197): `docs/research/sketches-proposal.md` | as proposed there | as proposed there |
+| names of split pieces by their neighbours | 4.1 | #359, after a decision | medium | **yes**: changes names |
 | branches joined by order; chord bound | 2.2 | milestone 3 | 3 to 4 weeks | no |
 | self-intersection check at the node | 2.5 | milestone 3 | about 2 weeks | no |
-| exact data in the scene; exact view | 3 | phase 2 (#194), milestone 5 (PR #262) | planned | already asked |
+| exact data in the scene (`KHR_brep`); exact view | 3 | #293 before #254, milestone 5 (PR #262) | planned | decided 2026-12-10; #293 reports back |
 
 Nothing here changes `docs/roadmap.md`: a row that moves goes by its own pull request, as the roadmap requires.
 
