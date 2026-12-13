@@ -892,7 +892,7 @@ export class Model {
             const r = Model.solveSketch( id, sketches, solved, memo, expression, "the document" );
             // a sketch required fully constrained (decision D5), by the model or by its own document, is refused even when
             // nothing uses it yet; the solve says "not-fully-constrained" for either
-            const fail = sk.requireFull === true || r.result.status == "not-fully-constrained" ? Sketches.failure( r ) : null;
+            const fail = sk.requireFull === true || sk.document.requireFull === true || r.result.status == "not-fully-constrained" ? Sketches.failure( r ) : null;
             if (fail != null) throw new Error( `Model: ${fail}` );
         }
     }

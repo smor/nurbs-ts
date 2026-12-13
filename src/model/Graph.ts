@@ -925,7 +925,7 @@ export class Graph {
         const number = ( id : string, k : string ) : ModelValue => {
             here( { node : id, type : nodes[id].type, port : k } );
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "number" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v == "number") return v;
             if (typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be a number or an expression` );
             if (REF.test( v.trim() )) return wire( id, k, v, "number" );
@@ -962,7 +962,7 @@ export class Graph {
         const outline = ( id : string, k : string ) : ProfileSpec => {
             here( { node : id, type : nodes[id].type, port : k } );
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "outline" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             const path = ( q : unknown, what : string ) => {
                 const o = q as { kind? : unknown, segments? : unknown, center? : unknown, r? : unknown, start? : unknown };
                 if (o == null || typeof o != "object") throw new Error( `Graph: "${id}.${k}" ${what} must be a path or a circle` );
@@ -992,7 +992,7 @@ export class Graph {
         // checked (the variable, or a number node)
         const definition = ( id : string, k : string ) : ModelValue => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "function" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v == "number") return v;
             if (typeof v != "string" || v.trim() == "") throw new Error( `Graph: "${id}.${k}" must be an expression of ${p.variable}` );
             const text = deref( v );
@@ -1221,7 +1221,7 @@ export class Graph {
             // two published things may not claim one name for different measures (a point "a_from" and the start of a
             // segment "a"): one would silently take the other's value
             const had = own( measures, p );
-            if (had !== undefined && had.measure != what)
+            if (had !== undefined && (had.sketch != sk || had.measure != what))
                 throw new Error( `Graph: the sketch "${sk}" publishes two things that need the name "${p}" (for ${had.measure} and ${what}); give one of them another id` );
             measures[p] = { sketch : sk, measure : what };
             return p;
@@ -1279,8 +1279,8 @@ export class Graph {
         // one left alone keeps the document's value), and its plane when one is given
         const sketchOf = ( id : string ) : ModelSketch => {
             const n = nodeAt( id ), doc = n.sketch as SketchDocument;
-            const params : { [name : string] : ModelValue } = {};
-            for (const k of Object.keys( doc.params ?? {} )) if (n.in?.[k] != null) params[k] = number( id, k );
+            const params : { [name : string] : ModelValue } = Object.create( null ) as { [name : string] : ModelValue };
+            for (const k of Object.keys( doc.params ?? {} )) if (own( n.in ?? {}, k ) != null) params[k] = number( id, k );
             const f = sketchFrame( id );
             return { document : doc, ...(Object.keys( params ).length > 0 ? { params : params } : {}), ...(f != null ? { plane : { origin : f.origin, x : f.x, y : f.y } } : {}),
                 ...(doc.requireFull === true ? { requireFull : true } : {}) };
@@ -1507,7 +1507,7 @@ export class Graph {
         // how many samples a freeform node takes: a whole number written in the document, since it shapes the model
         const count = ( id : string, k : string ) : number => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "number" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v != "number" || !Number.isInteger( v ) || v < p.min || v > p.max)
                 throw new Error( `Graph: "${id}.${k}" must be a whole number from ${p.min} to ${p.max}, written as a number, not ${JSON.stringify( v )}` );
             return v;
@@ -1515,7 +1515,7 @@ export class Graph {
         // a profile input: its points, or null when it is empty and may be
         const points = ( id : string, k : string ) : Array<[number, number]> | null => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "profile" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be points "r z; r z; ..."` );
             if (v.trim() == "") {
                 if (p.optional) return null;
@@ -1533,7 +1533,7 @@ export class Graph {
         // split at the semicolons and commas outside parentheses
         const pointsOf = ( id : string, k : string ) : Array<Array<ModelValue>> => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "points" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v != "string" || v.trim() == "") throw new Error( `Graph: "${id}.${k}" needs points "x, y; x, y; ..."` );
             const parts = ( text : string, sep : string ) => {
                 const out : Array<string> = [];
@@ -1809,6 +1809,10 @@ export class Graph {
                 ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data } );
         }
         here( {} );
+        // a published measure's name may not be a parameter's already (an instance's "i__sk__P_u", say): one would
+        // silently replace the other
+        for (const [k, m] of Object.entries( measures ))
+            if (Object.prototype.hasOwnProperty.call( parameters, k )) throw new Error( `Graph: the sketch "${m.sketch}" needs the name "${k}" for what it publishes, and a parameter has it; give the sketch or that node another id` );
         Object.assign( parameters, measures );
         // the document requires every sketch in it fully constrained (decision D5), its instances' too
         if (doc.requireFull === true) for (const [k, sk] of Object.entries( sketches )) sketches[k] = { ...sk, requireFull : true };
@@ -1845,14 +1849,15 @@ export class Graph {
         if (doc == null || typeof doc != "object" || Array.isArray( doc )) throw new Error( `Graph: the sketch node "${id}" has no sketch document ("sketch": { "sketch": 1, ... }, docs/sketch.md)` );
         const params : unknown = doc.params ?? {};
         if (!isRecord( params )) throw new Error( `Graph: the sketch "${id}"'s params are numbers by name` );
-        const inputs : { [port : string] : GraphPort } = { plane : SKETCH_PLANE };
+        // null-prototype records: a parameter or an output named "__proto__" or "constructor" is told apart from Object's
+        const inputs = Object.assign( Object.create( null ) as { [port : string] : GraphPort }, { plane : SKETCH_PLANE } );
         for (const [k, v] of Object.entries( params )) {
             if (!ID.test( k ) || Expr.reserved( k )) throw new Error( `Graph: the sketch "${id}" has the parameter "${k}"; a parameter is named as in expressions (letters, digits and _, not starting with a digit, not a function or a constant)` );
             if (Object.prototype.hasOwnProperty.call( inputs, k )) throw new Error( `Graph: the sketch "${id}" has a parameter "${k}", the name of its plane input; give the parameter another name` );
             if (typeof v != "number" || !Number.isFinite( v )) throw new Error( `Graph: the sketch "${id}"'s parameter "${k}" is ${JSON.stringify( v )}, not a finite number` );
             inputs[k] = { kind : "number", label : k, value : v, min : Math.min( 0, v ), max : Math.max( 4 * v, 50 ), step : 0.5 };
         }
-        const outputs : { [port : string] : GraphWire } = { ...base.outputs };
+        const outputs = Object.assign( Object.create( null ) as { [port : string] : GraphWire }, base.outputs );
         for (const p of Sketches.published( id, doc )) {
             if (!ID.test( p.id )) throw new Error( `Graph: the sketch "${id}" publishes "${p.id}"; an output is named as in expressions (letters, digits and _, not starting with a digit)` );
             if (Object.prototype.hasOwnProperty.call( outputs, p.id )) throw new Error( `Graph: the sketch "${id}" publishes "${p.id}", the name of one of its standard outputs (${Object.keys( base.outputs ).join( ", " )}); give it another id` );

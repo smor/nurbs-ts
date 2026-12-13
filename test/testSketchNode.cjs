@@ -141,7 +141,7 @@ describe('the sketch node (#323)', function () {
 		it('has the standard outputs always, and only what the document publishes besides', function () {
 			Object.keys(Graph.sketchType({ type : 'sketch', sketch : rect() }, 'sk').outputs).should.eql(['regions', 'sketch', 'report']);
 			var t = Graph.sketchType({ type : 'sketch', sketch : rect({ publish : ['width', 'C', 'a'] }) }, 'sk');
-			t.outputs.should.eql({ regions : 'region', sketch : 'sketch', report : 'text', width : 'number', C : 'point', a : 'curve' });
+			clone(t.outputs).should.eql({ regions : 'region', sketch : 'sketch', report : 'text', width : 'number', C : 'point', a : 'curve' });
 		});
 
 		it('gives a published measured dimension the distance measured on the solved sketch', function () {
@@ -323,6 +323,52 @@ describe('the sketch node (#323)', function () {
 
 	// docs/roadmap.md, milestone 2: "a profile drawn as a sketch with constraints solves, says whether it is fully
 	// constrained, and solves again when a dimension changes"
+	describe('what the third review found (CodeRabbit on PR #351, pass 2)', function () {
+		var pipeOn = function (sk, seg) { return { type : 'freeform/pipe', in : { path : '@' + sk + '.' + seg, radius : 1 } }; };
+
+		it('refuses, in a model document, an unused sketch whose own document requires it fully constrained and that conflicts', function () {
+			var c = rect(); c.constraints.push({ kind : 'length', of : ['c'], value : 50 });
+			c.requireFull = true;
+			var m = { version : 1, sketches : { spare : { document : c } }, features : { b : { type : 'box', min : [0, 0, 0], max : [1, 1, 1] } }, output : 'b' };
+			(function () { new Model().evaluate(m); }).should.throw(/spare/);
+			delete c.requireFull;
+			new Model().evaluate(m).verdict.should.be.ok();
+		});
+
+		it('refuses two sketches whose published curves would share one hidden name for the same point ("a__b".c and "a".b__c, both from A)', function () {
+			var s1 = rect({ publish : ['c'] }), s2 = rect({ publish : ['b__c'] });
+			s1.entities[6].from = 'A'; s2.entities[6].from = 'A'; s2.entities[6].id = 'b__c';
+			(function () { Graph.compile({ version : 2, nodes : { a__b : { type : 'sketch', sketch : s1 }, a : { type : 'sketch', sketch : s2 },
+				p1 : pipeOn('a__b', 'c'), p2 : pipeOn('a', 'b__c') }, outputs : { p1 : '@p1', p2 : '@p2' } }); })
+				.should.throw(/two things that need the name "a__b__c_from_u"/);
+		});
+
+		it('refuses a published curve whose hidden name an instance\'s parameter has already ("i__sk".a and the instance "i" of a part with "sk".a)', function () {
+			var part = { version : 2, nodes : { sk : { type : 'sketch', sketch : rect({ publish : ['a'] }) }, p : pipeOn('sk', 'a') }, outputs : { p : '@p' } };
+			var doc = { version : 2, components : { part : part }, nodes : { i : { type : 'component', use : '#part' },
+				i__sk : { type : 'sketch', sketch : rect({ publish : ['a'] }) }, q : pipeOn('i__sk', 'a') }, outputs : { i : '@i.p', q : '@q' } };
+			(function () { Graph.compile(doc); }).should.throw(/"i__sk__a_from_u" for what it publishes, and a parameter has it/);
+			doc.nodes.j__sk = doc.nodes.i__sk; delete doc.nodes.i__sk; doc.nodes.q.in.path = '@j__sk.a';
+			Graph.compile(doc).parameters.should.have.ownProperty('i__sk__a_from_u');
+		});
+
+		it('solves a sketch at its input "__proto__" written on the node, and gives the node that input and that output', function () {
+			var s = rect({ params : JSON.parse('{"__proto__": 10, "h": 20}'), publish : ['__proto__'] });
+			s.constraints[5].value = '__proto__';
+			s.constraints.push({ id : '__proto__', kind : 'distance', of : ['A', 'B'], value : 0, drives : false });
+			var d = boss(s);
+			d.nodes.sk.in = JSON.parse('{"__proto__": 5}');
+			var b = box(built(d).result.mesh);
+			b.hi[0].should.be.approximately(5, 1e-9);
+			delete d.nodes.sk.in;
+			box(built(d).result.mesh).hi[0].should.be.approximately(10, 1e-9);
+			var t = Graph.sketchType(d.nodes.sk, 'sk');
+			Object.keys(t.inputs).should.eql(['plane', '__proto__', 'h']);
+			Object.keys(t.outputs).should.containEql('__proto__');
+			t.outputs['__proto__'].should.equal('number');
+		});
+	});
+
 	it('the milestone-2 closing test, sketch part: the sample solves, says it is fully constrained, and solves again when a dimension changes', function () {
 		var d = read(PLATE);
 		var r = built(d);
@@ -386,6 +432,20 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		run(['--check', f]).status.should.equal(0);
 	});
 
+	it('leaves alone a pin that was already stale before the conversion (it pinned another version of the component)', function () {
+		var part = { version : 2, nodes : { p : { type : 'profile/extrude', in : { height : 1, profile : { outer : { kind : 'path', start : [0, 0],
+			segments : [{ type : 'line', to : [2, 0] }, { type : 'line', to : [0, 2] }, { type : 'line', to : [0, 0] }] } } } } }, outputs : { p : '@p' } };
+		var doc = { version : 2, components : { part : part }, nodes : {
+			i : { type : 'component', use : '#part', hash : Graph.hash(part) }, old : { type : 'component', use : '#part', hash : 'sha256:stale' } }, outputs : { i : '@i.p' } };
+		var f = path.join(dir, 's.json');
+		fs.writeFileSync(f, JSON.stringify(doc));
+		var r = run([f]);
+		r.status.should.equal(0, r.stderr);
+		var after = JSON.parse(fs.readFileSync(f, 'utf8'));
+		after.nodes.i.hash.should.equal(Graph.hash(after.components.part));
+		after.nodes.old.hash.should.equal('sha256:stale');
+	});
+
 	it('keeps the editor\'s sketch card usable on a null constraint, and refuses a parameter named "__proto__"', function () {
 		var esbuild = require('esbuild');
 		var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'sketch.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
@@ -400,6 +460,20 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		var plate = read(PLATE).nodes.sk;
 		m.exports.dimensionsOf(plate).filter(function (d) { return d.measured; }).map(function (d) { return d.name; }).should.eql(['diagonal']);
 		m.exports.addParameter(node, '__proto__', 3).should.match(/__proto__/);
+		// a malformed constraint is not listed as a dimension to edit (CodeRabbit on PR #351, pass 2)
+		var bad = { type : 'sketch', sketch : rect() };
+		bad.sketch.constraints = bad.sketch.constraints.concat([{ id : 'x', kind : 'length', of : ['a'], value : {} }, { id : 'y', kind : 3, of : ['a'], value : 1 },
+			{ id : 'z', kind : 'length', of : [1], value : 1 }, { id : 'u', kind : 'length', of : 'a', value : 1 }]);
+		m.exports.dimensionsOf(bad).map(function (d) { return d.name; }).should.eql(['width', 'height']);
+		// a parameter set on the card goes to the document unless the node overrides it; there it stays on the node, so
+		// writing the value a drag started from restores both
+		var p = { type : 'sketch', sketch : rect() };
+		m.exports.setInput(p, 'w', 50);
+		p.sketch.params.w.should.equal(50); should(p.in).be.undefined();
+		p.in = { w : 30 };
+		m.exports.setInput(p, 'w', 45); p.in.w.should.equal(45); p.sketch.params.w.should.equal(50);
+		m.exports.setInput(p, 'w', 30); p.in.w.should.equal(30); p.sketch.params.w.should.equal(50);
+		m.exports.setInput(p, 'h', 'w / 2'); p.in.h.should.equal('w / 2'); p.sketch.params.h.should.equal(20);
 		should(m.exports.addParameter(node, 'depth', 3)).be.null();
 		node.sketch.params.depth.should.equal(3);
 	});

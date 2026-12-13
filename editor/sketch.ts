@@ -3,7 +3,7 @@
 // editor's ways to build one are #334. What the card edits, it edits in the sketch's own document (`node.sketch`), so the
 // node's inputs keep meaning "wired, or written on the node" and an input left alone reads the document's value
 // (#323, the owner's decision of 2026-12-13).
-import { Expr, type GraphNode } from "../src/index.js";
+import { Expr, type GraphNode, type ModelValue } from "../src/index.js";
 import type { SketchDocument } from "nurbs-ts/sketch";
 
 // a parameter's name: as in expressions (letters, digits and _, not starting with a digit)
@@ -47,6 +47,10 @@ export function dimensionsOf( n : GraphNode ) : Array<SketchDimension> {
     const out : Array<SketchDimension> = [];
     d.constraints.forEach( ( c, i ) => {
         if (c == null || typeof c != "object" || !("value" in c)) return;
+        // a malformed constraint (a value neither a number nor an expression, a kind or references not words) is not
+        // listed: the solve reports it, and the card does not show it as something to edit
+        if (!(typeof c.value == "number" || typeof c.value == "string") || typeof c.kind != "string") return;
+        if (c.of != null && !(Array.isArray( c.of ) && (c.of as Array<unknown>).every( r => typeof r == "string" ))) return;
         const of = Array.isArray( c.of ) ? c.of.join( "," ) : "";
         out.push( { index : i, name : typeof c.id == "string" ? c.id : `${String( c.kind )}(${of})`, value : String( c.value ), measured : c.drives === false } );
     } );
@@ -66,8 +70,23 @@ export function setDimension( n : GraphNode, index : number, text : string ) : v
     n.sketch = { ...d, constraints : constraints } as SketchDocument;
 }
 
+/**
+ * Writes the value of a node's input as its card sets it. On a sketch, a number for a parameter that the node does not
+ * override is the document's value (an input left alone reads it); an input the node already overrides, and an
+ * expression, stay on the node, as any input's. Each value lives in one place only, so undoing a drag (writing the value
+ * it started from) restores both the document and the node.
+ */
+export function setInput( n : GraphNode, k : string, v : ModelValue ) : void {
+    const own = n.in != null && Object.prototype.hasOwnProperty.call( n.in, k ) && n.in[k] != null;
+    if (n.type == "sketch" && typeof v == "number" && !own) {
+        const d = docOf( n );
+        if (d?.params != null && Object.prototype.hasOwnProperty.call( d.params, k )) { setParameter( n, k, v ); return; }
+    }
+    n.in = { ...n.in, [k] : v };
+}
+
 /** Writes a parameter's value in the document (the node's input left alone reads it). */
-export function setParameter( n : GraphNode, name : string, value : number ) : void {
+function setParameter( n : GraphNode, name : string, value : number ) : void {
     const d = docOf( n );
     if (d == null) return;
     n.sketch = { ...d, params : { ...(d.params ?? {}), [name] : value } } as SketchDocument;

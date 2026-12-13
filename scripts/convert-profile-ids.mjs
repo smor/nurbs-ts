@@ -67,9 +67,17 @@ function* componentNodes( doc, library ) {
     for (const c of Object.values( isObject( doc.components ) ? doc.components : {} )) if (isObject( c )) yield* componentNodes( c, library );
 }
 
+// the hash of each component of the file's library, before the conversion touches it
+function hashes( doc ) {
+    const library = isObject( doc.components ) ? doc.components : {};
+    return Object.fromEntries( Object.entries( library ).filter( ( [, c] ) => isObject( c ) ).map( ( [k, c] ) => [k, Graph.hash( c )] ) );
+}
+
 // writes anew each pin on a component of the file whose content the conversion changed; a pinned component that pins
-// another changes in turn, so this runs until nothing moves (at most once per component)
-function repin( doc, file ) {
+// another changes in turn, so this runs until nothing moves (at most once per component). Only a pin that matched the
+// component before the conversion moves: a pin that was already stale says the author pinned another version, and it
+// stays as it is for the build to report
+function repin( doc, file, before ) {
     const library = isObject( doc.components ) ? doc.components : {};
     let n = 0;
     for (let round = 0; round <= Object.keys( library ).length; round++) {
@@ -79,8 +87,8 @@ function repin( doc, file ) {
             if (!node.use.startsWith( "#" )) { if (round == 0) console.warn( `${file}: a component pins "${node.use}", another file; if it was converted, update this pin to the hash printed for it` ); continue; }
             const used = library[node.use.slice( 1 )];
             if (!isObject( used )) continue;
-            const h = Graph.hash( used );
-            if (h != node.hash) { node.hash = h; moved++; }
+            const h = Graph.hash( used ), name = node.use.slice( 1 );
+            if (h != node.hash && node.hash == before[name]) { node.hash = h; moved++; }
         }
         n += moved;
         if (moved == 0) break;
@@ -101,8 +109,9 @@ for (const file of files) {
     const text = readFileSync( file, "utf8" );
     const doc = JSON.parse( text );
     if (!isObject( doc ) || (doc.version != 1 && doc.version != 2)) { console.error( `${file}: not a graph (version 2) or model (version 1) document` ); process.exit( 2 ); }
+    const before = doc.version == 2 ? hashes( doc ) : {};
     let n = doc.version == 2 ? graph( doc ) : model( doc );
-    if (doc.version == 2 && n > 0) n += repin( doc, file );
+    if (doc.version == 2 && n > 0) n += repin( doc, file, before );
     if (requireFull && doc.version == 2 && doc.requireFull !== true) { doc.requireFull = true; n++; }
     if (requireFull && doc.version == 1) { console.error( `${file}: --require-full is a flag of graph documents; a model document's sketches carry their own` ); process.exit( 2 ); }
     if (n == 0) continue;

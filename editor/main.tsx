@@ -25,7 +25,7 @@ import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
-import { starterSketch, dimensionsOf, setDimension, setParameter, addParameter } from "./sketch.js";
+import { starterSketch, dimensionsOf, setDimension, setInput, addParameter } from "./sketch.js";
 import { dress, PRESETS } from "./looks.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
@@ -1128,17 +1128,8 @@ function App() {
     }, [] );
 
     // parameter edits: previews move the value (and rebuild live when rebuilds are quick); a commit is an undo step
-    const setValue = ( id : string, k : string, v : ModelValue ) => {
-        const n = G().nodes[id];
-        // a sketch's parameter set on its card is the document's value (an input left alone reads it, #323); an expression
-        // is written on the node, as any input's
-        if (n.type == "sketch" && typeof v == "number" && n.sketch?.params?.[k] != null) {
-            setParameter( n, k, v );
-            if (n.in?.[k] != null) { const rest = { ...n.in }; delete rest[k]; n.in = rest; }
-            return;
-        }
-        n.in = { ...n.in, [k] : v };
-    };
+    // a sketch's parameter set on its card goes to its document unless the node overrides it (editor/sketch.ts, #323)
+    const setValue = ( id : string, k : string, v : ModelValue ) => setInput( G().nodes[id], k, v );
     const edit : Edit = {
         preview : ( id, k, v ) => { setValue( id, k, v ); if (liveMode) evaluate(); },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
