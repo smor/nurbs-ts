@@ -104,7 +104,10 @@ export interface DependentGroup {
     readonly group : readonly string[];
 }
 
-/** The diagnosis of a system at a point. */
+/**
+ * The diagnosis of a system at a point. `fixedRelative` and `rigidParts` accept only the very object `diagnose`
+ * returned: they read private copies kept for it, so a copy of its fields, however exact, is refused.
+ */
 export interface Diagnosis {
     /** The number of variables (the columns of the full Jacobian). */
     readonly variables : number;

@@ -437,6 +437,17 @@ describe("diagnose (packages/constraints, #321)", function(){
 			d.displacements[0].of.should.eql([ { motion : 'up', weight : 1 } ]);
 			Array.from(d.displacements[0].vector).should.eql([ 0, 1.7e308 ]);
 		});
+		it('a motion (1.3e308, 1.3e308), whose length overflows, is the displacement and keeps the part rigid', function(){
+			// x = y leaves one free direction, (1, 1); the client's motion moves along it, so it is a displacement, not a
+			// flexion, and x, y are fixed relative to each other (the rigidity queries read the same unit motion)
+			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
+			s.equation('x = y', x.expr.minus(y.expr));
+			var d = lib.diagnose(s, [ 0, 0 ], { motions : [ { name : 'diagonal', velocity : [ 1.3e308, 1.3e308 ] } ] });
+			d.displacements.length.should.equal(1);
+			d.flexions.length.should.equal(0);
+			lib.fixedRelative(d, [ x ], [ y ]).should.be.true();
+			lib.rigidParts(d, [ { name : 'X', variables : [ x ] }, { name : 'Y', variables : [ y ] } ]).should.eql([ { elements : [ 'X', 'Y' ] } ]);
+		});
 		it('two fixes of one variable conflict as soon as their values differ, as in the elimination, even by 5e-11', function(){
 			var s = new lib.System(); var x = s.variable('x', 0);
 			s.fix('x = 0', x, 0); s.fix('x = 5e-11', x, 5e-11);
