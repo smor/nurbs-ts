@@ -150,7 +150,8 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
     for (let i = 0; i < n; i++)
         if (!Number.isFinite( at( values, i ) )) throw new Error( `diagnose: the value of "${el( vars, i ).name}" is not finite` );
     // a copy of the motions: the report and the rigidity queries on it never see a later change to the caller's arrays
-    const motions : Motion[] = ( options.motions ?? [] ).map( m => ( { name : m.name, velocity : Float64Array.from( m.velocity ) } ) );
+    // (read by index, as the type says, never through an iterator)
+    const motions : Motion[] = ( options.motions ?? [] ).map( m => ( { name : m.name, velocity : copy( m.velocity ) } ) );
     for (const m of motions) {
         if (m.velocity.length !== n) throw new Error( `diagnose: the motion "${m.name}" gives ${String( m.velocity.length )} velocities for ${String( n )} variables` );
         for (let i = 0; i < n; i++)
@@ -305,21 +306,41 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
         } );
     } );
 
-    return {
+    const report : Diagnosis = {
         variables : n, rank : r, freedom : n - r, displacements, flexions, groups,
         independent : chosen.map( i => el( rows, i ).name ), rankGap : r - chosen.length, notFinite,
-        singularValues : s.values, kernel, motions, names,
+        singularValues : s.values, kernel : kernel.map( copy ), motions : motions.map( m => ( { name : m.name, velocity : copy( m.velocity ) } ) ), names,
     };
+    // the rigidity queries read their own copies, so a caller that edits the report's arrays changes no later answer
+    queries.set( report, { kernel : kernel.map( copy ), units : unitsOf( motions ) } );
+    return report;
 }
+
+// the private copies the rigidity queries read, per report
+const queries = new WeakMap<Diagnosis, { readonly kernel : readonly Float64Array[]; readonly units : readonly Float64Array[] }>();
+function snapshot( d : Diagnosis ) : { readonly kernel : readonly Float64Array[]; readonly units : readonly Float64Array[] } {
+    const q = queries.get( d );
+    if (q === undefined) throw new Error( "fixedRelative, rigidParts: the report was not made by diagnose" );
+    return q;
+}
+function copy( v : ArrayLike<number> ) : Float64Array { return Float64Array.from( { length : v.length }, ( _, i ) => at( v, i ) ); }
 
 /**
  * Whether the variables `a` and `b` (two elements: a point's coordinates, a line's parameters) are fixed relative to
  * each other in a diagnosed system: whether their union is a rigid part. A part Y is rigid when every free direction,
  * restricted to Y, is the restriction of a motion of the whole (Foufou and Michelucci 2012, propositions 5 and 6): the
  * free directions add nothing to the motions there. Without motions, rigid means that no free direction moves Y.
+ * Throws on a report not made by `diagnose` or a variable of another system. Like `rigidParts`, it reads the report's
+ * own private copies of the kernel and the motions, never the arrays the report exposes.
  */
 export function fixedRelative( d : Diagnosis, a : readonly Variable[], b : readonly Variable[] ) : boolean {
-    return rigid( d, [...a, ...b].map( v => v.index ) );
+    return rigid( d, [...a, ...b].map( v => columnOf( d, v ) ) );
+}
+
+// the column of a variable in a report; throws on a variable of another system (by its index and name)
+function columnOf( d : Diagnosis, v : Variable ) : number {
+    if (d.names[v.index] !== v.name) throw new Error( `the variable "${v.name}" is not one of the diagnosed system's` );
+    return v.index;
 }
 
 /** A named element of a system: a point, a line, a circle, by the variables that describe it. */
@@ -346,9 +367,9 @@ export interface RigidPart {
  * O(e²) rigidity tests of small matrices for e elements, enough for a sketch.
  */
 export function rigidParts( d : Diagnosis, elements : readonly Element[] ) : readonly RigidPart[] {
-    const motions = unitMotions( d );
+    const motions = snapshot( d ).units;
     const full = rankOfVectors( motions, d.variables, RANK_TOLERANCE, true );
-    const cols = elements.map( e => e.variables.map( v => v.index ) );
+    const cols = elements.map( e => e.variables.map( v => columnOf( d, v ) ) );
     const parts : number[][] = [];
     const covered = ( ids : readonly number[] ) : boolean => parts.some( p => ids.every( i => p.includes( i ) ) );
     const sees = ( ys : readonly number[] ) : number => rankOfVectors( motions.map( m => restrict( m, ys ) ), ys.length, RANK_TOLERANCE, true );
@@ -396,14 +417,15 @@ export function rigidParts( d : Diagnosis, elements : readonly Element[] ) : rea
 // here), so the ranks of their restrictions are judged against an absolute RANK_TOLERANCE: rounding noise on fixed
 // variables (1e-18) is then zero, and the answer does not depend on the unit of the coordinates.
 function rigid( d : Diagnosis, ys : readonly number[] ) : boolean {
-    const ms = unitMotions( d ).map( m => restrict( m, ys ) );
-    const ks = d.kernel.map( k => restrict( k, ys ) );
+    const q = snapshot( d );
+    const ms = q.units.map( m => restrict( m, ys ) );
+    const ks = q.kernel.map( k => restrict( k, ys ) );
     return rankOfVectors( [...ms, ...ks], ys.length, RANK_TOLERANCE, true ) === rankOfVectors( ms, ys.length, RANK_TOLERANCE, true );
 }
 
 // the client's motions scaled to unit length; a motion that moves nothing stays zero
-function unitMotions( d : Diagnosis ) : Float64Array[] {
-    return d.motions.map( m => { const v = Float64Array.from( m.velocity ), l = length( v ); return l > 0 ? v.map( x => x / l ) : v; } );
+function unitsOf( motions : readonly Motion[] ) : Float64Array[] {
+    return motions.map( m => { const v = Float64Array.from( m.velocity ), l = length( v ); return l > 0 ? v.map( x => x / l ) : v; } );
 }
 
 // whether the constraints named can all hold: solved alone, from the point, every one held

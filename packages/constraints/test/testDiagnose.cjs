@@ -2,7 +2,7 @@ var should = require('should');
 var lib = require('@nurbs-ts/constraints');
 var { sketch, seeded, jacksonOwen } = require('./support/sketch2d.cjs');
 var { bits } = require('./support/systems.cjs');
-var budget = require('../../../test/support/budget.cjs');
+var perf = require('../../../test/support/perf.cjs');
 
 // The diagnosis (#321): the rank of the full Jacobian at the solved point, its free directions split into displacements
 // and flexions, its dependent groups as fundamental circuits in document order (redundant or in conflict), and the
@@ -441,7 +441,7 @@ describe("diagnose (packages/constraints, #321)", function(){
 			var d = lib.diagnose(s, lib.solve(s).values);
 			d.groups.length.should.equal(300);
 			d.groups[299].should.eql({ kind : 'redundant', constraint : 'x299 again', group : [ 'x299 fixed', 'x299 again' ] });
-			(Date.now() - t0).should.be.below(budget(3000));
+			(Date.now() - t0).should.be.below(perf(3000));
 		});
 		it('a motion of huge or tiny size is still a motion', function(){
 			var s = new lib.System(); s.variable('x', 0);
@@ -471,6 +471,16 @@ describe("diagnose (packages/constraints, #321)", function(){
 			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
 			var d = lib.diagnose(s, [ 0, 0 ], { motions : [ { name : 'a', velocity : [ 1, 0 ] }, { name : 'b', velocity : [ 1, 1.7e-9 ] } ] });
 			lib.rigidParts(d, [ { name : 'e', variables : [ x, y ] } ]).should.eql([ { elements : [ 'e' ] } ]);
+		});
+		it('the rigidity queries read their own copies, and refuse a variable of another system', function(){
+			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
+			s.fix('x = 0', x, 0);
+			var d = lib.diagnose(s, [ 0, 0 ]);
+			lib.fixedRelative(d, [ x ], []).should.be.true();
+			d.kernel.forEach(function(k){ k.fill(0); });
+			lib.fixedRelative(d, [ y ], []).should.be.false();
+			var other = new lib.System(); other.variable('a', 0); var b = other.variable('b', 0);
+			(function(){ lib.fixedRelative(d, [ b ], []); }).should.throw(/not one of the diagnosed system/);
 		});
 		it('gives the same bits twice', function(){
 			var a = diagnosed(rectangle(12)).d, b = diagnosed(rectangle(12)).d;
