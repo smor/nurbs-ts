@@ -1,0 +1,15 @@
+# Planning notes
+
+The GSD notes of the milestones: `PROJECT.md`, `REQUIREMENTS.md`, `ROADMAP.md`, `STATE.md`, and each phase's
+research, plans, summaries and handoffs under `phases/`. Only the Markdown is kept on main. The measurements, logs
+and pictures the notes cite (timing runs, traces, screenshots, check-page data) are kept, with the notes as they were,
+under two tags:
+
+- `archive/m1-phase2-plan`: the branch `claude/m1-phase2-plan` at fc1a648, phases 1, 2 and 4 with all their data;
+- `archive/milestone-one-engine-one-view`: the retired milestone branch at e6ece65.
+
+Read a cited file with `git show archive/m1-phase2-plan:.planning/phases/02-scene/<file>`.
+
+The owner's decision of 2026-12-13 (#355, issuecomment-7675190510): a milestone's phases land on main by pull request
+on short branches, each in its own worktree; the planning notes land on main too. A milestone branch only when work
+cannot land in safe pieces.
