@@ -3,11 +3,12 @@
 //
 // The hook (.githooks/pre-push) pipes git's pre-push lines here, one per ref: `<local ref> <local sha> <remote ref>
 // <remote sha>`. Each ref's commit is vouched for in one of three ways:
-//   - HEAD, with nothing beside it in the working tree: `npm run gate:fast` runs in place, as it always has. Changes
-//     beside HEAD, tracked or untracked (ignored files do not count), refuse the push: gate:fast would test them, the
-//     push does not send them. Commit or stash them;
-//   - another commit whose `Tested-Tree:` trailer names its own tree: it was gated on exactly that tree when it was
-//     committed (`wb commit` writes the trailer from its gate run), so it passes without a second run;
+//   - a commit whose `Tested-Tree:` trailer names its own tree, HEAD included: it was gated on exactly that tree when
+//     it was committed (`wb commit` writes the trailer from its gate run), so it passes without a second run. What lies
+//     beside HEAD in the working tree does not matter then: nothing runs in place, and the push sends the tested tree;
+//   - HEAD without such a trailer, with nothing beside it in the working tree: `npm run gate:fast` runs in place.
+//     Changes beside HEAD, tracked or untracked (ignored files do not count), refuse the push: gate:fast would test
+//     them, the push does not send them. Commit or stash them;
 //   - any other commit (`git push origin other:branch`, a landing that `wb land` retested on a newer main, which keeps
 //     the old trailer): gate:fast runs on it in a scratch worktree, after its own `npm ci --prefer-offline` and a build.
 // An annotated tag counts by the commit it names. A delete (local sha all zeros) sends no tree and is not tested; a push
@@ -57,8 +58,10 @@ const elsewhere = new Map();   // commit -> the remote refs it goes to
 for (const [ localRef, sha, remoteRef ] of sent) {
 	const commit = commitOf(sha);
 	if (commit === null) problems.push(`${localRef} (${sha.slice(0, 8)}) is not a commit: there is no tree gate:fast could test.`);
-	else if (commit === head) inPlace.push(short(remoteRef));
+	// the trailer first, so a HEAD that already passed on this very tree is not gated a second time (the owner's
+	// decision on #340, 2026-12-13, extended to HEAD the same day)
 	else if (testedTree(commit) === git('rev-parse', `${commit}^{tree}`)) vouched.push(`${short(remoteRef)} (${commit.slice(0, 8)})`);
+	else if (commit === head) inPlace.push(short(remoteRef));
 	else elsewhere.set(commit, [ ...(elsewhere.get(commit) ?? []), short(remoteRef) ]);
 }
 if (inPlace.length > 0) {

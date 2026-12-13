@@ -31,11 +31,12 @@ on the PATH set there, or the night fails at once with `command not found` (507'
 `scripts/push-gate.mjs` (#340), which vouches for the commit each pushed ref points to (its tip, not every commit
 below it, as for a PR), not for the folder that is checked out:
 
-- `HEAD`, with nothing beside it in the working tree: `gate:fast` runs in place, as before. A tracked change or an
-  untracked file beside `HEAD` (ignored files, such as `dist/`, do not count) refuses the push and is named, since
-  `gate:fast` would test it and the push does not send it: commit it, or `git stash -u`;
-- another commit whose `Tested-Tree:` trailer names its own tree (what `wb commit` writes from its gate run): it passed
-  on exactly that tree, and is not run again;
+- a commit whose `Tested-Tree:` trailer names its own tree (what `wb commit` writes from its gate run), `HEAD`
+  included: it passed on exactly that tree, and is not run again (the owner's decision of 2026-12-13 on #340, extended
+  to `HEAD` the same day). Nothing runs in place then, so what lies beside `HEAD` in the working tree does not matter;
+- `HEAD` without such a trailer, with nothing beside it in the working tree: `gate:fast` runs in place. A tracked
+  change or an untracked file beside `HEAD` (ignored files, such as `dist/`, do not count) refuses the push and is
+  named, since `gate:fast` would test it and the push does not send it: commit it, or `git stash -u`;
 - any other commit (`git push origin other:branch`, or a landing that `wb land` retested on a newer main, which keeps
   the old trailer): `gate:fast` runs on it in a scratch worktree, after its own `npm ci --prefer-offline` and a build (a link to this
   checkout's `node_modules` would lead the workspace packages back here), and the worktree is removed afterwards;
