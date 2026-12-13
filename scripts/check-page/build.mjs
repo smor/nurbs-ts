@@ -59,8 +59,23 @@ const BLOCK = name => new RegExp(`^<!--${name}-->\\n[\\s\\S]*?^<!--/${name}-->\\
 const KEEP = name => new RegExp(`^<!--/?${name}-->\\n`, 'gm');
 
 /**
+ * A script's text made safe to put inside an inline `<script>` element: every `</script` (in any case) becomes
+ * `<\/script`, which reads the same inside a JavaScript string, template, regular expression or comment, the only
+ * places it can occur. A text holding `<!--` or `<script` is refused instead of changed, since in some of those places
+ * no escape reads the same (a regular expression with the `u` flag refuses `\!`), and either could put the HTML parser
+ * in a state where the element does not end where it should.
+ */
+export function inlineScript(text) {
+	const bad = /<!--|<script/i.exec(text);
+	if (bad) throw new Error(`refused: the script holds "${bad[0]}" at ${bad.index}, which an inline <script> element cannot hold safely`);
+	return text.replace(/<\/(script)/gi, '<\\/$1');
+}
+
+/**
  * The page: the template with the data and texts put in. `viewer` is the bundled scene viewer (`bundleSceneViewer()`),
- * needed when the data has a `sceneFile`: it is put in as a base64 data URL, so that no sequence in it can close the tag.
+ * needed when the data has a `sceneFile`: it is put in as the text of an inline script (`inlineScript`). It was a
+ * base64 `data:` URL before, which claude.ai's content security policy refuses for scripts (only inline scripts and
+ * a few CDNs may run there), so the published page showed "the glTF viewer did not load".
  */
 export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
@@ -70,7 +85,7 @@ export function page(data, texts, template = readFileSync(path.join(here, 'page.
 	const put = {
 		__TITLE__: () => escapeHtml(texts.title || 'Check page'),
 		__DATA__: () => scriptJson({ data, texts }),
-		__VIEWER__: () => 'data:text/javascript;base64,' + Buffer.from(viewer || '', 'utf8').toString('base64'),
+		__VIEWER__: () => inlineScript(viewer || ''),
 	};
 	return template.replace(/__TITLE__|__DATA__|__VIEWER__/g, k => put[k]());
 }
