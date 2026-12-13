@@ -310,7 +310,7 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		(function () { S.timeRow({ before: [ 1, 2, 3 ], after: [ 1, 2, 3 ], sceneMs: 0 }); }).should.throw(/3 runs, an odd count/);
 	});
 
-	it('reads a worker that is slow on every 2nd edit in both orders, where the alternating order put it in one (#194)', function () {
+	it('reads two workers slow on every 2nd and every 3rd edit (run 16\'s pattern) within 0.5% in both orders, where the alternating order read +50% in one; one worker alone slow on every 2nd edit is read in one order in both (#194)', function () {
 		// the after build timed against itself; the second browser's worker collects every 2nd edit (+500 ms on its runs
 		// 2, 4, 6, ...), the first's every 3rd (+500 ms on its runs 3, 6, 9, ...), whatever the order: run 16's pattern
 		var a = [], b = [];
@@ -329,6 +329,15 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		Math.abs(tm.beforeFirst.added).should.be.below(0.005);
 		Math.abs(tm.afterFirst.added).should.be.below(0.005);
 		Sp.selfTestVerdict(tm).ok.should.be.true();
+		// the limit (docs/check-pages.md): one browser alone slow on every 2nd edit leaves 6 of one order's 11 runs slow, and
+		// that order's median reads it in the Thue-Morse order as in the alternating one
+		var c = [], d = [];
+		for (var k = 0; k < 22; k++) { c.push(1000 + k % 2); d.push(1000 + ((k + 1) % 2 === 0 ? 500 : 0) + k % 3); }
+		[ Sp.thueMorse, Sp.order ].forEach(function (ord) {
+			var r = Sp.balanced(c, d, ord);
+			Math.max(r.beforeFirst.added, r.afterFirst.added).should.be.above(0.4);
+			Sp.selfTestVerdict(r).ok.should.be.false();
+		});
 		// timeRow uses the browser's order; given 'alternating' it reads an old record as it was made
 		S.timeRow({ before: a, after: b, sceneMs: 1 }).added.should.equal(tm.added);
 		S.timeRow({ before: a, after: b, sceneMs: 1, order: 'alternating' }).added.should.equal(alt.added);

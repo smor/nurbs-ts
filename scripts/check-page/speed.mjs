@@ -155,9 +155,11 @@ const ones = j => { let c = 0; for (let x = j; x > 0; x = Math.floor(x / 2)) c +
  * Zeichenreihen", 1912; E. Prouhet, 1851): before, after, after, before, after, before, before, after, ... Runs 2k and
  * 2k + 1 always differ (t(2k + 1) = 1 - t(2k)), so every even count has each build first in exactly half its runs, with no
  * padding. And t(2k) = t(k): the runs of every second edit follow the same sequence again, so an effect that comes back
- * every 2nd (or 4th, 8th) edit of one build falls in both orders alike, where the alternating `order` put all of it in
- * one (the browser's "Appliance lid", docs/check-pages.md). Every 3rd run is split less evenly (for 22 runs: 7 and 1,
- * 6 and 1, 4 and 3, by offset), though never all in one order; the self-test is what shows whether that is enough.
+ * every 2nd (or 4th, 8th) edit of one build falls in both orders (6 and 5 for 22 runs), where the alternating `order`
+ * put all of it in one (the browser's "Appliance lid", docs/check-pages.md). Every 3rd run is split less evenly (for 22
+ * runs: 7 and 1, 1 and 6, 3 and 4, by offset), though never all in one order. With 11 runs an order, a 6 and 5 split still
+ * leaves most of one order's runs slow when only one build has such a period: the order's median then reads it (the
+ * limit written in docs/check-pages.md); the self-test, and the two orders shown under each row, are what show it.
  */
 export const thueMorse = n => Array.from({ length: n }, (_, j) => ones(j) % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]);
 

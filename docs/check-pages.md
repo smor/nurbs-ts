@@ -225,7 +225,8 @@ exactly as two builds are timed: any difference it reads comes from the tool or 
 3. **Pairs in alternating order, an even count.** Run j is a pair: before then after when j is even, after then before when
    j is odd. The count must be even and at least 8 (`--runs`, 42 by default, as the tables of this phase), so that each
    build runs first in exactly half of the pairs. *Guards against:* a drift of the machine (heat, another program) falling
-   on one build only.
+   on one build only. The browser takes turns in another order with the same halves, the Thue-Morse sequence (below, "The
+   browser's run order"), because a worker there collects every 2nd or 3rd edit.
 4. **Many pairs of processes per sample** (`--processes`, 21 by default: 42 runs are 21 pairs of new processes with 2
    runs each, one in each order, each pair warmed up and with its own two discarded runs). *Guards against:* two
    processes of one build differing in speed for their whole life, which no number of runs inside them averages out
@@ -392,8 +393,51 @@ Every scene of every editor sample is the same, byte for byte (`samebytes.mjs`: 
 against the new one read -0.49% on the box (28 runs over 7 pairs of processes); the before build against the new one read
 3.93% (before first +4.23%, after first +3.63%, 42 runs over 21 pairs).
 
+### The browser's run order: a worker that collects every 2nd edit
+
+**Seen (run 16, 2026-12-13).** At 1c5e0f5, with the browser's self-test on box less a cone passing (-0.39% / +0.48%),
+the viewer's "Appliance lid" read 13.88%: before first -6.16%, after first +33.93%. Over all 22 runs the means were
+1273.3 ms before and 1284.1 ms after (+0.85%).
+
+**Cause.** Each browser's worker made a slow edit, about 1.55 s against 1.08 s, at a fixed period of its own edits: in
+run 16 the before build on its runs 3, 6, 9, ... and the after build on runs 2, 4, 6, .... The extra time is in the
+worker's reply, so it is the worker's own work between edits, its garbage collection under Chrome's schedule. In run 5
+(57d1242) the periods were the other way round (before every 2nd, after on 6, 12, 15, 18, 21), so the period comes from
+the heap's state on the day, not from a build. The alternating order put a build's every 2nd run in one order alone: all
+the after build's slow edits fell in the after-first pairs, two thirds of those pairs' differences were +500 ms, and that
+order's median moved by 40%. The balanced estimate cancels a cost that the order adds to both builds alike, not one that
+lines up with the order. The after build timed against itself on that sample read +0.48% before first and +40.66% after
+first (balanced 20.57%): the self-test refuses it (`02-08-trace13/lid-aa.log`).
+
+**The fix** (the owner's decision of 2026-12-13 on #194, issuecomment-7670186422): the browser takes turns in the
+Thue-Morse order, before first in run j when the number of ones in j's binary digits is even: before, after, after,
+before, after, before, before, after, .... Runs 2k and 2k + 1 always differ, so each build runs first in exactly half of
+any even count. And t(2k) = t(k): the runs of every 2nd edit follow the sequence again, so they split between the orders
+6 and 5 for 22 runs (every 4th and 8th likewise), where the alternating order put them 11 and 0. Every 3rd run splits
+7 and 1, 1 and 6, 3 and 4 for 22 runs, by where it starts, where the alternating order split it evenly. The Node table
+keeps the alternating order: its predictable schedule and settling edits give every timed edit the same history, and its
+12 self-tests passed.
+
+**What it fixes, and what it does not.** When both browsers' workers are periodic, as in run 16, their slow edits now
+fall in both orders, and the pairs where both are slow, or neither, cancel: run 16's pattern (one browser slow every 2nd
+edit, the other every 3rd) reads 0.10% in both orders, against +49.85% in one order before (testScreens). But each order
+has 11 runs, an odd count, and a 6 and 5 split leaves 6 of one order's 11 runs slow when only one browser is periodic: that
+order's median then lands on the slow side, in the Thue-Morse order as in the alternating one (a fake with one browser
+slow every 2nd edit reads +50% in one order in both; slow every 3rd from run 1 or run 2, it reads +50% in one order in the
+Thue-Morse order and 0.2% in the alternating one). The median of an order of which about half the runs are slow is
+decided by one run either way, whatever the order. This is written as a limit below.
+
+**The check.** Run 16's recorded runs, read in the Thue-Morse order (`02-08-trace13/reorder.mjs`, valid because the slow
+edits come by each worker's own count, not by the order): Appliance lid -4.72% (-3.93% / -5.50%), and its A/A +0.95% /
++3.08%. Measured in the new order, the after build against itself on Appliance lid read -0.18% before first and -0.38%
+after first (22 runs, 6d16eb1, `02-08-trace13/lid-aa-tm.log`), although its two browsers' medians were 1301.3 ms and
+1100.7 ms: both browsers were periodic, and the paired differences cancelled in both orders.
+
 ### Why these settings
 
+- The browser takes turns in the Thue-Morse order (the owner's decision of 2026-12-13, issuecomment-7670186422) because a
+  worker's garbage collection every 2nd edit lined up with the alternating order (above). It keeps the property the owner
+  asked for, each build first in exactly half of the runs, and its limit is written below.
 - `--settle on` is the default because it is what removed the fourth effect, and with it every timed edit of a pair has
   the same history. It doubles the edits of a sample.
 - `--gc predictable` is the default because it is the only setting that removed both effects, and the only one that kept
@@ -432,7 +476,8 @@ node scripts/check-page/speed.mjs --before "$BEFORE" --only "Pottery of ancient 
   --edit nodes.EBA_cup.in.outer --processes 3 --out speed-pottery.json
 # the viewer's scene times (a few minutes)
 node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json
-# The browser: its self-test on the quickest editor sample, then every sample of both apps (about 70 minutes)
+# The browser, in the Thue-Morse order: its self-test on the quickest editor sample, then every sample of both apps
+# (about 55 minutes)
 node scripts/check-page/screens.mjs --app editor,viewer --before "$BEFORE" --time 22 --scene-times speed.json \
   --timeout 1800 --out times
 npm run check-page -- --texts texts.json --out index.html --speed speed.json --times times/times.json ...
@@ -464,6 +509,14 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
   a 1.5 s edit. The browser band, where the worker waits between edits beside the page, is the measure of that.
 - **Which samples the self-test covers.** Run on all the samples at once, it covers those under a second; run one sample at
   a time (as above, and as this phase's tables), every sample has its own, the long ones included.
+- **A browser whose worker alone is slow on about half its edits is not cancelled.** With 11 runs in each order, the
+  Thue-Morse order splits a build's every 2nd run 6 and 5, and its every 3rd run from run 1 or 2 as 7 and 1 or 1 and 6: if
+  only one browser has such a period, one order's median lands on its slow side and that order reads about +40% or -40%.
+  The browser's self-test runs on the quickest editor sample only, so on another sample it is the row's two orders, shown
+  under its verdict, that show such a case: they disagree by tens of percent. A slow before browser would make the row
+  read low, so a row whose orders disagree like that is not decided by the measurement, whatever its verdict says.
+- **The median reads the typical edit.** A slow edit every 2nd or 3rd edit of the same build is in the means but not in
+  the medians; the medians and the verdict read the edit the user usually waits for.
 - **One machine, one Node, one Chrome.** The numbers are of the machine the page names.
 
 ### References
@@ -473,6 +526,10 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
   iterations within each process; and note that variation between processes (execution, in their terms) is a level of its
   own, which iterations inside one process do not average out. The second is the limit "one process per build per sample"
   above.
+- Axel Thue, "Uber die gegenseitige Lage gleicher Teile gewisser Zeichenreihen", Skrifter udgivne af Videnskabs-Selskabet
+  i Christiania, 1912, and Jean-Paul Allouche and Jeffrey Shallit, "The ubiquitous Prouhet-Thue-Morse sequence", in
+  Sequences and Their Applications (SETA '98), Springer, 1999: the sequence the browser takes turns in, and its
+  properties t(2k) = t(k) and t(2k + 1) = 1 - t(2k).
 - V8's flag list (`node --v8-options`): `--predictable-gc-schedule`, `--single-threaded-gc`, `--trace-gc`.
 - Node's `process.cpuUsage()` and `process.resourceUsage()` (minor page faults, context switches), which `pot-cpu.mjs`
   reads around each timed edit.
@@ -613,8 +670,10 @@ no `--before` or no `--scene-times`, are refused before any browser starts; dirt
 How it measures:
 
 - Per sample, one Chrome per build, each on a fresh profile, opens the sample as for a picture and waits until the app has
-  finished. Then 2 warm-up edits per build, dropped, and N timed ones, the builds taking turns as in speed.mjs (before then
-  after on even runs, after then before on odd ones). Meanwhile the other build's window is minimized, so its page is hidden
+  finished. Then 2 warm-up edits per build, dropped, and N timed ones, the builds taking turns in the Thue-Morse order
+  (`BROWSER_ORDER`, speed.mjs `thueMorse`: before then after in run j when j has an even number of ones in binary, after
+  then before otherwise; "The browser's run order", above). times.json records the order (`order`); a record without one
+  was made in the alternating order, and the page reads it so. Meanwhile the other build's window is minimized, so its page is hidden
   and draws nothing (the viewer draws every frame); a page is woken, given its frames and half a second, before its edit.
 - The editor's edit: the field that shows the number or text the speed table edits for that sample (its row's `edit.path`,
   so that Node and the browser time the same change; the first `number` node's value when there is no row) is found in the
