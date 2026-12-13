@@ -20,7 +20,7 @@
 // argument goes back in a preallocated array rather than a new [y0, y1] per call; and kCos takes x/4 with its low word
 // cleared by an exact floor rather than by writing the word. Every operation on the result path is fdlibm's, in its
 // order, so every result is bit for bit what the line-by-line port gave: test/testFdlibm.cjs checks a digest of sin,
-// cos and tan at about 440,000 arguments against the one recorded before the change.
+// cos and tan at about 650,000 arguments against the one recorded before the change.
 
 const F = new Float64Array( 1 ), W = new Int32Array( F.buffer );
 // the index of the high word: the typed arrays use the machine's byte order
