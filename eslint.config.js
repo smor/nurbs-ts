@@ -3,7 +3,8 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-    { ignores: [ "dist/", "packages/*/dist/", "node_modules/", "docs/", "out/", "scratch/", "examples/", "playground/dist/", "viewer/dist/", "editor/dist/", ".claude/", "**/*.cjs", "**/*.mjs" ] },
+    // .claude/ holds workbench's lanes and nightly worktree, whole checkouts linted on their own; .cache/ its state
+    { ignores: [ "dist/", "packages/*/dist/", "node_modules/", "docs/", "out/", "scratch/", "examples/", "playground/dist/", "viewer/dist/", "editor/dist/", ".claude/", ".cache/", "**/*.cjs", "**/*.mjs" ] },
     js.configs.recommended,
     ...tseslint.configs.recommended,
     // the rules that read the types, on the library (#299): today's problems are held in eslint-suppressions.json, so a
