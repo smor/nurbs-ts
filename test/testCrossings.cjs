@@ -368,6 +368,43 @@ describe('Crossings of plane curves (#327)', () => {
 			(again[0].u1[1] - again[0].u1[0]).should.be.approximately(4, 1e-12);
 		});
 
+		it('a closed curve whose domain does not start at 0 measures a stretch at its seam (no endless recursion)', () => {
+			// found by CodeRabbit: with knots from 0.1 to 0.4, round-off at the seam bounced the length between two periods
+			const t = 1 / 1024;
+			const sq = { degree : 1, knots : [ 0.1, 0.1, 0.2, 0.25, 0.3, 0.4, 0.4 ],
+				controlPoints : [ [ 0, 0, 1 ], [ 1, 0, 1 ], [ 1, 1, 1 ], [ 0, 1, 1 ], [ 0, 0, 1 ] ] };
+			for (const r of [ Crossings.of(nurbs(sq), seg([ -t, 0 ], [ -1, 0 ]), t), Crossings.of(seg([ -t, 0 ], [ -1, 0 ]), nurbs(sq), t) ]) {
+				r.should.have.length(1);
+				r[0].should.match({ kind : 'point', contact : 'end' });
+			}
+		});
+
+		it('the square and the loop with a detour agree on their direction wherever the square\'s seam is', () => {
+			// found by CodeRabbit: with the square's seam facing the detour, its direction was read there (at right angles)
+			const t = 1 / 1024, d = 0.75 * t, c = 0.5 - 0.25 * t;
+			const poly = p => ({ degree : 1, knots : [ 0, ...p.map((_, i) => i), p.length - 1 ], controlPoints : p.map(q => [ q[0], q[1], 1 ]) });
+			const detour = poly([ [ 0.5 + d, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ], [ 0.5 - d, 0 ], [ 0.5 - d, -1 ], [ 0.5 + d, -1 ], [ 0.5 + d, 0 ] ]);
+			for (const square of [ poly([ [ 0, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ] ]), poly([ [ c, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ], [ c, 0 ] ]) ]) {
+				const r = Crossings.of(nurbs(square), nurbs(detour), t);
+				r.should.have.length(1);
+				r[0].should.match({ kind : 'overlap', sameDirection : true });
+				r[0].u1[0].should.be.approximately(8 - t, 1e-9);
+				r[0].u1[1].should.be.approximately(13 + t, 1e-9);
+			}
+		});
+
+		it('an open polyline that leaves a segment and comes back across a gap under 2·tol shares nothing across the gap', () => {
+			// found by CodeRabbit: the segment sees one zone, so the stretch between the polyline's two ends was an overlap,
+			// detour included. The polyline's own stretches of contact each hold one end: one end point each, in either order
+			const d = 0.75 * TOL;
+			const poly = p => ({ degree : 1, knots : [ 0, ...p.map((_, i) => i), p.length - 1 ], controlPoints : p.map(q => [ q[0], q[1], 1 ]) });
+			const b = nurbs(poly([ [ 1, 0 ], [ 5 - d, 0 ], [ 5 - d, -1 ], [ 5 + d, -1 ], [ 5 + d, 0 ], [ 9, 0 ] ])), a = seg([ 0, 0 ], [ 10, 0 ]);
+			const r = Crossings.of(a, b, TOL);
+			r.map(c => [ c.kind, c.contact, c.end1 ]).should.eql([ [ 'point', 'end', 'start' ], [ 'point', 'end', 'end' ] ]);
+			r.map(c => c.u0).should.eql([ 0.1, 0.9 ]);
+			Crossings.of(b, a, TOL).map(c => [ c.kind, c.contact, c.end0 ]).should.eql([ [ 'point', 'end', 'start' ], [ 'point', 'end', 'end' ] ]);
+		});
+
 		it('refuses curves that are not plane, not finite, or with a weight that is not positive', () => {
 			const lift = Make.polyline([ [ 0, 0, 0 ], [ 1, 1, 1 ] ]);
 			(() => Crossings.of(nurbs(lift), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'not-planar' });

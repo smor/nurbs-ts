@@ -100,6 +100,11 @@ and a radius and an arc larger; anything else is refused with a `CrossingError` 
   tangentially those ends are known only to about √(2·r·tol). Another, shorter contact of the second curve with the
   first is not reported separately, and in the other order (the curve with the detour first) the zone holds no curve
   end, so the rule makes it one point (zones are taken along the first curve).
+* **An overlap ends only at curve ends.** By the rule, an overlap runs between ends of the curves. A NURBS curve can
+  also leave contact in its middle, at a corner or by bending away: an L-shaped polyline whose first leg lies on a
+  segment gives one `end` point (its start), not an overlap, in either order. Likewise a curve that leaves the other
+  and comes back across a gap under `2·tol` is judged on each of its own stretches of contact, never as one stretch
+  through its detour. Segments, circles and arcs leave each other only at their ends, so this concerns NURBS only.
 * **A corner at a shallow angle can be an overlap.** Two segments meeting at 30° with their ends 1.9·tol apart stay
   within `tol` over more than `tol` along both: an overlap by the rule (in either order).
 * **Self-crossings** of one curve are not covered yet.

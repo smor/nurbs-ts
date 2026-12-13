@@ -121,6 +121,8 @@ const CLOSEST_SAMPLES_PER_DEGREE = 4;
 /** Chords per Bézier piece that measure a NURBS stretch's length (a lower bound of the arc length, exact on a polyline),
  * used to tell an overlap from a point and to pick an open curve's loop. */
 const LENGTH_CHORDS = 32;
+/** Samples inside a stretch at which the two curves' unit tangents are compared to tell their directions apart. */
+const DIRECTION_SAMPLES = 8;
 /** Degrees in a radian. */
 const DEGREES_PER_RADIAN = 180 / Math.PI;
 
@@ -152,6 +154,7 @@ const dot = ( a : P2, b : P2 ) : number => a[0] * b[0] + a[1] * b[1];
 const cross = ( a : P2, b : P2 ) : number => a[0] * b[1] - a[1] * b[0];
 const norm = ( a : P2 ) : number => Math.sqrt( dot( a, a ) );
 const dist = ( a : P2, b : P2 ) : number => norm( sub( a, b ) );
+const unit = ( a : P2 ) : P2 => { const n = norm( a ); return n > 0 ? [ a[0] / n, a[1] / n ] : a; };
 const clampTo = ( x : number, lo : number, hi : number ) : number => x < lo ? lo : x > hi ? hi : x;
 /** a[i], which the caller knows is there: a named failure if it is not. */
 function item<T>( a : readonly T[], i : number ) : T {
@@ -416,11 +419,16 @@ class NurbsTrack implements Track {
     public length( ua : number, ub : number ) : number {
         const T = this.hi - this.lo;
         if (this.closed) {
-            // both bounds into the period that holds the first, then split where the stretch crosses the seam
-            const k = Math.floor( (ua - this.lo) / T );
-            if (k !== 0) return this.length( ua - k * T, ub - k * T );
-            if (ub > this.hi) return this.length( ua, this.hi ) + this.length( this.lo, ub - T );
+            // both bounds into the period that holds the first (clamped, so round-off at the domain's ends cannot bounce
+            // between periods), then split where the stretch crosses the seam
+            const k = Math.floor( (ua - this.lo) / T ), w = ub - ua;
+            const a = k === 0 ? ua : Math.min( Math.max( ua - k * T, this.lo ), this.hi ), b = a + w;
+            if (b > this.hi) return this.length( a, this.hi ) + this.length( this.lo, b - T );
+            return this.span( a, b );
         }
+        return this.span( ua, ub );
+    }
+    private span( ua : number, ub : number ) : number {
         // chords within each Bézier piece, so a polyline's length is exact and corners are never cut
         const cuts = [ ua, ...this.pieces.map( P => P.b ).filter( b => b > ua && b < ub ), ub ];
         let s = 0;
@@ -563,32 +571,88 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
     }
     const out : Crossing[] = [];
     const norm0 = ( u : number ) : number => A.closed && u >= A.hi ? u - (A.hi - A.lo) : u;
-    const same = ( u : number ) : boolean => dot( A.tangent( u ), B.tangent( B.closest( A.at( u ) ).u ) ) > 0;
-    zones.forEach( ( z, i ) => {
-        const ev = item( events, i ).sort( ( a, b ) => a.uA - b.uA );
-        if (ev.length > 0) {
-            const lo = item( ev, 0 ), hi = item( ev, ev.length - 1 );
-            // an overlap is longer than tol along both curves, so the test reads the same in either order
-            // (on B, the stretch from the first event to the last, unwrapped the way it runs across a closed curve's seam)
-            const dir = same( (lo.uA + hi.uA) / 2 ), u1 = seam( B, lo.uB, hi.uB, dir );
-            if (A.length( lo.uA, hi.uA ) > tol && B.length( Math.min( ...u1 ), Math.max( ...u1 ) ) > tol) {
-                const s = norm0( lo.uA );
-                out.push( { kind : "overlap", u0 : [ s, s + hi.uA - lo.uA ], u1, sameDirection : dir } );
+    // do the curves run the same way over a stretch? Unit tangents compared at samples inside it, so that one sample at
+    // a corner (tangents at right angles) or across a gap of the other curve does not decide alone
+    const agree = ( P : Track, Q : Track, a : number, b : number ) : boolean => {
+        let sum = 0;
+        for (let k = 0; k < DIRECTION_SAMPLES; k++) {
+            const u = a + (b - a) * (k + 0.5) / DIRECTION_SAMPLES;
+            sum += dot( unit( P.tangent( u ) ), unit( Q.tangent( Q.closest( P.at( u ) ).u ) ) );
+        }
+        return sum > 0;
+    };
+    let zonesB : Zone[] | null = null;
+    // B's own stretches of contact with A inside [m, M] (unwrapped across a closed B's seam), joined over gaps shorter
+    // than the zones' resolution; the first and last reach m and M, which come from A's side
+    const piecesOfB = ( m : number, M : number ) : [number, number][] => {
+        zonesB ??= hooks.zonesOnB();
+        const T = B.hi - B.lo, found : [number, number][] = [];
+        for (const w of zonesB) for (const k of B.closed ? [ -1, 0, 1, 2 ] : [ 0 ]) {
+            const l = Math.max( m, w.ua + k * T ), h = Math.min( M, w.ub + k * T );
+            if (h >= l) found.push( [ l, h ] );
+        }
+        found.sort( ( x, y ) => x[0] - y[0] );
+        const joined : [number, number][] = [];
+        for (const f of found) {
+            const last = joined[joined.length - 1] as [number, number] | undefined;
+            if (last !== undefined && B.length( last[1], Math.max( last[1], f[0] ) ) <= tol * CROSSING_FLATNESS) last[1] = Math.max( last[1], f[1] );
+            else joined.push( [ f[0], f[1] ] );
+        }
+        if (joined.length === 0) return [ [ m, M ] ];
+        item( joined, 0 )[0] = m;
+        item( joined, joined.length - 1 )[1] = M;
+        return joined;
+    };
+    const one = ( e : EndEvent ) : CrossingPoint => ({ kind : "point", contact : "end", u0 : norm0( e.uA ), u1 : e.uB,
+        point0 : A.at( e.uA ), point1 : B.at( e.uB ), end0 : e.who === 0 ? e.end : null, end1 : e.who === 1 ? e.end : null });
+    // the results of a zone's end events (sorted along A)
+    const settle = ( ev : EndEvent[], z : Zone, whole : boolean ) : void => {
+        const lo = item( ev, 0 ), hi = item( ev, ev.length - 1 );
+        // an overlap is longer than tol along both curves, so the test reads the same in either order
+        // (on B, the stretch from the first event to the last, unwrapped the way it runs across a closed curve's seam)
+        const dir = agree( A, B, lo.uA, hi.uA ), u1 = seam( B, lo.uB, hi.uB, dir );
+        if (A.length( lo.uA, hi.uA ) > tol && B.length( Math.min( ...u1 ), Math.max( ...u1 ) ) > tol) {
+            const pieces = whole ? piecesOfB( Math.min( ...u1 ), Math.max( ...u1 ) ) : [];
+            if (pieces.length > 1) {
+                // B leaves A and comes back within 2·tol across the zone (a detour): the stretch between the events is
+                // not all shared. Each of B's own stretches of contact is judged by the rule on the events it holds
+                // (so the result is the same in either argument order); one that holds none is a touch
+                const at = ( v : number ) : number => clampTo( inZone( A, z, A.closest( B.at( v ) ).u ), lo.uA, hi.uA );
+                const ranges = pieces.map( ( [ l, h ] ) => { const pa = at( l ), pb = at( h ); return [ Math.min( pa, pb ), Math.max( pa, pb ) ] as const; } );
+                const held : EndEvent[][] = ranges.map( () => [] );
+                for (const e of ev) {
+                    let best = 0, gap = Infinity;
+                    ranges.forEach( ( [ a0, a1 ], k ) => {
+                        const g = e.uA < a0 ? a0 - e.uA : e.uA > a1 ? e.uA - a1 : 0;
+                        if (g < gap) { gap = g; best = k; }
+                    } );
+                    item( held, best ).push( e );
+                }
+                ranges.forEach( ( [ a0, a1 ], k ) => {
+                    const h = item( held, k );
+                    if (h.length > 0) { settle( h, z, false ); return; }
+                    const u = (a0 + a1) / 2, v = B.closest( A.at( u ) ).u;
+                    out.push( { kind : "point", contact : "touch", u0 : norm0( u ), u1 : v, point0 : A.at( u ), point1 : B.at( v ), end0 : null, end1 : null } );
+                } );
                 return;
             }
-            // an end of each curve, within tol of each other, is one corner; ends farther apart (two ends each lying on
-            // the other curve's inside, one zone) give one point each, so that point0 and point1 stay within tol
-            const a = ev.find( e => e.who === 0 ), b = ev.find( e => e.who === 1 );
-            const one = ( e : EndEvent ) : CrossingPoint => ({ kind : "point", contact : "end", u0 : norm0( e.uA ), u1 : e.uB,
-                point0 : A.at( e.uA ), point1 : B.at( e.uB ), end0 : e.who === 0 ? e.end : null, end1 : e.who === 1 ? e.end : null });
-            if (a !== undefined && b !== undefined) {
-                if (dist( A.at( a.uA ), B.at( b.uB ) ) <= tol) {
-                    out.push( { kind : "point", contact : "end", u0 : norm0( a.uA ), u1 : b.uB, point0 : A.at( a.uA ),
-                        point1 : B.at( b.uB ), end0 : a.end, end1 : b.end } );
-                } else out.push( one( a ), one( b ) );
-            } else out.push( one( a ?? (b as EndEvent) ) );
+            const s = norm0( lo.uA );
+            out.push( { kind : "overlap", u0 : [ s, s + hi.uA - lo.uA ], u1, sameDirection : dir } );
             return;
         }
+        // an end of each curve, within tol of each other, is one corner; ends farther apart (two ends each lying on
+        // the other curve's inside, one zone) give one point each, so that point0 and point1 stay within tol
+        const a = ev.find( e => e.who === 0 ), b = ev.find( e => e.who === 1 );
+        if (a !== undefined && b !== undefined) {
+            if (dist( A.at( a.uA ), B.at( b.uB ) ) <= tol) {
+                out.push( { kind : "point", contact : "end", u0 : norm0( a.uA ), u1 : b.uB, point0 : A.at( a.uA ),
+                    point1 : B.at( b.uB ), end0 : a.end, end1 : b.end } );
+            } else out.push( one( a ), one( b ) );
+        } else out.push( one( a ?? (b as EndEvent) ) );
+    };
+    zones.forEach( ( z, i ) => {
+        const ev = item( events, i ).sort( ( a, b ) => a.uA - b.uA );
+        if (ev.length > 0) { settle( ev, z, true ); return; }
         if (z.full) {
             // the first curve is closed and wholly in contact with the second. The overlap is the second curve's own
             // zone of contact with the first that is longest along it (by length, not parameter span): a whole period
@@ -596,8 +660,11 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
             // closed one, which only NURBS can; or a closed one that leaves the first in a detour) each end of that
             // zone is projected onto the first curve, and the turn between them is the whole one nearest a period
             // (just short of it when the second curve leaves before closing the loop, just past it when it runs over)
-            const dir = same( A.lo ), T = A.hi - A.lo;
-            const zb = hooks.zonesOnB().reduce<Zone | null>( ( m, w ) => m === null || B.length( w.ua, w.ub ) > B.length( m.ua, m.ub ) ? w : m, null );
+            zonesB ??= hooks.zonesOnB();
+            const T = A.hi - A.lo;
+            const zb = zonesB.reduce<Zone | null>( ( m, w ) => m === null || B.length( w.ua, w.ub ) > B.length( m.ua, m.ub ) ? w : m, null );
+            // the direction is read inside the shared stretch, never at A's seam (which may face a detour of B)
+            const dir = zb === null ? agree( A, B, A.lo, A.hi ) : agree( B, A, zb.ua, zb.ub );
             if (B.closed && (zb === null || zb.full)) {
                 const v = B.closest( A.at( A.lo ) ).u;
                 out.push( { kind : "overlap", u0 : [ A.lo, A.hi ], u1 : [ v, v + (dir ? 1 : -1) * (B.hi - B.lo) ], sameDirection : dir } );
