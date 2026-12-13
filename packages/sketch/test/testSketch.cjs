@@ -545,6 +545,17 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 			solve(Object.assign({}, doc, { constraints : doc.constraints.concat(r.missing) })).state.should.equal('full');
 		});
 
+		it('suggests no radius that is not positive: it could not be driven', function(){
+			// the centres fixed 2 apart from radii 1 and 5 drawn: the solve lands on c2 = -1, c1 = 3, the radii still free together
+			var doc = { sketch : 1, entities : [ P('O2', [ 10, 0 ]), { id : 'c2', kind : 'circle', centre : 'O2', radius : 1 }, P('O1', [ 0, 0 ]), { id : 'c1', kind : 'circle', centre : 'O1', radius : 5 } ],
+				constraints : [ fix('O1'), { kind : 'fixed', of : [ 'O2' ], at : [ 2, 0 ] }, { kind : 'tangent', of : [ 'c1', 'c2' ] } ] };
+			var r = solve(doc);
+			r.radii.c2.should.be.below(0);
+			r.missing.map(m => m.of[0]).should.eql([ 'c1' ]);
+			r.missingComplete.should.equal(true);
+			solve(Object.assign({}, doc, { constraints : doc.constraints.concat(r.missing) })).state.should.equal('full');
+		});
+
 		it('keeps a parameter named `__proto__`', function(){
 			var r = solve({ sketch : 1, params : JSON.parse('{"__proto__":10}'), entities : [ P('A', [ 0, 0 ]), P('B', [ 9, 0 ]) ],
 				constraints : [ fix('A'), { kind : 'horizontal', of : [ 'A', 'B' ] }, { kind : 'distance', of : [ 'A', 'B' ], value : '__proto__' } ] });

@@ -1143,12 +1143,17 @@ function missingDimensions( r : Reader, x : ArrayLike<number>, d : Diagnosis, fl
         && Math.sqrt( dist2( need( r.points.get( e.from ) ).at, need( r.points.get( e.to ) ).at ) ) > ZERO_LENGTH );
     for (const e of segments) {
         const A = need( r.points.get( e.from ) ), B = need( r.points.get( e.to ) );
-        candidates.push( { dim : { kind : "length", of : [e.id], value : Math.sqrt( dist2( pointAt( A, x ), pointAt( B, x ) ) ) }, g : () => gradient( d2( A, B ) ) } );
+        const value = Math.sqrt( dist2( pointAt( A, x ), pointAt( B, x ) ) );
+        if (!(value > ZERO_LENGTH)) continue; // a length of zero cannot be driven
+        candidates.push( { dim : { kind : "length", of : [e.id], value }, g : () => gradient( d2( A, B ) ) } );
     }
     for (const e of r.entities.values()) {
         if (e.kind !== "circle" && e.kind !== "arc") continue;
         const k = round( r, e.id, e.id, "" );
-        candidates.push( { dim : { kind : "radius", of : [e.id], value : radiusAt( r, k, x ) }, g : () => gradient( radius2( k ) ) } );
+        // a radius that is not positive cannot be driven (it would be refused): no suggestion
+        const value = radiusAt( r, k, x );
+        if (!(value > ZERO_LENGTH)) continue;
+        candidates.push( { dim : { kind : "radius", of : [e.id], value }, g : () => gradient( radius2( k ) ) } );
     }
     for (let i = 0; i < segments.length; i++)
         for (let j = i + 1; j < segments.length; j++) {
