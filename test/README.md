@@ -36,7 +36,7 @@ on the PATH set there, or the night fails at once with `command not found` (507'
 - another commit whose `Tested-Tree:` trailer names its own tree (what `wb commit` writes from its gate run): it passed
   on exactly that tree, and is not run again;
 - any other commit (`git push origin other:branch`, or a landing that `wb land` retested on a newer main, which keeps
-  the old trailer): `gate:fast` runs on it in a scratch worktree, after its own `npm ci --prefer-offline` (a link to this
+  the old trailer): `gate:fast` runs on it in a scratch worktree, after its own `npm ci --prefer-offline` and a build (a link to this
   checkout's `node_modules` would lead the workspace packages back here), and the worktree is removed afterwards;
 - an annotated tag counts by the commit it names; a delete (`git push origin :branch`) sends no tree and is not tested.
 

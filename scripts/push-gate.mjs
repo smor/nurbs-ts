@@ -8,7 +8,7 @@
 //   - another commit whose `Tested-Tree:` trailer names its own tree: it was gated on exactly that tree when it was
 //     committed (`wb commit` writes the trailer from its gate run), so it passes without a second run;
 //   - any other commit (`git push origin other:branch`, a landing that `wb land` retested on a newer main, which keeps
-//     the old trailer): gate:fast runs on it in a scratch worktree, after its own `npm ci --prefer-offline`.
+//     the old trailer): gate:fast runs on it in a scratch worktree, after its own `npm ci --prefer-offline` and a build.
 // An annotated tag counts by the commit it names. A delete (local sha all zeros) sends no tree and is not tested; a push
 // that only deletes runs no gate. A pushed object that is no commit (a bare tree or blob) is refused.
 //
@@ -26,8 +26,9 @@ if (args.length > 0 && args[0] !== '--run') {
 const gate = args.length > 0 ? args.slice(1) : [ 'npm', 'run', '--silent', 'gate:fast' ];
 // a scratch worktree gets its own install, as workbench's lanes do (`lanes.setup`): a link to this checkout's
 // node_modules would not do, since npm links the workspace packages there by relative paths, which would lead back to
-// this checkout's packages/ and test them instead of the commit's. A `--run` gate (the tests') needs no install
-const setup = args.length > 0 ? null : [ 'npm', 'ci', '--prefer-offline', '--no-audit', '--no-fund', '--silent' ];
+// this checkout's packages/ and test them instead of the commit's. Then one build: gate:fast's audit:tools runs before
+// its own build step and reports src/ files as unused when dist/ is missing. A `--run` gate (the tests') needs neither
+const setup = args.length > 0 ? [] : [ [ 'npm', 'ci', '--prefer-offline', '--no-audit', '--no-fund', '--silent' ], [ 'npm', 'run', '--silent', 'build' ] ];
 
 const git = (...a) => execFileSync('git', a, { encoding : 'utf8' }).trim();
 const ZERO = /^0+$/;
@@ -88,7 +89,7 @@ for (const [ commit, refs ] of elsewhere) {
 	git('worktree', 'add', '--detach', '-q', dir, commit);
 	try {
 		const run = cmd => spawnSync(cmd[0], cmd.slice(1), { stdio : 'inherit', cwd : dir, env : ownGit }).status === 0;
-		ok = (setup === null || run(setup)) && run(gate);
+		ok = setup.every(run) && run(gate);
 	} finally {
 		git('worktree', 'remove', '--force', dir);
 		rmSync(path.dirname(dir), { recursive : true, force : true });
