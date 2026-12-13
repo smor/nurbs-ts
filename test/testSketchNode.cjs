@@ -369,6 +369,28 @@ describe('the sketch node (#323)', function () {
 		});
 	});
 
+	describe('what the fourth review found (CodeRabbit on PR #351, pass 3)', function () {
+		var loose = function () { var l = rect(); l.constraints = l.constraints.filter(function (c) { return c.id != 'height'; }); return l; };
+
+		it('refuses a node named "__proto__" rather than dropping it (an unused loose sketch would escape "fully constrained required")', function () {
+			var d = boss(rect());
+			d.nodes = Object.assign(JSON.parse('{"__proto__": {"type": "sketch"}}'), d.nodes);
+			d.nodes['__proto__'].sketch = loose();
+			Object.keys(d.nodes).should.containEql('__proto__');
+			(function () { Graph.compile(d); }).should.throw(/"__proto__" cannot be a node id/);
+		});
+
+		it('refuses two instances whose parameters would meet once flattened (an instance "a" of a part with "b__c", one "a__b" of a part with "c")', function () {
+			var part = function (num) { var nodes = { b : { type : 'primitive/box', in : { width : '@' + num, depth : 1, height : 1 } } }; nodes[num] = { type : 'number', in : { value : 2 } };
+				return { version : 2, nodes : nodes, outputs : { b : '@b' } }; };
+			var doc = { version : 2, components : { p1 : part('b__c'), p2 : part('c') },
+				nodes : { a : { type : 'component', use : '#p1' }, a__b : { type : 'component', use : '#p2' } }, outputs : { a : '@a.b', ab : '@a__b.b' } };
+			(function () { Graph.compile(doc); }).should.throw(/would be named "a__b__c", which another parameter already is/);
+			doc.nodes.x = doc.nodes.a__b; delete doc.nodes.a__b; doc.outputs.ab = '@x.b';
+			Graph.compile(doc).parameters.should.have.ownProperty('a__b__c');
+		});
+	});
+
 	it('the milestone-2 closing test, sketch part: the sample solves, says it is fully constrained, and solves again when a dimension changes', function () {
 		var d = read(PLATE);
 		var r = built(d);
@@ -473,6 +495,11 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		p.in = { w : 30 };
 		m.exports.setInput(p, 'w', 45); p.in.w.should.equal(45); p.sketch.params.w.should.equal(50);
 		m.exports.setInput(p, 'w', 30); p.in.w.should.equal(30); p.sketch.params.w.should.equal(50);
+		// a measured dimension's value only when the sketch publishes it, never another number node of the same name
+		var pl = clone(plate);
+		m.exports.measuredValue(pl, 'sk', 'diagonal', { sk_diagonal : 67.08 }).should.equal(67.08);
+		pl.sketch.publish = pl.sketch.publish.filter(function (x) { return x != 'diagonal'; });
+		should(m.exports.measuredValue(pl, 'sk', 'diagonal', { sk_diagonal : 999 })).be.null();
 		m.exports.setInput(p, 'h', 'w / 2'); p.in.h.should.equal('w / 2'); p.sketch.params.h.should.equal(20);
 		should(m.exports.addParameter(node, 'depth', 3)).be.null();
 		node.sketch.params.depth.should.equal(3);

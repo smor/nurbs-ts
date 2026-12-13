@@ -58,6 +58,17 @@ export function dimensionsOf( n : GraphNode ) : Array<SketchDimension> {
 }
 
 /**
+ * The value of a measured dimension as the evaluation gives it, or null when the sketch does not publish it: only a
+ * published dimension is a parameter (`<node>_<name>`), and another number node of that name is not this dimension's.
+ */
+export function measuredValue( n : GraphNode, id : string, name : string, params : { readonly [name : string] : number } | undefined ) : number | null {
+    const d = docOf( n );
+    if (d == null || !Array.isArray( d.publish ) || !d.publish.includes( name ) || params == null) return null;
+    const key = `${id}_${name}`;
+    return Object.prototype.hasOwnProperty.call( params, key ) ? params[key] : null;
+}
+
+/**
  * Writes a dimension's value: a number when the text is one, else the expression as typed (the solve reports one that does
  * not read). The document is replaced, not changed in place, so the editor's history keeps the old one.
  */

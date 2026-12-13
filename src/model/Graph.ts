@@ -811,6 +811,8 @@ export class Graph {
         for (const [id, n] of Object.entries( nodes )) {
             here( { node : id, type : n.type } );
             if (!ID.test( id )) throw new Error( `Graph: "${id}" is not a valid node id (letters, digits and _, not starting with a digit)` );
+            // the graph's records are keyed by node id, and "__proto__" cannot be an entry of them: refused, not dropped
+            if (id == "__proto__") throw new Error( `Graph: "__proto__" cannot be a node id; give the node another id` );
             if (n.type == "component") {
                 if (typeof n.use != "string" || n.use == "") throw new Error( `Graph: component "${id}" has no "use"` );
                 const own = n.use.startsWith( "#" );
@@ -1564,6 +1566,12 @@ export class Graph {
         const parameters : { [name : string] : ModelValue | ModelMeasure } = {};
         const sketches : { [id : string] : ModelSketch } = {};
         const features : { [id : string] : ModelFeature } = {};
+        // a parameter set once only: two names that meet after flattening (an instance "a" of a part with "b__c" and an
+        // instance "a__b" of one with "c"; a sketch's dimension "x_y") would silently give one the other's value
+        const setParameter = ( name : string, v : ModelValue | ModelMeasure, who : string ) : void => {
+            if (Object.prototype.hasOwnProperty.call( parameters, name )) throw new Error( `Graph: ${who} would be named "${name}", which another parameter already is; give one of the nodes another id` );
+            parameters[name] = v;
+        };
         const looks : Array<GraphLook> = [], via : { [look : string] : string } = {};
         for (const [id, n] of Object.entries( nodes )) {
             here( { node : id, type : n.type } );
@@ -1577,8 +1585,8 @@ export class Graph {
                 const rename = Graph.renamer( id + "/", name => c.parameters[name] != null ? own( name ) : name );
                 for (const [name, v] of Object.entries( c.parameters )) {
                     if (numbers.has( own( name ) )) throw new Error( `Graph: the parameter "${name}" of component "${id}" would be named "${own( name )}", which is already a number node` );
-                    parameters[own( name )] = n.in?.[name] != null ? number( id, name )
-                        : typeof v == "object" ? { sketch : id + "/" + v.sketch, measure : v.measure } : rename.value( v );
+                    setParameter( own( name ), n.in?.[name] != null ? number( id, name )
+                        : typeof v == "object" ? { sketch : id + "/" + v.sketch, measure : v.measure } : rename.value( v ), `the parameter "${name}" of component "${id}"` );
                 }
                 for (const [k, sk] of Object.entries( c.sketches )) sketches[id + "/" + k] = rename.sketch( sk );
                 for (const [fid, f] of Object.entries( c.features )) features[id + "/" + fid] = rename.feature( f );
@@ -1611,7 +1619,7 @@ export class Graph {
             // published dimension is a number output, a parameter measured on it named id_port
             if (n.type == "sketch") {
                 sketches[id] = sketchOf( id );
-                for (const [port, w] of Object.entries( typeAt( id ).outputs )) if (w == "number") parameters[`${id}_${port}`] = { sketch : id, measure : port };
+                for (const [port, w] of Object.entries( typeAt( id ).outputs )) if (w == "number") setParameter( `${id}_${port}`, { sketch : id, measure : port }, `the dimension "${port}" of the sketch "${id}"` );
                 continue;
             }
             // a curve compiles to no parameter and no feature: a consumer takes its definition (`curveOf`)
@@ -1999,7 +2007,7 @@ export class Graph {
             additionalProperties : false,
             properties : {
                 version : { const : 2 },
-                nodes : { type : "object", propertyNames : { pattern : ID.source }, additionalProperties : { $ref : "#/$defs/node" } },
+                nodes : { type : "object", propertyNames : { pattern : ID.source, not : { const : "__proto__" } }, additionalProperties : { $ref : "#/$defs/node" } },
                 outputs : { type : "object", minProperties : 1, propertyNames : { pattern : NAME.source }, additionalProperties : wire },
                 view : { type : "object" },
                 meta : { type : "object" },

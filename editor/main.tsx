@@ -25,7 +25,7 @@ import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
-import { starterSketch, dimensionsOf, setDimension, setInput, addParameter } from "./sketch.js";
+import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, measuredValue } from "./sketch.js";
 import { dress, PRESETS } from "./looks.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
@@ -211,6 +211,8 @@ const instanceMeta = ( id : string, k : string ) : ParamMeta | null => {
     return ((LIB()[n.use.slice( 1 )]?.view as { params? : Record<string, ParamMeta> } | undefined)?.params ?? {})[k] ?? {};
 };
 // an instance input's default: the component's number node, as it is there (a number or an expression)
+// a measured dimension's row: its value when the sketch publishes it, else how to read it
+const measuredText = ( v : number | null ) : string => v != null ? `= ${String( +v.toFixed( 6 ) )} (measured)` : "measured (publish it to read its value)";
 const instanceDefault = ( id : string, k : string ) : ModelValue | undefined => {
     const n = G().nodes[id];
     const v = n?.type == "component" && n.use?.startsWith( "#" ) ? LIB()[n.use.slice( 1 )]?.nodes[k]?.in?.value : undefined;
@@ -443,7 +445,7 @@ function SketchCard( { id } : { id : string } ) {
         {dimensionsOf( n ).map( d => d.measured
             // a measured dimension drives nothing: its value is the solved sketch's, read when the sketch publishes it (id_name)
             ? <div className="row" key={d.index}><span className="lbl" title="A measured dimension: it drives nothing, it reads the solved sketch">{d.name}</span>
-                <span className="muted small">{edit?.params[`${id}_${d.name}`] != null ? `= ${String( +edit.params[`${id}_${d.name}`].toFixed( 6 ) )} (measured)` : "measured (publish it to read its value)"}</span></div>
+                <span className="muted small">{measuredText( measuredValue( n, id, d.name, edit?.params ) )}</span></div>
             : <DimensionRow key={d.index} id={id} index={d.index} name={d.name} value={d.value} /> )}
         {adding
             ? <div className="row"><input className="nodrag val wide" aria-label="Name of the new parameter" placeholder="name" value={name} autoFocus
