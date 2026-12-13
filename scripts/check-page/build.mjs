@@ -18,7 +18,7 @@ import { build } from 'esbuild';
 import { commitOf, parseGateLog, run } from './data.mjs';
 import { decode, diff, encode } from './png.mjs';
 import { timeRow } from './screens.mjs';
-import { SELF_TEST_TOL, balanced, selfTestVerdict } from './speed.mjs';
+import { SELF_TEST_TOL, balanced, order, orderOf, selfTestVerdict } from './speed.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -108,18 +108,20 @@ export function screensData(file) {
 /**
  * The browser's speed band's data (#194, D-07, plan 02-08): the record `screens.mjs --time` wrote (`times.json`). Each
  * row's verdict is computed again here from its runs (`timeRow` on the two builds' times and the Node scene time it
- * names), and a record whose medians, added time, share or verdict disagree is refused, naming the row.
+ * names, in the run order the record names: `order`, or `alternating` for a record from before it was kept), and a record
+ * whose medians, added time, share or verdict disagree is refused, naming the row.
  * @param file the path of times.json
  */
 export function timesData(file) {
 	const record = JSON.parse(readFileSync(file, 'utf8'));
+	const ordered = record.order ?? 'alternating';
 	if (record.rows.some(r => !r.refused)) {
-		const why = selfTestRefusal(record.selfTest, 'times.json');
+		const why = selfTestRefusal(record.selfTest, 'times.json', orderOf(ordered));
 		if (why !== null) throw new Error(`refused: ${why}`);
 	}
 	for (const r of record.rows) {
 		if (r.refused) continue;
-		const again = timeRow({ before: r.before.all, after: r.after.all, sceneMs: r.sceneMs, limit: record.limit });
+		const again = timeRow({ before: r.before.all, after: r.after.all, sceneMs: r.sceneMs, limit: record.limit, order: ordered });
 		for (const k of [ 'runs', 'added', 'share', 'ok', 'diff' ]) {
 			if (again[k] !== r[k]) throw new Error(`refused: times.json gives ${k} ${JSON.stringify(r[k])} for ${r.app} "${r.title}", but its runs give ${JSON.stringify(again[k])}`);
 		}
@@ -132,13 +134,14 @@ export function timesData(file) {
 /**
  * Why a record's self-test (speed.mjs `selfTestSummary` of its `selfTest` records, screens.mjs's for `--time`) cannot
  * stand behind its verdicts, or null: there must be one, with at least one sample, each sample's orders and verdict are
- * computed again from its runs with the tolerance of this checkout, and every one must pass.
+ * computed again from its runs (made in the run order `ord`, speed.mjs `order` by default) with the tolerance of this
+ * checkout, and every one must pass.
  */
-export function selfTestRefusal(t, name) {
+export function selfTestRefusal(t, name, ord = order) {
 	if (t == null || !Array.isArray(t.rows) || t.rows.length === 0) return `${name} has no self-test (the after build timed against itself), so its verdicts cannot be read`;
 	if (t.tol !== SELF_TEST_TOL) return `${name}'s self-test was judged with a tolerance of ${t.tol}, not ${SELF_TEST_TOL}`;
 	for (const r of t.rows) {
-		const again = balanced(r.before.all, r.after.all), verdict = selfTestVerdict({ beforeFirst: again.beforeFirst, afterFirst: again.afterFirst });
+		const again = balanced(r.before.all, r.after.all, ord), verdict = selfTestVerdict({ beforeFirst: again.beforeFirst, afterFirst: again.afterFirst });
 		if (r.tol !== SELF_TEST_TOL || verdict.beforeFirst !== r.beforeFirst || verdict.afterFirst !== r.afterFirst || verdict.ok !== r.ok) return `${name}'s self-test on "${r.title}" gives ${JSON.stringify([ r.beforeFirst, r.afterFirst, r.ok ])}, but its runs give ${JSON.stringify([ verdict.beforeFirst, verdict.afterFirst, verdict.ok ])}`;
 	}
 	const ok = t.rows.every(r => r.ok);

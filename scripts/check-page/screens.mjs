@@ -31,7 +31,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { commitOf, stateOf } from './data.mjs';
 import { decode, diff, encode } from './png.mjs';
-import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, order, orderLine, runsRefusal, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
+import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, orderLine, orderOf, runsRefusal, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
 
 /** The Chrome used when neither `--chrome` nor the CHROME variable names one. */
 export const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -545,15 +545,24 @@ export const WAKE_MS = 500;
 export const TIME_WARMUPS = 2;
 
 /**
+ * The order the builds take turns in, in the browser (speed.mjs `ORDERS`): the Thue-Morse sequence (`thueMorse`, the
+ * owner's decision of 2026-12-13 on #194, issuecomment-7670186422). The alternating order lined up with a worker that
+ * collects its garbage every 2nd edit: on the viewer's "Appliance lid" the after build timed against itself read +0.48%
+ * in one order and +40.66% in the other (docs/check-pages.md, "How speed is measured"). The Node table keeps `order`.
+ */
+export const BROWSER_ORDER = 'thue-morse';
+
+/**
  * One row of the browser's times (#194, D-07, plan 02-08): from the runs of the two builds (ms, in `order`'s order, run i
  * of one paired with run i of the other, an even count) and the scene's own time measured in Node for the same edit
  * (`sceneMs`, its balanced median, or null), the medians and spreads, the paired differences, what the after build adds
  * to the edit (balanced over the order the builds ran in, speed.mjs `balanced`: the verdict, the owner's decisions of
  * 2026-12-11 and 2026-12-12), both orders' medians (`orders`), and the scene's share (the Node scene time over the
- * browser's balanced after time minus it). `ok` when both are at most `limit`; `why` says what is not.
+ * browser's balanced after time minus it). `ok` when both are at most `limit`; `why` says what is not. `order` names the
+ * run order the runs were made in (`BROWSER_ORDER` by default; a times.json without one ran `alternating`).
  */
-export function timeRow({ before, after, sceneMs, limit = SHARE_LIMIT }) {
-	const bal = balanced(before, after);
+export function timeRow({ before, after, sceneMs, limit = SHARE_LIMIT, order = BROWSER_ORDER }) {
+	const bal = balanced(before, after, orderOf(order));
 	const pairs = after.map((x, i) => x - before[i]), b = spread(before), a = spread(after);
 	const added = bal.added;
 	const share = sceneMs === null ? null : sceneMs / (bal.after - sceneMs);
@@ -608,7 +617,7 @@ const fieldOf = (node, key, text) => `(() => {
 /**
  * Times the edit of each sample of `apps` in the browser, before and after (`--time N`): per sample, one Chrome per build
  * on a fresh profile, both opening the sample; then `TIME_WARMUPS` edits per build, dropped, and N timed ones, the builds
- * taking turns as in speed.mjs (`order`), each edit made from outside through the app's own control. The editor's: the
+ * taking turns in `BROWSER_ORDER` (the Thue-Morse sequence), each edit made from outside through the app's own control. The editor's: the
  * field showing the number or text the speed table edits (`editorEdit`), focused, its text selected and replaced
  * (`Input.insertText`) with the value of run k (`editedDocument`: times 1 + k/1000, as in Node), and committed with an
  * Enter key; the page must send exactly that value. The viewer's: its example menu set to the example and its change
@@ -621,7 +630,7 @@ async function times(opt, root, before, { chrome, flags, timeout }, log) {
 	const speed = JSON.parse(readFileSync(opt['scene-times'], 'utf8'));
 	const runs = Number(opt.time), out = path.resolve(opt.out);
 	mkdirSync(out, { recursive: true });
-	const record = { chrome: null, flags, window: WINDOW, machine: machine(), made: new Date().toISOString(), runs, warmups: TIME_WARMUPS, limit: SHARE_LIMIT,
+	const record = { chrome: null, flags, window: WINDOW, machine: machine(), made: new Date().toISOString(), runs, warmups: TIME_WARMUPS, order: BROWSER_ORDER, limit: SHARE_LIMIT,
 		before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, sceneTimes: { file: path.basename(opt['scene-times']), commit: speed.commit ?? null, viewer: speed.viewer ? speed.viewer.commit : null }, asleep: true, rows: [] };
 	const samples = { before: await loadSamples(before), after: await loadSamples(root) };
 	// the self-test first (speed.mjs `selfTest`, the owner's decision of 2026-12-12 on #194): the after build timed against
@@ -704,7 +713,7 @@ async function timeSample(app, shots, { samples, speed, runs, record }, { chrome
 		const got = { before: [], after: [] }, reply = { before: [], after: [] }, page = { before: [], after: [] }, raw = { before: [], after: [] }, wait = { before: [], after: [] };
 		const total = TIME_WARMUPS + runs, notes = new Set();
 		for (let j = 0; j < total; j++) {
-			const timed = j >= TIME_WARMUPS, sequence = timed ? order(runs)[j - TIME_WARMUPS] : [ 'before', 'after' ];
+			const timed = j >= TIME_WARMUPS, sequence = timed ? orderOf(BROWSER_ORDER)(runs)[j - TIME_WARMUPS] : [ 'before', 'after' ];
 			for (const side of sequence) {
 				const r = await timeOne(app, shots[side], pages[side], plan, { doc, redraw, k: j + 1, timeout, record });
 				if (r.note) notes.add(`${side}: ${r.note}`);

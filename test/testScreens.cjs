@@ -279,13 +279,69 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		(function () { S.timeRow({ before: [ 1, 2, 3 ], after: [ 1, 2, 3 ], sceneMs: 0 }); }).should.throw(/3 runs, an odd count/);
 	});
 
+	it('takes turns in the Thue-Morse order: for 22 runs each build first in 11, and no run of every 2nd or 3rd edit all in one order (#194, issuecomment-7670186422)', function () {
+		var o = Sp.thueMorse(22), first = o.map(function (p) { return p[0]; });
+		first.join(' ').should.equal('before after after before after before before after after before before after before after after before after before before after before after');
+		// each pair is the two builds once
+		o.forEach(function (p) { p.slice().sort().should.eql([ 'after', 'before' ]); });
+		// each build first in exactly half of every even count, with no padding (runs 2k and 2k + 1 differ)
+		for (var n = 2; n <= 64; n += 2) Sp.thueMorse(n).filter(function (p) { return p[0] === 'before'; }).length.should.equal(n / 2);
+		first.filter(function (b) { return b === 'before'; }).length.should.equal(11);
+		// the runs of one build's every 2nd or 3rd edit, from any start, fall in both orders
+		var split = function (order, period, from) {
+			var sub = order.filter(function (_, j) { return j % period === from; }).map(function (p) { return p[0]; });
+			return [ sub.filter(function (b) { return b === 'before'; }).length, sub.filter(function (b) { return b === 'after'; }).length ];
+		};
+		[ 2, 3 ].forEach(function (period) {
+			for (var from = 0; from < period; from++) split(o, period, from).forEach(function (k) { k.should.be.above(0); });
+		});
+		// every 2nd edit splits within one of half (t(2k) = t(k)); every 3rd less evenly, 7 and 1, 1 and 6, 3 and 4
+		split(o, 2, 0).should.eql([ 6, 5 ]);
+		split(o, 2, 1).should.eql([ 5, 6 ]);
+		[ 0, 1, 2 ].map(function (from) { return split(o, 3, from); }).should.eql([ [ 7, 1 ], [ 1, 6 ], [ 3, 4 ] ]);
+		// the alternating order (the Node table's) puts every 2nd edit of a build in one order alone
+		split(Sp.order(22), 2, 0).should.eql([ 11, 0 ]);
+		split(Sp.order(22), 2, 1).should.eql([ 0, 11 ]);
+		// the browser's verdict reads its runs in this order; a record names its order, and an unknown one is refused
+		S.BROWSER_ORDER.should.equal('thue-morse');
+		Sp.orderOf('thue-morse').should.equal(Sp.thueMorse);
+		Sp.orderOf('alternating').should.equal(Sp.order);
+		(function () { Sp.orderOf('random'); }).should.throw(/no run order "random"/);
+		(function () { S.timeRow({ before: [ 1, 2, 3 ], after: [ 1, 2, 3 ], sceneMs: 0 }); }).should.throw(/3 runs, an odd count/);
+	});
+
+	it('reads a worker that is slow on every 2nd edit in both orders, where the alternating order put it in one (#194)', function () {
+		// the after build timed against itself; the second browser's worker collects every 2nd edit (+500 ms on its runs
+		// 2, 4, 6, ...), the first's every 3rd (+500 ms on its runs 3, 6, 9, ...), whatever the order: run 16's pattern
+		var a = [], b = [];
+		for (var j = 0; j < 22; j++) {
+			a.push(1000 + ((j + 1) % 3 === 0 ? 500 : 0) + j % 2);
+			b.push(1000 + ((j + 1) % 2 === 0 ? 500 : 0) + j % 3);
+		}
+		var alt = Sp.balanced(a, b, Sp.order), tm = Sp.balanced(a, b, Sp.thueMorse);
+		// alternating: every slow edit of the second browser lands in the after-first runs, so two thirds of their paired
+		// differences are +500 ms and their median moves by half the edit; the before-first runs read 0
+		alt.afterFirst.added.should.be.above(0.4);
+		Math.abs(alt.beforeFirst.added).should.be.below(0.01);
+		Sp.selfTestVerdict(alt).ok.should.be.false();
+		// Thue-Morse: 5 or 6 of each order's 11 runs have the second browser slow, about a third of them +500 ms once the
+		// first browser's slow runs are counted, so each order's median difference stays at the 0 to 2 ms of the base
+		Math.abs(tm.beforeFirst.added).should.be.below(0.005);
+		Math.abs(tm.afterFirst.added).should.be.below(0.005);
+		Sp.selfTestVerdict(tm).ok.should.be.true();
+		// timeRow uses the browser's order; given 'alternating' it reads an old record as it was made
+		S.timeRow({ before: a, after: b, sceneMs: 1 }).added.should.equal(tm.added);
+		S.timeRow({ before: a, after: b, sceneMs: 1, order: 'alternating' }).added.should.equal(alt.added);
+	});
+
 	it('balances the browser verdict and the share over the order the builds ran in, and keeps both orders\' medians (#194)', function () {
-		// 8 runs. The after build adds 10 ms; the build that runs second in a pair is 20 ms quicker (helped by the first).
-		// Before-first runs (0, 2, 4, 6): before 800, after 790, a difference of -10, except run 6, a stray +10.
-		// After-first runs (1, 3, 5, 7): after 810, before 780, +30.
+		// 8 runs, in the browser's order (Thue-Morse). The after build adds 10 ms; the build that runs second in a pair is
+		// 20 ms quicker (helped by the first). Before-first runs (0, 3, 5, 6): before 800, after 790, a difference of -10,
+		// except run 6, a stray +10. After-first runs (1, 2, 4, 7): after 810, before 780, +30.
 		var before = [], after = [];
+		Sp.thueMorse(8).map(function (p) { return p[0]; }).should.eql([ 'before', 'after', 'after', 'before', 'after', 'before', 'before', 'after' ]);
 		for (var j = 0; j < 8; j++) {
-			var beforeFirst = j % 2 == 0;
+			var beforeFirst = Sp.thueMorse(8)[j][0] === 'before';
 			before.push(beforeFirst ? 800 : 780);
 			after.push(j == 6 ? 810 : beforeFirst ? 790 : 810);
 		}

@@ -145,8 +145,33 @@ export const spread = xs => ({ median: median(xs), p25: percentile(xs, 0.25), p7
  */
 export const order = n => Array.from({ length: n }, (_, j) => j % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]);
 
-// the timed runs (their indices) whose pair began with `first`, in `order(n)`
-const runsFirst = (n, first) => order(n).flatMap((p, j) => p[0] === first ? [ j ] : []);
+// the number of ones in the binary digits of a non-negative integer
+const ones = j => { let c = 0; for (let x = j; x > 0; x = Math.floor(x / 2)) c += x % 2; return c; };
+
+/**
+ * The order the browser's builds run in for `n` timed runs (#194, the owner's decision of 2026-12-13,
+ * issuecomment-7670186422): the before build first in run j when j has an even number of ones in binary, the after build
+ * first otherwise. That is the Thue-Morse sequence t(j) (A. Thue, "Uber die gegenseitige Lage gleicher Teile gewisser
+ * Zeichenreihen", 1912; E. Prouhet, 1851): before, after, after, before, after, before, before, after, ... Runs 2k and
+ * 2k + 1 always differ (t(2k + 1) = 1 - t(2k)), so every even count has each build first in exactly half its runs, with no
+ * padding. And t(2k) = t(k): the runs of every second edit follow the same sequence again, so an effect that comes back
+ * every 2nd (or 4th, 8th) edit of one build falls in both orders alike, where the alternating `order` put all of it in
+ * one (the browser's "Appliance lid", docs/check-pages.md). Every 3rd run is split less evenly (for 22 runs: 7 and 1,
+ * 6 and 1, 4 and 3, by offset), though never all in one order; the self-test is what shows whether that is enough.
+ */
+export const thueMorse = n => Array.from({ length: n }, (_, j) => ones(j) % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]);
+
+/** The run orders by the name a record keeps (`order` in times.json; a record without one ran `alternating`). */
+export const ORDERS = Object.freeze({ alternating: order, 'thue-morse': thueMorse });
+
+/** The run order of a name in `ORDERS`; an unknown name is refused. */
+export function orderOf(name) {
+	if (!Object.hasOwn(ORDERS, name)) throw new Error(`refused: no run order "${name}"; give ${Object.keys(ORDERS).join(' or ')}`);
+	return ORDERS[name];
+}
+
+// the timed runs (their indices) whose pair began with `first`, in `ord(n)`
+const runsFirst = (n, first, ord = order) => ord(n).flatMap((p, j) => p[0] === first ? [ j ] : []);
 
 // refuses runs that do not pair, or whose count is odd (each build must run first in as many runs as the other)
 const paired = (before, after) => {
@@ -167,15 +192,16 @@ const paired = (before, after) => {
  * before run; each order's own `added` is its median over the same before median, so `added` is their mean.
  * @param before the before build's times, timed run by timed run, in `order`'s order (run j paired with the after's run j)
  * @param after the after build's
+ * @param ord the run order the runs were made in (`order`, the Node table's, by default; the browser's is `thueMorse`)
  * @returns `{ beforeFirst, afterFirst, added, after }`: per order `{ runs, before, after, pairDiff, added }` (the two
  * builds' medians in that order, the spread of its paired differences, its added share); `after`, the mean of the two
  * orders' after medians (the balanced after time, which the scene's share divides)
  */
-export function balanced(before, after) {
+export function balanced(before, after, ord = order) {
 	paired(before, after);
 	const base = median(before);
 	const side = first => {
-		const js = runsFirst(before.length, first), pairs = js.map(j => after[j] - before[j]), d = spread(pairs);
+		const js = runsFirst(before.length, first, ord), pairs = js.map(j => after[j] - before[j]), d = spread(pairs);
 		return { runs: js.length, before: median(js.map(j => before[j])), after: median(js.map(j => after[j])), pairDiff: d, added: d.median / base };
 	};
 	const beforeFirst = side('before'), afterFirst = side('after');
@@ -204,9 +230,9 @@ export function selfTestVerdict(orders, tol = SELF_TEST_TOL) {
  * A quantity measured once per timed run of the after build (its scene time, its scene share), balanced as `balanced` is:
  * the mean of its medians over the runs where the before build ran first and over those where the after build did.
  */
-export function balancedMedian(xs) {
+export function balancedMedian(xs, ord = order) {
 	if (xs.length === 0 || xs.length % 2 !== 0) throw new Error(`${xs.length} runs: an even count is needed, each build first in half of them`);
-	const pick = first => runsFirst(xs.length, first).map(j => xs[j]);
+	const pick = first => runsFirst(xs.length, first, ord).map(j => xs[j]);
 	return (median(pick('before')) + median(pick('after'))) / 2;
 }
 
