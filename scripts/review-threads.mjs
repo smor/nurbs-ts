@@ -21,6 +21,8 @@
 // range, nitpicks) have no thread to resolve, so this script does not see them; the builder reads the review itself.
 // NURBS_GH names another command in place of `gh`; the tests use it to answer from fixtures.
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 /** CodeRabbit's login, as GraphQL (`coderabbitai`) and REST (`coderabbitai[bot]`) spell it. */
 export const isCodeRabbit = login => /^coderabbitai(?:\[bot\])?$/.test(login ?? "");
@@ -139,26 +141,34 @@ function main(argv) {
         else {
             for (const t of s.open) console.log(`  ${t.path}:${t.line ?? "?"}${t.outdated ? " (outdated)" : ""}  ${t.finding}\n    ${t.url}`);
             if (!s.reviewed) console.log(`#${s.number}: CodeRabbit has not reviewed it yet; not waiting for it (the nightly pass will see its findings)`);
-            else if (!s.reviewedHead) console.log(`#${s.number}: CodeRabbit has not reviewed the head commit yet; not waiting for it`);
+            else if (!s.reviewedHead) console.log(`#${s.number}: CodeRabbit has not reviewed the head commit yet; not waiting for that review (the threads of its earlier ones still count)`);
             console.log(s.open.length === 0 ? `#${s.number}: no unresolved CodeRabbit thread`
                 : `#${s.number}: ${s.open.length} unresolved CodeRabbit thread(s): fix, answer or file each one, then resolve it`);
         }
         return s.open.length === 0 ? 0 : 1;
     }
-    const states = mergedSince(repo, since).map(n => prState(repo, n));
+    // one PR that can't be read doesn't hide the others: each is read on its own, and the run fails at the end,
+    // naming the PRs it could not read, after reporting what it found (CodeRabbit on #366)
+    const states = [], unread = [];
+    for (const n of mergedSince(repo, since)) {
+        try { states.push(prState(repo, n)); }
+        catch (e) { unread.push({ number: n, error: e.message }); }
+    }
     const withOpen = states.filter(s => s.open.length > 0), unreviewed = states.filter(s => !s.reviewed);
-    if (json) console.log(JSON.stringify({ since, merged: states.length, withOpen, unreviewed: unreviewed.map(s => s.number) }, null, 2));
+    if (json) console.log(JSON.stringify({ since, merged: states.length + unread.length, withOpen, unreviewed: unreviewed.map(s => s.number), unread }, null, 2));
     else {
         for (const s of withOpen) {
             console.log(`#${s.number} ${s.title}: ${s.open.length} unresolved`);
             for (const t of s.open) console.log(`  ${t.path}:${t.line ?? "?"}  ${t.finding}\n    ${t.url}`);
         }
-        console.log(`${states.length} PR(s) merged since ${since}; ${withOpen.reduce((a, s) => a + s.open.length, 0)} unresolved CodeRabbit thread(s) in ${withOpen.length}; unreviewed by CodeRabbit: ${unreviewed.length === 0 ? "none" : unreviewed.map(s => `#${s.number}`).join(", ")}`);
+        for (const u of unread) console.error(`review-threads: not read: ${u.error}`);
+        console.log(`${states.length + unread.length} PR(s) merged since ${since}; ${withOpen.reduce((a, s) => a + s.open.length, 0)} unresolved CodeRabbit thread(s) in ${withOpen.length}; unreviewed by CodeRabbit: ${unreviewed.length === 0 ? "none" : unreviewed.map(s => `#${s.number}`).join(", ")}`);
     }
-    return withOpen.length === 0 ? 0 : 1;
+    return unread.length > 0 ? 2 : withOpen.length === 0 ? 0 : 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// run when started as a script: compare paths, not a URL (where a space is %20) with a path (CodeRabbit on #366)
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
     try { process.exitCode = main(process.argv.slice(2)); }
     catch (e) { console.error(`review-threads: ${e.message}`); process.exitCode = 2; }
 }

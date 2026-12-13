@@ -74,7 +74,7 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		pr(10, { reviews : [ rabbit('older') ], threads : [] });
 		r = run([ '--pr', '10' ]);
 		r.status.should.equal(0, r.stderr);
-		r.stdout.should.match(/#10: CodeRabbit has not reviewed the head commit yet; not waiting for it/);
+		r.stdout.should.match(/#10: CodeRabbit has not reviewed the head commit yet; not waiting for that review/);
 	});
 
 	it('reads the same through REST where gh refuses GraphQL, as in a cloud session, comments past the first page included', function(){
@@ -108,6 +108,18 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		r.stderr.should.match(/the first comment of the thread on x\.mjs:1 is not among the PR's comments/);
 	});
 
+	it('runs from a checkout whose path holds a space, and still fails on an earlier review\'s open thread while the head is not reviewed', function(){
+		var spaced = path.join(dir, 'a b');
+		fs.mkdirSync(spaced);
+		var copy = path.join(spaced, 'review-threads.mjs');
+		fs.copyFileSync(script, copy);
+		pr(13, { reviews : [ rabbit('older') ], threads : [ thread('coderabbitai', false, 'Still open from the first review.', 'x.mjs', 3) ] });
+		var r = child.spawnSync(process.execPath, [ copy, '--pr', '13' ], { cwd : dir, encoding : 'utf8', env : env() });
+		r.status.should.equal(1, r.stderr);
+		r.stdout.should.match(/x\.mjs:3 {2}Still open from the first review\./);
+		r.stdout.should.match(/not waiting for that review \(the threads of its earlier ones still count\)/);
+	});
+
 	it('refuses to count a PR with more threads than one page holds, and bad arguments', function(){
 		pr(11, { more : true, threads : [] });
 		var r = run([ '--pr', '11' ]);
@@ -133,6 +145,13 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		pr(30, { mergedAt : '2026-12-13T10:00:00Z', reviews : [ rabbit('head30') ], threads : [ thread('coderabbitai', true, 'Sparse accessor.') ] });
 		r = run([ '--merged-since', '2026-12-12', '--json' ]);
 		r.status.should.equal(0, r.stderr);
-		JSON.parse(r.stdout).should.eql({ since : '2026-12-12', merged : 2, withOpen : [], unreviewed : [ 28 ] });
+		JSON.parse(r.stdout).should.eql({ since : '2026-12-12', merged : 2, withOpen : [], unreviewed : [ 28 ], unread : [] });
+		// a PR that can't be read fails the run, named, without hiding what the others hold
+		pr(30, { mergedAt : '2026-12-13T10:00:00Z', reviews : [ rabbit('head30') ], threads : [ thread('coderabbitai', false, 'Sparse accessor.', 'src/scene/Scene.ts', 680) ] });
+		pr(28, { mergedAt : '2026-12-12T08:00:00Z', more : true });
+		r = run([ '--merged-since', '2026-12-12' ]);
+		r.status.should.equal(2);
+		r.stdout.should.match(/#30 PR 30: 1 unresolved/);
+		r.stderr.should.match(/not read: PR #28 has more than 100 review threads/);
 	});
 });
