@@ -91,10 +91,11 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   `RANK_TOLERANCE` from the span of the independent rows before it. Every other row is a unique combination of those, and
   that combination's rows with the row itself are its **fundamental circuit**: a minimal group. It depends on the order
   of the system's constraints, which the client makes the document's (stable), not the order of edits; a single
-  dependency gives the same group in any order. The group is **redundant** when its constraints agree: the dependent
-  row's residual is the same combination of the others' residuals, within their tolerances (to first order). It is
-  **in conflict** otherwise. Judged on the group alone, two equal widths stay redundant beside a wrong diagonal, even
-  where the least-squares point spreads the diagonal's error onto the first width. It is returned whole,
+  dependency gives the same group in any order. The group is **redundant** when its constraints can all hold: each
+  holds at the point, or else the group alone, solved from the point by the same solver, holds every one. It is **in
+  conflict** otherwise. Judged alone, two equal widths stay redundant beside a wrong diagonal, even where the
+  least-squares point spreads the diagonal's error onto the first width; so does C at (3, 4) from two distances and
+  C.x = 3 beside a C.y that does not fit. It is returned whole,
   named by its latest constraint; nothing is picked as the culprit. A rectangle fixed at A, with two horizontals, two
   verticals, a width of 10, a height of 5 and a diagonal gives one group: DC horizontal, BC vertical, width, height,
   diagonal (redundant for √125, a conflict for 12). The elimination's register is found again this way (a cycle of
@@ -129,7 +130,8 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   constraints that Jackson and Owen's count does (Handbook of Geometric Constraint Systems Principles, 2018, ch. 22; the
   count, by brute force, is in `test/support/sketch2d.cjs`); three lines tied by three angles are one group. Free
   points, lines, merged points and parallel lines: displacements and flexions add up to the freedom. Rigidity without
-  motions and at a million times the scale. A redundant group sharing a constraint with a conflict stays redundant.
+  motions and at a million times the scale; 1200 random sketches from 1e-3 to 1e6 whose counts add up. A redundant
+  group sharing a constraint with a conflict stays redundant, with widths and with distances.
 
 ## Limits
 
@@ -167,6 +169,8 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   billion) is reported as free.
 * **A gradient that is not finite** (a distance between coincident points) leaves its equation out of the diagnosis,
   named in `notFinite`.
+* **A group's verdict away from a solution** comes from solving the group alone; a group whose own solve fails to
+  converge (a hard, nearly flexible one) would be called a conflict.
 * **Rigid parts cost** O(e²) small rank tests for e elements; fine for a sketch. A part can be rigid only through the
   context (rigid in the whole, flexible alone): it is found as rigid, which is what the question asks.
 * **Jackson and Owen's count** covers points and lines only, for generic values; with special values (right angles,

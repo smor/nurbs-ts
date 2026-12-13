@@ -246,9 +246,38 @@ describe("diagnose (packages/constraints, #321)", function(){
 			counts(function(k){ k.line('l', 0.5, 1); }).should.eql([ 2, 2, 0 ]);
 			// two points merged into one
 			counts(function(k){ var p = k.point('p', 1, 2), q = k.point('q', 1, 2); k.coincident('p = q', p, q); }).should.eql([ 2, 2, 0 ]);
-			// two parallel lines: the two slides both move only the offsets b. 4 free: the turn, one slide, and the gap
+			// two parallel lines: the two slides both move only the offsets b. 3 free: the turn, one slide, and the gap
 			// between the lines (a flexion)
 			counts(function(k){ var l = k.line('l', 0.5, 1), m = k.line('m', 0.5, 3); k.angle('l ∥ m', l, m, 0); }).should.eql([ 3, 2, 1 ]);
+			// a fixed point: nothing free (its turn about itself, written with the slides, cancels to rounding)
+			counts(function(k){ var p = k.point('p', 1, 2); k.fix('p', p, 1, 2); }).should.eql([ 0, 0, 0 ]);
+		});
+
+		it('on 1200 random sketches of points and lines, at scales from 1e-3 to 1e6, displacements and flexions add up to the freedom', function(){
+			var bad = [];
+			[ 1e-3, 1, 1e3, 1e6 ].forEach(function(L){
+				for (var seed = 1; seed <= 300; seed++) {
+					var rnd = seeded(seed), k = sketch(lib), ps = [], ls = [];
+					var np = 1 + Math.floor(rnd() * 4), nl = Math.floor(rnd() * 3);
+					for (var i = 0; i < np; i++) ps.push(k.point('p' + i, rnd() < 0.2 ? 0 : (rnd() * 4 - 2) * L, rnd() < 0.2 ? 0 : (rnd() * 4 - 2) * L));
+					for (var i = 0; i < nl; i++) ls.push(k.line('l' + i, rnd() * 2 - 1, (rnd() * 4 - 2) * L));
+					var nc = Math.floor(rnd() * 6);
+					for (var c = 0; c < nc; c++) {
+						var t = rnd(), p = ps[Math.floor(rnd() * np)], q = ps[Math.floor(rnd() * np)];
+						if (t < 0.25 && p !== q) k.distance('d' + c, p, q, (0.5 + rnd()) * L);
+						else if (t < 0.4 && p !== q) k.coincident('c' + c, p, q);
+						else if (t < 0.55 && ls.length) k.onLine('o' + c, p, ls[Math.floor(rnd() * nl)]);
+						else if (t < 0.7 && ls.length > 1) k.angle('a' + c, ls[0], ls[1], 0);
+						else if (t < 0.8) k.fix('f' + c, p, p.x.start, p.y.start);
+						else if (t < 0.9 && p !== q) k.horizontal('h' + c, p, q);
+						else if (p !== q) k.vertical('v' + c, p, q);
+					}
+					var x = lib.solve(k.system).values;
+					var d = lib.diagnose(k.system, x, { motions : k.motions(x) });
+					if (d.displacements.length + d.flexions.length !== d.freedom) bad.push(L + '/' + seed);
+				}
+			});
+			bad.should.eql([]);
 		});
 
 		it('without motions, a fixed element is rigid: the four-bar\'s fixed pivots are fixed relative to each other, and form the only part', function(){
@@ -280,6 +309,16 @@ describe("diagnose (packages/constraints, #321)", function(){
 				{ kind : 'conflict', constraint : 'diagonal', group : [ 'DC horizontal', 'BC vertical', 'width', 'height', 'diagonal' ] },
 				{ kind : 'redundant', constraint : 'width again', group : [ 'width', 'width again' ] },
 			]);
+			// with distances (curved constraints): C at (3, 4) from |AC| = 5, |BC| = √41 and C.x = 3 is redundant, and
+			// stays so beside a C.y that does not fit, however far off; only C.y's group conflicts
+			[ 4.0001, 4.01, 4.5 ].forEach(function(cy){
+				var k = sketch(lib);
+				var A = k.point('A', 0, 0), B = k.point('B', 8, 0), C = k.point('C', 2.5, 4.4);
+				k.fix('A', A, 0, 0); k.fix('B', B, 8, 0);
+				k.distance('AC', A, C, 5); k.distance('BC', B, C, Math.sqrt(41)); k.fixX('C.x = 3', C, 3); k.fixY('C.y', C, cy);
+				var t = diagnosed(k);
+				t.d.groups.map(function(g){ return g.kind + ' ' + g.constraint; }).should.eql([ 'redundant C.x = 3', 'conflict C.y' ], 'C.y = ' + cy);
+			});
 			// and two widths that differ conflict, the diagonal fitting the first
 			diagnosed(rectangle(Math.sqrt(125), { widthAgain : 10.5 })).d.groups[1].should.eql(
 				{ kind : 'conflict', constraint : 'width again', group : [ 'width', 'width again' ] });
