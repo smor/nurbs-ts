@@ -448,6 +448,20 @@ describe("diagnose (packages/constraints, #321)", function(){
 			lib.fixedRelative(d, [ x ], [ y ]).should.be.true();
 			lib.rigidParts(d, [ { name : 'X', variables : [ x ] }, { name : 'Y', variables : [ y ] } ]).should.eql([ { elements : [ 'X', 'Y' ] } ]);
 		});
+		it('motions of size 1e-310 give finite weights: x + y = 0 with (1e-310, 0) and (0, 1e-310) moves by weights 1 and -1', function(){
+			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
+			s.equation('x + y = 0', x.expr.plus(y.expr));
+			var d = lib.diagnose(s, [ 0, 0 ], { motions : [ { name : 'right', velocity : [ 1e-310, 0 ] }, { name : 'up', velocity : [ 0, 1e-310 ] } ] });
+			d.displacements.length.should.equal(1);
+			d.displacements[0].of.should.eql([ { motion : 'right', weight : 1 }, { motion : 'up', weight : -1 } ]);
+			Array.from(d.displacements[0].vector).should.eql([ 1e-310, -1e-310 ]);
+		});
+		it('refuses motions whose sizes differ beyond what a double holds, rather than report a weight of Infinity', function(){
+			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
+			s.equation('x + y = 0', x.expr.plus(y.expr));
+			(function(){ lib.diagnose(s, [ 0, 0 ], { motions : [ { name : 'right', velocity : [ 1e300, 0 ] }, { name : 'up', velocity : [ 0, 1e-300 ] } ] }); })
+				.should.throw(/"right" and "up" differ in size/);
+		});
 		it('two fixes of one variable conflict as soon as their values differ, as in the elimination, even by 5e-11', function(){
 			var s = new lib.System(); var x = s.variable('x', 0);
 			s.fix('x = 0', x, 0); s.fix('x = 5e-11', x, 5e-11);

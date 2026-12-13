@@ -144,7 +144,8 @@ export interface Diagnosis {
 /**
  * Diagnoses a system at a point, usually the values of a solve (`solve(system).values`): the rank and freedom of its full
  * Jacobian, its free directions split into displacements and flexions, and its dependent groups, redundant or in
- * conflict. Throws when the point does not give one finite value per variable.
+ * conflict. Throws when the point does not give one finite value per variable, and when two motions differ in size by
+ * more than a double's range, so that a displacement's weight in the client's motions cannot be written.
  */
 export function diagnose( system : System, values : ArrayLike<number>, options : DiagnoseOptions = {} ) : Diagnosis {
     const vars = system.variables;
@@ -240,9 +241,20 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
         if (!( dist > RANK_TOLERANCE * size )) continue;
         spanned.push( w.map( x => x / dist ) );
         // in the client's motions: weight c_j / |m_j|, the leading one (the first nonzero) made 1
-        const raw = sizes.map( ( { largest, root }, j ) => largest > 0 ? at( row, n + j ) / largest / root : 0 );
-        const lead = raw.find( c => c !== 0 ) ?? 1;
-        const weight = raw.map( c => c === lead ? 1 : c / lead );
+        // Formed as ratios to the leading motion, (c_j / c_l) · (root_l / root_j) · (largest_l / largest_j), so that no
+        // intermediate c_j / |m_j| overflows (motions of size 1e-310 give c_j / |m_j| = ±Infinity, and their ratio NaN).
+        // A weight that a double cannot hold (motions whose sizes differ by more than its range) is refused.
+        const used = ( j : number ) : boolean => at( row, n + j ) !== 0 && el( sizes, j ).largest > 0;
+        const l = motions.findIndex( ( _, j ) => used( j ) );
+        const weight = motions.map( ( m, j ) => {
+            if (j === l) return 1;
+            if (!used( j )) return 0;
+            const sj = el( sizes, j ), sl = el( sizes, l );
+            const w = ( at( row, n + j ) / at( row, n + l ) ) * ( sl.root / sj.root ) * ( sl.largest / sj.largest );
+            if (!Number.isFinite( w ))
+                throw new Error( `diagnose: the motions "${el( motions, l ).name}" and "${m.name}" differ in size beyond what a double holds` );
+            return w;
+        } );
         const of = motions.flatMap( ( m, j ) => at( weight, j ) === 0 ? [] : [{ motion : m.name, weight : at( weight, j ) }] );
         const vec = new Float64Array( n );
         motions.forEach( ( m, j ) => { const c = at( weight, j ); if (c !== 0) for (let i = 0; i < n; i++) vec[i] = at( vec, i ) + c * at( m.velocity, i ); } );

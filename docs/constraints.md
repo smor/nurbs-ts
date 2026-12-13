@@ -177,6 +177,9 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   the elements, and need not be unique.
 * **Rigid parts cost** O(e²) small rank tests for e elements; fine for a sketch. A part can be rigid only through the
   context (rigid in the whole, flexible alone): it is found as rigid, which is what the question asks.
+* **Motions of wildly different sizes.** A displacement's weights are written in the client's own motions; when two
+  motions differ in size by more than a double's range (1e300 beside 1e-300), a weight cannot be written and `diagnose`
+  throws, naming the two motions. Motions scaled alike (a slide by 1, a turn by the distance to the origin) never do.
 * **Jackson and Owen's count** covers points and lines only, for generic values; with special values (right angles,
   zeros) it may differ from the rank, which is not a failure. It lives in the tests, as a second opinion.
 * **An index belongs to its system.** `System.equation` checks that an expression's variables are in range, not that
