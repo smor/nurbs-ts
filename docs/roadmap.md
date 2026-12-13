@@ -126,7 +126,8 @@ The test that closes each milestone:
 | 7 Boolean speed | #66 | plans 07-01 and 07-02 in PR #276; 07-03 to 07-05 planned, the owner's questions answered on 13 December |
 
 Also in milestone 1: #356 (Booleans decide by majority vote, against the owner's rule) and the follow-ups of #194
-(#315, #317, #352, #353). The planning notes of each phase are in `.planning/phases/`.
+(#315, #317, #352, #353). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
+(`.planning/phases/07-boolean-speed/`), until they land with its PRs.
 
 ## Principles
 

@@ -37,7 +37,7 @@ Code shared across tracks. Whichever PR lands second rebases onto the first; nei
 ## Phases
 
 - [x] **Phase 1: Engine package** - The graph worker and its typed protocol move out of the editor into an engine module (#193; PR #221, merged 2026-12-02)
-- [ ] **Phase 2: Scene** - One plain-data scene, emitted by the engine and read by every app (#194)
+- [x] **Phase 2: Scene** - One plain-data scene, emitted by the engine and read by every app (#194; PRs #295, #301, #308 and #349, the last merged 2026-12-13)
 - [ ] **Phase 3: Drawing adapter** - One three.js WebGPU adapter (WebGL 2 fallback) draws the editor and the viewer (#195)
 - [x] **Phase 4: Wire types** - Points, vectors, planes, curves, surfaces and the rest travel on wires (#175; PR #228, merged 2026-12-09; the plane warning the owner decided on 2026-12-01 follows in PR #288)
 - [ ] **Phase 5: Seeds and random generator** - Seeded, counter-based random draws and random nodes (#177)
@@ -47,16 +47,15 @@ Code shared across tracks. Whichever PR lands second rebases onto the first; nei
 ## Phase Details
 
 ### Phase 1: Engine package
-**Goal**: The graph engine is a module of its own with a typed message protocol. The editor, several views on one page, Node scripts and 507 all evaluate documents through it.
+**Goal**: The graph engine is a module of its own with a typed message protocol. The editor, several views on one page and Node scripts evaluate documents through it (507 through it is milestone 3's, #227).
 **Issue:** #193
 **Depends on**: Nothing
-**Requirements**: ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08 (ENG-09 moved to a later milestone, owner 2026-12-03)
+**Requirements**: ENG-01, ENG-02, ENG-03, ENG-04, ENG-05, ENG-06, ENG-07, ENG-08 (ENG-09, 507 building its parts through the engine and its acceptance probe in smor/507, moved to milestone 3 with #227: the owner, 2026-12-03 and 2026-12-10)
 **Success Criteria** (what must be TRUE):
   1. The editor runs on the engine module with no visible change. Its existing tests pass without any test file being edited (one exception, the owner, 2026-11-30 on #193: if #175 is on main first, its test/testEditorWorkerValues.cjs is ported to EngineClient with every assertion kept), and for every fixture the meshes it receives are byte-identical to the meshes it received before the move.
   2. A Node script evaluates a fixture document through the same protocol and gets the same mesh bytes and volumes as the editor does for that document.
   3. For one output or for the shelf, a caller receives the analysis mesh, then the view mesh, then STL files on request, along with every node's state and failure. When a message carries fields the protocol does not know, those fields come back deep-equal.
   4. Two views on one page share one engine and its content-hash cache: when the second view asks for a document that is already evaluated, 0 nodes are evaluated again. `exe/Dispatcher` is gone, and the tests of verb's async methods pass.
-  5. 507 builds its parts through the engine module: the acceptance probe of the `request` issue in smor/507 passes on the build 507 uses.
 **Plans:** 10 plans (sequential: one branch, one worktree, one writer)
 
 Plans:
@@ -253,8 +252,7 @@ From `docs/roadmap.md`, "The test that closes each milestone":
 
 | Part of the test | Delivered by | Checked by |
 |---|---|---|
-| The engine package passes nurbs-ts's own tests | Phase 1 (ENG-01 to ENG-08), done | `npm run gate:fast` and the nightly `gate:full`. (507 building through the engine, ENG-09, is milestone 3's: the owner, 2026-12-03 and 2026-12-10, #227.) |
-| 507 builds its parts through the engine package | Milestone 3 (ENG-09, #227) | In smor/507, through a `request` issue and its acceptance probe (AGENTS.md, "Waiting on another project"). A closed issue alone does not count; the probe must pass on the build 507 really uses |
+| The engine package passes nurbs-ts's own tests | Phase 1 (ENG-01 to ENG-08), done | `npm run gate:fast` and the nightly `gate:full`. (507 building through the engine, ENG-09, and its probe in smor/507 are milestone 3's, not part of this test: the owner, 2026-12-03 and 2026-12-10, #227.) |
 | The editor and the viewer draw through the adapter with no visible change | Phase 1 (ENG-07), Phase 2 (SCN-05), Phase 3 (DRW-06, DRW-07) | The fixture comparison of Phase 3 on the headless check chosen for #169: the WebGL 2 half in `npm run check`, the WebGPU half where a WebGPU device is available (DRW-09) |
 | A part's weight comes from its material | Phase 6 (MAT-04, MAT-06) | Phase 6's weight-per-part test |
 
@@ -270,7 +268,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
   body starts with `Fixes #n`.
 - `npm run gate:fast` passes before each push, and the PR reports the real counts. (The pre-push hook still runs `npm run check`; #267 would make it gate:fast.)
 - Every PR has a check page for the owner (`docs/check-pages.md`, since #279).
-- The milestone branch `milestone/one-engine-one-view` holds only `.planning/` notes and is never merged with code.
+- The planning notes land on main too, by PR on short branches; a milestone branch only when work cannot land in safe pieces (the owner's decision of 2026-12-13, #355). The milestone branch `milestone/one-engine-one-view` is retired (`archive/milestone-one-engine-one-view`, README.md).
 - No phase changes `docs/roadmap.md`. A change to the plan is its own PR against that file.
 - A phase starts executing once its issue has the `ready-for-agent` label or the owner says so in words. On 2026-11-30,
   #193 and #175 have the label; the other five do not.
@@ -293,7 +291,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Engine package | 10/10 | Complete | 2026-12-02 (#221) |
-| 2. Scene | 8/8 | In Progress | - |
+| 2. Scene | 8/8 | Complete | 2026-12-13 (#295, #301, #308, #349) |
 | 3. Drawing adapter | 0/TBD | Not started | - |
 | 4. Wire types | 10/10 | Complete; the plane warning in PR #288 | 2026-12-09 (#228) |
 | 5. Seeds and random generator | 0/TBD | Not started | - |
