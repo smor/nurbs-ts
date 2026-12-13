@@ -83,11 +83,22 @@ if (inPlace.length > 0) {
 }
 // inside a hook git may set GIT_DIR and friends to this checkout: the scratch worktree's commands must see their own
 const ownGit = Object.fromEntries(Object.entries(process.env).filter(([ k ]) => !/^GIT_/.test(k)));
-// Ctrl-C reaches the whole process group; a SIGTERM may reach this process alone. Either way the running command is
-// stopped (the signal is passed on to it), and this process still removes its worktree before it exits
+// Ctrl-C reaches this process; a SIGTERM may reach it alone. Either way the running command is stopped (the signal is
+// passed on to it), and this process still removes its worktree before it exits.
+// Each command runs in its own process group (gate:fast chains nested npm runs, whose workers can outlive npm): the
+// signal goes to the whole group, and the worktree is removed only once no process of the group is left
 let interrupted = null;
 let running = null;
-for (const sig of [ 'SIGINT', 'SIGTERM', 'SIGHUP' ]) process.on(sig, () => { interrupted = sig; running?.kill(sig); });
+const signalGroup = (pid, sig) => { try { process.kill(-pid, sig); return true; } catch { return false; } };
+for (const sig of [ 'SIGINT', 'SIGTERM', 'SIGHUP' ]) process.on(sig, () => { interrupted = sig; if (running !== null) signalGroup(running.pid, sig); });
+// waits until the group is empty; one that still holds out after GROUP_GRACE_MS (a worker ignoring the signal) is killed
+const GROUP_GRACE_MS = 10000;
+async function emptyGroup(pid) {
+	for (const t0 = Date.now(); signalGroup(pid, 0);) {
+		if (Date.now() - t0 > GROUP_GRACE_MS) signalGroup(pid, 'SIGKILL');
+		await new Promise(resolve => setTimeout(resolve, 50));
+	}
+}
 for (const [ commit, refs ] of elsewhere) {
 	if (!ok || interrupted !== null) break;
 	const dir = path.join(mkdtempSync(path.join(os.tmpdir(), 'push-gate-')), 'tree');
@@ -95,9 +106,14 @@ for (const [ commit, refs ] of elsewhere) {
 	git('worktree', 'add', '--detach', '-q', dir, commit);
 	try {
 		const run = cmd => new Promise(resolve => {
-			running = spawn(cmd[0], cmd.slice(1), { stdio : 'inherit', cwd : dir, env : ownGit });
-			running.on('error', () => resolve(false));
-			running.on('close', code => { running = null; resolve(code === 0 && interrupted === null); });
+			const p = spawn(cmd[0], cmd.slice(1), { stdio : 'inherit', cwd : dir, env : ownGit, detached : true });
+			running = p;
+			p.on('error', () => { running = null; resolve(false); });
+			p.on('close', async code => {
+				if (interrupted !== null) await emptyGroup(p.pid);
+				running = null;
+				resolve(code === 0 && interrupted === null);
+			});
 		});
 		for (const cmd of [ ...setup, gate ]) if (!(ok = await run(cmd))) break;
 	} finally {

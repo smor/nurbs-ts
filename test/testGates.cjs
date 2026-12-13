@@ -584,6 +584,29 @@ describe("Gates: the two test levels", function(){
 			});
 		});
 
+		it('a signal stops the gate\'s own subprocesses too before the worktree goes, as a nested npm run would leave them', function(){
+			git(dir, 'checkout', '-q', '-b', 'source', 'main');
+			write(dir, 'src/core/Vec.ts', 'export const v = 9;\n');
+			git(dir, 'commit', '-q', '-am', 'source');
+			git(dir, 'checkout', '-q', 'docs');
+			var tip = git(dir, 'rev-parse', 'source').trim();
+			var marker = path.join(tmp(), 'worker-finished');
+			// the gate starts a worker that would write the marker after 1.5 s, then the gate itself waits
+			var worker = "setTimeout(function(){ require('fs').writeFileSync(" + JSON.stringify(marker) + ", 'x'); }, 1500)";
+			var gate = "require('child_process').spawn(process.execPath, [ '-e', " + JSON.stringify(worker) + " ], { stdio : 'ignore' }); console.log('GATE STARTED'); setTimeout(function(){}, 20000)";
+			var p = child.spawn(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--run', process.execPath, '-e', gate ], { cwd : dir, env : env });
+			var out = '', err = '';
+			p.stdin.end('refs/heads/source ' + tip + ' refs/heads/source ' + ZERO + '\n');
+			p.stdout.on('data', function(d){ out += d; if (out.indexOf('GATE STARTED') >= 0 && !p.signalled) { p.signalled = true; setTimeout(function(){ p.kill('SIGTERM'); }, 100); } });
+			p.stderr.on('data', function(d){ err += d; });
+			return new Promise(function(resolve){ p.on('close', function(code){ setTimeout(function(){ resolve(code); }, 2500); }); }).then(function(code){
+				code.should.equal(130, err);
+				fs.existsSync(marker).should.equal(false, 'the worker outlived the push and finished');
+				git(dir, 'worktree', 'list', '--porcelain').match(/^worktree /gm).length.should.equal(1);
+				fs.rmSync(path.dirname(marker), { recursive : true, force : true });
+			});
+		});
+
 		it('a push with uncommitted source edits, or an untracked file, beside a doc-only HEAD is refused and names them', function(){
 			write(dir, 'docs/x.md', 'a doc, changed\n');
 			git(dir, 'commit', '-q', '-am', 'docs');
