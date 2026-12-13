@@ -73,27 +73,30 @@ function hashes( doc ) {
     return Object.fromEntries( Object.entries( library ).filter( ( [, c] ) => isObject( c ) ).map( ( [k, c] ) => [k, Graph.hash( c )] ) );
 }
 
-// writes anew each pin on a component of the file whose content the conversion changed; a pinned component that pins
-// another changes in turn, so this runs until nothing moves (at most once per component). Only a pin that matched the
+// writes anew each pin on a component of the file whose content the conversion changed. Only a pin that matched its
 // component before the conversion moves: a pin that was already stale says the author pinned another version, and it
-// stays as it is for the build to report
+// stays as it is for the build to report. Those pins are chosen once, from the snapshot, and then follow their component
+// to its final version: a pinned component that pins another changes in turn, so this runs until nothing moves (at
+// most once per component), whatever order the pins are visited in
 function repin( doc, file, before ) {
     const library = isObject( doc.components ) ? doc.components : {};
-    let n = 0;
-    for (let round = 0; round <= Object.keys( library ).length; round++) {
-        let moved = 0;
-        for (const node of componentNodes( doc, library )) {
-            if (typeof node.use != "string" || node.hash == null) continue;
-            if (!node.use.startsWith( "#" )) { if (round == 0) console.warn( `${file}: a component pins "${node.use}", another file; if it was converted, update this pin to the hash printed for it` ); continue; }
-            const used = library[node.use.slice( 1 )];
-            if (!isObject( used )) continue;
-            const h = Graph.hash( used ), name = node.use.slice( 1 );
-            if (h != node.hash && node.hash == before[name]) { node.hash = h; moved++; }
-        }
-        n += moved;
-        if (moved == 0) break;
+    const following = [];
+    for (const node of componentNodes( doc, library )) {
+        if (typeof node.use != "string" || node.hash == null) continue;
+        if (!node.use.startsWith( "#" )) { console.warn( `${file}: a component pins "${node.use}", another file; if it was converted, update this pin to the hash printed for it` ); continue; }
+        const name = node.use.slice( 1 );
+        if (isObject( library[name] ) && node.hash == before[name]) following.push( { node, name } );
     }
-    return n;
+    const moved = new Set();
+    for (let round = 0; round <= Object.keys( library ).length; round++) {
+        let changed = 0;
+        for (const { node, name } of following) {
+            const h = Graph.hash( library[name] );
+            if (h != node.hash) { node.hash = h; moved.add( node ); changed++; }
+        }
+        if (changed == 0) break;
+    }
+    return moved.size;
 }
 
 // a model document: the features that take a profile

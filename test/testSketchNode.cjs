@@ -468,6 +468,23 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		after.nodes.old.hash.should.equal('sha256:stale');
 	});
 
+	it('follows a chain of pins to the final versions (the root pins A, A pins B, both converted), whatever order they are visited in', function () {
+		var tri = function (h) { return { outer : { kind : 'path', start : [0, 0], segments : [{ type : 'line', to : [h, 0] }, { type : 'line', to : [0, h] }, { type : 'line', to : [0, 0] }] } }; };
+		var b = { version : 2, nodes : { p : { type : 'profile/extrude', in : { height : 1, profile : tri(2) } } }, outputs : { p : '@p' } };
+		var a = { version : 2, nodes : { p : { type : 'profile/extrude', in : { height : 1, profile : tri(3) } }, j : { type : 'component', use : '#b', hash : Graph.hash(b) } },
+			outputs : { p : '@p', q : '@j.p' } };
+		var doc = { version : 2, components : { a : a, b : b }, nodes : { i : { type : 'component', use : '#a', hash : Graph.hash(a) } }, outputs : { i : '@i.p', k : '@i.q' } };
+		var before = built(doc).faceNames;
+		var f = path.join(dir, 'chain.json');
+		fs.writeFileSync(f, JSON.stringify(doc));
+		var r = run([f]);
+		r.status.should.equal(0, r.stderr);
+		var after = JSON.parse(fs.readFileSync(f, 'utf8'));
+		after.components.a.nodes.j.hash.should.equal(Graph.hash(after.components.b));
+		after.nodes.i.hash.should.equal(Graph.hash(after.components.a));
+		built(after).faceNames.should.eql(before);
+	});
+
 	it('keeps the editor\'s sketch card usable on a null constraint, and refuses a parameter named "__proto__"', function () {
 		var esbuild = require('esbuild');
 		var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'sketch.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
@@ -485,7 +502,8 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		// a malformed constraint is not listed as a dimension to edit (CodeRabbit on PR #351, pass 2)
 		var bad = { type : 'sketch', sketch : rect() };
 		bad.sketch.constraints = bad.sketch.constraints.concat([{ id : 'x', kind : 'length', of : ['a'], value : {} }, { id : 'y', kind : 3, of : ['a'], value : 1 },
-			{ id : 'z', kind : 'length', of : [1], value : 1 }, { id : 'u', kind : 'length', of : 'a', value : 1 }]);
+			{ id : 'z', kind : 'length', of : [1], value : 1 }, { id : 'u', kind : 'length', of : 'a', value : 1 },
+			{ id : 'v', kind : 'length', value : 1 }, { id : 'n', kind : 'length', of : null, value : 1 }]);
 		m.exports.dimensionsOf(bad).map(function (d) { return d.name; }).should.eql(['width', 'height']);
 		// a parameter set on the card goes to the document unless the node overrides it; there it stays on the node, so
 		// writing the value a drag started from restores both

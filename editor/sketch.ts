@@ -50,8 +50,8 @@ export function dimensionsOf( n : GraphNode ) : Array<SketchDimension> {
         // a malformed constraint (a value neither a number nor an expression, a kind or references not words) is not
         // listed: the solve reports it, and the card does not show it as something to edit
         if (!(typeof c.value == "number" || typeof c.value == "string") || typeof c.kind != "string") return;
-        if (c.of != null && !(Array.isArray( c.of ) && (c.of as Array<unknown>).every( r => typeof r == "string" ))) return;
-        const of = Array.isArray( c.of ) ? c.of.join( "," ) : "";
+        if (!(Array.isArray( c.of ) && (c.of as Array<unknown>).every( r => typeof r == "string" ))) return;
+        const of = c.of.join( "," );
         out.push( { index : i, name : typeof c.id == "string" ? c.id : `${String( c.kind )}(${of})`, value : String( c.value ), measured : c.drives === false } );
     } );
     return out;
