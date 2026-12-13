@@ -126,8 +126,8 @@ export class Vec {
 
     // normSquared(sub(a, b)) without the array: the same differences, summed from 0 in the same order
     public static distSquared(a : Array<number>, b : Array<number> ) : number {
-        // (a missing entry is undefined there, which makes the difference NaN: the same here. An indexed loop: for-of
-        // allocated an iterator per call where V8 did not optimise the caller)
+        // (for dense numeric arrays, the points everywhere here; a hole gives NaN, where sub and reduce skipped it. An
+        // indexed loop: for-of allocated an iterator per call where V8 did not optimise the caller)
         let s = 0;
         for (let i = 0, n = a.length; i < n; i++) { const d = (a[i] ?? NaN) - (b[i] ?? NaN); s = s + d * d; }
         return s;
@@ -183,7 +183,7 @@ export class Vec {
 
     public static normSquared(a : Array<number> ) : number {
         let s = 0;
-        // reduce skipped a missing entry: adding 0 for it is the same
+        // (a hole adds 0, as reduce skipped it)
         for (let i = 0, n = a.length; i < n; i++) { const x = a[i] ?? 0; s = s + x * x; }
         return s;
     }

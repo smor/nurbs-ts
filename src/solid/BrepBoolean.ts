@@ -903,8 +903,6 @@ export class BrepBoolean {
         return out;
     }
 
-    // Whether a region of a face's tessellation has a vertex on a side of the face's domain.
-    // The distance from p to the segment a-b.
     // `region` sorted by decreasing `area`, as region.slice().sort( (a, b) => area( b ) - area( a ) ) sorts it (the sort is
     // stable, and the keys compared are the same), with each area found once instead of at every comparison
     private static largest( region : Array<number>, area : (k : number) => number ) : Array<number> {
@@ -913,6 +911,8 @@ export class BrepBoolean {
         return order.map( i => region[i] ?? -1 );
     }
 
+    // Whether a region of a face's tessellation has a vertex on a side of the face's domain.
+    // The distance from p to the segment a-b.
     private static segmentDistance( p : Point, a : Point, b : Point ) : number {
         const ab = Vec.sub( b, a ), l2 = Math.max( Vec.dot( ab, ab ), 1e-300 );
         const t = Math.max( 0, Math.min( 1, Vec.dot( Vec.sub( p, a ), ab ) / l2 ) );
