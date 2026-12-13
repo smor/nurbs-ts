@@ -47,8 +47,7 @@ export class SegmentIndex {
         const out : Array<number> = [];
         if (this.size == 0) return out;
         const stack = [0];
-        while (stack.length > 0) {
-            const k = stack.pop()!;
+        for (let k = stack.pop(); k !== undefined; k = stack.pop()) {
             const lo = this.nodeLo[k], hi = this.nodeHi[k];
             if (p[0] < lo[0] - r || p[0] > hi[0] + r || p[1] < lo[1] - r || p[1] > hi[1] + r || p[2] < lo[2] - r || p[2] > hi[2] + r) continue;
             if (this.left[k] < 0) {
