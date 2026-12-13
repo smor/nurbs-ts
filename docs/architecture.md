@@ -113,6 +113,7 @@ the same check refuses any package in `src/` that is not a runtime dependency.
 | Fitting, lofting, approximation | `src/eval/Fit.ts` |
 | Sweeps, rotation-minimising frames | `src/eval/Sweep.ts` |
 | Offsets | `src/eval/Offset.ts` |
+| Crossings of plane curves (sketches, #327) | `src/eval/Crossings.ts`, [crossings.md](crossings.md) |
 | n-sided patches | `src/eval/Transfinite.ts` |
 | Surface/surface intersection | `src/solid/SurfaceIntersect.ts` |
 | Booleans | `src/solid/BrepBoolean.ts` |
