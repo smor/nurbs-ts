@@ -198,7 +198,8 @@ an `id` of its own (`length_a`, then `length_a_2`, …), so that every suggestio
 * **Zero size in the drawing**, by case: a segment from a point to itself, an arc whose three points are not three
   different ids, or a circle whose recorded radius is not positive is refused with `bad-value`. Distinct points drawn
   at one place are refused with `degenerate-drawing` where a residual takes its scale from that size (an arc's radius,
-  a segment that a constraint uses as a line); a segment that no constraint uses as a line is accepted, and reported
+  a segment that a constraint or a dimension uses as a line, a measured `length` included); a segment that none uses
+  as a line is accepted, and reported
   `zero-length` if it is still of no length after the solve.
 * **Measured values** of angles use `Fdlibm.atan2`, exact to two units in the last place, not at quarter turns.
 * **Words.** `distance` between two segments, splines and ellipses are not in v0.
