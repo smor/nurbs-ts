@@ -103,6 +103,21 @@ The test that closes each milestone:
 4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
    part and a bill of materials.
 
+### Where milestone 1 stands (13 December 2026)
+
+| phase | issue | state |
+|---|---|---|
+| 1 Engine package | #193 | done (#221) |
+| 2 Scene format | #194 | done, as glTF 2.0 (#295, #301, #308, #349) |
+| 3 Drawing adapter | #195, #169 | not started; the only phase left on the closing test's path |
+| 4 Wire types | #175 | done (#228, #288) |
+| 5 Seeds | #177 | not started |
+| 6 Materials | #196 | not started; on the closing test (weights) |
+| 7 Boolean speed | #66 | plans 07-01 and 07-02 in PR #276; 07-03 to 07-05 planned, the owner's questions answered on 13 December |
+
+Also in milestone 1: #356 (Booleans decide by majority vote, against the owner's rule) and the follow-ups of #194
+(#315, #317, #352, #353). The planning notes of each phase are in `.planning/phases/`.
+
 ## Principles
 
 1. **Exact first.** Meshes are views of the geometry, never the truth.
@@ -131,3 +146,7 @@ Taken later:
 * 3 December 2026: milestone 1 closes on nurbs-ts's own tests; 507 is left alone while nurbs-ts is nailed down
   (#227).
 * 10 December 2026: 507 building through the engine, #227 and the request to smor/507 belong to milestone 3.
+* 13 December 2026 (#355): a milestone's phases land on main by pull request, on short branches, each in its own
+  worktree, each passing the gate and its check page; a milestone branch only when work cannot land in safe pieces.
+  The planning notes land on main too. #250's stages 3 to 6 are in milestone 4; #251, #252, #253 and #261 in
+  milestone 5.
