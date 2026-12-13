@@ -108,6 +108,7 @@ export type Check =
     | { readonly kind : "zero-length"; readonly entity : string; readonly by : "elimination" | "measure"; readonly constraints : readonly string[]; readonly length : number }
     | { readonly kind : "zero-radius" | "negative-radius"; readonly entity : string; readonly radius : number }
     | { readonly kind : "crossing"; readonly curves : readonly [string, string]; readonly contact : "cross" | "touch" | "end" | "overlap"; readonly at : Uv }
+    | { readonly kind : "not-checked"; readonly entity : string; readonly size : number }
     | { readonly kind : "coincident-by-chance"; readonly points : readonly [string, string] }
     | { readonly kind : "aligned-by-chance"; readonly points : readonly [string, string, string] };
 
@@ -117,6 +118,11 @@ export interface MissingDimension {
     readonly of : readonly string[];
     /** Its value on the solved sketch. */
     readonly value : number;
+    /**
+     * An id to give it, only when the id it would get by default (`length(a)`) is taken already, for example by a
+     * measured dimension of the same thing: then `length_a`, `length_a_2`, … , the first one free.
+     */
+    readonly id? : string;
 }
 
 /** The overall state, in the words of D7: free (n degrees), fully constrained, redundant, in conflict. */
@@ -153,6 +159,12 @@ export interface SketchResult {
     readonly checks : readonly Check[];
     /** For a partial sketch, one set of dimensions that would fix its flexions (as many as there are flexions). */
     readonly missing : readonly MissingDimension[];
+    /**
+     * False when the candidates (lengths, radii, corner angles, distances between points apart) cannot take away
+     * every free direction, so that `missing` is short of what would make the sketch full (two free points drawn at
+     * one place, for example: their only distance is zero, which no dimension can drive).
+     */
+    readonly missingComplete : boolean;
     /** The largest absolute residual of an equation (mm). */
     readonly maxResidual : number;
     /** The system the sketch was written as, its solve and its diagnosis, for tools that want the details. */
@@ -207,6 +219,8 @@ interface Reader {
     readonly meant : Set<string>;
     /** The pairs of segments that a driving angle ties. */
     readonly angled : Set<string>;
+    /** Every id the document uses, given or generated. */
+    readonly ids : ReadonlySet<string>;
 }
 
 function fail( reason : SketchError["reason"], at : string | null, message : string ) : never {
@@ -266,11 +280,11 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
         constraint : r.docOf.get( g.constraint ) ?? g.constraint,
         group : unique( g.group.map( n => r.docOf.get( n ) ?? n ) ),
     } ) );
+    // the group's verdict lands on the constraint the group names, when the solve judged it held
     for (const g of groups) {
-        if (g.kind !== "conflict") continue;
         const i = constraints.findIndex( c => c.id === g.constraint );
         const c = constraints[i];
-        if (c !== undefined && c.status === "held") constraints[i] = { ...c, status : "conflict" };
+        if (c !== undefined && c.status === "held") constraints[i] = { ...c, status : g.kind };
     }
 
     // orientations
@@ -281,7 +295,8 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
     } );
     const flips = signs.filter( s => s.state === "flipped" );
 
-    const checks = [...lengthChecks( r, x ), ...crossingChecks( r, x ), ...chanceChecks( r, x, diag )];
+    const m = merges( r, new Set( sol.register.map( e => e.constraint ) ) );
+    const checks = [...lengthChecks( r, x, m ), ...crossingChecks( r, x ), ...chanceChecks( r, x, diag, m )];
     const flexions = diag.flexions.map( f => freeDirection( r, x, f.lead, f.vector ) );
     const missing = missingDimensions( r, x, diag, diag.flexions.length );
 
@@ -304,6 +319,7 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
         status, state, freedom : diag.freedom,
         displacements : diag.displacements.map( d => d.of ),
         flexions, points, radii, constraints, groups, signs, flips, checks, missing,
+        missingComplete : missing.length === diag.flexions.length,
         maxResidual : sol.maxResidual, system : r.system, solve : sol, diagnosis : diag,
     };
 }
@@ -312,7 +328,8 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
 function params( p : unknown, what : string ) : Record<string, number> {
     if (p === undefined) return {};
     if (typeof p !== "object" || p === null || Array.isArray( p )) fail( "format", null, `${what} are an object of numbers by name` );
-    const out : Record<string, number> = {};
+    // without a prototype, so that a parameter named `__proto__` is kept as a plain key
+    const out = Object.create( null ) as Record<string, number>;
     for (const [name, value] of Object.entries( p as Record<string, unknown> )) {
         if (typeof value !== "number" || !Number.isFinite( value )) fail( "bad-value", null, `the parameter "${name}" is ${String( value )}, not a finite number` );
         out[name] = value;
@@ -387,7 +404,7 @@ function read( doc : SketchDocument, params : Readonly<Record<string, number>> )
         }
     }
 
-    const r : Reader = { doc, system, entities, points, radius, places, docOf : new Map(), order : [], signs : [], tangents : new Set(), onPairs : new Set(), meant : new Set(), angled : new Set() };
+    const r : Reader = { doc, system, entities, points, radius, places, docOf : new Map(), order : [], signs : [], tangents : new Set(), onPairs : new Set(), meant : new Set(), angled : new Set(), ids };
     const x0 = startValues( system );
 
     // each arc's own equation, |OP|² − |OQ|² = 0, scaled by its recorded radius
@@ -401,7 +418,8 @@ function read( doc : SketchDocument, params : Readonly<Record<string, number>> )
     }
 
     // constraints and dimensions, in document order
-    const specs = (doc.constraints as readonly unknown[]).map( raw => {
+    // Array.from visits every slot, so a hole reaches checkConstraint (map would skip it)
+    const specs = Array.from( doc.constraints as readonly unknown[], raw => {
         const c = checkConstraint( raw );
         const id = constraintId( c );
         claim( id );
@@ -889,12 +907,12 @@ function along( r : Reader, x : ArrayLike<number>, p : PointVars, vel : Uv ) : s
 
 // ---- checks after solving --------------------------------------------------------------------------------------------
 
-function lengthChecks( r : Reader, x : ArrayLike<number> ) : Check[] {
+function lengthChecks( r : Reader, x : ArrayLike<number>, m : Merges ) : Check[] {
     const out : Check[] = [];
     for (const e of r.entities.values()) {
         if (e.kind === "segment") {
             const A = need( r.points.get( e.from ) ), B = need( r.points.get( e.to ) );
-            const linkU = mergePath( r, A.u.index, B.u.index ), linkV = mergePath( r, A.v.index, B.v.index );
+            const linkU = m.path( A.u.index, B.u.index ), linkV = m.path( A.v.index, B.v.index );
             const length = Math.sqrt( dist2( pointAt( A, x ), pointAt( B, x ) ) );
             if (linkU !== null && linkV !== null) out.push( { kind : "zero-length", entity : e.id, by : "elimination", constraints : unique( [...linkU, ...linkV] ), length } );
             else if (length <= ZERO_LENGTH) out.push( { kind : "zero-length", entity : e.id, by : "measure", constraints : [], length } );
@@ -908,60 +926,83 @@ function lengthChecks( r : Reader, x : ArrayLike<number> ) : Check[] {
     return out;
 }
 
-// the merges that make two variables one unknown, by document id, or null when none do (a breadth-first path)
-function mergePath( r : Reader, from : number, to : number ) : string[] | null {
-    if (from === to) return [];
+// The merges elimination applied (those of its register were refused and join nothing), built once: a class per
+// variable, for "are these one unknown", and the graph, searched only when a report names the merges.
+interface Merges {
+    readonly classOf : (i : number) => number;
+    readonly path : (from : number, to : number) => string[] | null;
+}
+
+function merges( r : Reader, refused : ReadonlySet<string> ) : Merges {
     const edges = new Map<number, { to : number; name : string }[]>();
+    const parent = new Map<number, number>();
+    const find = ( i : number ) : number => {
+        let v = i;
+        for (let p = parent.get( v ); p !== undefined && p !== v; p = parent.get( v )) v = p;
+        return v;
+    };
     for (const c of r.system.constraints) {
-        if (c.kind !== "merge") continue;
+        if (c.kind !== "merge" || refused.has( c.name )) continue;
         for (const [a, b] of [[c.a, c.b], [c.b, c.a]] as const) {
             const list = edges.get( a ) ?? [];
             list.push( { to : b, name : c.name } );
             edges.set( a, list );
         }
+        const ra = find( c.a ), rb = find( c.b );
+        if (ra !== rb) parent.set( rb, ra );
     }
-    const back = new Map<number, { from : number; name : string }>();
-    const queue = [from];
-    const seen = new Set( [from] );
-    while (queue.length > 0) {
-        const v = need( queue.shift() );
-        if (v === to) break;
-        for (const e of edges.get( v ) ?? []) {
-            if (seen.has( e.to )) continue;
-            seen.add( e.to );
-            back.set( e.to, { from : v, name : e.name } );
-            queue.push( e.to );
+    const path = ( from : number, to : number ) : string[] | null => {
+        if (from === to) return [];
+        if (find( from ) !== find( to )) return null;
+        const back = new Map<number, { from : number; name : string }>();
+        const queue = [from];
+        const seen = new Set( [from] );
+        while (queue.length > 0) {
+            const v = need( queue.shift() );
+            if (v === to) break;
+            for (const e of edges.get( v ) ?? []) {
+                if (seen.has( e.to )) continue;
+                seen.add( e.to );
+                back.set( e.to, { from : v, name : e.name } );
+                queue.push( e.to );
+            }
         }
-    }
-    if (!seen.has( to )) return null;
-    const names : string[] = [];
-    for (let v = to; v !== from;) {
-        const b = need( back.get( v ) );
-        names.push( r.docOf.get( b.name ) ?? b.name );
-        v = b.from;
-    }
-    return names.reverse();
+        const names : string[] = [];
+        for (let v = to; v !== from;) {
+            const b = need( back.get( v ) );
+            names.push( r.docOf.get( b.name ) ?? b.name );
+            v = b.from;
+        }
+        return names.reverse();
+    };
+    return { classOf : find, path };
 }
 
-// a curve of the profile as `Crossings` takes it, or null for one of no size (already reported)
-function crossingCurve( r : Reader, x : ArrayLike<number>, e : Entity ) : CrossingCurve | null {
+// A curve of the profile as `Crossings` takes it; `{ small }` for one too small for the contact distance, which the
+// report names as not checked; null for one of no size at all, already reported as zero-length or zero-radius. The
+// sizes are computed as `Crossings` computes them, so a curve given to it is never refused as too short.
+function crossingCurve( r : Reader, x : ArrayLike<number>, e : Entity ) : CrossingCurve | { readonly small : number } | null {
     if (e.kind === "segment") {
         const from = pos( r, x, e.from ), to = pos( r, x, e.to );
-        return dist2( from, to ) > CONTACT_TOLERANCE * CONTACT_TOLERANCE ? { kind : "segment", from : [from[0], from[1]], to : [to[0], to[1]] } : null;
+        const len = norm( sub( to, from ) );
+        if (!(len > ZERO_LENGTH)) return null;
+        return len > CONTACT_TOLERANCE ? { kind : "segment", from : [from[0], from[1]], to : [to[0], to[1]] } : { small : len };
     }
     if (e.kind === "circle") {
         const rr = at( x, need( r.radius.get( e.id ) ) );
         const c = pos( r, x, e.centre );
-        return rr > CONTACT_TOLERANCE ? { kind : "circle", centre : [c[0], c[1]], radius : rr } : null;
+        if (!(rr > ZERO_LENGTH)) return null;
+        return rr > CONTACT_TOLERANCE ? { kind : "circle", centre : [c[0], c[1]], radius : rr } : { small : rr };
     }
     if (e.kind === "arc") {
         const c = pos( r, x, e.centre ), p = sub( pos( r, x, e.from ), c ), q = sub( pos( r, x, e.to ), c );
         const rr = norm( p );
-        if (!(rr > CONTACT_TOLERANCE)) return null;
+        if (!(rr > ZERO_LENGTH)) return null;
         const start = Fdlibm.atan2( p[1], p[0] ) * DEGREES_PER_RADIAN;
         let sweep = Fdlibm.atan2( cross( p, q ), dot( p, q ) ) * DEGREES_PER_RADIAN;
         if (sweep <= 0) sweep += 360;
-        if (!(sweep < 360)) return null;
+        const length = sweep * rr / DEGREES_PER_RADIAN;
+        if (!(rr > CONTACT_TOLERANCE) || !(length > CONTACT_TOLERANCE) || !(sweep < 360)) return { small : Math.min( rr, length ) };
         return { kind : "arc", centre : [c[0], c[1]], radius : rr, start, sweep };
     }
     return null;
@@ -976,10 +1017,14 @@ function crossingChecks( r : Reader, x : ArrayLike<number> ) : Check[] {
     const curves = [...r.entities.values()].filter( e => e.kind !== "point" && e.auxiliary !== true );
     const shapes = curves.map( e => crossingCurve( r, x, e ) );
     const out : Check[] = [];
+    curves.forEach( ( e, i ) => {
+        const s = shapes[i];
+        if (s !== undefined && s !== null && "small" in s) out.push( { kind : "not-checked", entity : e.id, size : s.small } );
+    } );
     for (let i = 0; i < curves.length; i++)
         for (let j = i + 1; j < curves.length; j++) {
             const a = need( curves[i] ), b = need( curves[j] ), A = shapes[i], B = shapes[j];
-            if (A === undefined || B === undefined || A === null || B === null) continue;
+            if (A === undefined || B === undefined || A === null || B === null || "small" in A || "small" in B) continue;
             // every curve given here has a size above the contact distance and finite numbers, so `Crossings.of`
             // has nothing to refuse: an error from it is a fault, and goes up as one
             for (const k of Crossings.of( A, B, CONTACT_TOLERANCE )) {
@@ -1015,10 +1060,12 @@ function explained( r : Reader, a : Entity, b : Entity, k : Crossing ) : boolean
     if (k.contact === "touch") return r.tangents.has( pairKey( a.id, b.id ) );
     if (k.contact !== "end") return false;
     const pa = k.end0 === null ? null : endPoint( a, k.end0 ), pb = k.end1 === null ? null : endPoint( b, k.end1 );
-    if (pa !== null && pb !== null) return r.places.find( pa ) === r.places.find( pb );
-    if (pa !== null) return r.meant.has( `${r.places.find( pa )}|${b.id}` ) || r.tangents.has( pairKey( a.id, b.id ) );
-    if (pb !== null) return r.meant.has( `${r.places.find( pb )}|${a.id}` ) || r.tangents.has( pairKey( a.id, b.id ) );
-    return false;
+    if (pa !== null && pb !== null && r.places.find( pa ) === r.places.find( pb )) return true;
+    // two ends at one spot but not joined: still meant when either end is put on the other curve
+    if (pa !== null && r.meant.has( `${r.places.find( pa )}|${b.id}` )) return true;
+    if (pb !== null && r.meant.has( `${r.places.find( pb )}|${a.id}` )) return true;
+    // an end touching a tangent curve (one end only: two unjoined ends are not what a tangency means)
+    return (pa === null) !== (pb === null) && r.tangents.has( pairKey( a.id, b.id ) );
 }
 
 // the part of a gradient that lies in the kernel of the Jacobian, relative to its length: 0 when the constraints explain it
@@ -1036,14 +1083,18 @@ function outOfSpan( kernel : readonly Float64Array[], g : Float64Array ) : numbe
     return Math.sqrt( ss ) / len;
 }
 
-function chanceChecks( r : Reader, x : ArrayLike<number>, d : Diagnosis ) : Check[] {
+function chanceChecks( r : Reader, x : ArrayLike<number>, d : Diagnosis, m : Merges ) : Check[] {
     const out : Check[] = [];
     const n = r.system.variables.length;
     // one point per unknown position: points merged by elimination are the same point, not a chance
-    const same = ( p : PointVars, q : PointVars ) : boolean => mergePath( r, p.u.index, q.u.index ) !== null && mergePath( r, p.v.index, q.v.index ) !== null;
-    const pts = [...r.points.values()];
     const reps : PointVars[] = [];
-    for (const p of pts) if (!reps.some( q => same( p, q ) )) reps.push( p );
+    const taken = new Set<string>();
+    for (const p of r.points.values()) {
+        const key = `${String( m.classOf( p.u.index ) )}|${String( m.classOf( p.v.index ) )}`;
+        if (taken.has( key )) continue;
+        taken.add( key );
+        reps.push( p );
+    }
     const close = ( p : PointVars, q : PointVars ) : boolean => dist2( pointAt( p, x ), pointAt( q, x ) ) <= ALIGNED_TOLERANCE * ALIGNED_TOLERANCE;
     for (let i = 0; i < reps.length; i++)
         for (let j = i + 1; j < reps.length; j++) {
@@ -1155,5 +1206,15 @@ function missingDimensions( r : Reader, x : ArrayLike<number>, d : Diagnosis, fl
         free = rest;
         out.push( c.dim );
     }
-    return out;
+    // ids safe to append: the default one when it is free, else the first free plain id
+    const taken = new Set( r.ids );
+    return out.map( m => {
+        const def = constraintId( { kind : m.kind, of : m.of, value : m.value } );
+        if (!taken.has( def )) { taken.add( def ); return m; }
+        const base = `${m.kind}_${m.of.join( "_" )}`;
+        let id = base;
+        for (let k = 2; taken.has( id ); k++) id = `${base}_${String( k )}`;
+        taken.add( id );
+        return { ...m, id };
+    } );
 }

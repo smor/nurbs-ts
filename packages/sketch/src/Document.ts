@@ -193,8 +193,16 @@ function text( o : Raw, key : string, id : string ) : string {
     return v;
 }
 
-function auxiliary( o : Raw ) : { auxiliary? : boolean } {
+function auxiliary( o : Raw, id : string ) : { auxiliary? : boolean } {
+    if (o.auxiliary !== undefined && typeof o.auxiliary !== "boolean")
+        throw new SketchError( "format", id, `"${id}" has "auxiliary": true or false` );
     return o.auxiliary === true ? { auxiliary : true } : {};
+}
+
+/** True when every slot of the list holds a string; unlike `every`, a hole counts as not a string. */
+function allText( list : unknown[] ) : list is string[] {
+    for (let i = 0; i < list.length; i++) if (typeof list[i] !== "string") return false;
+    return true;
 }
 
 /** True for [u, v], two finite numbers. */
@@ -213,16 +221,16 @@ export function checkEntity( raw : unknown ) : Entity {
     switch (raw.kind) {
         case "point":
             if (!isUv( raw.at )) throw new SketchError( "format", id, `the point "${id}" needs "at": [u, v], two finite numbers` );
-            return { id, kind : "point", at : raw.at, ...auxiliary( raw ) };
+            return { id, kind : "point", at : raw.at, ...auxiliary( raw, id ) };
         case "segment":
-            return { id, kind : "segment", from : text( raw, "from", id ), to : text( raw, "to", id ), ...auxiliary( raw ) };
+            return { id, kind : "segment", from : text( raw, "from", id ), to : text( raw, "to", id ), ...auxiliary( raw, id ) };
         case "arc":
-            return { id, kind : "arc", centre : text( raw, "centre", id ), from : text( raw, "from", id ), to : text( raw, "to", id ), ...auxiliary( raw ) };
+            return { id, kind : "arc", centre : text( raw, "centre", id ), from : text( raw, "from", id ), to : text( raw, "to", id ), ...auxiliary( raw, id ) };
         case "circle": {
             const radius = raw.radius;
             if (typeof radius !== "number" || !(radius > 0) || !Number.isFinite( radius ))
                 throw new SketchError( "bad-value", id, `the circle "${id}" needs a positive recorded radius` );
-            return { id, kind : "circle", centre : text( raw, "centre", id ), radius, ...auxiliary( raw ) };
+            return { id, kind : "circle", centre : text( raw, "centre", id ), radius, ...auxiliary( raw, id ) };
         }
         default:
             throw new SketchError( "format", id, `the entity "${id}" has the kind "${String( raw.kind )}"; the kinds are point, segment, circle and arc` );
@@ -235,7 +243,7 @@ export function checkConstraint( raw : unknown ) : ConstraintSpec | DimensionSpe
         throw new SketchError( "format", null, `a constraint has the kind "${isRaw( raw ) ? String( raw.kind ) : "?"}"; the kinds are those of the word table (docs/sketch.md)` );
     const kind = raw.kind;
     const of = raw.of;
-    if (!Array.isArray( of ) || !of.every( ( s ) : s is string => typeof s === "string" ))
+    if (!Array.isArray( of ) || !allText( of ))
         throw new SketchError( "format", typeof raw.id === "string" ? raw.id : null, `a constraint "${kind}" names its entities in "of", a list of ids` );
     if (raw.id !== undefined && (typeof raw.id !== "string" || !ID_PATTERN.test( raw.id ))) badId( typeof raw.id === "string" ? raw.id : JSON.stringify( raw.id ) );
     const named = typeof raw.id === "string" ? { id : raw.id } : {};

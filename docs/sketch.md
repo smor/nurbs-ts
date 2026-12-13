@@ -126,7 +126,7 @@ are ours).
   converge is called `conflict`: its constraints cannot all hold from where it stopped);
 * `points` and `radii`: the solved positions and radii, by id;
 * `constraints`: for each constraint and dimension, in document order, its `status` (`held`, `redundant`, `conflict`,
-  `not-held`, `measured`), `by` (`elimination`, exact, or `residual`), its largest `residual` (mm), and for a dimension
+  `not-held`, `measured`; a held constraint that a group names as the one too many is `redundant` or `conflict`), `by` (`elimination`, exact, or `residual`), its largest `residual` (mm), and for a dimension
   its `value` and the value `measured` on the solved sketch;
 * `groups`: the dependent groups (fundamental circuits in document order, [constraints.md](constraints.md)), by document
   ids, eliminated constraints included: a rectangle with a diagonal that fits gives `horizontal(a), vertical(b), width,
@@ -137,7 +137,8 @@ are ours).
 * `signs` and `flips` (above);
 * `checks` (below);
 * `missing`: for a partial sketch, one set of dimensions that fixes its flexions, as many as there are, each ready to add
-  to the document with the value measured now (below);
+  to the document with the value measured now (below), and `missingComplete`, false when the candidates could not
+  remove every flexion;
 * the `system`, `solve` and `diagnosis` of `@nurbs-ts/constraints`, for tools that want the details.
 
 ## Checks after solving
@@ -146,10 +147,13 @@ Each is reported and named, never corrected:
 
 * `zero-length`: a segment whose ends are one point, **by elimination** (horizontal and vertical on the same segment:
   the merges named) or by measure (`ZERO_LENGTH`, 1e-9 mm); `zero-radius` and `negative-radius` for circles and arcs;
+* `not-checked`: a curve longer than `ZERO_LENGTH` but not longer than `CONTACT_TOLERANCE` (or an arc of a whole turn,
+  drawn with both ends at one place), too small for the crossing test: named so that a crossing on it is not missed
+  silently;
 * `crossing`: two curves of the profile in contact where nothing joins them (`Crossings.of` of #327 at
   `CONTACT_TOLERANCE`, 1e-6 mm): a crossing, a touch, an end lying on a curve, an overlap. Contacts the sketch means are
-  not reported: two ends at one place, the touch of a tangent pair, an end lying on a curve by an `on` or `midpoint`
-  constraint (on that end, or on a point coincident with it);
+  not reported: two ends at one place, the touch of a tangent pair at one end, an end lying on a curve by an `on` or
+  `midpoint` constraint (on that end, or on a point coincident with it, also when the other curve ends there too);
 * `coincident-by-chance` and `aligned-by-chance`: two points in the same place, or three on one line (within
   `ALIGNED_TOLERANCE`, 1e-6 mm), that no constraint explains. After Foufou and Michelucci ("Interrogating witnesses for
   geometric constraint solving", Information and Computation 216, 2012, §4.4): the degeneracy is explained when the
@@ -167,6 +171,11 @@ completion" (Fudos, Hoffmann and Joan-Arinyo, *Handbook of Geometric Constraint 
 added at their measured values, the missing dimensions make the sketch fully constrained without moving it (tested).
 The candidates measure shape only, so they never fix a displacement: a sketch that can still slide or turn needs a
 `fixed` point and a direction (a `horizontal`, say), which the report shows as displacements.
+
+The candidates do not always reach every flexion: two free points drawn at one place have only a distance of zero
+between them, which no dimension drives. Then `missing` is shorter than the flexions and `missingComplete` is false;
+the sketch is still accepted. A suggestion whose default id is taken already (a measured `length(a)`, say) comes with
+an `id` of its own (`length_a`, then `length_a_2`, …), so that every suggestion can be appended as it is.
 
 ## Limits
 
@@ -186,8 +195,11 @@ The candidates measure shape only, so they never fix a displacement: a sketch th
   theory's own scope (the test is meant at a generic witness, #333).
 * **Crossings are looked at pairwise**, between curves that are not auxiliary; a curve crossing itself (impossible for
   segments, circles and arcs) is not looked for.
-* **A drawing with no size** (a segment drawn with both ends at one place, a circle of no radius) is refused with
-  `degenerate-drawing`: residuals take their scale from the drawing.
+* **Zero size in the drawing**, by case: a segment from a point to itself, an arc whose three points are not three
+  different ids, or a circle whose recorded radius is not positive is refused with `bad-value`. Distinct points drawn
+  at one place are refused with `degenerate-drawing` where a residual takes its scale from that size (an arc's radius,
+  a segment that a constraint uses as a line); a segment that no constraint uses as a line is accepted, and reported
+  `zero-length` if it is still of no length after the solve.
 * **Measured values** of angles use `Fdlibm.atan2`, exact to two units in the last place, not at quarter turns.
 * **Words.** `distance` between two segments, splines and ellipses are not in v0.
 * Every number compared against is named in `packages/sketch/src/Tolerances.ts`, with what it measures.

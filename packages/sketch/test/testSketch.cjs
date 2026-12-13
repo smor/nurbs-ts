@@ -465,6 +465,75 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 		});
 	});
 
+	describe("edge cases found in review (CodeRabbit, first pass)", function(){
+		var P = (id, at) => ({ id, kind : 'point', at });
+		var seg = (id, from, to) => ({ id, kind : 'segment', from, to });
+		var fix = id => ({ kind : 'fixed', of : [ id ] });
+
+		it('a merge that elimination refuses joins nothing: two fixed ends made coincident are a conflict, not a zero-length segment', function(){
+			var r = solve({ sketch : 1, entities : [ P('A', [ 0, 0 ]), P('B', [ 3, 4 ]), seg('a', 'A', 'B') ],
+				constraints : [ fix('A'), fix('B'), { kind : 'coincident', of : [ 'A', 'B' ] } ] });
+			r.state.should.equal('conflict');
+			r.checks.filter(c => c.kind === 'zero-length').should.eql([]);
+			dist(r.points.A, r.points.B).should.equal(5);
+		});
+
+		it('a held dimension that its group names as one too many is reported redundant', function(){
+			var r = solve({ sketch : 1, entities : [ P('A', [ 0, 0 ]), P('B', [ 3, 4 ]) ],
+				constraints : [ fix('A'), fix('B'), { kind : 'distance', of : [ 'A', 'B' ], value : 5 } ] });
+			r.state.should.equal('redundant');
+			r.groups.map(g => g.constraint).should.eql([ 'distance(A,B)' ]);
+			byId(r, 'distance(A,B)').status.should.equal('redundant');
+			byId(r, 'fixed(A)').status.should.equal('held');
+		});
+
+		it('curves too small for the contact distance are named as not checked, and the report still comes back', function(){
+			// an arc of radius 1 sweeping 1e-7 rad (length 1e-7 mm), a segment of 5e-7 mm crossed by another
+			var r = solve({ sketch : 1,
+				entities : [ P('O', [ 0, 0 ]), P('E', [ 1, 0 ]), P('F', [ Math.cos(1e-7), Math.sin(1e-7) ]), { id : 'k', kind : 'arc', centre : 'O', from : 'E', to : 'F' },
+					P('A', [ 5, 0 ]), P('B', [ 5 + 5e-7, 0 ]), seg('a', 'A', 'B'), P('C', [ 5 + 2.5e-7, -1 ]), P('D', [ 5 + 2.5e-7, 1 ]), seg('c', 'C', 'D') ],
+				constraints : [ 'O', 'E', 'F', 'A', 'B', 'C', 'D' ].map(fix) });
+			var small = r.checks.filter(c => c.kind === 'not-checked');
+			small.map(c => c.entity).should.eql([ 'k', 'a' ]);
+			Math.abs(small[0].size - 1e-7).should.be.below(1e-12);
+			Math.abs(small[1].size - 5e-7).should.be.below(1e-12);
+			r.checks.filter(c => c.kind === 'crossing' || c.kind === 'zero-length').should.eql([]);
+		});
+
+		it('two ends at one spot, unjoined, are meant when one is put `on` the other curve; otherwise reported', function(){
+			function doc(withOn) {
+				return { sketch : 1, entities : [ P('A', [ 0, 0 ]), P('Q', [ 5, 0 ]), P('S', [ 5, 0 ]), P('T', [ 5, 8 ]), seg('h', 'A', 'Q'), seg('v', 'S', 'T') ],
+					constraints : [ fix('A'), fix('Q'), fix('T'), { kind : 'vertical', of : [ 'v' ] } ].concat(withOn ? [ { kind : 'on', of : [ 'S', 'h' ] } ] : [ fix('S') ]) };
+			}
+			solve(doc(true)).checks.filter(c => c.kind === 'crossing').should.eql([]);
+			solve(doc(false)).checks.filter(c => c.kind === 'crossing').map(c => c.contact).should.eql([ 'end' ]);
+		});
+
+		it('says when the candidates cannot complete a partial sketch: two free points drawn at one place', function(){
+			var r = solve({ sketch : 1, entities : [ P('A', [ 0, 0 ]), P('B', [ 0, 0 ]) ], constraints : [] });
+			r.state.should.equal('free');
+			r.missing.should.eql([]);
+			r.missingComplete.should.equal(false);
+			solve(S.partial()).missingComplete.should.equal(true);
+		});
+
+		it('gives a suggestion its own id when the default one is taken, so that it can be appended as it is', function(){
+			var doc = { sketch : 1, entities : [ P('A', [ 0, 0 ]), P('B', [ 3, 0 ]), seg('a', 'A', 'B') ],
+				constraints : [ fix('A'), { kind : 'horizontal', of : [ 'a' ] }, { kind : 'length', of : [ 'a' ], value : 3, drives : false } ] };
+			var r = solve(doc);
+			r.missing.should.eql([ { kind : 'length', of : [ 'a' ], value : 3, id : 'length_a' } ]);
+			var full = solve(Object.assign({}, doc, { constraints : doc.constraints.concat(r.missing) }));
+			full.state.should.equal('full');
+			full.points.B.should.eql([ 3, 0 ]);
+		});
+
+		it('keeps a parameter named `__proto__`', function(){
+			var r = solve({ sketch : 1, params : JSON.parse('{"__proto__":10}'), entities : [ P('A', [ 0, 0 ]), P('B', [ 9, 0 ]) ],
+				constraints : [ fix('A'), { kind : 'horizontal', of : [ 'A', 'B' ] }, { kind : 'distance', of : [ 'A', 'B' ], value : '__proto__' } ] });
+			r.points.B.should.eql([ 10, 0 ]);
+		});
+	});
+
 	describe("documents that cannot be read fail with a named error", function(){
 		function reason(doc) {
 			try { solve(doc); } catch (e) { e.should.be.instanceOf(lib.SketchError); return [ e.reason, e.at ]; }
@@ -489,6 +558,11 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 			reason({ sketch : 1, entities : [ point('A'), point('B', [ 1, 0 ]) ], constraints : [ { kind : 'distance', of : [ 'A', 'B' ], value : 1, drives : 'no' } ] })
 				.should.eql([ 'format', 'distance(A,B)' ]);
 			reason({ sketch : 1, requireFull : 'yes', entities : [], constraints : [] }).should.eql([ 'format', null ]);
+			reason({ sketch : 1, entities : [ Object.assign(point('A'), { auxiliary : 'true' }) ], constraints : [] }).should.eql([ 'format', 'A' ]);
+			// holes, which JSON cannot write but a program can: in a list of ids, and in the list of constraints
+			var holed = [ 'A' ]; holed.length = 2;
+			reason({ sketch : 1, entities : [ point('A') ], constraints : [ { kind : 'coincident', of : holed } ] }).should.eql([ 'format', null ]);
+			reason({ sketch : 1, entities : [ point('A') ], constraints : new Array(1) }).should.eql([ 'format', null ]);
 		});
 
 		it('takes any id as a plain key, `__proto__` included', function(){
