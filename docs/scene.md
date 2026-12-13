@@ -182,7 +182,8 @@ an edit to the redrawn picture, read by the owner on 2026-12-11 as the whole edi
   handed over, never copied; the editor lays its shelf out from each part's box, read once (`Shelf.boxes`); the viewer
   keeps its materials; face names are one small integer per vertex, the names
   stored once; a corner's exact normal is written only where it is not its vertex's NORMAL; the engine packs each mesh into
-  working buffers it reuses, which the scene copies at once (fresh arrays each edit made V8 collect the whole heap); and the
+  working buffers it reuses, which the scene copies at once (fresh arrays each edit made V8 collect the whole heap), and
+  `Scenes.part` computes into working arrays of its own the same way; and the
   page no longer splits the mesh, which the scene arrives having done.
 
 The numbers, with every sample's row and spread, are on the check page of PR 3 of #194 (`docs/check-pages.md`, "The speed

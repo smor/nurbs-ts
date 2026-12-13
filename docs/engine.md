@@ -164,6 +164,10 @@ The engine packs each mesh (`Meshes.analysis`, `Meshes.view`) into working buffe
 next (`{ reuse : true }`, `PackOptions`): the packed mesh only feeds `Scenes.part`, which copies it into the scene at once.
 Fresh arrays for every output made V8 collect the whole heap several times an edit on a large shelf (the pottery sample:
 8 full collections and about 1.5 s an edit, #194). The buffers keep the size of the largest mesh packed so far.
+`Scenes.part` does the same with what it computes on the way to a scene's buffer (the vertices split per face, their
+normals, the triangle groups): working arrays kept from one part to the next, since `Pack.buffer` copies what the scene
+keeps before it returns. They were about 5 MB of new arrays a request on the editor's box sample, made twice a request
+(the result's scene and its refined one); they too keep the size of the largest part made so far.
 
 `scene` costs no copy: it has an ArrayBuffer of its own, which is the reply's transfer list (with a preview's arrays). Only the
 small glTF JSON object is cloned. `test/testEngineScene.cjs` checks over a real `MessageChannel` that every buffer of a reply is

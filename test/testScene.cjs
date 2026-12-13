@@ -1107,4 +1107,38 @@ describe("the scene file's rules", function () {
 		should(g.extensionsRequired).be.undefined();
 		(g.extensionsUsed.indexOf('KHR_materials_clearcoat') >= 0).should.equal(g.materials.some(function (m) { return m.extensions && m.extensions.KHR_materials_clearcoat; }));
 	});
+
+	it("makes each part in a buffer of its own from its working arrays: a larger part made after it leaves its bytes as they were, and the same part made again, before and after a larger one, gives the same bytes (#194)", function () {
+		var digest = function (scene) {
+			var h = require('crypto').createHash('sha256');
+			h.update(JSON.stringify(scene.gltf));
+			scene.buffers.forEach(function (b) { h.update(new Uint8Array(b)); });
+			return h.digest('hex');
+		};
+		// a small part with no exact normals (every NORMAL computed from the summed cross products, so the working sums
+		// must start cleared) and the engine mesh of a box with a cone cut out, many times larger
+		var small = function () {
+			return lib.Scenes.part({ id : 's', mesh : { pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), idx : Uint32Array.from([0, 1, 2, 2, 1, 3, 0, 1, 3, 0, 2, 3]), face : Uint32Array.from([0, 1, 2, 3]), names : ['a', 'b', 'c', 'd'], normal : new Float32Array(36) }, edges : empty(), seams : empty(), looks : [] });
+		};
+		var d = doc('test/fixtures/formats/cone-cut.graph.json'), output = Object.keys(d.outputs)[0];
+		var r = new lib.Graph().evaluate(d, { output : output }), packed = lib.Meshes.analysis(r);
+		var large = function () { return lib.Scenes.part({ id : output, mesh : packed, edges : empty(), seams : empty(), looks : [] }); };
+		var s1 = small(), d1 = digest(s1);
+		var l1 = large(), dl = digest(l1);
+		(packed.idx.length).should.be.above(100 * 12);
+		// the large part, made in the same working arrays, did not write into the small part's buffer
+		digest(s1).should.equal(d1);
+		// made again after the large one, the small part is the same bytes: nothing of the large one is left in it
+		var s2 = small();
+		digest(s2).should.equal(d1);
+		s2.buffers[0].should.not.equal(s1.buffers[0]);
+		// and the large one again, after the small one, is the same bytes too, in a buffer of its own
+		var l2 = large();
+		digest(l2).should.equal(dl);
+		digest(l1).should.equal(dl);
+		l2.buffers[0].should.not.equal(l1.buffers[0]);
+		// each scene's buffer is exactly its glTF buffer's length, not a working array's
+		l1.buffers[0].byteLength.should.equal(l1.gltf.buffers[0].byteLength);
+		s1.buffers[0].byteLength.should.equal(s1.gltf.buffers[0].byteLength);
+	});
 });
