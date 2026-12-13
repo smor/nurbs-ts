@@ -3,19 +3,19 @@ gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
 status: between phases
-stopped_at: Phase 2 done (#349 merged 2026-12-13, #194 closed)
+stopped_at: Phase 3 planned (7 plans, 03-01 to 03-07; not started)
 last_updated: "2026-12-13T19:00:00.000Z"
 last_activity: 2026-12-13
-last_activity_desc: Phase 2 (Scene, #194) done; planning notes brought up to date
+last_activity_desc: Phase 3 (Drawing adapter, #195) planned: 7 plans, one PR each
 state_head: e0995b1df476ab10156c07f5a52dfcdf9acb6581
 progress:
   total_phases: 7
   completed_phases: 3
-  # plan counts are of the phases planned on main (1, 2 and 4: 10 + 8 + 10); phase 7's plans are on claude/66-phase7-plan
-  total_plans: 28
+  # plan counts are of the phases planned on main (1, 2, 3 and 4: 10 + 8 + 7 + 10); phase 7's plans are on claude/66-phase7-plan
+  total_plans: 35
   completed_plans: 28
-current_phase: null
-current_phase_name: null
+current_phase: 3
+current_phase_name: Drawing adapter
 ---
 
 # Project State
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 ## Current Position
 
 Phases 1 (Engine package, #193), 2 (Scene, #194) and 4 (Wire types, #175) are done: 28 of 28 plans (10 + 8 + 10).
-Phases 3, 5 and 6 are not started or planned. Phase 7 (#66) is planned on `claude/66-phase7-plan`, with 07-01 and
+Phase 3 (#195) is planned: 7 plans in `.planning/phases/03-drawing-adapter/`, one PR each, not started. Phases 5 and 6 are not started or planned. Phase 7 (#66) is planned on `claude/66-phase7-plan`, with 07-01 and
 07-02 in PR #276. 3 needs 2 (done).
-Last activity: 2026-12-13 — Phase 2 done: #295, #301, #308 and #349 merged, #194 closed
+Last activity: 2026-12-13 — Phase 3 planned (#195): 7 plans; Phase 2 done the same day (#295, #301, #308, #349)
 
 Progress: 3 of 7 phases [████░░░░░░] 43%
 

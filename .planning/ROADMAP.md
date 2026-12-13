@@ -158,7 +158,14 @@ Plans:
   5. The adapter is the only code that imports three.js: `npm run layers` passes on the tree, and a test shows that the check rejects a three.js import from any other module.
   6. The adapter puts a scene, updates a part's mesh, transform, look and visibility, sets a section and the camera, and renders to an image. Parts are batched with `BatchedMesh` and drawn relative to the eye. Picking (through a BVH or a GPU id buffer) returns, at every face tested on a fixture, the name of the face drawn at that pixel.
   7. A drawing feature (a material, an overlay or a tool) added through the registration call appears in the rendered image without any change to the adapter's code.
-**Plans**: TBD
+**Plans:** 7 plans, one PR each, in order (waves 1 to 7), each on its own short branch from main
+- [ ] 03-01-PLAN.md — Measure and decide: #169 answered, headless WebGPU probed, rule (a) computed, first-picture and frame-time "before" rows on main (M)
+- [ ] 03-02-PLAN.md — Stricter gates only: the layer check reads the apps, tools and tests; drawing changes pull the drawing specs (S to M)
+- [ ] 03-03-PLAN.md — Tracer: the adapter draws the wall bracket on WebGL 2 within rule (a), in the gate; stops and asks if it cannot (M, or L)
+- [ ] 03-04-PLAN.md — Parts, batching and picking: BatchedMesh, updates, sections, eye-relative drawing, registration call, face-id pick (M to L)
+- [ ] 03-05-PLAN.md — Looks and previews in TSL: looks, zebra, isophotes, curvature, lines, points, labels (M to L)
+- [ ] 03-06-PLAN.md — The editor switches: every editor sample within rule (a), `?gpu=webgl2`, picks before and after, speed rows (L)
+- [ ] 03-07-PLAN.md — The viewer and the playground switch, the WebGPU half documented, `Fixes #195` (L)
 **UI hint**: yes
 
 ### Phase 4: Wire types
@@ -292,7 +299,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 |-------|----------------|--------|-----------|
 | 1. Engine package | 10/10 | Complete | 2026-12-02 (#221) |
 | 2. Scene | 8/8 | Complete | 2026-12-13 (#295, #301, #308, #349) |
-| 3. Drawing adapter | 0/TBD | Not started | - |
+| 3. Drawing adapter | 0/7 | Planned | - |
 | 4. Wire types | 10/10 | Complete; the plane warning in PR #288 | 2026-12-09 (#228) |
 | 5. Seeds and random generator | 0/TBD | Not started | - |
 | 6. Materials library | 0/TBD | Not started | - |
