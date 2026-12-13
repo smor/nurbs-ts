@@ -44,6 +44,12 @@ below it, as for a PR), not for the folder that is checked out:
 A red gate on any of them refuses the push, and so does Ctrl-C (the scratch worktree is still removed). So a green push
 vouches for the tree at the tip of every ref that left the machine.
 
+Known limit (the owner's decision, 2026-12-13): the scratch worktree is not a sandbox. Its `npm ci` (with the
+packages' install scripts), its build and its `gate:fast` are the pushed commit's own code, and they run with your
+access: your environment (minus `GIT_*`), your files, your network and your tokens. Removing the worktree does not undo
+what they did. That is the same as checking the commit out and running `npm ci && npm run gate:fast` yourself, so push
+only commits you would run: your own or your agents' work, not an unread branch fetched from someone else.
+
 ### What the fast level runs
 
 The quick steps (layers, lint, ratchets, `audit:tools`, the build) always run. The untagged tests are chosen by what
