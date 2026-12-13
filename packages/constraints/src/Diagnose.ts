@@ -177,8 +177,7 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
             residual = at( values, c.variable ) - c.value;
         }
         if (!row.every( Number.isFinite )) { notFinite.push( c.name ); continue; }
-        const norm = length( row );
-        if (norm > 0) for (let i = 0; i < n; i++) row[i] = at( row, i ) / norm;
+        normalize( row );
         // a merge or a fix holds exactly or not at all, as in the elimination (===); an equation within the tolerance
         const held = c.kind === "equation" ? Math.abs( residual ) <= RESIDUAL_TOLERANCE : residual === 0;
         rows.push( { name : c.name, row, held } );
@@ -195,8 +194,8 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
     // its part outside the kernel, (I − K Kᵀ) M c, vanishes; those c are the kernel of the projected motions, read in
     // the motion order by echelon form so that each displacement is led by one motion.
     const mk = motions.length;
-    const lengths = motions.map( m => length( m.velocity ) );
-    const units = motions.map( ( m, j ) => { const l = at( lengths, j ); return Float64Array.from( m.velocity, x => l > 0 ? x / l : 0 ); } );
+    const sizes = motions.map( m => scaled( m.velocity ) );
+    const units = unitsOf( motions );
     const outside = units.map( u => {
         const p = Float64Array.from( u );
         for (const k of kernel) { const d = dot( k, p ); for (let i = 0; i < n; i++) p[i] = at( p, i ) - d * at( k, i ); }
@@ -238,7 +237,7 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
         if (!( dist > RANK_TOLERANCE * size )) continue;
         spanned.push( w.map( x => x / dist ) );
         // in the client's motions: weight c_j / |m_j|, the leading one (the first nonzero) made 1
-        const raw = motions.map( ( _, j ) => { const l = at( lengths, j ); return l > 0 ? at( row, n + j ) / l : 0; } );
+        const raw = sizes.map( ( { largest, root }, j ) => largest > 0 ? at( row, n + j ) / largest / root : 0 );
         const lead = raw.find( c => c !== 0 ) ?? 1;
         const weight = raw.map( c => c === lead ? 1 : c / lead );
         const of = motions.flatMap( ( m, j ) => at( weight, j ) === 0 ? [] : [{ motion : m.name, weight : at( weight, j ) }] );
@@ -425,7 +424,7 @@ function rigid( d : Diagnosis, ys : readonly number[] ) : boolean {
 
 // the client's motions scaled to unit length; a motion that moves nothing stays zero
 function unitsOf( motions : readonly Motion[] ) : Float64Array[] {
-    return motions.map( m => { const v = Float64Array.from( m.velocity ), l = length( v ); return l > 0 ? v.map( x => x / l ) : v; } );
+    return motions.map( m => normalize( Float64Array.from( m.velocity ) ) );
 }
 
 // whether the constraints named can all hold: solved alone, from the point, every one held
@@ -466,13 +465,23 @@ function support( rows : readonly { row : Float64Array }[], chosen : readonly nu
 function restrict( v : ArrayLike<number>, ys : readonly number[] ) : Float64Array { return Float64Array.from( ys, i => at( v, i ) ); }
 function dot( a : ArrayLike<number>, b : ArrayLike<number> ) : number { let s = 0; for (let i = 0; i < a.length; i++) s += at( a, i ) * at( b, i ); return s; }
 function norm2( a : ArrayLike<number> ) : number { return Math.sqrt( dot( a, a ) ); }
-// the Euclidean length, its entries first divided by the largest so that their squares neither overflow nor underflow
-function length( a : ArrayLike<number> ) : number {
-    const m = maxAbs( a );
-    if (!( m > 0 )) return 0;
+// The Euclidean length as largest · root: the entries are first divided by the largest so that their squares neither
+// overflow nor underflow, and the product is left unformed because it can overflow (a row [1.7e308, 1.7e308]).
+function scaled( a : ArrayLike<number> ) : { largest : number; root : number } {
+    const largest = maxAbs( a );
+    if (!( largest > 0 )) return { largest : 0, root : 0 };
     let s = 0;
-    for (let i = 0; i < a.length; i++) { const x = at( a, i ) / m; s += x * x; }
-    return m * Math.sqrt( s );
+    for (let i = 0; i < a.length; i++) { const x = at( a, i ) / largest; s += x * x; }
+    return { largest, root : Math.sqrt( s ) };
+}
+// the Euclidean length, for vectors whose length is finite (residual misfits of unit rows)
+function length( a : ArrayLike<number> ) : number { const { largest, root } = scaled( a ); return largest * root; }
+// a scaled to unit length in place, dividing by the largest entry and then by the root, never by the full length; a
+// zero vector stays zero
+function normalize( a : Float64Array ) : Float64Array {
+    const { largest, root } = scaled( a );
+    if (largest > 0) for (let i = 0; i < a.length; i++) a[i] = at( a, i ) / largest / root;
+    return a;
 }
 function maxAbs( a : ArrayLike<number> ) : number { let m = 0; for (let i = 0; i < a.length; i++) { const x = Math.abs( at( a, i ) ); if (x > m) m = x; } return m; }
 

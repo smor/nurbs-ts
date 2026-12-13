@@ -417,6 +417,26 @@ describe("diagnose (packages/constraints, #321)", function(){
 			d.rank.should.equal(1);
 			d.groups.should.eql([ { kind : 'redundant', constraint : '1e200 x = 0', group : [ 'x = 0', '1e200 x = 0' ] } ]);
 		});
+		it('a row whose length overflows keeps its direction: x + y = 0 and 1.7e308 (x + y) = 0 are one group of two', function(){
+			// the row (1.7e308, 1.7e308) has length 2.4e308, past the largest double; it must still be (1, 1)/√2
+			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
+			s.equation('x + y = 0', x.expr.plus(y.expr));
+			s.equation('1.7e308 (x + y) = 0', x.expr.times(1.7e308).plus(y.expr.times(1.7e308)));
+			var d = lib.diagnose(s, [ 0, 0 ]);
+			d.rank.should.equal(1);
+			d.freedom.should.equal(1);
+			d.groups.should.eql([ { kind : 'redundant', constraint : '1.7e308 (x + y) = 0', group : [ 'x + y = 0', '1.7e308 (x + y) = 0' ] } ]);
+		});
+		it('a motion whose length overflows is still a motion, with a finite weight', function(){
+			var s = new lib.System(); var x = s.variable('x', 0); s.variable('y', 0);
+			s.equation('x = 0', x.expr);
+			var d = lib.diagnose(s, [ 0, 0 ], { motions : [ { name : 'up', velocity : [ 0, 1.7e308 ] }, { name : 'diagonal', velocity : [ 1.7e308, 1.7e308 ] } ] });
+			d.displacements.length.should.equal(1);
+			d.flexions.length.should.equal(0);
+			// the displacement is the client's motion 'up' itself, with weight exactly 1, not a zeroed or infinite vector
+			d.displacements[0].of.should.eql([ { motion : 'up', weight : 1 } ]);
+			Array.from(d.displacements[0].vector).should.eql([ 0, 1.7e308 ]);
+		});
 		it('two fixes of one variable conflict as soon as their values differ, as in the elimination, even by 5e-11', function(){
 			var s = new lib.System(); var x = s.variable('x', 0);
 			s.fix('x = 0', x, 0); s.fix('x = 5e-11', x, 5e-11);
