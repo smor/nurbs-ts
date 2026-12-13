@@ -41,6 +41,8 @@ export type { FairCurveOptions, FairSurfaceOptions } from "./eval/Fair.js";
 import { Fit } from "./eval/Fit.js";
 import { Transfinite } from "./eval/Transfinite.js";
 export type { Ribbon } from "./eval/Transfinite.js";
+import { Crossings, CrossingError } from "./eval/Crossings.js";
+export type { Crossing, CrossingPoint, CrossingOverlap, CrossingCurve, CrossingSegment, CrossingCircle, CrossingArc, CrossingNurbs, CurveEnd, CrossingErrorReason } from "./eval/Crossings.js";
 import { Intersect as EvalIntersect } from "./eval/Intersect.js";
 export type { IBoundingBoxTree } from "./eval/Intersect.js";
 import { Make } from "./eval/Make.js";
@@ -134,7 +136,7 @@ export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOpti
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
-import { Expr } from "./model/Expr.js";
+import { Expr } from "./core/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
 import { Wires } from "./model/Wires.js";
 import { WireValues } from "./model/WireValues.js";
@@ -157,18 +159,20 @@ export type { GraphResolved } from "./model/Graph.js";
 import { Scenes, SCENE_VERSION, MODEL_FRAME, NO_NORMAL } from "./scene/Scene.js";
 export type { Scene, SceneLook, SceneLines, ScenePartInput, ScenePart, SceneArray } from "./scene/Scene.js";
 import { GLTF } from "./scene/Gltf.js";
+import { Shelf } from "./scene/Shelf.js";
+export type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./scene/Shelf.js";
 export type { Gltf, GltfObject, GltfAsset, GltfScene, GltfNode, GltfMesh, GltfPrimitive, GltfMaterial, GltfAccessor, GltfBufferView, GltfBuffer, GltfExtras, MeshFeatures, StructuralMetadata } from "./scene/Gltf.js";
 import { Meshes } from "./engine/Meshes.js";
 import { Parts } from "./engine/Parts.js";
 import { FaceEdges } from "./solid/FaceEdges.js";
 export type { EdgeLines, FaceEdgeLines } from "./solid/FaceEdges.js";
-export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
+export type { CornerNormal, PackedMesh, PackOptions } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
 export type { EngineSend, EngineOptions } from "./engine/Engine.js";
 import { EngineClient, EngineView } from "./engine/Client.js";
 export type { EngineListener } from "./engine/Client.js";
 import { ENGINE_PROTOCOL, PROTOCOL_FIELDS } from "./engine/Protocol.js";
-export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, MeshArrays, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
+export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";
@@ -227,6 +231,8 @@ export {
     THB,
     Fit,
     Transfinite,
+    Crossings,
+    CrossingError,
     EvalIntersect,
     Make,
     Modify,
@@ -297,6 +303,7 @@ export {
     ModelError,
     Expr,
     Scenes,
+    Shelf,
     SCENE_VERSION,
     MODEL_FRAME,
     NO_NORMAL,
@@ -368,6 +375,8 @@ export const eval_ = {
     THB,
     Fit,
     Transfinite,
+    Crossings,
+    CrossingError,
     Intersect: EvalIntersect,
     Make,
     Modify,

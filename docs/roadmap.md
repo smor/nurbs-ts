@@ -68,7 +68,7 @@ Nothing is removed before what replaces it is in place and tested.
 |---|---|---|
 | graph | points, vectors, planes, curves, surfaces on wires; lists and lacing; seeds; docs per node | #174 to #178 |
 | geometry library | the families of #180 to #191 | #180 to #191 |
-| 2D sketches | constraints and a solver, the Fusion way, so models feel solved | #197 |
+| 2D sketches | constraints and a solver, the Fusion way, so models feel solved ([research](research/sketches.md), [proposal](research/sketches-proposal.md)) | #197, #318 to #334 |
 | assemblies | placements, instances, joints, motion, bills of materials | #152, #150 |
 | materials | a shared library, appearance and physical values | #196 |
 | exchange | STEP import, face names and a recipe link in STEP, glTF, 3MF | #88, #143, #145 |

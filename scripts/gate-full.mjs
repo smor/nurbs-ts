@@ -13,10 +13,11 @@
 // finishes no test for `IDLE_LIMIT_MS` (times the coverage slowdown, under coverage) is stopped and fails, its failures
 // so far are printed, and the spec files it had not finished are run again one at a time without --parallel.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { IDLE_LIMIT_MS, runWatched } from './mocha-watchdog.mjs';
+import { specFiles } from './specs.mjs';
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--report');
@@ -28,7 +29,7 @@ const mocha = path.join('node_modules', '.bin', 'mocha');
 const require = createRequire(import.meta.url);
 const config = require(path.resolve('.mocharc.cjs'));
 const { COVERAGE_SLOWDOWN } = require(path.resolve('test/support/budget.cjs'));
-const specs = readdirSync('test').filter(f => f.endsWith('.cjs')).map(f => path.join('test', f));
+const specs = specFiles();
 // one spec file on its own, without --parallel, with the config's other settings
 const rerun = f => [ mocha, [ '--no-config', '--forbid-only', '--timeout', String(config.timeout), ...config.require.flatMap(r => [ '--require', r ]), f ] ];
 // the steps that run the suite, and how long each may stay quiet

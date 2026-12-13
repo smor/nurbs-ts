@@ -72,12 +72,13 @@ describe("the editor's worker sends values and failures (#175)", function () {
 		var doc = fixture('curve-shared');
 		var got = await ask({ seq : 4, doc : doc });
 		var result = got.replies.filter(function (r) { return r.kind == 'result'; })[0];
-		// `scene`: the reply's glTF scene (#194, PR 2); the list stays exact, so any other new field still fails here
-		Object.keys(result).sort().should.eql(['face', 'faces', 'idx', 'kind', 'looks', 'model', 'ms', 'names', 'nodes', 'normal', 'ok', 'params', 'pos', 'scene', 'seq', 'values', 'verdict', 'view', 'volume'].sort());
+		// `scene`: the reply's glTF scene (#194, PR 2), its only mesh since PR 3 (ENGINE_PROTOCOL 2: no pos, idx, face, names or
+		// normal, the owner's decision of 2026-12-11); the list stays exact, so any other new field still fails here
+		Object.keys(result).sort().should.eql(['faces', 'kind', 'looks', 'model', 'ms', 'nodes', 'ok', 'params', 'scene', 'seq', 'values', 'verdict', 'view', 'volume'].sort());
 		result.ok.should.equal(true);
 		result.volume.should.be.above(0);
 		result.faces.should.be.above(0);
-		result.pos.should.be.instanceof(Float32Array);
+		lib.Scenes.parts(result.scene)[0].index.length.should.be.above(0);
 		// the view mesh follows, as before
 		got.replies.filter(function (r) { return r.kind == 'refine'; }).length.should.equal(1);
 		// a document with no view.preview has no preview on any value

@@ -1,0 +1,15 @@
+{
+  // The library's compiler settings, plus the strict flags the library does not have yet (scripts/audit-tools.mjs counts
+  // them there): a package starts with them on, and check-ratchets keeps them on.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "strictPropertyInitialization": true
+  },
+  "include": ["src"]
+}

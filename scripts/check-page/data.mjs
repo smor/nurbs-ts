@@ -362,8 +362,9 @@ const baseline = () => BASELINE ??= JSON.parse(readFileSync(path.join(HERE, '..'
 /**
  * What the build's engine sends for a document's outputs (#194, PR 2: every document fixture's scene comes from the engine):
  * through `EngineClient.local()`, one view per document, a `run` for one output and a shelf request for several (as
- * test/support/engineHash.cjs drives it). Per output, `analysis` and `view` are `{ scene, mesh }`, the scene and the flat mesh of the
- * same reply (the result or the first part reply, the refine or the refining part reply), or null when there is none; or
+ * test/support/engineHash.cjs drives it). Per output, `analysis` and `view` are `{ scene }`, the scene of one reply (the result
+ * or the first part reply, the refine or the refining part reply; since ENGINE_PROTOCOL 2 it is the reply's only mesh), or null
+ * when there is none; or
  * `{ error }` when the output does not evaluate or is switched off. Null overall when the build's engine sends no scene
  * (PR 1's build, or a library with no engine): then the scenes are made with `Parts.of` and the rows say so.
  * @param lib the built library
@@ -381,7 +382,7 @@ export async function engineParts(lib, doc, outputs, resolve = undefined) {
 // engineParts's questions to one view of the engine
 async function asked(view, doc, outputs) {
 	const got = new Map();
-	const piece = r => ({ scene: r.scene, mesh: { pos: r.pos, idx: r.idx, face: r.face, names: r.names, normal: r.normal } });
+	const piece = r => ({ scene: r.scene });
 	// a build that sends scenes says why a reply has none (`sceneError`); a build that sends none says nothing
 	const sendsNone = r => r.scene === undefined && r.sceneError === undefined;
 	const noScene = r => `the engine built no scene for this reply: ${r.sceneError}`;
@@ -421,22 +422,23 @@ async function asked(view, doc, outputs) {
  * @param beforeLib the library of main's build, or null
  * @param {{ file: string, doc: object, out: string, resolve?: Function }} o the document, its output and its components
  *   (`componentsNextTo`)
- * @param engine what the build's engine sent for this output (`engineParts`): the scenes and the meshes of its replies,
- *   and each row says `source: "engine"`; without it the scenes are made with `Parts.of` and the rows say `source: "Parts.of"`
+ * @param engine what the build's engine sent for this output (`engineParts`): the scenes of its replies, and each row says
+ *   `source: "engine"`; without it the scenes are made with `Parts.of` and the rows say `source: "Parts.of"`. Either way the
+ *   packed meshes the scenes are judged against are built here (`Meshes`, in the engine's order), since the engine no longer
+ *   sends them; an engine's scene that is not made from the mesh built here is the row's error
  */
 export async function sceneRows(lib, beforeLib, { file, doc, out, resolve }, engine = null) {
 	const rows = [], source = engine === null ? 'Parts.of' : 'engine';
 	let r = null, meshes, scenes = null;
 	if (engine !== null) {
 		if (engine.error !== undefined) return [ { file, out, source, error: engine.error } ];
-		meshes = { analysis: engine.analysis?.mesh ?? null, view: engine.view?.mesh ?? null };
 		scenes = { analysis: engine.analysis?.scene ?? null, view: engine.view?.scene ?? null };
-	} else {
-		const graph = new lib.Graph();
-		try { r = graph.evaluate(doc, { output: out, resolve }); } catch (e) { return [ { file, out, source, error: String(e && e.message || e) } ]; }
-		// the engine's order: the analysis mesh first, then the view mesh
-		try { meshes = { analysis: lib.Meshes.analysis(r), view: lib.Meshes.view(graph, r) }; } catch (e) { return [ { file, out, source, error: `the output has no mesh to pack: ${String(e && e.message || e)}` } ]; }
 	}
+	const graph = new lib.Graph();
+	try { r = graph.evaluate(doc, { output: out, resolve }); } catch (e) { return [ { file, out, source, error: String(e && e.message || e) } ]; }
+	// the engine's order: the analysis mesh first, then the view mesh
+	try { meshes = { analysis: lib.Meshes.analysis(r), view: lib.Meshes.view(graph, r) ?? null }; } catch (e) { return [ { file, out, source, error: `the output has no mesh to pack: ${String(e && e.message || e)}` } ]; }
+	if (scenes !== null) for (const kind of [ 'analysis', 'view' ]) if ((scenes[kind] === null) !== (meshes[kind] === null)) meshes[kind] = null;
 	let main = null;
 	if (beforeLib !== null) {
 		try {
@@ -451,6 +453,10 @@ export async function sceneRows(lib, beforeLib, { file, doc, out, resolve }, eng
 		const row = { file, out, kind, source };
 		try {
 			const scene = scenes !== null ? scenes[kind] : lib.Parts.of(out, r, mesh).scene, part = lib.Scenes.parts(scene)[0], glb = lib.Scenes.toGlb(scene);
+			// the engine's scene is made from the packed mesh built here (the digest reads no edge, so no edges are made for it)
+			const none = { pos: new Float32Array(0), idx: new Uint32Array(0) };
+			if (scenes !== null && digest({ scene }) !== digest(lib.Parts.of(out, r, mesh, { edges: none, seams: none })))
+				throw new Error(`the engine's ${kind} scene is not made from the mesh this build packs`);
 			Object.assign(row, {
 				triangles: mesh.idx.length / 3, engineVertices: mesh.pos.length / 3, vertices: part.vertices.position.length / 3, faces: part.names.length,
 				edgeSegments: part.edges ? part.edges.index.length / 2 : 0, seamSegments: part.seams ? part.seams.index.length / 2 : 0, glbBytes: glb.length,
@@ -462,8 +468,8 @@ export async function sceneRows(lib, beforeLib, { file, doc, out, resolve }, eng
 				else if (main[kind] === null) why = `the build before gives no ${kind} mesh`;
 				else reference = main[kind];
 			} else if (recorded !== undefined && recorded.error === undefined && typeof recorded[kind] === 'string') {
-				if (digest(mesh) === recorded[kind]) reference = mesh;
-				else why = `the ${kind} mesh's digest is not the recorded one (${digest(mesh)} against ${recorded[kind]}), so the editor's mesh is not at hand`;
+				if (digest({ scene }) === recorded[kind]) reference = mesh;
+				else why = `the ${kind} scene's digest is not the recorded one (${digest({ scene })} against ${recorded[kind]}), so the editor's mesh is not at hand`;
 			} else why = 'no build before was given and no mesh of this output is recorded';
 			const results = {
 				oneNamePerTriangle: oneNamePerTriangle(scene, part),

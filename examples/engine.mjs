@@ -6,7 +6,8 @@
 //
 // For each output asked for (all of the document's outputs when none is named) it prints, as one JSON object keyed by the
 // output's name: `analysis` and `view` (the first 16 hex characters of the SHA-256 of the analysis mesh and of the view
-// mesh: the little-endian bytes of pos, idx, face and normal, then the names as JSON in UTF-8), `volume`, `verdict`,
+// mesh, each read from its reply's glTF scene with `Scenes.parts`: the little-endian bytes of POSITION, NORMAL, the face of
+// each vertex, the index and every corner's exact normal, then the names as JSON in UTF-8), `volume`, `verdict`,
 // `reasons` and `looks` (the SHA-256 of their JSON, or null). With `--stl <dir>` it also asks for the STL file of each
 // output and writes `<dir>/<output>.stl`; the record then has `stl`, the path.
 //
@@ -21,7 +22,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { Worker, MessageChannel, isMainThread, workerData } from "node:worker_threads";
-import { Engine, EngineClient } from "../dist/index.js";
+import { Engine, EngineClient, Scenes } from "../dist/index.js";
 
 const readJson = file => JSON.parse(readFileSync(file, "utf8"));
 
@@ -32,7 +33,11 @@ const sha = chunks => {
   return h.digest("hex").slice(0, 16);
 };
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
-const meshDigest = m => sha([bytes(m.pos), bytes(m.idx), bytes(m.face), bytes(m.normal), Buffer.from(JSON.stringify(m.names), "utf8")]);
+// a reply's mesh is its one-part scene (the engine sends no flat mesh since ENGINE_PROTOCOL 2)
+const meshDigest = reply => {
+  const [p] = Scenes.parts(reply.scene), v = p.vertices;
+  return sha([bytes(v.position), bytes(v.normal), bytes(v.face), bytes(p.index), bytes(p.cornerNormals ?? new Float32Array(0)), Buffer.from(JSON.stringify(p.names), "utf8")]);
+};
 const looksDigest = looks => looks == null ? null : sha([Buffer.from(JSON.stringify(looks), "utf8")]);
 
 function parse(args) {

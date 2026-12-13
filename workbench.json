@@ -1,0 +1,16 @@
+{
+  "$comment": "smor/workbench's settings for nurbs-ts. The two test levels are test/README.md's \"Two levels\".",
+  "name": "nurbs-ts",
+  "main": "main",
+  "governor": { "heavy": ["npm run gate:fast", "npm run gate:full", "npm run check", "npm run coverage", "npm test"] },
+  "lanes": { "setup": "npm ci --prefer-offline --no-audit --no-fund" },
+  "gate": {
+    "typecheck": "npm run typecheck",
+    "affected": "npm run gate:fast -- --onto {onto}",
+    "suite": "npm run gate:full -- --report {report}"
+  },
+  "night": [
+    { "job": "nightly", "at": "23:30", "run": "npx --no-install wb nightly" }
+  ],
+  "land": { "via": "pr" }
+}

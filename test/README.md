@@ -3,22 +3,86 @@
 Mocha specs in `test/*.cjs`, run against the build in `dist/`, in parallel (`.mocharc.cjs`). Each test states a
 geometric property and checks it numerically (AGENTS.md, "Definition of done").
 
+The workspace packages (`packages/*`, #319) keep their specs in `packages/<name>/test/*.cjs`, run against the package's
+own `dist/`. Both gates run them with the library's (`scripts/specs.mjs` lists the files), and so does a plain
+`npm test`; `npm test -w packages/<name>` builds and runs one package's alone.
+
 ## Two levels
 
 The tests run at two levels, so that the everyday gate stays under two minutes and nothing is left untested.
 
 | Level | Command | When | What runs |
 |---|---|---|---|
-| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, every test not tagged `@slow`, and the `@slow` tests of the spec files the change touches |
+| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, the tests not tagged `@slow` of the spec files the change can reach (below), and the `@slow` tests of the spec files the change touches |
 | Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, `audit:tools`, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
+
+smor/workbench runs both levels from `workbench.json`: `wb commit` runs `gate:fast` on exactly the tree it commits
+and records the result in the `Tested-Affected` and `Tested-Tree` trailers, and `wb nightly` runs `gate:full` on
+main's tip at 23:30, in its own worktree, with the report in `.cache/workbench/nightly/` (a red night raises a notification on the Mac, or through ntfy when `notify` is set).
+Install the night job once per machine with `npm run nightly:install` (`wb schedule --install`); `npx wb schedule --print` shows it first.
+The job runs in a login shell (`zsh -l` on a Mac), which reads `~/.zprofile` but not `~/.zshrc`: `node` and `npx` must be
+on the PATH set there, or the night fails at once with `command not found` (507's night jobs did, from 2026-11-30).
+
+### What the pre-push hook tests
+
+`.githooks/pre-push` runs the shared check (nothing is pushed to main), then hands git's lines to
+`scripts/push-gate.mjs` (#340), which vouches for the commit each pushed ref points to (its tip, not every commit
+below it, as for a PR), not for the folder that is checked out:
+
+- a commit whose `Tested-Tree:` trailer names its own tree (what `wb commit` writes from its gate run), `HEAD`
+  included: it passed on exactly that tree, and is not run again (the owner's decision of 2026-12-13 on #340, extended
+  to `HEAD` the same day). Nothing runs in place then, so what lies beside `HEAD` in the working tree does not matter;
+- `HEAD` without such a trailer, with nothing beside it in the working tree: `gate:fast` runs in place. A tracked
+  change or an untracked file beside `HEAD` (ignored files, such as `dist/`, do not count) refuses the push and is
+  named, since `gate:fast` would test it and the push does not send it: commit it, or `git stash -u`;
+- any other commit (`git push origin other:branch`, or a landing that `wb land` retested on a newer main, which keeps
+  the old trailer): `gate:fast` runs on it in a scratch worktree, after its own `npm ci --prefer-offline` and a build (a link to this
+  checkout's `node_modules` would lead the workspace packages back here), and the worktree is removed afterwards;
+- an annotated tag counts by the commit it names; a delete (`git push origin :branch`) sends no tree and is not tested.
+
+A red gate on any of them refuses the push, and so does Ctrl-C (the scratch worktree is still removed). So a green push
+vouches for the tree at the tip of every ref that left the machine, a `Tested-Tree:` trailer being taken on trust: the
+hook checks that it names the commit's own tree, not that a gate really ran on it.
+
+Known limit (the owner's decision, 2026-12-13): the scratch worktree is not a sandbox. Its `npm ci` (with the
+packages' install scripts), its build and its `gate:fast` are the pushed commit's own code, and they run with your
+access: your environment (minus `GIT_*`), your files, your network and your tokens. Removing the worktree does not undo
+what they did. That is the same as checking the commit out and running `npm ci && npm run gate:fast` yourself, so push
+only commits you would run: your own or your agents' work, not an unread branch fetched from someone else.
+
+### What the fast level runs
+
+The quick steps (layers, lint, ratchets, `audit:tools`, the build) always run. The untagged tests are chosen by what
+changed since the merge base with `origin/main` (#337), each changed file by its case:
+
+| The file | The specs that run |
+|---|---|
+| a spec file (`test/*.cjs`, `packages/*/test/*.cjs`) | that spec |
+| docs: Markdown anywhere, `docs/**`, an image outside a `src/` folder | none, except a spec that writes the file's path as a quoted string (`testScene` reads `'docs/scene.md'`; a bare path in a comment does not count; a quoted one in a comment does, which only runs a spec too many) |
+| a package's file (`packages/<p>/**`) | the specs of `<p>` and of the packages that depend on it (by their manifest, or by their sources naming `@nurbs-ts/<p>` in any form), and every spec that names `@nurbs-ts/<p>` or one of those; every spec when the library's `src/` names `<p>` or one of those, since a library spec then reaches it through `dist/` |
+| anything else: `src/**`, `scripts/**`, `test/support/**`, `package.json`, the lock file, a `tsconfig*.json`, `.mocharc.cjs`, `eslint.config.js`, an unknown file | every spec |
+
+The specs of all the changed files run together, and one file of the last row runs everything: an unknown file means
+"run everything", never "run nothing". So does a branch with no change at all. The gate prints the case it chose, for
+example `docs only: 0 specs`, `package sketch: 3 specs`, `spec, docs: 1 spec` or `everything (src/core/Vec.ts): 74 specs`, and the same
+words go into its `wb-summary` line (the `Tested-Affected` trailer). `node scripts/gate-fast.mjs --list` prints the
+choice, untagged and `@slow`, without running anything. Inside a package, `npm test -w packages/<p>` builds that
+package and what it references when they are stale (`tsc -b`), and runs that package's specs only. The nightly
+`gate:full` still runs every spec.
+
+A limit: a doc counts as read by a spec only when the spec writes its whole path from the repository's root in quotes.
+A spec that builds the path in pieces (`path.join(ROOT, 'docs', 'scene.md')`) or relative to itself
+(`'../docs/scene.md'`) is not found, and a change to that doc alone would run none of its tests. Write the path whole.
 
 ### `@slow`
 
 A test that takes 3 seconds or more ends its title with ` @slow`. The fast level runs it only when the change
 touches its spec file, or a source file `src/**/X.ts` whose name `X` the spec file names as a word (for example a
-change to `src/solid/BrepBoolean.ts` runs the `@slow` tests of every spec that names `BrepBoolean`).
+change to `src/solid/BrepBoolean.ts` runs the `@slow` tests of every spec that names `BrepBoolean`). A package's source
+file `packages/<p>/src/**/X.ts` is looked for in the package's own specs and in the specs that name `@nurbs-ts/<p>` only,
+so that a generic name such as `index` does not pull in the library's.
 `node scripts/gate-fast.mjs --list` prints which spec files a change pulls in, without running them. Every `@slow`
 test runs every night.
 

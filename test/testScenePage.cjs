@@ -285,7 +285,7 @@ describe('the check page: the scene band and the scene table (#194)', function (
 		if (repo) fs.rmSync(repo, { recursive : true, force : true });
 	});
 
-	it('the page carries the vase\'s files, the bytes Scenes.toGlb and Scenes.toGltf give, and the viewer as one data URL @slow', async function () {
+	it('the page carries the vase\'s files, the bytes Scenes.toGlb and Scenes.toGltf give, and the viewer as one inline script @slow', async function () {
 		var out = await D.run([ '--root', repo, '--scene-file', VASE, VASE ]);
 		var data = out.data;
 		should(data.scenes).be.undefined();
@@ -305,8 +305,9 @@ describe('the check page: the scene band and the scene table (#194)', function (
 		JSON.parse(data.sceneFile.gltf).buffers[0].uri.should.equal('art-nouveau-vase.bin');
 		// the page: the data, one viewer tag, the band's markup, and nothing from the network in the band
 		var html = B.page(data, { title : 'The scene' }, undefined, bundle);
-		html.split('src="data:text/javascript;base64,').length.should.equal(2);
-		html.should.containEql(Buffer.from(bundle, 'utf8').toString('base64').slice(0, 200));
+		// one inline viewer script holding the bundle's text (claude.ai's content security policy refuses a data: script)
+		html.should.not.containEql('data:text/javascript');
+		html.split('<script>' + B.inlineScript(bundle) + '</script>').length.should.equal(2);
 		html.should.containEql('id="scene-band"');
 		html.should.not.containEql('id="scenes-band"');
 		var open = '<script type="application/json" id="data">', start = html.indexOf(open) + open.length;
@@ -316,6 +317,18 @@ describe('the check page: the scene band and the scene table (#194)', function (
 		band.should.not.match(/https?:/);
 		html.should.not.match(/innerHTML/);
 		(function () { B.page(data, { title : 'x' }); }).should.throw(/bundled viewer/);
+	});
+
+	it('an inline script cannot end early: every </script in any case is escaped to a text that reads the same, and <!-- or <script is refused', async function () {
+		var B2 = await mod('build.mjs');
+		var out = B2.inlineScript('var a = "</SCRIPT>", b = /<\\/script>/, c = `</Script>`;');
+		out.should.equal('var a = "<\\/SCRIPT>", b = /<\\/script>/, c = `<\\/Script>`;');
+		out.should.not.match(/<\/script/i);
+		// the escaped text means what the text meant
+		var ctx = {}; vm.runInNewContext(out + ' this.r = [ a, b.source, c ];', ctx);
+		JSON.parse(JSON.stringify(ctx.r)).should.eql([ '</SCRIPT>', '<\\/script>', '</Script>' ]);
+		(function () { B2.inlineScript('var x = "<!--";'); }).should.throw(/refused: the script holds "<!--" at 9/);
+		(function () { B2.inlineScript('var x = "<SCRIPT";'); }).should.throw(/refused: the script holds "<SCRIPT" at 9/);
 	});
 
 	it('a page built without --scenes and --scene-file is the page main\'s scripts build from the same data @slow', async function () {

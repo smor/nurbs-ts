@@ -4,7 +4,7 @@ var fs = require('fs'), os = require('os'), path = require('path'), child = requ
 // The layer check (scripts/check-layers.mjs) is a gate, so its refusals are tested like code: the real script runs on
 // small source trees made in a temporary folder, and its output and exit code are read (the scene's import rule and
 // the package rule of docs/packages.md, #194).
-describe("Layering: the scene's import rule and the package rule", function(){
+describe("Layering: the scene's import rule, the package rule and the workspace packages", function(){
 	var root = path.join(__dirname, '..');
 	var script = path.join(root, 'scripts', 'check-layers.mjs');
 	var pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -135,12 +135,89 @@ describe("Layering: the scene's import rule and the package rule", function(){
 		refused({}, [ 'scene/B.ts:1', '"three"', '1 layering violation(s)' ]);
 	});
 
+	// The workspace packages (#319): constraints imports nothing, sketch only constraints by name and the kernel's core
+	// and eval through its build, and only src/model may import the sketch.
+	var writeAt = function(file, text){
+		fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive : true });
+		fs.writeFileSync(path.join(dir, file), text);
+	};
+
+	it('passes the packages\' allowed imports: constraints by name and core and eval through dist/ in the sketch, the sketch by name in the model', function(){
+		fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ dependencies : Object.assign({ '@nurbs-ts/sketch' : '0.0.0' }, pkg.dependencies) }));
+		writeAt('packages/constraints/src/index.ts', 'import { solve } from "./solve.js";\nexport const c = solve;\n');
+		writeAt('packages/constraints/src/solve.ts', 'export const solve = 1;\n');
+		writeAt('packages/sketch/src/index.ts', 'import { PACKAGE_NAME } from "@nurbs-ts/constraints";\nimport { Vec } from "../../../dist/core/Vec.js";\nimport type { Eval } from "../../../dist/eval/Eval.js";\nexport const s = [PACKAGE_NAME, Vec];\nexport type E = Eval;\n');
+		write('model/Sketch.ts', 'import { PACKAGE_NAME } from "@nurbs-ts/sketch";\nexport const m = PACKAGE_NAME;\n');
+		var r = check();
+		r.status.should.equal(0, r.out);
+		r.out.should.containEql('every import in src/ and packages/');
+	});
+
+	it('refuses the committed fixture, naming each broken rule with its file and line (test/fixtures/layers/forbidden)', function(){
+		var from = path.join(__dirname, 'fixtures', 'layers', 'forbidden');
+		fs.cpSync(path.join(from, 'src'), path.join(dir, 'src'), { recursive : true });
+		fs.cpSync(path.join(from, 'packages'), path.join(dir, 'packages'), { recursive : true });
+		// the model's import of the sketch is allowed when the sketch is a runtime dependency
+		fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ dependencies : Object.assign({ '@nurbs-ts/sketch' : '0.0.0' }, pkg.dependencies) }));
+		var r = check();
+		r.status.should.equal(1, r.out);
+		r.out.should.containEql('geom/Uses.ts:1 imports the workspace package "@nurbs-ts/sketch": the folders of src/ that may import it: model');
+		r.out.should.containEql('model/Reach.ts:1 imports packages/sketch/src/index.js: a file of src/ imports nothing outside src/ by path');
+		r.out.should.containEql('packages/constraints/src/index.ts:2 imports dist/core/Vec.js: the folders of the library @nurbs-ts/constraints may import: none');
+		r.out.should.containEql('packages/sketch/src/index.ts:1 imports dist/solid/Brep.js: the folders of the library @nurbs-ts/sketch may import: src/core, src/eval');
+		r.out.should.containEql('packages/sketch/src/index.ts:2 imports src/core/Vec.js: a package reads the library from its build, ../../../dist/core/');
+		r.out.should.containEql('packages/sketch/src/index.ts:3 imports the package "three": the packages @nurbs-ts/sketch may import: @nurbs-ts/constraints');
+		r.out.should.containEql('packages/joints: a workspace package with no rules in scripts/check-layers.mjs');
+		// nothing else: the model's import of the sketch, the sketch's import of constraints and of dist/eval pass
+		r.out.should.not.containEql('Sketched.ts');
+		r.out.should.not.containEql('index.ts:4');
+		r.out.should.not.containEql('index.ts:5');
+		r.out.should.containEql('7 layering violation(s)');
+	});
+
+	it('refuses a workspace package imported by a library file even when it is a runtime dependency, unless the folder is listed', function(){
+		fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ dependencies : Object.assign({ '@nurbs-ts/constraints' : '0.0.0' }, pkg.dependencies) }));
+		refused({ 'model/Solve.ts' : 'export const s = () => import( "@nurbs-ts/constraints" );\n' },
+			[ 'model/Solve.ts:1', '"@nurbs-ts/constraints"', 'the folders of src/ that may import it: none', '1 layering violation(s)' ]);
+	});
+
+	it('refuses the entry point when it reaches into packages/ by path', function(){
+		refused({ 'index.ts' : 'export * from "./core/Vec.js";\nexport * from "../packages/sketch/src/index.js";\n', 'core/Vec.ts' : 'export const v = 1;\n' },
+			[ 'index.ts:2', 'packages/sketch/src/index.js', 'imports nothing outside src/ by path', '1 layering violation(s)' ]);
+	});
+
+	it('refuses a subpath of a workspace package, and reads a triple-slash reference as an import', function(){
+		writeAt('packages/constraints/src/index.ts', 'export const c = 1;\n');
+		writeAt('packages/sketch/src/index.ts', 'import { c } from "@nurbs-ts/constraints/dist/index.js";\nexport const s = c;\n');
+		writeAt('packages/sketch/src/Ref.ts', '/// <reference path="../../../src/model/Model.ts" />\nexport const r = 1;\n');
+		writeAt('packages/sketch/src/Abs.ts', '/// <reference path="' + path.join(dir, 'src', 'model', 'Model.ts').split(path.sep).join('/') + '" />\nexport const a = 1;\n');
+		refused({ 'model/Model.ts' : 'export const m = 1;\n' },
+			[ 'packages/sketch/src/index.ts:1', '"@nurbs-ts/constraints/dist/index.js": a workspace package is imported by its bare name',
+				'packages/sketch/src/Ref.ts:1 imports src/model/Model.ts', 'packages/sketch/src/Abs.ts:1 imports src/model/Model.ts', '3 layering violation(s)' ]);
+	});
+
+	it('reads .mts, .cts and .tsx files of a package as it reads .ts files (CodeRabbit on #336)', function(){
+		writeAt('packages/sketch/src/Bad.mts', 'import * as THREE from "three";\nexport const bad = THREE;\n');
+		writeAt('packages/sketch/src/Bad2.cts', 'export const r = require( "react" );\n');
+		writeAt('packages/constraints/src/View.tsx', 'import { v } from "../../../dist/core/Vec.js";\nexport const x = v;\n');
+		// an import inside JSX is read only when the file is parsed as TSX
+		writeAt('packages/sketch/src/El.tsx', 'export const el = <p>{import( "three" )}</p>;\n');
+		refused({ 'core/Vec.ts' : 'export const v = 1;\n' },
+			[ 'packages/sketch/src/Bad.mts:1', '"three"', 'packages/sketch/src/Bad2.cts:1', '"react"', 'packages/constraints/src/View.tsx:1', 'packages/sketch/src/El.tsx:1', '4 layering violation(s)' ]);
+	});
+
+	it('refuses a package that reaches another package by path', function(){
+		writeAt('packages/constraints/src/index.ts', 'export const c = 1;\n');
+		writeAt('packages/sketch/src/index.ts', 'import { c } from "../../constraints/src/index.js";\nexport const s = c;\n');
+		refused({ 'core/Vec.ts' : 'export const v = 1;\n' }, [ 'packages/sketch/src/index.ts:1', 'packages/constraints/src/index.js', 'another package by its name', '1 layering violation(s)' ]);
+	});
+
 	it('passes the real tree: npm run layers', function(){
 		// what `npm run layers` runs, run without npm: npm's own start-up took over 20 s under a full parallel run (a push's
 		// check, 2026-12-11), for a check that takes 0.05 s
 		JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts.layers.should.equal('node scripts/check-layers.mjs');
 		var r = child.spawnSync(process.execPath, [ 'scripts/check-layers.mjs' ], { cwd : root, encoding : 'utf8', env : env });
 		r.status.should.equal(0, r.stdout + r.stderr);
-		r.stdout.should.containEql('Layering: every import in src/ follows docs/packages.md.');
+		r.stdout.should.containEql('Layering: every import in src/ and packages/ follows docs/packages.md.');
 	});
 });
