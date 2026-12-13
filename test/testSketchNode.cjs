@@ -222,6 +222,105 @@ describe('the sketch node (#323)', function () {
 		});
 	});
 
+	describe('what the second review found (CodeRabbit on PR #351)', function () {
+		var loose = function () { var l = rect(); l.constraints = l.constraints.filter(function (c) { return c.id != 'height'; }); return l; };
+		var measured = function (id, of) { return { id : id, kind : 'distance', of : of, value : 0, drives : false }; };
+
+		it('refuses two sketches whose number outputs would share one name in expressions ("a_b".c2 and "a".b_c2)', function () {
+			var s1 = rect({ publish : ['c2'] }), s2 = rect({ publish : ['b_c2'] });
+			s1.constraints.push(measured('c2', ['A', 'C'])); s2.constraints.push(measured('b_c2', ['A', 'B']));
+			(function () { Graph.compile({ version : 2, nodes : { a_b : { type : 'sketch', sketch : s1 }, a : { type : 'sketch', sketch : s2 },
+				boss : { type : 'profile/extrude', in : { region : '@a.regions', height : 1 } } }, outputs : { boss : '@boss' } }); })
+				.should.throw(/would both be "a_b_c2"/);
+		});
+
+		it('reads "@sk.value" in an expression as the published dimension "value", as its wire does', function () {
+			var sk = rect({ publish : ['value'] });
+			sk.constraints.push(measured('value', ['A', 'C']));
+			var d = boss(sk, { post : { type : 'primitive/cylinder', in : { radius : 2, height : '@sk.value * 2' } } });
+			d.outputs = { post : '@post' };
+			var b = box(built(d).result.mesh);
+			(b.hi[2] - b.lo[2]).should.be.approximately(2 * Math.hypot(40, 20), 1e-9);
+		});
+
+		it('moves a published segment wired into a transform\'s geometry (not the regions)', function () {
+			var d = boss(rect({ publish : ['a'] }), { mv : { type : 'transform/move', in : { geometry : '@sk.a', x : 1, y : 2, z : 3 } } });
+			var v = new Graph().values(d).values.filter(function (x) { return x.node == 'mv'; })[0];
+			should(v.error).be.undefined();
+			v.type.should.equal('curve');
+			v.name.should.equal('mv/sk/a');
+		});
+
+		it('still gives a sketch\'s values when another node does not compile, and keeps "fully constrained required" for them', function () {
+			var bad = { bad : { type : 'primitive/cylinder', in : { radius : '@nope', height : 2 } } };
+			var r = new Graph().values(boss(rect(), bad));
+			r.error.should.match(/nope/);
+			r.values.filter(function (v) { return v.node == 'sk' && v.error == null; }).map(function (v) { return v.port; }).should.eql(['sketch', 'report']);
+			// the same with a loose sketch the document requires fully constrained: refused, never drawn as if it were allowed
+			var d = boss(loose(), Object.assign({ m : { type : 'mesh/from-solid', in : { of : '@boss' } } }, bad));
+			d.requireFull = true;
+			var vals = new Graph().values(d).values;
+			vals.filter(function (v) { return v.node == 'm'; })[0].error.should.match(/must be fully constrained/);
+			vals.filter(function (v) { return v.node == 'sk' && v.port == 'sketch'; })[0].error.should.match(/must be fully constrained/);
+		});
+
+		it('does not call a sketch that is redundant and still free "fully constrained"', function () {
+			var sk = rect();
+			sk.constraints = sk.constraints.filter(function (c) { return c.kind != 'fixed'; }).concat([{ id : 'again', kind : 'horizontal', of : ['a'] }]);
+			var s = built(boss(sk)).sketches.sk;
+			s.state.should.equal('redundant');
+			s.freedom.should.equal(2);
+			s.message.should.not.match(/fully constrained/);
+			s.message.should.match(/2 degrees of freedom left, with redundant constraints/);
+		});
+
+		it('refuses, in a model document, an unused sketch whose own document requires it fully constrained', function () {
+			var l = loose(); l.requireFull = true;
+			var m = { version : 1, sketches : { spare : { document : l } }, features : { b : { type : 'box', min : [0, 0, 0], max : [1, 1, 1] } }, output : 'b' };
+			(function () { new Model().evaluate(m); }).should.throw(/"spare" must be fully constrained/);
+			delete l.requireFull;
+			new Model().evaluate(m).verdict.should.be.ok();
+		});
+
+		it('does not build a switch\'s branch that is left out, even from a sketch it cannot build from', function () {
+			var open = rect();
+			open.entities = open.entities.filter(function (e) { return e.id != 'd'; });
+			open.constraints = open.constraints.filter(function (c) { return c.of.indexOf('d') < 0; });
+			var m = { version : 1, sketches : { open : { document : open } }, features : {
+				b : { type : 'box', min : [0, 0, 0], max : [1, 1, 1] }, e : { type : 'extrude', height : 1, profile : { sketch : 'open' } },
+				c : { type : 'choose', when : 1, then : 'b', else : 'e' } }, output : 'c' };
+			var r = new Model().evaluate(m);
+			r.chosen.c.should.be.true();
+			r.sketches.open.loose.length.should.be.above(0);
+			m.features.c.when = 0;
+			(function () { new Model().evaluate(m); }).should.throw(/no closed loop/);
+		});
+
+		it('keeps a sketch and a parameter named "__proto__" as entries like the others', function () {
+			var doc = rect({ params : JSON.parse('{"__proto__": 10, "h": 20}') });
+			doc.constraints[5] = { id : 'width', kind : 'length', of : ['a'], value : '__proto__' };
+			var sketches = JSON.parse('{"__proto__": {}}');
+			sketches['__proto__'].document = doc;
+			sketches['__proto__'].params = JSON.parse('{"__proto__": 5}');
+			var m = { version : 1, sketches : sketches, parameters : { w : { sketch : '__proto__', measure : 'B.u' } },
+				features : { b : { type : 'box', min : [0, 0, 0], max : ['w', 1, 1] } }, output : 'b' };
+			var r = new Model().evaluate(m);
+			r.parameters.w.should.equal(5);
+			Object.keys(r.sketches).should.eql(['__proto__']);
+			JSON.parse(JSON.stringify(r.sketches)).should.have.ownProperty('__proto__');
+		});
+
+		it('describes a compiled model\'s sketches and measured parameters in the model schema', function () {
+			var Ajv2020 = require('ajv/dist/2020').default;
+			var valid = new Ajv2020({ allErrors : true, strict : true, allowUnionTypes : true }).compile(read('schema/model.v1.schema.json'));
+			var c = Graph.compile(read(PLATE));
+			var m = { version : 1, sketches : c.sketches, parameters : c.parameters, features : { b : { type : 'box', min : [0, 0, 0], max : [1, 1, 1] } }, output : 'b' };
+			valid(m).should.equal(true, JSON.stringify(valid.errors));
+			m.sketches.sk.extra = 1;
+			valid(m).should.equal(false);
+		});
+	});
+
 	// docs/roadmap.md, milestone 2: "a profile drawn as a sketch with constraints solves, says whether it is fully
 	// constrained, and solves again when a dimension changes"
 	it('the milestone-2 closing test, sketch part: the sample solves, says it is fully constrained, and solves again when a dimension changes', function () {
@@ -268,6 +367,38 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		m.features.e.profile.holes[0].id.should.equal('0');
 		m.features.k.profile.outer.segments.map(function (s) { return s.id; }).should.eql(['x', 'y']);
 		run(['--check', f]).status.should.equal(0);
+	});
+
+	it('writes anew the pin of a component of the same file once its profile has ids, so it still builds, with the same face names', function () {
+		var part = { version : 2, nodes : { p : { type : 'profile/extrude', in : { height : 1, profile : { outer : { kind : 'path', start : [0, 0],
+			segments : [{ type : 'line', to : [2, 0] }, { type : 'line', to : [0, 2] }, { type : 'line', to : [0, 0] }] } } } } }, outputs : { p : '@p' } };
+		var doc = { version : 2, components : { part : part }, nodes : { i : { type : 'component', use : '#part', hash : Graph.hash(part) } }, outputs : { i : '@i.p' } };
+		var before = built(doc).faceNames;
+		var f = path.join(dir, 'c.json');
+		fs.writeFileSync(f, JSON.stringify(doc));
+		var r = run([f]);
+		r.status.should.equal(0, r.stderr);
+		r.stdout.should.containEql('its hash as a component is now');
+		var after = JSON.parse(fs.readFileSync(f, 'utf8'));
+		after.nodes.i.hash.should.not.equal(doc.nodes.i.hash);
+		after.nodes.i.hash.should.equal(Graph.hash(after.components.part));
+		built(after).faceNames.should.eql(before);
+		run(['--check', f]).status.should.equal(0);
+	});
+
+	it('keeps the editor\'s sketch card usable on a null constraint, and refuses a parameter named "__proto__"', function () {
+		var esbuild = require('esbuild');
+		var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'sketch.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
+			external : ['../src/index.js'] });
+		var m = { exports : {} };
+		// the editor's "../src/index.js" is the built library
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, function (id) { return id == '../src/index.js' ? lib : require(id); });
+		var node = { type : 'sketch', sketch : rect() };
+		node.sketch.constraints = node.sketch.constraints.concat([null]);
+		m.exports.dimensionsOf(node).map(function (d) { return d.name; }).should.eql(['width', 'height']);
+		m.exports.addParameter(node, '__proto__', 3).should.match(/__proto__/);
+		should(m.exports.addParameter(node, 'depth', 3)).be.null();
+		node.sketch.params.depth.should.equal(3);
 	});
 
 	it('converts 507\'s documents (an extrusion, a revolve and a sweep, from its sentinel probes) into documents that build the same solids with the same face names, and sets "fully constrained required" @slow', function () {

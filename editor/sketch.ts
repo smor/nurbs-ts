@@ -45,7 +45,7 @@ export function dimensionsOf( n : GraphNode ) : Array<SketchDimension> {
     if (d == null || !Array.isArray( d.constraints )) return [];
     const out : Array<SketchDimension> = [];
     d.constraints.forEach( ( c, i ) => {
-        if (!("value" in c)) return;
+        if (c == null || typeof c != "object" || !("value" in c)) return;
         const of = Array.isArray( c.of ) ? c.of.join( "," ) : "";
         out.push( { index : i, name : typeof c.id == "string" ? c.id : `${String( c.kind )}(${of})`, value : String( c.value ) } );
     } );
@@ -84,6 +84,7 @@ export function addParameter( n : GraphNode, name : string, value : number ) : s
     if (!NAME.test( k )) return "a name is letters, digits and _, not starting with a digit";
     if (Expr.reserved( k )) return `"${k}" is the name of a function or a constant`;
     if (k == "plane") return `"plane" is the node's plane input`;
+    if (k == "__proto__") return `"__proto__" cannot be a parameter's name`;
     if (d.params != null && Object.prototype.hasOwnProperty.call( d.params, k )) return `the sketch already has "${k}"`;
     if (!Number.isFinite( value )) return "the value must be a number";
     const params : Mutable<NonNullable<SketchDocument["params"]>> = { ...(d.params ?? {}) };

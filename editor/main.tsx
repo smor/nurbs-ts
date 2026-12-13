@@ -227,8 +227,9 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
     const meta = isParam ? metaOf( id ) : inst ?? {};
     const raw = G().nodes[id].in?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
     const value : number | string = typeof raw == "number" || typeof raw == "string" ? raw : port.value;
-    // an expression's value now: a number node's own parameter, or an instance's (named under its id)
-    const computed = typeof value == "string" ? edit.params[isParam ? id : `${id}__${k}`] ?? null : null;
+    // an expression's value now: a number node's own parameter, or an instance's (named under its id); a sketch's input
+    // has none to show (its id__name parameters are its published points, not its inputs)
+    const computed = typeof value == "string" && G().nodes[id].type != "sketch" ? edit.params[isParam ? id : `${id}__${k}`] ?? null : null;
     const label = full && isParam ? (G().nodes[id].label ?? id) : port.label;
     const fid = `p-${id}-${k}${full ? "-panel" : ""}`;
     if (meta.kind == "toggle" || (!isParam && inst == null && port.integer && port.min == 0 && port.max == 1)) return <ToggleField label={label} id={fid} value={Number( value ) || 0} onCommit={( v, key ) => edit.commit( id, k, v, key )} />;

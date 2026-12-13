@@ -12,9 +12,16 @@
 // required" (`requireFull: true`, decision D5 of #197), which 507's models carry. `--check` writes nothing and exits
 // with 1 when a file would change (for a gate). Files are rewritten in place, with the indentation they had.
 //
+// Component pins: a component node may pin what it uses by its content hash (`hash`), and the conversion changes that
+// content. A pin on a component of the same file (`use: "#name"`) is written anew once the component is converted (the
+// conversion keeps every face name, so the pinned part still builds the same solid); a pin on another file cannot be
+// seen from here, so a converted file's new hash is printed, for the documents that pin it to be updated by hand.
+// Hashes come from the built library (`npm run build` first).
+//
 // The formats are a draft until milestone 2 closes (#229): this is the conversion that goes with that change.
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { Graph } from "../dist/index.js";
 
 const args = process.argv.slice( 2 );
 const requireFull = args.includes( "--require-full" ), check = args.includes( "--check" );
@@ -53,6 +60,34 @@ function graph( doc ) {
     return n;
 }
 
+// the component nodes of a graph document and of its components, with the library their "#name" refers to
+function* componentNodes( doc, library ) {
+    for (const node of Object.values( isObject( doc.nodes ) ? doc.nodes : {} ))
+        if (isObject( node ) && node.type == "component") yield node;
+    for (const c of Object.values( isObject( doc.components ) ? doc.components : {} )) if (isObject( c )) yield* componentNodes( c, library );
+}
+
+// writes anew each pin on a component of the file whose content the conversion changed; a pinned component that pins
+// another changes in turn, so this runs until nothing moves (at most once per component)
+function repin( doc, file ) {
+    const library = isObject( doc.components ) ? doc.components : {};
+    let n = 0;
+    for (let round = 0; round <= Object.keys( library ).length; round++) {
+        let moved = 0;
+        for (const node of componentNodes( doc, library )) {
+            if (typeof node.use != "string" || node.hash == null) continue;
+            if (!node.use.startsWith( "#" )) { if (round == 0) console.warn( `${file}: a component pins "${node.use}", another file; if it was converted, update this pin to the hash printed for it` ); continue; }
+            const used = library[node.use.slice( 1 )];
+            if (!isObject( used )) continue;
+            const h = Graph.hash( used );
+            if (h != node.hash) { node.hash = h; moved++; }
+        }
+        n += moved;
+        if (moved == 0) break;
+    }
+    return n;
+}
+
 // a model document: the features that take a profile
 function model( doc ) {
     let n = 0;
@@ -67,6 +102,7 @@ for (const file of files) {
     const doc = JSON.parse( text );
     if (!isObject( doc ) || (doc.version != 1 && doc.version != 2)) { console.error( `${file}: not a graph (version 2) or model (version 1) document` ); process.exit( 2 ); }
     let n = doc.version == 2 ? graph( doc ) : model( doc );
+    if (doc.version == 2 && n > 0) n += repin( doc, file );
     if (requireFull && doc.version == 2 && doc.requireFull !== true) { doc.requireFull = true; n++; }
     if (requireFull && doc.version == 1) { console.error( `${file}: --require-full is a flag of graph documents; a model document's sketches carry their own` ); process.exit( 2 ); }
     if (n == 0) continue;
@@ -74,7 +110,7 @@ for (const file of files) {
     const indent = /^\{\s*\n(\s+)"/.exec( text )?.[1] ?? "";
     if (check) { console.log( `${file}: ${n} change(s) to make` ); continue; }
     writeFileSync( file, JSON.stringify( doc, null, indent || undefined ) + (text.endsWith( "\n" ) ? "\n" : "") );
-    console.log( `${file}: ${n} change(s)` );
+    console.log( `${file}: ${n} change(s)${doc.version == 2 ? `; its hash as a component is now ${Graph.hash( doc )}` : ""}` );
 }
 if (check && changed > 0) process.exit( 1 );
 console.log( `convert-profile-ids: ${changed} of ${files.length} file(s) ${check ? "to change" : "changed"}.` );

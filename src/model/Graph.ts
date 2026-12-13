@@ -857,14 +857,17 @@ export class Graph {
                 const name = `${id}_${port}`;
                 here( { node : id, type : n.type } );
                 if (nodes[name] != null) throw new Error( `Graph: the node "${name}" has the name of "${id}"'s output ${port} in expressions; give it another id` );
+                const other = own( outputsOf, name );
+                if (other !== undefined && other != id)
+                    throw new Error( `Graph: "${id}"'s output ${port} and an output of "${other}" would both be "${name}" in expressions; give one of them another id` );
                 numbers.add( name );
                 outputsOf[name] = id;
             }
         }
         // "@id" or "@id.value" in an expression is the number node id; "@id.port" a number output of a node that
-        // gives a solid too, id_port
+        // gives a solid too, id_port. A sketch may publish a dimension called "value": its "@sk.value" is sk_value, as its wire is
         const deref = ( text : string ) => text.replace( /@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?/g,
-            ( _all : string, id : string, port? : string ) => port == null || port == "value" ? id : `${id}_${port}` );
+            ( _all : string, id : string, port? : string ) => port == null || (port == "value" && own( nodes, id )?.type != "sketch") ? id : `${id}_${port}` );
         // the looks wired through, while one wire is followed (a cycle of looks is refused)
         const seen = new Set<string>();
         // "@id" or "@id.port", checked against the node's outputs and the wire's type: the node and output it comes from, the
@@ -1361,7 +1364,8 @@ export class Graph {
                     if (Graph.wired( n.in?.[r] )) throw new Error( `Graph: "${id}.geometry" is wired, so "${id}.${r}" would be ignored; remove ${r} from "${id}" or the wire` );
                 if (typeof v != "string") throw new Error( `Graph: "${id}.geometry" must be a reference like "@node", not ${JSON.stringify( v )}` );
                 const s = source( id, "geometry", v, { geometry : port.kinds } );
-                const inner = heldOf( s.id );
+                // a sketch's output by its port (a published curve), as a typed input takes it
+                const inner = heldOf( s.node.type == "sketch" ? `${s.id}.${s.port}` : s.id );
                 const A = mapOf( id );
                 here( { node : id, type : n.type, port : "geometry" } );
                 const name = `${id}/${inner.name}`;
@@ -2129,9 +2133,9 @@ export class Graph {
         return Graph.compileAll( doc, options, [], doc.components ?? {} ).values;
     }
 
-    // Whether a node gives a value `values` lists: a value node, an integer, a mesh, or a transform of geometry
+    // Whether a node gives a value `values` lists: a value node, an integer, a sketch, a mesh, or a transform of geometry
     private static gives( n : GraphNode ) : boolean {
-        return n.type != "component" && (VALUES.includes( n.type ) || n.type == "integer" || (Graph.isTransform( n.type ) && Graph.wired( n.in?.geometry )));
+        return n.type != "component" && (VALUES.includes( n.type ) || n.type == "integer" || n.type == "sketch" || (Graph.isTransform( n.type ) && Graph.wired( n.in?.geometry )));
     }
 
     // a GraphError as the fields a reply carries
@@ -2161,7 +2165,9 @@ export class Graph {
             }
         }
         return { version : 2, nodes : Object.fromEntries( Object.entries( nodes ).filter( ([k]) => keep.has( k ) ) ), outputs : {},
-            ...(doc.machine != null ? { machine : doc.machine } : {}), ...(doc.components != null ? { components : doc.components } : {}) };
+            ...(doc.machine != null ? { machine : doc.machine } : {}), ...(doc.components != null ? { components : doc.components } : {}),
+            // the policy goes with the nodes kept: a sketch the document requires fully constrained stays required
+            ...(doc.requireFull != null ? { requireFull : doc.requireFull } : {}) };
     }
 
     /**
@@ -2201,7 +2207,7 @@ export class Graph {
                 try { values.push( ...run( Graph.closure( doc, id ), id ) ); }
                 catch (err) {
                     if (!(err instanceof GraphError)) throw err;
-                    const port = Graph.isTransform( n.type ) ? "geometry" : Object.keys( Graph.REGISTRY[n.type]?.outputs ?? {} )[0];
+                    const port = Graph.isTransform( n.type ) ? "geometry" : n.type == "sketch" ? "sketch" : Object.keys( Graph.REGISTRY[n.type]?.outputs ?? {} )[0];
                     const r = port == null ? null : Graph.resolvedType( doc, id, port, library );
                     if (r != null) values.push( { node : id, port : port!, type : r.type, ...(r.kind != null ? { kind : r.kind } : {}), name : r.name, error : err.message } );
                 }

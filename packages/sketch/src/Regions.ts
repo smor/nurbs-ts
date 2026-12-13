@@ -228,7 +228,12 @@ export function winding( l : Loop, q : Uv ) : number {
     for (const p of l.pieces) {
         if (p.kind === "circle") continue;
         const a = p.from, b = p.to;
-        const side = (b[0] - a[0]) * (q[1] - a[1]) - (q[0] - a[0]) * (b[1] - a[1]);
+        // a point on the line of a piece is taken as moved up by an infinitesimal ε, then right by δ ≪ ε (simulation of
+        // simplicity, Edelsbrunner and Mücke, "Simulation of simplicity", ACM Transactions on Graphics, 1990): the half-open
+        // rule below already counts crossings that way, and the side of a chord follows the same move, so a point on an
+        // arc's chord falls in its circular segment or out of it as the polygon's count assumes
+        let side = (b[0] - a[0]) * (q[1] - a[1]) - (q[0] - a[0]) * (b[1] - a[1]);
+        if (side === 0) side = b[0] !== a[0] ? b[0] - a[0] : a[1] - b[1];
         if (a[1] <= q[1]) { if (b[1] > q[1] && side > 0) w++; }
         else if (b[1] <= q[1] && side < 0) w--;
         if (p.kind === "arc" && dist2( q, p.centre ) < p.radius * p.radius) {

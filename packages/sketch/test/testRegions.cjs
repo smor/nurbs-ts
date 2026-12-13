@@ -36,6 +36,25 @@ describe("Sketch regions and published outputs (packages/sketch, #323)", functio
 		apart.regions.map(function (g) { return ids(g.outer); }).should.eql([['a', 'b', 'c', 'd'], ['h']]);
 	});
 
+	it('counts a point on an arc\'s chord once: a disc of two half circles holds a concentric circle as its hole', function(){
+		// the two chords lie on the u axis, through the hole's test point (2, 0): inside the disc, so winding 1 either way round
+		var d = { sketch : 1,
+			entities : [ { id : 'O', kind : 'point', at : [0, 0] }, { id : 'P', kind : 'point', at : [10, 0] }, { id : 'Q', kind : 'point', at : [-10, 0] },
+				{ id : 'top', kind : 'arc', centre : 'O', from : 'P', to : 'Q' }, { id : 'bottom', kind : 'arc', centre : 'O', from : 'Q', to : 'P' },
+				{ id : 'h', kind : 'circle', centre : 'O', radius : 2 } ],
+			constraints : [ { kind : 'fixed', of : ['O'] }, { kind : 'fixed', of : ['P'] }, { kind : 'fixed', of : ['Q'] }, { kind : 'radius', of : ['h'], value : 2 } ] };
+		var r = regions(d);
+		r.regions.length.should.equal(1);
+		ids(r.regions[0].outer).should.eql(['top', 'bottom']);
+		ids(r.regions[0].holes[0]).should.eql(['h']);
+		var loop = r.regions[0].outer;
+		[[2, 0], [-9.5, 0], [0, 0]].forEach(function (q) { lib.winding(loop, q).should.equal(1, String(q)); });
+		[[11, 0], [-11, 0], [0, 10.5]].forEach(function (q) { lib.winding(loop, q).should.equal(0, String(q)); });
+		// run the other way round: −1 on the chord too
+		var back = { pieces : loop.pieces.slice().reverse().map(function (p) { return Object.assign({}, p, { from : p.to, to : p.from, ccw : !p.ccw }); }) };
+		lib.winding(back, [2, 0]).should.equal(-1);
+	});
+
 	it('joins a slot\'s segments and arcs, the winding about its centre 1 (or −1) and 0 outside, the arcs\' bulges counted exactly', function(){
 		var r = regions(S.slot());
 		r.regions.length.should.equal(1);

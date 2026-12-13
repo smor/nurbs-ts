@@ -162,7 +162,9 @@ segment's own, so inserting or removing a segment renames no other face (decisio
 all its segments or to none, ids are unique in their path, and two paths may not name the same face. A profile written
 before #323 has no ids, and its faces keep their rank names; `node scripts/convert-profile-ids.mjs <file.json> ...`
 writes the ranks out as ids, so its names are the same and stay put from then on (`--require-full` also sets the flag
-above, `--check` only says what it would change). A sketch's region is such a profile: its path's name is the sketch
+above, `--check` only says what it would change). A component pinned by its hash changes with its ids: the script
+writes anew a pin on a component of the same file (`use: "#name"`), and prints a converted file's new hash for the
+documents of other files that pin it, to be updated by hand. A sketch's region is such a profile: its path's name is the sketch
 node's id and its ids are the curves' ids.
 
 `profile/extrude` makes the solid between `z` and `z + height` over the outline, with every face exact: lines, arcs

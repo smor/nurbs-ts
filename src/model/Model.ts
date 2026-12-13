@@ -273,8 +273,9 @@ export class Model {
         const solved = new Map<string, SolvedSketch>();
         const params = Model.parameters( given.parameters ?? {}, given.sketches ?? {}, solved, this.cache );
         const chosen : { [id : string] : boolean } = {};
-        const sketched = Model.sketched( given, params, solved, this.cache );
-        const doc = Model.liftRound( Model.expandOffsets( Model.choose( sketched, params, chosen ), params ) );
+        // switches first, so a branch left out is not built from its sketch (every sketch is still solved and reported)
+        const sketched = Model.sketched( Model.choose( given, params, chosen ), params, solved, this.cache );
+        const doc = Model.liftRound( Model.expandOffsets( sketched, params ) );
         const num = (v : ModelValue, what : string) : number => {
             if (typeof v == "number") { if (!isFinite( v )) throw new Error( `Model: ${what} is not finite` ); return v; }
             if (typeof v == "string") return Expr.evaluate( v, params );
@@ -535,8 +536,8 @@ export class Model {
         solid.names.forEach( (n, k) => { faceIndex[n] = k; } );
         const report : ModelResult["features"] = {};
         for (const [id, h] of hashes) report[id] = { hash : h, built : built.has( id ) };
-        const sketches : { [id : string] : ModelSketchReport } = {};
-        for (const [id, sk] of solved) sketches[id] = Sketches.report( sk );
+        // built from entries, so an id such as "__proto__" stays an entry of its own
+        const sketches : { [id : string] : ModelSketchReport } = Object.fromEntries( [...solved].map( ([id, sk]) => [id, Sketches.report( sk )] ) );
         return { result : solid.result, faceNames : solid.names, faceIndex : faceIndex, verdict : verdict, features : report, parameters : params, walls : solid.walls, lattice : lattice, shell : solid.shell,
             ...(Object.keys( chosen ).length ? { chosen : chosen } : {}), ...(solved.size > 0 ? { sketches : sketches } : {}) };
     }
@@ -823,7 +824,8 @@ export class Model {
         if (known != null) return known;
         const s = own( sketches, id );
         if (s === undefined) throw new Error( `Model: ${by} measures the sketch "${id}", which is not a sketch of the document` );
-        const values : { [name : string] : number } = {};
+        // no prototype, so a parameter named "__proto__" is a value like the others
+        const values : { [name : string] : number } = Object.create( null ) as { [name : string] : number };
         for (const [k, v] of Object.entries( s.params ?? {} )) {
             // checked here, whichever way the value was reached (a measured parameter or a profile), so both refuse alike
             const x = expression( v, `the sketch "${id}"'s parameter "${k}"` );
@@ -888,8 +890,9 @@ export class Model {
         };
         for (const [id, sk] of Object.entries( sketches )) {
             const r = Model.solveSketch( id, sketches, solved, memo, expression, "the document" );
-            // a sketch the document requires fully constrained (decision D5) is refused even when nothing uses it yet
-            const fail = sk.requireFull === true ? Sketches.failure( r ) : null;
+            // a sketch required fully constrained (decision D5), by the model or by its own document, is refused even when
+            // nothing uses it yet; the solve says "not-fully-constrained" for either
+            const fail = sk.requireFull === true || r.result.status == "not-fully-constrained" ? Sketches.failure( r ) : null;
             if (fail != null) throw new Error( `Model: ${fail}` );
         }
     }

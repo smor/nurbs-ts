@@ -161,8 +161,11 @@ function measure( s : SolvedSketch, what : string ) : number {
 function report( s : SolvedSketch ) : ModelSketchReport {
     const r = s.result;
     const fail = failure( s );
-    const words = r.state == "full" ? "fully constrained" : r.state == "free" ? `${String( r.freedom )} degree${r.freedom == 1 ? "" : "s"} of freedom left${missingText( r )}`
-        : r.state == "redundant" ? `fully constrained, with redundant constraints${groupsText( r, "redundant" )}` : "in conflict";
+    // freedom decides "fully constrained", whatever the state: a sketch can be redundant and still free (the solver names
+    // the redundancy first)
+    const free = `${String( r.freedom )} degree${r.freedom == 1 ? "" : "s"} of freedom left${missingText( r )}`;
+    const words = r.state == "conflict" ? "in conflict"
+        : (r.freedom == 0 ? "fully constrained" : free) + (r.state == "redundant" ? `, with redundant constraints${groupsText( r, "redundant" )}` : "");
     const regions = s.regions.regions.length;
     const message = fail != null ? `Fails: ${fail}.` : `Solved, ${words}; ${String( regions )} closed region${regions == 1 ? "" : "s"}`
         + (s.regions.loose.length > 0 ? `; ${s.regions.loose.map( l => l.curve ).join( ", " )} in no closed loop` : "") + ".";

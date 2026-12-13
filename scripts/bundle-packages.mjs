@@ -23,8 +23,9 @@
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = resolve( dirname( new URL( import.meta.url ).pathname ), ".." );
+const ROOT = resolve( dirname( fileURLToPath( import.meta.url ) ), ".." );
 // the packages, in the order they are copied, and the names they may import of each other
 const PACKAGES = ["constraints", "sketch"];
 const NAMES = Object.fromEntries( PACKAGES.map( p => [`@nurbs-ts/${p}`, `../${p}/index.js`] ) );
