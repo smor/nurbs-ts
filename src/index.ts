@@ -136,7 +136,7 @@ export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOpti
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
-import { Expr } from "./model/Expr.js";
+import { Expr } from "./core/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
 import { Wires } from "./model/Wires.js";
 import { WireValues } from "./model/WireValues.js";

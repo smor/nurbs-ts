@@ -38,7 +38,7 @@ The repository already has most of the back half of a node system.
 | Piece | Where | What it gives the graph |
 |---|---|---|
 | Model document | `src/model/Model.ts`, `docs/model.md` | JSON of named parameters, features keyed by id, inputs by id (`of`, `from`, `minus`), an output: a dataflow graph already |
-| Expressions | `src/model/Expr.ts` | any numeric input may be an expression over the parameters; cycles refused |
+| Expressions | `src/core/Expr.ts` | any numeric input may be an expression over the parameters; cycles refused |
 | Content hashes | `Model` | each feature's hash covers its type, resolved values and its inputs' hashes; the cache rebuilds only what changed |
 | Persistent names | `Model` | faces and edges named from their history (`block.+z|peg.tube`), so rules keep selecting the same edges as values change |
 | Verdict | `Model.verdict` | buildable, unproven or visual, with reasons: the editor's verdict pill (green, amber, red) |

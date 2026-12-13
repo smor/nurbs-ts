@@ -7,11 +7,11 @@ boundaries and how they would map to packages, so new code respects them now.
 
 | Folder | What it holds | Depends on |
 |---|---|---|
-| `core`, `eval` | NURBS data, evaluation, fitting, intersection, tessellation (upstream verb, plus `Fit`, `Sweep`, `Offset`, `Transfinite`, `Fair`, `THB`) | each other |
+| `core`, `eval` | NURBS data, parameter expressions (`core/Expr`), evaluation, fitting, intersection, tessellation (upstream verb, plus `Fit`, `Sweep`, `Offset`, `Transfinite`, `Fair`, `THB`) | each other |
 | `geom` | object wrappers (`NurbsCurve`, `NurbsSurface`, …) | core, eval |
 | `solid` | B-reps, surface/surface intersection, Booleans, fillets (new edges and own edges, `BrepEdges`), triangle meshes, makeability checks, implicit solids and lattices (`Implicit`), differential growth (`Growth`), parameterised primitive solids (`solid/primitives/`: `Profile`, `Profiles`, `Polyhedra`, `Primitives`, `Catalog`, and the Grasshopper-style builders `Nodes`), and the edges and seams of a Boolean result as lines (`FaceEdges`) | core, eval |
 | `recipes` | parametric objects (vessels, mug, appliance, …) | core, eval, solid |
-| `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`, `Expr`) | core, eval, solid |
+| `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`) | core, eval, solid |
 | `io` | file formats: STEP export of B-rep results (`Step`) | core, eval, solid |
 | `view` | `Inspect`, display data for curves, surfaces, B-reps and meshes, and `ViewScene`, which writes such a view as a scene | core, eval, solid, scene |
 | `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, and how .glb and .gltf files are written and read (`Scenes`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
@@ -51,7 +51,7 @@ section 4).
 | Package | Folder | What it holds | May import |
 |---|---|---|---|
 | `@nurbs-ts/constraints` | `packages/constraints` | the solving core shared by sketches, joints (#152) and rigging (#313), with no geometry ([constraints.md](constraints.md)): expression trees with exact derivatives, exact elimination of merges and fixes with its register, Levenberg–Marquardt with minimum-norm steps, the soft constraint of dragging, a result that names each constraint (#320); the diagnosis by SVD: freedom, displacements and flexions, dependent groups, rigid parts (#321) | nothing |
-| `@nurbs-ts/sketch` | `packages/sketch` | empty for now (a smoke test only). Planned: the 2D sketch: entities, constraints, 2D constructions, arrangement, named regions, SVG (#322 and after) | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
+| `@nurbs-ts/sketch` | `packages/sketch` | the 2D sketch: since #322, sketch v0 (points, segments, circles, arcs, the constraints and dimensions of the word table, recorded orientations, checks, missing dimensions; [sketch.md](sketch.md)). Planned: 2D constructions, arrangement, named regions, SVG | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
 
 How the sketch reaches the kernel without a cycle. The kernel's `model` will import the sketch (the sketch node, #323),
 and the sketch needs `core` and `eval`, so neither can be a package the other installs. Until `core` and `eval` move into
