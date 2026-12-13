@@ -32,3 +32,10 @@ export const FACE_EDGE_JOIN_TOLERANCE = 1e-9;
  * layer this constant lets through is never a validator error.
  */
 export const VIEW_NORMAL_LENGTH_TOL = 5e-4;
+/**
+ * Crossings (#327): a Bézier piece of a NURBS curve counts as straight when its control points all lie within this
+ * fraction of the contact distance `tol` of its chord. The edges of a zone of contact between NURBS curves are then known
+ * to within this fraction of tol (on each curve), so a decision whose margin is smaller can go either way. Segments,
+ * circles and arcs are solved in closed form and do not use it.
+ */
+export const CROSSING_FLATNESS = 0.125;

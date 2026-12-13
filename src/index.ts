@@ -41,6 +41,8 @@ export type { FairCurveOptions, FairSurfaceOptions } from "./eval/Fair.js";
 import { Fit } from "./eval/Fit.js";
 import { Transfinite } from "./eval/Transfinite.js";
 export type { Ribbon } from "./eval/Transfinite.js";
+import { Crossings, CrossingError } from "./eval/Crossings.js";
+export type { Crossing, CrossingPoint, CrossingOverlap, CrossingCurve, CrossingSegment, CrossingCircle, CrossingArc, CrossingNurbs, CurveEnd, CrossingErrorReason } from "./eval/Crossings.js";
 import { Intersect as EvalIntersect } from "./eval/Intersect.js";
 export type { IBoundingBoxTree } from "./eval/Intersect.js";
 import { Make } from "./eval/Make.js";
@@ -227,6 +229,8 @@ export {
     THB,
     Fit,
     Transfinite,
+    Crossings,
+    CrossingError,
     EvalIntersect,
     Make,
     Modify,
@@ -368,6 +372,8 @@ export const eval_ = {
     THB,
     Fit,
     Transfinite,
+    Crossings,
+    CrossingError,
     Intersect: EvalIntersect,
     Make,
     Modify,

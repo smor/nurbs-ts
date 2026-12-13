@@ -1,0 +1,299 @@
+// Crossings of plane curves (#327): one test per degenerate case, the counts that the theory gives for a line and a
+// circle and for two circles, the same answers from the NURBS path, and the symmetry of the result.
+const should = require('should');
+const verb = require('../dist/index.js').default;
+
+const { Crossings, CrossingError, Make, Divide } = verb.eval;
+const TOL = 1e-6;
+const seg = (from, to) => ({ kind : 'segment', from, to });
+const circle = (centre, radius) => ({ kind : 'circle', centre, radius });
+const arc = (centre, radius, start, sweep) => ({ kind : 'arc', centre, radius, start, sweep });
+const nurbs = curve => ({ kind : 'nurbs', curve });
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const points = r => r.filter(c => c.kind === 'point');
+
+// the NURBS form of a primitive, through the library's own constructors (not Crossings' internal one)
+function asNurbs(c) {
+	if (c.kind === 'segment') return nurbs(Make.polyline([ c.from, c.to ]));
+	if (c.kind === 'circle') return nurbs(Make.arc(c.centre, [ 1, 0 ], [ 0, 1 ], c.radius, 0, 2 * Math.PI));
+	const a = c.start * Math.PI / 180, b = (c.start + c.sweep) * Math.PI / 180;
+	const n = Make.arc(c.centre, [ 1, 0 ], [ 0, 1 ], c.radius, Math.min(a, b), Math.max(a, b));
+	return nurbs(c.sweep < 0 ? verb.eval.Modify.curveReverse(n) : n);
+}
+
+// distance from a point to a primitive, in closed form, to check that a result lies on both curves
+function distTo(c, p) {
+	if (c.kind === 'segment') {
+		const d = [ c.to[0] - c.from[0], c.to[1] - c.from[1] ];
+		const t = Math.max(0, Math.min(1, ((p[0] - c.from[0]) * d[0] + (p[1] - c.from[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1])));
+		return dist(p, [ c.from[0] + t * d[0], c.from[1] + t * d[1] ]);
+	}
+	return Math.abs(dist(p, c.centre) - c.radius);
+}
+
+describe('Crossings of plane curves (#327)', () => {
+
+	describe('transversal crossings', () => {
+		it('two segments crossing in an X meet at their exact intersection', () => {
+			const r = Crossings.of(seg([ 0, 0 ], [ 2, 2 ]), seg([ 0, 2 ], [ 2, 0 ]), TOL);
+			r.length.should.equal(1);
+			r[0].should.match({ kind : 'point', contact : 'cross', u0 : 0.5, u1 : 0.5, end0 : null, end1 : null });
+			r[0].point0.should.eql([ 1, 1 ]);
+		});
+
+		it('a line meets a circle at d < r − tol in two crossings on both curves to 1e-15', () => {
+			const r = Crossings.of(seg([ -2, 0.5 ], [ 2, 0.5 ]), circle([ 0, 0 ], 1), TOL);
+			r.map(c => c.contact).should.eql([ 'cross', 'cross' ]);
+			const x = Math.sqrt(0.75);
+			dist(r[0].point0, [ -x, 0.5 ]).should.be.below(1e-15);
+			dist(r[1].point0, [ x, 0.5 ]).should.be.below(1e-15);
+			r[0].u1.should.be.approximately(150, 1e-12);
+			r[1].u1.should.be.approximately(30, 1e-12);
+		});
+	});
+
+	describe('counts that match the theory', () => {
+		// a line at distance d from the centre of a circle of radius r: 2 crossings when d < r − tol, one touch when
+		// r − tol ≤ d ≤ r + tol, none beyond. Margins of 1e-3 tol on either side of each threshold.
+		const r = 1, cases = [];
+		for (const d of [ 0, 0.3, 0.7, 0.99, 1.5 ]) cases.push([ d, d < r - TOL ? 2 : d > r + TOL ? 0 : 1 ]);
+		for (const k of [ -1.001, -0.999, 0, 0.999, 1.001 ]) cases.push([ r + k * TOL, k < -1 ? 2 : k > 1 ? 0 : 1 ]);
+		for (const [ d, n ] of cases) {
+			it(`line at d = ${ d } from a circle of radius 1 meets it ${ n } time(s)`, () => {
+				const res = Crossings.of(seg([ -3, d ], [ 3, d ]), circle([ 0, 0 ], r), TOL);
+				res.length.should.equal(n);
+				for (const c of res) {
+					c.contact.should.equal(n === 2 ? 'cross' : 'touch');
+					distTo(circle([ 0, 0 ], r), c.point0).should.be.belowOrEqual(TOL);
+					if (n === 2) Math.abs(dist(c.point0, [ 0, 0 ]) - r).should.be.below(1e-15);
+					if (n === 1) c.point0.should.eql([ 0, d ]); // the foot of the centre, exactly
+				}
+			});
+		}
+
+		// two circles of radii 1 and 0.6 with centres D apart: none when D > 1.6 + tol, a touch at 1.6 ± tol, two
+		// crossings between 0.4 + tol and 1.6 − tol, a touch at 0.4 ± tol, none inside
+		const r0 = 1, r1 = 0.6, cc = [];
+		for (const D of [ 0.1, 0.5, 1, 1.5, 2 ]) cc.push([ D, D < 0.4 - TOL || D > 1.6 + TOL ? 0 : D > 0.4 + TOL && D < 1.6 - TOL ? 2 : 1 ]);
+		for (const T of [ 0.4, 1.6 ]) for (const k of [ -1.001, -0.999, 0.999, 1.001 ]) {
+			const n = Math.abs(k) < 1 ? 1 : (T === 0.4) === (k > 0) ? 2 : 0;
+			cc.push([ T + k * TOL, n ]);
+		}
+		for (const [ D, n ] of cc) {
+			it(`circles of radii 1 and 0.6 at ${ D } apart meet ${ n } time(s)`, () => {
+				const res = Crossings.of(circle([ 0, 0 ], r0), circle([ D, 0 ], r1), TOL);
+				res.length.should.equal(n);
+				for (const c of res) {
+					c.contact.should.equal(n === 2 ? 'cross' : 'touch');
+					distTo(circle([ D, 0 ], r1), c.point0).should.be.belowOrEqual(TOL);
+					if (n === 2) {
+						// both points on both circles to round-off, mirror images about the line of centres
+						Math.abs(dist(c.point0, [ 0, 0 ]) - r0).should.be.below(1e-15);
+						Math.abs(dist(c.point0, [ D, 0 ]) - r1).should.be.below(1e-14);
+					}
+				}
+				if (n === 2) res[0].point0[1].should.be.approximately(-res[1].point0[1], 1e-15);
+			});
+		}
+	});
+
+	describe('degenerate cases', () => {
+		it('tangent contact: a line on a circle is one touch at the exact foot', () => {
+			const r = Crossings.of(seg([ -2, 1 ], [ 2, 1 ]), circle([ 0, 0 ], 1), TOL);
+			r.length.should.equal(1);
+			r[0].should.match({ kind : 'point', contact : 'touch', u0 : 0.5, u1 : 90 });
+			r[0].point0.should.eql([ 0, 1 ]);
+			r[0].point1.should.eql([ 0, 1 ]);
+		});
+
+		it('tangent contact: circles touching outside and inside are one touch each', () => {
+			const out = Crossings.of(circle([ 0, 0 ], 1), circle([ 2, 0 ], 1), TOL);
+			out.length.should.equal(1);
+			out[0].should.match({ contact : 'touch', u0 : 0, u1 : 180 });
+			out[0].point0.should.eql([ 1, 0 ]);
+			const inside = Crossings.of(circle([ 0, 0 ], 2), circle([ 1, 0 ], 1), TOL);
+			inside.length.should.equal(1);
+			inside[0].should.match({ contact : 'touch', u0 : 0, u1 : 0 });
+			inside[0].point0.should.eql([ 2, 0 ]);
+		});
+
+		it('a tangent within tol that dips across is still one touch, not two crossings', () => {
+			const r = Crossings.of(seg([ -2, 1 - TOL / 2 ], [ 2, 1 - TOL / 2 ]), circle([ 0, 0 ], 1), TOL);
+			r.map(c => c.contact).should.eql([ 'touch' ]);
+		});
+
+		it('collinear overlap, same and opposite directions, with matched parameters', () => {
+			const same = Crossings.of(seg([ 0, 0 ], [ 2, 0 ]), seg([ 1, 0 ], [ 3, 0 ]), TOL);
+			same.should.eql([ { kind : 'overlap', u0 : [ 0.5, 1 ], u1 : [ 0, 0.5 ], sameDirection : true } ]);
+			const opp = Crossings.of(seg([ 0, 0 ], [ 2, 0 ]), seg([ 3, 0 ], [ 1, 0 ]), TOL);
+			opp.should.eql([ { kind : 'overlap', u0 : [ 0.5, 1 ], u1 : [ 1, 0.5 ], sameDirection : false } ]);
+		});
+
+		it('collinear segments that only meet end to end give one end point, not an overlap', () => {
+			const r = Crossings.of(seg([ 0, 0 ], [ 1, 0 ]), seg([ 1, 0 ], [ 2, 0 ]), TOL);
+			r.should.have.length(1);
+			r[0].should.match({ kind : 'point', contact : 'end', u0 : 1, u1 : 0, end0 : 'end', end1 : 'start' });
+		});
+
+		it('arcs of one circle overlap on their common part; an arc on a circle overlaps across its seam', () => {
+			Crossings.of(arc([ 0, 0 ], 1, 0, 90), arc([ 0, 0 ], 1, 45, 90), TOL)
+				.should.eql([ { kind : 'overlap', u0 : [ 45, 90 ], u1 : [ 0, 45 ], sameDirection : true } ]);
+			Crossings.of(arc([ 0, 0 ], 1, 300, 90), circle([ 0, 0 ], 1), TOL)
+				.should.eql([ { kind : 'overlap', u0 : [ 0, 90 ], u1 : [ 300, 390 ], sameDirection : true } ]);
+			const cw = Crossings.of(arc([ 0, 0 ], 1, 90, -90), circle([ 0, 0 ], 1), TOL);
+			cw.should.eql([ { kind : 'overlap', u0 : [ 0, 90 ], u1 : [ 90, 0 ], sameDirection : false } ]);
+			Crossings.of(circle([ 0, 0 ], 1), circle([ 0, 0 ], 1), TOL)
+				.should.eql([ { kind : 'overlap', u0 : [ 0, 360 ], u1 : [ 0, 360 ], sameDirection : true } ]);
+		});
+
+		it('T-junction: a segment ending on another is one end point, exactly at its end', () => {
+			const r = Crossings.of(seg([ 0, 0 ], [ 2, 0 ]), seg([ 1, 0 ], [ 1, 1 ]), TOL);
+			r.should.have.length(1);
+			r[0].should.match({ contact : 'end', u0 : 0.5, u1 : 0, end0 : null, end1 : 'start' });
+			r[0].point1.should.eql([ 1, 0 ]);
+		});
+
+		it('an end lying on a curve: an arc ending on a line, a segment starting on a circle', () => {
+			const a = Crossings.of(arc([ 0, 0 ], 1, 0, 90), seg([ -2, 0 ], [ 2, 0 ]), TOL);
+			a.should.have.length(1);
+			a[0].should.match({ contact : 'end', u0 : 0, u1 : 0.75, end0 : 'start', end1 : null });
+			a[0].point0.should.eql([ 1, 0 ]);
+			const s = Crossings.of(seg([ 0, 1 ], [ 0, 3 ]), circle([ 0, 0 ], 1), TOL);
+			s.should.have.length(1);
+			s[0].should.match({ contact : 'end', u0 : 0, u1 : 90, end0 : 'start', end1 : null });
+		});
+
+		it('an end short of a curve by less than tol still lies on it; by more, it does not', () => {
+			Crossings.of(seg([ 0, 0 ], [ 2, 0 ]), seg([ 1, 0.9 * TOL ], [ 1, 1 ]), TOL).map(c => c.contact).should.eql([ 'end' ]);
+			Crossings.of(seg([ 0, 0 ], [ 2, 0 ]), seg([ 1, 1.1 * TOL ], [ 1, 1 ]), TOL).should.have.length(0);
+		});
+
+		it('a shared corner names both ends', () => {
+			const r = Crossings.of(seg([ 0, 0 ], [ 2, 0 ]), seg([ 2, 0 ], [ 2, 1 ]), TOL);
+			r.should.have.length(1);
+			r[0].should.match({ contact : 'end', u0 : 1, u1 : 0, end0 : 'end', end1 : 'start' });
+		});
+
+		it('a segment ending at a shallow angle within tol of another is one end point, not a crossing and an end', () => {
+			// the carrier lines cross 0.5 beyond the end; the end itself is 0.5·1e-6·... within tol of the first segment
+			const slope = TOL, r = Crossings.of(seg([ 0, 0 ], [ 2, 0 ]), seg([ 1, slope * 0.5 ], [ 0.2, slope * 1.3 ]), TOL);
+			r.should.have.length(1);
+			r[0].contact.should.equal('end');
+		});
+	});
+
+	describe('the NURBS path', () => {
+		const pairs = [
+			[ 'an X of segments', seg([ 0, 0 ], [ 2, 2 ]), seg([ 0, 2 ], [ 2, 0 ]) ],
+			[ 'a line crossing a circle', seg([ -2, 0.5 ], [ 2, 0.5 ]), circle([ 0, 0 ], 1) ],
+			[ 'a line tangent to a circle', seg([ -2, 1 ], [ 2, 1 ]), circle([ 0, 0 ], 1) ],
+			[ 'two crossing circles', circle([ 0, 0 ], 1), circle([ 1.5, 0 ], 1) ],
+			[ 'two circles touching outside', circle([ 0, 0 ], 1), circle([ 2, 0 ], 1) ],
+			[ 'collinear segments', seg([ 0, 0 ], [ 2, 0 ]), seg([ 3, 0 ], [ 1, 0 ]) ],
+			[ 'a T-junction', seg([ 0, 0 ], [ 2, 0 ]), seg([ 1, 0 ], [ 1, 1 ]) ],
+			[ 'an arc ending on a line', arc([ 0, 0 ], 1, 0, 90), seg([ -2, 0 ], [ 2, 0 ]) ],
+			[ 'two arcs of one circle', arc([ 0, 0 ], 1, 0, 90), arc([ 0, 0 ], 1, 45, 90) ],
+		];
+		for (const [ name, a, b ] of pairs) {
+			it(`finds what the closed form finds for ${ name }, NURBS against NURBS and mixed`, () => {
+				const want = Crossings.of(a, b, TOL);
+				for (const [ x, y ] of [ [ asNurbs(a), asNurbs(b) ], [ a, asNurbs(b) ], [ asNurbs(a), b ] ]) {
+					const got = Crossings.of(x, y, TOL);
+					got.map(c => c.kind + (c.contact ?? '')).should.eql(want.map(c => c.kind + (c.contact ?? '')));
+					got.forEach((g, i) => {
+						const w = want[i];
+						if (g.kind === 'point') {
+							dist(g.point0, w.point0).should.be.below(1e-12);
+							should(g.end0).equal(w.end0); should(g.end1).equal(w.end1);
+							if (x.kind !== 'nurbs') g.u0.should.be.approximately(w.u0, 1e-9);
+							if (y.kind !== 'nurbs') g.u1.should.be.approximately(w.u1, 1e-9);
+						} else {
+							g.sameDirection.should.equal(w.sameDirection);
+							if (x.kind !== 'nurbs') g.u0.forEach((u, k) => u.should.be.approximately(w.u0[k], 1e-9));
+							if (y.kind !== 'nurbs') g.u1.forEach((u, k) => u.should.be.approximately(w.u1[k], 1e-9));
+						}
+					});
+				}
+			});
+		}
+
+		// y = x³ − x for x in [−1.5, 1.5], as a cubic Bézier (exact): it crosses y = 0 at −1, 0 and 1
+		const cubic = Make.rationalBezierCurve([ [ -1.5, -1.875 ], [ -0.5, 3.875 ], [ 0.5, -3.875 ], [ 1.5, 1.875 ] ]);
+
+		it('a cubic crosses a line three times, at its roots to 1e-15', () => {
+			const r = Crossings.of(nurbs(cubic), seg([ -2, 0 ], [ 2, 0 ]), TOL);
+			r.map(c => c.contact).should.eql([ 'cross', 'cross', 'cross' ]);
+			r.map(c => c.point0[0]).forEach((x, i) => x.should.be.approximately([ -1, 0, 1 ][i], 1e-15));
+			r.forEach(c => Math.abs(c.point0[1]).should.be.below(1e-15));
+		});
+
+		it('a parabola touching a line is one touch; a cubic inflecting on its tangent is one cross', () => {
+			// y = x², x in [−1, 1]; y = x³, x in [−1, 1]: both tangent to y = 0 at the origin
+			const parabola = Make.rationalBezierCurve([ [ -1, 1 ], [ 0, -1 ], [ 1, 1 ] ]);
+			const inflect = Make.rationalBezierCurve([ [ -1, -1 ], [ -1 / 3, 0 ], [ 1 / 3, 0 ], [ 1, 1 ] ]);
+			const line = seg([ -2, 0 ], [ 2, 0 ]);
+			const t = Crossings.of(nurbs(parabola), line, TOL);
+			t.map(c => c.contact).should.eql([ 'touch' ]);
+			dist(t[0].point0, [ 0, 0 ]).should.be.below(1e-12);
+			const c = Crossings.of(nurbs(inflect), line, TOL);
+			c.map(x => x.contact).should.eql([ 'cross' ]);
+			dist(c[0].point0, [ 0, 0 ]).should.be.below(1e-5); // y = x³ stays within tol for |x| ≤ 1e-2: a flat zone
+			Math.abs(c[0].point0[1]).should.be.belowOrEqual(TOL);
+		});
+
+		it('a cubic and a piece of itself overlap on that piece', () => {
+			const [ left ] = Divide.curveSplit(cubic, 0.25);
+			const r = Crossings.of(nurbs(cubic), nurbs(left), TOL);
+			r.should.have.length(1);
+			r[0].kind.should.equal('overlap');
+			r[0].sameDirection.should.equal(true);
+			r[0].u0[0].should.equal(0);
+			r[0].u0[1].should.be.approximately(0.25, 1e-6);
+		});
+
+		it('refuses curves that are not plane, not finite, or with a weight that is not positive', () => {
+			const lift = Make.polyline([ [ 0, 0, 0 ], [ 1, 1, 1 ] ]);
+			(() => Crossings.of(nurbs(lift), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'not-planar' });
+			const flat3 = Make.polyline([ [ 0, 0, 0 ], [ 1, 1, 0 ] ]);
+			Crossings.of(nurbs(flat3), seg([ 0, 1 ], [ 1, 0 ]), TOL).map(c => c.contact).should.eql([ 'cross' ]);
+			const w0 = { degree : 2, knots : [ 0, 0, 0, 1, 1, 1 ], controlPoints : [ [ 0, 0, 1 ], [ 0, 0, 0 ], [ 1, 0, 1 ] ] };
+			(() => Crossings.of(nurbs(w0), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'bad-weight' });
+		});
+	});
+
+	describe('input and symmetry', () => {
+		it('names what it refuses: tolerance, short curves, non-finite values', () => {
+			(() => Crossings.of(seg([ 0, 0 ], [ 1, 0 ]), seg([ 0, 1 ], [ 1, 0 ]), 0)).should.throw(CrossingError, { reason : 'bad-tolerance' });
+			(() => Crossings.of(seg([ 0, 0 ], [ TOL / 2, 0 ]), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'too-short' });
+			(() => Crossings.of(circle([ 0, 0 ], TOL), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'too-short' });
+			(() => Crossings.of(seg([ 0, NaN ], [ 1, 0 ]), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'not-finite' });
+			(() => Crossings.of(arc([ 0, 0 ], 1, 0, 400), seg([ 0, 1 ], [ 1, 0 ]), TOL)).should.throw(CrossingError, { reason : 'not-finite' });
+		});
+
+		it('of(a, b) and of(b, a) find the same points, swapped, on 300 drawn pairs', () => {
+			// a fixed linear congruential generator: the same 300 pairs on every run
+			let s = 12345;
+			const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+			const pick = () => {
+				const k = rnd();
+				const p = () => [ Math.round(rnd() * 8) / 2, Math.round(rnd() * 8) / 2 ];
+				if (k < 0.4) { let a = p(), b = p(); while (dist(a, b) === 0) b = p(); return seg(a, b); }
+				if (k < 0.7) return circle(p(), 0.5 + Math.round(rnd() * 4) / 2);
+				return arc(p(), 0.5 + Math.round(rnd() * 4) / 2, 45 * Math.round(rnd() * 8), 45 * (1 + Math.round(rnd() * 6)) * (rnd() < 0.5 ? -1 : 1));
+			};
+			let seen = 0;
+			for (let i = 0; i < 300; i++) {
+				const a = pick(), b = pick(), ab = points(Crossings.of(a, b, TOL)), ba = points(Crossings.of(b, a, TOL));
+				ab.length.should.equal(ba.length, `pair ${ i }: ${ JSON.stringify([ a, b ]) }`);
+				for (const c of ab) {
+					seen++;
+					distTo(a, c.point0).should.be.belowOrEqual(TOL);
+					distTo(b, c.point1).should.be.belowOrEqual(TOL);
+					ba.some(d => d.contact === c.contact && dist(d.point1, c.point0) <= 2 * TOL && d.end0 === c.end1 && d.end1 === c.end0)
+						.should.equal(true, `pair ${ i }: ${ JSON.stringify([ a, b, c ]) }`);
+				}
+			}
+			seen.should.be.above(100);
+		});
+	});
+});
