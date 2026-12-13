@@ -564,6 +564,26 @@ describe("Gates: the two test levels", function(){
 			git(dir, 'worktree', 'list', '--porcelain').match(/^worktree /gm).length.should.equal(1);
 		});
 
+		it('a SIGTERM sent to the script alone stops the running gate at once, and the worktree is removed', function(){
+			git(dir, 'checkout', '-q', '-b', 'source', 'main');
+			write(dir, 'src/core/Vec.ts', 'export const v = 8;\n');
+			git(dir, 'commit', '-q', '-am', 'source');
+			git(dir, 'checkout', '-q', 'docs');
+			var tip = git(dir, 'rev-parse', 'source').trim();
+			var p = child.spawn(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--run', process.execPath, '-e', "console.log('GATE STARTED'); setTimeout(function(){}, 20000)" ],
+				{ cwd : dir, env : env });
+			var out = '', err = '', t0;
+			p.stdin.end('refs/heads/source ' + tip + ' refs/heads/source ' + ZERO + '\n');
+			p.stdout.on('data', function(d){ out += d; if (t0 === undefined && out.indexOf('GATE STARTED') >= 0) { t0 = Date.now(); p.kill('SIGTERM'); } });
+			p.stderr.on('data', function(d){ err += d; });
+			return new Promise(function(resolve){ p.on('close', function(code){ resolve(code); }); }).then(function(code){
+				code.should.equal(130, err);
+				(Date.now() - t0).should.be.below(5000);   // the gate would have run 20 s
+				err.should.containEql('interrupted (SIGTERM)');
+				git(dir, 'worktree', 'list', '--porcelain').match(/^worktree /gm).length.should.equal(1);
+			});
+		});
+
 		it('a push with uncommitted source edits, or an untracked file, beside a doc-only HEAD is refused and names them', function(){
 			write(dir, 'docs/x.md', 'a doc, changed\n');
 			git(dir, 'commit', '-q', '-am', 'docs');

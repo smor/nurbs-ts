@@ -14,7 +14,7 @@
 // that only deletes runs no gate. A pushed object that is no commit (a bare tree or blob) is refused.
 //
 // `--run <command...>` replaces the gate command (the tests use it); the default is `npm run --silent gate:fast`.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -83,28 +83,28 @@ if (inPlace.length > 0) {
 }
 // inside a hook git may set GIT_DIR and friends to this checkout: the scratch worktree's commands must see their own
 const ownGit = Object.fromEntries(Object.entries(process.env).filter(([ k ]) => !/^GIT_/.test(k)));
-// Ctrl-C reaches the whole process group: the gate stops, and this process must still remove its worktree. With a
-// handler, Node does not die on the signal; it is handled after the running spawnSync returns, and the finally runs
+// Ctrl-C reaches the whole process group; a SIGTERM may reach this process alone. Either way the running command is
+// stopped (the signal is passed on to it), and this process still removes its worktree before it exits
 let interrupted = null;
-for (const sig of [ 'SIGINT', 'SIGTERM', 'SIGHUP' ]) process.on(sig, () => { interrupted = sig; });
+let running = null;
+for (const sig of [ 'SIGINT', 'SIGTERM', 'SIGHUP' ]) process.on(sig, () => { interrupted = sig; running?.kill(sig); });
 for (const [ commit, refs ] of elsewhere) {
 	if (!ok || interrupted !== null) break;
 	const dir = path.join(mkdtempSync(path.join(os.tmpdir(), 'push-gate-')), 'tree');
 	console.log(`push-gate: testing ${commit.slice(0, 8)} for ${refs.join(', ')} in a scratch worktree (${dir})`);
 	git('worktree', 'add', '--detach', '-q', dir, commit);
 	try {
-		// a signal that came during spawnSync is handled at the next turn of the event loop: yield one after each step
-		const run = async cmd => {
-			const done = spawnSync(cmd[0], cmd.slice(1), { stdio : 'inherit', cwd : dir, env : ownGit }).status === 0;
-			await new Promise(resolve => setImmediate(resolve));
-			return done && interrupted === null;
-		};
+		const run = cmd => new Promise(resolve => {
+			running = spawn(cmd[0], cmd.slice(1), { stdio : 'inherit', cwd : dir, env : ownGit });
+			running.on('error', () => resolve(false));
+			running.on('close', code => { running = null; resolve(code === 0 && interrupted === null); });
+		});
 		for (const cmd of [ ...setup, gate ]) if (!(ok = await run(cmd))) break;
 	} finally {
 		git('worktree', 'remove', '--force', dir);
 		rmSync(path.dirname(dir), { recursive : true, force : true });
 	}
-	if (!ok) console.error(`push refused: gate:fast failed on ${commit.slice(0, 8)} (for ${refs.join(', ')})`);
+	if (!ok && interrupted === null) console.error(`push refused: gate:fast failed on ${commit.slice(0, 8)} (for ${refs.join(', ')})`);
 }
 if (interrupted !== null) {
 	console.error(`push refused: interrupted (${interrupted}); the scratch worktree was removed`);
