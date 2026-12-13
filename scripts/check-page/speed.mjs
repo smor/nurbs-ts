@@ -27,6 +27,7 @@
 //
 // The time of this script's own recording (walking each reply for its buffers) is taken out of every run's time. The
 // numbers are of one machine and Node, not of the browser: see docs/check-pages.md, "The speed table".
+import { createHash } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -77,6 +78,19 @@ export const DEFAULT_GC = 'predictable';
  * idle let the processor slow down (an edit took 169 ms after 100 ms, 197 ms after 200 ms, against 162 ms after 50 ms).
  */
 export const PAUSE_MS = 50;
+
+/**
+ * Whether each timed edit comes right after an untimed edit of the same process, to a value of its own (`measureSample`;
+ * `--settle`, on by default). In the alternating order, the first build of a pair runs straight after itself and the
+ * second after the other build's edit. While a process waits, the other's edit takes back the pages the waiting process
+ * had freed but kept (macOS reclaims such pages when another process asks for memory), and the waiting process faults
+ * them in again in its next edit: on the pottery shelf, A/A, the edit after the other's took 2148 ms against 1494 ms back
+ * to back, with 486 655 minor page faults against 56 033 and 1764 ms of system time against 144 ms; a pause of 3 s
+ * before every edit changed nothing (+30.65% / -30.65%), as the cost is the other process's memory, not the time. With
+ * the settling edit, every timed edit follows its own process's edit: the same A/A read 1564 ms back to back and 1602 ms
+ * after the other, with about 100 000 faults in both (`.planning/phases/02-scene/02-08-trace12/`).
+ */
+export const SETTLE = true;
 
 /**
  * How far from 0% the self-test may read in each order (`selfTestVerdict`): one build timed against itself, as the table
@@ -242,7 +256,31 @@ function fingerprint(replies) {
 	const refused = replies.find(r => r.kind === 'refused');
 	if (refused) return 'refused: ' + refused.error;
 	return replies.filter(r => (r.kind === 'result' || r.kind === 'part') && !r.refine && hasMesh(r))
-		.map(r => (r.part || '') + ':' + (r.scene != null ? hash.digest(r) : hash.flatDigest(r))).sort().join(',');
+		.map(r => (r.part || '') + ':' + (r.scene != null ? sceneDigest(r.scene) : hash.flatDigest(r))).sort().join(',');
+}
+
+/**
+ * A scene's digest for `fingerprint`: its glTF JSON and its buffers' bytes, read where they lie. It allocates nothing the
+ * size of the scene (#194): reading the scene's parts (`Scenes.parts`, as engineHash's `digest` does) materialises every
+ * corner's normal, 36 bytes a triangle, and that garbage, made after each edit in the after build's process only, was
+ * collected in its next timed edit. Two scenes with the same bytes and JSON have the same meshes, and two edits that
+ * give different meshes give different bytes, which is all `fingerprint` is for.
+ */
+export function sceneDigest(scene) {
+	const h = createHash('sha256');
+	h.update(JSON.stringify(scene.gltf));
+	for (const b of scene.buffers) h.update(new Uint8Array(b));
+	return h.digest('hex').slice(0, 16);
+}
+
+/**
+ * Whether every mesh of a scene carries its corners' exact normals (`extras["nurbs-ts"].cornerNormals`), read from its
+ * glTF JSON: what `Scenes.parts` would turn into each part's `cornerNormals`, without materialising them (see
+ * `sceneDigest`). The normals themselves are checked by the page's "Every corner's exact normal".
+ */
+export function keepsCornerNormals(scene) {
+	const meshes = scene.gltf.meshes ?? [];
+	return meshes.length > 0 && meshes.every(m => m.extras?.['nurbs-ts']?.cornerNormals !== undefined);
 }
 
 // the triangles of a scene, read from its glTF JSON: the index counts of its triangle primitives (not its edges or seams)
@@ -511,9 +549,10 @@ async function runOnce(s, doc, shelf, stats) {
 		bytes: { total: sum(() => true), scene: sum(b => b.field.startsWith('scene.')), flat: sum(b => !b.field.startsWith('scene.')) },
 		triangles: upTo.reduce((a, x) => a + x.triangles, 0),
 		fingerprint: fingerprint(got.replies), entries, meshReplies: meshes.length, calls: stats ? stats.calls - calls0 : null,
-		// every mesh reply of the after build carries a scene whose parts keep every corner's exact normal: read now, so
-		// that no run keeps its scenes alive (the pottery sample's 73 outputs would fill the heap)
-		cornerNormals: !stats || meshes.every(r => r.scene != null && s.lib.Scenes.parts(r.scene).every(p => p.cornerNormals != null)),
+		// every mesh reply of the after build carries a scene whose meshes keep every corner's exact normal: read now, so
+		// that no run keeps its scenes alive (the pottery sample's 73 outputs would fill the heap), and from the JSON, so
+		// that the check makes no garbage for the next edit to collect (keepsCornerNormals)
+		cornerNormals: !stats || meshes.every(r => r.scene != null && keepsCornerNormals(r.scene)),
 	};
 }
 
@@ -546,7 +585,7 @@ export function processesRefusal(runs, processes) {
  * and `alike` (separate processes only: the before build's process times its scene too, so that both run the same code:
  * the self-test's way)
  */
-export async function measureSample(sample, builds, { runs, warmups = 2, edit, filter = null, pause = PAUSE_MS, gc = DEFAULT_GC, alike = false, processes = null }) {
+export async function measureSample(sample, builds, { runs, warmups = 2, edit, filter = null, pause = PAUSE_MS, gc = DEFAULT_GC, alike = false, processes = null, settle = SETTLE }) {
 	if (runs % 2 !== 0) throw new Error(`${runs} runs, an odd count: each build must run first in as many runs as the other`);
 	if (!Object.hasOwn(GC_FLAGS, gc)) throw new Error(`no collector "${gc}": give ${Object.keys(GC_FLAGS).join(' or ')}`);
 	if (!(Number.isFinite(pause) && pause >= 0)) throw new Error(`a pause of ${pause} ms: give a number of ms, 0 or more`);
@@ -564,7 +603,7 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 	const per = runs / pairsOf, timedOrder = order(runs);
 	// the timed runs of the whole sample, and every run of the after build (warm-ups included), by build; each pair of
 	// processes' record
-	const done = { before: [], after: [] }, everyAfter = [], timedFingerprints = [], pairs = [];
+	const done = { before: [], after: [] }, everyAfter = [], timedFingerprints = [], pairs = [], settled = { before: 0, after: 0 };
 	try {
 		for (let p = 0; p < pairsOf; p++) {
 			const sessions = open();
@@ -577,6 +616,15 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 					const doc = editedDocument(sample.doc, edit.keys, timed ? warmups + j + 1 : k + 1);
 					const pair = {};
 					for (const b of sequence) {
+						// before a timed edit, an untimed one of the same process (SETTLE), to a value of its own that no
+						// other run uses (after every warm-up and timed value), its mesh checked distinct below
+						if (timed && settle) {
+							if (pause > 0) await sleep(pause);
+							const r = await sessions[b].run(editedDocument(sample.doc, edit.keys, warmups + runs + j + 1), shelf);
+							if (r.error) throw new Error(`${sample.title}: the ${b} build's settling edit gave ${r.error}`);
+							if (b === 'after') fingerprints.push(r.fingerprint);
+							settled[b]++;
+						}
 						// the same pause before every edit of both builds (PAUSE_MS)
 						if (pause > 0) await sleep(pause);
 						pair[b] = await sessions[b].run(doc, shelf);
@@ -639,7 +687,8 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 		// the processes each build ran in (the first pair's, and every pair's), their Node flags as they saw them
 		// (process.execArgv), the collector and the pause before each edit
 		processes: pairs[0].processes, processPairs: pairs.map(x => x.processes),
-		gc: apartBuilds ? gc : null, flags: pairs[0].flags, pause,
+		// whether each timed edit followed a settling edit of its process (SETTLE), and how many each build ran
+		gc: apartBuilds ? gc : null, flags: pairs[0].flags, pause, settle, settled,
 	};
 }
 
@@ -732,11 +781,11 @@ export async function viewerSceneTimes(root, { runs, warmups = 2, only = null } 
  * process of its own, as `measureSample` times two builds (the same order, pause and collector), both copies timing
  * their scene (`alike`: the after build's timers alone cost box less a cone about 3% in A/A runs, which is the table's
  * to count against the after build, not the self-test's to read as an order effect), and judged by `selfTestVerdict`. The table gives no verdict unless it passes (`run`).
- * @returns `{ title, edit, runs, pause, gc, processes, flags, before, after, orders, added, ok, why, tol, beforeFirst, afterFirst }`
+ * @returns `{ title, edit, runs, pause, gc, processes, settle, flags, before, after, orders, added, ok, why, tol, beforeFirst, afterFirst }`
  */
-export async function selfTest(sample, root, { runs, edit, pause = PAUSE_MS, gc = DEFAULT_GC, processes = PROCESSES }) {
-	const r = await measureSample(sample, { roots: { before: root, after: root } }, { runs, edit, pause, gc, processes, alike: true });
-	return { title: sample.title, edit: r.edit.path, runs, pause, gc, processes, flags: r.flags, before: r.before, after: r.after, orders: r.orders, added: r.added, ...selfTestVerdict(r.orders) };
+export async function selfTest(sample, root, { runs, edit, pause = PAUSE_MS, gc = DEFAULT_GC, processes = PROCESSES, settle = SETTLE }) {
+	const r = await measureSample(sample, { roots: { before: root, after: root } }, { runs, edit, pause, gc, processes, settle, alike: true });
+	return { title: sample.title, edit: r.edit.path, runs, pause, gc, processes, settle, flags: r.flags, before: r.before, after: r.after, orders: r.orders, added: r.added, ...selfTestVerdict(r.orders) };
 }
 
 /** One sample's self-test in one line, for the log and the refusal. */
@@ -764,8 +813,9 @@ export const machine = () => ({ cpu: os.cpus()[0].model, cores: os.cpus().length
  * below MIN_RUNS (`runsRefusal`).
  * `--apps editor` (the default) measures the editor's samples against `--before`; `--apps viewer` the scene time of the
  * viewer's examples on `--root` alone (`viewerSceneTimes`), written under `viewer`; `--apps editor,viewer` both.
- * `--pause <ms>` (PAUSE_MS by default), `--gc predictable|single|v8` (DEFAULT_GC) and `--processes <n>` (PROCESSES: the
- * pairs of processes each sample's runs are split over) apply to both builds alike.
+ * `--pause <ms>` (PAUSE_MS by default), `--gc predictable|single|v8` (DEFAULT_GC), `--processes <n>` (PROCESSES: the
+ * pairs of processes each sample's runs are split over) and `--settle on|off` (SETTLE: an untimed edit of the same process
+ * before each timed one) apply to both builds alike.
  * Before any editor sample is timed, the self-test (`selfTest`) runs on every sample whose edit takes less than
  * SELF_TEST_MAX_MS (or, when none does, on the quickest): a cost of a few ms that the order adds weighs most on a short
  * edit. When any fails, the run is refused with the reasons, and no verdict is given.
@@ -774,7 +824,7 @@ export const machine = () => ({ cpu: os.cpus()[0].model, cores: os.cpus().length
  * @returns `{ data, out }` as data.mjs's `run`
  */
 export async function run(argv, log = () => {}, hooks = {}) {
-	const opt = { root: process.cwd(), before: null, out: null, runs: '42', only: null, edit: null, apps: 'editor', pause: String(PAUSE_MS), gc: DEFAULT_GC, processes: String(PROCESSES) };
+	const opt = { root: process.cwd(), before: null, out: null, runs: '42', only: null, edit: null, apps: 'editor', pause: String(PAUSE_MS), gc: DEFAULT_GC, processes: String(PROCESSES), settle: SETTLE ? 'on' : 'off' };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i].slice(2);
 		if (argv[i].startsWith('--') && a in opt) opt[a] = argv[++i];
@@ -794,7 +844,8 @@ export async function run(argv, log = () => {}, hooks = {}) {
 	const processes = Number(opt.processes);
 	const split = processesRefusal(runs, processes);
 	if (split !== null) throw new Error(`refused: --processes ${opt.processes}; ${split}`);
-	const settings = { pause, gc: opt.gc, processes };
+	if (opt.settle !== 'on' && opt.settle !== 'off') throw new Error(`refused: --settle ${opt.settle}; give on or off`);
+	const settings = { pause, gc: opt.gc, processes, settle: opt.settle === 'on' };
 	opt.root = path.resolve(opt.root);
 	if (opt.before) opt.before = path.resolve(opt.before);
 	for (const [ root, label ] of [ [ opt.root, 'the tree' ], ...(editor ? [ [ opt.before, 'the before tree' ] ] : []) ]) {
@@ -840,7 +891,7 @@ export async function run(argv, log = () => {}, hooks = {}) {
 		viewer = { commit: commitOf(opt.root), runs, warmups: 2, warmup: examples.warmup, examples };
 	}
 	return {
-		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, pause, gc: opt.gc, processes, selfTest: tested, commit: commitOf(opt.root), before: editor ? commitOf(opt.before) : null, samples: rows, ...(viewer ? { viewer } : {}) },
+		data: { machine: machine(), runs, warmups: 2, limit: SHARE_LIMIT, pause, gc: opt.gc, processes, settle: settings.settle, selfTest: tested, commit: commitOf(opt.root), before: editor ? commitOf(opt.before) : null, samples: rows, ...(viewer ? { viewer } : {}) },
 		out: opt.out,
 	};
 }

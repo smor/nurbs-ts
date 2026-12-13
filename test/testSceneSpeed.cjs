@@ -238,6 +238,7 @@ describe('the check page: the speed table (#194)', function () {
 		(await message([ '--root', repo, '--before', repo, '--gc', 'lazy' ])).should.match(/refused: --gc lazy; give predictable or single or v8/);
 		(await message([ '--root', repo, '--before', repo, '--pause', '-5' ])).should.match(/refused: --pause -5; give a number of ms, 0 or more/);
 		(await message([ '--root', repo, '--before', repo, '--pause', '' ])).should.match(/refused: --pause ; give a number of ms/);
+		(await message([ '--root', repo, '--before', repo, '--settle', 'maybe' ])).should.match(/refused: --settle maybe; give on or off/);
 		(await message([ '--root', repo, '--before', repo, '--runs', '10' ])).should.match(/refused: --processes 21; 10 runs do not split into 21 pairs of processes/);
 		(await message([ '--root', repo, '--before', repo, '--runs', '12', '--processes', '4' ])).should.match(/refused: --processes 4; 12 runs do not split into 4 pairs/);
 		repoDirty = makeRepo();
@@ -252,7 +253,7 @@ describe('the check page: the speed table (#194)', function () {
 		try { await S.run([ '--root', repo, '--before', repo, '--runs', '42', '--only', 'Box less a cone, rounded', '--pause', '20', '--gc', 'single' ], function (m) { logged.push(m); }, hooks); } catch (e) { message = e.message; }
 		should(message).not.be.null();
 		message.should.match(/^refused: self-test on "Box less a cone, rounded" \(the build against itself, 10 runs\): before first: .* the build timed against itself reads .* no verdict is given$/);
-		asked.should.eql([ { title : 'Box less a cone, rounded', edit : 'nodes.h.in.value', settings : { pause : 20, gc : 'single', processes : 21 } } ]);
+		asked.should.eql([ { title : 'Box less a cone, rounded', edit : 'nodes.h.in.value', settings : { pause : 20, gc : 'single', processes : 21, settle : true } } ]);
 		// nothing was timed: the only line logged is the self-test's
 		logged.should.have.length(1);
 		logged[0].should.match(/^self-test on "Box less a cone, rounded"/);
@@ -275,6 +276,7 @@ describe('the check page: the speed table (#194)', function () {
 		d.selfTest.rows[0].title.should.equal('Fern sprout');
 		d.pause.should.equal(S.PAUSE_MS);
 		d.gc.should.equal('predictable');
+		d.settle.should.be.true();
 		d.samples.length.should.equal(1);
 		var r = d.samples[0];
 		r.title.should.equal('Fern sprout');
@@ -362,8 +364,11 @@ describe('the check page: the speed table (#194)', function () {
 		r.flags.should.eql({ before : [ '--single-threaded-gc', '--predictable-gc-schedule' ], after : [ '--single-threaded-gc', '--predictable-gc-schedule' ] });
 		r.gc.should.equal('single');
 		r.pause.should.equal(150);
-		// 8 edits, each after a pause of 150 ms
-		(Date.now() - t0).should.be.above(8 * 150);
+		// each of the 8 timed edits right after a settling edit of its own process (SETTLE): 16 edits, each after a pause
+		// of 150 ms, the settling edits' meshes distinct from every timed one's (r.distinct below)
+		r.settle.should.be.true();
+		r.settled.should.eql({ before : 4, after : 4 });
+		(Date.now() - t0).should.be.above(16 * 150);
 		// the 4 runs split over 2 pairs of processes: 4 processes, each pair with 2 runs, before first then after first
 		r.processPairs.should.have.length(2);
 		new Set([ r.processPairs[0].before, r.processPairs[0].after, r.processPairs[1].before, r.processPairs[1].after ]).size.should.equal(4);
@@ -379,6 +384,11 @@ describe('the check page: the speed table (#194)', function () {
 		r.processes.before.should.not.equal(r.processes.after);
 		await S.measureSample(sample, roots, { runs : 2, edit : found.edit, gc : 'lazy' }).should.be.rejectedWith(/no collector "lazy"/);
 		await S.measureSample(sample, roots, { runs : 2, edit : found.edit, pause : -1 }).should.be.rejectedWith(/a pause of -1 ms/);
+		// --settle off: the timed edits alone, 4 edits after a pause each
+		var t1 = Date.now(), off = await S.measureSample(sample, roots, { runs : 2, warmups : 0, edit : found.edit, pause : 150, processes : 1, settle : false });
+		off.settle.should.be.false();
+		off.settled.should.eql({ before : 0, after : 0 });
+		(Date.now() - t1).should.be.above(4 * 150);
 		// the self-test, measured: both copies of the one build, each in its own process with the flags, both timing their
 		// scene; its verdict is selfTestVerdict's on its own runs, whichever it is on this machine now
 		var t = await S.selfTest(sample, repo, { runs : 2, edit : found.edit, gc : 'v8', pause : 0, processes : 1 });
@@ -473,6 +483,34 @@ describe('the check page: the speed table (#194)', function () {
 		} finally { w.restore(); }
 		K.copy.should.equal(copy); K.surfaces.should.equal(surfaces);
 		should(await S.loadKept(path.join(__dirname, 'no-such-build'))).equal(null);
+	});
+
+	it('fingerprints a scene from its JSON and bytes as they lie, and checks its corner normals from its JSON, without reading its parts (#194)', function () {
+		var d = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/formats/cone-cut.graph.json'), 'utf8')), output = Object.keys(d.outputs)[0];
+		var r = new lib.Graph().evaluate(d, { output : output }), scene = lib.Parts.of(output, r, lib.Meshes.analysis(r)).scene;
+		var Kept = require('../dist/engine/KeptScenes.js').KeptScenes, copy = Kept.copy(scene);
+		// the same JSON and bytes in another buffer: the same digest; one byte or one JSON field changed: another
+		S.sceneDigest(copy).should.equal(S.sceneDigest(scene));
+		var bytes = new Uint8Array(copy.buffers[0]);
+		bytes[bytes.length >> 1] ^= 1;
+		S.sceneDigest(copy).should.not.equal(S.sceneDigest(scene));
+		var renamed = Kept.copy(scene);
+		renamed.gltf.nodes[1].name = 'another';
+		S.sceneDigest(renamed).should.not.equal(S.sceneDigest(scene));
+		// neither reads the scene's parts (Scenes.parts would make every corner's normal, 36 bytes a triangle)
+		var parts = lib.Scenes.parts;
+		lib.Scenes.parts = function () { throw new Error('Scenes.parts was read'); };
+		try {
+			S.sceneDigest(scene).should.match(/^[0-9a-f]{16}$/);
+			S.keepsCornerNormals(scene).should.be.true();
+		} finally { lib.Scenes.parts = parts; }
+		// what Scenes.parts would give: corner normals on the engine's part; none once the mesh's extras lose them
+		should(lib.Scenes.parts(scene)[0].cornerNormals).not.be.null();
+		var bare = Kept.copy(scene);
+		delete bare.gltf.meshes[0].extras['nurbs-ts'].cornerNormals;
+		S.keepsCornerNormals(bare).should.be.false();
+		should(lib.Scenes.parts(bare)[0].cornerNormals).be.null();
+		S.keepsCornerNormals({ gltf : { asset : { version : '2.0' } }, buffers : [] }).should.be.false();
 	});
 
 	it('wraps Parts.lines and Parts.of with timers that count only while active, and restores them', function () {
