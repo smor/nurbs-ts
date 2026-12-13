@@ -24,7 +24,7 @@ import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, fo
 import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { dress, PRESETS } from "./looks.js";
-import { geometryOf, light } from "./geometry.js";
+import { geometryOf, light, solidGeometry } from "./geometry.js";
 import { arrived, refined, shelfChanges, shelfErrors } from "./replies.js";
 import type { Mesh, Part } from "./replies.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
@@ -663,14 +663,15 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         resize();
         return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; };
     }, [] );
-    // one solid
+    // one solid: drawn from the result's scene part; a result that succeeded with no scene part to draw takes the older
+    // solid off (editor/geometry.ts solidGeometry), and the camera waits for a solid to frame
     useEffect( () => {
         const t = three.current;
-        const part = result?.ok ? result.scenePart : undefined;
-        if (!t || shelfMode || result == null || part == null) return;
-        drop( t.mesh.geometry ); t.mesh.geometry = geometryOf( part );
-        t.mesh.material = dress( t.mesh.geometry, part.looks, t.material, plainLook() );
-        if (fitAt > 0 && result.seq >= fitAt) { fitAt = 0; t.fit( t.mesh, false ); }
+        const g = t == null ? null : solidGeometry( result, shelfMode );
+        if (!t || g == null || result == null) return;
+        drop( t.mesh.geometry ); t.mesh.geometry = g;
+        t.mesh.material = dress( g, result.scenePart?.looks, t.material, plainLook() );
+        if (fitAt > 0 && result.seq >= fitAt && result.scenePart != null) { fitAt = 0; t.fit( t.mesh, false ); }
         t.render();
     }, [result, shelfMode] );
     // the previewed values of the latest result: the previews are replaced only when a result with values arrives (never cleared when an

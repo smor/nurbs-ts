@@ -250,6 +250,30 @@ describe('the editor\'s result after its view mesh: what the readout says matche
 		r.volume.should.equal(got.result.volume, 'the rest of the result stays');
 	});
 
+	it('a result whose scene failed after a drawn one leaves no solid of the older edit drawn, and a view mesh drawn after it draws (#194, issuecomment-7672570447)', async function () {
+		var first = await oneOutput(), got = await oneOutput();
+		// what main.tsx's one-solid effect does with each result on display: draws the geometry given, or leaves the view
+		var mesh = new THREE.Mesh(new THREE.BufferGeometry());
+		var show = function (r) { var g = E.solidGeometry(r, false); if (g != null) mesh.geometry = g; return g; };
+		show(first.result);
+		mesh.geometry.getIndex().count.should.be.above(0, 'the first edit is drawn');
+		// a newer evaluation that succeeded, but whose scene could not be built or read
+		var failed = Object.assign({}, got.result, { seq : got.result.seq + 1, sceneError : 'the edges could not be drawn: no loops' });
+		delete failed.scene; delete failed.scenePart;
+		show(failed);
+		should.exist(mesh.geometry.getAttribute('position'), 'the view holds a geometry');
+		mesh.geometry.getAttribute('position').count.should.equal(0, 'nothing of the older edit is drawn');
+		(mesh.geometry.getIndex() == null || mesh.geometry.getIndex().count == 0).should.be.true();
+		// its view mesh, drawn, draws
+		var refine = Object.assign({}, got.refine, { seq : failed.seq });
+		show(R.refined(failed, refine));
+		mesh.geometry.getIndex().count.should.equal(got.refine.scenePart.index.length, 'the view mesh is drawn');
+		// an evaluation that failed, or the shelf, leaves the view as it is
+		should(E.solidGeometry({ seq : 9, ok : false, ms : 0, error : 'x' }, false)).be.null();
+		should(E.solidGeometry(got.result, true)).be.null();
+		should(E.solidGeometry(null, false)).be.null();
+	});
+
 	it('a view mesh that could not be drawn keeps the analysis mesh and says why', async function () {
 		var got = await oneOutput();
 		var r = R.refined(got.result, { kind : 'refine', seq : got.refine.seq, sceneError : 'the scene could not be read: bad accessor' });

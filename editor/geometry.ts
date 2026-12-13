@@ -3,6 +3,7 @@
 // so the page does no split and computes no normal: the split the editor used to make here is made once, in the worker.
 import * as THREE from "three";
 import type { ScenePart } from "../src/index.js";
+import type { Mesh } from "./replies.js";
 
 // the colour of a vertex at rest, and of a vertex of the face under the pointer
 const BASE = new THREE.Color( 1, 1, 1 ), LIT = new THREE.Color( 1.25, 0.78, 0.45 );
@@ -21,7 +22,11 @@ const BASE = new THREE.Color( 1, 1, 1 ), LIT = new THREE.Color( 1.25, 0.78, 0.45
  * @param part a part of a scene (`Scenes.parts`)
  */
 export function geometryOf( part : ScenePart ) : THREE.BufferGeometry {
-    const { position, normal, face : vf } = part.vertices, index = part.index;
+    return fromViews( part.vertices.position, part.vertices.normal, part.vertices.face, part.index, part.names );
+}
+
+// the geometry of a part's views (geometryOf), or of none: what an empty part gives
+function fromViews( position : Float32Array, normal : Float32Array, vf : Float32Array, index : Uint32Array, names : Array<string> ) : THREE.BufferGeometry {
     const nTri = index.length / 3, nVert = position.length / 3;
     const face = new Uint32Array( nTri );
     for (let t = 0; t < nTri; t++) face[t] = vf[index[3 * t]];
@@ -31,7 +36,7 @@ export function geometryOf( part : ScenePart ) : THREE.BufferGeometry {
     g.setAttribute( "color", new THREE.BufferAttribute( new Float32Array( 3 * nVert ).fill( 1 ), 3 ) );
     g.setIndex( new THREE.BufferAttribute( index, 1 ) );
     g.computeBoundingBox();
-    g.userData = { face, names : part.names, vface : Uint32Array.from( vf ), lit : -1 };
+    g.userData = { face, names, vface : Uint32Array.from( vf ), lit : -1 };
     return g;
 }
 
@@ -51,4 +56,22 @@ export function light( g : THREE.BufferGeometry, f : number ) : void {
     }
     col.needsUpdate = true;
     u.lit = f;
+}
+
+/**
+ * The geometry the one-solid view draws once `result` is on display, or null to leave the view as it is. A result whose
+ * scene part was read gives that part's geometry. An evaluation that succeeded with no scene part to draw (its scene
+ * could not be built or read: `sceneError`) gives an empty geometry: the solid of an older edit is taken off, since
+ * leaving it drawn beside this result's readout would pass it off as this edit's (the readout says why nothing is
+ * drawn), and a view mesh of the same evaluation drawn later draws again (#194, the owner's decision of 2026-12-13,
+ * issuecomment-7672570447). Null, the view left as it is: no result yet, the shelf shown, a shelf's summary (it has no
+ * solid of its own), or an evaluation that failed (the last solid stays, with the error beside it).
+ *
+ * @param result the result on display
+ * @param shelf whether the shelf is shown instead of one solid
+ */
+export function solidGeometry( result : ( Mesh & { ok : boolean, shelf? : boolean } ) | null, shelf : boolean ) : THREE.BufferGeometry | null {
+    if (shelf || result == null || !result.ok || result.shelf === true) return null;
+    if (result.scenePart == null) return fromViews( new Float32Array( 0 ), new Float32Array( 0 ), new Float32Array( 0 ), new Uint32Array( 0 ), [] );
+    return geometryOf( result.scenePart );
 }
