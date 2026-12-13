@@ -2,6 +2,7 @@ var should = require('should');
 var lib = require('@nurbs-ts/constraints');
 var { sketch, seeded, jacksonOwen } = require('./support/sketch2d.cjs');
 var { bits } = require('./support/systems.cjs');
+var budget = require('../../../test/support/budget.cjs');
 
 // The diagnosis (#321): the rank of the full Jacobian at the solved point, its free directions split into displacements
 // and flexions, its dependent groups as fundamental circuits in document order (redundant or in conflict), and the
@@ -401,6 +402,75 @@ describe("diagnose (packages/constraints, #321)", function(){
 			(function(){ lib.diagnose(s, [ 0, 1 ]); }).should.throw(/1 variables/);
 			(function(){ lib.diagnose(s, [ NaN ]); }).should.throw(/not finite/);
 			(function(){ lib.diagnose(s, [ 0 ], { motions : [ { name : 'm', velocity : [ 1, 2 ] } ] }); }).should.throw(/2 velocities/);
+		});
+		it('a merge of a variable with itself is a zero row: a redundant group of its own, the variable still free', function(){
+			var s = new lib.System(); var x = s.variable('x', 1);
+			s.merge('x = x', x, x);
+			var d = lib.diagnose(s, [ 1 ]);
+			d.rank.should.equal(0);
+			d.groups.should.eql([ { kind : 'redundant', constraint : 'x = x', group : [ 'x = x' ] } ]);
+		});
+		it('a row of huge entries keeps its direction: x = 0 and 1e200 x = 0 are one group of two', function(){
+			var s = new lib.System(); var x = s.variable('x', 0);
+			s.equation('x = 0', x.expr); s.equation('1e200 x = 0', x.expr.times(1e200));
+			var d = lib.diagnose(s, [ 0 ]);
+			d.rank.should.equal(1);
+			d.groups.should.eql([ { kind : 'redundant', constraint : '1e200 x = 0', group : [ 'x = 0', '1e200 x = 0' ] } ]);
+		});
+		it('two fixes of one variable conflict as soon as their values differ, as in the elimination, even by 5e-11', function(){
+			var s = new lib.System(); var x = s.variable('x', 0);
+			s.fix('x = 0', x, 0); s.fix('x = 5e-11', x, 5e-11);
+			var r = lib.solve(s);
+			r.status.should.equal('conflict');
+			lib.diagnose(s, r.values).groups.should.eql([ { kind : 'conflict', constraint : 'x = 5e-11', group : [ 'x = 0', 'x = 5e-11' ] } ]);
+		});
+		it('keeps a small coefficient that the dependency needs: y + 0.1 z = 1 depends on x = 0, x + 2e-9 y = 0 and z = 0', function(){
+			// the row (0, 1, 0.1) is about 5e8 (x + 2e-9 y) − 5e8 x + 0.1 z: z's coefficient is 2e-10 of the largest, but
+			// without it the rows kept do not give the row
+			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0), z = s.variable('z', 0);
+			s.equation('x = 0', x.expr); s.equation('x + 2e-9 y = 0', x.expr.plus(y.expr.times(2e-9)));
+			s.equation('z = 0', z.expr); s.equation('y + 0.1 z = 1', y.expr.plus(z.expr.times(0.1)).minus(1));
+			lib.diagnose(s, [ 0, 0, 0 ]).groups.should.eql([
+				{ kind : 'conflict', constraint : 'y + 0.1 z = 1', group : [ 'x = 0', 'x + 2e-9 y = 0', 'z = 0', 'y + 0.1 z = 1' ] } ]);
+		});
+		it('300 fixes repeated by 300 equations: 300 groups of two, in a few hundred milliseconds (the time is the SVD; each group costs O(k²))', function(){
+			var s = new lib.System(), vs = [];
+			for (var i = 0; i < 300; i++) { vs.push(s.variable('x' + i, i)); s.fix('x' + i + ' fixed', vs[i], i); }
+			for (var i = 0; i < 300; i++) s.equation('x' + i + ' again', vs[i].expr.minus(i));
+			var t0 = Date.now();
+			var d = lib.diagnose(s, lib.solve(s).values);
+			d.groups.length.should.equal(300);
+			d.groups[299].should.eql({ kind : 'redundant', constraint : 'x299 again', group : [ 'x299 fixed', 'x299 again' ] });
+			(Date.now() - t0).should.be.below(budget(3000));
+		});
+		it('a motion of huge or tiny size is still a motion', function(){
+			var s = new lib.System(); s.variable('x', 0);
+			[ 1, 1e200, 1e-200 ].forEach(function(size){
+				var d = lib.diagnose(s, [ 0 ], { motions : [ { name : 'm', velocity : [ size ] } ] });
+				d.displacements.length.should.equal(1, String(size));
+				d.flexions.length.should.equal(0, String(size));
+			});
+		});
+		it('the report keeps its own copy of the motions: changing the caller\'s array later changes nothing', function(){
+			var s = new lib.System(); var x = s.variable('x', 0);
+			var v = Float64Array.of(1);
+			var d = lib.diagnose(s, [ 0 ], { motions : [ { name : 'm', velocity : v } ] });
+			lib.fixedRelative(d, [ x ], []).should.be.true();
+			v[0] = 0;
+			lib.fixedRelative(d, [ x ], []).should.be.true();
+		});
+		it('rigid parts that see fewer motions than the whole: two coincident points beside a free one are one part', function(){
+			var k = sketch(lib);
+			var A = k.point('A', 1, 2), B = k.point('B', 1, 2); k.point('C', 4, 0);
+			k.coincident('A = B', A, B);
+			var x = k.system.variables.map(function(v){ return v.start; });
+			var d = lib.diagnose(k.system, x, { motions : k.motions(x) });
+			lib.rigidParts(d, k.elements()).should.eql([ { elements : [ 'A', 'B' ] } ]);
+		});
+		it('the anchor test and the whole system\'s motions use the same cutoff', function(){
+			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
+			var d = lib.diagnose(s, [ 0, 0 ], { motions : [ { name : 'a', velocity : [ 1, 0 ] }, { name : 'b', velocity : [ 1, 1.7e-9 ] } ] });
+			lib.rigidParts(d, [ { name : 'e', variables : [ x, y ] } ]).should.eql([ { elements : [ 'e' ] } ]);
 		});
 		it('gives the same bits twice', function(){
 			var a = diagnosed(rectangle(12)).d, b = diagnosed(rectangle(12)).d;

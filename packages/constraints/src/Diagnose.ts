@@ -34,7 +34,6 @@
 // `motions`, the velocity of every variable under each infinitesimal motion of the whole (in 2D: two translations and
 // a rotation). Without motions, every free direction is a flexion and rigid means not moving at all.
 
-import { leastSquares } from "./Dense.js";
 import { echelon, rank, rankOfVectors, svd } from "./Svd.js";
 import { solve } from "./Solve.js";
 import { System, type Variable } from "./System.js";
@@ -150,7 +149,8 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
     if (values.length !== n) throw new Error( `diagnose: ${String( values.length )} values for ${String( n )} variables` );
     for (let i = 0; i < n; i++)
         if (!Number.isFinite( at( values, i ) )) throw new Error( `diagnose: the value of "${el( vars, i ).name}" is not finite` );
-    const motions = options.motions ?? [];
+    // a copy of the motions: the report and the rigidity queries on it never see a later change to the caller's arrays
+    const motions : Motion[] = ( options.motions ?? [] ).map( m => ( { name : m.name, velocity : Float64Array.from( m.velocity ) } ) );
     for (const m of motions) {
         if (m.velocity.length !== n) throw new Error( `diagnose: the motion "${m.name}" gives ${String( m.velocity.length )} velocities for ${String( n )} variables` );
         for (let i = 0; i < n; i++)
@@ -167,20 +167,20 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
             for (const v of c.expr.variables()) row[v] = c.expr.derivative( v ).evaluate( values );
             residual = c.expr.residual( values );
         } else if (c.kind === "merge") {
-            row[c.a] = 1;
-            row[c.b] = -1;
+            // added, so that a merge of a variable with itself is the zero row it is
+            row[c.a] = at( row, c.a ) + 1;
+            row[c.b] = at( row, c.b ) - 1;
             residual = at( values, c.a ) - at( values, c.b );
         } else {
             row[c.variable] = 1;
             residual = at( values, c.variable ) - c.value;
         }
         if (!row.every( Number.isFinite )) { notFinite.push( c.name ); continue; }
-        let s = 0;
-        for (const x of row) s += x * x;
-        const norm = Math.sqrt( s );
-        const scale = norm > 0 ? norm : 1;
-        for (let i = 0; i < n; i++) row[i] = at( row, i ) / scale;
-        rows.push( { name : c.name, row, held : Math.abs( residual ) <= RESIDUAL_TOLERANCE } );
+        const norm = length( row );
+        if (norm > 0) for (let i = 0; i < n; i++) row[i] = at( row, i ) / norm;
+        // a merge or a fix holds exactly or not at all, as in the elimination (===); an equation within the tolerance
+        const held = c.kind === "equation" ? Math.abs( residual ) <= RESIDUAL_TOLERANCE : residual === 0;
+        rows.push( { name : c.name, row, held } );
     }
 
     // rank and kernel by SVD (a system with no constraint has every direction free)
@@ -194,7 +194,7 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
     // its part outside the kernel, (I − K Kᵀ) M c, vanishes; those c are the kernel of the projected motions, read in
     // the motion order by echelon form so that each displacement is led by one motion.
     const mk = motions.length;
-    const lengths = motions.map( m => norm2( m.velocity ) );
+    const lengths = motions.map( m => length( m.velocity ) );
     const units = motions.map( ( m, j ) => { const l = at( lengths, j ); return Float64Array.from( m.velocity, x => l > 0 ? x / l : 0 ); } );
     const outside = units.map( u => {
         const p = Float64Array.from( u );
@@ -265,21 +265,33 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
     // dependent groups: a greedy basis of the rows in document order (modified Gram–Schmidt, twice: "twice is enough",
     // Giraud, Langou and Rozložník, Computers and Mathematics with Applications 50, 2005), then each dependent row's
     // unique combination of the independent rows before it, by least squares (Householder QR, Dense.ts)
+    // Each basis vector q_k is kept with its expression as a combination of the chosen rows (`coef[k]`, over the rows
+    // chosen up to it), so a dependent row's combination comes from the projections already computed, with no new
+    // factorisation: O(k²) per row for k chosen rows.
     const basis : Float64Array[] = [];
+    const coef : Float64Array[] = [];
     const chosen : number[] = [];
     const groups : DependentGroup[] = [];
     rows.forEach( ( row, i ) => {
         const w = Float64Array.from( row.row );
+        const proj = new Float64Array( basis.length );
         for (let pass = 0; pass < 2; pass++)
-            for (const q of basis) { const d = dot( q, w ); for (let k = 0; k < n; k++) w[k] = at( w, k ) - d * at( q, k ); }
+            basis.forEach( ( q, k ) => { const d = dot( q, w ); proj[k] = at( proj, k ) + d; for (let j = 0; j < n; j++) w[j] = at( w, j ) - d * at( q, j ); } );
         const dist = norm2( w );
+        // the row as a combination of the chosen rows, up to w: Σ_k proj_k q_k = Σ_k proj_k Σ_j coef[k]_j row_j
+        const c = new Float64Array( chosen.length );
+        coef.forEach( ( e, k ) => { const p = at( proj, k ); for (let j = 0; j < e.length; j++) c[j] = at( c, j ) + p * at( e, j ); } );
         // a row of unit length at a distance above the threshold from the span: independent (a zero row never is)
         if (dist > RANK_TOLERANCE) {
+            const e = new Float64Array( chosen.length + 1 );
+            for (let j = 0; j < chosen.length; j++) e[j] = -at( c, j ) / dist;
+            e[chosen.length] = 1 / dist;
             basis.push( w.map( x => x / dist ) );
+            coef.push( e );
             chosen.push( i );
             return;
         }
-        const members = combination( rows, chosen, row.row, n );
+        const members = support( rows, chosen, row.row, c );
         const group = [...members.map( m => el( rows, m ) ), row];
         // A group is consistent when its constraints can all hold. Where each of them holds at the point, they do. Where
         // one does not, the point says nothing (a least-squares point spreads another conflict's error onto shared
@@ -328,13 +340,14 @@ export interface RigidPart {
  * on them (in 2D, two points at a fixed distance, or a line and a point off it; one point alone is not one, since it
  * does not see the rotation about itself). From an anchor, each other element is added, in the order given, when the
  * part stays rigid; the part an anchor grows into is unique, so the order changes nothing. Anchors are tried in the
- * order given, skipping those already inside a part. Parts can share elements (two bars hinged at a point). An element
- * in no anchored part (a lone free point) is in no part listed. Cost:
+ * order given, skipping those already inside a part. Parts can share elements (two bars hinged at a point). Then the
+ * rigid pairs no anchor reached (two coincident points, which do not see the turn about themselves) grow the same way,
+ * in the order given (without a full anchor the part need not be unique). A lone element is in no part listed. Cost:
  * O(e²) rigidity tests of small matrices for e elements, enough for a sketch.
  */
 export function rigidParts( d : Diagnosis, elements : readonly Element[] ) : readonly RigidPart[] {
     const motions = unitMotions( d );
-    const full = rankOfVectors( motions, d.variables, RANK_TOLERANCE );
+    const full = rankOfVectors( motions, d.variables, RANK_TOLERANCE, true );
     const cols = elements.map( e => e.variables.map( v => v.index ) );
     const parts : number[][] = [];
     const covered = ( ids : readonly number[] ) : boolean => parts.some( p => ids.every( i => p.includes( i ) ) );
@@ -346,6 +359,25 @@ export function rigidParts( d : Diagnosis, elements : readonly Element[] ) : rea
             const ys = anchor.flatMap( k => el( cols, k ) );
             if (!rigid( d, ys ) || sees( ys ) !== full) continue;
             const part = [...anchor];
+            let grown = ys;
+            for (let k = 0; k < elements.length; k++) {
+                if (part.includes( k )) continue;
+                const next = [...grown, ...el( cols, k )];
+                if (rigid( d, next )) { part.push( k ); grown = next; }
+            }
+            part.sort( ( p, q ) => p - q );
+            parts.push( part );
+        }
+    }
+    // Rigid parts that no anchor reaches, because they see fewer motions than the whole (two coincident points do not
+    // see the turn about themselves): grown the same way from each rigid pair not yet inside a part. Without a full
+    // anchor the growth is not unique in general; it follows the order given.
+    for (let i = 0; i < elements.length; i++) {
+        for (let j = i + 1; j < elements.length; j++) {
+            if (covered( [i, j] )) continue;
+            const ys = [...el( cols, i ), ...el( cols, j )];
+            if (!rigid( d, ys )) continue;
+            const part = [i, j];
             let grown = ys;
             for (let k = 0; k < elements.length; k++) {
                 if (part.includes( k )) continue;
@@ -371,7 +403,7 @@ function rigid( d : Diagnosis, ys : readonly number[] ) : boolean {
 
 // the client's motions scaled to unit length; a motion that moves nothing stays zero
 function unitMotions( d : Diagnosis ) : Float64Array[] {
-    return d.motions.map( m => { const v = Float64Array.from( m.velocity ), l = norm2( v ); return l > 0 ? v.map( x => x / l ) : v; } );
+    return d.motions.map( m => { const v = Float64Array.from( m.velocity ), l = length( v ); return l > 0 ? v.map( x => x / l ) : v; } );
 }
 
 // whether the constraints named can all hold: solved alone, from the point, every one held
@@ -388,22 +420,38 @@ function alone( system : System, values : ArrayLike<number>, names : readonly st
     return solve( sub ).status === "solved";
 }
 
-// the unique combination of the chosen rows that gives `row`: the indices (into rows) of the rows it uses
-function combination( rows : readonly { row : Float64Array }[], chosen : readonly number[], row : Float64Array, n : number ) : number[] {
-    const k = chosen.length;
-    if (k === 0) return []; // no independent row yet: the row is a zero row, a group of its own
-    // the chosen rows as the columns of an n × k matrix of full column rank (k ≤ n, they are independent)
-    const a = new Float64Array( n * k );
-    chosen.forEach( ( i, j ) => { a.set( el( rows, i ).row, j * n ); } );
-    const c = leastSquares( a, Float64Array.from( row ), n, k );
-    if (c === null) throw new Error( "diagnose: the independent rows are not of full rank" );
+// The rows a dependent row's combination c (over the chosen rows) uses. Coefficients at most RANK_TOLERANCE times the
+// largest are rounding and are dropped, but only when the rows kept still give the row as well as the whole
+// combination does (a large coefficient against a nearly parallel row can dwarf a small one that matters); otherwise
+// every nonzero coefficient is kept.
+function support( rows : readonly { row : Float64Array }[], chosen : readonly number[], row : Float64Array, c : Float64Array ) : number[] {
+    const misfit = ( keep : ( j : number ) => boolean ) : number => {
+        const r = Float64Array.from( row );
+        chosen.forEach( ( i, j ) => {
+            if (!keep( j )) return;
+            const cj = at( c, j ), ri = el( rows, i ).row;
+            for (let k = 0; k < r.length; k++) r[k] = at( r, k ) - cj * at( ri, k );
+        } );
+        return length( r );
+    };
     const big = maxAbs( c );
-    return chosen.filter( ( _, j ) => Math.abs( at( c, j ) ) > RANK_TOLERANCE * big );
+    const large = ( j : number ) : boolean => Math.abs( at( c, j ) ) > RANK_TOLERANCE * big;
+    const nonzero = ( j : number ) : boolean => at( c, j ) !== 0;
+    const keep = misfit( large ) <= misfit( nonzero ) + RANK_TOLERANCE ? large : nonzero;
+    return chosen.filter( ( _, j ) => keep( j ) );
 }
 
 function restrict( v : ArrayLike<number>, ys : readonly number[] ) : Float64Array { return Float64Array.from( ys, i => at( v, i ) ); }
 function dot( a : ArrayLike<number>, b : ArrayLike<number> ) : number { let s = 0; for (let i = 0; i < a.length; i++) s += at( a, i ) * at( b, i ); return s; }
 function norm2( a : ArrayLike<number> ) : number { return Math.sqrt( dot( a, a ) ); }
+// the Euclidean length, its entries first divided by the largest so that their squares neither overflow nor underflow
+function length( a : ArrayLike<number> ) : number {
+    const m = maxAbs( a );
+    if (!( m > 0 )) return 0;
+    let s = 0;
+    for (let i = 0; i < a.length; i++) { const x = at( a, i ) / m; s += x * x; }
+    return m * Math.sqrt( s );
+}
 function maxAbs( a : ArrayLike<number> ) : number { let m = 0; for (let i = 0; i < a.length; i++) { const x = Math.abs( at( a, i ) ); if (x > m) m = x; } return m; }
 
 function at( a : ArrayLike<number>, i : number ) : number {

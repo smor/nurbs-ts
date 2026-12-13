@@ -92,7 +92,8 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   that combination's rows with the row itself are its **fundamental circuit**: a minimal group. It depends on the order
   of the system's constraints, which the client makes the document's (stable), not the order of edits; a single
   dependency gives the same group in any order. The group is **redundant** when its constraints can all hold: each
-  holds at the point, or else the group alone, solved from the point by the same solver, holds every one. It is **in
+  holds at the point (an equation within `RESIDUAL_TOLERANCE`, a merge or a fix exactly, as in the elimination),
+  or else the group alone, solved from the point by the same solver, holds every one. It is **in
   conflict** otherwise. Judged alone, two equal widths stay redundant beside a wrong diagonal, even where the
   least-squares point spreads the diagonal's error onto the first width; so does C at (3, 4) from two distances and
   C.x = 3 beside a C.y that does not fit. It is returned whole,
@@ -104,7 +105,8 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   rigid when every free direction, restricted to it, is the restriction of a motion. `rigidParts(d, elements)`: the
   maximal rigid parts, each grown from an anchor (one or two elements that see every motion: two points at a fixed
   distance, a line and a point off it), adding elements while the part stays rigid. An element in no anchored part (a
-  lone free point) is listed in none. Motions are scaled to unit length for these tests, so the answer does not depend
+  lone free point) is listed in none. Rigid pairs no anchor reaches (two coincident points, which do not see the turn
+  about themselves) then grow the same way, in the order given. Motions are scaled to unit length for these tests, so the answer does not depend
   on the unit of the coordinates, and a fixed element is rigid even without motions. A four-bar with fixed ground pivots
   has four: the crank AB, the coupler BC, the rocker CD and the ground AD.
 
@@ -171,6 +173,8 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   named in `notFinite`.
 * **A group's verdict away from a solution** comes from solving the group alone; a group whose own solve fails to
   converge (a hard, nearly flexible one) would be called a conflict.
+* **Rigid parts without a full anchor** (grown from a pair that sees fewer motions than the whole) follow the order of
+  the elements, and need not be unique.
 * **Rigid parts cost** O(e²) small rank tests for e elements; fine for a sketch. A part can be rigid only through the
   context (rigid in the whole, flexible alone): it is found as rigid, which is what the question asks.
 * **Jackson and Owen's count** covers points and lines only, for generic values; with special values (right angles,
