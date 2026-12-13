@@ -406,23 +406,6 @@
       "count": 4
     }
   },
-  "src/model/Expr.ts": {
-    "@typescript-eslint/no-extraneous-class": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
-    },
-    "@typescript-eslint/restrict-plus-operands": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 4
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 13
-    }
-  },
   "src/model/Graph.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 4

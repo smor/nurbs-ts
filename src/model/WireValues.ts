@@ -6,7 +6,7 @@
 // Everything here is display output or a readout. A polyline or a triangle is never read back by a node, a feature or the
 // model: the exact definition stays the truth (AGENTS.md, "exact geometry first"), and `exact` gives it for whoever needs
 // to follow a wired curve exactly (#217).
-import { Expr } from "./Expr.js";
+import { Expr } from "../core/Expr.js";
 import { Model } from "./Model.js";
 import type { ModelValue } from "./Model.js";
 import { Eval } from "../eval/Eval.js";

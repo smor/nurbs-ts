@@ -1,5 +1,5 @@
 import { Catalog } from "../solid/primitives/Catalog.js";
-import { Expr } from "./Expr.js";
+import { Expr } from "../core/Expr.js";
 import { Model, ModelError } from "./Model.js";
 import { ShellBuilder } from "../solid/BrepShell.js";
 import { ShellMesher } from "../solid/ShellMesher.js";

@@ -16,7 +16,7 @@ import { FilletShape } from "../solid/Fillet.js";
 import { Implicit, LatticePattern } from "../solid/Implicit.js";
 import { Machine, Makeable, MakeableReport } from "../solid/Makeable.js";
 import { TriMesh } from "../solid/TriMesh.js";
-import { Expr } from "./Expr.js";
+import { Expr } from "../core/Expr.js";
 import { ProfileOffset } from "../solid/ProfileOffset.js";
 import { Wall } from "./Wall.js";
 import { Degrees } from "../core/Degrees.js";
