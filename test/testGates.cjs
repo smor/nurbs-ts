@@ -411,7 +411,10 @@ describe("Gates: the two test levels", function(){
 			  [ 'npm run audit:tools', 'return 0 && npm run -s audit:tools', 'check' ],
 			  // a line break is a `;` to the shell: before the audit it ends the shell, after it it hides the audit's failure
 			  [ 'npm run x\nexit 0 && npm run audit:tools', 'npm run audit:tools', 'gate:fast' ],
-			  [ 'npm run audit:tools && npm run build\r\ntrue', 'npm run audit:tools', 'gate:fast' ] ].forEach(function(c){
+			  [ 'npm run audit:tools && npm run build\r\ntrue', 'npm run audit:tools', 'gate:fast' ],
+			  // a `#` makes the shell read the rest of the line as a comment, the audit included
+			  [ 'npm --version # && npm run -s audit:tools', 'npm run audit:tools', 'gate:fast' ],
+			  [ 'npm run audit:tools', 'npm run build #&& npm run audit:tools', 'check' ] ].forEach(function(c){
 				write(dir, 'package.json', pkg(c[0], c[1]));
 				var r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
 				r.status.should.equal(1, c.join(' | '));
@@ -420,6 +423,21 @@ describe("Gates: the two test levels", function(){
 			write(dir, 'package.json', pkg('npm run ratchets && node scripts/x.mjs && npm run -s audit:tools', 'npx tsc && npm run audit:tools'));
 			var ok = node(dir, 'check-ratchets.mjs', [ 'main' ]);
 			ok.status.should.equal(0, ok.stderr);
+		});
+
+		it('check-ratchets still holds the audit of a base gate that is not a plain chain, such as one ending in a line break', function(){
+			var pkg = function(gate){ return JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : gate, check : 'npm run audit:tools' } }); };
+			write(dir, 'package.json', pkg('npm run build && npm run audit:tools\n'));
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			write(dir, 'package.json', pkg('npm run build'));
+			var r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.match(/audit:tools was taken out of the gate:fast script/);
+			r.stderr.should.not.match(/out of the check script/);
+			write(dir, 'package.json', pkg('npm run build && npm run audit:tools'));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(0, r.stderr);
 		});
 
 		it('audit-tools refuses to count when tsc fails before reaching the files, instead of recording zeros @slow', function(){
