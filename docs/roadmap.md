@@ -109,7 +109,9 @@ The test that closes each milestone:
 4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
    part and a bill of materials.
 5. **Exact view.** On every fixture, at 1x, 20x and 1,000x, on WebGPU and WebGL 2, the surface point behind each pixel
-   projects within half a pixel of it, and no background shows through a closed solid, seams included.
+   projects within half a pixel of it, the surface that should be in front wins each pixel (covering accuracy, as
+   [research/exact-view.md](research/exact-view.md) defines it), and no background shows through a closed solid,
+   seams included.
 
 ### Where milestone 1 stands (13 December 2026)
 

@@ -12,7 +12,11 @@ and with Khronos's proposed `KHR_brep` (#293). The research and the plan are oth
 ## What the view does today
 
 The exact data exists, but the drawing does not use it. Each B-rep face carries its NURBS surface and trim loops, and
-each edge carries its exact curve and a p-curve on both faces (`ShellEdge` in `src/solid/BrepShell.ts`). The engine
+each edge carries a 3D curve, a p-curve on both faces and a tolerance (`ShellEdge` in `src/solid/BrepShell.ts`). Only
+an edge that runs along a side of both faces' domains keeps its exact curve and p-curves; every other edge, an
+intersection curve included, is a curve fitted to its refined points within a quarter of the tolerance, with p-curves
+fitted on each face, and its tolerance records how far those lie from the surfaces (`ShellBuilder` in
+`src/solid/BrepShell.ts`). The engine
 (#193) meshes each output with `ShellMesher` at the "view" preset (0.1 mm, 20 degrees) and sends it as a glTF 2.0 scene
 (#194, [scene.md](../scene.md)): the mesh split per face with its face names, the edges and seams sampled from the exact
 boundaries (on a fixed grid that can exceed the mesh's tolerance, #303, and that drops an edge running into a pole,
@@ -67,8 +71,11 @@ trims; OpenCascade.js and rhino3dm hand out fixed meshes.
   tessellation parameter intervals for rational curves and surfaces", ACM TOG 19(1), 2000 (#251).
 * **Watertight inside a face, not between faces.** Zeng, Lu, Chen, Liu, "WATER", ACM TOG 44(6), art. 218, 2025: shared
   edge levels and transition bands make each surface crack-free, but cracks between trimmed faces are left to future
-  work as dirty geometry. Our kernel owns the edges (one exact curve, two p-curves, a tolerance), so it can close them
-  by construction (#260). That idea is ours and untested.
+  work as dirty geometry. Our kernel owns the edges (one curve, two p-curves, a tolerance), so it can close them
+  by construction (#260). That idea is ours and untested. Its limit: a fitted edge (all but the domain-side edges,
+  above) is exact only to its tolerance, so its two p-curves meet in space only to within that distance. At high zoom
+  the seam plan must close the gap the tolerance allows, by drawing both faces' boundaries from the one 3D edge curve
+  rather than from each p-curve, or by a tolerance small enough to stay under half a pixel at 1,000x.
 * **A cheaper route to exact depth.** Wang, Chen, "PaRas", SIGGRAPH 2025: rasterise a coarse mesh storing u, v, then
   move each pixel to the exact point under it (Hu and Wallner, CAGD 22(3), 2005) and evaluate position and normal.
   Silhouettes need a widened footprint. Compared with step 4 in a spike (#258).
