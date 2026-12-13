@@ -241,17 +241,18 @@ export function diagnose( system : System, values : ArrayLike<number>, options :
         if (!( dist > RANK_TOLERANCE * size )) continue;
         spanned.push( w.map( x => x / dist ) );
         // in the client's motions: weight c_j / |m_j|, the leading one (the first nonzero) made 1
-        // Formed as ratios to the leading motion, (c_j / c_l) · (root_l / root_j) · (largest_l / largest_j), so that no
-        // intermediate c_j / |m_j| overflows (motions of size 1e-310 give c_j / |m_j| = ±Infinity, and their ratio NaN).
-        // A weight that a double cannot hold (motions whose sizes differ by more than its range) is refused.
+        // Formed as the ratio to the leading motion, (c_j · root_l · largest_l) / (c_l · root_j · largest_j), with
+        // mantissas and exponents kept apart (ratio), so that no intermediate overflows or underflows (motions of size
+        // 1e-310 give c_j / |m_j| = ±Infinity, and their quotient NaN). A weight that a double cannot hold, too large
+        // or too small but not zero (motions whose sizes differ by more than its range), is refused.
         const used = ( j : number ) : boolean => at( row, n + j ) !== 0 && el( sizes, j ).largest > 0;
         const l = motions.findIndex( ( _, j ) => used( j ) );
         const weight = motions.map( ( m, j ) => {
             if (j === l) return 1;
             if (!used( j )) return 0;
             const sj = el( sizes, j ), sl = el( sizes, l );
-            const w = ( at( row, n + j ) / at( row, n + l ) ) * ( sl.root / sj.root ) * ( sl.largest / sj.largest );
-            if (!Number.isFinite( w ))
+            const w = ratio( [ at( row, n + j ), sl.root, sl.largest ], [ at( row, n + l ), sj.root, sj.largest ] );
+            if (!Number.isFinite( w ) || w === 0)
                 throw new Error( `diagnose: the motions "${el( motions, l ).name}" and "${m.name}" differ in size beyond what a double holds` );
             return w;
         } );
@@ -505,6 +506,41 @@ function normalize( a : Float64Array ) : Float64Array {
     if (largest > 0) for (let i = 0; i < a.length; i++) a[i] = at( a, i ) / largest / root;
     return a;
 }
+// The product of `top` over the product of `bottom` (all nonzero and finite), each factor split into a mantissa in
+// [1, 2) and a power of two, so that only the final result can overflow (to ±Infinity) or underflow (to 0).
+function ratio( top : readonly number[], bottom : readonly number[] ) : number {
+    let m = 1, e = 0;
+    for (const x of top) { const f = split( x ); m *= f.mantissa; e += f.exponent; }
+    for (const x of bottom) { const f = split( x ); m /= f.mantissa; e -= f.exponent; }
+    return timesPowerOfTwo( m, e );
+}
+// x = mantissa · 2^exponent, mantissa in [1, 2) with x's sign, read from the bits (exact, the same on every engine)
+function split( x : number ) : { mantissa : number; exponent : number } {
+    // a subnormal (exponent bits all zero) is first made normal by 2^54, exactly
+    bits.setFloat64( 0, x );
+    const sub = ( ( bits.getUint32( 0 ) >>> 20 ) & 0x7ff ) === 0;
+    if (sub) bits.setFloat64( 0, x * TWO_54 );
+    const hi = bits.getUint32( 0 );
+    const exponent = ( ( hi >>> 20 ) & 0x7ff ) - 1023 - ( sub ? 54 : 0 );
+    bits.setUint32( 0, ( hi & 0x800fffff ) | ( 1023 << 20 ) );
+    return { mantissa : bits.getFloat64( 0 ), exponent };
+}
+// x · 2^e, in steps of at most 2^±1000, each a double, so that only the result can leave the range
+function timesPowerOfTwo( x : number, e : number ) : number {
+    let y = x, k = e;
+    while (k > 1000) { y *= powerOfTwo( 1000 ); k -= 1000; }
+    while (k < -1000) { y *= powerOfTwo( -1000 ); k += 1000; }
+    return y * powerOfTwo( k );
+}
+// 2^k for -1022 <= k <= 1023, built from its bits
+function powerOfTwo( k : number ) : number {
+    bits.setUint32( 0, ( k + 1023 ) << 20 );
+    bits.setUint32( 4, 0 );
+    return bits.getFloat64( 0 );
+}
+const bits = new DataView( new ArrayBuffer( 8 ) );
+// 2^54, exact
+const TWO_54 = 18014398509481984;
 function maxAbs( a : ArrayLike<number> ) : number { let m = 0; for (let i = 0; i < a.length; i++) { const x = Math.abs( at( a, i ) ); if (x > m) m = x; } return m; }
 
 function at( a : ArrayLike<number>, i : number ) : number {

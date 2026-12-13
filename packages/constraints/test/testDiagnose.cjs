@@ -456,6 +456,24 @@ describe("diagnose (packages/constraints, #321)", function(){
 			d.displacements[0].of.should.eql([ { motion : 'right', weight : 1 }, { motion : 'up', weight : -1 } ]);
 			Array.from(d.displacements[0].vector).should.eql([ 1e-310, -1e-310 ]);
 		});
+		it('a weight that a double holds is found even when a ratio of sizes would not be (1e-300 beside 1e25, 1e300 beside 1e-10)', function(){
+			// 1e8 x + y = 0, motions (1e-300, 0) and (0, 1e25): the free direction (1, -1e8) needs a second weight of -1e-317
+			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
+			s.equation('1e8 x + y = 0', x.expr.times(1e8).plus(y.expr));
+			var d = lib.diagnose(s, [ 0, 0 ], { motions : [ { name : 'right', velocity : [ 1e-300, 0 ] }, { name : 'up', velocity : [ 0, 1e25 ] } ] });
+			d.displacements.length.should.equal(1);
+			var w = d.displacements[0].of;
+			w[0].should.eql({ motion : 'right', weight : 1 });
+			// -1e-317 is a subnormal double, held to about 2e6 steps of 5e-324: a relative error near 5e-7 is its own
+			w[1].weight.should.be.below(0);
+			(w[1].weight / -1e-317).should.be.within(1 - 1e-5, 1 + 1e-5);
+			var v = d.displacements[0].vector; (v[1] / v[0] / -1e8).should.be.within(1 - 1e-5, 1 + 1e-5);
+			// x + 1e8 y = 0, motions (1e300, 0) and (0, 1e-10): the second weight is about -1e302
+			var t = new lib.System(); var a = t.variable('a', 0), b = t.variable('b', 0);
+			t.equation('a + 1e8 b = 0', a.expr.plus(b.expr.times(1e8)));
+			var e = lib.diagnose(t, [ 0, 0 ], { motions : [ { name : 'right', velocity : [ 1e300, 0 ] }, { name : 'up', velocity : [ 0, 1e-10 ] } ] });
+			(e.displacements[0].of[1].weight / -1e302).should.be.within(1 - 1e-12, 1 + 1e-12);
+		});
 		it('refuses motions whose sizes differ beyond what a double holds, rather than report a weight of Infinity', function(){
 			var s = new lib.System(); var x = s.variable('x', 0), y = s.variable('y', 0);
 			s.equation('x + y = 0', x.expr.plus(y.expr));
