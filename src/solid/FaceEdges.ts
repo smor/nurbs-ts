@@ -54,15 +54,17 @@ const norm3 = ( p : Point ) : number => {
 };
 
 // Reads by index as the strict compiler flag noUncheckedIndexedAccess (npm run audit:tools) sees them: `maybe` gives the
-// entry or undefined, for a guard; `item` gives an entry the walk knows is there (an index in range by construction), and
-// says so when it is not. Typed through `ArrayLike<T | undefined>`, so that the guard counts with the flag and without it.
-// Neither changes a value: the arithmetic and its order stay the walk's.
+// entry or undefined, for a guard; the others give an entry the walk knows is there (an index in range by construction),
+// and say so when it is not. Typed through `ArrayLike<T | undefined>`, so that the guard counts with the flag and without
+// it. Neither changes a value: the arithmetic and its order stay the walk's. There is one reader per kind of array (the
+// working Float64Arrays, the arrays of numbers, the arrays of arrays), so that each reads one kind only: one generic
+// reader for all three made the box sample's edges cost 4.4 ms a request against 2.9 ms (2.85 ms with plain reads), as
+// its reads met all three kinds (#194, 02-08).
 const maybe = <T>( a : ArrayLike<T | undefined>, i : number ) : T | undefined => a[i];
-const item = <T>( a : ArrayLike<T | undefined>, i : number ) : T => {
-    const x = a[i];
-    if (x === undefined) throw new Error( "FaceEdges: no entry at " + String( i ) + " of " + String( a.length ) );
-    return x;
-};
+const missing = ( i : number, n : number ) : Error => new Error( "FaceEdges: no entry at " + String( i ) + " of " + String( n ) );
+const f64 = ( a : ArrayLike<number | undefined>, i : number ) : number => { const x = a[i]; if (x === undefined) throw missing( i, a.length ); return x; };
+const num = ( a : ArrayLike<number | undefined>, i : number ) : number => { const x = a[i]; if (x === undefined) throw missing( i, a.length ); return x; };
+const item = <T>( a : ArrayLike<T | undefined>, i : number ) : T => { const x = a[i]; if (x === undefined) throw missing( i, a.length ); return x; };
 
 // Eval.rationalSurfacePoint on one surface, as a function of (u, v), giving the same bits: for control points of four
 // numbers (homogeneous 3D, every exact face's), Eval.surfacePointGivenNM's arithmetic in its order (Piegl and Tiller,
@@ -90,10 +92,10 @@ const pointsOf = ( s : NurbsSurfaceData ) : ( u : number, v : number ) => Point 
             let tx = 0.0, ty = 0.0, tz = 0.0, tw = 0.0;
             const vind = spanV - degreeV + l;
             for (let k = 0; k < degreeU + 1; k++) {
-                const c = item( bu, k ), P = item( item( controlPoints, uind + k ), vind ) as [number, number, number, number];
+                const c = f64( bu, k ), P = item( item( controlPoints, uind + k ), vind ) as [number, number, number, number];
                 tx = tx + c * P[0]; ty = ty + c * P[1]; tz = tz + c * P[2]; tw = tw + c * P[3];
             }
-            const c = item( bv, l );
+            const c = f64( bv, l );
             x = x + c * tx; y = y + c * ty; z = z + c * tz; w = w + c * tw;
         }
         return [x / w, y / w, z / w];
@@ -106,13 +108,13 @@ const pointsOf = ( s : NurbsSurfaceData ) : ( u : number, v : number ) => Point 
 const basis = ( span : number, u : number, degree : number, knots : Array<number>, out : Float64Array, left : Float64Array, right : Float64Array ) : void => {
     out[0] = 1.0;
     for (let j = 1; j < degree + 1; j++) {
-        left[j] = u - item( knots, span + 1 - j );
-        right[j] = item( knots, span + j ) - u;
+        left[j] = u - num( knots, span + 1 - j );
+        right[j] = num( knots, span + j ) - u;
         let saved = 0.0;
         for (let r = 0; r < j; r++) {
-            const temp = item( out, r ) / (item( right, r + 1 ) + item( left, j - r ));
-            out[r] = saved + item( right, r + 1 ) * temp;
-            saved = item( left, j - r ) * temp;
+            const temp = f64( out, r ) / (f64( right, r + 1 ) + f64( left, j - r ));
+            out[r] = saved + f64( right, r + 1 ) * temp;
+            saved = f64( left, j - r ) * temp;
         }
         out[j] = saved;
     }
@@ -129,7 +131,7 @@ const closedIn = ( s : NurbsSurfaceData, uDir : boolean ) : boolean => {
         const a = uDir ? item( item( P, 0 ), i ) : item( item( P, i ), 0 );
         const b = uDir ? item( item( P, rows - 1 ), i ) : item( item( P, i ), cols - 1 );
         let n2 = 0;
-        for (let j = 0; j < a.length; j++) { const d = item( a, j ) - item( b, j ); n2 = n2 + d * d; }
+        for (let j = 0; j < a.length; j++) { const d = num( a, j ) - num( b, j ); n2 = n2 + d * d; }
         if (!((n2 != 0 ? Math.sqrt( n2 ) : n2) < Constants.EPSILON)) return false;
     }
     return true;
