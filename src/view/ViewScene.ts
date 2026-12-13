@@ -152,22 +152,33 @@ export class ViewScene {
         const nVert = l.positions.length / 3;
         if (nVert == 0) return null;
         const pos = new Float32Array( l.positions );
-        const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-        for (let i = 0; i < pos.length; i++) {
-            if (!Number.isFinite( pos[i] )) refuse( `positions[${i}] is not a finite float32 number` );
-            const c = i % 3;
-            if (pos[i] < min[c]) min[c] = pos[i];
-            if (pos[i] > max[c]) max[c] = pos[i];
+        // the box in six numbers, each coordinate read once (`?? NaN` only types the read: the index is in range, and a NaN
+        // would be refused as not finite)
+        let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+        for (let i = 0; i < pos.length; i += 3) {
+            const x = pos[i] ?? NaN, y = pos[i + 1] ?? NaN, z = pos[i + 2] ?? NaN;
+            if (!Number.isFinite( x )) refuse( `positions[${String( i )}] is not a finite float32 number` );
+            if (!Number.isFinite( y )) refuse( `positions[${String( i + 1 )}] is not a finite float32 number` );
+            if (!Number.isFinite( z )) refuse( `positions[${String( i + 2 )}] is not a finite float32 number` );
+            if (x < x0) x0 = x; if (x > x1) x1 = x;
+            if (y < y0) y0 = y; if (y > y1) y1 = y;
+            if (z < z0) z0 = z; if (z > z1) z1 = z;
         }
+        const min = [x0, y0, z0], max = [x1, y1, z1];
         const per = l.kind == "lines" ? 2 : l.kind == "mesh" ? 3 : 1;
         const indexed = l.indices != null && l.indices.length > 0;
         if (l.indices != null && l.indices.length == 0 && l.kind != "points") return null; // no segment or triangle: nothing to draw
         let index : Uint32Array | null = null;
         if (indexed) {
             if (l.indices!.length % per != 0) refuse( `indices are not ${per} per ${l.kind == "lines" ? "segment" : l.kind == "mesh" ? "triangle" : "point"}` );
-            index = new Uint32Array( l.indices! );
-            for (let i = 0; i < index.length; i++)
-                if (index[i] != l.indices![i] || index[i] >= nVert) refuse( `indices[${i}] is not a whole number below the ${nVert} vertices` );
+            // each index as the Uint32Array constructor converts it (`>>> 0`), checked against what it was given, in one pass
+            const given = l.indices!;
+            index = new Uint32Array( given.length );
+            for (let i = 0; i < given.length; i++) {
+                const x = given[i], u = x >>> 0;
+                if (u != x || u >= nVert) refuse( `indices[${i}] is not a whole number below the ${nVert} vertices` );
+                index[i] = u;
+            }
         } else if (nVert % per != 0) refuse( `${nVert} vertices are not ${per} per ${l.kind == "lines" ? "segment" : "triangle"} and the layer has no indices` );
 
         const attributes : { [semantic : string] : number } = {};
@@ -194,17 +205,27 @@ export class ViewScene {
         if (fields.length > 0) {
             extras["fields"] = fields.map( ( [name, f], n ) => {
                 if (f.values.length != nVert) refuse( `field "${name}" has ${f.values.length} values for ${nVert} vertices` );
-                // a finite value that is the marker once in float32 would read back as NaN: refused, never changed
-                for (let i = 0; i < nVert; i++) if (Math.fround( f.values[i] ) == NO_DATA) refuse( `field "${name}" value ${i} is ${f.values[i]}, the marker of no data, which would read back as NaN` );
-                attributes[`_FIELD_${n}`] = array( Float32Array.from( f.values, x => Number.isFinite( Math.fround( x ) ) ? x : NO_DATA ), "SCALAR" );
+                // a finite value that is the marker once in float32 would read back as NaN: refused, never changed; a value
+                // that is not finite in float32 is written as the marker. One plain loop: Float32Array.from with a mapping
+                // function was two thirds of the viewer's scene time (02-08 on #194)
+                const values = f.values, out = new Float32Array( nVert );
+                for (let i = 0; i < nVert; i++) {
+                    const x = values[i], r = Math.fround( x );
+                    if (r == NO_DATA) refuse( `field "${name}" value ${i} is ${x}, the marker of no data, which would read back as NaN` );
+                    out[i] = Number.isFinite( r ) ? x : NO_DATA;
+                }
+                attributes[`_FIELD_${n}`] = array( out, "SCALAR" );
                 return { name, unit : f.unit, symmetric : f.symmetric };
             } );
             extras["noData"] = NO_DATA;
         }
         if (l.pick != null && l.pick.length > 0) {
-            const pick = Float32Array.from( l.pick );
-            for (let i = 0; i < pick.length; i++)
-                if (!Number.isInteger( l.pick[i] ) || Math.abs( l.pick[i] ) >= MAX_PICK) refuse( `pick[${i}] is not a whole number below 2^24` );
+            const given = l.pick, pick = new Float32Array( given.length );
+            for (let i = 0; i < given.length; i++) {
+                const x = given[i];
+                if (!Number.isInteger( x ) || Math.abs( x ) >= MAX_PICK) refuse( `pick[${i}] is not a whole number below 2^24` );
+                pick[i] = x;
+            }
             extras["pick"] = pack.accessor( { bufferView : pack.view( pick ), componentType : GLTF.FLOAT, count : pick.length, type : "SCALAR", name : "pick" } );
         }
         const prim : GltfPrimitive = { attributes, mode : MODES[l.kind] };

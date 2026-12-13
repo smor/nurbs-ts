@@ -3,9 +3,11 @@ import type { Scene } from "../scene/Scene.js";
 
 /**
  * The version of the engine's message protocol. A page, a worker and a Node script that talk to the same engine agree
- * on it; it changes when a field is renamed or removed (a field only added does not change it).
+ * on it; it changes when a field is renamed or removed (a field only added does not change it). Version 2 (#194): the
+ * result, refine and part replies no longer carry the flat mesh fields (`pos`, `idx`, `face`, `names`, `normal`); their
+ * mesh is the glTF `scene` alone.
  */
-export const ENGINE_PROTOCOL = 1;
+export const ENGINE_PROTOCOL = 2;
 
 /**
  * Fields a message carries besides the ones its kind defines. The engine echoes the extras of a request on every reply
@@ -27,18 +29,6 @@ export interface EvaluateRequest {
     shelf? : boolean;
 }
 
-/**
- * A mesh as arrays: positions, triangles, for each triangle the index of its face name in `names`, and for each
- * triangle corner the exact normal of its face's surface there (0, 0, 0 where none could be had).
- */
-export interface MeshArrays {
-    pos : Float32Array;
-    idx : Uint32Array;
-    face : Uint32Array;
-    names : Array<string>;
-    normal : Float32Array;
-}
-
 /** How a solid looks, as a reply carries it: a look's values and the names of the faces it covers. */
 export interface EngineLook {
     id : string;
@@ -48,8 +38,8 @@ export interface EngineLook {
 }
 
 /**
- * The first answer to an evaluate request for one output: the analysis mesh (the Booleans' own, at once), with the
- * volume, the verdict and the state of every node; or the failure.
+ * The first answer to an evaluate request for one output: the analysis mesh (the Booleans' own, at once) as a glTF
+ * scene, with the volume, the verdict and the state of every node; or the failure.
  */
 export type ResultReply = {
     kind : "result";
@@ -77,12 +67,13 @@ export type ResultReply = {
      * vertices are the mesh split per face, with the exact normal of every corner, its edges and seams, and the result's
      * looks as materials. It has a buffer of its own that is handed over with the reply (transferred, never copied); only
      * the small glTF JSON object is cloned. The parts of one request together make the document's scene
-     * (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
+     * (`Scenes.merge`); the engine never lays them out. It is the reply's only
+     * mesh: since `ENGINE_PROTOCOL` 2 the flat mesh fields are not sent (the owner's decision of 2026-12-11 on #194).
      */
     scene? : Scene;
-    /** Why this reply's scene could not be built (then `scene` is absent; the flat mesh is sent all the same); absent otherwise. */
+    /** Why this reply's scene could not be built (then `scene` is absent, and the reply has no mesh); absent otherwise. */
     sceneError? : string;
-} & MeshArrays | {
+} | {
     kind : "result";
     view : string;
     seq : number;
@@ -110,12 +101,13 @@ export type RefineReply = {
      * vertices are the mesh split per face, with the exact normal of every corner, its edges and seams, and the result's
      * looks as materials (so the scene is complete by itself). It has a buffer of its own that is handed over with the
      * reply (transferred, never copied); only the small glTF JSON object is cloned. The parts of one request together
-     * make the document's scene (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
+     * make the document's scene (`Scenes.merge`); the engine never lays them out. It is the reply's only
+     * mesh: since `ENGINE_PROTOCOL` 2 the flat mesh fields are not sent (the owner's decision of 2026-12-11 on #194).
      */
     scene? : Scene;
-    /** Why this reply's scene could not be built (then `scene` is absent; the flat mesh is sent all the same); absent otherwise. */
+    /** Why this reply's scene could not be built (then `scene` is absent, and the reply has no mesh); absent otherwise. */
     sceneError? : string;
-} & MeshArrays;
+};
 
 /**
  * The last answer to every evaluate request: its work is over (`superseded`: a newer request of the view stopped it;
@@ -187,12 +179,13 @@ export type PartReply = {
      * vertices are the mesh split per face, with the exact normal of every corner, its edges and seams, and the result's
      * looks as materials (so the scene is complete by itself). It has a buffer of its own that is handed over with the
      * reply (transferred, never copied); only the small glTF JSON object is cloned. The parts of one request together
-     * make the document's scene (`Scenes.merge`); the engine never lays them out. The flat arrays stay as they are.
+     * make the document's scene (`Scenes.merge`); the engine never lays them out. It is the reply's only
+     * mesh: since `ENGINE_PROTOCOL` 2 the flat mesh fields are not sent (the owner's decision of 2026-12-11 on #194).
      */
     scene? : Scene;
-    /** Why this reply's scene could not be built (then `scene` is absent; the flat mesh is sent all the same); absent otherwise. */
+    /** Why this reply's scene could not be built (then `scene` is absent, and the reply has no mesh); absent otherwise. */
     sceneError? : string;
-} & MeshArrays;
+};
 
 /** The answer after every analysis mesh of a shelf: its outputs together, then the view meshes follow. */
 export interface ShelfReply {
@@ -245,8 +238,9 @@ export type FileReply = {
 export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply | PartReply | ShelfReply | FileReply;
 
 /**
- * Every field name a request or a reply of the protocol uses. The engine refuses a request whose extra field has one of
- * these names, so an extra can never overwrite a field of a reply. An extension field should carry a prefix of its own
+ * Every field name a request or a reply of the protocol uses, and the flat mesh fields that version 1 sent (`pos`, `idx`,
+ * `face`, `names`, `normal`), kept reserved so that an extra never takes a name an older client reads as a mesh. The
+ * engine refuses a request whose extra field has one of these names, so an extra can never overwrite a field of a reply. An extension field should carry a prefix of its own
  * (`x507`, `acme_job`), as glTF's extensions do, so that the protocol can add a field later without taking a name an
  * extension already uses.
  */

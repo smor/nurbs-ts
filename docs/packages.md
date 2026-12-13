@@ -14,7 +14,7 @@ boundaries and how they would map to packages, so new code respects them now.
 | `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`) | core, eval, solid |
 | `io` | file formats: STEP export of B-rep results (`Step`) | core, eval, solid |
 | `view` | `Inspect`, display data for curves, surfaces, B-reps and meshes, and `ViewScene`, which writes such a view as a scene | core, eval, solid, scene |
-| `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, and how .glb and .gltf files are written and read (`Scenes`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
+| `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, how .glb and .gltf files are written and read (`Scenes`), and the shelf's layout of parts, written as each part node's translation (`Shelf`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
 | `engine` | the graph engine: evaluates documents for a page, a worker or a Node script through a typed message protocol (`Engine`, `EngineClient`, `Meshes`; [engine.md](engine.md)). It emits scenes (`Parts`) | core, eval, solid, model, scene |
 | `playground/`, `viewer/` | single-file web apps (three.js) | the library |
 | `experimental` | parked work that no model, recipe or app uses yet: `IGA` (isogeometric analysis). Not in `src/index.ts`; import it by path (`dist/experimental/IGA.js`) | core, eval |
@@ -36,8 +36,9 @@ Dependencies only point down this table: no folder imports from one below it.
    scene. Depends on nurbs, brep, mesh and scene.
 8. **engine**: `engine/`. Depends on nurbs, brep, model and scene. Evaluates documents off the main thread for the editor,
    Node scripts and 507; the apps talk to it through its protocol.
-9. **scene**: `scene/`. What is shown, as glTF 2.0 data ([scene.md](scene.md)). It depends on nothing but nurbs's
-   `core/Fdlibm` (one function of it, for a colour), so it can serve any app, and no engine or view code.
+9. **scene**: `scene/`. What is shown, as glTF 2.0 data ([scene.md](scene.md)), and the shelf's layout of parts
+   (`Shelf`). It depends on nothing but nurbs's `core/Fdlibm` (one function of it, for a colour), so it can serve any app,
+   and no engine or view code.
 10. **apps**: the playground, the viewer and the editor, which depend on everything above and on three.js.
 
 ## The workspace packages (#319)
@@ -120,6 +121,9 @@ Changes to the table, recorded:
   agree on every engine). `SCENE_ALLOWED` in `scripts/check-layers.mjs` narrows the table at once: a file under
   `src/scene` may import only `core/Fdlibm.ts` and the scene's own files, checked as `MESH_ALLOWED` is. The scene is
   the proposed package "scene", between `core` and the engine.
+* The shelf's layout moved from the editor into the scene layer (#194, `src/scene/Shelf.ts`): the apps arrange the
+  engine's parts from data the scene holds, and any reader sees them where the editor draws them. It imports only the
+  scene's own files, so `SCENE_ALLOWED` holds it as it stands and the table does not change (D-23 on #194).
 * The `view` row gains `scene` (#194) and widens the table. The view layer turns an Inspect view into a scene
   (`ViewScene`, `src/view/ViewScene.ts`) by one function, so that every field of a view has its place in the glTF scene
   and the viewer can read it back. This is reading 3 of the owner's comment of 2026-12-10 on #194

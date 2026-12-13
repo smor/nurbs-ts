@@ -159,18 +159,20 @@ export type { GraphResolved } from "./model/Graph.js";
 import { Scenes, SCENE_VERSION, MODEL_FRAME, NO_NORMAL } from "./scene/Scene.js";
 export type { Scene, SceneLook, SceneLines, ScenePartInput, ScenePart, SceneArray } from "./scene/Scene.js";
 import { GLTF } from "./scene/Gltf.js";
+import { Shelf } from "./scene/Shelf.js";
+export type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./scene/Shelf.js";
 export type { Gltf, GltfObject, GltfAsset, GltfScene, GltfNode, GltfMesh, GltfPrimitive, GltfMaterial, GltfAccessor, GltfBufferView, GltfBuffer, GltfExtras, MeshFeatures, StructuralMetadata } from "./scene/Gltf.js";
 import { Meshes } from "./engine/Meshes.js";
 import { Parts } from "./engine/Parts.js";
 import { FaceEdges } from "./solid/FaceEdges.js";
 export type { EdgeLines, FaceEdgeLines } from "./solid/FaceEdges.js";
-export type { CornerNormal, PackedMesh } from "./engine/Meshes.js";
+export type { CornerNormal, PackedMesh, PackOptions } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
 export type { EngineSend, EngineOptions } from "./engine/Engine.js";
 import { EngineClient, EngineView } from "./engine/Client.js";
 export type { EngineListener } from "./engine/Client.js";
 import { ENGINE_PROTOCOL, PROTOCOL_FIELDS } from "./engine/Protocol.js";
-export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, MeshArrays, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
+export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";
@@ -301,6 +303,7 @@ export {
     ModelError,
     Expr,
     Scenes,
+    Shelf,
     SCENE_VERSION,
     MODEL_FRAME,
     NO_NORMAL,
