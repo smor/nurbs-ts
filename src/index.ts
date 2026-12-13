@@ -1,8 +1,10 @@
 // nurbs-ts entry point.
 //
 // Every class is available as a named export (e.g. `import { NurbsCurve } from "nurbs-ts"`), and the
-// upstream namespace layout (`verb.core`, `verb.eval`, `verb.geom`, `verb.exe`) is kept on the default export,
-// next to the new `verb.solid` (watertight meshes) and `verb.recipes` (parametric models) namespaces.
+// upstream namespace layout (`verb.core`, `verb.eval`, `verb.geom`) is kept on the default export, next to the new
+// `verb.solid` (watertight meshes) and `verb.recipes` (parametric models) namespaces. `verb.exe`, upstream's worker
+// dispatcher, is gone: verb's `...Async` methods compute on the calling thread (`geom/Promised.ts`), and evaluation off
+// the main thread is the engine's, for whole documents (#193).
 
 import { ArrayExtensions } from "./core/ArrayExtensions.js";
 import { Binomial } from "./core/Binomial.js";
@@ -27,6 +29,7 @@ import { Trig } from "./core/Trig.js";
 import { Degrees } from "./core/Degrees.js";
 export type { SinCos } from "./core/Degrees.js";
 import { Vec } from "./core/Vec.js";
+import { Fdlibm } from "./core/Fdlibm.js";
 import { Analyze, KnotMultiplicity } from "./eval/Analyze.js";
 import { Check } from "./eval/Check.js";
 import { Divide, CurveLengthSample } from "./eval/Divide.js";
@@ -38,6 +41,8 @@ export type { FairCurveOptions, FairSurfaceOptions } from "./eval/Fair.js";
 import { Fit } from "./eval/Fit.js";
 import { Transfinite } from "./eval/Transfinite.js";
 export type { Ribbon } from "./eval/Transfinite.js";
+import { Crossings, CrossingError } from "./eval/Crossings.js";
+export type { Crossing, CrossingPoint, CrossingOverlap, CrossingCurve, CrossingSegment, CrossingCircle, CrossingArc, CrossingNurbs, CurveEnd, CrossingErrorReason } from "./eval/Crossings.js";
 import { Intersect as EvalIntersect } from "./eval/Intersect.js";
 export type { IBoundingBoxTree } from "./eval/Intersect.js";
 import { Make } from "./eval/Make.js";
@@ -64,7 +69,6 @@ import { NurbsSurface } from "./geom/NurbsSurface.js";
 import { RevolvedSurface } from "./geom/RevolvedSurface.js";
 import { SphericalSurface } from "./geom/SphericalSurface.js";
 import { SweptSurface } from "./geom/SweptSurface.js";
-import { Dispatcher } from "./exe/Dispatcher.js";
 import { Welder, BrepSolid, FaceMesher } from "./solid/Brep.js";
 export type { BrepFace, FaceCut, FaceTessellation } from "./solid/Brep.js";
 import { BrepBoolean } from "./solid/BrepBoolean.js";
@@ -126,12 +130,49 @@ export type { VesselHarmonic, FreeformVesselParams, FreeformVessel } from "./rec
 import { SweptObjectsRecipe } from "./recipes/SweptObjects.js";
 export type { SweptObject, KnotPipeParams, TwistedRingParams, RibbonKnotParams } from "./recipes/SweptObjects.js";
 import { Inspect } from "./view/Inspect.js";
+import { ViewScene, VIEW_NORMAL_LENGTH_TOL } from "./view/ViewScene.js";
+export type { ViewSceneField, ViewSceneLayer, ViewSceneItem, ViewSceneRead } from "./view/ViewScene.js";
 export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOptions } from "./view/Inspect.js";
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
-import { Expr } from "./model/Expr.js";
+import { Expr } from "./core/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
+import { Wires } from "./model/Wires.js";
+import { WireValues } from "./model/WireValues.js";
+export type { WireCurve } from "./model/WireValues.js";
+export type { WireSurface } from "./model/WireValues.js";
+export type { WireParams } from "./model/WireValues.js";
+export type { WireNurbs } from "./model/WireValues.js";
+export type { WireNurbsSurface } from "./model/WireValues.js";
+export type { WireFrame } from "./model/WireValues.js";
+export type { WireType, CurveKind } from "./model/Wires.js";
+export type { WireConversion, WireAccept } from "./model/Wires.js";
+export type { WireKinds } from "./model/Wires.js";
+export type { GraphPlane, GraphCurveData, GraphSurfaceData } from "./model/Graph.js";
+export type { GraphCompiledValue } from "./model/Graph.js";
+export type { GraphValue } from "./model/Graph.js";
+export type { GraphValues } from "./model/Graph.js";
+export type { GraphValuesOptions } from "./model/Graph.js";
+export type { WirePreview } from "./model/Graph.js";
+export type { GraphResolved } from "./model/Graph.js";
+import { Scenes, SCENE_VERSION, MODEL_FRAME, NO_NORMAL } from "./scene/Scene.js";
+export type { Scene, SceneLook, SceneLines, ScenePartInput, ScenePart, SceneArray } from "./scene/Scene.js";
+import { GLTF } from "./scene/Gltf.js";
+import { Shelf } from "./scene/Shelf.js";
+export type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./scene/Shelf.js";
+export type { Gltf, GltfObject, GltfAsset, GltfScene, GltfNode, GltfMesh, GltfPrimitive, GltfMaterial, GltfAccessor, GltfBufferView, GltfBuffer, GltfExtras, MeshFeatures, StructuralMetadata } from "./scene/Gltf.js";
+import { Meshes } from "./engine/Meshes.js";
+import { Parts } from "./engine/Parts.js";
+import { FaceEdges } from "./solid/FaceEdges.js";
+export type { EdgeLines, FaceEdgeLines } from "./solid/FaceEdges.js";
+export type { CornerNormal, PackedMesh, PackOptions } from "./engine/Meshes.js";
+import { Engine } from "./engine/Engine.js";
+export type { EngineSend, EngineOptions } from "./engine/Engine.js";
+import { EngineClient, EngineView } from "./engine/Client.js";
+export type { EngineListener } from "./engine/Client.js";
+import { ENGINE_PROTOCOL, PROTOCOL_FIELDS } from "./engine/Protocol.js";
+export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";
@@ -179,6 +220,7 @@ export {
     Trig,
     Degrees,
     Vec,
+    Fdlibm,
     Analyze,
     KnotMultiplicity,
     Check,
@@ -189,6 +231,8 @@ export {
     THB,
     Fit,
     Transfinite,
+    Crossings,
+    CrossingError,
     EvalIntersect,
     Make,
     Modify,
@@ -213,7 +257,6 @@ export {
     RevolvedSurface,
     SphericalSurface,
     SweptSurface,
-    Dispatcher,
     Welder,
     BrepSolid,
     FaceMesher,
@@ -249,12 +292,30 @@ export {
     FreeformVesselRecipe,
     SweptObjectsRecipe,
     Inspect,
+    ViewScene,
+    VIEW_NORMAL_LENGTH_TOL,
     Step,
     Model,
     Graph,
     GraphError,
+    Wires,
+    WireValues,
     ModelError,
     Expr,
+    Scenes,
+    Shelf,
+    SCENE_VERSION,
+    MODEL_FRAME,
+    NO_NORMAL,
+    GLTF,
+    Meshes,
+    Parts,
+    FaceEdges,
+    Engine,
+    EngineClient,
+    EngineView,
+    ENGINE_PROTOCOL,
+    PROTOCOL_FIELDS,
     registerSerializable,
 };
 
@@ -301,6 +362,7 @@ export const core = {
     Trig,
     Degrees,
     Vec,
+    Fdlibm,
 };
 export const eval_ = {
     Analyze,
@@ -313,6 +375,8 @@ export const eval_ = {
     THB,
     Fit,
     Transfinite,
+    Crossings,
+    CrossingError,
     Intersect: EvalIntersect,
     Make,
     Modify,
@@ -339,9 +403,6 @@ export const geom = {
     RevolvedSurface,
     SphericalSurface,
     SweptSurface,
-};
-export const exe = {
-    Dispatcher,
 };
 export const solid = {
     Welder,
@@ -396,7 +457,7 @@ export const model = {
     Expr,
 };
 
-const verb = { core, eval: eval_, geom, exe, solid, recipes, view, io, model };
+const verb = { core, eval: eval_, geom, solid, recipes, view, io, model };
 export default verb;
 
 // register every class so that `Deserializer.deserialize` can rebuild serialized objects

@@ -215,7 +215,7 @@ describe('Primitives', function () {
 	});
 
 	describe('the catalogue and the model', function () {
-		it('every catalogued primitive builds a closed solid with its defaults', function(){
+		it('every catalogued primitive builds a closed solid with its defaults @slow', function(){
 			this.timeout(budget(120000));
 			lib.Catalog.ENTRIES.length.should.be.above(60);
 			lib.Catalog.ENTRIES.forEach(function(e){

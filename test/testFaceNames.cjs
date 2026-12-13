@@ -37,7 +37,7 @@ function names(r) {
 describe("Face names per triangle", function(){
 	this.timeout(budget(180000));
 
-	it('names every triangle of every 507 part, in both meshes', function(){
+	it('names every triangle of every 507 part, in both meshes @slow', function(){
 		var dir = path.join(FIXTURES, '507');
 		fs.readdirSync(dir).forEach(function(f){
 			var doc = load(path.join('507', f));
@@ -47,7 +47,7 @@ describe("Face names per triangle", function(){
 		});
 	});
 
-	it('nests names through components: each instance\'s faces carry its id, and two instances share none', function(){
+	it('nests names through components: each instance\'s faces carry its id, and two instances share none @slow', function(){
 		var doc = load('formats/crank-pair.graph.json'), g = new Graph();
 		var a = names(g.evaluate(doc, { output : 'flywheel-1', resolve : resolve, mesh : 'view' }));
 		var b = names(g.evaluate(doc, { output : 'flywheel-2', resolve : resolve, mesh : 'view' }));

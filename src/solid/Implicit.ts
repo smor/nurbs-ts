@@ -2,6 +2,7 @@ import { Point } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
 import { MeshBVH } from "./MeshBVH.js";
 import { TriMesh } from "./TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /**
  * A scalar field over space whose negative set is a solid: `value(p) < 0` inside, `> 0` outside. Fields here are
@@ -128,7 +129,7 @@ export class Implicit {
                 // (q - g grad g / |grad g|^2); the first-order estimate |g| / |grad g| alone is short of the distance
                 // by up to a tenth at the walls' surfaces, which would make walls thinner than asked
                 let x = k * p[0], y = k * p[1], z = k * p[2];
-                const first = (r : [number, number, number, number]) => Math.abs( r[0] ) / Math.max( Math.hypot( r[1], r[2], r[3] ), 0.25 );
+                const first = (r : [number, number, number, number]) => Math.abs( r[0] ) / Math.max( Fdlibm.hypot( r[1], r[2], r[3] ), 0.25 );
                 const r0 = g( x, y, z );
                 const d0 = first( r0 );
                 // far from the surface the steps would wander: the estimate is enough to say so
@@ -141,19 +142,19 @@ export class Implicit {
                     x -= step * r[1]; y -= step * r[2]; z -= step * r[3];
                     r = g( x, y, z );
                 }
-                const d = Math.hypot( x - k * p[0], y - k * p[1], z - k * p[2] );
+                const d = Fdlibm.hypot( x - k * p[0], y - k * p[1], z - k * p[2] );
                 return d / k - 0.5 * w( p );
             }
         });
         switch (pattern) {
             case "gyroid" : return sheet( (x, y, z) => {
-                const sx = Math.sin( x ), cx = Math.cos( x ), sy = Math.sin( y ), cy = Math.cos( y ), sz = Math.sin( z ), cz = Math.cos( z );
+                const sx = Fdlibm.sin( x ), cx = Fdlibm.cos( x ), sy = Fdlibm.sin( y ), cy = Fdlibm.cos( y ), sz = Fdlibm.sin( z ), cz = Fdlibm.cos( z );
                 return [sx * cy + sy * cz + sz * cx, cx * cy - sz * sx, -sx * sy + cy * cz, -sy * sz + cz * cx];
             } );
             case "schwarz-p" : return sheet( (x, y, z) =>
-                [Math.cos( x ) + Math.cos( y ) + Math.cos( z ), -Math.sin( x ), -Math.sin( y ), -Math.sin( z )] );
+                [Fdlibm.cos( x ) + Fdlibm.cos( y ) + Fdlibm.cos( z ), -Fdlibm.sin( x ), -Fdlibm.sin( y ), -Fdlibm.sin( z )] );
             case "diamond" : return sheet( (x, y, z) => {
-                const sx = Math.sin( x ), cx = Math.cos( x ), sy = Math.sin( y ), cy = Math.cos( y ), sz = Math.sin( z ), cz = Math.cos( z );
+                const sx = Fdlibm.sin( x ), cx = Fdlibm.cos( x ), sy = Fdlibm.sin( y ), cy = Fdlibm.cos( y ), sz = Fdlibm.sin( z ), cz = Fdlibm.cos( z );
                 return [sx * sy * sz + sx * cy * cz + cx * sy * cz + cx * cy * sz,
                         cx * sy * sz + cx * cy * cz - sx * sy * cz - sx * cy * sz,
                         sx * cy * sz - sx * sy * cz + cx * cy * cz - cx * sy * sz,
@@ -291,7 +292,7 @@ export class Implicit {
                 const a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3];
                 const e1 = Vec.sub( V[b], V[a] ), e2 = Vec.sub( V[c], V[a] );
                 const l1 = Vec.norm( e1 ), l2 = Vec.norm( e2 );
-                const ang = l1 > 0 && l2 > 0 ? Math.acos( Math.max( -1, Math.min( 1, Vec.dot( e1, e2 ) / (l1 * l2) ) ) ) : 0;
+                const ang = l1 > 0 && l2 > 0 ? Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( e1, e2 ) / (l1 * l2) ) ) ) : 0;
                 vertex[a] = Vec.add( vertex[a], Vec.mul( ang, u ) );
                 const key = Implicit.edgeKey( a, b, n );
                 edge.set( key, Vec.add( edge.get( key ) ?? [0, 0, 0], u ) );

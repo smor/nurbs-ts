@@ -93,7 +93,7 @@ describe("verb.solid.Implicit", function(){
 		});
 	});
 
-	it("TPMS sheets are as thick as asked: measured across the sheet along its normal", function(){
+	it("TPMS sheets are as thick as asked: measured across the sheet along its normal @slow", function(){
 		this.timeout(budget(30000));
 		var w = 1.5;
 		['gyroid', 'schwarz-p', 'diamond'].forEach(function(pat){
@@ -129,7 +129,7 @@ describe("verb.solid.Implicit", function(){
 		}
 	});
 
-	it("fills a solid with a gyroid inside a skin: one closed body, the skin solid, nothing outside", function(){
+	it("fills a solid with a gyroid inside a skin: one closed body, the skin solid, nothing outside @slow", function(){
 		this.timeout(budget(60000));
 		var res = roundedBox(), skin = 1.6;
 		var m = Implicit.infill(res.mesh, { pattern : 'gyroid', cell : 10, wall : 1.2, skin : skin, blend : 1, size : 0.6 });
@@ -157,7 +157,7 @@ describe("verb.solid.Implicit", function(){
 		out.should.be.below(1e-4);
 	});
 
-	it("opens the skin on chosen faces: the lattice runs out to them, and no void is sealed", function(){
+	it("opens the skin on chosen faces: the lattice runs out to them, and no void is sealed @slow", function(){
 		this.timeout(budget(60000));
 		var res = roundedBox();
 		// the top face's triangles
@@ -186,7 +186,7 @@ describe("verb.model.Model lattices", function(){
 			output : 'lat', machine : 'sla' };
 	}
 
-	it("a lattice output: the rounded solid filled, judged on its mesh, and rebuilt only when its own values change", function(){
+	it("a lattice output: the rounded solid filled, judged on its mesh, and rebuilt only when its own values change @slow", function(){
 		this.timeout(budget(90000));
 		var model = new Model();
 		var r = model.evaluate(doc({}));

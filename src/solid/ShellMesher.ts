@@ -6,6 +6,7 @@ import { Make } from "../eval/Make.js";
 import { BrepSolid } from "./Brep.js";
 import { BrepShell, Projector, ShellBuilder, ShellFace } from "./BrepShell.js";
 import { TriMesh } from "./TriMesh.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /** How finely a shell is tessellated: by how far the mesh may stray from the exact faces, not by a grid. */
 export interface MeshTolerance {
@@ -288,7 +289,7 @@ export class ShellMesher {
             for (const f of [0.25, 0.5, 0.75]) if (Vec.dist( P( a + f * (b - a) ), Vec.lerp( f, pb, pa ) ) > tol) return true;
             if (angle < Infinity) {
                 const da = D( a ), db = D( b ), na = Vec.norm( da ), nb = Vec.norm( db );
-                if (na > 0 && nb > 0 && Math.acos( Math.max( -1, Math.min( 1, Vec.dot( da, db ) / (na * nb) ) ) ) > angle) return true;
+                if (na > 0 && nb > 0 && Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( da, db ) / (na * nb) ) ) ) > angle) return true;
             }
             return false;
         };

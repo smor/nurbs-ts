@@ -2,6 +2,7 @@ import { KnotArray, NurbsCurveData, NurbsSurfaceData, Point } from "../core/Data
 import { Mat } from "../core/Mat.js";
 import { Vec } from "../core/Vec.js";
 import { Eval } from "./Eval.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 /** Options for `Fair.curve`. */
 export interface FairCurveOptions {
@@ -201,7 +202,7 @@ export class Fair {
     public static legendre( m : number ) : [Array<number>, Array<number>] {
         const xs : Array<number> = [], ws : Array<number> = [];
         for (let i = 1; i <= m; i++) {
-            let x = Math.cos( Math.PI * (i - 0.25) / (m + 0.5) ), dp = 0;
+            let x = Fdlibm.cos( Math.PI * (i - 0.25) / (m + 0.5) ), dp = 0;
             for (let it = 0; it < 100; it++) {
                 let p0 = 1, p1 = x;
                 for (let k = 2; k <= m; k++) { const p2 = ((2 * k - 1) * x * p1 - (k - 1) * p0) / k; p0 = p1; p1 = p2; }

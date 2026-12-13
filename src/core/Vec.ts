@@ -1,13 +1,14 @@
 import { ArrayExtensions } from "./ArrayExtensions.js";
 import { Constants } from "./Constants.js";
 import { Point, Vector } from "./Data.js";
+import { Fdlibm } from "./Fdlibm.js";
 
 // Tools for working with vectors
 
 export class Vec {
 
     public static angleBetween(a : Array<number>, b : Array<number>) : number{
-        return Math.acos( Vec.dot(a, b) / ( Vec.norm(a) * Vec.norm(b) )  );
+        return Fdlibm.acos( Vec.dot(a, b) / ( Vec.norm(a) * Vec.norm(b) )  );
     }
 
     public static positiveAngleBetween(a : Array<number>, b : Array<number>, n : Array<number>) : number{
@@ -21,7 +22,7 @@ export class Vec {
         const sina = Vec.norm(nab) / abl;
         const cosa = adb / abl;
 
-        const w = Math.atan2( sina, cosa );
+        const w = Fdlibm.atan2( sina, cosa );
         const s = Vec.dot(n, nab);
 
         if (Math.abs(s) < Constants.EPSILON) return w;
@@ -40,7 +41,7 @@ export class Vec {
         const sina = Vec.norm(nab) / abl;
         const cosa = adb / abl;
 
-        const w = Math.atan2( sina, cosa );
+        const w = Fdlibm.atan2( sina, cosa );
         const s = Vec.dot(n, nab);
 
         return s > 0.0 ? w : 2 * Math.PI - w;
@@ -48,7 +49,7 @@ export class Vec {
 
     public static angleBetweenNormalized2d(a : Array<number>, b : Array<number>) : number {
         const perpDot = a[0] * b[1]-a[1] * b[0];
-        return Math.atan2(perpDot, Vec.dot(a, b));
+        return Fdlibm.atan2(perpDot, Vec.dot(a, b));
     }
 
     public static domain(a : Array<number>) : number {

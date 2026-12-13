@@ -30,7 +30,7 @@ function builds(prefix, output, volume, rel) {
 describe("507 regressions (test/fixtures/507)", function () {
 	this.timeout(budget(120000));
 
-	it('A: a pin on a face it only partly covers, over a window (#59)', function () {
+	it('A: a pin on a face it only partly covers, over a window (#59) @slow', function () {
 		builds('A', 'wheel', wheel);
 		builds('A', 'flywheel', wheel + pin);
 		var r = builds('A', 'flywheel-overlap', null);
@@ -51,12 +51,12 @@ describe("507 regressions (test/fixtures/507)", function () {
 		builds('C', 'flange-tube', v);
 	});
 
-	it('D: windows cut one by one, and a union of disjoint windows (#62)', function () {
+	it('D: windows cut one by one, and a union of disjoint windows (#62) @slow', function () {
 		builds('D', 'one-by-one-2', PI * 35 * 35 * 6 - 2 * win);
 		builds('D', 'union-of-2', 2 * (46 / 360) * PI * (29 * 29 - 9 * 9) * 8);
 	});
 
-	it('D: windows cut one after another skip the pairs of faces that cannot meet on the result (#66)', function () {
+	it('D: windows cut one after another skip the pairs of faces that cannot meet on the result (#66) @slow', function () {
 		// pairs of faces from two different windows are skipped, unless their faces coincide (all the hubs lie on one
 		// cylinder): the pairs intersected no longer grow with the square of the windows (61, 238, 531 before)
 		var pairs = [2, 4, 6].map(function (n) {
@@ -95,7 +95,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 	it('E: a union of solids sharing their top and bottom planes (#63)', function () {
 		builds('E', 'rim-spoke', PI * (35 * 35 - 29 * 29) * 6 + (14 / 360) * PI * 29 * 29 * 6);
 	});
-	it('G: extrusions meeting on a cap plane or a side plane: stacked layers, a bar on a hub, a hub on an arm, aligned bores, a T plate (#104, #101)', function () {
+	it('G: extrusions meeting on a cap plane or a side plane: stacked layers, a bar on a hub, a hub on an arm, aligned bores, a T plate (#104, #101) @slow', function () {
 		// a trimmed face's surface runs on past its outline: the region beside a layer is not on it, and a branch along
 		// a layer's edge takes the edge's points
 		var line = function (to) { return { type : 'line', to : to }; };
@@ -181,7 +181,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 			r.result.report.volume.should.be.approximately(c[1], 1e-3 * c[1]);
 		});
 	});
-	it('I: a boss over a plate\'s hole, and an arm with a hole halfway up a bored hub (#121)', function () {
+	it('I: a boss over a plate\'s hole, and an arm with a hole halfway up a bored hub (#121) @slow', function () {
 		var line = function (to) { return { type : 'line', to : to }; };
 		var circ = function (r, c) { return { kind : 'circle', center : c || [0, 0], r : r }; };
 		var cyl = function (radius, height) { return { type : 'primitive/cylinder', in : { radius : radius, height : height } }; };
@@ -242,7 +242,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 		r.result.report.volume.should.be.approximately(exact, 3e-3 * exact);
 		r.export.mesh.signedVolume().should.be.approximately(exact, 3e-3 * exact);
 	});
-	it('M: a boss under or over a small hole of an extrusion, flush with its cap (#133 B)', function () {
+	it('M: a boss under or over a small hole of an extrusion, flush with its cap (#133 B) @slow', function () {
 		// the hole's rim is sampled a sixteenth of a turn per chord, and its chords sag from it by about 5 % of their
 		// length: the boss's cap meets the hole along the rim, so its cut takes the rim's points, found on the rim
 		// itself rather than on its chords
@@ -271,7 +271,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 		// a plate with one hole, a wide boss over it, holes from r 0.8 up
 		[0.8, 1.4].forEach(function (hr) { check(build(sq, [circ(hr)], 6, 7, 5), 1600 * 6 - PI * hr * hr * 6 + PI * 49 * 5); });
 	});
-	it('K: overlapping blind pockets of one depth, cut one after the other (#120)', function () {
+	it('K: overlapping blind pockets of one depth, cut one after the other (#120) @slow', function () {
 		var square = function (s, c, deg) {
 			var a = deg * PI / 180, p = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { return [c[0] + s / 2 * (q[0] * Math.cos(a) - q[1] * Math.sin(a)), c[1] + s / 2 * (q[0] * Math.sin(a) + q[1] * Math.cos(a))]; });
 			return { kind : 'path', start : p[0], segments : [1, 2, 3, 0].map(function (i) { return { type : 'line', to : p[i] }; }) };
@@ -343,7 +343,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 		arc(15, 0.05, 13, 2.5, 40);
 	});
 
-	it('N to R: solids meeting along a shared edge or flush faces close, their print meshes too (#166)', function () {
+	it('N to R: solids meeting along a shared edge or flush faces close, their print meshes too (#166) @slow', function () {
 		// (in test/fixtures/export-open: their circles' sides are two halves that keep one name, #122, which the face
 		// names' sweep of the 507 fixtures does not expect)
 		var open = path.join(__dirname, 'fixtures', 'export-open');

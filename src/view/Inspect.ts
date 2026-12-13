@@ -8,6 +8,8 @@ import { BooleanResult, BrepBoolean } from "../solid/BrepBoolean.js";
 import { MeshBVH } from "../solid/MeshBVH.js";
 import { SurfaceLoops } from "../solid/SurfaceLoops.js";
 import { TriMesh } from "../solid/TriMesh.js";
+import { FaceEdges } from "../solid/FaceEdges.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // What a viewer draws, as plain arrays: no rendering library, so it can be built in a worker or in Node and checked.
 //
@@ -181,57 +183,19 @@ export class Inspect {
         } );
 
         // edges, from each face's boundary loops in (u, v): a segment along a periodic side of the domain is a seam,
-        // along another side of the domain a natural edge, and anywhere else a trim
+        // along another side of the domain a natural edge, and anywhere else a trim. One recipe for the edges, the
+        // engine's scenes' and these (FaceEdges.lines, #194): every sample one segment on the result's own mesh, each run
+        // thinned to the tolerance on a lean mesh
         const trim = Inspect.lines( "Trim edges", COLORS.trim, true );
         const natural = Inspect.lines( "Natural edges", COLORS.natural, true );
         const seam = Inspect.lines( "Seams", COLORS.seam, true ); seam.dashed = true;
         const filletEdges = Inspect.lines( "Fillets", COLORS.fillet, true );
+        const walked = FaceEdges.lines( r, lean );
+        trim.positions = walked.trim.positions; trim.indices = walked.trim.indices;
+        natural.positions = walked.natural.positions; natural.indices = walked.natural.indices;
+        seam.positions = walked.seam.positions; seam.indices = walked.seam.indices;
         const items : Array<ViewItem> = r.faces.map( (f, fi) => {
-            const s = f.surface;
-            const d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
-            const per = [Analyze.isRationalSurfaceClosed( s, true ), Analyze.isRationalSurfaceClosed( s, false )];
-            const tol = 1e-9 * (1 + Math.abs( d[1] - d[0] ) + Math.abs( d[3] - d[2] ));
-            const on = (uv : Array<number>) => [Math.abs( uv[0] - d[0] ) < tol || Math.abs( uv[0] - d[1] ) < tol,
-                                              Math.abs( uv[1] - d[2] ) < tol || Math.abs( uv[1] - d[3] ) < tol];
-            // sides of the domain that collapse to a point: the mesh fans out from there, and those fan edges are no edges
-            const pole = (f : (t : number) => Point) => { const a = f( 0 ); for (let k = 1; k <= 6; k++) if (Vec.dist( a, f( k / 6 ) ) > 1e-9 * (1 + Vec.norm( a ))) return false; return true; };
-            const poleSide = [pole( t => Eval.rationalSurfacePoint( s, d[0], d[2] + (d[3] - d[2]) * t ) ), pole( t => Eval.rationalSurfacePoint( s, d[1], d[2] + (d[3] - d[2]) * t ) ),
-                            pole( t => Eval.rationalSurfacePoint( s, d[0] + (d[1] - d[0]) * t, d[2] ) ), pole( t => Eval.rationalSurfacePoint( s, d[0] + (d[1] - d[0]) * t, d[3] ) )];
-            const atPole = (uv : Array<number>) => (poleSide[0] && Math.abs( uv[0] - d[0] ) < tol) || (poleSide[1] && Math.abs( uv[0] - d[1] ) < tol)
-                || (poleSide[2] && Math.abs( uv[1] - d[2] ) < tol) || (poleSide[3] && Math.abs( uv[1] - d[3] ) < tol);
-            const edges = { trim : 0, natural : 0, seam : 0 }; // lengths
-            // (lean: each run of one kind as a polyline, thinned to the tolerance)
-            let run : { layer : IndexedLayer, pts : Array<Point> } | null = null;
-            const flush = () => { if (run != null && lean != null) Inspect.polyline( run.layer, Inspect.thin( run.pts, lean ) ); run = null; };
-            const step = Math.max( Math.abs( d[1] - d[0] ), Math.abs( d[3] - d[2] ) ) / 96;
-            for (const loop of f.loops) for (let k = 0; k < loop.length; k++) {
-                const a = loop[k], c = loop[(k + 1) % loop.length];
-                if (atPole( a ) || atPole( c )) continue;
-                const oa = on( a ), oc = on( c );
-                const alongU = oa[0] && oc[0] && Math.abs( a[0] - c[0] ) < tol, alongV = oa[1] && oc[1] && Math.abs( a[1] - c[1] ) < tol;
-                const kind : "trim" | "natural" | "seam" = alongU || alongV ? ((alongU && per[0]) || (alongV && per[1]) ? "seam" : "natural") : "trim";
-                // a seam is the same curve on both of its sides of the domain: draw it from the lower side only
-                if (kind == "seam" && (alongU ? Math.abs( a[0] - d[1] ) < tol : Math.abs( a[1] - d[3] ) < tol)) continue;
-                const layer = kind == "trim" ? trim : kind == "seam" ? seam : natural;
-                // a side of the domain can be long in (u, v) and still a curve in space: sample it
-                const n = Math.max( 1, Math.ceil( Math.hypot( c[0] - a[0], c[1] - a[1] ) / step ) );
-                let prev = Eval.rationalSurfacePoint( s, a[0], a[1] );
-                for (let j = 1; j <= n; j++) {
-                    const t = j / n;
-                    const p = Eval.rationalSurfacePoint( s, a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t );
-                    const len = Vec.dist( prev, p );
-                    if (len > 1e-12) { // nothing at a pole
-                        edges[kind] += len;
-                        if (lean == null) Inspect.segment( layer, prev, p );
-                        else {
-                            if (run == null || run.layer != layer || Vec.dist( run.pts[run.pts.length - 1], prev ) > 1e-9 * (1 + Vec.norm( prev ))) { flush(); run = { layer : layer, pts : [prev] }; }
-                            run.pts.push( p );
-                        }
-                    }
-                    prev = p;
-                }
-            }
-            flush();
+            const s = f.surface, edges = walked.lengths[fi];
             const facts : Array<[string, string]> = [
                 ["Face", f.name != "" ? f.name : "face " + f.face],
                 ["From", f.solid < 0 ? "a rolling-ball fillet" : "solid " + f.solid + ", face " + f.face],
@@ -366,7 +330,7 @@ export class Inspect {
         const near = Transfinite.distances( P, at ).filter( v => v < 1e-9 ).length;
         const step = near >= 2 ? 1e-2 : 3 * h;
         const cx = P.reduce( (s, v) => s + v[0], 0 ) / P.length, cy = P.reduce( (s, v) => s + v[1], 0 ) / P.length;
-        const toC = Math.hypot( cx - at[0], cy - at[1] );
+        const toC = Fdlibm.hypot( cx - at[0], cy - at[1] );
         const x0 = toC > step ? at[0] + step * (cx - at[0]) / toC : at[0], y0 = toC > step ? at[1] + step * (cy - at[1]) / toC : at[1];
         const E = (dx : number, dy : number) => Transfinite.evaluate( ribbons, [x0 + dx * h, y0 + dy * h], P );
         const c = E( 0, 0 ), xp = E( 1, 0 ), xm = E( -1, 0 ), yp = E( 0, 1 ), ym = E( 0, -1 );
@@ -438,7 +402,7 @@ export class Inspect {
             if (l == 0) continue;
             for (let k = 0; k < 3; k++) {
                 const e1 = Vec.normalized( Vec.sub( p[(k + 1) % 3], p[k] ) ), e2 = Vec.normalized( Vec.sub( p[(k + 2) % 3], p[k] ) );
-                const angle = Math.acos( Math.max( -1, Math.min( 1, Vec.dot( e1, e2 ) ) ) );
+                const angle = Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( e1, e2 ) ) ) );
                 nrm[t[k]] = Vec.add( nrm[t[k]], Vec.mul( angle / l, fn ) );
             }
         }

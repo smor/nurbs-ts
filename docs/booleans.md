@@ -44,6 +44,14 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
        changes sign there, and taken as it is it would turn each step past the point back.
      - A loop that the grid finds but resolves with fewer than 24 vertices is traced again, finer, so it can trim a
        face.
+     - **Branches from the sides of the domains** (#250). Every open branch ends on a side of a domain, so where a
+       side of one face (an isocurve at the domain's edge, not a seam nor a pole) crosses the other surface
+       (`Intersect.curveAndSurface`), a branch starts. Each crossing that no branch found yet passes through is traced
+       from, however short the branch: the meshes step over a branch shorter than their cells (a slab's side cutting
+       0.9 mm off a box's corner, a cone's side cutting a groove's corner, 0.05 mm). A step of the tracer that would
+       leave a domain is cut short where it reaches the side, so a branch shorter than one step is traced, not given
+       up at its first point. A branch through such a crossing is kept however short, where a branch that gets
+       nowhere is otherwise dropped as a touch. The fuzz test (`scripts/fuzz-booleans.mjs`) found the box case.
    * **Refine each point.** The three-plane Newton step moves the point to where the two tangent planes and the plane
      normal to both meet, then maps that move back to `(u, v)` on each surface. The iteration keeps the parameters on
      both surfaces. These parameter-space images of the curve are the "pcurves" that trimming needs. Periodic
@@ -403,10 +411,10 @@ What keeps those down:
   only where that is not close enough.
 
 Limits: a ball corner gets about 190 triangles at 0.02 mm, where equilateral triangles at the sag bound would take
-about 120. Building the exact shell is still the longer part, a few seconds on a filleted part. Where windows cut a
-disc as sectors from its centre one at a time (507's fixture D, `one-by-one-4` and `one-by-one-6`), a vertex of the
-analysis mesh at the disc's centre lies 0.06 mm off it, and the shell's seam cut starts there: two of its loops do not
-close, and its export mesh has four open edges. The shell's checks do not catch it yet (every edge is used twice).
+about 120. Building the exact shell is still the longer part, a few seconds on a filleted part. Windows cut in a
+disc as sectors from its centre one at a time (507's fixture D, `one-by-one-4` and `one-by-one-6`) left four open
+edges at the disc's centre until the Boolean fixes of #236 to #266; their print meshes are now closed 2-manifolds
+that manifold-3d accepts (test/testEngine.cjs, "manifold print meshes").
 
 ## Seams of surfaces of revolution
 
@@ -643,6 +651,15 @@ nature, which is the honest answer.
   difference are all watertight and agree with manifold-3d.
 * Rim notches: branches meet at triple points. The result is watertight, and manifold-3d agrees on its genus and
   volume.
+* **Fuzz test** (`scripts/fuzz-booleans.mjs`, #250, not part of `npm run check`: about 3 s to a minute a case).
+  Two solids from a library of ten (box, slab, cylinder, disc, sphere, cone, torus, capsule, a groove section, a
+  pointed cone) are posed against each other by a seeded generator: at random, and at the poses that break kernels
+  (axes and multiples of 15°, 1e-7° and 1e-4° off them, faces flush). Each case runs union, common part and both
+  differences, in both orders where it matters, and passes when none throws or is visual, every result and print mesh
+  is a closed 2-manifold, and the exact volumes (`Graph.massProperties`) keep inclusion-exclusion and
+  V(A − B) = V(A) − V(A ∩ B) to 1e-4 of the larger operand. Failing cases are written as graph documents
+  (`--out`), and `--replay` runs one again. Known gaps it reports today: a sphere's and a capsule's exact shell (one
+  face closing on itself) have no measurable mass, and a cylinder's exact volume is 1e-4 short.
 
 ## Limits (next steps)
 

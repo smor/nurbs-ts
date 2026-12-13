@@ -2,6 +2,7 @@ import { NurbsCurveData, NurbsSurfaceData, Point, Vector } from "../core/Data.js
 import { Vec } from "../core/Vec.js";
 import { Eval } from "./Eval.js";
 import { Fit } from "./Fit.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // Options shared by the offset functions.
 export interface OffsetOptions {
@@ -128,7 +129,7 @@ export class Offset {
         const u0 = surface.knotsU[0], u1 = surface.knotsU[surface.knotsU.length - 1];
         const v0 = surface.knotsV[0], v1 = surface.knotsV[surface.knotsV.length - 1];
         for (let k = 1; k <= 6; k++) {
-            const e = Math.pow( 10, -7 + k );
+            const e = Fdlibm.pow( 10, -7 + k );
             const uu = Math.min( Math.max( u, u0 + e * (u1 - u0) ), u1 - e * (u1 - u0) );
             const vv = Math.min( Math.max( v, v0 + e * (v1 - v0) ), v1 - e * (v1 - v0) );
             n = Eval.rationalSurfaceNormal( surface, uu, vv );

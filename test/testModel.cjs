@@ -32,6 +32,9 @@ describe("verb.model.Expr", function(){
 		(function(){ Expr.evaluate('1 / (2 - 2)', {}); }).should.throw(/division by zero/);
 		(function(){ Expr.evaluate('sqrt(-1)', {}); }).should.throw(/not a finite number/);
 		(function(){ Expr.evaluate('foo(1)', {}); }).should.throw(/unknown function "foo"/);
+		// a name only Object.prototype has is no function of expressions (#322: it used to reach the prototype's method)
+		(function(){ Expr.evaluate('toString(1)', {}); }).should.throw(/unknown function "toString"/);
+		(function(){ Expr.evaluate('constructor + 1', {}); }).should.throw(/unknown name "constructor"/);
 		(function(){ Expr.evaluate('min()', {}); }).should.throw(/takes 1 or more/);
 		(function(){ Expr.evaluate('atan2(1)', {}); }).should.throw(/takes 2 argument/);
 		(function(){ Expr.evaluate('(1 + 2', {}); }).should.throw(/expected "\)"/);
@@ -226,7 +229,7 @@ describe("verb.model.Model", function(){
 		bad(function(d){ d.features.block.min = [0, 0, {}]; }).should.throw(/must be a number or an expression/);
 	});
 
-	it('moves a rounded solid: the round of the moved solid, its fillets named through the move, radii scaled with it', function(){
+	it('moves a rounded solid: the round of the moved solid, its fillets named through the move, radii scaled with it @slow', function(){
 		var r0 = new Model().evaluate(bracket());
 		var v0 = r0.result.report.volume;
 		// a quarter turn about z and a shift: the same solid, its fillets now named after the moved faces
@@ -265,7 +268,7 @@ describe("verb.model.Model", function(){
 		stretched.faceNames.should.containEql('placed/big/round(block.+z|peg.tube)');
 	});
 
-	it('rounds first, then drills: the rounded solid is a stage of its own, the same solid as rounding after the cut', function(){
+	it('rounds first, then drills: the rounded solid is a stage of its own, the same solid as rounding after the cut @slow', function(){
 		var exact = function(m){ return lib.ShellBuilder.volume(lib.ShellBuilder.fromResult(m.result)); };
 		var parts = function(x){ return {
 			body : { type : 'box', min : [0, 0, 0], max : [40, 28, 20] },
@@ -386,7 +389,7 @@ describe("verb.model.Model shells", function(){
 		outside.verdict.reasons.join(' ').should.match(/the shell "hollow" is .* thick at its thinnest \(2 asked\)/);
 	});
 
-	it('shells a mug with a curved handle, open at the rim, rounded inside and out', function(){
+	it('shells a mug with a curved handle, open at the rim, rounded inside and out @slow', function(){
 		var r = new Model().evaluate({ version : 1, features : {
 			cup : { type : 'cylinder', from : [0, 0, 0], to : [0, 0, 40], radius : 15 },
 			handle : { type : 'pipe', through : [[8, 0, 30], [24, 0, 29], [27, 0, 19], [8, 0, 12]], radius : 3 },

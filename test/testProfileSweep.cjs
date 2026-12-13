@@ -218,7 +218,7 @@ describe("Profile sweep (#134)", function () {
 		should.exist(shell);
 	});
 
-	it('places a cone at both ends of a groove along a helix, cut into a drum: on the cones\' union within 0.05 mm', function () {
+	it('places a cone at both ends of a groove along a helix, cut into a drum: on the cones\' union within 0.05 mm @slow', function () {
 		// (starting off the blank's seams, which a cone's axis there would meet)
 		var R = 16, rise = 20, turns = 0.75, w = 2 * PI * turns, th0 = 0.35;
 		var place = function (end) {
@@ -240,10 +240,28 @@ describe("Profile sweep (#134)", function () {
 			blank : { type : 'profile/extrude', in : { profile : { outer : circle(0, 0, 16) }, height : 40, z : -10 } },
 			drum : { type : 'boolean/difference', in : { from : '@blank', minus : '@groove' } },
 		}, outputs : { drum : '@drum' } };
-		var res = new Graph().evaluate(doc, { mesh : 'print' });
+		var G = new Graph(), res = G.evaluate(doc, { mesh : 'print' });
 		made(res.verdict);
 		var mine = res.export.mesh;
 		mine.checkClosedManifold().closedManifold.should.be.true();
+		// every face of the exact shell faces out: its loops, through their p-curves, enclose the face counter-clockwise
+		// in (u, v) when the surface's own normal points out, clockwise when it points in. The cone's sides at both ends
+		// keep a sliver 0.01 mm wide along the helical floor, whose sense a vote of its triangles got wrong (#250).
+		var shell = G.shellOf(res);
+		shell.faces.forEach(function (F, fi) {
+			var area = 0;
+			F.loops.forEach(function (l) {
+				var pts = [];
+				l.edges.forEach(function (x) {
+					var pc = shell.edges[x[0]].pcurves[x[1] ? 0 : 1], k0 = pc.knots[0], k1 = pc.knots[pc.knots.length - 1], q = [];
+					for (var i = 0; i <= 400; i++) q.push(lib.Eval.rationalCurvePoint(pc, k0 + (k1 - k0) * i / 400));
+					if (!x[1]) q.reverse();
+					pts.push.apply(pts, q.slice(0, -1));
+				});
+				pts.forEach(function (p, i) { var r = pts[(i + 1) % pts.length]; area += 0.5 * (p[0] * r[1] - p[1] * r[0]); });
+			});
+			(F.sameSense ? area : -area).should.be.above(0, 'face ' + fi + ' (' + F.name + ')');
+		});
 		// 507's build, with the same cones at the ends; in the drum, where the groove is (the cones turning with the
 		// drum reach further than the section past r = 17, outside it)
 		var stations = Array.from({ length : 181 }, function (_, i) { var t = i / 180; return [R * Math.cos(th0 + w * t), R * Math.sin(th0 + w * t), rise * t]; });
@@ -263,7 +281,7 @@ describe("Profile sweep (#134)", function () {
 		worst.should.be.below(0.05);
 	});
 
-	it("unites a cone placed at a groove's end with the groove, and cuts both ends' cones and the groove from the drum: closed (#163)", function () {
+	it("unites a cone placed at a groove's end with the groove, and cuts both ends' cones and the groove from the drum: closed (#163) @slow", function () {
 		// 507's cutter section and cone on a flat arc (the cone's flat tip on the groove's floor, the end cap through
 		// the tip's centre), its seam turned 90°, 30° or after the groove, or the union the other way round
 		var variant = function (degrees, swap) {
@@ -311,7 +329,7 @@ describe("Profile sweep (#134)", function () {
 		worst.should.be.below(0.05);
 	});
 
-	it("meshes the cone united with the groove for export, closed, whatever way its seam is turned (#234)", function () {
+	it("meshes the cone united with the groove for export, closed, whatever way its seam is turned (#234) @slow", function () {
 		// the tip's boundary runs straight through its centre, a pole of the disc: the disc's seam is cut there or
 		// nowhere, on the side the face lies, not where the angle sampled at the centre happens to point
 		[32.5, 45, 62.5, 190, 202.5, 270, 290, 340].forEach(function (degrees) {
@@ -327,7 +345,7 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
-	it("unites the cone with the groove when the groove's end plane holds the cone's seam meridian: closed, the volume as turned a quarter (#233)", function () {
+	it("unites the cone with the groove when the groove's end plane holds the cone's seam meridian: closed, the volume as turned a quarter (#233) @slow", function () {
 		// turned 0° or 180°, the cone's seam meridian lies in the groove's end plane: the plane cuts the tip disc along
 		// a diameter through its centre and along the seam, and meets the cone's side along the seam. The disc's mesh
 		// keeps the triangle that closes it against the plane where the cut runs out of the centre, and the exact
@@ -354,7 +372,7 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
-	it("exports the cone united with the groove when its seam is a hair off the end plane: closed, the volume as turned a quarter (#243)", function () {
+	it("exports the cone united with the groove when its seam is a hair off the end plane: closed, the volume as turned a quarter (#243) @slow", function () {
 		// turned 1e-5° to 0.01°, the plane meets the cone's side along a meridian 4e-7 to 4e-4 mm from its seam: the
 		// side keeps a sliver between them, which the export meshes as it is, on the side of the seam where it lies
 		var run = function (degrees, swap) {
@@ -375,7 +393,7 @@ describe("Profile sweep (#134)", function () {
 		});
 	});
 
-	it("exports the cone united with the groove with one volume whatever its seam turn, to 1e-4 on the print mesh (#238)", function () {
+	it("exports the cone united with the groove with one volume whatever its seam turn, to 1e-4 on the print mesh (#238) @slow", function () {
 		// at 10° and 77.5° the print mesh held 1770.47 mm3, at 7.5° and 300° 1771.36 to 1771.51 (the exact shell, about
 		// 1771.85 at every turn): the cone's seam cuts its ring with the groove at another place, and each piece's
 		// samples followed its knots and where it started. Edges are now sampled by their own shape, and within the
@@ -397,7 +415,28 @@ describe("Profile sweep (#134)", function () {
 		(Math.max.apply(null, volumes) / Math.min.apply(null, volumes) - 1).should.be.below(1e-4);
 	});
 
-	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box", function () {
+	it("unites the groove with the cone tilted 20° to 22° off upright: closed, where the cone's side cuts the groove's corners off (#250)", function () {
+		// the cone's side cuts the corners where the groove's end plane, floor and walls meet: branches of 0.05 to 0.2
+		// mm, shorter than a tracing step. Tracing them from where a face's side crosses the other surface found them,
+		// but the first step left the face and the trace gave up there, or a branch the meshes had found was dropped
+		// as one that "gets nowhere"
+		this.timeout(budget(120000));
+		var volumes = [];
+		[-20, -21, -22].forEach(function (degrees) {
+			var d = JSON.parse(JSON.stringify(arc));
+			d.nodes.turned_start.in.degrees = 30;
+			d.nodes.upright_start.in.degrees = degrees;
+			var res = new Graph().evaluate(d, { mesh : 'print' });
+			res.verdict.kind.should.not.equal('visual', degrees + '°');
+			res.result.mesh.checkClosedManifold().closedManifold.should.be.true();
+			res.export.mesh.checkClosedManifold().closedManifold.should.be.true();
+			volumes.push(res.export.mesh.signedVolume());
+		});
+		// a degree's tilt moves little of the cone out of the groove: the volumes are close, and none lost a piece
+		(Math.max.apply(null, volumes) / Math.min.apply(null, volumes) - 1).should.be.below(0.01);
+	});
+
+	it("cuts 167's groove into its drum: closed, genus 1, on the cones' union within 0.05 mm, the hull-of-cones build's volume and box @slow", function () {
 		// (with 15° blends: 167's own 10° fold the section over, below)
 		var blend = 15, N = 256;
 		var doc = { version : 2, nodes : {

@@ -1,3 +1,4 @@
+import { Fdlibm } from "./Fdlibm.js";
 // Angles in degrees, turned into sines and cosines exactly where the result is a double (#231).
 
 /** A sine and a cosine. */
@@ -12,7 +13,7 @@ const RADIANS_PER_DEGREE = Math.PI / 180;
  * quarter turn maps a point on a grid exactly onto the grid.
  *
  * Method: the angle is reduced exactly to r in [-45°, 45°] about the nearest quarter turn q (`d % 360` is exact, and so is
- * `d - 90 q` by Sterbenz's lemma, since the two are within a factor of 2), then `Math.sin` and `Math.cos` are taken of r
+ * `d - 90 q` by Sterbenz's lemma, since the two are within a factor of 2), then `Fdlibm.sin` and `Fdlibm.cos` are taken of r
  * only, and the quadrant swaps and signs them. This is the reduction of `sinpi`/`cospi` in IEEE 754-2008 (section 9.2) and
  * C23 (7.12.4), with the period in degrees.
  */
@@ -30,8 +31,8 @@ export class Degrees {
         const q = Math.round( d / 90 );
         const r = d - 90 * q;
         // sin and cos of the reduced angle: exact at 0 and at ±30 (sin ±0.5), Math's elsewhere
-        const s = r == 0 ? 0 : r == 30 ? 0.5 : r == -30 ? -0.5 : Math.sin( r * RADIANS_PER_DEGREE );
-        const c = r == 0 ? 1 : Math.cos( r * RADIANS_PER_DEGREE );
+        const s = r == 0 ? 0 : r == 30 ? 0.5 : r == -30 ? -0.5 : Fdlibm.sin( r * RADIANS_PER_DEGREE );
+        const c = r == 0 ? 1 : Fdlibm.cos( r * RADIANS_PER_DEGREE );
         const k = ((q % 4) + 4) % 4;
         const [sin, cos] = k == 0 ? [s, c] : k == 1 ? [c, -s] : k == 2 ? [-s, -c] : [-c, s];
         // -0 becomes 0, so a turned coordinate never prints as -0
@@ -52,7 +53,7 @@ export class Degrees {
      * @returns the 3 by 3 matrix, by rows
      */
     public static rotation( axis : Array<number>, degrees : number ) : Array<Array<number>> {
-        const len = Math.hypot( axis[0], axis[1], axis[2] );
+        const len = Fdlibm.hypot( axis[0], axis[1], axis[2] );
         const [x, y, z] = axis.map( v => v / len );
         const { sin : s, cos : c } = Degrees.sinCos( degrees ), t = 1 - c;
         return [[x * x + c * (y * y + z * z), t * x * y - s * z, t * x * z + s * y],

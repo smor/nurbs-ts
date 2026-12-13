@@ -10,6 +10,7 @@ import { BrepBoolean } from "./BrepBoolean.js";
 import { BrepFace, BrepSolid, FaceCut } from "./Brep.js";
 import { Fillet, FilletResult, FilletSection, FilletShape, FilletSide } from "./Fillet.js";
 import { IntersectionCurve, SurfaceIntersect } from "./SurfaceIntersect.js";
+import { Fdlibm } from "../core/Fdlibm.js";
 
 // A point where a blend along an open edge is trimmed: its position across the blend (t, 0 on face A's side and 1 on
 // face B's) and along it (s, the distance along the edge), and, at t = 0 or 1, its parameters on that face.
@@ -758,7 +759,7 @@ export class FilletCorner {
             // midpoint to the centroid of the boundary, over the hexagon's inradius
             const all = ([] as Array<Point>).concat( ...sides );
             const g = Vec.mul( 1 / all.length, all.reduce( (a, p) => Vec.add( a, p ), [0, 0, 0] as Point ) );
-            const inr = 0.5 / Math.tan( Math.PI / sides.length );
+            const inr = 0.5 / Fdlibm.tan( Math.PI / sides.length );
             ribbons.forEach( (rb, j) => {
                 const pts = sides[j], mid = pts[pts.length >> 1];
                 const f = Vec.dist( mid, g ) / inr / lambda;
@@ -929,13 +930,13 @@ export class FilletCorner {
             if (len < 1e-12) return 0;
             const un = Vec.mul( 1 / len, u );
             // the two spokes either side of the point's direction, and the section's distance between them
-            const ang = (a : Point, b : Point) => Math.atan2( Vec.norm( Vec.cross( a, b ) ), Vec.dot( a, b ) );
+            const ang = (a : Point, b : Point) => Fdlibm.atan2( Vec.norm( Vec.cross( a, b ) ), Vec.dot( a, b ) );
             for (let k = 0; k < m; k++) {
                 const a = ang( dirs[k], dirs[k + 1] ), x = ang( dirs[k], un ), y = ang( un, dirs[k + 1] );
                 if (Math.abs( x + y - a ) > 1e-9 * Math.max( 1, a )) continue;
                 // the section's distance at that angle, on the chord between the spokes' ends
-                const sd = Vec.norm( spokes[k] ) * Vec.norm( spokes[k + 1] ) * Math.sin( a ) /
-                           Math.max( 1e-300, Vec.norm( spokes[k] ) * Math.sin( x ) + Vec.norm( spokes[k + 1] ) * Math.sin( y ) );
+                const sd = Vec.norm( spokes[k] ) * Vec.norm( spokes[k + 1] ) * Fdlibm.sin( a ) /
+                           Math.max( 1e-300, Vec.norm( spokes[k] ) * Fdlibm.sin( x ) + Vec.norm( spokes[k + 1] ) * Fdlibm.sin( y ) );
                 return Math.max( 0, -side * (len - sd) );
             }
             return 0;
@@ -1054,9 +1055,9 @@ export class FilletCorner {
             // (w_j w_k)^2 (Nielsen's side-vertex weights: 1 on that side, 0 on the others)
             if (bends.length == 3) {
                 let sum = 0.0, shift : Point = [0, 0, 0];
-                for (const b of bends) sum += Math.pow( w[b.i] * w[b.j], 2 );
+                for (const b of bends) sum += Fdlibm.pow( w[b.i] * w[b.j], 2 );
                 for (const b of bends) {
-                    const wt = Math.pow( w[b.i] * w[b.j], 2 ) / sum;
+                    const wt = Fdlibm.pow( w[b.i] * w[b.j], 2 ) / sum;
                     const dir = Vec.add( Vec.mul( w[b.i], d[b.i] ), Vec.mul( w[b.j], d[b.j] ) );
                     const phi = FilletCorner.angle( d[b.i], dir ) / b.total;
                     shift = Vec.add( shift, Vec.mul( wt, FilletCorner.lookup( b, phi ) ) );
@@ -1084,7 +1085,7 @@ export class FilletCorner {
 
     // The angle between two vectors, robust where they are parallel.
     private static angle( a : Point, b : Point ) : number {
-        return Math.atan2( Vec.norm( Vec.cross( a, b ) ), Vec.dot( a, b ) );
+        return Fdlibm.atan2( Vec.norm( Vec.cross( a, b ) ), Vec.dot( a, b ) );
     }
 
     // A side's departure from the ball's arc at a fraction of the arc's angle, interpolated from its samples.

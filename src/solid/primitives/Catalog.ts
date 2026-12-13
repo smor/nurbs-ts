@@ -4,6 +4,7 @@ import { Nodes } from "./Nodes.js";
 import { Primitives } from "./Primitives.js";
 import { Polyhedra } from "./Polyhedra.js";
 import { Profiles } from "./Profiles.js";
+import { Fdlibm } from "../../core/Fdlibm.js";
 
 // One parameter of a catalogued primitive: its name, default, and range (for sliders and checks).
 export interface CatalogParameter {
@@ -144,7 +145,7 @@ export class Catalog {
         for (const n of Object.keys( CATALAN )) poly( n, "Catalan", "dual:" + CATALAN[n] );
         add( "trapezohedron", "polyhedra", [P( "sides", 5, 3, 32, { integer : true } ), P( "radius", 20, 0.01, L )], v => {
             const t = Polyhedra.trapezohedron( v.sides );
-            const R = Math.max( ...t.vertices.map( p => Math.hypot( p[0], p[1], p[2] ) ) );
+            const R = Math.max( ...t.vertices.map( p => Fdlibm.hypot( p[0], p[1], p[2] ) ) );
             return Primitives.polyhedron( { vertices : t.vertices.map( p => p.map( x => x * v.radius / R ) ), faces : t.faces } );
         } );
 

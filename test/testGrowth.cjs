@@ -75,7 +75,7 @@ describe("verb.solid.Growth", function(){
 		along(1).should.be.below(1.1);
 	});
 
-	it('thickens the grown sheet into a closed solid with walls as thick as asked, makeable in SLS nylon', function(){
+	it('thickens the grown sheet into a closed solid with walls as thick as asked, makeable in SLS nylon @slow', function(){
 		var s = Growth.thicken(grown, 1.0, 0.4);
 		var m = s.mesh.checkClosedManifold();
 		m.closedManifold.should.be.true();

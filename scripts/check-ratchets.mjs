@@ -2,10 +2,14 @@
 //
 //   node scripts/check-ratchets.mjs [base]      base defaults to $RATCHET_BASE, then origin/main
 //
-// Compared: the lint warning cap, the coverage thresholds, the strict compiler flags, and the list of files
-// exempt from the determinism rule. Exits non-zero, naming each loosened gate.
+// Compared: the lint warning cap, the coverage thresholds, the strict compiler flags (the library's and each workspace
+// package's, #319), the list of files exempt from
+// the determinism rule, that the ratchets script still checks the strictness counts (audit-strictness.mjs), and the
+// counts the standard tools are held to: eslint-suppressions.json and quality-baseline.json (audit-tools.mjs).
+// Exits non-zero, naming each loosened gate.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 
 const base = process.argv[2] ?? process.env.RATCHET_BASE ?? "origin/main";
 
@@ -17,13 +21,17 @@ function atBase(path) {
     }
 }
 
+// the working tree of the repository the script runs in, so that it can be tested on a repository made for the test
+const top = execFileSync("git", [ "rev-parse", "--show-toplevel" ], { encoding: "utf8" }).trim();
 function current(path) {
-    return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+    return readFileSync(`${top}/${path}`, "utf8");
 }
 
-// tsconfig.json may hold comments; strip them before parsing
+// a tsconfig file, read as TypeScript reads it: comments anywhere (a trailing `// keep` included) and trailing commas
 function json(text) {
-    return JSON.parse(text.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""));
+    const { config, error } = ts.parseConfigFileTextToJson("tsconfig.json", text);
+    if (error !== undefined) throw new Error(`a tsconfig file does not parse: ${ts.flattenDiagnosticMessageText(error.messageText, " ")}`);
+    return config;
 }
 
 function coverage(pkg) {
@@ -63,12 +71,102 @@ for (const [ k, v ] of Object.entries(covWas)) {
     else if (covNow[k] < v) problems.push(`coverage threshold --${k} went down: ${v} → ${covNow[k]}`);
 }
 
-const tsWasText = atBase("tsconfig.json");
-if (tsWasText !== null) {
-    const optWas = json(tsWasText).compilerOptions ?? {}, optNow = json(current("tsconfig.json")).compilerOptions ?? {};
+// the strictness counts (scripts/audit-strictness.mjs, #297) are checked by the ratchets script itself
+const audits = pkg => /audit-strictness\.mjs\s+--check/.test(pkg.scripts?.ratchets ?? "");
+if (audits(was) && !audits(now)) problems.push("the strictness counts (audit-strictness.mjs --check) were taken out of the ratchets script");
+
+// the typed lint problems held by ESLint's suppressions, and the counts in the tools' baseline (#299), may only fall
+const suppressed = text => {
+    const out = new Map();
+    for (const [ file, rules ] of Object.entries(JSON.parse(text))) {
+        for (const [ rule, { count } ] of Object.entries(rules)) out.set(`${file}: ${rule}`, count);
+    }
+    return out;
+};
+const supWasText = atBase("eslint-suppressions.json");
+if (supWasText !== null) {
+    let supNowText = null;
+    try { supNowText = current("eslint-suppressions.json"); } catch { problems.push("eslint-suppressions.json was removed"); }
+    if (supNowText !== null) {
+        const was = suppressed(supWasText);
+        for (const [ k, n ] of suppressed(supNowText)) {
+            if (n > (was.get(k) ?? 0)) problems.push(`eslint-suppressions.json holds more for ${k}: ${was.get(k) ?? 0} → ${n}`);
+        }
+    }
+}
+const qualityWasText = atBase("quality-baseline.json");
+if (qualityWasText !== null) {
+    const qWas = JSON.parse(qualityWasText), qNow = JSON.parse(current("quality-baseline.json"));
+    for (const [ flag, files ] of Object.entries(qNow.tsc ?? {})) {
+        // a flag the base had already turned on is held by the compiler flag check below
+        const was = qWas.tsc?.[flag];
+        if (was === undefined) continue;
+        for (const [ f, n ] of Object.entries(files)) {
+            if (n > (was[f] ?? 0)) problems.push(`quality-baseline.json: ${flag} errors in ${f} went up: ${was[f] ?? 0} → ${n}`);
+        }
+    }
+    // a flag leaves the baseline only by being turned on
+    const tsNow = json(current("tsconfig.json")).compilerOptions ?? {};
+    for (const flag of Object.keys(qWas.tsc ?? {})) {
+        if (!(flag in (qNow.tsc ?? {})) && tsNow[flag] !== true) problems.push(`quality-baseline.json: ${flag} was dropped while tsconfig.json leaves it off`);
+    }
+    if ((qNow.cycles ?? 0) > (qWas.cycles ?? 0)) problems.push(`quality-baseline.json: import cycles went up: ${qWas.cycles} → ${qNow.cycles}`);
+}
+// audit:tools must still run the script, and the gates must still run it, with nothing after it that hides a failure
+const runsAudit = pkg => /^node scripts\/audit-tools\.mjs$/.test(pkg.scripts?.["audit:tools"] ?? "");
+// a gate is a plain chain: commands joined by `&&` only, so no `||`, `;`, `|` or `&` can turn a failure into a pass
+const chain = cmd => cmd.split("&&").map(c => c.trim());
+const plain = cmd => !/\|\||;|(^|[^&])&([^&]|$)|\|/.test(cmd);
+const gates = pkg => [ "gate:fast", "check" ].filter(k => plain(pkg.scripts?.[k] ?? "") && chain(pkg.scripts?.[k] ?? "").includes("npm run audit:tools"));
+if (runsAudit(was) && !runsAudit(now)) problems.push(`the audit:tools script no longer runs scripts/audit-tools.mjs as it did: "${now.scripts?.["audit:tools"] ?? ""}"`);
+for (const k of gates(was)) if (!gates(now).includes(k)) problems.push(`audit:tools was taken out of the ${k} script`);
+const fullWasText = atBase("scripts/gate-full.mjs");
+const fullRuns = text => /\[ 'audit:tools', npm, \[ 'run', '--silent', 'audit:tools' \] \]/.test(text);
+if (fullWasText !== null && fullRuns(fullWasText) && !fullRuns(current("scripts/gate-full.mjs"))) problems.push("audit:tools was taken out of scripts/gate-full.mjs");
+
+// the library's tsconfig.json, and each workspace package's (#319): a strict flag that was on stays on. A package's file
+// extends the library's, so its flags are compared as they take effect: its own options over the library's, at the base
+// and now. A package's file must extend the library's, or its inherited flags would be lost without a trace.
+const LIBRARY_CONFIG = "../../tsconfig.json";
+// the checks `strict` turns on, each of which a config may still turn off by name: spelled out so that `strict: true`
+// with `strictNullChecks: false` counts as strictNullChecks turned off (TypeScript's documentation of `strict`)
+const STRICT_FAMILY = [ "noImplicitAny", "strictNullChecks", "strictFunctionTypes", "strictBindCallApply", "strictPropertyInitialization",
+    "strictBuiltinIteratorReturn", "noImplicitThis", "alwaysStrict", "useUnknownInCatchVariables" ];
+// a strict flag: by its name's form, or one of the checks `strict` turns on (alwaysStrict has neither prefix)
+const strictFlag = k => /^(strict|no[A-Z]|exactOptional|useUnknown|forceConsistent)/.test(k) || STRICT_FAMILY.includes(k);
+const expand = opts => {
+    const out = { ...opts };
+    // a check left unset, or set to null (which TypeScript reads as unset), takes its value from `strict`
+    if (opts.strict === true) for (const k of STRICT_FAMILY) if (opts[k] == null) out[k] = true;
+    return out;
+};
+const effective = (text, rootText) => {
+    const own = json(text);
+    return expand({ ...(own.extends === LIBRARY_CONFIG && rootText !== null ? json(rootText).compilerOptions ?? {} : {}), ...(own.compilerOptions ?? {}) });
+};
+const packageConfigs = (() => {
+    try {
+        return execFileSync("git", [ "ls-tree", "--name-only", base, "packages/" ], { encoding: "utf8", stdio: [ "ignore", "pipe", "ignore" ] })
+            .split("\n").filter(Boolean).map(d => `${d}/tsconfig.json`);
+    } catch {
+        return [];
+    }
+})();
+const rootWasText = atBase("tsconfig.json"), rootNowText = current("tsconfig.json");
+for (const file of [ "tsconfig.json", ...packageConfigs ]) {
+    const wasText = atBase(file);
+    if (wasText === null) continue;
+    let nowText = null;
+    try { nowText = current(file); } catch { problems.push(`${file} was removed`); continue; }
+    const library = file === "tsconfig.json";
+    if (!library && json(wasText).extends === LIBRARY_CONFIG && json(nowText).extends !== LIBRARY_CONFIG) {
+        problems.push(`${file} no longer extends the library's tsconfig.json`);
+    }
+    const optWas = library ? expand(json(wasText).compilerOptions ?? {}) : effective(wasText, rootWasText);
+    const optNow = library ? expand(json(nowText).compilerOptions ?? {}) : effective(nowText, rootNowText);
     for (const [ k, v ] of Object.entries(optWas)) {
-        if (v === true && /^(strict|no[A-Z]|exactOptional|useUnknown|forceConsistent)/.test(k) && optNow[k] !== true) {
-            problems.push(`compiler flag ${k} was turned off`);
+        if (v === true && strictFlag(k) && optNow[k] !== true) {
+            problems.push(library ? `compiler flag ${k} was turned off` : `compiler flag ${k} was turned off in ${file}`);
         }
     }
 }

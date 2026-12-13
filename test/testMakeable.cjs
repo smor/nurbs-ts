@@ -107,7 +107,7 @@ describe("verb.solid.Makeable", function(){
 		Makeable.check(ball, 'fdm').notes[0].should.match(/Needs supports: 1[45]\.\d% of the surface overhangs past 45/);
 	});
 
-	it('checks that a cast comes out of its mould: draft along the pull, and no undercuts', function(){
+	it('checks that a cast comes out of its mould: draft along the pull, and no undercuts @slow', function(){
 		// a frustum tapered by 5 degrees comes out; a box sticks (its sides have no draft)
 		var h = 20, t = 30 - 2 * h * Math.tan(5 * Math.PI / 180);
 		var good = Makeable.check(frustum(30, t, h), 'ceramic');

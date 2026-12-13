@@ -96,7 +96,7 @@ describe('editor meshes (editor/meshes.ts)', function () {
 		vol.should.be.approximately(Math.PI * 100 * 20, 0.005 * Math.PI * 100 * 20);
 	});
 
-	it('the vase\'s view mesh is a tenth of its analysis mesh, every corner has its face\'s normal, close to its triangle\'s', function () {
+	it('the vase\'s view mesh is a tenth of its analysis mesh, every corner has its face\'s normal, close to its triangle\'s @slow', function () {
 		var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'editor', 'samples', 'art-nouveau-vase.graph.json'), 'utf8'));
 		var g = new Graph(), r = g.evaluate(doc), a = M.analysis(r), v = M.view(g, r);
 		(v.idx.length).should.be.below(a.idx.length / 10);

@@ -6,6 +6,7 @@ import fern from "./samples/fern-sprout.graph.json";
 import tulip from "./samples/tulip-lamp.graph.json";
 import italy from "./samples/ceramics/italy-by-period.graph.json";
 import bracket from "./samples/wall-bracket.graph.json";
+import helix from "./samples/helix-frames.graph.json";
 import crank from "../test/fixtures/formats/crank.graph.json";
 import flywheel from "../test/fixtures/507/A-pin-overhanging-window.graph.json";
 import windows from "../test/fixtures/507/D-six-windows.graph.json";
@@ -21,6 +22,7 @@ export const SAMPLES : Array<Sample> = [
     { group : "Freeform", title : "Vine column", doc : g( column ) },
     { group : "Freeform", title : "Fern sprout", doc : g( fern ) },
     { group : "Freeform", title : "Tulip lamp", doc : g( tulip ) },
+    { group : "Freeform", title : "Helix frames: planes facing every way", doc : g( helix ) },
     { group : "Collections", title : "Pottery of ancient Italy, by period and form", doc : g( italy ) },
     { group : "Printable parts", title : "Wall bracket, with options (switches, a component)", doc : g( bracket ) },
     { group : "Mechanisms", title : "Box less a cone, rounded", doc : SAMPLE },
