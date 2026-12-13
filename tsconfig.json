@@ -13,7 +13,12 @@
     "noImplicitOverride": true,
     "strictPropertyInitialization": false,
     "skipLibCheck": true,
-    "useDefineForClassFields": false
+    "useDefineForClassFields": false,
+    // the workspace packages as the library's sources see them (#323): copies whose kernel is src/ (scripts/bundle-packages.mjs)
+    "paths": {
+      "nurbs-ts/sketch": ["./build/lib/sketch/index.d.ts"],
+      "nurbs-ts/constraints": ["./build/lib/constraints/index.d.ts"]
+    }
   },
   "include": ["src"]
 }

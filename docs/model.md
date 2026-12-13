@@ -73,6 +73,21 @@ in radians, `rad`, `deg`, `clamp`, `lerp`, `pi`). Parameters may use other param
 [booleans.md](booleans.md), "Proving that no branch was missed"). The verdict notes the result, and pairs of faces
 it cannot prove are named in `result.report.certificate`.
 
+## Sketches
+
+A model document may carry sketches (#323): `sketches` by id, each `{ "document": { "sketch": 1, ... }, "params": {
+"w": "len * 2" }, "plane": { origin, x, y }, "requireFull": true }` (all but `document` optional). `params` sets the
+sketch's parameters from the model's (numbers or expressions; a name the sketch does not have is refused); the rest
+keep the document's values. An `extrude`, a `lathe` or a `sweep` takes `"profile": { "sketch": "sk" }` in place of a
+profile written out: the sketch's one closed region, whose side faces are named `{feature}.{sketch}.{curve}`. An
+extrude of a sketch with a plane is built flat, then placed on the plane. A parameter may read a sketch:
+`"sk_width": { "sketch": "sk", "measure": "width" }` is a dimension's measured value, `"P.u"` and `"P.v"` a point's
+coordinates, `"c.r"` a circle's or an arc's radius, `"b.start"` and `"b.end"` an arc's end angles in degrees. Sketches
+are solved before the features, from the parameters they name, and the solve is cached by its inputs like a feature.
+The result's `sketches` gives each one's report (`status`, `state`, `freedom`, what is missing, the regions, a
+sentence). A sketch that does not solve, crosses itself, has curves in no loop or several regions, or is not fully
+constrained when `requireFull` asks, is refused with the reason.
+
 ## How it works
 
 * **One Boolean per tree.** The CSG features of a tree compile into a single N-ary Boolean over its primitives

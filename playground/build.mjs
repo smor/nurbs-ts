@@ -1,10 +1,11 @@
 // Bundle the playground into a single self-contained HTML file: playground/dist/index.html
 import { build } from "esbuild";
+import { PACKAGE_ALIAS } from "../scripts/bundle-alias.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const here = new URL(".", import.meta.url).pathname;
-const worker = await build({ entryPoints: [here + "worker.ts"], bundle: true, format: "iife", minify: true, write: false, target: "es2020" });
+const worker = await build({ alias: PACKAGE_ALIAS, entryPoints: [here + "worker.ts"], bundle: true, format: "iife", minify: true, write: false, target: "es2020" });
 const main = await build({
-  entryPoints: [here + "main.ts"], bundle: true, format: "iife", minify: true, write: false, target: "es2020",
+  alias: PACKAGE_ALIAS, entryPoints: [here + "main.ts"], bundle: true, format: "iife", minify: true, write: false, target: "es2020",
   define: { WORKER_SOURCE: JSON.stringify(worker.outputFiles[0].text) },
 });
 const js = main.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");

@@ -72,7 +72,7 @@ export interface SweepFold {
 }
 
 // one segment as an exact curve over [0, 1] in the plane z = 0
-interface Piece { curve : NurbsCurveData, index : number }
+interface Piece { curve : NurbsCurveData, index : number, name : string }
 // a curve's control points and knots, of any dimension (non-rational)
 interface Spline { knots : Array<number>, points : Array<Array<number>> }
 
@@ -181,7 +181,7 @@ export class ProfileSweep {
             const P = Array.from( { length : stations }, (_, s) => start.map( xy => vertices.push( map( at( s ), xy[0], xy[1] ) ) - 1 ) );
             // F[r][k]: the face of piece k along rail part r
             const F = parts.map( (_, r) => l.pieces.map( q => {
-                faces.push( { surface : side( q.curve, r ), sameSense : true, closed : [false, false], loops : [], source : faces.length, name : l.name + "." + q.index } );
+                faces.push( { surface : side( q.curve, r ), sameSense : true, closed : [false, false], loops : [], source : faces.length, name : q.name } );
                 return faces.length - 1;
             } ) );
             // S[s][k]: piece k across the rail at station s; the face starting there on its left, the one ending there

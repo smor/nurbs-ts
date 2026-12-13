@@ -21,6 +21,7 @@ import { ProfileOffset } from "../solid/ProfileOffset.js";
 import { Wall } from "./Wall.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { Sketches, type ModelMeasure, type ModelSketch, type ModelSketchProfile, type ModelSketchReport, type SolvedSketch } from "./Sketches.js";
 
 // |cos| of the angle between a plane's two axes above which they are not at right angles (Model.skewed): 1e-9 is an
 // angle about 6e-8 degrees off 90, far above the rounding of axes computed with sin and cos (about 1e-16) or written
@@ -46,10 +47,14 @@ export type ModelFeature =
     // is accepted and not read.)
     | { type : "prism", outline : Array<Array<ModelValue>>, height : ModelValue, center? : [ModelValue, ModelValue] }
     // a planar profile (lines, three-point arcs, circles and cubic Béziers, with holes) extruded from z up by height,
-    // exact (`Extrusion`): faces bottom, top, outer.k and hole{i}.k
-    | { type : "extrude", profile : ProfileSpec, height : ModelValue, z? : ModelValue, twist? : ModelValue, scaleTop? : ModelValue }
+    // exact (`Extrusion`): faces bottom, top, outer.k and hole{i}.k. The profile may be a sketch's (`{ sketch }`, #323):
+    // its closed region, its side faces named by the sketch and its curves, "sk.a". Built flat, then placed on `plane`
+    // (x along its x, y along its y less its part along x, z along x × y, the origin at its origin) when there is one:
+    // a sketch's plane is its extrusion's
+    | { type : "extrude", profile : ProfileSpec | ModelSketchProfile, height : ModelValue, z? : ModelValue, twist? : ModelValue, scaleTop? : ModelValue,
+        plane? : { origin : ModelPoint, x : ModelPoint, y : ModelPoint } }
     // the same profile drawn in the (r, z) half-plane (x the radius) and turned about the z axis (#87); faces outer.k
-    | { type : "lathe", profile : ProfileSpec, degrees? : ModelValue }
+    | { type : "lathe", profile : ProfileSpec | ModelSketchProfile, degrees? : ModelValue }
     // the same profile, drawn in the section's (u, v) plane, swept along a rail through points at t = i / n (the cubic
     // spline through them, #134): the section normal to the rail, its v axis held radial from the axis through
     // `origin` along `axis` ("radial", default the z axis), along `axis` ("up"), or rotation-minimizing from `axis` at
@@ -58,7 +63,7 @@ export type ModelFeature =
     // With `rail2`, the section rides on two rails (Sweep2, #159): drawn with the first rail at u = 0 and the second
     // at the rails' distance at the start, stretched along u to their distance, its v scaled the same (`height`
     // "scale") or kept ("keep"); `tangents2` the second rail's end derivatives; `frame`, `axis` and `origin` unused
-    | { type : "sweep", profile : ProfileSpec, rail : Array<ModelPoint>, closed? : boolean, frame? : SweepFrame, axis? : ModelPoint, origin? : ModelPoint,
+    | { type : "sweep", profile : ProfileSpec | ModelSketchProfile, rail : Array<ModelPoint>, closed? : boolean, frame? : SweepFrame, axis? : ModelPoint, origin? : ModelPoint,
         tangents? : [ModelPoint, ModelPoint], rail2? : Array<ModelPoint>, height? : "scale" | "keep", tangents2? : [ModelPoint, ModelPoint] }
     // a primitive from the catalogue (`Catalog`, docs/primitives.md) by name, with its parameters by name (missing
     // ones take their defaults; angles in degrees)
@@ -102,8 +107,12 @@ export interface ModelEdgeRule { edges : string, radius : ModelValue }
 export interface ModelDocument {
     // the version of this format (1)
     version : 1;
-    // named numbers, which features use in expressions; a parameter's own expression may use other parameters
-    parameters? : { [name : string] : ModelValue };
+    // named numbers, which features use in expressions; a parameter's own expression may use other parameters. A
+    // parameter may be measured on a sketch of the document (`ModelMeasure`, #323)
+    parameters? : { [name : string] : ModelValue | ModelMeasure };
+    // the sketches the features' profiles and the measured parameters come from, by id (#323): solved at the
+    // parameters' values, their regions the profiles (docs/model.md, "Sketches")
+    sketches? : { [id : string] : ModelSketch };
     features : { [id : string] : ModelFeature };
     // the feature whose solid the model is
     output : string;
@@ -134,6 +143,8 @@ export interface ModelResult {
     // the result's exact shell, when the result is one solid made from a shell, as it is (an extrusion, a turned
     // profile): its faces are `result.faces`, in order (#117)
     shell? : BrepShell;
+    // for each sketch of the document, how it solved (#323): a partial sketch builds, and this says what it lacks
+    sketches? : { [id : string] : ModelSketchReport };
 }
 
 // A lattice output: the mesh, the pattern, and how much of the solid it keeps.
@@ -230,6 +241,10 @@ export interface ModelVerdict {
 // Limits: a round over a rounded operand is refused (rounding the edges a Boolean makes on a shell is step A5), and
 // so is a shell of one (its offset is not built). A round as the output, moved by transforms, is still rewritten as
 // the round of the moved part (`Model.liftRound`), so its single Boolean builds it.
+// a record's own entry, or undefined for a key it does not have ("constructor" included); its type says so, which an
+// index (typed as always there) does not
+const own = <T,>( rec : { readonly [key : string] : T }, key : string ) : T | undefined => Object.prototype.hasOwnProperty.call( rec, key ) ? rec[key] : undefined;
+
 /**
  * Why a model could not be built, and where: the feature at fault (its id, `crank1/disc` inside a component instance)
  * and its type, when the failure is a feature's. A failure from inside the kernel keeps the kernel's error as `cause`.
@@ -255,9 +270,11 @@ export class Model {
     public evaluate( given : ModelDocument ) : ModelResult {
         if (given.version !== 1) throw new Error( "Model: unknown document version " + String( given.version ) );
         if (given.features?.[given.output] == null) throw new Error( `Model: the output "${given.output}" is not a feature` );
-        const params = Model.parameters( given.parameters ?? {} );
+        const solved = new Map<string, SolvedSketch>();
+        const params = Model.parameters( given.parameters ?? {}, given.sketches ?? {}, solved, this.cache );
         const chosen : { [id : string] : boolean } = {};
-        const doc = Model.liftRound( Model.expandOffsets( Model.choose( given, params, chosen ), params ) );
+        const sketched = Model.sketched( given, params, solved, this.cache );
+        const doc = Model.liftRound( Model.expandOffsets( Model.choose( sketched, params, chosen ), params ) );
         const num = (v : ModelValue, what : string) : number => {
             if (typeof v == "number") { if (!isFinite( v )) throw new Error( `Model: ${what} is not finite` ); return v; }
             if (typeof v == "string") return Expr.evaluate( v, params );
@@ -401,7 +418,7 @@ export class Model {
             switch (f.type) {
                 case "sweep": {
                     // a sweep that folds is built as it is, and said (the model is then visual)
-                    const o = Model.sweepOptions( f, num, point ), b = ProfileSweep.build( f.profile, o.rail, o.options );
+                    const o = Model.sweepOptions( f, num, point ), b = ProfileSweep.build( Model.spec( f.profile ), o.rail, o.options );
                     const defects = b.folds.map( x => ({ kind : "fold" as const, feature : id, at : x.at, radius : x.radius, reach : x.reach, proven : x.proven }) );
                     return { leaves : [{ name : id, solid : b.solid }], expr : (x : Array<boolean>) => x[0], shells : [], sweeps : { ids : [id], defects : defects, touching : b.separate ? [] : [id] } };
                 }
@@ -518,8 +535,10 @@ export class Model {
         solid.names.forEach( (n, k) => { faceIndex[n] = k; } );
         const report : ModelResult["features"] = {};
         for (const [id, h] of hashes) report[id] = { hash : h, built : built.has( id ) };
+        const sketches : { [id : string] : ModelSketchReport } = {};
+        for (const [id, sk] of solved) sketches[id] = Sketches.report( sk );
         return { result : solid.result, faceNames : solid.names, faceIndex : faceIndex, verdict : verdict, features : report, parameters : params, walls : solid.walls, lattice : lattice, shell : solid.shell,
-            ...(Object.keys( chosen ).length ? { chosen : chosen } : {}) };
+            ...(Object.keys( chosen ).length ? { chosen : chosen } : {}), ...(solved.size > 0 ? { sketches : sketches } : {}) };
     }
 
     /**
@@ -653,11 +672,12 @@ export class Model {
                     // offset starts d lower, where that section is turned back by the twist over d
                     const rate = f.twist == null ? 0 : num( f.twist, `"${id}" twist` ) * Math.PI / 180 / h;
                     let profile : ProfileSpec | null;
-                    try { profile = ProfileOffset.region( f.profile, d, 1e-4, rate ); if (profile != null && rate != 0) profile = ProfileOffset.rotated( profile, -rate * d ); }
+                    try { profile = ProfileOffset.region( Model.spec( f.profile ), d, 1e-4, rate ); if (profile != null && rate != 0) profile = ProfileOffset.rotated( profile, -rate * d ); }
                     catch (e) { throw new ModelError( `Model: the offset "${owner}" of "${id}": ${e instanceof Error ? e.message : String( e )}`, { feature : owner, type : "offset" }, e ); }
                     if (profile == null) return null;
                     const twist = f.twist == null ? null : num( f.twist, `"${id}" twist` ) * (h + 2 * d) / h;
-                    return add( owner, { type : "extrude", profile : profile, height : h + 2 * d, z : z - d, ...(twist != null ? { twist : twist } : {}) } );
+                    // (an offset commutes with a rigid placement: the placed extrusion's offset is the offset placed)
+                    return add( owner, { type : "extrude", profile : profile, height : h + 2 * d, z : z - d, ...(twist != null ? { twist : twist } : {}), ...(f.plane != null ? { plane : f.plane } : {}) } );
                 }
                 case "transform": {
                     const M = Model.matrix( f, num, point ), sc = Model.similarity( M );
@@ -755,24 +775,37 @@ export class Model {
 
     // ---------- parameters and values ----------
 
-    // The parameters' values, each expression evaluated after the parameters it uses.
-    public static parameters( defs : { [name : string] : ModelValue } ) : { [name : string] : number } {
+    /**
+     * The parameters' values, each expression evaluated after the parameters it uses. A measured parameter
+     * (`ModelMeasure`) solves its sketch first, at the values of the parameters the sketch's own values use (a sketch
+     * whose values use, through other parameters, what is measured on it depends on itself, and is refused). Each sketch
+     * solved goes into `solved`, by id; `memo`, when given, keeps solves across calls, by the document and its values.
+     */
+    public static parameters( defs : { [name : string] : ModelValue | ModelMeasure }, sketches : { [id : string] : ModelSketch } = {},
+                              solved : Map<string, SolvedSketch> = new Map(), memo? : Map<string, unknown> ) : { [name : string] : number } {
         const out : { [name : string] : number } = {}, visiting = new Set<string>();
+        const expression = (d : ModelValue, what : string) : number => {
+            if (typeof d == "number") return d;
+            if (typeof d != "string") throw new Error( `Model: ${what} must be a number or an expression` );
+            const scope : { [name : string] : number } = {};
+            for (const n of Expr.names( d )) {
+                if (!Object.prototype.hasOwnProperty.call( defs, n )) throw new Error( `Model: ${what} uses "${n}", which is not a parameter` );
+                scope[n] = value( n );
+            }
+            return Expr.evaluate( d, scope );
+        };
         const value = (name : string) : number => {
             if (Object.prototype.hasOwnProperty.call( out, name )) return out[name];
-            const d = defs[name];
+            const d = own( defs, name );
+            if (d === undefined) throw new Error( `Model: "${name}" is not a parameter` );
             if (visiting.has( name )) throw new Error( `Model: parameter "${name}" depends on itself` );
             visiting.add( name );
             let v : number;
-            if (typeof d == "number") v = d;
-            else {
-                const scope : { [name : string] : number } = {};
-                for (const n of Expr.names( d )) {
-                    if (!Object.prototype.hasOwnProperty.call( defs, n )) throw new Error( `Model: parameter "${name}" uses "${n}", which is not a parameter` );
-                    scope[n] = value( n );
-                }
-                v = Expr.evaluate( d, scope );
-            }
+            if (typeof d == "object") {
+                const m = d;
+                if (typeof m.sketch != "string" || typeof m.measure != "string") throw new Error( `Model: parameter "${name}" is a number, an expression or a measure { sketch, measure }` );
+                v = Sketches.measure( Model.solveSketch( m.sketch, sketches, solved, memo, expression, `parameter "${name}"` ), m.measure );
+            } else v = expression( d, `parameter "${name}"` );
             if (!isFinite( v )) throw new Error( `Model: parameter "${name}" is not finite` );
             visiting.delete( name );
             out[name] = v;
@@ -780,6 +813,86 @@ export class Model {
         };
         for (const name of Object.keys( defs ).sort()) value( name );
         return out;
+    }
+
+    // a sketch of the document solved once (in `solved`), at its values evaluated by `expression`; across evaluations
+    // through `memo`, keyed by the hash of its document and values (the solve depends on nothing else)
+    private static solveSketch( id : string, sketches : { [id : string] : ModelSketch }, solved : Map<string, SolvedSketch>, memo : Map<string, unknown> | undefined,
+                                expression : (d : ModelValue, what : string) => number, by : string ) : SolvedSketch {
+        const known = solved.get( id );
+        if (known != null) return known;
+        const s = own( sketches, id );
+        if (s === undefined) throw new Error( `Model: ${by} measures the sketch "${id}", which is not a sketch of the document` );
+        const values : { [name : string] : number } = {};
+        for (const [k, v] of Object.entries( s.params ?? {} )) values[k] = expression( v, `the sketch "${id}"'s parameter "${k}"` );
+        const key = "sketch:" + Model.hash( Model.canonical( { document : s.document, values : values, requireFull : s.requireFull === true } ) );
+        let r = memo?.get( key ) as SolvedSketch | undefined;
+        if (r == null || r.id != id) {
+            r = Sketches.solve( id, { ...s, params : values }, (v : ModelValue) => typeof v == "number" ? v : NaN );
+            memo?.set( key, r );
+        }
+        solved.set( id, r );
+        return r;
+    }
+
+    /**
+     * A document with each profile taken from a sketch (`{ sketch }`) written out (#323): the sketch's closed region as a
+     * profile, its paths named by the sketch's own id (the part after the last "/", so an instance's faces are named as
+     * the component's) and its segments by the curves' ids; an extrusion of a sketch on a plane is placed on it. Every
+     * sketch of the document is solved, used or not, so the result reports on each. A sketch that cannot be built from
+     * fails the feature that uses it, its reason named; one with several closed regions is refused for now (choosing
+     * regions by name is #328). A revolve or a sweep takes its sketch drawn on no plane: they place the profile themselves.
+     */
+    public static sketched( doc : ModelDocument, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown> ) : ModelDocument {
+        const sketches = doc.sketches ?? {};
+        const expression = (v : ModelValue, what : string) : number => {
+            const x = typeof v == "number" ? v : typeof v == "string" ? Expr.evaluate( v, params ) : NaN;
+            if (!isFinite( x )) throw new Error( `Model: ${what} must be a finite number or an expression` );
+            return x;
+        };
+        Model.solveSketches( sketches, params, solved, memo );
+        if (!Object.values( doc.features ).some( f => (f.type == "extrude" || f.type == "lathe" || f.type == "sweep") && Model.fromSketch( f.profile ) != null )) return doc;
+        const features : { [id : string] : ModelFeature } = {};
+        for (const [id, f] of Object.entries( doc.features )) {
+            if ((f.type != "extrude" && f.type != "lathe" && f.type != "sweep") || Model.fromSketch( f.profile ) == null) { features[id] = f; continue; }
+            const key = (f.profile as ModelSketchProfile).sketch;
+            try {
+                if (!Object.prototype.hasOwnProperty.call( sketches, key )) throw new Error( `Model: "${id}" takes its profile from the sketch "${key}", which is not a sketch of the document` );
+                const name = key.slice( key.lastIndexOf( "/" ) + 1 );
+                const profiles = Sketches.profiles( Model.solveSketch( key, sketches, solved, memo, expression, `"${id}"` ), name );
+                if (profiles.length > 1) throw new Error( `Model: the sketch "${key}" has ${String( profiles.length )} closed regions, and "${id}" takes one for now (choosing regions by name comes with #328); draw one region, or one sketch per region` );
+                const plane = own( sketches, key )?.plane;
+                if (plane != null && f.type != "extrude")
+                    throw new Error( `Model: the sketch "${key}" is placed on a plane, and the ${f.type == "lathe" ? "revolve" : "sweep"} "${id}" places its profile itself; give its sketch no plane` );
+                const profile = profiles.shift();
+                if (profile === undefined) throw new Error( `Model: the sketch "${key}" has no closed region to build from` );
+                features[id] = f.type == "extrude" ? { ...f, profile : profile, ...(plane != null ? { plane : plane } : {}) } : { ...f, profile : profile };
+            } catch (e) {
+                throw new ModelError( e instanceof Error ? e.message : String( e ), { feature : id, type : f.type }, e );
+            }
+        }
+        return { ...doc, features : features };
+    }
+
+    /** Solves every sketch of a document not solved yet (into `solved`), at the parameters' values. */
+    public static solveSketches( sketches : { [id : string] : ModelSketch }, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown> ) : void {
+        const expression = (v : ModelValue, what : string) : number => {
+            const x = typeof v == "number" ? v : typeof v == "string" ? Expr.evaluate( v, params ) : NaN;
+            if (!isFinite( x )) throw new Error( `Model: ${what} must be a finite number or an expression` );
+            return x;
+        };
+        for (const id of Object.keys( sketches )) Model.solveSketch( id, sketches, solved, memo, expression, "the document" );
+    }
+
+    // the sketch a profile is taken from, or null for a profile written out
+    private static fromSketch( p : ProfileSpec | ModelSketchProfile ) : string | null {
+        return "sketch" in p && typeof p.sketch == "string" ? p.sketch : null;
+    }
+
+    // a profile written out: after `Model.sketched`, every profile is one
+    private static spec( p : ProfileSpec | ModelSketchProfile ) : ProfileSpec {
+        if (Model.fromSketch( p ) != null) throw new Error( `Model: the profile of the sketch "${(p as ModelSketchProfile).sketch}" was not written out` );
+        return p as ProfileSpec;
     }
 
     // A feature's own values, resolved to numbers (its inputs are ids, left out).
@@ -793,9 +906,11 @@ export class Model {
             case "primitive": return { shape : f.shape, values : Model.primitiveValues( f.values, num ) };
             case "prism": return { outline : Model.outline( f, num ), height : num( f.height, "height" ) };
             case "extrude": return { profile : f.profile, height : num( f.height, "height" ), z : f.z == null ? 0 : num( f.z, "z" ),
-                ...(f.twist != null ? { twist : num( f.twist, "twist" ) } : {}), ...(f.scaleTop != null ? { scaleTop : num( f.scaleTop, "scaleTop" ) } : {}) };
+                ...(f.twist != null ? { twist : num( f.twist, "twist" ) } : {}), ...(f.scaleTop != null ? { scaleTop : num( f.scaleTop, "scaleTop" ) } : {}),
+                ...(f.plane != null ? { plane : [point( f.plane.origin, "plane.origin" ), point( f.plane.x, "plane.x" ), point( f.plane.y, "plane.y" )] } : {}) };
             case "lathe": return { profile : f.profile, degrees : f.degrees == null ? 360 : num( f.degrees, "degrees" ) };
-            case "sweep": return Model.sweepOptions( f, num, point );
+            // (the profile too: a sweep whose section changes is built again)
+            case "sweep": return { ...Model.sweepOptions( f, num, point ), profile : f.profile };
             case "transform": return Model.matrix( f, num, point );
             case "union": case "intersection": return { n : f.of.length };
             case "difference": return { n : f.minus.length };
@@ -833,9 +948,13 @@ export class Model {
                 const pts = Model.outline( f, num ), h = positive( num( f.height, "height" ), "a prism's height" );
                 return Extrusion.solid( Model.outlineProfile( pts ), h );
             }
-            case "extrude": return Extrusion.solid( f.profile, num( f.height, "height" ), f.z == null ? 0 : num( f.z, "z" ),
-                { twist : f.twist == null ? 0 : num( f.twist, "twist" ), scaleTop : f.scaleTop == null ? 1 : num( f.scaleTop, "scaleTop" ) } );
-            case "lathe": return Lathe.solid( f.profile, f.degrees == null ? 360 : num( f.degrees, "degrees" ) );
+            case "extrude": {
+                const s = Extrusion.solid( Model.spec( f.profile ), num( f.height, "height" ), f.z == null ? 0 : num( f.z, "z" ),
+                    { twist : f.twist == null ? 0 : num( f.twist, "twist" ), scaleTop : f.scaleTop == null ? 1 : num( f.scaleTop, "scaleTop" ) } );
+                // built flat, then placed on its plane (a rigid map: the faces' names and trims are kept)
+                return f.plane == null ? s : Model.transform( s, Model.matrix( { type : "transform", of : "", frame : f.plane }, num, point ) );
+            }
+            case "lathe": return Lathe.solid( Model.spec( f.profile ), f.degrees == null ? 360 : num( f.degrees, "degrees" ) );
             case "box": {
                 const a = point( f.min, "min" ), b = point( f.max, "max" );
                 for (let k = 0; k < 3; k++) if (!(b[k] > a[k])) throw new Error( "Model: a box's max must exceed its min on every axis" );

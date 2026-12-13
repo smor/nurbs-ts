@@ -9,8 +9,8 @@
   },
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc -p . && tsc -b packages/constraints packages/sketch",
-    "typecheck": "tsc --noEmit -p . && tsc -b packages/constraints packages/sketch",
+    "build": "tsc -b packages/constraints packages/sketch && node scripts/bundle-packages.mjs && tsc -p .",
+    "typecheck": "tsc -b packages/constraints packages/sketch && node scripts/bundle-packages.mjs && tsc --noEmit -p .",
     "layers": "node scripts/check-layers.mjs",
     "lint": "eslint . --max-warnings $npm_package_config_maxLintWarnings",
     "test": "npm run build && mocha",
@@ -89,6 +89,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./sketch": {
+      "types": "./dist/sketch/index.d.ts",
+      "import": "./dist/sketch/index.js"
+    },
+    "./constraints": {
+      "types": "./dist/constraints/index.d.ts",
+      "import": "./dist/constraints/index.js"
     },
     "./schema/*": "./schema/*"
   },

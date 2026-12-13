@@ -25,6 +25,7 @@ import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, Box } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
+import { starterSketch, dimensionsOf, setDimension, setParameter, addParameter } from "./sketch.js";
 import { dress, PRESETS } from "./looks.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
@@ -423,6 +424,43 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
     </div>;
 }
 
+// a sketch node's own rows (#323): its dimensions, each value a number or an expression of the parameters, and the "+"
+// that adds a parameter (an input of the node by its name, usable in the dimensions). The sketch is written in code for
+// now; drawing it is #332
+function SketchCard( { id } : { id : string } ) {
+    const { changed } = useContext( Ctx );
+    const n = G().nodes[id];
+    const [adding, setAdding] = useState( false );
+    const [name, setName] = useState( "" );
+    const [why, setWhy] = useState<string | null>( null );
+    const add = () => {
+        const r = addParameter( n, name, 10 );
+        setWhy( r );
+        if (r == null) { setAdding( false ); setName( "" ); changed(); }
+    };
+    return <div className="sketch-card">
+        {dimensionsOf( n ).map( d => <DimensionRow key={d.index} id={id} index={d.index} name={d.name} value={d.value} /> )}
+        {adding
+            ? <div className="row"><input className="nodrag val wide" aria-label="Name of the new parameter" placeholder="name" value={name} autoFocus
+                onChange={e => setName( e.target.value )} onKeyDown={e => { if (e.key == "Enter") add(); if (e.key == "Escape") setAdding( false ); }} />
+                <button className="nodrag show" onClick={add}>Add</button></div>
+            : <div className="row"><button className="nodrag show" title="Add a parameter: an input of this node by its name, usable in the dimensions"
+                onClick={() => { setAdding( true ); setWhy( null ); }}>+ parameter</button></div>}
+        {why != null && <p className="muted small" role="alert">{why}</p>}
+    </div>;
+}
+function DimensionRow( { id, index, name, value } : { id : string, index : number, name : string, value : string } ) {
+    const { changed } = useContext( Ctx );
+    const [text, setText] = useState( value );
+    useEffect( () => setText( value ), [value] );
+    const set = () => { if (text != value) { setDimension( G().nodes[id], index, text ); changed(); } };
+    return <div className="row">
+        <span className="lbl" title="A dimension of the sketch: a number, or an expression of its parameters">{name}</span>
+        <input className="nodrag val wide" aria-label={`Dimension ${name}`} value={text} onChange={e => setText( e.target.value )}
+            onBlur={set} onKeyDown={e => { if (e.key == "Enter") (e.target as HTMLInputElement).blur(); }} />
+    </div>;
+}
+
 function GraphNodeView( { id } : NodeProps ) {
     const nd = G().nodes[id], t = T( id );
     const { status, shown, changed, comp, drag, values, shelf } = useContext( Ctx );
@@ -455,8 +493,10 @@ function GraphNodeView( { id } : NodeProps ) {
                 : p.kind == "curve" || p.kind == "integer" || p.kind == "boolean" || p.kind == "colour" || p.kind == "domain" || p.kind == "point" || p.kind == "vector"
                     || p.kind == "plane" || p.kind == "surface" ? <ValueInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
                 : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
+                : p.kind == "region" ? <WireInput key={k} id={id} k={k} port={p} type="region" />
                 : <TextInput key={k} id={id} k={k} port={p} />;
         } )}
+        {nd.type == "sketch" && <SketchCard id={id} />}
         {rowsOf( t ).outputs.map( o => {
             // a transform's one output follows its input; every other output shows the type it gives
             const look = o.merged != null ? outputLook( G(), id, LIB() )! : lookFor( o.type, o.key );
@@ -768,7 +808,7 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
 }
 
 // ---------------------------------------------------------------- palette
-const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["value", "Values"], ["point", "Points"], ["surface", "Surfaces"],
+const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["sketch", "Sketches"], ["value", "Values"], ["point", "Points"], ["surface", "Surfaces"],
     ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"], ["boolean", "Booleans"], ["logic", "Switches"], ["finish", "Finishing"], ["look", "Looks"], ["mesh", "Meshes"]];
 
 function Palette( { add, remove } : { add : ( type : string, use? : string ) => void, remove : ( name : string ) => void } ) {
@@ -965,7 +1005,8 @@ function App() {
         const base = (use ?? type.split( "/" ).pop()!).toLowerCase().replace( /[^a-z0-9]+/g, "_" ).replace( /^_+|_+$/g, "" ).replace( /^(\d)|^$/, "n$1" );
         let k = 1, id = base;
         while (G().nodes[id] != null || Expr.reserved( id )) id = base + ++k;
-        G().nodes[id] = use != null ? { type : "component", use : "#" + use, label : String( LIB()[use]?.meta?.name ?? use ) } : { type };
+        G().nodes[id] = use != null ? { type : "component", use : "#" + use, label : String( LIB()[use]?.meta?.name ?? use ) }
+            : type == "sketch" ? { type, sketch : starterSketch() } : { type };
         // a node that gives something drawn in space (a point, a curve, a surface, ...) starts with its preview on, so adding a curve draws it
         if (Object.values( T( id )?.outputs ?? {} ).some( isPreviewable )) togglePreview( G(), id );
         const r = document.querySelector( ".canvas" )!.getBoundingClientRect();
@@ -1081,7 +1122,17 @@ function App() {
     }, [] );
 
     // parameter edits: previews move the value (and rebuild live when rebuilds are quick); a commit is an undo step
-    const setValue = ( id : string, k : string, v : ModelValue ) => { const n = G().nodes[id]; n.in = { ...n.in, [k] : v }; };
+    const setValue = ( id : string, k : string, v : ModelValue ) => {
+        const n = G().nodes[id];
+        // a sketch's parameter set on its card is the document's value (an input left alone reads it, #323); an expression
+        // is written on the node, as any input's
+        if (n.type == "sketch" && typeof v == "number" && n.sketch?.params?.[k] != null) {
+            setParameter( n, k, v );
+            if (n.in?.[k] != null) { const rest = { ...n.in }; delete rest[k]; n.in = rest; }
+            return;
+        }
+        n.in = { ...n.in, [k] : v };
+    };
     const edit : Edit = {
         preview : ( id, k, v ) => { setValue( id, k, v ); if (liveMode) evaluate(); },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },

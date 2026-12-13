@@ -64,7 +64,7 @@ library's `Vec`, which its smoke test checks). When the package "nurbs" exists, 
 
 What covers the packages, from the start:
 
-* `npm run build` builds the library, then `tsc -b packages/constraints packages/sketch`; `npm run typecheck` checks both
+* `npm run build` builds `tsc -b packages/constraints packages/sketch`, bundles them, then the library; `npm run typecheck` checks both
   (for the packages it is the same `tsc -b`, so it also writes their `dist/` and the library's `dist/core` and `dist/eval`).
 * Each package's `tsconfig.json` extends the library's and turns on the three strict flags the library does not have
   yet (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `strictPropertyInitialization`); `npm run ratchets`
@@ -78,15 +78,28 @@ What covers the packages, from the start:
 * `npm run layers` checks the table above: a package not listed in `scripts/check-layers.mjs` is refused, a package
   imports another one by name only, reads the library only through `dist/` and only the folders listed, and no file of
   `src/` (the entry point included) reaches into `packages/` by path. A workspace package is imported by its bare name,
-  never a subpath, and a `/// <reference path>` counts as an import. Only `src/model` may import `@nurbs-ts/sketch`, and
-  no folder of `src/` imports `@nurbs-ts/constraints` yet. The refused tree `test/fixtures/layers/forbidden` breaks each
+  never a subpath, and a `/// <reference path>` counts as an import. Only `src/model` may import `@nurbs-ts/sketch` (as
+  `nurbs-ts/sketch`, below), and no folder of `src/` imports `@nurbs-ts/constraints` yet. The refused tree `test/fixtures/layers/forbidden` breaks each
   rule once.
 
-How a developer gets them (decided on #323, 2026-12-12): one install, `nurbs-ts`, which exposes `nurbs-ts/sketch` and
-`nurbs-ts/constraints`; the library's build bundles the two packages into its own `dist/`, so the published `nurbs-ts`
-never depends on an unpublished `@nurbs-ts/*` package. Until #323 builds that, an import of `@nurbs-ts/sketch` from
-`src/model` would also have to be a runtime dependency (the package rule below). The packages are published on their
-own only when `core` and `eval` become the package "nurbs".
+How a developer gets them (decided on #323, 2026-12-12, built by #323): one install, `nurbs-ts`, which exposes
+`nurbs-ts/sketch` and `nurbs-ts/constraints` (subpath `exports` of `package.json`); the library's build bundles the two
+packages into its own `dist/`, so the published `nurbs-ts` never depends on an unpublished `@nurbs-ts/*` package. The
+packages are published on their own only when `core` and `eval` become the package "nurbs".
+
+How the bundling works. `npm run build` first runs `tsc -b packages/constraints packages/sketch`, then
+`scripts/bundle-packages.mjs`, which copies each package's `dist/` (JavaScript, declarations and maps) twice:
+
+* into `dist/<name>/`, the published copy, where `../../../dist/core/…` becomes `../core/…` and `@nurbs-ts/constraints`
+  becomes `../constraints/index.js`, so the copy runs on the library's own `dist/core` (one copy of each module);
+* into `build/lib/<name>/` (ignored by git), the copy the library's sources type-check against, whose kernel imports
+  point at `src/core/…`: `tsconfig.json`'s `paths` maps `nurbs-ts/sketch` there, because resolving the self-reference
+  through `exports` would read `dist/core`'s declarations, which `tsc -p .` is about to write (TS5055).
+
+Then `tsc -p .` builds the library. `src/model` imports the sketch as `nurbs-ts/sketch`, the package's self-reference:
+at run time Node resolves it through `exports` to `dist/sketch/index.js`. `npm run layers` counts that self-reference
+as `@nurbs-ts/sketch` for the rule "only `src/model` may import the sketch", does not ask it to be a dependency, and
+refuses `nurbs-ts/<x>` for any `<x>` the library does not export as a bundled package (the layering note of #323).
 
 ## Rules to keep the split easy
 

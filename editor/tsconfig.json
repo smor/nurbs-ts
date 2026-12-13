@@ -15,7 +15,11 @@
     "strictPropertyInitialization": false,
     "useDefineForClassFields": false,
     "noImplicitAny": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": {
+      "nurbs-ts/sketch": ["../build/lib/sketch/index.d.ts"],
+      "nurbs-ts/constraints": ["../build/lib/constraints/index.d.ts"]
+    }
   },
   "include": [
     "*.ts",
