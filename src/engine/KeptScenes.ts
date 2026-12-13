@@ -31,10 +31,12 @@ interface Kept {
     fingerprint : string | null;
 }
 
-// The one entry of an output: the result its scenes were built from, and its two scenes (the analysis mesh's, the view
-// mesh's), each with its own trace, since a view mesh can change the result's surfaces between them (#220).
+// The one entry of an output: the result its scenes were built from (the solid, and the lattice that fills it when the
+// output is one), and its two scenes (the analysis mesh's, the view mesh's), each with its own trace, since a view mesh
+// can change the result's surfaces between them (#220).
 interface KeptOutput {
     result : object;
+    lattice : object | null;
     analysis? : Kept;
     view? : Kept;
 }
@@ -49,6 +51,10 @@ const sameNumbers = ( a : Float64Array, b : Float64Array ) : boolean => a.length
 //  - the result object: the graph's content-hash cache gives the same object only when the output's node, its inputs
 //    and every upstream result (components' contents included, read through the engine's `resolve`) are unchanged; any
 //    change gives a new object, and the entry starts afresh;
+//  - the lattice object, when the output is a lattice: its scene is the lattice's own mesh (`Graph.exportMesh`), and the
+//    model keeps the solid it fills (the result object) across an edit of the lattice's values alone, so the result
+//    object alone does not show that edit. The lattice is cached by its own hash the same way, so its object is the same
+//    exactly when its values and the solid are (#194, the owner's decision of 2026-12-13, issuecomment-7672570447);
 //  - the result's surfaces, bit for bit: building the exact shell moves some control points in place (#220), which the
 //    result object does not show. The faces' trim loops (f.loops), the result's mesh (R.mesh) and its corner parameters
 //    (R.cornerUV) are not compared: the trace relies on #220 changing only the surfaces, which the review of the kept
@@ -141,7 +147,8 @@ export class KeptScenes {
     public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null ) : SentScene | NoScene | null {
         const trace = traceOf( kind, name, r );
         let o = this.outputs.get( name );
-        if (o == null || o.result !== r.result) { o = { result : r.result }; this.outputs.set( name, o ); }
+        const lattice = r.lattice ?? null;
+        if (o == null || o.result !== r.result || o.lattice !== lattice) { o = { result : r.result, lattice }; this.outputs.set( name, o ); }
         const k = o[kind], surfaces = KeptScenes.surfaces( r.result.faces );
         if (k != null && k.trace == trace && sameNumbers( k.surfaces, surfaces )) {
             const scene = KeptScenes.copy( k.scene );

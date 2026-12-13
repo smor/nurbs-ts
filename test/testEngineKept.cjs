@@ -160,4 +160,40 @@ describe("the engine's kept scenes (src/engine/KeptScenes.ts)", function () {
 		await check(11, swapped, ['A', 'C'], 'the names swapped');
 		t.kept().outputs.should.equal(2);
 	});
+
+	it("builds a new scene when only a lattice's own values change, though the solid it fills is kept: the bytes of a fresh build, not the last scene (#194, issuecomment-7672570447) @slow", async function () {
+		this.timeout(budget(240000));
+		// a rounded box filled with a gyroid lattice (test/testImplicit.cjs); a model document, which the engine takes as it is
+		var LAT = function (lattice) {
+			return { version : 1, parameters : { w : 1.5 }, features : {
+				body : { type : 'box', min : [0, 0, 0], max : [40, 28, 20] },
+				r : { type : 'round', of : 'body', rules : [{ edges : '*', radius : 4 }] },
+				lat : Object.assign({ type : 'lattice', of : 'r', pattern : 'gyroid', cell : 10, wall : 'w', skin : 1.6, blend : 1, size : 0.7, open : ['body.+z'] }, lattice) },
+				output : 'lat', machine : 'sla' };
+		};
+		// the scenes a fresh graph builds: the result reply's, of the analysis mesh (the solid the lattice fills), and the
+		// refine reply's, of the view mesh, which for a lattice is the lattice's own mesh (Graph.exportMesh)
+		var fresh = function (doc) {
+			var g = new lib.Graph(), r = g.evaluate(doc, {}), lines = lib.Parts.lines(r);
+			return { analysis : bytesOf(lib.Parts.of(r.output, r, lib.Meshes.analysis(r), lines).scene), view : bytesOf(lib.Parts.of(r.output, r, lib.Meshes.view(g, r), lines).scene) };
+		};
+		var d1 = LAT({}), d2 = LAT({ grade : { axis : 'z', to : 2.4 } });
+		var t = rig();
+		var r1 = await t.run({ seq : 1, doc : d1 });
+		var r2 = await t.run({ seq : 2, doc : d2 });
+		var of = function (r, kind) { var x = r.replies.filter(function (y) { return y.kind == kind; }); x.length.should.equal(1, kind); return bytesOf(x[0].scene); };
+		var res2 = r2.replies.filter(function (x) { return x.kind == 'result'; })[0];
+		// the solid it fills was kept: only the lattice was built again (the model's own report)
+		res2.nodes.r.should.equal('cached');
+		res2.nodes.lat.should.equal('built');
+		var f1 = fresh(d1), f2 = fresh(d2);
+		Buffer.compare(f1.view, f2.view).should.not.equal(0, 'the grade changes the lattice');
+		Buffer.compare(of(r2, 'refine'), of(r1, 'refine')).should.not.equal(0, 'the graded lattice is not the last scene sent');
+		same(of(r2, 'refine'), f2.view, 'the graded lattice: a fresh build');
+		same(of(r1, 'refine'), f1.view, 'the first lattice: a fresh build');
+		// the result reply's scene (the analysis mesh of the solid it fills) is a fresh build's, before the edit and after
+		same(of(r1, 'result'), f1.analysis, 'the first result');
+		same(of(r2, 'result'), f2.analysis, 'the result after the edit');
+		r2.built.should.eql(['lat', 'lat'], 'both its scenes built again');
+	});
 });
