@@ -133,8 +133,9 @@ after (`--root`, this build), and `--speed speed.json` on the page script adds t
 the other measurements it refuses a dirty tree and a stale `dist/`, and it refuses fewer than 8 runs or an odd count
 (42 by default): each build must run first in as many runs as the other (the owner's decision of 2026-12-12 on #194).
 `--gc predictable|single|v8` (the garbage collector's schedule in both builds' processes, `predictable` by default),
-`--pause <ms>` (before each edit of either build, 50 by default) and `--processes <n>` (the pairs of new processes each
-sample's runs are split over, 21 by default) are explained in "How speed is measured", below, with the self-test that runs
+`--pause <ms>` (before each edit of either build, 50 by default), `--processes <n>` (the pairs of new processes each
+sample's runs are split over, 21 by default) and `--settle on|off` (an untimed edit of the same process before each timed
+one, on by default) are explained in "How speed is measured", below, with the self-test that runs
 before any verdict and refuses the run when the order or the processes move the times.
 
 How it measures:
@@ -207,8 +208,9 @@ before" column, which the page gives in ms and as a percentage of the before tim
 This section is for whoever runs the next speed check. It says what the tools do, what each step guards against, how to
 read the result, and what it costs. It applies to `speed.mjs` (Node) and to `screens.mjs --time` (the browser). The
 evidence is from plan 02-08 (2026-12-12): the data and the scripts are under `.planning/phases/02-scene/02-08-run11/`,
-`-run12/`, `-trace11/` (the experiments: `aa.mjs`, `st.mjs` and the scripts and logs named below), `-run13/` and `-run14/`
-(the tables measured this way) on the milestone branch `claude/m1-phase2-plan`. An "A/A run" below is the after build timed against a copy of itself,
+`-run12/`, `-trace11/` and `-trace12/` (the experiments: `aa.mjs`, `st.mjs`, `pot-cpu.mjs`, `ab.mjs` and the scripts and
+logs named below), `-run13/` (the first table with the self-test, which found the fourth effect below), and `-run15/` and
+`-run16/` (the final tables) on the milestone branch `claude/m1-phase2-plan`. An "A/A run" below is the after build timed against a copy of itself,
 exactly as two builds are timed: any difference it reads comes from the tool or the machine.
 
 ### The method, step by step
@@ -236,17 +238,25 @@ exactly as two builds are timed: any difference it reads comes from the tool or 
 7. **A short pause before every edit, in both builds alike** (`--pause`, 50 ms by default). *Guards against:* the same
    effect when V8's own schedule is used (`--gc v8`); with the predictable schedule it changes nothing, and is kept as cheap
    insurance.
-8. **The self-test, before any verdict.** The tool first times the after build against itself on every sample whose edit
-   takes under a second (on the sample itself, with `--only`), with the same runs, pairs of processes, schedule and pause
-   as for two builds, both copies timing their scene. Each order must read within
-   `SELF_TEST_TOL` (3%) of 0%. If one does not, the run is refused with the reason and no verdict is written, and the page
-   refuses a speed.json or times.json without a passing self-test. *Guards against:* an order effect that the balanced
-   estimate cannot cancel, on this machine, on the day of the run.
-9. **The balanced estimate.** The verdict is the mean of two medians, over the median of every before run: the median paired
-   difference (after minus before) of the pairs where the before build ran first, and the same of the pairs where the after
-   build ran first. With an order cost `e` common to both builds, the first is about `d + e` and the second `d - e`, so their
-   mean is `d` whatever `e` is; the median within each order keeps one stray run from moving it. The estimate cannot cancel
-   a cost that differs between the builds, which is why the self-test comes first. A row passes at 5% or less.
+8. **A settling edit before every timed edit** (`--settle`, on by default): the same process first makes an untimed edit,
+   to a value of its own (after every warm-up and timed value; its mesh is checked distinct with the others), and the
+   timed edit follows it. Every timed edit then has the same history, whatever the order. *Guards against:* the pages the
+   other process takes back (the fourth effect, below). It doubles the edits of a sample.
+9. **The tool's own checks make no garbage in one build only.** Each run's fingerprint (to check that every edit gives a
+   new mesh) digests the scene's JSON and its buffers as they lie (`sceneDigest`), and the corner-normals check reads the
+   glTF JSON (`keepsCornerNormals`). *Guards against:* the after build's process collecting, in its next timed edit, what
+   the tool made after its last one (below).
+10. **The self-test, before any verdict.** The tool first times the after build against itself on every sample whose edit
+    takes under a second (on the sample itself, with `--only`), with the same runs, pairs of processes, schedule, pause and
+    settling edits as for two builds, both copies timing their scene. Each order must read within
+    `SELF_TEST_TOL` (3%) of 0%. If one does not, the run is refused with the reason and no verdict is written, and the page
+    refuses a speed.json or times.json without a passing self-test. *Guards against:* an order effect that the balanced
+    estimate cannot cancel, on this machine, on the day of the run.
+11. **The balanced estimate.** The verdict is the mean of two medians, over the median of every before run: the median paired
+    difference (after minus before) of the pairs where the before build ran first, and the same of the pairs where the after
+    build ran first. With an order cost `e` common to both builds, the first is about `d + e` and the second `d - e`, so their
+    mean is `d` whatever `e` is; the median within each order keeps one stray run from moving it. The estimate cannot cancel
+    a cost that differs between the builds, which is why the self-test comes first. A row passes at 5% or less.
 
 ### The order effect found in plan 02-08
 
@@ -333,9 +343,61 @@ pairs it carries their average.
   --max-semi-space-size=16`, fern +8.88% / -8.63%). `--single-threaded-gc` alone reduced the short-edit effect but left
   the long-edit one (fern +6.55% / -0.67%), and a pause of one second only halved it (fern +3.14% / -3.58%).
 
+### A fourth effect, found by the self-test: the pages the other process takes
+
+**Seen (run 13, 2026-12-13).** The first table with the self-test refused the pottery shelf: the build against itself read
++28.47% before first and -31.05% after first. Every other sample's self-test passed. One pair of processes, 8 runs, read
+the same (+31.82% / -31.40%, `02-08-trace11/pot.sh`).
+
+**Cause.** Run by run (`pot-cpu.mjs`, which records each timed edit's processor time, system time, page faults and
+context switches), the edits that came after the other process's edit took 2148 ms, against 1494 ms back to back. They
+had 486 655 minor page faults against 56 033, and 1764 ms of system time against 144 ms; the processor time of the work
+itself was the same. A process frees memory and keeps the pages for its next edit; while it waits, the other process's
+edit (the pottery shelf allocates hundreds of MB an edit) makes macOS take those pages back, and the waiting process
+faults them in again, page by page, in its next edit. A pause of 3 s before every edit changed nothing (+30.65% /
+-30.65%): the cost comes from the other process's memory, not from time. The memory compressor held none of the two
+processes' pages (`top`: 16 KB), and the machine was not short of memory (64% free).
+
+**The fix.** The settling edit (step 8): every timed edit follows an untimed edit of its own process, which faults the
+pages back in. The same A/A then read 1564 ms back to back and 1602 ms after the other, with about 100 000 faults in both,
+and the tool's own self-test of the pottery shelf read +0.33% / +0.52% (2 pairs of processes, 8 runs).
+
+### The tool's own garbage, and V8's own schedule
+
+**The tool's checks.** Each run's fingerprint read the after build's scenes through `Scenes.parts` (engineHash's
+`digest`), and the corner-normals check did again, for every mesh reply: each made every corner's normal as a new array
+(36 bytes a triangle). That was done after each edit in the after build's process only (the before build's flat meshes are
+digested where they lie), and its collection fell in the next timed edit. The fingerprint now digests the scene's JSON and
+bytes as they lie, and the check reads the glTF JSON.
+
+**V8's own schedule with the settling edit.** With the settling edit and V8's own schedule, rim and spoke's A/A read
+-0.50% / -0.17% and fern's -0.06% / -0.34%, at the browser's absolute times (rim 155 ms, against 173 ms with the
+predictable schedule). But box less a cone's A/A read +5.75% / +0.77%, and the same box B/A read 2.25% and then 6.90%
+(`settle-v8.log`, `settle-v8b.log`). With the predictable schedule the same box B/A read 5.36% and 5.27%, both orders
+within 0.2% of each other. The predictable schedule therefore stays the default.
+
+### Box less a cone, rounded: the cut
+
+Run 13 gave box less a cone 5.35% with a passing self-test, its scene's own share 4.80%. With the predictable schedule a
+box edit takes 85 to 90 ms against 70 ms with V8's own: its young generation stays small and collects about 600 times an
+edit, so what an edit allocates costs more than in the browser. Under it, the box's edges (`FaceEdges.lines`) took 2.83 ms
+a request, against 0.92 ms with V8's schedule, `Scenes.part` 0.42 ms and the kept scene's copy 0.10 ms
+(`02-08-trace12/scenecost.mjs`). Leaving the edges out altogether would save 1.5 to 1.9 ms (`var-noedges`), so the edges
+alone are not the whole of it.
+
+Two changes, both measured with the tool on this sample alone (working numbers, not the verdict): the tool's own garbage
+above, and `Scenes.part` computing into working arrays kept from one part to the next (as `Meshes` packs into working
+buffers) instead of about 5 MB of new arrays a request, made twice a request (the result's scene and its refined scene).
+Every scene of every editor sample is the same, byte for byte (`samebytes.mjs`: 36 scenes, 0 differ). The old after build
+against the new one read -0.49% on the box (28 runs over 7 pairs of processes); the before build against the new one read
+3.93% (before first +4.23%, after first +3.63%, 42 runs over 21 pairs).
+
 ### Why these settings
 
-- `--gc predictable` is the default because it is the only setting that removed both effects. `--gc single` (the same with
+- `--settle on` is the default because it is what removed the fourth effect, and with it every timed edit of a pair has
+  the same history. It doubles the edits of a sample.
+- `--gc predictable` is the default because it is the only setting that removed both effects, and the only one that kept
+  the box's two orders together once the settling edit was in (above). `--gc single` (the same with
   `--single-threaded-gc`) read the same and made the heavy edits slower (fern 800 ms against 668 ms). `--gc v8` keeps
   V8's own schedule, for comparison only.
 - The pause is 50 ms: enough for a marking cycle left running to finish under V8's own schedule (30 to 54 ms in the trace),
@@ -363,11 +425,11 @@ pairs it carries their average.
 
 ```
 # Node, one sample per invocation: each runs its own self-test (the build against itself) and then its table row,
-# 42 runs over 21 pairs of processes (about 2.5 hours for the 12 samples, an hour of it the pottery shelf)
+# 42 runs over 21 pairs of processes, each timed edit after a settling one (about 5 hours for the 12 samples)
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Box less a cone, rounded" --out speed-box.json
-# the pottery shelf has no number to edit: name one, and use 7 pairs of processes
+# the pottery shelf has no number to edit: name one, and use 3 pairs of processes
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Pottery of ancient Italy, by period and form" \
-  --edit nodes.EBA_cup.in.outer --processes 7 --out speed-pottery.json
+  --edit nodes.EBA_cup.in.outer --processes 3 --out speed-pottery.json
 # the viewer's scene times (a few minutes)
 node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json
 # The browser: its self-test on the quickest editor sample, then every sample of both apps (about 70 minutes)
@@ -394,8 +456,12 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
 - **Variation between processes is averaged, not removed.** 21 pairs of processes bring the self-test of rim and spoke
   within 1%, but a sample whose processes differ more would need more pairs. The self-test's line on the page is the floor
   of each run: a verdict closer to 5% than the self-test is to 0% is not decided by the measurement.
-- **The pottery shelf** (17 s an edit) runs with `--processes 7` in this phase's tables: each pair's warm-up and discarded
-  runs cost about a minute there, and its Node row is for information only (the browser band times it).
+- **The pottery shelf** (17 s an edit before the phase) runs with `--processes 3` in this phase's final table: each new
+  process first evaluates the whole shelf (about 2 minutes), and its Node row, far below the limit, is for information
+  (the browser band times it).
+- **The settling edit measures each build in its steady state.** The cost of faulting freed pages back in, when another
+  program has taken them while the editor waited, is not in the Node verdict. On the pottery shelf it was about 650 ms of
+  a 1.5 s edit. The browser band, where the worker waits between edits beside the page, is the measure of that.
 - **Which samples the self-test covers.** Run on all the samples at once, it covers those under a second; run one sample at
   a time (as above, and as this phase's tables), every sample has its own, the long ones included.
 - **One machine, one Node, one Chrome.** The numbers are of the machine the page names.
@@ -408,6 +474,8 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
   own, which iterations inside one process do not average out. The second is the limit "one process per build per sample"
   above.
 - V8's flag list (`node --v8-options`): `--predictable-gc-schedule`, `--single-threaded-gc`, `--trace-gc`.
+- Node's `process.cpuUsage()` and `process.resourceUsage()` (minor page faults, context switches), which `pot-cpu.mjs`
+  reads around each timed edit.
 
 ## Pictures of the apps (#194): `screens.mjs`
 
