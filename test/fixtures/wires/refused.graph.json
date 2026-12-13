@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "meta": { "name": "A wire the editor refuses", "description": "A point wired into a Union's solid port, beside a valid box. A document written by hand or by an older editor can hold such a wire: the editor draws it failed and keeps it, and the engine says why it does not build (#175)." },
+  "nodes": {
+    "p": { "type": "point", "in": { "value": [0, 0, 0] } },
+    "box": { "type": "primitive/box", "in": { "width": 20, "depth": 10, "height": 5 } },
+    "u": { "type": "boolean/union", "in": { "a": "@p", "b": "@box" } }
+  },
+  "outputs": { "union": "@u" },
+  "view": { "nodes": { "p": { "x": 0, "y": 0 }, "box": { "x": 0, "y": 220 }, "u": { "x": 640, "y": 60 } } }
+}

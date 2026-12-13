@@ -2,12 +2,36 @@
 // Architecture check: every import in src/ must respect the layering in docs/packages.md, so the library can be split
 // into packages (nurbs, mesh, brep, recipes, inspect) without untangling cycles first. Run by `npm run check` and the gates.
 //
+// Two kinds of rule are checked, on every module specifier of a file as TypeScript's parser reads it (a static import or
+// export with `from`, a bare side-effect import, `import = require`, a dynamic import call, an import type and a require call):
+//   the layer rules   a relative specifier must follow the table below (and the mesh and scene lists);
+//   the package rule  a specifier that names a package must name one of the runtime `dependencies` of package.json,
+//                     and a file under src/scene may name no package at all. The scene is plain glTF data that sits
+//                     under the engine and the apps; frameworks (three.js, React, React Flow) stay in the apps, and
+//                     phase 3's adapter will be the one place that imports three.js.
+//
+// The workspace packages (packages/<name>/src, #319) have rules of their own, in PACKAGES below: which packages each may
+// import by name, and which folders of the library's src/ it may import by path. It reads those from the library's
+// build (`../../../dist/core/…`), the path that also works from the package's own dist/ at run time. Which folders of
+// the library may import a workspace package is PACKAGE_USERS; no file of the library reaches into packages/ by path.
+//
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, dirname, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join, relative, dirname, resolve, isAbsolute } from "node:path";
+import ts from "typescript";
 
-const SRC = resolve( dirname( new URL( import.meta.url ).pathname ), "..", "src" );
+const ROOT = resolve( dirname( new URL( import.meta.url ).pathname ), ".." );
+// A path with its links resolved, as ROOT's is (import.meta.url names the real file): an import written through a link
+// (on macOS, /var is a link to /private/var) must be found under ROOT like any other. The part of the path that does
+// not exist (an import written with .js for a .ts file) is kept as written, after its nearest existing folder.
+const canonical = p => {
+    let head = p, tail = "";
+    while (!existsSync( head ) && dirname( head ) !== head) { tail = join( head.slice( dirname( head ).length + 1 ), tail ); head = dirname( head ); }
+    return existsSync( head ) ? join( realpathSync( head ), tail ) : p;
+};
+const SRC = resolve( ROOT, "src" );
+const PACKAGES_DIR = resolve( ROOT, "packages" );
 
 // folder -> folders it may import from (besides itself)
 const ALLOWED = {
@@ -16,10 +40,11 @@ const ALLOWED = {
     geom : ["core", "eval"],
     solid : ["core", "eval"],
     recipes : ["core", "eval", "solid"],
-    view : ["core", "eval", "solid"],
+    view : ["core", "eval", "solid", "scene"], // ViewScene turns an Inspect view into a scene (#194)
     io : ["core", "eval", "solid"],    // file formats (STEP); a package of its own, "io"
     model : ["core", "eval", "solid"], // the feature tree: documents regenerated into solids; package "model"
-    engine : ["core", "eval", "solid", "model"], // the graph engine (#193): evaluates documents for pages, workers and Node scripts; package "engine"
+    scene : ["core"],             // the scene (#194): what is shown, as glTF 2.0 data; package "scene"
+    engine : ["core", "eval", "solid", "model", "scene"], // the graph engine (#193): evaluates documents for pages, workers and Node scripts; package "engine"
     experimental : ["core", "eval"],   // parked work, not in the entry point or any package: imported by path (docs/packages.md)
 
     types : [],
@@ -29,34 +54,146 @@ const MESH = ["solid/TriMesh.ts", "solid/MeshBVH.ts", "solid/Makeable.ts", "soli
 // (core/Fdlibm: the elementary functions with the same bits on every engine, #270; it imports nothing)
 const MESH_ALLOWED = ["core/Data.ts", "core/Vec.ts", "core/Fdlibm.ts", ...MESH];
 
+// the scene package (#194): a file under src/scene may only import core/Fdlibm (a material's colour needs its pow) and the scene's own files
+const SCENE_ALLOWED = ["core/Fdlibm.ts"];
+
+// the workspace packages (#319), by folder under packages/: the package's name, the packages it may import by name, and
+// the folders of the library's src/ it may import by path (through dist/). A folder under packages/ that is not listed
+// here is refused, so a new package comes with its rules.
+const PACKAGES = {
+    constraints : { name : "@nurbs-ts/constraints", packages : [], library : [] }, // the solver's numeric core: imports nothing
+    sketch : { name : "@nurbs-ts/sketch", packages : ["@nurbs-ts/constraints"], library : ["core", "eval"] },
+};
+// the folders of the library's src/ that may import a workspace package by name
+const PACKAGE_USERS = {
+    "@nurbs-ts/constraints" : [],
+    "@nurbs-ts/sketch" : ["model"], // the sketch node (#323)
+};
+const WORKSPACE = Object.values( PACKAGES ).map( p => p.name );
+const slash = p => p.split( "\\" ).join( "/" );
+const either = list => list.length == 0 ? "none" : list.join( ", " );
+
 function files( dir ) {
     return readdirSync( dir ).flatMap( f => {
         const p = join( dir, f );
-        return statSync( p ).isDirectory() ? files( p ) : p.endsWith( ".ts" ) ? [p] : [];
+        // every source extension the compiler reads (.mts and .cts too, and .tsx), declaration files included as before
+        return statSync( p ).isDirectory() ? files( p ) : /\.(ts|tsx|mts|cts)$/.test( p ) ? [p] : [];
     } );
+}
+
+// the runtime dependencies: the only packages src/ may import (the scene imports none)
+const DEPENDENCIES = Object.keys( JSON.parse( readFileSync( resolve( SRC, "..", "package.json" ), "utf8" ) ).dependencies ?? {} );
+
+// Every module specifier of a file, with its offset, read by TypeScript's own parser (typescript is a devDependency): a
+// static import or export with `from`, a bare side-effect import, `import x = require( "…" )`, a dynamic import call, an
+// `import( "…" )` type and a require call. The parser knows comments, strings, template strings and regex literals, so a
+// specifier named in a comment or a string is not taken for an import, and a regex literal that looks like the start of a
+// comment (`/a\/*/`) hides nothing after it. (`ts.preProcessFile`, TypeScript's light scanner, was tried first: it loses
+// the imports after such a regex literal and a require inside a template string, #194.)
+function specifiers( src, file ) {
+    // a .tsx file is parsed as TSX, so an import inside JSX (`<p>{import( "three" )}</p>`) is read too
+    const sf = ts.createSourceFile( file, src, ts.ScriptTarget.Latest, true, file.endsWith( ".tsx" ) ? ts.ScriptKind.TSX : ts.ScriptKind.TS );
+    const out = [];
+    const add = n => { if (n != null && ts.isStringLiteralLike( n )) out.push( { spec : n.text, index : n.getStart( sf ) + 1 } ); };
+    const visit = n => {
+        if ((ts.isImportDeclaration( n ) || ts.isExportDeclaration( n )) && n.moduleSpecifier != null) add( n.moduleSpecifier );
+        else if (ts.isImportEqualsDeclaration( n ) && ts.isExternalModuleReference( n.moduleReference )) add( n.moduleReference.expression );
+        else if (ts.isCallExpression( n ) && n.arguments.length > 0
+            && (n.expression.kind == ts.SyntaxKind.ImportKeyword || (ts.isIdentifier( n.expression ) && n.expression.text == "require"))) add( n.arguments[0] );
+        else if (ts.isImportTypeNode( n ) && ts.isLiteralTypeNode( n.argument )) add( n.argument.literal );
+        ts.forEachChild( n, visit );
+    };
+    visit( sf );
+    // a `/// <reference path="…" />` directive pulls a file in as surely as an import: read as a relative specifier
+    for (const r of sf.referencedFiles) {
+        const spec = isAbsolute( r.fileName ) ? relative( dirname( file ), r.fileName ) || "." : r.fileName;
+        out.push( { spec : spec.startsWith( "." ) ? spec : `./${spec}`, index : r.pos } );
+    }
+    return out;
+}
+
+// the package a specifier names: its first path segment, or the first two of a scoped name
+function packageOf( spec ) {
+    const parts = spec.split( "/" );
+    return spec.startsWith( "@" ) ? parts.slice( 0, 2 ).join( "/" ) : parts[0];
 }
 
 const errors = [];
 for (const file of files( SRC )) {
     const rel = relative( SRC, file ).split( "\\" ).join( "/" );
-    if (rel == "index.ts") continue; // the entry point re-exports everything
     const layer = rel.split( "/" )[0];
     const src = readFileSync( file, "utf8" );
-    for (const m of src.matchAll( /^\s*(?:import|export)[^;]*?from\s+["']([^"']+)["']/gms )) {
-        const spec = m[1];
-        if (!spec.startsWith( "." )) continue; // packages: checked by package.json, not here
-        const target = relative( SRC, resolve( dirname( file ), spec ) ).split( "\\" ).join( "/" ).replace( /\.js$/, ".ts" );
+    for (const { spec, index } of specifiers( src, file )) {
+        const line = src.slice( 0, index ).split( "\n" ).length;
+        if (!spec.startsWith( "." )) {
+            const pkg = packageOf( spec );
+            if (WORKSPACE.includes( pkg ) && spec != pkg)
+                errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
+            else if (WORKSPACE.includes( pkg ) && !PACKAGE_USERS[pkg].includes( layer ))
+                errors.push( `${rel}:${line} imports the workspace package "${pkg}": the folders of src/ that may import it: ${either( PACKAGE_USERS[pkg] )} (docs/packages.md)` );
+            if (layer == "scene")
+                errors.push( `${rel}:${line} imports the package "${pkg}": the scene imports no package (package rule, docs/packages.md)` );
+            else if (!DEPENDENCIES.includes( pkg ))
+                errors.push( `${rel}:${line} imports the package "${pkg}", which is not a runtime dependency in package.json (package rule, docs/packages.md)` );
+            continue;
+        }
+        const target = relative( SRC, canonical( resolve( dirname( file ), spec ) ) ).split( "\\" ).join( "/" ).replace( /\.(m|c)?js$/, ".$1ts" );
         const to = target.split( "/" )[0];
-        const line = src.slice( 0, m.index ).split( "\n" ).length;
+        if (to == "..") { // the entry point too
+            errors.push( `${rel}:${line} imports ${slash( relative( ROOT, canonical( resolve( dirname( file ), spec ) ) ) )}: a file of src/ imports nothing outside src/ by path; a workspace package by its name (docs/packages.md)` );
+            continue;
+        }
+        if (rel == "index.ts") continue; // the entry point re-exports every layer
         if (to != layer && !(ALLOWED[layer] ?? []).includes( to ))
             errors.push( `${rel}:${line} imports ${target}: "${layer}" may not depend on "${to}" (docs/packages.md)` );
         if (MESH.includes( rel ) && !MESH_ALLOWED.includes( target ))
             errors.push( `${rel}:${line} imports ${target}: the mesh modules may only use ${MESH_ALLOWED.join( ", " )}` );
+        if (layer == "scene" && to != "scene" && !SCENE_ALLOWED.includes( target ))
+            errors.push( `${rel}:${line} imports ${target}: the scene may only use ${SCENE_ALLOWED.join( ", " )} and its own files` );
     }
 }
+// the workspace packages
+const packageDirs = existsSync( PACKAGES_DIR ) ? readdirSync( PACKAGES_DIR ).filter( d => statSync( join( PACKAGES_DIR, d ) ).isDirectory() ) : [];
+for (const dir of packageDirs) {
+    const rules = PACKAGES[dir];
+    if (rules == null) {
+        errors.push( `packages/${dir}: a workspace package with no rules in scripts/check-layers.mjs (docs/packages.md)` );
+        continue;
+    }
+    const own = join( PACKAGES_DIR, dir, "src" );
+    if (!existsSync( own )) continue;
+    for (const file of files( own )) {
+        const rel = slash( relative( ROOT, file ) );
+        const src = readFileSync( file, "utf8" );
+        for (const { spec, index } of specifiers( src, file )) {
+            const line = src.slice( 0, index ).split( "\n" ).length;
+            if (!spec.startsWith( "." )) {
+                const pkg = packageOf( spec );
+                if (!rules.packages.includes( pkg ))
+                    errors.push( `${rel}:${line} imports the package "${pkg}": the packages ${rules.name} may import: ${either( rules.packages )} (docs/packages.md)` );
+                else if (spec != pkg)
+                    errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
+                continue;
+            }
+            const target = canonical( resolve( dirname( file ), spec ) );
+            if (!relative( own, target ).startsWith( ".." )) continue; // its own files
+            const path = slash( relative( ROOT, target ) );
+            const [ top, folder ] = path.split( "/" );
+            const library = rules.library.map( f => `src/${f}` );
+            if (top == "dist" && rules.library.includes( folder )) continue;
+            if (top == "src" && rules.library.includes( folder ))
+                errors.push( `${rel}:${line} imports ${path}: a package reads the library from its build, ../../../dist/${folder}/…, which is there at run time (docs/packages.md)` );
+            else if (top == "dist" || top == "src")
+                errors.push( `${rel}:${line} imports ${path}: the folders of the library ${rules.name} may import: ${either( library )} (docs/packages.md)` );
+            else
+                errors.push( `${rel}:${line} imports ${path}: a package imports only its own files by path, another package by its name and the library through dist/ (docs/packages.md)` );
+        }
+    }
+}
+
 if (errors.length > 0) {
     console.error( errors.join( "\n" ) );
     console.error( `\n${errors.length} layering violation(s).` );
     process.exit( 1 );
 }
-console.log( "Layering: every import in src/ follows docs/packages.md." );
+console.log( "Layering: every import in src/ and packages/ follows docs/packages.md." );

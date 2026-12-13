@@ -3,16 +3,16 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { EXAMPLES } from "./examples.js";
+import { ViewScene } from "../src/view/ViewScene.js";
+import type { ViewSceneField, ViewSceneLayer, ViewSceneRead } from "../src/view/ViewScene.js";
+import type { Scene } from "../src/scene/Scene.js";
 
 declare const WORKER_SOURCE : string;
 
-interface Field { values : Float32Array; unit : string; symmetric : boolean }
-interface Layer {
-    name : string; kind : "points" | "lines" | "mesh"; color : string; visible : boolean; dashed : boolean; itemColors : boolean;
-    pos : Float32Array; idx : Uint32Array | null; pick : Int32Array | null; nrm : Float32Array | null; fields : Record<string, Field>;
-}
-interface Item { label : string; type : string; facts : Array<[string, string]>; overlay : Array<Layer> }
-interface ViewMsg { id : number; ok : boolean; message? : string; title : string; kind : string; facts : Array<[string, string]>; layers : Array<Layer>; items : Array<Item>; ms : number; solid? : boolean }
+// The worker posts a view as a glTF scene (#194, D-13): ViewScene.read turns it back into the arrays drawn here
+type Field = ViewSceneField;
+type Layer = ViewSceneLayer;
+interface ViewReply { id : number; ok : boolean; message? : string; ms : number; solid? : boolean; scene? : Scene }
 interface StepMsg { id : number; ok : true; step : string; name : string }
 
 const $ = (id : string) => document.getElementById( id )!;
@@ -51,11 +51,18 @@ renderer.setAnimationLoop( () => {
 // diverging (blue - white - red) for signed fields such as curvature; sequential (orange - teal) for thickness
 const DIVERGING = ["#2f5fb3", "#8fb0e0", "#f3f4f4", "#e8a08a", "#b8322a"];
 const SEQUENTIAL = ["#c2410c", "#f59e0b", "#e8e3c8", "#7cc4b8", "#1f6f6a"];
+// A colour of the page as three.js reads it, parsed once: THREE.Color parses a CSS string with regular expressions, and
+// paint() colours every vertex of a mesh, so parsing there cost milliseconds an example (3 ms of the sphere's 17 ms, #194)
+const COLOURS = new Map<string, THREE.Color>();
+const colour = ( css : string ) : THREE.Color => {
+    let c = COLOURS.get( css );
+    if (c == null) { c = new THREE.Color( css ); COLOURS.set( css, c ); }
+    return c;
+};
 function ramp( stops : Array<string>, t : number, out : THREE.Color ) {
     t = Math.min( 1, Math.max( 0, t ) ) * (stops.length - 1);
     const i = Math.min( stops.length - 2, Math.floor( t ) );
-    const a = new THREE.Color( stops[i] ), b = new THREE.Color( stops[i + 1] );
-    return out.copy( a ).lerp( b, t - i );
+    return out.copy( colour( stops[i] ) ).lerp( colour( stops[i + 1] ), t - i );
 }
 function range( f : Field ) : [number, number] {
     const v = Array.from( f.values ).filter( x => isFinite( x ) ).sort( (a, b) => a - b );
@@ -73,7 +80,8 @@ const ITEM_COLORS = ["#8fb8c9", "#b9c99a", "#d9b48f", "#a9a3cf", "#9cc9b4", "#cf
 const FILLET_COLOR = "#e3c15a";
 
 // ---------- state ----------
-let view : ViewMsg | null = null;
+// the view on show, with how long the worker took and whether it can be written as STEP
+let view : (ViewSceneRead & { ms : number, solid : boolean }) | null = null;
 let group : typeof GROUPS[number] = "B-reps";
 let example = "mug";
 let colourMode = "";
@@ -82,16 +90,27 @@ const layerVisible = new Map<string, boolean>();
 const objects = new Map<string, THREE.Object3D>();
 let pickMesh : { mesh : THREE.Mesh, layer : Layer } | null = null;
 
+// The materials, made once for each set of parameters and kept: a material disposed with its last object frees its
+// compiled shader program, and three.js compiled the programs again for the next example (9 ms of the sphere's 17 ms,
+// #194). There are few of them (a colour and an opacity per kind of layer), so they live as long as the page.
+const MATERIALS = new Map<string, THREE.Material>();
+const kept = <M extends THREE.Material,>( key : string, make : () => M ) : M => {
+    let m = MATERIALS.get( key );
+    if (m == null) { m = make(); MATERIALS.set( key, m ); }
+    return m as M;
+};
+const isKept = ( m : THREE.Material ) => [...MATERIALS.values()].includes( m );
+
 function lineObject( l : Layer, opacity = 1 ) : THREE.Object3D {
     const g = new THREE.BufferGeometry();
     g.setAttribute( "position", new THREE.BufferAttribute( l.pos, 3 ) );
     if (l.kind == "points") {
-        return new THREE.Points( g, new THREE.PointsMaterial( { color : l.color, size : 7, sizeAttenuation : false, depthTest : true } ) );
+        return new THREE.Points( g, kept( `points ${l.color}`, () => new THREE.PointsMaterial( { color : l.color, size : 7, sizeAttenuation : false, depthTest : true } ) ) );
     }
     if (l.idx) g.setIndex( new THREE.BufferAttribute( l.idx, 1 ) );
     const seg = new THREE.LineSegments( g, l.dashed
-        ? new THREE.LineDashedMaterial( { color : l.color, dashSize : 3, gapSize : 2, transparent : opacity < 1, opacity } )
-        : new THREE.LineBasicMaterial( { color : l.color, transparent : opacity < 1, opacity } ) );
+        ? kept( `dashed ${l.color} ${opacity}`, () => new THREE.LineDashedMaterial( { color : l.color, dashSize : 3, gapSize : 2, transparent : opacity < 1, opacity } ) )
+        : kept( `line ${l.color} ${opacity}`, () => new THREE.LineBasicMaterial( { color : l.color, transparent : opacity < 1, opacity } ) ) );
     if (l.dashed) seg.computeLineDistances();
     return seg;
 }
@@ -122,11 +141,12 @@ function meshObject( l : Layer ) : THREE.Mesh {
 let shading : "studio" | "zebra" | "isophotes" = "studio";
 let stripes = 12;
 const analysisUniforms = { mode : { value : 0 }, stripes : { value : stripes }, across : { value : 0 }, light : { value : new THREE.Vector3( 0.3, -0.5, 0.81 ).normalize() } };
+// (one material per shading, kept: every mesh shares it; the analysis shadings share their uniforms, whose mode is set here)
 function surfaceMaterial() : THREE.Material {
-    if (shading == "studio") return new THREE.MeshStandardMaterial( { vertexColors : true, roughness : 0.45, metalness : 0.0, side : THREE.DoubleSide,
-        polygonOffset : true, polygonOffsetFactor : 1, polygonOffsetUnits : 1 } );
+    if (shading == "studio") return kept( "studio", () => new THREE.MeshStandardMaterial( { vertexColors : true, roughness : 0.45, metalness : 0.0, side : THREE.DoubleSide,
+        polygonOffset : true, polygonOffsetFactor : 1, polygonOffsetUnits : 1 } ) );
     analysisUniforms.mode.value = shading == "zebra" ? 0 : 1;
-    return new THREE.ShaderMaterial( {
+    return kept( "analysis", () => new THREE.ShaderMaterial( {
         uniforms : analysisUniforms, side : THREE.DoubleSide, polygonOffset : true, polygonOffsetFactor : 1, polygonOffsetUnits : 1,
         vertexShader : `
             varying vec3 vViewNormal; varying vec3 vViewPos; varying vec3 vWorldNormal;
@@ -162,12 +182,11 @@ function surfaceMaterial() : THREE.Material {
                 vec3 dark = vec3( 0.08, 0.09, 0.1 ), lit = vec3( 0.97 ) * shade + 0.03;
                 gl_FragColor = vec4( mix( dark, lit, s ), 1.0 );
             }`,
-    } );
+    } ) );
 }
 function applyShading() {
     for (const o of root.children) if ((o as THREE.Mesh).isMesh) {
         const mesh = o as THREE.Mesh;
-        (mesh.material as THREE.Material).dispose();
         mesh.material = surfaceMaterial();
     }
     ($( "colourRow" ) as HTMLElement).style.display = shading == "studio" ? "" : "none";
@@ -195,12 +214,12 @@ function paint() {
         const item = l.pick ? l.pick[tri] : -1;
         if (field) {
             const v = field.values[idx[k]];
-            if (!isFinite( v )) c.set( "#9aa3a8" );
+            if (!isFinite( v )) c.copy( colour( "#9aa3a8" ) );
             else ramp( field.symmetric ? DIVERGING : SEQUENTIAL, (v - lo) / (hi - lo), c );
         } else if (colourMode == "items" && item >= 0 && view.items[item]) {
-            c.set( view.items[item].type == "Fillet face" ? FILLET_COLOR : ITEM_COLORS[item % ITEM_COLORS.length] );
+            c.copy( colour( view.items[item].type == "Fillet face" ? FILLET_COLOR : ITEM_COLORS[item % ITEM_COLORS.length] ) );
         } else c.copy( base );
-        if (picked >= 0 && item == picked) c.lerp( new THREE.Color( "#1f6f6a" ), 0.45 );
+        if (picked >= 0 && item == picked) c.lerp( colour( "#1f6f6a" ), 0.45 );
         col.setXYZ( k, c.r, c.g, c.b );
     }
     col.needsUpdate = true;
@@ -214,12 +233,14 @@ function fmt( x : number ) {
 function clear( g : THREE.Group ) {
     for (const o of [...g.children]) {
         g.remove( o );
-        (o as any).geometry?.dispose();
-        (o as any).material?.dispose();
+        // (every object here is a mesh, a line set or a point set: each has a geometry and a material)
+        const m = o as THREE.Mesh;
+        m.geometry.dispose();
+        for (const x of Array.isArray( m.material ) ? m.material : [m.material]) if (!isKept( x )) x.dispose();
     }
 }
 
-function show( v : ViewMsg ) {
+function show( v : ViewSceneRead & { ms : number, solid : boolean } ) {
     view = v; picked = -1;
     clear( root ); clear( overlayRoot ); objects.clear(); pickMesh = null;
     for (const l of v.layers) {
@@ -365,13 +386,18 @@ worker.onmessage = (e : MessageEvent) => {
         status( "Saved " + a.download + ": a closed solid of trimmed NURBS faces.", "good" );
         return;
     }
-    const r = e.data as ViewMsg;
+    const r = e.data as ViewReply;
     if (r.id != seq) return;
     $( "stepRow" ).style.display = r.ok && r.solid ? "" : "none";
     if (!r.ok) { status( "Can't show this: " + r.message, "bad" ); return; }
-    show( r );
-    const hint = r.items.length > 0 ? " Click a face to inspect it." : "";
-    status( r.title + "." + hint, "good" );
+    let v : ViewSceneRead;
+    try {
+        if (r.scene == null) throw new Error( "the worker sent no scene" );
+        v = ViewScene.read( r.scene );
+    } catch (err) { status( "Can't show this: " + String( (err as Error).message ?? err ), "bad" ); return; }
+    show( { ...v, ms : r.ms, solid : r.solid === true } );
+    const hint = v.items.length > 0 ? " Click a face to inspect it." : "";
+    status( v.title + "." + hint, "good" );
 };
 
 // ---------- controls ----------
