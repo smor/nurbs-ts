@@ -120,11 +120,17 @@ export class Vec {
     }
 
     public static dist(a : Array<number>, b : Array<number> ) : number {
-        return Vec.norm(Vec.sub(a,b));
+        const norm2 = Vec.distSquared(a, b);
+        return norm2 != 0.0 ? Math.sqrt( norm2 ) : norm2;
     }
 
+    // normSquared(sub(a, b)) without the array: the same differences, summed from 0 in the same order
     public static distSquared(a : Array<number>, b : Array<number> ) : number {
-        return Vec.normSquared(Vec.sub(a,b));
+        // (a missing entry is undefined there, which makes the difference NaN: the same here. An indexed loop: for-of
+        // allocated an iterator per call where V8 did not optimise the caller)
+        let s = 0;
+        for (let i = 0, n = a.length; i < n; i++) { const d = (a[i] ?? NaN) - (b[i] ?? NaN); s = s + d * d; }
+        return s;
     }
 
     public static sum(a : Array<number>) : number {
@@ -176,7 +182,10 @@ export class Vec {
     }
 
     public static normSquared(a : Array<number> ) : number {
-        return a.reduce(function(a, x){ return a + x * x; }, 0);
+        let s = 0;
+        // reduce skipped a missing entry: adding 0 for it is the same
+        for (let i = 0, n = a.length; i < n; i++) { const x = a[i] ?? 0; s = s + x * x; }
+        return s;
     }
 
     public static rep<T>(num : number, ele : T ) : Array<T> {

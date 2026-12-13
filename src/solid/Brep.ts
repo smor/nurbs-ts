@@ -519,7 +519,11 @@ export class FaceMesher {
         triangles.forEach( (t, k) => {
             const w = t.map( i => ids[i] );
             if (w[0] == w[1] || w[1] == w[2] || w[2] == w[0]) return;
-            const key = w.slice().sort( (x, y) => x - y ).join( ":" );
+            // the three ids in increasing order, joined: w.slice().sort( (x, y) => x - y ).join( ":" ) without the
+            // sort's allocations (ids are integers, so the order and the text are the same)
+            const w0 = w[0] ?? -1, w1 = w[1] ?? -1, w2 = w[2] ?? -1;
+            const lo = Math.min( w0, w1, w2 ), hi = Math.max( w0, w1, w2 ), mid = w0 + w1 + w2 - lo - hi;
+            const key = String( lo ) + ":" + String( mid ) + ":" + String( hi );
             const j = seen.get( key );
             if (j == null) { seen.set( key, k ); return; }
             const o = triangles[j].map( i => ids[i] );

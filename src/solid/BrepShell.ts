@@ -653,6 +653,7 @@ export class ShellBuilder {
             off = seeds.map( (_, k) => k ).filter( k => poleOf[k] < 0 );
             nearestOff = off.length < seeds.length && off.length > 0 ? ShellBuilder.nearest( off.map( k => seeds[k].p ) ) : null;
         };
+        const sample : Point = [];
         return (p : Point, hint? : UV, within? : number) => {
             if (hint != null) { const x = ShellBuilder.newton( s, d, breaks, inDomain, p, hint, within ); return { uv : x.uv, p : x.p }; }
             if (!ready) prepare();
@@ -667,9 +668,10 @@ export class ShellBuilder {
             for (let round = 0, moves = 0; round < 4; ) {
                 const c = best;
                 for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-                    const uv : UV = [inDomain( c.uv[0] + i * h[0] / 2, 0 ), inDomain( c.uv[1] + j * h[1] / 2, 1 )];
-                    const q = Eval.rationalSurfacePoint( s, uv[0], uv[1] ), dd = Vec.distSquared( q, p );
-                    if (dd < bd) { best = { uv : uv, p : q }; bd = dd; }
+                    // (each sample into one work point; the parameters and the point kept only for a nearer one)
+                    const u = inDomain( c.uv[0] + i * h[0] / 2, 0 ), v = inDomain( c.uv[1] + j * h[1] / 2, 1 );
+                    const dd = Vec.distSquared( Eval.rationalSurfacePointInto( s, u, v, sample ), p );
+                    if (dd < bd) { best = { uv : [u, v], p : sample.slice() }; bd = dd; }
                 }
                 const atEdge = Math.abs( best.uv[0] - c.uv[0] ) > 0.75 * h[0] || Math.abs( best.uv[1] - c.uv[1] ) > 0.75 * h[1];
                 if (atEdge && moves < 16) { moves++; continue; }
@@ -785,7 +787,10 @@ export class ShellBuilder {
                 const next : UV = [uv[0] - step[0], uv[1] - step[1]];
                 for (let c = 0; c < 2; c++) {
                     const a = uv[c], b = next[c], eps = 1e-9 * (d[2 * c + 1] - d[2 * c]);
-                    for (const k of breaks[c]) {
+                    // (an indexed loop: for-of made an iterator per step where V8 did not optimise this)
+                    const bc = breaks[c];
+                    for (let x = 0; x < bc.length; x++) {
+                        const k = bc[x] ?? NaN;
                         if (a < k - eps && b > k) next[c] = Math.min( next[c], k + eps );
                         else if (a > k + eps && b < k) next[c] = Math.max( next[c], k - eps );
                     }

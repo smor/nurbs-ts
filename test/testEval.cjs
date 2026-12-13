@@ -553,6 +553,91 @@ describe("verb.eval.Eval.rationalSurfacePoint",function(){
 	});
 });
 
+// The evaluators keep their temporary arrays in work arrays shared by every call (Eval.ts, `work`). Checked against
+// the Cox-de Boor recursion (de Boor, "On calculating with B-splines", J. Approx. Theory 6, 1972), written here
+// independently, on surfaces whose degrees go up and down from one call to the next, so the arrays grow and are reused.
+describe("verb.eval.Eval work arrays",function(){
+
+	// a repeatable value in [0, 1) from integers
+	function rnd( i, j, k ){ var x = Math.sin( i * 12.9898 + j * 78.233 + k * 37.719 ) * 43758.5453; return x - Math.floor( x ); }
+
+	// N_{i,p}(u) and its k-th derivative, by the recursion and its derivative (The NURBS Book, eqs. 2.5 and 2.9)
+	function N( i, p, u, U ){
+		if (p == 0) return (U[i] <= u && u < U[i+1]) || (u == U[U.length-1] && U[i] < u && u <= U[i+1]) ? 1 : 0;
+		var a = U[i+p] - U[i] > 0 ? (u - U[i]) / (U[i+p] - U[i]) * N( i, p-1, u, U ) : 0;
+		var b = U[i+p+1] - U[i+1] > 0 ? (U[i+p+1] - u) / (U[i+p+1] - U[i+1]) * N( i+1, p-1, u, U ) : 0;
+		return a + b;
+	}
+	function dN( k, i, p, u, U ){
+		if (k == 0) return N( i, p, u, U );
+		var a = U[i+p] - U[i] > 0 ? p / (U[i+p] - U[i]) * dN( k-1, i, p-1, u, U ) : 0;
+		var b = U[i+p+1] - U[i+1] > 0 ? p / (U[i+p+1] - U[i+1]) * dN( k-1, i+1, p-1, u, U ) : 0;
+		return a - b;
+	}
+	function knots( p, inner, seed ){
+		var U = [], i;
+		for (i = 0; i <= p; i++) U.push( 0 );
+		var t = 0;
+		for (i = 0; i < inner; i++) { t += 0.5 + rnd( seed, i, 1 ); U.push( t ); }
+		t += 0.5 + rnd( seed, inner, 1 );
+		for (i = 0; i < U.length; i++) U[i] /= t;
+		for (i = 0; i <= p; i++) U.push( 1 );
+		return U;
+	}
+	function surface( p, q, seed ){
+		var KU = knots( p, 2, seed ), KV = knots( q, 3, seed + 7 ), cps = [];
+		for (var i = 0; i < KU.length - p - 1; i++) {
+			var row = [];
+			for (var j = 0; j < KV.length - q - 1; j++) {
+				var w = 0.5 + rnd( seed, i, j );
+				row.push( [ (i + rnd( i, j, 2 )) * w, (j + rnd( i, j, 3 )) * w, rnd( i, j, 4 ) * w, w ] );
+			}
+			cps.push( row );
+		}
+		return new verb.core.NurbsSurfaceData( p, q, KU, KV, cps );
+	}
+	function reference( s, u, v ){
+		var h = [0, 0, 0, 0];
+		for (var i = 0; i < s.controlPoints.length; i++) for (var j = 0; j < s.controlPoints[0].length; j++) {
+			var c = N( i, s.degreeU, u, s.knotsU ) * N( j, s.degreeV, v, s.knotsV );
+			for (var k = 0; k < 4; k++) h[k] += c * s.controlPoints[i][j][k];
+		}
+		return [h[0] / h[3], h[1] / h[3], h[2] / h[3]];
+	}
+	var degrees = [[5, 1], [1, 2], [3, 3], [2, 5], [4, 1], [1, 1], [5, 5], [2, 2]];
+
+	it('rationalSurfacePoint and rationalSurfacePointInto agree to the bit and match Cox-de Boor to 1e-12', function(){
+		var out = [9, 9, 9, 9, 9];
+		for (var n = 0; n < 40; n++) {
+			var d = degrees[n % degrees.length], s = surface( d[0], d[1], n );
+			var u = rnd( n, 1, 5 ), v = rnd( n, 2, 5 );
+			if (n % 5 == 0) { u = 1; v = 0; }
+			var p = verb.eval.Eval.rationalSurfacePoint( s, u, v ), q = verb.eval.Eval.rationalSurfacePointInto( s, u, v, out );
+			q.should.be.exactly( out );
+			out.length.should.equal( 3 );
+			p.should.eql( Array.from( out ) );
+			var r = reference( s, u, v );
+			for (var k = 0; k < 3; k++) p[k].should.be.approximately( r[k], 1e-12 );
+			// the first entry of the rational derivatives is the same point (it multiplies by 1 / w, so to round-off)
+			var D = verb.eval.Eval.rationalSurfaceDerivatives( s, u, v, 1 );
+			D[0][0].length.should.equal( 3 );
+			for (k = 0; k < 3; k++) D[0][0][k].should.be.approximately( r[k], 1e-12 );
+		}
+	});
+
+	it('derivativeBasisFunctionsGivenNI matches the derivatives of the Cox-de Boor basis to 1e-9', function(){
+		for (var n = 0; n < 30; n++) {
+			var p = [5, 1, 3, 2, 4, 6][n % 6], U = knots( p, 3, n ), u = rnd( n, 3, 6 ) * 0.999;
+			var span = verb.eval.Eval.knotSpan( p, u, U ), ders = verb.eval.Eval.derivativeBasisFunctionsGivenNI( span, u, p, p, U );
+			ders.length.should.equal( p + 1 );
+			for (var k = 0; k <= p; k++) for (var j = 0; j <= p; j++) {
+				var e = dN( k, span - p + j, p, u, U );
+				ders[k][j].should.be.approximately( e, 1e-9 * Math.max( 1, Math.abs( e ) ) );
+			}
+		}
+	});
+});
+
 describe("verb.eval.Eval.rationalCurveDerivatives",function(){
 	// this represents a single quarter arc, using a rational bezier curve
 	var degree = 2
