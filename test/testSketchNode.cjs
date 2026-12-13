@@ -380,6 +380,19 @@ describe('the sketch node (#323)', function () {
 			(function () { Graph.compile(d); }).should.throw(/"__proto__" cannot be a node id/);
 		});
 
+		it('refuses a sweep whose hidden end values take a published dimension\'s name, in either order (sketch "s_" publishing "start_dx", sweep "s")', function () {
+			var sk = rect({ publish : ['start_dx'] });
+			sk.constraints.push({ id : 'start_dx', kind : 'distance', of : ['A', 'C'], value : 0, drives : false });
+			var sweep = { type : 'profile/sweep', in : { x : '10 + t', y : '0', z : '0', profile : { outer : { kind : 'circle', center : [0, 0], r : 0.5 } } } };
+			var order = function (sketchFirst) {
+				var nodes = sketchFirst ? { s_ : { type : 'sketch', sketch : sk }, s : sweep } : { s : sweep, s_ : { type : 'sketch', sketch : sk } };
+				nodes.c = { type : 'primitive/box', in : { width : '@s_.start_dx', depth : 1, height : 1 } };
+				return { version : 2, nodes : nodes, outputs : { c : '@c', s : '@s' } };
+			};
+			(function () { Graph.compile(order(true)); }).should.throw(/s__start_dx/);
+			(function () { Graph.compile(order(false)); }).should.throw(/s__start_dx/);
+		});
+
 		it('refuses two instances whose parameters would meet once flattened (an instance "a" of a part with "b__c", one "a__b" of a part with "c")', function () {
 			var part = function (num) { var nodes = { b : { type : 'primitive/box', in : { width : '@' + num, depth : 1, height : 1 } } }; nodes[num] = { type : 'number', in : { value : 2 } };
 				return { version : 2, nodes : nodes, outputs : { b : '@b' } }; };

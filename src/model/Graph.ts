@@ -1667,7 +1667,7 @@ export class Graph {
                 const f = path ?? ( ( t : number ) => [x( t ), y( t ), z( t )] as [ModelValue, ModelValue, ModelValue] );
                 const rail = Array.from( { length : closed ? n : n + 1 }, ( _, i ) => f( i / n ) );
                 const ends = Graph.sweepEnds( id, f, frame, e );
-                Object.assign( parameters, ends.parameters );
+                for (const [k, v] of Object.entries( ends.parameters )) setParameter( k, v, `the sweep "${id}"'s end frame value` );
                 features[id] = { type : "sweep", profile : profileOf( id ), rail : rail, closed : closed, frame : frame, axis : e,
                     ...(closed ? {} : { tangents : ends.tangents }) };
                 continue;
@@ -1682,7 +1682,7 @@ export class Graph {
                 const g = path2 ?? ( ( t : number ) => [x2( t ), y2( t ), z2( t )] as [ModelValue, ModelValue, ModelValue] );
                 const at = ( h : typeof f ) => Array.from( { length : closed ? n : n + 1 }, ( _, i ) => h( i / n ) );
                 const ends = Graph.sweep2Ends( id, f, g );
-                Object.assign( parameters, ends.parameters );
+                for (const [k, v] of Object.entries( ends.parameters )) setParameter( k, v, `the sweep "${id}"'s end frame value` );
                 features[id] = { type : "sweep", profile : profileOf( id ), rail : at( f ), rail2 : at( g ), closed : closed, height : height,
                     ...(closed ? {} : { tangents : ends.tangents, tangents2 : ends.tangents2 }) };
                 continue;
