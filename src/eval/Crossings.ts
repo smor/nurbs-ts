@@ -118,7 +118,8 @@ const GOLDEN_STEPS = 80;
 const BISECTION_STEPS = 80;
 /** Samples per Bézier piece and degree that seed a closest-point search. */
 const CLOSEST_SAMPLES_PER_DEGREE = 4;
-/** Chords that measure a NURBS stretch's length (a lower bound of the arc length), used to tell an overlap from a point. */
+/** Chords per Bézier piece that measure a NURBS stretch's length (a lower bound of the arc length, exact on a polyline),
+ * used to tell an overlap from a point and to pick an open curve's loop. */
 const LENGTH_CHORDS = 32;
 /** Degrees in a radian. */
 const DEGREES_PER_RADIAN = 180 / Math.PI;
@@ -413,10 +414,18 @@ class NurbsTrack implements Track {
         return Math.sign( cross( this.tangent( c.u ), sub( x, this.at( c.u ) ) ) ) * c.dist;
     }
     public length( ua : number, ub : number ) : number {
-        let s = 0, prev = this.at( ua );
-        for (let i = 1; i <= LENGTH_CHORDS; i++) {
-            const p = this.at( ua + (ub - ua) * i / LENGTH_CHORDS );
-            s += dist( prev, p ); prev = p;
+        const T = this.hi - this.lo;
+        if (this.closed && ub > this.hi) return this.length( ua, this.hi ) + this.length( this.lo, ub - T );
+        // chords within each Bézier piece, so a polyline's length is exact and corners are never cut
+        const cuts = [ ua, ...this.pieces.map( P => P.b ).filter( b => b > ua && b < ub ), ub ];
+        let s = 0;
+        for (let k = 0; k + 1 < cuts.length; k++) {
+            const a = item( cuts, k ), b = item( cuts, k + 1 );
+            let prev = this.at( a );
+            for (let i = 1; i <= LENGTH_CHORDS; i++) {
+                const p = this.at( a + (b - a) * i / LENGTH_CHORDS );
+                s += dist( prev, p ); prev = p;
+            }
         }
         return s;
     }
@@ -525,7 +534,8 @@ function inZone( A : Track, z : Zone, u : number ) : number {
 function seam( B : Track, s : number, e : number, forward : boolean ) : [number, number] {
     if (!B.closed) return [ s, e ];
     const T = B.hi - B.lo;
-    return forward && e <= s ? [ s, e + T ] : !forward && e >= s ? [ s, e - T ] : [ s, e ];
+    // equal ends are a stretch of no length, never a whole turn (a whole turn is the `full` zone's case)
+    return forward && e < s ? [ s, e + T ] : !forward && e > s ? [ s, e - T ] : [ s, e ];
 }
 
 function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : Hooks ) : Crossing[] {
@@ -580,12 +590,16 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
                 out.push( { kind : "overlap", u0 : [ A.lo, A.hi ], u1 : [ v, v + (dir ? 1 : -1) * (B.hi - B.lo) ], sameDirection : dir } );
                 return;
             }
-            // an open curve running once around the closed one and on (only NURBS can): its stretch is its own longest
-            // zone of contact with the closed curve, and the closed curve's turn starts where that stretch starts
-            const zb = hooks.zonesOnB().reduce<Zone | null>( ( m, w ) => m === null || w.ub - w.ua > m.ub - m.ua ? w : m, null );
+            // an open curve running once around the closed one and on (only NURBS can): its stretch is its own zone of
+            // contact with the closed curve that is longest along it (by length, not by parameter span); each end of that
+            // stretch is projected onto the closed curve, and the turn between them is a whole one, so the second end
+            // lies one period on (just short of it when the open curve leaves before closing the loop, just past it when
+            // it runs over)
+            const zb = hooks.zonesOnB().reduce<Zone | null>( ( m, w ) => m === null || B.length( w.ua, w.ub ) > B.length( m.ua, m.ub ) ? w : m, null );
             if (zb !== null) {
-                const first = dir ? zb.ua : zb.ub, s = A.closest( B.at( first ) ).u;
-                out.push( { kind : "overlap", u0 : [ s, s + (A.hi - A.lo) ], u1 : dir ? [ zb.ua, zb.ub ] : [ zb.ub, zb.ua ], sameDirection : dir } );
+                const [ first, last ] = dir ? [ zb.ua, zb.ub ] : [ zb.ub, zb.ua ];
+                const s = A.closest( B.at( first ) ).u, e = A.closest( B.at( last ) ).u + (A.hi - A.lo);
+                out.push( { kind : "overlap", u0 : [ s, e ], u1 : [ first, last ], sameDirection : dir } );
                 return;
             }
         }
@@ -729,12 +743,14 @@ function back( c : Crossing, A : NurbsTrack, B : NurbsTrack, PA : Primitive | nu
             point0 : PA !== null && c.end0 !== null ? PA.at( conv( PA, A, c.u0, c.end0 ) ) : c.point0,
             point1 : PB !== null && c.end1 !== null ? PB.at( conv( PB, B, c.u1, c.end1 ) ) : c.point1 };
     }
-    const span = ( P : Primitive | null, N : NurbsTrack, u : [number, number], forward : boolean ) : [number, number] => {
+    const span = ( P : Primitive | null, N : NurbsTrack, u : [number, number] ) : [number, number] => {
         if (P === null) return u;
         const s = conv( P, N, u[0], null ), e = conv( P, N, u[1], null );
-        // a stretch over a whole circle keeps its full turn
-        if (P.closed && s === e) return [ s, forward ? s + 360 : s - 360 ];
-        return seam( P, s, e, forward );
+        if (!P.closed) return [ s, e ];
+        // on a circle, the end goes as many whole turns on as the stretch did on the NURBS form (a whole turn, a little
+        // less or a little more): the turn count nearest the stretch's fraction of the NURBS period
+        const turns = (u[1] - u[0]) / (N.hi - N.lo), k = Math.round( (s + turns * 360 - e) / 360 );
+        return [ s, e + 360 * k ];
     };
-    return { ...c, u0 : span( PA, A, c.u0, true ), u1 : span( PB, B, c.u1, c.sameDirection ) };
+    return { ...c, u0 : span( PA, A, c.u0 ), u1 : span( PB, B, c.u1 ) };
 }

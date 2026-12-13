@@ -93,7 +93,9 @@ and a radius and an arc larger; anything else is refused with a `CrossingError` 
   over its whole length, so the rule makes it an overlap, not a touch. Sketches that draw such short pieces should use a
   smaller `tol`.
 * **An open curve that runs once around a closed one and leaves it** (only NURBS can) gives an overlap whose ends are
-  those of its own zone of contact: where it leaves tangentially they are known only to about √(2·r·tol).
+  those of its own zone of contact that is longest along it (by length, not parameter span), each projected onto the
+  closed curve: where it leaves tangentially they are known only to about √(2·r·tol). Another, shorter contact of the
+  same open curve with the closed one is not reported separately (zones are taken along the first curve).
 * **A corner at a shallow angle can be an overlap.** Two segments meeting at 30° with their ends 1.9·tol apart stay
   within `tol` over more than `tol` along both: an overlap by the rule (in either order).
 * **Self-crossings** of one curve are not covered yet.

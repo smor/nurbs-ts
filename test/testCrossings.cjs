@@ -289,8 +289,37 @@ describe('Crossings of plane curves (#327)', () => {
 			// the turn starts and ends at the bottom, where the lines are tangent: known there to √(2·tol) ≈ 1.4e-3
 			r[0].u1[0].should.be.approximately(1, 2e-3);
 			r[0].u1[1].should.be.approximately(5, 2e-3);
-			(r[0].u0[1] - r[0].u0[0]).should.equal(360);
+			// each end of the stretch on the circle matches its end on the open curve, within the contact distance (and the
+			// chords' tol/8)
+			const onCircle = u => [ Math.cos(u * Math.PI / 180), Math.sin(u * Math.PI / 180) ];
+			r[0].u0.forEach((u, k) => dist(onCircle(u), verb.eval.Eval.rationalCurvePoint(loop, r[0].u1[k])).should.be.belowOrEqual(1.25 * TOL));
 			r[0].u0[0].should.be.approximately(270, 0.2);
+			r[0].u0[1].should.be.approximately(630, 0.2);
+		});
+
+		it('an open polyline round a closed square, leaving a gap of 1.5·tol, matches both ends of its stretch', () => {
+			// found by CodeRabbit: the far end of the stretch was put one whole period on, not projected
+			const d = 0.75 * TOL;
+			const poly = p => ({ degree : 1, knots : [ 0, ...p.map((_, i) => i), p.length - 1 ], controlPoints : p.map(q => [ q[0], q[1], 1 ]) });
+			const square = poly([ [ 0, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ] ]);
+			const open = poly([ [ 0.5 + d, -1 ], [ 0.5 + d, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ], [ 0.5 - d, 0 ], [ 0.5 - d, -1 ] ]);
+			// and the same with a later stretch along part of one edge, whose parameter span is the longest: the loop still wins
+			const longer = poly([ [ 0.5 + d, -1 ], [ 0.5 + d, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ], [ 0.5 - d, 0 ], [ 0.5 - d, -1 ], [ 0.2, -1 ], [ 0.2, 0 ], [ 0.4, 0 ], [ 0.4, -1 ] ]);
+			for (const b of [ open, longer ]) {
+				const r = Crossings.of(nurbs(square), nurbs(b), TOL);
+				r.should.have.length(1);
+				r[0].kind.should.equal('overlap');
+				r[0].u1[0].should.be.approximately(1, 1e-5);
+				r[0].u1[1].should.be.approximately(6, 1e-5);
+				// the stretch ends where the curves are exactly tol apart: tol, to round-off
+				r[0].u0.forEach((u, k) => dist(verb.eval.Eval.rationalCurvePoint(square, u % 4), verb.eval.Eval.rationalCurvePoint(b, r[0].u1[k])).should.be.belowOrEqual(TOL * (1 + 1e-9)));
+			}
+		});
+
+		it('a segment whose two ends project onto the same point of a circle is one point, not a whole turn', () => {
+			// found by CodeRabbit: both projections at 0° once read as a full turn
+			const s = seg([ 1 - 0.9 * TOL, 0 ], [ 1 + 0.9 * TOL, 0 ]), c = circle([ 0, 0 ], 1);
+			for (const r of [ Crossings.of(s, c, TOL), Crossings.of(c, s, TOL) ]) r.map(x => x.kind).should.eql([ 'point' ]);
 		});
 
 		it('refuses curves that are not plane, not finite, or with a weight that is not positive', () => {
