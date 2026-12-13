@@ -10,14 +10,14 @@ issue is the source of truth for each group; a requirement here never widens its
 
 ### Engine package (#193)
 
-- [ ] **ENG-01**: The graph worker and the mesh packing (`editor/worker.ts`, `editor/meshes.ts`) live in an engine module with a typed message protocol
-- [ ] **ENG-02**: A caller can evaluate a document (one output or the shelf) and receives the analysis mesh, then the view mesh
-- [ ] **ENG-03**: A caller can request export files (STL now) and receives node states and failures
-- [ ] **ENG-04**: The protocol passes fields it does not know through untouched
-- [ ] **ENG-05**: One engine serves several views on a page and owns the content-hash cache
-- [ ] **ENG-06**: `exe/Dispatcher` is replaced and verb's async methods keep working
-- [ ] **ENG-07**: The editor runs on the engine with no visible change, and its tests pass unchanged
-- [ ] **ENG-08**: A Node script evaluates a document through the same protocol
+- [x] **ENG-01**: The graph worker and the mesh packing (`editor/worker.ts`, `editor/meshes.ts`) live in an engine module with a typed message protocol
+- [x] **ENG-02**: A caller can evaluate a document (one output or the shelf) and receives the analysis mesh, then the view mesh
+- [x] **ENG-03**: A caller can request export files (STL now) and receives node states and failures
+- [x] **ENG-04**: The protocol passes fields it does not know through untouched
+- [x] **ENG-05**: One engine serves several views on a page and owns the content-hash cache
+- [x] **ENG-06**: `exe/Dispatcher` is replaced and verb's async methods keep working
+- [x] **ENG-07**: The editor runs on the engine with no visible change, and its tests pass unchanged
+- [x] **ENG-08**: A Node script evaluates a document through the same protocol
 - ~~**ENG-09**: 507 builds its parts through the engine module~~ Moved out of milestone 1 by the owner's decision of 2026-12-03 (#227 issuecomment-7362662229); milestone 1 closes on nurbs-ts's own tests
 
 ### Scene (#194)
@@ -43,12 +43,12 @@ issue is the source of truth for each group; a requirement here never widens its
 
 ### Wire types (#175)
 
-- [ ] **WIRE-01**: Wire types exist for point, vector, plane (frame), domain, curve, surface, solid, mesh, number, integer, boolean, text and colour
-- [ ] **WIRE-02**: Each type has a JSON form with a schema, a family colour and a label naming its type in the editor (one dot per port; the owner, 2026-11-30), refusal of a wrong wire, a 3D preview or a node readout, and the unambiguous conversions
-- [ ] **WIRE-03**: Curves and points carry persistent names, as faces do
-- [ ] **WIRE-04**: Existing nodes keep working; pipe and sweep paths and the extrude outline also accept a curve wire (the owner, 2026-11-30: revolve outlines and sweep sections keep their JSON outline, a written limit, listed on #176)
-- [ ] **WIRE-05**: A curve built by one node and wired into a pipe and a sweep equals the inline form to 1e-12
-- [ ] **WIRE-06**: The format version and the stability rules of `docs/formats.md` are respected
+- [x] **WIRE-01**: Wire types exist for point, vector, plane (frame), domain, curve, surface, solid, mesh, number, integer, boolean, text and colour
+- [x] **WIRE-02**: Each type has a JSON form with a schema, a family colour and a label naming its type in the editor (one dot per port; the owner, 2026-11-30), refusal of a wrong wire, a 3D preview or a node readout, and the unambiguous conversions
+- [x] **WIRE-03**: Curves and points carry persistent names, as faces do
+- [x] **WIRE-04**: Existing nodes keep working; pipe and sweep paths and the extrude outline also accept a curve wire (the owner, 2026-11-30: revolve outlines and sweep sections keep their JSON outline, a written limit, listed on #176)
+- [x] **WIRE-05**: A curve built by one node and wired into a pipe and a sweep equals the inline form to 1e-12
+- [x] **WIRE-06**: The format version and the stability rules of `docs/formats.md` are respected
 
 ### Seeds (#177)
 
@@ -98,21 +98,21 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ENG-01 | Phase 1 | Pending |
-| ENG-02 | Phase 1 | Pending |
-| ENG-03 | Phase 1 | Pending |
-| ENG-04 | Phase 1 | Pending |
-| ENG-05 | Phase 1 | Pending |
-| ENG-06 | Phase 1 | Pending |
-| ENG-07 | Phase 1 | Pending |
-| ENG-08 | Phase 1 | Pending |
-| ENG-09 | later milestone | Moved out (owner, 2026-12-03) |
-| SCN-01 | Phase 2 | Complete |
-| SCN-02 | Phase 2 | Complete |
-| SCN-03 | Phase 2 | Complete |
-| SCN-04 | Phase 2 | Complete |
-| SCN-05 | Phase 2 | Complete |
-| SCN-06 | Phase 2 | Complete |
+| ENG-01 | Phase 1 | Complete (#221) |
+| ENG-02 | Phase 1 | Complete (#221) |
+| ENG-03 | Phase 1 | Complete (#221) |
+| ENG-04 | Phase 1 | Complete (#221) |
+| ENG-05 | Phase 1 | Complete (#221) |
+| ENG-06 | Phase 1 | Complete (#221) |
+| ENG-07 | Phase 1 | Complete (#221) |
+| ENG-08 | Phase 1 | Complete (#221) |
+| ENG-09 | milestone 3 (#227) | Moved out (owner, 2026-12-03 and 2026-12-10) |
+| SCN-01 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-02 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-03 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-04 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-05 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-06 | Phase 2 | Complete (#295, #301, #349) |
 | DRW-01 | Phase 3 | Pending |
 | DRW-02 | Phase 3 | Pending |
 | DRW-03 | Phase 3 | Pending |
@@ -122,12 +122,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DRW-07 | Phase 3 | Pending |
 | DRW-08 | Phase 3 | Pending |
 | DRW-09 | Phase 3 | Pending |
-| WIRE-01 | Phase 4 | Pending |
-| WIRE-02 | Phase 4 | Pending |
-| WIRE-03 | Phase 4 | Pending |
-| WIRE-04 | Phase 4 | Pending |
-| WIRE-05 | Phase 4 | Pending |
-| WIRE-06 | Phase 4 | Pending |
+| WIRE-01 | Phase 4 | Complete (#228) |
+| WIRE-02 | Phase 4 | Complete (#228) |
+| WIRE-03 | Phase 4 | Complete (#228) |
+| WIRE-04 | Phase 4 | Complete (#228) |
+| WIRE-05 | Phase 4 | Complete (#228) |
+| WIRE-06 | Phase 4 | Complete (#228) |
 | SEED-01 | Phase 5 | Pending |
 | SEED-02 | Phase 5 | Pending |
 | SEED-03 | Phase 5 | Pending |

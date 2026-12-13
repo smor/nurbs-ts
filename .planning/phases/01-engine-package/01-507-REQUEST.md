@@ -9,6 +9,10 @@ The owner's decision on #193 (2026-12-01, issuecomment-7315420039):
 
 ENG-09 stays open until the probe passes on the build 507 uses.
 
+*Updated on 2026-12-13* (CodeRabbit's review of #361): the protocol is `ENGINE_PROTOCOL` 2 since #194, so the mesh
+travels as the glTF `scene` and the digest follows `examples/engine.mjs` as it is now; ENG-09, #227 and this request
+are milestone 3's (the owner, 2026-12-03 and 2026-12-10, #227), and milestone 1 closes on nurbs-ts's own tests.
+
 Title: `Build 507's parts through the nurbs-ts engine (request from smor/nurbs-ts#193)`
 
 ---
@@ -23,12 +27,13 @@ nurbs-ts moved graph evaluation out of its editor into an engine module with a t
   - `new EngineClient( port )`, or `EngineClient.local()` for an engine in the same thread;
   - `client.view( id? )`, whose view has `evaluate`, `run` (resolves with the replies of one request) and `listen`;
   - `client.export( ... )` and `client.close()`.
-- **Protocol types** are in `src/engine/Protocol.ts`. `ENGINE_PROTOCOL` is 1, and `PROTOCOL_FIELDS` lists the
-  reserved names.
+- **Protocol types** are in `src/engine/Protocol.ts`. `ENGINE_PROTOCOL` is 2, and `PROTOCOL_FIELDS` lists the
+  reserved names. Since version 2 (#194) the `result`, `refine` and `part` replies carry their mesh as a one-part glTF
+  `scene` alone; the flat `pos`, `idx`, `face`, `names` and `normal` fields are gone (`docs/scene.md`).
 - **`examples/engine.mjs`** evaluates a document from Node through the same protocol, in a `node:worker_threads` worker.
 
 smor/nurbs-ts#227, merged before this request, makes the engine carry what 507's kernel route reads today. All of it
-is additive optional fields on protocol 1:
+is additive optional fields on protocol 2:
 - the full verdict (`unproven`, `defects`, `notes`, `checks`);
 - a `certify` flag on the request;
 - `makeable` with its wall data;
@@ -43,8 +48,9 @@ Today 507 judges and prints a part by compiling its graph and calling
 (`packages/movement/src/kernel-worker.mjs`, `kernel-verdict.ts`). It does not go through the engine.
 
 ## Why
-Milestone 1 of nurbs-ts, "One engine, one view", closes when 507 builds its parts through the engine package
-(`docs/roadmap.md`). One engine gives 507 what the editor has: analysis and view meshes, persistent face names,
+507 building its parts through the engine package is part of the test that closes milestone 3 of nurbs-ts,
+"Customize and exchange" (`docs/roadmap.md`; moved out of milestone 1 on 3 December 2026 and into milestone 3 on
+10 December, #227). Milestone 1 closes on nurbs-ts's own tests. One engine gives 507 what the editor has: analysis and view meshes, persistent face names,
 verdicts, node states with the failing node, a shared cache and exports. It also lets 507 add its own fields to a
 request, which the engine echoes untouched, instead of forking.
 
@@ -86,8 +92,9 @@ smor/nurbs-ts#193) runs 507's kernel route for every part that route covers.
 * the volume;
 * the analysis-mesh digest (from a fresh engine, see #220).
 
-**The digest** is the one `examples/engine.mjs` prints: the first 16 hex characters of the SHA-256 of the
-little-endian `pos`, `idx`, `face` and `normal` buffers, then the JSON of `names`.
+**The digest** is the one `examples/engine.mjs` prints: the first 16 hex characters of the SHA-256 of the reply's
+one scene part, in this order: the little-endian `position`, `normal` and `face` vertex buffers, the `index` buffer,
+the `cornerNormals` buffer (empty when the part has none), then the JSON of `names` as UTF-8.
 
 **Engine check:** the probe fails when the route did not go through the engine, for example when its record carries
 no `ENGINE_PROTOCOL` value.

@@ -65,8 +65,11 @@ One issue per phase, each in `.planning/REQUIREMENTS.md`:
 
 ## Constraints
 
-- **Process**: Each phase has its own short branch (`claude/…`) and its own PR to main that closes its issue. The milestone
-  branch `milestone/one-engine-one-view` holds only `.planning/` notes and is never merged with code. — the owner's decision, 2026-11-30
+- **Process**: Each phase has its own short branch (`claude/…`) and its own PR to main that closes its issue. — the owner's decision, 2026-11-30
+- **Process**: The planning notes land on main too, by PR on short branches, each in its own worktree; a milestone branch
+  only when work cannot land in safe pieces. — the owner's decision, 2026-12-13 (#355, issuecomment-7675190510). It
+  replaces the milestone branch `milestone/one-engine-one-view` for `.planning/` notes (2026-11-30), now retired and kept
+  as the tag `archive/milestone-one-engine-one-view`
 - **Process**: `docs/roadmap.md` is not edited by this milestone's phases; a plan change is its own PR. — the owner's decision, 2026-11-30
 - **Process**: No generated CLAUDE.md. — the owner's decision, 2026-11-30
 - **Parallelism**: The platform phases (#193 to #195) and the wire phases (#175, #177) run in parallel. — roadmap decision "Milestone 1: the platform and the wires in parallel"
@@ -83,7 +86,7 @@ One issue per phase, each in `.planning/REQUIREMENTS.md`:
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | One phase per milestone-1 issue, one PR each | Owner, 2026-11-30: small PRs that close their issue | — Pending |
-| Milestone branch holds only `.planning/` | Owner, 2026-11-30 | — Pending |
+| Milestone branch holds only `.planning/` | Owner, 2026-11-30 | Replaced 2026-12-13 (#355): the notes land on main by PR |
 | Platform and wires in parallel | `docs/roadmap.md`, Decisions | — Pending |
 | WebGPU through three.js WebGPURenderer, WebGL 2 fallback, shaders in TSL | `docs/roadmap.md`, Decisions | — Pending |
 | No project-level research; no per-phase research; plan check on; verifier off | Owner's config answers, 2026-11-30; research is in `docs/research/` | — Pending |
