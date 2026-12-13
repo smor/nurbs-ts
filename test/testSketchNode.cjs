@@ -396,6 +396,9 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		var node = { type : 'sketch', sketch : rect() };
 		node.sketch.constraints = node.sketch.constraints.concat([null]);
 		m.exports.dimensionsOf(node).map(function (d) { return d.name; }).should.eql(['width', 'height']);
+		// a measured dimension is told apart, so the card shows its measured value, not its placeholder 0
+		var plate = read(PLATE).nodes.sk;
+		m.exports.dimensionsOf(plate).filter(function (d) { return d.measured; }).map(function (d) { return d.name; }).should.eql(['diagonal']);
 		m.exports.addParameter(node, '__proto__', 3).should.match(/__proto__/);
 		should(m.exports.addParameter(node, 'depth', 3)).be.null();
 		node.sketch.params.depth.should.equal(3);

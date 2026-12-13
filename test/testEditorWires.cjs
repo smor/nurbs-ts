@@ -113,6 +113,13 @@ describe("the editor's wire rules ask the compiler's table (#175)", function () 
 			d.outputs.should.eql(before.outputs);
 		});
 
+		it("wires a sketch's regions into an extrusion and removes the profile written out (#323)", function () {
+			var d = { version : 2, nodes : { sk : { type : 'sketch', sketch : { sketch : 1, entities : [], constraints : [] } },
+				plate : { type : 'profile/extrude', in : { profile : { outer : { kind : 'circle', center : [0, 0], r : 5 } }, height : 8 } } }, outputs : { plate : '@plate' } };
+			W.connect(d, { source : 'sk', sourceHandle : 'regions', target : 'plate', targetHandle : 'region' });
+			d.nodes.plate.in.should.eql({ height : 8, region : '@sk' });
+		});
+
 		it('removes the ports of the second rail with its path, and only those', function () {
 			var d = doc();
 			W.connect(d, { source : 'rail', target : 'lever', targetHandle : 'path2' });

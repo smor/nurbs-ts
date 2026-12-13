@@ -509,7 +509,7 @@ export interface Link {
 /**
  * Writes a wire into the document: the target's input gets the reference `"@source"` (an output other than the node's
  * first is written `"@source.output"`), and every port the target's port `replaces` is deleted from the target's inputs,
- * so a curve wired into a pipe's `path` takes the place of the pipe's `x`, `y` and `z`. Nothing else changes. The deleted
+ * so a curve wired into a pipe's `path` takes the place of the pipe's `x`, `y` and `z`, and a sketch's region an extrusion's `profile`. Nothing else changes. The deleted
  * ports take their defaults again when the wire is removed. `typeOf` gives a node's type (the registry's by default; the
  * editor passes its own, which also knows components). The ends are the document's own ports; `route` finds them for the
  * editor's merged handles.
@@ -521,7 +521,7 @@ export function connect( doc : GraphDocument, c : Link, typeOf : TypeOf = regist
     const to = c.sourceHandle == null || c.sourceHandle == "" || c.sourceHandle == first ? "@" + c.source : "@" + c.source + "." + c.sourceHandle;
     const p = typeOf( c.target )?.inputs[c.targetHandle];
     const inputs = { ...n.in, [c.targetHandle] : to };
-    if (p != null && (p.kind == "curve" || p.kind == "geometry")) for (const r of p.replaces ?? []) delete inputs[r];
+    if (p != null && (p.kind == "curve" || p.kind == "geometry" || p.kind == "region")) for (const r of p.replaces ?? []) delete inputs[r];
     n.in = inputs;
 }
 

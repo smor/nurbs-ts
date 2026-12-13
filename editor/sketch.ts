@@ -32,7 +32,8 @@ export function starterSketch() : SketchDocument {
 }
 
 /** One dimension as the card lists it: its index among the constraints, the name it shows, and its value as written. */
-export interface SketchDimension { index : number, name : string, value : string }
+/** A dimension of a sketch; a measured one (`drives: false`) drives nothing, its value is read on the solved sketch. */
+export interface SketchDimension { index : number, name : string, value : string, measured : boolean }
 
 const docOf = ( n : GraphNode ) : SketchDocument | null => {
     const d = n.sketch;
@@ -47,7 +48,7 @@ export function dimensionsOf( n : GraphNode ) : Array<SketchDimension> {
     d.constraints.forEach( ( c, i ) => {
         if (c == null || typeof c != "object" || !("value" in c)) return;
         const of = Array.isArray( c.of ) ? c.of.join( "," ) : "";
-        out.push( { index : i, name : typeof c.id == "string" ? c.id : `${String( c.kind )}(${of})`, value : String( c.value ) } );
+        out.push( { index : i, name : typeof c.id == "string" ? c.id : `${String( c.kind )}(${of})`, value : String( c.value ), measured : c.drives === false } );
     } );
     return out;
 }

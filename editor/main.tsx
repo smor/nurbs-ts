@@ -429,7 +429,7 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
 // that adds a parameter (an input of the node by its name, usable in the dimensions). The sketch is written in code for
 // now; drawing it is #332
 function SketchCard( { id } : { id : string } ) {
-    const { changed } = useContext( Ctx );
+    const { changed, edit } = useContext( Ctx );
     const n = G().nodes[id];
     const [adding, setAdding] = useState( false );
     const [name, setName] = useState( "" );
@@ -440,7 +440,11 @@ function SketchCard( { id } : { id : string } ) {
         if (r == null) { setAdding( false ); setName( "" ); changed(); }
     };
     return <div className="sketch-card">
-        {dimensionsOf( n ).map( d => <DimensionRow key={d.index} id={id} index={d.index} name={d.name} value={d.value} /> )}
+        {dimensionsOf( n ).map( d => d.measured
+            // a measured dimension drives nothing: its value is the solved sketch's, read when the sketch publishes it (id_name)
+            ? <div className="row" key={d.index}><span className="lbl" title="A measured dimension: it drives nothing, it reads the solved sketch">{d.name}</span>
+                <span className="muted small">{edit?.params[`${id}_${d.name}`] != null ? `= ${String( +edit.params[`${id}_${d.name}`].toFixed( 6 ) )} (measured)` : "measured (publish it to read its value)"}</span></div>
+            : <DimensionRow key={d.index} id={id} index={d.index} name={d.name} value={d.value} /> )}
         {adding
             ? <div className="row"><input className="nodrag val wide" aria-label="Name of the new parameter" placeholder="name" value={name} autoFocus
                 onChange={e => setName( e.target.value )} onKeyDown={e => { if (e.key == "Enter") add(); if (e.key == "Escape") setAdding( false ); }} />
@@ -470,9 +474,10 @@ function GraphNodeView( { id } : NodeProps ) {
         <p className="muted small">{nd.type == "component" ? `Uses "${nd.use ?? ""}", which this document's components do not have` : `Unknown node type "${nd.type}"`}</p></div>;
     const state = status[id] ?? "idle";
     const isSolid = Object.values( t.outputs ).includes( "solid" );
-    // the ports that a wired port stands in for (a curve in a pipe's path stands in for x, y and z) are not drawn
+    // the ports that a wired port stands in for (a curve in a pipe's path stands in for x, y and z, a sketch's region for
+    // an extrusion's profile) are not drawn
     const replaced = new Set<string>();
-    for (const [k, p] of Object.entries( t.inputs )) if (p.kind == "curve" && ref( nd.in?.[k] )) for (const r of p.replaces ?? []) replaced.add( r );
+    for (const [k, p] of Object.entries( t.inputs )) if ((p.kind == "curve" || p.kind == "region") && ref( nd.in?.[k] )) for (const r of p.replaces ?? []) replaced.add( r );
     return <div className={"gn" + (shown == id ? " shown" : "") + " cat-" + t.category} title={t.help}>
         <div className="gn-head">
             <span className="gn-title">{nd.label ?? t.title}</span>
