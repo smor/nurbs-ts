@@ -101,6 +101,11 @@ at run time Node resolves it through `exports` to `dist/sketch/index.js`. `npm r
 as `@nurbs-ts/sketch` for the rule "only `src/model` may import the sketch", does not ask it to be a dependency, and
 refuses `nurbs-ts/<x>` for any `<x>` the library does not export as a bundled package (the layering note of #323).
 
+The check of the decision, run on #323 by hand: `npm pack`, then in a scratch project `npm install <tarball>`; there
+`import { solveSketch } from "nurbs-ts/sketch"` runs and type-checks (NodeNext, `skipLibCheck` off), and `npm ls --all`
+lists no `@nurbs-ts/*` package. A consumer needs a module resolution that reads `exports` (`node16`, `nodenext` or
+`bundler`): the library's declarations name `nurbs-ts/sketch`, which the old `node` (node10) resolution cannot find.
+
 ## Rules to keep the split easy
 
 * Don't import from a layer above (for example `solid` must not import from `recipes` or `view`).

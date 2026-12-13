@@ -185,6 +185,22 @@ describe('the sketch node (#323)', function () {
 	});
 
 	describe('fully constrained required, and what is refused', function () {
+		it('refuses two published things that would share one hidden name (a point "a_from" and the start of a segment "a")', function () {
+			var sk = rect({ publish : ['a', 'a_from'] });
+			sk.entities = sk.entities.concat([{ id : 'a_from', kind : 'point', at : [5, 5] }]);
+			sk.constraints = sk.constraints.concat([{ kind : 'fixed', of : ['a_from'] }]);
+			(function () { Graph.compile(boss(sk)); }).should.throw(/two things that need the name "sk__a_from_u"/);
+		});
+
+		it('refuses a sketch the document requires fully constrained even when nothing uses it', function () {
+			var loose = rect();
+			loose.constraints = loose.constraints.filter(function (c) { return c.id != 'height'; });
+			var d = boss(rect(), { spare : { type : 'sketch', sketch : loose } });
+			built(d);
+			d.requireFull = true;
+			(function () { new Graph().evaluate(d); }).should.throw(/"spare" must be fully constrained/);
+		});
+
 		it('builds an under-constrained sketch, but refuses it once the document asks for a fully constrained one, saying what is missing', function () {
 			var loose = rect();
 			loose.constraints = loose.constraints.filter(function (c) { return c.id != 'height'; });

@@ -1215,6 +1215,11 @@ export class Graph {
         const measured = ( sk : string, name : string, what : string ) : string => {
             const p = `${sk}__${name}`;
             if (numbers.has( p ) || Object.prototype.hasOwnProperty.call( nodes, p )) throw new Error( `Graph: the sketch "${sk}" needs the name "${p}" for what it publishes, and a node has it; give that node another id` );
+            // two published things may not claim one name for different measures (a point "a_from" and the start of a
+            // segment "a"): one would silently take the other's value
+            const had = own( measures, p );
+            if (had !== undefined && had.measure != what)
+                throw new Error( `Graph: the sketch "${sk}" publishes two things that need the name "${p}" (for ${had.measure} and ${what}); give one of them another id` );
             measures[p] = { sketch : sk, measure : what };
             return p;
         };

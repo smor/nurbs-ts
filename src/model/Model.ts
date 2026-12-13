@@ -824,7 +824,12 @@ export class Model {
         const s = own( sketches, id );
         if (s === undefined) throw new Error( `Model: ${by} measures the sketch "${id}", which is not a sketch of the document` );
         const values : { [name : string] : number } = {};
-        for (const [k, v] of Object.entries( s.params ?? {} )) values[k] = expression( v, `the sketch "${id}"'s parameter "${k}"` );
+        for (const [k, v] of Object.entries( s.params ?? {} )) {
+            // checked here, whichever way the value was reached (a measured parameter or a profile), so both refuse alike
+            const x = expression( v, `the sketch "${id}"'s parameter "${k}"` );
+            if (!isFinite( x )) throw new Error( `Model: the sketch "${id}"'s parameter "${k}" is not finite` );
+            values[k] = x;
+        }
         const key = "sketch:" + Model.hash( Model.canonical( { document : s.document, values : values, requireFull : s.requireFull === true } ) );
         let r = memo?.get( key ) as SolvedSketch | undefined;
         if (r == null || r.id != id) {
@@ -881,12 +886,18 @@ export class Model {
             if (!isFinite( x )) throw new Error( `Model: ${what} must be a finite number or an expression` );
             return x;
         };
-        for (const id of Object.keys( sketches )) Model.solveSketch( id, sketches, solved, memo, expression, "the document" );
+        for (const [id, sk] of Object.entries( sketches )) {
+            const r = Model.solveSketch( id, sketches, solved, memo, expression, "the document" );
+            // a sketch the document requires fully constrained (decision D5) is refused even when nothing uses it yet
+            const fail = sk.requireFull === true ? Sketches.failure( r ) : null;
+            if (fail != null) throw new Error( `Model: ${fail}` );
+        }
     }
 
     // the sketch a profile is taken from, or null for a profile written out
     private static fromSketch( p : ProfileSpec | ModelSketchProfile ) : string | null {
-        return "sketch" in p && typeof p.sketch == "string" ? p.sketch : null;
+        const given : unknown = p; // read from JSON: a profile may be anything there
+        return typeof given == "object" && given != null && "sketch" in given && typeof given.sketch == "string" ? given.sketch : null;
     }
 
     // a profile written out: after `Model.sketched`, every profile is one
