@@ -203,6 +203,10 @@ interface Reader {
     readonly signs : SignRule[];
     readonly tangents : Set<string>;
     readonly onPairs : Set<string>;
+    /** The joins the constraints mean, a place and a curve (`on`, `midpoint`): an end there lying on that curve is no crossing. */
+    readonly meant : Set<string>;
+    /** The pairs of segments that a driving angle ties. */
+    readonly angled : Set<string>;
 }
 
 function fail( reason : SketchError["reason"], at : string | null, message : string ) : never {
@@ -225,7 +229,8 @@ function startValues( system : System ) : Float64Array {
  *   checks and, for a partial sketch, its missing dimensions
  */
 export function solveSketch( doc : SketchDocument, options : SolveSketchOptions = {} ) : SketchResult {
-    const r = read( doc, { ...(doc.params ?? {}), ...(options.params ?? {}) } );
+    if (typeof doc !== "object" || (doc as unknown) === null || Array.isArray( doc )) fail( "format", null, "a sketch document is an object" );
+    const r = read( doc, { ...params( doc.params, "the document's params" ), ...params( options.params, "the params given" ) } );
     const sol = solve( r.system );
     const x = sol.values;
     const diag = diagnose( r.system, x, { motions : motions( r, x ) } );
@@ -284,11 +289,12 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
     const state : SketchState = conflict ? "conflict" : diag.groups.length > 0 ? "redundant" : diag.freedom > 0 ? "free" : "full";
     const status = sol.status === "conflict" || sol.status === "not-converged" ? sol.status
         : flips.length > 0 ? "flipped"
-        : doc.requireFull === true && state !== "full" ? "not-fully-constrained" : "solved";
+        : doc.requireFull === true && diag.freedom > 0 ? "not-fully-constrained" : "solved";
 
-    const points : Record<string, Uv> = {};
+    // without a prototype, so that any id is a plain key (`__proto__` included)
+    const points = Object.create( null ) as Record<string, Uv>;
     for (const p of r.points.values()) points[p.id] = [at( x, p.u ), at( x, p.v )];
-    const radii : Record<string, number> = {};
+    const radii = Object.create( null ) as Record<string, number>;
     for (const e of r.entities.values()) {
         if (e.kind === "circle") radii[e.id] = at( x, need( r.radius.get( e.id ) ) );
         else if (e.kind === "arc") radii[e.id] = Math.sqrt( dist2( pos( r, x, e.centre ), pos( r, x, e.from ) ) );
@@ -300,6 +306,18 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
         flexions, points, radii, constraints, groups, signs, flips, checks, missing,
         maxResidual : sol.maxResidual, system : r.system, solve : sol, diagnosis : diag,
     };
+}
+
+// a table of parameter values, checked: a plain object of finite numbers (or nothing)
+function params( p : unknown, what : string ) : Record<string, number> {
+    if (p === undefined) return {};
+    if (typeof p !== "object" || p === null || Array.isArray( p )) fail( "format", null, `${what} are an object of numbers by name` );
+    const out : Record<string, number> = {};
+    for (const [name, value] of Object.entries( p as Record<string, unknown> )) {
+        if (typeof value !== "number" || !Number.isFinite( value )) fail( "bad-value", null, `the parameter "${name}" is ${String( value )}, not a finite number` );
+        out[name] = value;
+    }
+    return out;
 }
 
 function unique( list : readonly string[] ) : string[] {
@@ -326,11 +344,9 @@ function norm( a : Uv ) : number { return Math.sqrt( dot( a, a ) ); }
 
 /** Reads a document into a system, recording its orientations. Throws a SketchError naming what is wrong. */
 function read( doc : SketchDocument, params : Readonly<Record<string, number>> ) : Reader {
-    if (typeof doc !== "object" || (doc as unknown) === null) fail( "format", null, "a sketch document is an object" );
     if (doc.sketch !== SKETCH_FORMAT) fail( "format", null, `a sketch document has "sketch": ${String( SKETCH_FORMAT )}, not ${String( doc.sketch )}` );
     if (!Array.isArray( doc.entities ) || !Array.isArray( doc.constraints )) fail( "format", null, "a sketch document has the lists \"entities\" and \"constraints\"" );
-    for (const [name, value] of Object.entries( params ))
-        if (!Number.isFinite( value )) fail( "bad-value", null, `the parameter "${name}" is ${String( value )}, not a finite number` );
+    if (doc.requireFull !== undefined && typeof doc.requireFull !== "boolean") fail( "format", null, "\"requireFull\" is true or false" );
 
     const system = new System();
     const entities = new Map<string, Entity>();
@@ -371,7 +387,7 @@ function read( doc : SketchDocument, params : Readonly<Record<string, number>> )
         }
     }
 
-    const r : Reader = { doc, system, entities, points, radius, places, docOf : new Map(), order : [], signs : [], tangents : new Set(), onPairs : new Set() };
+    const r : Reader = { doc, system, entities, points, radius, places, docOf : new Map(), order : [], signs : [], tangents : new Set(), onPairs : new Set(), meant : new Set(), angled : new Set() };
     const x0 = startValues( system );
 
     // each arc's own equation, |OP|² − |OQ|² = 0, scaled by its recorded radius
@@ -537,6 +553,7 @@ function constraint( r : Reader, x0 : ArrayLike<number>, c : ConstraintSpec, id 
             const P = pointOf( r, p0, id );
             const e = entity( r, need( of[1] ), id );
             r.onPairs.add( `${P.id}|${e.id}` );
+            r.meant.add( `${r.places.find( P.id )}|${e.id}` );
             if (e.kind === "segment") {
                 const l = line( r, e.id, id, "a point and a curve" );
                 equation( r, id, id, crossE( l.A, l.B, l.A, P ).div( l.L0 ) );
@@ -556,6 +573,7 @@ function constraint( r : Reader, x0 : ArrayLike<number>, c : ConstraintSpec, id 
         case "midpoint": {
             arity( c, id, 2, "a point and a segment" );
             const M = pointOf( r, p0, id ), l = line( r, need( of[1] ), id, "a point and a segment" );
+            r.meant.add( `${r.places.find( M.id )}|${l.id}` );
             equation( r, `${id}.u`, id, M.u.expr.times( 2 ).minus( l.A.u.expr ).minus( l.B.u.expr ).div( 2 ) );
             equation( r, `${id}.v`, id, M.v.expr.times( 2 ).minus( l.A.v.expr ).minus( l.B.v.expr ).div( 2 ) );
             return;
@@ -744,6 +762,7 @@ function dimension( r : Reader, x0 : ArrayLike<number>, c : DimensionSpec, id : 
                 return deg < 0 ? deg + 360 : deg;
             } );
             if (!drives) return;
+            r.angled.add( pairKey( a.id, b.id ) );
             // |a||b| sin(φ − θ) = cross cos θ − dot sin θ = 0; its mirror φ = θ + 180° is the half turn checked below
             const cr = crossE( a.A, a.B, b.A, b.B ), dt = dotE( a.A, a.B, b.A, b.B );
             equation( r, id, id, cr.times( cos ).minus( dt.times( sin ) ).div( b.L0 ) );
@@ -789,14 +808,18 @@ function cornerSigns( r : Reader, x0 : ArrayLike<number> ) : void {
             } );
         }
     }
-    for (const list of legs.values())
+    for (const [place, list] of legs)
         for (let i = 0; i < list.length; i++)
             for (let j = i + 1; j < list.length; j++) {
                 const a = need( list[i] ), b = need( list[j] );
-                // a tangent pair meets straight on purpose: its side is recorded with the tangency
-                if (a.curve === b.curve || r.tangents.has( pairKey( a.curve, b.curve ) )) continue;
+                // a tangent pair meets straight on purpose: its side is recorded with the tangency; a pair with a driving
+                // angle turns the way its value says, which the angle's own half turn judges (a typed 350° is no flip)
+                if (a.curve === b.curve || r.tangents.has( pairKey( a.curve, b.curve ) ) || r.angled.has( pairKey( a.curve, b.curve ) )) continue;
+                // two curves that meet at both ends (a segment and an arc on one chord) have a corner at each: named by the place
+                const plain = `corner(${a.curve}|${b.curve})`;
+                const name = r.signs.some( s => s.name === plain ) ? `corner(${a.curve}|${b.curve}@${place})` : plain;
                 recordSign( r, x0, {
-                    kind : "corner", name : `corner(${a.curve}|${b.curve})`, of : [a.curve, b.curve],
+                    kind : "corner", name, of : [a.curve, b.curve],
                     read : x => { const p = a.dir( x ), q = b.dir( x ); return cross( p, q ) / (norm( p ) * norm( q )); },
                 } );
             }
@@ -985,15 +1008,16 @@ function uvOf( c : CrossingCurve, u : number, r : Reader, x : ArrayLike<number>,
     return pos( r, x, endPoint( e, "start" ) ?? "" );
 }
 
-// a contact the sketch means: two ends at one place, a touch of a tangent pair, an end lying on a curve by `on`
+// a contact the sketch means: two ends at one place, a touch of a tangent pair, an end lying on a curve by `on` or
+// `midpoint` (the end or a point coincident with it)
 function explained( r : Reader, a : Entity, b : Entity, k : Crossing ) : boolean {
     if (k.kind !== "point") return false;
     if (k.contact === "touch") return r.tangents.has( pairKey( a.id, b.id ) );
     if (k.contact !== "end") return false;
     const pa = k.end0 === null ? null : endPoint( a, k.end0 ), pb = k.end1 === null ? null : endPoint( b, k.end1 );
     if (pa !== null && pb !== null) return r.places.find( pa ) === r.places.find( pb );
-    if (pa !== null) return r.onPairs.has( `${pa}|${b.id}` ) || (r.tangents.has( pairKey( a.id, b.id ) ));
-    if (pb !== null) return r.onPairs.has( `${pb}|${a.id}` ) || (r.tangents.has( pairKey( a.id, b.id ) ));
+    if (pa !== null) return r.meant.has( `${r.places.find( pa )}|${b.id}` ) || r.tangents.has( pairKey( a.id, b.id ) );
+    if (pb !== null) return r.meant.has( `${r.places.find( pb )}|${a.id}` ) || r.tangents.has( pairKey( a.id, b.id ) );
     return false;
 }
 

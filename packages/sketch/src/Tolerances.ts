@@ -8,7 +8,8 @@
  * length that distance is compared with. A drawing whose corner is straight to one part in a million records no sign
  * for it (it is neither left nor right), and a solved corner that close to straight is not called a flip: only a sign
  * that is clearly the other one is. At a solved point the coordinates are exact to about 1e-15 relative, so a sign that
- * is truly kept is never mistaken for a flip.
+ * is truly kept is never mistaken for a flip. The same relative size says that a free point's velocity follows the curve
+ * it lies on (the sine between the two directions), when the report names the curve it slides along.
  */
 export const SIGN_TOLERANCE = 1e-6;
 

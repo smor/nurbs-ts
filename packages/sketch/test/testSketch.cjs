@@ -52,8 +52,12 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 			var corners = r.signs.filter(s => s.kind === 'corner');
 			corners.should.have.length(4);
 			corners.every(s => s.state === 'kept').should.be.true();
-			// counter-clockwise A, B, C, D: every corner turns left (the legs leave the corner, so the sign is −1 at each)
+			// at each corner the two legs leave the corner along the two sides; the drawing is near the solution, so each
+			// recorded turn is the sign of the solved one
 			corners.map(s => s.recorded * Math.sign(s.value)).should.eql([ 1, 1, 1, 1 ]);
+			// and for the corner at B, legs B→A = (−40, 0) and B→C = (0, 20): cross = −40 · 20 < 0
+			var b = corners.find(s => s.of.includes('a') && s.of.includes('b'));
+			b.value.should.equal(-1);
 		});
 	});
 
@@ -156,10 +160,17 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 			for (var id of [ 'A', 'B', 'C' ]) dist(full.points[id], r.points[id]).should.be.below(1e-9);
 		});
 
-		it('fail with a named status when the document requires a fully constrained sketch', function(){
+		it('fail with a named status when the document requires a fully constrained sketch and freedom is left', function(){
 			var r2 = solve(Object.assign({}, S.partial(), { requireFull : true }));
 			r2.status.should.equal('not-fully-constrained');
 			r2.missing.should.have.length(3);
+			// a sketch with no freedom left passes, even with a redundant dimension (a diagonal that fits)
+			var rect = S.rectangle();
+			var redundant = solve(Object.assign({}, rect, { requireFull : true,
+				entities : rect.entities.concat([ { id : 'e', kind : 'segment', from : 'A', to : 'C', auxiliary : true } ]),
+				constraints : rect.constraints.concat([ { kind : 'length', of : [ 'e' ], value : Math.sqrt(2000) } ]) }));
+			redundant.state.should.equal('redundant');
+			redundant.status.should.equal('solved');
 		});
 
 		it('say along which curve a point on it slides', function(){
@@ -239,6 +250,52 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 			Math.abs(down.points.C[1] + 4.8).should.be.below(1e-12);
 			Math.abs(up.points.C[0] - 6.4).should.be.below(1e-12);
 			up.signs.find(s => s.kind === 'triangle').recorded.should.equal(-down.signs.find(s => s.kind === 'triangle').recorded);
+		});
+
+		it('a fixed point moved across a triangle reverses it: its three corners flip', function(){
+			function tri(at) {
+				return {
+					sketch : 1,
+					entities : [ { id : 'A', kind : 'point', at : [ 0, 0 ] }, { id : 'B', kind : 'point', at : [ 10, 0 ] }, { id : 'C', kind : 'point', at : [ 5, 5 ] },
+						{ id : 'a', kind : 'segment', from : 'A', to : 'B' }, { id : 'b', kind : 'segment', from : 'B', to : 'C' }, { id : 'c', kind : 'segment', from : 'C', to : 'A' } ],
+					constraints : [ { kind : 'fixed', of : [ 'A' ] }, { kind : 'fixed', of : [ 'B' ] }, { kind : 'fixed', of : [ 'C' ], at : at } ],
+				};
+			}
+			solve(tri([ 4, 3 ])).status.should.equal('solved');
+			var r = solve(tri([ 4, -3 ]));
+			r.status.should.equal('flipped');
+			// the three corners and the order of the three points tied by the segments
+			r.flips.map(s => s.kind).sort().should.eql([ 'corner', 'corner', 'corner', 'triangle' ]);
+		});
+
+		it('an arc pushed past a half turn flips its side', function(){
+			var doc = {
+				sketch : 1,
+				entities : [ { id : 'O', kind : 'point', at : [ 0, 0 ] }, { id : 'P', kind : 'point', at : [ 5, 0 ] }, { id : 'Q', kind : 'point', at : [ 0, 5 ] },
+					{ id : 'k', kind : 'arc', centre : 'O', from : 'P', to : 'Q' } ],
+				constraints : [ { kind : 'fixed', of : [ 'O' ] }, { kind : 'fixed', of : [ 'P' ] }, { kind : 'fixed', of : [ 'Q' ], at : [ 3, -4 ] } ],
+			};
+			// counter-clockwise from (5, 0) to (3, −4) is 360° − 53.13°: past a half turn, where the drawing was 90°
+			var r = solve(doc);
+			r.status.should.equal('flipped');
+			r.flips.map(s => s.name).should.eql([ 'arc(k)' ]);
+		});
+
+		it('a driving angle typed past a half turn is what was asked: no flip', function(){
+			function bent(deg) {
+				return {
+					sketch : 1, params : { deg },
+					entities : [ { id : 'A', kind : 'point', at : [ 0, 0 ] }, { id : 'B', kind : 'point', at : [ 10, 0 ] }, { id : 'C', kind : 'point', at : [ 9, 2 ] },
+						{ id : 'a', kind : 'segment', from : 'A', to : 'B' }, { id : 'b', kind : 'segment', from : 'A', to : 'C' } ],
+					constraints : [ { kind : 'fixed', of : [ 'A' ] }, { kind : 'horizontal', of : [ 'a' ] }, { kind : 'length', of : [ 'a' ], value : 10 },
+						{ kind : 'length', of : [ 'b' ], value : 10 }, { id : 'turn', kind : 'angle', of : [ 'a', 'b' ], value : 'deg' } ],
+				};
+			}
+			var r = solve(bent(330));
+			r.status.should.equal('solved');
+			// C at 10 (cos 330°, sin 330°) = (5√3, −5)
+			dist(r.points.C, [ 5 * Math.sqrt(3), -5 ]).should.be.below(1e-12);
+			Math.abs(byId(r, 'turn').measured - 330).should.be.below(1e-12);
 		});
 
 		it('an angle of 90° is exact: the dot product of the two directions is 0 to rounding', function(){
@@ -361,6 +418,29 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 			dist(x[0].at, [ 5, 5 ]).should.be.below(1e-12);
 		});
 
+		it('a T-junction meant by `midpoint` or by `on` through a coincidence is no crossing', function(){
+			function tee(extra, foot) {
+				return {
+					sketch : 1,
+					entities : [ { id : 'A', kind : 'point', at : [ 0, 0 ] }, { id : 'B', kind : 'point', at : [ 10, 0 ] }, { id : 'M', kind : 'point', at : [ 4.5, 0.2 ] },
+						{ id : 'N', kind : 'point', at : [ 4.6, 0.1 ] }, { id : 'T', kind : 'point', at : [ 5, 8 ] },
+						{ id : 'a', kind : 'segment', from : 'A', to : 'B' }, { id : 'b', kind : 'segment', from : foot, to : 'T' } ],
+					constraints : [ { kind : 'fixed', of : [ 'A' ] }, { kind : 'fixed', of : [ 'B' ] }, { kind : 'vertical', of : [ 'b' ] },
+						{ kind : 'length', of : [ 'b' ], value : 8 } ].concat(extra),
+				};
+			}
+			var mid = solve(tee([ { kind : 'midpoint', of : [ 'M', 'a' ] }, { kind : 'fixed', of : [ 'N' ] } ], 'M'));
+			mid.state.should.equal('full');
+			dist(mid.points.M, [ 5, 0 ]).should.be.below(1e-12);
+			mid.checks.should.eql([]);
+			var on = solve(tee([ { kind : 'on', of : [ 'M', 'a' ] }, { kind : 'coincident', of : [ 'M', 'N' ] }, { kind : 'distance', of : [ 'A', 'N' ], value : 4 } ], 'N'));
+			dist(on.points.N, [ 4, 0 ]).should.be.below(1e-12);
+			on.checks.should.eql([]);
+			// and the same junction with nothing to mean it is reported
+			var bare = solve(tee([ { kind : 'fixed', of : [ 'M' ], at : [ 4, 0 ] }, { kind : 'fixed', of : [ 'N' ] } ], 'M'));
+			bare.checks.filter(c => c.kind === 'crossing').map(c => c.contact).should.eql([ 'end' ]);
+		});
+
 		it('three points aligned with no constraint to explain it are flagged; with `on`, they are not', function(){
 			function doc(withOn) {
 				return {
@@ -404,6 +484,17 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 				.should.eql([ 'duplicate-id', 'horizontal(A,B)' ]);
 			reason({ sketch : 1, entities : [ point('A'), point('B'), { id : 'a', kind : 'segment', from : 'A', to : 'B' } ], constraints : [ { kind : 'length', of : [ 'a' ], value : 3 } ] })
 				.should.eql([ 'degenerate-drawing', 'a' ]);
+			reason(null).should.eql([ 'format', null ]);
+			reason({ sketch : 1, params : [ 1 ], entities : [], constraints : [] }).should.eql([ 'format', null ]);
+			reason({ sketch : 1, entities : [ point('A'), point('B', [ 1, 0 ]) ], constraints : [ { kind : 'distance', of : [ 'A', 'B' ], value : 1, drives : 'no' } ] })
+				.should.eql([ 'format', 'distance(A,B)' ]);
+			reason({ sketch : 1, requireFull : 'yes', entities : [], constraints : [] }).should.eql([ 'format', null ]);
+		});
+
+		it('takes any id as a plain key, `__proto__` included', function(){
+			var r = solve({ sketch : 1, entities : [ { id : '__proto__', kind : 'point', at : [ 1, 2 ] } ], constraints : [] });
+			Object.keys(r.points).should.eql([ '__proto__' ]);
+			r.points['__proto__'].should.eql([ 1, 2 ]);
 		});
 	});
 });

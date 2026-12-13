@@ -58,7 +58,8 @@ r.points.C; // [52.5, 20]
   graph's number inputs ([formats.md](formats.md); `core/Expr`, moved there from `model` for this). Lengths in
   millimetres, angles in degrees. `"drives": false` makes a measured dimension: it reads its value instead of imposing
   it. `params` gives defaults; `solveSketch(doc, { params })` overrides them.
-* **`requireFull: true`** asks for a fully constrained sketch (decision D5: partial sketches are accepted unless the
+* **`requireFull: true`** asks for a sketch with no freedom left (a redundant but consistent one passes; its groups are
+  reported) (decision D5: partial sketches are accepted unless the
   document asks; 507's models ask).
 
 ## The words (decision D7)
@@ -94,7 +95,9 @@ found only to the square root of the residual (an angle of 1e-6 for a residual o
 A dimension has a mirror solution: a triangle from three distances can be drawn either way up. The equations do not
 choose; the drawing does. On reading, the sketch records the orientation of the drawing:
 
-* the turn at each **corner** where two curves meet (not a tangent pair, which meets straight on purpose), `corner(a|b)`;
+* the turn at each **corner** where two curves meet, `corner(a|b)` (`corner(a|b@P)` for the second corner of two curves
+  that meet at both ends). Not for a tangent pair, which meets straight on purpose, nor for two segments tied by a
+  driving angle, which turn the way its value says: an angle typed past a half turn is what was asked, not a flip;
 * the side of its chord each **arc**'s centre lies on (an arc under or over a half turn), `arc(b)`;
 * the **side** of a line a tangent circle's centre or a dimensioned point lies on, `side(k|a)`;
 * whether two arcs tangent at a shared end **touch** outside or inside, `touch(p|q)`;
@@ -119,7 +122,8 @@ are ours).
 
 * `status`: `solved`, `flipped`, `not-fully-constrained` (when the document requires it), `conflict` or `not-converged`
   (as the solver says);
-* `state`, in the words of D7: `conflict`, `redundant`, `free` or `full`, by that precedence;
+* `state`, in the words of D7: `conflict`, `redundant`, `free` or `full`, by that precedence (a solve that does not
+  converge is called `conflict`: its constraints cannot all hold from where it stopped);
 * `points` and `radii`: the solved positions and radii, by id;
 * `constraints`: for each constraint and dimension, in document order, its `status` (`held`, `redundant`, `conflict`,
   `not-held`, `measured`), `by` (`elimination`, exact, or `residual`), its largest `residual` (mm), and for a dimension
@@ -144,7 +148,8 @@ Each is reported and named, never corrected:
   the merges named) or by measure (`ZERO_LENGTH`, 1e-9 mm); `zero-radius` and `negative-radius` for circles and arcs;
 * `crossing`: two curves of the profile in contact where nothing joins them (`Crossings.of` of #327 at
   `CONTACT_TOLERANCE`, 1e-6 mm): a crossing, a touch, an end lying on a curve, an overlap. Contacts the sketch means are
-  not reported: two ends at one place, the touch of a tangent pair, an end lying on a curve by an `on` constraint;
+  not reported: two ends at one place, the touch of a tangent pair, an end lying on a curve by an `on` or `midpoint`
+  constraint (on that end, or on a point coincident with it);
 * `coincident-by-chance` and `aligned-by-chance`: two points in the same place, or three on one line (within
   `ALIGNED_TOLERANCE`, 1e-6 mm), that no constraint explains. After Foufou and Michelucci ("Interrogating witnesses for
   geometric constraint solving", Information and Computation 216, 2012, §4.4): the degeneracy is explained when the
@@ -169,6 +174,10 @@ The candidates measure shape only, so they never fix a displacement: a sketch th
   dimension, Newton's method can land on another branch even where the drawn one still exists; the flip check then
   reports it, wrongly called impossible but never returned as solved. The constructive layer (#326) will place the
   drawn branch in closed form.
+* **Not every branch has a recorded sign.** A point `on` a circle and held by a distance from a point that is not the
+  centre has two places, and no triangle records which: were Newton to jump to the other, it would be returned as
+  solved (500 sampled starts did not make it jump). The constructive layer (#326) records the sign of each construction
+  step.
 * **Signs read at the drawing.** A corner drawn straight, an arc drawn as a half turn, records nothing, and so cannot
   flip. A corner straight by chance in the drawing but bent at the solution is not judged.
 * **`on` a segment means on its line**, not between its ends; a dimension `distance` to a segment, likewise.

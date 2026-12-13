@@ -148,7 +148,8 @@ dimension. Each row is scaled to unit length (its scale is only its equation's u
   ([sketch.md](sketch.md)): at this level they are two merges like any others.
 * **Points that start at the same place.** A distance written sqrt(dx² + dy²) has no derivative when its two points
   coincide; a solve that starts there stops at once, "not-converged". The sketch writes distances squared, so that
-  they have one ([sketch.md](sketch.md)).
+  they have one ([sketch.md](sketch.md)); a tangency of two circles whose centres are drawn at one place still has no
+  gradient with respect to the centres.
 * **A drag to a dead start.** A drag starts its variable at the target. Where an equation has no finite value there (a
   square root of a negative number, a division by zero, at any node of its tree), or where the whole Jacobian of a
   component with an unsatisfied equation is zero (x² − 1 = 0 alone, dragged to x = 0), the solve cannot step and reports

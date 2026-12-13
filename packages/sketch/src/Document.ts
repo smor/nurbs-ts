@@ -168,7 +168,7 @@ export function isDimension( c : ConstraintSpec | DimensionSpec ) : c is Dimensi
 }
 
 /** True for a kind of constraint or dimension of the word table. */
-export function knownKind( kind : string ) : boolean {
+function knownKind( kind : string ) : boolean {
     return CONSTRAINT_KINDS.has( kind ) || DIMENSION_KINDS.has( kind );
 }
 
@@ -243,6 +243,7 @@ export function checkConstraint( raw : unknown ) : ConstraintSpec | DimensionSpe
         const value = raw.value;
         const label = constraintId( { kind : kind as DimensionKind, of, value : 0, ...named } );
         if (typeof value !== "number" && typeof value !== "string") throw new SketchError( "format", label, `"${label}" has a "value": a number or an expression` );
+        if (raw.drives !== undefined && typeof raw.drives !== "boolean") throw new SketchError( "format", label, `"${label}" has "drives": true or false` );
         return { kind : kind as DimensionKind, of, value, ...named, ...(raw.drives === false ? { drives : false } : {}) };
     }
     const label = constraintId( { kind : kind as ConstraintKind, of, ...named } );
