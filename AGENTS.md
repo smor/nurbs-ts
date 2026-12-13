@@ -29,8 +29,11 @@ are short on purpose. Read them before your first change, and read `docs/archite
 - Don't start work on an issue without `ready-for-agent`, unless the owner asked for it in words.
 - Every issue has a **Size**, under its own heading (the forms ask for it):
   - `small`: one PR. The short path: a branch, the change, the gate, a PR. No GSD.
-  - `milestone`: planned in phases with GSD, on a `milestone/<name>` branch. It reaches main by PR,
-    like everything else. GSD is for milestones only.
+  - `milestone`: planned in phases with GSD. GSD is for milestones only. Its phases land on main by
+    PR, each on a short branch in its own worktree, each passing the gate, as soon as it is ready;
+    work not finished yet stays out of sight (not in a menu, behind a switch). A `milestone/<name>`
+    branch only by exception, when the work cannot land in safe pieces; then main is merged into it
+    every week and it lives as short a time as it can.
 
 ### One writer per change
 - One job, one branch, one worktree, one writer. Parallel work goes across jobs, never inside one.
@@ -39,7 +42,7 @@ are short on purpose. Read them before your first change, and read `docs/archite
 - Branches are named for the job (`fix/…`, `claude/…`, or the repository's own scheme).
 - **Nothing reaches main without a pull request**, for agents and for the owner alike: no direct
   push, no bypass. A line (507's, workbench's) lands through a landing PR that workbench opens and
-  merges once its required checks pass; a GSD milestone lands through its milestone PR. A commit
+  merges once its required checks pass; a GSD milestone lands phase by phase, by PR. A commit
   that is only on one machine is not landed. The undo is `git revert`, also by PR.
 
 ### Gates decide, not the model
