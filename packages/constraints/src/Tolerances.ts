@@ -46,3 +46,21 @@ export const MAX_DAMPING = 1e12;
  * parameter's column is scaled by 1/20, a weight of 400.
  */
 export const DRAG_WEIGHT = 1e3;
+
+/**
+ * The diagnosis's rank threshold (#321), relative: a singular value of the full Jacobian, its rows scaled to unit length,
+ * counts as zero when it is at most RANK_TOLERANCE times the largest. The same relative size decides, in the dependent
+ * groups, that a row lies in the span of earlier rows (its distance to that span, the row being of length 1), and that
+ * an entry of a free direction or of a group's combination is zero. At a point solved to the floating-point floor
+ * (residuals near 1e-13 at 100 mm, a relative error near 1e-15), the Jacobian is exact to about 1e-14 relative, so a
+ * true zero lands far below the threshold; a singular value below it that is not a true zero belongs to a sketch so
+ * nearly flexible (a relative stiffness under one part in a billion) that it is reported as free.
+ */
+export const RANK_TOLERANCE = 1e-9;
+
+/**
+ * The most sweeps of the one-sided Jacobi SVD (Svd.ts). It converges quadratically once the columns are nearly
+ * orthogonal, in 6 to 10 sweeps for the sizes of a sketch (Demmel and Veselić, "Jacobi's method is more accurate than
+ * QR", SIAM J. Matrix Anal. Appl. 13(4), 1992); the bound only stops a run that would not converge, which then throws.
+ */
+export const MAX_SWEEPS = 60;
