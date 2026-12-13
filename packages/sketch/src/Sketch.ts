@@ -284,7 +284,8 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
     for (const g of groups) {
         const i = constraints.findIndex( c => c.id === g.constraint );
         const c = constraints[i];
-        if (c !== undefined && c.status === "held") constraints[i] = { ...c, status : g.kind };
+        // a conflict wins over a redundancy (two groups can name one constraint, one per equation)
+        if (c !== undefined && (c.status === "held" || (c.status === "redundant" && g.kind === "conflict"))) constraints[i] = { ...c, status : g.kind };
     }
 
     // orientations
@@ -1136,7 +1137,10 @@ function missingDimensions( r : Reader, x : ArrayLike<number>, d : Diagnosis, fl
     };
     // the candidates, in document order of their entities
     const candidates : { dim : MissingDimension; g : () => Float64Array }[] = [];
-    const segments = [...r.entities.values()].filter( ( e ) : e is Extract<Entity, { kind : "segment" }> => e.kind === "segment" );
+    // only segments drawn with a length: a length or an angle on one drawn with none could not be read back
+    // (`line` takes its residual's scale from the drawing)
+    const segments = [...r.entities.values()].filter( ( e ) : e is Extract<Entity, { kind : "segment" }> => e.kind === "segment"
+        && Math.sqrt( dist2( need( r.points.get( e.from ) ).at, need( r.points.get( e.to ) ).at ) ) > ZERO_LENGTH );
     for (const e of segments) {
         const A = need( r.points.get( e.from ) ), B = need( r.points.get( e.to ) );
         candidates.push( { dim : { kind : "length", of : [e.id], value : Math.sqrt( dist2( pointAt( A, x ), pointAt( B, x ) ) ) }, g : () => gradient( d2( A, B ) ) } );

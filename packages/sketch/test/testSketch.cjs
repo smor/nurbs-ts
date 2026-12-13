@@ -527,6 +527,24 @@ describe("Sketch v0 (packages/sketch, #322)", function(){
 			full.points.B.should.eql([ 3, 0 ]);
 		});
 
+		it('a conflict wins over a redundancy when two groups name one constraint', function(){
+			// sym's u equation is one too many (redundant), its v equation contradicts on(P, a) (conflict)
+			var r = solve({ sketch : 1, entities : [ P('S', [ 0, 0 ]), P('T', [ 2, 0 ]), P('P', [ 1, 1 ]), P('Q', [ 3, 1 ]), P('M', [ 2, 1 ]), seg('a', 'S', 'T') ],
+				constraints : [ { kind : 'on', of : [ 'P', 'a' ] } ].concat([ 'S', 'T', 'P', 'Q', 'M' ].map(fix), [ { kind : 'symmetric', of : [ 'P', 'Q' ], about : 'M', id : 'sym' } ]) });
+			r.state.should.equal('conflict');
+			byId(r, 'sym').status.should.equal('conflict');
+		});
+
+		it('suggests only dimensions that read back: no length on a segment drawn with none', function(){
+			// B is drawn at C's place and moved by its fix: the suggestion is a distance, which can be appended
+			var doc = { sketch : 1, entities : [ P('B', [ 0, 0 ]), P('C', [ 0, 0 ]), seg('b', 'B', 'C') ],
+				constraints : [ { kind : 'fixed', of : [ 'B' ], at : [ 3, 0 ] }, { kind : 'horizontal', of : [ 'b' ] } ] };
+			var r = solve(doc);
+			r.missing.map(m => m.kind).should.eql([ 'distance' ]);
+			r.missingComplete.should.equal(true);
+			solve(Object.assign({}, doc, { constraints : doc.constraints.concat(r.missing) })).state.should.equal('full');
+		});
+
 		it('keeps a parameter named `__proto__`', function(){
 			var r = solve({ sketch : 1, params : JSON.parse('{"__proto__":10}'), entities : [ P('A', [ 0, 0 ]), P('B', [ 9, 0 ]) ],
 				constraints : [ fix('A'), { kind : 'horizontal', of : [ 'A', 'B' ] }, { kind : 'distance', of : [ 'A', 'B' ], value : '__proto__' } ] });
