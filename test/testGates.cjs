@@ -489,7 +489,7 @@ describe("Gates: the two test levels", function(){
 			// the hook as .githooks/pre-push calls it, the gate replaced by one that prints the tree it tested
 			var gate = "process.stdout.write('GATE RAN on ' + require('child_process').execFileSync('git', [ 'rev-parse', 'HEAD^{tree}' ], { encoding : 'utf8' }))";
 			write(dir, 'hooks/pre-push', '#!/bin/sh\nexec ' + JSON.stringify(process.execPath) + ' ' + JSON.stringify(path.join(scripts, 'push-gate.mjs')) +
-				' "$@" --run ' + JSON.stringify(process.execPath) + " -e '" + gate.replace(/'/g, "'\\''") + "'\n");
+				' --remote "$1" --run ' + JSON.stringify(process.execPath) + " -e '" + gate.replace(/'/g, "'\\''") + "'\n");
 			fs.chmodSync(path.join(dir, 'hooks/pre-push'), 0o755);
 			git(dir, 'config', 'core.hooksPath', 'hooks');
 			git(dir, 'add', '-A');
@@ -577,7 +577,26 @@ describe("Gates: the two test levels", function(){
 			r = child.spawnSync('git', [ 'push', '-q', 'other', 'v0' ], { cwd : dir, encoding : 'utf8', env : env });
 			r.status.should.not.equal(0);
 			r.stderr.should.match(/refs\/tags\/v0 \([0-9a-f]{8}\) is not HEAD/);
-			r.stderr.should.containEql('git checkout v0 && git push other refs/tags/v0:refs/tags/v0');
+			r.stderr.should.containEql('git checkout refs/tags/v0 && git push other refs/tags/v0:refs/tags/v0');
+			// a branch of the same name would win a checkout by the short name: the advice keeps refs/tags/
+			git(dir, 'branch', 'v0');
+			r = child.spawnSync('git', [ 'push', '-q', 'origin', 'refs/tags/v0' ], { cwd : dir, encoding : 'utf8', env : env });
+			r.status.should.not.equal(0);
+			r.stderr.should.containEql('git checkout refs/tags/v0 &&');
+		});
+
+		it('the advice quotes a name that is not a plain shell word, and a remote named --run cannot choose the command', function(){
+			git(dir, 'branch', 'a;b', 'main~1');
+			var r = push('a;b:a;b');
+			r.status.should.not.equal(0);
+			r.stderr.should.containEql("git checkout 'a;b' && git push origin 'a;b:a;b'");
+			var head = git(dir, 'rev-parse', 'HEAD').trim();
+			var line = 'refs/heads/docs ' + head + ' refs/heads/docs ' + ZERO + '\n';
+			var forged = child.spawnSync(process.execPath, [ path.join(scripts, 'push-gate.mjs'), '--remote', '--run', process.execPath, '-e', "console.log('FORGED GATE')" ],
+				{ cwd : dir, input : line, encoding : 'utf8', env : env });
+			forged.status.should.equal(2);
+			forged.stdout.should.not.containEql('FORGED GATE');
+			forged.stderr.should.containEql('unexpected argument');
 		});
 
 		// the repository's own hooks, copied in with the script, and `npm` replaced on the PATH by a stand-in that says

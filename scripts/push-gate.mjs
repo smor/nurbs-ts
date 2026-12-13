@@ -7,15 +7,23 @@
 //   - a working tree with changes beside HEAD, tracked or untracked (ignored files do not count): commit or stash them.
 // A delete (local sha all zeros) sends no tree and is not tested; a push that only deletes runs no gate.
 //
-// `--run <command...>` replaces the gate command (the tests use it); the default is `npm run --silent gate:fast`.
+// Arguments, in this order only: `--remote <name>` (the hook passes git's remote name, used in the advice alone), then
+// `--run <command...>` (the tests use it) to replace the gate command, `npm run --silent gate:fast` by default. Read by
+// position, so a remote named `--run` stays a name and can never choose the command.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
-const at = args.indexOf('--run');
-const gate = at >= 0 ? args.slice(at + 1) : [ 'npm', 'run', '--silent', 'gate:fast' ];
-// git hands the hook the remote's name and URL; the hook passes them on, for the advice only
-const remote = (at >= 0 ? args.slice(0, at) : args)[0] ?? 'origin';
+let i = 0;
+let remote = 'origin';
+if (args[i] === '--remote') { remote = args[i + 1] ?? remote; i += 2; }
+const gate = args[i] === '--run' ? args.slice(i + 1) : [ 'npm', 'run', '--silent', 'gate:fast' ];
+if (args[i] !== undefined && args[i] !== '--run') {
+	console.error(`push-gate: unexpected argument ${JSON.stringify(args[i])}`);
+	process.exit(2);
+}
+// the advice is meant to be pasted: a name that is not a plain shell word is single-quoted
+const sh = w => /^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`;
 
 const git = (...a) => execFileSync('git', a, { encoding : 'utf8' }).trim();
 const ZERO = /^0+$/;
@@ -40,11 +48,11 @@ const short = ref => ref.replace(/^refs\/heads\//, '');
 for (const [ localRef, sha, remoteRef ] of sent) {
 	const commit = commitOf(sha);
 	if (commit !== head) {
-		const name = localRef.replace(/^refs\/(heads|tags)\//, '');
-		// a ref given as a bare sha (`git push origin abc123:x`) has no name of its own: check out the sha itself
-		const target = localRef === sha || localRef === '(delete)' || localRef === 'HEAD' ? sha : name;
+		// a branch by its short name; a tag keeps refs/tags/, since a branch of the same name would win the checkout. A ref
+		// given as a bare sha (`git push origin abc123:x`) has no name of its own: check out the sha itself
+		const target = sh(localRef === sha || localRef === 'HEAD' ? sha : short(localRef));
 		problems.push(`${localRef} (${(commit ?? sha).slice(0, 8)}) is not HEAD (${head.slice(0, 8)}), and gate:fast tests the checked-out folder.\n` +
-			`  Test it first: ${dirty.length > 0 ? 'set the changes below aside, then ' : ''}git checkout ${target} && git push ${remote} ${localRef === sha ? 'HEAD' : short(localRef)}:${short(remoteRef)}\n` +
+			`  Test it first: ${dirty.length > 0 ? 'set the changes below aside, then ' : ''}git checkout ${target} && git push ${sh(remote)} ${sh((localRef === sha ? 'HEAD' : short(localRef)) + ':' + short(remoteRef))}\n` +
 			`  (a sha or a tag leaves HEAD detached; git switch - comes back), or push it from a worktree of it: git worktree add ../push-${sha.slice(0, 8)} ${target}`);
 	}
 }
