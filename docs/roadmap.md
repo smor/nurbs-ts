@@ -136,10 +136,10 @@ Taken on 29 and 30 November 2026:
 
 Taken later:
 
+* 2 December 2026: milestone 5, the exact view, planned ([research/exact-view.md](research/exact-view.md)).
 * 3 December 2026: milestone 1 closes on nurbs-ts's own tests; 507 is left alone while nurbs-ts is nailed down
   (#227).
 * 10 December 2026: 507 building through the engine, #227 and the request to smor/507 belong to milestone 3.
-* 2 December 2026: milestone 5, the exact view, planned ([research/exact-view.md](research/exact-view.md)).
 * 10 December 2026 (on #194): the scene is glTF 2.0, and exact NURBS data in it follows Khronos's proposed `KHR_brep`
   rather than an extension of our own; #293 looks at it again before #254 is planned.
 * 13 December 2026 (on #355): the exact view's kernel issues (#251 to #253, #261) are in milestone 5.

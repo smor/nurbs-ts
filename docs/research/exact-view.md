@@ -110,5 +110,5 @@ top, a hairline left at extreme zoom). Float32 at 1,000x, a cautious rational bo
 
 A lighter engine after each edit (exact data and a coarse mesh instead of a fine view mesh), proven meshing tolerances
 (#252), one fast point-in-face test for Booleans, picking and meshing (#253), tighter bounding volumes (slefes), a push
-on exact p-curves (asked by #32, closed on 13 December 2026; STEP is now #292), a new verdict (a crack in the picture is a kernel bug), and possibly a better point
-projection (#261).
+on exact p-curves (asked by #32, closed on 13 December 2026; STEP is now #292), a new verdict (a crack in the picture is
+a kernel bug), and possibly a better point projection (#261).
