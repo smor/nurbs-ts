@@ -96,7 +96,20 @@ export class ShellBuilder {
     public static fromResult( r : BooleanResult, options? : ShellOptions ) : BrepShell {
         const tol = options != null && options.tolerance != null ? options.tolerance : 0.01;
         const T = ShellBuilder.topology( r );
-        const faces : Array<SeamFace> = r.faces.map( (f, fi) => ({ surface : f.surface, sameSense : ShellBuilder.sameSense( r, fi ), project : ShellBuilder.projector( f.surface ) }) );
+        // The shell's faces are on copies of the result's surfaces, each row of control points copied: an operand's own
+        // edge (`sideEdge`) takes its curve from a row of its face's surface as it is (`Make.surfaceIsocurve`), and the
+        // ends of every edge are written into its curve below, which moves that row of the shell's surface to the shell's
+        // vertices. Writing them into the result's own surface changed what the result's analysis mesh packs to once its
+        // exact shell had been built (#220); the shell is the same as before, and the result stays as it was. One copy per
+        // surface: faces that share a surface (the pieces of one operand face) share its copy, as they shared the surface.
+        const copies = new Map<NurbsSurfaceData, NurbsSurfaceData>();
+        const surfaces = r.faces.map( f => {
+            const s = f.surface;
+            let c = copies.get( s );
+            if (c == null) { c = new NurbsSurfaceData( s.degreeU, s.degreeV, s.knotsU, s.knotsV, s.controlPoints.map( row => row.slice() ) ); copies.set( s, c ); }
+            return c;
+        } );
+        const faces : Array<SeamFace> = r.faces.map( (_f, fi) => ({ surface : surfaces[fi], sameSense : ShellBuilder.sameSense( r, fi ), project : ShellBuilder.projector( surfaces[fi] ) }) );
         const projectors = faces.map( F => F.project );
         const onBoth = (e : { left : number, right : number }, p : Point) => ShellBuilder.onBoth( projectors[e.left], projectors[e.right], p );
         const vertices : Array<Point> = [], index = new Map<number, number>();
@@ -114,7 +127,7 @@ export class ShellBuilder {
         const edges : Array<SeamEdge> = T.edges.map( e => {
             const start = vertexOf( e.chain[0] ), end = vertexOf( e.chain[e.chain.length - 1] );
             // an operand's own edge, along a side of both faces' domains: exact as it is (#146)
-            const side = ShellBuilder.sideEdge( r, (f, v) => uvAt.get( f + "," + v ) ?? null, e.chain, e.left, e.right );
+            const side = ShellBuilder.sideEdge( surfaces, (f, v) => uvAt.get( f + "," + v ) ?? null, e.chain, e.left, e.right );
             if (side != null) return { pts : e.chain.map( i => r.mesh.vertices[i] ), start : start, end : end, left : e.left, right : e.right, curve : side.curve, pcurves : side.pcurves };
             return { pts : ShellBuilder.refine( e.chain.map( i => r.mesh.vertices[i] ), projectors[e.left], projectors[e.right], 0.25 * tol ),
                      start : start, end : end, left : e.left, right : e.right };
@@ -383,10 +396,10 @@ export class ShellBuilder {
     // (on the right face too, where the faces share the side's parameterisation, as `BrepSolid`'s faces do; checked).
     // The chain's parameters come from the mesh (`cornerUV`), so nothing is projected. Null for any other edge, and on
     // faces closed in either direction, whose seams `Seams` cuts.
-    private static sideEdge( r : BooleanResult, uvOf : (face : number, vertex : number) => UV | null, chain : Array<number>, left : number, right : number )
+    private static sideEdge( surfaces : Array<NurbsSurfaceData>, uvOf : (face : number, vertex : number) => UV | null, chain : Array<number>, left : number, right : number )
         : { curve : NurbsCurveData, pcurves : [NurbsCurveData, NurbsCurveData] } | null {
         const side = (f : number) => {
-            const s = r.faces[f].surface;
+            const s = surfaces[f];
             if (Analyze.isRationalSurfaceClosed( s, true ) || Analyze.isRationalSurfaceClosed( s, false )) return null;
             const d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
             const uvs : Array<UV> = [];

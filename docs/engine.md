@@ -292,10 +292,9 @@ the older request that were already sent stay valid; a client that wants only th
 Exports neither start nor stop an evaluation: they are answered by one `file` reply, whatever else is running on the
 engine.
 
-The engine does the analysis mesh before the view mesh, as the editor's worker always did. Building the view mesh first
-changes what the analysis mesh is for a few results (#220), so the order is part of the engine's behaviour until that is
-fixed. The order keeps the editor's bytes only the first time the engine sees a result: see "Several views, one engine"
-for a result that comes from the cache.
+The engine does the analysis mesh before the view mesh, as the editor's worker always did. The order is for speed only:
+building the view mesh leaves the result as it was, so the analysis mesh is the same bytes before it and after it, for a
+result just built or one from the cache (#220, `test/testViewLeavesResult.cjs` on every key of the mesh baseline).
 
 ## Fields the protocol does not know
 
@@ -314,13 +313,12 @@ editor ignores any reply kind it was not written for.
 One engine has one `Graph` and so one cache. Everything that talks to it shares the cache: a second view that asks for
 the same document finds the nodes already built.
 
-The cache gives back the same result object, and a view mesh built from a result changes what its analysis mesh packs
-to for a few results (#220). So once any view of the engine has had the view mesh of a result, a later request that
-finds that result in the cache gets an analysis mesh with other bytes than the first request had, whichever view or
-client asks. Seen with two views of one client on `editor/samples/wall-bracket.graph.json#bracket` and
-`test/fixtures/export-open/N-stacked-rings.graph.json#solid`: the first view's analysis mesh is the editor's baseline,
-the second's is not, and the second built 0 nodes. The view meshes agree. `test/testEngineViews.cjs` pins this on
-wall-bracket, so that the fix of #220 turns that test around.
+The cache gives back the same result object, and a view mesh leaves it as it was: the exact shell it is built from works on
+copies of the result's surfaces (#220). So a later request that finds a result in the cache gets the same analysis and view
+meshes as the first request, whichever view or client asks. `test/testEngineViews.cjs` checks this with two views of one
+client on `editor/samples/wall-bracket.graph.json#bracket` and `test/fixtures/export-open/N-stacked-rings.graph.json#solid`:
+the second view builds 0 nodes, and both views get the baseline's bytes. (Until #220 the shell wrote its edges' ends into
+the result's surfaces, and the second view's analysis mesh was another.)
 
 Superseding is per connection and per view. A connection is one port: `Engine.serve( port, engine )` can be called for
 several ports with the same engine, as two components of a page, or two pages of a shared worker, share one worker. Two
@@ -354,23 +352,16 @@ The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on th
 * **View ids are unique per client.** Opening a view whose id is open on the same client throws.
 * **Mesh digests compare little-endian bytes.** The editor's baseline and `examples/engine.mjs` hash the bytes of the typed
   arrays, which are little-endian on every platform the library runs on today.
-* **The analysis mesh depends on the order of the two meshes (#220).** The engine takes the analysis mesh before the view
-  mesh, as the editor always did; the other order gives different bytes for a few results. Keeping the order is the
-  engine's contract until #220 is fixed. It keeps the editor's bytes only the first time a result is seen: a cache hit
-  after any view mesh of that result gives the analysis mesh as it is after the view mesh (wall-bracket's `bracket` and
-  N-stacked-rings' `solid`, see "Several views, one engine"), so two views can get different analysis meshes of one
-  document.
 * **The engine keeps the scenes it sent.** Each view of each connection keeps the analysis and view scenes of the outputs
   of its latest document (`KeptScenes`, one entry per output), so that an edit does not build again an output it left
   unchanged. A kept scene is taken only when its trace verifies: the result is the same object from the graph's cache
   (its node, inputs and upstream results unchanged), and for a lattice output also the same lattice object (its scene is
   the lattice's own mesh, and the model keeps the solid it fills across an edit of the lattice alone), with the same
-  output name, face names, looks and mesh settings, and its surfaces bit for bit as they were when the scene was built (building the exact shell moves some control points,
-  #220, and the scene is then built once more on the moved surfaces, as before). The trace does not cover the faces'
-  trim loops (`f.loops`), the result's mesh (`R.mesh`) or its corner parameters (`R.cornerUV`), which the scene is also
-  built from: it relies on #220 changing only the surfaces in place, which the review of the kept scenes confirmed on 52
-  outputs. That holds until #220 is fixed; a fix that changes any of those in place has to add them to the trace, or
-  stop the in-place change. Reuse is decided by checking these, not
+  output name, face names, looks and mesh settings, and its surfaces bit for bit as they were when the scene was built (a
+  guard: nothing moves them in place since #220, when the exact shell moved some control points and the scene was then
+  built once more). The trace does not cover the faces' trim loops (`f.loops`), the result's mesh (`R.mesh`) or its
+  corner parameters (`R.cornerUV`), which the scene is also built from: nothing changes them once the result is made, and
+  a change that did would have to add them to the trace. Reuse is decided by checking these, not
   by a flag set when something changes: the verifying traces of Mokhov, Mitchell and Peyton Jones, "Build Systems à la
   Carte", ICFP 2018. Each kept scene has room for the fingerprint of its bytes that #315 will send. What is sent is a copy, so the transfer never detaches what is kept;
   copying the pottery shelf's 146 scenes (217 MB) takes 0.56 to 0.89 s in Node, about what `Parts.of` alone takes to build
