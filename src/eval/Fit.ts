@@ -123,6 +123,7 @@ export class Fit {
         const steps : Array<number> = [];
         let prev = first;
         points.slice( 1 ).forEach( (p, i) => {
+            if (p.length != dim) throw new Error( `Fit.throughPoints: point ${String( i + 1 )} has ${String( p.length )} coordinates, point 0 has ${String( dim )}` );
             const d = Vec.dist( p, prev );
             if (!(d > 0)) throw new Error( `Fit.throughPoints: points ${String( i )} and ${String( i + 1 )} are at the same place` );
             steps.push( Math.sqrt( d ) );

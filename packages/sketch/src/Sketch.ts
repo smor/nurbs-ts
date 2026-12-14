@@ -711,7 +711,10 @@ function splineTangent( r : Reader, id : string, e0 : Entity, e1 : Entity ) : vo
     const sp = e0.kind === "spline" ? e0 : e1, other = e0.kind === "spline" ? e1 : e0;
     if (sp.kind !== "spline" || (other.kind !== "segment" && other.kind !== "arc")) kindError( id, wanted );
     const first = r.places.find( need( sp.through[0] ) ), last = r.places.find( need( sp.through[sp.through.length - 1] ) );
-    const joint = [other.from, other.to].find( q => r.places.find( q ) === first || r.places.find( q ) === last );
+    const atEnds = [other.from, other.to].filter( q => r.places.find( q ) === first || r.places.find( q ) === last );
+    // a curve that joins the spline's last point back to its first meets both of its ends: which one is tangent is unsaid
+    if (atEnds.length > 1) fail( "wrong-kind", id, `"${id}" is unclear: "${other.id}" meets both ends of the spline "${sp.id}"; make it tangent at one end by splitting "${other.id}"` );
+    const joint = atEnds[0];
     if (joint === undefined) fail( "wrong-kind", id, `"${id}" takes ${wanted}: "${sp.id}" and "${other.id}" have no end at the same place` );
     const atStart = r.places.find( joint ) === first;
     const ends = r.splineEnds.get( sp.id ) ?? { start : null, end : null };

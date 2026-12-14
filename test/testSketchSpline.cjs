@@ -84,10 +84,11 @@ describe('the curve through points (Fit.throughPoints, #415)', function () {
 		m[0].should.be.approximately(5, 1e-12); m[1].should.be.above(0);
 	});
 
-	it('refuses one point, two consecutive points at one place, and a direction of no length', function () {
+	it('refuses one point, two consecutive points at one place, a direction of no length, and points of different dimensions', function () {
 		(function () { Fit.throughPoints([[0, 0, 0]]); }).should.throw(/two points or more/);
 		(function () { Fit.throughPoints([[0, 0, 0], [1, 1, 0], [1, 1, 0]]); }).should.throw(/points 1 and 2 are at the same place/);
 		(function () { Fit.throughPoints([[0, 0, 0], [1, 1, 0]], [0, 0, 0]); }).should.throw(/start direction/);
+		(function () { Fit.throughPoints([[0, 0, 0], [1, 1]]); }).should.throw(/point 1 has 2 coordinates, point 0 has 3/);
 	});
 });
 

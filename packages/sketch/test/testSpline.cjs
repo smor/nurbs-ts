@@ -171,7 +171,7 @@ describe("Sketch splines through points (packages/sketch, #415)", function(){
 		crossings(r).should.eql([]);
 	});
 
-	it('refuses by name what it cannot draw yet: another mode, one point, a closed spline, a tangent with no shared end or between splines, two tangents at one end, publishing a spline', function(){
+	it('refuses by name what it cannot draw yet: another mode, one point, a closed spline, a tangent with no shared end or between splines, a curve meeting both its ends, two tangents at one end, publishing a spline', function(){
 		var refuse = function (doc, reason, words) {
 			var e = null;
 			try { lib.sketchRegions(doc, lib.solveSketch(doc)); lib.publishedOf(doc); } catch (x) { e = x; }
@@ -189,6 +189,8 @@ describe("Sketch splines through points (packages/sketch, #415)", function(){
 		refuse(pot({ entities : [{ id : 'v', kind : 'spline', through : ['T', 'U'] }], constraints : [{ kind : 'tangent', of : ['w', 'v'] }] }), 'wrong-kind', /two splines/);
 		refuse(pot({ entities : [{ id : 'Q', kind : 'point', at : [10, 0] }, { id : 'q', kind : 'segment', from : 'Q', to : 'B', auxiliary : true }],
 			constraints : [{ kind : 'tangent', of : ['w', 'a'] }, { kind : 'tangent', of : ['w', 'q'] }] }), 'bad-value', /already tangent to "a"/);
+		refuse(pot({ entities : [{ id : 'q', kind : 'segment', from : 'T', to : 'B', auxiliary : true }],
+			constraints : [{ kind : 'tangent', of : ['w', 'q'] }] }), 'wrong-kind', /"q" meets both ends of the spline "w"/);
 		var pub = pot(); pub.publish = ['w'];
 		refuse(pub, 'wrong-kind', /#181/);
 	});
