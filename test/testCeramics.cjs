@@ -267,6 +267,41 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 		});
 	});
 
+	// #312: in the editor's web worker these 7 failed with "Maximum call stack size exceeded". Chrome gives a dedicated
+	// worker about 510 KB of stack (measured on 2026-12-14 in Chrome Headless Shell 159.0.8154.59: a fixed recursion probe
+	// reached in a Worker the depth Node 24 reaches at --stack-size=509 to 510), half of Node's default; 500 is a little
+	// under it. The volumes are those Node built at b58e1f4 with its default stack, before the fix.
+	it('the necked jars, the amphora and the krater build with a browser worker\'s stack (500 KB), unchanged (#312) @slow', function () {
+		this.timeout(budget(180000));
+		var built = {
+			EBA_necked_jar : 1529467.3964183368, FBA_necked_jar : 2083401.6866158117, FBA_amphora : 1665186.0566650815, EIA2_jar : 1492546.988166635,
+			OP_necked_jar : 1060833.4907919765, AP_necked_jar : 1237519.0770900578, AP_krater : 2074194.046328797,
+		};
+		var child = function (root, names) {
+			var lib = require(root + '/dist/index.js'), fs = require('fs');
+			var doc = JSON.parse(fs.readFileSync(root + '/editor/samples/ceramics/italy-by-period.graph.json', 'utf8'));
+			var g = new lib.Graph(), out = {};
+			names.forEach(function (n) {
+				try {
+					var r = g.evaluate(doc, { output : n });
+					out[n] = { verdict : r.verdict, manifold : r.result.report.manifold, volume : r.result.report.volume };
+				} catch (e) { out[n] = { error : String(e && e.message) }; }
+			});
+			process.stdout.write(JSON.stringify(out));
+		};
+		var script = '(' + child.toString() + ')(' + JSON.stringify(path.join(__dirname, '..')) + ', ' + JSON.stringify(Object.keys(built)) + ')';
+		var run = require('child_process').spawnSync(process.execPath, ['--stack-size=500', '-e', script], { encoding : 'utf8', maxBuffer : 1 << 24 });
+		run.status.should.equal(0, run.stderr);
+		var out = JSON.parse(run.stdout);
+		Object.keys(built).forEach(function (n) {
+			(out[n].error === undefined).should.be.true(n + ': ' + out[n].error);
+			made(out[n].verdict, n + ': ' + (out[n].verdict.reasons || []).join('; '));
+			out[n].manifold.closedManifold.should.be.true(n);
+			out[n].manifold.genus.should.equal(0, n);
+			out[n].volume.should.be.approximately(built[n], 1e-9 * built[n], n);
+		});
+	});
+
 	it('every fourth vessel, across periods and forms, builds a closed, buildable solid of genus 0 @slow', function () {
 		// all 73 take over a minute; the generator (scripts/aippd.mjs) checked each one when it chose it
 		var g = new Graph();
