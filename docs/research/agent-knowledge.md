@@ -235,7 +235,7 @@ What it met:
 4. With a 1.2 mm wall at 120 mm width the mesh is closed but the certified verdict is `unproven` (the round cavity
    nearly touches the flat sides); it raised the wall's minimum to 2 mm.
 5. It named its number nodes in French (`paroi`, `fond`). Nothing stopped it, but the node-catalogue decisions of
-   2026-12-14 (#174, and #402 item 6: "ids, port names, choices and face names stay English") want ids in English and labels in `locales/<lang>/`; the skill must say so.
+   2026-12-14 (#174) and #402's wanted item 6 ("ids, port names, choices and face names stay English") want ids in English and labels in `locales/<lang>/`; the skill must say so.
 6. **The hidden couplings of "Seen" item 7 are still there.** It added the sample to `editor/samples.ts` and never
    learned of the fixtures: `testEditorWires` fails (a hand-written count, 51 against 50), and `testWireFixtures`
    and `testEngine` fail on the recorded baselines. Its first gate run would have been red, and on the bracket that
