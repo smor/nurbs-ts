@@ -1852,24 +1852,34 @@ export class BrepBoolean {
     // (two fragments of one pair of faces where a sweep folds over, #162, end within a chord's sag of each other and
     // must not join), and on both of the curve's faces within eps.
     private static endsOnCurves( solids : Array<BrepSolid>, curves : BooleanResult["curves"], eps : number ) : void {
-        const keys = curves.map( e => [0, 1].map( m => [e.solids[m], e.faces[m]].join( ":" ) ) );
+        const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
+        const keys = curves.map( e => [0, 1].map( m => [slot( e.solids, m ), slot( e.faces, m )].join( ":" ) ) );
         // each curve's box grown by eps: a search aid only, a point outside it is farther than eps from the polyline
         const boxes = curves.map( e => {
             const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-            for (const p of e.curve.points) for (let a = 0; a < 3; a++) { lo[a] = Math.min( lo[a], p[a] - eps ); hi[a] = Math.max( hi[a], p[a] + eps ); }
+            for (const p of e.curve.points) for (let a = 0; a < 3; a++) {
+                lo[a] = Math.min( slot( lo, a ) ?? Infinity, (slot( p, a ) ?? Infinity) - eps );
+                hi[a] = Math.max( slot( hi, a ) ?? -Infinity, (slot( p, a ) ?? -Infinity) + eps );
+            }
             return { lo : lo, hi : hi };
         } );
-        const ring = (c : IntersectionCurve) => c.closed ? c.points.concat( [c.points[0]] ) : c.points;
+        const outside = (p : Point, b : { lo : Array<number>, hi : Array<number> }) =>
+            [0, 1, 2].some( a => { const x = slot( p, a ), l = slot( b.lo, a ), h = slot( b.hi, a ); return x == null || l == null || h == null || x < l || x > h; } );
+        const ring = (c : IntersectionCurve) => c.closed ? c.points.concat( c.points.slice( 0, 1 ) ) : c.points;
         curves.forEach( (e, ie) => {
             if (e.trim || e.own != null || e.curve.closed) return;
-            for (const p of [e.curve.points[0], e.curve.points[e.curve.points.length - 1]]) curves.forEach( (U, iu) => {
-                if (iu == ie || [0, 1, 2].some( a => p[a] < boxes[iu].lo[a] || p[a] > boxes[iu].hi[a] ) || !keys[iu].some( k => keys[ie].includes( k ) )) return;
+            const mine = slot( keys, ie ) ?? [];
+            for (const p of [slot( e.curve.points, 0 ), slot( e.curve.points, e.curve.points.length - 1 )]) curves.forEach( (U, iu) => {
+                const box = slot( boxes, iu ), theirs = slot( keys, iu );
+                if (p == null || iu == ie || box == null || theirs == null || outside( p, box ) || !theirs.some( k => mine.includes( k ) )) return;
                 const P = U.curve.points;
                 if (P.includes( p ) || P.some( q => Vec.dist( q, p ) < eps ) || BrepBoolean.onto( ring( U.curve ), p ).d > eps) return;
-                let nearest = 0;
-                P.forEach( (q, k) => { if (Vec.dist( q, p ) < Vec.dist( P[nearest], p )) nearest = k; } );
-                const FA = solids[U.solids[0]].faces[U.faces[0]], FB = solids[U.solids[1]].faces[U.faces[1]];
-                const uvA = SurfaceIntersect.project( FA.surface, p, 12, U.curve.uvA[nearest] ), uvB = SurfaceIntersect.project( FB.surface, p, 12, U.curve.uvB[nearest] );
+                let nearest = 0, nd = Infinity;
+                P.forEach( (q, k) => { const x = Vec.dist( q, p ); if (x < nd) { nd = x; nearest = k; } } );
+                const sa = slot( solids, slot( U.solids, 0 ) ?? -1 ), sb = slot( solids, slot( U.solids, 1 ) ?? -1 );
+                const FA = sa != null ? slot( sa.faces, slot( U.faces, 0 ) ?? -1 ) : undefined, FB = sb != null ? slot( sb.faces, slot( U.faces, 1 ) ?? -1 ) : undefined;
+                if (FA == null || FB == null) return;
+                const uvA = SurfaceIntersect.project( FA.surface, p, 12, slot( U.curve.uvA, nearest ) ), uvB = SurfaceIntersect.project( FB.surface, p, 12, slot( U.curve.uvB, nearest ) );
                 if (Vec.dist( BrepBoolean.eval( FA.surface, uvA ), p ) > eps || Vec.dist( BrepBoolean.eval( FB.surface, uvB ), p ) > eps) return;
                 BrepBoolean.insertPoint( U.curve, p, uvA, uvB, eps );
             } );

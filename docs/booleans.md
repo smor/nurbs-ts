@@ -67,9 +67,14 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      0.9 mm, #284) can have the side it started from nearer its far end than the side it runs out at; put there, its
      far end folded the branch back onto itself, and the copy cut the slot's face a second time.
      An edge that lies on the other surface (the two faces touch along it) has no crossing for Newton to find: every
-     point of it is one, and the system is singular. A branch that runs across the face into such an edge ends where
-     the two faces stop touching along it, where they are tangent: the root of g(t) = (da/dw) . n_b, the face's way
-     across the edge along the other surface's normal, found by bisection on a bracket read along the edge (#446).
+     point of it is one, and the system is singular, exactly or to rounding (where Newton can "converge" anywhere
+     along the edge: at 2.7 rad on the turned saddle of the test, 0.19 from the right point). This is decided by the
+     geometry first, before Newton: the edge lies on the other surface at the end's parameter and at the sample next
+     to it. A branch that runs across the face into such an edge ends where the two faces stop touching along it,
+     where they are tangent: the root of g(t) = (da/dw) . n_b, the face's way across the edge along the other
+     surface's normal, found by bisection on a bracket read along the edge in 64 samples; or at the edge's end, where
+     g keeps its sign to there (#446). Limits: two roots within one sample are not seen, and where the faces are
+     tangent all along the edge the root is where rounding puts it.
      The ~167 groove's side face and the cone placed at its start are the case: the cutter's slanted side and the
      cone's are one line, so the side face's start edge is a generator of the cone. Before #436 the branch's end went
      to the groove's corner, behind its other end, and the solid closed by luck; after it, the branch stopped 0.02 mm
