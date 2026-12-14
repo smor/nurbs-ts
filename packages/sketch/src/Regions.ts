@@ -23,7 +23,7 @@ import { constraintId, isDimension, SketchError, type SketchDocument, type Uv } 
 import type { SketchResult } from "./Sketch.js";
 import type { NurbsCurveData } from "../../../dist/core/Data.js";
 import { Divide } from "../../../dist/eval/Divide.js";
-import { bezierPieces, controlBox, pointOn, reversed, splineCurve, type SplineShape } from "./Spline.js";
+import { bezierPieces, controlBox, pointOn, regionCurve, reversed, type SplineShape } from "./Spline.js";
 
 /** One piece of a loop, as it is run along the loop: a segment, an arc (counter-clockwise about its centre or not), or a whole circle. */
 export type LoopPiece =
@@ -231,7 +231,7 @@ function testPoint( l : Loop ) : Uv {
         case "segment": return [0.5 * (p.from[0] + p.to[0]), 0.5 * (p.from[1] + p.to[1])];
         case "arc": return arcMiddle( p );
         case "circle": return [p.centre[0] + p.radius, p.centre[1]];
-        case "spline": return pointOn( splineCurve( p.shape ), 0.5 );
+        case "spline": { const c = regionCurve( p.shape ); return c === null ? p.from : pointOn( c, 0.5 ); }
     }
 }
 
@@ -243,7 +243,7 @@ export function winding( l : Loop, q : Uv ) : number {
     let w = 0;
     for (const p of l.pieces) {
         if (p.kind === "circle") continue;
-        if (p.kind === "spline") { for (const b of bezierPieces( splineCurve( p.shape ) )) w += curveWinding( b, q, 0 ); continue; }
+        if (p.kind === "spline") { const c = regionCurve( p.shape ); if (c !== null) for (const b of bezierPieces( c )) w += curveWinding( b, q, 0 ); continue; }
         const a = p.from, b = p.to;
         // a point on the line of a piece is taken as moved up by an infinitesimal ε, then right by δ ≪ ε (simulation of
         // simplicity, Edelsbrunner and Mücke, "Simulation of simplicity", ACM Transactions on Graphics, 1990): the half-open

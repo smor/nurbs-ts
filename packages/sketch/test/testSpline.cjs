@@ -169,6 +169,33 @@ describe("Sketch splines through points (packages/sketch, #415)", function(){
 		z.length.should.equal(1);
 		z[0].entity.should.equal('w'); z[0].by.should.equal('elimination');
 		crossings(r).should.eql([]);
+		// with a hole inside, the regions still nest (the spline is taken through its distinct places) instead of throwing
+		doc.entities.push({ id : 'K', kind : 'point', at : [15, 30] }, { id : 'k', kind : 'circle', centre : 'K', radius : 4 });
+		var g = lib.sketchRegions(doc, solve(doc));
+		g.regions.length.should.equal(1);
+		g.regions[0].holes.length.should.equal(1);
+	});
+
+	it('reports a spline end lying on the inside of the segment it is tangent to: the tangency explains only the shared end', function(){
+		var doc = { sketch : 1, entities : [
+			{ id : 'A', kind : 'point', at : [-10, 0] }, { id : 'B', kind : 'point', at : [0, 0] }, { id : 'P', kind : 'point', at : [0, 10] }, { id : 'C', kind : 'point', at : [-5, 0] },
+			{ id : 'a', kind : 'segment', from : 'A', to : 'B' }, { id : 's', kind : 'spline', through : ['B', 'P', 'C'] }],
+			constraints : [{ kind : 'tangent', of : ['s', 'a'] }] };
+		var x = crossings(solve(doc));
+		x.length.should.equal(1);
+		x[0].curves.should.eql(['a', 's']);
+		x[0].at[0].should.be.approximately(-5, 1e-9); x[0].at[1].should.be.approximately(0, 1e-9);
+	});
+
+	it('reports a tangent to a curve of no length as not held, its spline end free', function(){
+		var doc = { sketch : 1, entities : [
+			{ id : 'Q', kind : 'point', at : [29, 1] }, { id : 'B', kind : 'point', at : [30, 0] }, { id : 'P', kind : 'point', at : [40, 20] }, { id : 'T', kind : 'point', at : [44, 60] },
+			{ id : 'q', kind : 'segment', from : 'Q', to : 'B', auxiliary : true }, { id : 's', kind : 'spline', through : ['B', 'P', 'T'] }],
+			constraints : [{ kind : 'horizontal', of : ['q'] }, { kind : 'vertical', of : ['q'] }, { id : 't', kind : 'tangent', of : ['s', 'q'] }] };
+		var r = solve(doc);
+		should(r.splines.s.start).be.null();
+		r.constraints.find(function (c) { return c.id == 't'; }).status.should.equal('not-held');
+		r.checks.filter(function (c) { return c.kind == 'zero-length'; }).map(function (c) { return c.entity; }).should.eql(['q']);
 	});
 
 	it('refuses by name what it cannot draw yet: another mode, one point, a closed spline, a tangent with no shared end or between splines, a curve meeting both its ends, two tangents at one end, publishing a spline', function(){

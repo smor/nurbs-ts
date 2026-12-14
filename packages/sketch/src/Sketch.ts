@@ -229,7 +229,7 @@ interface Reader {
 }
 
 /** The curve a spline's end follows (`tangent`), and the point of that curve at the shared place. */
-interface SplineTie { readonly curve : string; readonly joint : string }
+interface SplineTie { readonly curve : string; readonly joint : string; readonly constraint : string }
 
 function fail( reason : SketchError["reason"], at : string | null, message : string ) : never {
     throw new SketchError( reason, at, message );
@@ -281,6 +281,15 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
         }
         return { id : o.id, kind : o.kind, status, by : elim ? "elimination" : "residual", residual, value : o.value, measured };
     } );
+
+    // a spline's tangent whose other curve has no direction at the solution (collapsed to a point) sets no direction:
+    // its end is free in the result, and the tangent is reported not held rather than held by an equation it never had
+    for (const ends of r.splineEnds.values()) for (const t of [ends.start, ends.end]) {
+        if (t === null || unit( leaving( r, x, t.curve, t.joint ) ) !== null) continue;
+        const i = constraints.findIndex( c => c.id === t.constraint );
+        const c = constraints[i];
+        if (c !== undefined) constraints[i] = { ...c, status : "not-held", by : "residual" };
+    }
 
     // dependent groups, by document ids
     const groups : GroupReport[] = diag.groups.map( g => ( {
@@ -720,7 +729,8 @@ function splineTangent( r : Reader, id : string, e0 : Entity, e1 : Entity ) : vo
     const ends = r.splineEnds.get( sp.id ) ?? { start : null, end : null };
     const was = atStart ? ends.start : ends.end;
     if (was !== null) fail( "bad-value", id, `the ${atStart ? "start" : "end"} of the spline "${sp.id}" is already tangent to "${was.curve}"` );
-    r.splineEnds.set( sp.id, atStart ? { ...ends, start : { curve : other.id, joint } } : { ...ends, end : { curve : other.id, joint } } );
+    const tie = { curve : other.id, joint, constraint : id };
+    r.splineEnds.set( sp.id, atStart ? { ...ends, start : tie } : { ...ends, end : tie } );
 }
 
 // the direction a segment or an arc leaves the point `joint` (one of its ends) along, at the values x
@@ -1185,7 +1195,9 @@ function uvOf( c : CrossingCurve, u : number ) : Uv {
 // `midpoint` (the end or a point coincident with it)
 function explained( r : Reader, a : Entity, b : Entity, k : Crossing ) : boolean {
     if (k.kind !== "point") return false;
-    if (k.contact === "touch") return r.tangents.has( pairKey( a.id, b.id ) );
+    // a spline's tangency explains no other contact: its tied joint is a shared end, which the joined-end test covers
+    const spline = a.kind === "spline" || b.kind === "spline";
+    if (k.contact === "touch") return !spline && r.tangents.has( pairKey( a.id, b.id ) );
     if (k.contact !== "end") return false;
     const pa = k.end0 === null ? null : endPoint( a, k.end0 ), pb = k.end1 === null ? null : endPoint( b, k.end1 );
     if (pa !== null && pb !== null && r.places.find( pa ) === r.places.find( pb )) return true;
@@ -1193,7 +1205,7 @@ function explained( r : Reader, a : Entity, b : Entity, k : Crossing ) : boolean
     if (pa !== null && r.meant.has( `${r.places.find( pa )}|${b.id}` )) return true;
     if (pb !== null && r.meant.has( `${r.places.find( pb )}|${a.id}` )) return true;
     // an end touching a tangent curve (one end only: two unjoined ends are not what a tangency means)
-    return (pa === null) !== (pb === null) && r.tangents.has( pairKey( a.id, b.id ) );
+    return !spline && (pa === null) !== (pb === null) && r.tangents.has( pairKey( a.id, b.id ) );
 }
 
 // the part of a gradient that lies in the kernel of the Jacobian, relative to its length: 0 when the constraints explain it
