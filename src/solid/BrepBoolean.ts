@@ -2284,8 +2284,9 @@ export class BrepBoolean {
                          hi : [0, 1, 2].map( c => Math.max( P[0][c], P[1][c], P[2][c] ) + margin[L] ) as Point };
             } );
             const visit = (group : typeof tri) : void => {
-                const lo = [0, 1, 2].map( c => Math.min( ...group.map( g => g.lo[c] ) ) ) as Point;
-                const hi = [0, 1, 2].map( c => Math.max( ...group.map( g => g.hi[c] ) ) ) as Point;
+                // a fold, not `Math.min( ...array )`: a spread puts one argument per triangle on the stack (#312)
+                const lo = [0, 1, 2].map( c => group.reduce( (m, g) => Math.min( m, g.lo[c] ), Infinity ) ) as Point;
+                const hi = [0, 1, 2].map( c => group.reduce( (m, g) => Math.max( m, g.hi[c] ), -Infinity ) ) as Point;
                 if (!test( L, lo, hi )) return;
                 if (group.length == 1) {
                     for (let c = 0; c < 3; c++) { out.min[c] = Math.min( out.min[c], lo[c] ); out.max[c] = Math.max( out.max[c], hi[c] ); }

@@ -7,6 +7,7 @@
 //
 // The page holds no mesh for this band: every mesh is built in the browser. Every value from the documents is set as text.
 import { format, resolve, snap } from '../../editor/controls/math.ts';
+import { creased } from './creases.mjs';
 
 /** Two volumes count as the same within this fraction of the larger one (data.mjs VOLUME_RTOL, the round-off of the sum). */
 const VOLUME_RTOL = 1e-9;
@@ -99,11 +100,11 @@ function viewOf(box, shared) {
 		part = lines = null;
 		hint.textContent = '';
 		if (r && r.ok && r.positions) {
-			const g = new T3.BufferGeometry();
-			g.setAttribute('position', new T3.BufferAttribute(r.positions, 3));
-			g.setIndex(new T3.BufferAttribute(r.index, 1));
+			// sharp edges between faces, smooth inside a curved face (#427, creases.mjs)
+			const g = new T3.BufferGeometry(), c = creased(r.positions, r.index);
+			g.setAttribute('position', new T3.BufferAttribute(c.positions, 3));
+			g.setAttribute('normal', new T3.BufferAttribute(c.normals, 3));
 			g.translate(-shared.center[0], -shared.center[1], -shared.center[2]);
-			g.computeVertexNormals();
 			part = new T3.Mesh(g, new T3.MeshStandardMaterial({ color: 0x8fa9c4, roughness: 0.55, metalness: 0.05, side: T3.DoubleSide }));
 			turn.add(part);
 			if (r.open.length) {
