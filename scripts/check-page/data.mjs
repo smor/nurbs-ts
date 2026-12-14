@@ -529,9 +529,10 @@ export const allFive = row => row.error === undefined && Object.values(row.resul
 
 /**
  * Runs the whole measurement from command-line arguments, refusing a dirty tree, a stale build or a document
- * outside the repository.
+ * outside the repository. `docsOptional`: no document needs naming (the page script's `--configurator`, #411, brings
+ * its own); without it, a run that names none is refused.
  */
-export async function run(argv) {
+export async function run(argv, { docsOptional = false } = {}) {
 	const opt = { root: process.cwd(), before: null, out: null, 'gate-log': null, 'scene-file': null, scenes: false, docs: [] };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i];
@@ -540,7 +541,7 @@ export async function run(argv) {
 		else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
 		else opt.docs.push(a);
 	}
-	if (opt.docs.length === 0) throw new Error('name at least one graph document');
+	if (opt.docs.length === 0 && !docsOptional) throw new Error('name at least one graph document');
 	opt.root = path.resolve(opt.root);
 	const roots = [ [ opt.root, 'the tree' ] ];
 	if (opt.before) roots.push([ path.resolve(opt.before), 'the before tree' ]);
