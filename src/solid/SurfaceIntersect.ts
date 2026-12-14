@@ -1069,8 +1069,9 @@ export class SurfaceIntersect {
     // side leaves b before its end and g keeps its sign, there is no crossing (an empty list, and no Newton).
     // Null where the side does not lie on b at `t0` and at a sample next to it (a side that only crosses b at `t0`,
     // where the branch's end was refined onto it, is Newton's case); otherwise the crossings found.
-    // Limits: two sign changes within one sample are not seen, and where the faces are tangent all along the side (g
-    // zero to rounding) the root is wherever rounding puts a sign change.
+    // Null too where the faces are tangent along the side at t0 (g within rounding there and at the samples next to
+    // it: coplanar faces). Limits: two sign changes within one sample are not seen, and faces tangent along part of
+    // the side beyond the samples next to t0 give a root wherever rounding puts a sign change there.
     public static leavesSide( a : NurbsSurfaceData, fixU : boolean, value : number, t0 : number, b : NurbsSurfaceData, uvB0 : UV, tol : number )
         : Array<{ t : number, uvB : UV, point : Point }> | null {
         const slot = <T>( x : readonly T[], i : number ) : T | undefined => x[i];
@@ -1098,11 +1099,16 @@ export class SurfaceIntersect {
             return t == from.t ? null : at( t, from.uvB );
         };
         // the side lies on b here, not only crosses it at t0
-        if (step( start, -1, 1 ) == null && step( start, 1, 1 ) == null) return null;
+        const before = step( start, -1, 1 ), after = step( start, 1, 1 );
+        if (before == null && after == null) return null;
+        // and the faces are not tangent along it (two coplanar faces, a box's face on another's: g is nothing but
+        // rounding at t0 and next to it), where no branch runs across the side: Newton's case, as for any other side
+        const flat = (x : typeof start | null) => x == null || Math.abs( x.g ) <= SurfaceIntersect.ROUNDING_COSINE;
+        if (flat( start ) && flat( before ) && flat( after )) return null;
         // outward from t0 each way, to the first change of sign, or to the end of the side where it still lies on b
-        let root : { t : number, uvB : UV, point : Point } | null = start.g == 0 ? start : null;
+        let root : { t : number, uvB : UV, point : Point } | null = null;
         const ends : Array<{ t : number, uvB : UV, point : Point }> = [];
-        if (root == null) for (const dir of [-1, 1]) {
+        for (const dir of [-1, 1]) {
             let prev = start;
             for (let i = 1; i <= SurfaceIntersect.SIDE_SAMPLES + 1; i++) {
                 const next = step( prev, dir, i );
@@ -1133,6 +1139,9 @@ export class SurfaceIntersect {
     private static readonly SIDE_SAMPLES = 64;
     // halvings of a bracket: 60 take one sample's width (1/64 of the domain) below a double's resolution
     private static readonly BISECTIONS = 60;
+    // the largest cosine that rounding alone leaves between two unit vectors meant to be square to each other (a
+    // thousand units in the last place): faces whose g stays within it are tangent, not crossing
+    private static readonly ROUNDING_COSINE = 1e3 * Number.EPSILON;
 
     // The point that a side of a surface's domain is (`axis` 0: the side u = value), or null if the side is a curve.
     private static pole( s : NurbsSurfaceData, axis : number, value : number ) : Point | null {
