@@ -969,7 +969,7 @@ with `--onto <ref>`, origin/main by default. When every file in it is docs, by t
 (`scripts/docs-only.mjs`, which `scripts/gate-fast.mjs` imports too, so the two cannot disagree: Markdown anywhere,
 anything under `docs/`, an image outside a `src/` folder), the page:
 
-- builds no parts and has no viewer: three.js is not loaded, and the documents, `--before`, `--data`, `--scenes`,
+- builds no parts and has no viewer: three.js is not loaded, and the documents, `--before`, `--scenes`,
   `--scene-file` and `--configurator` are not used (the script names them on stderr). `--parts` builds them anyway, and
   the page then has the parts band as well as the list of files;
 - shows the band "What changed": the line "No code, test, tool or app changed: every file is docs.", and each file with
@@ -980,6 +980,10 @@ anything under `docs/`, an image outside a `src/` folder), the page:
   the npm script chains its steps with `&&`) and gate-fast.mjs's docs-only lines, and be the run of this change: one run,
   its base and count of files the page's, and the commit the pre-push hook names, if any, the page's commit. It is shown
   as "layers, lint (44 warnings, cap 50), ratchets, audit and build passed; 0 specs, docs only".
+
+The change is not read for a page built from data measured earlier (`--data`), and a checkout with no merge base with
+origin/main (no `--onto` given) builds the page as before; a base given with `--onto` that git cannot find is refused.
+The base must be the pull request's real base: the page shows it beside the files.
 
 A gate log with neither test counts nor the docs-only lines is refused, and so is a docs-only log for a change that is
 not docs only, so that a gate that ran no test can never pass for one that did. The tree must be clean, as for any page.

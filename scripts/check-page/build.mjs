@@ -11,8 +11,9 @@
 //
 // A docs-only change (#364: every file it changes against `--onto <ref>`, origin/main by default, is docs by the gate's
 // rule, scripts/docs-only.mjs) builds no parts: the page lists the files and the gate's result, and has no viewer; the
-// documents, `--before`, `--data`, `--scenes`, `--scene-file` and `--configurator` are then not used. `--parts` builds
-// them anyway. A docs-only gate log (no "N passing" line, "docs only: 0 specs") is accepted for a docs-only change only
+// documents, `--before`, `--scenes`, `--scene-file` and `--configurator` are then not used. `--parts` builds
+// them anyway. With `--data` the change is not read, and without `--onto` a checkout with no merge base with
+// origin/main builds the page as before. A docs-only gate log (no "N passing" line, "docs only: 0 specs") is accepted for a docs-only change only
 // (change.mjs `gateOf`).
 //
 // With either form: `--explain <explain.json> [--require-explained]` puts each pair's written cause and trace under it
@@ -390,12 +391,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		if (!opt.texts || !opt.out) throw new Error('give --texts <texts.json> and --out <page.html>');
 		const at = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
 		const root = path.resolve(at('--root') ?? process.cwd());
-		const change = changeOf(root, opt.onto ?? 'origin/main');
-		const docsPage = change.docsOnly && !flags.parts;
+		// the change is not read for data measured earlier (`--data` describes its own page), and a missing default base
+		// leaves the page as it was before #364; a base given with --onto that git cannot find is refused
+		const change = opt.data ? null : changeOf(root, opt.onto ?? 'origin/main', { required: opt.onto !== null });
+		const docsPage = change !== null && change.docsOnly && !flags.parts;
 		let data;
 		if (docsPage) {
 			if (change.dirty.length > 0) throw new Error(`refused: the tree has uncommitted changes (${change.dirty.length}): commit them, so the page describes a commit (${root})`);
-			const unused = [ ...rest.filter((a, i) => a !== '--root' && rest[i - 1] !== '--root'), ...configured.map(c => `--configurator ${c}`), ...(opt.data ? [ '--data' ] : []) ];
+			const unused = [ ...rest.filter((a, i) => a !== '--root' && rest[i - 1] !== '--root'), ...configured.map(c => `--configurator ${c}`) ];
 			if (unused.length > 0) console.error(`docs only: no parts are built, so these are not used (give --parts to build them): ${unused.join(' ')}`);
 			data = { commit: commitOf(root), before: null, sameCommit: false, gate: null, docs: [] };
 		} else if (opt.data) {
@@ -404,7 +407,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			const why = reuseRefusal(data, commitOf(root).sha);
 			if (why !== null) throw new Error(`refused: ${why}`);
 		} else data = (await run(rest, { docsOptional: configured.length > 0 })).data;
-		if (change.docsOnly) data.change = { onto: change.onto, base: change.base, files: change.files, parts: !docsPage };
+		if (change !== null && change.docsOnly) data.change = { onto: change.onto, base: change.base, files: change.files, parts: !docsPage };
 		let cfg = null;
 		if (configured.length > 0 && !docsPage) {
 			cfg = await configurator({ root, before: at('--before'), docs: configured });

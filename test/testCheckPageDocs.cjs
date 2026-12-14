@@ -48,7 +48,7 @@ var commitAll = function (dir) { git(dir, 'add', '-A'); git(dir, 'commit', '-q',
 // left out, with the base, the count of files and the commit of the change it ran on
 var docsLog = function (o) {
 	return [
-		'push-gate: testing HEAD ' + o.head.slice(0, 8) + ', clean, for work',
+		o.scratch ? 'push-gate: testing ' + o.head.slice(0, 8) + ' for refs/heads/work in a scratch worktree (/tmp/x)' : 'push-gate: testing HEAD ' + o.head.slice(0, 8) + ', clean, for work',
 		'Layering: every import in src/ and packages/ follows docs/packages.md.',
 		'',
 		'/Users/someone/nurbs-ts/src/core/Mat.ts',
@@ -105,13 +105,40 @@ describe('check pages for docs-only changes (#364)', function () {
 		[ gate, change ].forEach(function (s) { s.should.not.match(/\bconst (isDoc|IMAGE|inSrc)\b|\.\(md\|markdown\)/); });
 	});
 
-	it('calls a change docs only exactly when gate-fast.mjs runs it as "docs only", on the same repositories', function () {
+	it('calls a change docs only exactly when gate-fast.mjs runs it as "docs only", on the same repositories @slow', function () {
 		this.timeout(60000);
 		var cases = [
 			[ [ 'README.md' ], true ], [ [ 'docs/notes.txt' ], true ], [ [ 'docs/tool.ts' ], true ], [ [ 'art/plan.png' ], true ],
 			[ [ 'notes.MARKDOWN', 'docs/guide.md' ], true ], [ [ 'src/plan.png' ], false ], [ [ 'src/a.ts' ], false ],
 			[ [ 'README.md', 'src/a.ts' ], false ], [ [ 'scripts/tool.mjs' ], false ], [ [ 'package.json' ], false ],
 		];
+		// a deleted or renamed file counts by both names, as in the gate
+		var moves = [
+			[ function (dir) { fs.unlinkSync(path.join(dir, 'README.md')); }, [ 'README.md' ], true ],
+			[ function (dir) { fs.unlinkSync(path.join(dir, 'src/a.ts')); }, [ 'src/a.ts' ], false ],
+			[ function (dir) { fs.mkdirSync(path.join(dir, 'docs')); git(dir, 'mv', 'src/a.ts', 'docs/a.ts'); }, [ 'docs/a.ts', 'src/a.ts' ], false ],
+			[ function (dir) { fs.mkdirSync(path.join(dir, 'docs')); git(dir, 'mv', 'README.md', 'docs/README.md'); }, [ 'README.md', 'docs/README.md' ], true ],
+		];
+		moves.forEach(function (m) {
+			var dir = repo();
+			try {
+				m[0](dir);
+				commitAll(dir);
+				var r = cp.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main', '--list' ], { cwd : dir, encoding : 'utf8', env : env });
+				r.status.should.equal(0, r.stderr);
+				/^gate:fast: untagged tests, docs only: /m.test(r.stdout).should.equal(m[2], m[1].join(' ') + ': ' + r.stdout);
+				var ch = C.changeOf(dir, 'main');
+				ch.docsOnly.should.equal(m[2], m[1].join(' '));
+				ch.files.map(function (f) { return f.file; }).sort().should.eql(m[1]);
+			} finally { clean(dir); }
+		});
+		// no change at all: the gate runs everything, and the page is not docs only
+		var empty = repo();
+		try {
+			var r0 = cp.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main', '--list' ], { cwd : empty, encoding : 'utf8', env : env });
+			r0.stdout.should.match(/untagged tests, everything \(no change\)/);
+			C.changeOf(empty, 'main').docsOnly.should.be.false();
+		} finally { clean(empty); }
 		cases.forEach(function (c) {
 			var dir = repo();
 			try {
@@ -199,7 +226,7 @@ describe('check pages for docs-only changes (#364)', function () {
 		} finally { clean(dir); }
 	});
 
-	it('refuses a gate log with neither test counts nor the docs-only line, and a docs-only log of another change, a code change or a cut-short run', function () {
+	it('refuses a gate log with neither test counts nor the docs-only line, and a docs-only log of another change, a code change or a cut-short run @slow', function () {
 		this.timeout(60000);
 		var dir = repo();
 		try {
@@ -220,6 +247,7 @@ describe('check pages for docs-only changes (#364)', function () {
 			refused(docsLog({ head : head, base : head, files : 1 }), /ran against the base/);
 			refused(docsLog({ head : head, base : base, files : 3 }), /counts 3 files changed, the page 1/);
 			refused(docsLog({ head : base, base : base, files : 1 }), /the gate log tested/);
+			refused(docsLog({ head : base, base : base, files : 1, scratch : true }), /the gate log tested/);
 			// a code change: the docs-only log is refused even when its base and count match
 			write(dir, 'src/a.ts', 'export const a = 3;\n');
 			commitAll(dir);
@@ -232,6 +260,37 @@ describe('check pages for docs-only changes (#364)', function () {
 			r = pageIn(dir, [ 'doc.graph.json' ], '  12 passing (3s)\n  1 pending\n');
 			r.status.should.equal(0, r.stderr);
 			r.data.gate.should.eql({ passing : 12, failing : 0, pending : 1, runs : 1, log : path.basename(r.file) + '.log' });
+		} finally { clean(dir); }
+	});
+
+	it('builds the page as before when the default base is missing or --data is given, and refuses an --onto that git cannot find', function () {
+		this.timeout(60000);
+		var dir = repo();
+		try {
+			write(dir, 'README.md', 'changed\n');
+			commitAll(dir);
+			// data measured at HEAD, as data.mjs writes it: one part
+			var data = { commit : { sha : git(dir, 'rev-parse', 'HEAD'), short : git(dir, 'rev-parse', '--short', 'HEAD'), branch : 'work', date : '2026-12-14T00:00:00+01:00' }, before : null, sameCommit : false, gate : null,
+				docs : [ { file : 'doc.graph.json', name : 'doc', outputs : [ { out : 'tube', changed : [], after : { volume : 1, closed : true, genus : 0, faces : [ 'a' ], verdict : null } } ] } ] };
+			var dataFile = path.join(dir, '..', path.basename(dir) + '-data.json');
+			fs.writeFileSync(dataFile, JSON.stringify(data));
+			// a docs-only checkout with an untracked doc: --data still builds the data's own page, parts and all
+			write(dir, 'notes.md', 'untracked\n');
+			var argv = function (extra) { return [ path.join(scripts, 'check-page', 'build.mjs'), '--root', dir, '--texts', dataFile, '--out', dataFile + '.html' ].concat(extra); };
+			var r = cp.spawnSync(process.execPath, argv([ '--data', dataFile ]), { cwd : root, encoding : 'utf8', env : env });
+			r.status.should.equal(0, r.stderr);
+			var html = fs.readFileSync(dataFile + '.html', 'utf8');
+			html.should.match(/three\.min\.js/);
+			html.should.not.containEql('id="change-band"');
+			fs.unlinkSync(path.join(dir, 'notes.md'));
+			// no origin/main and no --onto: the page as before (here the data's); --onto naming no ref: refused
+			r = cp.spawnSync(process.execPath, argv([ 'doc.graph.json' ]), { cwd : root, encoding : 'utf8', env : env });
+			r.stderr.should.not.match(/merge base/);
+			r.stderr.should.not.match(/docs only/);
+			r = cp.spawnSync(process.execPath, argv([ '--onto', 'nowhere', 'doc.graph.json' ]), { cwd : root, encoding : 'utf8', env : env });
+			r.status.should.equal(1);
+			r.stderr.should.match(/^refused: no merge base between HEAD and nowhere/m);
+			[ '-data.json', '-data.json.html' ].forEach(function (x) { fs.rmSync(path.join(dir, '..', path.basename(dir) + x), { force : true }); });
 		} finally { clean(dir); }
 	});
 

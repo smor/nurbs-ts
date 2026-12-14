@@ -15,16 +15,18 @@ const git = (root, ...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8'
 const lines = s => s.split('\n').filter(Boolean);
 
 /**
- * The change at `root` against its base: `{ onto, base: { sha, short }, files: [{ file, added, removed }], docsOnly,
+ * The change at `root` against its base, or null when git finds no merge base and `required` is false (a checkout with
+ * no origin/main: the page is then built as for a change that touches code, as before #364): `{ onto, base: { sha, short }, files: [{ file, added, removed }], docsOnly,
  * dirty }`. `added` and `removed` are git's counts of lines (null for a binary file, and for an untracked one, which git
  * does not count); `dirty` lists the files beside HEAD (`git status --porcelain`), which a page refuses, since it
- * describes one commit. Refuses a base that git cannot find.
+ * describes one commit. With `required`, refuses a base that git cannot find.
  * @param root the repository's root
  * @param onto the base branch, as `gate-fast.mjs --onto` takes it
+ * @param {{ required?: boolean }} o
  */
-export function changeOf(root, onto = 'origin/main') {
+export function changeOf(root, onto = 'origin/main', { required = true } = {}) {
 	let sha;
-	try { sha = git(root, 'merge-base', 'HEAD', onto); } catch { throw new Error(`refused: no merge base between HEAD and ${onto} in ${root}: give the base with --onto <ref>`); }
+	try { sha = git(root, 'merge-base', 'HEAD', onto); } catch { if (!required) return null; throw new Error(`refused: no merge base between HEAD and ${onto} in ${root}: give the base with --onto <ref>`); }
 	const files = new Map();
 	for (const l of lines(git(root, 'diff', '--numstat', '--no-renames', sha))) {
 		const [ a, r, ...name ] = l.split('\t'), file = name.join('\t');
@@ -69,7 +71,8 @@ export function docsGateLog(text) {
 	const lint = [ ...text.matchAll(/^✖ \d+ problems? \((\d+) errors?, (\d+) warnings?\)$/gm) ];
 	if (lint.length > 1) throw new Error(`refused: the docs-only gate log holds ${lint.length} lint summaries, not one`);
 	if (lint.length === 1 && Number(lint[0][1]) > 0) throw new Error(`refused: the docs-only gate log records ${lint[0][1]} lint errors`);
-	const head = /^push-gate: testing HEAD ([0-9a-f]{7,40})\b/m.exec(text);
+	// the hook names the commit it tests in place (`testing HEAD <sha>`) or in a scratch worktree (`testing <sha> for`)
+	const head = /^push-gate: testing (?:HEAD )?([0-9a-f]{7,40})\b/m.exec(text);
 	return { warnings: lint.length === 1 ? Number(lint[0][2]) : 0, files: Number(runs[0][1]), onto: runs[0][2], base: runs[0][3], head: head ? head[1] : null };
 }
 
@@ -80,7 +83,7 @@ export function docsGateLog(text) {
  * gives `{ docsOnly: true, warnings, cap, summary }`, the cap read from the package.json at `root` (`config.maxLintWarnings`).
  * Any other log is refused, so that a gate that ran no test can never pass for one that did.
  * @param text the log
- * @param change the page's change (`changeOf`)
+ * @param change the page's change (`changeOf`), or null when it was not read
  * @param commit the page's commit (data.mjs `commitOf`)
  * @param root the repository's root
  */
@@ -88,6 +91,7 @@ export function gateOf(text, change, commit, root) {
 	if (/^\s*\d+ passing\b/m.test(text)) return parseGateLog(text);
 	const d = docsGateLog(text);
 	if (d === null) throw new Error('the gate log has no "N passing" line, and it is not a docs-only run (no line "gate:fast: untagged tests: none to run (docs only: 0 specs)")');
+	if (change === null) throw new Error('refused: the gate log is a docs-only run, but the change was not read (--data, or no merge base: give --onto)');
 	if (!change.docsOnly) throw new Error(`refused: the gate log is a docs-only run, but the change is not docs only (${change.files.filter(f => !isDoc(f.file)).map(f => f.file).slice(0, 5).join(', ') || 'no file changed'})`);
 	if (d.base !== change.base.sha.slice(0, 8)) throw new Error(`refused: the gate log ran against the base ${d.base}, the page against ${change.base.short} (give the gate's base with --onto)`);
 	if (d.files !== change.files.length) throw new Error(`refused: the gate log counts ${d.files} files changed, the page ${change.files.length}`);
