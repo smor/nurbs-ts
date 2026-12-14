@@ -1075,10 +1075,11 @@ export class BrepBoolean {
         // was not cut where the slot's faces were.
         // (a trim lies on two faces, whose images of its chords differ: a plane's is straight, a cylinder's an arc; so
         // the sagittas are kept per run and per face)
+        const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
         const sagittas = new Map<IntersectionCurve, Map<BrepFace, Array<number>>>();
-        const allowance = (c : IntersectionCurve, k : number, trim : { face : BrepFace, a : boolean } | null) : number => {
-            const n = c.points.length, a = c.points[k], b = c.points[(k + 1) % n];
-            if (trim == null) return eps + 0.05 * Vec.dist( a, b );
+        const allowance = (c : IntersectionCurve, k : number, length : number, trim : { face : BrepFace, a : boolean } | null) : number => {
+            if (trim == null) return eps + 0.05 * length;
+            const n = c.points.length;
             let byFace = sagittas.get( c );
             if (byFace == null) sagittas.set( c, byFace = new Map<BrepFace, Array<number>>() );
             let list = byFace.get( trim.face );
@@ -1086,19 +1087,26 @@ export class BrepBoolean {
                 const D = BrepSolid.domainOf( trim.face ), uv = trim.a ? c.uvA : c.uvB, segs = c.closed ? n : n - 1;
                 list = [];
                 for (let j = 0; j < segs; j++) {
-                    const mid = BrepBoolean.eval( trim.face.surface, SurfaceIntersect.lerpUV( D, 0.5, uv[j], uv[(j + 1) % n] ) );
-                    list.push( Vec.dist( mid, Vec.mul( 0.5, Vec.add( c.points[j], c.points[(j + 1) % n] ) ) ) );
+                    const u0 = slot( uv, j ), u1 = slot( uv, (j + 1) % n ), p0 = slot( c.points, j ), p1 = slot( c.points, (j + 1) % n );
+                    if (u0 == null || u1 == null || p0 == null || p1 == null) { list.push( 0 ); continue; }
+                    const mid = BrepBoolean.eval( trim.face.surface, SurfaceIntersect.lerpUV( D, 0.5, u0, u1 ) );
+                    list.push( Vec.dist( mid, Vec.mul( 0.5, Vec.add( p0, p1 ) ) ) );
                 }
                 byFace.set( trim.face, list );
             }
-            return eps + list[k];
+            return eps + (slot( list, k ) ?? 0);
+        };
+        // a trim `g` on face `fi` of solid `si`, which it bounds, and whether its parameters there are uvA; null for a branch
+        const trimOn = (g : BooleanResult["curves"][number] | undefined, si : number, fi : number) : { face : BrepFace, a : boolean } | null => {
+            const solid = slot( solids, si ), face = g != null && g.trim && solid != null ? slot( solid.faces, fi ) : undefined;
+            return g == null || face == null ? null : { face : face, a : g.faces[0] == fi };
         };
         const near = (p : Point, c : IntersectionCurve, trim : { face : BrepFace, a : boolean } | null) => {
             const n = c.points.length, segs = c.closed ? n : n - 1;
             for (let k = 0; k < segs; k++) {
                 const a = c.points[k], b = c.points[(k + 1) % n], ab = Vec.sub( b, a ), l2 = Vec.dot( ab, ab );
                 const t = l2 > 0 ? Math.min( 1, Math.max( 0, Vec.dot( Vec.sub( p, a ), ab ) / l2 ) ) : 0;
-                if (Vec.dist( p, Vec.add( a, Vec.mul( t, ab ) ) ) < allowance( c, k, trim )) return true;
+                if (Vec.dist( p, Vec.add( a, Vec.mul( t, ab ) ) ) < allowance( c, k, Math.sqrt( l2 ), trim )) return true;
             }
             return false;
         };
@@ -1142,9 +1150,9 @@ export class BrepBoolean {
                 // trims, where a hole in a third solid crosses that plane next to the face, traces nothing, #166)
                 const kept = runs.filter( r => r.ci == cj && !r.own ).map( r => r.curve );
                 // (a trim, on the face it shares with e: its parameters there are uvA when it is its first face)
-                const trim = f.trim ? { face : solids[e.solids[k]].faces[e.faces[k]], a : f.faces[0] == e.faces[k] } : null;
+                const trim = trimOn( f, e.solids[k], e.faces[k] );
                 if (!e.curve.points.every( p => kept.some( c => near( p, c, trim ) ) )) continue;
-                if (cj > ci && f.curve.closed == e.curve.closed && f.curve.points.every( p => near( p, e.curve, e.trim ? { face : solids[e.solids[k]].faces[e.faces[k]], a : e.faces[0] == e.faces[k] } : null ) )) continue;
+                if (cj > ci && f.curve.closed == e.curve.closed && f.curve.points.every( p => near( p, e.curve, trimOn( e, e.solids[k], e.faces[k] ) ) )) continue;
                 out.set( ci + ":" + k, { ci : ci, k : k, by : cj } ); break;
             }
         } } );
