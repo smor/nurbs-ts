@@ -2,7 +2,7 @@
  "version": 2,
  "meta": {
   "name": "Équerre de liteaux",
-  "description": "Configurateur : équerre imprimée qui relie deux liteaux à l'angle α. Profil de côté (bande coudée C-A-B, jambe de force E-D, ajour) extrudé sur la largeur, 4 vis fraisées, lumière dans la jambe de force pour visser L et J. AD = DB = AE = EC, AL = LD = AJ = JE. Plages des curseurs vérifiées une à une (chaque curseur à 5 valeurs, les autres par défaut) ; toutes les combinaisons ne le sont pas, et le noyau laisse encore la pièce ouverte à certaines valeurs hors de ces plages (nurbs-ts #284)."
+  "description": "Configurateur : équerre imprimée qui relie deux liteaux à l'angle α. Profil de côté (bande coudée C-A-B, jambe de force E-D, ajour) extrudé sur la largeur, 4 vis fraisées, lumière dans la jambe de force pour visser L et J. AD = DB = AE = EC, AL = LD = AJ = JE quand c'est possible : les vis L et J et la lumière gardent une paroi minimale (gap) avec l'ajour et entre elles ; L et J se décalent le long de la jambe sinon, et sautent avec la lumière quand l'ajour est trop petit (équerre courte ou épaisse)."
  },
  "nodes": {
   "L": {
@@ -89,6 +89,13 @@
    },
    "label": "Rayon aux jonctions D et E"
   },
+  "gap": {
+   "type": "number",
+   "in": {
+    "value": 1.2
+   },
+   "label": "Paroi minimale entre lumière, vis et ajour"
+  },
   "rEnd": {
    "type": "number",
    "in": {
@@ -159,12 +166,40 @@
    },
    "label": "Côtés de l'ajour"
   },
+  "slotMax": {
+   "type": "number",
+   "in": {
+    "value": "2 * (kw * sind(h2) - rw / tand(45 - h2 / 2) - gap)"
+   },
+   "label": "Lumière : longueur possible"
+  },
+  "slotR": {
+   "type": "number",
+   "in": {
+    "value": "(slotMax - head - play) / 2"
+   },
+   "label": "Lumière : écart possible des axes au milieu"
+  },
+  "sLo": {
+   "type": "number",
+   "in": {
+    "value": "max(t / tand(h2) + rw / tand(h2) + rH + gap, kL - ay - (kL * sind(h2) + slotR) * sind(h2), kw - ay - (kw * sind(h2) + slotR) * sind(h2))"
+   },
+   "label": "Vis L et J : au plus près de A"
+  },
+  "sHi": {
+   "type": "number",
+   "in": {
+    "value": "min(t / tand(h2) + kw - rw / tand(45 - h2 / 2) - rH - gap, kL - ay - (kL * sind(h2) - slotR) * sind(h2), kw - ay - (kw * sind(h2) - slotR) * sind(h2))"
+   },
+   "label": "Vis L et J : au plus loin de A"
+  },
   "sa": {
    "type": "number",
    "in": {
-    "value": "kd * L / 2"
+    "value": "clamp(kd * L / 2, sLo, sHi)"
    },
-   "label": "Vis L et J, depuis A"
+   "label": "Vis L et J, depuis A (au quart si possible)"
   },
   "cFar": {
    "type": "number",
@@ -186,6 +221,20 @@
     "value": "2 * max(abs(cFar), abs(cWin)) + head + play"
    },
    "label": "Lumière : longueur"
+  },
+  "winFits": {
+   "type": "number",
+   "in": {
+    "value": "max(0, sign(min(kw - rw / tand(h2) - rw / tand(45 - h2 / 2), 2 * (kw * sind(h2) - rw / tand(45 - h2 / 2))) - gap))"
+   },
+   "label": "L'ajour a la place (1) ou non (0)"
+  },
+  "fits": {
+   "type": "number",
+   "in": {
+    "value": "max(0, sign(sHi - sLo))"
+   },
+   "label": "L, J et la lumière ont la place (1) ou non (0)"
   },
   "profile": {
    "type": "freeform/prism",
@@ -351,6 +400,38 @@
    },
    "label": "Lumière, dans la jambe de force"
   },
+  "window_sw": {
+   "type": "logic/switch",
+   "in": {
+    "on": "winFits",
+    "on_solid": "@window"
+   },
+   "label": "Ajour, s'il a la place"
+  },
+  "J_sw": {
+   "type": "logic/switch",
+   "in": {
+    "on": "fits",
+    "on_solid": "@J"
+   },
+   "label": "J, s'il a la place"
+  },
+  "L_sw": {
+   "type": "logic/switch",
+   "in": {
+    "on": "fits",
+    "on_solid": "@Lscrew"
+   },
+   "label": "L, s'il a la place"
+  },
+  "slot_sw": {
+   "type": "logic/switch",
+   "in": {
+    "on": "fits",
+    "on_solid": "@slotAt"
+   },
+   "label": "Lumière, si elle a la place"
+  },
   "endC_c": {
    "type": "component",
    "in": {
@@ -408,7 +489,7 @@
   "c1": {
    "type": "boolean/union",
    "in": {
-    "a": "@window",
+    "a": "@window_sw",
     "b": "@H"
    },
    "label": "Ajour et H"
@@ -417,7 +498,7 @@
    "type": "boolean/union",
    "in": {
     "a": "@c1",
-    "b": "@J"
+    "b": "@J_sw"
    },
    "label": "et J"
   },
@@ -433,7 +514,7 @@
    "type": "boolean/union",
    "in": {
     "a": "@c3",
-    "b": "@Lscrew"
+    "b": "@L_sw"
    },
    "label": "et L"
   },
@@ -441,7 +522,7 @@
    "type": "boolean/union",
    "in": {
     "a": "@c4",
-    "b": "@slotAt"
+    "b": "@slot_sw"
    },
    "label": "et la lumière"
   },
@@ -807,22 +888,22 @@
   ],
   "params": {
    "L": {
-    "min": 70,
-    "max": 110,
+    "min": 40,
+    "max": 200,
     "step": 1,
     "unit": "mm",
     "group": "Dimensions"
    },
    "alpha": {
-    "min": 95,
-    "max": 135,
+    "min": 90,
+    "max": 150,
     "step": 1,
     "unit": "°",
     "group": "Dimensions"
    },
    "t": {
-    "min": 3,
-    "max": 5,
+    "min": 2,
+    "max": 8,
     "step": 0.5,
     "unit": "mm",
     "group": "Dimensions"
@@ -889,6 +970,13 @@
     "unit": "mm",
     "group": "Lumière et détails"
    },
+   "gap": {
+    "min": 0.8,
+    "max": 2,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Lumière et détails"
+   },
    "rEnd": {
     "min": 1,
     "max": 5,
@@ -946,9 +1034,13 @@
     "x": 0,
     "y": 1870
    },
-   "rEnd": {
+   "gap": {
     "x": 0,
     "y": 2040
+   },
+   "rEnd": {
+    "x": 0,
+    "y": 2210
    },
    "over": {
     "x": 320,
@@ -986,21 +1078,45 @@
     "x": 320,
     "y": 1360
    },
-   "sa": {
+   "slotMax": {
     "x": 320,
     "y": 1530
    },
-   "cFar": {
+   "slotR": {
     "x": 320,
     "y": 1700
    },
-   "cWin": {
+   "sLo": {
     "x": 320,
     "y": 1870
    },
-   "slot": {
+   "sHi": {
     "x": 320,
     "y": 2040
+   },
+   "sa": {
+    "x": 320,
+    "y": 2210
+   },
+   "cFar": {
+    "x": 320,
+    "y": 2380
+   },
+   "cWin": {
+    "x": 320,
+    "y": 2550
+   },
+   "slot": {
+    "x": 320,
+    "y": 2720
+   },
+   "winFits": {
+    "x": 320,
+    "y": 2890
+   },
+   "fits": {
+    "x": 320,
+    "y": 3060
    },
    "profile": {
     "x": 640,
@@ -1057,6 +1173,22 @@
    "slotAt": {
     "x": 1280,
     "y": 0
+   },
+   "window_sw": {
+    "x": 1280,
+    "y": 220
+   },
+   "J_sw": {
+    "x": 1280,
+    "y": 390
+   },
+   "L_sw": {
+    "x": 1280,
+    "y": 560
+   },
+   "slot_sw": {
+    "x": 1280,
+    "y": 730
    },
    "endC_c": {
     "x": 640,

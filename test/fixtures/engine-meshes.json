@@ -11,15 +11,15 @@
   "stl": "568a98c4db44fa83"
  },
  "editor/samples/batten-bracket.graph.json#bracket": {
-  "analysis": "9c414d5132edbfab",
-  "view": "18f19cf64b6d1a12",
-  "volume": 15812.87952838617,
+  "analysis": "b428c886be585e94",
+  "view": "85d124216a829fd3",
+  "volume": 15871.785979243512,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 19 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "189281fbe873285d"
+  "stl": "9a2762e4ee795f4a"
  },
  "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
   "analysis": "9bc3677d4fd1d46e",

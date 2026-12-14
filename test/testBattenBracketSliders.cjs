@@ -8,12 +8,7 @@ var budget = require('./support/budget.cjs');
 // Each slider at each end of its range, the others at their values, makes the whole part. Combinations of ends are
 // not all checked; the sample's description says so.
 
-var FILE = path.join(__dirname, '..', 'editor', 'samples', 'batten-bracket.graph.json');
-function doc(values) {
-	var d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-	Object.keys(values).forEach(function (k) { d.nodes[k].in.value = values[k]; });
-	return d;
-}
+var bb = require('./support/battenBracket.cjs'), FILE = bb.FILE, doc = bb.doc, numbers = bb.numbers, expected = bb.expected;
 
 describe('the batten bracket sample\'s sliders (#281)', function () {
 	var params = JSON.parse(fs.readFileSync(FILE, 'utf8')).view.params;
@@ -21,11 +16,11 @@ describe('the batten bracket sample\'s sliders (#281)', function () {
 		[ 'min', 'max' ].forEach(function (end) {
 			var values = {};
 			values[k] = params[k][end];
-			it('is a closed 2-manifold of genus 6 with ' + k + ' at its ' + end + ', ' + params[k][end] + ' @slow', function () {
+			it('is a closed 2-manifold of the expected genus with ' + k + ' at its ' + end + ', ' + params[k][end] + ' @slow', function () {
 				this.timeout(budget(30000));
-				var m = new Graph().evaluate(doc(values)).result.mesh.checkClosedManifold();
+				var d = doc(values), m = new Graph().evaluate(d).result.mesh.checkClosedManifold();
 				m.closedManifold.should.be.true();
-				m.genus.should.equal(6);
+				m.genus.should.equal(expected(numbers(d)).genus);
 			});
 		});
 	});
