@@ -10,11 +10,16 @@ each request with typed messages. It lives in `src/engine/` and is exported from
 * `Meshes` packs a result into the arrays a page draws (analysis mesh, view mesh, STL file). It has no DOM or worker
   global, so a page, a worker and a Node script run the same code.
 * `Protocol.ts` has the types of every message, `ENGINE_PROTOCOL` and `PROTOCOL_FIELDS`.
+* `Parts` builds the scene of a result: a glTF 2.0 part with its mesh, edges, seams and looks (the scene is described in
+  [scene.md](scene.md), and sits in `src/scene`, a layer below the engine).
 
-The engine is a layer folder of the library, not a package of its own yet: it imports `core`, `eval`, `solid` and
-`model`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor (its worker serves the
-engine on its own global scope, `self`), Node scripts (`examples/engine.mjs`), and 507 next. The viewer and the playground keep their own
-workers until the scene (#194) and the adapter (#195) are built; they then talk to the engine too.
+The engine is a layer folder of the library, not a package of its own yet: it imports `core`, `eval`, `solid`,
+`model` and `scene`, and nothing imports it (see [packages.md](packages.md)). Who uses it now: the editor, which draws every
+mesh from the engine's glTF scenes (its worker serves the engine on its own global scope, `self`), and Node scripts
+(`examples/engine.mjs`). 507, which read the flat mesh fields, is on hold and reads the scene when it resumes (see "The flat
+mesh fields are gone" below). The viewer and the playground keep their own workers until the drawing adapter (#195); the
+viewer already draws from glTF scenes, which its worker writes from its examples ([scene.md](scene.md)), and then talks to the
+engine too.
 
 The engine is pure. It imports no package, and it touches no worker or DOM global except the port it is handed.
 
@@ -58,8 +63,8 @@ export that waits settles that export first, even when it also names a view (a r
 `view`). Call `engine.close()` when
 the client is done.
 
-The buffers of a reply (`pos`, `idx`, `face`, `normal`, a file's `data`) are transferred, not copied: the page owns
-them.
+The buffers of a reply (a scene's `buffers`, a preview's arrays, a file's `data`) are transferred, not copied: the page
+owns them.
 
 ## In Node
 
@@ -134,11 +139,42 @@ new request supersedes the old one in the engine.
 
 ## Replies
 
-Every reply has a `kind`. The meshes are arrays: `pos` (Float32Array, three numbers a vertex), `idx` (Uint32Array, three
-vertices a triangle), `face` (Uint32Array, for each triangle the index of its face's name in `names`), `names` (an array
-of strings, the faces' persistent names) and `normal` (Float32Array, the exact normal of the face's surface at each
-triangle corner; 0, 0, 0 where none could be had). Every reply that answers a request also carries the request's extra
-fields.
+Every reply has a `kind`. Every reply that answers a request also carries the request's extra fields.
+
+Every reply that carries a mesh (an ok `result`, a `refine`, and each `part`) carries it as `scene`: a one-part glTF scene
+(`{ gltf, buffers }`, see [scene.md](scene.md)). Its part is named for the output; its vertices are the mesh split per face as
+the editor draws it, each with one face index into the part's face names; every triangle corner keeps the exact normal of the
+face's surface there bit for bit; it has the output's edges and seams and the result's looks as materials, so each scene is
+complete by itself (the refine reply's too). The editor reads only `scene` for a mesh, with `Scenes.parts( reply.scene )`
+(`editor/geometry.ts`), and draws its split vertices as they are. The parts of one request
+together make the document's scene (`Scenes.merge`); the engine never lays them out: the apps arrange the parts (the shelf:
+`Shelf.arrange`, which writes each part node's translation) from the bounds the scene reports. A scene that cannot be built
+(`Scenes.part` refuses a non-finite number or more than 2^24 face names; the edges can fail to draw) leaves only itself out:
+that reply carries `sceneError`, the reason, instead of `scene`, and then has no mesh; a shelf sends every other part and its
+`shelf` reply as before.
+
+**The flat mesh fields are gone (ENGINE_PROTOCOL 2, #194).** Up to version 1 a mesh reply also carried the mesh as flat arrays:
+`pos`, `idx`, `face`, `names` and `normal`. The owner decided on 2026-12-11 (#194, issuecomment-7618867097) that this project
+aims for the best performance now and that 507, which read those fields, is on hold and catches up later: so the engine sends
+the scene alone, an edit hands over one buffer per reply, and the page no longer splits the mesh itself (the scene arrives
+split). The five names stay in `PROTOCOL_FIELDS`, reserved, so that an extra never takes a name an older client reads as a mesh.
+`Meshes.analysis` and `Meshes.view` still pack the mesh the scene is made from; a script that wants the flat arrays calls them.
+
+The engine packs each mesh (`Meshes.analysis`, `Meshes.view`) into working buffers that it reuses from one output to the
+next (`{ reuse : true }`, `PackOptions`): the packed mesh only feeds `Scenes.part`, which copies it into the scene at once.
+Fresh arrays for every output made V8 collect the whole heap several times an edit on a large shelf (the pottery sample:
+8 full collections and about 1.5 s an edit, #194). The buffers keep the size of the largest mesh packed so far.
+`Scenes.part` does the same with what it computes on the way to a scene's buffer (the vertices split per face, their
+normals, the triangle groups): working arrays kept from one part to the next, since `Pack.buffer` copies what the scene
+keeps before it returns. They were about 5 MB of new arrays a request on the editor's box sample, made twice a request
+(the result's scene and its refined one); they too keep the size of the largest part made so far.
+
+`scene` costs no copy: it has an ArrayBuffer of its own, which is the reply's transfer list (with a preview's arrays). Only the
+small glTF JSON object is cloned. `test/testEngineScene.cjs` checks over a real `MessageChannel` that every buffer of a reply is
+in its transfer list once, reads `byteLength` 0 on the sending side after the post, and that no reply carries a flat mesh. A
+part's edges and seams are computed once per result (`Parts.lines`) and written into each reply's own buffer, so one reply's
+transfer never detaches another reply's lines. `scene` and `sceneError` are protocol fields: a request extra of either name is
+refused.
 
 **result**: the first answer to an evaluate request for one output.
 
@@ -156,7 +192,7 @@ fields.
 | `looks` | array, optional | The looks that reach the output: `{ id, kind, values, faces }`, `faces` being face names |
 | `values` | array | Every value the document gives (`Graph.values`, #175): `{ node, port, type, kind?, name, value?, error?, preview? }`. The nodes in the document's `view.preview` carry `preview`, the data to draw them (a curve's `polyline`, a surface's or a mesh's `pos`, `idx` and `loops`), whose buffers are transferred |
 | `error` | string, optional | Why `Graph.values` could not be asked (then `values` is empty); the result itself is ok |
-| `pos`, `idx`, `face`, `names`, `normal` | | The analysis mesh: the Booleans' own, at once |
+| `scene` | `Scene` | The analysis mesh (the Booleans' own, at once) as a one-part glTF scene, in a buffer of its own that is handed over with the reply |
 
 Or, when the evaluation fails: `kind`, `view`, `seq`, `ok` false, `error` (the message), `ms`, `failure` when the
 evaluation says where (see below), and `values`: the values that compile, as on an ok result, previews included.
@@ -168,7 +204,7 @@ evaluation says where (see below), and `values`: the values that compile, as on 
 | `kind`, `view`, `seq` | `"refine"`, string, number | |
 | `refine` | `true` | |
 | `deviation` | number or null | The largest deviation of the view mesh from the exact faces (null: not measured) |
-| `pos`, `idx`, `face`, `names`, `normal` | | The view mesh, tessellated from the exact shell within 0.1 mm with far fewer triangles |
+| `scene` | `Scene` | The view mesh (tessellated from the exact shell within 0.1 mm with far fewer triangles) as a one-part glTF scene, with the result's looks, edges and seams, in a buffer of its own |
 
 It is absent when a newer request of the view came in first, or when the view mesh could not be built.
 
@@ -182,7 +218,7 @@ It is absent when a newer request of the view came in first, or when the view me
 | `looks` | array, optional | As in result |
 | `refine` | `true`, optional | Present on the part that carries the output's view mesh |
 | `deviation` | number or null, optional | On a part with `refine`, as in refine |
-| `pos`, `idx`, `face`, `names`, `normal` | | The analysis mesh, or (with `refine`) the view mesh |
+| `scene` | `Scene` | The analysis mesh, or (with `refine`) the view mesh, as a one-part glTF scene named for the output, in a buffer of its own |
 
 **shelf**: the outputs of a shelf together, after every analysis mesh.
 
@@ -256,10 +292,9 @@ the older request that were already sent stay valid; a client that wants only th
 Exports neither start nor stop an evaluation: they are answered by one `file` reply, whatever else is running on the
 engine.
 
-The engine does the analysis mesh before the view mesh, as the editor's worker always did. Building the view mesh first
-changes what the analysis mesh is for a few results (#220), so the order is part of the engine's behaviour until that is
-fixed. The order keeps the editor's bytes only the first time the engine sees a result: see "Several views, one engine"
-for a result that comes from the cache.
+The engine does the analysis mesh before the view mesh, as the editor's worker always did. The order is for speed only:
+building the view mesh leaves the result as it was, so the analysis mesh is the same bytes before it and after it, for a
+result just built or one from the cache (#220, `test/testViewLeavesResult.cjs` on every key of the mesh baseline).
 
 ## Fields the protocol does not know
 
@@ -278,13 +313,12 @@ editor ignores any reply kind it was not written for.
 One engine has one `Graph` and so one cache. Everything that talks to it shares the cache: a second view that asks for
 the same document finds the nodes already built.
 
-The cache gives back the same result object, and a view mesh built from a result changes what its analysis mesh packs
-to for a few results (#220). So once any view of the engine has had the view mesh of a result, a later request that
-finds that result in the cache gets an analysis mesh with other bytes than the first request had, whichever view or
-client asks. Seen with two views of one client on `editor/samples/wall-bracket.graph.json#bracket` and
-`test/fixtures/export-open/N-stacked-rings.graph.json#solid`: the first view's analysis mesh is the editor's baseline,
-the second's is not, and the second built 0 nodes. The view meshes agree. `test/testEngineViews.cjs` pins this on
-wall-bracket, so that the fix of #220 turns that test around.
+The cache gives back the same result object, and a view mesh leaves it as it was: the exact shell it is built from works on
+copies of the result's surfaces (#220). So a later request that finds a result in the cache gets the same analysis and view
+meshes as the first request, whichever view or client asks. `test/testEngineViews.cjs` checks this with two views of one
+client on `editor/samples/wall-bracket.graph.json#bracket` and `test/fixtures/export-open/N-stacked-rings.graph.json#solid`:
+the second view builds 0 nodes, and both views get the baseline's bytes. (Until #220 the shell wrote its edges' ends into
+the result's surfaces, and the second view's analysis mesh was another.)
 
 Superseding is per connection and per view. A connection is one port: `Engine.serve( port, engine )` can be called for
 several ports with the same engine, as two components of a page, or two pages of a shared worker, share one worker. Two
@@ -294,10 +328,12 @@ for several clients is the in-process version.
 
 ## Versions
 
-`ENGINE_PROTOCOL` (1) names the version of the protocol. A page, a worker and a Node script that talk to each other agree
-on it. Fields and kinds are only ever added; a change that removes or renames a field or a kind raises the version. A
-client written for version 1 keeps working with a later engine that adds fields, because it ignores what it does not
-know.
+`ENGINE_PROTOCOL` (2) names the version of the protocol. A page, a worker and a Node script that talk to each other agree
+on it. A field or a kind only added keeps the version; a change that removes or renames a field or a kind raises it. A
+client keeps working with a later engine of the same version that adds fields, because it ignores what it does not know.
+
+Version 2 (#194, PR 3) removed the flat mesh fields (`pos`, `idx`, `face`, `names`, `normal`) from the result, refine and
+part replies: their mesh is the glTF `scene` alone (see "Replies"). Version 1 added `scene` and `sceneError` beside them.
 
 The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on the result and shelf replies, with
 `ENGINE_PROTOCOL` unchanged.
@@ -316,12 +352,23 @@ The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on th
 * **View ids are unique per client.** Opening a view whose id is open on the same client throws.
 * **Mesh digests compare little-endian bytes.** The editor's baseline and `examples/engine.mjs` hash the bytes of the typed
   arrays, which are little-endian on every platform the library runs on today.
-* **The analysis mesh depends on the order of the two meshes (#220).** The engine takes the analysis mesh before the view
-  mesh, as the editor always did; the other order gives different bytes for a few results. Keeping the order is the
-  engine's contract until #220 is fixed. It keeps the editor's bytes only the first time a result is seen: a cache hit
-  after any view mesh of that result gives the analysis mesh as it is after the view mesh (wall-bracket's `bracket` and
-  N-stacked-rings' `solid`, see "Several views, one engine"), so two views can get different analysis meshes of one
-  document.
+* **The engine keeps the scenes it sent.** Each view of each connection keeps the analysis and view scenes of the outputs
+  of its latest document (`KeptScenes`, one entry per output), so that an edit does not build again an output it left
+  unchanged. A kept scene is taken only when its trace verifies: the result is the same object from the graph's cache
+  (its node, inputs and upstream results unchanged), and for a lattice output also the same lattice object (its scene is
+  the lattice's own mesh, and the model keeps the solid it fills across an edit of the lattice alone), with the same
+  output name, face names, looks and mesh settings, and its surfaces bit for bit as they were when the scene was built (a
+  guard: nothing moves them in place since #220, when the exact shell moved some control points and the scene was then
+  built once more). The trace does not cover the faces' trim loops (`f.loops`), the result's mesh (`R.mesh`) or its
+  corner parameters (`R.cornerUV`), which the scene is also built from: nothing changes them once the result is made, and
+  a change that did would have to add them to the trace. Reuse is decided by checking these, not
+  by a flag set when something changes: the verifying traces of Mokhov, Mitchell and Peyton Jones, "Build Systems à la
+  Carte", ICFP 2018. Each kept scene has room for the fingerprint of its bytes that #315 will send. What is sent is a copy, so the transfer never detaches what is kept;
+  copying the pottery shelf's 146 scenes (217 MB) takes 0.56 to 0.89 s in Node, about what `Parts.of` alone takes to build
+  them (0.52 to 0.58 s, the same bytes to allocate), and far less than building them from the results (their exact corner
+  normals alone are 19 s of an edit). The memory is the bytes of those scenes, on top of the graph's cache: 217 MB for
+  the pottery shelf's 73 outputs, about a sixth of what the page uploads for them. An output that leaves the document is let go at the
+  view's next request; a view's scenes stay until its connection goes, even after the view is closed.
 * **verb's async methods compute on the calling thread.** `NurbsCurve.pointAsync` and its siblings still return promises,
   but there is no worker pool behind them: whole documents go off the main thread through the engine, single curve
   and surface functions do not.

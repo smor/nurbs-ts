@@ -109,8 +109,8 @@ describe("values on wires (#175)", function () {
 			by.dn.value.should.eql([0, 12]);
 		});
 
-		it('gives a plane with unit axes at right angles and z = x cross y, from axes that are neither', function () {
-			var d = { version : 2, nodes : { n : { type : 'number', in : { value : 3 } }, pl : { type : 'plane', in : { value : { origin : [1, 2, 'n'], x : [3, 4, 0], y : [1, 1, 5] } } } }, outputs : {} };
+		it('gives a plane with unit axes and z = x cross y, from axes at right angles of any length', function () {
+			var d = { version : 2, nodes : { n : { type : 'number', in : { value : 3 } }, pl : { type : 'plane', in : { value : { origin : [1, 2, 'n'], x : [3, 4, 0], y : [-8, 6, 10] } } } }, outputs : {} };
 			var f = byNode(new Graph().values(d)).pl.value;
 			f.origin.should.eql([1, 2, 3]);
 			var len = function (a) { return Math.hypot(a[0], a[1], a[2]); }, dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
@@ -121,8 +121,33 @@ describe("values on wires (#175)", function () {
 			f.x.forEach(function (c, i) { c.should.be.approximately([0.6, 0.8, 0][i], 1e-12); });
 			var x = f.x, y = f.y, cross = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
 			cross.forEach(function (c, i) { c.should.be.approximately(f.z[i], 1e-12); });
-			// the second axis is the written one less its part along the first
-			dot(f.y, [0, 0, 1]).should.be.approximately(5 / Math.hypot(0.16, -0.12, 5), 1e-12);
+			// the second axis is the written one, made 1 long
+			var ly = Math.hypot(-8, 6, 10);
+			f.y.forEach(function (c, i) { c.should.be.approximately([-8, 6, 10][i] / ly, 1e-12); });
+		});
+
+		it('refuses a plane whose y axis is not at right angles to its x axis, naming the angle, and keeps the other values', function () {
+			var d = { version : 2, nodes : {
+				slant : { type : 'plane', in : { value : { origin : [0, 0, 0], x : [1, 0, 0], y : [1, 1, 0] } } },
+				both : { type : 'plane', in : { value : { origin : [0, 0, 0], x : [3, 4, 0], y : [1, 1, 5] } } },
+				p : { type : 'point', in : { value : [1, 2, 3] } } }, outputs : {} };
+			var by = byNode(new Graph().values(d));
+			by.slant.error.should.match(/its y axis is at 45° to its x axis, not at right angles/);
+			should.not.exist(by.slant.value);
+			// the angle measured independently: acos(x.y / |x||y|) for x = (3, 4, 0), y = (1, 1, 5)
+			var angle = Math.acos(7 / (5 * Math.sqrt(27))) * 180 / Math.PI;
+			by.both.error.should.containEql('its y axis is at ' + Number(angle.toPrecision(6)) + '° to its x axis');
+			by.p.value.should.eql([1, 2, 3]);
+		});
+
+		it('accepts a y off 90° by rounding (1e-12) and refuses one off by more than SQUARE, giving every digit when 6 would read 90', function () {
+			var at = function (t) { return { version : 2, nodes : { pl : { type : 'plane', in : { value : { origin : [0, 0, 0], x : [1, 0, 0], y : [Math.sin(t), Math.cos(t), 0] } } } }, outputs : {} }; };
+			should.not.exist(byNode(new Graph().values(at(1e-12))).pl.error);
+			var e = byNode(new Graph().values(at(1e-8))).pl.error;
+			var m = /its y axis is at ([0-9.e+-]+)° to its x axis/.exec(e);
+			should.exist(m, e);
+			Number(m[1]).should.not.equal(90);
+			Number(m[1]).should.be.approximately(90 - 1e-8 * 180 / Math.PI, 1e-9);
 		});
 
 		it('gives a plane whose axes lie along each other its own error and keeps the other values', function () {

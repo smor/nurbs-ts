@@ -2,6 +2,7 @@ var should = require('should');
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var worker_threads = require('node:worker_threads');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
@@ -16,7 +17,7 @@ var root = path.join(__dirname, '..');
 var fixture = function (n) { return JSON.parse(fs.readFileSync(path.join(root, 'test/fixtures/wires', n + '.graph.json'), 'utf8')); };
 var code;
 before(function () {
-	var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'worker.ts')], bundle : true, format : 'cjs', platform : 'node',
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'editor', 'worker.ts')], bundle : true, format : 'cjs', platform : 'node',
 		write : false, logLevel : 'error', external : ['../src/index.js'] });
 	code = out.outputFiles[0].text;
 });
@@ -68,15 +69,17 @@ describe("the editor's worker sends values and failures (#175)", function () {
 		received.values.filter(function (v) { return v.node != 'rail' && v.preview != null; }).should.eql([]);
 	});
 
-	it('keeps every field a result already carried, and adds only values', async function () {
+	it('keeps every field a result already carried, and adds only values (and, since #194, its glTF scene)', async function () {
 		var doc = fixture('curve-shared');
 		var got = await ask({ seq : 4, doc : doc });
 		var result = got.replies.filter(function (r) { return r.kind == 'result'; })[0];
-		Object.keys(result).sort().should.eql(['face', 'faces', 'idx', 'kind', 'looks', 'model', 'ms', 'names', 'nodes', 'normal', 'ok', 'params', 'pos', 'seq', 'values', 'verdict', 'view', 'volume'].sort());
+		// `scene`: the reply's glTF scene (#194, PR 2), its only mesh since PR 3 (ENGINE_PROTOCOL 2: no pos, idx, face, names or
+		// normal, the owner's decision of 2026-12-11); the list stays exact, so any other new field still fails here
+		Object.keys(result).sort().should.eql(['faces', 'kind', 'looks', 'model', 'ms', 'nodes', 'ok', 'params', 'scene', 'seq', 'values', 'verdict', 'view', 'volume'].sort());
 		result.ok.should.equal(true);
 		result.volume.should.be.above(0);
 		result.faces.should.be.above(0);
-		result.pos.should.be.instanceof(Float32Array);
+		lib.Scenes.parts(result.scene)[0].index.length.should.be.above(0);
 		// the view mesh follows, as before
 		got.replies.filter(function (r) { return r.kind == 'refine'; }).length.should.equal(1);
 		// a document with no view.preview has no preview on any value

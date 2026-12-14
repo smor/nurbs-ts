@@ -2,6 +2,7 @@ var should = require('should');
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
 var Graph = lib.Graph, GraphError = lib.GraphError;
@@ -12,7 +13,7 @@ var Graph = lib.Graph, GraphError = lib.GraphError;
 var root = path.join(__dirname, '..');
 var W;
 before(function () {
-	var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'wires.ts')], bundle : true, format : 'cjs', platform : 'node',
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'editor', 'wires.ts')], bundle : true, format : 'cjs', platform : 'node',
 		write : false, logLevel : 'error', external : ['../src/index.js'] });
 	var m = { exports : {} };
 	var req = function (p) { return p == '../src/index.js' ? lib : require(p); };
@@ -21,6 +22,8 @@ before(function () {
 });
 
 var port = function (type, name) { return Graph.REGISTRY[type].inputs[name]; };
+// a sketch node without parameters or entities: its type is the registry's (#323)
+var EMPTY_SKETCH = { sketch : 1, entities : [], constraints : [] };
 
 describe("the editor's wire rules ask the compiler's table (#175)", function () {
 	this.timeout(budget(60000));
@@ -65,6 +68,7 @@ describe("the editor's wire rules ask the compiler's table (#175)", function () 
 		// be written inline (a count of samples) is refused for any wire, with a message of its own.
 		var compileSays = function (src, type, k) {
 			var doc = { version : 2, nodes : { src : { type : SOURCES[src] }, ok : { type : 'primitive/box' }, dst : { type : type, in : {} } }, outputs : { out : '@dst' } };
+			if (type == 'sketch') doc.nodes.dst.sketch = EMPTY_SKETCH;
 			var inputs = Graph.REGISTRY[type].inputs;
 			Object.keys(inputs).forEach(function (other) { if (W.portWire(inputs[other]) == 'solid') doc.nodes.dst.in[other] = '@ok'; });
 			doc.nodes.dst.in[k] = '@src';
@@ -108,6 +112,13 @@ describe("the editor's wire rules ask the compiler's table (#175)", function () 
 			d.nodes.tube.in.should.eql({ path : '@rail', radius : 2, samples : 24 });
 			['rail', 'groove', 'lever'].forEach(function (id) { d.nodes[id].should.eql(before.nodes[id], id); });
 			d.outputs.should.eql(before.outputs);
+		});
+
+		it("wires a sketch's regions into an extrusion and removes the profile written out (#323)", function () {
+			var d = { version : 2, nodes : { sk : { type : 'sketch', sketch : { sketch : 1, entities : [], constraints : [] } },
+				plate : { type : 'profile/extrude', in : { profile : { outer : { kind : 'circle', center : [0, 0], r : 5 } }, height : 8 } } }, outputs : { plate : '@plate' } };
+			W.connect(d, { source : 'sk', sourceHandle : 'regions', target : 'plate', targetHandle : 'region' });
+			d.nodes.plate.in.should.eql({ height : 8, region : '@sk' });
 		});
 
 		it('removes the ports of the second rail with its path, and only those', function () {
@@ -247,7 +258,7 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 	var read = function (f) { return JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); };
 	var clone = function (x) { return JSON.parse(JSON.stringify(x)); };
 	var registryTypes = function (d) { return function (id) { return Graph.REGISTRY[d.nodes[id].type] || null; }; };
-	var TYPES = ['point', 'vector', 'plane', 'domain', 'curve', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour'];
+	var TYPES = ['point', 'vector', 'plane', 'domain', 'curve', 'sketch', 'region', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour'];
 	var TRANSFORMS = ['transform/move', 'transform/rotate', 'transform/scale', 'transform/place'];
 	var GEOMETRY = ['curve', 'surface', 'solid', 'mesh'];
 
@@ -310,20 +321,20 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 			seen.length.should.equal(9);
 		});
 
-		it('has one handle rule for each of the 13 types and geometry, setting only the background in the spec\'s token', function () {
+		it('has one handle rule for each of the 15 types and geometry (sketch and region since #323), setting only the background in the spec\'s token', function () {
 			var token = { number : '--num', integer : '--num', domain : '--num', boolean : '--num', point : '--w-placement', vector : '--w-placement', plane : '--w-placement',
-				curve : '--w-curve', surface : '--solid', solid : '--solid', mesh : '--solid', text : '--w-text', colour : '--w-text', geometry : '--ink' };
-			TYPES.concat(['geometry']).length.should.equal(14);
+				curve : '--w-curve', sketch : '--w-curve', region : '--w-curve', surface : '--solid', solid : '--solid', mesh : '--solid', text : '--w-text', colour : '--w-text', geometry : '--ink' };
+			TYPES.concat(['geometry']).length.should.equal(16);
 			TYPES.concat(['geometry']).forEach(function (ty) {
 				rule('.react-flow__handle.h-' + ty).should.equal('background:var(' + token[ty] + ')', ty);
 				W.FAMILIES[ty].token.should.equal(token[ty], 'FAMILIES ' + ty);
 			});
 		});
 
-		it('has one edge rule for each of the 14 and the failed wire: 3px for surface, solid, mesh and failed, 2px for the rest, none dashed', function () {
+		it('has one edge rule for each of the 16 and the failed wire: 3px for surface, solid, mesh and failed, 2px for the rest, none dashed', function () {
 			var wide = { surface : 1, solid : 1, mesh : 1, failed : 1 };
 			var all = TYPES.concat(['geometry', 'failed']);
-			all.length.should.equal(15);
+			all.length.should.equal(17);
 			all.forEach(function (ty) {
 				var r = rule('.react-flow__edge.e-' + ty + ' path');
 				should(r).not.equal(null, ty);
@@ -393,7 +404,11 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 		// one node of each type, always present; a destination whose other required wire ports are satisfied by an exact source
 		var SOURCE = { point : { type : 'point' }, vector : { type : 'vector' }, plane : { type : 'plane' }, domain : { type : 'domain' }, curve : { type : 'curve/function' },
 			surface : { type : 'surface' }, solid : { type : 'primitive/box' }, mesh : { type : 'mesh/from-solid', in : { of : '@s_solid' } }, number : { type : 'number' },
-			integer : { type : 'integer' }, boolean : { type : 'boolean' }, text : { type : 'text' }, colour : { type : 'colour' } };
+			integer : { type : 'integer' }, boolean : { type : 'boolean' }, text : { type : 'text' }, colour : { type : 'colour' },
+			// a sketch node's type is made from its document (#323): an empty sketch gives the two types
+			sketch : { type : 'sketch', sketch : EMPTY_SKETCH }, region : { type : 'sketch', sketch : EMPTY_SKETCH } };
+		// the wire of each type: a sketch node's output by its port
+		var refOf = function (t) { return t == 'sketch' ? '@s_sketch.sketch' : t == 'region' ? '@s_region.regions' : '@s_' + t; };
 		var takesWire = function (p) { return p.kind == 'geometry' || W.portWire(p) != null; };
 
 		// whether compile refuses the wire from a source of type `have` at port `k` of a node of `type`: a GraphError at that node naming the port
@@ -401,13 +416,14 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 			var nodes = {};
 			TYPES.forEach(function (t) { nodes['s_' + t] = clone(SOURCE[t]); });
 			var inputs = Graph.REGISTRY[type].inputs, dst = { type : type, in : {} };
+			if (type == 'sketch') dst.sketch = EMPTY_SKETCH;
 			Object.keys(inputs).forEach(function (o) {
 				var p = inputs[o];
 				var replaced = (inputs[k].replaces || []).indexOf(o) >= 0 || (p.replaces || []).indexOf(k) >= 0;
 				if (o == k || replaced || !takesWire(p) || p.optional || p.kind == 'number' || p.kind == 'integer' || p.kind == 'boolean' || p.kind == 'colour' || p.value !== undefined) return;
-				dst.in[o] = '@s_' + p.kind;
+				dst.in[o] = refOf(p.kind);
 			});
-			dst.in[k] = '@s_' + have;
+			dst.in[k] = refOf(have);
 			nodes.dst = dst;
 			try { Graph.compile({ version : 2, nodes : nodes, outputs : { out : '@dst' } }); } catch (e) {
 				return e instanceof GraphError && e.node == 'dst' && e.message.indexOf('"dst.' + k + '"') >= 0 ? e : null;
@@ -1130,12 +1146,12 @@ describe('conversions, types and failures on the wire, and the Port types legend
 	});
 
 	describe('the Port types legend is a table', function () {
-		var ORDER = ['point', 'vector', 'plane', 'domain', 'curve', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour', 'geometry'];
+		var ORDER = ['point', 'vector', 'plane', 'domain', 'curve', 'sketch', 'region', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour', 'geometry'];
 
-		it('has the 13 types and geometry, in the spec\'s order, each with its family', function () {
+		it('has the 15 types and geometry, in the spec\'s order (sketch and region after curve, #323), each with its family', function () {
 			W.LEGEND.map(function (r) { return r.type; }).should.eql(ORDER);
 			W.LEGEND.forEach(function (r) { r.family.should.equal(W.FAMILIES[r.type].family); r.family.length.should.be.above(0); });
-			W.LEGEND.map(function (r) { return r.family; }).should.eql(['placement', 'placement', 'placement', 'numbers', 'curves', 'surfaces and solids', 'surfaces and solids', 'surfaces and solids',
+			W.LEGEND.map(function (r) { return r.family; }).should.eql(['placement', 'placement', 'placement', 'numbers', 'curves', 'curves', 'curves', 'surfaces and solids', 'surfaces and solids', 'surfaces and solids',
 				'numbers', 'numbers', 'numbers', 'text and colour', 'text and colour', 'geometry']);
 		});
 

@@ -2,9 +2,10 @@
 // EDITOR_START=<graph.json> builds an editor that opens on that document (for a page shared with a project's team);
 // a document in the link or autosaved in the browser still comes first.
 import { build } from "esbuild";
+import { PACKAGE_ALIAS } from "../scripts/bundle-alias.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const here = new URL(".", import.meta.url).pathname;
-const common = { bundle: true, minify: true, write: false, target: "es2020", logLevel: "error" };
+const common = { alias: PACKAGE_ALIAS, bundle: true, minify: true, write: false, target: "es2020", logLevel: "error" };
 const worker = await build({ ...common, entryPoints: [here + "worker.ts"], format: "iife" });
 const main = await build({
   ...common, entryPoints: [here + "main.tsx"], format: "iife", jsx: "automatic", loader: { ".css": "text" },

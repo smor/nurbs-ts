@@ -1,8 +1,8 @@
 {
  "editor/samples/art-nouveau-vase.graph.json#vase": {
-  "model": "c456d8be9651f15e",
-  "volume": 48165.42710400669,
-  "names": "d61d94862dd97216"
+  "model": "b1b8ebca035c15ee",
+  "volume": 47879.14566115124,
+  "names": "dc180d593ef37e9f"
  },
  "editor/samples/batten-bracket.graph.json#bracket": {
   "model": "35de62dcac2b9cc0",
@@ -18,6 +18,21 @@
   "model": "889025c530fc5093",
   "volume": 12874.571590387486,
   "names": "99d245584bb17fbb"
+ },
+ "editor/samples/helix-frames.graph.json#tube": {
+  "model": "bcf8020021d5d17f",
+  "volume": 6897.572662224308,
+  "names": "bb604d0982837d57"
+ },
+ "editor/samples/sketched-plate-chamfer.graph.json#plate": {
+  "model": "b2d3ff48137221bf",
+  "volume": 13627.681469282039,
+  "names": "dc4122bc0995d93d"
+ },
+ "editor/samples/sketched-plate.graph.json#plate": {
+  "model": "6e946970c8546edb",
+  "volume": 13771.681469282043,
+  "names": "45387eb1f5f84a41"
  },
  "editor/samples/tulip-lamp.graph.json#lamp": {
   "model": "0666151d52f84b82",

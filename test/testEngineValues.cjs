@@ -124,14 +124,14 @@ describe('the engine carries the wire values (#175)', function () {
 		var result = (await ask({ doc : doc }))[0].reply;
 		result.ok.should.equal(true);
 		sameValues(result.values, new lib.Graph().values(JSON.parse(fs.readFileSync(file, 'utf8'))).values, 'cone-cut');
-		// the mesh is the one a plain evaluation packs, byte for byte
-		var a = lib.Meshes.analysis(new lib.Graph().evaluate(JSON.parse(fs.readFileSync(file, 'utf8'))));
-		['pos', 'idx', 'face', 'normal'].forEach(function (k) { Buffer.from(result[k].buffer, result[k].byteOffset, result[k].byteLength).equals(Buffer.from(a[k].buffer, a[k].byteOffset, a[k].byteLength)).should.equal(true, k); });
+		// the mesh is the one a plain evaluation packs, byte for byte: the reply's scene is made from it (ENGINE_PROTOCOL 2 sends the scene alone)
+		var hash = require('./support/engineHash.cjs');
+		hash.flatOf(lib, result, hash.packed(lib, JSON.parse(fs.readFileSync(file, 'utf8')), Object.keys(doc.outputs)[0])).should.be.an.Object();
 	});
 
 	it('values is a protocol field: an extra of that name is refused', async function () {
 		lib.PROTOCOL_FIELDS.should.containEql('values');
-		lib.ENGINE_PROTOCOL.should.equal(1);
+		lib.ENGINE_PROTOCOL.should.equal(2);
 		var replies = await ask({ doc : read('types.graph.json'), values : [] });
 		replies.map(function (r) { return r.reply.kind; }).should.eql(['refused']);
 		replies[0].reply.error.should.match(/"values"/);

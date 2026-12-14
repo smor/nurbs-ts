@@ -2,7 +2,7 @@
 
 The long-term plan, agreed on 30 November 2026. Make the exact kernel and the graph engine a platform that 507 and any
 page can embed, with our own view on WebGPU, and build only what no standard or library already gives. Five tracks
-run in parallel over four milestones, and each milestone ends with a test that 507 or a fixture can run.
+run in parallel over five milestones, and each milestone ends with a test that 507 or a fixture can run.
 
 The research behind it: [research/viewers.md](research/viewers.md) (engines, exploded views, materials, standards,
 recipes) and [research/foundations.md](research/foundations.md) (the geometry library, #173 and #174). This file is
@@ -46,9 +46,9 @@ Every track protects these.
 | Drawing code | written twice; `editor/main.tsx` mixes canvas and 3D | one scene format and one adapter for every app |
 | Engine | inside the editor | a package with a typed protocol |
 | Document format | refuses unknown keys, so it cannot be extended without forking | extensions on glTF's pattern |
-| Wires | numbers and solids only | typed wires (#175), lists and lacing (#176) |
+| Wires | 13 typed wires (#175, done): number, integer, boolean, domain, point, vector, plane, curve, surface, solid, mesh, text, colour | lists and lacing (#176); text reaching a port (#219); exact rails on wired curves (#217) |
 | Tests of what is drawn | none | headless rendering checks (#169) |
-| Lint | 50 warnings under a cap of 60 | the cap ratcheted down |
+| Lint | 47 warnings under a cap of 50 | the cap ratcheted down |
 
 ## Drop or park
 
@@ -68,38 +68,66 @@ Nothing is removed before what replaces it is in place and tested.
 |---|---|---|
 | graph | points, vectors, planes, curves, surfaces on wires; lists and lacing; seeds; docs per node | #174 to #178 |
 | geometry library | the families of #180 to #191 | #180 to #191 |
-| 2D sketches | constraints and a solver, the Fusion way, so models feel solved | #197 |
+| 2D sketches | constraints and a solver, the Fusion way, so models feel solved ([research](research/sketches.md), [proposal](research/sketches-proposal.md)) | #197, #318 to #334 |
 | assemblies | placements, instances, joints, motion, bills of materials | #152, #150 |
 | materials | a shared library, appearance and physical values | #196 |
 | exchange | STEP import, face names and a recipe link in STEP, glTF, 3MF | #88, #143, #145 |
-| view | scene, WebGPU adapter, view cube, sections with exact caps, measurement, exploded views, picking to nodes | #194, #195, #179 |
+| view | scene, three.js adapter (WebGPU later, #389), view cube, sections with exact caps, measurement, exploded views, picking to nodes | #194, #195, #389, #179 |
+| exact view | curves, shading, silhouettes and face outlines exact to half a pixel at any zoom | milestone 5, #251 to #261, and #293 before #254 |
 | embedding | `nurbs-view`, `nurbs-customizer`, `nurbs-editor` web components | to open |
 | packaging | the packages of [packages.md](packages.md) on npm, a documentation site | no rush |
 
 ## The plan
 
-The milestones are GitHub milestones 1 to 4, each with its issues; new work for a milestone gets an issue there first.
+The milestones are GitHub milestones 1 to 5, each with its issues; new work for a milestone gets an issue there first.
+Milestone 5, the exact view, was planned on 2 December 2026 ([research/exact-view.md](research/exact-view.md)). It
+starts on milestone 1's scene (#194, [scene.md](scene.md)) and adapter (#195). Its kernel issues (#251 to #253, #261)
+need no GPU; they moved to milestone 1 on 2 December 2026 and back to milestone 5 on 13 December 2026 (the owner's
+decisions, on #251 and on #355). The table below has no column for it: its work is in the kernel and view tracks, in
+milestone 5's issues.
 
 | track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
 |---|---|---|---|---|
-| platform | engine package (#193); scene format (#194); three.js adapter, WebGPU with WebGL 2 fallback (#195) | document extensions; headless render tests (#169) | npm packages and a documentation site, when needed | stable APIs for other projects |
-| library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
+| platform | engine package (#193); scene format (#194); three.js adapter on today's WebGL renderer, the only code that imports three.js (#195); headless render check (#169) | document extensions | the engine carries what 507 reads (#227), then 507 builds through it; add-ons for the adapter in plain data (#390); npm packages and a documentation site, when needed | stable APIs for other projects |
+| library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182); exact rails on wired curves (#217); text reaching a port (#219) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
 | kernel | BVH classification for Booleans (#66) | exact p-curves (#32); sketch constraints and their solver (#197) | Booleans of results (exact-booleans plan) | Boolean limits closed; certification by default |
-| view and embedding | editor and viewer on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps | `nurbs-customizer`; picking to nodes, measurement (#179) | exploded views played in the view |
+| view and embedding | editor, viewer and playground on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps; the editor draws every wire the compiler accepts (#222) | `nurbs-customizer` with typed inputs from outside (#218); picking to nodes, measurement (#179) | exploded views played in the view |
 | product data | materials schema, first entries, weights per part (#196) | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
 
 The test that closes each milestone:
 
-1. **One engine, one view.** 507 builds its parts through the engine package; the editor and the viewer draw
-   through the adapter with no visible change; a part's weight comes from its material.
+1. **One engine, one view.** The engine package passes nurbs-ts's own tests; the editor and the viewer draw
+   through the adapter with no visible change; a part's weight comes from its material. (507 building its parts
+   through the engine moved out on 3 December 2026 and into milestone 3 on 10 December, #227.)
 2. **Curves on wires.** A document wires one curve into a pipe and a sweep and matches the inline form to 1e-12; a
    profile drawn as a sketch with constraints solves, says whether it is fully constrained, and solves again when a
    dimension changes; a plain HTML page embeds `nurbs-view` with the view cube and a capped section only; a STEP
    export re-imports in OpenCascade with every face's name.
-3. **Customize and exchange.** A customizer page for a 507 part exports STEP and 3MF that OpenCascade and a slicer
-   read as closed solids; a supplier bolt imported from STEP cuts its own hole.
+3. **Customize and exchange.** 507 builds its parts through the engine package (#227); a customizer page for a
+   507 part exports STEP and 3MF that OpenCascade and a slicer read as closed solids; a supplier bolt imported from
+   STEP cuts its own hole.
 4. **Assemblies and motion.** A 507 mechanism explodes along its joint axes, never through a part, with a weight per
    part and a bill of materials.
+5. **Exact view.** On every fixture, at 1x, 20x and 1,000x, on WebGPU and WebGL 2, the surface point behind each pixel
+   projects within half a pixel of it, the surface that should be in front wins each pixel (covering accuracy, as
+   [research/exact-view.md](research/exact-view.md) defines it), and no background shows through a closed solid,
+   seams included.
+
+### Where milestone 1 stands (13 December 2026)
+
+| phase | issue | state |
+|---|---|---|
+| 1 Engine package | #193 | done (#221) |
+| 2 Scene format | #194 | done, as glTF 2.0 (#295, #301, #308, #349) |
+| 3 Drawing adapter | #195, #169 | not started; the only phase left on the closing test's path |
+| 4 Wire types | #175 | done (#228, #288) |
+| 5 Seeds | #177 | not started |
+| 6 Materials | #196 | not started; on the closing test (weights) |
+| 7 Boolean speed | #66 | plans 07-01 and 07-02 in PR #276; 07-03 to 07-05 planned, the owner's questions answered on 13 December |
+
+Also in milestone 1: #356 (Booleans decide by majority vote, against the owner's rule) and the follow-ups of #194
+(#315, #317, #352, #353). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
+(`.planning/phases/07-boolean-speed/`), until they land with its PRs.
 
 ## Principles
 
@@ -123,3 +151,20 @@ Taken on 29 and 30 November 2026:
 * Build a 2D sketch with constraints and a solver, the Fusion way.
 * npm packages: no rush.
 * No OpenUSD export.
+
+Taken later:
+
+* 2 December 2026: milestone 5, the exact view, planned ([research/exact-view.md](research/exact-view.md)).
+* 3 December 2026: milestone 1 closes on nurbs-ts's own tests; 507 is left alone while nurbs-ts is nailed down
+  (#227).
+* 10 December 2026: 507 building through the engine, #227 and the request to smor/507 belong to milestone 3.
+* 10 December 2026 (on #194): the scene is glTF 2.0, and exact NURBS data in it follows Khronos's proposed `KHR_brep`
+  rather than an extension of our own; #293 looks at it again before #254 is planned.
+* 13 December 2026 (#355): a milestone's phases land on main by pull request, on short branches, each in its own
+  worktree, each passing the gate and its check page; a milestone branch only when work cannot land in safe pieces.
+  The planning notes land on main too. #250's stages 3 to 6 are in milestone 4; #251, #252, #253 and #261 in
+  milestone 5.
+* 14 December 2026 (on #195): milestone 1's drawing adapter is the adapter alone, on today's WebGL renderer and
+  shaders, with a plain-data interface. WebGPU and the TSL shaders move to milestone 5, the exact view (#389),
+  replacing "WebGPU now" of 30 November. Add-ons for the adapter (materials, overlays, tools, in plain data) go to
+  milestone 3 (#390).

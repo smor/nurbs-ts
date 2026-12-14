@@ -1,6 +1,7 @@
 import { Eval } from "../eval/Eval.js";
 import { ShellBuilder } from "../solid/BrepShell.js";
 import type { TriMesh } from "../solid/TriMesh.js";
+import type { NurbsSurfaceData } from "../core/Data.js";
 import type { Graph, GraphResult } from "../model/Graph.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 
@@ -33,6 +34,27 @@ const normalAt = ( s : Parameters<typeof Eval.rationalSurfaceNormal>[0], uv : Ar
 };
 
 /**
+ * How `Meshes.pack`, `Meshes.analysis` and `Meshes.view` give their arrays: `reuse` writes them into working buffers kept
+ * from one such call to the next, which the next call with `reuse` overwrites, instead of new ones (`transfer` is then
+ * empty, since the buffers stay here). The engine packs with `reuse`: since ENGINE_PROTOCOL 2 its packed mesh only feeds
+ * `Scenes.part`, which copies it into the scene's own buffer at once (#194). Fresh arrays for every output were about
+ * 430 MB of ArrayBuffers on each edit of the pottery shelf, which survived into V8's old generation while the scene was
+ * made from them, and their external memory started full collections of a heap of several GB (02-07 on #194).
+ */
+export interface PackOptions {
+    /** Write into the working buffers (valid until the next packing with `reuse`), not into new arrays. */
+    reuse? : boolean;
+}
+
+// the working buffers of `reuse`, grown when a mesh needs more (they keep the size of the largest mesh packed so far)
+const WORK = new Map<string, ArrayBuffer>();
+const work = ( slot : string, bytes : number ) : ArrayBuffer => {
+    let b = WORK.get( slot );
+    if (b == null || b.byteLength < bytes) { b = new ArrayBuffer( Math.max( bytes, 2 * (b?.byteLength ?? 0) ) ); WORK.set( slot, b ); }
+    return b;
+};
+
+/**
  * The meshes of a graph evaluation as a view takes them, and the STL file of one: packed arrays with a face name per
  * triangle and the exact surface normal at every triangle corner. Pure (no DOM, no worker globals), so a page, a
  * worker and a Node script run the same code. Every member is static and names the class, never `this`, so each still
@@ -56,10 +78,15 @@ export class Meshes {
      * @param m the mesh
      * @param faceNames for each triangle, the name of its face
      * @param at the exact surface normal at a triangle corner, or null where none could be had
+     * @param options `reuse`: the arrays are working buffers that the next packing with `reuse` overwrites (`PackOptions`)
      */
-    public static pack( m : TriMesh, faceNames : Array<string>, at : CornerNormal ) : PackedMesh {
-        const pos = new Float32Array( m.vertices.length * 3 ), idx = new Uint32Array( m.triangles.length * 3 ), face = new Uint32Array( m.triangles.length );
-        const normal = new Float32Array( m.triangles.length * 9 );
+    public static pack( m : TriMesh, faceNames : Array<string>, at : CornerNormal, options : PackOptions = {} ) : PackedMesh {
+        const nv = m.vertices.length, nt = m.triangles.length, reuse = options.reuse === true;
+        const pos = reuse ? new Float32Array( work( "pos", 12 * nv ), 0, 3 * nv ) : new Float32Array( 3 * nv );
+        const idx = reuse ? new Uint32Array( work( "idx", 12 * nt ), 0, 3 * nt ) : new Uint32Array( 3 * nt );
+        const face = reuse ? new Uint32Array( work( "face", 4 * nt ), 0, nt ) : new Uint32Array( nt );
+        // (a corner with no normal stays 0, 0, 0: a working buffer is cleared first)
+        const normal = reuse ? new Float32Array( work( "normal", 36 * nt ), 0, 9 * nt ).fill( 0 ) : new Float32Array( 9 * nt );
         m.vertices.forEach( (v, i) => { pos[3 * i] = v[0]; pos[3 * i + 1] = v[1]; pos[3 * i + 2] = v[2]; } );
         m.triangles.forEach( (q, i) => {
             idx[3 * i] = q[0]; idx[3 * i + 1] = q[1]; idx[3 * i + 2] = q[2];
@@ -82,20 +109,23 @@ export class Meshes {
             if (k == null) { k = names.length; names.push( n ); ix.set( n, k ); }
             face[i] = k;
         } );
-        return { pos, idx, face, names, normal, transfer : [pos.buffer, idx.buffer, face.buffer, normal.buffer] as Array<ArrayBuffer> };
+        return { pos, idx, face, names, normal, transfer : reuse ? [] : [pos.buffer, idx.buffer, face.buffer, normal.buffer] as Array<ArrayBuffer> };
     }
 
     /**
      * The analysis mesh of a result: the Booleans' own mesh, packed with the exact normals of its faces' surfaces (the
      * Booleans keep each corner's parameters on its face's surface).
+     *
+     * @param r the result
+     * @param options `reuse`: into working buffers (`PackOptions`)
      */
-    public static analysis( r : GraphResult ) : PackedMesh {
+    public static analysis( r : GraphResult, options : PackOptions = {} ) : PackedMesh {
         const R = r.result;
         return Meshes.pack( R.mesh, R.faceOf.map( f => r.faceNames[f] ), ( t, k ) => {
             const uv = R.cornerUV[t], s = R.faces[R.faceOf[t]].surface;
             if (uv == null) return null;
             return normalAt( s, uv[k] ) ?? normalAt( s, [(uv[0][0] + uv[1][0] + uv[2][0]) / 3, (uv[0][1] + uv[1][1] + uv[2][1]) / 3] );
-        } );
+        }, options );
     }
 
     /**
@@ -103,12 +133,21 @@ export class Meshes {
      * fewer triangles than the analysis mesh, or null when the exact shell cannot be meshed (the analysis mesh then
      * stays). Its vertices lie on the exact faces: each is projected on its face's surface, from the last one's
      * parameters, for the normal there. `deviation` is the largest deviation from the exact faces measured, or null.
+     *
+     * @param graph the graph that evaluated `r`
+     * @param r the result
+     * @param options `reuse`: into working buffers (`PackOptions`)
      */
-    public static view( graph : Graph, r : GraphResult ) : ( PackedMesh & { deviation : number | null } ) | null {
+    public static view( graph : Graph, r : GraphResult, options : PackOptions = {} ) : ( PackedMesh & { deviation : number | null } ) | null {
         let e;
         try { e = graph.exportMesh( r, Meshes.DISPLAY ); } catch { return null; }
         const proj = new Map<number, ReturnType<typeof ShellBuilder.projector>>(), last = new Map<number, [number, number]>(), done = new Map<string, Array<number>>();
         const m = e.mesh;
+        // the surface of each face of the result as the mesh was made from it: the exact shell's (whose faces are on copies
+        // of the result's surfaces, with the edges' ends written in, #220) for a mesh of the shell, the result's own for a
+        // mesh that is the result's own (an open result)
+        const surfaces = new Map<number, NurbsSurfaceData>();
+        if (e.tolerance != null) for (const F of graph.shellOf( r ).faces) if (!surfaces.has( F.source )) surfaces.set( F.source, F.surface );
         return { ...Meshes.pack( m, e.faceNames, ( t, k ) => {
             // by the face itself, not its name: two faces can share one (the halves of a circle's side, #122)
             const f = e!.faceOf?.[t];
@@ -116,7 +155,7 @@ export class Meshes {
             const v = m.triangles[t][k], key = f + "/" + v;
             const known = done.get( key );
             if (known != null) return known;
-            const s = r.result.faces[f].surface;
+            const s = surfaces.get( f ) ?? r.result.faces[f].surface;
             let P = proj.get( f );
             if (P == null) { P = ShellBuilder.projector( s ); proj.set( f, P ); }
             // from the last vertex's parameters, which is fast; from the surface's own seeds when that lands elsewhere
@@ -134,7 +173,7 @@ export class Meshes {
             }
             done.set( key, n );
             return n;
-        } ), deviation : e.deviation };
+        }, options ), deviation : e.deviation };
     }
 
     /**

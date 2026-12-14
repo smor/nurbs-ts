@@ -96,4 +96,51 @@ describe("core/Fdlibm (#270)", function(){
 		bits(lib.Expr.evaluate('t ^ 6', { t : x })).should.equal(bits(Fdlibm.pow(x, 6)));
 		bits(lib.Expr.evaluate('sin(t) + exp(t / 1e21)', { t : 1e22 })).should.equal(bits(Fdlibm.sin(1e22) + Fdlibm.exp(10)));
 	});
+
+	it('gives the same bits as the line-by-line port did, at about 650,000 arguments: the faster sin, cos and tan change no result', function(){
+		// The digest of sin, cos and tan at every argument below, recorded with the port as it was before its speed-up
+		// (#347: main's build at bea415b, whose Fdlibm.ts is 6b885c7's and follows fdlibm's C line by line; Node 22.15 and
+		// 24.21 on arm64 give the same digest). The arguments: the special values, both neighbours of
+		// every power of two, the doubles around each threshold that fdlibm tests on the high word, the doubles next to
+		// n pi/2 where the reduction cancels, random bit patterns over every exponent, and uniform draws up to 1e15. The digest
+		// changes when the reduction drops its 3rd iteration, misplaces its cancellation bounds by one exponent, or takes its
+		// shortcut too loosely (each tried on a mutated build). Every NaN is hashed as the one NaN literal: the bits of
+		// Infinity - Infinity are the processor's (7ff8... on arm64, fff8... on x64), and JavaScript cannot tell them apart.
+		var f = new Float64Array(1), w = new Uint32Array(f.buffer), HI = new Uint8Array(new Uint32Array([1]).buffer)[0] == 1 ? 1 : 0, LO = 1 - HI;
+		var seed = 20261213, h1 = 0x811c9dc5, h2 = 0x01000193, count = 0;
+		function r32() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; }
+		function mix(v) { f[0] = v !== v ? NaN : v; h1 = Math.imul(h1 ^ w[LO], 0x01000193) >>> 0; h1 = Math.imul(h1 ^ w[HI], 0x01000193) >>> 0; h2 = (Math.imul(h2 ^ h1, 0x5bd1e995) + w[HI]) >>> 0; }
+		function at(x) { mix(Fdlibm.sin(x)); mix(Fdlibm.cos(x)); mix(Fdlibm.tan(x)); count++; }
+		function near(x, k) { for (var d = -k; d <= k; d++) { f[0] = x; var lo = w[LO] + d, hi = w[HI]; if (lo < 0) { lo += 4294967296; hi--; } else if (lo > 4294967295) { lo -= 4294967296; hi++; } w[LO] = lo; w[HI] = hi; var y = f[0]; at(y); at(-y); } }
+		[0, -0, Infinity, -Infinity, NaN, 5e-324, 1e-310, 2.2250738585072014e-308, 1.7976931348623157e308, 1e22, 1e300].forEach(at);
+		for (var e = -1074; e <= 1023; e += 1) near(Math.pow(2, e), 1);
+		[0x3fe921fb, 0x3fe921fc, 0x4002d97c, 0x3ff921fb, 0x3ff921fc, 0x413921fb, 0x413921fc, 0x3e400000, 0x3FD33333, 0x3fe90000, 0x3fe90001, 0x3e300000, 0x3FE59428]
+			.forEach(function(h){ w[HI] = h; w[LO] = 0; near(f[0], 8); w[HI] = h - 1; w[LO] = 0xffffffff; near(f[0], 8); });
+		[0.3, 0.5, 0.75, 0.78125].forEach(function(x){ near(x, 32); });
+		for (var n = 1; n < 20000; n++) near(n * Math.PI / 2, 1);
+		for (var i = 0; i < 4000; i++) near((r32() % 1000000) * (Math.PI / 2), 1);
+		for (i = 0; i < 100000; i++) { w[LO] = r32(); w[HI] = r32(); at(f[0]); }
+		// the doubles nearest the true n pi/2, from pi/2 as a double-double (Dekker's exact product), where the reduction
+		// cancels deepest and needs its 2nd and 3rd iterations: n Math.PI / 2 alone can lie many ulps away from it
+		var PIO2LO = 6.123233995736766e-17;
+		function split(a) { var c = 134217729 * a, hh = c - (c - a); return [hh, a - hh]; }
+		function nPio2(n) { var p = n * (Math.PI / 2), a = split(n), b = split(Math.PI / 2); return p + ((((a[0] * b[0] - p) + a[0] * b[1] + a[1] * b[0]) + a[1] * b[1]) + n * PIO2LO); }
+		for (n = 1; n < 4000; n++) near(nPio2(n), 8);
+		for (i = 0; i < 2000; i++) near(nPio2(2 + r32() % 524286), 8);
+		// the 300 n below 2^19 whose nearest double lies closest to n pi/2 (residual over ulp), where only the 3rd iteration
+		// gives the right bits, and two arguments where the cancellation test's bounds decide the last bit (found by the
+		// fresh review of #348 with mutated reductions)
+		var hard = [];
+		for (n = 2; n < 524288; n++) {
+			var p = n * (Math.PI / 2), a = split(n), b = split(Math.PI / 2), r = (((a[0] * b[0] - p) + a[0] * b[1] + a[1] * b[0]) + a[1] * b[1]) + n * PIO2LO;
+			var c = p + r; f[0] = c; var e = (w[HI] >>> 20) - 1075;
+			hard.push([ Math.abs(r - (c - p)) / Math.pow(2, e), c ]);
+		}
+		hard.sort(function(x, y){ return x[0] - y[0] || x[1] - y[1]; });
+		hard.slice(0, 300).forEach(function(h){ near(h[1], 8); });
+		[46066.74387591393, 99037.13760809138].forEach(function(x){ near(x, 2); });
+		[0.785, 2.4, 6.3, 100, 1000, 1e5, 823550, 1e7, 1e15].forEach(function(R){ for (var i = 0; i < 20000; i++) at((r32() / 4294967296 * 2 - 1) * R); });
+		count.should.equal(652183);
+		(('00000000' + h1.toString(16)).slice(-8) + ('00000000' + h2.toString(16)).slice(-8)).should.equal('c906ba0efe950620');
+	});
 });

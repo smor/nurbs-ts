@@ -94,6 +94,8 @@ describe("verb.solid.BrepBoolean", function(){
 			r.report.manifold.genus.should.be.equal(cases[name][2]);
 			r.report.intersectionCurves.should.be.equal(2);
 			r.report.maxCurveError.should.be.lessThan(1e-8);
+			// neighbouring regions agree on their sides: the same across own edges, opposite across a seam (#250)
+			r.report.regionConflicts.should.be.equal(0);
 			var m = manifold(r.mesh);
 			m.status().should.be.equal('NoError');
 			var ref = cases[name][1](manifold(meshes[0]), manifold(meshes[1]));
@@ -132,6 +134,73 @@ describe("verb.solid.BrepBoolean", function(){
 		r.report.manifold.closedManifold.should.be.true();
 		r.report.intersectionCurves.should.be.equal(2);
 		r.report.volume.should.be.approximately(meshes[0].signedVolume(), 1e-4 * meshes[0].signedVolume());
+	});
+});
+
+describe("verb.solid.BrepBoolean region graph (#250)", function(){
+	// two primitives, B moved by (x, y, z) and turned about y, united
+	var unite = function(a, b, move, turn){
+		return new lib.Graph().evaluate({ version : 2, nodes : { a : a, b0 : b,
+			bt : { type : 'transform/rotate', in : { of : '@b0', axis : 'y', degrees : turn } },
+			b : { type : 'transform/move', in : { of : '@bt', x : move[0], y : move[1], z : move[2] } },
+			u : { type : 'boolean/union', in : { a : '@a', b : '@b' } } }, outputs : { u : '@u' } });
+	};
+	var sphere = { type : 'primitive/sphere', in : { radius : 6 } };
+	var torus = { type : 'primitive/torus', in : { major : 7, minor : 2.5, minor_z : 2.5 } };
+	var capsule = { type : 'primitive/capsule', in : { radius : 3, length : 12 } };
+	var box = { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } };
+	var cylinder = { type : 'primitive/cylinder', in : { radius : 3, height : 20 } };
+	[['a sphere through a torus\' tube', sphere, torus, [7, 0, 1], 0],
+	 ['two capsules crossed at right angles', capsule, capsule, [0, 0, 6], 90],
+	 ['a cylinder through a box', box, cylinder, [2, 1, -5], 30]].forEach(function(x){
+		it(x[0] + ': seams link regions of one face, and every link keeps the rule: no conflict', function(){
+			var r = unite(x[1], x[2], x[3], x[4]).result;
+			r.report.manifold.closedManifold.should.be.true();
+			r.report.intersectionCurves.should.be.above(0);
+			// a closed seam splits a face of each solid: one seam link on each solid at least (a seam crossing an edge
+			// of a solid is pieces of several branches, still one link where its two sides are one region each)
+			r.report.regionLinks.seam.should.be.aboveOrEqual(2);
+			r.report.regionConflicts.should.be.equal(0);
+		});
+	});
+	it('a box\'s faces meet at own edges: own links join regions of different faces', function(){
+		var r = unite(box, cylinder, [2, 1, -5], 30).result;
+		// the box's twelve edges, each between two of its faces (the cylinder's caps meet its side at two more)
+		r.report.regionLinks.own.should.be.aboveOrEqual(12);
+	});
+	it('flags a flipped region: across a seam with j the sides of j differ, across an own edge they agree', function(){
+		var g = new lib.RegionGraph();
+		g.nodes = [0, 1, 2].map(function(f){ return { solid : 0, face : f, triangles : [0] }; });
+		g.links = [{ a : 0, b : 1, kind : 'seam', other : 1, edges : 4 }, { a : 1, b : 2, kind : 'own', other : -1, edges : 3 }];
+		var sides = [[false, true], [false, false], [false, false]];
+		var at = function(n){ return sides[n]; };
+		g.conflicts(at, 2).length.should.equal(0);
+		// region 1 flipped: both its links break the rule, about solid 1
+		sides[1] = [false, true];
+		g.conflicts(at, 2).should.eql([{ link : 0, solid : 1 }, { link : 1, solid : 1 }]);
+		// a region not classified checks nothing; the side of its own solid is never checked
+		g.conflicts(function(n){ return n == 1 ? null : sides[n]; }, 2).length.should.equal(0);
+		sides[1] = [true, false];
+		g.conflicts(at, 2).length.should.equal(0);
+	});
+
+	it("two boxes flush on a third's top face: one seam with each, and the line between them carries no rule", function(){
+		// A = [0,10]^3; B and C stand on A's top face, flush at x = 5. The two branches along x = 5 (A's top with B's
+		// side and with C's) are one cut of A's top: the footprints on either side of it flip with respect to both B
+		// and C, so the cut is mixed, and the exact results report no conflict
+		var RG = lib.RegionGraph, build = RG.build, g = null;
+		RG.build = function(){ g = build.apply(this, arguments); return g; };
+		try {
+			var solids = [BrepSolid.box([0,0,0],[10,10,10]), BrepSolid.box([2,2,5],[5,8,15]), BrepSolid.box([5,2,5],[8,8,15])];
+			[ [function(x){ return x[0] || x[1] || x[2]; }, 1180], [function(x){ return x[0] && !x[1] && !x[2]; }, 820] ].forEach(function(c){
+				var r = BrepBoolean.evaluate(solids, c[0]);
+				r.report.manifold.closedManifold.should.be.true();
+				r.report.volume.should.be.approximately(c[1], 1e-6);
+				r.report.regionConflicts.should.equal(0);
+				var top = g.links.filter(function(l){ var a = g.nodes[l.a], b = g.nodes[l.b]; return a.solid == 0 && b.solid == 0 && a.face == b.face && l.kind != "own"; });
+				top.map(function(l){ return l.kind + ":" + l.other; }).sort().should.eql(["mixed:-1", "seam:1", "seam:2"]);
+			});
+		} finally { RG.build = build; }
 	});
 });
 

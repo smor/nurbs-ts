@@ -6,6 +6,9 @@ import fern from "./samples/fern-sprout.graph.json";
 import tulip from "./samples/tulip-lamp.graph.json";
 import italy from "./samples/ceramics/italy-by-period.graph.json";
 import bracket from "./samples/wall-bracket.graph.json";
+import helix from "./samples/helix-frames.graph.json";
+import plate from "./samples/sketched-plate.graph.json";
+import chamfered from "./samples/sketched-plate-chamfer.graph.json";
 import battens from "./samples/batten-bracket.graph.json";
 import crank from "../test/fixtures/formats/crank.graph.json";
 import flywheel from "../test/fixtures/507/A-pin-overhanging-window.graph.json";
@@ -22,6 +25,9 @@ export const SAMPLES : Array<Sample> = [
     { group : "Freeform", title : "Vine column", doc : g( column ) },
     { group : "Freeform", title : "Fern sprout", doc : g( fern ) },
     { group : "Freeform", title : "Tulip lamp", doc : g( tulip ) },
+    { group : "Freeform", title : "Helix frames: planes facing every way", doc : g( helix ) },
+    { group : "Sketches", title : "Sketched plate: a constrained sketch, extruded", doc : g( plate ) },
+    { group : "Sketches", title : "Sketched plate with one more segment: the other faces keep their names", doc : g( chamfered ) },
     { group : "Collections", title : "Pottery of ancient Italy, by period and form", doc : g( italy ) },
     { group : "Printable parts", title : "Wall bracket, with options (switches, a component)", doc : g( bracket ) },
     { group : "Printable parts", title : "Batten bracket (équerre de liteaux), a configurator; slider ranges narrowed until #284", doc : g( battens ) },

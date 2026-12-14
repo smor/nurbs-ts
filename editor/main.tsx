@@ -8,9 +8,8 @@ import flowCss from "@xyflow/react/dist/style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { Graph, Expr, EngineClient } from "../src/index.js";
+import { Graph, Expr, EngineClient, Scenes, Shelf } from "../src/index.js";
 import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
@@ -18,17 +17,19 @@ import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js
 import { ParamMenu } from "./controls/ParamMenu.js";
 import type { ParamMeta } from "./controls/ParamMenu.js";
 import { resolve as resolveRange } from "./controls/math.js";
-import { layout } from "./shelf.js";
 import { portWire, edgesOf, route, ref, rowsOf, inputLook, outputLook, lookFor, handleTitle, connectText, wiredTextOf, judge, dragClass, dragType, FAMILIES,
     literalText, literalHint, parseLiteral, writeLiteral, chipOf, chipAlways, conversionNote, failedText, LEGEND } from "./wires.js";
 import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
-import type { ShelfSpec, Box } from "./shelf.js";
+import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
+import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, measuredValue } from "./sketch.js";
 import { dress, PRESETS } from "./looks.js";
+import { geometryOf, light, solidGeometry } from "./geometry.js";
+import { arrived, refined, shelfChanges, shelfErrors } from "./replies.js";
+import type { Mesh, Part } from "./replies.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { buildPreviews, setResolution, scaleMarks, pickPreview, light as lightPreview, viewLabel, dispose as disposePreviews, tokens as previewTokens } from "./previews.js";
-import type { Look } from "./looks.js";
 
 declare const WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
@@ -94,10 +95,10 @@ function record( key : string | null = null ) {
 }
 
 // ---------------------------------------------------------------- evaluation: one job in flight, the latest edit wins
-// A mesh as the worker sends it: positions, triangles, and per triangle the index of its face's persistent name.
-// The analysis mesh comes first; the view mesh (from the exact shell, within 0.1 mm) replaces it when ready (refine).
-interface Mesh { pos? : Float32Array; idx? : Uint32Array; face? : Uint32Array; names? : Array<string>; normal? : Float32Array; refine? : boolean; deviation? : number | null;
-    looks? : Array<Look> }
+// A mesh as the engine sends it (#194, D-17; editor/replies.ts `Mesh`): a one-part glTF scene (`scene`), read here once into
+// `scenePart` (Scenes.parts: the vertices split per face, the index, one face index per vertex into the part's face names,
+// and the looks); or, when the scene could not be built, why (`sceneError`). No flat mesh field of the reply is read. The
+// analysis mesh comes first; the view mesh (from the exact shell, within 0.1 mm) replaces it when ready (refine).
 interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? : string; volume? : number; faces? : number;
     verdict? : { kind : string, reasons : string[] }; nodes? : Record<string, string>; model? : unknown; shelf? : boolean; params? : Record<string, number>;
     off? : Array<string>;
@@ -106,8 +107,6 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
     // every value of the document (`Graph.values`): its type, kind, persistent name and value; with the data to draw it for the nodes
     // in view.preview (a shelf's summary has none). Read by the readouts and the previews (Plans 08 and 09)
     values? : Array<GraphValue> }
-// one output of a shelf evaluation, sent as soon as it is built, and again with its view mesh
-interface Part extends Mesh { seq : number; part : string; pos : Float32Array; idx : Uint32Array; verdict : string }
 // the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
 const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) ) );
 const shown3d = engine.view( "editor" );
@@ -118,6 +117,21 @@ let fitWanted = true, fitAt = 0;
 let SHELF = false;
 let busy = false, pending = false, seq = 0, listener : ( r : Result ) => void = () => {}, partListener : ( p : Part ) => void = () => {},
     refineListener : ( m : Mesh ) => void = () => {};
+// a shelf piece's box, read once from its part reply's scene (Shelf.boxes; null for a part with no triangles)
+const boxCache = new WeakMap<Part, ShelfBox | null>();
+const boxOf = ( p : Part ) : ShelfBox | null => {
+    let b = boxCache.get( p );
+    if (b === undefined) { b = p.scene == null ? null : Shelf.boxes( p.scene ).boxes[p.part] ?? null; boxCache.set( p, b ); }
+    return b;
+};
+// a mesh reply with the one part of its scene read (a scene that cannot be read is a scene error, as one the engine could not build)
+const withPart = <M extends Mesh,>( r : M ) : M => {
+    if (r.scene == null) return r;
+    try {
+        const p = Scenes.parts( r.scene )[0];
+        return p == null ? { ...r, sceneError : "the scene has no part" } : { ...r, scenePart : p };
+    } catch (e) { return { ...r, sceneError : `the scene could not be read: ${(e as Error).message}` }; }
+};
 // ---------------------------------------------------------------- parameters
 // How a number node shows lives in view.params[id] (it never changes what is built). Its range is fixed for the session
 // once seen (a range recomputed from the current value would move under the thumb), and soft: typing beyond is allowed.
@@ -165,13 +179,13 @@ shown3d.listen( r => {
     // a refusal has the seq of the request when it could be read; it ends the job like a failed result
     const at = typeof r.seq == "number" ? r.seq : seq;
     if (at != seq && (SHELF || r.kind == "part")) return;
-    if (r.kind == "part") { partListener( r ); return; }
+    if (r.kind == "part") { partListener( withPart( r ) ); return; }
     // a finer mesh of the solid on display: not a new evaluation
-    if (r.kind == "refine") { if (at == seq) refineListener( r ); return; }
+    if (r.kind == "refine") { if (at == seq) refineListener( withPart( r ) ); return; }
     // anything else an engine may send an editor that does not know it
     if (r.kind != "result" && r.kind != "shelf" && r.kind != "refused") return;
     busy = false;
-    listener( r.kind == "refused" ? { seq : at, ok : false, ms : 0, error : r.error } : r );
+    listener( r.kind == "refused" ? { seq : at, ok : false, ms : 0, error : r.error } : r.kind == "result" && r.ok ? withPart( r ) : r );
     if (pending) { pending = false; evaluate(); }
 } );
 
@@ -210,6 +224,8 @@ const instanceMeta = ( id : string, k : string ) : ParamMeta | null => {
     return ((LIB()[n.use.slice( 1 )]?.view as { params? : Record<string, ParamMeta> } | undefined)?.params ?? {})[k] ?? {};
 };
 // an instance input's default: the component's number node, as it is there (a number or an expression)
+// a measured dimension's row: its value when the sketch publishes it, else how to read it
+const measuredText = ( v : number | null ) : string => v != null ? `= ${String( +v.toFixed( 6 ) )} (measured)` : "measured (publish it to read its value)";
 const instanceDefault = ( id : string, k : string ) : ModelValue | undefined => {
     const n = G().nodes[id];
     const v = n?.type == "component" && n.use?.startsWith( "#" ) ? LIB()[n.use.slice( 1 )]?.nodes[k]?.in?.value : undefined;
@@ -226,8 +242,9 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
     const meta = isParam ? metaOf( id ) : inst ?? {};
     const raw = G().nodes[id].in?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
     const value : number | string = typeof raw == "number" || typeof raw == "string" ? raw : port.value;
-    // an expression's value now: a number node's own parameter, or an instance's (named under its id)
-    const computed = typeof value == "string" ? edit.params[isParam ? id : `${id}__${k}`] ?? null : null;
+    // an expression's value now: a number node's own parameter, or an instance's (named under its id); a sketch's input
+    // has none to show (its id__name parameters are its published points, not its inputs)
+    const computed = typeof value == "string" && G().nodes[id].type != "sketch" ? edit.params[isParam ? id : `${id}__${k}`] ?? null : null;
     const label = full && isParam ? (G().nodes[id].label ?? id) : port.label;
     const fid = `p-${id}-${k}${full ? "-panel" : ""}`;
     if (meta.kind == "toggle" || (!isParam && inst == null && port.integer && port.min == 0 && port.max == 1)) return <ToggleField label={label} id={fid} value={Number( value ) || 0} onCommit={( v, key ) => edit.commit( id, k, v, key )} />;
@@ -423,6 +440,47 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
     </div>;
 }
 
+// a sketch node's own rows (#323): its dimensions, each value a number or an expression of the parameters, and the "+"
+// that adds a parameter (an input of the node by its name, usable in the dimensions). The sketch is written in code for
+// now; drawing it is #332
+function SketchCard( { id } : { id : string } ) {
+    const { changed, edit } = useContext( Ctx );
+    const n = G().nodes[id];
+    const [adding, setAdding] = useState( false );
+    const [name, setName] = useState( "" );
+    const [why, setWhy] = useState<string | null>( null );
+    const add = () => {
+        const r = addParameter( n, name, 10 );
+        setWhy( r );
+        if (r == null) { setAdding( false ); setName( "" ); changed(); }
+    };
+    return <div className="sketch-card">
+        {dimensionsOf( n ).map( d => d.measured
+            // a measured dimension drives nothing: its value is the solved sketch's, read when the sketch publishes it (id_name)
+            ? <div className="row" key={d.index}><span className="lbl" title="A measured dimension: it drives nothing, it reads the solved sketch">{d.name}</span>
+                <span className="muted small">{measuredText( measuredValue( n, id, d.name, edit?.params ) )}</span></div>
+            : <DimensionRow key={d.index} id={id} index={d.index} name={d.name} value={d.value} /> )}
+        {adding
+            ? <div className="row"><input className="nodrag val wide" aria-label="Name of the new parameter" placeholder="name" value={name} autoFocus
+                onChange={e => setName( e.target.value )} onKeyDown={e => { if (e.key == "Enter") add(); if (e.key == "Escape") setAdding( false ); }} />
+                <button className="nodrag show" onClick={add}>Add</button></div>
+            : <div className="row"><button className="nodrag show" title="Add a parameter: an input of this node by its name, usable in the dimensions"
+                onClick={() => { setAdding( true ); setWhy( null ); }}>+ parameter</button></div>}
+        {why != null && <p className="muted small" role="alert">{why}</p>}
+    </div>;
+}
+function DimensionRow( { id, index, name, value } : { id : string, index : number, name : string, value : string } ) {
+    const { changed } = useContext( Ctx );
+    const [text, setText] = useState( value );
+    useEffect( () => setText( value ), [value] );
+    const set = () => { if (text != value) { setDimension( G().nodes[id], index, text ); changed(); } };
+    return <div className="row">
+        <span className="lbl" title="A dimension of the sketch: a number, or an expression of its parameters">{name}</span>
+        <input className="nodrag val wide" aria-label={`Dimension ${name}`} value={text} onChange={e => setText( e.target.value )}
+            onBlur={set} onKeyDown={e => { if (e.key == "Enter") (e.target as HTMLInputElement).blur(); }} />
+    </div>;
+}
+
 function GraphNodeView( { id } : NodeProps ) {
     const nd = G().nodes[id], t = T( id );
     const { status, shown, changed, comp, drag, values, shelf } = useContext( Ctx );
@@ -431,9 +489,10 @@ function GraphNodeView( { id } : NodeProps ) {
         <p className="muted small">{nd.type == "component" ? `Uses "${nd.use ?? ""}", which this document's components do not have` : `Unknown node type "${nd.type}"`}</p></div>;
     const state = status[id] ?? "idle";
     const isSolid = Object.values( t.outputs ).includes( "solid" );
-    // the ports that a wired port stands in for (a curve in a pipe's path stands in for x, y and z) are not drawn
+    // the ports that a wired port stands in for (a curve in a pipe's path stands in for x, y and z, a sketch's region for
+    // an extrusion's profile) are not drawn
     const replaced = new Set<string>();
-    for (const [k, p] of Object.entries( t.inputs )) if (p.kind == "curve" && ref( nd.in?.[k] )) for (const r of p.replaces ?? []) replaced.add( r );
+    for (const [k, p] of Object.entries( t.inputs )) if ((p.kind == "curve" || p.kind == "region") && ref( nd.in?.[k] )) for (const r of p.replaces ?? []) replaced.add( r );
     return <div className={"gn" + (shown == id ? " shown" : "") + " cat-" + t.category} title={t.help}>
         <div className="gn-head">
             <span className="gn-title">{nd.label ?? t.title}</span>
@@ -455,8 +514,10 @@ function GraphNodeView( { id } : NodeProps ) {
                 : p.kind == "curve" || p.kind == "integer" || p.kind == "boolean" || p.kind == "colour" || p.kind == "domain" || p.kind == "point" || p.kind == "vector"
                     || p.kind == "plane" || p.kind == "surface" ? <ValueInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
                 : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
+                : p.kind == "region" ? <WireInput key={k} id={id} k={k} port={p} type="region" />
                 : <TextInput key={k} id={id} k={k} port={p} />;
         } )}
+        {nd.type == "sketch" && <SketchCard id={id} />}
         {rowsOf( t ).outputs.map( o => {
             // a transform's one output follows its input; every other output shows the type it gives
             const look = o.merged != null ? outputLook( G(), id, LIB() )! : lookFor( o.type, o.key );
@@ -535,64 +596,10 @@ const shelfSpec = () : ShelfSpec | null => {
     const s = DOC.view?.shelf as ShelfSpec | undefined;
     return s != null && Array.isArray( s.rows ) && Array.isArray( s.columns ) && typeof s.place == "object" ? s : null;
 };
-// A mesh as a geometry shaded face by face: a vertex shared by two faces is split, so normals are smooth within each
-// face (one exact surface) and sharp where faces meet. Keeps, per triangle, its face (userData.face, .names) and a
-// colour per vertex, so a face can be lit up.
-const BASE = new THREE.Color( 1, 1, 1 ), LIT = new THREE.Color( 1.25, 0.78, 0.45 );
-const toGeometry = ( m : Mesh ) => {
-    const pos = m.pos!, idx = m.idx!, face = m.face;
-    if (face == null || face.length * 3 != idx.length) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute( "position", new THREE.BufferAttribute( pos, 3 ) );
-        g.setIndex( new THREE.BufferAttribute( idx, 1 ) );
-        const c = toCreasedNormals( g, Math.PI / 6 );
-        g.dispose(); c.computeBoundingBox();
-        c.setAttribute( "color", new THREE.Float32BufferAttribute( new Float32Array( c.getAttribute( "position" ).count * 3 ).fill( 1 ), 3 ) );
-        return c;
-    }
-    const at = new Map<number, number>(), p : Array<number> = [], vface : Array<number> = [], vn : Array<number> = [];
-    const given = m.normal != null && m.normal.length == idx.length * 3 ? m.normal : null;
-
-    const out = new Uint32Array( idx.length );
-    for (let t = 0; t < face.length; t++) for (let k = 0; k < 3; k++) {
-        const v = idx[3 * t + k], key = face[t] * pos.length + v;
-        let n = at.get( key );
-        if (n == null) {
-            n = vface.length; at.set( key, n ); p.push( pos[3 * v], pos[3 * v + 1], pos[3 * v + 2] ); vface.push( face[t] );
-            const c = 9 * t + 3 * k;
-            if (given) vn.push( given[c], given[c + 1], given[c + 2] ); else vn.push( 0, 0, 0 );
-        }
-        out[3 * t + k] = n;
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute( "position", new THREE.Float32BufferAttribute( p, 3 ) );
-    g.setAttribute( "color", new THREE.Float32BufferAttribute( new Float32Array( vface.length * 3 ).fill( 1 ), 3 ) );
-    g.setIndex( new THREE.BufferAttribute( out, 1 ) );
-    // the exact normals the worker gives, where it could; the triangles' average elsewhere
-    g.computeVertexNormals();
-    const nrm = g.getAttribute( "normal" ) as THREE.BufferAttribute;
-    for (let i = 0; i < vface.length; i++) if (vn[3 * i] != 0 || vn[3 * i + 1] != 0 || vn[3 * i + 2] != 0) nrm.setXYZ( i, vn[3 * i], vn[3 * i + 1], vn[3 * i + 2] );
-    g.computeBoundingBox();
-    g.userData = { face, names : m.names ?? [], vface : Uint32Array.from( vface ), lit : -1 };
-    return g;
-};
 // a geometry and the materials its looks made
 const drop = ( g : THREE.BufferGeometry ) => { for (const m of (g.userData.looks ?? []) as Array<THREE.Material>) m.dispose(); g.dispose(); };
 // what a face without a material wears: the view's own colour
 const plainLook = () => ({ color : getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf", roughness : 0.45, metalness : 0.15 });
-// lights up one face of a geometry (or none: -1)
-const light = ( g : THREE.BufferGeometry, f : number ) => {
-    const u = g.userData as { vface? : Uint32Array, lit? : number };
-    const col = g.getAttribute( "color" ) as THREE.BufferAttribute | undefined;
-    if (u.vface == null || col == null || u.lit == f) return;
-    for (let i = 0; i < u.vface.length; i++) {
-        const c = u.vface[i] == f ? LIT : BASE;
-        col.setXYZ( i, c.r, c.g, c.b );
-    }
-    col.needsUpdate = true;
-    u.lit = f;
-};
-
 interface Three {
     mesh : THREE.Mesh, shelf : THREE.Group, labels : THREE.Group, previews : THREE.Group, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void, render : () => void,
     fit : ( o : THREE.Object3D, front : boolean ) => void, material : THREE.Material, pick : ( x : number, y : number ) => { name : string, value? : GraphValue } | null,
@@ -704,13 +711,15 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         resize();
         return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; };
     }, [] );
-    // one solid
+    // one solid: drawn from the result's scene part; a result that succeeded with no scene part to draw takes the older
+    // solid off (editor/geometry.ts solidGeometry), and the camera waits for a solid to frame
     useEffect( () => {
         const t = three.current;
-        if (!t || shelfMode || !result?.ok || !result.pos) return;
-        drop( t.mesh.geometry ); t.mesh.geometry = toGeometry( result );
-        t.mesh.material = dress( t.mesh.geometry, result.looks, t.material, plainLook() );
-        if (fitAt > 0 && result.seq >= fitAt) { fitAt = 0; t.fit( t.mesh, false ); }
+        const g = t == null ? null : solidGeometry( result, shelfMode );
+        if (!t || g == null || result == null) return;
+        drop( t.mesh.geometry ); t.mesh.geometry = g;
+        t.mesh.material = dress( g, result.scenePart?.looks, t.material, plainLook() );
+        if (fitAt > 0 && result.seq >= fitAt && result.scenePart != null) { fitAt = 0; t.fit( t.mesh, false ); }
         t.render();
     }, [result, shelfMode] );
     // the previewed values of the latest result: the previews are replaced only when a result with values arrives (never cleared when an
@@ -727,23 +736,28 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         t.mesh.visible = !shelfMode; t.shelf.visible = shelfMode; t.labels.visible = shelfMode; t.previews.visible = !shelfMode;
         if (!shelfMode) { t.render(); return; }
         const have = new Map( t.shelf.children.map( c => [c.name, c as THREE.Mesh] ) );
-        for (const [name, p] of parts) {
-            const m = have.get( name );
-            if (m != null && m.userData.part === p) continue;
+        // (a part whose scene could not be built takes its output's piece off: the piece is of an earlier edit; the readout
+        // says why it is missing)
+        const change = shelfChanges( new Map( [...have].map( ([name, m]) => [name, m.userData.part as Part] ) ), parts );
+        for (const name of change.drop) { const m = have.get( name ); if (m != null) { drop( m.geometry ); t.shelf.remove( m ); } }
+        for (const name of change.draw) {
+            const p = parts.get( name ), m = have.get( name );
+            if (p?.scenePart == null) continue;
             if (m != null) { drop( m.geometry ); t.shelf.remove( m ); }
-            const g = toGeometry( p );
-            const mesh = new THREE.Mesh( g, dress( g, p.looks, t.material, plainLook() ) );
+            const g = geometryOf( p.scenePart );
+            const mesh = new THREE.Mesh( g, dress( g, p.scenePart.looks, t.material, plainLook() ) );
             mesh.name = name; mesh.userData.part = p;
             t.shelf.add( mesh );
         }
-        for (const [name, m] of have) if (!parts.has( name )) { drop( m.geometry ); t.shelf.remove( m ); }
-        const boxes : { [name : string] : Box } = {};
-        for (const c of t.shelf.children) {
-            const b = (c as THREE.Mesh).geometry.boundingBox!;
-            boxes[c.name] = { min : [b.min.x, b.min.y, b.min.z], max : [b.max.x, b.max.y, b.max.z] };
-        }
-        const L = layout( boxes, shelfSpec() );
-        for (const c of t.shelf.children) c.position.set( ...L.move[c.name] );
+        // the drawn pieces laid out in the order they are drawn, as Shelf.arrange lays out their scenes merged: each part's
+        // box is its POSITION's bounds, the box of the vertices drawn (Shelf.boxes, read once per part reply), and each piece
+        // goes where the layout moves it, the translation arrange writes on its node. Merging and arranging every drawn
+        // scene again on each arrival cost time that grew with the square of the number of parts (135 ms an edit of the
+        // pottery shelf, #194)
+        const boxes : { [name : string] : ShelfBox } = {};
+        for (const c of t.shelf.children) { const b = boxOf( c.userData.part as Part ); if (b != null) boxes[c.name] = b; }
+        const L : ShelfLayout = Shelf.layout( boxes, shelfSpec() );
+        for (const c of t.shelf.children) { const m = L.move[c.name]; if (m != null && boxes[c.name] != null) c.position.set( m[0], m[1], m[2] ); }
         // labels: periods on the left of their rows, forms above their columns
         for (const c of [...t.labels.children]) { t.labels.remove( c ); (c as CSS2DObject).element.remove(); }
         const label = ( text : string, note : string | undefined, cls : string, x : number, z : number ) => {
@@ -768,7 +782,7 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
 }
 
 // ---------------------------------------------------------------- palette
-const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["value", "Values"], ["point", "Points"], ["surface", "Surfaces"],
+const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["sketch", "Sketches"], ["value", "Values"], ["point", "Points"], ["surface", "Surfaces"],
     ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"], ["boolean", "Booleans"], ["logic", "Switches"], ["finish", "Finishing"], ["look", "Looks"], ["mesh", "Meshes"]];
 
 function Palette( { add, remove } : { add : ( type : string, use? : string ) => void, remove : ( name : string ) => void } ) {
@@ -938,8 +952,11 @@ function App() {
             // a finished shelf: drop pieces of outputs that are gone
             if (r.shelf) setParts( m => new Map( [...m].filter( ([k]) => G().outputs?.[k] != null && !(r.off ?? []).includes( k ) ) ) );
         };
-        partListener = p => setParts( m => new Map( m ).set( p.part, p ) );
-        refineListener = m => setResult( r => r == null ? r : { ...r, ...m } );
+        // (a view mesh that could not be drawn keeps the analysis piece of its evaluation, and says why: editor/replies.ts arrived)
+        partListener = p => setParts( m => new Map( m ).set( p.part, arrived( m.get( p.part ), p ) ) );
+        // a view mesh drawn clears an earlier scene error; one whose scene could not be built leaves the analysis mesh drawn,
+        // and says why (editor/replies.ts refined)
+        refineListener = m => setResult( r => r == null ? r : refined( r, m ) );
         setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null );
         evaluate();
         historyListener = () => setTick( x => x + 1 );
@@ -965,7 +982,8 @@ function App() {
         const base = (use ?? type.split( "/" ).pop()!).toLowerCase().replace( /[^a-z0-9]+/g, "_" ).replace( /^_+|_+$/g, "" ).replace( /^(\d)|^$/, "n$1" );
         let k = 1, id = base;
         while (G().nodes[id] != null || Expr.reserved( id )) id = base + ++k;
-        G().nodes[id] = use != null ? { type : "component", use : "#" + use, label : String( LIB()[use]?.meta?.name ?? use ) } : { type };
+        G().nodes[id] = use != null ? { type : "component", use : "#" + use, label : String( LIB()[use]?.meta?.name ?? use ) }
+            : type == "sketch" ? { type, sketch : starterSketch() } : { type };
         // a node that gives something drawn in space (a point, a curve, a surface, ...) starts with its preview on, so adding a curve draws it
         if (Object.values( T( id )?.outputs ?? {} ).some( isPreviewable )) togglePreview( G(), id );
         const r = document.querySelector( ".canvas" )!.getBoundingClientRect();
@@ -1081,7 +1099,8 @@ function App() {
     }, [] );
 
     // parameter edits: previews move the value (and rebuild live when rebuilds are quick); a commit is an undo step
-    const setValue = ( id : string, k : string, v : ModelValue ) => { const n = G().nodes[id]; n.in = { ...n.in, [k] : v }; };
+    // a sketch's parameter set on its card goes to its document unless the node overrides it (editor/sketch.ts, #323)
+    const setValue = ( id : string, k : string, v : ModelValue ) => setInput( G().nodes[id], k, v );
     const edit : Edit = {
         preview : ( id, k, v ) => { setValue( id, k, v ); if (liveMode) evaluate(); },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
@@ -1183,13 +1202,17 @@ function App() {
                             {result.shelf ? <span className="num">{parts.size} pieces</span> : <span className="num">{result.faces} faces</span>}
                         </div>
                         <p className="muted small">{result.verdict!.reasons.join( "; " )}</p>
-                        {!result.shelf && result.idx && <p className="muted small">{result.refine
-                            ? `View mesh: ${(result.idx.length / 3).toLocaleString()} triangles from the exact faces, within ${result.deviation != null ? result.deviation.toFixed( 2 ) : "0.1"} mm`
-                            : `Analysis mesh: ${(result.idx.length / 3).toLocaleString()} triangles; meshing the exact faces…`}</p>}
+                        {!result.shelf && result.scenePart && <p className="muted small">{result.refine
+                            ? `View mesh: ${(result.scenePart.index.length / 3).toLocaleString()} triangles from the exact faces, within ${result.deviation != null ? result.deviation.toFixed( 2 ) : "0.1"} mm`
+                            : `Analysis mesh: ${(result.scenePart.index.length / 3).toLocaleString()} triangles; meshing the exact faces…`}</p>}
+                        {!result.shelf && result.sceneError != null && <p className="err small">The 3D view could not be drawn: {result.sceneError}</p>}
                         <p className="small" title={(rebuilt.length ? "Rebuilt: " + rebuilt.join( ", " ) : "") + (reused.length ? "\nFrom cache: " + reused.join( ", " ) : "")}>
                             <b>Rebuilt</b> {rebuilt.length <= 6 ? rebuilt.join( ", " ) || "nothing" : `${rebuilt.length} nodes`}
                             {reused.length > 0 && <> · <b>from cache</b> {reused.length <= 6 ? reused.join( ", " ) : `${reused.length} nodes`}</>}</p>
                     </> : <p className="err" role="alert">{result.error}</p>}
+                    {shelfMode && shelfErrors( parts ).map( e => <p key={e.part} className="err small">{e.analysis
+                        ? `The view mesh of ${e.part} could not be drawn, its analysis mesh is shown: ${e.error}`
+                        : `${e.part} could not be drawn, and is not on the shelf: ${e.error}`}</p> )}
                 </div>
                 <div className="json">
                     <div className="tabs" role="tablist">

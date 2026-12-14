@@ -1,0 +1,19 @@
+{
+  // The library's build (`npm run build`, after `tsc -b packages/…` and scripts/bundle-packages.mjs): tsconfig.json's
+  // settings, writing src/ into dist/. tsc writes into dist/ only files taken from src/, so here the self-references
+  // `nurbs-ts/sketch` and `nurbs-ts/constraints` name the packages' declarations as bundle-packages copied them into
+  // build/lib/<name>, whose kernel imports name src/ (not dist/, which this build writes: TS5055). Everything else
+  // (lint, `npm run typecheck`, an editor) reads the packages' sources through tsconfig.json.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "rootDirs": [],
+    "paths": {
+      "nurbs-ts/sketch": ["./build/lib/sketch/index.d.ts"],
+      "nurbs-ts/constraints": ["./build/lib/constraints/index.d.ts"]
+    }
+  },
+  "include": ["src"]
+}

@@ -45,8 +45,20 @@ dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;mar
 dt{color:var(--mute)}
 dd{margin:0}
 .names{display:flex;flex-wrap:wrap;gap:6px}
-.names i{font-style:normal;font-size:13px;padding:2px 8px;border-radius:4px;color:#fff;font-family:ui-monospace,Menlo,monospace}
 .scroll{overflow-x:auto}
+.picker{display:grid;gap:8px;margin:10px 0}
+.picker select{font:inherit;font-size:16px;min-height:44px;width:100%;padding:6px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink)}
+.steps{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.step{font:inherit;font-size:15px;min-height:44px;padding:6px 14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:22px;cursor:pointer}
+.step:disabled{opacity:.4;cursor:default}
+.only{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:15px;cursor:pointer}
+.only input{width:20px;height:20px;accent-color:var(--bad)}
+#pos{font-variant-numeric:tabular-nums}
+details.faces summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+details.faces summary::-webkit-details-marker{display:none}
+.names button{font:13px ui-monospace,Menlo,monospace;padding:4px 8px;min-height:32px;border:2px solid transparent;border-radius:4px;color:#fff;cursor:pointer}
+.names button[aria-pressed=true]{border-color:var(--ink);outline:2px solid var(--bg);outline-offset:-4px}
+@media(max-width:600px){#viewer-band{padding-top:16px}#viewer-band h2{margin-bottom:2px}#viewer-band>.meta{font-size:13px;margin-bottom:4px}.view{height:46vh;min-height:240px}#when{margin:4px 0}}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 6px 0}
 td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
@@ -75,25 +87,162 @@ li{margin-bottom:6px}
   <p class="warn" id="warn" hidden></p>
   <div class="figs" id="figs"></div>
 </header>
+<!--change-->
+<section class="band" id="change-band">
+  <h2>What changed</h2>
+  <p id="change-none"></p>
+  <p id="change-lead"></p>
+  <div class="scroll"><table class="stack" id="change-files"><thead><tr><th>File</th><th class="n">Lines added</th><th class="n">Lines removed</th></tr></thead><tbody></tbody></table></div>
+  <p class="meta" id="change-rule"></p>
+</section>
+<!--/change-->
 
+<!--configurator-->
+<style>
+.cfg-plate{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 24px;align-items:start}
+@media(min-width:900px){.cfg-plate{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.cfg-stage{position:sticky;top:8px}}
+@media(max-width:899px){.cfg-stage{position:sticky;top:0;z-index:2;background:var(--bg);padding-top:6px;border-bottom:1px solid var(--rule)}.view.cfg-view{height:24vh!important;min-height:140px!important}.cfg-read{font-size:14px;gap:2px 10px}.cfg-stage .chips{margin:6px 0}}
+.cfg-inputs{display:grid;grid-template-columns:minmax(0,1fr);gap:0 16px}
+.cfg-row{display:grid;grid-template-columns:minmax(0,1fr) 5.5em;gap:2px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}
+.cfg-row label{grid-column:1/-1;font-size:15px}
+.cfg-row input[type=range]{width:100%;min-height:44px;accent-color:var(--ok)}
+.cfg-row input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:4px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+.cfg-row .meta{grid-column:1/-1;font-size:13px}
+.cfg-sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px}
+.cfg-side h3{font-size:18px;margin:0 0 4px;font-weight:600}
+.cfg-status{min-height:1.55em;margin:0 0 6px;color:var(--mute);font-size:14px}
+.cfg-side[data-state=building] .cfg-status{color:var(--ok);font-weight:600}
+.cfg-side[data-state=building] .cfg-read,.cfg-side[data-state=building] .cfg-view{opacity:.35}
+.view.cfg-view{height:min(40vh,340px);min-height:200px}
+.cfg-read{margin:8px 0}
+.cfg-read dd.chg{background:var(--chg);color:var(--bad);font-weight:600;padding:0 4px;border-radius:3px}
+</style>
+<section class="band" id="cfg-band">
+  <h2>Set the values: the part is built live in your browser</h2>
+  <p id="cfg-lead"></p>
+  <p class="meta" id="cfg-doc"></p>
+  <div class="chips" id="cfg-pick" role="group" aria-label="Document to set"></div>
+  <div class="cfg-plate">
+    <div class="cfg-stage">
+      <div class="cfg-sides" id="cfg-sides"></div>
+      <div class="chips"><button type="button" id="cfg-cut" aria-pressed="false">Cut in half, to look inside</button></div>
+    </div>
+    <div class="cfg-inputs" id="cfg-inputs"></div>
+  </div>
+  <p class="meta" id="cfg-size"></p>
+</section>
+<!--/configurator-->
 <section class="band" id="viewer-band">
+<!--parts-->
   <h2>Turn the parts</h2>
-  <p>Drag to turn, pinch or scroll to zoom. Each face has its own colour, and its persistent name is listed beside the part.</p>
-  <div class="chips" id="chips" role="group" aria-label="Part to show"></div>
+  <p class="meta">Drag to turn, pinch or scroll to zoom. Each face is one flat colour; tap a face name to light that face up.</p>
+  <div class="picker">
+    <select id="pick" aria-label="Part to show"></select>
+    <div class="steps">
+      <button type="button" class="step" id="prev" aria-label="Previous part">&lsaquo; Previous</button>
+      <button type="button" class="step" id="next" aria-label="Next part">Next &rsaquo;</button>
+      <span class="meta" id="pos" aria-live="polite"></span>
+      <label class="only" id="only-box"><input type="checkbox" id="only"> Changed only</label>
+    </div>
+  </div>
   <div class="chips" id="when" role="group" aria-label="Before or after" hidden></div>
   <div class="plate">
     <div class="view" id="view"><canvas id="cv" aria-label="3D view of the selected part"></canvas><span class="hint" id="hint">Loading the 3D viewer…</span></div>
     <div id="info"></div>
   </div>
+<!--/parts-->
 </section>
 
-<section class="band">
+<section class="band" id="parts-band">
   <h2>The parts, measured</h2>
   <p id="parts-lead"></p>
   <div class="scroll"><table class="stack" id="parts"><thead><tr></tr></thead><tbody></tbody></table></div>
   <p class="meta">Volumes in mm³. "Closed" means a watertight solid with no open edges; "holes" is the genus, the number of holes through it. A highlighted cell differs from the build before: a volume beyond a relative 1e-9 (the round-off of the volume sum), and the shape when the view mesh, rounded to 0.001 mm, differs; "position" means its bounding box moved, and "face boundaries" that triangles passed from one face to another.</p>
 </section>
 
+<!--scene-file-->
+<section class="band" id="scene-band">
+  <h2>The scene, as a plain glTF file read without nurbs-ts</h2>
+  <p id="scene-lead"></p>
+  <div class="chips" id="scene-downloads" role="group" aria-label="Download the scene"></div>
+  <p class="meta" id="scene-sizes"></p>
+  <div class="view" id="scene-view"><canvas id="scene-cv" aria-label="3D view of the scene file"></canvas><span class="hint" id="scene-hint"></span></div>
+  <p id="scene-label" class="lead" aria-live="polite" style="min-height:1.6em;margin-top:10px"></p>
+  <p><label>Open another file: <input type="file" id="scene-input" accept=".glb,.gltf,.bin" multiple></label> <span class="meta">a .glb, or a .gltf together with its .bin</span></p>
+  <p class="no" id="scene-error"></p>
+</section>
+<!--/scene-file-->
+<!--speed-->
+<section class="band" id="speed-band">
+  <h2>Speed: what the scene costs</h2>
+  <p id="speed-lead"></p>
+  <div class="scroll"><table class="stack" id="speed-table"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <p class="meta" id="speed-split"></p>
+  <p class="meta" id="speed-meaning"></p>
+</section>
+<!--/speed-->
+<!--times-->
+<section class="band" id="times-band">
+  <h2>Speed in the browser: from an edit to the redrawn picture</h2>
+  <p id="times-lead"></p>
+  <div class="scroll"><table class="stack" id="times-table"></table></div>
+  <p class="meta" id="times-split"></p>
+  <p class="meta" id="times-limits"></p>
+</section>
+<!--/times-->
+<!--screens-->
+<style>
+.app-pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,30em),1fr));gap:28px 32px;margin:12px 0 28px}
+.pair h4{font-size:16px;margin:0 0 6px;font-weight:600}
+.pair .two-up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.pair figure{margin:0}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:4px;background:#fff}
+.pair figcaption{font-size:13px;color:var(--mute);margin-top:2px}
+.pair .count{margin:6px 0 0;font-size:15px}
+.pair .count.changed{background:var(--chg);color:var(--bad);font-weight:600;padding:2px 6px;border-radius:4px}
+.pair .diffpic{margin-top:8px;max-width:50%}
+.pair .rule{margin:4px 0 0;font-size:14px}
+.pair .rule.fails{color:var(--bad);font-weight:600}
+#screens-verdict{font-size:18px;font-weight:600;margin:8px 0}
+#screens-verdict.fails{color:var(--bad)}
+.pair .why{margin:6px 0 0;font-size:14px;border-left:3px solid var(--rule);padding-left:8px}
+.pair .px{font-size:12px;color:var(--mute);margin:4px 0 0;word-break:break-word}
+</style>
+<section class="band" id="screens-band">
+  <h2>Pictures: before and after</h2>
+  <p id="screens-verdict" class="verdict"></p>
+  <p id="screens-lead"></p>
+  <div id="screens-apps"></div>
+  <p class="meta" id="screens-limits"></p>
+</section>
+<!--/screens-->
+<!--rule-demo-->
+<section class="band" id="rule-band">
+  <h2>The pixel rule, computed</h2>
+  <p id="rule-words"></p>
+  <p id="rule-target"></p>
+  <div class="app-pairs" id="rule-pairs"></div>
+</section>
+<!--/rule-demo-->
+<!--same-twice-->
+<section class="band" id="same-band">
+  <h2>#169: the same build pictured twice</h2>
+  <p id="same-lead"></p>
+  <div class="scroll"><table class="stack" id="same-table"><thead><tr><th>App</th><th>Sample</th><th class="n">Pixels that differ</th><th class="n">Time per picture (median, longest)</th></tr></thead><tbody id="same-body"></tbody></table></div>
+</section>
+<!--/same-twice-->
+<!--scenes-->
+<style>#scenes-table td:first-child{min-width:12em}</style>
+<section class="band" id="scenes-band">
+  <h2>Scenes, per document</h2>
+  <p id="scenes-lead"></p>
+  <div class="scroll"><table class="stack" id="scenes-table"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <p class="meta" id="scenes-apart"></p>
+  <p class="meta" id="scenes-notcompared"></p>
+  <p class="meta" id="scenes-codes"></p>
+  <p class="meta" id="scenes-meaning"></p>
+</section>
+<!--/scenes-->
 <section class="band two">
   <div>
     <h2>What was not checked</h2>
@@ -113,7 +262,9 @@ li{margin-bottom:6px}
 </section>
 
 <script type="application/json" id="data">__DATA__</script>
+<!--parts-->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!--/parts-->
 <script>
 {
 const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
@@ -132,10 +283,11 @@ $('meta').textContent = 'Built from commit ' + D.commit.short + ' of ' + D.commi
   '. Every number below was computed from those builds by scripts/check-page, not typed in.';
 
 const parts = D.docs.flatMap(d => d.outputs.map(o => ({ name: label(d, o), file: d.file, ...o })));
+if (parts.length === 0) $('parts-band').hidden = true;
 const changed = parts.filter(p => p.changed.length > 0);
 const figs = [];
-if (D.before) figs.push([ (parts.length - changed.length) + ' of ' + parts.length, 'parts unchanged against ' + D.before.short, changed.length > 0 ]);
-figs.push([ parts.filter(p => p.after.closed).length + ' of ' + parts.length, 'parts are closed solids', parts.some(p => !p.after.closed) ]);
+if (D.before && parts.length > 0) figs.push([ (parts.length - changed.length) + ' of ' + parts.length, 'parts unchanged against ' + D.before.short, changed.length > 0 ]);
+if (parts.length > 0) figs.push([ parts.filter(p => p.after.closed).length + ' of ' + parts.length, 'parts are closed solids', parts.some(p => !p.after.closed) ]);
 if (D.gate) figs.push([ String(D.gate.passing), 'tests pass in the gate log' + (D.gate.failing ? ', ' + D.gate.failing + ' fail' : ''), D.gate.failing > 0 ]);
 if (D.sameCommit) { $('warn').hidden = false; $('warn').textContent = 'The build before is the same commit as the build after (' + D.commit.short + '), so this page compares nothing.'; }
 $('figs').append(...figs.map(f => el('div', { className: 'fig1' + (f[2] ? ' bad' : '') }, el('b', { textContent: f[0] }), el('span', { textContent: f[1] }))));
@@ -190,35 +342,81 @@ $('copy').addEventListener('click', () => {
   navigator.clipboard.writeText($('cmd').textContent).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Select the text to copy'; });
 });
 
-// the viewer: one chip per part with a mesh, and Before/After when the part changed
-const shown = parts.filter(p => p.after.mesh);
+// the viewer (#427): one compact picker, grouped by document with the changed parts first, a "changed only" filter on
+// by default when anything changed, and previous and next buttons; Before/After when the part changed
+// every part with a mesh before or after (a part refused after the change is listed, with its refusal and its Before), in
+// the picker's order: the documents with a changed part first, and in each document its
+// changed parts first, each order otherwise as given
+const groups = D.docs.map((d, k) => ({ k, name: d.name, file: d.file, parts: d.outputs.map(o => ({ name: label(d, o), short: ((X.labels || {})[o.out]) || o.out, file: d.file, doc: k, ...o })).filter(p => p.after.mesh || (p.before && p.before.mesh)) }))
+  .filter(g => g.parts.length > 0);
+const isChanged = p => p.changed.length > 0;
+const firstChanged = (a, b) => (isChanged(b) ? 1 : 0) - (isChanged(a) ? 1 : 0);
+groups.forEach(g => { g.parts = g.parts.map((p, i) => [ p, i ]).sort((a, b) => firstChanged(a[0], b[0]) || a[1] - b[1]).map(x => x[0]); });
+groups.sort((a, b) => (b.parts.some(isChanged) ? 1 : 0) - (a.parts.some(isChanged) ? 1 : 0) || a.k - b.k);
+const shown = groups.flatMap(g => g.parts);
 // three r128 parses hsl() only with commas
 const pal = i => 'hsl(' + Math.round((i * 137.5 + 205) % 360) + ', 62%, 52%)';
-let cur = 0, when = 'after', show = () => {};
+let cur = shown[0] || null, when = 'after', only = shown.some(isChanged), lit = null, show = () => {}, light = () => {};
+const list = () => only ? shown.filter(isChanged) : shown;
 const info = () => {
-  const p = shown[cur], m = p[when], box = $('info');
+  const p = cur, m = p[when], box = $('info');
   box.replaceChildren(el('h2', { textContent: p.name + (p.before && p.before.mesh ? (when === 'after' ? ' (after)' : ' (before)') : '') }));
   if (m.error !== undefined) { box.append(el('p', { className: 'no', textContent: m.error })); return; }
   const dl = el('dl');
   [ [ 'Volume', vol(m.volume) + ' mm³' ], [ 'Closed', yes(m.closed) ], [ 'Holes through it', m.genus === null ? '—' : String(m.genus) ],
     [ 'Kernel verdict', m.verdict || '—' ], [ 'Faces', String(m.faces.length) ], [ 'Document', p.file ] ]
     .forEach(r => dl.append(el('dt', { textContent: r[0] }), el('dd', {}, r[1])));
-  box.append(dl, el('div', { className: 'names' }, ...m.faces.map((n, i) => { const t = el('i', { textContent: n }); t.style.background = pal(i); return t; })));
+  // the face names, folded behind one line; a tap on a name lights that face up in the viewer, a second tap lights all
+  const sum = el('summary'), fold = el('details', { className: 'faces' }, sum);
+  const word = () => { sum.textContent = m.faces.length + (m.faces.length === 1 ? ' face ' : ' faces ') + (fold.open ? '▾' : '▸'); };
+  fold.addEventListener('toggle', word); word();
+  const names = el('div', { className: 'names', id: 'face-names' }, ...m.faces.map((n, i) => {
+    const b = el('button', { type: 'button', textContent: n }); b.dataset.f = i; b.style.background = pal(i); b.setAttribute('aria-pressed', 'false'); return b;
+  }));
+  names.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    lit = lit === +b.dataset.f ? null : +b.dataset.f;
+    names.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.f === lit)));
+    light(lit);
+  });
+  fold.append(names);
+  box.append(dl, fold);
 };
-const chips = $('chips'), whenBox = $('when');
+const pick = $('pick'), whenBox = $('when'), onlyBox = $('only');
 if (shown.length === 0) { $('viewer-band').hidden = true; } else {
-  chips.append(...shown.map((p, i) => { const b = el('button', { type: 'button', textContent: p.name }); b.dataset.i = i; b.setAttribute('aria-pressed', String(i === 0)); return b; }));
+  onlyBox.checked = only;
+  // with no build before nothing was compared, and the filter is not offered; with nothing changed it is offered off
+  if (!D.before) $('only-box').hidden = true;
+  else if (!shown.some(isChanged)) { onlyBox.disabled = true; $('only-box').title = 'No part changed'; }
+  // the options, by document; a changed part is marked, with what changed
+  const fill = () => {
+    const L = list();
+    if (!L.includes(cur)) cur = L[0];
+    pick.replaceChildren(...groups.map(g => {
+      const ps = g.parts.filter(p => L.includes(p));
+      if (ps.length === 0) return null;
+      const og = el('optgroup', { label: g.name });
+      og.append(...ps.map(p => { const o = el('option', { textContent: (isChanged(p) ? '● ' : '') + p.short + (isChanged(p) ? ' — changed: ' + p.changed.map(k => WORD[k] || k).join(', ') : '') }); o.value = String(shown.indexOf(p)); o.selected = p === cur; return o; }));
+      return og;
+    }).filter(x => x));
+  };
   whenBox.append(...[ 'before', 'after' ].map(w => { const b = el('button', { type: 'button', textContent: w === 'after' ? 'After' : 'Before' }); b.dataset.w = w; return b; }));
   const sync = () => {
-    const p = shown[cur], two = !!(p.before && p.before.mesh);
+    const p = cur, two = !!(p.before && p.before.mesh), L = list(), i = L.indexOf(p);
     if (!two) when = 'after';
     whenBox.hidden = !two;
-    chips.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.i === cur)));
+    pick.value = String(shown.indexOf(p));
+    $('pos').textContent = (i + 1) + ' of ' + L.length + (only ? ' changed' : '');
+    $('prev').disabled = i <= 0; $('next').disabled = i >= L.length - 1;
     whenBox.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.w === when)));
-    info(); show(p[when]);
+    lit = null; info(); show(p[when]);
   };
-  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; sync(); } });
+  pick.addEventListener('change', () => { cur = shown[+pick.value]; sync(); });
+  $('prev').addEventListener('click', () => { const L = list(), i = L.indexOf(cur); if (i > 0) { cur = L[i - 1]; sync(); } });
+  $('next').addEventListener('click', () => { const L = list(), i = L.indexOf(cur); if (i < L.length - 1) { cur = L[i + 1]; sync(); } });
+  onlyBox.addEventListener('change', () => { only = onlyBox.checked; fill(); sync(); });
   whenBox.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { when = b.dataset.w; sync(); } });
+  fill();
 
   const hint = $('hint');
   if (!window.THREE) { hint.textContent = 'The 3D viewer could not load; the numbers beside it still hold.'; } else {
@@ -229,29 +427,58 @@ if (shown.length === 0) { $('viewer-band').hidden = true; } else {
       hint.textContent = 'Drag to turn · pinch or scroll to zoom';
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       const scene = new T3.Scene(), cam = new T3.PerspectiveCamera(35, 1, 0.1, 10000);
-      scene.add(new T3.HemisphereLight(0xffffff, 0x444455, 0.75));
+      // white lights only, so a face keeps its label's hue wherever it is turned (#427): the ground colour was bluish
+      // (#444455) and tinted the faces turned down; a weak light from below keeps them from going black
+      scene.add(new T3.HemisphereLight(0xffffff, 0x555555, 0.75));
       const sun = new T3.DirectionalLight(0xffffff, 0.7); sun.position.set(1, 2, 1.5); scene.add(sun);
+      const under = new T3.DirectionalLight(0xffffff, 0.3); under.position.set(-1, -2, -1.5); scene.add(under);
       const turn = new T3.Group(); turn.rotation.x = -Math.PI / 2; const spin = new T3.Group(); spin.add(turn); scene.add(spin);
-      let mesh = null, dist = 100, rad = 30, yaw = 0.6, pitch = 0.45;
+      let mesh = null, faceOf = null, dist = 100, rad = 30, yaw = 0.6, pitch = 0.45;
       // fit the bounding sphere in the narrower of the two fields of view
       const fit = () => { const v = cam.fov * Math.PI / 360, h = Math.atan(Math.tan(v) * cam.aspect); dist = rad / Math.sin(Math.min(v, h)) * 1.1; };
       const bg = () => { const s = getComputedStyle(box).backgroundColor; renderer.setClearColor(new T3.Color(s.startsWith('rgb') ? s : '#f4f6f9')); };
       const place = () => { cam.position.set(dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw)); cam.lookAt(0, 0, 0); };
       const draw = () => { place(); renderer.render(scene, cam); };
       const size = () => { const w = box.clientWidth, h = box.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); fit(); bg(); draw(); };
+      // each vertex takes its own face's colour; with a face lit, the other faces are drawn pale grey
+      const DIM = new T3.Color(0.78, 0.79, 0.82);
+      light = f => {
+        if (!mesh) return;
+        const a = mesh.geometry.getAttribute('color'), cc = new T3.Color(), cols = new Map();
+        for (let i = 0; i < faceOf.length; i++) {
+          const k = faceOf[i];
+          if (!cols.has(k)) cols.set(k, f === null || f === k ? cc.clone().set(pal(k)) : DIM);
+          const c = cols.get(k); a.setXYZ(i, c.r, c.g, c.b);
+        }
+        a.needsUpdate = true; draw();
+      };
       show = m => {
-        if (mesh) { turn.remove(mesh); mesh.geometry.dispose(); mesh = null; }
+        if (mesh) { turn.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; }
         if (!m || !m.mesh) { draw(); return; }
-        const M = m.mesh, g = new T3.BufferGeometry();
-        g.setAttribute('position', new T3.Float32BufferAttribute(M.v, 3));
-        g.setIndex(M.t);
-        const col = new Float32Array(M.v.length), cc = new T3.Color();
-        M.f.forEach((f, k) => { cc.set(pal(f)); for (let j = 0; j < 3; j++) { const v = M.t[3 * k + j]; col[3 * v] = cc.r; col[3 * v + 1] = cc.g; col[3 * v + 2] = cc.b; } });
-        g.setAttribute('color', new T3.BufferAttribute(col, 3));
+        // Each face gets its own copy of its border vertices (#427): the view mesh shares them between neighbouring faces,
+        // so a colour per vertex would blend the two faces across every triangle at their border, and normals averaged
+        // over both faces would round the sharp edge between them. Split per face, the colour is flat on each face and
+        // the normals are smooth inside a curved face and crisp at the edges between faces, as in the editor.
+        const M = m.mesh, nv = M.v.length / 3, at = new Map(), pos = [], idx = new Array(M.t.length);
+        faceOf = [];
+        for (let k = 0; k < M.f.length; k++) {
+          const f = M.f[k];
+          for (let j = 0; j < 3; j++) {
+            const v = M.t[3 * k + j], key = f * nv + v;
+            let n = at.get(key);
+            if (n === undefined) { n = faceOf.length; at.set(key, n); faceOf.push(f); pos.push(M.v[3 * v], M.v[3 * v + 1], M.v[3 * v + 2]); }
+            idx[3 * k + j] = n;
+          }
+        }
+        const g = new T3.BufferGeometry();
+        g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.setAttribute('color', new T3.BufferAttribute(new Float32Array(pos.length), 3));
         g.computeVertexNormals(); g.computeBoundingSphere();
         const s = g.boundingSphere; g.translate(-s.center.x, -s.center.y, -s.center.z);
         mesh = new T3.Mesh(g, new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, side: T3.DoubleSide }));
-        turn.add(mesh); rad = s.radius; fit(); cam.near = s.radius / 50; cam.far = s.radius * 50; cam.updateProjectionMatrix(); draw();
+        turn.add(mesh); rad = s.radius; fit(); cam.near = s.radius / 50; cam.far = s.radius * 50; cam.updateProjectionMatrix();
+        light(lit);
       };
       const pts = new Map(); let pinch = 0;
       cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [ e.clientX, e.clientY ]); });
@@ -274,5 +501,291 @@ if (shown.length === 0) { $('viewer-band').hidden = true; } else {
 }
 }
 </script>
+<!--change-->
+<script>
+{
+// the change band (#364): the files a docs-only change touches, and the docs-only gate's result in the figures and
+// under "The gate"; every value is set as text
+const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
+const C = D.change, $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const n = C.files.length, num = v => v === null ? '—' : String(v);
+$('change-none').textContent = 'No code, test, tool or app changed: every file is docs.';
+$('change-lead').textContent = n + (n === 1 ? ' file' : ' files') + ' changed against ' + C.onto + ' (' + C.base.short + ')' + (C.parts ? '.' : ', so no part was built and there is no 3D viewer.');
+$('change-rule').textContent = 'Docs are Markdown anywhere, anything under docs/, and images outside a src/ folder: the rule the gate itself uses (scripts/docs-only.mjs). "—" marks a file git does not count in lines.';
+$('change-files').querySelector('tbody').append(...C.files.map(f => {
+  const tr = el('tr'), cell = (l, cls, t) => { const td = el('td', { className: cls, textContent: t }); td.dataset.l = l; return td; };
+  tr.append(cell('File', '', f.file), cell('Lines added', 'n', num(f.added)), cell('Lines removed', 'n', num(f.removed)));
+  return tr;
+}));
+const fig = (b, s) => $('figs').append(el('div', { className: 'fig1' }, el('b', { textContent: b }), el('span', { textContent: s })));
+fig(String(n), (n === 1 ? 'file' : 'files') + ' changed, all docs');
+if (C.gate) {
+  fig('0 specs', 'docs only: ' + C.gate.summary.replace(/; 0 specs, docs only$/, ''));
+  $('gate').textContent = 'The gate log ' + C.gate.log + ': ' + C.gate.summary + '. ' + (X.gate || '');
+}
+}
+</script>
+<!--/change-->
+<!--configurator-->
+__CONFIGURATOR__
+<!--/configurator-->
+<!--scene-file-->
+<script>__VIEWER__</script>
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const S = D.sceneFile, $ = id => document.getElementById(id);
+// every value from the data is set as text, never as markup
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const unbase64 = b => { const t = atob(b), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out; };
+const size = n => n < 1024 ? n + ' bytes' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(2) + ' MB';
+const glb = unbase64(S.glb), bin = unbase64(S.bin), gltf = new TextEncoder().encode(S.gltf);
+$('scene-lead').textContent = 'This is the scene of ' + S.name + ' as the library writes it: a glTF 2.0 file, which any glTF viewer opens. It is drawn below by three.js\'s own glTF loader, with no nurbs-ts code: the faces with their edges and seams, and the name of the face under the pointer or the finger, read from the file\'s own extensions. This page loads nothing from the network for it.';
+const files = [ [ S.name + '.glb', glb, 'model/gltf-binary' ], [ S.name + '.gltf', gltf, 'model/gltf+json' ], [ S.name + '.bin', bin, 'application/octet-stream' ] ];
+$('scene-downloads').append(...files.map(f => {
+  const b = el('button', { type: 'button', textContent: 'Download ' + f[0] });
+  b.addEventListener('click', () => {
+    const a = el('a', { href: URL.createObjectURL(new Blob([ f[1] ], { type: f[2] })), download: f[0] });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  });
+  return b;
+}));
+$('scene-sizes').textContent = files.map(f => f[0] + ': ' + size(f[1].length)).join(' · ') + '. The .gltf names ' + S.name + '.bin as its buffer, so keep the two files together.';
+let handle = null;
+const error = m => { $('scene-error').textContent = m; };
+const draw = loaded => {
+  if (handle === null) handle = SceneViewer.mount($('scene-cv'), $('scene-label'), loaded); else handle.show(loaded);
+  $('scene-hint').textContent = handle === null ? '' : 'Drag to turn · pinch or scroll to zoom · point at a face';
+};
+// Each load (the embedded file, then each selection) takes the next generation before it reads anything; only the latest
+// may draw or write its error, so a slow earlier file that finishes, or fails, after a later one changes nothing.
+let generation = 0;
+const open = async read => {
+  const mine = ++generation;
+  error('');
+  try {
+    if (typeof SceneViewer === 'undefined') throw new Error('the glTF viewer did not load');
+    const loaded = await SceneViewer.load(await read());
+    if (mine === generation) draw(loaded);
+  } catch (e) { if (mine === generation) error('This file could not be drawn: ' + String(e && e.message || e)); }
+};
+open(async () => ({ glb }));
+$('scene-input').addEventListener('change', e => {
+  const list = [ ...e.target.files ], by = ext => list.find(f => f.name.toLowerCase().endsWith(ext));
+  if (list.length === 0) return;
+  if (by('.glb')) return open(async () => ({ glb: new Uint8Array(await by('.glb').arrayBuffer()) }));
+  if (by('.gltf') && by('.bin')) return open(async () => ({ gltf: await by('.gltf').text(), bin: new Uint8Array(await by('.bin').arrayBuffer()), binName: by('.bin').name }));
+  generation++;
+  error(by('.gltf') ? 'Pick the .gltf together with the .bin it names.' : 'Pick a .glb, or a .gltf together with its .bin.');
+});
+}
+</script>
+<!--/scene-file-->
+<!--speed-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const S = D.speed, rows = S.samples;
+const ms = x => x.toFixed(x < 10 ? 2 : 1), pct = x => (100 * x).toFixed(2) + '%';
+const sp = x => ms(x.median) + ' (' + ms(x.p25) + ' to ' + ms(x.p75) + ')';
+const kb = n => n < 1024 ? n.toFixed(0) + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(2) + ' MB';
+const tick = (ok, why) => ok ? el('span', { className: 'yes', textContent: '\u2713' }) : el('span', {}, el('span', { className: 'no', textContent: '\u2717' }), why ? el('span', { className: 'diff', textContent: why }) : '');
+const orders = o => [ [ 'before first', o.beforeFirst ], [ 'after first', o.afterFirst ] ].map(([ n, x ]) => el('span', { className: 'diff', textContent: n + ' (' + x.runs + ' runs): ' + ms(x.before) + ' \u2192 ' + ms(x.after) + ' ms, ' + (x.added >= 0 ? '+' : '') + pct(x.added) }));
+const timed = rows.filter(r => r.edit !== null), over = timed.filter(r => !r.addedOk), notTimed = rows.filter(r => r.edit === null);
+const sign = x => (x >= 0 ? '+' : '') + pct(x), T = S.selfTest;
+const selfTest = T ? 'Before any verdict, the self-test timed the after build against itself, as two builds are timed, on each sample whose edit takes under a second; each order must read within ' + pct(T.tol) + ' of 0% for the table to give verdicts. It read: ' + T.rows.map(t => '"' + t.title + '" ' + sign(t.beforeFirst) + ' with the first copy first, ' + sign(t.afterFirst) + ' with the second first (' + t.runs + ' runs)').join('; ') + '.' : '';
+$('speed-lead').textContent = 'Measured in Node, on ' + S.machine.cpu + ' (' + S.machine.cores + ' cores, Node ' + S.machine.node + '), the engine as the editor drives it: one engine per sample and build, each build in a Node process of its own, kept across edits, from sending an edited document to receiving the reply that redraws the picture (the result, or the shelf for a document with a shelf view). Each row is the median of ' + S.runs + ' runs (after ' + S.warmups + ' discarded), with the 25th to 75th percentile in brackets; each run edits the document to a value never evaluated before, and the builds take turns, before then after and after then before, each first in half of the runs, so that drift falls on both. Before is ' + S.before.short + ' (main before the scene), after is ' + S.commit.short + '. The verdict is what the after build adds to the edit, balanced over the order the builds ran in: the median of the paired differences (after minus before, run by run) of the runs where the before build ran first, and the same of the runs where the after build ran first, averaged, over the before median, at most ' + pct(S.limit) + '. Each order\'s own medians are shown under the verdict: they should agree, and when they do not, the order the builds ran in moved the times. Both builds\' processes run ' + (S.gc === 'v8' ? 'V8\'s own garbage collection schedule' : 'V8\'s predictable garbage collection schedule' + (S.gc === 'single' ? ', on one thread' : '') + ', which follows the allocations and not the clock') + '; the tool pauses ' + S.pause + ' ms before each edit of either build, and splits each sample\'s runs over ' + S.processes + ' pair' + (S.processes === 1 ? '' : 's') + ' of new processes, since two processes of one build can differ in speed for their whole life (see docs/check-pages.md, How speed is measured). ' + selfTest + ' Beside it, for information, the scene\'s share is measured inside each run: the time spent building the glTF scene (the edges, the split per face and its normals, the corners whose exact normal is not their vertex\'s, the glTF JSON and its buffer), over the rest of that same run\'s time, balanced the same way (the mean of the two orders\' medians), with the 25th to 75th percentile of all runs in brackets. ' +
+  (over.length ? over.length + ' of ' + timed.length + ' samples are over ' + pct(S.limit) + ': ' + over.map(r => r.title).join('; ') + '.' : 'All ' + timed.length + ' timed samples are at most ' + pct(S.limit) + '.') + (notTimed.length ? ' Not timed: ' + notTimed.map(r => r.title + ' (' + r.reason + ')').join('; ') + '.' : '');
+const heads = [ 'Sample', 'Before, ms', 'After, ms', 'After minus before, ms', 'Added to the edit', 'The scene\'s own share', 'Bytes handed over, before', 'Bytes handed over, after', 'Handed over, not cloned' ];
+$('speed-table').querySelector('thead tr').append(...heads.map((h, i) => el('th', { className: i && i < 8 ? 'n' : '', textContent: h })));
+const body = $('speed-table').querySelector('tbody');
+const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...kids); td.dataset.l = l; return td; };
+rows.forEach(r => {
+  const tr = el('tr');
+  tr.append(cell(heads[0], '', r.title, r.edit === null ? '' : el('span', { className: 'diff', textContent: 'edits ' + r.edit.path + (r.edit.given ? ' (named by hand, ' + (typeof r.edit.base === 'string' ? 'its first number' : 'a number') + ')' : '') })));
+  if (r.edit === null) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: r.reason })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
+  tr.append(cell(heads[1], 'n', sp(r.before)), cell(heads[2], 'n', sp(r.after)),
+    cell(heads[3], 'n', ms(r.diff) + ' (' + (r.diff >= 0 ? '+' : '') + pct(r.diff / r.before.median) + ')', el('span', { className: 'diff', textContent: 'pairs: ' + sp(r.pairDiff) })),
+    cell(heads[4], r.addedOk ? '' : 'chg', el('span', {}, (r.added >= 0 ? '+' : '') + pct(r.added) + ' '), tick(r.addedOk, r.addedOk ? '' : 'over ' + pct(S.limit)), ...orders(r.orders)),
+    cell(heads[5], 'n', pct(r.share.balanced) + ' (' + pct(r.share.p25) + ' to ' + pct(r.share.p75) + ')'),
+    cell(heads[6], 'n', kb(r.bytes.before.total)),
+    cell(heads[7], 'n', kb(r.bytes.after.total), el('span', { className: 'diff', textContent: 'the scene: ' + kb(r.bytes.after.scene) + ', for ' + r.bytes.after.triangles.toLocaleString('en-GB') + ' triangles (a corner\'s exact normal is written only where it is not its vertex\'s)' })),
+    cell(heads[8], r.transferred.ok ? '' : 'chg', tick(r.transferred.ok, r.transferred.reason)));
+  body.append(tr);
+});
+$('speed-split').textContent = 'The per-face split is moved, not added: the editor draws the scene\'s split instead of splitting on the page, so the share here counts the split in full, while the page\'s own split, which it replaces, is not in these Node times at all (the browser\'s times, where it was, are in the next band when this page has it). The share is not the whole cost of the scene: it times only the scene\'s building, and the memory that building leaves to collect, and the hand-over of its bytes, fall outside it. They show in After minus before, which is the whole difference between the builds (with its percentage of Before) and is noise when it is within the spread of the pairs.' +
+  (S.viewer ? ' The viewer\'s examples have no row here: their scene is written by the viewer\'s own worker, with no build before to compare in Node; the scene\'s own time for each (ViewScene.of and Scenes.transfer, ' + S.viewer.runs + ' runs after ' + S.viewer.warmups + ' discarded, at ' + S.viewer.commit.short + ') is what the browser band divides.' : '');
+$('speed-meaning').textContent = 'Bytes handed over are those of the buffers in the replies up to and including the redraw reply, in the timed run that is in the middle by total bytes. Handed over, not cloned: in every reply of every run, each array\'s buffer (the flat arrays and the scene\'s) was in the transfer list once and read 0 bytes after the post. This is one machine and Node, not the browser.';
+}
+</script>
+<!--/speed-->
+<!--times-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const S = D.times, rows = S.rows;
+const ms = x => x.toFixed(x < 10 ? 2 : 1), pct = x => (100 * x).toFixed(2) + '%';
+const sp = x => ms(x.median) + ' (' + ms(x.p25) + ' to ' + ms(x.p75) + ')';
+const tick = (ok, why) => ok ? el('span', { className: 'yes', textContent: '\u2713' }) : el('span', {}, el('span', { className: 'no', textContent: '\u2717' }), why ? el('span', { className: 'diff', textContent: why }) : '');
+const orders = o => [ [ 'before first', o.beforeFirst ], [ 'after first', o.afterFirst ] ].map(([ n, x ]) => el('span', { className: 'diff', textContent: n + ' (' + x.runs + ' runs): ' + ms(x.before) + ' \u2192 ' + ms(x.after) + ' ms, ' + (x.added >= 0 ? '+' : '') + pct(x.added) }));
+const APP = { editor: 'The editor', viewer: 'The viewer' };
+const timed = rows.filter(r => !r.refused), bad = timed.filter(r => !r.ok), refused = rows.filter(r => r.refused);
+const T = S.selfTest, sign = x => (x >= 0 ? '+' : '') + pct(x);
+const selfTest = T ? ' Before any row, the self-test timed the after build against itself, two browsers of it, as two builds are timed, on ' + T.rows.map(t => '"' + t.title + '", ' + t.runs + ' runs: it read ' + sign(t.beforeFirst) + ' in the runs where the first browser ran first and ' + sign(t.afterFirst) + ' in the others').join('; ') + ', within ' + pct(T.tol) + ' of 0% in both orders, as it must be for the band to give verdicts.' : '';
+const sceneAt = [ S.sceneTimes.commit ? 'the editor\'s at ' + S.sceneTimes.commit.short : null, S.sceneTimes.viewer ? 'the viewer\'s at ' + S.sceneTimes.viewer.short : null ].filter(x => x).join(', ');
+$('times-lead').textContent = 'Measured in ' + S.chrome + ', headless, with WebGL drawn by SwiftShader (' + S.flags.join(' ') + '), in a ' + S.window.width + ' by ' + S.window.height + ' window, on ' + S.machine.cpu + ' (' + S.machine.cores + ' cores). For each sample, one browser per build, each on a fresh profile, opened the sample; then ' + S.warmups + ' edits per build were discarded and ' + S.runs + ' were timed, the builds taking turns (before then after, then after then before, each first in half of the runs), the other build\'s page set aside meanwhile (its window minimized, so that it draws nothing). Each edit is made from outside, through the app\'s own control: in the editor, the field that shows the number (or text) the Node table edits is focused, its text replaced with the value of that run (times 1 + k/1000, as in Node) and committed with the Enter key, and the page must send exactly that value; in the viewer, the example is chosen again in its menu. The time runs from the app\'s request to its worker to the end of the first drawing after the reply that redraws (the editor\'s result, or shelf; the viewer\'s answer), the drawing waited for with WebGL\'s finish(), less the time the page only waited for the animation frame it drew in. Before is ' + S.before.commit.short + ' (main before the scene), after is ' + S.after.commit.short + '. The verdict is what the after build adds to the edit, balanced over the order the builds ran in: the mean of the median paired difference of the runs where the before build ran first and of those where the after build ran first, over the before median, at most ' + pct(S.limit) + '; each order\'s own medians are shown under it. The scene\'s share is its own time measured in Node for the same edit (' + S.sceneTimes.file + ': ' + sceneAt + '; for the editor, the mean of the two orders\' medians) over the browser\'s after time, balanced the same way (the mean of the two orders\' after medians), minus it, also at most ' + pct(S.limit) + '.' + selfTest + ' ' +
+  (bad.length || refused.length ? (bad.length ? bad.length + ' of ' + timed.length + ' rows are not within ' + pct(S.limit) + ': ' + bad.map(r => r.title + ' (' + r.why.join('; ') + ')').join('; ') + '. ' : '') + (refused.length ? 'Not timed: ' + refused.map(r => r.title + ' (' + r.refused + ')').join('; ') + '.' : '') : 'All ' + timed.length + ' rows are within ' + pct(S.limit) + ', on both counts.');
+const heads = [ 'Sample', 'Before, ms', 'After, ms', 'After minus before, ms', 'Added to the edit', 'The scene, in Node, ms', 'The scene\'s share', 'From the reply to the drawn picture, ms: before \u2192 after' ];
+const table = $('times-table'), body = el('tbody');
+table.append(el('thead', {}, el('tr', {}, ...heads.map((h, i) => el('th', { className: i && i < 7 ? 'n' : '', textContent: h })))), body);
+const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...kids); td.dataset.l = l; return td; };
+const how = r => r.app === 'viewer' ? 'chooses the example again in its menu' : r.edit.how === 'field' ? 'types into the field of ' + r.edit.path + (r.edit.given ? ' (named by hand in the Node table)' : '') : 'timed on opening: no field shows ' + (r.edit.path || 'a number of it');
+rows.forEach(r => {
+  const tr = el('tr');
+  // a note the replies carried (a shelf whose some outputs failed is drawn with the others, and timed), once when both builds gave it
+  const notes = (r.notes || []).map(n => n.replace(/^(before|after): /, '')), said = [ ...new Set(notes) ].map(n => (notes.filter(x => x === n).length > 1 ? 'on both builds: ' : '') + n);
+  tr.append(cell(heads[0], '', (APP[r.app] || r.app) + ': ' + r.title, el('span', { className: 'diff', textContent: r.refused ? '' : how(r) }), ...said.map(n => el('span', { className: 'diff', textContent: 'Note: ' + n }))));
+  if (r.refused) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: 'Not timed: ' + r.refused })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
+  const addOk = r.added <= S.limit, shareOk = r.share !== null && r.share <= S.limit;
+  tr.append(cell(heads[1], 'n', sp(r.before)), cell(heads[2], 'n', sp(r.after)),
+    cell(heads[3], 'n', ms(r.diff) + ' (' + (r.diff >= 0 ? '+' : '') + pct(r.diff / r.before.median) + ')', el('span', { className: 'diff', textContent: 'pairs: ' + sp(r.pairDiff) })),
+    cell(heads[4], addOk ? '' : 'chg', el('span', {}, (r.added >= 0 ? '+' : '') + pct(r.added) + ' '), tick(addOk, addOk ? '' : 'over ' + pct(S.limit)), ...orders(r.orders)),
+    cell(heads[5], 'n', r.sceneMs === null ? '\u2014' : ms(r.sceneMs)),
+    cell(heads[6], shareOk ? '' : 'chg', el('span', {}, r.share === null ? '' : pct(r.share) + ' '), tick(shareOk, shareOk ? '' : r.share === null ? 'no scene time measured in Node' : 'over ' + pct(S.limit))),
+    cell(heads[7], 'n', ms(r.page.before.median) + ' \u2192 ' + ms(r.page.after.median)));
+  body.append(tr);
+});
+$('times-split').textContent = 'The last column is the page\'s own part, from the reply to the end of the drawing: before the scene, the editor split each mesh per face on the page here; now the scene arrives split, so that work moved into the scene\'s building, which the share counts in full, and After minus before is the whole difference between the builds, the split moved and not added. The share is below the one in Node because the browser\'s time also holds the page\'s work and the drawing.';
+$('times-limits').textContent = 'Limits: one machine and one Chrome version; SwiftShader draws on the processor, so the drawing takes longer than on a graphics card and the share is smaller than it would be there; the editor\'s first picture after an edit is the result\'s mesh, and the finer mesh that follows it (refine) is not timed, as in Node; the wait for the animation frame, left out, was ' + ms(Math.max(...timed.map(r => Math.max(r.wait.before.median, r.wait.after.median)), 0)) + ' ms at most as a median (times.json keeps each run\'s time with it, as raw).';
+}
+</script>
+<!--/times-->
+<!--scenes-->
+<script>
+{
+const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const rows = D.scenes.rows, name = r => { const d = D.docs.find(x => x.file === r.file); return (((X.labels || {})[r.out]) || ((d ? d.name : r.file) + ' \u00b7 ' + r.out)) + (r.kind ? ' \u00b7 ' + r.kind : ''); };
+const RESULTS = [ [ 'oneNamePerTriangle', 'One face name per triangle' ], [ 'sameAsEditor', 'Bytes the editor gets' ], [ 'cornerNormals', 'Every corner\'s exact normal' ], [ 'roundTrip', 'Saved and read back' ], [ 'valid', 'Valid glTF' ] ];
+const COUNTS = [ [ 'Triangles', 'triangles' ], [ 'Engine vertices', 'engineVertices' ], [ 'Scene vertices', 'vertices' ], [ 'Faces', 'faces' ], [ 'Edge segments', 'edgeSegments' ], [ 'Seam segments', 'seamSegments' ], [ '.glb bytes', 'glbBytes' ] ];
+const n = x => x === undefined || x === null ? '\u2014' : x.toLocaleString('en-GB');
+const full = rows.filter(r => r.error === undefined && RESULTS.every(k => r.results[k[0]].ok === true));
+const bad = rows.filter(r => r.error !== undefined || RESULTS.some(k => r.results[k[0]].ok === false));
+$('scenes-lead').textContent = full.length + ' of ' + rows.length + ' rows have all five ticks' + (bad.length ? '; ' + bad.length + ' ' + (bad.length === 1 ? 'row has' : 'rows have') + ' a cross or a refusal, shown below with the reason' : '') + '. A row is one output\'s analysis mesh or its view mesh, as the engine packs it, made into a glTF part. ' +
+  (D.scenes.compared === 'before' ? 'The editor\'s bytes are those of the build before (' + D.before.short + ').' : 'No build before was given: the editor\'s bytes are compared only where the engine\'s mesh matches the digest recorded before the phase.');
+const head = $('scenes-table').querySelector('thead tr'), body = $('scenes-table').querySelector('tbody');
+head.append(...[ [ 'Part', false ], ...COUNTS.map(c => [ c[0], true ]), ...RESULTS.map(k => [ k[1], false ]), [ 'Corners apart (information)', true ] ].map(h => el('th', { className: h[1] ? 'n' : '', textContent: h[0] })));
+const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...kids); td.dataset.l = l; return td; };
+rows.forEach(r => {
+  const tr = el('tr');
+  tr.append(cell('Part', '', name(r)));
+  if (r.error !== undefined) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: 'Refused: ' + r.error })); td.colSpan = COUNTS.length + RESULTS.length + 1; tr.append(td); body.append(tr); return; }
+  COUNTS.forEach(c => tr.append(cell(c[0], 'n', n(r[c[1]]))));
+  RESULTS.forEach(k => {
+    const x = r.results[k[0]];
+    tr.append(cell(k[1], x.ok === false ? 'chg' : '', el('span', { className: x.ok === true ? 'yes' : x.ok === false ? 'no' : '', textContent: x.ok === true ? '\u2713' : x.ok === false ? '\u2717' : 'not compared' }), x.reason ? el('span', { className: 'diff', textContent: x.reason }) : ''));
+  });
+  tr.append(cell('Corners apart (information)', 'n', r.cornersApart === undefined ? '\u2014' : n(r.cornersApart) + (r.cornersApart ? ' (up to ' + r.maxAngle.toFixed(3) + '\u00b0)' : '')));
+  body.append(tr);
+});
+const apart = rows.filter(r => r.cornersApart);
+$('scenes-apart').textContent = 'Corners apart is information, not a result: ' + apart.reduce((s, r) => s + r.cornersApart, 0).toLocaleString('en-GB') + ' triangle corners in ' + apart.length + ' rows have an exact normal that differs from the one drawn at their vertex (the drawn normal stays one per face and vertex, as the editor draws it; the exact one travels beside it, bit for bit)' + (apart.length ? ', the largest difference being ' + Math.max(...apart.map(r => r.maxAngle)).toFixed(3) + '\u00b0' : '') + '.';
+const skipped = {};
+rows.forEach(r => { if (r.error === undefined) RESULTS.forEach(k => { const x = r.results[k[0]]; if (x.ok === null) (skipped[x.reason] = skipped[x.reason] || []).push(k[1] + ' of ' + name(r)); }); });
+$('scenes-notcompared').textContent = Object.keys(skipped).length === 0 ? 'Every result was compared.' : 'Not compared: ' + Object.keys(skipped).map(w => skipped[w].length + ' results (' + w + ')').join('; ') + '.';
+const codes = (kind) => { const t = {}; rows.forEach(r => { if (r.validator) Object.entries(r.validator.codes[kind]).forEach(([ c, k ]) => { t[c] = (t[c] || 0) + k; }); }); return Object.keys(t).length ? Object.entries(t).sort().map(([ c, k ]) => c + ' ' + k).join(', ') : 'none'; };
+$('scenes-codes').textContent = 'Khronos glTF Validator, over all rows: warnings by code: ' + codes('warnings') + '; informations by code: ' + codes('informations') + '. It reports EXT_mesh_features and EXT_structural_metadata as extensions it does not know (UNSUPPORTED_EXTENSION), so it does not check them; test/testScene.cjs checks their rules.';
+$('scenes-meaning').textContent = 'One face name per triangle: the three vertices of every triangle carry one feature ID, below the number of names. Bytes the editor gets: the part\'s vertices, drawn normals and face names equal, bit for bit, what the engine sends the editor, split as the editor splits it. Every corner\'s exact normal: the normal kept for each triangle corner equals the engine\'s own normal for that corner, bit for bit. Saved and read back: the .glb, and the .gltf with its .bin, read back give every array and field as written, and writing again gives the same bytes. Valid glTF: the Khronos glTF Validator reports 0 errors on the .glb.';
+}
+</script>
+<!--/scenes-->
+<!--screens-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const S = D.screens;
+const words = n => n === 1 ? '1 pixel differs' : n + ' pixels differ';
+const png = b64 => 'data:image/png;base64,' + b64;
+const NAMES = { editor: [ 'The editor', 'sample', 'samples' ], viewer: [ 'The viewer', 'example', 'examples' ], playground: [ 'The playground', 'sample', 'samples' ] };
+const LV = S.levels;
+const ruleLine = r => r.differing === 0 ? 'Rule (a): passes; the pictures are identical.' : 'Rule (a): ' + (r.pass ? 'passes' : 'fails') + ': ' + r.over + ' over ' + LV + ' levels, ' + r.offEdge + ' off an edge, ' + r.wide + ' in a patch wider than 1 pixel, ' + r.faint + ' faint on a 1-pixel edge; ' + r.failing + ' failing.';
+const all = S.apps.flatMap(a => a.samples), changed = all.filter(s => s.missing || s.refused || s.differing !== 0);
+// the page's verdict on rule (a): one failing pair, a pair whose pictures differ in size, or one not shot fails the page
+const failing = all.filter(s => s.refused || (!s.missing && (s.sizes || (s.rule && !s.rule.pass))));
+$('screens-verdict').textContent = failing.length === 0 ? '\u2713 Rule (a) passes on every pair compared.' : '\u2717 Rule (a) fails the page: ' + failing.length + ' of ' + all.length + ' pairs fail (' + failing.map(s => s.title).join('; ') + ').';
+$('screens-verdict').className = 'verdict' + (failing.length === 0 ? '' : ' fails');
+$('screens-lead').textContent = all.length + ' pairs of pictures, ' + (changed.length === 0 ? 'and in every pair 0 pixels differ.' : changed.length + ' of them not identical (marked below).') +
+  (S.beforeChrome ? ' Before is the build ' + S.before.commit.short + ' shot in ' + S.beforeChrome + ', after is the build ' + S.after.commit.short + ' shot in ' + S.chrome + (S.before.commit.sha === S.after.commit.sha ? ': the same pages in two browsers' : '') + '. Each picture is the 3D view only (not the panels), shot' : ' Before is the build of main at ' + S.before.commit.short + ', after is ' + S.after.commit.short + '. Each picture is the 3D view only (not the panels), shot in ' + S.chrome) + ', headless, with WebGL drawn by SwiftShader (' + S.flags.join(' ') + '), in a ' + S.window.width + ' by ' + S.window.height + ' window at device scale 1, once the app had answered and drawn. ' + (S.repeat > 1 ? 'Each build was shot ' + S.repeat + ' times, each time in a new browser, and its ' + S.repeat + ' shots were identical before the pair was compared. ' : 'Each build was shot once for this page; how far the same build gives the same picture is checked by shooting it several times (docs/check-pages.md). ') + 'The count is of pixels whose colour differs in any channel, with no tolerance.';
+for (const a of S.apps) {
+  const n = NAMES[a.app] || [ a.app, 'sample', 'samples' ];
+  const box = el('div', { className: 'app-pairs' });
+  for (const s of a.samples) {
+    const fig = el('div', { className: 'pair' }, el('h4', { textContent: s.title }));
+    if (s.missing) { fig.append(el('p', { className: 'count changed', textContent: 'Not in the ' + s.missing + ' build.' })); box.append(fig); continue; }
+    if (s.refused) { fig.append(el('p', { className: 'count changed', textContent: 'Could not be shot: ' + s.refused })); box.append(fig); continue; }
+    const pic = (b64, label) => el('figure', {}, el('img', { src: png(b64), alt: label + ': ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: label }));
+    fig.append(el('div', { className: 'two-up' }, pic(s.beforePng, S.beforeChrome ? 'before (' + S.beforeChrome + ')' : 'before (main ' + S.before.commit.short + ')'), pic(s.afterPng, S.beforeChrome ? 'after (' + S.chrome + ')' : 'after')));
+    fig.append(el('p', { className: 'count' + (s.differing === 0 ? '' : ' changed'), textContent: s.sizes ? 'The pictures differ in size: ' + s.sizes : words(s.differing) }));
+    if (s.sizes) fig.append(el('p', { className: 'rule fails', textContent: 'Rule (a): fails: the pictures differ in size.' }));
+    if (s.diffPng) fig.append(el('figure', { className: 'diffpic' }, el('img', { src: png(s.diffPng), alt: 'the differing pixels of ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: 'the differing pixels, in red' })));
+    if (s.rule) fig.append(el('p', { className: 'rule' + (s.rule.pass ? '' : ' fails'), textContent: ruleLine(s.rule) }));
+    if (s.rulePng) fig.append(el('figure', { className: 'diffpic' }, el('img', { src: png(s.rulePng), alt: 'rule (a) on ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: 'rule (a): failing pixels in red, circled; faint edge pixels in blue' })));
+    if (s.pixels) fig.append(el('p', { className: 'px', textContent: 'Differing pixels (x, y: levels' + (s.pixels.length < s.differing ? ', the first ' + s.pixels.length + ' of ' + s.differing : '') + '): ' + s.pixels.map(p => p.x + ', ' + p.y + ': ' + p.d + (p.edge && !p.wide && p.d <= LV ? ' faint' : '')).join('; ') }));
+    if (s.explain) fig.append(el('p', { className: 'why', textContent: 'Why it differs: ' + s.explain.cause + ' Shown by: ' + s.explain.trace }));
+    box.append(fig);
+  }
+  $('screens-apps').append(el('h3', { textContent: n[0] + ': ' + a.samples.length + ' ' + (a.samples.length === 1 ? n[1] : n[2]) }), box);
+}
+if (D.explained) $('screens-lead').textContent += ' The target is 0 differing pixels; every pair that differs carries its written cause and trace, from ' + D.explained.file + (D.explained.required ? ' (the page refuses to build while one has none, and while any pair fails rule (a): an explanation never makes a failing pair pass).' : '.');
+$('screens-limits').textContent = 'Limits: one machine and one Chrome version; SwiftShader draws on the CPU, not on your GPU, so a difference only a GPU shows is not seen; the 3D view only, not the panels around it; the web fonts are not loaded (the network is off for the shots), so any text inside the view is in the fallback font on both sides.';
+}
+</script>
+<!--/screens-->
+<!--rule-demo-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const R = D.ruleDemo, png = b64 => 'data:image/png;base64,' + b64;
+$('rule-words').textContent = 'The rule (the owner\'s rule (a) on #195): a pixel may differ by at most ' + R.levels + ' levels out of 255 in any channel, and only on a 1-pixel edge. A pixel is an edge pixel when the colour steps by ' + R.edgeStep + ' levels or more between it and one of its 8 neighbours, before or after. A difference wider than 1 pixel is caught as any 2 by 2 square of differing pixels. The verdict is strict: one failing pixel fails the pair. Both numbers are fixed here, before any picture of the new drawing code exists.';
+$('rule-target').textContent = 'Passing is not the aim: with the same renderer the target is 0 differing pixels. A pair that differs at all is listed pixel by pixel and carries its written cause and the trace that shows it; the page refuses to build while one has none. Below, four hand-made pictures (a grey square on white, 32 by 32, enlarged) show each case, with the counts computed by the same code that judges the apps.';
+for (const p of R.pairs) {
+  const r = p.rule, pic = (b64, label) => el('figure', {}, el('img', { src: png(b64), alt: label + ': ' + p.title, width: p.width, height: p.height, style: 'image-rendering:pixelated' }), el('figcaption', { textContent: label }));
+  $('rule-pairs').append(el('div', { className: 'pair' }, el('h4', { textContent: p.title }),
+    el('div', { className: 'two-up' }, pic(p.beforePng, 'before'), pic(p.rulePng, 'rule (a): red fails, blue is faint')),
+    el('p', { className: 'count' + (r.pass ? '' : ' changed'), textContent: (r.pass ? '\u2713 passes' : '\u2717 fails') + ': ' + r.differing + ' differ; ' + r.over + ' over ' + R.levels + ' levels, ' + r.offEdge + ' off an edge, ' + r.wide + ' wider than 1 pixel, ' + r.faint + ' faint on an edge' })));
+}
+}
+</script>
+<!--/rule-demo-->
+<!--same-twice-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const T = D.sameTwice, all = T.apps.flatMap(a => a.samples.map(s => Object.assign({ app: a.app }, s)));
+const bad = all.filter(s => s.missing || s.refused || s.differing !== 0);
+const med = xs => { const v = xs.slice().sort((a, b) => a - b), m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const sec = ms => (ms / 1000).toFixed(1) + ' s';
+$('same-lead').textContent = all.length + ' samples of the build ' + T.commit.short + ', each pictured in ' + 2 * T.repeat + ' fresh browsers (' + T.chrome + ', headless, WebGL 2 on SwiftShader: ' + T.flags.join(' ') + '): ' + (bad.length === 0 ? 'in every sample 0 pixels differ.' : bad.length + ' samples are not the same (marked).') + ' The time per picture runs from starting the browser to the settled picture, on a machine shared with other work.';
+const body = $('same-body');
+for (const s of all) {
+  const tr = el('tr'), td = (l, cls, t) => { const c = el('td', { className: cls, textContent: t }); c.dataset.l = l; return c; };
+  tr.append(td('App', '', s.app), td('Sample', '', s.title), td('Pixels that differ', 'n' + (s.differing === 0 ? '' : ' chg'), s.missing ? 'not in the build' : s.refused ? 'could not be shot: ' + s.refused : String(s.differing)), td('Time per picture', 'n', s.ms ? sec(med(s.ms)) + ', ' + sec(Math.max(...s.ms)) : '\u2014'));
+  body.append(tr);
+}
+}
+</script>
+<!--/same-twice-->
 </body>
 </html>

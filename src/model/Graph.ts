@@ -1,5 +1,5 @@
 import { Catalog } from "../solid/primitives/Catalog.js";
-import { Expr } from "./Expr.js";
+import { Expr } from "../core/Expr.js";
 import { Model, ModelError } from "./Model.js";
 import { ShellBuilder } from "../solid/BrepShell.js";
 import { ShellMesher } from "../solid/ShellMesher.js";
@@ -27,6 +27,9 @@ import { NurbsCurveData } from "../core/Data.js";
 import { Modify } from "../eval/Modify.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { Sketches } from "./Sketches.js";
+import type { ModelMeasure, ModelSketch, ModelSketchProfile, SolvedSketch } from "./Sketches.js";
+import type { SketchDocument } from "nurbs-ts/sketch";
 
 // Node graphs for visual programming (docs/visual-programming.md). A graph document is plain JSON: nodes keyed by
 // id, each with a type from `Graph.REGISTRY` and its input values under `in`. An input is a literal, an expression
@@ -82,9 +85,12 @@ export type GraphPort =
     | { kind : "points", label : string, value : string }
     // a planar region as JSON: `{ outer, holes }`, each a path of lines, three-point arcs and cubic Béziers or a
     // circle (`ProfileSpec`, docs/formats.md, "Profiles"), in millimetres
-    | { kind : "outline", label : string, value : ProfileSpec };
+    | { kind : "outline", label : string, value : ProfileSpec }
+    // the closed regions of a sketch (#323): always a wire from a sketch node's "regions"; optional, and `replaces` lists
+    // the ports it stands in for (the profile written out): giving both is refused
+    | { kind : "region", label : string, optional? : boolean, replaces? : Array<string> };
 
-/** A plane as a document writes it: a point and two axes (not necessarily unit or square: the consumer makes them so). */
+/** A plane as a document writes it: a point and two axes at right angles, of any length (the consumer makes them unit, and refuses axes not at right angles). */
 export interface GraphPlane { origin : [ModelValue, ModelValue, ModelValue], x : [ModelValue, ModelValue, ModelValue], y : [ModelValue, ModelValue, ModelValue] }
 
 /** A NURBS curve as a document writes it: degree, knots (clamped), control points and optional positive weights. */
@@ -99,7 +105,7 @@ export interface GraphSurfaceData {
 /** A node type: its ports, and how it compiles into model parameters or features. */
 export interface GraphNodeType {
     title : string;
-    category : "parameter" | "math" | "value" | "point" | "primitive" | "freeform" | "curve" | "surface" | "transform" | "boolean" | "finish" | "logic" | "look" | "mesh" | "component";
+    category : "parameter" | "math" | "value" | "point" | "primitive" | "freeform" | "curve" | "sketch" | "surface" | "transform" | "boolean" | "finish" | "logic" | "look" | "mesh" | "component";
     help : string;
     inputs : { [port : string] : GraphPort };
     outputs : { [port : string] : GraphWire };
@@ -116,6 +122,9 @@ export interface GraphNode {
     in? : { [port : string] : ModelValue | ProfileSpec };
     // shown on the canvas; never used in names, so renaming a node keeps its faces' names
     label? : string;
+    // for a sketch node (#323): its document, written in code (packages/sketch, docs/sketch.md). Its parameters are the
+    // node's inputs, by name, and what it publishes its outputs
+    sketch? : SketchDocument;
 }
 
 /**
@@ -133,6 +142,9 @@ export interface GraphDocument {
     meta? : { name? : string, description? : string, [key : string] : unknown };
     // the machine the solids are checked against for the verdict (`Makeable.MACHINES` key, or a machine), as in a model
     machine? : string | Machine;
+    // every sketch of the document must be fully constrained (decision D5 of #197: partial sketches are accepted unless
+    // the document asks; 507's models ask), so that a changed dimension never moves a forgotten degree of freedom
+    requireFull? : boolean;
     // the document's own components, by name: a component node with `use: "#name"` is an instance of one. Kept in the
     // document, so a file, a link or a browser's copy carries them; a component in it has no library of its own, and
     // its own "#name" instances are of the same library
@@ -168,8 +180,14 @@ export interface GraphMesh {
 
 // A document compiled whole: every parameter and feature, the feature each output names, and the node type of each
 // feature (an instance's features under their prefixed ids).
-interface Compiled { parameters : { [name : string] : ModelValue }, features : { [id : string] : ModelFeature }, outputs : { [name : string] : string },
-                     types : { [feature : string] : string }, looks : Array<GraphLook>, via : { [look : string] : string }, values : Array<GraphCompiledValue> }
+interface Compiled { parameters : { [name : string] : ModelValue | ModelMeasure }, sketches : { [id : string] : ModelSketch }, features : { [id : string] : ModelFeature }, outputs : { [name : string] : string },
+                     types : { [feature : string] : string }, looks : Array<GraphLook>, via : { [look : string] : string }, values : Array<GraphCompiledValue>,
+                     // a component's planes whose axes are expressions, left for the instance to check at its own values
+                     skews? : Array<Skew> }
+
+// A plane whose axes are expressions, checked for right angles once the parameters are known: its axes, the node and port
+// to name, and the error's text for a reason (Model.skewed).
+interface Skew { x : Array<ModelValue>, y : Array<ModelValue>, at : Where, say : ( reason : string ) => string }
 
 /** How a solid looks, set by a `look/*` node: it changes nothing that is built (docs/visual-programming.md, "Looks"). */
 export interface GraphLook {
@@ -193,6 +211,18 @@ export interface GraphLookResult {
 // Where a graph failed: the node (a path of ids through component instances: "crank1/disc"), its type and the port, or
 // the output, when the failure is theirs.
 interface Where { node? : string, type? : string, port? : string, output? : string }
+
+// a sketch's plane input: the plane z = 0 when left alone
+const SKETCH_PLANE : GraphPort = { kind : "plane", label : "plane", value : { origin : [0, 0, 0], x : [1, 0, 0], y : [0, 1, 0] }, optional : true };
+// a sketch (#323): a drawing on a plane, held by constraints and dimensions, written in code (packages/sketch). Its
+// node type is made from its document (`Graph.sketchType`): this is the type with no parameter and nothing published
+const SKETCH_TYPE : GraphNodeType = { title : "Sketch", category : "sketch",
+    help : "A flat drawing on a plane (points, segments, circles, arcs), held by constraints and dimensions and solved; its document is written in code (docs/sketch.md). "
+        + "Inputs: the plane, then each parameter of the document by its name (wired, it sets the parameter; left alone, it keeps the document's value). "
+        + "Outputs: its closed regions (wire them into Extrude, Revolve or Sweep profile: the side faces are named by the curves, boss.sk.a), the solved sketch, its report, "
+        + "and what the document publishes: a dimension's measured value, a point, a segment, a circle or an arc",
+    inputs : { plane : SKETCH_PLANE },
+    outputs : { regions : "region", sketch : "sketch", report : "text" } };
 
 /**
  * Why a graph could not be evaluated, and where, for a caller to report (#68 A6):
@@ -412,10 +442,15 @@ const mapCurve = ( c : CompiledCurve, A : Affine, name : string, fail : ( why : 
 const DRAWN = "an outline is drawn exactly only from a circle or a closed polynomial NURBS curve of degree 1 to 3, written in numbers in the plane z = 0";
 
 // the top-level keys of a graph document
-const TOP = ["version", "nodes", "outputs", "view", "meta", "machine", "components"];
+const TOP = ["version", "nodes", "outputs", "view", "meta", "machine", "components", "requireFull"];
 // the library a document's "#name" instances are of, passed down to the components compiled within it
 type Library = { [name : string] : GraphDocument };
 const ID = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// a record's own entry, or undefined for a key it does not have ("constructor" included); its type says so, which an
+// index (typed as always there) does not
+const own = <T,>( rec : { readonly [key : string] : T }, key : string ) : T | undefined => Object.prototype.hasOwnProperty.call( rec, key ) ? rec[key] : undefined;
+// an object read from JSON that is a record (not null, not an array)
+const isRecord = ( v : unknown ) : v is Record<string, unknown> => typeof v == "object" && v != null && !Array.isArray( v );
 // an output's name: an id that may also hold "-" (a part's name, "axle-washer"); never used in expressions
 const NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const REF = /^@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_ -]*))?$/;
@@ -464,6 +499,11 @@ export class Graph {
     private model = new Model();
     // the exact shells of results already meshed (a shell is slow to build), and their meshes by tolerance
     private shells = new WeakMap<BooleanResult, { shell : BrepShell, meshes : Map<string, GraphMesh> }>();
+    // whether a result's own mesh is closed (TriMesh.checkClosedManifold), with the counts it was checked at: a result
+    // from the cache is asked again on every edit (exportMesh), and the check sorts every edge of a mesh that can have
+    // millions of triangles (1.5 s of each edit of the pottery shelf, in Node, 02-08 on #194). The check reads only the
+    // triangles' corners, which a result's mesh keeps once the result is made.
+    private closed = new WeakMap<BooleanResult, { vertices : number, triangles : number, closed : boolean }>();
 
     /**
      * Evaluates a graph document (or a version 1 model document, as it is). The graph keeps what it built, so
@@ -518,7 +558,7 @@ export class Graph {
         }
         // an open result (its Booleans' mesh has open edges, as a folded sweep cut leaves) has no exact shell: its own
         // mesh is what it exports, as it is, and the "export mesh" check says it is open (#162)
-        if (given == "analysis" || (r.shell == null && !r.result.mesh.checkClosedManifold().closedManifold)) {
+        if (given == "analysis" || (r.shell == null && !this.isClosed( r.result ))) {
             return { mesh : r.result.mesh, faceNames : r.result.faceOf.map( f => r.faceNames[f] ), faceOf : r.result.faceOf, tolerance : null, deviation : null };
         }
         const T = ShellMesher.tolerance( given );
@@ -628,6 +668,15 @@ export class Graph {
         return M;
     }
 
+    // whether a result's own mesh is a closed 2-manifold, checked once per result (`closed`)
+    private isClosed( R : BooleanResult ) : boolean {
+        const m = R.mesh, c = this.closed.get( R );
+        if (c != null && c.vertices == m.vertices.length && c.triangles == m.triangles.length) return c.closed;
+        const closed = m.checkClosedManifold().closedManifold;
+        this.closed.set( R, { vertices : m.vertices.length, triangles : m.triangles.length, closed } );
+        return closed;
+    }
+
     private known( r : ModelResult ) : { shell : BrepShell, meshes : Map<string, GraphMesh> } {
         let known = this.shells.get( r.result );
         if (known == null) {
@@ -692,7 +741,7 @@ export class Graph {
             if (c.outputs[want] == null) throw new GraphError( `Graph: the document has no output "${want}" (${names.join( ", " )})`, "document", { output : want } );
             output = c.outputs[want];
         }
-        const model : ModelDocument = { version : 1, parameters : c.parameters, features : c.features, output : output };
+        const model : ModelDocument = { version : 1, parameters : c.parameters, ...(Object.keys( c.sketches ).length > 0 ? { sketches : c.sketches } : {}), features : c.features, output : output };
         if (doc.machine != null) model.machine = doc.machine;
         return { model : model, types : c.types, looks : c.looks };
     }
@@ -737,16 +786,17 @@ export class Graph {
      */
     public static hash( doc : GraphDocument ) : string {
         const lib = doc.components == null ? undefined : Object.fromEntries( Object.entries( doc.components ).map( ([k, d]) => [k, Graph.hash( d )] ) );
-        return Model.hash( Model.canonical( { version : doc.version, nodes : doc.nodes, outputs : doc.outputs, machine : doc.machine, components : lib } ) );
+        return Model.hash( Model.canonical( { version : doc.version, nodes : doc.nodes, outputs : doc.outputs, machine : doc.machine, components : lib, requireFull : doc.requireFull } ) );
     }
 
     // Compiles a whole document: every parameter, every feature, and the feature of each output (plus, for each
     // instance's output, "instance.output" to the feature inside it, without the instance's prefix). `stack`: the
     // components being compiled, outermost first, to refuse a component that uses itself.
-    private static compileAll( doc : GraphDocument, options : GraphOptions, stack : Array<string>, library : Library, needOutputs : boolean = true ) : Compiled {
+    // `inner`: a component's document, compiled for an instance, whose planes are checked by the instance (`Compiled.skews`)
+    private static compileAll( doc : GraphDocument, options : GraphOptions, stack : Array<string>, library : Library, needOutputs : boolean = true, inner : boolean = false ) : Compiled {
         const where : Where = {};
         try {
-            return Graph.compileIn( doc, options, stack, where, library, needOutputs );
+            return Graph.compileIn( doc, options, stack, where, library, needOutputs, inner );
         } catch (e) {
             if (e instanceof GraphError) throw e;
             throw new GraphError( e instanceof Error ? e.message : String( e ), where.node != null ? "node" : "document", where );
@@ -754,7 +804,7 @@ export class Graph {
     }
 
     // `compileAll`'s work, keeping in `where` the node, port or output it is at, for the error if it fails.
-    private static compileIn( doc : GraphDocument, options : GraphOptions, stack : Array<string>, where : Where, library : Library, needOutputs : boolean = true ) : Compiled {
+    private static compileIn( doc : GraphDocument, options : GraphOptions, stack : Array<string>, where : Where, library : Library, needOutputs : boolean = true, forInstance : boolean = false ) : Compiled {
         const here = ( w : Where ) => { delete where.node; delete where.type; delete where.port; delete where.output; Object.assign( where, w ); };
         if (doc.version !== 2) throw new Error( `Graph: unknown document version ${String( ( doc as { version? : unknown } ).version )}` );
         for (const k of Object.keys( doc )) if (!TOP.includes( k )) throw new Error( `Graph: "${k}" is not a key of a graph document (${TOP.join( ", " )})` );
@@ -775,6 +825,8 @@ export class Graph {
         for (const [id, n] of Object.entries( nodes )) {
             here( { node : id, type : n.type } );
             if (!ID.test( id )) throw new Error( `Graph: "${id}" is not a valid node id (letters, digits and _, not starting with a digit)` );
+            // the graph's records are keyed by node id, and "__proto__" cannot be an entry of them: refused, not dropped
+            if (id == "__proto__") throw new Error( `Graph: "__proto__" cannot be a node id; give the node another id` );
             if (n.type == "component") {
                 if (typeof n.use != "string" || n.use == "") throw new Error( `Graph: component "${id}" has no "use"` );
                 const own = n.use.startsWith( "#" );
@@ -787,7 +839,7 @@ export class Graph {
                     throw new Error( `Graph: component "${id}" pins "${n.use}" at ${n.hash}, but it is now ${Graph.hash( used )}` );
                 let compiled : Compiled;
                 try {
-                    compiled = Graph.compileAll( used, { resolve : options.resolve }, [...stack, n.use], library );
+                    compiled = Graph.compileAll( used, { resolve : options.resolve }, [...stack, n.use], library, true, true );
                 } catch (e) {
                     // inside the instance: its path goes through the instance (the component's own document at fault
                     // is the instance node)
@@ -798,6 +850,9 @@ export class Graph {
                 inner[id] = { doc : used, compiled : compiled };
                 types[id] = Graph.componentType( n.use, used );
             } else if (n.use != null || n.hash != null) throw new Error( `Graph: node "${id}" has "use" or "hash", which only a component has` );
+            // a sketch's type is made from its document: its parameters are inputs, what it publishes outputs
+            if (n.type == "sketch") types[id] = Graph.sketchType( n, id );
+            else if (n.sketch != null) throw new Error( `Graph: node "${id}" has "sketch", which only a sketch node has` );
             const t = types[id] ?? Graph.REGISTRY[n.type];
             if (t == null) throw new Error( `Graph: node "${id}" has an unknown type "${n.type}"` );
             types[id] = t;
@@ -818,14 +873,17 @@ export class Graph {
                 const name = `${id}_${port}`;
                 here( { node : id, type : n.type } );
                 if (nodes[name] != null) throw new Error( `Graph: the node "${name}" has the name of "${id}"'s output ${port} in expressions; give it another id` );
+                const other = own( outputsOf, name );
+                if (other !== undefined && other != id)
+                    throw new Error( `Graph: "${id}"'s output ${port} and an output of "${other}" would both be "${name}" in expressions; give one of them another id` );
                 numbers.add( name );
                 outputsOf[name] = id;
             }
         }
         // "@id" or "@id.value" in an expression is the number node id; "@id.port" a number output of a node that
-        // gives a solid too, id_port
+        // gives a solid too, id_port. A sketch may publish a dimension called "value": its "@sk.value" is sk_value, as its wire is
         const deref = ( text : string ) => text.replace( /@([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?/g,
-            ( _all : string, id : string, port? : string ) => port == null || port == "value" ? id : `${id}_${port}` );
+            ( _all : string, id : string, port? : string ) => port == null || (port == "value" && own( nodes, id )?.type != "sketch") ? id : `${id}_${port}` );
         // the looks wired through, while one wire is followed (a cycle of looks is refused)
         const seen = new Set<string>();
         // "@id" or "@id.port", checked against the node's outputs and the wire's type: the node and output it comes from, the
@@ -866,6 +924,8 @@ export class Graph {
                 if (!numbers.has( `${s.id}_${s.port}` )) throw new Error( `Graph: "${id}.${k}" refers to "${s.id}.${s.port}", which ${Graph.why( s.node, s.port )}` );
                 return `${s.id}_${s.port}`;
             }
+            // a sketch's output is the sketch's node and the output's name: "sk.regions", "sk.P" (no node id holds a ".")
+            if (s.node.type == "sketch") return `${s.id}.${s.port}`;
             // a look passes its solid through
             if (s.node.type.startsWith( "look/" )) {
                 const of = s.node.in?.of;
@@ -881,7 +941,7 @@ export class Graph {
         const number = ( id : string, k : string ) : ModelValue => {
             here( { node : id, type : nodes[id].type, port : k } );
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "number" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v == "number") return v;
             if (typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be a number or an expression` );
             if (REF.test( v.trim() )) return wire( id, k, v, "number" );
@@ -911,13 +971,14 @@ export class Graph {
                 case "curve": case "integer": case "boolean": case "colour": case "domain": case "point": case "vector": case "plane": case "surface": case "mesh":
                     throw new Error( `Graph: "${id}.${k}" is ${Wires.article( p.kind )} ${p.kind}, not a number or text` );
                 case "geometry": throw new Error( `Graph: "${id}.${k}" is geometry, not a number or text` );
+                case "region": throw new Error( `Graph: "${id}.${k}" is the regions of a sketch, not a number or text` );
             }
         };
         // an outline input: the region's JSON, its shape checked here and its geometry when it is built
         const outline = ( id : string, k : string ) : ProfileSpec => {
             here( { node : id, type : nodes[id].type, port : k } );
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "outline" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             const path = ( q : unknown, what : string ) => {
                 const o = q as { kind? : unknown, segments? : unknown, center? : unknown, r? : unknown, start? : unknown };
                 if (o == null || typeof o != "object") throw new Error( `Graph: "${id}.${k}" ${what} must be a path or a circle` );
@@ -947,7 +1008,7 @@ export class Graph {
         // checked (the variable, or a number node)
         const definition = ( id : string, k : string ) : ModelValue => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "function" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v == "number") return v;
             if (typeof v != "string" || v.trim() == "") throw new Error( `Graph: "${id}.${k}" must be an expression of ${p.variable}` );
             const text = deref( v );
@@ -994,8 +1055,12 @@ export class Graph {
         // what a node of a value type gives, and what it is
         const valueOf = ( id : string ) : unknown => heldOf( id ).data;
         const heldOf = ( id : string ) : Held => {
+            // a sketch's output, "sk.port"
+            const dot = id.indexOf( "." );
+            if (dot > 0) return sketchHeld( id.slice( 0, dot ), id.slice( dot + 1 ) );
             const n = nodes[id];
             switch (n.type) {
+                case "sketch": return sketchHeld( id, "regions" );
                 case "integer": return { type : "integer", name : id, data : id };
                 case "text": return given( id, () => textOf( id ) );
                 case "boolean": case "colour": case "domain": case "point": case "vector": case "plane": case "surface":
@@ -1018,12 +1083,13 @@ export class Graph {
             const v = nodes[id].in?.[k];
             if (typeof v == "string" && REF.test( v.trim() )) {
                 const s = source( id, k, v, want );
+                const key = s.node.type == "sketch" ? `${s.id}.${s.port}` : s.id;
                 if (s.verdict.verdict == "converted") {
                     if (want == "domain" && s.have == "number") return [0, wire( id, k, v, "number" )];
-                    if (want == "vector" && s.have == "point") return valueOf( s.id );
+                    if (want == "vector" && s.have == "point") return valueOf( key );
                     throw new Error( Wires.refusal( { node : id, port : k, from : s.id, out : s.port }, want, s.have, { verdict : "refused", why : "none" } ) );
                 }
-                return valueOf( s.id );
+                return valueOf( key );
             }
             const written = v ?? ("value" in p ? p.value : undefined);
             if (written === undefined || written === null) {
@@ -1069,9 +1135,15 @@ export class Graph {
             if (typeof v != "string") throw new Error( Wires.invalid( id, "value", "text", "a text is a string" ) );
             return v;
         };
-        // a plane's axes made unit and square (x / |x|, y less its part along x, made unit), numbers folded; a plane whose
-        // x is zero or whose y lies along x has no frame, and is refused naming the plane's node when it is written in numbers
-        const squared = ( w : Frame, fail : ( reason : string ) => never ) : Frame => {
+        // a plane's axes made unit (x / |x|, y less its part along x, made unit), numbers folded; a plane whose x is zero or
+        // whose y lies along x has no frame, and one whose y is not at right angles to x is refused (Model.skewed, the owner's
+        // decision of 2026-12-10 on #175): at once when its axes are numbers, and when the parameters are known (`skews`,
+        // checked before the compile returns) when they are expressions
+        // planes whose axes are expressions, checked for right angles once the parameters are known (below), an instance's
+        // among them, at the instance's values
+        const skews : Array<Skew> = [];
+        const squared = ( w : Frame, at : Where, say : ( reason : string ) => string ) : Frame => {
+            const fail = ( reason : string ) : never => { here( at ); throw new Error( say( reason ) ); };
             const dot = ( a : Pt, b : Pt ) => plus( plus( times( a[0], b[0] ), times( a[1], b[1] ) ), times( a[2], b[2] ) );
             const lx = root( dot( w.x, w.x ) );
             if (lx === 0) fail( "its x axis has no length" );
@@ -1083,23 +1155,28 @@ export class Graph {
                 const ny = Math.sqrt( (w.y as Array<number>).reduce( ( a, c ) => a + c * c, 0 ) );
                 if (ny == 0 || ly <= PARALLEL * ny) fail( "its y axis lies along its x axis" );
             }
+            // after the checks above, so an x of no length or a y along x is named as such
+            if ([...w.x, ...w.y].every( c => typeof c == "number" )) {
+                const skew = Model.skewed( w.x as Array<number>, w.y as Array<number> );
+                if (skew != null) fail( skew );
+            } else skews.push( { x : w.x, y : w.y, at : at, say : say } );
             return { origin : w.origin, x : ex, y : yp.map( c => over( c, ly ) ) as Pt };
         };
         const frameOf = ( id : string, k : string ) : Frame => {
             const w = typed( id, k ) as Frame;
             const r = REF.exec( String( nodes[id].in?.[k] ?? "" ).trim() );
-            const fail = ( reason : string ) : never => {
-                here( { node : id, type : nodes[id].type, port : k } );
-                throw new Error( r == null ? Wires.invalid( id, k, "plane", reason )
-                    : Wires.failed( { node : id, port : k, from : r[1], out : r[2] ?? Object.keys( types[r[1]].outputs )[0] }, "plane", "plane", reason ) );
-            };
-            return squared( w, fail );
+            const from = r == null ? null : { node : id, port : k, from : r[1], out : r[2] ?? Object.keys( types[r[1]].outputs )[0] };
+            return squared( w, { node : id, type : nodes[id].type, port : k },
+                reason => from == null ? Wires.invalid( id, k, "plane", reason ) : Wires.failed( from, "plane", "plane", reason ) );
         };
         // the curves compiled so far, by node id: each kept as its definition (kind and expressions), never only as the
         // samples a consumer takes, so a consumer may follow it exactly later (#217)
         const curves : { [id : string] : CompiledCurve } = {};
         const curveOf = ( id : string ) : CompiledCurve => {
             if (curves[id] != null) return curves[id];
+            // a curve a sketch publishes, "sk.a"
+            const dot = id.indexOf( "." );
+            if (dot > 0) return curves[id] = sketchCurve( id.slice( 0, dot ), id.slice( dot + 1 ) );
             const n = nodes[id];
             // a transformed curve: the exact image of the curve it was given
             if (Graph.isTransform( n.type )) {
@@ -1139,6 +1216,101 @@ export class Graph {
             } finally { busy.delete( id ); }
             here( was );
             return curves[id] = { ...c, name : id };
+        };
+        // what sketches publish, measured on the solved sketch: hidden parameters `{sk}__{name}` (a measure, ModelMeasure),
+        // which the expressions of the points and curves below use
+        // a node and its type, by id, for the sketch's helpers below (an id they are given always names a node)
+        const nodeAt = ( id : string ) : GraphNode => {
+            const n = own( nodes, id );
+            if (n === undefined) throw new Error( `Graph: there is no node "${id}"` );
+            return n;
+        };
+        const typeAt = ( id : string ) : GraphNodeType => {
+            const t = own( types, id );
+            if (t === undefined) throw new Error( `Graph: there is no node "${id}"` );
+            return t;
+        };
+        const measures : { [name : string] : ModelMeasure } = {};
+        const measured = ( sk : string, name : string, what : string ) : string => {
+            const p = `${sk}__${name}`;
+            if (numbers.has( p ) || Object.prototype.hasOwnProperty.call( nodes, p )) throw new Error( `Graph: the sketch "${sk}" needs the name "${p}" for what it publishes, and a node has it; give that node another id` );
+            // two published things may not claim one name for different measures (a point "a_from" and the start of a
+            // segment "a"): one would silently take the other's value
+            const had = own( measures, p );
+            if (had !== undefined && (had.sketch != sk || had.measure != what))
+                throw new Error( `Graph: the sketch "${sk}" publishes two things that need the name "${p}" (for ${had.measure} and ${what}); give one of them another id` );
+            measures[p] = { sketch : sk, measure : what };
+            return p;
+        };
+        // a sketch's plane, as a consumer uses it (unit axes); the plane z = 0 when its input is left alone
+        const frames : { [sk : string] : Frame | null } = {};
+        const sketchFrame = ( sk : string ) : Frame | null => {
+            if (!Object.prototype.hasOwnProperty.call( frames, sk )) frames[sk] = Graph.wired( nodeAt( sk ).in?.plane ) ? frameOf( sk, "plane" ) : null;
+            return frames[sk] ?? null;
+        };
+        // a point (u, v) of the sketch's plane in space: origin + u x + v y
+        const onPlane = ( sk : string, u : string, v : string ) : Pt => {
+            const f = sketchFrame( sk );
+            if (f == null) return [u, v, 0];
+            return [0, 1, 2].map( i => `(${String( f.origin[i] )}) + ${u} * (${String( f.x[i] )}) + ${v} * (${String( f.y[i] )})` ) as Pt;
+        };
+        const entityOf = ( sk : string, port : string ) => {
+            const e = (nodeAt( sk ).sketch?.entities ?? []).find( x => x.id == port );
+            if (e == null) throw new Error( `Graph: the sketch "${sk}" publishes "${port}", which is not one of its entities` );
+            return e;
+        };
+        // a point of a sketch, by the name of what publishes it and its role ("P", "a_from")
+        const pointOf = ( sk : string, name : string, point : string ) : Pt => onPlane( sk, measured( sk, `${name}_u`, `${point}.u` ), measured( sk, `${name}_v`, `${point}.v` ) );
+        // a published curve: a segment a line, a circle or an arc on the plane through its centre parallel to the sketch's
+        const sketchCurve = ( sk : string, port : string ) : CompiledCurve => {
+            const e = entityOf( sk, port );
+            const f = sketchFrame( sk ), x : Pt = f?.x ?? [1, 0, 0], y : Pt = f?.y ?? [0, 1, 0];
+            const name = `${sk}/${port}`;
+            switch (e.kind) {
+                case "segment": return { kind : "line", from : pointOf( sk, `${port}_from`, e.from ), to : pointOf( sk, `${port}_to`, e.to ), name : name };
+                case "circle": return { kind : "circle", plane : { origin : pointOf( sk, `${port}_centre`, e.centre ), x : x, y : y }, radius : measured( sk, `${port}_r`, `${port}.r` ), from : 0, to : 360, name : name };
+                case "arc": {
+                    // counter-clockwise from its start to its end: the end taken past the start, by less than a turn
+                    const a = measured( sk, `${port}_start`, `${port}.start` ), b = measured( sk, `${port}_end`, `${port}.end` );
+                    return { kind : "arc", plane : { origin : pointOf( sk, `${port}_centre`, e.centre ), x : x, y : y }, radius : measured( sk, `${port}_r`, `${port}.r` ),
+                        from : a, to : `${a} + ((${b} - ${a}) - 360 * floor((${b} - ${a}) / 360))`, name : name };
+                }
+                default: throw new Error( `Graph: the sketch "${sk}" publishes "${port}", a point, not a curve` );
+            }
+        };
+        // what a sketch's output holds: the sketch and its regions by its id (the model solves it), the report, a
+        // published point or curve
+        const sketchHeld = ( sk : string, port : string ) : Held => {
+            const type = typeAt( sk ).outputs[port] as WireType | undefined;
+            const name = port == "regions" ? sk : `${sk}/${port}`;
+            switch (type) {
+                case "sketch": case "region": return { type : type, name : name, data : { sketch : sk } };
+                case "text": return { type : "text", name : name, data : { report : sk } };
+                case "point": return { type : "point", name : name, data : pointOf( sk, port, entityOf( sk, port ).id ) };
+                case "curve": { const c = curveOf( `${sk}.${port}` ); return { type : "curve", kind : c.kind, name : c.name, data : c }; }
+                default: throw new Error( `Graph: "${sk}.${port}" gives no value to wire` );
+            }
+        };
+        // a sketch node as the model takes it: its document, the values of the inputs that are given (wired or written;
+        // one left alone keeps the document's value), and its plane when one is given
+        const sketchOf = ( id : string ) : ModelSketch => {
+            const n = nodeAt( id ), doc = n.sketch as SketchDocument;
+            const params : { [name : string] : ModelValue } = Object.create( null ) as { [name : string] : ModelValue };
+            for (const k of Object.keys( doc.params ?? {} )) if (own( n.in ?? {}, k ) != null) params[k] = number( id, k );
+            const f = sketchFrame( id );
+            return { document : doc, ...(Object.keys( params ).length > 0 ? { params : params } : {}), ...(f != null ? { plane : { origin : f.origin, x : f.x, y : f.y } } : {}),
+                ...(doc.requireFull === true ? { requireFull : true } : {}) };
+        };
+        // a profile input: the region of a sketch wired in ("region"), or the profile written out; both is refused
+        const profileOf = ( id : string ) : ProfileSpec | { sketch : string } => {
+            const n = nodeAt( id ), r = n.in?.region;
+            if (!Graph.wired( r )) return outline( id, "profile" );
+            here( { node : id, type : n.type, port : "region" } );
+            if (n.in?.profile != null) throw new Error( `Graph: "${id}.region" is wired, so "${id}.profile" would be ignored; remove profile from "${id}" or the wire` );
+            if (typeof r != "string") throw new Error( `Graph: "${id}.region" must be a reference like "@node", not ${JSON.stringify( r )}` );
+            // a sketch's output is "sk.regions" (no node id holds a "."): the sketch is the part before the dot
+            const w = wire( id, "region", r, "region" );
+            return { sketch : w.slice( 0, w.indexOf( "." ) ) };
         };
         // a mesh node: the solid it meshes (a wire, not a feature of its own) and the tolerance; it builds nothing here
         const meshOf = ( id : string ) : CompiledMesh => {
@@ -1181,8 +1353,8 @@ export class Graph {
                     return { L : diag( f ), T : zero, k : typeof f == "number" ? Math.abs( f ) : `abs(${f})`, U : diag( sign ) };
                 }
                 case "transform/place": {
-                    const fail = ( reason : string ) : never => { here( { node : id, type : n.type, port : "ux" } ); throw new Error( `Graph: "${id}" cannot place in a frame: ${reason}; give "ux", "uy", "uz" and "vx", "vy", "vz" two directions` ); };
-                    const w = squared( { origin : pt( "x", "y", "z" ), x : pt( "ux", "uy", "uz" ), y : pt( "vx", "vy", "vz" ) }, fail );
+                    const w = squared( { origin : pt( "x", "y", "z" ), x : pt( "ux", "uy", "uz" ), y : pt( "vx", "vy", "vz" ) }, { node : id, type : n.type, port : "ux" },
+                        reason => `Graph: "${id}" cannot place in a frame: ${reason}; give "ux", "uy", "uz" and "vx", "vy", "vz" two directions at right angles` );
                     const Z : Pt = [minus( times( w.x[1], w.y[2] ), times( w.x[2], w.y[1] ) ), minus( times( w.x[2], w.y[0] ), times( w.x[0], w.y[2] ) ), minus( times( w.x[0], w.y[1] ), times( w.x[1], w.y[0] ) )];
                     const L = [0, 1, 2].map( i => [w.x[i], w.y[i], Z[i]] );
                     return { L : L, T : w.origin, k : 1, U : L };
@@ -1208,7 +1380,8 @@ export class Graph {
                     if (Graph.wired( n.in?.[r] )) throw new Error( `Graph: "${id}.geometry" is wired, so "${id}.${r}" would be ignored; remove ${r} from "${id}" or the wire` );
                 if (typeof v != "string") throw new Error( `Graph: "${id}.geometry" must be a reference like "@node", not ${JSON.stringify( v )}` );
                 const s = source( id, "geometry", v, { geometry : port.kinds } );
-                const inner = heldOf( s.id );
+                // a sketch's output by its port (a published curve), as a typed input takes it
+                const inner = heldOf( s.node.type == "sketch" ? `${s.id}.${s.port}` : s.id );
                 const A = mapOf( id );
                 here( { node : id, type : n.type, port : "geometry" } );
                 const name = `${id}/${inner.name}`;
@@ -1290,6 +1463,7 @@ export class Graph {
             const n = nodes[id];
             here( { node : id, type : n.type, port : "outer" } );
             if (Graph.wired( n.in?.profile )) throw new Error( `Graph: "${id}.outer" is wired, so "${id}.profile" would be ignored; remove profile from "${id}" or the wire` );
+            if (Graph.wired( nodeAt( id ).in?.region )) throw new Error( `Graph: "${id}.outer" and "${id}.region" are both wired; an extrusion takes one outline, so remove one of the wires` );
             const v = n.in!.outer;
             if (typeof v != "string") throw new Error( `Graph: "${id}.outer" must be a reference like "@node", not ${JSON.stringify( v )}` );
             const s = source( id, "outer", v, "curve" );
@@ -1349,7 +1523,7 @@ export class Graph {
         // how many samples a freeform node takes: a whole number written in the document, since it shapes the model
         const count = ( id : string, k : string ) : number => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "number" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v != "number" || !Number.isInteger( v ) || v < p.min || v > p.max)
                 throw new Error( `Graph: "${id}.${k}" must be a whole number from ${p.min} to ${p.max}, written as a number, not ${JSON.stringify( v )}` );
             return v;
@@ -1357,7 +1531,7 @@ export class Graph {
         // a profile input: its points, or null when it is empty and may be
         const points = ( id : string, k : string ) : Array<[number, number]> | null => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "profile" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be points "r z; r z; ..."` );
             if (v.trim() == "") {
                 if (p.optional) return null;
@@ -1375,7 +1549,7 @@ export class Graph {
         // split at the semicolons and commas outside parentheses
         const pointsOf = ( id : string, k : string ) : Array<Array<ModelValue>> => {
             const p = types[id].inputs[k] as Extract<GraphPort, { kind : "points" }>;
-            const v = nodes[id].in?.[k] ?? p.value;
+            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
             if (typeof v != "string" || v.trim() == "") throw new Error( `Graph: "${id}.${k}" needs points "x, y; x, y; ..."` );
             const parts = ( text : string, sep : string ) => {
                 const out : Array<string> = [];
@@ -1403,8 +1577,15 @@ export class Graph {
         // the variable's values at n samples, 0 to 1, evenly spaced
         const samples = ( n : number ) => Array.from( { length : n }, ( _, i ) => i / (n - 1) );
 
-        const parameters : { [name : string] : ModelValue } = {};
+        const parameters : { [name : string] : ModelValue | ModelMeasure } = {};
+        const sketches : { [id : string] : ModelSketch } = {};
         const features : { [id : string] : ModelFeature } = {};
+        // a parameter set once only: two names that meet after flattening (an instance "a" of a part with "b__c" and an
+        // instance "a__b" of one with "c"; a sketch's dimension "x_y") would silently give one the other's value
+        const setParameter = ( name : string, v : ModelValue | ModelMeasure, who : string ) : void => {
+            if (Object.prototype.hasOwnProperty.call( parameters, name )) throw new Error( `Graph: ${who} would be named "${name}", which another parameter already is; give one of the nodes another id` );
+            parameters[name] = v;
+        };
         const looks : Array<GraphLook> = [], via : { [look : string] : string } = {};
         for (const [id, n] of Object.entries( nodes )) {
             here( { node : id, type : n.type } );
@@ -1418,9 +1599,14 @@ export class Graph {
                 const rename = Graph.renamer( id + "/", name => c.parameters[name] != null ? own( name ) : name );
                 for (const [name, v] of Object.entries( c.parameters )) {
                     if (numbers.has( own( name ) )) throw new Error( `Graph: the parameter "${name}" of component "${id}" would be named "${own( name )}", which is already a number node` );
-                    parameters[own( name )] = n.in?.[name] != null ? number( id, name ) : rename.value( v );
+                    setParameter( own( name ), n.in?.[name] != null ? number( id, name )
+                        : typeof v == "object" ? { sketch : id + "/" + v.sketch, measure : v.measure } : rename.value( v ), `the parameter "${name}" of component "${id}"` );
                 }
+                for (const [k, sk] of Object.entries( c.sketches )) sketches[id + "/" + k] = rename.sketch( sk );
                 for (const [fid, f] of Object.entries( c.features )) features[id + "/" + fid] = rename.feature( f );
+                // its planes whose axes are expressions, checked at this instance's values, named through the instance
+                for (const k of c.skews ?? []) skews.push( { x : k.x.map( v => rename.value( v ) ), y : k.y.map( v => rename.value( v ) ),
+                    at : { ...k.at, ...(k.at.node != null ? { node : id + "/" + k.at.node } : {}) }, say : k.say } );
                 for (const l of c.looks) looks.push( { id : id + "/" + l.id, kind : l.kind, of : id + "/" + l.of, depth : l.depth,
                     values : Object.fromEntries( Object.entries( l.values ).map( ([k, v]) => [k, typeof v == "string" && /^#|^[a-z]+$/.test( v ) ? v : rename.value( v )] ) ) } );
                 continue;
@@ -1441,6 +1627,13 @@ export class Graph {
                     if (++depth > 1000) break;
                 looks.push( { id : id, kind : n.type.slice( 5 ) as GraphLook["kind"], of : at( "of" ) as string, depth : depth, values : values } );
                 via[id] = at( "of" ) as string;
+                continue;
+            }
+            // a sketch: no feature of its own; the model solves it (`ModelSketch`) and the profiles take its regions. A
+            // published dimension is a number output, a parameter measured on it named id_port
+            if (n.type == "sketch") {
+                sketches[id] = sketchOf( id );
+                for (const [port, w] of Object.entries( typeAt( id ).outputs )) if (w == "number") setParameter( `${id}_${port}`, { sketch : id, measure : port }, `the dimension "${port}" of the sketch "${id}"` );
                 continue;
             }
             // a curve compiles to no parameter and no feature: a consumer takes its definition (`curveOf`)
@@ -1476,7 +1669,7 @@ export class Graph {
             const s = ( k : string ) => at( k ) as string;
             if (n.type == "profile/extrude" && Graph.wired( n.in?.outer )) { Object.assign( features, extrudeCurve( id ) ); continue; }
             if (n.type == "profile/extrude") {
-                features[id] = { type : "extrude", profile : outline( id, "profile" ), height : asNum( "height" ), z : asNum( "z" ), twist : asNum( "twist" ), scaleTop : asNum( "scaleTop" ) };
+                features[id] = { type : "extrude", profile : profileOf( id ), height : asNum( "height" ), z : asNum( "z" ), twist : asNum( "twist" ), scaleTop : asNum( "scaleTop" ) };
                 continue;
             }
             if (n.type == "profile/sweep") {
@@ -1488,8 +1681,8 @@ export class Graph {
                 const f = path ?? ( ( t : number ) => [x( t ), y( t ), z( t )] as [ModelValue, ModelValue, ModelValue] );
                 const rail = Array.from( { length : closed ? n : n + 1 }, ( _, i ) => f( i / n ) );
                 const ends = Graph.sweepEnds( id, f, frame, e );
-                Object.assign( parameters, ends.parameters );
-                features[id] = { type : "sweep", profile : outline( id, "profile" ), rail : rail, closed : closed, frame : frame, axis : e,
+                for (const [k, v] of Object.entries( ends.parameters )) setParameter( k, v, `the sweep "${id}"'s end frame value` );
+                features[id] = { type : "sweep", profile : profileOf( id ), rail : rail, closed : closed, frame : frame, axis : e,
                     ...(closed ? {} : { tangents : ends.tangents }) };
                 continue;
             }
@@ -1503,13 +1696,13 @@ export class Graph {
                 const g = path2 ?? ( ( t : number ) => [x2( t ), y2( t ), z2( t )] as [ModelValue, ModelValue, ModelValue] );
                 const at = ( h : typeof f ) => Array.from( { length : closed ? n : n + 1 }, ( _, i ) => h( i / n ) );
                 const ends = Graph.sweep2Ends( id, f, g );
-                Object.assign( parameters, ends.parameters );
-                features[id] = { type : "sweep", profile : outline( id, "profile" ), rail : at( f ), rail2 : at( g ), closed : closed, height : height,
+                for (const [k, v] of Object.entries( ends.parameters )) setParameter( k, v, `the sweep "${id}"'s end frame value` );
+                features[id] = { type : "sweep", profile : profileOf( id ), rail : at( f ), rail2 : at( g ), closed : closed, height : height,
                     ...(closed ? {} : { tangents : ends.tangents, tangents2 : ends.tangents2 }) };
                 continue;
             }
             if (n.type == "profile/revolve") {
-                features[id] = { type : "lathe", profile : outline( id, "profile" ), degrees : asNum( "degrees" ) };
+                features[id] = { type : "lathe", profile : profileOf( id ), degrees : asNum( "degrees" ) };
                 continue;
             }
             // a transform given "geometry" maps what it was given, and builds no feature (a solid goes to "of", compiled below)
@@ -1622,12 +1815,83 @@ export class Graph {
         // each value the document gives, with the persistent name it holds
         const listed : Array<GraphCompiledValue> = [];
         for (const [id, n] of Object.entries( nodes )) {
+            if (n.type == "sketch") {
+                // a sketch gives several values: the sketch, its report, and what it publishes but numbers and its regions
+                for (const [port, w] of Object.entries( typeAt( id ).outputs )) {
+                    if (w == "number" || w == "region") continue;
+                    here( { node : id, type : n.type, port : port } );
+                    const h = sketchHeld( id, port );
+                    listed.push( { node : id, port : port, type : h.type, ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data } );
+                }
+                continue;
+            }
             if (!Graph.gives( n )) continue;
             const h = heldOf( id );
             listed.push( { node : id, port : Graph.isTransform( n.type ) ? "geometry" : Object.keys( types[id].outputs )[0], type : h.type,
                 ...(h.kind != null ? { kind : h.kind } : {}), name : h.name, value : h.data } );
         }
-        return { parameters : parameters, features : features, outputs : resolved, types : typeOf, looks : looks, via : via, values : listed };
+        here( {} );
+        // a published measure's name may not be a parameter's already (an instance's "i__sk__P_u", say): one would
+        // silently replace the other
+        for (const [k, m] of Object.entries( measures ))
+            if (Object.prototype.hasOwnProperty.call( parameters, k )) throw new Error( `Graph: the sketch "${m.sketch}" needs the name "${k}" for what it publishes, and a parameter has it; give the sketch or that node another id` );
+        Object.assign( parameters, measures );
+        // the document requires every sketch in it fully constrained (decision D5), its instances' too
+        if (doc.requireFull === true) for (const [k, sk] of Object.entries( sketches )) sketches[k] = { ...sk, requireFull : true };
+        else if (!(doc.requireFull === undefined || typeof (doc.requireFull as unknown) == "boolean")) throw new Error( `Graph: "requireFull" is true or false` );
+        if (forInstance) return { parameters : parameters, sketches : sketches, features : features, outputs : resolved, types : typeOf, looks : looks, via : via, values : listed, skews : skews };
+        if (skews.length > 0) {
+            // at the parameters' values (a document whose parameters do not evaluate fails on them when it is built)
+            let at : { [name : string] : number } | null;
+            try { at = Model.parameters( parameters, sketches ); } catch { at = null; }
+            if (at != null) {
+                const values = at, num = ( c : ModelValue ) : number => typeof c == "number" ? c : Expr.evaluate( c, values );
+                for (const k of skews) {
+                    const skew = Model.skewed( k.x.map( num ), k.y.map( num ) );
+                    if (skew != null) { here( k.at ); throw new Error( k.say( skew ) ); }
+                }
+            }
+        }
+        return { parameters : parameters, sketches : sketches, features : features, outputs : resolved, types : typeOf, looks : looks, via : via, values : listed };
+    }
+
+    /**
+     * The node type of a sketch node (#323), made from its document: the plane it is drawn on, then one number input per
+     * parameter of the document (`params`), by its name, its value the document's (a parameter added from the node is
+     * added to the document's `params`); its standard outputs, the closed regions (what an extrusion, a revolve or a sweep
+     * takes), the solved sketch and its report, then what the document publishes (`publish`): a dimension as a number
+     * (its value measured on the solved sketch), a point as a point, a segment, a circle or an arc as a curve, on the
+     * sketch's plane. Only what is published becomes an output (the owner's decision of 2026-12-13). A slider's range
+     * is a guess from the value for now (from 0, or the value when below, to four times it or 50), as a component's
+     * inputs are: the parameters' ranges, steps and units come with #174, and nothing is ever clamped to them.
+     */
+    public static sketchType( n : GraphNode, id : string = "sketch" ) : GraphNodeType {
+        const base = SKETCH_TYPE;
+        const doc = n.sketch;
+        if (doc == null || typeof doc != "object" || Array.isArray( doc )) throw new Error( `Graph: the sketch node "${id}" has no sketch document ("sketch": { "sketch": 1, ... }, docs/sketch.md)` );
+        const params : unknown = doc.params ?? {};
+        if (!isRecord( params )) throw new Error( `Graph: the sketch "${id}"'s params are numbers by name` );
+        // null-prototype records: a parameter or an output named "__proto__" or "constructor" is told apart from Object's
+        const inputs = Object.assign( Object.create( null ) as { [port : string] : GraphPort }, { plane : SKETCH_PLANE } );
+        for (const [k, v] of Object.entries( params )) {
+            if (!ID.test( k ) || Expr.reserved( k )) throw new Error( `Graph: the sketch "${id}" has the parameter "${k}"; a parameter is named as in expressions (letters, digits and _, not starting with a digit, not a function or a constant)` );
+            if (Object.prototype.hasOwnProperty.call( inputs, k )) throw new Error( `Graph: the sketch "${id}" has a parameter "${k}", the name of its plane input; give the parameter another name` );
+            if (typeof v != "number" || !Number.isFinite( v )) throw new Error( `Graph: the sketch "${id}"'s parameter "${k}" is ${JSON.stringify( v )}, not a finite number` );
+            inputs[k] = { kind : "number", label : k, value : v, min : Math.min( 0, v ), max : Math.max( 4 * v, 50 ), step : 0.5 };
+        }
+        const outputs = Object.assign( Object.create( null ) as { [port : string] : GraphWire }, base.outputs );
+        for (const p of Sketches.published( id, doc )) {
+            if (!ID.test( p.id )) throw new Error( `Graph: the sketch "${id}" publishes "${p.id}"; an output is named as in expressions (letters, digits and _, not starting with a digit)` );
+            if (Object.prototype.hasOwnProperty.call( outputs, p.id )) throw new Error( `Graph: the sketch "${id}" publishes "${p.id}", the name of one of its standard outputs (${Object.keys( base.outputs ).join( ", " )}); give it another id` );
+            outputs[p.id] = p.kind == "dimension" ? "number" : p.kind == "point" ? "point" : "curve";
+        }
+        return { ...base, inputs : inputs, outputs : outputs };
+    }
+
+    /** A sketch node's type (`Graph.sketchType`), or the reason it cannot be made, for a caller that only asks. */
+    public static sketchTypeOrReason( n : GraphNode, id : string ) : GraphNodeType | string {
+        try { return Graph.sketchType( n, id ); }
+        catch (e) { return e instanceof Error ? e.message : String( e ); }
     }
 
     /**
@@ -1660,6 +1924,11 @@ export class Graph {
             const path = dot < 0 ? term : term.slice( 0, dot ), rest = dot < 0 ? "" : term.slice( dot );
             return path.split( "/" ).map( seg => prefix + seg ).join( "/" ) + rest;
         } ).join( "|" );
+        // a profile taken from a sketch is the instance's sketch
+        const profile = ( p : ProfileSpec | ModelSketchProfile ) : ProfileSpec | ModelSketchProfile => "sketch" in p && typeof p.sketch == "string" ? { sketch : ref( p.sketch ) } : p;
+        const plane = ( q : { origin : ModelPoint, x : ModelPoint, y : ModelPoint } ) => ({ origin : point( q.origin ), x : point( q.x ), y : point( q.y ) });
+        const sketch = ( k : ModelSketch ) : ModelSketch => ({ ...k, ...(k.params != null ? { params : Object.fromEntries( Object.entries( k.params ).map( ([n, v]) => [n, value( v )] ) ) } : {}),
+            ...(k.plane != null ? { plane : plane( k.plane ) } : {}) });
         const feature = ( f : ModelFeature ) : ModelFeature => {
             switch (f.type) {
                 case "box": return { ...f, min : point( f.min ), max : point( f.max ), ...(f.divs != null ? { divs : value( f.divs ) } : {}) };
@@ -1667,10 +1936,11 @@ export class Graph {
                 case "pipe": return { ...f, through : f.through.map( point ), radius : value( f.radius ), ...(f.divs != null ? { divs : pair( f.divs ) } : {}) };
                 case "revolve": return { ...f, profile : f.profile.map( pair ), ...(f.divs != null ? { divs : pair( f.divs ) } : {}) };
                 case "prism": return { ...f, outline : f.outline.map( p => p.map( value ) ), height : value( f.height ), ...(f.center != null ? { center : pair( f.center ) } : {}) };
-                case "extrude": return { ...f, height : value( f.height ), ...(f.z != null ? { z : value( f.z ) } : {}),
-                    ...(f.twist != null ? { twist : value( f.twist ) } : {}), ...(f.scaleTop != null ? { scaleTop : value( f.scaleTop ) } : {}) };
-                case "lathe": return { ...f, ...(f.degrees != null ? { degrees : value( f.degrees ) } : {}) };
-                case "sweep": return { ...f, rail : f.rail.map( point ), ...(f.axis != null ? { axis : point( f.axis ) } : {}), ...(f.origin != null ? { origin : point( f.origin ) } : {}),
+                case "extrude": return { ...f, profile : profile( f.profile ), height : value( f.height ), ...(f.z != null ? { z : value( f.z ) } : {}),
+                    ...(f.twist != null ? { twist : value( f.twist ) } : {}), ...(f.scaleTop != null ? { scaleTop : value( f.scaleTop ) } : {}),
+                    ...(f.plane != null ? { plane : plane( f.plane ) } : {}) };
+                case "lathe": return { ...f, profile : profile( f.profile ), ...(f.degrees != null ? { degrees : value( f.degrees ) } : {}) };
+                case "sweep": return { ...f, profile : profile( f.profile ), rail : f.rail.map( point ), ...(f.axis != null ? { axis : point( f.axis ) } : {}), ...(f.origin != null ? { origin : point( f.origin ) } : {}),
                     ...(f.tangents != null ? { tangents : [point( f.tangents[0] ), point( f.tangents[1] )] as [ModelPoint, ModelPoint] } : {}),
                     ...(f.rail2 != null ? { rail2 : f.rail2.map( point ) } : {}),
                     ...(f.tangents2 != null ? { tangents2 : [point( f.tangents2[0] ), point( f.tangents2[1] )] as [ModelPoint, ModelPoint] } : {}) };
@@ -1691,7 +1961,7 @@ export class Graph {
                     ...(f.grade != null ? { grade : { axis : f.grade.axis, to : value( f.grade.to ) } } : {}), ...(f.open != null ? { open : f.open.map( pattern ) } : {}) };
             }
         };
-        return { value : value, feature : feature };
+        return { value : value, feature : feature, sketch : sketch };
     }
 
     /**
@@ -1707,6 +1977,16 @@ export class Graph {
         const types = Object.keys( Graph.REGISTRY );
         for (const type of types) {
             const t = Graph.REGISTRY[type];
+            if (type == "sketch") {
+                // its inputs are its plane and its document's parameters, by name; its document is written in code (docs/sketch.md)
+                defs["sketch"] = { title : SKETCH_TYPE.title, description : SKETCH_TYPE.help, type : "object", required : ["type", "sketch"], additionalProperties : false,
+                    properties : { type : { const : "sketch" }, label : { type : "string" },
+                        sketch : { type : "object", description : "The sketch document (docs/sketch.md): { sketch: 1, params, entities, constraints, requireFull, publish }", required : ["sketch", "entities", "constraints"],
+                            properties : { sketch : { const : 1 }, params : { type : "object", additionalProperties : { type : "number" } }, entities : { type : "array" }, constraints : { type : "array" },
+                                requireFull : { type : "boolean" }, publish : { type : "array", items : { type : "string" } } } },
+                        in : { type : "object", propertyNames : { pattern : ID.source }, properties : { plane : Graph.wireForm( SKETCH_PLANE, wire ) }, additionalProperties : value } } };
+                continue;
+            }
             const ports : { [port : string] : unknown } = {};
             for (const [k, p] of Object.entries( t.inputs ))
                 ports[k] = p.kind == "number" ? { ...value, description : p.unit == null ? p.label : `${p.label} (${p.unit})`, default : p.value }
@@ -1720,6 +2000,7 @@ export class Graph {
                     : p.kind == "outline" ? { type : "object", description : `${p.label}: { outer, holes }, paths of lines, three-point arcs and cubic Béziers, or circles, in millimetres (docs/formats.md, Profiles)`,
                         required : ["outer"], properties : { outer : { type : "object" }, holes : { type : "array", items : { type : "object" } } }, default : p.value }
                     : p.kind == "text" ? { type : "string", description : p.label, default : p.value }
+                    : p.kind == "region" ? { ...wire, description : `${p.label}: the closed regions of a sketch, "@sketch.regions"; in place of ${(p.replaces ?? []).join( ", " )}` }
                     : Graph.wireForm( p, wire );
             defs[type.replace( /\//g, "." )] = { title : t.title, description : t.help, type : "object", required : ["type"], additionalProperties : false,
                 properties : { type : { const : type }, label : { type : "string" }, in : { type : "object", additionalProperties : false, properties : ports } } };
@@ -1740,12 +2021,13 @@ export class Graph {
             additionalProperties : false,
             properties : {
                 version : { const : 2 },
-                nodes : { type : "object", propertyNames : { pattern : ID.source }, additionalProperties : { $ref : "#/$defs/node" } },
+                nodes : { type : "object", propertyNames : { pattern : ID.source, not : { const : "__proto__" } }, additionalProperties : { $ref : "#/$defs/node" } },
                 outputs : { type : "object", minProperties : 1, propertyNames : { pattern : NAME.source }, additionalProperties : wire },
                 view : { type : "object" },
                 meta : { type : "object" },
                 machine : { anyOf : [{ type : "string" }, { type : "object" }] },
                 components : { type : "object", description : "The document's own components, by name; \"#name\" uses one", additionalProperties : { $ref : "#" } },
+                requireFull : { type : "boolean", description : "Every sketch of the document must be fully constrained (decision D5)" },
             },
             $defs : {
                 node : { type : "object", required : ["type"], properties : { type : { enum : types } },
@@ -1822,7 +2104,13 @@ export class Graph {
             if (out == null || (used != null && used.outputs?.[out] == null)) return null;
             return { type : "solid", name : `${id}/${out}` };
         }
-        const t = Graph.REGISTRY[n.type];
+        let t : GraphNodeType | undefined = Graph.REGISTRY[n.type];
+        if (n.type == "sketch") {
+            // a sketch whose document cannot be read gives nothing that can be told here; compiling it says why
+            const read = Graph.sketchTypeOrReason( n, id );
+            if (typeof read == "string") return null;
+            t = read;
+        }
         if (t == null) return null;
         const outs = Object.keys( t.outputs );
         const out = port ?? outs[0];
@@ -1842,6 +2130,11 @@ export class Graph {
         const name = out == outs[0] ? id : `${id}/${out}`;
         if (type != "curve") return { type : type, name : name };
         switch (n.type) {
+            case "sketch": {
+                // a published curve: a segment is a line, a circle a circle, an arc an arc
+                const e = (n.sketch?.entities ?? []).find( x => x.id == out );
+                return { type : type, kind : e?.kind == "segment" ? "line" : e?.kind == "circle" ? "circle" : "arc", name : name };
+            }
             case "curve/function": return { type : type, kind : "function", name : name };
             case "curve/line": return { type : type, kind : "line", name : name };
             case "curve/arc": return { type : type, kind : "arc", name : name };
@@ -1867,9 +2160,9 @@ export class Graph {
         return Graph.compileAll( doc, options, [], doc.components ?? {} ).values;
     }
 
-    // Whether a node gives a value `values` lists: a value node, an integer, a mesh, or a transform of geometry
+    // Whether a node gives a value `values` lists: a value node, an integer, a sketch, a mesh, or a transform of geometry
     private static gives( n : GraphNode ) : boolean {
-        return n.type != "component" && (VALUES.includes( n.type ) || n.type == "integer" || (Graph.isTransform( n.type ) && Graph.wired( n.in?.geometry )));
+        return n.type != "component" && (VALUES.includes( n.type ) || n.type == "integer" || n.type == "sketch" || (Graph.isTransform( n.type ) && Graph.wired( n.in?.geometry )));
     }
 
     // a GraphError as the fields a reply carries
@@ -1899,7 +2192,9 @@ export class Graph {
             }
         }
         return { version : 2, nodes : Object.fromEntries( Object.entries( nodes ).filter( ([k]) => keep.has( k ) ) ), outputs : {},
-            ...(doc.machine != null ? { machine : doc.machine } : {}), ...(doc.components != null ? { components : doc.components } : {}) };
+            ...(doc.machine != null ? { machine : doc.machine } : {}), ...(doc.components != null ? { components : doc.components } : {}),
+            // the policy goes with the nodes kept: a sketch the document requires fully constrained stays required
+            ...(doc.requireFull != null ? { requireFull : doc.requireFull } : {}) };
     }
 
     /**
@@ -1923,9 +2218,10 @@ export class Graph {
             const set = options.set == null || only == null ? options.set : Object.fromEntries( Object.entries( options.set ).filter( ([k]) => d.nodes[k] != null ) );
             const c = Graph.compileAll( d, { ...(set != null ? { set : set } : {}), ...(options.resolve != null ? { resolve : options.resolve } : {}) }, [], library, false );
             let params : { [name : string] : number };
-            try { params = Model.parameters( c.parameters ); }
+            const solved = new Map<string, SolvedSketch>();
+            try { params = Model.parameters( c.parameters, c.sketches, solved ); Model.solveSketches( c.sketches, params, solved ); }
             catch (e) { throw new GraphError( e instanceof Error ? e.message : String( e ), "build" ); }
-            return this.valuesOf( c, only, preview, tolerance, params );
+            return this.valuesOf( c, only, preview, tolerance, params, solved );
         };
         try {
             return { values : run( doc, null ) };
@@ -1938,7 +2234,7 @@ export class Graph {
                 try { values.push( ...run( Graph.closure( doc, id ), id ) ); }
                 catch (err) {
                     if (!(err instanceof GraphError)) throw err;
-                    const port = Graph.isTransform( n.type ) ? "geometry" : Object.keys( Graph.REGISTRY[n.type]?.outputs ?? {} )[0];
+                    const port = Graph.isTransform( n.type ) ? "geometry" : n.type == "sketch" ? "sketch" : Object.keys( Graph.REGISTRY[n.type]?.outputs ?? {} )[0];
                     const r = port == null ? null : Graph.resolvedType( doc, id, port, library );
                     if (r != null) values.push( { node : id, port : port!, type : r.type, ...(r.kind != null ? { kind : r.kind } : {}), name : r.name, error : err.message } );
                 }
@@ -1948,7 +2244,7 @@ export class Graph {
     }
 
     // the values of a compiled document, evaluated at its parameters (one node's only, when `only` names it)
-    private valuesOf( c : Compiled, only : string | null, preview : Set<string>, tolerance : number, params : { [name : string] : number } ) : Array<GraphValue> {
+    private valuesOf( c : Compiled, only : string | null, preview : Set<string>, tolerance : number, params : { [name : string] : number }, solved : Map<string, SolvedSketch> ) : Array<GraphValue> {
         const out : Array<GraphValue> = [];
         const num = ( x : ModelValue ) : number => typeof x == "number" ? x : Expr.evaluate( x, params );
         // the mesh a mesh node gives: its solid built (cached), meshed within the node's tolerance from the exact shell, the maps of the transforms applied
@@ -1957,7 +2253,7 @@ export class Graph {
             const known = meshes.get( v.node );
             if (known != null) return known;
             const m = v.value as { of : string, tolerance : ModelValue, maps : Array<Array<Array<ModelValue>>> };
-            const r = Graph.build( () => this.model.evaluate( { version : 1, parameters : c.parameters, features : c.features, output : m.of } ), c.types );
+            const r = Graph.build( () => this.model.evaluate( { version : 1, parameters : c.parameters, ...(Object.keys( c.sketches ).length > 0 ? { sketches : c.sketches } : {}), features : c.features, output : m.of } ), c.types );
             const made = WireValues.mapped( this.exportMesh( r, { chordal : WireValues.tolerance( num( m.tolerance ) ) } ).mesh, m.maps, params );
             meshes.set( v.node, made );
             return made;
@@ -1970,7 +2266,19 @@ export class Graph {
                     if (!Number.isSafeInteger( x )) throw new Error( Wires.failed( { node : v.node, port : "value", from : v.node, out : "value" }, "integer", "number", `it is ${x}, which is not a whole number` ) );
                     return x;
                 }
-                case "boolean": case "text": case "colour": return d;
+                case "text": {
+                    // a sketch's report: what its solve says, in a sentence
+                    const k = d as { report? : string };
+                    if (typeof d == "object" && typeof k.report == "string") return Sketches.report( Graph.solvedOf( solved, k.report ) ).message;
+                    return d;
+                }
+                case "sketch": {
+                    // a solved sketch: its state, its points and radii in its plane's (u, v), and its report
+                    const r = Graph.solvedOf( solved, (d as { sketch : string }).sketch ), rep = Sketches.report( r );
+                    return { status : rep.status, state : rep.state, freedom : rep.freedom, points : { ...r.result.points }, radii : { ...r.result.radii },
+                        regions : rep.regions, report : rep.message };
+                }
+                case "boolean": case "colour": return d;
                 case "domain": case "point": case "vector": return (d as Array<ModelValue>).map( num );
                 case "plane":
                     try { return WireValues.plane( d as WirePlaneDefinition, params ); }
@@ -2002,6 +2310,13 @@ export class Graph {
             out.push( entry );
         }
         return out;
+    }
+
+    // a sketch solved for `values`, by its id in the compiled model
+    private static solvedOf( solved : Map<string, SolvedSketch>, id : string ) : SolvedSketch {
+        const r = solved.get( id );
+        if (r == null) throw new Error( `Graph: the sketch "${id}" was not solved` );
+        return r;
     }
 
     /** Whether a node type gives numbers only (and so compiles into a parameter). */
@@ -2168,6 +2483,9 @@ export class Graph {
             inputs : { outer : prof( "outer", "30 0; 40 12; 46 30; 40 50; 44 60", false ), cavity : prof( "cavity", "26 5; 36 14; 42 30; 36 50; 40 63", true ),
                 foot : prof( "foot", "", true ) },
             outputs : { solid : "solid" } };
+        r["sketch"] = SKETCH_TYPE;
+        // where a sketch's closed region goes in place of the profile written out
+        const region : GraphPort = { kind : "region", label : "region", optional : true, replaces : ["profile"] };
         // a planar region extruded along z (507's profiles: lines, three-point arcs, cubic Béziers and circles, with holes)
         r["profile/extrude"] = { title : "Extrude profile", category : "primitive",
             help : "A planar profile (an outer path and holes: lines, three-point arcs, cubic Béziers, circles) extruded from z up by height, exact; the top turned by twist degrees and scaled by scaleTop about the z axis (helical and conical sides); faces bottom, top, outer.k and hole{i}.k for segment k. "
@@ -2177,7 +2495,7 @@ export class Graph {
                     holes : [{ kind : "circle", center : [12, 10], r : 4 }] } },
                 height : num( "height", 6, 0.1, 400, 0.5, "mm" ), z : num( "z", 0, -200, 200, 0.5, "mm" ),
                 twist : num( "twist", 0, -3600, 3600, 1, "°" ), scaleTop : num( "scaleTop", 1, 0.05, 4, 0.01 ),
-                outer : { kind : "curve", label : "outer", optional : true, replaces : ["profile"] } },
+                outer : { kind : "curve", label : "outer", optional : true, replaces : ["profile"] }, region : region },
             outputs : { solid : "solid" } };
         // the same profile swept along a rail (#134): a barrel cam's groove, a slot along a path
         const ends : { [port : string] : GraphWire } = {};
@@ -2191,7 +2509,7 @@ export class Graph {
                 frame : { kind : "choice", label : "frame", value : "radial", options : Object.keys( FRAMES ) },
                 axis : { kind : "choice", label : "axis", value : "z", options : ["z", "x", "y"] },
                 samples : { kind : "number", label : "samples", value : 128, min : 4, max : 4096, step : 1, integer : true },
-                path : path( "path", ["x", "y", "z"] ) },
+                path : path( "path", ["x", "y", "z"] ), region : region },
             outputs : { solid : "solid", ...ends } };
         // the same profile on two rails (#159): a lever tapering along a curved spine, a ruled surface between two edges
         const ends2 : { [port : string] : GraphWire } = { ...ends };
@@ -2205,7 +2523,7 @@ export class Graph {
                 rail : { kind : "choice", label : "rail", value : "open", options : ["open", "closed"] },
                 height : { kind : "choice", label : "height", value : "scale", options : ["scale", "keep"] },
                 samples : { kind : "number", label : "samples", value : 64, min : 4, max : 4096, step : 1, integer : true },
-                path : path( "path", ["x", "y", "z"] ), path2 : path( "path 2", ["x2", "y2", "z2"] ) },
+                path : path( "path", ["x", "y", "z"] ), path2 : path( "path 2", ["x2", "y2", "z2"] ), region : region },
             outputs : { solid : "solid", ...ends2 } };
         // the same profile in the (r, z) half-plane turned about z (507's pulleys, eccentrics and hand wheels)
         r["profile/revolve"] = { title : "Revolve profile", category : "primitive",
@@ -2213,7 +2531,7 @@ export class Graph {
             inputs : { profile : { kind : "outline", label : "profile", value : { outer : { kind : "path", start : [3, 0], segments : [
                     { type : "line", to : [20, 0] }, { type : "line", to : [20, 2] }, { type : "line", to : [16, 6] }, { type : "line", to : [20, 10] },
                     { type : "line", to : [20, 12] }, { type : "line", to : [3, 12] }, { type : "line", to : [3, 0] }] } } },
-                degrees : num( "degrees", 360, 1, 360, 1, "°" ) },
+                degrees : num( "degrees", 360, 1, 360, 1, "°" ), region : region },
             outputs : { solid : "solid" } };
         // the transforms are polymorphic (D-02, D-12): a solid goes to the released "of" and comes out at "solid", unchanged; a curve, a
         // surface or a mesh goes to the optional "geometry", which stands in for "of", and comes out at "geometry" as the same type
@@ -2280,7 +2598,7 @@ export class Graph {
         valueNode( "domain", "value", "An interval from one number to another; a number on a wire stands for the interval from 0 to it", { kind : "domain", label : "value", value : [0, 1] } );
         valueNode( "point", "point", "A point (x, y, z) in millimetres", { kind : "point", label : "value", value : [0, 0, 0] } );
         valueNode( "vector", "point", "A vector (x, y, z); a point on a wire stands for the vector from the origin to it", { kind : "vector", label : "value", value : [0, 0, 1] } );
-        valueNode( "plane", "point", "A plane: an origin and two axes x and y, which the node that uses it makes unit and square",
+        valueNode( "plane", "point", "A plane: an origin and two axes x and y at right angles, of any length; a plane whose axes are not at right angles is refused",
             { kind : "plane", label : "value", value : { origin : [0, 0, 0], x : [1, 0, 0], y : [0, 1, 0] } } );
         valueNode( "curve", "curve", "A NURBS curve written out: its degree, knots, control points and weights. Wire it into the path of a pipe or a sweep",
             { kind : "curve", label : "value", value : { degree : 3, knots : [0, 0, 0, 0, 1, 1, 1, 1], points : [[0, 0, 0], [10, 20, 0], [30, -10, 0], [40, 10, 0]] } } );

@@ -1,5 +1,8 @@
 import { ProfilePath, ProfilePoint, ProfileSegmentSpec, ProfileSpec } from "./Extrusion.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { NurbsCurveData } from "../core/Data.js";
+import { Fit } from "../eval/Fit.js";
+import { Modify } from "../eval/Modify.js";
 
 // A segment of a profile path in the plane, over t in [0, 1].
 type Seg =
@@ -50,9 +53,12 @@ export class ProfileOffset {
         const c = Fdlibm.cos( angle ), s = Fdlibm.sin( angle );
         const R = (p : ProfilePoint) : ProfilePoint => [c * p[0] - s * p[1], s * p[0] + c * p[1]];
         const path = (p : ProfilePath) : ProfilePath => p.kind == "circle" ? { kind : "circle", center : R( p.center ), r : p.r }
-            : { kind : "path", start : R( p.start ), segments : p.segments.map( g => g.type == "line" ? { type : "line", to : R( g.to ) } as ProfileSegmentSpec
-                : g.type == "arc" ? { type : "arc", via : R( g.via ), to : R( g.to ) } as ProfileSegmentSpec
-                : { type : "cubic", c1 : R( g.c1 ), c2 : R( g.c2 ), to : R( g.to ) } as ProfileSegmentSpec ) };
+            : { kind : "path", start : R( p.start ), segments : p.segments.map( (g) : ProfileSegmentSpec => g.type == "line" ? { type : "line", to : R( g.to ) }
+                : g.type == "arc" ? { type : "arc", via : R( g.via ), to : R( g.to ) }
+                : g.type == "cubic" ? { type : "cubic", c1 : R( g.c1 ), c2 : R( g.c2 ), to : R( g.to ) }
+                // (a spline turns with its points and directions: its curve is the turned curve, the interpolation
+                // being unchanged by a rotation)
+                : { type : "spline", through : g.through.map( R ), to : R( g.to ), ...(g.start != null ? { start : R( g.start ) } : {}), ...(g.end != null ? { end : R( g.end ) } : {}) } ) };
         return spec.holes != null && spec.holes.length > 0 ? { outer : path( spec.outer ), holes : spec.holes.map( path ) } : { outer : path( spec.outer ) };
     }
 
@@ -136,10 +142,28 @@ export class ProfileOffset {
             const to = k == path.segments.length - 1 ? path.start : s.to;
             if (s.type == "line") out.push( { kind : "line", a : at, b : to } );
             else if (s.type == "cubic") out.push( { kind : "cubic", p : [at, s.c1, s.c2, to] } );
+            // a spline is its cubic Bézier pieces, exactly (its curve cut at its knots)
+            else if (s.type == "spline") for (const b of Modify.decomposeCurveIntoBeziers( Fit.throughPoints( [at, ...s.through, to].map( p => [p[0], p[1]] ),
+                s.start == null ? null : [s.start[0], s.start[1]], s.end == null ? null : [s.end[0], s.end[1]] ) )) out.push( ProfileOffset.bezier( b ) );
             else out.push( ProfileOffset.arcThrough( at, s.via, to ) );
             at = to;
         } );
         return out;
+    }
+
+    // a Bézier piece of a polynomial curve in the plane (control points [x, y, 1]) as a segment: a line, a cubic, or a
+    // quadratic raised to a cubic exactly
+    private static bezier( b : NurbsCurveData ) : Seg {
+        const q : Array<ProfilePoint> = b.controlPoints.map( hp => [hp[0] ?? 0, hp[1] ?? 0] );
+        const pt = (i : number) : ProfilePoint => {
+            const v = item( q, i );
+            if (v === undefined) throw new Error( "ProfileOffset: a Bézier piece is short of control points" );
+            return v;
+        };
+        if (q.length == 2) return { kind : "line", a : pt( 0 ), b : pt( 1 ) };
+        const p0 = pt( 0 ), p1 = pt( 1 ), p2 = pt( 2 );
+        if (q.length == 3) return { kind : "cubic", p : [p0, [p0[0] + 2 / 3 * (p1[0] - p0[0]), p0[1] + 2 / 3 * (p1[1] - p0[1])], [p2[0] + 2 / 3 * (p1[0] - p2[0]), p2[1] + 2 / 3 * (p1[1] - p2[1])], p2] };
+        return { kind : "cubic", p : [p0, p1, p2, pt( 3 )] };
     }
 
     private static arcThrough( a : ProfilePoint, m : ProfilePoint, b : ProfilePoint ) : Seg {
@@ -452,4 +476,10 @@ export class ProfileOffset {
         } );
         return { kind : "path", start : ProfileOffset.at( segs[0], 0 ), segments : out };
     }
+}
+
+// an entry of a list, or undefined past its end
+function item<T>( a : ReadonlyArray<T>, i : number ) : T | undefined {
+    const v : T | undefined = a[i];
+    return v;
 }

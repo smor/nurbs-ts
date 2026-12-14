@@ -94,6 +94,22 @@ describe('check pages (#278)', function () {
 		D.changes(D.measure(L, doc, 'lever', false), D.measure(L, mirrored, 'lever', false)).should.eql([]);
 	});
 
+	it("reads a document's components from its own folder: crank-pair's flywheel-1, flywheel-2 and rod-2 are closed solids, not refused, and a component outside the folder is refused", async function () {
+		var L = await D.load(root), file = 'test/fixtures/formats/crank-pair.graph.json', d = read(file), resolve = D.componentsNextTo(root, file);
+		[ 'flywheel-1', 'flywheel-2', 'rod-2' ].forEach(function (out) {
+			D.measure(L, d, out, false).error.should.match(/nothing was given to resolve components/);
+			var m = D.measure(L, d, out, false, resolve);
+			should(m.error).be.undefined();
+			m.closed.should.be.true(out);
+			m.volume.should.be.above(0);
+		});
+		// the engine's reply too: a scene from its own mesh
+		var parts = await D.engineParts(L, d, [ 'flywheel-1' ], resolve), f = parts.get('flywheel-1');
+		should(f.error).be.undefined();
+		f.analysis.scene.buffers.length.should.equal(1);
+		(function () { resolve('../wires/curve-shared.graph.json'); }).should.throw(/the component \.\.\/wires\/curve-shared\.graph\.json is outside the folder of test\/fixtures\/formats\/crank-pair\.graph\.json/);
+	});
+
 	it('reports triangles that pass to the neighbouring face, over the same vertices and triangles, as face boundaries and nothing else', async function () {
 		var L = await D.load(root);
 		// a kernel whose view meshes give the last quarter of the first face's triangles to the second face
@@ -215,5 +231,397 @@ describe('check pages (#278)', function () {
 		html.should.containEql('<title>A &lt;b&gt;title&lt;/b&gt; &amp; &lt;/script&gt;');
 		html.indexOf('alert(1)</script>').should.equal(-1);
 		html.should.not.match(/innerHTML/);
+	});
+});
+
+// The configurator band (#411): each build's library bundled into the page and run in a worker, one slider per number
+// input, the readouts of both builds compared, an STL per build, and no mesh stored in the page. The browser tests open
+// the built page in Chrome Headless Shell with every http(s) request failed, so the band can only use what the page holds.
+describe('check pages: the configurator (#411)', function () {
+	var B, Drive, CFG = 'test/fixtures/check-pages/configurator.graph.json', cfgDoc;
+
+	before(async function () {
+		B = await mod('build.mjs');
+		Drive = await mod('configurator-drive.mjs');
+		cfgDoc = read(CFG);
+	});
+
+	// the document at these values, evaluated in Node as data.mjs measures it, on a library
+	var nodeAt = function (L, values) {
+		var d = JSON.parse(JSON.stringify(cfgDoc));
+		Object.keys(values).forEach(function (k) { d.nodes[k].in.value = values[k]; });
+		var g = new L.Graph(), r = g.evaluate(d, { output : 'part' }), c = r.result.mesh.checkClosedManifold();
+		return { volume : r.result.report.volume, closed : c.closedManifold, genus : c.genus, verdict : r.verdict ? r.verdict.kind : null, print : g.exportMesh(r, 'print').mesh.signedVolume() };
+	};
+	var close = function (a, b, rtol) { Math.abs(a - b).should.be.belowOrEqual(rtol * Math.max(Math.abs(a), Math.abs(b)), a + ' against ' + b); };
+	var pageOf = async function (before, file) {
+		var cfg = await B.configurator({ root : root, before : before, docs : [ CFG ] });
+		var html = B.page({ commit : cfg.data.builds[cfg.data.builds.length - 1].commit, before : null, docs : [], configurator : cfg.data }, { title : 'Configurator test' }, undefined, null, cfg);
+		if (file) fs.writeFileSync(file, html);
+		return { cfg : cfg, html : html };
+	};
+	var dataOf = function (html) {
+		var open = '<script type="application/json" id="data">', start = html.indexOf(open) + open.length;
+		return JSON.parse(html.slice(start, html.indexOf('</script>', start))).data;
+	};
+
+	it('stores no mesh for the band, only the document, and states the page\'s exact size, made of the bundled library, the document, the band\'s script and the template', async function () {
+		this.timeout(60000);
+		var got = await pageOf(null), html = got.html, data = dataOf(html), C = data.configurator;
+		// the band's data: the document as it is in the repository, its output, and the build's commit; nothing else
+		C.items.should.have.length(1);
+		Object.keys(C.items[0]).sort().should.eql([ 'doc', 'file', 'name', 'output' ]);
+		C.items[0].doc.should.eql(cfgDoc);
+		C.items[0].output.should.equal('part');
+		data.docs.should.eql([]);
+		var keys = [];
+		(function walk(x) { if (x && typeof x === 'object') Object.keys(x).forEach(function (k) { keys.push(k); walk(x[k]); }); })(data);
+		keys.should.not.containEql('mesh');
+		keys.should.not.containEql('positions');
+		// the size written on the page is the page's own, to the byte
+		Number(C.sizes.page.trim()).should.equal(Buffer.byteLength(html));
+		html.indexOf(B.PAGE_BYTES).should.equal(-1);
+		// and it is the library, the document, the band's script and the template's few kilobytes
+		var lib = html.slice(html.indexOf('<script type="text/plain" id="cfg-lib-after">'));
+		lib = lib.slice(lib.indexOf('>') + 1, lib.indexOf('</script>'));
+		Buffer.byteLength(lib).should.equal(C.sizes.bundles.after);
+		var rest = Buffer.byteLength(html) - C.sizes.bundles.after - C.sizes.docs - C.sizes.ui;
+		rest.should.be.below(150 * 1024);
+		// a page with no configurator keeps none of the band
+		B.page({ commit : C.builds[0].commit, before : null, docs : [] }, { title : 'none' }).should.not.match(/cfg-/);
+	});
+
+	it('draws in red exactly the edges checkClosedManifold counts as open: none on the closed plate, the three of a removed triangle, each one segment between that triangle\'s corners', async function () {
+		var W = await mod('configurator-worker.mjs');
+		var g = new lib.Graph(), mesh = g.evaluate(cfgDoc, { output : 'part' }).result.mesh;
+		W.openEdges(mesh).length.should.equal(0);
+		var open = new lib.TriMesh();
+		open.vertices = mesh.vertices.slice();
+		open.triangles = mesh.triangles.slice(1);
+		var c = open.checkClosedManifold(), segs = W.openEdges(open);
+		c.boundaryEdges.should.equal(3);
+		(segs.length / 6).should.equal(c.boundaryEdges + c.badEdges);
+		var gone = mesh.triangles[0].map(function (i) { return mesh.vertices[i]; });
+		for (var k = 0; k < segs.length; k += 3) {
+			var p = [ segs[k], segs[k + 1], segs[k + 2] ];
+			gone.some(function (q) { return Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) + Math.abs(q[2] - p[2]) < 1e-4; }).should.be.true();
+		}
+	});
+
+	it('refuses a document outside the repository, an output the document lacks and a build with no dist/', async function () {
+		this.timeout(30000);
+		await B.configurator({ root : root, docs : [ '../outside.graph.json' ] }).should.be.rejectedWith(/outside the repository/);
+		await B.configurator({ root : root, docs : [ CFG + ':nope' ] }).should.be.rejectedWith(/has no output nope/);
+		var empty = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-cfg-'));
+		try { await B.configuratorBundle(empty).should.be.rejectedWith(/has no build/); } finally { fs.rmSync(empty, { recursive : true, force : true }); }
+	});
+
+	it('gives, in Chrome with no network, the volume, closedness and genus that Graph.evaluate gives in Node at the slider\'s value, to 1e-9, and an STL that encloses the print mesh\'s volume to 1e-6 @slow', async function () {
+		this.timeout(240000);
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-cfg-')), file = path.join(dir, 'page.html'), p = null;
+		try {
+			await pageOf(null, file);
+			p = await Drive.openPage(file);
+			var first = await p.ready();
+			var check = function (col, values) {
+				var n = nodeAt(lib, values);
+				col.state.should.equal('ready');
+				JSON.parse(col.key).should.eql(Object.assign({ w : 40, r : 6 }, values));
+				close(col.fields.volume.v, n.volume, 1e-9);
+				col.fields.closed.v.should.equal(n.closed);
+				col.fields.genus.v.should.equal(n.genus);
+				col.fields.verdict.v.should.equal(n.verdict);
+				return n;
+			};
+			check(first[0], {});
+			// the slider moved twice in a row: the second change wins, whatever the first was doing
+			await p.slide('w', 30);
+			await p.slide('w', 57);
+			var cols = await p.ready();
+			check(cols[0], { w : 57 });
+			// an exact value typed beyond the slider's guessed range (r has none in the document)
+			cols = (await p.set({ r : 7.25 })).cols;
+			var n = check(cols[0], { w : 57, r : 7.25 });
+			// the slider of r has the editor's guessed range around 6: 0 to 20 by 0.2
+			(await p.value('[...document.querySelectorAll("#cfg-inputs input[type=range]")].map(s => [ s.dataset.id, s.min, s.max, s.step ])')).should.eql([ [ 'w', '20', '80', '1' ], [ 'r', '0', '20', '0.2' ] ]);
+			var stl = await p.download('after');
+			stl.name.should.equal('configurator-after-w57-r7.25.stl');
+			var s = Drive.stlVolume(stl.bytes);
+			s.triangles.should.be.above(0);
+			close(s.volume, n.print, 1e-6);
+			// every http(s) request was failed, and the band built its parts all the same
+			p.blocked.every(function (u) { return /^https:\/\/(fonts\.googleapis\.com|cdnjs\.cloudflare\.com)\//.test(u); }).should.be.true();
+		} finally {
+			if (p) await p.close();
+			fs.rmSync(dir, { recursive : true, force : true });
+		}
+	});
+
+	it('with a build before that differs only in the volume above w = 50, highlights the volume of both sides there and nothing at w = 40, each side giving its own build\'s Node numbers @slow', async function () {
+		this.timeout(240000);
+		// the build before: a copy of this dist/ whose Graph adds 1 mm³ to the reported volume when w > 50, in a git
+		// repository of its own (the page records each build's commit)
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-cfg-')), fake = path.join(dir, 'before'), file = path.join(dir, 'page.html'), p = null;
+		try {
+			fs.cpSync(path.join(root, 'dist'), path.join(fake, 'dist'), { recursive : true });
+			fs.renameSync(path.join(fake, 'dist', 'index.js'), path.join(fake, 'dist', 'index-real.js'));
+			fs.writeFileSync(path.join(fake, 'dist', 'index.js'), "export * from './index-real.js';\nimport { Graph as Real } from './index-real.js';\n" +
+				'export class Graph extends Real {\n\tevaluate(doc, o) {\n\t\tconst r = super.evaluate(doc, o);\n\t\tif (doc.nodes.w.in.value > 50) r.result.report = { ...r.result.report, volume: r.result.report.volume + 1 };\n\t\treturn r;\n\t}\n}\n');
+			// the library imports its own subpaths by name (nurbs-ts/sketch, #323), so the copy carries the package's name and exports
+			var real = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+			fs.writeFileSync(path.join(fake, 'package.json'), JSON.stringify({ name : real.name, type : 'module', exports : real.exports }, null, '\t') + '\n');
+			fs.symlinkSync(path.join(root, 'node_modules'), path.join(fake, 'node_modules'));
+			var git = function () { return cp.execFileSync('git', Array.prototype.slice.call(arguments), { cwd : fake, encoding : 'utf8', env : Object.fromEntries(Object.entries(process.env).filter(function (e) { return !e[0].startsWith('GIT_'); })) }); };
+			git('init', '-q');
+			git('add', 'package.json');
+			git('-c', 'user.name=check-page test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'The build before, for the configurator test (#411)');
+			var before = await import(url.pathToFileURL(path.join(fake, 'dist', 'index.js')).href);
+			await pageOf(fake, file);
+			p = await Drive.openPage(file);
+			var side = function (cols, s) { return cols.find(function (c) { return c.side === s; }); };
+			var changed = function (col) { return Object.keys(col.fields).filter(function (k) { return col.fields[k].changed; }); };
+			var cols = await p.ready();
+			cols.map(function (c) { return c.side; }).should.eql([ 'before', 'after' ]);
+			[ cols[0], cols[1] ].forEach(function (c) { changed(c).should.eql([]); });
+			close(side(cols, 'before').fields.volume.v, nodeAt(before, {}).volume, 1e-9);
+			close(side(cols, 'after').fields.volume.v, nodeAt(lib, {}).volume, 1e-9);
+			cols = (await p.set({ w : 60 })).cols;
+			[ 'before', 'after' ].forEach(function (s) { changed(side(cols, s)).should.eql([ 'volume' ]); });
+			close(side(cols, 'before').fields.volume.v, nodeAt(before, { w : 60 }).volume, 1e-9);
+			close(side(cols, 'after').fields.volume.v, nodeAt(lib, { w : 60 }).volume, 1e-9);
+			(side(cols, 'before').fields.volume.v - side(cols, 'after').fields.volume.v).should.be.approximately(1, 1e-6);
+			cols = (await p.set({ w : 40 })).cols;
+			[ 'before', 'after' ].forEach(function (s) { changed(side(cols, s)).should.eql([]); });
+		} finally {
+			if (p) await p.close();
+			fs.rmSync(dir, { recursive : true, force : true });
+		}
+	});
+});
+
+// The parts viewer (#427): each face drawn in its own flat colour, the colour of its label, with no blending between
+// neighbouring faces; the face names folded behind one line, a tap lighting that face up; and a compact part picker,
+// grouped by document with the changed parts first, "changed only" on by default, previous and next. The page is opened
+// in Chrome Headless Shell with every http(s) request failed but the one for three.js, which is answered with this
+// checkout's own three (node_modules, bundled by esbuild as the global THREE the page expects): a stand-in for the r128
+// the page loads from cdnjs, using only what both versions have.
+describe('check pages: the parts viewer (#427)', function () {
+	var B, D, Drive, png, L, CONE = 'test/fixtures/poles/cone.graph.json', THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', three;
+
+	before(async function () {
+		this.timeout(60000);
+		B = await mod('build.mjs');
+		D = await mod('data.mjs');
+		Drive = await mod('configurator-drive.mjs');
+		png = await mod('png.mjs');
+		L = await D.load(root);
+		three = require('esbuild').buildSync({ stdin : { contents : "export * from 'three';", resolveDir : root }, bundle : true, format : 'iife', globalName : 'THREE', write : false, minify : true }).outputFiles[0].text;
+	});
+
+	var open = async function (data, o) {
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-viewer-')), file = path.join(dir, 'page.html');
+		fs.writeFileSync(file, B.page(data, { title : 'Viewer test' }));
+		var p = await Drive.openPage(file, Object.assign({ serve : { [THREE_URL] : { body : three, type : 'text/javascript' } } }, o || {}));
+		var close = p.close;
+		p.close = async function () { await close(); fs.rmSync(dir, { recursive : true, force : true }); };
+		return p;
+	};
+	var until = async function (p, expr) {
+		for (var i = 0; i < 400; i++) {
+			// the page may still be loading: an expression that throws is not true yet
+			if (await p.value(expr).catch(function () { return false; })) return;
+			await new Promise(function (r) { setTimeout(r, 50); });
+		}
+		throw new Error('never true: ' + expr);
+	};
+	// a rendered pixel's hue in degrees, its saturation and value (HSV), from 8-bit RGB
+	var hsv = function (r, g, b) {
+		var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0;
+		if (d > 0) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+		return [ (h * 60 + 360) % 360, mx === 0 ? 0 : d / mx, mx / 255 ];
+	};
+	var hueGap = function (a, b) { var d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+	// Tolerance on the hue of a lit face, in degrees: the lights are white, so the hue moves only by the sRGB curve,
+	// applied per channel, and by the rounding to 8 bits; the two faces' hues are 137.5° apart, and a blend of the two
+	// passes through hues 30° and more from both.
+	var HUE_TOL = 12;
+	// a pixel counts as part of a face when it is saturated and lit enough to have a hue; the panel behind is grey
+	var SAT = 0.25, VAL = 0.05;
+	// Sorts the view's pixels by the face hue they are within HUE_TOL of. A pixel with a hue near neither is "blended",
+	// unless one of its 8 neighbours is a pixel of each face, or is not part of a face: those are the antialiased pixels
+	// along the line where the faces meet and along the outline.
+	var classify = function (pic, hues) {
+		var w = pic.width, h = pic.height, cls = new Int8Array(w * h).fill(-1), counts = hues.map(function () { return 0; }), blended = 0;
+		for (var i = 0; i < w * h; i++) {
+			var c = hsv(pic.rgba[4 * i], pic.rgba[4 * i + 1], pic.rgba[4 * i + 2]);
+			if (c[1] < SAT || c[2] < VAL) continue;
+			var k = hues.findIndex(function (x) { return hueGap(x, c[0]) <= HUE_TOL; });
+			cls[i] = k === -1 ? -2 : k;
+			if (k >= 0) counts[k]++;
+		}
+		for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
+			if (cls[y * w + x] !== -2) continue;
+			var near = new Set();
+			for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) near.add(cls[(y + dy) * w + x + dx]);
+			if (!near.has(-1) && !(near.has(0) && near.has(1))) blended++;
+		}
+		return { counts : counts, blended : blended };
+	};
+	var viewShot = async function (p) {
+		var r = await p.value('(() => { const v = document.getElementById("view"); v.scrollIntoView({ block: "center" }); const b = v.getBoundingClientRect(); return { x: b.x + scrollX + 2, y: b.y + scrollY + 2, width: b.width - 4, height: b.height - 4 }; })()');
+		// two frames, so the drawing is on screen
+		await p.value('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+		return png.decode(await p.shot(r));
+	};
+
+	it('draws each face of a two-face cone in one hue, its label\'s, with no pixel blended between the faces, and lights up the face whose label is tapped @slow', async function () {
+		this.timeout(120000);
+		var data = { commit : D.commitOf(root), before : null, docs : D.collect(L, [ { file : CONE, doc : read(CONE) } ]) };
+		data.docs[0].outputs[0].after.faces.should.eql([ 'cone.bottom', 'cone.side' ]);
+		var p = await open(data);
+		try {
+			await until(p, 'document.getElementById("hint").textContent.startsWith("Drag")');
+			// with no build before, nothing was compared: no "changed only"
+			(await p.value('document.getElementById("only-box").hidden')).should.be.true();
+			// the labels: folded behind one line, each with its face's colour
+			(await p.value('document.querySelector("#info details.faces").open')).should.be.false();
+			(await p.value('document.querySelector("#info details.faces summary").textContent')).should.equal('2 faces ▸');
+			var labels = await p.value('[...document.querySelectorAll("#face-names button")].map(b => [ b.textContent, getComputedStyle(b).backgroundColor ])');
+			labels.map(function (l) { return l[0]; }).should.eql([ 'cone.bottom', 'cone.side' ]);
+			var hues = labels.map(function (l) { var c = l[1].match(/\d+/g).map(Number); return hsv(c[0], c[1], c[2])[0]; });
+			hueGap(hues[0], hues[1]).should.be.above(4 * HUE_TOL);
+			// turned to look from below, so that the bottom and the side are both in view
+			var box = await p.value('(() => { const b = document.getElementById("view").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
+			await p.drag(box.x, box.y + 60, box.x, box.y - 60);
+			var all = classify(await viewShot(p), hues);
+			all.counts[0].should.be.above(2000, 'pixels of the bottom');
+			all.counts[1].should.be.above(2000, 'pixels of the side');
+			all.blended.should.equal(0, 'pixels blended between the faces');
+			// a tap on the side's label: the side keeps its colour, the bottom turns grey (no pixel of its hue is left)
+			await p.value('document.querySelector("#face-names button[data-f=\\"1\\"]").click()');
+			(await p.value('document.querySelector("#face-names button[data-f=\\"1\\"]").getAttribute("aria-pressed")')).should.equal('true');
+			var lit = classify(await viewShot(p), hues);
+			lit.counts[0].should.equal(0);
+			lit.counts[1].should.be.above(0.9 * all.counts[1]);
+			// a second tap lights every face again
+			await p.value('document.querySelector("#face-names button[data-f=\\"1\\"]").click()');
+			classify(await viewShot(p), hues).counts[0].should.be.above(0.9 * all.counts[0]);
+			p.logs.should.eql([]);
+		} finally { await p.close(); }
+	});
+
+	it('lists every part in one picker grouped by document, the changed ones first, shows exactly the changed parts with "changed only", steps with previous and next, and fits a 390 by 844 phone screen @slow', async function () {
+		this.timeout(120000);
+		// the build before: this one, whose groove is reported 1 mm³ larger; the build after: this one, which refuses the
+		// lever; the cone's document comes first in the list
+		var Before = class extends L.Graph {
+			evaluate(d, o) { var r = super.evaluate(d, o); if (o.output === 'groove') r.result.report = Object.assign({}, r.result.report, { volume : r.result.report.volume + 1 }); return r; }
+		};
+		var After = class extends L.Graph {
+			evaluate(d, o) { if (o.output === 'lever') throw new Error('the lever is refused'); return super.evaluate(d, o); }
+		};
+		var docs = D.collect(Object.assign({}, L, { Graph : After }), [ { file : CONE, doc : read(CONE) }, { file : FIXTURE, doc : read(FIXTURE) } ], Object.assign({}, L, { Graph : Before }));
+		var changedOut = docs.flatMap(function (d) { return d.outputs.filter(function (o) { return o.changed.length > 0; }).map(function (o) { return o.out; }); });
+		changedOut.should.eql([ 'groove', 'lever' ]);
+		// on a phone: with the band's title at the top of the screen, the picker and the whole view are on it, and
+		// nothing is wider than the screen
+		var fits = async function () {
+			var fit = await p.value('(() => { const band = document.getElementById("viewer-band"); scrollTo(0, band.offsetTop); const t = band.querySelector("h2").getBoundingClientRect(), v = document.getElementById("view").getBoundingClientRect(); return { top: t.top, bottom: v.bottom, height: innerHeight, width: innerWidth, wide: document.documentElement.scrollWidth }; })()');
+			fit.width.should.equal(390);
+			fit.height.should.equal(844);
+			fit.top.should.be.aboveOrEqual(0);
+			fit.bottom.should.be.belowOrEqual(fit.height);
+			fit.wide.should.be.belowOrEqual(390);
+		};
+		var p = await open({ commit : D.commitOf(root), before : D.commitOf(root), docs : docs }, { width : 390, height : 844, mobile : true });
+		try {
+			await until(p, 'document.getElementById("hint").textContent.startsWith("Drag")');
+			var options = '[...document.querySelectorAll("#pick optgroup")].map(g => [ g.label, [...g.querySelectorAll("option")].map(o => o.textContent) ])';
+			(await p.value('document.getElementById("only").checked')).should.be.true();
+			// exactly the changed parts: the groove, and the lever, refused after the change
+			var got = await p.value(options);
+			got.length.should.equal(1);
+			got[0][0].should.equal(docs[1].name);
+			got[0][1].length.should.equal(2);
+			got[0][1][0].should.equal('● groove — changed: volume');
+			got[0][1][1].should.startWith('● lever — changed: ');
+			got[0][1][1].should.containEql('refused');
+			(await p.value('document.getElementById("pos").textContent')).should.equal('1 of 2 changed');
+			// as the page opens: the first changed part, with Before and After, fits the phone's screen
+			(await p.value('document.querySelector("#when").hidden')).should.be.false();
+			await fits();
+			// every part, by document: the document with a change first, its changed part first
+			await p.value('(() => { const c = document.getElementById("only"); c.click(); })()');
+			got = await p.value(options);
+			got.map(function (g) { return g[0]; }).should.eql([ docs[1].name, docs[0].name ]);
+			got[0][1].slice(0, 1).concat(got[0][1].slice(2)).should.eql([ '● groove — changed: volume', 'tube' ]);
+			got[0][1][1].should.startWith('● lever');
+			got[1][1].should.eql([ 'cone' ]);
+			(await p.value('document.querySelectorAll("#pick option").length')).should.equal(docs[0].outputs.length + docs[1].outputs.length);
+			// previous and next step through that order
+			(await p.value('document.getElementById("prev").disabled')).should.be.true();
+			var seen = [];
+			for (var i = 0; i < 4; i++) {
+				seen.push(await p.value('document.querySelector("#info h2").textContent'));
+				if (i < 3) await p.value('document.getElementById("next").click()');
+			}
+			seen.should.eql([ docs[1].name + ' · groove (after)', docs[1].name + ' · lever (after)', docs[1].name + ' · tube', docs[0].name + ' · cone' ]);
+			(await p.value('document.getElementById("next").disabled')).should.be.true();
+			(await p.value('document.getElementById("pos").textContent')).should.equal('4 of 4');
+			await p.value('document.getElementById("prev").click()');
+			(await p.value('document.querySelector("#info h2").textContent')).should.equal(docs[1].name + ' · tube');
+			await fits();
+			// the refused lever: its refusal after, and its part before
+			await p.value('document.getElementById("prev").click()');
+			(await p.value('document.querySelector("#info .no").textContent')).should.equal('the lever is refused');
+			await p.value('document.querySelector("#when button[data-w=before]").click()');
+			(await p.value('document.querySelector("#info h2").textContent')).should.equal(docs[1].name + ' · lever (before)');
+			(await p.value('document.querySelector("#info details.faces summary").textContent')).should.match(/^\d+ faces ▸$/);
+			p.logs.should.eql([]);
+		} finally { await p.close(); }
+	});
+});
+
+// The configurator band's view (#427): it draws the analysis mesh, which has no face per triangle, so its normals are
+// split where neighbouring triangles turn by more than CREASE_DEGREES (creases.mjs): flat faces stay flat up to their
+// edges, and a curved face stays smooth.
+describe('check pages: the configurator view\'s sharp edges (#427)', function () {
+	var C;
+	before(async function () { C = await mod('creases.mjs'); });
+	var meshOf = function (node) {
+		var m = new Graph().evaluate({ version : 2, nodes : { p : node }, outputs : { part : '@p' } }, { output : 'part' }).result.mesh;
+		var pos = new Float32Array(m.vertices.flat()), idx = new Uint32Array(m.triangles.flat());
+		return { m : m, c : C.creased(pos, idx) };
+	};
+	var unit = function (a) { var l = Math.hypot(a[0], a[1], a[2]); return [ a[0] / l, a[1] / l, a[2] / l ]; };
+	var normalOf = function (P, t) {
+		var a = [ 0, 1, 2 ].map(function (j) { return [ P[9 * t + 3 * j], P[9 * t + 3 * j + 1], P[9 * t + 3 * j + 2] ]; });
+		var u = [ a[1][0] - a[0][0], a[1][1] - a[0][1], a[1][2] - a[0][2] ], v = [ a[2][0] - a[0][0], a[2][1] - a[0][1], a[2][2] - a[0][2] ];
+		return unit([ u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] ]);
+	};
+
+	it('gives every corner of a box its own face\'s normal, so each of the twelve edges is sharp', function () {
+		var got = meshOf({ type : 'primitive/box', in : { width : 40, depth : 30, height : 10 } }), c = got.c, n = c.positions.length / 9;
+		n.should.equal(got.m.triangles.length);
+		for (var t = 0; t < n; t++) {
+			var f = normalOf(c.positions, t);
+			for (var j = 0; j < 3; j++) for (var k = 0; k < 3; k++) c.normals[9 * t + 3 * j + k].should.be.approximately(f[k], 1e-6);
+		}
+	});
+
+	it('gives a cylinder radial normals on its side, within 6° of the exact surface normal, and its caps ±z', function () {
+		var got = meshOf({ type : 'primitive/cylinder', in : { radius : 10, height : 20 } }), c = got.c, n = c.positions.length / 9, side = 0, caps = 0;
+		for (var t = 0; t < n; t++) {
+			var f = normalOf(c.positions, t);
+			for (var j = 0; j < 3; j++) {
+				var o = 9 * t + 3 * j, N = [ c.normals[o], c.normals[o + 1], c.normals[o + 2] ];
+				if (Math.abs(f[2]) > 0.99) { caps++; N[0].should.be.approximately(0, 1e-6); N[1].should.be.approximately(0, 1e-6); N[2].should.be.approximately(Math.sign(f[2]), 1e-6); continue; }
+				side++;
+				var r = unit([ c.positions[o], c.positions[o + 1], 0 ]);
+				(Math.acos(Math.min(1, N[0] * r[0] + N[1] * r[1] + N[2] * r[2])) * 180 / Math.PI).should.be.below(6);
+			}
+		}
+		side.should.be.above(0);
+		caps.should.be.above(0);
 	});
 });

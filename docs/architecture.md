@@ -31,6 +31,10 @@ through it, which invariants hold everywhere, and where to start reading for eac
    geom          │ NurbsCurve, NurbsSurface, primitives          │
                  └───────────────────────▲───────────────────────┘
                  ┌───────────────────────┴───────────────────────┐
+   scene         │ glTF 2.0 data: what is shown (Scenes, Gltf,   │
+                 │ Shelf); imports no package, only core/Fdlibm  │
+                 └───────────────────────▲───────────────────────┘
+                 ┌───────────────────────┴───────────────────────┐
    core + eval   │ data types, Vec/Mat, evaluation, fitting,     │
                  │ intersection, tessellation, sweeps, offsets,  │
                  │ transfinite patches                           │
@@ -39,7 +43,13 @@ through it, which invariants hold everywhere, and where to start reading for eac
 
 Imports only point down. `docs/packages.md` records how these layers become separate packages, and the rules
 that keep that split possible. `npm run layers` (`scripts/check-layers.mjs`) enforces it on every commit and
-in the nightly gate, so a wrong import fails the build rather than waiting for a reviewer to spot it.
+in the nightly gate, so a wrong import fails the build rather than waiting for a reviewer to spot it. The
+scene layer (`src/scene`, [scene.md](scene.md)) holds what is shown as plain glTF 2.0 data, and the shelf's layout of
+parts (`Shelf`, `src/scene/Shelf.ts`), written into the scene as each part node's `translation`. It imports no package and no
+library file but `core/Fdlibm`, so it sits under the engine and the apps and any glTF viewer can read what it writes;
+the same check refuses any package in `src/` that is not a runtime dependency. The engine writes the scene of every
+mesh it sends, and the editor draws from it; the viewer draws from scenes its own worker writes (`ViewScene`), until the
+drawing adapter (#195).
 
 ## Data model
 
@@ -54,7 +64,7 @@ in the nightly gate, so a wrong import fails the build rather than waiting for a
   that makes every tessellated result watertight without welding.
 * **Meshes.** `TriMesh` is an indexed triangle mesh. It is the only output that leaves the library for
   fabrication (STL/OBJ, manifold-3d).
-* **Wires.** In the model layer, `Wires` (`src/model/Wires.ts`) holds the 13 types a wire can carry, the lattice
+* **Wires.** In the model layer, `Wires` (`src/model/Wires.ts`) holds the 15 types a wire can carry, the lattice
   (curves, surfaces, solids and meshes are geometry) and the conversion table, version 1, which the compiler (`Graph`)
   and the editor both ask, so the editor draws no wire the compiler refuses. A curve is kept as its definition and
   sampled by each consumer at its own samples. `WireValues` (`src/model/WireValues.ts`) turns a value into numbers and,
@@ -106,6 +116,7 @@ in the nightly gate, so a wrong import fails the build rather than waiting for a
 | Fitting, lofting, approximation | `src/eval/Fit.ts` |
 | Sweeps, rotation-minimising frames | `src/eval/Sweep.ts` |
 | Offsets | `src/eval/Offset.ts` |
+| Crossings of plane curves (sketches, #327) | `src/eval/Crossings.ts`, [crossings.md](crossings.md) |
 | n-sided patches | `src/eval/Transfinite.ts` |
 | Surface/surface intersection | `src/solid/SurfaceIntersect.ts` |
 | Booleans | `src/solid/BrepBoolean.ts` |

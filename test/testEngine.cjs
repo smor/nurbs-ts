@@ -8,8 +8,9 @@ var hash = require('./support/engineHash.cjs');
 // The engine (src/engine): a typed message protocol over a port. Each fixture document's outputs go through EngineClient,
 // Engine and Meshes, and the meshes that come back are compared, byte for byte, with test/fixtures/engine-meshes.json,
 // the digests the editor's own code gave before the engine existed (test/support/engineHash.cjs says how they are made).
-// The analysis mesh is built before the view mesh, as the editor's worker does: for wall-bracket#bracket, N-stacked-rings#solid
-// and O-flush-walls#solid building the view first changes the analysis mesh, so the byte comparison below enforces the order.
+// The analysis mesh is built before the view mesh, as the editor's worker does. Until #220, building the view first changed
+// the analysis mesh of wall-bracket#bracket, N-stacked-rings#solid and O-flush-walls#solid; test/testViewLeavesResult.cjs
+// now checks on every key that it does not.
 
 var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', file), 'utf8')); };
 
@@ -60,9 +61,9 @@ describe("engine (src/engine)", function () {
 			kinds[key].should.eql(baseline[key].error != null || baseline[key].view == null ? ["result", "done"] : ["result", "refine", "done"], key);
 			got[key].should.eql(baseline[key], key);
 		});
-		// the first output of each of the 20 fixture documents is among them (19 at the baseline, then the batten bracket
-		// sample, #281)
-		hash.FIXTURES.length.should.equal(20);
+		// the first output of each of the 23 fixture documents is among them (the two sketched plates, #323, and the batten
+		// bracket sample, #281)
+		hash.FIXTURES.length.should.equal(23);
 		hash.FIXTURES.forEach(function (f) { should(got[f.file + '#' + f.outputs[0]]).not.be.undefined(); });
 	});
 
@@ -72,27 +73,28 @@ describe("engine (src/engine)", function () {
 		replies.map(function (r) { return r.kind; }).should.eql(["result", "refine", "done"]);
 		var result = replies[0], refine = replies[1], r = new lib.Graph().evaluate(d), a = lib.Meshes.analysis(r);
 		result.ok.should.equal(true);
-		["kind", "view", "seq", "ok", "pos", "idx", "face", "names", "normal", "ms", "volume", "faces", "verdict", "nodes", "model", "params", "looks"].forEach(function (k) {
+		["kind", "view", "seq", "ok", "scene", "ms", "volume", "faces", "verdict", "nodes", "model", "params", "looks"].forEach(function (k) {
 			result.should.have.property(k);
 		});
+		// the mesh is the scene alone: no flat mesh field since ENGINE_PROTOCOL 2 (#194)
+		["pos", "idx", "face", "names", "normal"].forEach(function (k) { result.should.not.have.property(k); refine.should.not.have.property(k); });
+		lib.ENGINE_PROTOCOL.should.equal(2);
 		result.view.should.equal("v");
 		result.seq.should.equal(1);
-		result.pos.should.be.instanceof(Float32Array);
-		result.idx.should.be.instanceof(Uint32Array);
 		result.ms.should.be.a.Number();
-		// the same values the evaluation gives, by name
-		hash.digest(result).should.equal(hash.digest(a));
+		// the same values the evaluation gives, by name: the scene is the one of the analysis mesh
+		hash.digest(result).should.equal(hash.digest(lib.Parts.of(r.output, r, a)));
 		result.volume.should.equal(r.result.report.volume);
 		result.faces.should.equal(r.faceNames.length);
 		result.verdict.should.eql({ kind : r.verdict.kind, reasons : r.verdict.reasons });
 		result.nodes.should.eql(r.nodes);
 		JSON.stringify(result.model).should.equal(JSON.stringify(r.model));
 		result.params.should.eql(r.parameters);
-		["kind", "view", "seq", "refine", "pos", "idx", "face", "names", "normal", "deviation"].forEach(function (k) {
+		["kind", "view", "seq", "refine", "scene", "deviation"].forEach(function (k) {
 			refine.should.have.property(k);
 		});
 		refine.refine.should.equal(true);
-		hash.digest(refine).should.equal(hash.digest(lib.Meshes.view(new lib.Graph(), r)));
+		hash.digest(refine).should.equal(hash.digest(lib.Parts.of(r.output, r, lib.Meshes.view(new lib.Graph(), r))));
 		should(refine.deviation).equal(lib.Meshes.view(new lib.Graph(), r).deviation);
 		replies[2].should.eql({ kind : "done", view : "v", seq : 1, superseded : false });
 	});
@@ -104,6 +106,64 @@ describe("engine (src/engine)", function () {
 		failed[0].ok.should.equal(false);
 		failed[0].error.should.be.a.String();
 		failed[0].ms.should.be.a.Number();
+	});
+
+	it("packs into working buffers with reuse: the same bytes as fresh arrays, nothing to transfer, overwritten by the next packing", function () {
+		var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
+		var same = function (got, want, what) {
+			['pos', 'idx', 'face', 'normal'].forEach(function (k) {
+				got[k].constructor.should.equal(want[k].constructor, what + ' ' + k);
+				Buffer.compare(bytes(got[k]), bytes(want[k])).should.equal(0, what + ' ' + k + ' byte for byte');
+			});
+			got.names.should.eql(want.names, what + ' names');
+		};
+		// a large mesh then a small one, so the second packing reuses (and only partly overwrites) the first one's buffers;
+		// the small one has corners with no normal, which must read 0, 0, 0 although the buffer held the large one's
+		var g = new lib.Graph(), big = g.evaluate(doc('test/fixtures/formats/cone-cut.graph.json')), small = g.evaluate(doc('test/fixtures/507/D-six-windows.graph.json'));
+		var freshBig = lib.Meshes.analysis(big), freshSmall = lib.Meshes.analysis(small), freshView = lib.Meshes.view(g, small);
+		var b = lib.Meshes.analysis(big, { reuse : true });
+		same(b, freshBig, 'cone-cut');
+		b.transfer.should.eql([], 'the working buffers stay with the engine');
+		var s = lib.Meshes.analysis(small, { reuse : true });
+		same(s, freshSmall, '507/D after cone-cut');
+		(s.pos.buffer === b.pos.buffer || s.pos.length > b.pos.length).should.be.true('the next packing reuses the buffer when it is large enough');
+		var v = lib.Meshes.view(g, small, { reuse : true });
+		same(v, freshView, '507/D view');
+		v.deviation.should.equal(freshView.deviation);
+		// corners with no normal read 0, 0, 0, although the working buffer held cone-cut's normals there: a quad of two
+		// triangles packed by hand, the second triangle's corners given none
+		var m = new lib.TriMesh();
+		[[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]].forEach(function (p) { m.addVertex(p); });
+		m.addTriangle(0, 1, 2); m.addTriangle(0, 2, 3);
+		var at = function (t) { return t == 0 ? [0, 0, 2] : null; };
+		lib.Meshes.analysis(big, { reuse : true });
+		var q = lib.Meshes.pack(m, ['a', 'b'], at, { reuse : true }), fresh = lib.Meshes.pack(m, ['a', 'b'], at);
+		same(q, fresh, 'the quad');
+		Array.from(q.normal).should.eql([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+	});
+
+	it("checks once per result whether its mesh is closed: a cached result's export mesh is the same, and its mesh's edges are not sorted again (#194)", function () {
+		// two results with no exact shell of their own: Graph.exportMesh asks whether the result's mesh is closed (an open
+		// one exports that mesh as it is, #162) before it meshes the exact shell
+		var g = new lib.Graph(), calls = 0, real = lib.TriMesh.prototype.checkClosedManifold;
+		var a = g.evaluate(doc('test/fixtures/export-open/N-stacked-rings.graph.json'), { output : 'solid' });
+		var b = g.evaluate(doc('editor/samples/wall-bracket.graph.json'), { output : 'bracket' });
+		(a.shell == null && b.shell == null).should.be.true('no exact shell of their own');
+		lib.TriMesh.prototype.checkClosedManifold = function () { calls++; return real.call(this); };
+		try {
+			var a1 = g.exportMesh(a, 'view'), b1 = g.exportMesh(b, 'view');
+			calls.should.equal(2, 'once for each result, the first time');
+			calls = 0;
+			var a2 = g.exportMesh(a, 'view'), b2 = g.exportMesh(b, 'view');
+			calls.should.equal(0, 'asked again: answered from what was checked');
+			a2.mesh.should.equal(a1.mesh); b2.mesh.should.equal(b1.mesh);
+			a2.faceNames.should.eql(a1.faceNames); b2.faceNames.should.eql(b1.faceNames);
+			// what was checked is the check's answer: the same export mesh as a graph that checks afresh
+			var fresh = new lib.Graph();
+			fresh.exportMesh(b, 'view').mesh.triangles.should.eql(b1.mesh.triangles);
+			(fresh.exportMesh(a, 'view').mesh === a.result.mesh).should.equal(a1.mesh === a.result.mesh);
+			calls.should.equal(2, 'a new graph checks again');
+		} finally { lib.TriMesh.prototype.checkClosedManifold = real; }
 	});
 
 	it("hands the engine a copy of the request, so a change made after posting changes nothing", async function () {
