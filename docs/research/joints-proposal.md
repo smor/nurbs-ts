@@ -13,8 +13,8 @@ A mechanism is parts joined at ports. The kernel should answer four questions ab
 exact faces:
 
 * **Placement**: where each part is, given how it is joined to the others.
-* **Motion**: where each part is as the drivers change, along one branch, with dead points and toggles reported
-  rather than jumped.
+* **Motion**: where each part is as the drivers change, along one branch, with dead points and toggles passed and
+  logged (the owner's D2, 2026-12-12).
 * **Inverse kinematics**: where the drivers must be for a part to be at a given place, with closed loops solved
   rather than written by hand.
 * **Checks**: whether the joints are realised by the geometry (a pin fits its bore and is retained), and whether the
@@ -265,8 +265,8 @@ Each phase is usable on its own and comes with tests, docs and a 507 case.
 2. **Loops.** Residuals, damped Newton, rank (mobility, free directions, redundancy), couplings, limits as guards,
    and continuation with branch signs and logged dead points and toggles, on `packages/constraints` and shared with
    #331 (changed 2026-12-14, [joints.md](joints.md) §7). Test: a slider–crank (both branches), a
-   four-bar through its toggle (507's ~203), Bennett's linkage (rank finds M = 1 where the count says −2), and a gear
-   train with an idler.
+   slot whose pin can switch branch (507's ~203), Bennett's linkage (rank finds M = 1 where the count says −2), and a
+   gear train with an idler.
 3. **Contacts and one-sided constraints.** `contact` on exact faces, `cord`, stops, active sets carried along a
    motion, and pressure angles. Test: a cam and follower, a pin in a slot with lost motion, a ratchet's pawl, and a
    cord that cannot push (507's ~159).

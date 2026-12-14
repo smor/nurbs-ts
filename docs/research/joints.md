@@ -8,31 +8,38 @@ study is a research document with no kernel code (the owner's decision, 2026-12-
 new issue that links #152.
 
 **What was read, and what was not.** The owner's decision of 2026-12-11 asks for the whole literature read before
-anything is designed. On 2026-12-14, on the owner's request ("#443: lis la recherche"), a second reading pass read the
-sources this study had only cited or read in part, and this version is corrected from it. No pirate copy was used:
-where a text is sold or paywalled, its abstract, table of contents, the author's own free text or a faithful secondary
-source was read instead, and the claims that rest on such a source say so.
+anything is designed. On 2026-12-14, on the owner's request in the project's chat ("#443: lis la recherche"), a second
+reading pass read the sources this study had only cited or read in part, and this version is corrected from it. No
+pirate copy was used: where a text is sold or paywalled, its abstract, table of contents, the author's own free text or
+a faithful secondary source was read instead, and the claims that rest on such a source say so.
 
 * **Read in full**: the project's constraints work; the glTF registry and the core specification's chapters on nodes,
   transforms, accessors and animation; `KHR_physics_rigid_bodies`, `KHR_implicit_shapes`, `KHR_animation_pointer`,
   `KHR_interactivity` (all but the operations off topic), `OMI_physics_joint`, the `KHR_brep` and
   `KITTYCAD_boundary_representation` READMEs, `AGI_articulations`; USD Physics, `UsdSolid`, SDFormat 1.12's joint and
-  frame files, URDF's schema; the EXPRESS of ISO 10303-105's six schemas (second edition, through a reading tool) and
-  AP214's kinematic entities; SolveSpace's solver, the joint files of FreeCAD's Assembly workbench, build123d and
-  CadQuery; the AutoMate and JoinABLe papers, Kramer's AAAI-90 paper, Hoffmann, Lomonosov and Sitharam's two papers,
-  Otter et al. 2003, Madsen et al. 2004, Flores and Ambrósio 2004, Breiding and Timme 2018.
-* **Read in part**, mostly because the reading tool stops at about 120,000 characters and the hosts that serve the
-  whole text refuse this container: Reuleaux (to §3: the chapters on pairs were not reached), Ball (to chapter IV),
-  Murray, Li and Sastry (chapter 2), Lynch and Park (chapter 2), Wampler and Sommese (Part I), Keller's 1987 lectures
-  (to §4.11), the CAx-IF practice (to §4.5), MJCF (joints, equalities, tendons, contacts, actuators), the PhysX
-  schema's class pages, PlaneGCS, OndselSolver, the Onshape, Fusion, Creo and Simscape help, the engines' headers,
-  Pfeiffer and Glocker (the publisher's sample: contents and chapter 1).
-* **Abstract, contents or metadata only** (paywalled or sold, no legal free copy): Hervé, both Gogu papers, Müller,
-  Gosselin and Angeles, Raghavan, Denavit and Hartenberg, Husty and Schröcker, Wohlhart, Brockett, Stewart and
-  Trinkle, Anitescu and Potra, Cottle, Pang and Stone, Allgower and Georg, Angeles, Flores et al. 2008, Smith, Howell.
+  frame files, URDF's schema; AP214's kinematic entities (raw EXPRESS); SolveSpace's solver, build123d's joint
+  documentation, CadQuery's assembly solver; the AutoMate and JoinABLe papers, Kramer's AAAI-90 paper, Hoffmann,
+  Lomonosov and Sitharam's two papers, Otter et al. 2003, Madsen et al. 2004, Flores and Ambrósio 2004, Breiding and
+  Timme 2018.
+* **Read in part**, mostly because the reading tool stops at about 120,000 characters and the hosts that serve the whole
+  text refuse this container: Reuleaux (to §3: the chapters on pairs were not reached), Ball (to chapter IV), Murray, Li
+  and Sastry (chapter 2), Lynch and Park (chapter 2), Wampler and Sommese (Part I), Keller's 1987 lectures (to §4.11),
+  the CAx-IF practice (to §4.5), ISO 10303-105's six schemas (second edition, through a reading tool: the entity lists,
+  and the attributes and rules of the pair, value, mechanism and motion entities), FreeCAD's Assembly workbench
+  (`JointObject.py` to line 1000, the solve, redundancy and limits parts of `AssemblyObject.cpp`), build123d's
+  `joints.py`, BOSL2 (the documentation, not the implementation), A2plus's solver, Assembly4 (its GitHub page), the
+  Wichita State CATIA training manual (in place of Dassault's guide), MJCF (joints, equalities, tendons, contacts,
+  actuators), the PhysX schema's class pages, PlaneGCS, OndselSolver, the Onshape, Fusion, Creo and Simscape help, the
+  engines' headers, Pfeiffer and Glocker (the publisher's sample: contents and chapter 1).
+* **Abstract, contents or metadata only** (paywalled or sold, no legal free copy; Hervé not even its abstract,
+  only secondary literature): Hervé, both Gogu papers, Müller,
+  Gosselin and Angeles, Raghavan, Denavit and Hartenberg, Husty and Schröcker, Wohlhart, Brockett, Dietmaier, Stewart
+  and Trinkle, Anitescu and Potra, Cottle, Pang and Stone, Allgower and Georg, Angeles, Flores et al. 2008, Smith,
+  Howell.
 * **Not read**: ISO 10303-105, ISO 10303-242 and ISO 286 as documents (sold by ISO); Hunt, Davidson and Hunt, Craig,
-  Keller 1977, Nocedal and Wright, Uicker et al., Kramer 1992, Featherstone 2008 (sold books); Sarrus 1853, Bennett 1903, Grübler 1883, Kutzbach 1929 (no copy found
-  online); the SolidWorks help (its pages need JavaScript, which the reading tool does not run) and Dassault's CATIA guide (customer login).
+  Keller 1977, Nocedal and Wright, Uicker et al., Kramer 1992, Featherstone 2008 (sold books); Sarrus 1853, Bennett
+  1903, Grübler 1883, Kutzbach 1929 (no copy found online); the SolidWorks help (its pages need JavaScript, which the
+  reading tool does not run) and Dassault's CATIA guide (customer login).
 
 Whether this is enough before the proposal is built on remains the owner's question.
 
@@ -66,17 +73,17 @@ practice is a test case here, not a source: what it does is listed at the end of
 * **Recent data on what people really join.** Two studies of large CAD datasets (Onshape mates, Fusion 360 joints)
   confirm that a joint's axis is read from B-rep entities, and say that 62 % of mates are fixed ones (section 3).
 * **The proposal is changed only where the study contradicts it** (section 7 lists each change).
-* **A second reading pass, 2026-12-14, on the owner's request** (#443). The sources cited or read in part were read
-  as far as a legal copy allowed (opening note, Sources). It corrected: Gosselin and Angeles' types I and II, whose
-  names and statics were swapped (type I is the toggle, type II the dead point, and the type depends on the driver);
-  the screw pair, whose constraints are not polynomial; Müller's generic mobility, which is generic over the geometry,
-  not over poses; the six lower pairs, which come from work after Reuleaux; Denavit and Hartenberg, which is not
-  limited to serial chains; the continuation and branch vocabulary (fold and bifurcation, circuits and branches);
-  the ISO fits; the OMI and Khronos limits, which do not differ in meaning after all; `KHR_interactivity`, which can
-  drive any precomputed motion live by scrubbing it; the STEP couplers, which are AP242 Edition 4 entities, while
-  AP214 has only the first-edition kinematics; JoinABLe's axis, a line from one entity; CadQuery's solver, an
-  interior-point minimisation; and the claim that no CAD tool has a one-sided joint. It also added sign conventions
-  of couplings across formats, `AGI_articulations`, and details of each CAD and open solver.
+* **A second reading pass, 2026-12-14, on the owner's request** (in the project's chat, about this PR, #443). The
+  sources cited or read in part were read as far as a legal copy allowed (opening note, Sources). It corrected: Gosselin
+  and Angeles' types I and II, whose names and statics were swapped (type I is the toggle, type II the dead point, and
+  the type depends on the driver); the screw pair, whose constraints are not polynomial; Müller's generic mobility,
+  which is generic over the geometry, not over poses; the six lower pairs, which come from work after Reuleaux; Denavit
+  and Hartenberg, which is not limited to serial chains; the continuation and branch vocabulary (fold and bifurcation,
+  circuits and branches); the ISO fits; the OMI and Khronos limits, which do not differ in meaning after all;
+  `KHR_interactivity`, which can drive any precomputed motion live by scrubbing it; the STEP couplers, which are AP242
+  Edition 4 entities, while AP214 has only the first-edition kinematics; JoinABLe's axis, a line from one entity;
+  CadQuery's solver, an interior-point minimisation; and the claim that no CAD tool has a one-sided joint. It also added
+  sign conventions of couplings across formats, `AGI_articulations`, and details of each CAD and open solver.
 
 ## Summary
 
@@ -165,8 +172,10 @@ with their comments.
      part's pose is the product of its tree joints' motions from ground (the proposal's §5). A tree needs no solve at
      all; only loops give equations. A free direction then reads directly as joint motions ("j3 turns, j4 slides").
    * **maximal coordinates**: the unknowns are each part's position and orientation (a unit quaternion and a point, as
-     SolveSpace writes its 3D entities), and every joint is a set of polynomial rows between two frames. Every joint is
-     then a row group of the report, so a circuit can name tree joints too, and rigid parts are directly parts.
+     SolveSpace writes its 3D entities), and every joint other than the screw is a set of polynomial rows between two
+     frames (the screw ties a slide to an angle, which is not polynomial, section 2). Every joint is then a row group of
+     the report, so a circuit can name tree joints too, and rigid parts are directly parts.
+
    Both fit the core. The study recommends reduced coordinates, as the proposal does: fewer unknowns, exact trees, and
    readable free directions; a circuit always contains at least one loop joint, coupling or driver, which is what the
    user needs to look at. Maximal coordinates stay the fallback if the build finds the reduced diagnosis harder to
@@ -309,12 +318,12 @@ F. Reuleaux, *Theoretische Kinematik* (1875; *The Kinematics of Machinery*, tran
 only one definite motion relative to the other (§3 and the preface; the chapters on pairs, III to V, were not reached).
 His "closed" chain means a constrained one (one freedom, *zwangläufig*), not a loop. The classification still used:
 
-* **Lower pairs** touch over a surface, and the two elements are the same surface seen from both sides, one solid
-  and one hollow. Reuleaux's own constrained lower pairs are the turning, sliding and screw pairs (as an early
-  textbook that follows him puts it, "the three classes of lower pairs"). The list of six below, and the argument that
-  only six surfaces can slide on themselves (the surfaces invariant under a subgroup of the rigid motions), come from
-  later work: Hervé's group view (1978), Hunt (1978) and Waldron, known here through the secondary literature. Until
-  Reuleaux's chapter III is read, whether he names the sphere and the plane as pairs stays open:
+* **Lower pairs** touch over a surface, and the two elements are the same surface seen from both sides, one solid and
+  one hollow. Reuleaux's own constrained lower pairs are the turning, sliding and screw pairs (as an early textbook that
+  follows him puts it, "the three classes of lower pairs"). The list of six below, and the argument that only six
+  surfaces can slide on themselves (the surfaces invariant under a subgroup of the rigid motions), come from later work:
+  Hervé's group view (1978), Hunt (1978) and Waldron, known here through the secondary literature and not verified in
+  their own texts. Until Reuleaux's chapter III is read, whether he names the sphere and the plane as pairs stays open:
 
   | pair | surface | freedoms | motion subgroup |
   |---|---|---|---|
@@ -325,15 +334,15 @@ His "closed" chain means a constrained one (one freedom, *zwangläufig*), not a 
   | spherical | sphere | 3 (turns) | rotations about a fixed point |
   | planar | plane | 3 (two slides, one turn) | the planar motions |
 
-  The surface fixes the motion. A revolute pair's elements can be any surface of revolution about the axis: a pin in
-  a bore, a cone in a cone. A spherical pair's can be a ball in a socket. That is why a lower pair can be **realised
-  by named faces**: a cylinder and its bore, a plane on a plane.
-  J. M. Hervé, "Analyse structurelle des mécanismes par groupe des déplacements", *Mechanism and Machine Theory* 13(4)
-  (1978), pp. 437–450 (paywalled; known only through the secondary literature), works with the twelve subgroups of
-  the displacement group SE(3), of which the lower pairs are those a surface contact realises, and builds mobility on
-  that group structure. It classes mechanisms as **trivial**, **exceptional** (overconstrained for a group reason:
-  planar, spherical and Sarrus chains) and **paradoxical** (overconstrained by special proportions: Bennett's
-  linkage). That is a distinction a joint report could use.
+  The surface fixes the motion. A revolute pair's elements can be any surface of revolution about the axis: a pin in a
+  bore, a cone in a cone. A spherical pair's can be a ball in a socket. That is why a lower pair can be **realised by
+  named faces**: a cylinder and its bore, a plane on a plane. J. M. Hervé, "Analyse structurelle des mécanismes par
+  groupe des déplacements", *Mechanism and Machine Theory* 13(4) (1978), pp. 437–450 (paywalled, no abstract reached;
+  known only through the secondary literature, unverified), works with the twelve subgroups of the displacement group
+  SE(3), of which the lower pairs are those a surface contact realises, and builds mobility on that group structure. It
+  classes mechanisms as **trivial**, **exceptional** (overconstrained for a group reason: planar, spherical and Sarrus
+  chains) and **paradoxical** (overconstrained by special proportions: Bennett's linkage). That is a distinction a joint
+  report could use.
 * **Higher pairs** touch at points or along lines: a cam and its follower, gear teeth, a wheel rolling on a rail, a
   ball between two plates, a pin in a slot. Their relative motion is not a subgroup: it depends on the shapes in
   contact, and the contact can be lost. Reuleaux keeps the elements in contact by **pair-closure** (by form: a pin in
@@ -554,17 +563,16 @@ complementarity rows, which is the mixed system the guards make; and Anitescu an
 velocity-level form always has a solution, where older acceleration-level forms can have none, so the velocity or
 position level is the one to copy.
 
-For kinematics (no forces, no time), the same idea gives **active sets**: a one-sided constraint is either active
-(an equality) or not (ignored), and the solver switches it on when its gap would go negative and off when its
-multiplier would go negative. A follower settled "by least motion" on its cam (507's `settle`) is a minimisation
-with the contact as an inequality, which is this. History-dependent lost motion (a slotted rod that only moves once
-the pin reaches the slot's end) is the same with the active set carried from the previous pose. Since 2026-12-13 these
-inequalities have a name in this project: the **guards** of #383 (section 1.5). The add-and-drop rule is the
-active-set rule of quadratic programming (J. Nocedal and S. J. Wright, *Numerical Optimization*, 2nd ed., Springer,
-2006, chapter 16; sold, not read, the rule read through D. Bindel's Cornell lecture). Guards between NURBS faces make
-a nonlinear least-squares problem with nonlinear inequalities, whose textbook treatment is sequential quadratic
-programming (their chapter 18) or an active-set Gauss–Newton, with chapter 16's rule applied at each
-Levenberg–Marquardt step.
+For kinematics (no forces, no time), the same idea gives **active sets**: a one-sided constraint is either active (an
+equality) or not (ignored), and the solver switches it on when its gap would go negative and off when its multiplier
+would go negative. A follower settled "by least motion" on its cam (507's `settle`) is a minimisation with the contact
+as an inequality, which is this. History-dependent lost motion (a slotted rod that only moves once the pin reaches the
+slot's end) is the same with the active set carried from the previous pose. Since 2026-12-13 these inequalities have a
+name in this project: the **guards** of #383 (section 1.5). The add-and-drop rule is the active-set rule of quadratic
+programming (J. Nocedal and S. J. Wright, *Numerical Optimization*, 2nd ed., Springer, 2006, chapter 16; sold, not read,
+the rule read through D. Bindel's Cornell lecture). Guards between NURBS faces make a nonlinear least-squares problem
+with nonlinear inequalities, whose textbook treatment is sequential quadratic programming (their chapter 18, chapter
+number unverified) or an active-set Gauss–Newton, with chapter 16's rule applied at each Levenberg–Marquardt step.
 
 ### Clearance (play), friction at joints, compliance
 
@@ -1299,10 +1307,10 @@ cylindrical face named `pin.tube` has an exact axis and radius, so its port is e
   screw pitch is positive for a right-handed thread, its deprecated one for a left-handed thread. In the constraints
   core a coupling needs the angle as an unknown, so sine and cosine in the expressions (section 1.3).
 * **Drivers** are a joint's value as a function of time or of a parameter (Onshape animation, Creo servo motors,
-  Simscape motion inputs, FreeCAD 1.1's motions as formulas of time, 507's `t`). A mechanism is "simulable" (CATIA)
-  when its free degrees of freedom are all driven. **Passive** joints are solved; driven ones are given. STEP marks
-  driven freedoms with `actuated_kinematic_pair`, per direction; physics formats have drives, which are springs toward
-  a target, not exact values.
+  Simscape motion inputs, FreeCAD 1.1's motions as formulas of time, 507's `t`). A mechanism is "simulable" (CATIA, from
+  a training manual, unverified in Dassault's guide) when its free degrees of freedom are all driven. **Passive** joints
+  are solved; driven ones are given. STEP marks driven freedoms with `actuated_kinematic_pair`, per direction; physics
+  formats have drives, which are springs toward a target, not exact values.
 
 ### One-way joints: ratchet, clutch, cord
 
@@ -1343,21 +1351,22 @@ the mate is satisfied even if the radii make the pin larger than the bore. No st
 ### Solving: placement, forward motion, inverse kinematics, closed loops, one branch
 
 * **Placement and motion are the same problem**: all constraints as residuals in the parts' poses, solved by Newton
-  (damped) from the current or previous pose; placement is a solve from the parts' defined poses, motion is a
-  sequence of solves as drivers change, and inverse kinematics is a solve with a target constraint added (a frame of
-  one part at a given place) and some drivers freed. In this project that solve is `packages/constraints`: elimination,
-  Levenberg–Marquardt with minimum-norm steps (each step the least-norm one, so the solution found is near the
-  previous pose, which is what an under-determined inverse kinematics wants; not a guaranteed least total motion), and the diagnosis at the solved pose (section 1).
+  (damped) from the current or previous pose; placement is a solve from the parts' defined poses, motion is a sequence
+  of solves as drivers change, and inverse kinematics is a solve with a target constraint added (a frame of one part at
+  a given place) and some drivers freed. In this project that solve is `packages/constraints`: elimination,
+  Levenberg–Marquardt with minimum-norm steps (each step the least-norm one, so the solution found is near the previous
+  pose, which is what an under-determined inverse kinematics wants; not a guaranteed least total motion), and the
+  diagnosis at the solved pose (section 1).
 * **Trees first**: a part attached by a single joint chain to ground needs no solve: its pose is the product of the
   joints' motions (build123d's `attach`, Assembly4, URDF). Only loops need iteration; a decomposition (Kramer's
   plan, a DR-plan, Modelica's loop cutting) keeps the iteration small and local, but a DR-plan by counting misjudges
   mechanisms built in space (section 3), so the rank decides.
 * **Branch keeping**: by continuation from the previous pose with adapted steps, plus detection of rank drops (dead
-  points, toggles, folds, bifurcations). Under the owner's D2 the mechanism passes a dead point or a toggle and the
-  passage is logged with the driver, the type and the branch taken; it does not stop (section 1.4). There are two
-  ways of naming a branch: a preferred value (Simscape's state targets with a priority, Modelica's `phi_guess`) or a
-  discrete choice (Kramer's branch variable q per loop closure). Every other open tool read leaves the branch to the
-  start pose. Editing a typed value is different: it keeps the drawn side (D1).
+  points, folds, bifurcations) and of output reversals (toggles). Under the owner's D2 the mechanism passes a dead point
+  or a toggle and the passage is logged with the driver, the type and the branch taken; it does not stop (section 1.4).
+  There are two ways of naming a branch: a preferred value (Simscape's state targets with a priority, Modelica's
+  `phi_guess`) or a discrete choice (Kramer's branch variable q per loop closure). Every other open tool read leaves the
+  branch to the start pose. Editing a typed value is different: it keeps the drawn side (D1).
 * **Rank** reports mobility, what is free, and redundant constraints at each pose; overconstrained mechanisms (every
   planar mechanism in space) are normal, so redundancy must be accepted, not refused, as long as it is consistent.
   The core already returns redundant and conflicting groups whole, as fundamental circuits (#321), the same object as
@@ -1461,14 +1470,14 @@ and decisions 1 to 4 and 6.
 
 ## Sources
 
-Every source of this document, with what was read. "Read in full" means the whole text, or the whole of the part
-named, was read; "in part" says which part and why; "abstract only" or "contents only" means the text was out of
-reach and says what replaced it. Specifications and code fetched as raw files from their repositories were read
-directly. Pages marked "through a reading tool" were read as a web-reading tool's answers to questions asked section
-by section; the tool paraphrases and stops at about 120,000 characters, so such a reading counts as in full only when
-it reached the end. The second reading pass of 2026-12-14 was made on the owner's request (#443). Unauthorised
-uploads found by search (of Allgower and Georg, Nocedal and Wright's chapter 16, Uicker et al., the CATIA guide,
-Brockett) were left unread.
+Every source of this document, with what was read. "Read in full" means the whole text, or the whole of the part named,
+was read; "in part" says which part and why; "abstract only" or "contents only" means the text was out of reach and says
+what replaced it. Specifications and code fetched as raw files from their repositories were read directly. Pages marked
+"through a reading tool" were read as a web-reading tool's answers to questions asked section by section; the tool
+paraphrases and stops at about 120,000 characters, so such a reading counts as in full only when it reached the end. The
+second reading pass of 2026-12-14 was made on the owner's request in the project's chat, about this PR (#443).
+Unauthorised uploads found by search (of Allgower and Georg, Nocedal and Wright's chapter 16, Uicker et al., the CATIA
+guide, Brockett) were left unread.
 
 ### The project's own constraints work (read in full, 2026-12-14)
 
@@ -1611,9 +1620,9 @@ Brockett) were left unread.
 ### Continuation, least squares and one-sided constraints
 
 * E. L. Allgower, K. Georg, *Numerical Continuation Methods: An Introduction*, Springer, 1990; *Introduction to
-  Numerical Continuation Methods*, SIAM Classics 45, 2003. Contents only: no legal free copy found. Read instead:
-  D. Bindel's Cornell CS 4220 lectures (2017 and 2026, in full), Keller's lectures (below) and BifurcationKit.jl's
-  `Palc.jl` (raw).
+  Numerical Continuation Methods*, SIAM Classics 45, 2003. Contents only: no legal free copy found. Read instead: D.
+  Bindel's Cornell CS 4220 lectures (the 2017 lecture in full, the 2026 one through a reading tool), Keller's lectures
+  (below) and BifurcationKit.jl's `Palc.jl` (raw).
 * H. B. Keller, "Numerical solution of bifurcation and nonlinear eigenvalue problems", in P. H. Rabinowitz (ed.),
   *Applications of Bifurcation Theory*, Academic Press, 1977, pp. 359–384. Sold, not read. Read instead: H. B. Keller,
   *Lectures on Numerical Methods in Bifurcation Problems*, TIFR Lectures 79, Springer, 1987 (free from TIFR), in part,
@@ -1722,7 +1731,7 @@ Brockett) were left unread.
 * The CAx-IF PDF past §4.5 (the reading tool's limit; the host refuses direct download from this container).
 * ISO 10303-105, ISO 10303-242 and ISO 286 as documents (sold by ISO).
 * The SolidWorks help (JavaScript only) and Dassault's CATIA guide (login).
-* Reuleaux's chapters III to V, Ball's chapters X to XXIV, Lynch and Park's chapters 3 to 7, Murray, Li and Sastry's
+* Reuleaux's chapters III to V, Ball's chapters IV to XXIV, Lynch and Park's chapters 3 to 7, Murray, Li and Sastry's
   chapter 3, Wampler and Sommese's Parts II to VI, Keller's chapter 5: public or free, but past the reading tool's
   limit, with archive.org and the Modern Robotics host refused to this container.
 * Sarrus 1853, Bennett 1903, Grübler 1883, Kutzbach 1929: no copy found online.
