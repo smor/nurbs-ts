@@ -247,22 +247,25 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 
 	// FaceEdges evaluates its samples with its own copy of Eval.rationalSurfacePoint's arithmetic (#194, 02-08: without
 	// Eval's working arrays): every vertex of its lines must be, bit for bit, Eval.rationalSurfacePoint at one of the walk's
-	// sample parameters, the corners of each face's loops and the points between them at (c - a) * j / n
+	// sample parameters, the corners a and c of each segment of a face's loops and the points a + (c - a) t between them at
+	// the parameters FaceEdges.samples gives (#303: the knots it crosses, refined to the view mesh's chordal tolerance)
 	it("FaceEdges' points are Eval.rationalSurfacePoint's, bit for bit, at the walk's samples (#194) @slow", function () {
-		FILES.concat(['test/fixtures/formats/crank.graph.json']).forEach(function (file) {
+		var chord = lib.ShellMesher.tolerance('view').chordal, files = FILES.concat(['test/fixtures/formats/crank.graph.json']), total = 0;
+		files.forEach(function (file) {
 			var e = evaluate(file), R = e.r.result, mine = lib.FaceEdges.lines(R, null), known = new Set(), samples = 0;
 			var key = function (p) { return Buffer.from(new Float64Array([p[0], p[1], p[2]]).buffer).toString('hex'); };
 			R.faces.forEach(function (f) {
-				var s = f.surface, d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
-				var step = Math.max(Math.abs(d[1] - d[0]), Math.abs(d[3] - d[2])) / 96;
+				var s = f.surface;
 				f.loops.forEach(function (loop) {
 					loop.forEach(function (a, k) {
-						var c = loop[(k + 1) % loop.length], n = Math.max(1, Math.ceil(lib.Fdlibm.hypot(c[0] - a[0], c[1] - a[1]) / step));
-						for (var j = 0; j <= n; j++) {
-							var t = j / n;
-							known.add(key(j == 0 ? lib.Eval.rationalSurfacePoint(s, a[0], a[1]) : lib.Eval.rationalSurfacePoint(s, a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t)));
+						var c = loop[(k + 1) % loop.length], ts = lib.FaceEdges.samples(s, a, c, chord);
+						ts[0].should.equal(0); ts[ts.length - 1].should.equal(1);
+						ts.forEach(function (t, j) {
+							if (j > 0) t.should.be.above(ts[j - 1]);
+							known.add(key(t == 0 ? lib.Eval.rationalSurfacePoint(s, a[0], a[1]) : t == 1 ? lib.Eval.rationalSurfacePoint(s, c[0], c[1])
+								: lib.Eval.rationalSurfacePoint(s, a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t)));
 							samples++;
-						}
+						});
 					});
 				});
 			});
@@ -274,11 +277,15 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 					checked++;
 				}
 			});
-			checked.should.be.above(100, e.key + ': enough vertices to mean something');
+			// enough vertices to mean something: since #303 the sphere's seam is 16 chords within 0.1 mm (it was 96 on the
+			// old grid), so the floor per file is 20 and the floor of all the files together is 100 per file
+			checked.should.be.above(20, e.key + ': enough vertices to mean something');
+			total += checked;
 			// rational faces of degree 2 and 3 among them (the cone, the vase's revolved profile), not only planes
 			R.faces.some(function (f) { return f.surface.degreeU >= 2 || f.surface.degreeV >= 2; }).should.be.true(e.key + ': a curved face');
 			console.log('      ' + e.key + ': ' + checked + ' vertices, every one among the ' + samples + ' points Eval gives at the samples');
 		});
+		total.should.be.above(100 * files.length, 'vertices in all the files');
 	});
 
 	// The farthest that the points of a set of segments lie from a triangle mesh: both ends of every segment and the points
@@ -437,6 +444,12 @@ describe("the scene (src/scene): edges that run into a pole (#302)", function ()
 	};
 	var dist = function (p, q) { return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 	var sum = function (ss) { return ss.reduce(function (t, s) { return t + s.len; }, 0); };
+	// the distance from q to a segment { a, b }
+	var toSegment = function (q, s) {
+		var ab = [s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]], aq = [q[0] - s.a[0], q[1] - s.a[1], q[2] - s.a[2]];
+		var l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2], t = l2 > 0 ? Math.max(0, Math.min(1, (aq[0] * ab[0] + aq[1] * ab[1] + aq[2] * ab[2]) / l2)) : 0;
+		return Math.hypot(aq[0] - t * ab[0], aq[1] - t * ab[1], aq[2] - t * ab[2]);
+	};
 	var nearest = function (ss, q) { var best = Infinity; ss.forEach(function (s) { best = Math.min(best, dist(s.a, q), dist(s.b, q)); }); return best; };
 
 	// S(u, v) = (u, u v, 0) on the unit square: its side u = 0 collapses to the origin, its sides v = 0 (from the origin to
@@ -500,7 +513,7 @@ describe("the scene (src/scene): edges that run into a pole (#302)", function ()
 		console.log("      " + e.key + ": side seam " + L.lengths[side].seam.toFixed(9) + " mm, " + seams.length + " seam segments, 0 trims; the scene's seam ends " + nearest(floats(part.seams), apex).toExponential(2) + " mm from the apex");
 	});
 
-	it("a sphere's seam runs from pole to pole, every point 15 from the centre to 1e-9, its length the half circle's to 1e-4, and no line crosses its face", function () {
+	it("a sphere's seam runs from pole to pole, every point 15 from the centre to 1e-9, its chords within the 0.1 mm tolerance of the half circle, and no line crosses its face", function () {
 		var e = evaluate('sphere'), L = lib.FaceEdges.lines(e.R, null), south = [0, 0, 0], north = [0, 0, 30], centre = [0, 0, 15];
 		var seams = segments(L.seam);
 		nearest(seams, south).should.be.below(1e-9, "the seam reaches the pole at z = 0");
@@ -509,10 +522,20 @@ describe("the scene (src/scene): edges that run into a pole (#302)", function ()
 			s.len.should.be.above(1e-12, "a segment of zero length");
 			[s.a, s.b].forEach(function (p) { Math.abs(dist(p, centre) - 15).should.be.below(1e-9); Math.abs(p[1]).should.be.below(1e-9); });
 		});
-		// chords of the half circle: a little shorter than pi r, never longer
-		var half = Math.PI * 15;
+		// chords of the half circle, sampled to the view mesh's chordal tolerance (#303): a little shorter than pi r, never
+		// longer. A chord of angle 2x whose height over its arc is at most tol has cos x >= 1 - tol / r, and its length is
+		// sin x / x of the arc's, so the seam is at least pi r sin x / x with x = acos(1 - tol / r)
+		var half = Math.PI * 15, x = Math.acos(1 - lib.ShellMesher.tolerance('view').chordal / 15);
 		L.lengths[0].seam.should.be.belowOrEqual(half + 1e-9);
-		L.lengths[0].seam.should.be.above(half * (1 - 1e-4));
+		L.lengths[0].seam.should.be.aboveOrEqual(half * Math.sin(x) / x);
+		// and every point of the half circle, at 10 000 points, lies within that tolerance of the drawn chords
+		var gap = 0;
+		for (var j = 0; j <= 10000; j++) {
+			var th = Math.PI * j / 10000, q = [15 * Math.sin(th), 0, 15 - 15 * Math.cos(th)];
+			var best = Infinity; seams.forEach(function (s) { best = Math.min(best, toSegment(q, s)); });
+			gap = Math.max(gap, best);
+		}
+		gap.should.be.belowOrEqual(lib.ShellMesher.tolerance('view').chordal, "the largest gap between the half circle and the seam");
 		L.trim.indices.length.should.equal(0, "trim segments");
 		L.natural.indices.length.should.equal(0, "natural segments");
 		var part = scene(e), fl = floats(part.seams);
@@ -528,6 +551,152 @@ describe("the scene (src/scene): edges that run into a pole (#302)", function ()
 			seam.positions.should.eql(L.seam.positions);
 			seam.indices.should.eql(L.seam.indices);
 			nearest(segments(seam), [0, 0, 30]).should.be.below(1e-9, name + ": Inspect's seam reaches the point at z = 30");
+		});
+	});
+});
+
+// Edges sampled to the chordal tolerance (#303): each segment of a face's loop is the curve S(a + (c - a) t) in space,
+// sampled first at the surface's knots it crosses, then halved until each piece is within the tolerance of its chord;
+// the engine's lines are then thinned to the rest of the tolerance. Every point of the exact boundary must lie within the
+// tolerance of the lines drawn, measured at many points, on hand-made faces whose boundary is known exactly and on samples.
+describe("the scene (src/scene): edges sampled to the chordal tolerance, from the knots (#303)", function () {
+	this.timeout(budget(120000));
+	var TOL = lib.ShellMesher.tolerance('view').chordal;
+	var segments = function (l) {
+		var out = [];
+		for (var i = 0; i < l.indices.length; i += 2) {
+			var a = l.indices[i], b = l.indices[i + 1], p = l.positions;
+			out.push({ a : [p[3 * a], p[3 * a + 1], p[3 * a + 2]], b : [p[3 * b], p[3 * b + 1], p[3 * b + 2]] });
+		}
+		return out;
+	};
+	var toSegment = function (q, s) {
+		var ab = [s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]], aq = [q[0] - s.a[0], q[1] - s.a[1], q[2] - s.a[2]];
+		var l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2], t = l2 > 0 ? Math.max(0, Math.min(1, (aq[0] * ab[0] + aq[1] * ab[1] + aq[2] * ab[2]) / l2)) : 0;
+		return Math.hypot(aq[0] - t * ab[0], aq[1] - t * ab[1], aq[2] - t * ab[2]);
+	};
+	var toLines = function (ss, q) { var best = Infinity; for (var i = 0; i < ss.length; i++) best = Math.min(best, toSegment(q, ss[i])); return best; };
+	// the largest distance from the points curve(j / n), j = 0 .. n, to a set of segments
+	var gapOf = function (ss, curve, n) { var worst = 0; for (var j = 0; j <= n; j++) worst = Math.max(worst, toLines(ss, curve(j / n))); return worst; };
+
+	// The issue's face: a plane of degree one, 100 by 50 mm, whose side v = 0 has a bump 1 mm high, from u = 0.001 to
+	// u = 0.003 (x from 0.1 to 0.3 mm) with its tip at u = 0.002: knots of the surface, between two of the old grid's
+	// samples (j / 96), so that the old walk drew that side straight, 1 mm from the tip
+	var U = [0, 0.001, 0.002, 0.003, 1], BUMP = [0, 0, -1, 0, 0];
+	var bumped = { faces : [{ solid : 0, face : 0, name : 'bumped', reversed : false, loops : [[[0, 0], [1, 0], [1, 1], [0, 1]]],
+		surface : { degreeU : 1, degreeV : 1, knotsU : [0, 0, 0.001, 0.002, 0.003, 1, 1], knotsV : [0, 0, 1, 1],
+			controlPoints : U.map(function (u, i) { return [[100 * u, BUMP[i], 0, 1], [100 * u, 50, 0, 1]]; }) } }] };
+	// the side v = 0 exactly: the polyline through the control points, at u
+	var side = function (u) {
+		for (var i = 1; i < U.length; i++) if (u <= U[i]) { var w = (u - U[i - 1]) / (U[i] - U[i - 1]); return [100 * u, BUMP[i - 1] + (BUMP[i] - BUMP[i - 1]) * w, 0]; }
+		return [100, 0, 0];
+	};
+	var sideLength = 0.1 + 2 * Math.hypot(0.1, 1) + 99.7;
+
+	[[TOL, "thinned, as the scene draws it"], [null, "every sample a segment, as Inspect draws it"]].forEach(function (c) {
+		it("chordal: a planar face's side with a 1 mm bump between two knots is drawn within 0.1 mm at 10 000 points, its tip on the line, " + c[1], function () {
+			var L = lib.FaceEdges.lines(bumped, c[0]), ss = segments(L.natural);
+			L.trim.indices.length.should.equal(0); L.seam.indices.length.should.equal(0);
+			var gap = gapOf(ss, side, 10000);
+			gap.should.be.belowOrEqual(TOL, "the largest gap between the bumped side and the lines");
+			// the tip, a knot, is a vertex of the lines, and the four sides' length is exact: no corner is cut
+			toLines(ss, [0.2, -1, 0]).should.be.below(1e-12, "the tip of the bump");
+			Math.abs(L.lengths[0].natural - (sideLength + 50 + 100 + 50)).should.be.below(1e-9, "the face's natural length");
+			console.log("      " + (c[0] == null ? "unthinned" : "thinned to " + c[0] + " mm") + ": " + ss.length + " segments, the largest gap " + gap.toExponential(2) + " mm at 10 000 points (the bump is 1 mm)");
+		});
+	});
+
+	it("chordal: FaceEdges.samples starts at every knot the segment crosses, in u and in v, and halves no straight piece", function () {
+		var s = bumped.faces[0].surface;
+		// along the bumped side: 0, the three knots inside, 1, and nothing else, as every piece is straight
+		var ts = lib.FaceEdges.samples(s, [0, 0], [1, 0], TOL);
+		ts.length.should.equal(5);
+		[0, 0.001, 0.002, 0.003, 1].forEach(function (k, i) { Math.abs(ts[i] - k).should.be.below(1e-15); });
+		// a diagonal from (0.0025, 0) to (0.0005, 1) crosses the knots 0.002 and 0.001 in u, at t = 1/4 and 3/4
+		var d = lib.FaceEdges.samples(s, [0.0025, 0], [0.0005, 1], TOL), at = function (t) { return 0.0025 + (0.0005 - 0.0025) * t; };
+		[0.002, 0.001].forEach(function (k) { d.some(function (t) { return Math.abs(at(t) - k) < 1e-15; }).should.be.true("a sample at the knot u = " + k); });
+		// a segment inside one knot span is a straight line on this face: its two ends only
+		lib.FaceEdges.samples(s, [0.2, 0.1], [0.9, 0.8], TOL).should.eql([0, 1]);
+	});
+
+	// A cylinder of radius 50 and height 20, its circles rational quadratics (Piegl and Tiller, "The NURBS Book", 2nd ed.,
+	// Springer 1997, section 7.5: nine points, weights 1 and 1/sqrt 2, knots at the quarters). Its sides v = 0 and v = 1 are
+	// circles, natural edges; u = 0 and u = 1 its seam
+	var R = 50, H = 20, h = Math.SQRT1_2;
+	var circle = [[1, 0, 1], [1, 1, h], [0, 1, 1], [-1, 1, h], [-1, 0, 1], [-1, -1, h], [0, -1, 1], [1, -1, h], [1, 0, 1]];
+	var cylinder = { faces : [{ solid : 0, face : 0, name : 'side', reversed : false, loops : [[[0, 0], [1, 0], [1, 1], [0, 1]]],
+		surface : { degreeU : 2, degreeV : 1, knotsU : [0, 0, 0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1, 1, 1], knotsV : [0, 0, 1, 1],
+			controlPoints : circle.map(function (p) { return [[R * p[0] * p[2], R * p[1] * p[2], 0, p[2]], [R * p[0] * p[2], R * p[1] * p[2], H * p[2], p[2]]]; }) } }] };
+	// the fewest chords of a circle of radius r within tol of it: each spans at most 2 acos(1 - tol / r)
+	var fewest = function (r, tol) { return Math.ceil(Math.PI / Math.acos(1 - tol / r)); };
+
+	[[TOL, TOL], [0.01, 0.01], [null, TOL]].forEach(function (c) {
+		it("chordal: a cylinder's circles are drawn within " + c[1] + " mm at 10 000 points each, with at most twice the fewest chords that can" + (c[0] == null ? " (unthinned)" : ""), function () {
+			var L = lib.FaceEdges.lines(cylinder, c[0]), ss = segments(L.natural);
+			[0, H].forEach(function (z) {
+				var mine = ss.filter(function (s) { return Math.abs(s.a[2] - z) < 1e-9 && Math.abs(s.b[2] - z) < 1e-9; });
+				var gap = gapOf(mine, function (t) { return [R * Math.cos(2 * Math.PI * t), R * Math.sin(2 * Math.PI * t), z]; }, 10000);
+				gap.should.be.belowOrEqual(c[1], "the circle at z = " + z);
+				mine.length.should.be.aboveOrEqual(fewest(R, c[1]));
+				mine.length.should.be.belowOrEqual(2 * fewest(R, c[1]), "the circle at z = " + z + " is sampled finer than it needs");
+				if (z == 0) console.log("      tolerance " + c[1] + " mm" + (c[0] == null ? ", unthinned" : "") + ": " + mine.length + " chords (the fewest " + fewest(R, c[1]) + "), the largest gap " + gap.toExponential(2) + " mm");
+			});
+			// the seam: one straight segment from z = 0 to z = H
+			segments(L.seam).length.should.equal(1);
+		});
+	});
+
+	// The boundary pieces the walk draws (its classification, FaceEdges.lines), each measured at 64 points: their largest
+	// distance to the lines of their kind
+	var drawnGap = function (Rr, L, perSegment) {
+		var S = { trim : segments(L.trim), natural : segments(L.natural), seam : segments(L.seam) }, worst = 0;
+		// a grid of 1 mm cells over the segments, so each point looks only near itself
+		var grids = {};
+		Object.keys(S).forEach(function (k) {
+			var g = new Map();
+			S[k].forEach(function (s) {
+				var lo = [0, 1, 2].map(function (i) { return Math.floor(Math.min(s.a[i], s.b[i])); }), hi = [0, 1, 2].map(function (i) { return Math.floor(Math.max(s.a[i], s.b[i])); });
+				for (var x = lo[0]; x <= hi[0]; x++) for (var y = lo[1]; y <= hi[1]; y++) for (var z = lo[2]; z <= hi[2]; z++) { var key = x + ',' + y + ',' + z; if (!g.has(key)) g.set(key, []); g.get(key).push(s); }
+			});
+			grids[k] = g;
+		});
+		var near = function (k, p) {
+			var c = p.map(Math.floor), best = Infinity;
+			for (var x = -1; x <= 1; x++) for (var y = -1; y <= 1; y++) for (var z = -1; z <= 1; z++) { var l = grids[k].get((c[0] + x) + ',' + (c[1] + y) + ',' + (c[2] + z)); if (l) best = Math.min(best, toLines(l, p)); }
+			return best <= 1 ? best : toLines(S[k], p);
+		};
+		Rr.faces.forEach(function (f) {
+			var s = f.surface, d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
+			var eps = 1e-9 * (1 + Math.abs(d[1] - d[0]) + Math.abs(d[3] - d[2])), P = function (u, v) { return lib.Eval.rationalSurfacePoint(s, u, v); };
+			var closed = function (uDir) { var C = s.controlPoints, n = uDir ? C[0].length : C.length; for (var i = 0; i < n; i++) { var a = uDir ? C[0][i] : C[i][0], b = uDir ? C[C.length - 1][i] : C[i][C[0].length - 1]; if (!(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]) < 1e-10)) return false; } return true; };
+			var per = [closed(true), closed(false)];
+			var pole = function (g) { var a = g(0); for (var k = 1; k <= 6; k++) { var b = g(k / 6); if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 1e-9 * (1 + Math.hypot(a[0], a[1], a[2]))) return false; } return true; };
+			var ps = [pole(function (t) { return P(d[0], d[2] + (d[3] - d[2]) * t); }), pole(function (t) { return P(d[1], d[2] + (d[3] - d[2]) * t); }),
+				pole(function (t) { return P(d[0] + (d[1] - d[0]) * t, d[2]); }), pole(function (t) { return P(d[0] + (d[1] - d[0]) * t, d[3]); })];
+			var bits = function (q) { return (ps[0] && Math.abs(q[0] - d[0]) < eps ? 1 : 0) | (ps[1] && Math.abs(q[0] - d[1]) < eps ? 2 : 0) | (ps[2] && Math.abs(q[1] - d[2]) < eps ? 4 : 0) | (ps[3] && Math.abs(q[1] - d[3]) < eps ? 8 : 0); };
+			var on = function (q) { return [Math.abs(q[0] - d[0]) < eps || Math.abs(q[0] - d[1]) < eps, Math.abs(q[1] - d[2]) < eps || Math.abs(q[1] - d[3]) < eps]; };
+			f.loops.forEach(function (loop) {
+				loop.forEach(function (a, k) {
+					var c = loop[(k + 1) % loop.length], pa = bits(a), pc = bits(c);
+					if (pa & pc) return;
+					var oa = on(a), oc = on(c), alongU = oa[0] && oc[0] && Math.abs(a[0] - c[0]) < eps, alongV = oa[1] && oc[1] && Math.abs(a[1] - c[1]) < eps;
+					var kind = alongU || alongV ? ((alongU && per[0]) || (alongV && per[1]) ? 'seam' : 'natural') : 'trim';
+					if ((pa | pc) && kind == 'trim') return;
+					if (kind == 'seam' && (alongU ? Math.abs(a[0] - d[1]) < eps : Math.abs(a[1] - d[3]) < eps)) return;
+					for (var j = 0; j <= perSegment; j++) { var t = j / perSegment; worst = Math.max(worst, near(kind, P(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t))); }
+				});
+			});
+		});
+		return worst;
+	};
+
+	it("chordal: the vase's, six windows' and the wall bracket's lines lie within 0.1 mm of every boundary they draw, at 64 points per segment of a loop @slow", function () {
+		[VASE, 'test/fixtures/507/D-six-windows.graph.json', 'editor/samples/wall-bracket.graph.json'].forEach(function (file) {
+			var d = doc(file), out = Object.keys(d.outputs)[0], Rr = new lib.Graph().evaluate(d, { output : out }).result;
+			var L = lib.FaceEdges.lines(Rr, TOL), n = function (l) { return l.indices.length / 2; };
+			var gap = drawnGap(Rr, L, 64);
+			gap.should.be.belowOrEqual(TOL, file + ": the largest gap");
+			console.log("      " + file + '#' + out + ": " + n(L.trim) + " trim, " + n(L.natural) + " natural, " + n(L.seam) + " seam segments thinned to " + TOL + " mm, the largest gap " + gap.toExponential(2) + " mm");
 		});
 	});
 });
