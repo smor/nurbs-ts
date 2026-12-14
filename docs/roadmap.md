@@ -168,3 +168,6 @@ Taken later:
   shaders, with a plain-data interface. WebGPU and the TSL shaders move to milestone 5, the exact view (#389),
   replacing "WebGPU now" of 30 November. Add-ons for the adapter (materials, overlays, tools, in plain data) go to
   milestone 3 (#390).
+* 15 December 2026 (on #453): meshes are produced only where they serve. 3MF and glTF are the project's mesh
+  formats, both carrying our metadata; STL stays for compatibility. Exporting or importing a mesh is fine; a mesh
+  that serves nothing (kept, stored or computed only to carry the model around) is not made.
