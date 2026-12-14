@@ -98,8 +98,9 @@ export function findChrome({ env = process.env, home = os.homedir(), platform = 
 }
 
 /**
- * The browser a record names: the version Chrome reports (`Browser.getVersion`'s product, "HeadlessChrome/…" for both the
- * shell and the app run headless) and which executable reported it, so that a page tells the shell from the app.
+ * The browser a record names: the version Chrome reports (`Browser.getVersion`'s product: "HeadlessChrome/…" from the
+ * shell, "Chrome/…" from the app run with `--headless=new`, seen on 2026-12-14) and which executable reported it, so that
+ * a page says plainly which of the two ran.
  */
 export function browserLabel(product, chrome) {
 	const base = path.basename(chrome);

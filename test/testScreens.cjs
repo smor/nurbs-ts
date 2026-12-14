@@ -573,16 +573,16 @@ describe('the pictures of the apps: the band of the check page (#194)', function
 	it('names both browsers, on the lead and over each picture, for a record whose before side ran in another browser (#317)', function () {
 		var file = write(4), r = JSON.parse(fs.readFileSync(file, 'utf8'));
 		r.chrome = 'HeadlessChrome/159.0.8154.59 (Chrome Headless Shell)';
-		r.beforeChrome = 'HeadlessChrome/159.0.8154.58 (the Google Chrome app)';
+		r.beforeChrome = 'Chrome/159.0.8154.58 (the Google Chrome app)';
 		fs.writeFileSync(file, JSON.stringify(r));
 		var screens = B.screensData(file);
 		screens.beforeChrome.should.equal(r.beforeChrome);
 		var html = B.page(data(screens), { title: 'x' });
 		var doc = fakeDocument(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1]);
 		vm.runInNewContext(html.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.screens') >= 0; })[0].slice(8, -9), { document: doc });
-		doc.byId['screens-lead'].textContent.should.containEql('Before is the build 8f7c34a shot in HeadlessChrome/159.0.8154.58 (the Google Chrome app), after is the build c464fa5 shot in HeadlessChrome/159.0.8154.59 (Chrome Headless Shell). Each picture');
+		doc.byId['screens-lead'].textContent.should.containEql('Before is the build 8f7c34a shot in Chrome/159.0.8154.58 (the Google Chrome app), after is the build c464fa5 shot in HeadlessChrome/159.0.8154.59 (Chrome Headless Shell). Each picture');
 		var texts = walk(doc.byId['screens-apps'], []).map(function (n) { return typeof n === 'string' ? n : n.textContent; });
-		texts.should.containEql('before (HeadlessChrome/159.0.8154.58 (the Google Chrome app))');
+		texts.should.containEql('before (Chrome/159.0.8154.58 (the Google Chrome app))');
 		texts.should.containEql('after (HeadlessChrome/159.0.8154.59 (Chrome Headless Shell))');
 		// two commits in two browsers are not "the same pages"
 		doc.byId['screens-lead'].textContent.should.not.containEql('the same pages');
@@ -592,7 +592,7 @@ describe('the pictures of the apps: the band of the check page (#194)', function
 		var one = B.page(data(B.screensData(file)), { title: 'x' }), doc1 = fakeDocument(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(one)[1]);
 		vm.runInNewContext(one.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.screens') >= 0; })[0].slice(8, -9), { document: doc1 });
 		doc1.byId['screens-lead'].textContent.should.containEql('shot in HeadlessChrome/159.0.8154.59 (Chrome Headless Shell): the same pages in two browsers.');
-		(function () { B.sameTwiceData(file); }).should.throw(/pictures its before side in HeadlessChrome\/159.0.8154.58 \(the Google Chrome app\) and its after side in HeadlessChrome\/159.0.8154.59 \(Chrome Headless Shell\): it is not one build in one browser/);
+		(function () { B.sameTwiceData(file); }).should.throw(/pictures its before side in Chrome\/159.0.8154.58 \(the Google Chrome app\) and its after side in HeadlessChrome\/159.0.8154.59 \(Chrome Headless Shell\): it is not one build in one browser/);
 	});
 
 	it('refuses a screens.json whose count disagrees with its pictures, and one that names a file outside its folder', function () {
@@ -941,7 +941,7 @@ describe('the browser of the pictures: Chrome Headless Shell, never the Chrome a
 
 	it('names the executable beside the version a record keeps, so a page tells the shell from the app', function () {
 		S.browserLabel('HeadlessChrome/159.0.8154.59', '/x/chrome-headless-shell-mac-arm64/chrome-headless-shell').should.equal('HeadlessChrome/159.0.8154.59 (Chrome Headless Shell)');
-		S.browserLabel('HeadlessChrome/159.0.8154.58', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').should.equal('HeadlessChrome/159.0.8154.58 (the Google Chrome app)');
+		S.browserLabel('Chrome/159.0.8154.58', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').should.equal('Chrome/159.0.8154.58 (the Google Chrome app)');
 		S.browserLabel('HeadlessChrome/150.0.1.2', '/opt/chromium/headless_shell').should.equal('HeadlessChrome/150.0.1.2 (Chrome Headless Shell)');
 	});
 
