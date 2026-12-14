@@ -69,6 +69,9 @@ views: milestone 2 and later), picking to nodes (#179), exact data in the scene 
 - **Building starts** once the plans PR merges and #195 gets `ready-for-agent` (the owner's decision, 2026-12-13, #195 issuecomment-7682127668).
 - **The pixel rule stays strict** (was Q-3, now removed): D-03 is the owner's approved rule (issuecomment-7679926338). A pair passes only when no pixel is past 4 levels and every differing pixel is on a 1-pixel edge; faint edge differences are counted and listed, never hidden. If the tracer cannot meet it, the work stops and asks the owner with the counts table; the rule is never loosened by the work.
 
+### Decided after the plans were written (2026-12-14)
+- **D-26:** Add-ons in nurbs-ts's own terms (the owner's decision, 2026-12-14, #195 issuecomment-7683203899): "add-ons that 507 (or anyone) registers through the adapter (materials, overlays, tools) are described in nurbs-ts's own terms: plain data such as a colour, a roughness, a named effect, an overlay of lines. Handing an add-on three.js itself is allowed only as a labelled exception, never as the normal path. Why: an add-on written against three.js would break if the adapter moved away from three.js; with the adapter, a move should cost only a second adapter and its shaders." So `use()` (D-20) takes plain data typed in `packages/draw-three` (a material `{ color, roughness, metalness, opacity, effect? }` with `effect` a named `EffectId` the adapter implements; an overlay `{ lines : Float32Array, color, width }`; a tool as data and callbacks that receive nurbs-ts values such as a part, a face name and a point, never a three.js object), and the adapter translates the data to three.js. The one way an add-on gets three.js is the type `ThreeException`, named as the exception in its type name and TSDoc ("Not portable"), off unless the drawing is made with `allowThreeExceptions : true`, and listed in docs/architecture.md as not portable. The data types are the contract: a second adapter (Babylon.js, docs/research/viewers.md §4) implements the same data with its own shaders; a `ThreeException` add-on must be rewritten. This refines D-20 and replaces the research's Pattern 3, which handed features the `three/tsl` namespace and the renderer. Built in 03-04-PLAN.md, Task 3.
+
 </decisions>
 
 <canonical_refs>
@@ -79,7 +82,7 @@ views: milestone 2 and later), picking to nodes (#179), exact data in the scene 
 ### The phase and its owner's decisions
 - `.planning/ROADMAP.md`: Phase 3 (goal, first step, success criteria), "Milestone closing test", "How phases land"
 - `.planning/REQUIREMENTS.md`: DRW-01 to DRW-09
-- GitHub #195 with all its comments (`gh issue view 195 -R smor/nurbs-ts --comments`): the decisions of 2026-11-30 and 2026-12-13
+- GitHub #195 with all its comments (`gh issue view 195 -R smor/nurbs-ts --comments`): the decisions of 2026-11-30, 2026-12-13 and 2026-12-14
 - GitHub #169 (`gh issue view 169 -R smor/nurbs-ts`): the five questions the first step answers
 - `AGENTS.md`, `CLAUDE.md`: definition of done, ratchets, layers, determinism, "the owner checks behaviour, not code"
 

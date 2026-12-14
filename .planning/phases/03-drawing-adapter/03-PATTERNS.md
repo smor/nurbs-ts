@@ -279,7 +279,7 @@ Nothing in `test/` launches Chrome today (`test/testScreens.cjs` and `testSceneP
 | The adapter's own drawing code (`Parts.ts`, `Looks.ts` in TSL, `Pick.ts`, `Features.ts`) | service | event-driven / request-response | No `three.webgpu.js`, TSL, `BatchedMesh` or id-pass code exists; the closest are the old WebGL files (`editor/looks.ts` `onBeforeCompile` GLSL, `viewer/main.ts` 129-200 zebra and isophote `ShaderMaterial`, `editor/previews.ts` `Line2`), which are the things to port, not patterns to copy. Use RESEARCH.md Patterns 1-4 |
 | Mocha spec driving real Chrome | test | request-response | No precedent (Pitfall 10); compose from `launch`, `openApp`, `budget.cjs`, `testEditorPreviews.cjs` esbuild-in-spec |
 | Frame time while turning, time to first picture | utility | event-driven | `--time` times an edit's redraw only (`timeOne`, line 757); extend, per the research's Speed section |
-| Registration call `drawing.use( feature )` | service | event-driven | No plug-in registry exists in the repo; Pattern 3 of the research |
+| Registration call `drawing.use( addOn )`, add-ons as plain data (D-26) | service | event-driven | No plug-in registry exists in the repo; Pattern 3 of the research as changed by D-26: plain-data types (`AddOnMaterial`, `AddOnOverlay`, `AddOnTool`, `AddOnHit`, `EffectId`) translated to three.js inside the adapter; three.js only through the labelled `ThreeException`, off by default |
 
 ## Metadata
 

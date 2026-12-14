@@ -43,7 +43,7 @@ created: "2026-12-13"
 | DRW-02 | put a scene, update parts, sections, camera, pick, render to image, each checked numerically on the image or pick | Chrome spec | the adapter's spec (`-g "adapter"`) | ❌ W0 |
 | DRW-03 | WebGPURenderer, TSL looks/zebra/curvature/face ids compile with no console error | Chrome spec | `-g "looks"` | ❌ W0 |
 | DRW-04 | batching, eye-relative drawing equals the origin drawing within rule (a), every tested face picks to the oracle's name | Chrome spec + Node oracle | `-g "pick"`, `-g "eye"` | ❌ W0 |
-| DRW-05 | a registered feature appears in the image with the adapter unchanged | Chrome spec | `-g "registration"` | ❌ W0 |
+| DRW-05 | an add-on of plain data (D-26), from a file with no three.js import, appears in the image with the adapter unchanged; `ThreeException` is named as the exception and refused by default | Chrome spec + source check | `npx mocha --no-config packages/draw-three/test/testDrawAddOns.cjs` and `npm run layers` | ❌ W0 |
 | DRW-06 | every editor sample, viewer example and playground sample old vs new under rule (a) | `screens.mjs --before` with `compareRule`, and the gate spec on frozen fixtures | check page command + gate spec | ❌ W0 |
 | DRW-07 | the same pages with `?gpu=webgl2` and with no WebGPU adapter pass the same comparison | as DRW-06 | as DRW-06 | ❌ W0 |
 | DRW-08 | #169 answered, check chosen | doc + probe output | `node scripts/check-page/gpu-probe.mjs` | ❌ W0 |
