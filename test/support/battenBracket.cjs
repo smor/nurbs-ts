@@ -103,4 +103,17 @@ function expected(p) {
 		genus : 2 + (winFits ? 1 : 0) + (fits ? 3 : 0), at : fits ? s : null, quarter : p.kd * L / 2 };
 }
 
-module.exports = { FILE : FILE, doc : doc, numbers : numbers, expected : expected };
+// the values the graph gives its number nodes (sa, fits, winFits...), evaluated by the library from the compiled model's
+// parameters: what the part is built from
+function evaluated(d) {
+	var lib = require('../../dist/index.js'), P = lib.Graph.compile(d).parameters, v = {}, left = Object.keys(P);
+	for (var pass = 0; pass < 50 && left.length; pass++) {
+		left = left.filter(function (k) {
+			try { v[k] = typeof P[k] == 'number' ? P[k] : lib.Expr.evaluate(String(P[k]), v); return false; } catch (e) { return true; }
+		});
+	}
+	left.should.eql([]);
+	return v;
+}
+
+module.exports = { FILE : FILE, doc : doc, numbers : numbers, expected : expected, evaluated : evaluated };

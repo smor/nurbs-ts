@@ -2,7 +2,7 @@
  "version": 2,
  "meta": {
   "name": "Équerre de liteaux",
-  "description": "Configurateur : équerre imprimée qui relie deux liteaux à l'angle α. Profil de côté (bande coudée C-A-B, jambe de force E-D, ajour) extrudé sur la largeur, 4 vis fraisées, lumière dans la jambe de force pour visser L et J. AD = DB = AE = EC, AL = LD = AJ = JE quand c'est possible : les vis L et J et la lumière gardent une paroi minimale (gap) avec l'ajour et entre elles ; L et J se décalent le long de la jambe sinon, et sautent avec la lumière quand l'ajour est trop petit (équerre courte ou épaisse)."
+  "description": "Configurateur : équerre imprimée qui relie deux liteaux à l'angle α. Profil de côté (bande coudée C-A-B, jambe de force E-D, ajour) extrudé sur la largeur, 4 vis fraisées, lumière dans la jambe de force pour visser L et J. AD = DB = AE = EC, AL = LD = AJ = JE quand c'est possible : les vis L et J et la lumière gardent une paroi minimale (gap) avec l'ajour et entre elles ; L et J se décalent le long de la jambe sinon, et sautent avec la lumière quand l'ajour est trop petit (équerre courte ou épaisse). Limites connues : chaque curseur est vérifié à ses deux bornes, mais toutes les combinaisons ne le sont pas, et le noyau laisse encore la pièce ouverte à certains réglages (nurbs-ts #284) ; 97° et 99° ne s'exportent pas (nurbs-ts #438)."
  },
  "nodes": {
   "L": {
