@@ -64,7 +64,7 @@
       "src/solid/Seams.ts": 187,
       "src/solid/Shell.ts": 68,
       "src/solid/ShellMesher.ts": 321,
-      "src/solid/SurfaceIntersect.ts": 502,
+      "src/solid/SurfaceIntersect.ts": 501,
       "src/solid/SurfaceLoops.ts": 168,
       "src/solid/TriMesh.ts": 140,
       "src/solid/primitives/Catalog.ts": 74,
