@@ -95,7 +95,8 @@ export async function openPage(file, { chrome = findChrome().chrome, throttle = 
 			},
 			/** Moves a slider to a value (its input event), as a finger does. */
 			slide: (id, v) => value(`(() => { const s = document.querySelector('#cfg-inputs input[type=range][data-id="${id}"]'); s.value = String(${Number(v)}); s.dispatchEvent(new Event('input', { bubbles: true })); })()`),
-			pick: async i => { await value(`document.querySelector('#cfg-pick button[data-i="${i}"]').click()`); },
+			/** Picks the document `i` (its button, once the band has made it). */
+			pick: async (i, timeout = 120000) => { await until(`(() => { const b = document.querySelector('#cfg-pick button[data-i="${i}"]'); if (b) b.click(); return !!b; })()`, timeout, `the button of document ${i}`); },
 			/** Clicks a build's "Download STL" and returns the file's name and bytes once the browser has written it. */
 			async download(side, timeout = 120000) {
 				const before = new Set(readdirSync(downloads));

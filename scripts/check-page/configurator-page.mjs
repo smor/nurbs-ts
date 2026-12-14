@@ -164,7 +164,8 @@ export function start(C, libs, labels = {}) {
 	const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
 	cols.addEventListener('pointerup', up); cols.addEventListener('pointercancel', up);
 	cols.addEventListener('wheel', e => { if (e.target.tagName !== 'CANVAS') return; e.preventDefault(); shared.dist *= Math.exp(e.deltaY * 0.001); drawAll(); }, { passive: false });
-	cut.addEventListener('click', () => { shared.cut = !shared.cut; cut.setAttribute('aria-pressed', String(shared.cut)); drawAll(); });
+	// the cut keeps the half x < 0, and the camera turns to face the cut, from +x
+	cut.addEventListener('click', () => { shared.cut = !shared.cut; if (shared.cut) { shared.yaw = 1.35; shared.pitch = 0.3; } cut.setAttribute('aria-pressed', String(shared.cut)); drawAll(); });
 
 	// the camera is fitted to the first part built after a document is picked, and kept while its values change
 	const fit = r => {
