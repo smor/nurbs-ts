@@ -706,7 +706,11 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
   notch across a rim). The meshes may stop such an arc short of the rim, with neither end on a side yet: ends more
   than two steps apart close a branch only if extending it at both ends, by less than half the gap, does not reach a
   side of a domain (#95; the wrong loop's closing chord cut across the notch's wall, and a notch on the disc's seam
-  failed to place its seam crossing).
+  failed to place its seam crossing). Whether an end lies on a side is read at the meshes' last point, refined, even
+  where that point is not kept for being within a fifth of a step of the one before it: the batten bracket's window
+  has corners rounded by 1 mm, each meeting the profile's caps in an arc 1.9 mm long, against cap cells 7.6 mm across
+  at L = 140. The arc's end on the corner's side was dropped that way, the arc was taken for a loop, neither cap was
+  cut, and the difference opened from L = 120 to 190 (#284, test `testBattenBracketBoolean.cjs`).
   `certify: true` (a Boolean option, or a model document's flag) runs `IntersectionCertificate.check` (below) on
   every pair of faces that meet. It is off by default because it costs a fraction of a second per pair. Pairs it
   leaves unresolved, near tangency, are where a missed loop could still hide.

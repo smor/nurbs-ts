@@ -137,17 +137,24 @@ export class SurfaceIntersect {
         const meshEdge = () => edge >= 0 ? edge : (edge = SurfaceIntersect.meshEdge( ma, mb ));
         if (!coincide) for (const pl of Intersect.meshes( ma, mb )) {
             const pts : Array<Point> = [], ua : Array<UV> = [], ub : Array<UV> = [];
+            // the polyline's last point refined, kept or not: where it is within a fifth of a step of the point
+            // before it, it is not kept, but it is still where the branch ends
+            let last : { uvA : UV, uvB : UV } | null = null;
             for (const ip of pl) {
                 const r = SurfaceIntersect.refine( A, B, ip.uv0, ip.uv1, tol );
                 if (r == null) continue;
+                last = r;
                 if (pts.length > 0 && Vec.dist( pts[pts.length - 1], r.point ) < step * 0.2) continue;
                 pts.push( r.point ); ua.push( r.uvA ); ub.push( r.uvB );
             }
-            if (pts.length < 2) continue;
+            if (pts.length < 2 || last == null) continue;
             const gap = Vec.dist( pts[0], pts[pts.length - 1] );
             // ends close together close the branch, unless both lie on a side of a domain (an arc cut short by an
-            // edge, such as a notch across a rim, whose ends can be nearer each other than a mesh edge)
-            const bothOnSides = SurfaceIntersect.endOnSide( A, B, ua[0], ub[0] ) && SurfaceIntersect.endOnSide( A, B, ua[ua.length - 1], ub[ub.length - 1] );
+            // edge, such as a notch across a rim, whose ends can be nearer each other than a mesh edge). The last end
+            // is the last point refined, even where it was not kept: a window's rounded corner, a branch 1.9 mm long
+            // against a cap whose grid cells are 7.6 mm across, ends on the corner's side 0.15 mm past the last point
+            // kept, and read from that point it was taken for a closed loop, which left the cap uncut (#284)
+            const bothOnSides = SurfaceIntersect.endOnSide( A, B, ua[0], ub[0] ) && SurfaceIntersect.endOnSide( A, B, last.uvA, last.uvB );
             const closed = !bothOnSides && (gap < step * 2 || gap < meshEdge() * 1.5);
             if (closed && gap < step * 0.2) { pts.pop(); ua.pop(); ub.pop(); }
             let c : IntersectionCurve = { points : pts, uvA : ua, uvB : ub, seamA : pts.map( _ => 0 ), seamB : pts.map( _ => 0 ), closed : closed };
