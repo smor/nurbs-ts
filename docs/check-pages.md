@@ -73,6 +73,38 @@ see. The owner approves it on the issue. The check page is then built to show ex
    `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
    and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.
 
+## The parts viewer (#427)
+
+The band "Turn the parts" draws one part at a time, picked in one control:
+
+- **The picker.** One menu, grouped by document. The documents with a changed part come first, and in each document its
+  changed parts come first; a changed part is marked "●" and says what changed. "Changed only" is on by default when
+  anything changed, and then the menu holds exactly the changed parts. "Previous" and "Next" step through the menu's
+  order, with "3 of 12" beside them. A part that changed shows "Before" and "After".
+- **One flat colour per face.** The view mesh shares the vertices along each edge between neighbouring faces. A colour per
+  vertex on that mesh blended the two faces across every triangle at the edge, and normals averaged over both faces
+  rounded the edge (the flywheel of #414). The viewer now gives each face its own copy of its border vertices, so each
+  face is one colour, its label's, its normals smooth inside a curved face and crisp at the edges between faces. The
+  lights are white (the hemisphere's ground colour was bluish and tinted the faces turned down), with a weak light from
+  below so that those faces are not black.
+- **The face names** are folded behind one line ("88 faces ▸"). A tap on a name lights that face up: the other faces turn
+  pale grey until the name is tapped again.
+- **On a phone** (390 by 844), with the band's title at the top of the screen, the picker and the whole view fit on it.
+
+The configurator band (#411) has its own view, which draws the analysis mesh in one colour: it has no face per triangle,
+so its normals are split where neighbouring triangles turn by more than 40° (`creases.mjs`, `CREASE_DEGREES`). A real edge
+flatter than that (a shallow chamfer) is drawn smooth there.
+
+`test/testCheckPage.cjs` opens a page in Chrome Headless Shell with every request failed but the one for three.js, which
+it answers with this checkout's own three (node_modules, bundled by esbuild as the global `THREE`): a stand-in for the r128
+the page loads from cdnjs, using only what both have. On the two-face cone (`test/fixtures/poles/cone.graph.json`), turned
+to show its bottom and its side, every pixel of the part has the hue of one of the two labels within 12°, but for the
+antialiased pixels along the edge where they meet and along the outline; the old viewer gave 18,382 pixels of other hues
+on the same view. A tap on the side's label leaves no pixel of the bottom's hue. On a page of the cone and curve-shared,
+with a build before whose groove is 1 mm³ larger, "changed only" lists the groove alone; without it the menu lists the
+four parts by document, curve-shared first with the groove first, and Previous and Next step through them; at 390 by 844
+the picker and the view fit the screen.
+
 ## A live configurator (#411): `--configurator`
 
 For a part with parameters, dragging a slider through its range and watching the part stay closed is a stronger check

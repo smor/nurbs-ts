@@ -18,11 +18,14 @@ import { browserLabel, findChrome, GPU_FLAGS, launch } from './screens.mjs';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /**
- * Opens the page. Returns `{ value, set, ready, readouts, download, pick, blocked, logs, product, close }`.
+ * Opens the page. Returns `{ value, set, ready, readouts, download, pick, drag, shot, blocked, logs, product, close }`.
+ * The parts viewer's test (#427) opens a page with it too: `serve` answers the requests to the URLs it names with the
+ * bodies it gives (every other http(s) request still fails), so that test can hand the page a three.js of its own, and
+ * `mobile` emulates a phone's viewport (the page's viewport meta applies).
  * @param file the page's path
- * @param {{ chrome?: string, throttle?: number, width?: number, height?: number }} o
+ * @param {{ chrome?: string, throttle?: number, width?: number, height?: number, mobile?: boolean, serve?: Record<string, { body: string, type: string }> }} o
  */
-export async function openPage(file, { chrome = findChrome().chrome, throttle = 1, width = 1024, height = 900 } = {}) {
+export async function openPage(file, { chrome = findChrome().chrome, throttle = 1, width = 1024, height = 900, mobile = false, serve = {} } = {}) {
 	const b = await launch(chrome, GPU_FLAGS);
 	const blocked = [], logs = [], workers = [], downloads = mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-configurator-'));
 	try {
@@ -34,7 +37,10 @@ export async function openPage(file, { chrome = findChrome().chrome, throttle = 
 		const send = (m, p) => cdp.send(m, p, sessionId);
 		cdp.on(m => {
 			if (m.sessionId !== sessionId) return;
-			if (m.method === 'Fetch.requestPaused') {
+			if (m.method === 'Fetch.requestPaused' && Object.hasOwn(serve, m.params.request.url)) {
+				const { body, type } = serve[m.params.request.url];
+				send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [ { name: 'Content-Type', value: type } ], body: Buffer.from(body).toString('base64') }).catch(e => logs.push('serving ' + m.params.request.url + ': ' + e.message));
+			} else if (m.method === 'Fetch.requestPaused') {
 				blocked.push(m.params.request.url);
 				send('Fetch.failRequest', { requestId: m.params.requestId, errorReason: 'BlockedByClient' }).catch(() => {});
 			} else if (m.method === 'Runtime.exceptionThrown') logs.push('exception: ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
@@ -43,7 +49,7 @@ export async function openPage(file, { chrome = findChrome().chrome, throttle = 
 		await send('Runtime.enable');
 		await send('Page.enable');
 		await send('Fetch.enable', { patterns: [ { urlPattern: 'http://*' }, { urlPattern: 'https://*' } ] });
-		await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+		await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
 		await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, eventsEnabled: true });
 		if (throttle !== 1) {
 			// the page's own thread, and each worker it starts: a worker is held at its start until it is throttled too
@@ -110,6 +116,14 @@ export async function openPage(file, { chrome = findChrome().chrome, throttle = 
 					await sleep(100);
 				}
 			},
+			/** Drags the mouse from (x0, y0) to (x1, y1), in the page's CSS pixels, in `steps` moves, as a finger turning a view. */
+			async drag(x0, y0, x1, y1, steps = 10) {
+				await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 });
+				for (let i = 1; i <= steps; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / steps, y: y0 + (y1 - y0) * i / steps, button: 'left', buttons: 1 });
+				await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', buttons: 0, clickCount: 1 });
+			},
+			/** A PNG of the box `{ x, y, width, height }` (CSS pixels, the page's own coordinates), at scale 1. */
+			shot: async clip => Buffer.from((await send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 1 }, captureBeyondViewport: false })).data, 'base64'),
 			close: async () => { await b.close(); rmSync(downloads, { recursive: true, force: true }); },
 		};
 		return api;
