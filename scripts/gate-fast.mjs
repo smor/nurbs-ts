@@ -7,9 +7,10 @@
 //
 // Which untagged specs run is chosen by what changed (#337). Each changed file falls in one case:
 //   - a spec file (test/*.cjs, packages/*/test/*.cjs): that spec;
-//   - docs (Markdown anywhere, docs/**, an image outside a src/ folder): no spec, except the specs that write the file's
-//     path as a string, in quotes (testScene reads 'docs/scene.md'; a bare path in a comment does not count, a
-//     quoted one does: the search reads the text, not the code, and errs toward running a spec);
+//   - docs (Markdown anywhere, docs/**, an image outside a src/ folder: the rule of scripts/docs-only.mjs, which the
+//     check page shares): no spec, except the specs that write the file's path as a string, in quotes (testScene
+//     reads 'docs/scene.md'; a bare path in a comment does not count, a quoted one does: the search reads the text,
+//     not the code, and errs toward running a spec);
 //   - a workspace package's file (packages/<p>/**): the specs of <p> and of the packages that depend on it (by their
 //     manifests, or by their sources naming it in any form), and every spec that names "@nurbs-ts/<p>" or one of those
 //     dependents; but every spec when the library's src/ names <p> or one of those dependents, since a library spec
@@ -35,6 +36,8 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+// what counts as docs is shared with the check page (#364), which builds no parts for a docs-only change
+import { isDoc } from './docs-only.mjs';
 import { runWatched } from './mocha-watchdog.mjs';
 import { specFiles } from './specs.mjs';
 
@@ -92,10 +95,6 @@ function withDependents(p) {
 	}
 	return [ ...out ];
 }
-
-const IMAGE = /\.(png|jpe?g|gif|svg|webp)$/i;
-const inSrc = f => f.startsWith('src/') || /^packages\/[^/]+\/src\//.test(f);
-const isDoc = f => /\.(md|markdown)$/i.test(f) || f.startsWith('docs/') || (IMAGE.test(f) && !inSrc(f));
 
 // the case of one file: its name in the summary, and the specs it needs (null: every spec)
 function caseOf(f) {
