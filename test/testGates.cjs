@@ -389,6 +389,73 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.not.match(/out of the check script/);
 		});
 
+		it('check-ratchets accepts a gate that runs audit:tools quietly with --silent or -s', function(){
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : 'npm run --silent audit:tools && npm run build', check : 'npm run -s audit:tools' } }));
+			var r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(0, r.stderr);
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : 'npm run --silent audit:tools:skip && npm run build', check : 'npm run -s audit:tools' } }));
+			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			r.status.should.equal(1);
+			r.stderr.should.match(/audit:tools was taken out of the gate:fast script/);
+		});
+
+		it('check-ratchets refuses a gate in which a step before audit:tools can end the shell, plain or quiet', function(){
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			var pkg = function(gate, check){ return JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : gate, check : check } }); };
+			// [ gate:fast, check, the script that must be named ]
+			[ [ 'npm run ratchets && exit 0 && npm run audit:tools', 'npm run audit:tools', 'gate:fast' ],
+			  [ 'exec npm run build && npm run --silent audit:tools', 'npm run audit:tools', 'gate:fast' ],
+			  [ 'npm run audit:tools', 'return 0 && npm run -s audit:tools', 'check' ],
+			  // a line break is a `;` to the shell: before the audit it ends the shell, after it it hides the audit's failure
+			  [ 'npm run x\nexit 0 && npm run audit:tools', 'npm run audit:tools', 'gate:fast' ],
+			  [ 'npm run audit:tools && npm run build\r\ntrue', 'npm run audit:tools', 'gate:fast' ],
+			  // a `#` makes the shell read the rest of the line as a comment, the audit included
+			  [ 'npm --version # && npm run -s audit:tools', 'npm run audit:tools', 'gate:fast' ],
+			  [ 'npm run audit:tools', 'npm run build #&& npm run audit:tools', 'check' ],
+			  // a quote or a command substitution puts the audit inside another step's argument, where the shell never runs it
+			  [ 'node -e 0 " && npm run audit:tools && "', 'npm run audit:tools', 'gate:fast' ],
+			  [ "node -e 0 ' && npm run -s audit:tools && '", 'npm run audit:tools', 'gate:fast' ],
+			  [ "npm run x $(echo ' && npm run audit:tools && ')", 'npm run audit:tools', 'gate:fast' ] ].forEach(function(c){
+				write(dir, 'package.json', pkg(c[0], c[1]));
+				var r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+				r.status.should.equal(1, c.join(' | '));
+				r.stderr.should.match(new RegExp('audit:tools was taken out of the ' + c[2] + ' script'));
+			});
+			write(dir, 'package.json', pkg('npm run ratchets && node scripts/x.mjs && npm run -s audit:tools', 'npx tsc && npm run audit:tools'));
+			var ok = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+			ok.status.should.equal(0, ok.stderr);
+		});
+
+		it('check-ratchets still holds the audit of a base gate of any shape: a line break, a redirection, a variable, a subshell, a comment', function(){
+			var pkg = function(gate){ return JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : gate, check : 'npm run audit:tools' } }); };
+			var r;
+			[ 'npm run build && npm run audit:tools\n', 'npm run audit:tools 2>&1', 'npm run audit:tools > log.txt', 'CI=1 npm run audit:tools',
+			  'npm  run audit:tools', '(npm run audit:tools)', 'npm run audit:tools # x', 'npm run x; npm run --silent audit:tools' ].forEach(function(base, i){
+				if (i) git(dir, 'checkout', '-q', '-f', 'main');
+				write(dir, 'package.json', pkg(base));
+				commit();
+				git(dir, 'checkout', '-q', '-B', 'work' + i);
+				write(dir, 'package.json', pkg('npm run build'));
+				r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+				r.status.should.equal(1, base);
+				r.stderr.should.match(/audit:tools was taken out of the gate:fast script/);
+				r.stderr.should.not.match(/out of the check script/);
+				write(dir, 'package.json', pkg('npm run build && npm run audit:tools'));
+				r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
+				r.status.should.equal(0, base + ': ' + r.stderr);
+			});
+			// a base gate that only names a script of a longer name does not hold the audit
+			git(dir, 'checkout', '-q', '-f', 'main');
+			write(dir, 'package.json', pkg('npm run audit:tools:skip'));
+			commit();
+			git(dir, 'checkout', '-q', '-B', 'work-skip');
+			write(dir, 'package.json', pkg('npm run build'));
+			node(dir, 'check-ratchets.mjs', [ 'main' ]).stderr.should.not.match(/out of the gate:fast script/);
+		});
+
 		it('audit-tools refuses to count when tsc fails before reaching the files, instead of recording zeros @slow', function(){
 			var ts = JSON.parse(fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8'));
 			ts.compilerOptions.types = [ 'no-such-type-package' ];
