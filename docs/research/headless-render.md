@@ -40,6 +40,12 @@ it is already built, it gives the same pixels twice (above), and it multisamples
 are compared by the owner's rule (a), computed by `png.mjs compareRule` (docs/check-pages.md, "The pixel rule (a),
 computed"), with the target of 0 differing pixels.
 
+Since #317 (2026-12-14) the browser is Chrome Headless Shell, Google's test-only headless build, found in Puppeteer's or
+Playwright's cache, instead of the Google Chrome app, whose every start bounced its Dock icon. The answers above were
+measured with the app. The shell against the app on the same 47 samples, and the shell pictured twice, gave 0 differing
+pixels in every sample, with the app's fonts for the generic families set on macOS (docs/check-pages.md, "The browser:
+Chrome Headless Shell").
+
 ## Where the comparison runs
 
 - For #195, headless SwiftShader WebGL 2: on every check page of a drawing change (`screens.mjs --before`), and inside
