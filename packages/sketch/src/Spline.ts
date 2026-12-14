@@ -36,6 +36,23 @@ export function splineCurve( s : SplineShape ) : NurbsCurveData {
     return Fit.throughPoints( s.through.map( p => [p[0], p[1], 0] ), three( s.start ), three( s.end ) );
 }
 
+/**
+ * The curve of a spline as a region sees it: points repeated in a row (a spline the solve reports as `zero-length`,
+ * its points held together by constraints) are taken once, so that building regions never fails on it; null when fewer
+ * than two places remain (the spline is a point, which adds nothing to a winding).
+ *
+ * @param s the solved spline
+ * @returns its curve through its distinct places, or null
+ */
+export function regionCurve( s : SplineShape ) : NurbsCurveData | null {
+    const places : Uv[] = [];
+    for (const p of s.through) {
+        const q = places[places.length - 1];
+        if (q === undefined || q[0] !== p[0] || q[1] !== p[1]) places.push( p );
+    }
+    return places.length < 2 ? null : splineCurve( { ...s, through : places } );
+}
+
 /** The same spline run the other way: its points reversed, its end directions swapped and turned round. */
 export function reversed( s : SplineShape ) : SplineShape {
     const back = ( p : Uv | null ) : Uv | null => p === null ? null : [-p[0], -p[1]];
