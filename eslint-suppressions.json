@@ -728,7 +728,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 6
+      "count": 3
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 4

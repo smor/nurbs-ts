@@ -38,6 +38,7 @@ import { Fdlibm } from "../../../dist/core/Fdlibm.js";
 import { Crossings, type Crossing, type CrossingCurve } from "../../../dist/eval/Crossings.js";
 import { checkConstraint, checkEntity, constraintId, isDimension, isUv, SKETCH_FORMAT, SketchError, type ConstraintSpec, type DimensionSpec,
     type Entity, type SketchDocument, type Uv } from "./Document.js";
+import { endDirection, pointOn, simplePieces, splineCurve, type SplineShape } from "./Spline.js";
 import { ALIGNED_TOLERANCE, CONTACT_TOLERANCE, EXPLAINED_TOLERANCE, SIGN_TOLERANCE, ZERO_LENGTH } from "./Tolerances.js";
 
 // ---- the result ----------------------------------------------------------------------------------------------------
@@ -147,6 +148,8 @@ export interface SketchResult {
     readonly points : Readonly<Record<string, Uv>>;
     /** Each circle's and arc's solved radius, by id. */
     readonly radii : Readonly<Record<string, number>>;
+    /** Each spline's solved points and end directions, by id (#415): `splineCurve` makes its exact curve. */
+    readonly splines : Readonly<Record<string, SplineShape>>;
     /** Each constraint and dimension of the document, in document order (the arcs' own equations first, as `arc(id)`). */
     readonly constraints : readonly ConstraintReport[];
     /** The dependent groups, by document ids. */
@@ -221,7 +224,12 @@ interface Reader {
     readonly angled : Set<string>;
     /** Every id the document uses, given or generated. */
     readonly ids : ReadonlySet<string>;
+    /** For each spline end tied by `tangent`, the curve it follows there and that curve's end point at the place (#415). */
+    readonly splineEnds : Map<string, { start : SplineTie | null; end : SplineTie | null }>;
 }
+
+/** The curve a spline's end follows (`tangent`), and the point of that curve at the shared place. */
+interface SplineTie { readonly curve : string; readonly joint : string }
 
 function fail( reason : SketchError["reason"], at : string | null, message : string ) : never {
     throw new SketchError( reason, at, message );
@@ -315,11 +323,13 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
         if (e.kind === "circle") radii[e.id] = at( x, need( r.radius.get( e.id ) ) );
         else if (e.kind === "arc") radii[e.id] = Math.sqrt( dist2( pos( r, x, e.centre ), pos( r, x, e.from ) ) );
     }
+    const splines = Object.create( null ) as Record<string, SplineShape>;
+    for (const e of r.entities.values()) if (e.kind === "spline") splines[e.id] = splineAt( r, x, e.id );
 
     return {
         status, state, freedom : diag.freedom,
         displacements : diag.displacements.map( d => d.of ),
-        flexions, points, radii, constraints, groups, signs, flips, checks, missing,
+        flexions, points, radii, splines, constraints, groups, signs, flips, checks, missing,
         missingComplete : missing.length === diag.flexions.length,
         maxResidual : sol.maxResidual, system : r.system, solve : sol, diagnosis : diag,
     };
@@ -402,10 +412,17 @@ function read( doc : SketchDocument, params : Readonly<Record<string, number>> )
         } else if (e.kind === "circle") {
             point( e.centre, e.id );
             radius.set( e.id, system.variable( `${e.id}.r`, e.radius ) );
+        } else if (e.kind === "spline") {
+            e.through.forEach( ( q, k ) => {
+                point( q, e.id );
+                if (k > 0 && q === e.through[k - 1]) fail( "bad-value", e.id, `the spline "${e.id}" goes through "${q}" twice in a row` );
+            } );
+            if (e.through[0] === e.through[e.through.length - 1]) fail( "bad-value", e.id, `the spline "${e.id}" ends where it starts; a closed spline is not built yet (draw it as two splines)` );
         }
     }
 
-    const r : Reader = { doc, system, entities, points, radius, places, docOf : new Map(), order : [], signs : [], tangents : new Set(), onPairs : new Set(), meant : new Set(), angled : new Set(), ids };
+    const r : Reader = { doc, system, entities, points, radius, places, docOf : new Map(), order : [], signs : [], tangents : new Set(), onPairs : new Set(), meant : new Set(), angled : new Set(), ids,
+        splineEnds : new Map() };
     const x0 = startValues( system );
 
     // each arc's own equation, |OP|² − |OQ|² = 0, scaled by its recorded radius
@@ -434,6 +451,9 @@ function read( doc : SketchDocument, params : Readonly<Record<string, number>> )
             if (a !== undefined && b !== undefined && (a.kind === "circle" || a.kind === "arc") && (b.kind === "circle" || b.kind === "arc")) places.join( a.centre, b.centre );
         }
     }
+    for (const e of entities.values())
+        if (e.kind === "spline" && places.find( need( e.through[0] ) ) === places.find( need( e.through[e.through.length - 1] ) ))
+            fail( "bad-value", e.id, `the spline "${e.id}" ends where it starts; a closed spline is not built yet (draw it as two splines)` );
     for (const { c, id } of specs) {
         if (isDimension( c )) dimension( r, x0, c, id, params );
         else constraint( r, x0, c, id );
@@ -641,6 +661,7 @@ function constraint( r : Reader, x0 : ArrayLike<number>, c : ConstraintSpec, id 
             arity( c, id, 2, "a segment and a circle or arc, or two circles or arcs" );
             const e0 = entity( r, p0, id ), e1 = entity( r, need( of[1] ), id );
             r.tangents.add( pairKey( e0.id, e1.id ) );
+            if (e0.kind === "spline" || e1.kind === "spline") { splineTangent( r, id, e0, e1 ); return; }
             if (e0.kind === "segment" || e1.kind === "segment") {
                 const l = line( r, e0.kind === "segment" ? e0.id : e1.id, id, "a segment and a circle or arc" );
                 const k = round( r, e0.kind === "segment" ? e1.id : e0.id, id, "a segment and a circle or arc" );
@@ -680,6 +701,64 @@ function constraint( r : Reader, x0 : ArrayLike<number>, c : ConstraintSpec, id 
             return;
         }
     }
+}
+
+// A spline's end tied to a segment or an arc that ends at the same place (#415): recorded, to set the spline's end
+// direction when its curve is made. No equation: the interpolation meets the direction exactly.
+function splineTangent( r : Reader, id : string, e0 : Entity, e1 : Entity ) : void {
+    const wanted = "a spline and a segment or an arc that share an end";
+    if (e0.kind === "spline" && e1.kind === "spline") fail( "wrong-kind", id, `"${id}" ties two splines; a spline is tangent to a segment or an arc for now (between splines comes with #372)` );
+    const sp = e0.kind === "spline" ? e0 : e1, other = e0.kind === "spline" ? e1 : e0;
+    if (sp.kind !== "spline" || (other.kind !== "segment" && other.kind !== "arc")) kindError( id, wanted );
+    const first = r.places.find( need( sp.through[0] ) ), last = r.places.find( need( sp.through[sp.through.length - 1] ) );
+    const joint = [other.from, other.to].find( q => r.places.find( q ) === first || r.places.find( q ) === last );
+    if (joint === undefined) fail( "wrong-kind", id, `"${id}" takes ${wanted}: "${sp.id}" and "${other.id}" have no end at the same place` );
+    const atStart = r.places.find( joint ) === first;
+    const ends = r.splineEnds.get( sp.id ) ?? { start : null, end : null };
+    const was = atStart ? ends.start : ends.end;
+    if (was !== null) fail( "bad-value", id, `the ${atStart ? "start" : "end"} of the spline "${sp.id}" is already tangent to "${was.curve}"` );
+    r.splineEnds.set( sp.id, atStart ? { ...ends, start : { curve : other.id, joint } } : { ...ends, end : { curve : other.id, joint } } );
+}
+
+// the direction a segment or an arc leaves the point `joint` (one of its ends) along, at the values x
+function leaving( r : Reader, x : ArrayLike<number>, curve : string, joint : string ) : Uv {
+    const e = need( r.entities.get( curve ) );
+    if (e.kind === "segment") return joint === e.from ? sub( pos( r, x, e.to ), pos( r, x, e.from ) ) : sub( pos( r, x, e.from ), pos( r, x, e.to ) );
+    if (e.kind === "arc") {
+        // counter-clockwise from `from`: leaving it along the arc is the radius turned by +90°; leaving `to` back along it, by −90°
+        const d = sub( pos( r, x, joint ), pos( r, x, e.centre ) );
+        return joint === e.from ? [-d[1], d[0]] : [d[1], -d[0]];
+    }
+    throw new Error( `sketch: "${curve}" is not a segment or an arc` );
+}
+
+function unit( d : Uv ) : Uv | null {
+    const l = norm( d );
+    return l > 0 && Number.isFinite( l ) ? [d[0] / l, d[1] / l] : null;
+}
+
+/**
+ * A spline at the values x: its points, and at an end tied by `tangent`, the direction the other curve continues in
+ * (leaving the spline's start where the other curve comes in, so that they meet with no corner, and arriving at its end
+ * along the way the other curve goes on).
+ */
+function splineAt( r : Reader, x : ArrayLike<number>, id : string ) : SplineShape {
+    const e = need( r.entities.get( id ) );
+    if (e.kind !== "spline") throw new Error( `sketch: "${id}" is not a spline` );
+    const ends = r.splineEnds.get( id );
+    const tie = ( t : SplineTie | null | undefined, sign : number ) : Uv | null => {
+        if (t === null || t === undefined) return null;
+        const d = unit( leaving( r, x, t.curve, t.joint ) );
+        return d === null ? null : [sign * d[0], sign * d[1]];
+    };
+    return { through : e.through.map( q => pos( r, x, q ) ), start : tie( ends?.start, -1 ), end : tie( ends?.end, 1 ) };
+}
+
+// the shortest step between consecutive points of a spline at the values x
+function shortestStep( s : SplineShape ) : number {
+    let m = Infinity;
+    for (let k = 1; k < s.through.length; k++) m = Math.min( m, Math.sqrt( dist2( need( s.through[k - 1] ), need( s.through[k] ) ) ) );
+    return m;
 }
 
 // the ends of an arc, by point id
@@ -827,6 +906,18 @@ function cornerSigns( r : Reader, x0 : ArrayLike<number> ) : void {
             } );
         }
     }
+    // a spline by the direction its curve leaves each end along (none where two consecutive points meet: no sign)
+    for (const e of r.entities.values()) {
+        if (e.kind !== "spline") continue;
+        const dirAt = ( x : ArrayLike<number>, end : boolean ) : Uv => {
+            const s = splineAt( r, x, e.id );
+            if (!(shortestStep( s ) > ZERO_LENGTH)) return [Number.NaN, Number.NaN];
+            const d = endDirection( splineCurve( s ), end );
+            return end ? [-d[0], -d[1]] : d;
+        };
+        add( need( e.through[0] ), { curve : e.id, dir : x => dirAt( x, false ) } );
+        add( need( e.through[e.through.length - 1] ), { curve : e.id, dir : x => dirAt( x, true ) } );
+    }
     for (const [place, list] of legs)
         for (let i = 0; i < list.length; i++)
             for (let j = i + 1; j < list.length; j++) {
@@ -917,6 +1008,15 @@ function lengthChecks( r : Reader, x : ArrayLike<number>, m : Merges ) : Check[]
             const length = Math.sqrt( dist2( pointAt( A, x ), pointAt( B, x ) ) );
             if (linkU !== null && linkV !== null) out.push( { kind : "zero-length", entity : e.id, by : "elimination", constraints : unique( [...linkU, ...linkV] ), length } );
             else if (length <= ZERO_LENGTH) out.push( { kind : "zero-length", entity : e.id, by : "measure", constraints : [], length } );
+        } else if (e.kind === "spline") {
+            // two consecutive points at one place: the curve through them cannot be made
+            for (let k = 1; k < e.through.length; k++) {
+                const A = need( r.points.get( need( e.through[k - 1] ) ) ), B = need( r.points.get( need( e.through[k] ) ) );
+                const linkU = m.path( A.u.index, B.u.index ), linkV = m.path( A.v.index, B.v.index );
+                const length = Math.sqrt( dist2( pointAt( A, x ), pointAt( B, x ) ) );
+                if (linkU !== null && linkV !== null) { out.push( { kind : "zero-length", entity : e.id, by : "elimination", constraints : unique( [...linkU, ...linkV] ), length } ); break; }
+                if (length <= ZERO_LENGTH) { out.push( { kind : "zero-length", entity : e.id, by : "measure", constraints : [], length } ); break; }
+            }
         } else if (e.kind === "circle" || e.kind === "arc") {
             const k = round( r, e.id, e.id, "" );
             const radius = radiusAt( r, k, x );
@@ -1006,11 +1106,19 @@ function crossingCurve( r : Reader, x : ArrayLike<number>, e : Entity ) : Crossi
         if (!(rr > CONTACT_TOLERANCE) || !(length > CONTACT_TOLERANCE) || !(sweep < 360)) return { small : Math.min( rr, length ) };
         return { kind : "arc", centre : [c[0], c[1]], radius : rr, start, sweep };
     }
+    if (e.kind === "spline") {
+        const s = splineAt( r, x, e.id );
+        if (!(shortestStep( s ) > ZERO_LENGTH)) return null;
+        let size = 0;
+        for (let k = 1; k < s.through.length; k++) size += Math.sqrt( dist2( need( s.through[k - 1] ), need( s.through[k] ) ) );
+        return size > CONTACT_TOLERANCE ? { kind : "nurbs", curve : splineCurve( s ) } : { small : size };
+    }
     return null;
 }
 
 function endPoint( e : Entity, end : "start" | "end" ) : string | null {
     if (e.kind === "segment" || e.kind === "arc") return end === "start" ? e.from : e.to;
+    if (e.kind === "spline") return need( end === "start" ? e.through[0] : e.through[e.through.length - 1] );
     return null;
 }
 
@@ -1030,18 +1138,34 @@ function crossingChecks( r : Reader, x : ArrayLike<number> ) : Check[] {
             // has nothing to refuse: an error from it is a fault, and goes up as one
             for (const k of Crossings.of( A, B, CONTACT_TOLERANCE )) {
                 if (k.kind === "overlap") {
-                    out.push( { kind : "crossing", curves : [a.id, b.id], contact : "overlap", at : uvOf( A, k.u0[0], r, x, a ) } );
+                    out.push( { kind : "crossing", curves : [a.id, b.id], contact : "overlap", at : uvOf( A, k.u0[0] ) } );
                     continue;
                 }
                 if (explained( r, a, b, k )) continue;
                 out.push( { kind : "crossing", curves : [a.id, b.id], contact : k.contact, at : [k.point0[0] ?? 0, k.point0[1] ?? 0] } );
             }
         }
+    // a spline crossing itself: its pieces that cannot cross themselves (`simplePieces`) two by two, where neighbours
+    // meeting at their shared end is no contact
+    curves.forEach( ( e, i ) => {
+        const s = shapes[i];
+        if (e.kind !== "spline" || s === undefined || s === null || "small" in s) return;
+        if (s.kind !== "nurbs") throw new Error( `sketch: the spline "${e.id}" is not a NURBS curve` );
+        const pieces = simplePieces( s.curve );
+        for (let a = 0; a < pieces.length; a++)
+            for (let b = a + 1; b < pieces.length; b++)
+                for (const k of Crossings.of( { kind : "nurbs", curve : need( pieces[a] ) }, { kind : "nurbs", curve : need( pieces[b] ) }, CONTACT_TOLERANCE )) {
+                    if (b === a + 1 && k.kind === "point" && k.contact === "end" && k.end0 === "end" && k.end1 === "start") continue;
+                    const at = k.kind === "point" ? k.point0 : pointOn( need( pieces[a] ), need( k.u0[0] ) );
+                    out.push( { kind : "crossing", curves : [e.id, e.id], contact : k.kind === "overlap" ? "overlap" : k.contact, at : [need( at[0] ), need( at[1] )] } );
+                    return;
+                }
+    } );
     return out;
 }
 
 // where an overlap starts, for the report: the first curve's point at that parameter
-function uvOf( c : CrossingCurve, u : number, r : Reader, x : ArrayLike<number>, e : Entity ) : Uv {
+function uvOf( c : CrossingCurve, u : number ) : Uv {
     if (c.kind === "segment") {
         const f0 = need( c.from[0] ), f1 = need( c.from[1] );
         return [f0 + u * (need( c.to[0] ) - f0), f1 + u * (need( c.to[1] ) - f1)];
@@ -1051,7 +1175,7 @@ function uvOf( c : CrossingCurve, u : number, r : Reader, x : ArrayLike<number>,
         const { sin, cos } = Degrees.sinCos( start + u );
         return [need( c.centre[0] ) + c.radius * cos, need( c.centre[1] ) + c.radius * sin];
     }
-    return pos( r, x, endPoint( e, "start" ) ?? "" );
+    return pointOn( c.curve, u );
 }
 
 // a contact the sketch means: two ends at one place, a touch of a tangent pair, an end lying on a curve by `on` or

@@ -1,6 +1,7 @@
 import { NurbsCurveData, NurbsSurfaceData, Point } from "../core/Data.js";
 import { Divide } from "../eval/Divide.js";
 import { Eval } from "../eval/Eval.js";
+import { Fit } from "../eval/Fit.js";
 import { Make } from "../eval/Make.js";
 import { Modify } from "../eval/Modify.js";
 import { triangulate } from "../eval/Cdt.js";
@@ -9,13 +10,17 @@ import { BrepShell, ShellBuilder, ShellEdge, ShellFace } from "./BrepShell.js";
 import { TriMesh } from "./TriMesh.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { Vec } from "../core/Vec.js";
 
 /** A point of a profile, in mm, in the plane of the profile (x, y). */
 export type ProfilePoint = [number, number];
 
 /**
  * One segment of a profile path, from the current point: a line to `to`, an arc from the current point through `via`
- * to `to`, or a cubic Bézier curve with control points `c1` and `c2` to `to`. `id` names its side face
+ * to `to`, a cubic Bézier curve with control points `c1` and `c2` to `to`, or a spline (#415) passing through the
+ * points `through` (none or more) to `to`, the curve of `Fit.throughPoints`, leaving the current point along the
+ * direction `start` and arriving at `to` along `end` when they are given (a sketch's spline). Each is one side face,
+ * however many points a spline has. `id` names its side face
  * (`{path}.{id}`, decision D4 of #197): a segment keeps its name when others are inserted or removed. Without ids, a
  * path's segments are named by their rank, 0, 1, ... (the form before #323, which `scripts/convert-profile-ids.mjs`
  * writes out as ids); a path gives an id to all its segments or to none.
@@ -23,7 +28,8 @@ export type ProfilePoint = [number, number];
 export type ProfileSegmentSpec =
     | { type : "line", to : ProfilePoint, id? : string }
     | { type : "arc", via : ProfilePoint, to : ProfilePoint, id? : string }
-    | { type : "cubic", c1 : ProfilePoint, c2 : ProfilePoint, to : ProfilePoint, id? : string };
+    | { type : "cubic", c1 : ProfilePoint, c2 : ProfilePoint, to : ProfilePoint, id? : string }
+    | { type : "spline", through : Array<ProfilePoint>, to : ProfilePoint, start? : ProfilePoint, end? : ProfilePoint, id? : string };
 
 /**
  * A closed path: segments from `start`, the last one ending at `start`; or a circle (with an `id` of its own, by default
@@ -380,7 +386,22 @@ export class Extrusion {
             else if (s.type == "cubic") {
                 const c1 = P( s.c1, what + "'s c1" ), c2 = P( s.c2, what + "'s c2" );
                 curve = new NurbsCurveData( 3, [0, 0, 0, 0, 1, 1, 1, 1], [at, c1, c2, to].map( p => [p[0], p[1], 0, 1] ) );
-            } else throw new Error( `Extrusion: ${name}: ${what}'s type is "line", "arc" or "cubic"` );
+            } else if (s.type == "spline") {
+                if (!Array.isArray( s.through )) throw new Error( `Extrusion: ${name}: ${what}'s through is a list of points [x, y]` );
+                const pts = [at, ...s.through.map( (p, i) => P( p, `${what}'s through[${String( i )}]` ) ), to];
+                let prev = at;
+                pts.slice( 1 ).forEach( (p, i) => {
+                    if (Vec.dist( p, prev ) == 0) throw new Error( `Extrusion: ${name}: ${what} goes through one place twice in a row (points ${String( i )} and ${String( i + 1 )})` );
+                    prev = p;
+                } );
+                const dir = (d : ProfilePoint | undefined, end : string) => {
+                    if (d == null) return null;
+                    const v = P( d, `${what}'s ${end} direction` );
+                    if (Vec.norm( v ) == 0) throw new Error( `Extrusion: ${name}: ${what}'s ${end} direction has no length` );
+                    return v;
+                };
+                curve = Fit.throughPoints( pts, dir( s.start, "start" ), dir( s.end, "end" ) );
+            } else throw new Error( `Extrusion: ${name}: ${what}'s type is "line", "arc", "cubic" or "spline"` );
             out.push( { curve : curve, index : k, name : own + "." + ids[k] } );
             at = to;
         } );

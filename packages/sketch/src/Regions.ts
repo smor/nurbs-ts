@@ -21,6 +21,9 @@
 
 import { constraintId, isDimension, SketchError, type SketchDocument, type Uv } from "./Document.js";
 import type { SketchResult } from "./Sketch.js";
+import type { NurbsCurveData } from "../../../dist/core/Data.js";
+import { Divide } from "../../../dist/eval/Divide.js";
+import { bezierPieces, controlBox, pointOn, reversed, splineCurve, type SplineShape } from "./Spline.js";
 
 /** One piece of a loop, as it is run along the loop: a segment, an arc (counter-clockwise about its centre or not), or a whole circle. */
 export type LoopPiece =
@@ -28,7 +31,10 @@ export type LoopPiece =
     | { readonly id : string; readonly kind : "arc"; readonly centre : Uv; readonly radius : number; readonly from : Uv; readonly to : Uv;
         /** True when the loop runs along the arc counter-clockwise about its centre (as the arc is drawn, `from` to `to`). */
         readonly ccw : boolean }
-    | { readonly id : string; readonly kind : "circle"; readonly centre : Uv; readonly radius : number };
+    | { readonly id : string; readonly kind : "circle"; readonly centre : Uv; readonly radius : number }
+    | { readonly id : string; readonly kind : "spline"; readonly from : Uv; readonly to : Uv;
+        /** The spline as it is run along the loop (its points reversed when it runs backward), with its end directions. */
+        readonly shape : SplineShape };
 
 /** A closed loop of curves, each piece starting where the one before it ends (a circle alone is a loop of one piece). */
 export interface Loop {
@@ -55,7 +61,7 @@ export interface Published {
 }
 
 // a curve of the profile, by its places
-interface Curve { readonly id : string; readonly kind : "segment" | "arc"; readonly a : string; readonly b : string; readonly order : number }
+interface Curve { readonly id : string; readonly kind : "segment" | "arc" | "spline"; readonly a : string; readonly b : string; readonly order : number }
 
 /**
  * The closed regions of a solved sketch: its curves (not auxiliary) joined end to end into loops, the loops nested into
@@ -95,6 +101,7 @@ export function sketchRegions( doc : SketchDocument, result : SketchResult ) : S
         if (e.auxiliary === true) return;
         if (e.kind === "circle") loops.push( { loop : { pieces : [{ id : e.id, kind : "circle", centre : at( e.centre ), radius : radius( e.id ) }] }, order } );
         else if (e.kind === "segment" || e.kind === "arc") curves.push( { id : e.id, kind : e.kind, a : find( e.from ), b : find( e.to ), order } );
+        else if (e.kind === "spline") curves.push( { id : e.id, kind : e.kind, a : find( e.through[0] ?? "" ), b : find( e.through[e.through.length - 1] ?? "" ), order } );
     } );
     const byPlace = new Map<string, Curve[]>();
     for (const c of curves) for (const p of [c.a, c.b]) byPlace.set( p, [...(byPlace.get( p ) ?? []), c] );
@@ -126,7 +133,7 @@ export function sketchRegions( doc : SketchDocument, result : SketchResult ) : S
         for (;;) {
             used.add( c.id );
             const forward = c.a === from, to = forward ? c.b : c.a;
-            pieces.push( piece( doc, c, forward, at, radius ) );
+            pieces.push( piece( doc, result, c, forward, at, radius ) );
             if (to === head.a) break;
             const next = (byPlace.get( to ) ?? []).find( d => !used.has( d.id ) );
             if (next === undefined) break;
@@ -173,6 +180,8 @@ export function publishedOf( doc : SketchDocument ) : Published[] {
     for (const id of list) {
         if (out.some( p => p.id === id )) throw new SketchError( "duplicate-id", id, `the sketch publishes "${id}" twice` );
         const e = doc.entities.find( x => x.id === id );
+        if (e !== undefined && e.kind === "spline")
+            throw new SketchError( "wrong-kind", id, `the sketch publishes the spline "${id}"; a spline is published as a curve once the graph has curves through points (#181); publish its points for now` );
         if (e !== undefined) { out.push( { id, kind : e.kind } ); continue; }
         const d = doc.constraints.find( c => c.id === id );
         if (d === undefined) {
@@ -187,9 +196,15 @@ export function publishedOf( doc : SketchDocument ) : Published[] {
 }
 
 // a curve as a piece of its loop, run forward (from its `from` to its `to`) or backward
-function piece( doc : SketchDocument, c : Curve, forward : boolean, at : ( p : string ) => Uv, radius : ( id : string ) => number ) : LoopPiece {
+function piece( doc : SketchDocument, result : SketchResult, c : Curve, forward : boolean, at : ( p : string ) => Uv, radius : ( id : string ) => number ) : LoopPiece {
     const e = doc.entities.find( x => x.id === c.id );
-    if (e === undefined || (e.kind !== "segment" && e.kind !== "arc")) throw new Error( `sketch: "${c.id}" is not a segment or an arc` );
+    if (e !== undefined && e.kind === "spline") {
+        const s = Object.prototype.hasOwnProperty.call( result.splines, e.id ) ? result.splines[e.id] : undefined;
+        if (s === undefined) throw new Error( `sketch: the spline "${e.id}" has no solved shape` );
+        const run = forward ? s : reversed( s );
+        return { id : e.id, kind : "spline", from : run.through[0] ?? [0, 0], to : run.through[run.through.length - 1] ?? [0, 0], shape : run };
+    }
+    if (e === undefined || (e.kind !== "segment" && e.kind !== "arc")) throw new Error( `sketch: "${c.id}" is not a segment, an arc or a spline` );
     const a = at( e.from ), b = at( e.to );
     if (e.kind === "segment") return { id : e.id, kind : "segment", from : forward ? a : b, to : forward ? b : a };
     return { id : e.id, kind : "arc", centre : at( e.centre ), radius : radius( e.id ), from : forward ? a : b, to : forward ? b : a, ccw : forward };
@@ -216,6 +231,7 @@ function testPoint( l : Loop ) : Uv {
         case "segment": return [0.5 * (p.from[0] + p.to[0]), 0.5 * (p.from[1] + p.to[1])];
         case "arc": return arcMiddle( p );
         case "circle": return [p.centre[0] + p.radius, p.centre[1]];
+        case "spline": return pointOn( splineCurve( p.shape ), 0.5 );
     }
 }
 
@@ -227,6 +243,7 @@ export function winding( l : Loop, q : Uv ) : number {
     let w = 0;
     for (const p of l.pieces) {
         if (p.kind === "circle") continue;
+        if (p.kind === "spline") { for (const b of bezierPieces( splineCurve( p.shape ) )) w += curveWinding( b, q, 0 ); continue; }
         const a = p.from, b = p.to;
         // a point on the line of a piece is taken as moved up by an infinitesimal ε, then right by δ ≪ ε (simulation of
         // simplicity, Edelsbrunner and Mücke, "Simulation of simplicity", ACM Transactions on Graphics, 1990): the half-open
@@ -242,6 +259,32 @@ export function winding( l : Loop, q : Uv ) : number {
         }
     }
     return w;
+}
+
+/**
+ * How much a piece of a non-rational curve adds to a winding number about q. Where q is outside the box of the piece's
+ * control points, which holds the piece, the piece and its chord bound no region holding q, so it adds what its chord
+ * adds; otherwise the piece is cut in two at its middle and each half is asked. A point of another loop (loops do not
+ * cross, the solve's crossing check says when they do) is a finite distance from the curve, so the cutting ends; at
+ * MAX_CUTS (a piece 2^-40 of the curve), q is on the curve to rounding, and the chord's count is taken.
+ */
+function curveWinding( c : NurbsCurveData, q : Uv, depth : number ) : number {
+    const box = controlBox( c );
+    const a = pointOn( c, c.knots[0] ?? 0 ), b = pointOn( c, c.knots[c.knots.length - 1] ?? 1 );
+    if (depth >= MAX_CUTS || q[0] < box[0] || q[0] > box[2] || q[1] < box[1] || q[1] > box[3]) return chordWinding( a, b, q );
+    const lo = c.knots[0] ?? 0, hi = c.knots[c.knots.length - 1] ?? 1;
+    return Divide.curveSplit( c, 0.5 * (lo + hi) ).reduce( ( w, h ) => w + curveWinding( h, q, depth + 1 ), 0 );
+}
+
+/** The deepest a spline piece is cut when its winding about a point is counted: 40 halvings, a piece 2^-40 of its parameter. */
+const MAX_CUTS = 40;
+
+// the chord's crossing count by the half-open rule of `winding` (with its simulation of simplicity)
+function chordWinding( a : Uv, b : Uv, q : Uv ) : number {
+    let side = (b[0] - a[0]) * (q[1] - a[1]) - (q[0] - a[0]) * (b[1] - a[1]);
+    if (side === 0) side = b[0] !== a[0] ? b[0] - a[0] : a[1] - b[1];
+    if (a[1] <= q[1]) return b[1] > q[1] && side > 0 ? 1 : 0;
+    return b[1] <= q[1] && side < 0 ? -1 : 0;
 }
 
 function dist2( a : Uv, b : Uv ) : number { const du = a[0] - b[0], dv = a[1] - b[1]; return du * du + dv * dv; }

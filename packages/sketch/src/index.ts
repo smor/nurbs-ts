@@ -23,9 +23,10 @@ export const PACKAGE_NAME = "@nurbs-ts/sketch";
 export const REACHES = { constraints : CONSTRAINTS, Vec };
 
 export { SKETCH_FORMAT, SketchError, ID_PATTERN, constraintId, isDimension, type SketchDocument, type Entity, type PointEntity,
-    type SegmentEntity, type CircleEntity, type ArcEntity, type ConstraintSpec, type DimensionSpec, type ConstraintKind,
+    type SegmentEntity, type CircleEntity, type ArcEntity, type SplineEntity, type ConstraintSpec, type DimensionSpec, type ConstraintKind,
     type DimensionKind, type SketchErrorReason, type Uv } from "./Document.js";
 export { solveSketch, type SketchResult, type SolveSketchOptions, type SketchState, type ConstraintReport, type GroupReport,
     type FreeDirection, type EntityMove, type SignReport, type Check, type MissingDimension } from "./Sketch.js";
 export { sketchRegions, publishedOf, arcMiddle, winding, type SketchRegions, type Region, type Loop, type LoopPiece, type Published } from "./Regions.js";
+export { splineCurve, type SplineShape } from "./Spline.js";
 export { SIGN_TOLERANCE, ZERO_LENGTH, CONTACT_TOLERANCE, ALIGNED_TOLERANCE, EXPLAINED_TOLERANCE } from "./Tolerances.js";
