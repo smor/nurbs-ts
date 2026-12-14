@@ -123,8 +123,8 @@ what it models, which also tells the checks what to look for:
 A screw with its nut is a `screw` joint, not a coupling, because its lead belongs to the pair (as in STEP and
 SDFormat).
 
-A coupling, a screw's lead and a driver past one turn need the angle itself as an unknown, and so sine and cosine in
-the core's expressions, which today allow only +, −, ×, ÷ and square root (decision 7) (changed 2026-12-14,
+A coupling, a screw's lead and a driver past one turn need the angle itself as an unknown (and, with angles as
+unknowns, every loop row needs them too), and so sine and cosine in the core's expressions, which today allow only +, −, ×, ÷ and square root (decision 7) (changed 2026-12-14,
 [joints.md](joints.md) §7).
 
 ### Drivers and ground

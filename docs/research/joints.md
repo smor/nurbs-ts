@@ -8,13 +8,17 @@ study is a research document with no kernel code (the owner's decision, 2026-12-
 new issue that links #152.
 
 **What was not read in full.** The owner's decision of 2026-12-11 asks for the whole literature read before anything
-is designed. This version meets it for the project's constraints work and for the standards (glTF, its physics and
-interactivity extensions, USD Physics, URDF, SDFormat; ISO 10303-105 only from its published schema index and the
-CAx-IF practice only in part). It does **not** meet it for the classic theory and the CAD and engine documentation of
-sections 2 and 3 (Reuleaux, Grübler and Kutzbach, Bennett, Gogu, Ball and Hunt, Denavit and Hartenberg, Gosselin and
-Angeles, Allgower and Georg, Keller, Pfeiffer and Glocker, Flores, Kramer, Hoffmann et al., Otter et al.): they are
-kept from the first version and cited, not re-read. The Sources list marks each one. Reading them is the open
-question of this PR for the owner.
+is designed. This version does **not** meet it yet. Read in full: the project's constraints work, and the joint parts
+of the standards (`KHR_physics_rigid_bodies`, `OMI_physics_joint`, `KHR_animation_pointer`, USD Physics' joints, URDF).
+Read in part, as the Sources list marks each: glTF 2.0 core (its animation chapter), `KHR_interactivity`,
+`KHR_collision_shapes`, the B-rep proposals (`KHR_brep`, `KITTYCAD_boundary_representation`, `UsdSolid`), the rest of
+USD Physics, SDFormat 1.12 (through a reading tool), MJCF, the PhysX USD schema, ISO 10303-105 (its published schema
+index only), the CAx-IF practice, and the Onshape and JoinABLe dataset papers. Cited only, not read in this version:
+ISO 10303-242 itself; the classic theory and the CAD and engine documentation of sections 2 and 3 (Reuleaux, Grübler
+and Kutzbach, Bennett, Gogu, Ball and Hunt, Denavit and Hartenberg, Gosselin and Angeles, Allgower and Georg, Keller,
+Pfeiffer and Glocker, Flores, Kramer, Hoffmann et al., Otter et al.); and the newer works cited for a single point
+(Breiding and Timme, Müller 2009, Wohlhart 1996, Nocedal and Wright, Madsen et al., and the others the Sources list
+marks "cited"). Whether to read them before the proposal is built on is the open question of this PR for the owner.
 
 Sources are cited inline (author, title, venue, year, or a specification's name, organisation, version and date). The
 list at the end says, for each one, whether it was read in full, in part, or only cited, and why. 507's practice is a
@@ -816,7 +820,7 @@ limit pattern, as section 7 records.
 **Confirmed for glTF.** `KHR_physics_rigid_bodies`'s joint object has only `connectedNode`, `joint` (limits and drives)
 and `enableCollision`; `OMI_physics_joint` the same. No gear, rack, belt, screw, mimic, cam or contact pair. Outside
 glTF the picture is different: URDF and SDFormat have `mimic`, SDFormat `gearbox` and `screw`, MJCF polynomial joint
-equalities, USD's PhysX schema a gear joint and mimic, and STEP gear, rack and pinion, screw, couplers and every
+equalities, USD's PhysX schema a gear joint and mimic, and STEP gear, rack and pinion and screw pairs (couplers through the AP242 XML practice) and every
 higher pair. In glTF, a coupled or contact mechanism is exported as its solved motion; the one alternative is a
 behaviour graph that computes a closed-form coupling live (hypothesis 5).
 
