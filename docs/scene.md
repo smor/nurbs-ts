@@ -273,7 +273,8 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   tell them from a trim curve that really runs into the point (a cut through a cone's apex). It keeps a segment that ends
   at a pole only when it runs along another side of the domain (a natural edge or a seam), so such a trim is not drawn
   in its last segment, and a seam that the loop leaves one mesh row before the pole (the radius of a cone's bottom disc)
-  stops there. Inspect draws the same. Loops that run along the pole itself would lift this.
+  stops there. Inspect draws the same. A face loop that runs along the collapsed side, instead of zigzagging next to it, would
+  lift this.
 * **Views.** A generic viewer draws the hidden layers (`KHR_node_visibility` is not used), ignores `_VIEW_NORMAL`
   (it then computes its own normals for that layer) and the `_FIELD_n` attributes, and reports the overlay nodes as
   possibly unused. A layer with no vertices, or whose indices are an empty list, is a node with no mesh and is read back empty.

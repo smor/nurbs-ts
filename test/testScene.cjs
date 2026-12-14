@@ -489,6 +489,8 @@ describe("the scene (src/scene): edges that run into a pole (#302)", function ()
 		// every seam point lies on the line from the rim (15, 0, 0) to the apex, or on the bottom's radius (z = 0) to the rim
 		seams.forEach(function (s) { [s.a, s.b].forEach(function (p) { Math.abs(p[1]).should.be.below(1e-9); Math.min(Math.abs(p[0] / 15 + p[2] / 30 - 1), Math.abs(p[2])).should.be.below(1e-9); }); });
 		['trim', 'natural', 'seam'].forEach(function (k) { segments(L[k]).forEach(function (s) { s.len.should.be.above(1e-12, k + ": a segment of zero length"); }); });
+		// the natural edges are the rim: every point at z = 0, 15 from the axis
+		segments(L.natural).forEach(function (s) { [s.a, s.b].forEach(function (p) { Math.abs(p[2]).should.be.below(1e-9); Math.abs(Math.hypot(p[0], p[1]) - 15).should.be.below(1e-9); }); });
 		// the mesh's fan edges at the apex and at the bottom's centre are no lines: an untrimmed cone has no trim
 		L.trim.indices.length.should.equal(0, "trim segments");
 		// the scene the engine sends has the seam into the apex too (float32)
