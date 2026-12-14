@@ -200,6 +200,8 @@ export function ruleDemoData() {
 export function sameTwiceData(file) {
 	const record = JSON.parse(readFileSync(file, 'utf8')), d = screensData(file);
 	if (d.before.commit.sha !== d.after.commit.sha) throw new Error(`refused: ${path.basename(file)} compares ${d.before.commit.short} with ${d.after.commit.short}, not one build with itself`);
+	// a record of two browsers (`--before-chrome`, #317) is one build in two browsers, not one build pictured twice in one
+	if (d.beforeChrome !== null) throw new Error(`refused: ${path.basename(file)} pictures its before side in ${d.beforeChrome} and its after side in ${d.chrome}: it is not one build in one browser; give it with --screens`);
 	const ms = new Map(record.apps.flatMap(a => a.samples.map(s => [ `${a.app}:${s.id}`, s.shotMs ? [ ...s.shotMs.before, ...s.shotMs.after ] : null ])));
 	return { chrome: d.chrome, flags: d.flags, repeat: d.repeat, made: d.made, commit: d.after.commit, apps: d.apps.map(a => ({ app: a.app, samples: a.samples.map(s => ({ id: s.id, title: s.title, missing: s.missing, refused: s.refused, differing: s.differing, sizes: s.sizes, rule: s.rule, ms: ms.get(`${a.app}:${s.id}`) ?? null })) })) };
 }

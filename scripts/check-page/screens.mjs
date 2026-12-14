@@ -191,6 +191,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
  */
 export async function launch(chrome, flags = GPU_FLAGS) {
 	const profile = mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-screens-'));
+	// `--headless=new` is what the Chrome app needs to run headless; Chrome Headless Shell is headless only and ignores it
 	const args = [ `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--headless=new',
 		'--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync',
 		'--disable-extensions', '--mute-audio', '--hide-scrollbars', `--window-size=${WINDOW.width},${WINDOW.height}`, '--force-device-scale-factor=1',
@@ -1075,7 +1076,8 @@ export async function run(argv, log = () => {}) {
 	const opt = options(argv);
 	const root = path.resolve(opt.root), before = opt.before === null ? null : path.resolve(opt.before);
 	const chrome = opt.chrome ?? findChrome().chrome, timeout = Number(opt.timeout) * 1000;
-	for (const c of opt['before-chrome'] === null ? [ chrome ] : [ chrome, opt['before-chrome'] ]) if (!existsSync(c)) throw new Error(`no browser at ${c}: give --chrome <path> or set CHROME`);
+	if (!existsSync(chrome)) throw new Error(`no browser at ${chrome}: give --chrome <path> or set CHROME`);
+	if (opt['before-chrome'] !== null && !existsSync(opt['before-chrome'])) throw new Error(`no browser at ${opt['before-chrome']}: give --before-chrome <path> an existing browser`);
 	const flags = opt.flags === null ? GPU_FLAGS : opt.flags.split(/\s+/).filter(f => f !== '');
 	for (const r of before === null ? [ root ] : [ root, before ]) {
 		for (const app of opt.apps) { const why = staleApp(app, r); if (why !== null) throw new Error(`refused: ${why}`); }

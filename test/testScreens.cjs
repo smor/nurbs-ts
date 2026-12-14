@@ -580,10 +580,19 @@ describe('the pictures of the apps: the band of the check page (#194)', function
 		var html = B.page(data(screens), { title: 'x' });
 		var doc = fakeDocument(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1]);
 		vm.runInNewContext(html.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.screens') >= 0; })[0].slice(8, -9), { document: doc });
-		doc.byId['screens-lead'].textContent.should.containEql('Before is the build 8f7c34a shot in HeadlessChrome/159.0.8154.58 (the Google Chrome app), after is the build c464fa5 shot in HeadlessChrome/159.0.8154.59 (Chrome Headless Shell): the same pages in two browsers.');
+		doc.byId['screens-lead'].textContent.should.containEql('Before is the build 8f7c34a shot in HeadlessChrome/159.0.8154.58 (the Google Chrome app), after is the build c464fa5 shot in HeadlessChrome/159.0.8154.59 (Chrome Headless Shell). Each picture');
 		var texts = walk(doc.byId['screens-apps'], []).map(function (n) { return typeof n === 'string' ? n : n.textContent; });
 		texts.should.containEql('before (HeadlessChrome/159.0.8154.58 (the Google Chrome app))');
 		texts.should.containEql('after (HeadlessChrome/159.0.8154.59 (Chrome Headless Shell))');
+		// two commits in two browsers are not "the same pages"
+		doc.byId['screens-lead'].textContent.should.not.containEql('the same pages');
+		// one build in two browsers is: and the same-twice table refuses it, since it is not one build in one browser
+		r.before.commit = r.after.commit;
+		fs.writeFileSync(file, JSON.stringify(r));
+		var one = B.page(data(B.screensData(file)), { title: 'x' }), doc1 = fakeDocument(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(one)[1]);
+		vm.runInNewContext(one.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.screens') >= 0; })[0].slice(8, -9), { document: doc1 });
+		doc1.byId['screens-lead'].textContent.should.containEql('shot in HeadlessChrome/159.0.8154.59 (Chrome Headless Shell): the same pages in two browsers.');
+		(function () { B.sameTwiceData(file); }).should.throw(/pictures its before side in HeadlessChrome\/159.0.8154.58 \(the Google Chrome app\) and its after side in HeadlessChrome\/159.0.8154.59 \(Chrome Headless Shell\): it is not one build in one browser/);
 	});
 
 	it('refuses a screens.json whose count disagrees with its pictures, and one that names a file outside its folder', function () {
@@ -936,6 +945,15 @@ describe('the browser of the pictures: Chrome Headless Shell, never the Chrome a
 		S.browserLabel('HeadlessChrome/150.0.1.2', '/opt/chromium/headless_shell').should.equal('HeadlessChrome/150.0.1.2 (Chrome Headless Shell)');
 	});
 
+	it('lets --chrome win over CHROME and the caches, and names a missing --chrome or --before-chrome path', async function () {
+		var env = Object.assign({}, process.env, { HOME: dir, CHROME: path.join(dir, 'from-variable') });
+		var r = cp.spawnSync(process.execPath, [ path.join(root, 'scripts/check-page/screens.mjs'), '--app', 'viewer', '--root', root, '--chrome', path.join(dir, 'from-option'), '--out', path.join(dir, 'out') ], { env: env, encoding: 'utf8', timeout: 20000 });
+		r.status.should.equal(1);
+		r.stderr.should.containEql('no browser at ' + path.join(dir, 'from-option') + ': give --chrome <path> or set CHROME');
+		var real = shell(path.join(dir, 'b'));
+		await S.run([ '--app', 'viewer', '--root', root, '--chrome', real, '--before', root, '--before-chrome', path.join(dir, 'gone'), '--out', path.join(dir, 'out') ]).should.be.rejectedWith('no browser at ' + path.join(dir, 'gone') + ': give --before-chrome <path> an existing browser');
+	});
+
 	it('takes --before-chrome only with --before, and not with --time', async function () {
 		var base = [ '--app', 'viewer', '--root', root, '--out', dir, '--before-chrome', '/x/chrome' ];
 		await S.run(base).should.be.rejectedWith(/--before-chrome shoots the before side of the pictures in another browser: give it with --before <root>/);
@@ -954,7 +972,7 @@ describe('the browser of the pictures: Chrome Headless Shell, never the Chrome a
 		var r = cp.spawnSync(process.execPath, [ path.join(root, 'scripts/check-page/screens.mjs'), '--app', 'editor,viewer', '--root', root, '--only', 'first', '--out', dir ], { env: env, encoding: 'utf8', timeout: 220000 });
 		if (r.status !== 0) throw new Error('screens.mjs failed: ' + r.stderr);
 		var out = JSON.parse(r.stdout);
-		out.chrome.should.match(/chrome-headless-shell$/);
+		out.chrome.should.equal(S.findChrome({ env: {} }).chrome);
 		out.results.map(function (x) { return x.app; }).should.eql([ 'editor', 'viewer' ]);
 		out.results.forEach(function (x) {
 			x.chrome.should.match(/^HeadlessChrome\/\d+\.\d+\.\d+\.\d+ \(Chrome Headless Shell\)$/);
