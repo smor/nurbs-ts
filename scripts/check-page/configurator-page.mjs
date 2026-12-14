@@ -189,7 +189,7 @@ export function start(C, libs, labels = {}) {
 	function receive(side, m) {
 		const s = state[side];
 		if (m.seq !== s.seq) return;
-		if (m.kind === 'stl') { const name = s.stlName; s.stlName = null; saved(side, m, name); return; }
+		if (m.kind === 'stl') { const name = s.stlName; s.stlName = null; paint(); saved(side, m, name); return; }
 		s.busy = false; s.result = m; s.key = s.sent; s.wall = performance.now() - s.t0;
 		s.col.dataset.at = String(performance.now());
 		fit(m);
@@ -205,7 +205,7 @@ export function start(C, libs, labels = {}) {
 			s.col.dataset.state = s.busy ? 'building' : !r ? 'idle' : r.ok ? 'ready' : 'error';
 			s.col.dataset.key = s.key || '';
 			s.status.textContent = s.busy ? (r ? 'Building… (the last values are shown, dimmed)' : 'Building…') : !r ? '' : (r.ok ? 'Built in ' : 'Refused after ') + (s.wall / 1000).toFixed(1) + ' s';
-			s.button.disabled = !fresh || !r.ok;
+			s.button.disabled = !fresh || !r.ok || !!s.stlName;
 			s.dl.replaceChildren();
 			if (!r) continue;
 			const row = (k, label, text, cls, raw) => {
@@ -231,9 +231,12 @@ export function start(C, libs, labels = {}) {
 	};
 	function download(side) {
 		const s = state[side];
+		// one STL at a time: a second press while one is written does nothing
+		if (s.stlName) return;
 		// the file is named for the values it is written for, when it is asked for
 		s.stlName = fileName(side);
 		s.note.textContent = 'Writing the print mesh…';
+		paint();
 		s.worker.send({ kind: 'stl', seq: s.seq, name: s.stlName });
 	}
 	async function saved(side, m, name) {
