@@ -383,7 +383,7 @@ yet: it is meant for the exact view's per-pixel trimming, Boolean classification
   closed surface's period (the shell's faces are cut at their seams), and where a p-curve strays past the domain's side
   (fitted near a pole) the region it bounds lies past it too. Loops must not cross. A face whose p-curves are not
   finite is refused: four faces of 507's fixture A, at the poles of its discs, have such p-curves today (a defect of the
-  shell's p-curves there, not of this test). A face of a surface closed both ways whose loops wrap a period is not
+  shell's p-curves there, not of this test: #435). A face of a surface closed both ways whose loops wrap a period is not
   handled (none is made today).
 
 ## Export mesh

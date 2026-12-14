@@ -467,13 +467,17 @@ function extrema( p : Piece, c : number ) : Array<number> {
     for (let i = 0; i < d; i++) { dX.push( d * (get( X, i + 1 ) - get( X, i )) ); dW.push( d * (get( W, i + 1 ) - get( W, i )) ); }
     const n = 2 * d - 1, N = new Array<number>( n + 1 ).fill( 0 );
     const binom = (a : number, b : number) => { let r = 1; for (let i = 1; i <= b; i++) r = r * (a - b + i) / i; return r; };
+    // the size of the products summed into the coefficients: the round-off of N is measured against it, not against
+    // N itself (a piece constant in u or v has products that cancel to round-off, so N's own largest is only noise)
+    let products = 0;
     for (let i = 0; i < d; i++) for (let j = 0; j <= d; j++) {
         const f = binom( d - 1, i ) * binom( d, j ) / binom( n, i + j );
-        N[i + j] = get( N, i + j ) + f * (get( dX, i ) * get( W, j ) - get( X, j ) * get( dW, i ));
+        const a = get( dX, i ) * get( W, j ), b = get( X, j ) * get( dW, i );
+        N[i + j] = get( N, i + j ) + f * (a - b);
+        products = Math.max( products, f * (Math.abs( a ) + Math.abs( b )) );
     }
-    const scale = Math.max( ...N.map( Math.abs ) );
-    if (!(scale > 0)) return [];
-    const zero = TRIM_ZERO_DERIVATIVE * scale;
+    if (!(products > 0)) return [];
+    const zero = TRIM_ZERO_DERIVATIVE * products;
     if (N.every( x => Math.abs( x ) <= zero )) return [];
     const roots : Array<number> = [];
     isolate( N, 0, 1, 0, roots );

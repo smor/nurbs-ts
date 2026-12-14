@@ -47,8 +47,8 @@ export const CROSSING_FLATNESS = 0.125;
 export const TRIM_ROOT_RESOLUTION = 1e-15;
 /**
  * PointInFace (#253): the derivative's numerator of a Bézier piece is taken as identically zero (the piece constant in u
- * or in v) when all its Bernstein coefficients are within this fraction of the largest: a few units in the last place of
- * the coefficients' products.
+ * or in v) when all its Bernstein coefficients are within this fraction of the largest product summed into them
+ * (f·|X'_i W_j| + f·|X_j W'_i|): a few units in the last place of those products, the round-off of their cancellation.
  */
 export const TRIM_ZERO_DERIVATIVE = 1e-13;
 /**

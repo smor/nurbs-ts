@@ -310,7 +310,7 @@ describe("verb.solid.PointInFace (#253)", function(){
 
 	it('agrees with the winding number of the exact loops on every face of the trimmed shells of 507\'s fixture Booleans @slow', function(){
 		// (fixture A has four faces whose p-curves are not finite, a defect of ShellBuilder's p-curves at the poles of its
-		// discs: they are refused and listed as skipped)
+		// discs, #435: they are refused and listed as skipped, and only they may be)
 		var dir = path.join(__dirname, 'fixtures', '507');
 		fs.readdirSync(dir).sort().forEach(function(f){
 			checkShell(f.split('.')[0], graphShell(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))));
@@ -322,6 +322,52 @@ describe("verb.solid.PointInFace (#253)", function(){
 			m : { type : 'transform/move', in : { of : '@c', x : 3, y : -2, z : -10 } },
 			d : { type : 'boolean/difference', in : { from : '@b', minus : '@m' } } }, outputs : { s : '@d' } };
 		checkShell('bored block', graphShell(doc, 's'));
-		rows.filter(function(r){ return r.skipped; }).length.should.be.below(rows.length / 10);
+		// exactly the four faces of #435 are skipped: a new refusal fails here
+		rows.filter(function(r){ return r.skipped; }).map(function(r){ return r.fixture + ' ' + r.face; })
+			.should.eql([ 'A-pin-overhanging-window 11', 'A-pin-overhanging-window 12', 'A-pin-overhanging-window 39', 'A-pin-overhanging-window 40' ]);
+	});
+
+	it('splits a rational piece constant in u (or v) nowhere: the quintic side of a square stays one piece', function(){
+		// a quintic of constant u with weights far from 1: its derivative's numerator cancels to round-off, which must not
+		// be taken for extrema (each spurious root would add a piece, and grow the candidates and the GPU buffer)
+		var rand = rng(435);
+		for (var trial = 0; trial < 50; trial++) {
+			var c = 0.1 + 0.7 * rand(), pts = [], ws = [];
+			for (var i = 0; i <= 5; i++) { pts.push([c, i / 5]); ws.push(0.2 + 3 * rand()); }
+			var vert = Make.rationalBezierCurve(pts, ws);
+			// the square's right side is the quintic; the other sides are lines
+			var sq = [ Make.rationalBezierCurve([[0, 0], [c, 0]]), vert, Make.rationalBezierCurve([[c, 1], [0, 1]]), Make.rationalBezierCurve([[0, 1], [0, 0]]) ];
+			// (the quintic's end, a quotient by its weight, may miss the next side's start by a unit in the last place: a
+			// closing piece of degree 1 is added there, so only the quintic's own pieces are counted)
+			var quintics = function(I){ return Array.prototype.filter.call(I.pieceDegree, function(d){ return d == 5; }).length; };
+			quintics(PointInFace.fromLoops([sq], 1e-12)).should.equal(1);
+			// the same in v: a quintic of constant v as the top side
+			var pts2 = pts.map(function(p){ return [1 - p[1], c]; });
+			var sq2 = [ Make.rationalBezierCurve([[0, 0], [1, 0]]), Make.rationalBezierCurve([[1, 0], [1, c]]), Make.rationalBezierCurve(pts2, ws), Make.rationalBezierCurve([[0, c], [0, 0]]) ];
+			quintics(PointInFace.fromLoops([sq2], 1e-12)).should.equal(1);
+		}
+	});
+
+	it('answers a rectangle wholly inside, wholly outside or mixed as the points inside it do', function(){
+		// a disc of radius 0.3 at (0.5, 0.5), four rational quadratic arcs; a rectangle is inside when its four corners and
+		// its centre are within the disc by more than the rectangle's half-diagonal of slack, outside when beyond it
+		var r = 0.3, s = Math.SQRT1_2, arcs = [];
+		for (var q = 0; q < 4; q++) {
+			var a0 = q * Math.PI / 2, a1 = a0 + Math.PI / 2, am = a0 + Math.PI / 4;
+			arcs.push(Make.rationalBezierCurve([[0.5 + r * Math.cos(a0), 0.5 + r * Math.sin(a0)], [0.5 + r * Math.SQRT2 * Math.cos(am), 0.5 + r * Math.SQRT2 * Math.sin(am)], [0.5 + r * Math.cos(a1), 0.5 + r * Math.sin(a1)]], [1, s, 1]));
+		}
+		var I = PointInFace.fromLoops([arcs], 1e-12), rand = rng(253), wrong = 0, decided = 0;
+		for (var k = 0; k < 2000; k++) {
+			var u0 = rand(), v0 = rand(), w = 0.002 + 0.1 * rand(), h = 0.002 + 0.1 * rand();
+			var st = PointInFace.region(I, u0, u0 + w, v0, v0 + h);
+			// the rectangle's nearest and farthest distance from the centre
+			var nu = Math.max(u0 - 0.5, 0, 0.5 - u0 - w), nv = Math.max(v0 - 0.5, 0, 0.5 - v0 - h);
+			var fu = Math.max(Math.abs(u0 - 0.5), Math.abs(u0 + w - 0.5)), fv = Math.max(Math.abs(v0 - 0.5), Math.abs(v0 + h - 0.5));
+			var near = Math.hypot(nu, nv), far = Math.hypot(fu, fv);
+			if (st == 1) { decided++; if (!(far < r)) wrong++; }
+			else if (st == 0) { decided++; if (!(near > r)) wrong++; }
+		}
+		wrong.should.equal(0);
+		decided.should.be.above(500);
 	});
 });
