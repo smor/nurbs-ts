@@ -228,7 +228,11 @@ export function screensData(file) {
 		if (s.mask && s.mask.refused) mask = { kind: s.mask.kind, refused: String(s.mask.refused) };
 		else if (s.mask) {
 			if (!sized) throw new Error(`refused: screens.json gives a mask for ${a.app} "${s.title}", whose pictures differ in size`);
-			const lines = { before: decode(read(s.mask.before)), after: decode(read(s.mask.after)) };
+			// the lines pictures are read only from the names screens.mjs gives them, and never from the pair's own pictures
+			for (const side of [ 'before', 'after' ]) if (s.mask[side] !== `${a.app}/${s.id}.${side}.lines.png`) throw new Error(`refused: screens.json names ${JSON.stringify(s.mask[side])} as the ${side} lines picture of ${a.app} "${s.title}", not ${a.app}/${s.id}.${side}.lines.png`);
+			const lineBytes = { before: read(s.mask.before), after: read(s.mask.after) };
+			if (lineBytes.before.equals(bytes.before) || lineBytes.after.equals(bytes.after)) throw new Error(`refused: a lines picture of ${a.app} "${s.title}" is its own picture, not its lines alone`);
+			const lines = { before: decode(lineBytes.before), after: decode(lineBytes.after) };
 			for (const side of [ 'before', 'after' ]) if (lines[side].width !== pics.after.width || lines[side].height !== pics.after.height) throw new Error(`refused: the ${side} lines picture of ${a.app} "${s.title}" is ${lines[side].width} by ${lines[side].height}, its pictures ${pics.after.width} by ${pics.after.height}`);
 			const m = maskOf(lines.before, lines.after);
 			if (m.pixels !== s.mask.pixels) throw new Error(`refused: screens.json says the mask of ${a.app} "${s.title}" holds ${s.mask.pixels} pixels, but its lines pictures differ in ${m.pixels}`);
@@ -274,7 +278,8 @@ export function applyExplanations(bands, explain, name) {
 			if (x === null || typeof x !== 'object' || typeof x.check !== 'string' || !x.check.trim()) bad.push(`${name} expects ${key} to differ without quoting the owner's approved check that names it ("check")`);
 			else if (x.mask !== 'lines') bad.push(`${name} expects ${key} to differ inside the mask ${JSON.stringify(x.mask)}; the only mask is "lines"`);
 			else if (s.mask && s.mask.kind !== x.mask) bad.push(`${name} expects ${key} inside the mask "${x.mask}", but its mask was shot as "${s.mask.kind}"`);
-			// a pair that does not differ is named as a stale entry below, and judged by rule (a)
+			// a pair missing from one build cannot be judged; one that does not differ is named as a stale entry below
+			else if (n !== null && n < 0) bad.push(`${name} expects ${key} to differ, but it is not in the ${s.missing} build, so nothing was compared`);
 			else if (n !== null && n !== 0) s.expected = { check: x.check, mask: x.mask, ...expectedVerdict(s) };
 		}
 		if (n !== null && n !== 0) {

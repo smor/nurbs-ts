@@ -292,8 +292,8 @@ $('finding').textContent = X.finding || '';
 // the texts' links (#413): only to a page published beside this one (a file name ending in .html, with an optional
 // #name), so a text can never send the reader to another site or run a script; any other is shown as text alone
 const sibling = /^[A-Za-z0-9][A-Za-z0-9_.-]*\.html(#[A-Za-z0-9-]+)?$/;
-for (const l of X.links || []) $('links').append(el('li', {}, sibling.test(String(l.href)) ? el('a', { href: String(l.href), textContent: String(l.text) }) : el('span', { textContent: String(l.text) })));
-$('links').hidden = !(X.links && X.links.length);
+for (const l of Array.isArray(X.links) ? X.links : []) $('links').append(el('li', {}, sibling.test(String(l.href)) ? el('a', { href: String(l.href), textContent: String(l.text) }) : el('span', { textContent: String(l.text) })));
+$('links').hidden = !(Array.isArray(X.links) && X.links.length);
 $('meta').textContent = 'Built from commit ' + D.commit.short + ' of ' + D.commit.branch + ' (' + D.commit.date.slice(0, 10) + ')' +
   (D.before ? ', compared with ' + D.before.short + (D.before.branch !== 'HEAD' ? ' of ' + D.before.branch : '') : '') +
   '. Every number below was computed from those builds by scripts/check-page, not typed in.';
@@ -740,7 +740,7 @@ const failing = all.filter(s => s.refused || (!s.missing && (s.sizes || (s.expec
 const expected = all.filter(s => s.expected && s.expected.pass && !s.refused && !s.missing && !s.sizes);
 $('screens-verdict').textContent = failing.length > 0 ? '\u2717 Rule (a) fails the page: ' + failing.length + ' of ' + all.length + ' pairs fail (' + failing.map(s => s.title).join('; ') + ').'
   : expected.length === 0 ? '\u2713 Rule (a) passes on every pair compared.'
-  : '\u2713 Every pair compared passes: ' + expected.length + (expected.length === 1 ? ' differs' : ' differ') + ' as expected, with 0 pixels outside ' + (expected.length === 1 ? 'its mask' : 'their masks') + ', and rule (a) passes on the ' + (all.length - expected.length) + ' others.';
+  : '\u2713 Every pair compared passes: ' + expected.length + (expected.length === 1 ? ' differs' : ' differ') + ' as expected, with 0 pixels outside ' + (expected.length === 1 ? 'its mask' : 'their masks') + ', and rule (a) passes on the ' + (all.filter(s => !s.missing).length - expected.length) + ' others compared.';
 $('screens-verdict').className = 'verdict' + (failing.length === 0 ? '' : ' fails');
 $('screens-lead').textContent = all.length + ' pairs of pictures, ' + (changed.length === 0 ? 'and in every pair 0 pixels differ.' : changed.length + ' of them not identical (marked below).') +
   (S.beforeChrome ? ' Before is the build ' + S.before.commit.short + ' shot in ' + S.beforeChrome + ', after is the build ' + S.after.commit.short + ' shot in ' + S.chrome + (S.before.commit.sha === S.after.commit.sha ? ': the same pages in two browsers' : '') + '. Each picture is the 3D view only (not the panels), shot' : ' Before is the build of main at ' + S.before.commit.short + ', after is ' + S.after.commit.short + '. Each picture is the 3D view only (not the panels), shot in ' + S.chrome) + ', headless, with WebGL drawn by SwiftShader (' + S.flags.join(' ') + '), in a ' + S.window.width + ' by ' + S.window.height + ' window at device scale 1, once the app had answered and drawn. ' + (S.repeat > 1 ? 'Each build was shot ' + S.repeat + ' times, each time in a new browser, and its ' + S.repeat + ' shots were identical before the pair was compared. ' : 'Each build was shot once for this page; how far the same build gives the same picture is checked by shooting it several times (docs/check-pages.md). ') + 'The count is of pixels whose colour differs in any channel, with no tolerance.';

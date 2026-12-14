@@ -909,6 +909,21 @@ describe('an approved difference passes as expected only inside its mask (#413)'
 		(function () { B.screensData(write(function (s) { s[0].mask.pixels = 400; })); }).should.throw(/the mask of viewer "inside" holds 400 pixels, but its lines pictures differ in 16/);
 	});
 
+	it('refuses a mask made of the pair\'s own pictures, or read from another name, so that a mask cannot be supplied by hand', function () {
+		// the pair's own pictures as its lines pictures would make the mask the differing pixels themselves
+		(function () { B.screensData(write(function (s) { s[1].mask.before = s[1].before; s[1].mask.after = s[1].after; s[1].mask.pixels = s[1].differing; })); })
+			.should.throw(/names "viewer\/outside.before.png" as the before lines picture of viewer "outside", not viewer\/outside.before.lines.png/);
+		(function () { B.screensData(write(function (s) {
+			fs.copyFileSync(path.join(dir, s[1].before), path.join(dir, s[1].mask.before)); fs.copyFileSync(path.join(dir, s[1].after), path.join(dir, s[1].mask.after)); s[1].mask.pixels = s[1].differing;
+		})); }).should.throw(/a lines picture of viewer "outside" is its own picture, not its lines alone/);
+	});
+
+	it('names a declaration on a pair missing from one build, which nothing can judge', function () {
+		var band = B.screensData(write(function (s) { s.push({ id: 'gone', title: 'gone', missing: 'before' }); }));
+		var all = expect([ 'viewer:inside', 'viewer:gone' ]);
+		B.applyExplanations([ band ], Object.assign(all, { 'viewer:outside': { cause: 'c', trace: 't' } }), 'explain.json').should.eql([ 'explain.json expects viewer:gone to differ, but it is not in the before build, so nothing was compared' ]);
+	});
+
 	var page = function (band, extra) {
 		var html = B.page(Object.assign({ commit: { sha: 'b', short: 'b', branch: 'x', date: '2026-12-14' }, before: null, sameCommit: false, gate: null, docs: [], screens: band, explained: { file: 'explain.json', required: true } }, extra || {}), { title: 'x' });
 		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
@@ -932,7 +947,7 @@ describe('an approved difference passes as expected only inside its mask (#413)'
 		run('D.screens', 'screens-verdict').doc.byId['screens-verdict'].textContent.should.equal('✗ Rule (a) fails the page: 1 of 2 pairs fail (outside).');
 		var good = B.screensData(write(function (s) { s.splice(1, 1); }, [ [ 'same', P.maskDemo()[0].before, P.maskDemo()[0].before ] ]));
 		B.applyExplanations([ good ], expect([ 'viewer:inside' ]), 'explain.json').should.eql([]);
-		page(good)('D.screens', 'screens-verdict').doc.byId['screens-verdict'].textContent.should.equal('✓ Every pair compared passes: 1 differs as expected, with 0 pixels outside its mask, and rule (a) passes on the 1 others.');
+		page(good)('D.screens', 'screens-verdict').doc.byId['screens-verdict'].textContent.should.equal('✓ Every pair compared passes: 1 differs as expected, with 0 pixels outside its mask, and rule (a) passes on the 1 others compared.');
 	});
 
 	it('shows the hand-made pair inside its mask passing and the one with an extra pixel failing, in the band --mask-demo adds', function () {
@@ -999,10 +1014,12 @@ describe('an approved difference passes as expected only inside its mask (#413)'
 		doc.byId.links.hidden.should.be.false();
 	});
 
-	it('refuses --mask with another kind, or without --before, before starting any browser', async function () {
+	it('refuses --mask with another kind, without --before, with --before-chrome, or for the editor, before starting any browser', async function () {
 		var base = [ '--app', 'viewer', '--chrome', process.execPath, '--out', dir ];
 		await S.run(base.concat([ '--before', root, '--mask', 'hand' ])).should.be.rejectedWith(/--mask hand: the masks are lines/);
 		await S.run(base.concat([ '--mask', 'lines' ])).should.be.rejectedWith(/--mask shoots the masks of the pairs that differ: give it with --before/);
+		await S.run(base.concat([ '--before', root, '--before-chrome', process.execPath, '--mask', 'lines' ])).should.be.rejectedWith(/without --time, --diagnose or --before-chrome/);
+		await S.run([ '--app', 'editor,viewer', '--chrome', process.execPath, '--out', dir, '--before', root, '--mask', 'lines' ]).should.be.rejectedWith(/--mask lines works on the viewer only.*the editor draws lines as triangles/);
 	});
 
 	// the real browser: a page that draws with WebGL a red triangle in front (z = -0.5 in clip space), a green line across

@@ -234,7 +234,7 @@ export function ruleDemo() {
 /**
  * The mask of an approved difference (#413): the pixels a change may alter, computed from the change itself. `before` and
  * `after` are the same view of each build drawn with its lines alone (screens.mjs `--mask lines`: every triangle drawn
- * into the depth buffer only, so the faces still hide what lies behind them, and every line and point drawn as usual).
+ * into the depth buffer only, so the faces still hide what lies behind them, and every WebGL line and point drawn as usual).
  * The mask is every pixel where those two pictures differ in any channel: the lines the change added, removed or moved.
  * Returns `{ pixels, mask }`: the count and a byte per pixel, 1 inside the mask. Refuses pictures of different sizes.
  */

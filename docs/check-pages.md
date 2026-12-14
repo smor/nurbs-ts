@@ -956,11 +956,13 @@ pass as **expected**, under one rule, in plain words:
 - **Its mask is computed from the change itself, never drawn by hand.** For a change of the drawn lines, `screens.mjs
   --before <root> --mask lines` shoots each pair that differs a second time on both builds, with the lines alone: every
   triangle is drawn into the depth buffer only (its colour writes off), so the faces are not seen but still hide what
-  lies behind them, and every line and point is drawn as usual. The mask is every pixel where the two lines-alone
+  lies behind them, and every WebGL line and point is drawn as usual. The mask is every pixel where the two lines-alone
   pictures differ: the lines the change added, removed or moved. They are written beside the pair
-  (`<app>/<id>.before.lines.png`, `.after.lines.png`) and the record gets `mask: { kind, before, after, pixels }`. The
-  page computes the mask again from those two pictures (png.mjs `maskOf`) and refuses a record whose count disagrees; it
-  reads no mask file, so there is nothing to draw.
+  (`<app>/<id>.before.lines.png`, `.after.lines.png`, shot `--repeat` times like the pictures) and the record gets
+  `mask: { kind, before, after, pixels }`. The page computes the mask again from those two pictures (png.mjs `maskOf`),
+  reads them only under those names, refuses lines pictures that are the pair's own pictures, and refuses a record whose
+  count disagrees. There is no mask file to read, so a mask cannot be painted; what remains is the trust the page already
+  puts in the pictures themselves (a picture altered by hand is not detected).
 - **Every differing pixel must lie inside the mask.** One differing pixel outside it, of any level, fails the pair,
   even one that rule (a) alone would call faint on an edge, and the page names it by its position. The page shows,
   beside each such pair, its mask (the lines alone, in orange; a pixel outside in red, circled), how many differing
@@ -1000,7 +1002,12 @@ test/testScreens.cjs reads them):
   differently; this is the likely cause, not yet confirmed. Those pixels are changes the lines alone do not account for,
   so the mask fails them, as it should.
 
-Known limits: a line hidden by a face that the app draws after it is seen in the lines-alone picture (the face fills the
+Known limits: `--mask lines` works on the viewer only, and is refused for the editor and the playground: the viewer
+draws its lines as WebGL lines and points (`THREE.LineSegments`, `THREE.Points`), but the editor draws its lines as
+triangles (three's `LineSegments2`, editor/previews.ts), which the lines-alone picture hides like a face; it is refused
+with `--before-chrome` too, since two browsers would put every line in the mask. WebGL 1's `ANGLE_instanced_arrays`
+and `WEBGL_multi_draw` calls are not wrapped (three.js on WebGL 2 does not use them): triangles drawn through them would
+widen the mask. A line hidden by a face that the app draws after it is seen in the lines-alone picture (the face fills the
 depth buffer only after the line is drawn), so the mask can be larger than the line's visible part, never smaller; the
 pixels a mask allows are the changed lines' own pixels, not their neighbours, so a change that also moves the shading of a
 face (a new tessellation) is not covered by a `lines` mask and still fails; `lines` is the only mask so far.

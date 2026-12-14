@@ -263,7 +263,8 @@ export async function launch(chrome, flags = GPU_FLAGS) {
  *
  * With `linesAlone` (#413, `--mask lines`), every draw call of triangles (modes TRIANGLES, TRIANGLE_STRIP and
  * TRIANGLE_FAN, 4 to 6) is made with the colour writes turned off (`colorMask`, restored after the call): the faces still
- * fill the depth buffer and hide what lies behind them, but only the lines and points are seen, on the cleared background.
+ * fill the depth buffer and hide what lies behind them, but only what is drawn as WebGL lines and points is seen, on the
+ * cleared background (the viewer's lines; the editor's are triangles, three's LineSegments2, so `--mask` refuses it).
  * The page's code is not changed. A face drawn after a line hides it in the depth buffer only, so a line hidden by a face
  * drawn later is seen in such a picture: the mask is then larger than the line's visible part, never smaller.
  */
@@ -322,6 +323,7 @@ export function watcher(storage = {}, { linesAlone = false } = {}) {
 	window.requestAnimationFrame = cb => raf(ts => { s.frame = ts; try { return cb(ts); } finally { s.frame = null; } });
 	for (const C of [ window.WebGL2RenderingContext, window.WebGLRenderingContext ]) {
 		if (!C) continue;
+		// (WebGL 1's ANGLE_instanced_arrays and WEBGL_multi_draw calls are not wrapped; three.js on WebGL 2 does not use them)
 		for (const k of [ 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements' ]) {
 			const f = C.prototype[k];
 			if (typeof f !== 'function') continue;
@@ -987,7 +989,9 @@ function options(argv) {
 	if (opt['before-chrome'] !== null && (opt.before === null || opt.time !== null || opt.diagnose)) throw new Error('refused: --before-chrome shoots the before side of the pictures in another browser: give it with --before <root>, without --time or --diagnose');
 	if (opt.mask !== null) {
 		if (!MASK_KINDS.includes(opt.mask)) throw new Error(`refused: --mask ${opt.mask}: the masks are ${MASK_KINDS.join(', ')}`);
-		if (opt.before === null || opt.time !== null || opt.diagnose) throw new Error('refused: --mask shoots the masks of the pairs that differ: give it with --before <root>, without --time or --diagnose');
+		if (opt.before === null || opt.time !== null || opt.diagnose || opt['before-chrome'] !== null) throw new Error('refused: --mask shoots the masks of the pairs that differ: give it with --before <root>, without --time, --diagnose or --before-chrome (two browsers would put every line in the mask)');
+		const fat = opt.apps.filter(a => a !== 'viewer');
+		if (fat.length > 0) throw new Error(`refused: --mask lines works on the viewer only, whose lines are WebGL lines; the ${fat.join(' and ')} draw${fat.length === 1 ? 's' : ''} lines as triangles (three's LineSegments2), which the lines-alone picture hides`);
 	}
 	if (opt.time !== null) {
 		const n = Number(opt.time);
@@ -1077,10 +1081,14 @@ async function pairs(opt, root, before, { chrome, beforeChrome = chrome, flags, 
 					try {
 						const lines = {}, pics = {};
 						for (const side of [ 'before', 'after' ]) {
-							const x = await shoot(app, side === 'before' ? other : s, { chrome: browsers[side], flags, timeout, linesAlone: true });
+							// shot --repeat times, like the pictures: a lines picture that changes between shots would widen the mask
+							const xs = [];
+							for (let k = 0; k < repeat; k++) xs.push(await shoot(app, side === 'before' ? other : s, { chrome: browsers[side], flags, timeout, linesAlone: true }));
+							pics[side] = decode(xs[0].png);
+							const counts = xs.slice(1).map(x => diff(pics[side], decode(x.png)).count);
+							if (counts.some(c => c > 0)) throw new Error(`its ${repeat} lines-alone shots of the ${side} build differ, by ${counts.join(', ')} pixels against the first`);
 							lines[side] = `${app}/${s.id}.${side}.lines.png`;
-							writeFileSync(path.join(out, lines[side]), x.png);
-							pics[side] = decode(x.png);
+							writeFileSync(path.join(out, lines[side]), xs[0].png);
 						}
 						const m = maskOf(pics.before, pics.after);
 						row.mask = { kind: opt.mask, before: lines.before, after: lines.after, pixels: m.pixels };
