@@ -23,6 +23,7 @@ import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
+import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, measuredValue } from "./sketch.js";
 import { dress, PRESETS } from "./looks.js";
 import { geometryOf, light, solidGeometry } from "./geometry.js";
 import { arrived, refined, shelfChanges, shelfErrors } from "./replies.js";
@@ -223,6 +224,8 @@ const instanceMeta = ( id : string, k : string ) : ParamMeta | null => {
     return ((LIB()[n.use.slice( 1 )]?.view as { params? : Record<string, ParamMeta> } | undefined)?.params ?? {})[k] ?? {};
 };
 // an instance input's default: the component's number node, as it is there (a number or an expression)
+// a measured dimension's row: its value when the sketch publishes it, else how to read it
+const measuredText = ( v : number | null ) : string => v != null ? `= ${String( +v.toFixed( 6 ) )} (measured)` : "measured (publish it to read its value)";
 const instanceDefault = ( id : string, k : string ) : ModelValue | undefined => {
     const n = G().nodes[id];
     const v = n?.type == "component" && n.use?.startsWith( "#" ) ? LIB()[n.use.slice( 1 )]?.nodes[k]?.in?.value : undefined;
@@ -239,8 +242,9 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
     const meta = isParam ? metaOf( id ) : inst ?? {};
     const raw = G().nodes[id].in?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
     const value : number | string = typeof raw == "number" || typeof raw == "string" ? raw : port.value;
-    // an expression's value now: a number node's own parameter, or an instance's (named under its id)
-    const computed = typeof value == "string" ? edit.params[isParam ? id : `${id}__${k}`] ?? null : null;
+    // an expression's value now: a number node's own parameter, or an instance's (named under its id); a sketch's input
+    // has none to show (its id__name parameters are its published points, not its inputs)
+    const computed = typeof value == "string" && G().nodes[id].type != "sketch" ? edit.params[isParam ? id : `${id}__${k}`] ?? null : null;
     const label = full && isParam ? (G().nodes[id].label ?? id) : port.label;
     const fid = `p-${id}-${k}${full ? "-panel" : ""}`;
     if (meta.kind == "toggle" || (!isParam && inst == null && port.integer && port.min == 0 && port.max == 1)) return <ToggleField label={label} id={fid} value={Number( value ) || 0} onCommit={( v, key ) => edit.commit( id, k, v, key )} />;
@@ -436,6 +440,47 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
     </div>;
 }
 
+// a sketch node's own rows (#323): its dimensions, each value a number or an expression of the parameters, and the "+"
+// that adds a parameter (an input of the node by its name, usable in the dimensions). The sketch is written in code for
+// now; drawing it is #332
+function SketchCard( { id } : { id : string } ) {
+    const { changed, edit } = useContext( Ctx );
+    const n = G().nodes[id];
+    const [adding, setAdding] = useState( false );
+    const [name, setName] = useState( "" );
+    const [why, setWhy] = useState<string | null>( null );
+    const add = () => {
+        const r = addParameter( n, name, 10 );
+        setWhy( r );
+        if (r == null) { setAdding( false ); setName( "" ); changed(); }
+    };
+    return <div className="sketch-card">
+        {dimensionsOf( n ).map( d => d.measured
+            // a measured dimension drives nothing: its value is the solved sketch's, read when the sketch publishes it (id_name)
+            ? <div className="row" key={d.index}><span className="lbl" title="A measured dimension: it drives nothing, it reads the solved sketch">{d.name}</span>
+                <span className="muted small">{measuredText( measuredValue( n, id, d.name, edit?.params ) )}</span></div>
+            : <DimensionRow key={d.index} id={id} index={d.index} name={d.name} value={d.value} /> )}
+        {adding
+            ? <div className="row"><input className="nodrag val wide" aria-label="Name of the new parameter" placeholder="name" value={name} autoFocus
+                onChange={e => setName( e.target.value )} onKeyDown={e => { if (e.key == "Enter") add(); if (e.key == "Escape") setAdding( false ); }} />
+                <button className="nodrag show" onClick={add}>Add</button></div>
+            : <div className="row"><button className="nodrag show" title="Add a parameter: an input of this node by its name, usable in the dimensions"
+                onClick={() => { setAdding( true ); setWhy( null ); }}>+ parameter</button></div>}
+        {why != null && <p className="muted small" role="alert">{why}</p>}
+    </div>;
+}
+function DimensionRow( { id, index, name, value } : { id : string, index : number, name : string, value : string } ) {
+    const { changed } = useContext( Ctx );
+    const [text, setText] = useState( value );
+    useEffect( () => setText( value ), [value] );
+    const set = () => { if (text != value) { setDimension( G().nodes[id], index, text ); changed(); } };
+    return <div className="row">
+        <span className="lbl" title="A dimension of the sketch: a number, or an expression of its parameters">{name}</span>
+        <input className="nodrag val wide" aria-label={`Dimension ${name}`} value={text} onChange={e => setText( e.target.value )}
+            onBlur={set} onKeyDown={e => { if (e.key == "Enter") (e.target as HTMLInputElement).blur(); }} />
+    </div>;
+}
+
 function GraphNodeView( { id } : NodeProps ) {
     const nd = G().nodes[id], t = T( id );
     const { status, shown, changed, comp, drag, values, shelf } = useContext( Ctx );
@@ -444,9 +489,10 @@ function GraphNodeView( { id } : NodeProps ) {
         <p className="muted small">{nd.type == "component" ? `Uses "${nd.use ?? ""}", which this document's components do not have` : `Unknown node type "${nd.type}"`}</p></div>;
     const state = status[id] ?? "idle";
     const isSolid = Object.values( t.outputs ).includes( "solid" );
-    // the ports that a wired port stands in for (a curve in a pipe's path stands in for x, y and z) are not drawn
+    // the ports that a wired port stands in for (a curve in a pipe's path stands in for x, y and z, a sketch's region for
+    // an extrusion's profile) are not drawn
     const replaced = new Set<string>();
-    for (const [k, p] of Object.entries( t.inputs )) if (p.kind == "curve" && ref( nd.in?.[k] )) for (const r of p.replaces ?? []) replaced.add( r );
+    for (const [k, p] of Object.entries( t.inputs )) if ((p.kind == "curve" || p.kind == "region") && ref( nd.in?.[k] )) for (const r of p.replaces ?? []) replaced.add( r );
     return <div className={"gn" + (shown == id ? " shown" : "") + " cat-" + t.category} title={t.help}>
         <div className="gn-head">
             <span className="gn-title">{nd.label ?? t.title}</span>
@@ -468,8 +514,10 @@ function GraphNodeView( { id } : NodeProps ) {
                 : p.kind == "curve" || p.kind == "integer" || p.kind == "boolean" || p.kind == "colour" || p.kind == "domain" || p.kind == "point" || p.kind == "vector"
                     || p.kind == "plane" || p.kind == "surface" ? <ValueInput key={k} id={id} k={k} port={p} type={portWire( p )!} />
                 : p.kind == "outline" ? <OutlineInput key={k} id={id} k={k} port={p} />
+                : p.kind == "region" ? <WireInput key={k} id={id} k={k} port={p} type="region" />
                 : <TextInput key={k} id={id} k={k} port={p} />;
         } )}
+        {nd.type == "sketch" && <SketchCard id={id} />}
         {rowsOf( t ).outputs.map( o => {
             // a transform's one output follows its input; every other output shows the type it gives
             const look = o.merged != null ? outputLook( G(), id, LIB() )! : lookFor( o.type, o.key );
@@ -734,7 +782,7 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
 }
 
 // ---------------------------------------------------------------- palette
-const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["value", "Values"], ["point", "Points"], ["surface", "Surfaces"],
+const CATEGORIES : Array<[string, string]> = [["parameter", "Parameters"], ["math", "Math"], ["curve", "Curves"], ["sketch", "Sketches"], ["value", "Values"], ["point", "Points"], ["surface", "Surfaces"],
     ["freeform", "Freeform"], ["primitive", "Primitives"], ["transform", "Transforms"], ["boolean", "Booleans"], ["logic", "Switches"], ["finish", "Finishing"], ["look", "Looks"], ["mesh", "Meshes"]];
 
 function Palette( { add, remove } : { add : ( type : string, use? : string ) => void, remove : ( name : string ) => void } ) {
@@ -934,7 +982,8 @@ function App() {
         const base = (use ?? type.split( "/" ).pop()!).toLowerCase().replace( /[^a-z0-9]+/g, "_" ).replace( /^_+|_+$/g, "" ).replace( /^(\d)|^$/, "n$1" );
         let k = 1, id = base;
         while (G().nodes[id] != null || Expr.reserved( id )) id = base + ++k;
-        G().nodes[id] = use != null ? { type : "component", use : "#" + use, label : String( LIB()[use]?.meta?.name ?? use ) } : { type };
+        G().nodes[id] = use != null ? { type : "component", use : "#" + use, label : String( LIB()[use]?.meta?.name ?? use ) }
+            : type == "sketch" ? { type, sketch : starterSketch() } : { type };
         // a node that gives something drawn in space (a point, a curve, a surface, ...) starts with its preview on, so adding a curve draws it
         if (Object.values( T( id )?.outputs ?? {} ).some( isPreviewable )) togglePreview( G(), id );
         const r = document.querySelector( ".canvas" )!.getBoundingClientRect();
@@ -1050,7 +1099,8 @@ function App() {
     }, [] );
 
     // parameter edits: previews move the value (and rebuild live when rebuilds are quick); a commit is an undo step
-    const setValue = ( id : string, k : string, v : ModelValue ) => { const n = G().nodes[id]; n.in = { ...n.in, [k] : v }; };
+    // a sketch's parameter set on its card goes to its document unless the node overrides it (editor/sketch.ts, #323)
+    const setValue = ( id : string, k : string, v : ModelValue ) => setInput( G().nodes[id], k, v );
     const edit : Edit = {
         preview : ( id, k, v ) => { setValue( id, k, v ); if (liveMode) evaluate(); },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },

@@ -97,6 +97,7 @@ is not exact. Adding the angles of a chain before turning once belongs to the pl
 | `meta` | no | about the document: `name`, `description`, anything else; never read by the evaluator |
 | `machine` | no | the machine every output is checked against for its verdict: a key of `Makeable.MACHINES` (`"fdm"`, `"sla"`, ...) or a machine object |
 | `components` | no | the document's own components, by name: graph documents its `"#name"` instances use ([Components](#components)) |
+| `requireFull` | no | `true`: every sketch of the document must be fully constrained, or the document is refused with what is missing (decision D5 of #197; 507's models carry it, #323) |
 | `view` | no | the editor's state: `nodes` (positions by id), `show` (the node on display), `preview` (the ids of the nodes whose value is drawn in the 3D view), anything else |
 
 Any other top-level key is refused. `meta` and `view` never change what is built: editing them rebuilds nothing.
@@ -126,6 +127,7 @@ An input value is one of:
 | profile | a half-section, points `"r z; r z; ..."` in millimetres from the base up (`freeform/vessel`); empty for none where the port allows it |
 | points | a closed outline, points `"x, y; x, y, r; ..."` (`freeform/prism`); each value a number or an expression over number nodes, an optional third value rounding that corner |
 | outline | a planar region as JSON, `{ "outer": path, "holes": [path, ...] }` (`profile/extrude`; see Profiles below) |
+| region | a wire from a sketch's closed regions, `"@sk.regions"`: in place of the outline beside it (`profile/extrude`, `profile/revolve`, `profile/sweep`, `freeform/sweep2`; see [Sketches](#sketches)) |
 | integer | a whole number (`7`), an expression that comes out whole, or a wire from an `integer` node; checked when evaluated |
 | boolean | `true` or `false` |
 | colour | `"#rrggbb"` |
@@ -154,6 +156,20 @@ through `via` to `to`, as a circle through three points. A `cubic` is a Bézier 
 The last segment ends at `start`. A `circle` has a `center` and a radius `r`. Paths can run either way round. Holes lie
 inside the outer path and don't overlap. Coordinates are millimetres in the x, y plane.
 
+Since #323 a segment may carry an `id` (letters, digits, `_` and `-`), and a path a `name`; a circle may carry both.
+The side face of a segment is then `{name}.{id}` (by default `outer` or `hole{i}`, then the rank): an id is the
+segment's own, so inserting or removing a segment renames no other face (decision D4 of #197). A path gives an id to
+all its segments or to none, ids are unique in their path, and two paths may not name the same face. A profile written
+before #323 has no ids, and its faces keep their rank names; `node scripts/convert-profile-ids.mjs <file.json> ...`
+writes the ranks out as ids, so its names are the same and stay put from then on (`--require-full` also sets the flag
+above, `--check` only says what it would change). A component pinned by its hash changes with its ids: the script
+writes anew a pin on a component of the same file (`use: "#name"`) when the pin matched that component before the
+conversion (a pin already stale stays, for the build to report), and prints a converted file's new hash for the
+documents of other files that pin it, to be updated by hand. Known limit: a component of another file that pins a
+component of the consuming file's library is not visited, so that pin is updated by hand too (the build refuses it
+until then; no silent change). A sketch's region is such a profile: its path's name is the sketch
+node's id and its ids are the curves' ids.
+
 `profile/extrude` makes the solid between `z` and `z + height` over the outline, with every face exact: lines, arcs
 and circles are rational, cubics are Bézier curves, and the sides are ruled surfaces over them (`Extrusion`). Its
 faces are `bottom`, `top`, `outer.k` for the outer path's segment k, and `hole{i}.k` for hole i's, both counted from
@@ -179,6 +195,43 @@ surfaces of revolution, and a circle a torus (a belt groove to subtract). A segm
 is the axis itself and makes no face; a path off the axis makes a solid with a hole through it (a pulley and its
 bore). Faces are `outer.k` for segment k. `degrees` must be 360 for now, and the outline has no holes (revolve each
 and subtract it): a part turn needs its end caps, which are not built yet.
+
+### Sketches
+
+A `sketch` node holds a sketch document (`"sketch": { "sketch": 1, ... }`, written in code or by an agent for now;
+docs/sketch.md, #322) under the key `sketch`, beside `in`, and solves it (#323):
+
+```json
+"sk": { "type": "sketch", "sketch": { "sketch": 1, "params": { "w": 60, "h": 30 }, "entities": [ ... ],
+        "constraints": [ ..., { "id": "width", "kind": "length", "of": ["bottom"], "value": "w" } ],
+        "publish": ["diagonal", "E"] },
+        "in": { "w": "@length", "plane": "@pl" } },
+"plate": { "type": "profile/extrude", "in": { "region": "@sk.regions", "height": 8 } }
+```
+
+* **Inputs**: `plane` (optional; the sketch is built flat, then the plane moves it, as everything else), then each
+  parameter of the document's `params`, by its name, as a number port. Wired (or given a value or an expression on the
+  node), it sets the parameter; left alone, it keeps the document's value. A wired value solves the sketch bit for bit
+  as the same value written in the document. A parameter is added from the node ("+ parameter" in the editor): it goes
+  into `params`, becomes an input, and can be named in the dimensions. Only names and values for now: types, ranges,
+  steps and units come with #174, and nothing is ever clamped. An input the document has no parameter for is refused,
+  and nothing is read by name behind the wires' back (catalogue decision 7).
+* **Outputs**, always: `regions` (type `region`, what Extrude, Revolve, Sweep and two-rail Sweep take in place of their
+  outline), `sketch` (type `sketch`: the solved sketch, its points and radii) and `report` (text: solved or not, fully
+  constrained or how many directions are free, the regions). Besides, only what the document lists in `publish`: a
+  dimension's id gives a number (its value measured on the solved sketch, so a measured dimension, `"drives": false`,
+  is a reading other nodes can use), a point's id a point, a segment's, a circle's or an arc's a curve, on the
+  sketch's plane. Points and frames as ports for joints and rigging (#152, #313) build on these.
+* **Faces**: an extrusion of a sketch's region names its side faces `{node}.{sketch}.{curve}`, `plate.sk.bottom`; a
+  curve inserted later adds its own face and renames none.
+* **Refused**, with the reason: a sketch that does not solve, whose curves cross (#327), that has curves in no closed
+  loop (named, open or branched), that has several separate regions (one per node until #328), a region wired next to
+  an outline written out, a plane on a revolved or swept sketch (they are built in their own planes), and, with
+  `requireFull`, a sketch that is not fully constrained.
+
+The compiled model document carries the sketches under `sketches` (by node id: the document, the parameters wired,
+the plane), and a published dimension as a parameter `{ "sketch": "sk", "measure": "width" }` (named `sk_width`), so
+the model regenerates them as it regenerates expressions.
 
 ### Sweeps
 
@@ -262,7 +315,7 @@ graph of parameters; a cycle is refused.
 
 ### Wire types
 
-A wire carries a value of one of 13 types. A node's output has a type, a port takes a type, and the compiler and the
+A wire carries a value of one of 15 types (`sketch` and `region` since #323). A node's output has a type, a port takes a type, and the compiler and the
 editor both ask one table (`Wires`, `src/model/Wires.ts`) whether a wire fits, so the editor cannot draw a wire that
 the compiler refuses. A type has a JSON form for the ports that hold it written down (a value node's `value`, the
 `plane` and `angles` of an arc); a solid and a mesh have none and are only ever wired.
@@ -277,6 +330,8 @@ the compiler refuses. A type has a JSON form for the ports that hold it written 
 | vector | placement | `[x, y, z]` | `[0, 1, 0]` | `vector` |
 | plane | placement | `{ origin, x, y }`, each `[x, y, z]`; x and y at right angles, of any length (only their directions count); the node that takes it makes them unit (z is x × y). A plane may face any way, but one whose y is not at right angles to x is refused, naming the angle, not squared: squaring would move what is placed along y (the owner's decision of 2026-12-10 on #175; `transform/place` and a model frame likewise). Axes that are expressions are checked at the parameters' values each time the document is built, a component's at each instance's own inputs | `{ "origin": [0, 0, 0], "x": [1, 0, 0], "y": [0, 1, 0] }` | `plane` |
 | curve | curves | a NURBS, `{ degree, knots, points, weights? }` | `{ "degree": 1, "knots": [0, 0, 1, 1], "points": [[0, 0, 0], [10, 0, 0]] }` | `curve`, `curve/function`, `curve/line`, `curve/arc`, `curve/circle`, a transform's `geometry` |
+| sketch | curves | a wire only, `"@sk.sketch"`: a solved sketch (its points and radii) | `"@sk.sketch"` | `sketch` |
+| region | curves | a wire only, `"@sk.regions"`: a sketch's closed regions, taken in place of an outline ([Sketches](#sketches)) | `"@sk.regions"` | `sketch` |
 | surface | surfaces and solids | a NURBS, `{ degreeU, degreeV, knotsU, knotsV, points, weights? }`, `points` a grid | see `test/fixtures/wires/types.graph.json` | `surface`, a transform's `geometry` |
 | solid | surfaces and solids | a wire only, `"@node"` | `"@box"` | every solid node |
 | mesh | surfaces and solids | a wire only | `"@mesh"` | `mesh/from-solid`, a transform's `geometry` |
@@ -399,7 +454,7 @@ and says what to do next:
   integer, wired into a component from outside, is refused: `Make component takes numbers only from outside, but "{node}"
   takes {a type} from "{source}", which is not selected: select it too, or leave "{node}" out`. A component's
   outputs are solids. Typed component inputs are [#218](https://github.com/smor/nurbs-ts/issues/218).
-* **Text travels on wires only to a node's readout.** Text is one of the 13 types, with a value node and a readout;
+* **Text travels on wires only to a node's readout.** Text is one of the 15 types, with a value node and a readout;
   no port takes a text wire. The ports that hold text (`finish/round` `edges`, `finish/shell` `open` faces, the
   `expression` node's `expr`) keep their inline text, unchanged.
   Text has no consumer yet; [#219](https://github.com/smor/nurbs-ts/issues/219) gives it one.

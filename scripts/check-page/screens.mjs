@@ -33,6 +33,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
 import { commitOf, stateOf } from './data.mjs';
 import { compareRule, decode, diff, encode } from './png.mjs';
 import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, orderLine, orderOf, runsRefusal, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
@@ -400,7 +401,7 @@ const require = (await import('node:module')).createRequire(import.meta.url);
 
 /** The viewer's examples (viewer/examples.ts of `root`): `{ id, group, name }`. */
 export async function loadExamples(root) {
-	const out = await build({ entryPoints: [ path.join(root, 'viewer', 'examples.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
+	const out = await build({ alias: PACKAGE_ALIAS, entryPoints: [ path.join(root, 'viewer', 'examples.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
 	const m = { exports: {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 	return m.exports.EXAMPLES;
@@ -408,7 +409,7 @@ export async function loadExamples(root) {
 
 /** editor/storage.ts's `encode` of `root`: a document as the text of a link fragment. */
 export async function linkEncoder(root) {
-	const out = await build({ entryPoints: [ path.join(root, 'editor', 'storage.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
+	const out = await build({ alias: PACKAGE_ALIAS, entryPoints: [ path.join(root, 'editor', 'storage.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
 	const m = { exports: {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 	return { encode: m.exports.encode, key: m.exports.LINK_KEY };

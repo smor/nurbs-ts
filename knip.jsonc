@@ -7,6 +7,9 @@
   "workspaces": {
     ".": {
       "entry": [
+        // the library: package.json's exports name dist/index.js, which knip maps back to src/ through a tsconfig's
+        // outDir and rootDir; tsconfig.json has neither since it reads the packages' sources (#351), the build's has them
+        "src/index.ts",
         "{editor,viewer,playground}/{main.ts,main.tsx,worker.ts}",
         "editor/{components,history,meshes,previews,sample,shelf,storage,values,wires}.ts",
         "editor/controls/math.ts",

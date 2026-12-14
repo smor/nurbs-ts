@@ -73,6 +73,69 @@ see. The owner approves it on the issue. The check page is then built to show ex
    `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
    and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.
 
+## A live configurator (#411): `--configurator`
+
+For a part with parameters, dragging a slider through its range and watching the part stay closed is a stronger check
+than a few fixed rows, and it lets the owner print exactly the values chosen. `--configurator <doc.graph.json[:output]>`
+(a document inside the repository, its first output when none is named; repeat it for several documents, which share one
+band) adds the band "Set the values: the part is built live in your browser":
+
+```
+npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
+  --configurator test/fixtures/check-pages/411/batten-bracket.graph.json
+```
+
+The documents named without an option may then be left out: the page has the band alone.
+
+- **Both builds, in the browser.** Each build's library (this one's `dist/`, and the `--before` build's when one is given)
+  is bundled by esbuild into the page (`configurator-worker.mjs`, `configuratorBundle` in build.mjs: its import of the
+  library is pointed at that root's `dist/index.js`, and a bundle that reads another root's `dist/` is refused).
+  In the page each runs in a worker made from a Blob URL, and evaluates the document with `new Graph().evaluate()`,
+  measured as `data.mjs` measures it in Node: the volume is the result's report, closed and holes are
+  `checkClosedManifold` of the result's mesh. The libraries and documents are in the page, so the parts are built with no
+  network; the band's 3D views draw with the three.js r128 that the page already loads from cdnjs for the parts viewer
+  (without it the band keeps its readouts and has no 3D view, as in the test, which fails every http(s) request).
+- **One slider per number input**: a `number` node whose value is a number (a formula is computed, not set), with the
+  document's own range (`view.params[id]`: min, max, step, unit, as the editor keeps them) or, without one, the editor's
+  guess around the value (`resolve` of `editor/controls/math.ts`, bundled into the band's script), marked "guessed"; and
+  a field for the exact value, which may lie outside the range.
+- **A readout per build**, updated on each change: the kernel's verdict, closed or open (with the count of open edges),
+  holes (the genus) and volume. Once both builds have built the same values, what differs is highlighted: the verdict,
+  closedness and holes exactly, the volume beyond a relative 1e-9 (`VOLUME_RTOL`, as in the parts table). The 3D views
+  draw the analysis mesh, which those numbers are measured on, with the open edges in red; they turn together, and "Cut
+  in half" clips both at the part's middle to show the inside.
+- **"Download STL" per build**: the print mesh of the values shown, as the editor's engine writes it (`Meshes.printStl`:
+  within 0.02 mm of the exact faces, the analysis mesh failing that), written in the worker. In claude.ai the page saves it
+  through the `downloads` capability, which the published artifact must declare (`declare_capabilities` with
+  `{ downloads: true }`); elsewhere through a link to the file.
+- **"Building…", and the latest change wins.** While a build runs, its last readout and view stay, dimmed. Each change is sent to every build at once; a change made while a build is
+  still running ends that worker and starts a new one, so a slider dragged through its range never queues evaluations.
+  A worker kept between changes keeps its `Graph`, whose cache serves the next one.
+- **No mesh in the page.** The band's data holds the documents as they are in the repository and each build's commit,
+  nothing else: its size is the two bundles (about 670 KB each today), the documents and the band's script (about 13 KB).
+  The page states its own size to the byte (the data's placeholder `PAGE_BYTES` is replaced by the size, padded to its
+  own length), and the script prints it with the parts.
+
+A document that lives on another branch is copied into a page-only fixture folder, `test/fixtures/check-pages/<issue>/`,
+which no spec, baseline recorder or sample list reads, and the pull request says so.
+
+`node scripts/check-page/configurator-drive.mjs page.html [--doc <i>] --set L=140 --set alpha=120 ...` opens a built page
+in Chrome Headless Shell with every http(s) request failed, makes each change, and prints each build's readout and the
+time from the change to both readouts. `--throttle 4` asks DevTools to slow the CPU four times, as a stand-in for a phone;
+Chrome 159 applies it to the page's own thread only (`Emulation.setCPUThrottlingRate` on a worker: "Operation is only
+supported for pages, not workers"), so the evaluations in the workers run at full speed, and the tool says so.
+
+`test/testCheckPage.cjs` builds a page on `test/fixtures/check-pages/configurator.graph.json` and opens it there: a slider
+set and an exact value typed give the volume, closedness, genus and verdict of `Graph.evaluate` in Node to 1e-9; the
+downloaded STL encloses the print mesh's volume to 1e-6; with a build before made to differ (its volume 1 mm³ larger
+above a width of 50), the readouts are highlighted there, on the volume alone, and nowhere at the default width; and the
+page holds no mesh and states its own size.
+
+Limits: the evaluation takes in the browser what it takes in Node (the batten bracket about 3 s per change on the M5, in
+both builds at once): the band does not make the kernel faster, and on a phone it takes several times longer. A phone was
+not tested. The 3D view shows the analysis mesh, not the view mesh. Documents with components (`use`) are not supported
+by the band: their components are not bundled, so they are refused like any failed evaluation.
+
 ## The scene (#194): `--scenes` and `--scene-file`
 
 Two options show the scene, the engine's meshes as a plain glTF 2.0 file (see [scene.md](scene.md)). A page built

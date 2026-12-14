@@ -11,9 +11,11 @@ const WORD = /(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*/g;
 const ID = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const clone = <T,>( x : T ) : T => JSON.parse( JSON.stringify( x ) ) as T;
 
-/** The node type of a node: its registry type, or for an instance of the library, the component's. */
+/** The node type of a node: its registry type, a sketch's from its document, or for an instance of the library, the component's. */
 export function typeOf( node : GraphNode | undefined, library : Library ) : GraphNodeType | null {
     if (node == null) return null;
+    // a sketch node's type is made from its document (#323); a document that cannot be read keeps the bare type
+    if (node.type == "sketch") { const t = Graph.sketchTypeOrReason( node, "sketch" ); return typeof t == "string" ? Graph.REGISTRY["sketch"] ?? null : t; }
     if (node.type != "component") return Graph.REGISTRY[node.type] ?? null;
     const used = typeof node.use == "string" && node.use.startsWith( "#" ) ? library[node.use.slice( 1 )] : undefined;
     return used == null ? null : Graph.componentType( node.use!, used );

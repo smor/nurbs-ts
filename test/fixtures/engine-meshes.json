@@ -43,6 +43,28 @@
   "looks": null,
   "stl": "de3523599918bfb1"
  },
+ "editor/samples/sketched-plate-chamfer.graph.json#plate": {
+  "analysis": "0b7651571a2c8415",
+  "view": "a491552452b32dc2",
+  "volume": 13627.681469282039,
+  "verdict": "buildable",
+  "reasons": [
+   "passes every check"
+  ],
+  "looks": null,
+  "stl": "11b6139b64602b22"
+ },
+ "editor/samples/sketched-plate.graph.json#plate": {
+  "analysis": "fb925f1b916a7a21",
+  "view": "9b1903132a82a498",
+  "volume": 13771.681469282043,
+  "verdict": "buildable",
+  "reasons": [
+   "passes every check"
+  ],
+  "looks": null,
+  "stl": "1a20093d2f18385a"
+ },
  "editor/samples/tulip-lamp.graph.json#lamp": {
   "analysis": "4d4c4488168a9f48",
   "view": "2400f81c9238cd7f",

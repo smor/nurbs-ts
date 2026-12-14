@@ -5,7 +5,7 @@
 import { Graph, Wires } from "../src/index.js";
 import type { CurveKind, GraphDocument, GraphNode, GraphNodeType, GraphPort, GraphWire, ModelValue, WireAccept, WireKinds, WireType } from "../src/index.js";
 
-/** What a port or a wire shows as its type: one of the 13 wire types, or `geometry` (the generic port, or an output whose input is not wired). */
+/** What a port or a wire shows as its type: one of the 15 wire types, or `geometry` (the generic port, or an output whose input is not wired). */
 export type Shown = WireType | "geometry";
 
 /** The components of a document: the library an instance's output type is read from. */
@@ -55,6 +55,8 @@ export const FAMILIES : Readonly<Record<Shown, Family>> = Object.freeze( {
     vector : { family : "placement", token : "--w-placement", width : 2 },
     plane : { family : "placement", token : "--w-placement", width : 2 },
     curve : { family : "curves", token : "--w-curve", width : 2 },
+    sketch : { family : "curves", token : "--w-curve", width : 2 },
+    region : { family : "curves", token : "--w-curve", width : 2 },
     surface : { family : "surfaces and solids", token : "--solid", width : 3 },
     solid : { family : "surfaces and solids", token : "--solid", width : 3 },
     mesh : { family : "surfaces and solids", token : "--solid", width : 3 },
@@ -116,7 +118,13 @@ export function ref( v : ModelValue | object | undefined ) : [string, string] | 
 /** A node's type: the registry's, or the editor's (which also knows an instance's, from its component). */
 export type TypeOf = ( id : string ) => GraphNodeType | null;
 
-const registryTypes = ( doc : GraphDocument ) : TypeOf => id => Graph.REGISTRY[doc.nodes[id]?.type] ?? null;
+const registryTypes = ( doc : GraphDocument ) : TypeOf => id => {
+    const n = doc.nodes[id];
+    if (n?.type != "sketch") return Graph.REGISTRY[n?.type ?? ""] ?? null;
+    // a sketch node's type is made from its document: its parameters and its published outputs (#323)
+    const t = Graph.sketchTypeOrReason( n, id );
+    return typeof t == "string" ? Graph.REGISTRY["sketch"] ?? null : t;
+};
 
 // what a node's output gives, from the document alone: its type and, for a curve, its kind; null when it cannot be told
 function givenBy( doc : GraphDocument, typeOf : TypeOf, library : Library, node : string, out : string ) : { type : WireType, kind? : CurveKind } | null {
@@ -387,10 +395,10 @@ export interface LegendRow {
 }
 
 /**
- * The Port types legend (UI spec, "Types legend"): the 13 types and geometry, in the spec's order, each with its family from `FAMILIES`
+ * The Port types legend (UI spec, "Types legend"): the 15 types and geometry (sketch and region since #323, in the curves family), in the spec's order, each with its family from `FAMILIES`
  * and its `from {type}` from the lossless entries of `Wires.CONVERSIONS`. It is a table, so it needs no evaluation and cannot fail.
  */
-export const LEGEND : ReadonlyArray<LegendRow> = Object.freeze( ( ["point", "vector", "plane", "domain", "curve", "surface", "solid", "mesh", "number", "integer", "boolean", "text", "colour", "geometry"] as Array<Shown> )
+export const LEGEND : ReadonlyArray<LegendRow> = Object.freeze( ( ["point", "vector", "plane", "domain", "curve", "sketch", "region", "surface", "solid", "mesh", "number", "integer", "boolean", "text", "colour", "geometry"] as Array<Shown> )
     .map( ( type ) : LegendRow => {
         const from = Wires.CONVERSIONS.entries.filter( c => c.lossless && c.to == type ).map( c => c.from );
         return Object.freeze( { type : type, family : FAMILIES[type].family, from : from.length == 0 ? null : `from ${from.join( ", " )}` } );
@@ -501,7 +509,7 @@ export interface Link {
 /**
  * Writes a wire into the document: the target's input gets the reference `"@source"` (an output other than the node's
  * first is written `"@source.output"`), and every port the target's port `replaces` is deleted from the target's inputs,
- * so a curve wired into a pipe's `path` takes the place of the pipe's `x`, `y` and `z`. Nothing else changes. The deleted
+ * so a curve wired into a pipe's `path` takes the place of the pipe's `x`, `y` and `z`, and a sketch's region an extrusion's `profile`. Nothing else changes. The deleted
  * ports take their defaults again when the wire is removed. `typeOf` gives a node's type (the registry's by default; the
  * editor passes its own, which also knows components). The ends are the document's own ports; `route` finds them for the
  * editor's merged handles.
@@ -513,7 +521,7 @@ export function connect( doc : GraphDocument, c : Link, typeOf : TypeOf = regist
     const to = c.sourceHandle == null || c.sourceHandle == "" || c.sourceHandle == first ? "@" + c.source : "@" + c.source + "." + c.sourceHandle;
     const p = typeOf( c.target )?.inputs[c.targetHandle];
     const inputs = { ...n.in, [c.targetHandle] : to };
-    if (p != null && (p.kind == "curve" || p.kind == "geometry")) for (const r of p.replaces ?? []) delete inputs[r];
+    if (p != null && (p.kind == "curve" || p.kind == "geometry" || p.kind == "region")) for (const r of p.replaces ?? []) delete inputs[r];
     n.in = inputs;
 }
 

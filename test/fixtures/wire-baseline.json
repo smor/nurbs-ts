@@ -19,6 +19,16 @@
   "volume": 6897.572662224308,
   "names": "bb604d0982837d57"
  },
+ "editor/samples/sketched-plate-chamfer.graph.json#plate": {
+  "model": "b2d3ff48137221bf",
+  "volume": 13627.681469282039,
+  "names": "dc4122bc0995d93d"
+ },
+ "editor/samples/sketched-plate.graph.json#plate": {
+  "model": "6e946970c8546edb",
+  "volume": 13771.681469282043,
+  "names": "45387eb1f5f84a41"
+ },
  "editor/samples/tulip-lamp.graph.json#lamp": {
   "model": "0666151d52f84b82",
   "volume": 33717.40180147063,

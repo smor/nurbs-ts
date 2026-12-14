@@ -1,6 +1,7 @@
 var should = require('should');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
 var validator = require('gltf-validator');
@@ -69,7 +70,7 @@ var buffersIn = function (x, out, seen) {
 
 // the viewer's worker, bundled, with the views it turned into scenes: run(id) gives { message, transfer, view }
 var worker = function () {
-	var code = esbuild.buildSync({ entryPoints : [path.join(ROOT, 'viewer', 'worker.ts')], bundle : true, format : 'cjs', platform : 'node',
+	var code = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(ROOT, 'viewer', 'worker.ts')], bundle : true, format : 'cjs', platform : 'node',
 		write : false, logLevel : 'error', external : ['../src/index.js'] }).outputFiles[0].text;
 	var views = [], posted = [];
 	var wrapped = Object.assign({}, lib, { ViewScene : { of : function (v) { views.push(v); return lib.ViewScene.of(v); }, read : lib.ViewScene.read } });

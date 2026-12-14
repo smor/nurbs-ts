@@ -2,6 +2,7 @@ var should = require('should');
 var made = require('./support/made.cjs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var verb = require('../dist/index.js');
 var Graph = verb.Graph;
 
@@ -10,7 +11,7 @@ var Graph = verb.Graph;
 
 var C;
 before(function () {
-	var out = esbuild.buildSync({ entryPoints : [path.join(__dirname, '..', 'editor', 'components.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(__dirname, '..', 'editor', 'components.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 	C = m.exports;

@@ -177,7 +177,27 @@ between them, which no dimension drives. Then `missing` is shorter than the flex
 the sketch is still accepted. A suggestion whose default id is taken already (a measured `length(a)`, say) comes with
 an `id` of its own (`length_a`, then `length_a_2`, …), so that every suggestion can be appended as it is.
 
-## Limits
+## Regions, published outputs and the sketch node (#323)
+
+`sketchRegions( doc, result )` joins the curves that are not auxiliary into closed loops: two curves join where they
+share a point, or points made one by `coincident`; a place where exactly two curves end is a joint, and a circle is a
+loop of its own. A curve that ends where nothing goes on (open) or where three or more curves meet (a branch) is in no
+loop, and is named in `loose`, never dropped. Loops are nested by their exact winding numbers (the polygon through
+the pieces' ends, plus the circular segment of each arc), no sampling: a loop inside an even number of others is the
+outside of a region, one inside an odd number a hole of the loop just around it. Loops and regions come in the order
+of their first curve in the document; regions are told apart by their pieces, never by area. This is the first form,
+for the node; the arrangement of #328 (crossings, regions named `region(a|b|c)`) replaces it.
+
+`publish` lists, by id, what the sketch gives other nodes: a dimension (its value measured on the solved sketch: a
+measured dimension, `"drives": false`, is a reading) or a point, a segment, a circle or an arc. `publishedOf( doc )`
+reads and checks it (`unknown-entity` for an id the sketch does not have, `format` for a constraint without a value
+or an id listed twice). Only what is listed becomes an output (the owner's decision, 2026-12-13).
+
+In a graph, the sketch node solves the document, takes its parameters as inputs by name, and gives its regions to an
+extrusion, a revolve or a sweep, whose side faces are then named by the curves (`plate.sk.bottom`; decision D4).
+[formats.md, Sketches](formats.md#sketches) says what it takes, gives and refuses. A library user imports the
+package from the one install: `import { solveSketch } from "nurbs-ts/sketch"` (docs/packages.md).
+
 
 * **Which branch a large change lands on.** The solve starts from the recorded positions. For a large change of a
   dimension, Newton's method can land on another branch even where the drawn one still exists; the flip check then
@@ -203,4 +223,9 @@ an `id` of its own (`length_a`, then `length_a_2`, …), so that every suggestio
   `zero-length` if it is still of no length after the solve.
 * **Measured values** of angles use `Fdlibm.atan2`, exact to two units in the last place, not at quarter turns.
 * **Words.** `distance` between two segments, splines and ellipses are not in v0.
+* **Regions.** One region per sketch node for now (several are refused until #328); loops are assumed not to cross
+  (the crossing check refuses a sketch whose curves do). A circle's side face is two halves with the circle's name
+  (#122). A sketch on a plane is placed for an extrusion only; a revolve or a sweep takes its region in its own plane.
+* **Parameters' metadata.** A parameter is a name and a value: its range, step and unit come with #174; the editor's
+  slider range is a guess from the value, never a limit. Linked, valid domains of parameters are research (#350).
 * Every number compared against is named in `packages/sketch/src/Tolerances.ts`, with what it measures.

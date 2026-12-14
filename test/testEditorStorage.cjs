@@ -2,13 +2,14 @@ var should = require('should');
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 
 // The editor's links (editor/storage.ts): a graph document travels whole in a link's fragment, deflated and
 // base64url-encoded, and comes back the same.
 
 var S;
 before(function () {
-	var out = esbuild.buildSync({ entryPoints : [path.join(__dirname, '..', 'editor', 'storage.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(__dirname, '..', 'editor', 'storage.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 	S = m.exports;
