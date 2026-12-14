@@ -1,14 +1,14 @@
 {
  "editor/samples/art-nouveau-vase.graph.json#vase": {
-  "analysis": "860dbc56cc3ff45a",
-  "view": "7d3fa4f810000f4d",
-  "volume": 48165.42710400669,
+  "analysis": "567cd146a20b1de2",
+  "view": "b7c937b5efa348ba",
+  "volume": 47879.14566115124,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 4 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "30a6e161760fd594"
+  "stl": "568a98c4db44fa83"
  },
  "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
   "analysis": "9bc3677d4fd1d46e",
