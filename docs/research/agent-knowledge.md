@@ -88,7 +88,7 @@ the docs site's `llms.txt`.
 - Model Context Protocol specification, version 2025-11-25 (modelcontextprotocol.io): the overview, "Architecture"
   and "Server features: tools" read in full. Not read: the transport and authorization pages and the client features
   (sampling, roots, elicitation), which say how to connect a server, not whether a server beats a command. Servers
-  are meant to be small, composable and isolated from the conversation (they never see it). A server offers tools (the model calls
+  are meant to be small, composable and isolated from the conversation (they should not read the whole conversation). A server offers tools (the model calls
   them), resources (context) and prompts (templates the user picks). A tool declares a JSON Schema for its input and
   may declare one for its output; a result can carry text, images (PNG as base64), resource links and a
   `structuredContent` object matching the output schema. Two kinds of error: protocol errors, and execution errors
@@ -109,7 +109,8 @@ the docs site's `llms.txt`.
   a default system prompt. Its loop: one feature at a time, measure after each step ("prefer `measure()` over
   `render_view()`: numbers are unambiguous"), render only once the numbers pass, validate before export. Three tools
   match our needs closely: `validate` (watertight, manifold, open edges, a PASS/FAIL line), `design_audit` (rebuild
-  with each named parameter nudged ±10 % and label it robust, brittle or coupled: a probe of slider ranges) and an
+  with each named parameter nudged ±10 % and label it robust, brittle, coupling, not a design parameter or
+  inconclusive: a probe of slider ranges) and an
   experimental `verify_spec` (check the part against a declared spec of envelope, volume and features, each answer
   labelled with how it was measured). Its quick reference says "every example is tested on each release", and a
   failed run never advances the session's state. The maintainers claim the same model scored 0.360 without the server and 0.457 with it on CADGenBench
@@ -126,22 +127,31 @@ the docs site's `llms.txt`.
   measure what helped (documentation, feedback or verification). **For us:** editing an existing part is the hard
   case, so the benchmark must include it; and scoring by measured dimensions, not by eye, is the right model.
 - Jeremy Wright (a CadQuery maintainer), `cadquery-llm-skill`, github.com/jmwright/cadquery-llm-skill, README and
-  `SKILL.md` read in full 2026-12-14 (its `concepts/`, `patterns/` and `examples/` files not read). It exists because
+  `SKILL.md`, `concepts/brep-mindset.md`, `patterns/anti-patterns.md` and `patterns/common-patterns.md` read in full
+  2026-12-14. Not read: `concepts/selectors.md`, `workplanes.md`, `free-function-api.md` and `examples/`, which are
+  reference on CadQuery's own API, not on how to teach an agent. It exists because
   "LLMs regularly get CadQuery wrong": they think in Booleans instead of the library's own features, misuse
   selectors and build in global coordinates. The skill is a dense quick reference (the two APIs, a selector table,
   numbered anti-patterns with the right form beside the wrong one, what a kernel error usually means), then deeper
   files one level down, and a local copy of the docs to grep. "All code examples must be verified before
-  submission." Small open models (under 14 billion parameters) ignore it. build123d's own documentation offers no
-  agent-specific page; `build123d-mcp` above is what its community uses.
+  submission." Small open models (under 14 billion parameters) ignore it. For build123d, a web search on 2026-12-14 for its
+  documentation for language models found no such page, only `build123d-mcp` above; build123d.readthedocs.io is
+  blocked from this session, so this is not confirmed on the site itself.
 - `openscad-mcp` (PyPI `openscad-mcp`; README fetched from github.com/quellant/openscad-mcp, which names
-  github.com/robertcoop/openscad-mcp as its home; no author named), README read in full 2026-12-14; its `API.md` and
-  skill not read. Twelve tools over OpenSCAD's command line: render with a stated
+  github.com/robertcoop/openscad-mcp as its home; no author named): README and its skill
+  `skills/openscad-design/SKILL.md` read in full 2026-12-14; `API.md` (the parameter list of each tool) not read. Twelve tools over OpenSCAD's command line: render with a stated
   scale, exact measures, checks between named parts (interference, clearance, contact), printability, export.
   Every answer carries parsed `errors`, `warnings` and `hints`, because "OpenSCAD exits 0 on a failed `assert()` …
   and draws a blank scene". `validate` can sweep a variable over values and report where a predicate flips: a slider
   probe again. The same checks run from a shell (`openscad-mcp check checks.yaml`, exit code 0/1/2), so one code base
   serves both a command and MCP. It ships a skill, a deterministic evaluation harness of 15 tasks, and counts each
-  image's cost (about 640 vision tokens) so agents ask only for the views they need.
+  image's cost (about 640 vision tokens) so agents ask only for the views they need. Its skill opens with one rule:
+  "**numbers decide, pictures confirm**", because "vision models routinely rate a broken model as fine"; measure and
+  validate first, then one to three views, since "a four-view contact sheet is worse than one well-chosen view" for
+  the model's own judgement. It asks the agent to state units, orientation and datum before writing code, to name
+  every dimension a person might change, to iterate by changing one variable and re-measuring, and to write check
+  limits "as SCAD expressions of the model's parameters … never as copied numbers: a copied number keeps passing
+  after the parameter changes" (our item 6 of "Seen", met elsewhere).
 
 ### This project's own precedent
 
@@ -172,7 +182,7 @@ revolve"; then with its cheap lookups (`def`, `callers`, `tests`):
 | Question | Graft (2026-12-10) | graphify (2026-12-14) | grep |
 |---|---|---|---|
 | Ports of `freeform/prism` | the `GraphNodeType` interface, not the entry | `Primitives.prism`, the vessel recipe, noise; `def REGISTRY`: "not found" | `src/model/Graph.ts:2474`, the entry |
-| Exact volume of a Boolean result | `BooleanResult`, `shellOf`; not the volume | starts from `exact()`, `Result`, `BooleanResult`, `.volume()`; `BrepShell.volume()` and `ShellBuilder.fromResult()` are among the 34 nodes it shows (of 412 found); `tests fromResult`: "no tests found", wrong (8 specs use it) | `src/solid/BrepShell.ts` |
+| Exact volume of a Boolean result | `BooleanResult`, `shellOf`; not the volume | starts from `exact()`, `Result`, `BooleanResult`, `.volume()`; `ShellBuilder.volume()` (static, `src/solid/BrepShell.ts:283`) and `ShellBuilder.fromResult()` are among the 34 nodes it shows (of 412 found); `tests fromResult`: "no tests found", wrong (8 specs use it) | `src/solid/BrepShell.ts` |
 | Adding an editor sample: which fixtures | eight editor specs, not the fixtures | `fixtures()` in `test/support/wireBaseline.cjs`; `callers fixtures` with its grep cross-check adds `engineHash.cjs`; not the JSON fixtures, not the counts in `testEngine.cjs` and `testEditorWires.cjs` | the 10 files that read `wire-baseline` or `engine-meshes` |
 | `view.params` keys | `rangeOf` and noise | noise (view classes, the playground's sliders) | `editor/controls/README.md:44`, the full list |
 | How to make a countersink | `cone` methods | `cone`, `revolve`, `roundedCone`; nothing about `revolve` lofting circles | nothing either: it is knowledge, not code |
@@ -224,8 +234,8 @@ What it met:
    it compiled the graph to a Model document to certify.
 4. With a 1.2 mm wall at 120 mm width the mesh is closed but the certified verdict is `unproven` (the round cavity
    nearly touches the flat sides); it raised the wall's minimum to 2 mm.
-5. It named its number nodes in French (`paroi`, `fond`). Nothing stopped it, but the node-catalogue decision of
-   2026-12-14 (#174) wants ids in English and labels in `locales/<lang>/`; the skill must say so.
+5. It named its number nodes in French (`paroi`, `fond`). Nothing stopped it, but the node-catalogue decisions of
+   2026-12-14 (#174, and #402 item 6: "ids, port names, choices and face names stay English") want ids in English and labels in `locales/<lang>/`; the skill must say so.
 6. **The hidden couplings of "Seen" item 7 are still there.** It added the sample to `editor/samples.ts` and never
    learned of the fixtures: `testEditorWires` fails (a hand-written count, 51 against 50), and `testWireFixtures`
    and `testEngine` fail on the recorded baselines. Its first gate run would have been red, and on the bracket that
@@ -269,7 +279,7 @@ bracket, from sketch to configurator, inside `make-a-part`).
 | 5. Slider ranges found by hand | Command **`probe`**: sweep each slider over its range, then the corners of the range box, and report where the solid stops being closed or certified, with the values; `--grid` for pairs | The single biggest cost in the cup run (15 minutes of sweeps through its own check script, plus four probe scripts) and on the bracket (65 values by hand) |
 | 6. A test checked against itself | Skill **`check-a-part`**, one rule with an example: the expected value comes from the description (a closed form you derive, or a measure a person gave), never from the graph; plus the spec template the cup's agent reinvented | A reviewer caught it once; the rule must be read before the test is written |
 | 7. Hidden couplings when adding a sample | **Remove** the hand-written counts (derive them from `editor/samples.ts`); **one command** to add a sample's fixtures (`npm run fixtures -- --add <key>`), and the failing specs' messages name it. A contributor-only skill **`add-editor-sample`** for what stays | Proven again today: three specs red, invisible to the agent. Removing beats documenting |
-| 8. Pictures of the part | Commands **`sheet`** (six views as one PNG, the "planche") and **`page`** (the editor opened on one document, or the check page's live configurator from #411) | Built ad hoc on the bracket; the agent can open a PNG and judge it, and the owner gets the same picture |
+| 8. Pictures of the part | Commands **`sheet`** (six views as one PNG, the "planche", for the owner; `--view iso` gives the agent one chosen view) and **`page`** (the editor opened on one document, or the check page's live configurator from #411) | Built ad hoc on the bracket. Numbers decide and pictures confirm (openscad-mcp's rule): the agent checks with `check` first, then looks at one view to catch a wrong orientation or a feature on the wrong face |
 
 ### The command-line tool
 
