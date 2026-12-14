@@ -138,8 +138,8 @@ export class SurfaceIntersect {
         if (!coincide) for (const pl of Intersect.meshes( ma, mb )) {
             const pts : Array<Point> = [], ua : Array<UV> = [], ub : Array<UV> = [];
             // the polyline's last point refined, kept or not: where it is within a fifth of a step of the point
-            // before it, it is not kept, but it is still where the branch ends
-            let last : { point : Point, uvA : UV, uvB : UV } | null = null, kept : { uvA : UV, uvB : UV } | null = null;
+            // before it, it is not kept, but it is still where the branch ends (unless it is back at the first: below)
+            let last : { point : Point, uvA : UV, uvB : UV } | null = null, kept : { uvA : UV, uvB : UV } | null = null, first : Point | null = null;
             for (const ip of pl) {
                 const r = SurfaceIntersect.refine( A, B, ip.uv0, ip.uv1, tol );
                 if (r == null) continue;
@@ -147,8 +147,9 @@ export class SurfaceIntersect {
                 if (pts.length > 0 && Vec.dist( pts[pts.length - 1], r.point ) < step * 0.2) continue;
                 pts.push( r.point ); ua.push( r.uvA ); ub.push( r.uvB );
                 kept = r;
+                if (first == null) first = r.point;
             }
-            if (pts.length < 2 || last == null || kept == null) continue;
+            if (pts.length < 2 || last == null || kept == null || first == null) continue;
             const gap = Vec.dist( pts[0], pts[pts.length - 1] );
             // ends close together close the branch, unless both lie on a side of a domain (an arc cut short by an
             // edge, such as a notch across a rim, whose ends can be nearer each other than a mesh edge). The last end
@@ -158,7 +159,7 @@ export class SurfaceIntersect {
             // polyline that comes back to its first point is a loop, and its last point, the copy of the first, says
             // nothing of a side: refined onto a closed surface's seam (two equal cylinders whose axes meet, #240), it
             // would open the loop; there the last point kept is read, as before
-            const end = Vec.dist( last.point, pts[0] ) < step * 0.2 ? kept : last;
+            const end = Vec.dist( last.point, first ) < step * 0.2 ? kept : last;
             const bothOnSides = SurfaceIntersect.endOnSide( A, B, ua[0], ub[0] ) && SurfaceIntersect.endOnSide( A, B, end.uvA, end.uvB );
             const closed = !bothOnSides && (gap < step * 2 || gap < meshEdge() * 1.5);
             if (closed && gap < step * 0.2) { pts.pop(); ua.pop(); ub.pop(); }
