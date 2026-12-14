@@ -961,6 +961,43 @@ Limits: one machine and one Chrome version. SwiftShader draws on the processor, 
 graphics card and the scene's share is smaller than it would be there. Headless Chrome's frames are not a display's. The
 time ends at the end of the drawing, not when the picture reaches the screen (compositing is not timed).
 
+## Docs-only changes (#364)
+
+For a change to the docs, parts before and after prove nothing, since no code changed. The page script reads the change
+as the everyday gate reads it: the difference between the working tree (untracked files included) and its merge base
+with `--onto <ref>`, origin/main by default. When every file in it is docs, by the gate's own rule
+(`scripts/docs-only.mjs`, which `scripts/gate-fast.mjs` imports too, so the two cannot disagree: Markdown anywhere,
+anything under `docs/`, an image outside a `src/` folder), the page:
+
+- builds no parts and has no viewer: three.js is not loaded, and the documents, `--before`, `--data`, `--scenes`,
+  `--scene-file` and `--configurator` are not used (the script names them on stderr). `--parts` builds them anyway, and
+  the page then has the parts band as well as the list of files;
+- shows the band "What changed": the line "No code, test, tool or app changed: every file is docs.", and each file with
+  its lines added and removed (git's `--numstat`; "—" for a binary file);
+- takes the log of a docs-only gate run. Such a run has no "N passing" line, since it runs no spec: the log must instead
+  hold the line of each static step (layers, ratchets, strictness, audit:tools; lint's warnings are read from ESLint's
+  summary and the cap from `config.maxLintWarnings` in `package.json`; build passed when gate-fast.mjs ran at all, since
+  the npm script chains its steps with `&&`) and gate-fast.mjs's docs-only lines, and be the run of this change: one run,
+  its base and count of files the page's, and the commit the pre-push hook names, if any, the page's commit. It is shown
+  as "layers, lint (44 warnings, cap 50), ratchets, audit and build passed; 0 specs, docs only".
+
+A gate log with neither test counts nor the docs-only lines is refused, and so is a docs-only log for a change that is
+not docs only, so that a gate that ran no test can never pass for one that did. The tree must be clean, as for any page.
+
+To build one for a past commit, check it out in a temporary worktree and give its parent as the base, the base its gate
+ran against:
+
+```
+git worktree add --detach /tmp/docs-page <sha>
+npm run check-page -- --root /tmp/docs-page --onto <sha>^ --texts texts.json --gate-log gate.log --out index.html
+```
+
+A page built for a change that touches anything else is the page the script built before (the template's `parts`
+markers are taken out, and the `change` blocks with their contents).
+
+Limits: a docs-only change whose doc a spec reads (a spec that names the file's path in quotes) runs that spec in the gate;
+its log then has test counts, which the page shows as for any change.
+
 ## A change with nothing visible
 
 A change with nothing to see (a refactoring, a speed-up, a tool) says so in its finding, and shows that nothing

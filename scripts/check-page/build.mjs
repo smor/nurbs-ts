@@ -9,6 +9,12 @@
 // library is bundled into the page (configurator-worker.mjs) and run in a worker. The band stores no mesh, and the page's
 // size is printed. With the first form the documents named without an option may then be left out.
 //
+// A docs-only change (#364: every file it changes against `--onto <ref>`, origin/main by default, is docs by the gate's
+// rule, scripts/docs-only.mjs) builds no parts: the page lists the files and the gate's result, and has no viewer; the
+// documents, `--before`, `--data`, `--scenes`, `--scene-file` and `--configurator` are then not used. `--parts` builds
+// them anyway. A docs-only gate log (no "N passing" line, "docs only: 0 specs") is accepted for a docs-only change only
+// (change.mjs `gateOf`).
+//
 // With either form: `--explain <explain.json> [--require-explained]` puts each pair's written cause and trace under it
 // and, with --require-explained, refuses to build while a pair with a differing pixel has none or an explanation names a
 // pair with none (#195, D-31); `--rule-demo` adds the band that shows the owner's pixel rule (a) computed on four
@@ -26,7 +32,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
-import { commitOf, inside, parseDocArg, parseGateLog, run } from './data.mjs';
+import { changeOf, gateOf } from './change.mjs';
+import { commitOf, inside, parseDocArg, run } from './data.mjs';
 import { EDGE_STEP, LEVELS, compareRule, decode, diff, encode, ruleDemo } from './png.mjs';
 import { ruleCounts, timeRow } from './screens.mjs';
 import { SELF_TEST_TOL, balanced, order, orderOf, selfTestVerdict } from './speed.mjs';
@@ -164,7 +171,7 @@ function configuratorScripts({ libs, ui }) {
 export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null, configured = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
 	if (data && data.configurator && configured === null) throw new Error('the data has a configurator: give its libraries and script (configurator())');
-	for (const [ name, on ] of [ [ 'configurator', !!(data && data.configurator) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
@@ -370,9 +377,9 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null };
+		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null };
 		const configured = [];
-		const flags = { 'require-explained': false, 'rule-demo': false };
+		const flags = { 'require-explained': false, 'rule-demo': false, parts: false };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i] === '--configurator') configured.push(argv[++i]);
@@ -381,20 +388,33 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			else rest.push(argv[i], ...(argv[i] === '--before' || argv[i] === '--root' || argv[i] === '--scene-file' ? [ argv[++i] ] : []));
 		}
 		if (!opt.texts || !opt.out) throw new Error('give --texts <texts.json> and --out <page.html>');
+		const at = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
+		const root = path.resolve(at('--root') ?? process.cwd());
+		const change = changeOf(root, opt.onto ?? 'origin/main');
+		const docsPage = change.docsOnly && !flags.parts;
 		let data;
-		if (opt.data) {
+		if (docsPage) {
+			if (change.dirty.length > 0) throw new Error(`refused: the tree has uncommitted changes (${change.dirty.length}): commit them, so the page describes a commit (${root})`);
+			const unused = [ ...rest.filter((a, i) => a !== '--root' && rest[i - 1] !== '--root'), ...configured.map(c => `--configurator ${c}`), ...(opt.data ? [ '--data' ] : []) ];
+			if (unused.length > 0) console.error(`docs only: no parts are built, so these are not used (give --parts to build them): ${unused.join(' ')}`);
+			data = { commit: commitOf(root), before: null, sameCommit: false, gate: null, docs: [] };
+		} else if (opt.data) {
 			data = JSON.parse(readFileSync(opt.data, 'utf8'));
 			const at = rest.indexOf('--root'), root = path.resolve(at >= 0 ? rest[at + 1] : process.cwd());
 			const why = reuseRefusal(data, commitOf(root).sha);
 			if (why !== null) throw new Error(`refused: ${why}`);
 		} else data = (await run(rest, { docsOptional: configured.length > 0 })).data;
+		if (change.docsOnly) data.change = { onto: change.onto, base: change.base, files: change.files, parts: !docsPage };
 		let cfg = null;
-		if (configured.length > 0) {
-			const at = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
-			cfg = await configurator({ root: at('--root') ?? process.cwd(), before: at('--before'), docs: configured });
+		if (configured.length > 0 && !docsPage) {
+			cfg = await configurator({ root, before: at('--before'), docs: configured });
 			data.configurator = cfg.data;
 		}
-		if (opt['gate-log']) data.gate = { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) };
+		if (opt['gate-log']) {
+			// a docs-only run's result goes with the change, which only a docs-only page has; test counts stay where they were
+			const g = { ...gateOf(readFileSync(opt['gate-log'], 'utf8'), change, data.commit, root), log: path.basename(opt['gate-log']) };
+			if (g.docsOnly) data.change.gate = g; else data.gate = g;
+		}
 		if (opt.speed) data.speed = speedData(opt.speed);
 		if (opt.times) data.times = timesData(opt.times);
 		if (opt.screens) data.screens = screensData(opt.screens);
