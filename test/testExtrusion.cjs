@@ -262,4 +262,32 @@ describe("Extrusion of profiles (#85)", function () {
 		bad({ outer : 'square' }, /path or a circle/);
 		bad('square', /profile \{ outer, holes \}/);
 	});
+
+	// #323 (decision D4 of #197): a segment's id names its side face, so inserting a segment renames nothing else
+	it('names side faces by the segments\' ids and the path\'s name, keeps them when a segment is inserted, and refuses partial or repeated ids', function () {
+		var withIds = function (extra) {
+			var segs = [line(P(30, 0)), line(P(30, 20))].concat(extra).concat([line(P(0, 20)), line(P(0, 0))]);
+			['bottom', 'right'].concat(extra.map(function (s, i) { return 'cut' + i; })).concat(['top', 'left']).forEach(function (id, i) { segs[i].id = id; });
+			return { outer : { kind : 'path', name : 'sk', start : P(0, 0), segments : segs }, holes : [{ kind : 'circle', center : P(10, 10), r : 3, id : 'hole', name : 'sk' }] };
+		};
+		var names = function (p) { return Extrusion.solid(p, 5).faces.map(function (f) { return f.name; }); };
+		var bad = function (p, re) { (function () { Extrusion.solid(p, 5); }).should.throw(re); };
+		names(withIds([])).should.eql(['bottom', 'top', 'sk.bottom', 'sk.right', 'sk.top', 'sk.left', 'sk.hole', 'sk.hole']);
+		var cut = { outer : { kind : 'path', name : 'sk', start : P(0, 0), segments : [line(P(30, 0)), line(P(30, 15)), line(P(25, 20)), line(P(0, 20)), line(P(0, 0))] } };
+		['bottom', 'right', 'chamfer', 'top', 'left'].forEach(function (id, i) { cut.outer.segments[i].id = id; });
+		names(cut).should.eql(['bottom', 'top', 'sk.bottom', 'sk.right', 'sk.chamfer', 'sk.top', 'sk.left']);
+		// without ids, the ranks (the form before #323), which scripts/convert-profile-ids.mjs writes out
+		var plain = withIds([]);
+		plain.outer.segments.forEach(function (s) { delete s.id; });
+		delete plain.outer.name;
+		names(plain).slice(2, 6).should.eql(['outer.0', 'outer.1', 'outer.2', 'outer.3']);
+		var partial = withIds([]); delete partial.outer.segments[1].id;
+		bad(partial, /1 of its 4 segments|3 of its 4 segments/);
+		var twice = withIds([]); twice.outer.segments[2].id = 'bottom';
+		bad(twice, /same id "bottom"/);
+		var spaced = withIds([]); spaced.outer.segments[0].id = 'a b';
+		bad(spaced, /letters, digits/);
+		var clash = withIds([]); clash.holes[0].id = 'top';
+		bad(clash, /top/);
+	});
 });
