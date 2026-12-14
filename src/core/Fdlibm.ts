@@ -376,6 +376,61 @@ const IVLN2 = fromWords( 0x3FF71547, 0x652B82FE ), IVLN2_H = fromWords( 0x3FF715
  * every JavaScript engine (#270). Each takes and returns what Math's function of the same name does, special values
  * (NaN, infinities, signed zeros) included; each is within 1 ulp of the exact value, as fdlibm states.
  */
+// e_hypot.c's medium case, 2^-500 <= b <= a <= 2^500 with a/b <= 2^60: sqrt(a^2 + b^2) from a split of a (and of b)
+// into a high part of 21 bits, whose squares and products are exact, and the rest. ha and hb are the high words.
+const hypotMedium = (a : number, b : number, ha : number, hb : number) : number => {
+    const w = a - b;
+    if (w > b) {
+        const t1 = fromWords( ha, 0 ), t2 = a - t1;
+        return Math.sqrt( t1 * t1 - (b * (-b) - t2 * (a + t1)) );
+    }
+    const a2 = a + a;
+    const y1 = fromWords( hb, 0 ), y2 = b - y1;
+    const t1 = fromWords( ha + 0x00100000, 0 ), t2 = a2 - t1;
+    return Math.sqrt( t1 * y1 - (w * (-w) - (t1 * y2 + t2 * b)) );
+};
+
+// e_hypot.c outside the medium case: infinities and NaNs, or a and b scaled by a power of two into it and back.
+const hypotScaled = (a : number, b : number, ha : number, hb : number) : number => {
+    let k = 0;
+    if (ha > 0x5f300000) {
+        // a > 2^500
+        if (ha >= 0x7ff00000) {
+            // Inf or NaN
+            let w = a + b;
+            if (((ha & 0xfffff) | low( a )) == 0) w = a;
+            if (((hb ^ 0x7ff00000) | low( b )) == 0) w = b;
+            return w;
+        }
+        // scale a and b by 2^-600
+        ha -= 0x25800000; hb -= 0x25800000; k += 600;
+        a = withHigh( a, ha );
+        b = withHigh( b, hb );
+    }
+    if (hb < 0x20b00000) {
+        // b < 2^-500
+        if (hb <= 0x000fffff) {
+            // subnormal b or 0
+            if ((hb | low( b )) == 0) return a;
+            const t1 = fromWords( 0x7fd00000, 0 ); // 2^1022
+            b *= t1;
+            a *= t1;
+            k -= 1022;
+            // fdlibm keeps its stale ha and hb here, and so does this port.
+        } else {
+            // scale a and b by 2^600
+            ha += 0x25800000;
+            hb += 0x25800000;
+            k -= 600;
+            a = withHigh( a, ha );
+            b = withHigh( b, hb );
+        }
+    }
+    const w = hypotMedium( a, b, ha, hb );
+    if (k != 0) return fromWords( 0x3ff00000 + (k << 20), 0 ) * w;
+    return w;
+};
+
 export class Fdlibm {
 
     /** sin(x), within 1 ulp (s_sin.c). */
@@ -865,57 +920,12 @@ export class Fdlibm {
     /** sqrt(x^2 + y^2) without undue overflow or underflow, within 1 ulp (e_hypot.c). */
     public static hypot2( x : number, y : number ) : number {
         let ha = high( x ) & 0x7fffffff, hb = high( y ) & 0x7fffffff;
+        // fdlibm clears the sign by rewriting the high word; Math.abs gives the same bits.
         let a : number, b : number;
-        if (hb > ha) { a = y; b = x; const j = ha; ha = hb; hb = j; } else { a = x; b = y; }
-        a = withHigh( a, ha ); // a <- |a|
-        b = withHigh( b, hb ); // b <- |b|
+        if (hb > ha) { a = Math.abs( y ); b = Math.abs( x ); const j = ha; ha = hb; hb = j; } else { a = Math.abs( x ); b = Math.abs( y ); }
         if ((ha - hb) > 0x3c00000) return a + b; // x/y > 2^60
-        let k = 0;
-        if (ha > 0x5f300000) {
-            // a > 2^500
-            if (ha >= 0x7ff00000) {
-                // Inf or NaN
-                let w = a + b;
-                if (((ha & 0xfffff) | low( a )) == 0) w = a;
-                if (((hb ^ 0x7ff00000) | low( b )) == 0) w = b;
-                return w;
-            }
-            // scale a and b by 2^-600
-            ha -= 0x25800000; hb -= 0x25800000; k += 600;
-            a = withHigh( a, ha );
-            b = withHigh( b, hb );
-        }
-        if (hb < 0x20b00000) {
-            // b < 2^-500
-            if (hb <= 0x000fffff) {
-                // subnormal b or 0
-                if ((hb | low( b )) == 0) return a;
-                const t1 = fromWords( 0x7fd00000, 0 ); // 2^1022
-                b *= t1;
-                a *= t1;
-                k -= 1022;
-            } else {
-                // scale a and b by 2^600
-                ha += 0x25800000;
-                hb += 0x25800000;
-                k -= 600;
-                a = withHigh( a, ha );
-                b = withHigh( b, hb );
-            }
-        }
-        // medium size a and b
-        let w = a - b;
-        if (w > b) {
-            const t1 = fromWords( ha, 0 ), t2 = a - t1;
-            w = Math.sqrt( t1 * t1 - (b * (-b) - t2 * (a + t1)) );
-        } else {
-            a = a + a;
-            const y1 = fromWords( hb, 0 ), y2 = b - y1;
-            const t1 = fromWords( ha + 0x00100000, 0 ), t2 = a - t1;
-            w = Math.sqrt( t1 * y1 - (w * (-w) - (t1 * y2 + t2 * b)) );
-        }
-        if (k != 0) return fromWords( 0x3ff00000 + (k << 20), 0 ) * w;
-        return w;
+        if (ha > 0x5f300000 || hb < 0x20b00000) return hypotScaled( a, b, ha, hb ); // a > 2^500 or b < 2^-500
+        return hypotMedium( a, b, ha, hb );
     }
 
     /**
@@ -924,11 +934,14 @@ export class Fdlibm {
      * 1 ulp.
      */
     public static hypot( ...values : Array<number> ) : number {
-        if (values.some( v => v == Infinity || v == -Infinity )) return Infinity;
-        if (values.length == 0) return 0;
-        let r = Math.abs( values[0] );
-        for (let k = 1; k < values.length; k++) r = Fdlibm.hypot2( r, values[k] );
-        return r;
+        // One pass folds and watches for an infinity; a fold that met one is thrown away, as fdlibm's order would be.
+        let r = 0, inf = false;
+        for (let k = 0; k < values.length; k++) {
+            const v = values[k] ?? 0;
+            if (v == Infinity || v == -Infinity) inf = true;
+            r = k == 0 ? Math.abs( v ) : Fdlibm.hypot2( r, v );
+        }
+        return inf ? Infinity : r;
     }
 
     /** tanh(x), within 1 ulp (s_tanh.c). */
