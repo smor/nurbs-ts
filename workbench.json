@@ -1,5 +1,5 @@
 {
-  "$comment": "smor/workbench's settings for nurbs-ts. The two test levels are test/README.md's \"Two levels\".",
+  "$comment": "smor/workbench's settings for nurbs-ts. The two test levels are test/README.md's \"Two levels\". The night job runs gate:full, then the speed table on the commit it tested (#371, docs/check-pages.md \"Speed is proven every night\").",
   "name": "nurbs-ts",
   "main": "main",
   "governor": { "heavy": ["npm run gate:fast", "npm run gate:full", "npm run check", "npm run coverage", "npm test"] },
@@ -10,7 +10,7 @@
     "suite": "npm run gate:full -- --report {report}"
   },
   "night": [
-    { "job": "nightly", "at": "23:30", "run": "npx --no-install wb nightly" }
+    { "job": "nightly", "at": "23:30", "run": "npx --no-install wb nightly; cd .claude/nightly && npm run --silent speed:nightly" }
   ],
   "land": { "via": "pr" }
 }

@@ -126,6 +126,11 @@ and **the pull request links it** in its "Check" section.
 
 ## The speed table (#194): `speed.mjs` and `--speed`
 
+Since #371 (the owner's decision of 2026-12-14) a pull request's check page no longer needs this band, and a pull
+request no longer waits for the table: speed is proven every night on main, with this same tool and method ("Speed is
+proven every night", below), and a slowdown found there is never accepted, only fixed. The band stays for a change
+whose cost the owner wants to see before merge, and for finding the cause of a slowdown.
+
 A change that adds work to every edit says what the work costs. `node scripts/check-page/speed.mjs --before <root> [--root
 <root>] [--runs N] [--only <title>] --out speed.json` measures, for each of the editor's samples (`editor/samples.ts`), the
 time from an edit to the reply that redraws the picture, before (`--before`, a build of main as it was before the change) and
@@ -538,6 +543,82 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
 - V8's flag list (`node --v8-options`): `--predictable-gc-schedule`, `--single-threaded-gc`, `--trace-gc`.
 - Node's `process.cpuUsage()` and `process.resourceUsage()` (minor page faults, context switches), which `pot-cpu.mjs`
   reads around each timed edit.
+
+## Speed is proven every night (#371): `npm run speed:nightly`
+
+**The owner's decision, 2026-12-14** (#371): the rule "no change may make an edit slower" stays, and no slowdown is
+ever accepted. It is enforced after merge, every night: "no slowdown stays" replaces "no slowdown lands". A pull request
+merges on `gate:fast` and its review; it does not wait for the speed table. Why: the table before merge took 3 to 4
+hours per kernel pull request on a machine kept quiet, which blocked the work.
+
+### What runs, and when
+
+workbench.json's night job runs `wb nightly` (the whole `gate:full`, test/README.md) and then, once it has finished,
+never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/nightly`, main as `gate:full` tested it).
+`scripts/speed/nightly.mjs`:
+
+1. **Waits for a quiet machine** (`scripts/speed/quiet.mjs`). While a gate, a build (`npm run build`, `tsc`), a test
+   run (mocha, vitest, jest, c8), a headless browser, another repository's workbench job (`wb nightly`, `wb commit`, a
+   held governor slot) or a native build runs, or the 1-minute load is half the cores or more, it waits, and says in the
+   log which job it waits for. After `--wait` minutes (180) it refuses: nothing is timed, exit code 3, and the next night
+   times these changes too. A heavy job that starts while a sample is timed stops that sample's processes; the sample is
+   timed again from the start once the machine is quiet (3 times at most). The night job's own shell and the table's own
+   processes never count.
+2. **Builds** main (`--ref`, HEAD by default) and the last timed night's main, each in a detached worktree under the
+   main checkout's `.claude/speed-nightly/` (`npm ci`, `npm run build`), kept while needed and removed afterwards.
+3. **Chooses the samples** (`scripts/speed/select.mjs`). The coverage map (`scripts/speed/map.mjs`, `npm run
+   speed:map`) records, for each editor sample, the source files its edit runs: each sample in a process of its own, as
+   the table drives it, the document evaluated once, then V8's precise coverage (call counts per function) reset and
+   two edits made to new values of the number the table edits; a file counts when one of its functions ran during
+   the edits, `dist/<p>.js` standing for `src/<p>.ts`. The map of tonight's main is made once per commit
+   (`.cache/speed-nightly/map-<sha>.json`). A sample is timed when a file that changed since the last timed night is in
+   its files in the map of either commit; the others are listed as skipped, with the reason. Every sample is timed when
+   the map of either commit is missing, of another format or made at another commit, when shared code changed
+   (`src/core/`, `src/engine/`), or when the build's settings changed (a `package.json`, the lock file, a tsconfig).
+   A change outside the library (docs, tests, scripts) times no sample, except one missing from the maps.
+4. **Times each chosen sample** with `scripts/check-page/speed.mjs --only <sample>`, the method of "How speed is
+   measured", unchanged: its own self-test before the verdict, 42 runs over 21 pairs of fresh processes, the balanced
+   estimate, `--predictable-gc-schedule`, a settling edit before each timed one (the pottery shelf with its named edit
+   and 3 pairs of processes, as in "How to run it"). A sample whose self-test fails gets no verdict that night.
+5. **Judges each row** (`scripts/speed/report.mjs`, `verdict`). A row is **slower** when both orders read slower and
+   the balanced value is past its self-test's spread (how far from 0% the build timed against itself read, in either
+   order), at any size: there is no 5% allowance at night.
+6. **Opens an issue for a slower row**, labelled `perf` and `ready-for-agent`, with the issue form's headings: the
+   sample, both orders and the balanced value against the self-test's spread, the run's settings, and the pull requests
+   merged on main's first-parent line since the last timed night. Its body carries a marker
+   (`<!-- speed-nightly sample="…" before=<sha> -->`), by which the next nights find it: while it is open, its sample is
+   timed every night against the marker's baseline, and a row still slower is reported again on the same issue; a row
+   no longer slower says so and closes it. The fix is a follow-up pull request, or a revert.
+7. **Records the night** in the main checkout's `.cache/speed-nightly/`: `latest.md` (the log), one line in
+   `history.jsonl`, each sample's speed.json under `nights/`, and `state.json` (the last timed commit). The last timed
+   commit moves to tonight's main only when every chosen sample got a verdict.
+
+On the first night (no `state.json`), the baseline is `--before`, or main as it was 24 hours earlier on its
+first-parent line. To see what a night would time without timing it: `npm run speed:nightly -- --plan`.
+
+### The quick reading at push time
+
+For a change under `src/` or `packages/`, `gate:fast` ends, after green tests, with a quick reading of the samples the
+change touches against its merge base (`scripts/speed/quick.mjs`). It never fails the gate and is stopped at 120 s.
+It skips itself, saying why, while a heavy job runs (the load is not read: the gate's own tests have just raised
+it), when there is no coverage map yet, or when the build's settings changed. It builds the merge base once
+(`.claude/speed-quick/<sha>`, with this tree's `node_modules` linked in), picks the touched samples whose edit the map
+times under 600 ms, quickest first, as many as fit, and times each with its self-test, 8 runs over 4 pairs of fresh
+processes. It shows a large change (a few percent) at once; it is a hint, and the nightly table is the verdict.
+
+### Limits
+
+- **A slowdown is found the night after it merged, not before.** Until the night, main may be slower; the issue names
+  the pull requests merged since the last timed night, so the cause is among them.
+- **The map follows the code an edit runs, not all that can change its time.** A change to code the edit never calls
+  but that changes the memory the process holds, or a change to the samples' documents, does not select a sample;
+  shared code and the build's settings time every sample for that reason. A file whose functions only run at import,
+  or only in the first evaluation, is not in the map: the cache answers it during an edit.
+- **A busy machine delays the verdict.** A refused night, or a sample stopped too often, moves nothing: the next night
+  times the changes of both. Workbench cannot yet keep other jobs from starting while the table runs; the table stops and
+  restarts its sample instead.
+- **The quick reading is noisy.** 8 runs over 4 pairs of processes read a self-test spread of a few percent; on this
+  shared machine it is often skipped because another gate or browser runs.
 
 ## Pictures of the apps (#194): `screens.mjs`
 

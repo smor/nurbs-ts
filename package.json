@@ -36,7 +36,9 @@
     "cycles": "depcruise src",
     "editor": "node editor/build.mjs",
     "schema": "node scripts/schema.mjs",
-    "check-page": "node scripts/check-page/build.mjs"
+    "check-page": "node scripts/check-page/build.mjs",
+    "speed:nightly": "node scripts/speed/nightly.mjs",
+    "speed:map": "node scripts/speed/map.mjs"
   },
   "keywords": [
     "NURBS",
