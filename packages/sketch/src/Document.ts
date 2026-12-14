@@ -135,6 +135,11 @@ export interface SketchDocument {
      * otherwise; 507's models ask): a sketch with a free direction left fails with `not-fully-constrained`.
      */
     readonly requireFull? : boolean;
+    /**
+     * What the sketch gives besides its regions and its report, as outputs of the sketch node (#323): ids of dimensions
+     * (their measured value) and of points, segments, circles and arcs. Only what is listed here becomes an output.
+     */
+    readonly publish? : readonly string[];
 }
 
 /** Why a document was refused before solving. */

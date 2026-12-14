@@ -38,6 +38,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MessageChannel } from 'node:worker_threads';
 import { build } from 'esbuild';
+import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
 import { commitOf, load, refusal, stateOf } from './data.mjs';
 
 const require = createRequire(import.meta.url);
@@ -727,7 +728,7 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 
 /** The editor's samples (editor/samples.ts of `root`, bundled with esbuild against the built library): `{ group, title, doc }`. */
 export async function loadSamples(root) {
-	const out = await build({ entryPoints: [ path.join(root, 'editor', 'samples.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent', external: [ '../src/index.js' ] });
+	const out = await build({ alias: PACKAGE_ALIAS, entryPoints: [ path.join(root, 'editor', 'samples.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent', external: [ '../src/index.js' ] });
 	const m = { exports: {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, p => p === '../src/index.js' ? {} : require(p));
 	return m.exports.SAMPLES;
@@ -768,7 +769,7 @@ const timedStatic = (owner, name, stats) => {
  */
 export async function viewerSceneTimes(root, { runs, warmups = 2, only = null } = {}) {
 	const lib = await load(root);
-	const out = await build({ entryPoints: [ path.join(root, 'viewer', 'worker.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent', external: [ '../src/index.js' ] });
+	const out = await build({ alias: PACKAGE_ALIAS, entryPoints: [ path.join(root, 'viewer', 'worker.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent', external: [ '../src/index.js' ] });
 	const stats = { acc: 0, depth: 0 };
 	const of = timedStatic(lib.ViewScene, 'of', stats), transfer = timedStatic(lib.Scenes, 'transfer', stats);
 	const view = new Proxy(lib.ViewScene, { get: (t, k) => k === 'of' ? of : t[k] });

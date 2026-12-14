@@ -3,6 +3,7 @@ var made = require('./support/made.cjs');
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
 var Graph = lib.Graph;
@@ -186,7 +187,7 @@ describe('AIPPD profile reader (scripts/aippd-profile.mjs)', function () {
 describe('editor shelf layout (editor/shelf.ts)', function () {
 	var shelf;
 	before(function () {
-		var out = esbuild.buildSync({ entryPoints : [path.join(__dirname, '..', 'editor', 'shelf.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(__dirname, '..', 'editor', 'shelf.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 		var m = { exports : {} };
 		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 		shelf = m.exports;

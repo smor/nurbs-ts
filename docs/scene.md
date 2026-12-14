@@ -65,7 +65,9 @@ the engine's number, in millimetres.
   information, `UNSUPPORTED_EXTENSION`. `test/testScene.cjs` checks their rules instead. Two faces that share one name
   are one entry of the table, and a part's feature IDs index only its own table.
 * **Edges and seams** are the exact boundaries of the faces, sampled to the view mesh's chordal tolerance: trims and
-  natural edges are one LINES primitive, seams another, each with its own material (`#111827` and `#0891b2`).
+  natural edges are one LINES primitive, seams another, each with its own material (`#111827` and `#0891b2`). Where a
+  side of a face's domain collapses to a point (a cone's apex, a sphere's pole), a natural edge or a seam that runs into
+  that point is drawn all the way to it (#302); the collapsed side itself is no line.
 
 ### Our extras, under the key `nurbs-ts`
 
@@ -266,10 +268,13 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   domain span, whatever the tolerance asked and the knot spans: detail of a boundary finer than a step (a bump between
   two samples) is drawn as a straight line, beyond the tolerance. Inspect samples the same way. Issue #303 is to start at
   the knots and refine to the tolerance (CodeRabbit on #295, 2026-12-11).
-* **Edges that meet a pole.** Where a side of a face's domain collapses to a point (a cone's apex, a sphere's pole),
-  `FaceEdges` drops every boundary segment with an end on that side, so a real edge that runs into the pole is not in the
-  scene. Inspect drops the same, so the two draw the same lines. Issue #302 is to keep them in both (CodeRabbit on #295,
-  2026-12-11).
+* **Trims that run into a pole.** A face's loops are its mesh's boundary in (u, v), and along a side collapsed to a point
+  they zigzag between the point and the mesh's first row: those pieces are fan edges of the mesh, and `FaceEdges` cannot
+  tell them from a trim curve that really runs into the point (a cut through a cone's apex). It keeps a segment that ends
+  at a pole only when it runs along another side of the domain (a natural edge or a seam), so such a trim is not drawn
+  in its last segment, and a seam that the loop leaves one mesh row before the pole (the radius of a cone's bottom disc)
+  stops there. Inspect draws the same. A face loop that runs along the collapsed side, instead of zigzagging next to it, would
+  lift this.
 * **Views.** A generic viewer draws the hidden layers (`KHR_node_visibility` is not used), ignores `_VIEW_NORMAL`
   (it then computes its own normals for that layer) and the `_FIELD_n` attributes, and reports the overlay nodes as
   possibly unused. A layer with no vertices, or whose indices are an empty list, is a node with no mesh and is read back empty.

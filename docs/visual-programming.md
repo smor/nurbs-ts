@@ -485,11 +485,11 @@ Graph.compile( doc );         // the version 1 model document it runs
   node deleted with its wires) is one step, a slider drag is one step while it keeps moving (`COALESCE_MS`), moving
   nodes and Open and New are steps too, and the last 200 are kept. Ctrl+Z or Cmd+Z, and Shift+Ctrl+Z, Cmd+Shift+Z or
   Ctrl+Y, or the toolbar's buttons; a text field keeps its own undo while it has the focus.
-* **Wire types (#175).** A wire carries one of 13 types (point, vector, plane, domain, curve, surface, solid, mesh,
+* **Wire types (#175).** A wire carries one of 15 types (point, vector, plane, domain, curve, sketch, region, surface, solid, mesh,
   number, integer, boolean, text, colour), listed with their JSON forms, the conversions and every limit in
   [formats.md, Wire types](formats.md#wire-types). In the editor:
   * **Colour and label.** Colour says the kind, in five families: numbers (number, integer, domain, boolean, orange as
-    before), placement (point, vector, plane, indigo), curves (teal), surfaces and solids (surface, solid, mesh, grey
+    before), placement (point, vector, plane, indigo), curves (curve, sketch and region, teal), surfaces and solids (surface, solid, mesh, grey
     as before) and text and colour (raspberry). The label after a port names its type (a number's and a solid's
     look as they always did), there is one dot per port, and a wire in the family colour; after Blender's sockets and
     Grasshopper's. Within a family only the label tells the types apart. The Port types button lists all of them.

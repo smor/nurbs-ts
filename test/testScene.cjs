@@ -219,7 +219,7 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 		a.length.should.equal(b.length, label + ": length");
 		for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) throw new Error(label + ": number " + i + " is " + a[i] + " against " + b[i]);
 	};
-	var FILES = [VASE, 'test/fixtures/507/D-six-windows.graph.json', 'test/fixtures/formats/cone-cut.graph.json'];
+	var FILES = [VASE, 'test/fixtures/507/D-six-windows.graph.json', 'test/fixtures/formats/cone-cut.graph.json', 'test/fixtures/poles/cone.graph.json', 'test/fixtures/poles/sphere.graph.json'];
 
 	it("FaceEdges gives the lines Inspect.brep draws, on the result's own mesh and on a view mesh @slow", function () {
 		FILES.forEach(function (file) {
@@ -415,6 +415,120 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 		console.log("      " + vertices + " split vertices over " + engineVertices + " engine vertices; " + apartTotal + " corners have an exact normal apart from their vertex's; the largest angle " + worst.angle.toFixed(4) + " degrees at " + worst.key);
 		console.log("      the validator's warnings and informations by code: " + JSON.stringify(seen));
 		checked.should.be.aboveOrEqual(30);
+	});
+});
+
+// Edges that run into a pole (#302): where a side of a face's domain collapses to a point (a cone's apex, a sphere's pole),
+// a segment of the face's loop that runs along that side is the point itself and no edge, but a natural edge or a seam that
+// only ends there is a real edge, drawn up to the point. A face's loops are its mesh's boundary in (u, v), which zigzags
+// along a pole between the pole and the mesh's first row: those pieces are fan edges of the mesh and stay out.
+describe("the scene (src/scene): edges that run into a pole (#302)", function () {
+	this.timeout(budget(60000));
+
+	// the segments of a lines set, as pairs of points, with their lengths
+	var segments = function (l) {
+		var out = [];
+		for (var i = 0; i < l.indices.length; i += 2) {
+			var a = l.indices[i], b = l.indices[i + 1], p = l.positions;
+			var A = [p[3 * a], p[3 * a + 1], p[3 * a + 2]], B = [p[3 * b], p[3 * b + 1], p[3 * b + 2]];
+			out.push({ a : A, b : B, len : Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) });
+		}
+		return out;
+	};
+	var dist = function (p, q) { return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+	var sum = function (ss) { return ss.reduce(function (t, s) { return t + s.len; }, 0); };
+	var nearest = function (ss, q) { var best = Infinity; ss.forEach(function (s) { best = Math.min(best, dist(s.a, q), dist(s.b, q)); }); return best; };
+
+	// S(u, v) = (u, u v, 0) on the unit square: its side u = 0 collapses to the origin, its sides v = 0 (from the origin to
+	// (1, 0, 0), of length 1) and v = 1 (from the origin to (1, 1, 0), of length sqrt 2) run into that pole, and its side
+	// u = 1 (from (1, 0, 0) to (1, 1, 0), of length 1) does not touch it
+	var wedge = { faces : [{ solid : 0, face : 0, name : 'wedge', reversed : false, loops : [[[0, 0], [1, 0], [1, 1], [0, 1]]],
+		surface : { degreeU : 1, degreeV : 1, knotsU : [0, 0, 1, 1], knotsV : [0, 0, 1, 1], controlPoints : [[[0, 0, 0, 1], [0, 0, 0, 1]], [[1, 0, 0, 1], [1, 1, 0, 1]]] } }] };
+
+	[[null, "every sample a segment"], [1e-3, "thinned to 1e-3 mm"]].forEach(function (c) {
+		it("a face whose side collapses to a pole keeps both real sides that run into it, of lengths 1 and sqrt 2 to 1e-9, " + c[1], function () {
+			var L = lib.FaceEdges.lines(wedge, c[0]);
+			L.trim.indices.length.should.equal(0, "no trim");
+			L.seam.indices.length.should.equal(0, "no seam");
+			var ss = segments(L.natural), v0 = [], v1 = [], u1 = [];
+			ss.forEach(function (s) {
+				s.len.should.be.above(1e-12, "a segment of zero length at " + JSON.stringify(s.a));
+				// nothing along u = 0: both ends at the origin
+				(dist(s.a, [0, 0, 0]) < 1e-12 && dist(s.b, [0, 0, 0]) < 1e-12).should.be.false("a segment along the pole");
+				[s.a, s.b].forEach(function (p) { Math.abs(p[2]).should.be.below(1e-12); });
+				if (Math.abs(s.a[1]) < 1e-12 && Math.abs(s.b[1]) < 1e-12) v0.push(s);
+				else if (Math.abs(s.a[0] - 1) < 1e-12 && Math.abs(s.b[0] - 1) < 1e-12) u1.push(s);
+				else if (Math.abs(s.a[1] - s.a[0]) < 1e-12 && Math.abs(s.b[1] - s.b[0]) < 1e-12) v1.push(s);
+				else throw new Error("a segment on no side of the face: " + JSON.stringify(s));
+			});
+			Math.abs(sum(v0) - 1).should.be.below(1e-9, "the side v = 0");
+			Math.abs(sum(v1) - Math.SQRT2).should.be.below(1e-9, "the side v = 1");
+			Math.abs(sum(u1) - 1).should.be.below(1e-9, "the side u = 1");
+			// both run all the way into the pole
+			nearest(v0, [0, 0, 0]).should.be.below(1e-12);
+			nearest(v1, [0, 0, 0]).should.be.below(1e-12);
+			Math.abs(L.lengths[0].natural - (2 + Math.SQRT2)).should.be.below(1e-9, "the face's natural length");
+		});
+	});
+
+	var evaluate = function (name) {
+		var file = 'test/fixtures/poles/' + name + '.graph.json', graph = new lib.Graph(), r = graph.evaluate(doc(file), { output : name });
+		return { name : name, graph : graph, r : r, R : r.result, key : file + '#' + name };
+	};
+	// the scene's part (Parts.of on the view mesh, as the engine sends it), with its edges and seams
+	var scene = function (e) { return lib.Scenes.parts(lib.Parts.of(e.name, e.r, lib.Meshes.view(e.graph, e.r)).scene)[0]; };
+	var floats = function (set) { return segments({ positions : Array.from(set.position), indices : Array.from(set.index) }); };
+
+	it("a cone's seam runs from its rim into its apex, a straight line of length sqrt(15^2 + 30^2) to 1e-9, and no line crosses its faces", function () {
+		var e = evaluate('cone'), L = lib.FaceEdges.lines(e.R, null), apex = [0, 0, 30];
+		var side = e.R.faces.map(function (f) { return f.name; }).indexOf('side');
+		side.should.be.aboveOrEqual(0);
+		Math.abs(L.lengths[side].seam - Math.hypot(15, 30)).should.be.below(1e-9, "the side's seam");
+		var seams = segments(L.seam);
+		nearest(seams, apex).should.be.below(1e-9, "the seam reaches the apex");
+		// every seam point lies on the line from the rim (15, 0, 0) to the apex, or on the bottom's radius (z = 0) to the rim
+		seams.forEach(function (s) { [s.a, s.b].forEach(function (p) { Math.abs(p[1]).should.be.below(1e-9); Math.min(Math.abs(p[0] / 15 + p[2] / 30 - 1), Math.abs(p[2])).should.be.below(1e-9); }); });
+		['trim', 'natural', 'seam'].forEach(function (k) { segments(L[k]).forEach(function (s) { s.len.should.be.above(1e-12, k + ": a segment of zero length"); }); });
+		// the natural edges are the rim: every point at z = 0, 15 from the axis
+		segments(L.natural).forEach(function (s) { [s.a, s.b].forEach(function (p) { Math.abs(p[2]).should.be.below(1e-9); Math.abs(Math.hypot(p[0], p[1]) - 15).should.be.below(1e-9); }); });
+		// the mesh's fan edges at the apex and at the bottom's centre are no lines: an untrimmed cone has no trim
+		L.trim.indices.length.should.equal(0, "trim segments");
+		// the scene the engine sends has the seam into the apex too (float32)
+		var part = scene(e);
+		nearest(floats(part.seams), apex).should.be.below(1e-5, "the scene's seam reaches the apex");
+		part.edges.index.length.should.be.above(0);
+		console.log("      " + e.key + ": side seam " + L.lengths[side].seam.toFixed(9) + " mm, " + seams.length + " seam segments, 0 trims; the scene's seam ends " + nearest(floats(part.seams), apex).toExponential(2) + " mm from the apex");
+	});
+
+	it("a sphere's seam runs from pole to pole, every point 15 from the centre to 1e-9, its length the half circle's to 1e-4, and no line crosses its face", function () {
+		var e = evaluate('sphere'), L = lib.FaceEdges.lines(e.R, null), south = [0, 0, 0], north = [0, 0, 30], centre = [0, 0, 15];
+		var seams = segments(L.seam);
+		nearest(seams, south).should.be.below(1e-9, "the seam reaches the pole at z = 0");
+		nearest(seams, north).should.be.below(1e-9, "the seam reaches the pole at z = 30");
+		seams.forEach(function (s) {
+			s.len.should.be.above(1e-12, "a segment of zero length");
+			[s.a, s.b].forEach(function (p) { Math.abs(dist(p, centre) - 15).should.be.below(1e-9); Math.abs(p[1]).should.be.below(1e-9); });
+		});
+		// chords of the half circle: a little shorter than pi r, never longer
+		var half = Math.PI * 15;
+		L.lengths[0].seam.should.be.belowOrEqual(half + 1e-9);
+		L.lengths[0].seam.should.be.above(half * (1 - 1e-4));
+		L.trim.indices.length.should.equal(0, "trim segments");
+		L.natural.indices.length.should.equal(0, "natural segments");
+		var part = scene(e), fl = floats(part.seams);
+		nearest(fl, south).should.be.below(1e-5, "the scene's seam reaches the pole at z = 0");
+		nearest(fl, north).should.be.below(1e-5, "the scene's seam reaches the pole at z = 30");
+		console.log("      " + e.key + ": seam " + L.lengths[0].seam.toFixed(6) + " mm against pi r = " + half.toFixed(6) + ", " + seams.length + " segments, 0 trims");
+	});
+
+	it("Inspect.brep draws the cone's and the sphere's lines into the pole, the ones FaceEdges gives", function () {
+		['cone', 'sphere'].forEach(function (name) {
+			var e = evaluate(name), view = lib.Inspect.brep(e.R, 'brep'), L = lib.FaceEdges.lines(e.R, null);
+			var seam = view.layers.filter(function (l) { return l.name == 'Seams'; })[0];
+			seam.positions.should.eql(L.seam.positions);
+			seam.indices.should.eql(L.seam.indices);
+			nearest(segments(seam), [0, 0, 30]).should.be.below(1e-9, name + ": Inspect's seam reaches the point at z = 30");
+		});
 	});
 });
 

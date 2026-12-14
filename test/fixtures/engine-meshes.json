@@ -1,14 +1,14 @@
 {
  "editor/samples/art-nouveau-vase.graph.json#vase": {
-  "analysis": "860dbc56cc3ff45a",
-  "view": "7d3fa4f810000f4d",
-  "volume": 48165.42710400669,
+  "analysis": "567cd146a20b1de2",
+  "view": "b7c937b5efa348ba",
+  "volume": 47879.14566115124,
   "verdict": "unproven",
   "reasons": [
    "the intersections of the 4 operands are not proven complete (evaluate with certify to prove them)"
   ],
   "looks": null,
-  "stl": "30a6e161760fd594"
+  "stl": "568a98c4db44fa83"
  },
  "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
   "analysis": "9bc3677d4fd1d46e",
@@ -42,6 +42,28 @@
   ],
   "looks": null,
   "stl": "de3523599918bfb1"
+ },
+ "editor/samples/sketched-plate-chamfer.graph.json#plate": {
+  "analysis": "0b7651571a2c8415",
+  "view": "a491552452b32dc2",
+  "volume": 13627.681469282039,
+  "verdict": "buildable",
+  "reasons": [
+   "passes every check"
+  ],
+  "looks": null,
+  "stl": "11b6139b64602b22"
+ },
+ "editor/samples/sketched-plate.graph.json#plate": {
+  "analysis": "fb925f1b916a7a21",
+  "view": "9b1903132a82a498",
+  "volume": 13771.681469282043,
+  "verdict": "buildable",
+  "reasons": [
+   "passes every check"
+  ],
+  "looks": null,
+  "stl": "1a20093d2f18385a"
  },
  "editor/samples/tulip-lamp.graph.json#lamp": {
   "analysis": "4d4c4488168a9f48",
