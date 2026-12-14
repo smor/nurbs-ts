@@ -67,8 +67,8 @@ the engine's number, in millimetres.
 * **Edges and seams** are the exact boundaries of the faces, sampled to the view mesh's chordal tolerance: trims and
   natural edges are one LINES primitive, seams another, each with its own material (`#111827` and `#0891b2`). Each
   segment of a face's loop in (u, v) is sampled first at the surface's knots it crosses, then by halving each piece
-  until it is within a quarter of the tolerance of its chord, and the lines are thinned (Douglas and Peucker) to the
-  other three quarters, so that every point of the boundary lies within the tolerance of the lines (#303). Inspect
+  until its points tested lie within a quarter of the tolerance of its chord, and the lines are thinned (Douglas and Peucker) to the
+  other three quarters, so that the boundary lies within the tolerance of the lines (#303; the limit "Edges tested at points" below). Inspect
   draws the same samples unthinned, refined to the view tolerance (0.1 mm). Where a
   side of a face's domain collapses to a point (a cone's apex, a sphere's pole), a natural edge or a seam that runs into
   that point is drawn all the way to it (#302); the collapsed side itself is no line.
@@ -268,10 +268,12 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
   that tests the normal for zero length will not find those.
 * **Looks.** Band and motif looks are in the mesh's extras only: a generic viewer shows the material looks and nothing else.
 * **Edges and seams** are samples of the exact boundaries, thinned to the view mesh's chordal tolerance, not the exact curves.
-* **Edges tested at the middle of each piece.** `FaceEdges` samples each boundary segment from the surface's knots along
-  it and halves a piece while the boundary's point at its middle lies beyond the tolerance of its chord (#303). A piece
-  whose boundary leaves its chord elsewhere but comes back to it at its very middle (an inflection there) is not halved.
-  Within one knot span the boundary is one smooth polynomial piece, so this needs a piece about as long as the wiggle.
+* **Edges tested at points.** `FaceEdges` samples each boundary segment from the surface's knots along it and cuts a
+  piece while the boundary's point at its middle (a piece of degree two) or at 1/4, 1/2 or 3/4 of it (of higher degree)
+  lies beyond the tolerance of its chord (#303). That is exact for a polynomial piece of degree up to four, but it is a
+  test at points, not a bound: a piece of higher degree (a diagonal trim across a bicubic face is of degree six) or
+  with rational weights can stray between the points by more than the tolerance. A bound from the piece's control
+  polygon would close it.
 * **Trims that run into a pole.** A face's loops are its mesh's boundary in (u, v), and along a side collapsed to a point
   they zigzag between the point and the mesh's first row: those pieces are fan edges of the mesh, and `FaceEdges` cannot
   tell them from a trim curve that really runs into the point (a cut through a cone's apex). It keeps a segment that ends

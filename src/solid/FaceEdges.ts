@@ -29,10 +29,10 @@ export interface FaceEdgeLines {
 const SIDE_TOLERANCE = FACE_SIDE_TOLERANCE;
 const POLE_TOLERANCE = FACE_POLE_TOLERANCE;
 const POLE_STEPS = 6;
-// A piece of a boundary segment is halved at most this many times below the knot span it starts from (a piece of 2^-30
-// of a span): the refinement then ends on a boundary that no chord can follow (a corner, a NaN), and on any other it
-// meets the tolerance long before (#303).
-const REFINE_DEPTH = 30;
+// A piece of a boundary segment is quartered at most this many times below the knot span it starts from (a piece of
+// 4^-15, about 1e-9, of a span): the refinement then ends on a boundary that no chord can follow (a corner, a NaN), and
+// on any other it meets the tolerance long before (#303).
+const REFINE_DEPTH = 15;
 // The share of the tolerance asked that the samples take when the lines are thinned: a thinned chord lies within the
 // rest of the tolerance of the samples it skips, and each piece between those within this share of the boundary, so that
 // the thinned lines stay within the whole tolerance of the boundary (#303; ShellMesher's EDGE_SHARE splits its tolerance
@@ -41,9 +41,10 @@ const REFINE_DEPTH = 30;
 // places), for a few more evaluations of the surface.
 const SAMPLE_SHARE = 0.25;
 // The working arrays of the refinement (FaceEdges.refine): the knots a segment crosses, and the stack of pieces still to
-// sample (at most REFINE_DEPTH + 1 deep), kept from one segment to the next.
+// sample (each quartering adds three: at most 3 REFINE_DEPTH + 1 deep), kept from one segment to the next. They are
+// reused, so the refinement is not reentrant (it calls nothing that could call it back).
 const BREAKS : Array<number> = [];
-const STACK_T = new Float64Array( REFINE_DEPTH + 2 ), STACK_DEPTH = new Int32Array( REFINE_DEPTH + 2 );
+const STACK_T = new Float64Array( 3 * REFINE_DEPTH + 2 ), STACK_DEPTH = new Int32Array( 3 * REFINE_DEPTH + 2 );
 const STACK_P : Array<Point> = [];
 const ZERO_LENGTH = FACE_EDGE_ZERO_LENGTH;
 const JOIN_TOLERANCE = FACE_EDGE_JOIN_TOLERANCE;
@@ -165,13 +166,13 @@ export class FaceEdges {
      *
      * Each segment of a loop is a straight line from a to c in (u, v), and in space the curve S(a + (c - a) t), t in
      * [0, 1]. It is sampled to the chordal tolerance (`FaceEdges.samples`): first at the surface's knots along it, so
-     * that every knot span gets a sample at each end, then by halving each piece until the curve's point at the middle
-     * of the piece lies within the tolerance of its chord (#303).
+     * that every knot span gets a sample at each end, then by cutting each piece until the curve's point at its middle
+     * (of degree two) or at 1/4, 1/2 and 3/4 of it (of higher degree) lie within the tolerance of its chord (#303).
      *
      * @param r the result
      * @param tol null: the samples are within the view mesh's chordal tolerance (`ShellMesher.tolerance( "view" )`,
      *     0.1 mm), and every sample is one segment (the lines `Inspect.brep` draws on the result's own mesh). A length
-     *     in mm: the samples are within a quarter of it, and each run of one kind is one polyline thinned by Douglas and
+     *     in mm, positive (anything else is refused): the samples are within a quarter of it, and each run of one kind is one polyline thinned by Douglas and
      *     Peucker to the other three quarters, so that the lines stay within it of the boundary (the lines `Inspect.brep` draws on a
      *     lean export mesh, without the micrometre rounding that is the view's)
      */
@@ -179,6 +180,7 @@ export class FaceEdges {
         const layers : { trim : EdgeLines, natural : EdgeLines, seam : EdgeLines } = { trim : { positions : [], indices : [] }, natural : { positions : [], indices : [] }, seam : { positions : [], indices : [] } };
         // the chordal tolerance of the samples: the view mesh's (0.1 mm) for the unthinned lines; a share of the one asked
         // for thinned lines, the rest for the thinning (SAMPLE_SHARE)
+        if (tol != null && !(tol > 0)) throw new Error( "FaceEdges.lines: the tolerance must be a positive length, not " + String( tol ) );
         const chord = tol == null ? ShellMesher.tolerance( "view" ).chordal : SAMPLE_SHARE * tol;
         const thinTol = tol == null ? 0 : tol - chord;
         // (the samples of one segment, reused from one segment to the next)
@@ -227,7 +229,7 @@ export class FaceEdges {
                 // the segment is a curve in space, S(a + (c - a) t): sample it to the chordal tolerance, from the knots (#303)
                 let prev : Point = lastUv != null && lastP != null && lastUv[0] === a[0] && lastUv[1] === a[1] ? lastP : at( a[0], a[1] );
                 ts.length = 0; ps.length = 0;
-                FaceEdges.refine( at, s.knotsU, s.knotsV, a, c, prev, chord, ts, ps );
+                FaceEdges.refine( at, s.knotsU, s.knotsV, a, c, prev, chord, FaceEdges.degree( s, a, c ), ts, ps );
                 for (let j = 1; j < ps.length; j++) {
                     const p = item( ps, j );
                     const len = dist3( prev, p );
@@ -253,23 +255,27 @@ export class FaceEdges {
      * The parameters t in [0, 1] at which `FaceEdges.lines` samples the boundary segment from a to c of a face's domain,
      * the curve S(a + (c - a) t) in space, in order from 0 to 1 (#303). They start at 0, 1 and every knot of the surface
      * that the segment crosses strictly inside, in u or in v, so that every knot span along it is sampled at both of
-     * its ends: within one span the curve is a single rational polynomial piece. Each piece [t0, t1] is then halved at
-     * its middle while the point there lies farther than `tol` from the chord between the points at t0 and t1, and at
-     * most `REFINE_DEPTH` times: adaptive subdivision until each piece is flat to the tolerance (Lane and Riesenfeld, "A
-     * theoretical development for the computer generation and display of piecewise polynomial surfaces", IEEE Transactions
-     * on Pattern Analysis and Machine Intelligence 2(1), 1980), with the boundary sampled to the tolerance as in Piegl and
-     * Tiller, "Geometry-based triangulation of trimmed NURBS surfaces", Computer-Aided Design 30(1), 1998. The test reads the middle only:
-     * the height of a short piece of a smooth curve over its chord is about h^2 |C''| / 8 there and nearly as large
-     * across it, but a piece with an inflection at its very middle can stray farther elsewhere than at the middle.
+     * its ends: within one span the curve is a single rational polynomial piece, of degree n (the surface's degree in u if
+     * u moves, plus its degree in v if v moves). A piece of degree one is straight and is left at that. A piece of
+     * degree two is halved while its middle lies farther than `tol` from the chord between its ends: a parabola strays
+     * from its chord the most at its middle, t (1 - t) times a fixed vector. A piece of higher degree is cut into its
+     * four quarters while one of its points at 1/4, 1/2 and 3/4 lies farther than `tol` from its chord: a curve that bends
+     * both ways (an S) can cross its chord at its middle, and a polynomial curve of degree at most four that meets its
+     * chord at the three points (and at both ends) is that chord. Either is done at most `REFINE_DEPTH` times, and the
+     * points tested become samples when the piece is cut. It is a test at points, not a bound: a piece of degree five
+     * or more, or with rational weights (a circle's parameter is not its angle), can still stray between them, by less
+     * as the pieces shrink. The boundary is sampled to the tolerance first, as in Piegl and
+     * Tiller, "Geometry-based triangulation of trimmed NURBS surfaces", Computer-Aided Design 30(1), 1998.
      *
      * @param s the face's surface
      * @param a the segment's start in (u, v)
      * @param c the segment's end in (u, v)
-     * @param tol the chordal tolerance, a length in mm
+     * @param tol the chordal tolerance, a positive length in mm (anything else is refused)
      */
     public static samples( s : NurbsSurfaceData, a : [number, number], c : [number, number], tol : number ) : Array<number> {
+        if (!(tol > 0)) throw new Error( "FaceEdges.samples: the tolerance must be a positive length, not " + String( tol ) );
         const at = pointsOf( s ), ts : Array<number> = [], ps : Array<Point> = [];
-        FaceEdges.refine( at, s.knotsU, s.knotsV, a, c, at( a[0], a[1] ), tol, ts, ps );
+        FaceEdges.refine( at, s.knotsU, s.knotsV, a, c, at( a[0], a[1] ), tol, FaceEdges.degree( s, a, c ), ts, ps );
         return ts;
     }
 
@@ -278,8 +284,10 @@ export class FaceEdges {
     // one at t = 1 is at( c ), so that a loop's next segment starts on the very same point. The
     // pieces still to sample are kept on the working stack below, not in objects: the walk calls this for every segment.
     private static refine( at : ( u : number, v : number ) => Point, knotsU : Array<number>, knotsV : Array<number>, a : Uv, c : Uv,
-                           p0 : Point, tol : number, ts : Array<number>, ps : Array<Point> ) : void {
+                           p0 : Point, tol : number, degree : number, ts : Array<number>, ps : Array<Point> ) : void {
         const a0 = a[0], a1 = a[1], du = c[0] - a0, dv = c[1] - a1;
+        // (see FaceEdges.samples: one point of a piece of degree two at most, three of a piece of higher degree)
+        const straight = degree <= 1, quarters = degree >= 3;
         // the knots crossed strictly inside, as parameters of the segment, in order (most segments, a mesh's boundary
         // edges, cross none)
         const breaks = BREAKS; breaks.length = 0;
@@ -288,22 +296,32 @@ export class FaceEdges {
         breaks.push( 1 );
         ts.push( 0 ); ps.push( p0 );
         let t0 = 0, q0 = p0;
-        // the right ends of the pieces still to sample, the nearest on top: the piece [t0, top] is halved or taken
+        // the right ends of the pieces still to sample, the nearest on top: the piece [t0, top] is quartered or taken
         const sT = STACK_T, sP = STACK_P, sD = STACK_DEPTH;
         for (let b = 0; b < breaks.length; b++) {
             const tb = f64( breaks, b );
             if (!(tb > t0)) continue;
             const pb = tb == 1 ? at( c[0], c[1] ) : at( a0 + du * tb, a1 + dv * tb );
-            const tm = 0.5 * (t0 + tb), pm = at( a0 + du * tm, a1 + dv * tm );
-            // (most pieces are flat at once: taken without the stack)
-            if (!(FaceEdges.height( pm, q0, pb ) > tol)) { ts.push( tb ); ps.push( pb ); t0 = tb; q0 = pb; continue; }
-            let top = 1; sT[0] = tb; sP[0] = pb; sD[0] = 1; sT[1] = tm; sP[1] = pm; sD[1] = 1;
+            // a piece along a direction of degree one, inside one knot span, is a straight line: taken as it is
+            if (straight) { ts.push( tb ); ps.push( pb ); t0 = tb; q0 = pb; continue; }
+            let top = 0; sT[0] = tb; sP[0] = pb; sD[0] = 0;
             while (top >= 0) {
-                const t1 = f64( sT, top ), p1 = item( sP, top ), depth = num( sD, top );
-                const tm = 0.5 * (t0 + t1), pm = at( a0 + du * tm, a1 + dv * tm );
-                if (depth < REFINE_DEPTH && FaceEdges.height( pm, q0, p1 ) > tol) {
+                const t1 = f64( sT, top ), p1 = item( sP, top ), depth = num( sD, top ), h = 0.25 * (t1 - t0);
+                const t2 = t0 + 2 * h, qb = at( a0 + du * t2, a1 + dv * t2 ), far = depth < REFINE_DEPTH && FaceEdges.height( qb, q0, p1 ) > tol;
+                if (!quarters) {
+                    // degree two at most along the segment: the middle alone, halved
+                    if (far) { sD[top] = depth + 1; top++; sT[top] = t2; sP[top] = qb; sD[top] = depth + 1; }
+                    else { top--; ts.push( t1 ); ps.push( p1 ); t0 = t1; q0 = p1; }
+                    continue;
+                }
+                const t3 = t0 + 3 * h, tq = t0 + h;
+                const qa = at( a0 + du * tq, a1 + dv * tq ), qc = at( a0 + du * t3, a1 + dv * t3 );
+                if (far || (depth < REFINE_DEPTH && (FaceEdges.height( qa, q0, p1 ) > tol || FaceEdges.height( qc, q0, p1 ) > tol))) {
+                    // the four quarters, the first on top, each with its points already evaluated
                     sD[top] = depth + 1;
-                    top++; sT[top] = tm; sP[top] = pm; sD[top] = depth + 1;
+                    top++; sT[top] = t3; sP[top] = qc; sD[top] = depth + 1;
+                    top++; sT[top] = t2; sP[top] = qb; sD[top] = depth + 1;
+                    top++; sT[top] = tq; sP[top] = qa; sD[top] = depth + 1;
                 } else {
                     top--;
                     ts.push( t1 ); ps.push( p1 );
@@ -311,6 +329,13 @@ export class FaceEdges {
                 }
             }
         }
+    }
+
+    // The polynomial degree of the segment from a to c within a knot span, S(a + (c - a) t) as a function of t: the
+    // surface's degree in u if u moves, plus its degree in v if v moves. Degree one is a straight line in space (with
+    // weights, a rational line, still on its chord), so the knots alone sample it exactly.
+    private static degree( s : NurbsSurfaceData, a : Uv, c : Uv ) : number {
+        return (a[0] === c[0] ? 0 : s.degreeU) + (a[1] === c[1] ? 0 : s.degreeV);
     }
 
     // The distinct knots x strictly between x0 and x0 + dx, as (x - x0) / dx, pushed onto `out` (found by bisection: a

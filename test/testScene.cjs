@@ -277,7 +277,7 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 					checked++;
 				}
 			});
-			// enough vertices to mean something: since #303 the sphere's seam is 16 chords within 0.1 mm (it was 96 on the
+			// enough vertices to mean something: since #303 the sphere's seam is 32 chords within 0.1 mm (it was 96 on the
 			// old grid), so the floor per file is 20 and the floor of all the files together is 100 per file
 			checked.should.be.above(20, e.key + ': enough vertices to mean something');
 			total += checked;
@@ -606,7 +606,7 @@ describe("the scene (src/scene): edges sampled to the chordal tolerance, from th
 		});
 	});
 
-	it("chordal: FaceEdges.samples starts at every knot the segment crosses, in u and in v, and halves no straight piece", function () {
+	it("chordal: FaceEdges.samples starts at every knot the segment crosses, in u and in v, and cuts no straight piece", function () {
 		var s = bumped.faces[0].surface;
 		// along the bumped side: 0, the three knots inside, 1, and nothing else, as every piece is straight
 		var ts = lib.FaceEdges.samples(s, [0, 0], [1, 0], TOL);
@@ -617,6 +617,34 @@ describe("the scene (src/scene): edges sampled to the chordal tolerance, from th
 		[0.002, 0.001].forEach(function (k) { d.some(function (t) { return Math.abs(at(t) - k) < 1e-15; }).should.be.true("a sample at the knot u = " + k); });
 		// a segment inside one knot span is a straight line on this face: its two ends only
 		lib.FaceEdges.samples(s, [0.2, 0.1], [0.9, 0.8], TOL).should.eql([0, 1]);
+	});
+
+	// A face of one knot span, cubic in u, whose side v = 0 is a symmetric S through its chord's middle (control points
+	// (0, 0), (100/3, 30), (200/3, -30), (100, 0)): the middle of the span lies on the chord, the S strays 8.66 mm from it
+	// (the reviewer's case on #303). The exact side is the Bezier curve itself (de Casteljau, Piegl and Tiller, "The NURBS
+	// Book", 2nd ed., Springer 1997, section 1.3)
+	var S_PTS = [[0, 0], [100 / 3, 30], [200 / 3, -30], [100, 0]];
+	var sface = { faces : [{ solid : 0, face : 0, name : 's', reversed : false, loops : [[[0, 0], [1, 0], [1, 1], [0, 1]]],
+		surface : { degreeU : 3, degreeV : 1, knotsU : [0, 0, 0, 0, 1, 1, 1, 1], knotsV : [0, 0, 1, 1],
+			controlPoints : S_PTS.map(function (p) { return [[p[0], p[1], 0, 1], [p[0], p[1] + 80, 0, 1]]; }) } }] };
+	var bezier = function (t) { var m = 1 - t, b = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t]; return [0, 1].map(function (k) { return b.reduce(function (acc, w, i) { return acc + w * S_PTS[i][k]; }, 0); }).concat([0]); };
+
+	[[TOL, "thinned"], [null, "unthinned"], [0.01, "thinned to 0.01 mm"]].forEach(function (c) {
+		it("chordal: a side that bends both ways across one knot span, crossing its chord at the middle, is drawn within the tolerance at 10 000 points, " + c[1], function () {
+			var tol = c[0] == null ? TOL : c[0], L = lib.FaceEdges.lines(sface, c[0]);
+			var side0 = segments(L.natural).filter(function (s) { return s.a[1] < 40 && s.b[1] < 40 && !(Math.abs(s.a[0]) < 1e-9 && Math.abs(s.b[0]) < 1e-9) && !(Math.abs(s.a[0] - 100) < 1e-9 && Math.abs(s.b[0] - 100) < 1e-9); });
+			var gap = gapOf(side0, bezier, 10000);
+			gap.should.be.belowOrEqual(tol, "the largest gap between the S and its line");
+			side0.length.should.be.above(2);
+			console.log("      " + c[1] + ": " + side0.length + " segments, the largest gap " + gap.toExponential(2) + " mm (the S strays 8.66 mm from its chord)");
+		});
+	});
+
+	it("chordal: a tolerance that is not a positive length is refused, by FaceEdges.lines and FaceEdges.samples", function () {
+		[0, -0.1, NaN].forEach(function (t) {
+			(function () { lib.FaceEdges.lines(bumped, t); }).should.throw(/positive length/);
+			(function () { lib.FaceEdges.samples(bumped.faces[0].surface, [0, 0], [1, 0], t); }).should.throw(/positive length/);
+		});
 	});
 
 	// A cylinder of radius 50 and height 20, its circles rational quadratics (Piegl and Tiller, "The NURBS Book", 2nd ed.,
@@ -678,7 +706,8 @@ describe("the scene (src/scene): edges sampled to the chordal tolerance, from th
 			f.loops.forEach(function (loop) {
 				loop.forEach(function (a, k) {
 					var c = loop[(k + 1) % loop.length], pa = bits(a), pc = bits(c);
-					if (pa & pc) return;
+					// (a loop of one point is a segment from it to itself: nothing to draw)
+					if ((pa & pc) || (a[0] === c[0] && a[1] === c[1])) return;
 					var oa = on(a), oc = on(c), alongU = oa[0] && oc[0] && Math.abs(a[0] - c[0]) < eps, alongV = oa[1] && oc[1] && Math.abs(a[1] - c[1]) < eps;
 					var kind = alongU || alongV ? ((alongU && per[0]) || (alongV && per[1]) ? 'seam' : 'natural') : 'trim';
 					if ((pa | pc) && kind == 'trim') return;
@@ -690,13 +719,16 @@ describe("the scene (src/scene): edges sampled to the chordal tolerance, from th
 		return worst;
 	};
 
-	it("chordal: the vase's, six windows' and the wall bracket's lines lie within 0.1 mm of every boundary they draw, at 64 points per segment of a loop @slow", function () {
+	it("chordal: the lines of the vase, every output of six windows and the wall bracket lie within 0.1 mm of every boundary they draw, at 64 points per segment of a loop @slow", function () {
 		[VASE, 'test/fixtures/507/D-six-windows.graph.json', 'editor/samples/wall-bracket.graph.json'].forEach(function (file) {
-			var d = doc(file), out = Object.keys(d.outputs)[0], Rr = new lib.Graph().evaluate(d, { output : out }).result;
-			var L = lib.FaceEdges.lines(Rr, TOL), n = function (l) { return l.indices.length / 2; };
-			var gap = drawnGap(Rr, L, 64);
-			gap.should.be.belowOrEqual(TOL, file + ": the largest gap");
-			console.log("      " + file + '#' + out + ": " + n(L.trim) + " trim, " + n(L.natural) + " natural, " + n(L.seam) + " seam segments thinned to " + TOL + " mm, the largest gap " + gap.toExponential(2) + " mm");
+			var d = doc(file), graph = new lib.Graph();
+			Object.keys(d.outputs).forEach(function (out) {
+				var Rr = graph.evaluate(d, { output : out }).result;
+				var L = lib.FaceEdges.lines(Rr, TOL), n = function (l) { return l.indices.length / 2; };
+				var gap = drawnGap(Rr, L, 64);
+				gap.should.be.belowOrEqual(TOL, file + ": the largest gap");
+				console.log("      " + file + '#' + out + ": " + n(L.trim) + " trim, " + n(L.natural) + " natural, " + n(L.seam) + " seam segments thinned to " + TOL + " mm, the largest gap " + gap.toExponential(2) + " mm");
+			});
 		});
 	});
 });
