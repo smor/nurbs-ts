@@ -367,7 +367,9 @@ describe('check pages: the configurator (#411)', function () {
 			fs.renameSync(path.join(fake, 'dist', 'index.js'), path.join(fake, 'dist', 'index-real.js'));
 			fs.writeFileSync(path.join(fake, 'dist', 'index.js'), "export * from './index-real.js';\nimport { Graph as Real } from './index-real.js';\n" +
 				'export class Graph extends Real {\n\tevaluate(doc, o) {\n\t\tconst r = super.evaluate(doc, o);\n\t\tif (doc.nodes.w.in.value > 50) r.result.report = { ...r.result.report, volume: r.result.report.volume + 1 };\n\t\treturn r;\n\t}\n}\n');
-			fs.writeFileSync(path.join(fake, 'package.json'), '{ "type": "module" }\n');
+			// the library imports its own subpaths by name (nurbs-ts/sketch, #323), so the copy carries the package's name and exports
+			var real = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+			fs.writeFileSync(path.join(fake, 'package.json'), JSON.stringify({ name : real.name, type : 'module', exports : real.exports }, null, '\t') + '\n');
 			fs.symlinkSync(path.join(root, 'node_modules'), path.join(fake, 'node_modules'));
 			var git = function () { return cp.execFileSync('git', Array.prototype.slice.call(arguments), { cwd : fake, encoding : 'utf8', env : Object.fromEntries(Object.entries(process.env).filter(function (e) { return !e[0].startsWith('GIT_'); })) }); };
 			git('init', '-q');

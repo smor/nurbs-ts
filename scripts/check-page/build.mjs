@@ -85,7 +85,7 @@ export function inlineScript(text) {
 /**
  * One build's library for the configurator (#411): esbuild on configurator-worker.mjs, its import of the library
  * (`../../dist/index.js`) pointed at `<root>/dist/index.js`, as a minified IIFE for a worker. The metafile is checked: every input under a
- * `dist/` folder must be that root's, so the page never runs one build's library under the other's name. Returns the
+ * `dist/` folder must lie inside that root (its own dist/, or its packages' dist/, which the library imports since #323), so the page never runs one build's library under the other's name. Returns the
  * bundle's text and its size in bytes (UTF-8).
  * @param root the build's root (its dist/ built: `npm run build`)
  */
@@ -99,7 +99,7 @@ export async function configuratorBundle(root) {
 		write: false, metafile: true, platform: 'browser', target: 'es2020', logLevel: 'silent', absWorkingDir: root });
 	for (const input of Object.keys(result.metafile.inputs)) {
 		const abs = path.resolve(root, input);
-		if (abs.split(path.sep).includes('dist') && !abs.startsWith(path.join(root, 'dist') + path.sep)) throw new Error(`refused: the library bundled for ${root} reads ${abs}, another build's file`);
+		if (abs.split(path.sep).includes('dist') && !abs.startsWith(root + path.sep)) throw new Error(`refused: the library bundled for ${root} reads ${abs}, another build's file`);
 	}
 	const text = inlineScript(result.outputFiles[0].text);
 	return { text, bytes: Buffer.byteLength(text) };
