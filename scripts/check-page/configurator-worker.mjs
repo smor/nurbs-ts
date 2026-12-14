@@ -1,5 +1,6 @@
-// The configurator's worker (#411): one build's library, bundled by build.mjs (`configuratorBundle`) with the import
-// `nurbs-ts-build` pointed at that build's dist/index.js, and run in the page from a Blob URL. It evaluates a document
+// The configurator's worker (#411): one build's library, bundled by build.mjs (`configuratorBundle`) with its import of
+// the library (this checkout's dist/index.js as written) pointed at that build's dist/index.js, and run in the page from a
+// Blob URL. It evaluates a document
 // with `new Graph().evaluate()` and measures it exactly as data.mjs `measure` does in Node (the volume is the result's
 // report, closedness and genus are `checkClosedManifold` of the result's mesh), so the page's numbers are Node's.
 //
@@ -9,7 +10,7 @@
 //   { kind: 'stl', seq, name }          -> { kind: 'stl', seq, data, triangles } or { kind: 'stl', seq, error }
 // One Graph is kept for the worker's life, so its cache serves the next edit; the page cancels an evaluation that is
 // still running by ending the worker and starting a new one.
-import * as lib from 'nurbs-ts-build';
+import * as lib from '../../dist/index.js';
 
 let graph = new lib.Graph(), last = null;
 

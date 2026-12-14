@@ -88,8 +88,8 @@ npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --g
 The documents named without an option may then be left out: the page has the band alone.
 
 - **Both builds, in the browser.** Each build's library (this one's `dist/`, and the `--before` build's when one is given)
-  is bundled by esbuild into the page (`configurator-worker.mjs`, `configuratorBundle` in build.mjs: its import
-  `nurbs-ts-build` is pointed at that root's `dist/index.js`, and a bundle that reads another root's `dist/` is refused).
+  is bundled by esbuild into the page (`configurator-worker.mjs`, `configuratorBundle` in build.mjs: its import of the
+  library is pointed at that root's `dist/index.js`, and a bundle that reads another root's `dist/` is refused).
   In the page each runs in a worker made from a Blob URL, and evaluates the document with `new Graph().evaluate()`,
   measured as `data.mjs` measures it in Node: the volume is the result's report, closed and holes are
   `checkClosedManifold` of the result's mesh. The page loads nothing for the band from the network (the fonts and the

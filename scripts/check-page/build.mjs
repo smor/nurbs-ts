@@ -82,8 +82,8 @@ export function inlineScript(text) {
 }
 
 /**
- * One build's library for the configurator (#411): esbuild on configurator-worker.mjs, its import `nurbs-ts-build`
- * pointed at `<root>/dist/index.js`, as a minified IIFE for a worker. The metafile is checked: every input under a
+ * One build's library for the configurator (#411): esbuild on configurator-worker.mjs, its import of the library
+ * (`../../dist/index.js`) pointed at `<root>/dist/index.js`, as a minified IIFE for a worker. The metafile is checked: every input under a
  * `dist/` folder must be that root's, so the page never runs one build's library under the other's name. Returns the
  * bundle's text and its size in bytes (UTF-8).
  * @param root the build's root (its dist/ built: `npm run build`)
@@ -92,7 +92,9 @@ export async function configuratorBundle(root) {
 	root = path.resolve(root);
 	const index = path.join(root, 'dist', 'index.js');
 	if (!existsSync(index)) throw new Error(`refused: ${root} has no build (dist/index.js): run npm run build there`);
-	const result = await build({ entryPoints: [ path.join(here, 'configurator-worker.mjs') ], alias: { 'nurbs-ts-build': index }, bundle: true, format: 'iife', minify: true,
+	const entry = path.join(here, 'configurator-worker.mjs');
+	const library = { name: 'library', setup(b) { b.onResolve({ filter: /^\.\.\/\.\.\/dist\/index\.js$/ }, a => a.importer === entry ? { path: index } : undefined); } };
+	const result = await build({ entryPoints: [ entry ], plugins: [ library ], bundle: true, format: 'iife', minify: true,
 		write: false, metafile: true, platform: 'browser', target: 'es2020', logLevel: 'silent', absWorkingDir: root });
 	for (const input of Object.keys(result.metafile.inputs)) {
 		const abs = path.resolve(root, input);
