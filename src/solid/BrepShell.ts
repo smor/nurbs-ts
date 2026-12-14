@@ -109,7 +109,7 @@ export class ShellBuilder {
             if (c == null) { c = new NurbsSurfaceData( s.degreeU, s.degreeV, s.knotsU, s.knotsV, s.controlPoints.map( row => row.slice() ) ); copies.set( s, c ); }
             return c;
         } );
-        const faces : Array<SeamFace> = r.faces.map( (_f, fi) => ({ surface : surfaces[fi], sameSense : ShellBuilder.sameSense( r, fi ), project : ShellBuilder.projector( surfaces[fi] ) }) );
+        const faces : Array<SeamFace> = surfaces.map( (s, fi) => ({ surface : s, sameSense : ShellBuilder.sameSense( r, fi ), project : ShellBuilder.projector( s ) }) );
         const projectors = faces.map( F => F.project );
         const onBoth = (e : { left : number, right : number }, p : Point) => ShellBuilder.onBoth( projectors[e.left], projectors[e.right], p );
         const vertices : Array<Point> = [], index = new Map<number, number>();
@@ -127,7 +127,7 @@ export class ShellBuilder {
         const edges : Array<SeamEdge> = T.edges.map( e => {
             const start = vertexOf( e.chain[0] ), end = vertexOf( e.chain[e.chain.length - 1] );
             // an operand's own edge, along a side of both faces' domains: exact as it is (#146)
-            const side = ShellBuilder.sideEdge( surfaces, (f, v) => uvAt.get( f + "," + v ) ?? null, e.chain, e.left, e.right );
+            const side = ShellBuilder.sideEdge( faces, (f, v) => uvAt.get( f + "," + v ) ?? null, e.chain, e.left, e.right );
             if (side != null) return { pts : e.chain.map( i => r.mesh.vertices[i] ), start : start, end : end, left : e.left, right : e.right, curve : side.curve, pcurves : side.pcurves };
             return { pts : ShellBuilder.refine( e.chain.map( i => r.mesh.vertices[i] ), projectors[e.left], projectors[e.right], 0.25 * tol ),
                      start : start, end : end, left : e.left, right : e.right };
@@ -396,10 +396,10 @@ export class ShellBuilder {
     // (on the right face too, where the faces share the side's parameterisation, as `BrepSolid`'s faces do; checked).
     // The chain's parameters come from the mesh (`cornerUV`), so nothing is projected. Null for any other edge, and on
     // faces closed in either direction, whose seams `Seams` cuts.
-    private static sideEdge( surfaces : Array<NurbsSurfaceData>, uvOf : (face : number, vertex : number) => UV | null, chain : Array<number>, left : number, right : number )
+    private static sideEdge( faces : Array<{ surface : NurbsSurfaceData }>, uvOf : (face : number, vertex : number) => UV | null, chain : Array<number>, left : number, right : number )
         : { curve : NurbsCurveData, pcurves : [NurbsCurveData, NurbsCurveData] } | null {
         const side = (f : number) => {
-            const s = surfaces[f];
+            const s = faces[f].surface;
             if (Analyze.isRationalSurfaceClosed( s, true ) || Analyze.isRationalSurfaceClosed( s, false )) return null;
             const d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
             const uvs : Array<UV> = [];
