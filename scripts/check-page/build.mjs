@@ -126,7 +126,7 @@ export function screensData(file) {
 		return { id: s.id, title: s.title, rule, pixels: r !== null && r.differing > 0 ? r.pixels.slice(0, MAX_LISTED) : null, rulePng: r !== null && r.differing > 0 ? encode(r.image).toString('base64') : null, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
 			beforePng: bytes.before.toString('base64'), afterPng: bytes.after.toString('base64'), diffPng: d !== null && d.count > 0 ? encode(d.image).toString('base64') : null };
 	}) }));
-	return { chrome: record.chrome, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, levels: LEVELS, apps };
+	return { chrome: record.chrome, beforeChrome: record.beforeChrome ?? null, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, levels: LEVELS, apps };
 }
 
 /** The differing pixels listed under a pair on the page, at most (the full list is in the run's `<id>.rule.json`). */
@@ -200,6 +200,8 @@ export function ruleDemoData() {
 export function sameTwiceData(file) {
 	const record = JSON.parse(readFileSync(file, 'utf8')), d = screensData(file);
 	if (d.before.commit.sha !== d.after.commit.sha) throw new Error(`refused: ${path.basename(file)} compares ${d.before.commit.short} with ${d.after.commit.short}, not one build with itself`);
+	// a record of two browsers (`--before-chrome`, #317) is one build in two browsers, not one build pictured twice in one
+	if (d.beforeChrome !== null) throw new Error(`refused: ${path.basename(file)} pictures its before side in ${d.beforeChrome} and its after side in ${d.chrome}: it is not one build in one browser; give it with --screens`);
 	const ms = new Map(record.apps.flatMap(a => a.samples.map(s => [ `${a.app}:${s.id}`, s.shotMs ? [ ...s.shotMs.before, ...s.shotMs.after ] : null ])));
 	return { chrome: d.chrome, flags: d.flags, repeat: d.repeat, made: d.made, commit: d.after.commit, apps: d.apps.map(a => ({ app: a.app, samples: a.samples.map(s => ({ id: s.id, title: s.title, missing: s.missing, refused: s.refused, differing: s.differing, sizes: s.sizes, rule: s.rule, ms: ms.get(`${a.app}:${s.id}`) ?? null })) })) };
 }
