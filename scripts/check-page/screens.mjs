@@ -117,6 +117,17 @@ export function browserLabel(product, chrome) {
  */
 export const GPU_FLAGS = [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ];
 
+/**
+ * The fonts of CSS's generic families on macOS, as the Google Chrome app has them (its defaults, from Chrome's
+ * locale_settings_mac.grd; read on 2026-12-14 from Chrome 159.0.8154.58 with `CSS.getPlatformFontsForNode`). Chrome Headless
+ * Shell has other defaults there (sans-serif is Arial, serif Times New Roman, fantasy Impact): with them the viewer's
+ * labels, set in "Inter, sans-serif" while the web font is blocked, came out in Arial instead of Helvetica, and every
+ * viewer picture differed from the app's by 634 to 2225 pixels, all in the label and the Re-frame button (#317). Set on
+ * every page on macOS (`Page.setFontFamilies`), for whichever browser runs, so the shell draws text as the app does.
+ * `monospace` (Menlo) and `system-ui` (.SF NS) are already the same in both. Other systems keep the browser's defaults.
+ */
+export const MAC_FONT_FAMILIES = { standard: 'Times', serif: 'Times', sansSerif: 'Helvetica', cursive: 'Apple Chancery', fantasy: 'Papyrus', math: 'STIX Two Math' };
+
 /** The window every shot is taken in, in CSS pixels at device scale 1. */
 export const WINDOW = { width: 1024, height: 768 };
 
@@ -517,6 +528,7 @@ export async function openApp(app, shot, { chrome = findChrome().chrome, flags =
 		});
 		await send('Runtime.enable');
 		await send('Page.enable');
+		if (process.platform === 'darwin') await send('Page.setFontFamilies', { fontFamilies: MAC_FONT_FAMILIES });
 		await send('Fetch.enable', { patterns: [ { urlPattern: 'http://*' }, { urlPattern: 'https://*' } ] });
 		await send('Emulation.setDeviceMetricsOverride', { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 1, mobile: false });
 		await send('Emulation.setEmulatedMedia', { features: [ { name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' } ] });
@@ -623,6 +635,7 @@ export async function diagnose(app, shot, { chrome = findChrome().chrome, flags 
 		await send('Runtime.enable');
 		await send('Log.enable');
 		await send('Page.enable');
+		if (process.platform === 'darwin') await send('Page.setFontFamilies', { fontFamilies: MAC_FONT_FAMILIES });
 		await send('Fetch.enable', { patterns: [ { urlPattern: 'http://*' }, { urlPattern: 'https://*' } ] });
 		await send('Emulation.setDeviceMetricsOverride', { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 1, mobile: false });
 		await send('Page.addScriptToEvaluateOnNewDocument', { source: watcher(shot.storage) });

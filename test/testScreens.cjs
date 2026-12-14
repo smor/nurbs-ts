@@ -960,6 +960,27 @@ describe('the browser of the pictures: Chrome Headless Shell, never the Chrome a
 		await S.run(base.concat([ '--before', root, '--time', '8', '--scene-times', 'x.json' ])).should.be.rejectedWith(/without --time or --diagnose/);
 	});
 
+	// the viewer's labels are set in "Inter, sans-serif" and the web font is blocked: the shell's own sans-serif is Arial,
+	// the Chrome app's on macOS Helvetica, which made every viewer picture differ by hundreds of pixels (#317)
+	it('draws the viewer\'s labels in the font the Chrome app uses for sans-serif on macOS (Helvetica), with the shell found @slow', async function () {
+		this.timeout(120000);
+		if (S.staleApp('viewer', root) !== null) cp.execFileSync(process.execPath, [ path.join(root, 'viewer', 'build.mjs') ], { cwd: root, stdio: 'ignore' });
+		var shot = (await S.shotsOf('viewer', root))[0];
+		var o = await S.openApp('viewer', shot, { chrome: S.findChrome({ env: {} }).chrome });
+		try {
+			await o.send('DOM.enable'); await o.send('CSS.enable');
+			var doc = await o.send('DOM.getDocument');
+			var fonts = {};
+			for (var sel of [ '#status', '#stage button' ]) {
+				var n = await o.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: sel });
+				fonts[sel] = (await o.send('CSS.getPlatformFontsForNode', { nodeId: n.nodeId })).fonts.map(function (f) { return f.familyName; });
+			}
+			o.product.should.match(/\(Chrome Headless Shell\)$/);
+			if (process.platform === 'darwin') fonts.should.eql({ '#status': [ 'Helvetica' ], '#stage button': [ 'Helvetica' ] });
+			else fonts['#status'].length.should.be.above(0);
+		} finally { await o.b.close(); }
+	});
+
 	// the real browser: one editor sample and one viewer example, shot by the command with no CHROME, through the shell
 	// found in this machine's cache (installed with SHELL_INSTALL); the apps are built first when older than their sources
 	it('shoots one editor sample and one viewer example with the shell found, each a picture with a drawn shape, not a blank view @slow', function () {
