@@ -1825,7 +1825,8 @@ export class BrepBoolean {
     // Two branches on one face that lie along each other for a stretch of their length, and no further (two pockets of
     // one depth that overlap, their sides in one plane: each side's branch with the plate's bottom runs along the
     // other's where the sides overlap, #120), are sampled each on its own: the face takes the points of both and the
-    // face across the stretch only those of one. Each takes the other's points along the stretch, so both have them all.
+    // face across the stretch only those of one. Each takes the other's points along the stretch, so both have them all;
+    // where each has its own sample within eps of the other's, the later branch takes the earlier one's (#284).
     private static sharedStretches( solids : Array<BrepSolid>, curves : BooleanResult["curves"], eps : number ) : void {
         const boxes = curves.map( e => {
             const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -1841,6 +1842,7 @@ export class BrepBoolean {
         const indexed = curves.map( e => ({ B : e, index : new SegmentIndex( ring( e.curve ) ) }) );
         const along = (index : SegmentIndex, p : Point) => index.near( p, 2 * eps ).some( c => BrepBoolean.chordDistance( c.a, c.b, p ) < eps );
         const adds : Array<{ to : number, p : Point, uvA : UV, uvB : UV }> = [];
+        const twins : Array<{ to : number, p : Point, uvA : UV, uvB : UV, q : Point }> = [];
         curves.forEach( (A, ia) => indexed.forEach( ({ B, index }, ib) => {
             // (a branch along an edge of a solid made from a shell takes the edge's points in alongEdges, between its
             // corners; here an edge only takes a branch's, as where pockets cut one after another overlap)
@@ -1854,7 +1856,13 @@ export class BrepBoolean {
             const side = keys[ib].indexOf( keys[ia][shared] );
             const other = solids[B.solids[1 - side]].faces[B.faces[1 - side]];
             P.forEach( (p, k) => {
-                if (!on[k] || B.curve.points.some( q => Vec.dist( p, q ) < eps )) return;
+                if (!on[k]) return;
+                // a point of B's within eps of p: both sampled the stretch there on their own. Neither takes the
+                // other's point, which is too close to its own, so the face across the stretch from one would not
+                // share that point with the face along it (#284, fault 2). One sample is enough: the later branch
+                // takes the earlier one's, in place of its own (not on a trim, whose points its edge's faces share)
+                const twin = B.curve.points.findIndex( q => Vec.dist( p, q ) < eps );
+                if (twin >= 0 && (ib < ia || B.trim || Vec.dist( p, B.curve.points[twin] ) == 0)) return;
                 // on a stretch: a neighbour on it too
                 const prev = k > 0 ? k - 1 : A.curve.closed ? n - 1 : -1, next = k + 1 < n ? k + 1 : A.curve.closed ? 0 : -1;
                 // and running along it, not across it at a shallow angle (two pockets' sides crossing near a corner,
@@ -1882,9 +1890,19 @@ export class BrepBoolean {
                 const uvO = SurfaceIntersect.project( other.surface, p, 12, (side == 0 ? B.curve.uvB : B.curve.uvA)[nearest] );
                 if (Vec.dist( BrepBoolean.eval( other.surface, uvO ), p ) > eps) return;
                 const same : UV = [uvS[0], uvS[1]];
-                adds.push( { to : ib, p : [p[0], p[1], p[2]], uvA : side == 0 ? same : uvO, uvB : side == 0 ? uvO : same } );
+                const add = { to : ib, p : [p[0], p[1], p[2]], uvA : side == 0 ? same : uvO, uvB : side == 0 ? uvO : same };
+                if (twin >= 0) twins.push( { ...add, q : B.curve.points[twin] } ); else adds.push( add );
             } );
         } ) );
+        // a twin replaced only where it is an inner sample of its branch alone: not an end, a corner shared with
+        // another branch, nor a point on a seam
+        const owners = new Map<Point, number>();
+        for (const e of curves) for (const q of e.curve.points) owners.set( q, (owners.get( q ) || 0) + 1 );
+        for (const a of twins) {
+            const c = curves[a.to].curve, j = c.points.indexOf( a.q ), n = c.points.length;
+            if (j < 0 || (!c.closed && (j == 0 || j == n - 1)) || owners.get( a.q ) != 1 || c.seamA[j] != 0 || c.seamB[j] != 0) continue;
+            c.points[j] = a.p; c.uvA[j] = a.uvA; c.uvB[j] = a.uvB;
+        }
         for (const a of adds) {
             const c = curves[a.to].curve;
             if (c.points.some( q => Vec.dist( q, a.p ) < eps )) continue;
