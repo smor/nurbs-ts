@@ -55,6 +55,32 @@ describe("verb.solid.SurfaceIntersect", function(){
 		});
 	});
 
+	it("ends a branch that runs into a side lying on the other surface where the two are tangent, on both, not at the side's far corner (#446)", function(){
+		// a saddle z = v (u - 0.3) over the unit square, whose side v = 0 is the x axis, lying in the plane z = 0: it
+		// meets the plane along that side and along the line u = 0.3, which reaches the side at (0.3, 0, 0), where the
+		// saddle's normal is the plane's. Newton along the side has nothing to converge to there, every point of it
+		// being on the plane
+		var NSD = verb.core.NurbsSurfaceData;
+		var saddle = new NSD(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[0, 0, 0, 1], [0, 1, -0.3, 1]], [[1, 0, 0, 1], [1, 1, 0.7, 1]]]);
+		var plane = new NSD(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], [[[-1, -1, 0, 1], [-1, 2, 0, 1]], [[2, -1, 0, 1], [2, 2, 0, 1]]]);
+		var onPlane = function (p) { return [(p[0] + 1) / 3, (p[1] + 1) / 3]; };
+		// the branch along u = 0.3, traced from v = 0.6 down to v = 0.2, a step of 0.2 short of the side
+		var vs = [0.6, 0.4, 0.2];
+		var c = { points : vs.map(function (v) { return [0.3, v, 0]; }), uvA : vs.map(function (v) { return [0.3, v]; }),
+			uvB : vs.map(function (v) { return onPlane([0.3, v, 0]); }), seamA : [0, 0, 0], seamB : [0, 0, 0], closed : false };
+		var out = SurfaceIntersect.extendToEdges({ surface : saddle }, { surface : plane }, c, 0.3, 1e-10);
+		var n = out.points.length, end = out.points[n - 1];
+		Vec.dist(end, [0.3, 0, 0]).should.be.below(1e-12);
+		out.uvA[n - 1][1].should.equal(0);
+		Math.abs(out.uvA[n - 1][0] - 0.3).should.be.below(1e-12);
+		Vec.dist(Eval.rationalSurfacePoint(plane, out.uvB[n - 1][0], out.uvB[n - 1][1]), end).should.be.below(1e-12);
+		// the normals agree there: the saddle's derivative across the side has no part along the plane's normal
+		var d = Eval.rationalSurfaceDerivatives(saddle, out.uvA[n - 1][0], 0, 1);
+		Math.abs(d[0][1][2] / Vec.norm(d[0][1])).should.be.below(1e-12);
+		// and the start, 0.4 from the side v = 1, beyond reach, stays where it was
+		Vec.dist(out.points[0], [0.3, 0.6, 0]).should.equal(0);
+	});
+
 	it('splits a loop that crosses a seam into a piece from one side of the domain to the other', function(){
 		var rods = crossingRods(48);
 		var fa = rods[0].faces[0], fb = rods[1].faces[0];

@@ -66,11 +66,25 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      crossing a window's rounded corner on the batten bracket at alpha 144 and 145, 0.8 mm traced in one step of
      0.9 mm, #284) can have the side it started from nearer its far end than the side it runs out at; put there, its
      far end folded the branch back onto itself, and the copy cut the slot's face a second time.
+     An edge that lies on the other surface (the two faces touch along it) has no crossing for Newton to find: every
+     point of it is one, and the system is singular. A branch that runs across the face into such an edge ends where
+     the two faces stop touching along it, where they are tangent: the root of g(t) = (da/dw) . n_b, the face's way
+     across the edge along the other surface's normal, found by bisection on a bracket read along the edge (#446).
+     The ~167 groove's side face and the cone placed at its start are the case: the cutter's slanted side and the
+     cone's are one line, so the side face's start edge is a generator of the cone. Before #436 the branch's end went
+     to the groove's corner, behind its other end, and the solid closed by luck; after it, the branch stopped 0.02 mm
+     short of the edge and the union was open. A branch that is the edge itself (the two faces along it) ends where
+     the edge does, as before.
    * **Split at seams.** Wherever a branch crosses the seam of a periodic face, insert an exact vertex there. It is
      found by Newton's method on the isocurve at the seam against the other surface. A segment with an end at a pole
      of the face (a disc's centre, where the isocurve along the seam's direction collapses to a point) does not cross
      that seam: a branch straight through the centre jumps the angle by half a turn, and rounding alone would decide
      the side (#235).
+   * **Ends on another curve.** A branch that ends on another curve of one of its faces, between that curve's
+     points (within the snapping distance of its polyline, with no allowance for a chord's sag, and on both of its
+     faces), puts its end into that curve, so the curve's runs end there too. The branch across the groove's side
+     face above ends in the middle of the cone's start generator, which three curves follow (the side face's edge,
+     and the side face's and the end cap's branches with the cone); each takes the end (#446).
 2. **Triple points.** Where two branches cross inside a face, three faces meet. The crossing of the two polylines
    is refined by Newton's method on F(a) = G(b) = H(c) (six equations, six unknowns) and inserted into all three
    branches. This is how a notch through a rim works: the rim, the inner wall and the tool meet at one point.

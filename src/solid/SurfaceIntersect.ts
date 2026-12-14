@@ -986,6 +986,14 @@ export class SurfaceIntersect {
             const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
             const here = slot( c.points, k ), q = slot( c.points, k == 0 ? 1 : c.points.length - 2 );
             const out = here != null && q != null && c.points.length > 1 ? Vec.sub( here, q ) : null;
+            // whether the branch runs across the side of S (`axis` 0: u = value) at this end rather than along it: the
+            // point before the end is off the side, by more than `tol` (a branch that is the side itself, where the side
+            // lies on the other face, ends where the side does)
+            const across = (S : NurbsSurfaceData, axis : number, value : number, uv : Array<UV>) : boolean => {
+                const w = slot( uv, k == 0 ? 1 : c.points.length - 2 ), x = q;
+                if (w == null || x == null) return false;
+                return Vec.dist( axis == 0 ? Eval.rationalSurfacePoint( S, value, w[1] ) : Eval.rationalSurfacePoint( S, w[0], value ), x ) > tol;
+            };
             let best : { point : Point, uvA : UV, uvB : UV, d : number } | null = null;
             for (let side = 0; side < 2; side++) {
                 const S = side == 0 ? A : B, O = side == 0 ? B : A;
@@ -1000,8 +1008,12 @@ export class SurfaceIntersect {
                         // the branch ends there when the point is on the other face (a cap's edge through the pole of
                         // a cone's flat tip, #163), keeping its own parameter along the side
                         const pole = SurfaceIntersect.pole( S.surface, a, value );
-                        const r = pole == null ? SurfaceIntersect.isocurveSurface( S.surface, a == 0, value, uvS[1 - a], O.surface, uvO, tol )
-                            : SurfaceIntersect.onPole( O.surface, pole, uvO, uvS[1 - a], reach );
+                        // a side that lies on the other face, where the two faces touch along it, has no crossing for
+                        // Newton to find (its system is singular): the branch leaves the side where the faces stop
+                        // touching there (`leavesSide`; a groove's side face along a cone placed at its end, #446)
+                        const r = pole != null ? SurfaceIntersect.onPole( O.surface, pole, uvO, uvS[1 - a], reach )
+                            : SurfaceIntersect.isocurveSurface( S.surface, a == 0, value, uvS[1 - a], O.surface, uvO, tol )
+                              ?? (across( S.surface, a, value, side == 0 ? c.uvA : c.uvB ) ? SurfaceIntersect.leavesSide( S.surface, a == 0, value, uvS[1 - a], O.surface, uvO, tol ) : null);
                         if (r == null) continue;
                         const dist = Vec.dist( r.point, p );
                         if (dist > reach || (best != null && dist >= best.d)) continue;
@@ -1030,6 +1042,67 @@ export class SurfaceIntersect {
             else { pts.push( last.point ); ua.push( last.uvA ); ub.push( last.uvB ); }
         }
         return { points : pts, uvA : ua, uvB : ub, seamA : pts.map( _ => 0 ), seamB : pts.map( _ => 0 ), closed : false };
+    }
+
+    // Where a branch that runs across a side of surface a, which lies on surface b, meets that side. Along such a side
+    // the two surfaces meet, so its points are all crossings and `isocurveSurface` has nothing to converge to (its
+    // system is singular). Next to the side, at distance w across it, a moves off b by w g(t) to first order, where
+    // g(t) = (da/dw) . n_b is the component of a's derivative across the side along b's normal (both unit): a crosses
+    // b next to the side where g changes sign, and the branch meets the side there, where the two surfaces are
+    // tangent; the side itself, from there on, is the intersection that the branch along it traces. The root is found
+    // by bisection on a bracket of g, read from samples along the side outward from `t0` (the end's parameter along
+    // it), as far as the side stays on b within `tol`: g is continuous, so bisection converges whatever its slope, and
+    // needs no derivative of b's normal. The groove's side face, whose start edge is a generator of the cone placed
+    // at the groove's start: the branch across the side face, inside the cone, meets the start edge where the face
+    // leaves the cone (#446). Null where the side does not lie on b at `t0`, or g keeps its sign.
+    public static leavesSide( a : NurbsSurfaceData, fixU : boolean, value : number, t0 : number, b : NurbsSurfaceData, uvB0 : UV, tol : number )
+        : { t : number, uvB : UV, point : Point } | null {
+        const d = SurfaceIntersect.domain( a );
+        const lo = fixU ? d[2] : d[0], hi = fixU ? d[3] : d[1];
+        // the side's point at t and its parameters on b, null where it is off b
+        const on = (t : number, seed : UV) : { t : number, uvB : UV, point : Point } | null => {
+            const p = fixU ? Eval.rationalSurfacePoint( a, value, t ) : Eval.rationalSurfacePoint( a, t, value );
+            const uv = SurfaceIntersect.project( b, p, 12, seed );
+            return Vec.dist( Eval.rationalSurfacePoint( b, uv[0], uv[1] ), p ) <= tol ? { t : t, uvB : uv, point : p } : null;
+        };
+        // ... and g there; null also where b's normal or a's way across the side is undefined (a pole)
+        const at = (t : number, seed : UV) : { t : number, uvB : UV, point : Point, g : number } | null => {
+            const x = on( t, seed );
+            if (x == null) return null;
+            const da = fixU ? Eval.rationalSurfaceDerivatives( a, value, t, 1 ) : Eval.rationalSurfaceDerivatives( a, t, value, 1 );
+            const db = Eval.rationalSurfaceDerivatives( b, x.uvB[0], x.uvB[1], 1 );
+            const n = Vec.cross( db[1][0], db[0][1] ), across = fixU ? da[1][0] : da[0][1];
+            const nn = Vec.norm( n ), an = Vec.norm( across );
+            if (!(nn > 0) || !(an > 0)) return null;
+            return { t : t, uvB : x.uvB, point : x.point, g : Vec.dot( across, n ) / (nn * an) };
+        };
+        const start = at( Math.min( hi, Math.max( lo, t0 ) ), uvB0 );
+        if (start == null) return null;
+        // a sixty-fourth of the side per sample, outward from t0 each way, to the first change of sign
+        const h = (hi - lo) / 64;
+        let root : { t : number, uvB : UV, point : Point } | null = start.g == 0 ? start : null;
+        if (root == null) for (const dir of [-1, 1]) {
+            let prev = start;
+            for (let i = 1; i <= 64; i++) {
+                const t = Math.min( hi, Math.max( lo, start.t + dir * i * h ) );
+                if (t == prev.t) break;
+                const next = at( t, prev.uvB );
+                if (next == null) break;
+                if (next.g == 0 || (next.g > 0) != (prev.g > 0)) {
+                    let x = prev, y = next;
+                    for (let k = 0; k < 60 && x.g != 0 && y.g != 0; k++) {
+                        const m = at( 0.5 * (x.t + y.t), x.uvB );
+                        if (m == null) break;
+                        if ((m.g > 0) == (x.g > 0)) x = m; else y = m;
+                    }
+                    const r = Math.abs( x.g ) <= Math.abs( y.g ) ? x : y;
+                    if (root == null || Math.abs( r.t - start.t ) < Math.abs( root.t - start.t )) root = r;
+                    break;
+                }
+                prev = next;
+            }
+        }
+        return root == null ? null : { t : root.t, uvB : root.uvB, point : root.point };
     }
 
     // The point that a side of a surface's domain is (`axis` 0: the side u = value), or null if the side is a curve.
