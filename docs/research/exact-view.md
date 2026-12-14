@@ -19,7 +19,7 @@ fitted on each face, and its tolerance records how far those lie from the surfac
 `src/solid/BrepShell.ts`). The engine
 (#193) meshes each output with `ShellMesher` at the "view" preset (0.1 mm, 20 degrees) and sends it as a glTF 2.0 scene
 (#194, [scene.md](../scene.md)): the mesh split per face with its face names, the edges and seams sampled from the exact
-boundaries (on a fixed grid that can exceed the mesh's tolerance, #303; a trim that runs into a pole is not drawn
+boundaries (sampled from the knots and refined to the mesh's chordal tolerance, #303; a trim that runs into a pole is not drawn
 in its last segment, scene.md "Trims that run into a pole"), and every triangle corner's exact normal where it differs from its vertex's (`cornerNormals`). The
 scene holds no exact surfaces or curves ([scene.md](../scene.md), "Exact NURBS data"). Silhouettes, face outlines and
 edges are chords of up to 0.1 mm, which show from about 3x zoom on a 100 mm part. The meshes are made per edit (a
