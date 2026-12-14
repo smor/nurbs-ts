@@ -370,12 +370,6 @@ const OVT = 8.008566259537294e-17;
 const CP = fromWords( 0x3FEEC709, 0xDC3A03FD ), CP_H = fromWords( 0x3FEEC709, 0xE0000000 ), CP_L = fromWords( 0xBE3E2FE0, 0x145B01F5 );
 const IVLN2 = fromWords( 0x3FF71547, 0x652B82FE ), IVLN2_H = fromWords( 0x3FF71547, 0x60000000 ), IVLN2_L = fromWords( 0x3E54AE0B, 0xF85DDF44 );
 
-
-/**
- * The elementary functions of Math, ported from fdlibm (Sun Microsystems, "FDLIBM 5.3", 1993) to give the same bits on
- * every JavaScript engine (#270). Each takes and returns what Math's function of the same name does, special values
- * (NaN, infinities, signed zeros) included; each is within 1 ulp of the exact value, as fdlibm states.
- */
 // e_hypot.c's medium case, 2^-500 <= b <= a <= 2^500 with a/b <= 2^60: sqrt(a^2 + b^2) from a split of a (and of b)
 // into a high part of 21 bits, whose squares and products are exact, and the rest. ha and hb are the high words.
 const hypotMedium = (a : number, b : number, ha : number, hb : number) : number => {
@@ -431,6 +425,11 @@ const hypotScaled = (a : number, b : number, ha : number, hb : number) : number 
     return w;
 };
 
+/**
+ * The elementary functions of Math, ported from fdlibm (Sun Microsystems, "FDLIBM 5.3", 1993) to give the same bits on
+ * every JavaScript engine (#270). Each takes and returns what Math's function of the same name does, special values
+ * (NaN, infinities, signed zeros) included; each is within 1 ulp of the exact value, as fdlibm states.
+ */
 export class Fdlibm {
 
     /** sin(x), within 1 ulp (s_sin.c). */
@@ -937,7 +936,7 @@ export class Fdlibm {
         // One pass folds and watches for an infinity; a fold that met one is thrown away, as fdlibm's order would be.
         let r = 0, inf = false;
         for (let k = 0; k < values.length; k++) {
-            const v = values[k] ?? 0;
+            const v = values[k] ?? NaN;
             if (v == Infinity || v == -Infinity) inf = true;
             r = k == 0 ? Math.abs( v ) : Fdlibm.hypot2( r, v );
         }
