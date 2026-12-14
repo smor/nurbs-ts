@@ -126,7 +126,7 @@ export function screensData(file) {
 		return { id: s.id, title: s.title, rule, pixels: r !== null && r.differing > 0 ? r.pixels.slice(0, MAX_LISTED) : null, rulePng: r !== null && r.differing > 0 ? encode(r.image).toString('base64') : null, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
 			beforePng: bytes.before.toString('base64'), afterPng: bytes.after.toString('base64'), diffPng: d !== null && d.count > 0 ? encode(d.image).toString('base64') : null };
 	}) }));
-	return { chrome: record.chrome, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, levels: LEVELS, apps };
+	return { chrome: record.chrome, beforeChrome: record.beforeChrome ?? null, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, levels: LEVELS, apps };
 }
 
 /** The differing pixels listed under a pair on the page, at most (the full list is in the run's `<id>.rule.json`). */
