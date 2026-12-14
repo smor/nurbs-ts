@@ -1067,15 +1067,21 @@ export class BrepBoolean {
         // off its chord. For a branch, 5% of the segment: an allowance for the arc between two samples. An edge
         // of a solid made from a shell (a trim) is the image of the straight segment between its samples in its face's
         // parameters, so its way off the chord is known: the distance from the chord's middle to the image of the
-        // parameters' middle, nothing on a straight edge. With 5% there, a branch 1.7e-3 mm beside the straight edge
+        // parameters' middle, nothing on a straight edge. (That image is the face's own boundary; the exact edge, where
+        // it is not an isoline, can differ from it at second order. A branch along an edge usually takes the edge's points
+        // before this, in `alongEdges` and `edgeContacts`.) With 5% there, a branch 1.7e-3 mm beside the straight edge
         // between a window's side and its rounded corner, where a slot's rounded end just passes the corner's tangent
         // line (alpha 137 on the batten bracket, #284), counted as running along that edge, and the corner's face
         // was not cut where the slot's faces were.
-        const sagittas = new Map<IntersectionCurve, Array<number>>();
+        // (a trim lies on two faces, whose images of its chords differ: a plane's is straight, a cylinder's an arc; so
+        // the sagittas are kept per run and per face)
+        const sagittas = new Map<IntersectionCurve, Map<BrepFace, Array<number>>>();
         const allowance = (c : IntersectionCurve, k : number, trim : { face : BrepFace, a : boolean } | null) : number => {
             const n = c.points.length, a = c.points[k], b = c.points[(k + 1) % n];
             if (trim == null) return eps + 0.05 * Vec.dist( a, b );
-            let list = sagittas.get( c );
+            let byFace = sagittas.get( c );
+            if (byFace == null) sagittas.set( c, byFace = new Map<BrepFace, Array<number>>() );
+            let list = byFace.get( trim.face );
             if (list == null) {
                 const D = BrepSolid.domainOf( trim.face ), uv = trim.a ? c.uvA : c.uvB, segs = c.closed ? n : n - 1;
                 list = [];
@@ -1083,7 +1089,7 @@ export class BrepBoolean {
                     const mid = BrepBoolean.eval( trim.face.surface, SurfaceIntersect.lerpUV( D, 0.5, uv[j], uv[(j + 1) % n] ) );
                     list.push( Vec.dist( mid, Vec.mul( 0.5, Vec.add( c.points[j], c.points[(j + 1) % n] ) ) ) );
                 }
-                sagittas.set( c, list );
+                byFace.set( trim.face, list );
             }
             return eps + list[k];
         };
