@@ -969,7 +969,7 @@ export class Fdlibm {
         // One pass folds and watches for an infinity; a fold that met one is thrown away, as fdlibm's order would be.
         let r = 0, inf = false;
         for (let k = 0; k < values.length; k++) {
-            const v = values[k] ?? NaN;
+            const v = values[k]; // read as the port before did: a missing argument gives NaN, a null one 0
             if (v == Infinity || v == -Infinity) inf = true;
             r = k == 0 ? Math.abs( v ) : Fdlibm.hypot2( r, v );
         }

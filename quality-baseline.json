@@ -4,7 +4,7 @@
       "src/core/ArrayExtensions.ts": 2,
       "src/core/BoundingBox.ts": 12,
       "src/core/Degrees.ts": 37,
-      "src/core/Fdlibm.ts": 62,
+      "src/core/Fdlibm.ts": 64,
       "src/core/Jitter.ts": 1,
       "src/core/KdTree.ts": 22,
       "src/core/LazyCurveBoundingBoxTree.ts": 2,
