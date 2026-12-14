@@ -32,8 +32,7 @@ interface Kept {
 }
 
 // The one entry of an output: the result its scenes were built from (the solid, and the lattice that fills it when the
-// output is one), and its two scenes (the analysis mesh's, the view mesh's), each with its own trace, since a view mesh
-// can change the result's surfaces between them (#220).
+// output is one), and its two scenes (the analysis mesh's, the view mesh's), each with its own trace.
 interface KeptOutput {
     result : object;
     lattice : object | null;
@@ -55,10 +54,10 @@ const sameNumbers = ( a : Float64Array, b : Float64Array ) : boolean => a.length
 //    model keeps the solid it fills (the result object) across an edit of the lattice's values alone, so the result
 //    object alone does not show that edit. The lattice is cached by its own hash the same way, so its object is the same
 //    exactly when its values and the solid are (#194, the owner's decision of 2026-12-13, issuecomment-7672570447);
-//  - the result's surfaces, bit for bit: building the exact shell moves some control points in place (#220), which the
-//    result object does not show. The faces' trim loops (f.loops), the result's mesh (R.mesh) and its corner parameters
-//    (R.cornerUV) are not compared: the trace relies on #220 changing only the surfaces, which the review of the kept
-//    scenes confirmed on 52 outputs, and holds only until #220 is fixed (docs/engine.md, "Known limits");
+//  - the result's surfaces, bit for bit, which the result object would not show if anything moved them in place.
+//    Building the exact shell did, until #220 (it wrote its edges' ends into some of them); it now works on copies, and
+//    the view mesh leaves the result as it was. The faces' trim loops (f.loops), the result's mesh (R.mesh) and its
+//    corner parameters (R.cornerUV) are not compared: nothing changes them once the result is made;
 //  - the output's name (the part's id), its face names and its looks (a look changes no result, only the scene);
 //  - which mesh, with the settings it is made with: the analysis mesh (the Booleans' own, no setting) or the view mesh
 //    (`Meshes.DISPLAY`, `Meshes.ON_FACE`). They are constants today; listed so that a request option that sets them one
@@ -159,9 +158,7 @@ export class KeptScenes {
             if (kind == "analysis") delete o.analysis; else delete o.view;
             return built;
         }
-        // kept with the surfaces as they were before it was built: the edges and seams it holds may have been computed
-        // then. A view mesh builds the exact shell, which can move them (#220): its scene is then taken again only once it
-        // has been built on the moved surfaces, as the engine built it before it kept scenes
+        // kept with the surfaces as they were before it was built: the edges and seams it holds may have been computed then
         o[kind] = { trace, surfaces, scene : KeptScenes.copy( built.scene ), ...("deviation" in built ? { deviation : built.deviation } : {}), fingerprint : null };
         return built;
     }

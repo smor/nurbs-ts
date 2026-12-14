@@ -8,8 +8,9 @@ var hash = require('./support/engineHash.cjs');
 // The engine (src/engine): a typed message protocol over a port. Each fixture document's outputs go through EngineClient,
 // Engine and Meshes, and the meshes that come back are compared, byte for byte, with test/fixtures/engine-meshes.json,
 // the digests the editor's own code gave before the engine existed (test/support/engineHash.cjs says how they are made).
-// The analysis mesh is built before the view mesh, as the editor's worker does: for wall-bracket#bracket, N-stacked-rings#solid
-// and O-flush-walls#solid building the view first changes the analysis mesh, so the byte comparison below enforces the order.
+// The analysis mesh is built before the view mesh, as the editor's worker does. Until #220, building the view first changed
+// the analysis mesh of wall-bracket#bracket, N-stacked-rings#solid and O-flush-walls#solid; test/testViewLeavesResult.cjs
+// now checks on every key that it does not.
 
 var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', file), 'utf8')); };
 

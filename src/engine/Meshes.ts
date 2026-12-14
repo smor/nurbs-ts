@@ -1,6 +1,7 @@
 import { Eval } from "../eval/Eval.js";
 import { ShellBuilder } from "../solid/BrepShell.js";
 import type { TriMesh } from "../solid/TriMesh.js";
+import type { NurbsSurfaceData } from "../core/Data.js";
 import type { Graph, GraphResult } from "../model/Graph.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 
@@ -142,6 +143,11 @@ export class Meshes {
         try { e = graph.exportMesh( r, Meshes.DISPLAY ); } catch { return null; }
         const proj = new Map<number, ReturnType<typeof ShellBuilder.projector>>(), last = new Map<number, [number, number]>(), done = new Map<string, Array<number>>();
         const m = e.mesh;
+        // the surface of each face of the result as the mesh was made from it: the exact shell's (whose faces are on copies
+        // of the result's surfaces, with the edges' ends written in, #220) for a mesh of the shell, the result's own for a
+        // mesh that is the result's own (an open result)
+        const surfaces = new Map<number, NurbsSurfaceData>();
+        if (e.tolerance != null) for (const F of graph.shellOf( r ).faces) if (!surfaces.has( F.source )) surfaces.set( F.source, F.surface );
         return { ...Meshes.pack( m, e.faceNames, ( t, k ) => {
             // by the face itself, not its name: two faces can share one (the halves of a circle's side, #122)
             const f = e!.faceOf?.[t];
@@ -149,7 +155,7 @@ export class Meshes {
             const v = m.triangles[t][k], key = f + "/" + v;
             const known = done.get( key );
             if (known != null) return known;
-            const s = r.result.faces[f].surface;
+            const s = surfaces.get( f ) ?? r.result.faces[f].surface;
             let P = proj.get( f );
             if (P == null) { P = ShellBuilder.projector( s ); proj.set( f, P ); }
             // from the last vertex's parameters, which is fast; from the surface's own seeds when that lands elsewhere
