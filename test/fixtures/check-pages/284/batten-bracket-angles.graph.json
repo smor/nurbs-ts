@@ -2,7 +2,7 @@
 	"version": 2,
 	"meta": {
 		"name": "Batten bracket at every angle (#284, check page only)",
-		"description": "The batten bracket sample of PR #285, whole, at its defaults and one output per angle alpha: 90 to 150 by 5, and 137, 143 and 144. For the check page of #284 fault 3 only; no spec reads it."
+		"description": "The batten bracket sample of PR #285, whole, at its defaults and one output per whole degree of alpha from 90 to 150. For the check page of #284 fault 3 only; no spec reads it."
 	},
 	"nodes": {
 		"L": {
@@ -109,11 +109,171 @@
 			},
 			"use": "#Batten_bracket"
 		},
+		"at_a91": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 91,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a92": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 92,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a93": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 93,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a94": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 94,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
 		"at_a95": {
 			"type": "component",
 			"in": {
 				"L": "@L",
 				"alpha": 95,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a96": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 96,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a97": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 97,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a98": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 98,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a99": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 99,
 				"t": "@t",
 				"w": "@w",
 				"kd": "@kd",
@@ -149,11 +309,171 @@
 			},
 			"use": "#Batten_bracket"
 		},
+		"at_a101": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 101,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a102": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 102,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a103": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 103,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a104": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 104,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
 		"at_a105": {
 			"type": "component",
 			"in": {
 				"L": "@L",
 				"alpha": 105,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a106": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 106,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a107": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 107,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a108": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 108,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a109": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 109,
 				"t": "@t",
 				"w": "@w",
 				"kd": "@kd",
@@ -189,11 +509,171 @@
 			},
 			"use": "#Batten_bracket"
 		},
+		"at_a111": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 111,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a112": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 112,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a113": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 113,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a114": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 114,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
 		"at_a115": {
 			"type": "component",
 			"in": {
 				"L": "@L",
 				"alpha": 115,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a116": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 116,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a117": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 117,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a118": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 118,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a119": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 119,
 				"t": "@t",
 				"w": "@w",
 				"kd": "@kd",
@@ -229,11 +709,171 @@
 			},
 			"use": "#Batten_bracket"
 		},
+		"at_a121": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 121,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a122": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 122,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a123": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 123,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a124": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 124,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
 		"at_a125": {
 			"type": "component",
 			"in": {
 				"L": "@L",
 				"alpha": 125,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a126": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 126,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a127": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 127,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a128": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 128,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a129": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 129,
 				"t": "@t",
 				"w": "@w",
 				"kd": "@kd",
@@ -269,11 +909,111 @@
 			},
 			"use": "#Batten_bracket"
 		},
+		"at_a131": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 131,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a132": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 132,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a133": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 133,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a134": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 134,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
 		"at_a135": {
 			"type": "component",
 			"in": {
 				"L": "@L",
 				"alpha": 135,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a136": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 136,
 				"t": "@t",
 				"w": "@w",
 				"kd": "@kd",
@@ -309,11 +1049,91 @@
 			},
 			"use": "#Batten_bracket"
 		},
+		"at_a138": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 138,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a139": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 139,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
 		"at_a140": {
 			"type": "component",
 			"in": {
 				"L": "@L",
 				"alpha": 140,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a141": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 141,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a142": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 142,
 				"t": "@t",
 				"w": "@w",
 				"kd": "@kd",
@@ -389,6 +1209,86 @@
 			},
 			"use": "#Batten_bracket"
 		},
+		"at_a146": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 146,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a147": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 147,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a148": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 148,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a149": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 149,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
 		"at_a150": {
 			"type": "component",
 			"in": {
@@ -412,20 +1312,65 @@
 	},
 	"outputs": {
 		"a90": "@at_a90.bracket",
+		"a91": "@at_a91.bracket",
+		"a92": "@at_a92.bracket",
+		"a93": "@at_a93.bracket",
+		"a94": "@at_a94.bracket",
 		"a95": "@at_a95.bracket",
+		"a96": "@at_a96.bracket",
+		"a97": "@at_a97.bracket",
+		"a98": "@at_a98.bracket",
+		"a99": "@at_a99.bracket",
 		"a100": "@at_a100.bracket",
+		"a101": "@at_a101.bracket",
+		"a102": "@at_a102.bracket",
+		"a103": "@at_a103.bracket",
+		"a104": "@at_a104.bracket",
 		"a105": "@at_a105.bracket",
+		"a106": "@at_a106.bracket",
+		"a107": "@at_a107.bracket",
+		"a108": "@at_a108.bracket",
+		"a109": "@at_a109.bracket",
 		"a110": "@at_a110.bracket",
+		"a111": "@at_a111.bracket",
+		"a112": "@at_a112.bracket",
+		"a113": "@at_a113.bracket",
+		"a114": "@at_a114.bracket",
 		"a115": "@at_a115.bracket",
+		"a116": "@at_a116.bracket",
+		"a117": "@at_a117.bracket",
+		"a118": "@at_a118.bracket",
+		"a119": "@at_a119.bracket",
 		"a120": "@at_a120.bracket",
+		"a121": "@at_a121.bracket",
+		"a122": "@at_a122.bracket",
+		"a123": "@at_a123.bracket",
+		"a124": "@at_a124.bracket",
 		"a125": "@at_a125.bracket",
+		"a126": "@at_a126.bracket",
+		"a127": "@at_a127.bracket",
+		"a128": "@at_a128.bracket",
+		"a129": "@at_a129.bracket",
 		"a130": "@at_a130.bracket",
+		"a131": "@at_a131.bracket",
+		"a132": "@at_a132.bracket",
+		"a133": "@at_a133.bracket",
+		"a134": "@at_a134.bracket",
 		"a135": "@at_a135.bracket",
+		"a136": "@at_a136.bracket",
 		"a137": "@at_a137.bracket",
+		"a138": "@at_a138.bracket",
+		"a139": "@at_a139.bracket",
 		"a140": "@at_a140.bracket",
+		"a141": "@at_a141.bracket",
+		"a142": "@at_a142.bracket",
 		"a143": "@at_a143.bracket",
 		"a144": "@at_a144.bracket",
 		"a145": "@at_a145.bracket",
+		"a146": "@at_a146.bracket",
+		"a147": "@at_a147.bracket",
+		"a148": "@at_a148.bracket",
+		"a149": "@at_a149.bracket",
 		"a150": "@at_a150.bracket"
 	},
 	"components": {
