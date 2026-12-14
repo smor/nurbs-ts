@@ -87,6 +87,15 @@ li{margin-bottom:6px}
   <p class="warn" id="warn" hidden></p>
   <div class="figs" id="figs"></div>
 </header>
+<!--change-->
+<section class="band" id="change-band">
+  <h2>What changed</h2>
+  <p id="change-none"></p>
+  <p id="change-lead"></p>
+  <div class="scroll"><table class="stack" id="change-files"><thead><tr><th>File</th><th class="n">Lines added</th><th class="n">Lines removed</th></tr></thead><tbody></tbody></table></div>
+  <p class="meta" id="change-rule"></p>
+</section>
+<!--/change-->
 
 <!--configurator-->
 <style>
@@ -124,6 +133,7 @@ li{margin-bottom:6px}
 </section>
 <!--/configurator-->
 <section class="band" id="viewer-band">
+<!--parts-->
   <h2>Turn the parts</h2>
   <p class="meta">Drag to turn, pinch or scroll to zoom. Each face is one flat colour; tap a face name to light that face up.</p>
   <div class="picker">
@@ -140,6 +150,7 @@ li{margin-bottom:6px}
     <div class="view" id="view"><canvas id="cv" aria-label="3D view of the selected part"></canvas><span class="hint" id="hint">Loading the 3D viewer…</span></div>
     <div id="info"></div>
   </div>
+<!--/parts-->
 </section>
 
 <section class="band" id="parts-band">
@@ -251,7 +262,9 @@ li{margin-bottom:6px}
 </section>
 
 <script type="application/json" id="data">__DATA__</script>
+<!--parts-->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!--/parts-->
 <script>
 {
 const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
@@ -488,6 +501,32 @@ if (shown.length === 0) { $('viewer-band').hidden = true; } else {
 }
 }
 </script>
+<!--change-->
+<script>
+{
+// the change band (#364): the files a docs-only change touches, and the docs-only gate's result in the figures and
+// under "The gate"; every value is set as text
+const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
+const C = D.change, $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const n = C.files.length, num = v => v === null ? '—' : String(v);
+$('change-none').textContent = 'No code, test, tool or app changed: every file is docs.';
+$('change-lead').textContent = n + (n === 1 ? ' file' : ' files') + ' changed against ' + C.onto + ' (' + C.base.short + ')' + (C.parts ? '.' : ', so no part was built and there is no 3D viewer.');
+$('change-rule').textContent = 'Docs are Markdown anywhere, anything under docs/, and images outside a src/ folder: the rule the gate itself uses (scripts/docs-only.mjs). "—" marks a file git does not count in lines.';
+$('change-files').querySelector('tbody').append(...C.files.map(f => {
+  const tr = el('tr'), cell = (l, cls, t) => { const td = el('td', { className: cls, textContent: t }); td.dataset.l = l; return td; };
+  tr.append(cell('File', '', f.file), cell('Lines added', 'n', num(f.added)), cell('Lines removed', 'n', num(f.removed)));
+  return tr;
+}));
+const fig = (b, s) => $('figs').append(el('div', { className: 'fig1' }, el('b', { textContent: b }), el('span', { textContent: s })));
+fig(String(n), (n === 1 ? 'file' : 'files') + ' changed, all docs');
+if (C.gate) {
+  fig('0 specs', 'docs only: ' + C.gate.summary.replace(/; 0 specs, docs only$/, ''));
+  $('gate').textContent = 'The gate log ' + C.gate.log + ': ' + C.gate.summary + '. ' + (X.gate || '');
+}
+}
+</script>
+<!--/change-->
 <!--configurator-->
 __CONFIGURATOR__
 <!--/configurator-->
