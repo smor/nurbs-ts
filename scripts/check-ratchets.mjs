@@ -5,7 +5,9 @@
 // Compared: the lint warning cap, the coverage thresholds, the strict compiler flags (the library's and each workspace
 // package's, #319), the list of files exempt from
 // the determinism rule, that the ratchets script still checks the strictness counts (audit-strictness.mjs), and the
-// counts the standard tools are held to: eslint-suppressions.json and quality-baseline.json (audit-tools.mjs).
+// counts the standard tools are held to: eslint-suppressions.json and quality-baseline.json (audit-tools.mjs), and the
+// files outside the drawing adapter that may import three.js (scripts/three-imports.json, #195): its `notYetMoved` part
+// may only shrink, and a file added to `allowed` needs docs/packages.md to name it.
 // Exits non-zero, naming each loosened gate.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -193,6 +195,26 @@ if (lintWasText !== null) {
     const before = new Set(exempt(lintWasText));
     for (const f of exempt(current("eslint.config.js"))) {
         if (!before.has(f)) problems.push(`${f} was added to the determinism exemptions`);
+    }
+}
+
+// the files outside the drawing adapter that may import three.js (#195): the apps not yet moved may only shrink, and a
+// file newly allowed needs its reason in docs/packages.md. A base without the list compares nothing (the first PR adds it).
+const THREE_LIST = "scripts/three-imports.json";
+const threeWasText = atBase(THREE_LIST);
+if (threeWasText !== null) {
+    let threeNowText = null;
+    try { threeNowText = current(THREE_LIST); } catch { problems.push(`the list of files that may import three.js (${THREE_LIST}) was removed`); }
+    if (threeNowText !== null) {
+        const tWas = JSON.parse(threeWasText), tNow = JSON.parse(threeNowText);
+        let docs = "";
+        try { docs = current("docs/packages.md"); } catch { /* no docs: every new allowed file is refused below */ }
+        for (const f of Object.keys(tNow.notYetMoved ?? {})) {
+            if (!(f in (tWas.notYetMoved ?? {}))) problems.push(`${f} was added to the apps not yet moved to the drawing adapter (${THREE_LIST}): the list may only shrink`);
+        }
+        for (const f of Object.keys(tNow.allowed ?? {})) {
+            if (!(f in (tWas.allowed ?? {})) && !docs.includes(f)) problems.push(`${f} was allowed to import three.js with no note in docs/packages.md`);
+        }
     }
 }
 

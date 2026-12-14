@@ -539,6 +539,68 @@ describe("Gates: the two test levels", function(){
 	// The pre-push gate (#340): gate:fast tests the checked-out folder, so the hook runs it only when that folder is
 	// what the push sends. Real pushes to a bare remote, through a hook that pipes git's lines to push-gate.mjs with a
 	// stand-in gate that prints the tree it saw.
+	// #195: the files outside the drawing adapter that may import three.js only get fewer: an app not yet moved is never
+	// added back, and a file allowed for good needs its reason in docs/packages.md
+	describe('check-ratchets holds the three.js list: the apps not yet moved only shrink', function(){
+		var dir;
+		this.timeout(60000);
+		var list = function(allowed, notYetMoved){ write(dir, 'scripts/three-imports.json', JSON.stringify({ allowed : allowed, notYetMoved : notYetMoved })); };
+		var check = function(){ return node(dir, 'check-ratchets.mjs', [ 'main' ]); };
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 } }));
+			write(dir, 'tsconfig.json', JSON.stringify({ compilerOptions : { strict : true } }));
+			write(dir, 'docs/packages.md', 'The viewer of the check page, scripts/check-page/scene-viewer.mjs, may import three.js.\n');
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.' }, { 'editor/main.tsx' : '03-03', 'viewer/main.ts' : '03-04' });
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		it('refuses a file added to the apps not yet moved, naming it', function(){
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.' }, { 'editor/main.tsx' : '03-03', 'viewer/main.ts' : '03-04', 'editor/extra.ts' : '03-03' });
+			var r = check();
+			r.status.should.equal(1, r.stdout);
+			r.stderr.should.containEql('editor/extra.ts was added to the apps not yet moved to the drawing adapter (scripts/three-imports.json): the list may only shrink');
+		});
+
+		it('passes a file taken off the apps not yet moved', function(){
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.' }, { 'viewer/main.ts' : '03-04' });
+			var r = check();
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.containEql('no gate loosened');
+		});
+
+		it('refuses a newly allowed file that docs/packages.md does not name, and passes it once the page names it', function(){
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.', 'test/support/oracle.cjs' : 'A test oracle.' }, { 'editor/main.tsx' : '03-03', 'viewer/main.ts' : '03-04' });
+			var r = check();
+			r.status.should.equal(1, r.stdout);
+			r.stderr.should.containEql('test/support/oracle.cjs was allowed to import three.js with no note in docs/packages.md');
+			write(dir, 'docs/packages.md', 'scripts/check-page/scene-viewer.mjs, and test/support/oracle.cjs, a test oracle, may import three.js.\n');
+			r = check();
+			r.status.should.equal(0, r.stderr);
+		});
+
+		it('refuses the list removed', function(){
+			fs.rmSync(path.join(dir, 'scripts', 'three-imports.json'));
+			var r = check();
+			r.status.should.equal(1, r.stdout);
+			r.stderr.should.containEql('the list of files that may import three.js (scripts/three-imports.json) was removed');
+		});
+
+		it('compares nothing when the base has no list (the pull request that adds it)', function(){
+			git(dir, 'checkout', '-q', 'main');
+			git(dir, 'rm', '-q', 'scripts/three-imports.json');
+			git(dir, 'commit', '-q', '-m', 'no list');
+			git(dir, 'checkout', '-q', '-b', 'adds');
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.' }, { 'editor/main.tsx' : '03-03', 'playground/main.ts' : '03-04' });
+			var r = check();
+			r.status.should.equal(0, r.stderr);
+		});
+	});
+
 	describe('push-gate runs gate:fast on each commit the push sends', function(){
 		var dir, remote;
 		var ZERO = '0000000000000000000000000000000000000000';
