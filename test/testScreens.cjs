@@ -725,6 +725,70 @@ describe('the 0-pixel target: every differing pair is explained (#195, D-31)', f
 		demo.should.containEql('✗ fails: 24 differ; 0 over 4 levels, 24 off an edge, 24 wider than 1 pixel, 0 faint on an edge');
 		demo.should.containEql('✓ passes: 16 differ; 0 over 4 levels, 0 off an edge, 0 wider than 1 pixel, 16 faint on an edge');
 	});
+
+	it('asks a written reason for a pair missing from one build, and counts a pair that could not be shot as failing rule (a)', function () {
+		var band = B.screensData(write(function (s) { s.push({ id: 'gone', title: 'gone', missing: 'before' }, { id: 'broke', title: 'broke', refused: 'after: the page reported an error' }); }));
+		var ok = { 'editor:edge': { cause: 'c', trace: 't' }, 'editor:band': { cause: 'c', trace: 't' } };
+		B.applyExplanations([ band ], ok, 'explain.json').should.eql([ 'editor:gone is not in the before build, so nothing was compared, and has no explanation in explain.json' ]);
+		B.applyExplanations([ band ], Object.assign({ 'editor:gone': { cause: 'a new sample', trace: 'commit abc1234' } }, ok), 'explain.json').should.eql([]);
+		B.ruleFailures([ band ]).should.eql([
+			'editor:band fails rule (a): 24 failing pixels (0 over 4 levels, 24 off an edge, 24 wider than 1 pixel)',
+			'editor:broke could not be shot, so rule (a) was not computed: after: the page reported an error' ]);
+	});
+
+	it('fails rule (a) on pictures of different sizes, and on a failing pair even when it is explained', function () {
+		var demo = P.ruleDemo()[0];
+		var small = { width: 16, height: 16, rgba: new Uint8Array(16 * 16 * 4).fill(255) };
+		fs.mkdirSync(path.join(dir, 'editor'), { recursive: true });
+		var band = B.screensData(write(function (s) {
+			fs.writeFileSync(path.join(dir, 'editor', 'sized.before.png'), P.encode(small));
+			fs.writeFileSync(path.join(dir, 'editor', 'sized.after.png'), P.encode(demo.before));
+			s.push({ id: 'sized', title: 'sized', before: 'editor/sized.before.png', after: 'editor/sized.after.png', width: 32, height: 32, differing: 32 * 32, sizes: '16 by 16 before, 32 by 32 after', diff: null, rule: null });
+		}));
+		B.applyExplanations([ band ], { 'editor:edge': { cause: 'c', trace: 't' }, 'editor:band': { cause: 'c', trace: 't' }, 'editor:sized': { cause: 'c', trace: 't' } }, 'explain.json').should.eql([]);
+		B.ruleFailures([ band ]).should.eql([
+			'editor:band fails rule (a): 24 failing pixels (0 over 4 levels, 24 off an edge, 24 wider than 1 pixel)',
+			'editor:sized fails rule (a): the pictures differ in size (16 by 16 before, 32 by 32 after)' ]);
+	});
+
+	it('puts the verdict of rule (a) at the top of the pictures band: it fails the page on one failing pair, and passes when none fails', function () {
+		var verdict = function (band) {
+			var html = B.page({ commit: { sha: 'b', short: 'b', branch: 'x', date: '2026-12-14' }, before: null, sameCommit: false, gate: null, docs: [], screens: band }, { title: 'x' });
+			var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+			var doc = fakeDocument(json);
+			vm.runInNewContext(html.match(/<script>[\s\S]*?<\/script>/g).filter(function (x) { return x.indexOf('D.screens') >= 0; })[0].slice(8, -9), { document: doc });
+			return doc.byId['screens-verdict'];
+		};
+		var bad = verdict(B.screensData(write()));
+		bad.textContent.should.equal('\u2717 Rule (a) fails the page: 1 of 3 pairs fail (band).');
+		bad.className.should.equal('verdict fails');
+		var good = verdict(B.screensData(write(function (s) { s.splice(2, 1); })));
+		good.textContent.should.equal('\u2713 Rule (a) passes on every pair compared.');
+	});
+
+	it('refuses to build the page with --require-explained while a pair fails rule (a), even with its cause and trace written', function () {
+		this.timeout(20000);
+		var cp = require('child_process');
+		var head = cp.execFileSync('git', [ 'rev-parse', 'HEAD' ], { cwd: root, encoding: 'utf8' }).trim();
+		var screens = write();
+		var put = function (name, v) { fs.writeFileSync(path.join(dir, name), JSON.stringify(v)); return path.join(dir, name); };
+		var data = put('data.json', { commit: { sha: head, short: head.slice(0, 7), branch: 'x', date: '2026-12-14' }, before: null, sameCommit: false, gate: null, docs: [] });
+		var texts = put('texts.json', { title: 'x' });
+		var explained = put('explain.json', { 'editor:edge': { cause: 'c', trace: 't' }, 'editor:band': { cause: 'c', trace: 't' } });
+		var build = function (extra) {
+			return cp.spawnSync(process.execPath, [ 'scripts/check-page/build.mjs', '--texts', texts, '--out', path.join(dir, 'page.html'), '--data', data, '--screens', screens ].concat(extra), { cwd: root, encoding: 'utf8' });
+		};
+		var refused = build([ '--explain', explained, '--require-explained' ]);
+		refused.status.should.equal(1);
+		refused.stderr.should.match(/refused \(--require-explained\):\neditor:band fails rule \(a\): 24 failing pixels/);
+		fs.existsSync(path.join(dir, 'page.html')).should.be.false();
+		var needs = build([ '--require-explained' ]);
+		needs.status.should.equal(1);
+		needs.stderr.should.match(/--require-explained needs --explain/);
+		var warned = build([ '--explain', explained ]);
+		warned.status.should.equal(0);
+		warned.stderr.should.match(/warning: editor:band fails rule \(a\)/);
+	});
 });
 
 describe('the playground\'s pictures (#195)', function () {
@@ -754,5 +818,32 @@ describe('the playground\'s pictures (#195)', function () {
 			{ id: 'vessel-fdm', title: 'Vessel, made: FDM printer', model: 'vessel', machine: 'fdm' },
 			{ id: 'vessel-cnc', title: 'Vessel, made: 3-axis CNC', model: 'vessel', machine: 'cnc' } ]);
 		(function () { S.playgroundSamples('const X = 1;'); }).should.throw(/MODELS or MACHINES list was not found/);
+	});
+});
+
+describe('one build pictured against itself must give the same pixels (#169)', function () {
+	var S;
+	before(async function () { S = await mod('screens.mjs'); });
+	var rec = function (before, after, samples) { return { before: { commit: { sha: before } }, after: { commit: { sha: after } }, apps: [ { app: 'viewer', samples: samples } ] }; };
+
+	it('names every pair of one build that differs, is missing on one side or differs in size, and says nothing of two builds', function () {
+		var samples = [ { id: 'a', title: 'A', differing: 0 }, { id: 'b', title: 'B', differing: 3 }, { id: 'c', title: 'C', missing: 'before' }, { id: 'd', title: 'D', differing: 4096, sizes: '64 by 64 before, 32 by 32 after' }, { id: 'e', title: 'E', refused: 'after: timed out' } ];
+		S.sameBuildDiffers(rec('x', 'x', samples)).should.eql([ 'viewer "B": 3 pixels differ', 'viewer "C": not in the before side', 'viewer "D": 64 by 64 before, 32 by 32 after' ]);
+		S.sameBuildDiffers(rec('x', 'y', samples)).should.eql([]);
+		S.sameBuildDiffers(rec('x', 'x', [ samples[0] ])).should.eql([]);
+	});
+});
+
+describe('the pixel rule (a): its known limit, stated as it stands (#195)', function () {
+	var P;
+	before(async function () { P = await mod('png.mjs'); });
+
+	it('passes a scattered 4-level difference over a face of 1-pixel stripes, since every pixel there is an edge and no 2 by 2 square differs fully', function () {
+		var n = 64, a = new Uint8Array(n * n * 4), b;
+		for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) { var v = x % 2 === 0 ? 100 : 140, q = (y * n + x) * 4; a[q] = a[q + 1] = a[q + 2] = v; a[q + 3] = 255; }
+		b = Uint8Array.from(a);
+		for (y = 0; y < n; y++) for (x = 0; x < n; x++) if ((x + y) % 2 === 0) { q = (y * n + x) * 4; b[q] += 4; b[q + 1] += 4; b[q + 2] += 4; }
+		var r = P.compareRule({ width: n, height: n, rgba: a }, { width: n, height: n, rgba: b });
+		[ r.differing, r.over, r.offEdge, r.wide, r.pass ].should.eql([ 2048, 0, 0, 0, true ]);
 	});
 });

@@ -977,7 +977,21 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 	writeFileSync(path.join(out, 'screens.json'), JSON.stringify(record, null, 2) + '\n');
 	const bad = record.apps.flatMap(a => a.samples.filter(x => x.refused).map(x => `${a.app} "${x.title}" ${x.refused}`));
 	if (bad.length > 0) throw new Error(`screens.json written to ${out}, but some samples could not be shot:\n${bad.join('\n')}`);
+	const same = sameBuildDiffers(record);
+	if (same.length > 0) throw new Error(`screens.json written to ${out}, but one build pictured against itself differs (#169: the same build must give the same pixels):\n${same.join('\n')}`);
 	return record;
+}
+
+/**
+ * When both sides of a record are the same commit (`--root . --before .`, #169's determinism run), the pairs whose
+ * pictures differ, one line each naming the sample and its count (or that it is missing from one side); else none. The
+ * run fails on any: the same build must give the same pixels.
+ * @param record the record `pairs` writes to screens.json
+ */
+export function sameBuildDiffers(record) {
+	if (record.before.commit.sha !== record.after.commit.sha) return [];
+	return record.apps.flatMap(a => a.samples.filter(x => !x.refused && (x.missing || x.differing !== 0))
+		.map(x => `${a.app} "${x.title}": ${x.missing ? `not in the ${x.missing} side` : x.sizes ?? differWords(x.differing)}`));
 }
 
 /**

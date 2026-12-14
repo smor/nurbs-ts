@@ -126,7 +126,7 @@ export function screensData(file) {
 		return { id: s.id, title: s.title, rule, pixels: r !== null && r.differing > 0 ? r.pixels.slice(0, MAX_LISTED) : null, rulePng: r !== null && r.differing > 0 ? encode(r.image).toString('base64') : null, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
 			beforePng: bytes.before.toString('base64'), afterPng: bytes.after.toString('base64'), diffPng: d !== null && d.count > 0 ? encode(d.image).toString('base64') : null };
 	}) }));
-	return { chrome: record.chrome, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, apps };
+	return { chrome: record.chrome, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, levels: LEVELS, apps };
 }
 
 /** The differing pixels listed under a pair on the page, at most (the full list is in the run's `<id>.rule.json`). */
@@ -147,17 +147,38 @@ export function applyExplanations(bands, explain, name) {
 	for (const band of bands) for (const a of band.apps) for (const s of a.samples) {
 		const key = `${a.app}:${s.id}`;
 		seen.add(key);
-		const n = s.missing || s.refused ? null : s.differing;
-		if (n !== null && n > 0) differs.add(key);
+		// a pair missing from one build was not compared: like a pair that differs, it needs its written reason
+		const n = s.refused ? null : s.missing ? -1 : s.differing;
+		if (n !== null && n !== 0) differs.add(key);
 		const e = explain[key];
 		if (e !== undefined) s.explain = { cause: String(e.cause ?? ''), trace: String(e.trace ?? '') };
-		if (n !== null && n > 0) {
-			if (e === undefined) bad.push(`${key} differs by ${n} pixels and has no explanation in ${name}`);
+		if (n !== null && n !== 0) {
+			if (e === undefined) bad.push(n < 0 ? `${key} is not in the ${s.missing} build, so nothing was compared, and has no explanation in ${name}` : `${key} differs by ${n} pixels and has no explanation in ${name}`);
 			else if (!s.explain.cause.trim() || !s.explain.trace.trim()) bad.push(`${name} explains ${key} without both a cause and a trace`);
 		}
 	}
 	for (const key of Object.keys(explain)) if (!differs.has(key)) bad.push(`${name} explains ${key}, which does not differ${seen.has(key) ? '' : ' (no such pair)'}`);
 	return bad;
+}
+
+/**
+ * The pairs that fail the owner's rule (a) and so fail the page (#195, issuecomment-7679926338: "any pixel past that, or
+ * any difference wider than a 1-pixel edge, fails the page"), one line each: a pair whose rule verdict fails, a pair whose
+ * pictures differ in size (the rule cannot be computed, and the pictures are not the same), and a pair that could not be
+ * shot. An explanation never makes such a pair pass: `--require-explained` refuses to build while one is left, and without
+ * it the page shows the failing verdict at the top of its pictures band.
+ * @param bands the pictures bands' data (`screensData`'s), each with its apps and samples
+ */
+export function ruleFailures(bands) {
+	const out = [];
+	for (const band of bands) for (const a of band.apps) for (const s of a.samples) {
+		const key = `${a.app}:${s.id}`;
+		if (s.refused) out.push(`${key} could not be shot, so rule (a) was not computed: ${s.refused}`);
+		else if (s.missing) continue;
+		else if (s.sizes) out.push(`${key} fails rule (a): the pictures differ in size (${s.sizes})`);
+		else if (s.rule && !s.rule.pass) out.push(`${key} fails rule (a): ${s.rule.failing} failing pixels (${s.rule.over} over ${band.levels ?? LEVELS} levels, ${s.rule.offEdge} off an edge, ${s.rule.wide} wider than 1 pixel)`);
+	}
+	return out;
 }
 
 /**
@@ -180,7 +201,7 @@ export function sameTwiceData(file) {
 	const record = JSON.parse(readFileSync(file, 'utf8')), d = screensData(file);
 	if (d.before.commit.sha !== d.after.commit.sha) throw new Error(`refused: ${path.basename(file)} compares ${d.before.commit.short} with ${d.after.commit.short}, not one build with itself`);
 	const ms = new Map(record.apps.flatMap(a => a.samples.map(s => [ `${a.app}:${s.id}`, s.shotMs ? [ ...s.shotMs.before, ...s.shotMs.after ] : null ])));
-	return { chrome: d.chrome, flags: d.flags, repeat: d.repeat, made: d.made, commit: d.after.commit, apps: d.apps.map(a => ({ app: a.app, samples: a.samples.map(s => ({ id: s.id, title: s.title, missing: s.missing, refused: s.refused, differing: s.differing, rule: s.rule, ms: ms.get(`${a.app}:${s.id}`) ?? null })) })) };
+	return { chrome: d.chrome, flags: d.flags, repeat: d.repeat, made: d.made, commit: d.after.commit, apps: d.apps.map(a => ({ app: a.app, samples: a.samples.map(s => ({ id: s.id, title: s.title, missing: s.missing, refused: s.refused, differing: s.differing, sizes: s.sizes, rule: s.rule, ms: ms.get(`${a.app}:${s.id}`) ?? null })) })) };
 }
 
 /**
@@ -287,9 +308,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			const bands = [ data.screens, data.sameTwice ].filter(b => b);
 			const bad = applyExplanations(bands, JSON.parse(readFileSync(opt.explain, 'utf8')), path.basename(opt.explain));
 			data.explained = { file: path.basename(opt.explain), required: flags['require-explained'] };
-			if (flags['require-explained'] && bad.length > 0) throw new Error(`refused (--require-explained):\n${bad.join('\n')}`);
-			for (const line of bad) console.error(`warning: ${line}`);
-		}
+			const fails = ruleFailures(bands);
+			if (flags['require-explained'] && bad.length + fails.length > 0) throw new Error(`refused (--require-explained):\n${[ ...fails, ...bad ].join('\n')}`);
+			for (const line of [ ...fails, ...bad ]) console.error(`warning: ${line}`);
+		} else for (const line of ruleFailures([ data.screens, data.sameTwice ].filter(b => b))) console.error(`warning: ${line}`);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
 		writeFileSync(opt.out, page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null));
