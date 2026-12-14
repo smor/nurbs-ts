@@ -20,7 +20,12 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 smor/workbench runs both levels from `workbench.json`: `wb commit` runs `gate:fast` on exactly the tree it commits
 and records the result in the `Tested-Affected` and `Tested-Tree` trailers, and `wb nightly` runs `gate:full` on
-main's tip at 23:30, in its own worktree, with the report in `.cache/workbench/nightly/` (a red night raises a notification on the Mac, or through ntfy when `notify` is set).
+main's tip at 23:30 (fetched first and tested as `origin/main`: the main checkout's local `main` goes stale), in its own worktree, with the report in `.cache/workbench/nightly/` (a red night raises a notification on the Mac, or through ntfy when `notify` is set).
+Once `gate:full` has finished, the same night job runs the speed table on that commit (`npm run speed:nightly`, #371):
+it times main against the last timed night's main on the editor samples whose code changed, on a quiet machine, and a
+slower row opens a `perf` issue. Speed is proven there, not before merge (`docs/check-pages.md`, "Speed is proven every
+night"). For a change under `src/` or `packages/`, `gate:fast` ends with a quick speed reading of the samples it
+touches, which never fails the gate and is stopped at 120 s.
 Install the night job once per machine with `npm run nightly:install` (`wb schedule --install`); `npx wb schedule --print` shows it first.
 The job runs in a login shell (`zsh -l` on a Mac), which reads `~/.zprofile` but not `~/.zshrc`: `node` and `npx` must be
 on the PATH set there, or the night fails at once with `command not found` (507's night jobs did, from 2026-11-30).

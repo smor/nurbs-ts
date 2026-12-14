@@ -1,7 +1,7 @@
 {
  "editor/samples/art-nouveau-vase.graph.json#vase": {
-  "analysis": "54399527d67bcaf6",
-  "view": "b7856a87eef46db0",
+  "analysis": "860dbc56cc3ff45a",
+  "view": "7d3fa4f810000f4d",
   "volume": 48165.42710400669,
   "verdict": "unproven",
   "reasons": [
@@ -11,8 +11,8 @@
   "stl": "30a6e161760fd594"
  },
  "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
-  "analysis": "e4e1256cc6063e89",
-  "view": "4584240b31339bd3",
+  "analysis": "9bc3677d4fd1d46e",
+  "view": "e6665c989f343a33",
   "volume": 167888.0419829404,
   "verdict": "unproven",
   "reasons": [
@@ -22,8 +22,8 @@
   "stl": "af1c48aefe65e6a0"
  },
  "editor/samples/fern-sprout.graph.json#sprout": {
-  "analysis": "504b3fdb43143f1c",
-  "view": "ec6e174a783269ac",
+  "analysis": "055b513a5135fd27",
+  "view": "fe2dbd7a4045b92e",
   "volume": 12874.571590387486,
   "verdict": "unproven",
   "reasons": [
@@ -33,8 +33,8 @@
   "stl": "8f2e4fbff4d5d175"
  },
  "editor/samples/helix-frames.graph.json#tube": {
-  "analysis": "1a49867f7510fea1",
-  "view": "61dc0db8267f5f6c",
+  "analysis": "1d206e6a3d463f21",
+  "view": "bcafc67d720eb533",
   "volume": 6897.572662224308,
   "verdict": "buildable",
   "reasons": [
@@ -66,8 +66,8 @@
   "stl": "1a20093d2f18385a"
  },
  "editor/samples/tulip-lamp.graph.json#lamp": {
-  "analysis": "77293de81352a772",
-  "view": "7590fceedc4a1db7",
+  "analysis": "4d4c4488168a9f48",
+  "view": "2400f81c9238cd7f",
   "volume": 33717.40180147063,
   "verdict": "unproven",
   "reasons": [
@@ -77,8 +77,8 @@
   "stl": "4552eb8e5e8ba51b"
  },
  "editor/samples/vine-column.graph.json#column": {
-  "analysis": "aca2d1aec2c038d7",
-  "view": "48657470e460ed95",
+  "analysis": "16561f8597d1b134",
+  "view": "0e48dd7274402756",
   "volume": 102622.06052553363,
   "verdict": "unproven",
   "reasons": [
@@ -88,8 +88,8 @@
   "stl": "becb7fe4460065ef"
  },
  "editor/samples/wall-bracket.graph.json#bracket": {
-  "analysis": "f5992ad9c81a7316",
-  "view": "e3dc19c276baf104",
+  "analysis": "5bb3fee0caf82604",
+  "view": "8225b3a9578bb760",
   "volume": 21670.437969378196,
   "verdict": "unproven",
   "reasons": [
@@ -99,8 +99,8 @@
   "stl": "7b5f00e2110b6390"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel": {
-  "analysis": "8d7a979b3c80f185",
-  "view": "094dc0b34176cd38",
+  "analysis": "f279f597eabd1a14",
+  "view": "dfc0e448072ac3fa",
   "volume": 12232.642207470337,
   "verdict": "unproven",
   "reasons": [
@@ -110,8 +110,8 @@
   "stl": "48391c5812204491"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel-overlap": {
-  "analysis": "9184f3b01e253c80",
-  "view": "c327ad86f052c1e5",
+  "analysis": "89696d8e6bbb3bce",
+  "view": "c08cb584e468253a",
   "volume": 12235.313534326795,
   "verdict": "unproven",
   "reasons": [
@@ -121,8 +121,8 @@
   "stl": "704243513e51cd9e"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#wheel": {
-  "analysis": "94db60fc7be7b974",
-  "view": "1bb2acd1b18e3e03",
+  "analysis": "6cddae23ffa30507",
+  "view": "e2a590b1754beb0c",
   "volume": 12105.49067153936,
   "verdict": "unproven",
   "reasons": [
@@ -132,8 +132,8 @@
   "stl": "1c0dca06998787b2"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#block-pin": {
-  "analysis": "40c98ac154367499",
-  "view": "e33bc853bb9eac11",
+  "analysis": "41e2401915f3f227",
+  "view": "78ddbf428a6c22dc",
   "volume": 2148.5500855579717,
   "verdict": "unproven",
   "reasons": [
@@ -143,8 +143,8 @@
   "stl": "a60f958d1d955a95"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#box-slotted": {
-  "analysis": "3e1854e69d8fef2f",
-  "view": "b80b649749e22d75",
+  "analysis": "859f56ec9967f5c2",
+  "view": "d3187a9a41cf7f26",
   "volume": 7063.199999999827,
   "verdict": "unproven",
   "reasons": [
@@ -154,8 +154,8 @@
   "stl": "720a5f05b02977d2"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#pin-block": {
-  "analysis": "958a5ce162679f17",
-  "view": "35b260622593bd46",
+  "analysis": "f25468eccaaa31d8",
+  "view": "3bb5dbe8fb2681d5",
   "volume": 2148.5502229730005,
   "verdict": "unproven",
   "reasons": [
@@ -165,8 +165,8 @@
   "stl": "ec519c264eb89d91"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#slotted": {
-  "analysis": "5e36ba6b2c318834",
-  "view": "bd6a9185b245fce6",
+  "analysis": "8fe8ad3d697d40f1",
+  "view": "02f26be1f90e6eaa",
   "volume": 7016.571857480299,
   "verdict": "unproven",
   "reasons": [
@@ -176,8 +176,8 @@
   "stl": "df2fecbd1bdc41e3"
  },
  "test/fixtures/507/C-operand-order.graph.json#flange-tube": {
-  "analysis": "d534f7f60c7077c0",
-  "view": "dcc4a5394eb79e60",
+  "analysis": "5f7710d6292d3ac7",
+  "view": "51f9437b6d9f3641",
   "volume": 4137.654285652716,
   "verdict": "unproven",
   "reasons": [
@@ -187,8 +187,8 @@
   "stl": "60be161bda1668cd"
  },
  "test/fixtures/507/C-operand-order.graph.json#tube-flange": {
-  "analysis": "d144c5ad90d8ee7b",
-  "view": "5682d3a3a8a44fa7",
+  "analysis": "cd95d3907281615f",
+  "view": "43db2a5f9cda87c7",
   "volume": 4137.65428565262,
   "verdict": "unproven",
   "reasons": [
@@ -198,8 +198,8 @@
   "stl": "3d0a971da1636b6c"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-2": {
-  "analysis": "e4861437a1bd1b05",
-  "view": "36fb55ccf25ee9bd",
+  "analysis": "8820fbba15abafc6",
+  "view": "2a60d48812671d7e",
   "volume": 19417.268632555293,
   "verdict": "unproven",
   "reasons": [
@@ -209,8 +209,8 @@
   "stl": "ab0d4c7c0726d3e1"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-4": {
-  "analysis": "a3c80a1a8cb44888",
-  "view": "341ce1432484d52a",
+  "analysis": "72fc47d13d0fad5c",
+  "view": "43d0073faa7bac0a",
   "volume": 15760.430621524833,
   "verdict": "unproven",
   "reasons": [
@@ -220,8 +220,8 @@
   "stl": "0e2f67a9d89ce27a"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-6": {
-  "analysis": "c5d3106bd8b8967e",
-  "view": "0c9419269504f0d8",
+  "analysis": "fd1c4ce1d74fd660",
+  "view": "f6b8102f8593b4ed",
   "volume": 12103.562457156353,
   "verdict": "unproven",
   "reasons": [
@@ -231,8 +231,8 @@
   "stl": "100112e56f6fca3a"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-2": {
-  "analysis": "deeda76afcff2211",
-  "view": "075f6b1f5f77651f",
+  "analysis": "d4ed7dd5e47e8f45",
+  "view": "b58774df81c16847",
   "volume": 4874.51878753529,
   "verdict": "unproven",
   "reasons": [
@@ -242,8 +242,8 @@
   "stl": "3d0e7eb31fe40348"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-6": {
-  "analysis": "5bc5fcf3d5288474",
-  "view": "465b907068c264e5",
+  "analysis": "9e99ba102096e784",
+  "view": "58891e0c727345ef",
   "volume": 14623.587462705813,
   "verdict": "unproven",
   "reasons": [
@@ -253,8 +253,8 @@
   "stl": "ba806d10349dfef6"
  },
  "test/fixtures/507/E-flush-union.graph.json#rim-spoke": {
-  "analysis": "0ce3ebc024f142e7",
-  "view": "f1bed566e4cfd5a2",
+  "analysis": "75e6965436f47aeb",
+  "view": "dee4f1c77a98bf0b",
   "volume": 7841.918197245671,
   "verdict": "unproven",
   "reasons": [
@@ -264,8 +264,8 @@
   "stl": "d878f702dba09ea0"
  },
  "test/fixtures/export-open/N-stacked-rings.graph.json#solid": {
-  "analysis": "f96d2fd0b16e9816",
-  "view": "12150448dbf2bad2",
+  "analysis": "9e2373f7ecd637df",
+  "view": "2e039659624793af",
   "volume": 1390.8694430434243,
   "verdict": "unproven",
   "reasons": [
@@ -275,8 +275,8 @@
   "stl": "579f44ba72e051bd"
  },
  "test/fixtures/export-open/O-flush-walls.graph.json#solid": {
-  "analysis": "78d354aa37d0d352",
-  "view": "2b2a57cb72e88784",
+  "analysis": "c64ed61d13f17ecf",
+  "view": "643b88f3f526a3dd",
   "volume": 11779.22129575955,
   "verdict": "unproven",
   "reasons": [
@@ -286,8 +286,8 @@
   "stl": "0f565d0aada26836"
  },
  "test/fixtures/export-open/P-flush-caps-bore.graph.json#solid": {
-  "analysis": "a5b29b4ce096c5fa",
-  "view": "c5a2dacb52940529",
+  "analysis": "d3adc39e404f6455",
+  "view": "673f01f5c40ce5b1",
   "volume": 2823.190970719509,
   "verdict": "unproven",
   "reasons": [
@@ -297,8 +297,8 @@
   "stl": "61bd133a7188d42b"
  },
  "test/fixtures/export-open/Q-cap-centre-on-edge.graph.json#solid": {
-  "analysis": "5aba070294e68a9c",
-  "view": "f4f7f88863466bc6",
+  "analysis": "bdcbd7dba44e30c4",
+  "view": "9e830909d0d4fd1f",
   "volume": 3764.9501304872056,
   "verdict": "unproven",
   "reasons": [
@@ -308,8 +308,8 @@
   "stl": "37c14a076a57c2fa"
  },
  "test/fixtures/export-open/R-lever-on-bored-ring.graph.json#solid": {
-  "analysis": "d5be895bb1fa4f74",
-  "view": "9a57b6d2984b2133",
+  "analysis": "6d59603ee02086a7",
+  "view": "5e9f415d9bf8b6cd",
   "volume": 5237.539138298892,
   "verdict": "unproven",
   "reasons": [
@@ -319,8 +319,8 @@
   "stl": "4346d7d33f969f1b"
  },
  "test/fixtures/formats/cone-cut.graph.json#solid": {
-  "analysis": "d9743add616a13c0",
-  "view": "3852964dfecf8f9d",
+  "analysis": "17c2b674301c43ea",
+  "view": "c29eaa7d4b654624",
   "volume": 49647.931780715735,
   "verdict": "unproven",
   "reasons": [
@@ -339,8 +339,8 @@
   "error": "Graph: component \"crank1\" uses \"crank.graph.json\", but nothing was given to resolve components"
  },
  "test/fixtures/formats/crank.graph.json#connecting-rod": {
-  "analysis": "dc53bf2f8dfe64f1",
-  "view": "2595936b8554b213",
+  "analysis": "1a0f9eb6a8f50844",
+  "view": "d9a08b4c2d326295",
   "volume": 3176.9056580200645,
   "verdict": "unproven",
   "reasons": [
@@ -350,8 +350,8 @@
   "stl": "ce999f1b308de136"
  },
  "test/fixtures/formats/crank.graph.json#flywheel": {
-  "analysis": "e1fb13c33e1ded1c",
-  "view": "458bda32ab44799b",
+  "analysis": "5925f5d128961d2c",
+  "view": "c4f10d13589255f3",
   "volume": 23093.76390580497,
   "verdict": "unproven",
   "reasons": [

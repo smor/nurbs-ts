@@ -1,5 +1,5 @@
 // Builds the examples and turns them, or a dropped file, into views, off the main thread.
-import { ApplianceRecipe, BooleanObjectsRecipe, BrepBoolean, BrepEdges, BrepSolid, FreeformVesselRecipe, Inspect, Make, NurbsCurveData, NurbsSurfaceData, Step, Sweep, TriMesh } from "../src/index.js";
+import { ApplianceRecipe, BooleanObjectsRecipe, BrepBoolean, BrepEdges, BrepSolid, FreeformVesselRecipe, Inspect, Make, NurbsCurveData, NurbsSurfaceData, Scenes, Step, Sweep, TriMesh, ViewScene } from "../src/index.js";
 import type { BooleanResult, View } from "../src/index.js";
 
 import { EXAMPLES } from "./examples.js";
@@ -152,22 +152,6 @@ function parseJSON( txt : string, name : string ) : View {
     throw new Error( "The JSON is neither a NURBS curve nor a NURBS surface." );
 }
 
-function pack( v : View ) {
-    const transfer : Array<ArrayBuffer> = [];
-    const layer = (l : View["layers"][0]) => {
-        const pos = new Float32Array( l.positions ), idx = l.indices != null ? new Uint32Array( l.indices ) : null;
-        const pick = l.pick != null ? new Int32Array( l.pick ) : null;
-        const nrm = l.normals != null ? new Float32Array( l.normals ) : null;
-        if (nrm) transfer.push( nrm.buffer );
-        const fields : Record<string, any> = {};
-        for (const k in l.fields ?? {}) { const f = l.fields![k]; fields[k] = { values : new Float32Array( f.values.map( x => isFinite( x ) ? x : NaN ) ), unit : f.unit, symmetric : f.symmetric }; transfer.push( fields[k].values.buffer ); }
-        transfer.push( pos.buffer ); if (idx) transfer.push( idx.buffer ); if (pick) transfer.push( pick.buffer );
-        return { name : l.name, kind : l.kind, color : l.color, visible : l.visible, dashed : !!l.dashed, itemColors : !!l.itemColors, pos, idx, pick, nrm, fields };
-    };
-    return { msg : { ok : true, title : v.title, kind : v.kind, facts : v.facts, layers : v.layers.map( layer ),
-                     items : v.items.map( it => ({ label : it.label, type : it.type, facts : it.facts, overlay : it.overlay.map( layer ) }) ) }, transfer };
-}
-
 // the worker's own postMessage, with transferables
 const post = (msg : object, transfer? : Array<ArrayBuffer>) => (self as unknown as Worker).postMessage( msg, transfer ?? [] );
 
@@ -189,8 +173,11 @@ self.onmessage = (e : MessageEvent) => {
             else if (lower.endsWith( ".json" )) v = parseJSON( new TextDecoder().decode( q.file.data ), name );
             else throw new Error( "Drop an .stl or .obj mesh, or a .json NURBS curve or surface." );
         } else v = build( q.example );
-        const p = pack( v );
-        post( { ...p.msg, id : q.id, ms : performance.now() - t0, solid : solid != null }, p.transfer );
+        // the view as a glTF scene (#194, D-13, D-17): its title, kind, facts, layers and items are in the scene, whose one
+        // buffer is handed over (transferred, never copied). The viewer's examples are code, not documents, so this worker,
+        // not the engine, writes their scene, until the drawing adapter (#195); reading 2 of issuecomment-7601860089
+        const scene = ViewScene.of( v );
+        post( { ok : true, id : q.id, ms : performance.now() - t0, solid : solid != null, scene }, Scenes.transfer( scene ) );
     } catch (err) {
         post( { id : q.id, ok : false, message : String( (err as Error).message ?? err ) } );
     }

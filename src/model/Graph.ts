@@ -499,6 +499,11 @@ export class Graph {
     private model = new Model();
     // the exact shells of results already meshed (a shell is slow to build), and their meshes by tolerance
     private shells = new WeakMap<BooleanResult, { shell : BrepShell, meshes : Map<string, GraphMesh> }>();
+    // whether a result's own mesh is closed (TriMesh.checkClosedManifold), with the counts it was checked at: a result
+    // from the cache is asked again on every edit (exportMesh), and the check sorts every edge of a mesh that can have
+    // millions of triangles (1.5 s of each edit of the pottery shelf, in Node, 02-08 on #194). The check reads only the
+    // triangles' corners, which a result's mesh keeps once the result is made.
+    private closed = new WeakMap<BooleanResult, { vertices : number, triangles : number, closed : boolean }>();
 
     /**
      * Evaluates a graph document (or a version 1 model document, as it is). The graph keeps what it built, so
@@ -553,7 +558,7 @@ export class Graph {
         }
         // an open result (its Booleans' mesh has open edges, as a folded sweep cut leaves) has no exact shell: its own
         // mesh is what it exports, as it is, and the "export mesh" check says it is open (#162)
-        if (given == "analysis" || (r.shell == null && !r.result.mesh.checkClosedManifold().closedManifold)) {
+        if (given == "analysis" || (r.shell == null && !this.isClosed( r.result ))) {
             return { mesh : r.result.mesh, faceNames : r.result.faceOf.map( f => r.faceNames[f] ), faceOf : r.result.faceOf, tolerance : null, deviation : null };
         }
         const T = ShellMesher.tolerance( given );
@@ -661,6 +666,15 @@ export class Graph {
         }
         if (p.translate != null) for (let i = 0; i < 3; i++) M[i][3] += p.translate[i];
         return M;
+    }
+
+    // whether a result's own mesh is a closed 2-manifold, checked once per result (`closed`)
+    private isClosed( R : BooleanResult ) : boolean {
+        const m = R.mesh, c = this.closed.get( R );
+        if (c != null && c.vertices == m.vertices.length && c.triangles == m.triangles.length) return c.closed;
+        const closed = m.checkClosedManifold().closedManifold;
+        this.closed.set( R, { vertices : m.vertices.length, triangles : m.triangles.length, closed } );
+        return closed;
     }
 
     private known( r : ModelResult ) : { shell : BrepShell, meshes : Map<string, GraphMesh> } {

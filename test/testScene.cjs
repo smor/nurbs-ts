@@ -25,9 +25,9 @@ describe("the scene (src/scene)", function () {
 		var r = new lib.Graph().evaluate(d, { output : output });
 		var packed = lib.Meshes.analysis(r);
 		// the mesh is the one the editor received
-		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
+		hash.meshDigest(lib, output, r, packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
 		var scene = lib.Scenes.part({ id : output, mesh : packed, edges : empty(), seams : empty(), looks : [] });
-		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, "Scenes.part changed the mesh");
+		hash.meshDigest(lib, output, r, packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, "Scenes.part changed the mesh");
 
 		var parts = lib.Scenes.parts(scene);
 		parts.length.should.equal(1);
@@ -115,7 +115,7 @@ describe("the scene (src/scene)", function () {
 		var cn = lib.Scenes.parts(back2)[0].cornerNormals;
 		Buffer.compare(bytes(cn), bytes(packed.normal)).should.equal(0);
 		// (h) the mesh still has its digest
-		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis);
+		hash.meshDigest(lib, output, r, packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis);
 	});
 });
 
@@ -126,7 +126,7 @@ describe("the scene (src/scene): the engine's part builder", function () {
 	var vase = function () {
 		var d = doc(VASE), output = Object.keys(d.outputs)[0], key = VASE + '#' + output;
 		var r = new lib.Graph().evaluate(d, { output : output }), packed = lib.Meshes.analysis(r);
-		hash.digest(packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
+		hash.meshDigest(lib, output, r, packed).should.equal(require('./fixtures/engine-meshes.json')[key].analysis, key);
 		return { output : output, key : key, r : r, packed : packed };
 	};
 	// a deep copy of a scene, buffers included
@@ -143,7 +143,7 @@ describe("the scene (src/scene): the engine's part builder", function () {
 		var info = await checks.checkPart(lib, scene, v.packed, v.key);
 		console.log("      " + v.key + ": " + info.vertices + " split vertices over " + v.packed.pos.length / 3 + " engine vertices, " + info.triangles + " triangles; "
 			+ info.cornersApart + " corners have an exact normal apart from their vertex's, the largest by " + info.maxAngle.toFixed(3) + " degrees");
-		hash.digest(v.packed).should.equal(require('./fixtures/engine-meshes.json')[v.key].analysis);
+		hash.meshDigest(lib, v.output, v.r, v.packed).should.equal(require('./fixtures/engine-meshes.json')[v.key].analysis);
 	});
 
 	it("a part with several triangle groups keeps the engine's triangles in the order the groups give @slow", async function () {
@@ -245,6 +245,42 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 		});
 	});
 
+	// FaceEdges evaluates its samples with its own copy of Eval.rationalSurfacePoint's arithmetic (#194, 02-08: without
+	// Eval's working arrays): every vertex of its lines must be, bit for bit, Eval.rationalSurfacePoint at one of the walk's
+	// sample parameters, the corners of each face's loops and the points between them at (c - a) * j / n
+	it("FaceEdges' points are Eval.rationalSurfacePoint's, bit for bit, at the walk's samples (#194) @slow", function () {
+		FILES.concat(['test/fixtures/formats/crank.graph.json']).forEach(function (file) {
+			var e = evaluate(file), R = e.r.result, mine = lib.FaceEdges.lines(R, null), known = new Set(), samples = 0;
+			var key = function (p) { return Buffer.from(new Float64Array([p[0], p[1], p[2]]).buffer).toString('hex'); };
+			R.faces.forEach(function (f) {
+				var s = f.surface, d = [s.knotsU[0], s.knotsU[s.knotsU.length - 1], s.knotsV[0], s.knotsV[s.knotsV.length - 1]];
+				var step = Math.max(Math.abs(d[1] - d[0]), Math.abs(d[3] - d[2])) / 96;
+				f.loops.forEach(function (loop) {
+					loop.forEach(function (a, k) {
+						var c = loop[(k + 1) % loop.length], n = Math.max(1, Math.ceil(lib.Fdlibm.hypot(c[0] - a[0], c[1] - a[1]) / step));
+						for (var j = 0; j <= n; j++) {
+							var t = j / n;
+							known.add(key(j == 0 ? lib.Eval.rationalSurfacePoint(s, a[0], a[1]) : lib.Eval.rationalSurfacePoint(s, a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t)));
+							samples++;
+						}
+					});
+				});
+			});
+			var checked = 0;
+			['trim', 'natural', 'seam'].forEach(function (kind) {
+				var p = mine[kind].positions;
+				for (var i = 0; i < p.length; i += 3) {
+					if (!known.has(key([p[i], p[i + 1], p[i + 2]]))) throw new Error(e.key + ': ' + kind + ' vertex ' + i / 3 + ' (' + p[i] + ', ' + p[i + 1] + ', ' + p[i + 2] + ') is no point Eval gives at a sample');
+					checked++;
+				}
+			});
+			checked.should.be.above(100, e.key + ': enough vertices to mean something');
+			// rational faces of degree 2 and 3 among them (the cone, the vase's revolved profile), not only planes
+			R.faces.some(function (f) { return f.surface.degreeU >= 2 || f.surface.degreeV >= 2; }).should.be.true(e.key + ': a curved face');
+			console.log('      ' + e.key + ': ' + checked + ' vertices, every one among the ' + samples + ' points Eval gives at the samples');
+		});
+	});
+
 	// The farthest that the points of a set of segments lie from a triangle mesh: both ends of every segment and the points
 	// at 1/4, 1/2 and 3/4 of it, so that a chord that cuts across a curved surface between two ends on it is measured too
 	// (CodeRabbit on #295). Returns { ends, inside, worst } (distances in mm, worst the segment whose inside is farthest).
@@ -339,8 +375,8 @@ describe("the scene (src/scene): edges and seams, and every fixture", function (
 				var r = graph.evaluate(d, { output : output });
 				// the engine's order: the analysis mesh first, then the view mesh
 				var analysis = lib.Meshes.analysis(r), view = lib.Meshes.view(graph, r);
-				hash.digest(analysis).should.equal(base.analysis, key + ": the analysis mesh is not the one the editor received");
-				if (base.view == null) should(view).be.null(); else hash.digest(view).should.equal(base.view, key + ": the view mesh is not the one the editor received");
+				hash.meshDigest(lib, output, r, analysis).should.equal(base.analysis, key + ": the analysis mesh is not the one the editor received");
+				if (base.view == null) should(view).be.null(); else hash.meshDigest(lib, output, r, view).should.equal(base.view, key + ": the view mesh is not the one the editor received");
 				var todo = [['analysis', analysis]]; if (view != null) todo.push(['view', view]);
 				for (var ti = 0; ti < todo.length; ti++) {
 					var label = key + " (" + todo[ti][0] + ")", scene = lib.Parts.of(output, r, todo[ti][1]).scene;
@@ -1070,5 +1106,39 @@ describe("the scene file's rules", function () {
 		g.extensionsUsed.should.containEql('EXT_mesh_features').and.containEql('EXT_structural_metadata');
 		should(g.extensionsRequired).be.undefined();
 		(g.extensionsUsed.indexOf('KHR_materials_clearcoat') >= 0).should.equal(g.materials.some(function (m) { return m.extensions && m.extensions.KHR_materials_clearcoat; }));
+	});
+
+	it("makes each part in a buffer of its own from its working arrays: a larger part made after it leaves its bytes as they were, and the same part made again, before and after a larger one, gives the same bytes (#194)", function () {
+		var digest = function (scene) {
+			var h = require('crypto').createHash('sha256');
+			h.update(JSON.stringify(scene.gltf));
+			scene.buffers.forEach(function (b) { h.update(new Uint8Array(b)); });
+			return h.digest('hex');
+		};
+		// a small part with no exact normals (every NORMAL computed from the summed cross products, so the working sums
+		// must start cleared) and the engine mesh of a box with a cone cut out, many times larger
+		var small = function () {
+			return lib.Scenes.part({ id : 's', mesh : { pos : Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]), idx : Uint32Array.from([0, 1, 2, 2, 1, 3, 0, 1, 3, 0, 2, 3]), face : Uint32Array.from([0, 1, 2, 3]), names : ['a', 'b', 'c', 'd'], normal : new Float32Array(36) }, edges : empty(), seams : empty(), looks : [] });
+		};
+		var d = doc('test/fixtures/formats/cone-cut.graph.json'), output = Object.keys(d.outputs)[0];
+		var r = new lib.Graph().evaluate(d, { output : output }), packed = lib.Meshes.analysis(r);
+		var large = function () { return lib.Scenes.part({ id : output, mesh : packed, edges : empty(), seams : empty(), looks : [] }); };
+		var s1 = small(), d1 = digest(s1);
+		var l1 = large(), dl = digest(l1);
+		(packed.idx.length).should.be.above(100 * 12);
+		// the large part, made in the same working arrays, did not write into the small part's buffer
+		digest(s1).should.equal(d1);
+		// made again after the large one, the small part is the same bytes: nothing of the large one is left in it
+		var s2 = small();
+		digest(s2).should.equal(d1);
+		s2.buffers[0].should.not.equal(s1.buffers[0]);
+		// and the large one again, after the small one, is the same bytes too, in a buffer of its own
+		var l2 = large();
+		digest(l2).should.equal(dl);
+		digest(l1).should.equal(dl);
+		l2.buffers[0].should.not.equal(l1.buffers[0]);
+		// each scene's buffer is exactly its glTF buffer's length, not a working array's
+		l1.buffers[0].byteLength.should.equal(l1.gltf.buffers[0].byteLength);
+		s1.buffers[0].byteLength.should.equal(s1.gltf.buffers[0].byteLength);
 	});
 });

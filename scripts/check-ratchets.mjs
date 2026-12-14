@@ -114,12 +114,29 @@ if (qualityWasText !== null) {
 }
 // audit:tools must still run the script, and the gates must still run it, with nothing after it that hides a failure
 const runsAudit = pkg => /^node scripts\/audit-tools\.mjs$/.test(pkg.scripts?.["audit:tools"] ?? "");
-// a gate is a plain chain: commands joined by `&&` only, so no `||`, `;`, `|` or `&` can turn a failure into a pass
+// a gate is a plain chain: commands joined by `&&` only, so no `||`, `;`, `|`, `&` or line break (which the shell reads
+// as `;`) can turn a failure into a pass
 const chain = cmd => cmd.split("&&").map(c => c.trim());
-const plain = cmd => !/\|\||;|(^|[^&])&([^&]|$)|\|/.test(cmd);
-const gates = pkg => [ "gate:fast", "check" ].filter(k => plain(pkg.scripts?.[k] ?? "") && chain(pkg.scripts?.[k] ?? "").includes("npm run audit:tools"));
+// and no `#`, which would make the shell read the rest of the line, the audit included, as a comment (CodeRabbit on #314)
+const plain = cmd => !/\|\||;|(^|[^&])&([^&]|$)|\||[\n\r]|#/.test(cmd);
+// `npm run --silent audit:tools` (or `-s`) runs the same script, only quieter
+const runsAuditStep = c => /^npm run (?:(?:--silent|-s) )?audit:tools$/.test(c);
+// every step of a current gate is a program (npm, npx or node) followed by plain words: letters, digits and `:@./=,+-`,
+// separated by single spaces. So no shell builtin (`exit 0`, `exec …`, `return`) can end the gate's shell with success
+// before the audit runs, and no quote, `$( … )`, backtick, backslash, parenthesis or redirection can hide a step inside
+// another one's arguments (CodeRabbit and the fresh reviewer on #314: `node -e 0 " && npm run audit:tools && "` split
+// on `&&` looked like an audit step, but the shell never ran it)
+const plainStep = c => /^(?:npm|npx|node)(?: [\w:@./=,+-]+)+$/.test(c);
+const reachesAudit = steps => steps.every(plainStep) && steps.some(runsAuditStep);
+// the base's gates are read loosely, and the current ones strictly, so that a base gate of any shape still holds its
+// audit: at the base, a gate holds the audit when its text names `npm run audit:tools` (quiet or not) as a word, whatever
+// surrounds it (a redirection, a variable prefix, another separator, a line break); now, the gate must be a plain chain
+// of plain steps that reaches the audit
+const namesAudit = cmd => /(?:^|[^\w:-])npm\s+run\s+(?:(?:--silent|-s)\s+)?audit:tools(?![\w:-])/.test(cmd);
+const gatesWas = pkg => [ "gate:fast", "check" ].filter(k => namesAudit(pkg.scripts?.[k] ?? ""));
+const gates = pkg => [ "gate:fast", "check" ].filter(k => plain(pkg.scripts?.[k] ?? "") && reachesAudit(chain(pkg.scripts?.[k] ?? "")));
 if (runsAudit(was) && !runsAudit(now)) problems.push(`the audit:tools script no longer runs scripts/audit-tools.mjs as it did: "${now.scripts?.["audit:tools"] ?? ""}"`);
-for (const k of gates(was)) if (!gates(now).includes(k)) problems.push(`audit:tools was taken out of the ${k} script`);
+for (const k of gatesWas(was)) if (!gates(now).includes(k)) problems.push(`audit:tools was taken out of the ${k} script`);
 const fullWasText = atBase("scripts/gate-full.mjs");
 const fullRuns = text => /\[ 'audit:tools', npm, \[ 'run', '--silent', 'audit:tools' \] \]/.test(text);
 if (fullWasText !== null && fullRuns(fullWasText) && !fullRuns(current("scripts/gate-full.mjs"))) problems.push("audit:tools was taken out of scripts/gate-full.mjs");

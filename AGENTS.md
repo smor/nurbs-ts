@@ -26,11 +26,23 @@ are short on purpose. Read them before your first change, and read `docs/archite
     question, in one line, and stop.
   - `blocked`: waits on another issue or an outside event, named in a comment.
   - `request`: asked by another project. The requester's own check closes the loop (below).
+- Labels that keep knowledge, and never mean "build it" (a dispatcher must skip them):
+  - `research`: a question being studied, with its sources and findings.
+  - `inspiration`: something seen elsewhere worth remembering.
+  - `experiment`: tried and measured, with the result written down.
+  - `parked`: a good idea deliberately not built yet. It says when to revisit it ("revisit when
+    …").
+
+  An issue with one of these never gets `ready-for-agent`, and no agent starts work on it, even
+  if both labels are there. To build from it, open a new issue that links it.
 - Don't start work on an issue without `ready-for-agent`, unless the owner asked for it in words.
 - Every issue has a **Size**, under its own heading (the forms ask for it):
   - `small`: one PR. The short path: a branch, the change, the gate, a PR. No GSD.
-  - `milestone`: planned in phases with GSD, on a `milestone/<name>` branch. It reaches main by PR,
-    like everything else. GSD is for milestones only.
+  - `milestone`: planned in phases with GSD. GSD is for milestones only. Its phases land on main by
+    PR, each on a short branch in its own worktree, each passing the gate, as soon as it is ready;
+    work not finished yet stays out of sight (not in a menu, behind a switch). A `milestone/<name>`
+    branch only by exception, when the work cannot land in safe pieces; then main is merged into it
+    every week and it lives as short a time as it can.
 
 ### One writer per change
 - One job, one branch, one worktree, one writer. Parallel work goes across jobs, never inside one.
@@ -39,7 +51,7 @@ are short on purpose. Read them before your first change, and read `docs/archite
 - Branches are named for the job (`fix/…`, `claude/…`, or the repository's own scheme).
 - **Nothing reaches main without a pull request**, for agents and for the owner alike: no direct
   push, no bypass. A line (507's, workbench's) lands through a landing PR that workbench opens and
-  merges once its required checks pass; a GSD milestone lands through its milestone PR. A commit
+  merges once its required checks pass; a GSD milestone lands phase by phase, by PR. A commit
   that is only on one machine is not landed. The undo is `git revert`, also by PR.
 
 ### Gates decide, not the model
@@ -207,6 +219,12 @@ and explain why.
   not checked, the gate counts and the reviewer's verdict. When something must run locally, it is one command on the
   page. A change with nothing visible says so, and its page shows that nothing visible changed. A question to the
   owner is a decision about behaviour (the options, with a recommendation), never "is this code right?".
+- **No slowdown stays** (#371, the owner's decision of 2026-12-14). No change may make an edit slower, and a slowdown
+  is never accepted, only fixed. It is proven after merge, every night: the night job times main against the last timed
+  night's main, after `gate:full`, on the editor samples whose code changed (`npm run speed:nightly`), and a slower row
+  opens a `perf` issue; the fix is a follow-up pull request or a revert. A pull request's check page no longer needs
+  the speed band, and does not wait for the speed table. `gate:fast` prints a quick speed reading for a change under
+  `src/` or `packages/`, which never blocks (`docs/check-pages.md`, "Speed is proven every night").
 
 ## For AI agents in particular
 

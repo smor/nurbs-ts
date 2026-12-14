@@ -171,6 +171,21 @@ const checkLines = ( l : SceneLines, what : string ) => {
     allFinite( l.pos, what + " positions" );
 };
 
+// The working arrays of `Scenes.part` (#194): every array it computes on the way to its scene's buffer is a view of one
+// of these, grown when a part needs more (they keep the size of the largest part made so far), since `Pack.buffer` copies
+// what the scene keeps before `Scenes.part` returns and nothing else holds them. Fresh arrays for each part were about
+// 5 MB of ArrayBuffers on each edit of the editor's box sample, made and dropped twice an edit (the result's scene and
+// its refined scene), and their collection fell in the next edit; as `Meshes`' working buffers (src/engine/Meshes.ts).
+// `Scenes.part` runs to its end without calling itself, so no two parts share them at once.
+const WORK = new Map<string, ArrayBuffer>();
+type Typed = Int32Array | Uint32Array | Float32Array | Uint8Array;
+const work = <T extends Typed>( slot : string, make : new ( b : ArrayBuffer, offset : number, length : number ) => T, bytesPer : number, length : number ) : T => {
+    let b = WORK.get( slot );
+    const bytes = bytesPer * length;
+    if (b == null || b.byteLength < bytes) { b = new ArrayBuffer( Math.max( bytes, 2 * (b?.byteLength ?? 0) ) ); WORK.set( slot, b ); }
+    return new make( b, 0, length );
+};
+
 // what a part's triangles make: the vertices split per face (PD-16) and the triangles grouped by material (PD-3)
 interface Built {
     nVertices : number;
@@ -193,8 +208,9 @@ const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
     // the corner that made m (its face is that corner's triangle's). The split vertices are numbered in the order their
     // first corner comes. Every array is then made at its final size (#194: on the pottery shelf, arrays sized for
     // every corner and then copied were about 650 MB a request, and their collection fell outside the timed scene).
-    const first = new Int32Array( nPos ).fill( -1 ), next = new Int32Array( idx.length ), from = new Uint32Array( idx.length );
-    const out = new Uint32Array( idx.length );
+    // (working arrays: `first` is filled here, and every entry of the others that is read is written first)
+    const first = work( "first", Int32Array, 4, nPos ).fill( -1 ), next = work( "next", Int32Array, 4, idx.length ), from = work( "from", Uint32Array, 4, idx.length );
+    const out = work( "out", Uint32Array, 4, idx.length );
     let n = 0;
     for (let t = 0; t < nTri; t++) for (let k = 0; k < 3; k++) {
         const v = idx[3 * t + k], f = face[t];
@@ -203,7 +219,8 @@ const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
         if (m < 0) { m = n++; from[m] = 3 * t + k; next[m] = first[v]; first[v] = m; }
         out[3 * t + k] = m;
     }
-    const position = new Float32Array( 3 * n ), vnormal = new Float32Array( 3 * n ), vface = new Float32Array( n ), given = new Uint8Array( n );
+    // (every entry of position, vnormal and vface is written below; given is cleared, as a new array would be)
+    const position = work( "position", Float32Array, 4, 3 * n ), vnormal = work( "vnormal", Float32Array, 4, 3 * n ), vface = work( "vface", Float32Array, 4, n ), given = work( "given", Uint8Array, 1, n ).fill( 0 );
     for (let m = 0; m < n; m++) {
         const c = from[m], t = (c - c % 3) / 3, v = idx[c];
         position[3 * m] = pos[3 * v]; position[3 * m + 1] = pos[3 * v + 1]; position[3 * m + 2] = pos[3 * v + 2];
@@ -217,7 +234,7 @@ const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
     // addition (it lives in a Float32Array); then each sum scaled by 1 / its length. Math.sqrt and Math.fround are
     // exact IEEE operations, so the result is the same on every engine. The sums are read before any is written, as
     // three does, so a triangle that repeats a vertex adds to it once.
-    const sums = new Float32Array( 3 * n );
+    const sums = work( "sums", Float32Array, 4, 3 * n ).fill( 0 );
     for (let t = 0; t < nTri; t++) {
         const a = out[3 * t], b = out[3 * t + 1], c = out[3 * t + 2];
         const cbx = position[3 * c] - position[3 * b], cby = position[3 * c + 1] - position[3 * b + 1], cbz = position[3 * c + 2] - position[3 * b + 2];
@@ -471,7 +488,7 @@ export class Scenes {
             const nameAt = new Map<string, number>( names.map( ( n, i ) => [n, i] as [string, number] ) ), matOf = new Int32Array( names.length ).fill( -1 );
             input.looks.forEach( ( l, i ) => { if (l.kind == "material") for (const f of l.faces) { const k = nameAt.get( f ); if (k != null) matOf[k] = i; } } );
             // triangle groups, in the order their first triangle comes; inside a group the triangles keep their order
-            const groupAt = new Map<number, number>(), groupMat : Array<number> = [], gOf = new Uint32Array( nTri ), counts : Array<number> = [];
+            const groupAt = new Map<number, number>(), groupMat : Array<number> = [], gOf = work( "group of", Uint32Array, 4, nTri ), counts : Array<number> = [];
             for (let t = 0; t < nTri; t++) {
                 const m = matOf[face[t]];
                 let g = groupAt.get( m );
@@ -479,7 +496,8 @@ export class Scenes {
                 gOf[t] = g; counts[g]++;
             }
             const start = [0]; counts.forEach( ( c, g ) => start.push( start[g] + c ) );
-            const cursor = start.slice(), index = new Uint32Array( idx.length ), from = new Uint32Array( nTri );
+            // (working arrays, every entry written here)
+            const cursor = start.slice(), index = work( "index", Uint32Array, 4, idx.length ), from = work( "triangle from", Uint32Array, 4, nTri );
             for (let t = 0; t < nTri; t++) {
                 const s = cursor[gOf[t]]++;
                 index[3 * s] = b.out[3 * t]; index[3 * s + 1] = b.out[3 * t + 1]; index[3 * s + 2] = b.out[3 * t + 2];

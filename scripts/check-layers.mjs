@@ -20,11 +20,19 @@
 //
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, dirname, resolve, isAbsolute } from "node:path";
 import ts from "typescript";
 
 const ROOT = resolve( dirname( new URL( import.meta.url ).pathname ), ".." );
+// A path with its links resolved, as ROOT's is (import.meta.url names the real file): an import written through a link
+// (on macOS, /var is a link to /private/var) must be found under ROOT like any other. The part of the path that does
+// not exist (an import written with .js for a .ts file) is kept as written, after its nearest existing folder.
+const canonical = p => {
+    let head = p, tail = "";
+    while (!existsSync( head ) && dirname( head ) !== head) { tail = join( head.slice( dirname( head ).length + 1 ), tail ); head = dirname( head ); }
+    return existsSync( head ) ? join( realpathSync( head ), tail ) : p;
+};
 const SRC = resolve( ROOT, "src" );
 const PACKAGES_DIR = resolve( ROOT, "packages" );
 
@@ -147,10 +155,10 @@ for (const file of files( SRC )) {
                 errors.push( `${rel}:${line} imports the package "${pkg}", which is not a runtime dependency in package.json (package rule, docs/packages.md)` );
             continue;
         }
-        const target = relative( SRC, resolve( dirname( file ), spec ) ).split( "\\" ).join( "/" ).replace( /\.(m|c)?js$/, ".$1ts" );
+        const target = relative( SRC, canonical( resolve( dirname( file ), spec ) ) ).split( "\\" ).join( "/" ).replace( /\.(m|c)?js$/, ".$1ts" );
         const to = target.split( "/" )[0];
         if (to == "..") { // the entry point too
-            errors.push( `${rel}:${line} imports ${slash( relative( ROOT, resolve( dirname( file ), spec ) ) )}: a file of src/ imports nothing outside src/ by path; a workspace package by its name (docs/packages.md)` );
+            errors.push( `${rel}:${line} imports ${slash( relative( ROOT, canonical( resolve( dirname( file ), spec ) ) ) )}: a file of src/ imports nothing outside src/ by path; a workspace package by its name (docs/packages.md)` );
             continue;
         }
         if (rel == "index.ts") continue; // the entry point re-exports every layer
@@ -185,7 +193,7 @@ for (const dir of packageDirs) {
                     errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
                 continue;
             }
-            const target = resolve( dirname( file ), spec );
+            const target = canonical( resolve( dirname( file ), spec ) );
             if (!relative( own, target ).startsWith( ".." )) continue; // its own files
             const path = slash( relative( ROOT, target ) );
             const [ top, folder ] = path.split( "/" );
