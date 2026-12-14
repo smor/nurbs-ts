@@ -153,6 +153,9 @@ An outline is 507's profile JSON, taken as it is:
 
 A path starts at `start`, and each segment runs from where the last one ended. A `line` goes to `to`. An `arc` goes
 through `via` to `to`, as a circle through three points. A `cubic` is a Bézier curve with control points `c1` and `c2`.
+A `spline` (#415) goes through the points `through` (none or more) to `to`, smoothly (`Fit.throughPoints`: cubic,
+centripetal), leaving along the direction `start` and arriving along `end` when they are given; it is one side face.
+A sketch's spline reaches a profile node as one.
 The last segment ends at `start`. A `circle` has a `center` and a radius `r`. Paths can run either way round. Holes lie
 inside the outer path and don't overlap. Coordinates are millimetres in the x, y plane.
 

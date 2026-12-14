@@ -179,7 +179,8 @@ function published( id : string, doc : SketchDocument ) : ReturnType<typeof publ
     catch (e) { throw withCause( `the sketch "${id}" cannot publish: ${e instanceof Error ? e.message : String( e )}`, e ); }
 }
 
-// a closed loop as a profile path: its pieces in order, a segment a line, an arc through its middle, a circle a circle
+// a closed loop as a profile path: its pieces in order, a segment a line, an arc through its middle, a spline through
+// its points, a circle a circle
 function path( l : Loop, name : string ) : ProfilePath {
     // (a loop has at least one piece: `sketchRegions` makes none empty)
     for (const first of l.pieces.slice( 0, 1 )) {
@@ -187,6 +188,14 @@ function path( l : Loop, name : string ) : ProfilePath {
         const segments : Array<ProfileSegmentSpec> = l.pieces.map( p => {
             if (p.kind == "segment") return { type : "line", to : [p.to[0], p.to[1]], id : p.id };
             if (p.kind == "arc") { const m = arcMiddle( p ); return { type : "arc", via : [m[0], m[1]], to : [p.to[0], p.to[1]], id : p.id }; }
+            // a spline as the same points and end directions, so the profile builds the very curve the sketch checked
+            // (both call Fit.throughPoints): one side face, named by the spline
+            if (p.kind == "spline") {
+                const t = p.shape.through;
+                return { type : "spline", through : t.slice( 1, t.length - 1 ).map( q => [q[0], q[1]] as [number, number] ), to : [p.to[0], p.to[1]], id : p.id,
+                    ...(p.shape.start != null ? { start : [p.shape.start[0], p.shape.start[1]] as [number, number] } : {}),
+                    ...(p.shape.end != null ? { end : [p.shape.end[0], p.shape.end[1]] as [number, number] } : {}) };
+            }
             throw new Error( `Model: a circle is a loop of its own, not a piece of "${name}"` );
         } );
         return { kind : "path", start : [first.from[0], first.from[1]], segments : segments, name : name };
