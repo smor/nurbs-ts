@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
 status: between phases
-stopped_at: Phase 3 planned (7 plans, 03-01 to 03-07; not started)
+stopped_at: Phase 3 re-planned after the owner narrowed it on 2026-12-14 (4 plans, 03-01 to 03-04; not started)
 last_updated: "2026-12-13T19:00:00.000Z"
-last_activity: 2026-12-13
-last_activity_desc: Phase 3 (Drawing adapter, #195) planned: 7 plans, one PR each
+last_activity: 2026-12-14
+last_activity_desc: Phase 3 (Drawing adapter, #195) re-planned to the adapter alone on today's WebGL renderer: 4 plans, one PR each (WebGPU to #389, add-ons to #390)
 state_head: e0995b1df476ab10156c07f5a52dfcdf9acb6581
 progress:
   total_phases: 7
   completed_phases: 3
-  # plan counts are of the phases planned on main (1, 2, 3 and 4: 10 + 8 + 7 + 10); phase 7's plans are on claude/66-phase7-plan
-  total_plans: 35
+  # plan counts are of the phases planned on main (1, 2, 3 and 4: 10 + 8 + 4 + 10); phase 7's plans are on claude/66-phase7-plan
+  total_plans: 32
   completed_plans: 28
 current_phase: 3
 current_phase_name: Drawing adapter
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 ## Current Position
 
 Phases 1 (Engine package, #193), 2 (Scene, #194) and 4 (Wire types, #175) are done: 28 of 28 plans (10 + 8 + 10).
-Phase 3 (#195) is planned: 7 plans in `.planning/phases/03-drawing-adapter/`, one PR each, not started. Phases 5 and 6 are not started or planned. Phase 7 (#66) is planned on `claude/66-phase7-plan`, with 07-01 and
+Phase 3 (#195) is planned: 4 plans in `.planning/phases/03-drawing-adapter/`, one PR each, not started (re-planned 2026-12-14 after the owner narrowed it to the adapter alone on today's WebGL renderer; WebGPU and TSL to #389, add-ons to #390). Phases 5 and 6 are not started or planned. Phase 7 (#66) is planned on `claude/66-phase7-plan`, with 07-01 and
 07-02 in PR #276. 3 needs 2 (done).
-Last activity: 2026-12-13 — Phase 3 planned (#195): 7 plans; Phase 2 done the same day (#295, #301, #308, #349)
+Last activity: 2026-12-14 — Phase 3 re-planned (#195): 4 plans, after the owner's narrowing; before that 2026-12-13, Phase 3 planned in 7 plans and Phase 2 done (#295, #301, #308, #349)
 
 Progress: 3 of 7 phases [████░░░░░░] 43%
 
@@ -78,6 +78,7 @@ Recent decisions affecting current work:
 - [Phase 02]: The speed tools time each build in 21 pairs of fresh processes, with --predictable-gc-schedule, a 50 ms pause and a settling edit before each timed edit (Node), and take turns in the Thue-Morse order in the browser (the owner's decision 2026-12-13, issuecomment-7670186422); a self-test (the new build against itself, both orders within 3%) comes before any verdict
 - [Phase 02]: The predictable collection schedule replaced the brief's --single-threaded-gc: it alone removed both order effects (recorded on #194)
 - [Phase 02]: Final tables: Node run 15 at 1c5e0f5, 12 of 12 within 5% and 12 self-tests passing; browser run 17 at d0fdf1d, 32 of 32 within 5%; 32 picture pairs at 0 pixels at 1c5e0f5
+- [Phase 03]: Phase 3 is the adapter alone: `packages/draw-three` on today's WebGL renderer and shaders, a plain-data interface, 0 differing pixels as the goal under rule (a); WebGPU, TSL and the renderer label to milestone 5 (#389), add-ons to milestone 3 (#390) (the owner's decision, 2026-12-14, #195 issuecomment-7689785186)
 
 ### Pending Todos
 
@@ -161,3 +162,9 @@ Resume file: None
   planning notes land on main (#361). The milestone branch is retired; its notes and data are under the archive tags
   (.planning/README.md).
 - ENG-09 and the request to smor/507 are milestone 3's (#227), so they are not a blocker of milestone 1.
+
+## 2026-12-14
+- The owner narrowed phase 3 (#195 issuecomment-7689785186): the adapter alone, on today's WebGL renderer. WebGPU and
+  TSL moved to #389 (milestone 5), add-ons to #390 (milestone 3). Phase 3 re-planned in 4 plans, one PR each: 03-01
+  measure and decide (#169), 03-02 gates only, 03-03 the package and the editor, 03-04 the viewer, the playground and
+  `Fixes #195`. DRW-03, DRW-04, DRW-05, DRW-07 and DRW-09's WebGPU half are marked moved in REQUIREMENTS.md.

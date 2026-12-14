@@ -4,6 +4,16 @@
 **Domain:** three.js r187 on WebGPURenderer (WebGL 2 fallback) as one adapter under two apps and a playground; headless picture comparison
 **Confidence:** MEDIUM (the headless facts and the first parity numbers were measured here; the TSL ports, BatchedMesh, picking, speed and the apps' real bundles were not)
 
+> **Narrowed by the owner on 2026-12-14 (#195 issuecomment-7689785186; 03-CONTEXT.md D-27 to D-35).** Phase 3 is the
+> adapter alone, `packages/draw-three`, on today's `WebGLRenderer` and today's shaders, with a plain-data interface.
+> WebGPU, TSL, the `?gpu=` label, `BatchedMesh`, eye-relative drawing and GPU-id or BVH picking are **moved to #389**
+> (milestone 5, the exact view); the registration call and add-ons are **moved to #390** (milestone 3). The sections
+> below that concern them are kept as they were, with their measurements, for those milestones, and marked "moved to
+> #389" or "moved to #390". What still applies to phase 3: the headless check (headless Chrome with SwiftShader on
+> WebGL 2), the comparison design and rule (a) (now with 0 differing pixels as the target), the speed method, the layer
+> check and the package's ratchets (Pitfalls 3, 7, 8, 9, 10), the inventory of what each app uses from three.js, and
+> #169's answers (without the WebGPU probe). The proposed split into PRs is replaced by D-34 (four PRs).
+
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
 
@@ -59,13 +69,13 @@
 |----|-------------|------------------|
 | DRW-01 | One adapter is the only code that imports three.js, enforced by the layer check | "Layer check" section: the script reads only `src/` and `packages/` (`scripts/check-layers.mjs`); the package rule refuses sub-paths such as `three/webgpu` (Pitfall 7); named exceptions are needed for `scripts/check-page/scene-viewer.mjs` and any frozen reference page |
 | DRW-02 | The adapter puts a scene, updates parts, sets sections and camera, picks a face name, renders to an image | Inventory table maps each app feature to an interface method; readback API in r187 is `readRenderTargetPixelsAsync` (Renderer.js:3576) |
-| DRW-03 | `three.webgpu.js`, with zebra, curvature, looks and face-id shaders in TSL | TSL exports checked in `build/three.tsl.js` (fwidth, frontFacing, reflect, atan, uniformArray, Loop, bitAnd, shiftRight, select, If, batch, renderOutput verified present); `onBeforeCompile` does not apply to node materials |
-| DRW-04 | Batches (`BatchedMesh`), picks through BVH or GPU id buffer, draws relative to the eye | Picking and eye-relative sections; BatchedMesh cannot carry the editor's per-face material groups (Pitfall 4) |
-| DRW-05 | Drawing features added through a registration call | Pattern 3 as changed by D-26 (add-ons as plain data: material, overlay and tool, translated to three.js by the adapter; three.js only through the labelled `ThreeException`); proven by a test that registers an add-on of plain data from a file with no three.js import and finds it in the rendered image |
-| DRW-06 | Editor and viewer draw through the adapter with no visible change, compared on fixtures | Parity experiment below: out of the box the WebGPURenderer does NOT meet rule (a); the main risk |
-| DRW-07 | The same pages work with WebGPU turned off (WebGL 2) | Verified: with the Phase-2 Chrome flags `requestAdapter()` returns null and WebGPURenderer falls back to WebGL 2 by itself, with pixels identical to `forceWebGL` |
+| DRW-03 | *(moved to #389)* `three.webgpu.js`, with zebra, curvature, looks and face-id shaders in TSL | TSL exports checked in `build/three.tsl.js` (fwidth, frontFacing, reflect, atan, uniformArray, Loop, bitAnd, shiftRight, select, If, batch, renderOutput verified present); `onBeforeCompile` does not apply to node materials |
+| DRW-04 | *(moved to #389, D-32)* Batches (`BatchedMesh`), picks through BVH or GPU id buffer, draws relative to the eye | Picking and eye-relative sections; BatchedMesh cannot carry the editor's per-face material groups (Pitfall 4) |
+| DRW-05 | *(moved to #390, D-29)* Drawing features added through a registration call | Pattern 3 as changed by D-26 (add-ons as plain data: material, overlay and tool, translated to three.js by the adapter; three.js only through the labelled `ThreeException`); proven by a test that registers an add-on of plain data from a file with no three.js import and finds it in the rendered image |
+| DRW-06 | Editor and viewer draw through the adapter with no visible change, compared on fixtures | Parity experiment below: out of the box the WebGPURenderer does NOT meet rule (a) (moved to #389); with today's WebGLRenderer and shaders moved as they are, the target is 0 differing pixels (D-31) |
+| DRW-07 | *(moved to #389)* The same pages work with WebGPU turned off (WebGL 2) | Verified: with the Phase-2 Chrome flags `requestAdapter()` returns null and WebGPURenderer falls back to WebGL 2 by itself, with pixels identical to `forceWebGL` |
 | DRW-08 | A first step answers #169 and picks the headless check | Recommendation: headless Chrome + SwiftShader (already built); reasons under "#169's five questions" |
-| DRW-09 | Each half states where it runs | WebGL 2: headless SwiftShader in `npm run check`. WebGPU: headless IS possible here (SwiftShader-Vulkan or Metal), see the probe table; claims limited to what was run |
+| DRW-09 | Each half states where it runs | WebGL 2: headless SwiftShader in `npm run check` (phase 3). WebGPU: moved to #389; headless IS possible here (SwiftShader-Vulkan or Metal), see the probe table; claims limited to what was run |
 </phase_requirements>
 
 ## Summary
@@ -80,7 +90,7 @@ The headless questions have clear answers. Headless Chrome with SwiftShader is t
 
 Everything in this block was run here (Chrome 159.0.8154.58, Apple M5, macOS 27.2, Node 24.21.0, three 0.187.0 from the worktree's `node_modules`), by scripts under `/private/tmp/claude-502/s/546047625057/scratchpad/research-03/` (nothing in the repository was written). An agent in this session then asked me to stop all heavy work; I stopped after these runs and no Chrome is running. Machine load was high at times, so **no timing below is a speed result**.
 
-### WebGPU headless probe (D-05, DRW-09) [VERIFIED: run here]
+### WebGPU headless probe (D-05, DRW-09) [VERIFIED: run here] (moved to #389)
 
 A page calling `navigator.gpu.requestAdapter()`, `requestDevice()`, drawing a gradient into an rgba8 texture and reading it back with `copyTextureToBuffer`, opened from `file://` (`isSecureContext` was true), launched through `scripts/check-page/screens.mjs`'s `launch()`.
 
@@ -96,11 +106,11 @@ A page calling `navigator.gpu.requestAdapter()`, `requestDevice()`, drawing a gr
 
 Consequences: (1) with the flags `screens.mjs` already uses, three falls back to WebGL 2 by itself, so "WebGPU turned off" is exactly the existing headless configuration; (2) the WebGPU half can run headless with `GPU_FLAGS + --enable-unsafe-webgpu` (CPU, SwiftShader-Vulkan, the same on any machine with this Chrome) or on the real GPU with no flag (Metal, machine-dependent); (3) `--enable-unsafe-swiftshader` is required for a readback to work on the SwiftShader WebGPU adapter. The pixel hashes of the two adapters differ (`f0446cc5` against `c0ed4245`) on a simple gradient already.
 
-### Fallback behaviour [VERIFIED: `node_modules/three/src/renderers/common/Renderer.js` lines 899-935, `webgpu/WebGPURenderer.js` lines 38-59, and run here]
+### Fallback behaviour (moved to #389) [VERIFIED: `node_modules/three/src/renderers/common/Renderer.js` lines 899-935, `webgpu/WebGPURenderer.js` lines 38-59, and run here]
 
 `WebGPURenderer` has `forceWebGL`; otherwise `await renderer.init()` tries `WebGPUBackend.init`, which throws `THREE.WebGPUBackend: Unable to create WebGPU adapter.` (`WebGPUBackend.js:225`) when the adapter is null, and `Renderer.init` then calls `getFallback` and builds a `WebGLBackend` (warning "WebGPURenderer: WebGPU is not available, running under WebGL2 backend."). Run here with `GPU_FLAGS`: backend `WebGL2(fallback)`, and the picture had 0 pixels different from `forceWebGL`. `await renderer.init()` is required before `render()`; calling `renderAsync()` logs "has been deprecated. Use `render()` and `await renderer.init()`".
 
-### Pixel parity of today's drawing against WebGPURenderer (DRW-06) [VERIFIED: run here; one sample, one material]
+### Pixel parity of today's drawing against WebGPURenderer (DRW-06) [VERIFIED: run here; one sample, one material] (moved to #389: phase 3 keeps today's WebGLRenderer, so this gap does not arise in it)
 
 Scene: the wall bracket's view mesh (264 vertices, 220 triangles, 28 face names), a copy of editor/main.tsx's setup (`MeshStandardMaterial({ color:"#8fa7bf", metalness:0.15, roughness:0.45, vertexColors:true })`, `PMREMGenerator.fromScene(new RoomEnvironment(), 0.04)`, ACESFilmic at exposure 1.05, `GridHelper(200, 20)` at opacity 0.18, `PerspectiveCamera(35)` fitted as `fit()` does), 800 by 600, pixel ratio 1, `antialias:true, alpha:true`, page background white, pictures taken with `Page.captureScreenshot` like `screens.mjs`. "Differ" counts pixels with any channel different; "> 4" counts pixels whose largest channel difference is above 4; "edge" is my approximation (a pixel whose 3 by 3 neighbourhood has a channel step of 24 or more in either picture), so the edge/interior split is indicative only.
 
@@ -127,7 +137,7 @@ What it says:
 4. **The WebGPU backend is further from today's picture than the WebGL 2 backend** (max 39, 7,161 pixels above 4, 5,407 inside), and **different adapters differ from each other** (34 to 37 levels) for the same code. So rule (a) can only be a statement about the pinned device (SwiftShader, WebGL 2), and the WebGPU half needs its own, looser, honestly stated check (see Validation Architecture). Why the WebGPU backend differs (line rasterisation of the grid, multisample patterns, environment filtering) was not looked at.
 5. Inside faces, a 4 percent share of the pixels differ by 1 to 5 levels in contour bands. Whether such faint interior differences are allowed was open when this was written (OQ-1 below); it is resolved: strict, the owner's rule (D-03).
 
-### Bundle size [VERIFIED: run here, esbuild minified, not gzipped, IIFE]
+### Bundle size [VERIFIED: run here, esbuild minified, not gzipped, IIFE] (the WebGPU build's numbers: moved to #389)
 
 The experiment's page (scene above, OrbitControls, RoomEnvironment): with `three` 736 KB; with `three/webgpu` (the bare `three` import pointed at `build/three.webgpu.js` by an esbuild plugin so that addons share one copy) 1,096 KB: +360 KB, +49 percent. File sizes in `node_modules/three/build`: `three.module.js` 658,900 B, `three.webgpu.js` 1,350,894 B, `three.core.js` 1,474,799 B (shared), `three.tsl.js` 1,065,544 B. The real apps' bundles were not built (they are embedded as one HTML file by each `build.mjs`: `editor/build.mjs`, `viewer/build.mjs`, `playground/build.mjs`).
 
@@ -226,19 +236,19 @@ packages/draw-three/            # D-25 (the builder's decision); name @nurbs-ts/
 └── test/*.cjs                  # specs that drive Chrome (see Validation Architecture)
 ```
 
-### Pattern 1: Output transform kept per sample (the parity pattern to find)
+### Pattern 1: Output transform kept per sample (the parity pattern to find) (moved to #389)
 **What:** Tone-map and encode each fragment inside the material and resolve multisampling on encoded 8-bit values, as `WebGLRenderer` does. **When:** every colour pass that must match today's pictures. **Status:** not solved here; the tracer's job. Candidates to try, in order: (1) `renderer.toneMapping = NoToneMapping` with the output node transform applied through `contextNode` (my hand-made attempt gave a washed-out picture, probably a second conversion somewhere: check `renderer.outputColorSpace` and the node material's own `colorSpace` handling); (2) an `UnsignedByteType`, `samples: 4` render target with the inline transform, then a copy to the canvas; (3) on the WebGPU backend only, the canvas's native multisampling with the inline transform. On the WebGL 2 backend the default framebuffer has native multisampling only if `renderer.currentSamples > 0` when the context is created (`WebGLBackend.js:221`: `antialias: renderer.currentSamples > 0`), so set tone mapping after `init()` (as the experiment did) or the context is created without it.
 
-### Pattern 2: Face id by a pass of its own
+### Pattern 2: Face id by a pass of its own (moved to #389; phase 3 picks with today's Raycaster, D-32)
 **What:** A second pass over the same parts with a TSL material that writes the face index as colour (the scene's `vertices.face` is a `Float32Array` of whole numbers: 2^24 names at most, the reason `MAX_NAMES` exists in `src/scene/Scene.ts`), into a non-multisampled `RGBA8` target, scissored to one pixel; read back with `renderer.readRenderTargetPixelsAsync( target, x, y, 1, 1 )` (`Renderer.js:3576`). It returns the face drawn at the pixel by construction, including occlusion by previews. Encode the index in three bytes. Colour-managed output must be off for that pass (no tone mapping, working colour space).
 **Oracle:** the test computes, in plain Node from the same arrays and the camera matrices, the nearest triangle under the same pixel (a ray against every triangle), and the two must give the same face name at every pixel tested.
 
-### Pattern 3: The registration call (changed by D-26, 2026-12-14)
+### Pattern 3: The registration call (changed by D-26, 2026-12-14; moved to #390 with D-26 by the owner's narrowing, D-29)
 **Changed by D-26** (the owner's decision of 2026-12-14, #195 issuecomment-7683203899; 03-CONTEXT.md): add-ons are plain data in nurbs-ts's own terms, never factories handed three.js. `drawing.use( { id, material?, overlay?, tool? } )` takes a material `{ color, roughness, metalness, opacity, effect? }` (`effect` a named `EffectId` the adapter implements with its own shaders), an overlay `{ lines : Float32Array, color, width, opacity? }` and a tool as data and callbacks that receive nurbs-ts values (`{ part, face, point, pixel }`); the adapter translates the data to three.js. The only way an add-on gets three.js is the labelled exception `ThreeException` (its TSDoc "Not portable", off unless the drawing is made with `allowThreeExceptions : true`). The data types are the contract a second adapter (Babylon.js, docs/research/viewers.md §4) implements with its own shaders. **Test for success criterion 7, as planned (03-04-PLAN.md, Task 3):** an add-on of plain data in test/fixtures/draw/addon-sample.mjs, a file with no three.js import (asserted), appears in the picture, in a commit that changes no adapter source; the exception's type name and TSDoc are asserted. The original text follows, kept for the record and superseded where it hands features the `three/tsl` namespace and the renderer:
 
 **What (superseded by D-26):** `drawing.use( { id, material?, overlay?, tool? } )` where each part is a factory taking the adapter's small context (the `three/tsl` namespace and the renderer's colour settings are handed in, so a 507 feature needs no three import of its own). **Test for success criterion 7:** a test registers a feature (for example an overlay that draws a coloured quad) and finds its colour in the rendered image; the adapter's source files are unchanged in that PR.
 
-### Pattern 4: Highlight and looks as uniforms, not CPU loops
+### Pattern 4: Highlight and looks as uniforms, not CPU loops (moved to #389 with BatchedMesh; phase 3 keeps today's vertex-colour lit face and looks)
 Today the editor writes a colour attribute per vertex to light one face (`editor/geometry.ts` `light`, a loop over every vertex) and regroups the index per look (`editor/looks.ts` `dress`). With `BatchedMesh` (one material for the whole batch, no geometry groups) both must become data read in the shader: the per-vertex face index (`vertices.face`) compared with a uniform `lit` face; each face's style from a small uniform array or lookup texture indexed by `face`. That removes the CPU loop and the regrouping, and is the only way to keep looks with batching. [ASSUMED: BatchedMesh has no per-draw material groups; verify in the batching spike]
 
 ### Anti-Patterns to Avoid
@@ -291,25 +301,25 @@ Not a rename or migration phase; omitted. One related fact: the editor persists 
 
 ## Common Pitfalls
 
-### Pitfall 1: Rule (a) fails at silhouette edges because of multisample resolve order
+### Pitfall 1: Rule (a) fails at silhouette edges because of multisample resolve order (moved to #389)
 **What goes wrong:** 1,107 edge pixels differ by up to 17 levels with an unmodified WebGPURenderer. **Why:** linear half-float resolve then tone map, against per-sample tone map. **How to avoid:** the tracer PR finds a pipeline that resolves encoded values (Pattern 1) and proves it with the computed rule; the other fixes tried here failed. **Warning signs:** differences concentrated on silhouettes and the grid.
 
-### Pitfall 2: `antialias` and the WebGL 2 backend's context
+### Pitfall 2: `antialias` and the WebGL 2 backend's context (moved to #389)
 **What goes wrong:** `DirectRenderPipeline` is documented as having no multisampling on the WebGL backend (12,534 pixels above 4 levels, max 76), and the default framebuffer's multisampling depends on the sample count at the moment the context is created. **How to avoid:** call `await renderer.init()` before setting `toneMapping`; test that the picture has antialiased edges (count of non-extreme edge pixels), so that "no antialias" cannot pass unnoticed.
 
 ### Pitfall 3: A pixel rule that cannot be computed the same way by two readers
 **What goes wrong:** "a 1-pixel edge" and "any difference wider than a 1-pixel edge" are not defined. My measurement shows interior contour bands of 1 to 5 levels in about 4 percent of pixels; read strictly they fail. **How to avoid:** the first PR writes the definition and runs it on the tracer's pictures; OQ-1 is resolved: the strict reading is the owner's rule (D-03), so these bands must be removed at their cause (03-03's output transform), never allowed.
 
-### Pitfall 4: BatchedMesh and the editor's per-face looks
+### Pitfall 4: BatchedMesh and the editor's per-face looks (moved to #389)
 **What goes wrong:** `dress()` makes one material per style and regroups the index (`g.addGroup`). A `BatchedMesh` has one material and no groups. **How to avoid:** Pattern 4 (style by face index in the shader); until then a look part is drawn as its own mesh, not in a batch. [ASSUMED]
 
-### Pitfall 5: WebGPURenderer is async and its readback is async
+### Pitfall 5: WebGPURenderer is async and its readback is async (moved to #389)
 **What goes wrong:** `render()` before `init()` fails; the editor's `pick()` is synchronous (called on every pointermove, returns the face at once, then lights it and re-renders); a GPU id readback is asynchronous. **How to avoid:** the adapter's `pick` returns a promise; the editor's hover handler applies the latest answer only (a counter), as it already ignores superseded replies. Speed: a 1-pixel pass per pointermove; measure.
 
-### Pitfall 6: The watcher times WebGL draw calls
+### Pitfall 6: The watcher times WebGL draw calls (moved to #389: with WebGLRenderer the existing watcher times the adapter as it times the apps)
 **What goes wrong:** `screens.mjs`'s `watcher` wraps WebGL draw calls and `finish()` to find the end of a drawing (`docs/check-pages.md`, "The time of an edit in the browser"). On the WebGPU backend there are none. **How to avoid:** the WebGL 2 backend (which uses WebGL 2 calls) is timed as today; a WebGPU timing needs `queue.onSubmittedWorkDone()` and is a separate, newer measurement, run headless on Metal or SwiftShader-Vulkan and labelled as such. [ASSUMED that the WebGL 2 backend's draw calls are all among the wrapped ones: check at the start]
 
-### Pitfall 7: The package rule refuses `three/webgpu`
+### Pitfall 7: The package rule refuses `three/webgpu` (still applies in phase 3, to `three/examples/jsm/...`: the adapter imports OrbitControls, RoomEnvironment, CSS2DRenderer, Line2 and the BufferGeometryUtils by sub-path)
 **What goes wrong:** in `scripts/check-layers.mjs`, a package may import by bare name only: `else if (spec != pkg) errors.push( ... "a workspace package is imported by its bare name" )` fires for every package listed in a package's `packages` row, not just workspace packages. `three/webgpu`, `three/tsl` and `three/addons/...` would all be refused as soon as `three` is listed. **How to avoid:** a small, test-covered change that applies the bare-name rule to workspace packages only (narrowing the message, widening nothing else; note it in `docs/packages.md`).
 
 ### Pitfall 8: A package under `packages/*/src` joins the coverage and strictness ratchets
@@ -323,7 +333,7 @@ Not a rename or migration phase; omitted. One related fact: the editor persists 
 
 ## Code Examples
 
-### Backend choice and fallback (verified by running)
+### Backend choice and fallback (verified by running) (moved to #389)
 ```javascript
 // Source: node_modules/three/src/renderers/webgpu/WebGPURenderer.js (r187) and the experiment in this session
 import * as THREE from "three/webgpu";
@@ -335,14 +345,14 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;   // after init(): see Pitfa
 renderer.toneMappingExposure = 1.05;
 ```
 
-### One bundle with addons on the same copy of three (verified by running)
+### One bundle with addons on the same copy of three (verified by running) (moved to #389: with plain `three` and its examples every bundle already has one copy)
 ```javascript
 // esbuild plugin used in the experiment: make a bare "three" import (from addons) the WebGPU build
 const toWebgpu = { name : "three-is-webgpu", setup( b ) { b.onResolve( { filter : /^three$/ }, () => ( { path : require.resolve( "three/build/three.webgpu.js" ) } ) ); } };
 ```
 (`three.module.js` and `three.webgpu.js` both import `three.core.js`, so classes are shared.)
 
-### A headless WebGPU adapter with the Phase-2 flags (verified by running)
+### A headless WebGPU adapter with the Phase-2 flags (verified by running) (moved to #389)
 ```javascript
 // flags: GPU_FLAGS from scripts/check-page/screens.mjs plus one more
 const WEBGPU_FLAGS = [ "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--enable-unsafe-webgpu" ];   // adapter: google / swiftshader
@@ -386,7 +396,7 @@ const WEBGPU_FLAGS = [ "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
 4. **Who runs the nightly coverage for browser-only code?** (Pitfall 8) goes with the package decision (D-25).
    **Resolution:** 03-03-PLAN.md's coverage task: the browser's V8 coverage is handed to c8 under `npm run coverage` (nightly, gate:full), with no threshold lowered and no exclusion; if that cannot work, the work stops and asks (stop condition 4); every later PR's ship task runs the coverage check (D-25).
 5. **A frozen reference for "before" after the old code is gone.** See comparison design below; the owner's discretion item, recommendation given.
-   **Resolution:** 03-01-PLAN.md PD-3: the frozen legacy reference `test/fixtures/draw/legacy-reference.mjs` (03-03-PLAN.md), proven faithful by 0 differing pixels against main's real app for each part it copies (W4 in 03-04 to 03-07), and main re-rendered in the same run for the check pages.
+   **Resolution:** 03-01-PLAN.md PD-3: the frozen legacy reference `packages/draw-three/test/legacy-reference.mjs` (03-03-PLAN.md, grown in 03-04-PLAN.md), proven faithful by 0 differing pixels against main's real app for each part it copies (W4 in 03-04 to 03-07), and main re-rendered in the same run for the check pages.
 
 ## Environment Availability
 
@@ -415,7 +425,7 @@ const WEBGPU_FLAGS = [ "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
 ### The comparison design (Q7)
 - **Where both renderers meet in one run:** each of the two builds is a page; `screens.mjs --before <root>` already shoots both in one run in alternating order on one Chrome. During the phase the base build (main, old drawing) and the branch build (adapter) are two worktrees, as `docs/check-pages.md` "Making one" step 2.
 - **Rule (a), computed.** Add to `png.mjs` a function `compareRule( before, after, { levels: 4 } )` returning: `over` (pixels with a channel above 4, always failing), `faint` (pixels differing by 1 to 4, listed with positions), `edgeOnly`/`interior` split, and the picture of the failing pixels circled. **Definition of a 1-pixel edge (proposal):** a pixel is an edge pixel when, in the *before* picture, the largest channel step to any of its 8 neighbours is at least `EDGE_STEP` (try 24: my experiment's value); an allowed faint difference is one on an edge pixel or on a pixel 8-adjacent to one (a band of width 3 at most around a contour). Anything else that differs is "wider than a 1-pixel edge" (counted; fatal: OQ-1 is resolved strict, the owner's rule, D-03; faint edge differences are still listed). Tested like `png.mjs` today: hand-made pictures with a known edge, a 2-pixel-wide difference, a 5-level pixel, and a flat faint region. The thresholds are named constants stated in the test.
-- **"Before" after the old drawing is deleted.** Recommendation: (1) on PR check pages, the base build re-rendered in the same run (existing `--before`), as long as the old code exists on a base commit; the last PR to compare against old code is the switching PR, whose "before" is main before it. (2) For the gate, keep a **small frozen legacy reference page**, `test/fixtures/draw/legacy-reference.mjs`: about 100 lines that draw the plain studio look and the looks of a fixture set with the old three.js `WebGLRenderer` and `MeshStandardMaterial` (the editor's exact settings), bundled by the spec, named in the layer check as a second tool outside the product that may import three, with the reason "frozen reference of the pre-adapter drawing". The spec renders old and new in the same Chrome in the same run: no stored pictures, no Chrome-version drift. Stored PNG references are not recommended (they would fail with every Chrome update on the owner's Mac, which updates itself; a refresh procedure would train people to refresh). The owner may prefer stored references: that is his discretion item, not a research fact.
+- **"Before" after the old drawing is deleted.** Recommendation: (1) on PR check pages, the base build re-rendered in the same run (existing `--before`), as long as the old code exists on a base commit; the last PR to compare against old code is the switching PR, whose "before" is main before it. (2) For the gate, keep a **small frozen legacy reference page**, `test/fixtures/draw/legacy-reference.mjs` (planned since the narrowing at `packages/draw-three/test/legacy-reference.mjs`, a frozen copy of main's drawing for each app, 03-03 and 03-04): about 100 lines that draw the plain studio look and the looks of a fixture set with the old three.js `WebGLRenderer` and `MeshStandardMaterial` (the editor's exact settings), bundled by the spec, named in the layer check as a second tool outside the product that may import three, with the reason "frozen reference of the pre-adapter drawing". The spec renders old and new in the same Chrome in the same run: no stored pictures, no Chrome-version drift. Stored PNG references are not recommended (they would fail with every Chrome update on the owner's Mac, which updates itself; a refresh procedure would train people to refresh). The owner may prefer stored references: that is his discretion item, not a research fact.
 - **The WebGPU half.** Not rule (a) (measured: 34 to 40 levels from the old picture, 6,000+ pixels above 4). It is checked as: (i) the page draws with the adapter reporting `webgpu` (the label's data) on `GPU_FLAGS + --enable-unsafe-webgpu`; (ii) no console error; (iii) picking gives the same face names as on WebGL 2 at the same pixels; (iv) the picture is within a **stated looser tolerance of the WebGL 2 picture of the same adapter** (a mean-absolute-difference and a share of pixels above a level, to be set from the first runs and written in the test), and equal to itself on a second run; (v) on the owner's side, the two-tab look (D-04). Where it runs: headless on SwiftShader-Vulkan in a separate command (not the pre-push hook), and on Metal by flag `--webgpu-metal`. Nothing says it is pixel-equal to the old drawing.
 
 ### Phase Requirements → Test Map
@@ -491,7 +501,7 @@ Security enforcement is not set to false in the config that I read (I did not op
 4. **Cost.** Install: nothing (Chrome already installed; no package). Per picture: from `docs/check-pages.md`, every editor sample takes under 10 s headless except the pottery shelf, 3 to 6 minutes, and the vase about 5.5 s of which most is the engine; a small adapter fixture picture in my experiment took roughly 1 to 2 s including a fresh Chrome (loaded machine: indicative only). 0 install steps for the owner against a native dependency with install scripts for headless-gl.
 5. **Against Playwright.** Playwright adds a package and a browser download; the repository's own driver (DevTools over Node's WebSocket, no package) already does the job and ran here. **Pick: headless Google Chrome with SwiftShader, driven by `screens.mjs`'s `launch`.** The #169 PR answers each point in `docs/research/headless-render.md` and closes #169, or comments with the result (the owner's decision of 2026-11-30).
 
-## Proposed split into PRs (Q11)
+## Proposed split into PRs (Q11) (replaced by 03-CONTEXT.md D-34: four PRs after the narrowing)
 
 Each PR: own branch and worktree, `gate:fast`, fresh review, a check page, the speed rows where drawing is touched. Sizes: S (under 300 changed lines), M (300 to 800), L (800 to 1500).
 

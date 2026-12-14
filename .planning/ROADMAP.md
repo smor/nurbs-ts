@@ -7,8 +7,8 @@
 ## Overview
 
 Milestone 1 of `docs/roadmap.md` (agreed 30 November 2026), one phase per GitHub issue. The engine leaves the editor and
-becomes a module with a typed protocol (#193). It emits one plain-data scene (#194), which a single three.js WebGPU adapter
-draws for the editor and the viewer (#195). In parallel, the graph gains typed wires (#175) and seeded random nodes (#177),
+becomes a module with a typed protocol (#193). It emits one plain-data scene (#194), which a single three.js adapter
+draws for the editor, the viewer and the playground (#195; narrowed by the owner on 2026-12-14 to today's WebGL renderer, WebGPU in #389). In parallel, the graph gains typed wires (#175) and seeded random nodes (#177),
 parts get materials and weights (#196), and sequential Boolean differences stop doubling in time per cut (#66). Every result
 stays exact, deterministic and manifold. `docs/roadmap.md` stays the record; this file only follows it.
 
@@ -38,7 +38,7 @@ Code shared across tracks. Whichever PR lands second rebases onto the first; nei
 
 - [x] **Phase 1: Engine package** - The graph worker and its typed protocol move out of the editor into an engine module (#193; PR #221, merged 2026-12-02)
 - [x] **Phase 2: Scene** - One plain-data scene, emitted by the engine and read by every app (#194; PRs #295, #301, #308 and #349, the last merged 2026-12-13)
-- [ ] **Phase 3: Drawing adapter** - One three.js WebGPU adapter (WebGL 2 fallback) draws the editor and the viewer (#195)
+- [ ] **Phase 3: Drawing adapter** - One three.js adapter, `@nurbs-ts/draw-three`, on today's WebGL renderer draws the editor, the viewer and the playground with no visible change (#195; narrowed 2026-12-14: WebGPU and TSL to #389, add-ons to #390)
 - [x] **Phase 4: Wire types** - Points, vectors, planes, curves, surfaces and the rest travel on wires (#175; PR #228, merged 2026-12-09; the plane warning the owner decided on 2026-12-01 follows in PR #288)
 - [ ] **Phase 5: Seeds and random generator** - Seeded, counter-based random draws and random nodes (#177)
 - [ ] **Phase 6: Materials library** - Appearance and physical values from one library; a weight per part (#196)
@@ -145,27 +145,25 @@ Plans:
 - An agent never merges: the owner merges the three PRs, in order 1, 2, 3
 
 ### Phase 3: Drawing adapter
-**Goal**: The editor and the viewer draw through one three.js adapter on the WebGPU renderer, with WebGL 2 as the fallback, and look exactly as they did before.
+**Goal**: The editor, the viewer and the playground draw through one three.js adapter, `@nurbs-ts/draw-three` in `packages/draw-three`, on today's WebGL renderer and today's shaders, with a plain-data interface, and look exactly as they did before.
+**Narrowed** (the owner's decision, 2026-12-14, #195 issuecomment-7689785186): phase 3 is the adapter alone. WebGPU, the TSL shaders and the renderer label move to milestone 5, #389 (replacing the decision of 2026-11-30, "WebGPU now"); add-ons and the plain-data decision of 2026-12-14 (issuecomment-7683203899) move to milestone 3, #390. The pixel rule (a) of 2026-12-13 stays, with 0 differing pixels as the goal.
 **Issue:** #195, and #169 (headless render check; moves to milestone 1)
 **Depends on**: Phase 2
-**Requirements**: DRW-01, DRW-02, DRW-03, DRW-04, DRW-05, DRW-06, DRW-07, DRW-08, DRW-09
-**First step** (the owner's decision, 2026-11-30): answer #169's five questions and pick the headless render check the fixture comparison runs on: headless-gl in Node, or Playwright with headless Chromium (SwiftShader). The step's PR closes #169, or comments on it with the result. The phase cannot wait for milestone 2.
+**Requirements**: DRW-01, DRW-02, DRW-06, DRW-08, DRW-09 (its WebGL 2 half). Moved: DRW-03, DRW-04, DRW-07 and the WebGPU half of DRW-09 to #389; DRW-05 to #390 (REQUIREMENTS.md, traceability).
+**First step** (the owner's decision, 2026-11-30): answer #169's five questions and pick the headless render check the fixture comparison runs on. Since the narrowing, the check is headless Chrome with SwiftShader on WebGL 2, which the check pages already use; no WebGPU probe (moved to #389). The step's PR closes #169, or comments on it with the result. The phase cannot wait for milestone 2.
 **Success Criteria** (what must be TRUE):
-  1. The editor and the viewer draw through the adapter with no visible change: on every fixture, the images from before and after the move differ by no more than the pixel tolerance that the comparison test states.
-  2. With WebGPU turned off, the same pages render through WebGL 2 and pass the same fixture comparison. Zebra, curvature, looks and face ids are TSL shaders on `three.webgpu.js`.
-  3. #169 is answered: its questions have written answers, one headless check is chosen with the reason, and #169 is closed by that PR or carries a comment with the result.
-  4. Each half of the comparison says where it runs. The WebGL 2 half runs headless inside `npm run check`. The WebGPU half runs wherever a WebGPU device is really available. If that is not headless, it runs as a separate check (for example Playwright with WebGPU enabled), outside the pre-push hook, and the docs say how and when it runs. Nothing claims the WebGPU half is checked where it is not.
-  5. The adapter is the only code that imports three.js: `npm run layers` passes on the tree, and a test shows that the check rejects a three.js import from any other module.
-  6. The adapter puts a scene, updates a part's mesh, transform, look and visibility, sets a section and the camera, and renders to an image. Parts are batched with `BatchedMesh` and drawn relative to the eye. Picking (through a BVH or a GPU id buffer) returns, at every face tested on a fixture, the name of the face drawn at that pixel.
-  7. A drawing feature (a material, an overlay or a tool) added through the registration call appears in the rendered image without any change to the adapter's code.
-**Plans:** 7 plans, one PR each, in order (waves 1 to 7), each on its own short branch from main
-- [ ] 03-01-PLAN.md — Measure and decide: #169 answered, headless WebGPU probed, rule (a) computed, first-picture and frame-time "before" rows on main (M)
-- [ ] 03-02-PLAN.md — Stricter gates only: the layer check reads the apps, tools and tests; drawing changes pull the drawing specs (S to M)
-- [ ] 03-03-PLAN.md — Tracer: the adapter draws the wall bracket on WebGL 2 within rule (a), in the gate; stops and asks if it cannot (M, or L)
-- [ ] 03-04-PLAN.md — Parts, batching and picking: BatchedMesh, updates, sections, eye-relative drawing, registration call, face-id pick (M to L)
-- [ ] 03-05-PLAN.md — Looks and previews in TSL: looks, zebra, isophotes, curvature, lines, points, labels (M to L)
-- [ ] 03-06-PLAN.md — The editor switches: every editor sample within rule (a), `?gpu=webgl2`, picks before and after, speed rows (L)
-- [ ] 03-07-PLAN.md — The viewer and the playground switch, the WebGPU half documented, `Fixes #195` (L)
+  1. The editor, the viewer and the playground draw through the adapter with no visible change: on every sample, fixture and example, the pictures from before and after pass the pixel rule (a), the goal is 0 differing pixels, and every differing pixel is explained on the check page with its traced cause.
+  2. #169 is answered: its questions have written answers from what ran, one headless check is chosen with the reason (headless Chrome, SwiftShader, WebGL 2), and #169 is closed by that PR or carries a comment with the result.
+  3. The comparison runs headless on SwiftShader WebGL 2 inside `npm run check`, and inside `npm run gate:fast` whenever a drawing path changes; the docs say so.
+  4. Only `packages/draw-three` imports three.js, besides the check pages' scene viewer and phase 2's named test oracle: `npm run layers` reads the apps, the tools and the tests, passes on the tree, and a test shows that it rejects a three.js import from any other module.
+  5. The adapter puts a scene, updates a part's mesh, transform, look and visibility, sets a section and the camera, picks a face name at a pixel and renders to an image, through a plain-data interface that hands out no three.js type; picks give the same face names as before at every tested pixel.
+  6. Nothing is slower: time to the first picture and frame time while turning, per sample, before and after, with the documented method; any slower row is traced and its cost removed.
+  Moved: batching (`BatchedMesh`), eye-relative drawing and BVH or GPU-id picking to #389 (the builder's reading, flagged to the owner, 03-CONTEXT.md D-32); the registration call to #390.
+**Plans:** 4 plans, one PR each, in order (waves 1 to 4), each on its own short branch from main
+- [ ] 03-01-PLAN.md — Measure and decide: #169 answered (headless Chrome, SwiftShader, WebGL 2), rule (a) computed with the 0-pixel target and the explanations, first-picture and frame-time "before" rows on main, the playground pictured (M)
+- [ ] 03-02-PLAN.md — Gates only: the layer check reads the apps, tools and tests and keeps three.js in the adapter, the list of apps not yet moved only shrinks, drawing changes pull the drawing specs, Chrome for the specs (S to M)
+- [ ] 03-03-PLAN.md — The package on today's renderer beside a frozen copy of main's drawing, coverage and the plain-data check, then the editor switched: every editor sample at 0 pixels or explained, the same picks, speed rows (L; split point after the package)
+- [ ] 03-04-PLAN.md — The viewer and the playground switched, sections, the list emptied, the docs (what moved to #389 and #390), `Fixes #195` (L; split point after the viewer)
 **UI hint**: yes
 
 ### Phase 4: Wire types
@@ -260,7 +258,7 @@ From `docs/roadmap.md`, "The test that closes each milestone":
 | Part of the test | Delivered by | Checked by |
 |---|---|---|
 | The engine package passes nurbs-ts's own tests | Phase 1 (ENG-01 to ENG-08), done | `npm run gate:fast` and the nightly `gate:full`. (507 building through the engine, ENG-09, and its probe in smor/507 are milestone 3's, not part of this test: the owner, 2026-12-03 and 2026-12-10, #227.) |
-| The editor and the viewer draw through the adapter with no visible change | Phase 1 (ENG-07), Phase 2 (SCN-05), Phase 3 (DRW-06, DRW-07) | The fixture comparison of Phase 3 on the headless check chosen for #169: the WebGL 2 half in `npm run check`, the WebGPU half where a WebGPU device is available (DRW-09) |
+| The editor and the viewer draw through the adapter with no visible change | Phase 1 (ENG-07), Phase 2 (SCN-05), Phase 3 (DRW-06) | The fixture comparison of Phase 3 on the headless check chosen for #169: headless Chrome with SwiftShader on WebGL 2, in `npm run check` and in gate:fast when drawing changes (DRW-09's WebGL 2 half; DRW-07 and the WebGPU half moved to #389, the owner, 2026-12-14) |
 | A part's weight comes from its material | Phase 6 (MAT-04, MAT-06) | Phase 6's weight-per-part test |
 
 Phases 4, 5 and 7 belong to the milestone but not to its closing test; each is closed by its own success criteria.
@@ -285,7 +283,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 |---|---|---|
 | 1. Engine package | #193 | `claude/193-engine-package` |
 | 2. Scene | #194 | `claude/194-scene` |
-| 3. Drawing adapter | #195 | `claude/195-drawing-adapter` |
+| 3. Drawing adapter | #195 | one short branch per PR: `claude/195-measure`, `claude/195-gates`, `claude/195-editor`, `claude/195-viewer` (03-01-PLAN.md) |
 | 4. Wire types | #175 | `claude/175-wire-types` |
 | 5. Seeds and random generator | #177 | `claude/177-seeds` |
 | 6. Materials library | #196 | `claude/196-materials` |
@@ -299,7 +297,7 @@ the new random nodes (#177), are new things on screen, not changes to what is al
 |-------|----------------|--------|-----------|
 | 1. Engine package | 10/10 | Complete | 2026-12-02 (#221) |
 | 2. Scene | 8/8 | Complete | 2026-12-13 (#295, #301, #308, #349) |
-| 3. Drawing adapter | 0/7 | Planned | - |
+| 3. Drawing adapter | 0/4 | Planned (narrowed 2026-12-14) | - |
 | 4. Wire types | 10/10 | Complete; the plane warning in PR #288 | 2026-12-09 (#228) |
 | 5. Seeds and random generator | 0/TBD | Not started | - |
 | 6. Materials library | 0/TBD | Not started | - |

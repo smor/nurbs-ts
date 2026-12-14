@@ -6,11 +6,12 @@ status: draft
 nyquist_compliant: false
 wave_0_complete: false
 created: "2026-12-13"
+updated: "2026-12-14"
 ---
 
 # Phase 3 — Validation Strategy
 
-> Per-phase validation contract for feedback sampling during execution. Source: 03-RESEARCH.md, "Validation Architecture".
+> Per-phase validation contract for feedback sampling during execution. Source: 03-RESEARCH.md, "Validation Architecture", narrowed on 2026-12-14 (03-CONTEXT.md D-27 to D-35: today's WebGLRenderer, a plain-data interface, 0 differing pixels as the target).
 
 ---
 
@@ -39,15 +40,15 @@ created: "2026-12-13"
 
 | Requirement | Behaviour | Test Type | Automated Command | File Exists |
 |-------------|-----------|-----------|-------------------|-------------|
-| DRW-01 | three.js imported only by the adapter and the named tools; an import elsewhere is refused | layer spec on a temp tree + real tree | `npm run layers && npx mocha --no-config test/testLayers.cjs` | extend: W0 |
-| DRW-02 | put a scene, update parts, sections, camera, pick, render to image, each checked numerically on the image or pick | Chrome spec | the adapter's spec (`-g "adapter"`) | ❌ W0 |
-| DRW-03 | WebGPURenderer, TSL looks/zebra/curvature/face ids compile with no console error | Chrome spec | `-g "looks"` | ❌ W0 |
-| DRW-04 | batching, eye-relative drawing equals the origin drawing within rule (a), every tested face picks to the oracle's name | Chrome spec + Node oracle | `-g "pick"`, `-g "eye"` | ❌ W0 |
-| DRW-05 | an add-on of plain data (D-26), from a file with no three.js import, appears in the image with the adapter unchanged; `ThreeException` is named as the exception and refused by default | Chrome spec + source check | `npx mocha --no-config packages/draw-three/test/testDrawAddOns.cjs` and `npm run layers` | ❌ W0 |
-| DRW-06 | every editor sample, viewer example and playground sample old vs new under rule (a) | `screens.mjs --before` with `compareRule`, and the gate spec on frozen fixtures | check page command + gate spec | ❌ W0 |
-| DRW-07 | the same pages with `?gpu=webgl2` and with no WebGPU adapter pass the same comparison | as DRW-06 | as DRW-06 | ❌ W0 |
-| DRW-08 | #169 answered, check chosen | doc + probe output | `node scripts/check-page/gpu-probe.mjs` | ❌ W0 |
-| DRW-09 | each half states where it runs; the WebGPU half's command | doc + spec naming flags | `npm run gate:fast`; the WebGPU command | ❌ W0 |
+| DRW-01 | three.js imported only by `packages/draw-three`, the scene viewer and the named test oracle (D-35); an import elsewhere, in an app, a tool or any test folder, is refused; the list of apps not yet moved only shrinks | layer spec on a temp tree + real tree; ratchet spec | `npm run layers && npx mocha --no-config test/testLayers.cjs`; `npx mocha --no-config test/testGates.cjs -g "three"` | extend: W0 (03-02) |
+| DRW-02 | put a scene, update parts, camera, pick, render to an image (03-03), sections (03-04), each checked numerically on the picture or the pick; the public interface names no three.js type (D-30) | Chrome spec + Node declaration check | `npx mocha --no-config packages/draw-three/test/testDrawThree.cjs packages/draw-three/test/testDrawEditor.cjs` (03-03); `packages/draw-three/test/testDrawViewer.cjs`, `testDrawPlayground.cjs`, `testDrawSections.cjs` (03-04); `npx mocha --no-config packages/draw-three/test/testDrawNode.cjs -g "plain data"` | ❌ W0 (03-03, 03-04) |
+| DRW-03 | *moved to #389 (D-28)* | | | |
+| DRW-04 | *moved to #389 (D-32); picking keeps today's Raycaster: the adapter's pick equals the frozen copy of today's pick at every tested pixel* | Chrome spec | `npx mocha --no-config packages/draw-three/test/testDrawEditor.cjs` (the pick grids), `packages/draw-three/test/testDrawViewer.cjs` (03-04); the check page's `--picks 16` | ❌ W0 (03-03, 03-04) |
+| DRW-05 | *moved to #390 (D-29)* | | | |
+| DRW-06 | every editor sample and fixture, viewer example (with its shadings and fields) and playground sample, old against new: rule (a) passes, the target is 0 differing pixels, any differing pixel explained (D-31); in the gate, each app's real build against the frozen legacy reference | `screens.mjs --before` with `compareRule` and `build.mjs --require-explained`; the gate spec | check page command; `npx mocha --no-config test/testAppsDraw.cjs` | ❌ W0 (03-01 rule, 03-03, 03-04) |
+| DRW-07 | *moved to #389 (D-28)* | | | |
+| DRW-08 | #169 answered from what ran (the same pixels twice, time per picture), headless Chrome with SwiftShader on WebGL 2 chosen | doc + run evidence | `npx mocha --no-config --timeout 120000 test/testScreens.cjs -g "playground"`; the same-twice run's screens.json (all three apps, every pair at 0 differing pixels, 03-01 Task 2's check); docs/research/headless-render.md answering the five questions | ❌ W0 (03-01) |
+| DRW-09 | the WebGL 2 half runs headless in `npm run check` and in gate:fast when drawing changes; the docs say so; the WebGPU half is #389's | gate selection spec + docs | `npx mocha --no-config test/testGates.cjs -g "draws"`; `npm run gate:fast` | ❌ W0 (03-02) |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -55,10 +56,10 @@ created: "2026-12-13"
 
 ## Wave 0 Requirements
 
-- [ ] `scripts/check-page/png.mjs` `compareRule` and its tests in `test/testScreens.cjs`
-- [ ] `scripts/check-page/gpu-probe.mjs` and the #169 answer document
+- [ ] `scripts/check-page/png.mjs` `compareRule` and its tests in `test/testScreens.cjs`; `build.mjs --require-explained` (D-31)
+- [ ] the #169 answer document, from the same-pixels-twice run on SwiftShader WebGL 2 (no WebGPU probe: #389)
 - [ ] a Chrome-driving mocha helper in `test/support/` that fails plainly when Chrome is missing (never skips)
-- [ ] `scripts/check-layers.mjs` reads the apps, scripts and tests with named exceptions, and its tests
+- [ ] `scripts/check-layers.mjs` reads the apps, scripts, `test/` and every package's `test/` folder with named exceptions, and its tests
 - [ ] `scripts/gate-fast.mjs`: drawing paths pull the drawing specs
 - [ ] `screens.mjs`: time to the first picture and frame time while turning, with a self-test
 
@@ -68,8 +69,9 @@ created: "2026-12-13"
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Two tabs, WebGPU and `?gpu=webgl2`, the vase and the bracket look the same; label names the renderer | DRW-07, D-04 | the owner's own GPU and browser (Metal, Safari) | one command opens the editor; open both tabs; turn both parts |
-| WebGPU half on the Mac's GPU | DRW-09 | GPU-dependent pixels (SwiftShader and Metal differ by 34-40 levels) | the separate WebGPU command, outside the pre-push hook |
+| Open the editor, the viewer and the playground and see nothing changed; click a face of the wall bracket and see the same name | DRW-06, D-02, D-06 | the owner checks behaviour (AGENTS.md); the gate and the page carry the numbers | one command per app, given on each PR's check page |
+
+(The two-tab WebGPU check and the WebGPU half on the Mac's GPU moved to #389 with D-04 and DRW-09's WebGPU half, D-28.)
 
 ---
 

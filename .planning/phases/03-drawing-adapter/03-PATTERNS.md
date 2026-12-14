@@ -7,6 +7,12 @@
 
 Nothing was built, run or installed to make this map (read-only). Line numbers are the worktree's today.
 
+> **Narrowed on 2026-12-14** (the owner, #195 issuecomment-7689785186; 03-CONTEXT.md D-27 to D-35): the adapter keeps
+> today's `WebGLRenderer` and today's shaders, moved as they are, behind a plain-data interface. The rows and sections
+> below about the WebGPU build, TSL, `BatchedMesh`, the GPU id pass, the headless WebGPU probe, `?gpu=` and the
+> registration call are kept for #389 and #390 and marked "moved". The frozen legacy reference now lives inside the
+> package, at `packages/draw-three/test/legacy-reference.mjs` (D-35), and picking keeps three's `Raycaster` (D-32).
+
 ## File Classification
 
 | New/Modified File | Role | Data Flow | Closest Analog | Match |
@@ -19,14 +25,14 @@ Nothing was built, run or installed to make this map (read-only). Line numbers a
 | `scripts/gate-fast.mjs` (drawing paths pull the Chrome specs) | config (gate) | batch | itself, `caseOf()` and the @slow loop | exact |
 | `scripts/check-page/png.mjs` (`compareRule`) | utility | transform | itself (`diff`) | exact |
 | `test/testScreens.cjs` (tests of `compareRule`) | test | transform | itself (hand-built PNGs) | exact |
-| `scripts/check-page/screens.mjs` (first picture, frame time, WebGPU flags, `?gpu=`) | utility | request-response (CDP) | itself (`launch`, `openApp`, `shoot`, `watcher`) | exact |
-| `scripts/check-page/gpu-probe.mjs` (new) | utility | request-response (CDP) | `scripts/check-page/screens.mjs` `launch()` + `openApp()` | role-match |
+| `scripts/check-page/screens.mjs` (first picture, frame time; the WebGPU flags and `?gpu=` moved to #389) | utility | request-response (CDP) | itself (`launch`, `openApp`, `shoot`, `watcher`) | exact |
+| `scripts/check-page/gpu-probe.mjs` (new; moved to #389, not built in phase 3) | utility | request-response (CDP) | `scripts/check-page/screens.mjs` `launch()` + `openApp()` | role-match |
 | `docs/research/headless-render.md` (#169 answer), `docs/packages.md`, `docs/check-pages.md` | doc | n/a | existing `docs/packages.md` table and "Changes to the table, recorded" | exact |
-| `editor/build.mjs`, `viewer/build.mjs`, `playground/build.mjs` (esbuild alias of `three` to the WebGPU build) | config | batch | themselves | exact |
-| `editor/main.tsx`, `viewer/main.ts`, `playground/main.ts` (switch to adapter, PRs 5 and 6) | component | request-response | themselves | exact |
+| `editor/build.mjs`, `viewer/build.mjs`, `playground/build.mjs` (esbuild alias of `three` to the WebGPU build: moved to #389; in phase 3 they bundle plain `three` through the package, unchanged) | config | batch | themselves | exact |
+| `editor/main.tsx`, `viewer/main.ts`, `playground/main.ts` (switch to adapter: 03-03 the editor, 03-04 the viewer and the playground) | component | request-response | themselves | exact |
 | `package.json` (`build`, `typecheck` list the new package; `coverage` `--include`; `apps`) | config | n/a | the `build` / `typecheck` scripts today | exact |
 | `knip.jsonc`, `eslint.config.js` | config | n/a | `packages/*` entries | exact |
-| `test/fixtures/draw/legacy-reference.mjs` (frozen pre-adapter drawing) | utility | transform | `scripts/check-page/scene-viewer.mjs` (a stand-alone three page, named in the layer check) | role-match |
+| `packages/draw-three/test/legacy-reference.mjs` (frozen pre-adapter drawing; inside the package since the narrowing, D-35) | utility | transform | `scripts/check-page/scene-viewer.mjs` (a stand-alone three page, named in the layer check) | role-match |
 | Chrome-launching spec helper under `test/support/` | test util | request-response | none (`launch` from `screens.mjs` is the engine; `budget.cjs` for timeouts) | none |
 
 ## Pattern Assignments
@@ -110,7 +116,7 @@ const PACKAGE_USERS = { "@nurbs-ts/constraints" : [], "@nurbs-ts/sketch" : ["mod
 
 **Library `DEPENDENCIES` rule** (line 85, 136): `src/` may name only a runtime `dependencies` package. If `three` moves from devDependencies to the adapter package's own manifest, the root `dependencies` must NOT gain `three` (that would let `src/` import it). Moving it to the package keeps `src/` refused: line 136 gives "not a runtime dependency in package.json".
 
-**Staging, from the research (Layer check section, lines 467-477):** an explicit "not yet moved" list (`editor/`, `viewer/`, `playground/`) that each switching PR shrinks, with a check that a listed file no longer importing three fails. Named exceptions, with the reason written beside each: `scripts/check-page/scene-viewer.mjs` (phase 2 D-04: loads no nurbs-ts code; imports at its lines 10-12) and `test/fixtures/draw/legacy-reference.mjs`.
+**Staging, from the research (Layer check section, lines 467-477):** an explicit "not yet moved" list (`editor/`, `viewer/`, `playground/`) that each switching PR shrinks, with a check that a listed file no longer importing three fails. Named exceptions, with the reason written beside each: `scripts/check-page/scene-viewer.mjs` (phase 2 D-04: loads no nurbs-ts code; imports at its lines 10-12) and `test/support/editorSplit.cjs` (phase 2's oracle, D-35). Since the narrowing the legacy reference lives at `packages/draw-three/test/legacy-reference.mjs`, inside the folder that may import three.js, so it needs no entry (03-02-PLAN.md).
 
 **Error/exit style to copy** (lines 121, 194-199): collect into `errors`, print `\n${errors.length} layering violation(s).`, `process.exit( 1 )`; the success line `Layering: every import in src/ and packages/ follows docs/packages.md.` is asserted by the real-tree test (`test/testLayers.cjs` 229-232): widen the sentence to name the apps and update that assertion.
 
@@ -220,7 +226,7 @@ const out = process.env.EDITOR_OUT ?? here + "dist/index.html";   // viewer, pla
 ```
 The worker is bundled first and inlined as the string `WORKER_SOURCE` (so the engine runs in a Worker with no second file); the main bundle is minified IIFE, then pasted into `index.html` at `<!--BUNDLE-->` with `</script` escaped. No `external`, no `alias`, no `plugins` today.
 
-**What the adapter changes here.** Imports of `three/webgpu` and the addons that import bare `"three"` must resolve to ONE copy of three.js. The research (Code Examples, lines 336-341; verified by running) uses an esbuild plugin on the apps' main build:
+**What the adapter changes here (moved to #389 with the WebGPU build; in phase 3 the build files keep bundling plain `three`).** Imports of `three/webgpu` and the addons that import bare `"three"` must resolve to ONE copy of three.js. The research (Code Examples, lines 336-341; verified by running) uses an esbuild plugin on the apps' main build:
 ```js
 const toWebgpu = { name : "three-is-webgpu", setup( b ) { b.onResolve( { filter : /^three$/ }, () => ( { path : require.resolve( "three/build/three.webgpu.js" ) } ) ); } };
 ```
@@ -238,7 +244,7 @@ In `.mjs` build files use `createRequire( import.meta.url ).resolve( "three/buil
 
 ### `scripts/check-page/scene-viewer.mjs` and the frozen legacy reference
 
-**Analog for `test/fixtures/draw/legacy-reference.mjs`:** `scripts/check-page/scene-viewer.mjs`: a stand-alone page that imports three directly and loads no nurbs-ts code, bundled with its own esbuild step in `scripts/check-page/build.mjs` (which refuses any non-three import), and whose independence a spec asserts (`test/testScenePage.cjs` 61-64). Copy that arrangement: a ~100-line reference drawing the plain studio look with `WebGLRenderer` + `MeshStandardMaterial` using the editor's exact settings (the editor's setup is `editor/main.tsx` 571-575; research Inventory row 1), bundled by the spec itself, named in the layer check with its reason.
+**Analog for `packages/draw-three/test/legacy-reference.mjs` (first planned at `test/fixtures/draw/`):** `scripts/check-page/scene-viewer.mjs`: a stand-alone page that imports three directly and loads no nurbs-ts code, bundled with its own esbuild step in `scripts/check-page/build.mjs` (which refuses any non-three import), and whose independence a spec asserts (`test/testScenePage.cjs` 61-64). Copy that arrangement: a ~100-line reference drawing the plain studio look with `WebGLRenderer` + `MeshStandardMaterial` using the editor's exact settings (the editor's setup is `editor/main.tsx` 571-575; research Inventory row 1), bundled by the spec itself, named in the layer check with its reason.
 
 ### Spec that drives a real Chrome (no analog)
 
@@ -249,7 +255,7 @@ Nothing in `test/` launches Chrome today (`test/testScreens.cjs` and `testSceneP
 - bundle the fixture page with esbuild in the spec (as `testEditorPreviews.cjs`), write to `os.tmpdir()`, open by `file://` URL;
 - no time assertions in specs (CPU contention from parallel workers), only pixels, names and counts;
 - tests read the real output (the rendered image, the picked name), never constants retyped from code (AGENTS.md);
-- a Node-side triangle oracle for picking: compute the nearest triangle under a pixel from the same arrays and camera matrices, compare face names at every tested pixel (Pattern 2 of the research).
+- a Node-side triangle oracle for picking: compute the nearest triangle under a pixel from the same arrays and camera matrices, compare face names at every tested pixel (Pattern 2 of the research). *(Moved to #389 with the GPU id pass; phase 3 compares the adapter's Raycaster pick with the frozen copy of today's pick at the same pixels, D-32.)*
 
 ## Shared Patterns
 
@@ -276,10 +282,10 @@ Nothing in `test/` launches Chrome today (`test/testScreens.cjs` and `testSceneP
 
 | File | Role | Data Flow | Reason |
 |---|---|---|---|
-| The adapter's own drawing code (`Parts.ts`, `Looks.ts` in TSL, `Pick.ts`, `Features.ts`) | service | event-driven / request-response | No `three.webgpu.js`, TSL, `BatchedMesh` or id-pass code exists; the closest are the old WebGL files (`editor/looks.ts` `onBeforeCompile` GLSL, `viewer/main.ts` 129-200 zebra and isophote `ShaderMaterial`, `editor/previews.ts` `Line2`), which are the things to port, not patterns to copy. Use RESEARCH.md Patterns 1-4 |
+| The adapter's own drawing code (`Parts.ts`, `Looks.ts` in TSL, `Pick.ts`, `Features.ts`; since the narrowing: today's editor, viewer and playground drawing moved as it is, so the apps' own files are the analogs and TSL, `BatchedMesh` and `Features.ts` are #389's and #390's) | service | event-driven / request-response | No `three.webgpu.js`, TSL, `BatchedMesh` or id-pass code exists; the closest are the old WebGL files (`editor/looks.ts` `onBeforeCompile` GLSL, `viewer/main.ts` 129-200 zebra and isophote `ShaderMaterial`, `editor/previews.ts` `Line2`), which are the things to port, not patterns to copy. Use RESEARCH.md Patterns 1-4 |
 | Mocha spec driving real Chrome | test | request-response | No precedent (Pitfall 10); compose from `launch`, `openApp`, `budget.cjs`, `testEditorPreviews.cjs` esbuild-in-spec |
 | Frame time while turning, time to first picture | utility | event-driven | `--time` times an edit's redraw only (`timeOne`, line 757); extend, per the research's Speed section |
-| Registration call `drawing.use( addOn )`, add-ons as plain data (D-26) | service | event-driven | No plug-in registry exists in the repo; Pattern 3 of the research as changed by D-26: plain-data types (`AddOnMaterial`, `AddOnOverlay`, `AddOnTool`, `AddOnHit`, `EffectId`) translated to three.js inside the adapter; three.js only through the labelled `ThreeException`, off by default |
+| Registration call `drawing.use( addOn )`, add-ons as plain data (D-26; moved to #390, D-29) | service | event-driven | No plug-in registry exists in the repo; Pattern 3 of the research as changed by D-26: plain-data types (`AddOnMaterial`, `AddOnOverlay`, `AddOnTool`, `AddOnHit`, `EffectId`) translated to three.js inside the adapter; three.js only through the labelled `ThreeException`, off by default |
 
 ## Metadata
 
