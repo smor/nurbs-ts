@@ -1064,10 +1064,11 @@ export class SurfaceIntersect {
     // converges whatever its slope, and needs no derivative of b's normal. The groove's side face, whose start edge is
     // a generator of the cone placed at the groove's start: the branch across the side face, inside the cone, meets
     // the start edge where the face leaves the cone (#446).
-    // The side's ends, where g keeps its sign all the way to them on b, are crossings too: the side stops lying on b
-    // there, a vertex of the intersection (the caller keeps the nearest one ahead of the branch).
+    // Where g keeps its sign along the whole side, the side's ends on b are the crossings instead: the side stops
+    // lying on b there, a vertex of the intersection (the caller keeps the nearest one ahead of the branch). Where the
+    // side leaves b before its end and g keeps its sign, there is no crossing (an empty list, and no Newton).
     // Null where the side does not lie on b at `t0` and at a sample next to it (a side that only crosses b at `t0`,
-    // where the branch's end was refined onto it, is Newton's case); otherwise the crossings found, the root first.
+    // where the branch's end was refined onto it, is Newton's case); otherwise the crossings found.
     // Limits: two sign changes within one sample are not seen, and where the faces are tangent all along the side (g
     // zero to rounding) the root is wherever rounding puts a sign change.
     public static leavesSide( a : NurbsSurfaceData, fixU : boolean, value : number, t0 : number, b : NurbsSurfaceData, uvB0 : UV, tol : number )
@@ -1123,7 +1124,9 @@ export class SurfaceIntersect {
                 prev = next;
             }
         }
-        return (root != null ? [root] : []).concat( ends );
+        // (once there is a root, the side's ends are not where this branch meets it: from the root to each end a stays
+        // on one side of b, which it meets only along the side itself)
+        return root != null ? [root] : ends;
     }
 
     // samples along a side, for a bracket of the function whose root `leavesSide` finds: one per 1/64 of the side

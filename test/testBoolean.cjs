@@ -87,6 +87,17 @@ describe("verb.solid.SurfaceIntersect", function(){
 			Math.abs(Vec.dot(d[0][1], R([0, 0, 1])) / Vec.norm(d[0][1])).should.be.below(1e-12);
 			// and the start, 0.4 from the side v = 1, beyond reach, stays where it was
 			Vec.dist(out.points[0], R([0.3, 0.6, 0])).should.equal(0);
+			// a branch that comes in at an angle: z = v (u - 0.3 + v) over u from 0.1 to 1 meets the plane along v = 0 and
+			// along u = 0.3 - v, which reaches the side at (0.3, 0, 0), 0.212 from the branch's end at (0.15, 0.15), while
+			// the side's corner (0.1, 0, 0), ahead of the end too, is only 0.158 from it: the branch ends at the root
+			var bent = new NSD(1, 2, [0, 0, 1, 1], [0, 0, 0, 1, 1, 1], net([[[0.1, 0, 0], [0.1, 0.5, -0.1], [0.1, 1, 0.8]], [[1, 0, 0], [1, 0.5, 0.35], [1, 1, 1.7]]]));
+			var ws = [0.19, 0.17, 0.15];
+			var b = { points : ws.map(function (v) { return R([0.3 - v, v, 0]); }), uvA : ws.map(function (v) { return [(0.2 - v) / 0.9, v]; }),
+				uvB : ws.map(function (v) { return [(1.3 - v) / 3, (v + 1) / 3]; }), seamA : [0, 0, 0], seamB : [0, 0, 0], closed : false };
+			var bout = SurfaceIntersect.extendToEdges({ surface : bent }, { surface : plane }, b, 0.3, 1e-10);
+			var m = bout.points.length;
+			Vec.dist(bout.points[m - 1], R([0.3, 0, 0])).should.be.below(1e-12);
+			Math.abs(bout.uvA[m - 1][0] - 0.2 / 0.9).should.be.below(1e-12);
 		});
 	});
 
