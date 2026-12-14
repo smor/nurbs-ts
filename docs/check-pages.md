@@ -739,6 +739,59 @@ Limits:
   labels) is in the fallback font on both sides.
 - The page grows by about two pictures per sample (a few tens to a few hundred kB each).
 
+### The pixel rule (a), computed (#195): `compareRule`, `--explain`, `--require-explained`, `--rule-demo`
+
+The owner's rule for a change of the drawing code (#195, issuecomment-7679926338) is rule (a): "at most 4 levels out of
+255, and only on 1-pixel edges; with the same renderer, the target is 0 pixels". `png.mjs` computes it, as
+`compareRule( before, after )`, on every pair `screens.mjs --before` shoots, and writes its counts in screens.json (`rule`),
+the list of differing pixels beside the pictures (`<app>/<id>.rule.json`) and, when a pixel differs, the rule's picture
+(`<app>/<id>.rule.png`). How it is computed:
+
+- per pixel, `d` is the largest absolute difference over its four channels (R, G, B, A), in levels of 255; a pixel with
+  `d` above 0 differs;
+- `LEVELS` = 4 (the owner's number): a pixel with `d` above it is `over` and always fails;
+- an edge pixel is one whose largest channel step to any of its 8 neighbours is at least `EDGE_STEP` = 24 levels, in the
+  picture before or in the picture after; a differing pixel that is not one is `offEdge` and fails;
+- a difference wider than a 1-pixel edge: a differing pixel that is one of the four pixels of a 2 by 2 square of
+  differing pixels is `wide` and fails (a line one pixel wide, straight, diagonal or stepped, holds no such square);
+- any other differing pixel is `faint`; the verdict is strict: the pair passes only when `over`, `offEdge` and `wide`
+  are all 0, and `failing` counts the pixels that fail.
+
+`LEVELS` and `EDGE_STEP` were fixed in #195's first pull request, before any picture of the drawing adapter existed; a
+later change to either is the owner's decision, never a step of the work.
+
+Passing is not the aim: with the same renderer the target is 0 differing pixels (D-31 on #195), and every pair that
+differs at all is explained. `--explain <explain.json>` reads a map of `"<app>:<id>"` to `{ "cause": <text>, "trace":
+<what shows it: a commit, a file and line, a profile> }` and shows each under its pair; with `--require-explained` the
+build fails, one line per pair, while a pair with a differing pixel, or a pair missing from one build, has no
+explanation (or one without a cause or a trace), or an explanation names a pair with none (a stale entry). When nothing
+differs, the file is `{}`.
+
+An explanation never makes a failing pair pass. A pair fails rule (a), and so fails the page (the approved check: "any pixel
+past that, or any difference wider than a 1-pixel edge, fails the page"), when its verdict fails, when its pictures differ in
+size, or when it could not be shot (`ruleFailures` in build.mjs). With `--require-explained` the build refuses while one is
+left, explained or not; without it the script warns, one line per pair, and the pictures band opens with the page's verdict:
+"Rule (a) fails the page: K of N pairs fail (…)", or "Rule (a) passes on every pair compared".
+
+The page counts the rule again from the files and refuses a screens.json whose counts disagree. Under each pair it shows
+the rule's line, the rule's picture (failing pixels in red, circled at 6 pixels; faint edge pixels in blue), the
+differing pixels with their levels (the first 200), and the explanation. `--rule-demo` adds the band "The pixel rule,
+computed": the rule in words, `EDGE_STEP` and what it means, the 0-pixel target, and four hand-made pairs (`ruleDemo()`:
+a faint 1-pixel edge difference, which passes; a difference 2 pixels wide, one pixel 5 levels off and a faint patch
+inside a face, which fail), with the counts computed by the same function. `--same-twice <screens.json>` adds the table
+of a run that pictured one build against itself (`--root . --before .`): per sample, the pixels that differ and the time
+per picture; docs/research/headless-render.md is the record of that measurement and of the choice of the headless check
+(#169). Such a run (both sides the same commit) fails, naming each sample, when any pair differs, differs in size or is
+missing from one side (`sameBuildDiffers` in screens.mjs), after writing screens.json.
+
+Known limit of rule (a) as defined: "only on 1-pixel edges" is judged pixel by pixel, from the edge test and the 2 by 2
+square, not from the shape of the whole difference. On a face whose own texture steps by `EDGE_STEP` or more between
+neighbours (a look with grain, stripes or motifs), every pixel is an edge pixel, and a scattered difference of at most 4
+levels that never fills a 2 by 2 square passes, however much of the face it covers: on 64 by 64 pixels of 1-pixel stripes,
+4 levels added to every other pixel in a checkerboard gives 2048 differing pixels and a pass (`test/testScreens.cjs`, "its
+known limit"). The 0-pixel target covers it: such a pair still differs, so `--require-explained` asks its cause and trace.
+Changing the definition (for example, counting the differing pixels per face) is the owner's decision.
+
 ### The time of an edit in the browser: `--time`
 
 D-07 asks for the time from an edit to the redrawn picture. The speed table above times the engine in Node; `--time N`

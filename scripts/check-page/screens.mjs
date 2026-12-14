@@ -7,7 +7,8 @@
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --only <sample> --diagnose [--flags "<flags>"]
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> --time N --scene-times <speed.json> [--only <sample>] --out <dir>
 //
-// <apps> is editor, viewer or editor,viewer. Both roots' apps are built by the caller (npm run editor && npm run viewer);
+// <apps> is editor, viewer or playground, or several joined by commas. Both roots' apps are built by the caller (npm run
+// editor, npm run viewer, npm run playground);
 // a build older than its sources is refused. --timeout <s> (600 by default) and --chrome <path> (or CHROME) are optional.
 //
 // Chrome is driven through the DevTools protocol, spoken here over Node's own WebSocket (no package: the tool must not
@@ -30,7 +31,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { commitOf, stateOf } from './data.mjs';
-import { decode, diff, encode } from './png.mjs';
+import { compareRule, decode, diff, encode } from './png.mjs';
 import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, orderLine, orderOf, runsRefusal, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
 
 /** The Chrome used when neither `--chrome` nor the CHROME variable names one. */
@@ -62,6 +63,7 @@ export const MAX_RESHOTS = 20;
 const APPS = {
 	editor: { view: '.view3d', status: '.readout' },
 	viewer: { view: '#stage', status: '#status' },
+	playground: { view: '#view', status: '#status' },
 };
 
 // ------------------------------------------------------------------------------------------------ the DevTools protocol
@@ -183,7 +185,7 @@ export function watcher(storage = {}) {
 	const brief = m => {
 		if (m === null || typeof m !== 'object') return { kind: typeof m };
 		const o = {};
-		for (const k of [ 'kind', 'view', 'seq', 'id', 'ok', 'superseded', 'example', 'error', 'message' ]) if (m[k] !== undefined) o[k] = typeof m[k] === 'object' ? String(m[k]) : m[k];
+		for (const k of [ 'kind', 'type', 'view', 'seq', 'id', 'ok', 'superseded', 'example', 'model', 'fine', 'make', 'machine', 'error', 'message' ]) if (m[k] !== undefined) o[k] = typeof m[k] === 'object' ? String(m[k]) : m[k];
 		if (m.doc && typeof m.doc === 'object' && m.doc.nodes) o.nodes = Object.keys(m.doc.nodes).sort().join(',');
 		return o;
 	};
@@ -293,6 +295,22 @@ export function viewerReady(state, example) {
 	return { ready: true };
 }
 
+/**
+ * Whether the playground has finished: its worker answered the last build asked (`{ id, model, fine }` posted, the reply
+ * with the same `id`) with the final build (`fine`) of `model`. A coarse preview is followed by the final build, so it is
+ * not the end; a final build that is not ok is an error.
+ */
+export function playgroundReady(state, model) {
+	const asks = state.posted.filter(m => m.model !== undefined && m.type === undefined);
+	if (asks.length === 0) return { ready: false };
+	const last = asks[asks.length - 1];
+	if (last.model !== model) return { ready: false, error: `the playground asked for ${last.model}, not ${model}` };
+	const r = state.replies.find(x => x.id === last.id && x.type === undefined);
+	if (r === undefined || r.fine !== true) return { ready: false };
+	if (r.ok === false) return { ready: false, error: `the playground could not build it: ${r.message}` };
+	return { ready: true };
+}
+
 // ------------------------------------------------------------------------------------------------ the samples
 
 const require = (await import('node:module')).createRequire(import.meta.url);
@@ -332,7 +350,28 @@ export async function shotsOf(app, root) {
 	if (app === 'viewer') {
 		return (await loadExamples(root)).map(e => ({ id: e.id, title: e.name, url: page, storage: { 'verb-viewer': JSON.stringify({ example: e.id }) }, ready: st => viewerReady(st, e.id) }));
 	}
-	throw new Error(`no app "${app}": give --app editor or --app viewer`);
+	if (app === 'playground') {
+		return playgroundSamples(readFileSync(path.join(root, 'playground', 'main.ts'), 'utf8')).map(p => ({ id: p.id, title: p.title, url: page,
+			storage: { 'verb-playground': JSON.stringify(p.machine === null ? { current: p.model, mode: 'free' } : { current: p.model, mode: 'make', machine: p.machine }) }, ready: st => playgroundReady(st, p.model) }));
+	}
+	throw new Error(`no app "${app}": give --app editor, viewer or playground`);
+}
+
+/**
+ * The playground's samples, read from the source of playground/main.ts: each model of its `MODELS` in the "free" mode at
+ * its default values (id the model's key, title its name), then the vessel in the "make" mode for each machine of its
+ * `MACHINES` (id `vessel-<machine>`). `{ id, title, model, machine }`, `machine` null in the free mode. Refuses a source
+ * where either list cannot be found.
+ */
+export function playgroundSamples(source) {
+	const models = /const MODELS\b[^=]*=\s*\{([\s\S]*?)\n\};/.exec(source), machines = /const MACHINES\b[^=]*=\s*\[([\s\S]*?)\];/.exec(source);
+	if (models === null || machines === null) throw new Error('playground/main.ts: its MODELS or MACHINES list was not found');
+	const list = [ ...models[1].matchAll(/^ {4}(\w+) : \{\s*name : "([^"]+)"/gm) ].map(m => ({ id: m[1], title: m[2], model: m[1], machine: null }));
+	const kinds = [ ...machines[1].matchAll(/\[\s*"(\w+)",\s*"([^"]+)"\s*\]/g) ];
+	if (list.length === 0 || kinds.length === 0) throw new Error('playground/main.ts: its MODELS or MACHINES list is empty');
+	const vessel = list.find(m => m.id === 'vessel');
+	if (vessel === undefined) throw new Error('playground/main.ts: no vessel model to make for each machine');
+	return [ ...list, ...kinds.map(k => ({ id: `vessel-${k[1]}`, title: `${vessel.title}, made: ${k[2]}`, model: 'vessel', machine: k[1] })) ];
 }
 
 /** A sample's title as a file name: lower case, letters and digits, words joined by "-". */
@@ -845,9 +884,9 @@ function options(argv) {
 		if (k === 'diagnose') opt.diagnose = true;
 		else opt[k] = argv[++i];
 	}
-	if (opt.app === null) throw new Error('give --app editor, --app viewer or --app editor,viewer');
+	if (opt.app === null) throw new Error('give --app with editor, viewer or playground, or several joined by commas');
 	opt.apps = opt.app.split(',');
-	for (const a of opt.apps) if (!(a in APPS)) throw new Error(`no app "${a}": give --app editor, --app viewer or --app editor,viewer`);
+	for (const a of opt.apps) if (!(a in APPS)) throw new Error(`no app "${a}": give --app with editor, viewer or playground, or several joined by commas`);
 	if (opt.time !== null) {
 		const n = Number(opt.time);
 		const why = runsRefusal(n);
@@ -857,6 +896,9 @@ function options(argv) {
 	}
 	return opt;
 }
+
+/** The counts of a `compareRule` result that a pair's record keeps (its pixel list and picture go in files). */
+export const ruleCounts = r => ({ differing: r.differing, over: r.over, offEdge: r.offEdge, wide: r.wide, faint: r.faint, pass: r.pass, failing: r.failing });
 
 /** A pixel count in words: "0 pixels differ", "1 pixel differs", "12 pixels differ". */
 export const differWords = n => n === 1 ? '1 pixel differs' : `${n} pixels differ`;
@@ -884,7 +926,7 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 		for (const s of lists.after) {
 			const other = lists.before.find(x => x.id === s.id);
 			if (other === undefined) { samples.push({ id: s.id, title: s.title, missing: 'before' }); log(`${app} "${s.title}": not in the before build`); continue; }
-			const got = {};
+			const got = {}, shotMs = {};
 			let refused = null;
 			for (const side of n++ % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]) {
 				try {
@@ -900,6 +942,7 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 					if (counts.some(c => c > 0)) throw new Error(`its ${repeat} shots of the same build differ, by ${counts.join(', ')} pixels against the first`);
 					writeFileSync(path.join(dir, `${s.id}.${side}.png`), shots[0].png);
 					got[side] = shots[0];
+					shotMs[side] = shots.map(x => x.ms);
 				} catch (e) {
 					refused = `${side}: ${e.message}`;
 					log(`${app} "${s.title}" ${refused}`);
@@ -911,7 +954,15 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 			const sized = a.width === b.width && a.height === b.height;
 			const d = sized ? diff(a, b) : null;
 			const row = { id: s.id, title: s.title, before: `${app}/${s.id}.before.png`, after: `${app}/${s.id}.after.png`, width: b.width, height: b.height,
-				differing: d === null ? b.width * b.height : d.count, sizes: sized ? null : `${a.width} by ${a.height} before, ${b.width} by ${b.height} after`, diff: null, hidden: got.after.hidden };
+				differing: d === null ? b.width * b.height : d.count, sizes: sized ? null : `${a.width} by ${a.height} before, ${b.width} by ${b.height} after`, diff: null, hidden: got.after.hidden, shotMs, rule: null };
+			if (sized) {
+				// the owner's rule (a), computed (png.mjs compareRule): its counts here, its pixel list beside the pictures
+				const r = compareRule(a, b);
+				row.rule = ruleCounts(r);
+				row.rulePixels = `${app}/${s.id}.rule.json`;
+				writeFileSync(path.join(out, row.rulePixels), JSON.stringify(r.pixels) + '\n');
+				if (r.differing > 0) { row.rulePng = `${app}/${s.id}.rule.png`; writeFileSync(path.join(out, row.rulePng), encode(r.image)); }
+			}
 			if (d !== null && d.count > 0) {
 				row.diff = `${app}/${s.id}.diff.png`;
 				writeFileSync(path.join(out, row.diff), encode(d.image));
@@ -926,7 +977,21 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 	writeFileSync(path.join(out, 'screens.json'), JSON.stringify(record, null, 2) + '\n');
 	const bad = record.apps.flatMap(a => a.samples.filter(x => x.refused).map(x => `${a.app} "${x.title}" ${x.refused}`));
 	if (bad.length > 0) throw new Error(`screens.json written to ${out}, but some samples could not be shot:\n${bad.join('\n')}`);
+	const same = sameBuildDiffers(record);
+	if (same.length > 0) throw new Error(`screens.json written to ${out}, but one build pictured against itself differs (#169: the same build must give the same pixels):\n${same.join('\n')}`);
 	return record;
+}
+
+/**
+ * When both sides of a record are the same commit (`--root . --before .`, #169's determinism run), the pairs whose
+ * pictures differ, one line each naming the sample and its count (or that it is missing from one side); else none. The
+ * run fails on any: the same build must give the same pixels.
+ * @param record the record `pairs` writes to screens.json
+ */
+export function sameBuildDiffers(record) {
+	if (record.before.commit.sha !== record.after.commit.sha) return [];
+	return record.apps.flatMap(a => a.samples.filter(x => !x.refused && (x.missing || x.differing !== 0))
+		.map(x => `${a.app} "${x.title}": ${x.missing ? `not in the ${x.missing} side` : x.sizes ?? differWords(x.differing)}`));
 }
 
 /**

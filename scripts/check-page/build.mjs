@@ -4,6 +4,11 @@
 //   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--times times.json] [--screens screens.json] doc.graph.json[:outs] ...
 //   npm run check-page -- --texts texts.json --out page.html --data data.json [--gate-log gate.log]
 //
+// With either form: `--explain <explain.json> [--require-explained]` puts each pair's written cause and trace under it
+// and, with --require-explained, refuses to build while a pair with a differing pixel has none or an explanation names a
+// pair with none (#195, D-31); `--rule-demo` adds the band that shows the owner's pixel rule (a) computed on four
+// hand-made pairs; `--same-twice <screens.json>` adds the table of a run that pictured one build against itself (#169).
+//
 // The first form measures the documents with data.mjs (refusing a dirty tree or a stale build); the second reuses
 // data that data.mjs wrote, only when it was measured at HEAD. `--gate-log` reads the test counts from the log of a
 // gate run (mocha's "N passing" lines), so they are not typed by hand either. The texts JSON holds:
@@ -16,8 +21,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { commitOf, parseGateLog, run } from './data.mjs';
-import { decode, diff, encode } from './png.mjs';
-import { timeRow } from './screens.mjs';
+import { EDGE_STEP, LEVELS, compareRule, decode, diff, encode, ruleDemo } from './png.mjs';
+import { ruleCounts, timeRow } from './screens.mjs';
 import { SELF_TEST_TOL, balanced, order, orderOf, selfTestVerdict } from './speed.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -79,7 +84,7 @@ export function inlineScript(text) {
  */
 export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
-	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
@@ -94,7 +99,9 @@ export function page(data, texts, template = readFileSync(path.join(here, 'page.
  * The pictures band's data (#194, D-02): the record screens.mjs wrote (`screens.json`), with each pair's pictures read
  * from the files it names (relative to it) and put in as base64 (`beforePng`, `afterPng`: the files' exact bytes). The
  * count of differing pixels is computed again here from those bytes, with png.mjs, and a record whose count disagrees
- * is refused, naming the sample; a pair that differs gets its difference picture (`diffPng`).
+ * is refused, naming the sample; a pair that differs gets its difference picture (`diffPng`). The owner's rule (a) is
+ * computed again too (png.mjs `compareRule`), and a record whose rule counts disagree is refused, naming the sample; a pair
+ * with a differing pixel gets the rule's picture (`rulePng`, failing pixels circled) and its differing pixels (`pixels`).
  * @param file the path of screens.json
  */
 export function screensData(file) {
@@ -114,10 +121,87 @@ export function screensData(file) {
 		const d = sized ? diff(pics.before, pics.after) : null;
 		const differing = d === null ? pics.after.width * pics.after.height : d.count;
 		if (differing !== s.differing) throw new Error(`refused: screens.json says ${s.differing} pixels differ for ${a.app} "${s.title}", but its pictures differ in ${differing}`);
-		return { id: s.id, title: s.title, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
+		const r = sized ? compareRule(pics.before, pics.after) : null, rule = r === null ? null : ruleCounts(r);
+		if (JSON.stringify(rule) !== JSON.stringify(s.rule ?? null)) throw new Error(`refused: screens.json gives the rule's counts ${JSON.stringify(s.rule ?? null)} for ${a.app} "${s.title}", but its pictures give ${JSON.stringify(rule)}`);
+		return { id: s.id, title: s.title, rule, pixels: r !== null && r.differing > 0 ? r.pixels.slice(0, MAX_LISTED) : null, rulePng: r !== null && r.differing > 0 ? encode(r.image).toString('base64') : null, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
 			beforePng: bytes.before.toString('base64'), afterPng: bytes.after.toString('base64'), diffPng: d !== null && d.count > 0 ? encode(d.image).toString('base64') : null };
 	}) }));
-	return { chrome: record.chrome, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, apps };
+	return { chrome: record.chrome, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, levels: LEVELS, apps };
+}
+
+/** The differing pixels listed under a pair on the page, at most (the full list is in the run's `<id>.rule.json`). */
+const MAX_LISTED = 200;
+
+/**
+ * The explanations of differing pairs (#195, D-31; `--explain`): the file maps `"<app>:<id>"` to `{ cause, trace }`, both
+ * text. Each is put under its pair in the pictures bands (`explain` on the sample). Returns the offending lines that
+ * `--require-explained` refuses on: a pair with a differing pixel and no explanation, an explanation with no cause or no
+ * trace, and an explanation naming a pair that has none (a stale entry). Refuses a file that is not such a map.
+ * @param bands the pictures bands' data (`screensData`'s), each with its apps and samples
+ * @param explain the parsed explanations file
+ * @param name the file's name, for the lines
+ */
+export function applyExplanations(bands, explain, name) {
+	if (explain === null || typeof explain !== 'object' || Array.isArray(explain)) throw new Error(`refused: ${name} is not a map of "<app>:<id>" to { cause, trace }`);
+	const bad = [], differs = new Set(), seen = new Set();
+	for (const band of bands) for (const a of band.apps) for (const s of a.samples) {
+		const key = `${a.app}:${s.id}`;
+		seen.add(key);
+		// a pair missing from one build was not compared: like a pair that differs, it needs its written reason
+		const n = s.refused ? null : s.missing ? -1 : s.differing;
+		if (n !== null && n !== 0) differs.add(key);
+		const e = explain[key];
+		if (e !== undefined) s.explain = { cause: String(e.cause ?? ''), trace: String(e.trace ?? '') };
+		if (n !== null && n !== 0) {
+			if (e === undefined) bad.push(n < 0 ? `${key} is not in the ${s.missing} build, so nothing was compared, and has no explanation in ${name}` : `${key} differs by ${n} pixels and has no explanation in ${name}`);
+			else if (!s.explain.cause.trim() || !s.explain.trace.trim()) bad.push(`${name} explains ${key} without both a cause and a trace`);
+		}
+	}
+	for (const key of Object.keys(explain)) if (!differs.has(key)) bad.push(`${name} explains ${key}, which does not differ${seen.has(key) ? '' : ' (no such pair)'}`);
+	return bad;
+}
+
+/**
+ * The pairs that fail the owner's rule (a) and so fail the page (#195, issuecomment-7679926338: "any pixel past that, or
+ * any difference wider than a 1-pixel edge, fails the page"), one line each: a pair whose rule verdict fails, a pair whose
+ * pictures differ in size (the rule cannot be computed, and the pictures are not the same), and a pair that could not be
+ * shot. An explanation never makes such a pair pass: `--require-explained` refuses to build while one is left, and without
+ * it the page shows the failing verdict at the top of its pictures band.
+ * @param bands the pictures bands' data (`screensData`'s), each with its apps and samples
+ */
+export function ruleFailures(bands) {
+	const out = [];
+	for (const band of bands) for (const a of band.apps) for (const s of a.samples) {
+		const key = `${a.app}:${s.id}`;
+		if (s.refused) out.push(`${key} could not be shot, so rule (a) was not computed: ${s.refused}`);
+		else if (s.missing) continue;
+		else if (s.sizes) out.push(`${key} fails rule (a): the pictures differ in size (${s.sizes})`);
+		else if (s.rule && !s.rule.pass) out.push(`${key} fails rule (a): ${s.rule.failing} failing pixels (${s.rule.over} over ${band.levels ?? LEVELS} levels, ${s.rule.offEdge} off an edge, ${s.rule.wide} wider than 1 pixel)`);
+	}
+	return out;
+}
+
+/**
+ * The band "The pixel rule, computed" (`--rule-demo`): the rule's numbers and png.mjs `ruleDemo()`'s four hand-made pairs,
+ * each with its pictures, the rule's counts computed here by `compareRule`, and the rule's picture.
+ */
+export function ruleDemoData() {
+	return { levels: LEVELS, edgeStep: EDGE_STEP, pairs: ruleDemo().map(p => {
+		const r = compareRule(p.before, p.after);
+		return { id: p.id, title: p.title, width: p.after.width, height: p.after.height, rule: ruleCounts(r), beforePng: encode(p.before).toString('base64'), afterPng: encode(p.after).toString('base64'), rulePng: encode(r.image).toString('base64') };
+	}) };
+}
+
+/**
+ * The table of a run that pictured one build against itself (`--same-twice`, #169's determinism): per sample its counts,
+ * read through `screensData` (so recounted and refused as the pictures band is), without the pictures themselves, and the
+ * times of its pictures from the record (`ms`: every shot's, from starting its browser to the settled picture, in ms).
+ */
+export function sameTwiceData(file) {
+	const record = JSON.parse(readFileSync(file, 'utf8')), d = screensData(file);
+	if (d.before.commit.sha !== d.after.commit.sha) throw new Error(`refused: ${path.basename(file)} compares ${d.before.commit.short} with ${d.after.commit.short}, not one build with itself`);
+	const ms = new Map(record.apps.flatMap(a => a.samples.map(s => [ `${a.app}:${s.id}`, s.shotMs ? [ ...s.shotMs.before, ...s.shotMs.after ] : null ])));
+	return { chrome: d.chrome, flags: d.flags, repeat: d.repeat, made: d.made, commit: d.after.commit, apps: d.apps.map(a => ({ app: a.app, samples: a.samples.map(s => ({ id: s.id, title: s.title, missing: s.missing, refused: s.refused, differing: s.differing, sizes: s.sizes, rule: s.rule, ms: ms.get(`${a.app}:${s.id}`) ?? null })) })) };
 }
 
 /**
@@ -197,10 +281,12 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null };
+		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null };
+		const flags = { 'require-explained': false, 'rule-demo': false };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
-			if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
+			if (argv[i].startsWith('--') && k in flags) flags[k] = true;
+			else if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
 			else rest.push(argv[i], ...(argv[i] === '--before' || argv[i] === '--root' || argv[i] === '--scene-file' ? [ argv[++i] ] : []));
 		}
 		if (!opt.texts || !opt.out) throw new Error('give --texts <texts.json> and --out <page.html>');
@@ -215,6 +301,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		if (opt.speed) data.speed = speedData(opt.speed);
 		if (opt.times) data.times = timesData(opt.times);
 		if (opt.screens) data.screens = screensData(opt.screens);
+		if (opt['same-twice']) data.sameTwice = sameTwiceData(opt['same-twice']);
+		if (flags['rule-demo']) data.ruleDemo = ruleDemoData();
+		if (flags['require-explained'] && !opt.explain) throw new Error('refused: --require-explained needs --explain <explain.json> (an empty {} when nothing differs)');
+		if (opt.explain) {
+			const bands = [ data.screens, data.sameTwice ].filter(b => b);
+			const bad = applyExplanations(bands, JSON.parse(readFileSync(opt.explain, 'utf8')), path.basename(opt.explain));
+			data.explained = { file: path.basename(opt.explain), required: flags['require-explained'] };
+			const fails = ruleFailures(bands);
+			if (flags['require-explained'] && bad.length + fails.length > 0) throw new Error(`refused (--require-explained):\n${[ ...fails, ...bad ].join('\n')}`);
+			for (const line of [ ...fails, ...bad ]) console.error(`warning: ${line}`);
+		} else for (const line of ruleFailures([ data.screens, data.sameTwice ].filter(b => b))) console.error(`warning: ${line}`);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
 		writeFileSync(opt.out, page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null));
