@@ -290,7 +290,6 @@ export class FaceEdges {
         let t0 = 0, q0 = p0;
         // the right ends of the pieces still to sample, the nearest on top: the piece [t0, top] is halved or taken
         const sT = STACK_T, sP = STACK_P, sD = STACK_DEPTH;
-        let top = -1;
         for (let b = 0; b < breaks.length; b++) {
             const tb = f64( breaks, b );
             if (!(tb > t0)) continue;
@@ -298,7 +297,7 @@ export class FaceEdges {
             const tm = 0.5 * (t0 + tb), pm = at( a0 + du * tm, a1 + dv * tm );
             // (most pieces are flat at once: taken without the stack)
             if (!(FaceEdges.height( pm, q0, pb ) > tol)) { ts.push( tb ); ps.push( pb ); t0 = tb; q0 = pb; continue; }
-            top = 1; sT[0] = tb; sP[0] = pb; sD[0] = 1; sT[1] = tm; sP[1] = pm; sD[1] = 1;
+            let top = 1; sT[0] = tb; sP[0] = pb; sD[0] = 1; sT[1] = tm; sP[1] = pm; sD[1] = 1;
             while (top >= 0) {
                 const t1 = f64( sT, top ), p1 = item( sP, top ), depth = num( sD, top );
                 const tm = 0.5 * (t0 + t1), pm = at( a0 + du * tm, a1 + dv * tm );
