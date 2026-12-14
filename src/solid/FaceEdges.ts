@@ -270,7 +270,8 @@ export class FaceEdges {
      * @param s the face's surface
      * @param a the segment's start in (u, v)
      * @param c the segment's end in (u, v)
-     * @param tol the chordal tolerance, a positive length in mm (anything else is refused)
+     * @param tol the chordal tolerance, a positive length in mm (anything else is refused); one below `Constants.TOLERANCE`
+     *     (1e-6 mm, two points that are one) is taken as that
      */
     public static samples( s : NurbsSurfaceData, a : [number, number], c : [number, number], tol : number ) : Array<number> {
         if (!(tol > 0)) throw new Error( "FaceEdges.samples: the tolerance must be a positive length, not " + String( tol ) );
@@ -288,6 +289,9 @@ export class FaceEdges {
         const a0 = a[0], a1 = a[1], du = c[0] - a0, dv = c[1] - a1;
         // (see FaceEdges.samples: one point of a piece of degree two at most, three of a piece of higher degree)
         const straight = degree <= 1, quarters = degree >= 3;
+        // never below the distance at which two points are one (Constants.TOLERANCE, 1e-6 mm): far above the rounding of
+        // the points, so that a piece whose points stray by rounding alone is not cut again and again
+        tol = Math.max( tol, Constants.TOLERANCE );
         // the knots crossed strictly inside, as parameters of the segment, in order (most segments, a mesh's boundary
         // edges, cross none)
         const breaks = BREAKS; breaks.length = 0;

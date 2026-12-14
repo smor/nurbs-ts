@@ -640,11 +640,16 @@ describe("the scene (src/scene): edges sampled to the chordal tolerance, from th
 		});
 	});
 
-	it("chordal: a tolerance that is not a positive length is refused, by FaceEdges.lines and FaceEdges.samples", function () {
+	it("chordal: a tolerance that is not a positive length is refused, by FaceEdges.lines and FaceEdges.samples, and one below 1e-6 mm is taken as 1e-6 mm", function () {
 		[0, -0.1, NaN].forEach(function (t) {
 			(function () { lib.FaceEdges.lines(bumped, t); }).should.throw(/positive length/);
 			(function () { lib.FaceEdges.samples(bumped.faces[0].surface, [0, 0], [1, 0], t); }).should.throw(/positive length/);
 		});
+		// a tolerance far below the points' rounding is taken as Constants.TOLERANCE (1e-6 mm): the cylinder's circles are
+		// then cut into a few thousand chords, not refined to the rounding, and still lie within 1e-6 mm at 1 000 points
+		var L = lib.FaceEdges.lines(cylinder, 1e-12), ss = segments(L.natural).filter(function (s) { return Math.abs(s.a[2]) < 1e-9 && Math.abs(s.b[2]) < 1e-9; });
+		ss.length.should.be.belowOrEqual(2 * fewest(R, lib.Constants.TOLERANCE));
+		gapOf(ss, function (t) { return [R * Math.cos(2 * Math.PI * t), R * Math.sin(2 * Math.PI * t), 0]; }, 1000).should.be.belowOrEqual(lib.Constants.TOLERANCE);
 	});
 
 	// A cylinder of radius 50 and height 20, its circles rational quadratics (Piegl and Tiller, "The NURBS Book", 2nd ed.,
