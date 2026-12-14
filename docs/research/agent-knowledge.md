@@ -85,8 +85,10 @@ the docs site's `llms.txt`.
 
 ### The Model Context Protocol against a plain command
 
-- Model Context Protocol specification, version 2025-11-25 (modelcontextprotocol.io): the overview and the
-  "Server features: tools" page read in full; the other pages not read. A server offers tools (the model calls
+- Model Context Protocol specification, version 2025-11-25 (modelcontextprotocol.io): the overview, "Architecture"
+  and "Server features: tools" read in full. Not read: the transport and authorization pages and the client features
+  (sampling, roots, elicitation), which say how to connect a server, not whether a server beats a command. Servers
+  are meant to be small, composable and isolated from the conversation (they never see it). A server offers tools (the model calls
   them), resources (context) and prompts (templates the user picks). A tool declares a JSON Schema for its input and
   may declare one for its output; a result can carry text, images (PNG as base64), resource links and a
   `structuredContent` object matching the output schema. Two kinds of error: protocol errors, and execution errors
@@ -100,28 +102,46 @@ the docs site's `llms.txt`.
 
 ### How code-CAD projects teach agents
 
-- Paul Fremantle, `build123d-mcp` 0.3.92, PyPI page, 2026-12-11. The page read in full; its `llms.md` not read. An
-  MCP server over the build123d Python library: run code in a persistent session, render PNG/SVG/DXF, measure
+- Paul Fremantle, `build123d-mcp` 0.3.92, PyPI page (2026-12-11), its README and its `llms.md` (the reference it
+  gives agents, github.com/pzfreo/build123d-mcp, fetched 2026-12-14). All read in full. An MCP server over the build123d Python library: run code in a persistent session, render PNG/SVG/DXF, measure
   (volume, area, box, topology, centre of mass), list features, select faces by a digest that must match exactly one
   face, check printability, export. It ships three skills in the Agent Skills format (modelling, editing, repair) and
-  a default system prompt. Its loop: one feature at a time, render or measure after each step, validate before
-  export. The maintainers claim the same model scored 0.360 without the server and 0.457 with it on CADGenBench
+  a default system prompt. Its loop: one feature at a time, measure after each step ("prefer `measure()` over
+  `render_view()`: numbers are unambiguous"), render only once the numbers pass, validate before export. Three tools
+  match our needs closely: `validate` (watertight, manifold, open edges, a PASS/FAIL line), `design_audit` (rebuild
+  with each named parameter nudged ±10 % and label it robust, brittle or coupled: a probe of slider ranges) and an
+  experimental `verify_spec` (check the part against a declared spec of envelope, volume and features, each answer
+  labelled with how it was measured). Its quick reference says "every example is tested on each release", and a
+  failed run never advances the session's state. The maintainers claim the same model scored 0.360 without the server and 0.457 with it on CADGenBench
   (June 2026), validity 88 % to 100 %; not checked here.
 - Greg Sweeney, "Zookeeper: the conversational CAD agent for parametric modeling", Zoo research page, 2026-02-05.
   Read in full. An agent that plans, writes Zoo's KCL language, runs the model often to catch errors, looks at
   multi-view snapshots, computes mass, centre of mass, area and volume, and searches the documentation while it
   works. Zoo moved from generating B-reps directly to an agent writing a design language. No numbers given.
 - Mei Chen, Yu Xia, Haipeng Mao, "Parametric CAD Bench v3: evaluating agentic parametric CAD authoring from text and
-  engineering drawings", gNucleus AI, arXiv 2611.02659, results of 2026-09-24. Read: the first 100 000 of 106 000
-  characters (the end of the appendix not read). 100 tasks in FreeCAD 1.1 (30 create, 30 create-then-edit, 40
+  engineering drawings", gNucleus AI, arXiv 2611.02659, results of 2026-09-24. Read in full. 100 tasks in FreeCAD 1.1 (30 create, 30 create-then-edit, 40
   from a drawing); the score is the harmonic mean of a geometry score (volume, areas by surface type, moments,
   alignment) and a specification score (named dimensions measured on the result). Best system 61 %; 30 % of all
   runs score zero; five tasks score zero for every system, **all of them create-then-edit**. The paper does not
   measure what helped (documentation, feedback or verification). **For us:** editing an existing part is the hard
   case, so the benchmark must include it; and scoring by measured dimensions, not by eye, is the right model.
-- build123d's and CadQuery's own documentation for language models, OpenSCAD MCP servers: only cited, not read.
-  The two read above already show the pattern every one of them follows (a code language, a run-and-look loop,
-  measurements); reading more would not change the design. Say so if you want them read.
+- Jeremy Wright (a CadQuery maintainer), `cadquery-llm-skill`, github.com/jmwright/cadquery-llm-skill, README and
+  `SKILL.md` read in full 2026-12-14 (its `concepts/`, `patterns/` and `examples/` files not read). It exists because
+  "LLMs regularly get CadQuery wrong": they think in Booleans instead of the library's own features, misuse
+  selectors and build in global coordinates. The skill is a dense quick reference (the two APIs, a selector table,
+  numbered anti-patterns with the right form beside the wrong one, what a kernel error usually means), then deeper
+  files one level down, and a local copy of the docs to grep. "All code examples must be verified before
+  submission." Small open models (under 14 billion parameters) ignore it. build123d's own documentation offers no
+  agent-specific page; `build123d-mcp` above is what its community uses.
+- `openscad-mcp` (PyPI `openscad-mcp`; README fetched from github.com/quellant/openscad-mcp, which names
+  github.com/robertcoop/openscad-mcp as its home; no author named), README read in full 2026-12-14; its `API.md` and
+  skill not read. Twelve tools over OpenSCAD's command line: render with a stated
+  scale, exact measures, checks between named parts (interference, clearance, contact), printability, export.
+  Every answer carries parsed `errors`, `warnings` and `hints`, because "OpenSCAD exits 0 on a failed `assert()` …
+  and draws a blank scene". `validate` can sweep a variable over values and report where a predicate flips: a slider
+  probe again. The same checks run from a shell (`openscad-mcp check checks.yaml`, exit code 0/1/2), so one code base
+  serves both a command and MCP. It ships a skill, a deterministic evaluation harness of 15 tasks, and counts each
+  image's cost (about 640 vision tokens) so agents ask only for the views they need.
 
 ### This project's own precedent
 
@@ -138,28 +158,34 @@ Graft was tried on 2026-12-10 (comment on #287). graphify was tried today, the s
 `graphify extract repo --code-only` builds its structural layer with tree-sitter and no model key. It took 9.0 s on
 four cores: 430 code files, 5 689 nodes, 17 237 edges, 203 communities, 6.9 MB in a `graphify-out/` folder beside
 the target. A second run into a fresh folder gave identical nodes and edges, so this layer is deterministic. It
-skipped the 154 Markdown files: its document layer needs a language model (inside Claude Code its `/graphify` skill
+skipped the 154 non-code files (129 of them Markdown): its document layer needs a language model (inside Claude Code its `/graphify` skill
 makes the running agent extract concepts; headless, it needs an API key). That layer was not tried; its output
 would be model-made, would differ between runs, and would live in the same untracked folder. It reported a syntax
 error in `src/scene/Scene.ts` at line 138 (partial extraction) and no symbols for 60 code files. It also offers to
 install git hooks and edit `CLAUDE.md`, which we would not accept.
 
-The five questions the bracket's agent had to answer, asked with `graphify query … --budget 800`, then with its
-cheap lookups (`def`, `callers`, `tests`):
+The five questions the bracket's agent had to answer, asked with `graphify query "<question>" --budget 800` in these
+words: "ports of the freeform/prism node type", "exact volume of a Boolean result", "adding an editor sample which
+fixtures wire-baseline engine-meshes", "view.params keys sliders groups units", "how to make a countersink cone
+revolve"; then with its cheap lookups (`def`, `callers`, `tests`):
 
 | Question | Graft (2026-12-10) | graphify (2026-12-14) | grep |
 |---|---|---|---|
 | Ports of `freeform/prism` | the `GraphNodeType` interface, not the entry | `Primitives.prism`, the vessel recipe, noise; `def REGISTRY`: "not found" | `src/model/Graph.ts:2474`, the entry |
-| Exact volume of a Boolean result | `BooleanResult`, `shellOf`; not the volume | `BrepShell.volume()` and `ShellBuilder.fromResult()` among its start nodes; `tests fromResult`: "no tests found", wrong (5 specs use it) | `src/solid/BrepShell.ts` |
+| Exact volume of a Boolean result | `BooleanResult`, `shellOf`; not the volume | starts from `exact()`, `Result`, `BooleanResult`, `.volume()`; `BrepShell.volume()` and `ShellBuilder.fromResult()` are among the 34 nodes it shows (of 412 found); `tests fromResult`: "no tests found", wrong (8 specs use it) | `src/solid/BrepShell.ts` |
 | Adding an editor sample: which fixtures | eight editor specs, not the fixtures | `fixtures()` in `test/support/wireBaseline.cjs`; `callers fixtures` with its grep cross-check adds `engineHash.cjs`; not the JSON fixtures, not the counts in `testEngine.cjs` and `testEditorWires.cjs` | the 10 files that read `wire-baseline` or `engine-meshes` |
 | `view.params` keys | `rangeOf` and noise | noise (view classes, the playground's sliders) | `editor/controls/README.md:44`, the full list |
 | How to make a countersink | `cone` methods | `cone`, `revolve`, `roundedCone`; nothing about `revolve` lofting circles | nothing either: it is knowledge, not code |
 
-**Reading.** graphify does a little better than Graft where the answer is a function (questions 2 and 3, helped by
-its grep cross-check), and the same where it is not: this repository's knowledge sits in a string-keyed registry,
+**Reading.** graphify gets nearer than Graft where the answer is a function (question 2, where the right two
+methods are in its list among 32 others, and question 3, helped by its grep cross-check), and the same where it is
+not: this repository's knowledge sits in a string-keyed registry,
 in JSON, in prose and in pitfalls written nowhere. Neither beats `grep` on these questions, and both keep their
 output outside git, where nothing tests it. Their call-graph lookups (`callers`, `outline`) could help a contributor
-before changing a function, but that is not what #287 is about. **Recommendation:** adopt neither; generate the few
+before changing a function, but that is not what #287 is about. Not done: the issue's "and their peers" (no third
+tool was tried) and the owner's 2026-12-10 test of each tool on the benchmark with and without it. Both tools
+missed the answers the benchmark agent needed (the fixtures, the exact volume's tolerance, the `view.params` keys),
+so a timed run with them was not worth a second benchmark slot. **Recommendation:** adopt neither; generate the few
 references that matter from the code itself (§5), check them in, and test them (§6).
 
 ## 4. The benchmark, and how a fresh agent does today
@@ -181,23 +207,26 @@ to run `gate:fast` (another job shared the machine's four cores) and to log wher
 |---|---|
 | Time to the first valid graph (closed, genus 0, volume against the exact formula) | 2 min 23 s (agent's log) |
 | Time to "done" (ranges checked, spec written, sample added) | 23 min 32 s (log); 23 min 56 s measured by the harness |
-| Files read | 14 distinct (19 reads), plus 8 searches |
+| Files read | 10 distinct before the first valid graph; 14 distinct (19 reads) in all, plus 8 searches |
 | Helper scripts written from scratch | 6 (`check-cup.mjs`, four probes, a timing script), plus the graph and a spec |
 | Commands run | 31, of which about 15 minutes sweeping slider ranges with its own script |
-| Gate runs | 0 (not allowed); the three specs that read the samples, run afterwards on its tree: **3 failing** |
-| Pitfalls it logged | 4 about the project, 2 about its own edits |
+| Gate runs | 0 (not allowed); the three specs that read the samples, run afterwards on its tree: 169 passing, **3 failing** |
+| Pitfalls met | 4 about the project (3 logged as pitfalls, the volume gap as a failed result), 2 about its own edits |
 | Not done | check page, editor opened, review |
 
 What it met:
 
-1. A number node may not be called `e` (a constant of `Expr`); the docs name `pi` and `round` only.
+1. A number node may not be called `e` (a constant of `Expr`). The rule is written (`docs/visual-programming.md`
+   names "a function or constant of `Expr`", with `pi` and `round` as examples), but `e` is not listed.
 2. The result's `report.volume` is the coarse analysis mesh's volume (1.8e-3 above exact here); it computed the
    print mesh's volume itself and bounded it against the exact formula.
 3. The graph's verdict says "evaluate with certify to prove them", but a graph document has no way to ask for it;
    it compiled the graph to a Model document to certify.
 4. With a 1.2 mm wall at 120 mm width the mesh is closed but the certified verdict is `unproven` (the round cavity
    nearly touches the flat sides); it raised the wall's minimum to 2 mm.
-5. **The hidden couplings of "Seen" item 7 are still there.** It added the sample to `editor/samples.ts` and never
+5. It named its number nodes in French (`paroi`, `fond`). Nothing stopped it, but the node-catalogue decision of
+   2026-12-14 (#174) wants ids in English and labels in `locales/<lang>/`; the skill must say so.
+6. **The hidden couplings of "Seen" item 7 are still there.** It added the sample to `editor/samples.ts` and never
    learned of the fixtures: `testEditorWires` fails (a hand-written count, 51 against 50), and `testWireFixtures`
    and `testEngine` fail on the recorded baselines. Its first gate run would have been red, and on the bracket that
    cost about an hour.
@@ -220,23 +249,24 @@ helper scripts written; gate runs until green; pitfalls met that the repository 
 |---|---|---|
 | First valid graph | 2.4 min | at most 3 min (keep it) |
 | Delivered, ranges checked, gate green | not reached in 24 min (gate would fail) | at most 15 min for the cup, 30 min for the Boolean part |
-| Files read before the first valid graph | 14 | at most 5, the skill included |
+| Files read before the first valid graph | 10 | at most 5, the skill included |
 | Helper scripts written | 6 | 0 |
-| Gate runs until green | at least 2 (3 specs red) | 1 |
-| Pitfalls met that are already written down | 4 | 0 |
+| Gate runs until green | not measured (0 run; 3 specs red, so at least 2 estimated) | 1 |
+| Project pitfalls met | 4, of which 1 written in general form | none that the skills describe; each new one added to them |
 
 ## 5. The design, point by point
 
-Each item of "Seen" gets the lightest piece that answers it. The pieces are: three short skills, four generated
-references, one command-line tool with five subcommands, two couplings removed, and one worked example.
+Each item of "Seen" gets the lightest piece that answers it. The pieces are: four short skills, four generated
+references, one command-line tool with five subcommands, the sample couplings removed, and one worked example (the
+bracket, from sketch to configurator, inside `make-a-part`).
 
 | "Seen" item | Piece chosen | Why this one |
 |---|---|---|
 | 1. How to write a document, which features fit | Skill **`make-a-part`**: the route from a description to a graph (one page), pointing to the generated **node reference** and **expression reference**; its "Pitfalls" start with the bracket's (`revolve` lofts circles, use a cylinder and a cone for a countersink; a prism's corner radius is its third value; `sind`/`cosd` exist) and the cup's (`e` is reserved; width across flats against `radius` to the corners) | Knowledge, not code: only a skill can say it. Short, so it stays loaded |
 | 2. How to check a part exactly | Command **`check`**: evaluate a graph with values set, certify it, and print the verdict, closedness, genus, open edges and the **exact** volume from the shell (`Graph.shellOf`), never the mesh's. Skill **`check-a-part`** says when to use which number | The cup and the bracket both wrote this check themselves. A command gives the same answer every time and costs no context |
-| 3. The graph format and the editor's nodes | Generated **node reference** (every node type: ports, kinds, defaults, ranges, help, from `Graph.REGISTRY`), **expression reference** (functions and reserved names, from `Expr`), **`view.params` reference** (keys and meanings, from the schema). Checked in under `docs/reference/`, tested | The answers are in the code; generating them keeps them true. Today the 127 node types are only in the registry of `src/model/Graph.ts` and the schema, and the rest in 1 260 lines of prose |
+| 3. The graph format and the editor's nodes | Generated **node reference** (every node type: ports, kinds, defaults, ranges, help, from `Graph.REGISTRY`), **expression reference** (functions and reserved names, from `Expr`), **Model features reference** (from `schema/model.v1.schema.json`, checked against the features `Model.ts` accepts when the reference is built: `lathe` is accepted by the code and absent from the schema today), **`view.params` reference** (keys and meanings). Checked in under `docs/reference/`, tested. `view.params` is declared today only as `"view": {"type": "object"}` in `schema/graph.v2.schema.json`, its keys are in `editor/controls/README.md:44` and `editor/main.tsx`: first declare them in the schema (an additive format change, allowed before the freeze), then generate from it | The answers are in the code; generating them keeps them true. Today the 127 node types are only in the registry of `src/model/Graph.ts` and the schema, and the rest in 1 260 lines of prose |
 | 4. A generator written from scratch | **No authoring library yet.** The skill shows a complete small graph to copy, and `check` closes the loop. Revisit when the Boolean-part benchmark shows agents still writing generators | The cup needed none. The format changes soon (#400 one definition per variant, #401 typed controls), so a helper now would be rewritten before the freeze, and it would be a public API (an owner's decision) |
-| 5. Slider ranges found by hand | Command **`probe`**: sweep each slider over its range, then the corners of the range box, and report where the solid stops being closed or certified, with the values; `--grid` for pairs | The single biggest cost in the cup run (15 minutes, three of its scripts) and on the bracket (65 values by hand) |
+| 5. Slider ranges found by hand | Command **`probe`**: sweep each slider over its range, then the corners of the range box, and report where the solid stops being closed or certified, with the values; `--grid` for pairs | The single biggest cost in the cup run (15 minutes of sweeps through its own check script, plus four probe scripts) and on the bracket (65 values by hand) |
 | 6. A test checked against itself | Skill **`check-a-part`**, one rule with an example: the expected value comes from the description (a closed form you derive, or a measure a person gave), never from the graph; plus the spec template the cup's agent reinvented | A reviewer caught it once; the rule must be read before the test is written |
 | 7. Hidden couplings when adding a sample | **Remove** the hand-written counts (derive them from `editor/samples.ts`); **one command** to add a sample's fixtures (`npm run fixtures -- --add <key>`), and the failing specs' messages name it. A contributor-only skill **`add-editor-sample`** for what stays | Proven again today: three specs red, invisible to the agent. Removing beats documenting |
 | 8. Pictures of the part | Commands **`sheet`** (six views as one PNG, the "planche") and **`page`** (the editor opened on one document, or the check page's live configurator from #411) | Built ad hoc on the bracket; the agent can open a PNG and judge it, and the owner gets the same picture |
@@ -277,15 +307,15 @@ The first three are written for both doors of §1 and ship in the package later;
 
 The skills teach graphs the way the owner decided they will be, in this project's own words:
 
-- Every input can take a wire. A value typed into a node is only a default; the skill wires numbers from number
-  nodes, so every dimension can become a slider.
+- Every input can take a wire. A constant typed into a port stays allowed, but the skill wires each dimension from a
+  number node, so every dimension can become a slider.
 - A computed value comes from an Expression node whose inputs are ports you add and name. Expressions never read
   another node by its name.
 - The engine evaluates values as numbers; nodes come from one definition per variant (#400).
 - No raw JSON fields: points, vectors and planes have typed controls (#401); the skill never tells an agent to paste
   JSON into a node.
 - Code, ids and node names are in English; labels shown to people come from `locales/<lang>/`, English and French
-  first (#402). A graph's own labels may be in the owner's language, as the cup's are.
+  first (#402). The cup's agent named its nodes in French; the skill says not to.
 
 Where a decision is not built yet, the generated reference shows what the code does today, and the skill says what
 changes when the issue lands. No vocabulary, nicknames or help texts are borrowed from Grasshopper.
@@ -306,7 +336,7 @@ A note left to rot is worse than none, because an agent trusts it. Each piece ha
 2. **Every code block in a skill runs.** Blocks marked to run (a graph, a command) are executed against the built
    library in a temporary folder and must pass; the copyable example graph must `check` closed.
 3. **Every path and command a skill names exists.** Paths are checked on disk and `npm run` names in
-   `package.json`; issue numbers are checked by the night's `gate:full`, which may use the network.
+   `package.json`; issue numbers would be checked by the night's `gate:full`, which is proposed here to allow a network call for it.
 4. **The skills follow the format.** Name and folder match, the length limits of §2, the line budget, references one
    level deep: checked by our own spec, with no new dependency.
 5. **Pitfalls are dated and sourced.** Each line names the issue or thread that met it. When a fix removes the cause,
@@ -333,8 +363,8 @@ documented as the analysis mesh's. These are small kernel and test issues, filed
 Today the kernel measures mechanisms but does not define them: clearance and contact between posed solids, the
 closest approach along a motion, mass properties (`docs/mechanics.md`, #150). Joints in the kernel are a proposal
 (#152, `docs/research/joints.md` and `joints-proposal.md`, PR #443). 507 builds its movements with its own packages
-(`packages/movement`, `packages/kinematics`, `docs/toolbox.md`), and 507 is frozen until it is useful as a stress
-test (the owner, 2026-12-13).
+(`packages/movement`, `packages/kinematics`, `docs/toolbox.md`), and 507 is frozen (the owner, 2026-12-13, noted on
+smor/507#57).
 
 **The skill `make-a-mechanism`** says, in this order: what works today (pose each part by hand, a turn about an
 axis then a move; check clearance at sampled poses and along the motion; mass properties); what does not exist yet
@@ -361,8 +391,9 @@ own):
 1. `part check` and `part probe`, with their specs (the probe on the bracket sample reports every slider closed
    within its ranges and finds #284's openings outside them).
 2. Remove the sample couplings (§7).
-3. The generated references and their specs.
-4. The skills `make-a-part`, `check-a-part`, `add-editor-sample`, with the skill specs of §6.
+3. The generated references and their specs (with `view.params` declared in the schema first).
+4. The skills `make-a-part` (with the bracket as its worked example and its pitfalls), `check-a-part`,
+   `add-editor-sample`, with the skill specs of §6.
 5. `part sheet` and `part page`.
 6. `make-a-mechanism`.
 7. The "after" benchmark, on its check page.
