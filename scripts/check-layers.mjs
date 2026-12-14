@@ -20,7 +20,7 @@
 //
 // The third walk (#195): only the drawing adapter imports three.js. It reads every source file of the apps (editor/,
 // viewer/, playground/), the tools (scripts/), the tests (test/) and every package's tests (packages/<name>/test), .js,
-// .mjs and .cjs files too, and refuses a three.js import (any sub-path) outside packages/draw-three/ unless the file is
+// .jsx, .mjs and .cjs files too, and refuses a three.js import (any sub-path) outside packages/draw-three/ unless the file is
 // named in scripts/three-imports.json: under `allowed`, with its reason, or under `notYetMoved`, an app file that a later
 // pull request moves onto the adapter. A named file that is missing, or imports no three.js any more, is refused by
 // name, so the list cannot rot into a wider rule; `npm run ratchets` holds `notYetMoved` to shrinking only.
@@ -102,8 +102,9 @@ const SELF = Object.fromEntries( Object.entries( PACKAGES )
     .map( ( [folder, p] ) => [`${MANIFEST.name}/${folder}`, p.name] ) );
 
 // the script kind TypeScript's parser reads a file as, from its extension: TSX for .tsx, JavaScript for .js, .mjs and
-// .cjs (so that a require call, a dynamic import and an export from are all found there), TypeScript otherwise
-const kindOf = file => file.endsWith( ".tsx" ) ? ts.ScriptKind.TSX : /\.(m|c)?js$/.test( file ) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+// .cjs, JSX for .jsx (so that a require call, a dynamic import and an export from are all found there), TypeScript otherwise
+const kindOf = file => file.endsWith( ".tsx" ) ? ts.ScriptKind.TSX : file.endsWith( ".jsx" ) ? ts.ScriptKind.JSX
+    : /\.(m|c)?js$/.test( file ) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
 
 // Every module specifier of a file, with its offset, read by TypeScript's own parser (typescript is a devDependency): a
 // static import or export with `from`, a bare side-effect import, `import x = require( "…" )`, a dynamic import call, an
@@ -231,7 +232,7 @@ function sources( dir ) {
     return readdirSync( dir ).flatMap( f => {
         const p = join( dir, f );
         if (skipped( slash( relative( ROOT, p ) ) )) return [];
-        return statSync( p ).isDirectory() ? sources( p ) : /\.(ts|tsx|mts|cts|js|mjs|cjs)$/.test( p ) ? [p] : [];
+        return statSync( p ).isDirectory() ? sources( p ) : /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test( p ) ? [p] : [];
     } );
 }
 let threeList = null;

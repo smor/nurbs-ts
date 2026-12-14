@@ -270,6 +270,10 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 		threeRefused({ 'playground/old.js' : 'const THREE = require("three");\nmodule.exports = THREE;\n' }, [ 'playground/old.js:1' ]);
 	});
 
+	it('refuses a .jsx file of the editor that imports three.js beside its JSX', function(){
+		threeRefused({ 'editor/View.jsx' : 'import * as THREE from "three";\nexport const View = () => <p>{String(THREE.REVISION)}</p>;\n' }, [ 'editor/View.jsx:1' ]);
+	});
+
 	it('refuses a script in .mjs that re-exports from a three.js sub-path', function(){
 		threeRefused({ 'scripts/tool.mjs' : 'export { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";\n' }, [ 'scripts/tool.mjs:1', 'OrbitControls.js' ]);
 	});

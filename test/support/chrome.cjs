@@ -49,7 +49,11 @@ async function page(browser, address){
 	await send('Page.enable');
 	await send('Runtime.enable');
 	await send('Fetch.enable', { patterns : [ { urlPattern : 'http://*' }, { urlPattern : 'https://*' } ] });
-	await new Promise(function(resolve, reject){ loaded = resolve; send('Page.navigate', { url : address }).catch(reject); });
+	// a page that cannot be opened (a wrong file path) rejects, rather than leaving Chrome's error page to be read
+	await new Promise(function(resolve, reject){
+		loaded = resolve;
+		send('Page.navigate', { url : address }).then(function(r){ if (r.errorText) reject(new Error('Chrome could not open ' + address + ': ' + r.errorText)); }, reject);
+	});
 	var value = async function(expression){
 		var r = await send('Runtime.evaluate', { expression : expression, returnByValue : true, awaitPromise : true });
 		if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception ? r.exceptionDetails.exception.description : r.exceptionDetails.text);

@@ -7,7 +7,7 @@
 // the determinism rule, that the ratchets script still checks the strictness counts (audit-strictness.mjs), and the
 // counts the standard tools are held to: eslint-suppressions.json and quality-baseline.json (audit-tools.mjs), and the
 // files outside the drawing adapter that may import three.js (scripts/three-imports.json, #195): its `notYetMoved` part
-// may only shrink, and a file added to `allowed` needs docs/packages.md to name it.
+// may only shrink, and a file added to `allowed` needs docs/packages.md to name it, in backticks.
 // Exits non-zero, naming each loosened gate.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -213,7 +213,8 @@ if (threeWasText !== null) {
             if (!(f in (tWas.notYetMoved ?? {}))) problems.push(`${f} was added to the apps not yet moved to the drawing adapter (${THREE_LIST}): the list may only shrink`);
         }
         for (const f of Object.keys(tNow.allowed ?? {})) {
-            if (!(f in (tWas.allowed ?? {})) && !docs.includes(f)) problems.push(`${f} was allowed to import three.js with no note in docs/packages.md`);
+            // named as code, in backticks, so that a longer path that contains it (editor/main.tsx for editor/main.ts) is no note
+            if (!(f in (tWas.allowed ?? {})) && !docs.includes(`\`${f}\``)) problems.push(`${f} was allowed to import three.js with no note in docs/packages.md`);
         }
     }
 }

@@ -74,7 +74,7 @@ const manifest = p => {
 	const f = path.join('packages', p, 'package.json');
 	return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
 };
-const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
+const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const codeFiles = dir => existsSync(dir) ? readdirSync(dir, { recursive : true, withFileTypes : true })
 	.filter(e => e.isFile() && CODE.test(e.name)).map(e => path.join(e.parentPath ?? e.path, e.name)) : [];
 // the packages a folder's code may import: every "@nurbs-ts/<name>" its text names, in any form (from "…", import(`…`),
