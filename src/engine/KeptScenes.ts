@@ -1,4 +1,5 @@
 import type { GraphResult } from "../model/Graph.js";
+import { Fingerprint } from "../scene/Fingerprint.js";
 import { Scenes } from "../scene/Scene.js";
 import type { Scene } from "../scene/Scene.js";
 import { Meshes } from "./Meshes.js";
@@ -14,6 +15,21 @@ export interface SentScene {
     deviation? : number | null;
 }
 
+/** A scene with its fingerprint (`Fingerprint.of`), as `KeptScenes.sceneOf` gives it when the page lacks it. */
+export interface PrintedScene extends SentScene {
+    fingerprint : string;
+}
+
+/**
+ * A scene the page already holds (#315): its fingerprint is one the request listed, so the scene is not sent (and, when
+ * it was kept, not even copied); the view mesh's deviation when it has one.
+ */
+export interface HeldScene {
+    held : true;
+    fingerprint : string;
+    deviation? : number | null;
+}
+
 /** Why a scene could not be built (not kept), with the view mesh's deviation when it has one. */
 export interface NoScene {
     sceneError : string;
@@ -21,14 +37,14 @@ export interface NoScene {
 }
 
 // One kept scene: its own copy, never transferred; the trace it was built under (what it depends on, recorded when it
-// was built and verified before it is taken again); and room for its fingerprint, a hash of its bytes that #315 fills
-// once, when the scene is built, so that a kept scene never needs hashing again.
+// was built and verified before it is taken again); and its fingerprint, a hash of its bytes computed once, when the
+// scene is built, so that a kept scene never needs hashing again (#315).
 interface Kept {
     trace : string;
     surfaces : Float64Array;
     scene : Scene;
     deviation? : number | null;
-    fingerprint : string | null;
+    fingerprint : string;
 }
 
 // The one entry of an output: the result its scenes were built from (the solid, and the lattice that fills it when the
@@ -82,7 +98,17 @@ const traceOf = ( kind : KeptKind, name : string, r : GraphResult ) : string =>
  */
 export class KeptScenes {
 
+    /**
+     * How many pairs of an analysis scene and its view scene are remembered per output (`pair`): 32 fingerprints of 32
+     * digits, about 2 kB per output, against the megabytes of a view scene not sent again.
+     */
+    public static readonly PAIRS = 16;
+
     private readonly outputs = new Map<string, KeptOutput>();
+    // per output, the view scenes last built, by the fingerprint of the analysis scene of the same result (#315), the
+    // PAIRS newest: kept across a change of result object, so that an edit that rebuilds the same analysis bytes (a slider
+    // moved and moved back) can tell the page that the view scene it holds still stands for them (`viewFor`)
+    private readonly pairs = new Map<string, Map<string, string>>();
 
     /**
      * A scene with buffers of its own (each `slice`d) and its own glTF JSON: what is handed over is never the kept copy,
@@ -129,29 +155,79 @@ export class KeptScenes {
     public prune( names : ReadonlyArray<string> ) : void {
         const keep = new Set( names );
         for (const n of [...this.outputs.keys()]) if (!keep.has( n )) this.outputs.delete( n );
+        for (const n of [...this.pairs.keys()]) if (!keep.has( n )) this.pairs.delete( n );
+    }
+
+    /**
+     * The fingerprint of an output's kept scene of one kind when it would be taken again for this result (its trace
+     * verifies, as `sceneOf` checks it), without copying or building anything; null otherwise.
+     *
+     * @param kind the analysis mesh's scene or the view mesh's
+     * @param name the output's name
+     * @param r the output's result
+     */
+    public fingerprintOf( kind : KeptKind, name : string, r : GraphResult ) : string | null {
+        const o = this.outputs.get( name );
+        if (o == null || o.result !== r.result || o.lattice !== (r.lattice ?? null)) return null;
+        const k = o[kind];
+        return k != null && k.trace == traceOf( kind, name, r ) && sameNumbers( k.surfaces, KeptScenes.surfaces( r.result.faces ) ) ? k.fingerprint : null;
+    }
+
+    /**
+     * Records that the view scene `view` of an output was built from the same result as its analysis scene `analysis`.
+     *
+     * @param name the output's name
+     * @param analysis the analysis scene's fingerprint
+     * @param view the view scene's fingerprint
+     */
+    public pair( name : string, analysis : string, view : string ) : void {
+        let m = this.pairs.get( name );
+        if (m == null) { m = new Map<string, string>(); this.pairs.set( name, m ); }
+        m.delete( analysis );
+        m.set( analysis, view );
+        for (const k of m.keys()) { if (m.size <= KeptScenes.PAIRS) break; m.delete( k ); }
+    }
+
+    /**
+     * The fingerprint of the view scene last built for an output from a result whose analysis scene had the fingerprint
+     * `analysis` (among the `PAIRS` newest); null when there is none.
+     *
+     * @param name the output's name
+     * @param analysis the analysis scene's fingerprint
+     */
+    public viewFor( name : string, analysis : string ) : string | null {
+        return this.pairs.get( name )?.get( analysis ) ?? null;
     }
 
     /**
      * The scene of an output's result: a copy of the kept one when it would be built the same, otherwise `build`'s, kept
-     * (a copy of it) for the next time. `build` gives the scene to send (which is handed over as it is) or, when there is
-     * none, why (`sceneError`, not kept, and the kept scene of that kind let go) or null (no view mesh, the same).
+     * (a copy of it) for the next time, with its fingerprint (computed once, when it is built). `build` gives the scene to
+     * send (which is handed over as it is) or, when there is none, why (`sceneError`, not kept, and the kept scene of that
+     * kind let go) or null (no view mesh, the same).
+     *
+     * When `held` says the page already holds a scene of that fingerprint, nothing is sent: a kept scene is not copied, a
+     * built one is kept and dropped (#315; an edit that rebuilds the same bytes thus sends nothing, the early cutoff of
+     * Mokhov, Mitchell and Peyton Jones, "Build Systems a la Carte", ICFP 2018).
      *
      * @param kind the analysis mesh's scene or the view mesh's
      * @param name the output's name
      * @param r the output's result
      * @param build builds the scene when the kept one cannot be taken
+     * @param held whether the page holds the scene of a fingerprint (default: never)
      */
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene ) : SentScene | NoScene;
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null ) : SentScene | NoScene | null;
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null ) : SentScene | NoScene | null {
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene, held? : ( fingerprint : string ) => boolean ) : PrintedScene | HeldScene | NoScene;
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held? : ( fingerprint : string ) => boolean ) : PrintedScene | HeldScene | NoScene | null;
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held : ( fingerprint : string ) => boolean = () => false ) : PrintedScene | HeldScene | NoScene | null {
         const trace = traceOf( kind, name, r );
         let o = this.outputs.get( name );
         const lattice = r.lattice ?? null;
         if (o == null || o.result !== r.result || o.lattice !== lattice) { o = { result : r.result, lattice }; this.outputs.set( name, o ); }
         const k = o[kind], surfaces = KeptScenes.surfaces( r.result.faces );
+        const deviationOf = ( x : { deviation? : number | null } ) => "deviation" in x ? { deviation : x.deviation } : {};
         if (k != null && k.trace == trace && sameNumbers( k.surfaces, surfaces )) {
+            if (held( k.fingerprint )) return { held : true, fingerprint : k.fingerprint, ...deviationOf( k ) };
             const scene = KeptScenes.copy( k.scene );
-            return { scene, transfer : Scenes.transfer( scene ), ...("deviation" in k ? { deviation : k.deviation } : {}) };
+            return { scene, transfer : Scenes.transfer( scene ), fingerprint : k.fingerprint, ...deviationOf( k ) };
         }
         const built = build();
         if (built == null || "sceneError" in built) {
@@ -159,7 +235,10 @@ export class KeptScenes {
             return built;
         }
         // kept with the surfaces as they were before it was built: the edges and seams it holds may have been computed then
-        o[kind] = { trace, surfaces, scene : KeptScenes.copy( built.scene ), ...("deviation" in built ? { deviation : built.deviation } : {}), fingerprint : null };
-        return built;
+        // (a scene the page holds is not sent, so the one built is kept as it is, not copied)
+        const fingerprint = Fingerprint.of( built.scene ), page = held( fingerprint );
+        o[kind] = { trace, surfaces, scene : page ? built.scene : KeptScenes.copy( built.scene ), ...deviationOf( built ), fingerprint };
+        if (page) return { held : true, fingerprint, ...deviationOf( built ) };
+        return { ...built, fingerprint };
     }
 }

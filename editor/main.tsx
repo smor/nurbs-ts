@@ -8,7 +8,7 @@ import flowCss from "@xyflow/react/dist/style.css";
 import { createDrawing } from "@nurbs-ts/draw-three";
 import type { Drawing, DrawLabel } from "@nurbs-ts/draw-three";
 import { Graph, Expr, EngineClient, Scenes, Shelf } from "../src/index.js";
-import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType } from "../src/index.js";
+import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -25,7 +25,7 @@ import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, meas
 import { PRESETS } from "./looks.js";
 import { solidPart } from "./geometry.js";
 import { FOV, TAN_HALF_FOV, fitCamera } from "./fit.js";
-import { arrived, refined, shelfChanges, shelfErrors } from "./replies.js";
+import { arrived, haveOf, kept, refined, shelfChanges, shelfErrors } from "./replies.js";
 import type { Mesh, Part } from "./replies.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { viewLabel, tokens as previewTokens } from "./previews.js";
@@ -116,11 +116,19 @@ let fitWanted = true, fitAt = 0;
 let SHELF = false;
 let busy = false, pending = false, seq = 0, listener : ( r : Result ) => void = () => {}, partListener : ( p : Part ) => void = () => {},
     refineListener : ( m : Mesh ) => void = () => {};
-// a shelf piece's box, read once from its part reply's scene (Shelf.boxes; null for a part with no triangles)
-const boxCache = new WeakMap<Part, ShelfBox | null>();
+// What the page holds of the engine's scenes (#315), kept here, beside the requests, so that each request lists exactly
+// what the page will hold when its replies come (`have`): every shelf part as it arrived (editor/replies.ts arrived), and
+// the one solid on display (the latest successful result, with its view mesh once refined). A reply that names a scene
+// held here, with no scene attached, keeps it (kept), and so keeps the geometry drawn from it.
+const heldParts = new Map<string, Part>();
+let heldSolid : Mesh | null = null;
+// a shelf piece's box, read once per scene (Shelf.boxes; null for a part with no triangles): a part that keeps a held
+// scene keeps its object, so its box is read once per fingerprint, not again on each edit (#315)
+const boxCache = new WeakMap<object, ShelfBox | null>();
 const boxOf = ( p : Part ) : ShelfBox | null => {
-    let b = boxCache.get( p );
-    if (b === undefined) { b = p.scene == null ? null : Shelf.boxes( p.scene ).boxes[p.part] ?? null; boxCache.set( p, b ); }
+    if (p.scene == null) return null;
+    let b = boxCache.get( p.scene );
+    if (b === undefined) { b = Shelf.boxes( p.scene ).boxes[p.part] ?? null; boxCache.set( p.scene, b ); }
     return b;
 };
 // a mesh reply with the one part of its scene read (a scene that cannot be read is a scene error, as one the engine could not build)
@@ -167,7 +175,9 @@ function evaluate() {
     if (busy && !SHELF) { pending = true; return; }
     busy = true;
     const shown = shownNode();
-    shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF } );
+    // (the scenes the page holds: the engine attaches only the ones whose fingerprint differs, #315)
+    shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF,
+        have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ) } );
     sent.set( seq, JSON.stringify( DOC ) );
     for (const k of sent.keys()) if (k < seq - 20) sent.delete( k );
     if (fitWanted) { fitWanted = false; fitAt = seq; }
@@ -178,13 +188,31 @@ shown3d.listen( r => {
     // a refusal has the seq of the request when it could be read; it ends the job like a failed result
     const at = typeof r.seq == "number" ? r.seq : seq;
     if (at != seq && (SHELF || r.kind == "part")) return;
-    if (r.kind == "part") { partListener( withPart( r ) ); return; }
+    if (r.kind == "part") {
+        const p = arrived( heldParts.get( r.part ), withPart( r ) );
+        heldParts.set( r.part, p );
+        partListener( p );
+        return;
+    }
     // a finer mesh of the solid on display: not a new evaluation
-    if (r.kind == "refine") { if (at == seq) refineListener( withPart( r ) ); return; }
+    if (r.kind == "refine") {
+        if (at != seq) return;
+        const m = kept( heldSolid, withPart( r ) );
+        if (heldSolid != null) heldSolid = refined( heldSolid, m );
+        refineListener( m );
+        return;
+    }
     // anything else an engine may send an editor that does not know it
     if (r.kind != "result" && r.kind != "shelf" && r.kind != "refused") return;
     busy = false;
-    listener( r.kind == "refused" ? { seq : at, ok : false, ms : 0, error : r.error } : r.kind == "result" && r.ok ? withPart( r ) : r );
+    // a finished shelf: the outputs it lists are the ones on it, and the pieces of any other are dropped (#315)
+    if (r.kind == "shelf" && Array.isArray( r.parts )) {
+        const on = new Set( r.parts.map( p => p.part ) );
+        for (const k of [...heldParts.keys()]) if (!on.has( k )) heldParts.delete( k );
+    }
+    let res : Result = r.kind == "refused" ? { seq : at, ok : false, ms : 0, error : r.error } : r;
+    if (r.kind == "result" && r.ok) { res = kept( heldSolid, withPart( r ) ); heldSolid = res; }
+    listener( res );
     if (pending) { pending = false; evaluate(); }
 } );
 
@@ -603,6 +631,8 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
     onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void } ) {
     const host = useRef<HTMLDivElement>( null );
     const three = useRef<Three | null>( null );
+    // the scene part the one solid is drawn from (undefined before the first is drawn)
+    const drawnSolid = useRef<ScenePart | null | undefined>( undefined );
     const hover = useRef( onHover );
     hover.current = onHover;
     // how many values are drawn beside the solid (the view's accessible name counts them); the shelf draws none
@@ -653,7 +683,9 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         const t = three.current;
         const shown = t == null ? null : solidPart( result, shelfMode );
         if (!t || shown == null || result == null) return;
-        t.draw.solid( shown.part, result.scenePart?.looks, plainLook() );
+        // a result that keeps the scene part drawn (a scene the page held, #315) keeps its geometry: nothing is made,
+        // uploaded or disposed again
+        if (drawnSolid.current === undefined || shown.part !== drawnSolid.current) { t.draw.solid( shown.part, result.scenePart?.looks, plainLook() ); drawnSolid.current = shown.part; }
         if (fitAt > 0 && result.seq >= fitAt && result.scenePart != null) { fitAt = 0; fit( t.draw, "solid" ); }
         t.draw.render();
     }, [result, shelfMode] );
@@ -681,6 +713,8 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
             t.draw.putPiece( name, p.scenePart, p.scenePart.looks, plainLook() );
             t.pieces.set( name, p );
         }
+        // a piece that keeps its scene part (a scene the page held, #315) keeps its mesh, and now stands for the newer part
+        for (const [name, old] of t.pieces) { const p = parts.get( name ); if (p != null && p !== old && p.scenePart === old.scenePart) t.pieces.set( name, p ); }
         // the drawn pieces laid out in the order they are drawn, as Shelf.arrange lays out their scenes merged: each part's
         // box is its POSITION's bounds, the box of the vertices drawn (Shelf.boxes, read once per part reply), and each piece
         // goes where the layout moves it, the translation arrange writes on its node. Merging and arranging every drawn
@@ -857,7 +891,7 @@ function App() {
     const changed = ( key? : string ) => { setTick( x => x + 1 ); setEdges( toEdges() ); setNodes( ns => ns.map( n => ({ ...n, data : {} }) ) ); record( key ?? null ); evaluate(); };
     const reload = ( fit = true ) => {
         if (fit) forgetSession();
-        if (fit) { fitWanted = true; setParts( new Map() ); setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null ); }
+        if (fit) { fitWanted = true; setParts( new Map() ); heldParts.clear(); setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null ); }
         FAILURE = null;
         setNodes( toNodes() ); setEdges( toEdges() ); setTick( x => x + 1 ); evaluate();
         if (fit) setTimeout( () => flow.fitView( { padding : 0.08 } ), 50 );
@@ -874,10 +908,11 @@ function App() {
             // (an unproven part is good to go back to: it passes every check, some without a proof)
             if (r.ok && r.verdict != null && r.verdict.kind != "visual" && sent.has( r.seq )) lastGood = sent.get( r.seq )!;
             // a finished shelf: drop pieces of outputs that are gone
-            if (r.shelf) setParts( m => new Map( [...m].filter( ([k]) => G().outputs?.[k] != null && !(r.off ?? []).includes( k ) ) ) );
+            // (heldParts lists the outputs the shelf reply named; an engine without the list leaves the old rule)
+            if (r.shelf) setParts( m => new Map( [...m].filter( ([k]) => heldParts.has( k ) && G().outputs?.[k] != null && !(r.off ?? []).includes( k ) ) ) );
         };
         // (a view mesh that could not be drawn keeps the analysis piece of its evaluation, and says why: editor/replies.ts arrived)
-        partListener = p => setParts( m => new Map( m ).set( p.part, arrived( m.get( p.part ), p ) ) );
+        partListener = p => setParts( m => new Map( m ).set( p.part, p ) );
         // a view mesh drawn clears an earlier scene error; one whose scene could not be built leaves the analysis mesh drawn,
         // and says why (editor/replies.ts refined)
         refineListener = m => setResult( r => r == null ? r : refined( r, m ) );
