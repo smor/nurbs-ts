@@ -1848,7 +1848,7 @@ export class BrepBoolean {
     // groove's side face whose start edge is a generator of the cone placed at the groove's start), the branch across
     // the face ends on the edge, where the faces stop touching (`SurfaceIntersect.leavesSide`), in the middle of both the
     // edge and the branch along it; without the point there, neither face would be cut where the branch ends (#446).
-    // A branch that runs on along the curve (its point next to the end on the curve too) is left as it is.
+    // A branch that runs on along the curve (the middle of its last segment on the curve too) is left as it is.
     // The end is put in only where it lies within eps of the curve's polyline, with no allowance for a chord's sag
     // (two fragments of one pair of faces where a sweep folds over, #162, end within a chord's sag of each other and
     // must not join), and on both of the curve's faces within eps.
@@ -1878,8 +1878,11 @@ export class BrepBoolean {
                 const P = U.curve.points, along = ring( U.curve );
                 if (P.includes( p ) || P.some( q => Vec.dist( q, p ) < eps ) || BrepBoolean.onto( along, p ).d > eps) return;
                 // a branch that runs along the curve there (two coplanar faces' branches along one edge, overlapping:
-                // the flush lip of the wall bracket) does not end on it: `sharedStretches` gives them each other's points
-                if (BrepBoolean.onto( along, next ).d <= eps) return;
+                // the flush lip of the wall bracket) does not end on it: `sharedStretches` gives them each other's
+                // points, so the middle of its last segment is on the curve too. (The middle, not the next point: a
+                // chord of two points with both ends on the curve, a straight branch across a disc between two points
+                // of a circle, ends on it at both)
+                if (BrepBoolean.onto( along, Vec.lerp( 0.5, p, next ) ).d <= eps) return;
                 let nearest = 0, nd = Infinity;
                 P.forEach( (q, k) => { const x = Vec.dist( q, p ); if (x < nd) { nd = x; nearest = k; } } );
                 const sa = slot( solids, slot( U.solids, 0 ) ?? -1 ), sb = slot( solids, slot( U.solids, 1 ) ?? -1 );

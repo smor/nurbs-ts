@@ -1069,8 +1069,8 @@ export class SurfaceIntersect {
     // side leaves b before its end and g keeps its sign, there is no crossing (an empty list, and no Newton).
     // Null where the side does not lie on b at `t0` and at a sample next to it (a side that only crosses b at `t0`,
     // where the branch's end was refined onto it, is Newton's case); otherwise the crossings found.
-    // Null too where the faces are tangent along the side at t0 (g within rounding there and at the samples next to
-    // it: coplanar faces). Limits: two sign changes within one sample are not seen, and faces tangent along part of
+    // Null too where g is within rounding at t0 and at the samples next to it: in practice coplanar faces, where no
+    // branch runs across the side (curved faces tangent along it carry a larger projection error than this). Limits: two sign changes within one sample are not seen, and faces tangent along part of
     // the side beyond the samples next to t0 give a root wherever rounding puts a sign change there.
     public static leavesSide( a : NurbsSurfaceData, fixU : boolean, value : number, t0 : number, b : NurbsSurfaceData, uvB0 : UV, tol : number )
         : Array<{ t : number, uvB : UV, point : Point }> | null {
