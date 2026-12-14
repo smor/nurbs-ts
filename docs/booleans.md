@@ -551,6 +551,17 @@ parts sharing a face. Three things make them work.
   both have them all. Overlapping pockets, rotated or in a row, close with their exact volume (test "507
   regressions", K); a slot cut as a run of overlapping pockets closes too. (Rotated pockets, whose floors share a
   plane but whose sides cross, closed with #123's edges flush along part of their length.)
+* **Two samples of a stretch within snapping distance (#284).** A countersunk hole (a bore united with a cone whose
+  top lies in the bore's end cap plane) whose caps straddle a window's rounded corner: the bore's cap and the cone's
+  top, coplanar, cross the corner's face along one line, and their two branches with it lie along each other. Each
+  takes the other's points along the stretch, but not a point within snapping distance (50 weld tolerances) of one of
+  its own, and two samples traced each on its own can fall that close (1.2e-4 mm apart, on the batten bracket at
+  t = 6): the corner's face had both, the bore's cap only one, and the union was open there. Of two such samples, the
+  later branch now takes the earlier one's in place of its own (an inner sample of its branch alone, not an end, a
+  corner or a point on a seam; never on a trim, a branch along an edge of a solid made from a shell): both branches have the same points along the stretch. Nothing is welded:
+  both samples lie on the same exact line, and only one of them is kept. Test `testBattenBracketBoolean.cjs`, fault 2:
+  the bracket's profile less its window and four holes closes at t from 2 to 8, kd = 0.4, rw = 2, L = 50 and 60, with
+  its exact volume against the closed form to 1e-6.
 * **Short runs along an edge (#120).** Three pockets along an arc, each overlapping the next: where the third one's
   floor meets the first one's side, two corners (the second's and the third's edges crossing that side) lie close
   together, and the branch of the first one's side with the third one's floor has a run of two points between them,
