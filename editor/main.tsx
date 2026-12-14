@@ -187,7 +187,8 @@ shown3d.listen( r => {
     if (r.kind == "done") return;
     // a refusal has the seq of the request when it could be read; it ends the job like a failed result
     const at = typeof r.seq == "number" ? r.seq : seq;
-    if (at != seq && (SHELF || r.kind == "part")) return;
+    // (an older result too: the page holds what the newest request was told, #315)
+    if (at != seq && (SHELF || r.kind == "part" || r.kind == "result")) return;
     if (r.kind == "part") {
         const p = arrived( heldParts.get( r.part ), withPart( r ) );
         heldParts.set( r.part, p );
@@ -891,7 +892,7 @@ function App() {
     const changed = ( key? : string ) => { setTick( x => x + 1 ); setEdges( toEdges() ); setNodes( ns => ns.map( n => ({ ...n, data : {} }) ) ); record( key ?? null ); evaluate(); };
     const reload = ( fit = true ) => {
         if (fit) forgetSession();
-        if (fit) { fitWanted = true; setParts( new Map() ); heldParts.clear(); setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null ); }
+        if (fit) { fitWanted = true; setParts( new Map() ); heldParts.clear(); heldSolid = null; setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null ); }
         FAILURE = null;
         setNodes( toNodes() ); setEdges( toEdges() ); setTick( x => x + 1 ); evaluate();
         if (fit) setTimeout( () => flow.fitView( { padding : 0.08 } ), 50 );

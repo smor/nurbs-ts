@@ -12,7 +12,7 @@ const fmix = ( h : number ) : number => {
     return h ^ (h >>> 16);
 };
 
-// the seed of every fingerprint (Fingerprint.SEED)
+// the seed of every fingerprint (Fingerprint.SEED): any fixed number
 const SEED = 0x315;
 
 const hex = ( h : number ) : string => (h >>> 0).toString( 16 ).padStart( 8, "0" );
@@ -20,8 +20,8 @@ const hex = ( h : number ) : string => (h >>> 0).toString( 16 ).padStart( 8, "0"
 /**
  * MurmurHash3, x86_128 variant (Austin Appleby, "MurmurHash3", SMHasher, 2011; public domain), of `bytes`, as four
  * unsigned 32-bit lanes. Little-endian words, as the reference reads them on x86: the 16-byte blocks are read through a
- * `Uint32Array` when `bytes` starts on a 4-byte boundary (an `ArrayBuffer`'s own bytes always do), which is the
- * platform's order; every platform a page or Node runs on today is little-endian.
+ * `Uint32Array` (bytes that do not start on a 4-byte boundary are copied first), which is the platform's order; every
+ * platform a page or Node runs on today is little-endian.
  *
  * @param bytes the bytes to hash
  * @param seed the seed of the four lanes
@@ -29,11 +29,11 @@ const hex = ( h : number ) : string => (h >>> 0).toString( 16 ).padStart( 8, "0"
 function murmur128( bytes : Uint8Array, seed : number ) : [number, number, number, number] {
     const n = bytes.length, blocks = n >>> 4;
     let h1 = seed, h2 = seed, h3 = seed, h4 = seed;
-    const aligned = (bytes.byteOffset & 3) == 0;
-    const words = aligned ? new Uint32Array( bytes.buffer, bytes.byteOffset, blocks * 4 ) : null;
-    const word = ( i : number ) : number => words != null ? words[i] : (bytes[4 * i] | (bytes[4 * i + 1] << 8) | (bytes[4 * i + 2] << 16) | (bytes[4 * i + 3] << 24));
+    // (bytes that do not start on a 4-byte boundary are copied first, so that the blocks are read as words)
+    const at = (bytes.byteOffset & 3) == 0 ? bytes : bytes.slice();
+    const words = new Uint32Array( at.buffer, at.byteOffset, blocks * 4 );
     for (let b = 0; b < blocks; b++) {
-        let k1 = word( 4 * b ), k2 = word( 4 * b + 1 ), k3 = word( 4 * b + 2 ), k4 = word( 4 * b + 3 );
+        let k1 = words[4 * b] ?? 0, k2 = words[4 * b + 1] ?? 0, k3 = words[4 * b + 2] ?? 0, k4 = words[4 * b + 3] ?? 0;
         k1 = Math.imul( k1, C1 ); k1 = rotl( k1, 15 ); k1 = Math.imul( k1, C2 ); h1 ^= k1;
         h1 = rotl( h1, 19 ); h1 = (h1 + h2) | 0; h1 = (Math.imul( h1, 5 ) + 0x561ccd1b) | 0;
         k2 = Math.imul( k2, C2 ); k2 = rotl( k2, 16 ); k2 = Math.imul( k2, C3 ); h2 ^= k2;
@@ -47,7 +47,7 @@ function murmur128( bytes : Uint8Array, seed : number ) : [number, number, numbe
     const t = blocks * 16, r = n & 15;
     let k1 = 0, k2 = 0, k3 = 0, k4 = 0;
     for (let i = r - 1; i >= 0; i--) {
-        const v = bytes[t + i], s = (i & 3) * 8;
+        const v = at[t + i] ?? 0, s = (i & 3) * 8;
         if (i >= 12) k4 ^= v << s; else if (i >= 8) k3 ^= v << s; else if (i >= 4) k2 ^= v << s; else k1 ^= v << s;
     }
     if (r > 12) { k4 = Math.imul( k4, C4 ); k4 = rotl( k4, 18 ); k4 = Math.imul( k4, C1 ); h4 ^= k4; }
@@ -75,7 +75,7 @@ function murmur128( bytes : Uint8Array, seed : number ) : [number, number, numbe
 export const Fingerprint = Object.freeze( {
 
     /** The seed of the hash: any fixed number; changing it changes every fingerprint, so it never changes. */
-    SEED : 0x315,
+    SEED,
 
     /**
      * The fingerprint of bytes: MurmurHash3 x86_128, as 32 hexadecimal digits in the reference's order (h1 to h4, each

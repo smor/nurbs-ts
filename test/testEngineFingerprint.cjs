@@ -243,6 +243,27 @@ describe('the engine sends only the scenes a page lacks (#315)', function () {
 		s3.sent.should.eql(['B analysis', 'B view']);
 		await notStale(p, DOC(function (d) { d.nodes.bm.in.x = 70; }), 'one output', 'B');
 	});
+
+	it('a lattice whose own values change is never named by its old view scene: the solid it fills keeps its analysis bytes, the lattice does not @slow', async function () {
+		this.timeout(budget(240000));
+		// a rounded box filled with a gyroid lattice (as test/testEngineKept.cjs): its view scene is the lattice's own mesh
+		var LAT = function (lattice) {
+			return { version : 1, parameters : { w : 1.5 }, features : {
+				body : { type : 'box', min : [0, 0, 0], max : [40, 28, 20] },
+				r : { type : 'round', of : 'body', rules : [{ edges : '*', radius : 4 }] },
+				lat : Object.assign({ type : 'lattice', of : 'r', pattern : 'gyroid', cell : 10, wall : 'w', skin : 1.6, blend : 1, size : 0.7, open : ['body.+z'] }, lattice) },
+				output : 'lat', machine : 'sla' };
+		};
+		var p = page(new lib.Engine());
+		await p.ask({ seq : 1, doc : LAT({}), output : 'lat' });
+		var before = p.held.lat.fingerprint;
+		var s = await p.ask({ seq : 2, doc : LAT({ grade : { axis : 'z', to : 2.4 } }), output : 'lat' });
+		var result = s.replies.find(function (r) { return r.kind == 'result'; });
+		result.fingerprint.should.not.equal(before, 'the first answer does not name the lattice drawn for the old values');
+		s.sent.should.containEql('lat view', 'the new lattice is sent');
+		p.held.lat.fingerprint.should.not.equal(before);
+		await notStale(p, LAT({ grade : { axis : 'z', to : 2.4 } }), 'the graded lattice', 'lat');
+	});
 });
 
 // editor/replies.ts, bundled with esbuild against the built library (as test/testEditorScene.cjs bundles it)

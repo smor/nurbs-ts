@@ -315,7 +315,10 @@ export class Engine {
     // `analysis` is the analysis scene's own fingerprint (null when none was built or taken), for `viewSceneOf`.
     private static analysisOf( keep : KeptScenes, name : string, r : GraphResult, lines : () => PartLines | { error : string }, h : string | undefined ) : ReturnType<typeof partOf> & { analysis : string | null } {
         if (h != null && keep.fingerprintOf( "view", name, r ) == h) return { part : { fingerprint : h }, transfer : [], analysis : null };
-        const held = ( f : string ) => h != null && (f == h || keep.viewFor( name, f ) == h);
+        // (not for a lattice: its view scene is the lattice's own mesh, which can change while the solid it fills, and so
+        // the analysis scene, stays the same)
+        const paired = r.lattice == null;
+        const held = ( f : string ) => h != null && (f == h || (paired && keep.viewFor( name, f ) == h));
         const a = keep.sceneOf( "analysis", name, r, () => builtOf( name, r, Meshes.analysis( r, REUSE ), lines() ), held );
         return { ...partOf( a, h ), analysis : "fingerprint" in a ? a.fingerprint : null };
     }
@@ -326,7 +329,7 @@ export class Engine {
     // exact shell cannot be meshed
     private viewSceneOf( keep : KeptScenes, name : string, r : GraphResult, lines : () => PartLines | { error : string }, h : string | null, a : string | null ) : ( PrintedScene | HeldScene | ( NoScene & { deviation : number | null } ) ) | null {
         const v = keep.sceneOf( "view", name, r, () => this.viewOf( name, r, lines ), f => f == h );
-        if (v != null && "fingerprint" in v && a != null) keep.pair( name, a, v.fingerprint );
+        if (v != null && "fingerprint" in v && a != null && r.lattice == null) keep.pair( name, a, v.fingerprint );
         return v as ( PrintedScene | HeldScene | ( NoScene & { deviation : number | null } ) ) | null;
     }
 

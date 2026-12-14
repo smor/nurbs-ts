@@ -324,7 +324,11 @@ The first answer of an output (its analysis scene) can name the page's view scen
   nothing is built at all, and the reply names it;
 - when the analysis scene, built again, has the same bytes as one the engine made a view scene from before, and the page
   holds that view scene (`KeptScenes.viewFor`, the 16 newest pairs per output), the reply names the view scene, and the
-  page keeps drawing it. The view scene that follows decides: the same bytes, nothing sent; other bytes, sent.
+  page keeps drawing it. The view scene that follows decides: the same bytes, nothing sent; other bytes, sent. A lattice
+  output is left out of this pairing: its view scene is the lattice's own mesh, which changes with the lattice's values
+  while the solid it fills, and so its analysis scene, stays the same. The pairing assumes that, for any other output,
+  two results with the same analysis bytes have the same exact shape; should the view phase be superseded, the page
+  keeps the view scene of the identical analysis scene until the next request.
 
 The view answer compares its fingerprint with what the page holds once the first answer reached it (the fingerprint that
 answer named), not with `have`: an analysis scene sent replaces what the page held.
