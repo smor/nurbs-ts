@@ -1,14 +1,18 @@
 // Pictures of the apps (#194, D-02, D-03): the 3D view of the built editor (editor/dist/index.html) and viewer
-// (viewer/dist/index.html), opened from file:// in the Google Chrome installed on the machine, headless, drawing WebGL
-// with SwiftShader (Chrome's CPU implementation of the GPU). See docs/check-pages.md, "Pictures of the apps".
+// (viewer/dist/index.html), opened from file:// in Chrome Headless Shell (Google's test-only headless build, which never
+// shows in the Dock: #317, `findChrome`), drawing WebGL with SwiftShader (Chrome's CPU implementation of the GPU). See
+// docs/check-pages.md, "Pictures of the apps".
 //
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] [--only <sample>] [--repeat N] --out <dir>
-//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--only <sample>] [--repeat N] --out <dir>
+//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--before-chrome <path>] [--only <sample>] [--repeat N] --out <dir>
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --only <sample> --diagnose [--flags "<flags>"]
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> --time N --scene-times <speed.json> [--only <sample>] --out <dir>
 //
-// <apps> is editor, viewer or editor,viewer. Both roots' apps are built by the caller (npm run editor && npm run viewer);
-// a build older than its sources is refused. --timeout <s> (600 by default) and --chrome <path> (or CHROME) are optional.
+// <apps> is editor, viewer or playground, or several joined by commas. Both roots' apps are built by the caller (npm run
+// editor, npm run viewer, npm run playground);
+// a build older than its sources is refused. --timeout <s> (600 by default) and --chrome <path> (or CHROME) are optional;
+// without either, the newest Chrome Headless Shell installed is found (`findChrome`), and the run is refused when there is
+// none. --before-chrome <path> shoots the before side in another browser (#317: the shell against the Chrome app).
 //
 // Chrome is driven through the DevTools protocol, spoken here over Node's own WebSocket (no package: the tool must not
 // move with a library's release). Each shot starts Chrome on a fresh temporary profile (removed afterwards), with the
@@ -29,12 +33,81 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
 import { commitOf, stateOf } from './data.mjs';
-import { decode, diff, encode } from './png.mjs';
+import { compareRule, decode, diff, encode } from './png.mjs';
 import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, orderLine, orderOf, runsRefusal, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
 
-/** The Chrome used when neither `--chrome` nor the CHROME variable names one. */
-export const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+/**
+ * The browser of the pictures and timings, by default, is Chrome Headless Shell (#317): Google's test-only build of
+ * headless Chrome, a plain executable with no app bundle, so on macOS it never shows in the Dock. The installed Google
+ * Chrome app, started headless, bounced its Dock icon for every picture and could leave ghost icons behind; it is used
+ * only when named (`--chrome <path>` or CHROME), never as a silent fallback.
+ */
+export const SHELL_INSTALL = 'npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/puppeteer';
+
+// Puppeteer's name for this machine's platform in its cache folders (`<platform>-<version>`), from @puppeteer/browsers
+const PUPPETEER_PLATFORM = { 'darwin-arm64': 'mac_arm', 'darwin-x64': 'mac', 'linux-x64': 'linux', 'linux-arm64': 'linux_arm', 'win32-x64': 'win64', 'win32-ia32': 'win32' };
+
+// the shell's executable inside a cache folder: one folder down (`chrome-headless-shell-mac-arm64/` and the like)
+const SHELL_NAMES = [ 'chrome-headless-shell', 'chrome-headless-shell.exe', 'headless_shell' ];
+function shellIn(dir) {
+	let kids;
+	try { kids = readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+	for (const k of kids.filter(k => k.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+		for (const name of SHELL_NAMES) { const p = path.join(dir, k.name, name); if (existsSync(p) && statSync(p).isFile()) return p; }
+	}
+	return null;
+}
+
+// compares two dotted versions number by number ("159.0.8154.100" after "159.0.8154.59")
+const byVersion = (a, b) => {
+	const x = a.split('.').map(Number), y = b.split('.').map(Number);
+	for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+	return 0;
+};
+
+/**
+ * The folders the headless shell is looked for in, in order: Puppeteer's cache (`~/.cache/puppeteer/chrome-headless-shell`)
+ * and Playwright's (`~/Library/Caches/ms-playwright` on macOS, `~/.cache/ms-playwright` elsewhere).
+ */
+export function shellCaches(home = os.homedir(), platform = process.platform) {
+	return { puppeteer: path.join(home, '.cache', 'puppeteer', 'chrome-headless-shell'),
+		playwright: platform === 'darwin' ? path.join(home, 'Library', 'Caches', 'ms-playwright') : path.join(home, '.cache', 'ms-playwright') };
+}
+
+/**
+ * The browser to run when `--chrome` names none (#317), found in a fixed order: the CHROME variable; else the newest Chrome
+ * Headless Shell in Puppeteer's cache for this platform (`<platform>-<version>/…/chrome-headless-shell`, by version
+ * number); else the newest in Playwright's (`chromium_headless_shell-<n>/…`, by n). Returns `{ chrome, from }` (`from`:
+ * 'CHROME', 'puppeteer' or 'playwright'); with none found, throws a refusal that says how to install one. It never falls
+ * back to the Google Chrome app.
+ */
+export function findChrome({ env = process.env, home = os.homedir(), platform = process.platform, arch = process.arch } = {}) {
+	if (env.CHROME) return { chrome: env.CHROME, from: 'CHROME' };
+	const caches = shellCaches(home, platform), prefix = PUPPETEER_PLATFORM[`${platform}-${arch}`];
+	const list = dir => { try { return readdirSync(dir); } catch { return []; } };
+	if (prefix !== undefined) {
+		const versions = list(caches.puppeteer).filter(d => d.startsWith(prefix + '-') && /^[\d.]+$/.test(d.slice(prefix.length + 1)))
+			.sort((a, b) => byVersion(b.slice(prefix.length + 1), a.slice(prefix.length + 1)));
+		for (const v of versions) { const p = shellIn(path.join(caches.puppeteer, v)); if (p !== null) return { chrome: p, from: 'puppeteer' }; }
+	}
+	const builds = list(caches.playwright).filter(d => /^chromium_headless_shell-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+	for (const v of builds) { const p = shellIn(path.join(caches.playwright, v)); if (p !== null) return { chrome: p, from: 'playwright' }; }
+	throw new Error(`refused: no Chrome Headless Shell found (CHROME is not set, and none is in ${caches.puppeteer} or ${caches.playwright}). ` +
+		`Install one with \`${SHELL_INSTALL}\`, or name a browser with --chrome <path> or CHROME. The Google Chrome app is not used unless named: each start bounces its Dock icon (#317).`);
+}
+
+/**
+ * The browser a record names: the version Chrome reports (`Browser.getVersion`'s product: "HeadlessChrome/…" from the
+ * shell, "Chrome/…" from the app run with `--headless=new`, seen on 2026-12-14) and which executable reported it, so that
+ * a page says plainly which of the two ran.
+ */
+export function browserLabel(product, chrome) {
+	const base = path.basename(chrome);
+	const name = /^(chrome-headless-shell|headless_shell)(\.exe)?$/.test(base) ? 'Chrome Headless Shell' : chrome.includes('Google Chrome.app') ? 'the Google Chrome app' : base;
+	return `${product} (${name})`;
+}
 
 /**
  * The flags that make headless Chrome draw WebGL on SwiftShader, found on 2026-12-11 with Chrome 159.0.8154.58 on macOS
@@ -45,6 +118,17 @@ export const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Go
  * `--enable-unsafe-swiftshader` (safe here: the browser opens only the built apps from file://, with the network off).
  */
 export const GPU_FLAGS = [ '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ];
+
+/**
+ * The fonts of CSS's generic families on macOS, as the Google Chrome app has them (its defaults, from Chrome's
+ * locale_settings_mac.grd; read on 2026-12-14 from Chrome 159.0.8154.58 with `CSS.getPlatformFontsForNode`). Chrome Headless
+ * Shell has other defaults there (sans-serif is Arial, serif Times New Roman, fantasy Impact): with them the viewer's
+ * labels, set in "Inter, sans-serif" while the web font is blocked, came out in Arial instead of Helvetica, and every
+ * viewer picture differed from the app's by 634 to 2225 pixels, all in the label and the Re-frame button (#317). Set on
+ * every page on macOS (`Page.setFontFamilies`), for whichever browser runs, so the shell draws text as the app does.
+ * `monospace` (Menlo) and `system-ui` (.SF NS) are already the same in both. Other systems keep the browser's defaults.
+ */
+export const MAC_FONT_FAMILIES = { standard: 'Times', serif: 'Times', sansSerif: 'Helvetica', cursive: 'Apple Chancery', fantasy: 'Papyrus', math: 'STIX Two Math' };
 
 /** The window every shot is taken in, in CSS pixels at device scale 1. */
 export const WINDOW = { width: 1024, height: 768 };
@@ -62,6 +146,7 @@ export const MAX_RESHOTS = 20;
 const APPS = {
 	editor: { view: '.view3d', status: '.readout' },
 	viewer: { view: '#stage', status: '#status' },
+	playground: { view: '#view', status: '#status' },
 };
 
 // ------------------------------------------------------------------------------------------------ the DevTools protocol
@@ -119,6 +204,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
  */
 export async function launch(chrome, flags = GPU_FLAGS) {
 	const profile = mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-screens-'));
+	// `--headless=new` is what the Chrome app needs to run headless; Chrome Headless Shell is headless only and ignores it
 	const args = [ `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--headless=new',
 		'--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync',
 		'--disable-extensions', '--mute-audio', '--hide-scrollbars', `--window-size=${WINDOW.width},${WINDOW.height}`, '--force-device-scale-factor=1',
@@ -183,7 +269,7 @@ export function watcher(storage = {}) {
 	const brief = m => {
 		if (m === null || typeof m !== 'object') return { kind: typeof m };
 		const o = {};
-		for (const k of [ 'kind', 'view', 'seq', 'id', 'ok', 'superseded', 'example', 'error', 'message' ]) if (m[k] !== undefined) o[k] = typeof m[k] === 'object' ? String(m[k]) : m[k];
+		for (const k of [ 'kind', 'type', 'view', 'seq', 'id', 'ok', 'superseded', 'example', 'model', 'fine', 'make', 'machine', 'error', 'message' ]) if (m[k] !== undefined) o[k] = typeof m[k] === 'object' ? String(m[k]) : m[k];
 		if (m.doc && typeof m.doc === 'object' && m.doc.nodes) o.nodes = Object.keys(m.doc.nodes).sort().join(',');
 		return o;
 	};
@@ -293,13 +379,29 @@ export function viewerReady(state, example) {
 	return { ready: true };
 }
 
+/**
+ * Whether the playground has finished: its worker answered the last build asked (`{ id, model, fine }` posted, the reply
+ * with the same `id`) with the final build (`fine`) of `model`. A coarse preview is followed by the final build, so it is
+ * not the end; a final build that is not ok is an error.
+ */
+export function playgroundReady(state, model) {
+	const asks = state.posted.filter(m => m.model !== undefined && m.type === undefined);
+	if (asks.length === 0) return { ready: false };
+	const last = asks[asks.length - 1];
+	if (last.model !== model) return { ready: false, error: `the playground asked for ${last.model}, not ${model}` };
+	const r = state.replies.find(x => x.id === last.id && x.type === undefined);
+	if (r === undefined || r.fine !== true) return { ready: false };
+	if (r.ok === false) return { ready: false, error: `the playground could not build it: ${r.message}` };
+	return { ready: true };
+}
+
 // ------------------------------------------------------------------------------------------------ the samples
 
 const require = (await import('node:module')).createRequire(import.meta.url);
 
 /** The viewer's examples (viewer/examples.ts of `root`): `{ id, group, name }`. */
 export async function loadExamples(root) {
-	const out = await build({ entryPoints: [ path.join(root, 'viewer', 'examples.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
+	const out = await build({ alias: PACKAGE_ALIAS, entryPoints: [ path.join(root, 'viewer', 'examples.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
 	const m = { exports: {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 	return m.exports.EXAMPLES;
@@ -307,7 +409,7 @@ export async function loadExamples(root) {
 
 /** editor/storage.ts's `encode` of `root`: a document as the text of a link fragment. */
 export async function linkEncoder(root) {
-	const out = await build({ entryPoints: [ path.join(root, 'editor', 'storage.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
+	const out = await build({ alias: PACKAGE_ALIAS, entryPoints: [ path.join(root, 'editor', 'storage.ts') ], absWorkingDir: root, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
 	const m = { exports: {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 	return { encode: m.exports.encode, key: m.exports.LINK_KEY };
@@ -332,7 +434,28 @@ export async function shotsOf(app, root) {
 	if (app === 'viewer') {
 		return (await loadExamples(root)).map(e => ({ id: e.id, title: e.name, url: page, storage: { 'verb-viewer': JSON.stringify({ example: e.id }) }, ready: st => viewerReady(st, e.id) }));
 	}
-	throw new Error(`no app "${app}": give --app editor or --app viewer`);
+	if (app === 'playground') {
+		return playgroundSamples(readFileSync(path.join(root, 'playground', 'main.ts'), 'utf8')).map(p => ({ id: p.id, title: p.title, url: page,
+			storage: { 'verb-playground': JSON.stringify(p.machine === null ? { current: p.model, mode: 'free' } : { current: p.model, mode: 'make', machine: p.machine }) }, ready: st => playgroundReady(st, p.model) }));
+	}
+	throw new Error(`no app "${app}": give --app editor, viewer or playground`);
+}
+
+/**
+ * The playground's samples, read from the source of playground/main.ts: each model of its `MODELS` in the "free" mode at
+ * its default values (id the model's key, title its name), then the vessel in the "make" mode for each machine of its
+ * `MACHINES` (id `vessel-<machine>`). `{ id, title, model, machine }`, `machine` null in the free mode. Refuses a source
+ * where either list cannot be found.
+ */
+export function playgroundSamples(source) {
+	const models = /const MODELS\b[^=]*=\s*\{([\s\S]*?)\n\};/.exec(source), machines = /const MACHINES\b[^=]*=\s*\[([\s\S]*?)\];/.exec(source);
+	if (models === null || machines === null) throw new Error('playground/main.ts: its MODELS or MACHINES list was not found');
+	const list = [ ...models[1].matchAll(/^ {4}(\w+) : \{\s*name : "([^"]+)"/gm) ].map(m => ({ id: m[1], title: m[2], model: m[1], machine: null }));
+	const kinds = [ ...machines[1].matchAll(/\[\s*"(\w+)",\s*"([^"]+)"\s*\]/g) ];
+	if (list.length === 0 || kinds.length === 0) throw new Error('playground/main.ts: its MODELS or MACHINES list is empty');
+	const vessel = list.find(m => m.id === 'vessel');
+	if (vessel === undefined) throw new Error('playground/main.ts: no vessel model to make for each machine');
+	return [ ...list, ...kinds.map(k => ({ id: `vessel-${k[1]}`, title: `${vessel.title}, made: ${k[2]}`, model: 'vessel', machine: k[1] })) ];
 }
 
 /** A sample's title as a file name: lower case, letters and digits, words joined by "-". */
@@ -386,13 +509,13 @@ const frames = 'new Promise(r => requestAnimationFrame(() => requestAnimationFra
  * `{ b, send, value, product, blocked, logs, t0 }` (`b` the browser, closed by the caller with `b.close()`), or throws a
  * refusal naming the sample (an error, a time-out); the browser is then closed.
  */
-export async function openApp(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
+export async function openApp(app, shot, { chrome = findChrome().chrome, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
 	const t0 = Date.now();
 	const b = await launch(chrome, flags);
 	const blocked = [], logs = [];
 	try {
 		const { cdp } = b;
-		const { product } = await cdp.send('Browser.getVersion');
+		const product = browserLabel((await cdp.send('Browser.getVersion')).product, chrome);
 		const { targetInfos } = await cdp.send('Target.getTargets');
 		const page = targetInfos.find(t => t.type === 'page');
 		const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: page.targetId, flatten: true });
@@ -407,6 +530,7 @@ export async function openApp(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_
 		});
 		await send('Runtime.enable');
 		await send('Page.enable');
+		if (process.platform === 'darwin') await send('Page.setFontFamilies', { fontFamilies: MAC_FONT_FAMILIES });
 		await send('Fetch.enable', { patterns: [ { urlPattern: 'http://*' }, { urlPattern: 'https://*' } ] });
 		await send('Emulation.setDeviceMetricsOverride', { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 1, mobile: false });
 		await send('Emulation.setEmulatedMedia', { features: [ { name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' } ] });
@@ -446,7 +570,7 @@ async function settled(app, shot, value, until, logs = [], timeout = DEFAULT_TIM
  * Opens one sample in a fresh Chrome and shoots its 3D view. Returns `{ png, width, height, ms, reshots, blocked, chrome, notes, markup, window, hidden }` (`window`: the whole window, for tracing a difference; `hidden`: what `hideOverlaps` hid),
  * or throws a refusal naming the sample (still "Building", an error, a time-out, a picture that keeps changing).
  */
-export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
+export async function shoot(app, shot, { chrome = findChrome().chrome, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
 	const { b, send, value, product, blocked, t0 } = await openApp(app, shot, { chrome, flags, timeout });
 	try {
 		await value(frames);
@@ -490,13 +614,13 @@ export async function shoot(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FL
  * page's errors, whether a `webgl2` and a `webgl` context can be made, the WebGL renderer's name, the GPU report
  * (`SystemInfo.getInfo`), what the page shows after `seconds`, and whether it finished.
  */
-export async function diagnose(app, shot, { chrome = DEFAULT_CHROME, flags = GPU_FLAGS, seconds = 30 } = {}) {
+export async function diagnose(app, shot, { chrome = findChrome().chrome, flags = GPU_FLAGS, seconds = 30 } = {}) {
 	const b = await launch(chrome, flags);
 	const report = { flags, console: [], exceptions: [], blocked: [] };
 	try {
 		const { cdp } = b;
 		const version = await cdp.send('Browser.getVersion');
-		report.chrome = version.product;
+		report.chrome = browserLabel(version.product, chrome);
 		const info = await cdp.send('SystemInfo.getInfo').catch(e => ({ error: e.message }));
 		report.gpu = info.error ? { error: info.error } : { devices: info.gpu.devices.map(d => `${d.vendorString} ${d.deviceString}`.trim()),
 			featureStatus: info.gpu.featureStatus, driverBugWorkarounds: info.gpu.driverBugWorkarounds.length, auxAttributes: { glRenderer: info.gpu.auxAttributes?.glRenderer, glVersion: info.gpu.auxAttributes?.glVersion } };
@@ -513,6 +637,7 @@ export async function diagnose(app, shot, { chrome = DEFAULT_CHROME, flags = GPU
 		await send('Runtime.enable');
 		await send('Log.enable');
 		await send('Page.enable');
+		if (process.platform === 'darwin') await send('Page.setFontFamilies', { fontFamilies: MAC_FONT_FAMILIES });
 		await send('Fetch.enable', { patterns: [ { urlPattern: 'http://*' }, { urlPattern: 'https://*' } ] });
 		await send('Emulation.setDeviceMetricsOverride', { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 1, mobile: false });
 		await send('Page.addScriptToEvaluateOnNewDocument', { source: watcher(shot.storage) });
@@ -838,16 +963,17 @@ export function staleApp(app, root) {
 // ------------------------------------------------------------------------------------------------ the command
 
 function options(argv) {
-	const opt = { app: null, root: '.', before: null, only: null, repeat: '1', out: null, chrome: process.env.CHROME || DEFAULT_CHROME, timeout: String(DEFAULT_TIMEOUT / 1000), diagnose: false, flags: null, seconds: '30', time: null, 'scene-times': null };
+	const opt = { app: null, root: '.', before: null, only: null, repeat: '1', out: null, chrome: null, 'before-chrome': null, timeout: String(DEFAULT_TIMEOUT / 1000), diagnose: false, flags: null, seconds: '30', time: null, 'scene-times': null };
 	for (let i = 0; i < argv.length; i++) {
 		const k = argv[i].replace(/^--/, '');
 		if (!argv[i].startsWith('--') || !(k in opt)) throw new Error(`unknown argument ${argv[i]}`);
 		if (k === 'diagnose') opt.diagnose = true;
 		else opt[k] = argv[++i];
 	}
-	if (opt.app === null) throw new Error('give --app editor, --app viewer or --app editor,viewer');
+	if (opt.app === null) throw new Error('give --app with editor, viewer or playground, or several joined by commas');
 	opt.apps = opt.app.split(',');
-	for (const a of opt.apps) if (!(a in APPS)) throw new Error(`no app "${a}": give --app editor, --app viewer or --app editor,viewer`);
+	for (const a of opt.apps) if (!(a in APPS)) throw new Error(`no app "${a}": give --app with editor, viewer or playground, or several joined by commas`);
+	if (opt['before-chrome'] !== null && (opt.before === null || opt.time !== null || opt.diagnose)) throw new Error('refused: --before-chrome shoots the before side of the pictures in another browser: give it with --before <root>, without --time or --diagnose');
 	if (opt.time !== null) {
 		const n = Number(opt.time);
 		const why = runsRefusal(n);
@@ -858,6 +984,9 @@ function options(argv) {
 	return opt;
 }
 
+/** The counts of a `compareRule` result that a pair's record keeps (its pixel list and picture go in files). */
+export const ruleCounts = r => ({ differing: r.differing, over: r.over, offEdge: r.offEdge, wide: r.wide, faint: r.faint, pass: r.pass, failing: r.failing });
+
 /** A pixel count in words: "0 pixels differ", "1 pixel differs", "12 pixels differ". */
 export const differWords = n => n === 1 ? '1 pixel differs' : `${n} pixels differ`;
 
@@ -865,16 +994,16 @@ export const differWords = n => n === 1 ? '1 pixel differs' : `${n} pixels diffe
  * Shoots each sample of `apps` on the two roots, alternating which goes first from one sample to the next so that a
  * drift of the machine falls on both (with `--repeat N`, each build N times, its shots required identical), and writes
  * `<out>/<app>/<id>.before.png`, `.after.png`, `.diff.png` when they
- * differ, and `<out>/screens.json`: the browser, the flags, both roots' commits, and per app and sample the two
+ * differ, and `<out>/screens.json`: the browser (with `--before-chrome`, the before side's too, as `beforeChrome`), the flags, both roots' commits, and per app and sample the two
  * pictures' paths (relative to screens.json), their size and the count of differing pixels. A sample missing from one
  * root is recorded with `missing` naming the root; one that could not be shot with `refused` and its reason, and the run
  * then fails once every sample has been tried.
  */
-async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
+async function pairs(opt, root, before, { chrome, beforeChrome = chrome, flags, timeout }, log) {
 	const out = path.resolve(opt.out);
-	const roots = { before, after: root };
+	const roots = { before, after: root }, browsers = { before: beforeChrome, after: chrome };
 	const repeat = Number(opt.repeat);
-	const record = { chrome: null, flags, window: WINDOW, repeat, made: new Date().toISOString(), before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, apps: [] };
+	const record = { chrome: null, ...(beforeChrome !== chrome ? { beforeChrome: null } : {}), flags, window: WINDOW, repeat, made: new Date().toISOString(), before: { commit: commitOf(before) }, after: { commit: commitOf(root) }, apps: [] };
 	let n = 0;
 	for (const app of opt.apps) {
 		const dir = path.join(out, app);
@@ -884,15 +1013,15 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 		for (const s of lists.after) {
 			const other = lists.before.find(x => x.id === s.id);
 			if (other === undefined) { samples.push({ id: s.id, title: s.title, missing: 'before' }); log(`${app} "${s.title}": not in the before build`); continue; }
-			const got = {};
+			const got = {}, shotMs = {};
 			let refused = null;
 			for (const side of n++ % 2 === 0 ? [ 'before', 'after' ] : [ 'after', 'before' ]) {
 				try {
 					// with --repeat N, each build is shot N times and its shots must be identical before the pair is compared
 					const shots = [];
 					for (let k = 0; k < repeat; k++) {
-						const r = await shoot(app, side === 'before' ? other : s, { chrome, flags, timeout });
-						record.chrome = r.chrome;
+						const r = await shoot(app, side === 'before' ? other : s, { chrome: browsers[side], flags, timeout });
+						record[side === 'before' && beforeChrome !== chrome ? 'beforeChrome' : 'chrome'] = r.chrome;
 						shots.push(r);
 						log(`${app} "${s.title}" ${side} (${roots[side]})${repeat > 1 ? ` shot ${k + 1}/${repeat}` : ''}: ${r.width} by ${r.height}, ${(r.ms / 1000).toFixed(1)} s${r.notes.length ? ', note: ' + r.notes[0] : ''}`);
 					}
@@ -900,6 +1029,7 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 					if (counts.some(c => c > 0)) throw new Error(`its ${repeat} shots of the same build differ, by ${counts.join(', ')} pixels against the first`);
 					writeFileSync(path.join(dir, `${s.id}.${side}.png`), shots[0].png);
 					got[side] = shots[0];
+					shotMs[side] = shots.map(x => x.ms);
 				} catch (e) {
 					refused = `${side}: ${e.message}`;
 					log(`${app} "${s.title}" ${refused}`);
@@ -911,7 +1041,15 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 			const sized = a.width === b.width && a.height === b.height;
 			const d = sized ? diff(a, b) : null;
 			const row = { id: s.id, title: s.title, before: `${app}/${s.id}.before.png`, after: `${app}/${s.id}.after.png`, width: b.width, height: b.height,
-				differing: d === null ? b.width * b.height : d.count, sizes: sized ? null : `${a.width} by ${a.height} before, ${b.width} by ${b.height} after`, diff: null, hidden: got.after.hidden };
+				differing: d === null ? b.width * b.height : d.count, sizes: sized ? null : `${a.width} by ${a.height} before, ${b.width} by ${b.height} after`, diff: null, hidden: got.after.hidden, shotMs, rule: null };
+			if (sized) {
+				// the owner's rule (a), computed (png.mjs compareRule): its counts here, its pixel list beside the pictures
+				const r = compareRule(a, b);
+				row.rule = ruleCounts(r);
+				row.rulePixels = `${app}/${s.id}.rule.json`;
+				writeFileSync(path.join(out, row.rulePixels), JSON.stringify(r.pixels) + '\n');
+				if (r.differing > 0) { row.rulePng = `${app}/${s.id}.rule.png`; writeFileSync(path.join(out, row.rulePng), encode(r.image)); }
+			}
 			if (d !== null && d.count > 0) {
 				row.diff = `${app}/${s.id}.diff.png`;
 				writeFileSync(path.join(out, row.diff), encode(d.image));
@@ -926,7 +1064,21 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 	writeFileSync(path.join(out, 'screens.json'), JSON.stringify(record, null, 2) + '\n');
 	const bad = record.apps.flatMap(a => a.samples.filter(x => x.refused).map(x => `${a.app} "${x.title}" ${x.refused}`));
 	if (bad.length > 0) throw new Error(`screens.json written to ${out}, but some samples could not be shot:\n${bad.join('\n')}`);
+	const same = sameBuildDiffers(record);
+	if (same.length > 0) throw new Error(`screens.json written to ${out}, but one build pictured against itself differs (${record.beforeChrome ? '#317: the build pictured in two browsers' : '#169: the same build'} must give the same pixels):\n${same.join('\n')}`);
 	return record;
+}
+
+/**
+ * When both sides of a record are the same commit (`--root . --before .`, #169's determinism run), the pairs whose
+ * pictures differ, one line each naming the sample and its count (or that it is missing from one side); else none. The
+ * run fails on any: the same build must give the same pixels.
+ * @param record the record `pairs` writes to screens.json
+ */
+export function sameBuildDiffers(record) {
+	if (record.before.commit.sha !== record.after.commit.sha) return [];
+	return record.apps.flatMap(a => a.samples.filter(x => !x.refused && (x.missing || x.differing !== 0))
+		.map(x => `${a.app} "${x.title}": ${x.missing ? `not in the ${x.missing} side` : x.sizes ?? differWords(x.differing)}`));
 }
 
 /**
@@ -938,8 +1090,9 @@ async function pairs(opt, root, before, { chrome, flags, timeout }, log) {
 export async function run(argv, log = () => {}) {
 	const opt = options(argv);
 	const root = path.resolve(opt.root), before = opt.before === null ? null : path.resolve(opt.before);
-	const chrome = opt.chrome, timeout = Number(opt.timeout) * 1000;
-	if (!existsSync(chrome)) throw new Error(`no Chrome at ${chrome}: give --chrome <path> or set CHROME`);
+	const chrome = opt.chrome ?? findChrome().chrome, timeout = Number(opt.timeout) * 1000;
+	if (!existsSync(chrome)) throw new Error(`no browser at ${chrome}: give --chrome <path> or set CHROME`);
+	if (opt['before-chrome'] !== null && !existsSync(opt['before-chrome'])) throw new Error(`no browser at ${opt['before-chrome']}: give --before-chrome <path> an existing browser`);
 	const flags = opt.flags === null ? GPU_FLAGS : opt.flags.split(/\s+/).filter(f => f !== '');
 	for (const r of before === null ? [ root ] : [ root, before ]) {
 		for (const app of opt.apps) { const why = staleApp(app, r); if (why !== null) throw new Error(`refused: ${why}`); }
@@ -957,7 +1110,7 @@ export async function run(argv, log = () => {}) {
 			const dirty = stateOf(r).dirty;
 			if (dirty.length > 0) throw new Error(`refused: the tree at ${r} has uncommitted changes (${dirty.slice(0, 3).join('; ')}): the pictures must describe one commit`);
 		}
-		return opt.time !== null ? times(opt, root, before, { chrome, flags, timeout }, log) : pairs(opt, root, before, { chrome, flags, timeout }, log);
+		return opt.time !== null ? times(opt, root, before, { chrome, flags, timeout }, log) : pairs(opt, root, before, { chrome, beforeChrome: opt['before-chrome'] ?? chrome, flags, timeout }, log);
 	}
 	const results = [], unstable = [];
 	for (const app of opt.apps) {

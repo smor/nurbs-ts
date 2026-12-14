@@ -60,8 +60,8 @@ describe("engine (src/engine)", function () {
 			kinds[key].should.eql(baseline[key].error != null || baseline[key].view == null ? ["result", "done"] : ["result", "refine", "done"], key);
 			got[key].should.eql(baseline[key], key);
 		});
-		// the first output of each of the 20 fixture documents (the helix frames sample the 20th) is among them
-		hash.FIXTURES.length.should.equal(20);
+		// the first output of each of the 22 fixture documents (the two sketched plates, #323, the 21st and 22nd) is among them
+		hash.FIXTURES.length.should.equal(22);
 		hash.FIXTURES.forEach(function (f) { should(got[f.file + '#' + f.outputs[0]]).not.be.undefined(); });
 	});
 

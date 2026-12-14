@@ -2,6 +2,7 @@ var should = require('should');
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var worker_threads = require('node:worker_threads');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
@@ -16,7 +17,7 @@ var root = path.join(__dirname, '..');
 var fixture = function (n) { return JSON.parse(fs.readFileSync(path.join(root, 'test/fixtures/wires', n + '.graph.json'), 'utf8')); };
 var code;
 before(function () {
-	var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'worker.ts')], bundle : true, format : 'cjs', platform : 'node',
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'editor', 'worker.ts')], bundle : true, format : 'cjs', platform : 'node',
 		write : false, logLevel : 'error', external : ['../src/index.js'] });
 	code = out.outputFiles[0].text;
 });

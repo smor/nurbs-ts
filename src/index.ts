@@ -72,6 +72,8 @@ import { SweptSurface } from "./geom/SweptSurface.js";
 import { Welder, BrepSolid, FaceMesher } from "./solid/Brep.js";
 export type { BrepFace, FaceCut, FaceTessellation } from "./solid/Brep.js";
 import { BrepBoolean } from "./solid/BrepBoolean.js";
+import { RegionGraph } from "./solid/BooleanRegions.js";
+export type { RegionNode, RegionLink, RegionFace, RegionConflict } from "./solid/BooleanRegions.js";
 export type { TrimmedFace, BooleanOptions, BooleanResult } from "./solid/BrepBoolean.js";
 import { ShellBuilder } from "./solid/BrepShell.js";
 import { MassPropertiesOf } from "./solid/MassProperties.js";
@@ -261,6 +263,7 @@ export {
     BrepSolid,
     FaceMesher,
     BrepBoolean,
+    RegionGraph,
     ShellBuilder,
     MassPropertiesOf,
     Clearance,
@@ -409,6 +412,7 @@ export const solid = {
     BrepSolid,
     FaceMesher,
     BrepBoolean,
+    RegionGraph,
     ShellBuilder,
     MassPropertiesOf,
     Clearance,

@@ -7,6 +7,7 @@ import { BrepFace, BrepSolid, FaceCut, FaceMesher, FaceTessellation, Welder } fr
 import { IntersectionCurve, SurfaceIntersect } from "./SurfaceIntersect.js";
 import { IntersectionCertificate } from "./IntersectionCertificate.js";
 import { MeshBVH } from "./MeshBVH.js";
+import { LocalEdges, RegionFace, RegionGraph } from "./BooleanRegions.js";
 import { BrepEdges, DomainSide, SolidEdge } from "./BrepEdges.js";
 import { Fillet, FilletRadius, FilletResult, FilletShape, FilletSide } from "./Fillet.js";
 import { FilletCorner, OpenBlend, ThirdEdge } from "./FilletCorner.js";
@@ -100,6 +101,12 @@ export interface BooleanResult {
         // branches found on no curve)
         certificate? : { pairs : number, proven : number,
                          unproven : Array<{ solids : [number, number], faces : [number, number], unresolved : number, missed : number }> };
+        // pairs of neighbouring regions (and the solid) whose sides break the rule of `RegionGraph`: across an own
+        // edge the same side of every other solid, across a seam with a solid the other side of it. Each is a
+        // region the classification got wrong (#250)
+        regionConflicts : number;
+        // the links between neighbouring regions of one solid, by kind (`RegionLink`)
+        regionLinks : { own : number, seam : number, mixed : number };
     };
 }
 
@@ -651,6 +658,7 @@ export class BrepBoolean {
         // the runs as cuts of their faces; a branch that another one on the same face already traces
         // (two coincident faces crossing a third) cuts that face once
         const traced = BrepBoolean.traced( curves, snap, runs );
+        const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
         runs.forEach( (r, g) => {
             if (r.own) return;
             const c = r.curve, e = curves[r.ci], i = e.solids[0], j = e.solids[1];
@@ -693,9 +701,17 @@ export class BrepBoolean {
         let faceOf : Array<number> = [];
         let cornerUV : Array<[UV, UV, UV] | null> = [];
         let patchXY : Array<[XY, XY, XY] | null> = [];
+        // the regions of every face, and the sides each was given (null: not classified, or on a face of another
+        // solid), for the rule that ties neighbours' sides together (`RegionGraph`)
+        const regionFaces : Array<RegionFace> = [];
+        const regionSides : Array<Array<boolean> | null> = [];
         solids.forEach( (solid, si) => solid.faces.forEach( (face, fi) => {
             const t = FaceMesher.mesh( face, cuts[si][fi], welder );
-            const regions = BrepBoolean.regions( t );
+            const edges = new LocalEdges( t.triangles, t.uv.length );
+            const regions = BrepBoolean.regions( t, edges );
+            regionFaces.push( { solid : si, face : fi, t : t, edges : edges, regions : regions } );
+            const sidesAt = regionSides.length;
+            for (let k = 0; k < regions.length; k++) regionSides.push( null );
             // the regions kept, with their sides; emitted once all are known: twins both kept are dropped (see
             // `FaceTessellation.twins`)
             const keptRegions : Array<{ reg : Array<number>, flip : boolean }> = [];
@@ -718,7 +734,7 @@ export class BrepBoolean {
             // (the face's other regions are kept with the material on one side: a corner filled in has it there too)
             const fills : Array<{ reg : Array<number> }> = [];
             let keptFlip : boolean | null = null;
-            for (const reg of regions) {
+            for (const [ri, reg] of regions.entries()) {
                 // a trimmed face keeps the regions inside its trims (at the middle of the region's largest triangle)
                 if (face.trims != null) {
                     let big = reg[0], ba = -1;
@@ -748,6 +764,7 @@ export class BrepBoolean {
                 // on a face of another solid (coincident faces): just behind the region, that solid is inside where
                 // its face points the same way, outside where it points against; just in front, the reverse
                 const on = BrepBoolean.coincident( face, t, reg, si, solids, weldTol * 50 );
+                if (on.size == 0) regionSides[sidesAt + ri] = inside;
                 const fin = expr( inside.map( (x, k) => k == si ? true : on.has( k ) ? on.get( k ) as boolean : x ) );
                 const fout = expr( inside.map( (x, k) => k == si ? false : on.has( k ) ? !on.get( k ) : x ) );
                 if (runoutTag >= 0) {
@@ -808,9 +825,31 @@ export class BrepBoolean {
         cornerUV = cornerUV.filter( (_, k) => kept( k ) );
         patchXY = patchXY.filter( (_, k) => kept( k ) );
         out.compact(); // drops the same degenerate triangles
+        // the neighbours whose sides disagree with the edge between them: each is a region misclassified
+        // (a tag that names no run, as -1 does, or a run of no curve: not a seam)
+        // a branch that traces another on a face (two coincident faces crossing it) cuts it for both: the regions on
+        // either side of that cut flip with respect to both solids, so the cut carries no rule of one other solid
+        const tracesOn = new Set<string>();
+        for (const t of traced.values()) {
+            const e = slot( curves, t.ci );
+            if (e !== undefined) tracesOn.add( `${ String( t.by ) }:${ String( e.solids[t.k] ) }:${ String( e.faces[t.k] ) }` );
+        }
+        const graph = RegionGraph.build( regionFaces, (s, g) => {
+            const run = slot( runs, g );
+            if (run === undefined || run.own === true) return -1;
+            const e = slot( curves, run.ci );
+            if (e === undefined || e.trim === true || (e.solids[0] != s && e.solids[1] != s)) return -1;
+            const m = e.solids[0] == s ? 0 : 1;
+            if (tracesOn.has( `${ String( run.ci ) }:${ String( s ) }:${ String( e.faces[m] ) }` )) return -1;
+            return m == 0 ? e.solids[1] : e.solids[0];
+        } );
+        const regionConflicts = graph.conflicts( n => regionSides[n] ?? null, solids.length ).length;
+        const regionLinks = { own : 0, seam : 0, mixed : 0 };
+        for (const l of graph.links) regionLinks[l.kind]++;
         return { mesh : out, faces : faces, faceOf : faceOf, cornerUV : cornerUV, patchXY : patchXY, curves : curves, fillets : filletInfo, corners : cornerInfo, report : {
             manifold : out.checkClosedManifold(), volume : out.signedVolume(), intersectionCurves : curves.length, tangentContacts : tangentContacts, maxCurveError : maxErr,
-            fillets : blends.length, filletsFailed : failed, filletsSkipped : skipped, filletsReduced : reduced.count, facePairs : facePairs, certificate : certificate } };
+            fillets : blends.length, filletsFailed : failed, filletsSkipped : skipped, filletsReduced : reduced.count, facePairs : facePairs, certificate : certificate,
+            regionConflicts : regionConflicts, regionLinks : regionLinks } };
     }
 
     // Drop a closed branch that only retraces part of another branch: where a branch ends on a face's edge, the marcher
@@ -1029,8 +1068,9 @@ export class BrepBoolean {
 
     // The sides ("curve:k") of branches that another branch on the same face of the same solid already traces: every
     // point of one lies on the other's polyline (when each lies on the other, the earlier one is kept).
-    private static traced( curves : BooleanResult["curves"], eps : number, runs : Array<{ ci : number, curve : IntersectionCurve, own? : boolean }> ) : Set<string> {
-        const out = new Set<string>();
+    private static traced( curves : BooleanResult["curves"], eps : number, runs : Array<{ ci : number, curve : IntersectionCurve, own? : boolean }> ) : Map<string, { ci : number, k : 0 | 1, by : number }> {
+        // "ci:k" (branch ci on its face k) -> the branch that traces it there
+        const out = new Map<string, { ci : number, k : 0 | 1, by : number }>();
         const near = (p : Point, c : IntersectionCurve) => {
             const n = c.points.length, segs = c.closed ? n : n - 1;
             for (let k = 0; k < segs; k++) {
@@ -1066,7 +1106,7 @@ export class BrepBoolean {
             if (list == null) onFace.set( key, list = [] );
             if (list[list.length - 1] != cj) list.push( cj );
         } } );
-        curves.forEach( (e, ci) => { for (let k = 0; k < 2; k++) {
+        curves.forEach( (e, ci) => { for (const k of [0, 1] as const) {
             for (const cj of onFace.get( e.solids[k] + ":" + e.faces[k] ) as Array<number>) {
                 const f = curves[cj];
                 if (cj == ci) continue;
@@ -1081,7 +1121,7 @@ export class BrepBoolean {
                 const kept = runs.filter( r => r.ci == cj && !r.own ).map( r => r.curve );
                 if (!e.curve.points.every( p => kept.some( c => near( p, c ) ) )) continue;
                 if (cj > ci && f.curve.closed == e.curve.closed && f.curve.points.every( p => near( p, e.curve ) )) continue;
-                out.add( ci + ":" + k ); break;
+                out.set( ci + ":" + k, { ci : ci, k : k, by : cj } ); break;
             }
         } } );
         return out;
@@ -1793,7 +1833,8 @@ export class BrepBoolean {
     // Two branches on one face that lie along each other for a stretch of their length, and no further (two pockets of
     // one depth that overlap, their sides in one plane: each side's branch with the plate's bottom runs along the
     // other's where the sides overlap, #120), are sampled each on its own: the face takes the points of both and the
-    // face across the stretch only those of one. Each takes the other's points along the stretch, so both have them all.
+    // face across the stretch only those of one. Each takes the other's points along the stretch, so both have them all;
+    // where each has its own sample within eps of the other's, the later branch takes the earlier one's (#284).
     private static sharedStretches( solids : Array<BrepSolid>, curves : BooleanResult["curves"], eps : number ) : void {
         const boxes = curves.map( e => {
             const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -1809,6 +1850,7 @@ export class BrepBoolean {
         const indexed = curves.map( e => ({ B : e, index : new SegmentIndex( ring( e.curve ) ) }) );
         const along = (index : SegmentIndex, p : Point) => index.near( p, 2 * eps ).some( c => BrepBoolean.chordDistance( c.a, c.b, p ) < eps );
         const adds : Array<{ to : number, p : Point, uvA : UV, uvB : UV }> = [];
+        const twins : Array<{ c : IntersectionCurve, p : Point, uvA : UV, uvB : UV, q : Point }> = [];
         curves.forEach( (A, ia) => indexed.forEach( ({ B, index }, ib) => {
             // (a branch along an edge of a solid made from a shell takes the edge's points in alongEdges, between its
             // corners; here an edge only takes a branch's, as where pockets cut one after another overlap)
@@ -1822,7 +1864,15 @@ export class BrepBoolean {
             const side = keys[ib].indexOf( keys[ia][shared] );
             const other = solids[B.solids[1 - side]].faces[B.faces[1 - side]];
             P.forEach( (p, k) => {
-                if (!on[k] || B.curve.points.some( q => Vec.dist( p, q ) < eps )) return;
+                if (!on[k]) return;
+                // a point of B's within eps of p: both sampled the stretch there on their own. Neither takes the
+                // other's point, which is too close to its own, so the face across the stretch from one would not
+                // share that point with the face along it (#284, fault 2). One sample is enough: the later branch
+                // takes the earlier one's in place of its own, the nearest (not on a trim, whose points its edge's
+                // faces share)
+                let twin : Point | undefined, twinD = eps;
+                for (const q of B.curve.points) { const d = Vec.dist( p, q ); if (d < twinD) { twin = q; twinD = d; } }
+                if (twin !== undefined && (ib < ia || B.trim || Vec.dist( p, twin ) == 0)) return;
                 // on a stretch: a neighbour on it too
                 const prev = k > 0 ? k - 1 : A.curve.closed ? n - 1 : -1, next = k + 1 < n ? k + 1 : A.curve.closed ? 0 : -1;
                 // and running along it, not across it at a shallow angle (two pockets' sides crossing near a corner,
@@ -1850,9 +1900,20 @@ export class BrepBoolean {
                 const uvO = SurfaceIntersect.project( other.surface, p, 12, (side == 0 ? B.curve.uvB : B.curve.uvA)[nearest] );
                 if (Vec.dist( BrepBoolean.eval( other.surface, uvO ), p ) > eps) return;
                 const same : UV = [uvS[0], uvS[1]];
-                adds.push( { to : ib, p : [p[0], p[1], p[2]], uvA : side == 0 ? same : uvO, uvB : side == 0 ? uvO : same } );
+                const uvA = side == 0 ? same : uvO, uvB = side == 0 ? uvO : same;
+                if (twin !== undefined) twins.push( { c : B.curve, p : p.slice(), uvA : uvA, uvB : uvB, q : twin } );
+                else adds.push( { to : ib, p : p.slice(), uvA : uvA, uvB : uvB } );
             } );
         } ) );
+        // a twin replaced only where it is an inner sample of its branch alone: not an end, a corner shared with
+        // another branch, nor a point on a seam
+        const owners = new Map<Point, number>();
+        for (const e of curves) for (const q of e.curve.points) owners.set( q, (owners.get( q ) || 0) + 1 );
+        for (const a of twins) {
+            const c = a.c, j = c.points.indexOf( a.q ), n = c.points.length;
+            if (j < 0 || (!c.closed && (j == 0 || j == n - 1)) || owners.get( a.q ) != 1 || c.seamA[j] != 0 || c.seamB[j] != 0) continue;
+            c.points[j] = a.p; c.uvA[j] = a.uvA; c.uvB[j] = a.uvB;
+        }
         for (const a of adds) {
             const c = curves[a.to].curve;
             if (c.points.some( q => Vec.dist( q, a.p ) < eps )) continue;
@@ -2025,27 +2086,41 @@ export class BrepBoolean {
     // tessellation's own vertices, a planar triangulation of the domain in which every cut is a run of edges; on the
     // domain's sides it is by the welded vertex ids, so that regions continue across periodic seams. (Welded ids
     // everywhere would join the two sides of a cut wherever two of its points are close enough to weld into one.)
-    public static regions( t : FaceTessellation ) : Array<Array<number>> {
+    public static regions( t : FaceTessellation, edges : LocalEdges = new LocalEdges( t.triangles, t.uv.length ) ) : Array<Array<number>> {
         const parent = t.triangles.map( (_, k) => k );
         const find = (x : number) : number => { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
-        const key = (a : number, b : number) => a < b ? a + "," + b : b + "," + a;
+        // an edge as one number, a < b: a·n + b, with n above every index (local points, or welded ids); edges along a
+        // side of the domain are matched by their welded ids, the others by the face's own points, each in a map of its own
+        const n = t.uv.length;
+        let w = 1;
+        for (const id of t.ids) w = Math.max( w, id + 1 );
+        const key = (a : number, b : number, m : number) => a < b ? a * m + b : b * m + a;
         const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
         for (const p of t.uv) for (let k = 0; k < 2; k++) { lo[k] = Math.min( lo[k], p[k] ); hi[k] = Math.max( hi[k], p[k] ); }
-        const onSide = (a : number, b : number) => [0, 1].some( k => [lo[k], hi[k]].some( x => t.uv[a][k] == x && t.uv[b][k] == x ) );
-        const cutLocal = new Set<string>(), cutWelded = new Set<string>();
-        for (const e of t.cutEdges) { cutLocal.add( key( e[0], e[1] ) ); cutWelded.add( key( t.ids[e[0]], t.ids[e[1]] ) ); }
-        const byEdge = new Map<string, number>();
-        t.triangles.forEach( (tri, k) => {
-            for (let e = 0; e < 3; e++) {
-                const i = tri[e], j = tri[(e + 1) % 3];
-                const a = t.ids[i], b = t.ids[j];
-                if (a == b) continue;
-                const side = onSide( i, j );
-                const kk = side ? "w" + key( a, b ) : key( i, j );
-                if (side ? cutWelded.has( key( a, b ) ) : cutLocal.has( kk )) continue;
-                const other = byEdge.get( kk );
-                if (other == null) byEdge.set( kk, k ); else parent[find( k )] = find( other );
+        const onSide = (a : number, b : number) => {
+            const [ua, va] = t.uv[a], [ub, vb] = t.uv[b];
+            return (ua == lo[0] && ub == lo[0]) || (ua == hi[0] && ub == hi[0]) || (va == lo[1] && vb == lo[1]) || (va == hi[1] && vb == hi[1]);
+        };
+        const cutLocal = new Set<number>(), cutWelded = new Set<number>();
+        for (const e of t.cutEdges) { cutLocal.add( key( e[0], e[1], n ) ); cutWelded.add( key( t.ids[e[0]], t.ids[e[1]], w ) ); }
+        // the triangles on one edge join: by local edge (`edges`, in triangle order), or by welded
+        // ids for an edge along a side; none across a cut. The partition does not depend on the order of the joins
+        const byWelded = new Map<number, number>();
+        edges.forEach( (i, j, on) => {
+            const a = t.ids[i], b = t.ids[j];
+            if (a == b) return;
+            if (onSide( i, j )) {
+                const kk = key( a, b, w );
+                if (cutWelded.has( kk )) return;
+                for (const k of on) {
+                    const other = byWelded.get( kk );
+                    if (other == null) byWelded.set( kk, k ); else parent[find( k )] = find( other );
+                }
+                return;
             }
+            if (cutLocal.size > 0 && cutLocal.has( key( i, j, n ) )) return;
+            let f = -1;
+            for (const k of on) if (f < 0) f = k; else parent[find( k )] = find( f );
         } );
         const groups = new Map<number, Array<number>>();
         t.triangles.forEach( (tri, k) => {
@@ -2217,8 +2292,9 @@ export class BrepBoolean {
                          hi : [0, 1, 2].map( c => Math.max( P[0][c], P[1][c], P[2][c] ) + margin[L] ) as Point };
             } );
             const visit = (group : typeof tri) : void => {
-                const lo = [0, 1, 2].map( c => Math.min( ...group.map( g => g.lo[c] ) ) ) as Point;
-                const hi = [0, 1, 2].map( c => Math.max( ...group.map( g => g.hi[c] ) ) ) as Point;
+                // a fold, not `Math.min( ...array )`: a spread puts one argument per triangle on the stack (#312)
+                const lo = [0, 1, 2].map( c => group.reduce( (m, g) => Math.min( m, g.lo[c] ), Infinity ) ) as Point;
+                const hi = [0, 1, 2].map( c => group.reduce( (m, g) => Math.max( m, g.hi[c] ), -Infinity ) ) as Point;
                 if (!test( L, lo, hi )) return;
                 if (group.length == 1) {
                     for (let c = 0; c < 3; c++) { out.min[c] = Math.min( out.min[c], lo[c] ); out.max[c] = Math.max( out.max[c], hi[c] ); }

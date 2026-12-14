@@ -2,7 +2,7 @@
   "version": 2,
   "meta": {
     "name": "Art nouveau vase",
-    "description": "A revolved body with a full belly and a flared lip, hollowed by a revolve that follows it at the wall thickness, and two whiplash handles"
+    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall"
   },
   "nodes": {
     "h": {
@@ -73,13 +73,6 @@
       },
       "label": "Lift the cavity"
     },
-    "vessel": {
-      "type": "boolean/difference",
-      "in": {
-        "from": "@body",
-        "minus": "@cavity"
-      }
-    },
     "handle": {
       "type": "freeform/pipe",
       "label": "Whiplash handle",
@@ -107,12 +100,21 @@
         "b": "@handle2"
       }
     },
-    "vase": {
+    "withHandles": {
       "type": "boolean/union",
       "in": {
-        "a": "@vessel",
+        "a": "@body",
         "b": "@handles"
-      }
+      },
+      "label": "Body and handles"
+    },
+    "vase": {
+      "type": "boolean/difference",
+      "in": {
+        "from": "@withHandles",
+        "minus": "@cavity"
+      },
+      "label": "Hollowed"
     }
   },
   "outputs": {
@@ -160,10 +162,6 @@
         "x": 300,
         "y": 690
       },
-      "vessel": {
-        "x": 600,
-        "y": 0
-      },
       "handle2": {
         "x": 600,
         "y": 230
@@ -172,8 +170,12 @@
         "x": 600,
         "y": 460
       },
-      "vase": {
+      "withHandles": {
         "x": 900,
+        "y": 0
+      },
+      "vase": {
+        "x": 1200,
         "y": 0
       }
     }

@@ -9,8 +9,8 @@
   },
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc -p . && tsc -b packages/constraints packages/sketch",
-    "typecheck": "tsc --noEmit -p . && tsc -b packages/constraints packages/sketch",
+    "build": "tsc -b packages/constraints packages/sketch && node scripts/bundle-packages.mjs && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p .",
     "layers": "node scripts/check-layers.mjs",
     "lint": "eslint . --max-warnings $npm_package_config_maxLintWarnings",
     "test": "npm run build && mocha",
@@ -36,7 +36,9 @@
     "cycles": "depcruise src",
     "editor": "node editor/build.mjs",
     "schema": "node scripts/schema.mjs",
-    "check-page": "node scripts/check-page/build.mjs"
+    "check-page": "node scripts/check-page/build.mjs",
+    "speed:nightly": "node scripts/speed/nightly.mjs",
+    "speed:map": "node scripts/speed/map.mjs"
   },
   "keywords": [
     "NURBS",
@@ -89,6 +91,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./sketch": {
+      "types": "./dist/sketch/index.d.ts",
+      "import": "./dist/sketch/index.js"
+    },
+    "./constraints": {
+      "types": "./dist/constraints/index.d.ts",
+      "import": "./dist/constraints/index.js"
     },
     "./schema/*": "./schema/*"
   },
