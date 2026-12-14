@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "meta": {
+    "name": "Plate with a bore",
+    "description": "Fixture for the check page's configurator (#411, test/testCheckPage.cjs): two number inputs, one with a range in view.params and one without, and a formula node, which is not an input."
+  },
+  "nodes": {
+    "w": { "type": "number", "in": { "value": 40 }, "label": "Width" },
+    "r": { "type": "number", "in": { "value": 6 }, "label": "Bore radius" },
+    "h": { "type": "number", "in": { "value": "w / 4" }, "label": "Height" },
+    "plate": { "type": "primitive/box", "in": { "width": "@w", "depth": 30, "height": "@h" } },
+    "boreShape": { "type": "primitive/cylinder", "in": { "radius": "@r", "height": "h + 4" } },
+    "bore": { "type": "transform/move", "in": { "of": "@boreShape", "z": -2 } },
+    "cut": { "type": "boolean/difference", "in": { "from": "@plate", "minus": "@bore" } }
+  },
+  "outputs": { "part": "@cut" },
+  "view": { "params": { "w": { "min": 20, "max": 80, "step": 1, "unit": "mm" } } }
+}

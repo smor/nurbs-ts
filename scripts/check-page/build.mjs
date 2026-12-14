@@ -4,6 +4,11 @@
 //   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--times times.json] [--screens screens.json] doc.graph.json[:outs] ...
 //   npm run check-page -- --texts texts.json --out page.html --data data.json [--gate-log gate.log]
 //
+// `--configurator <doc.graph.json[:output]>` (repeatable, #411) adds the band in which each such document is built live in
+// the browser, with one slider per number input, by this build and by the `--before` build side by side: each build's
+// library is bundled into the page (configurator-worker.mjs) and run in a worker. The band stores no mesh, and the page's
+// size is printed. With the first form the documents named without an option may then be left out.
+//
 // With either form: `--explain <explain.json> [--require-explained]` puts each pair's written cause and trace under it
 // and, with --require-explained, refuses to build while a pair with a differing pixel has none or an explanation names a
 // pair with none (#195, D-31); `--rule-demo` adds the band that shows the owner's pixel rule (a) computed on four
@@ -16,12 +21,12 @@
 //     "howToTry": { "intro", "commands", "then" }, "labels": { "<output>": "<name shown>" } }
 // Every value is shown as text: the page sets it with textContent, and the JSON is escaped so that no value can
 // close the script element that carries it.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
-import { commitOf, parseGateLog, run } from './data.mjs';
+import { commitOf, inside, parseDocArg, parseGateLog, run } from './data.mjs';
 import { EDGE_STEP, LEVELS, compareRule, decode, diff, encode, ruleDemo } from './png.mjs';
 import { ruleCounts, timeRow } from './screens.mjs';
 import { SELF_TEST_TOL, balanced, order, orderOf, selfTestVerdict } from './speed.mjs';
@@ -78,22 +83,103 @@ export function inlineScript(text) {
 }
 
 /**
+ * One build's library for the configurator (#411): esbuild on configurator-worker.mjs, its import of the library
+ * (`../../dist/index.js`) pointed at `<root>/dist/index.js`, as a minified IIFE for a worker. The metafile is checked: every input under a
+ * `dist/` folder must lie inside that root (its own dist/, or its packages' dist/, which the library imports since #323), so the page never runs one build's library under the other's name. Returns the
+ * bundle's text and its size in bytes (UTF-8).
+ * @param root the build's root (its dist/ built: `npm run build`)
+ */
+export async function configuratorBundle(root) {
+	root = path.resolve(root);
+	const index = path.join(root, 'dist', 'index.js');
+	if (!existsSync(index)) throw new Error(`refused: ${root} has no build (dist/index.js): run npm run build there`);
+	const entry = path.join(here, 'configurator-worker.mjs');
+	const library = { name: 'library', setup(b) { b.onResolve({ filter: /^\.\.\/\.\.\/dist\/index\.js$/ }, a => a.importer === entry ? { path: index } : undefined); } };
+	const result = await build({ entryPoints: [ entry ], plugins: [ library ], bundle: true, format: 'iife', minify: true,
+		write: false, metafile: true, platform: 'browser', target: 'es2020', logLevel: 'silent', absWorkingDir: root });
+	for (const input of Object.keys(result.metafile.inputs)) {
+		const abs = path.resolve(root, input);
+		if (abs.split(path.sep).includes('dist') && !abs.startsWith(root + path.sep)) throw new Error(`refused: the library bundled for ${root} reads ${abs}, another build's file`);
+	}
+	const text = inlineScript(result.outputFiles[0].text);
+	return { text, bytes: Buffer.byteLength(text) };
+}
+
+/** The configurator band's own script (configurator-page.mjs, with the editor's range rules), bundled for the page. */
+export async function configuratorUi() {
+	const result = await build({ entryPoints: [ path.join(here, 'configurator-page.mjs') ], bundle: true, format: 'iife', globalName: 'Configurator', minify: true,
+		write: false, platform: 'browser', target: 'es2020', logLevel: 'silent' });
+	return inlineScript(result.outputFiles[0].text);
+}
+
+/**
+ * The page's size in bytes, written in the page itself: the data holds this placeholder, of fixed length, which `page`
+ * replaces with the number padded with spaces to the same length, so the size it states is the page's exact size.
+ */
+export const PAGE_BYTES = '__PAGE_BYTES________';
+
+/**
+ * The configurator band (#411): its data for the page (`items`, each a document as it is in the repository with its
+ * output; `builds`, the commit of each side; `sizes`) and what goes into the page beside the data (`libs`, each build's
+ * bundled library; `ui`, the band's script). No mesh is stored: the documents are built in the browser.
+ * @param {{ root: string, before?: string | null, docs: string[] }} o the build's root, the before build's root, and the
+ *   documents (`path[:output]`, inside the repository; the first output when none is named)
+ */
+export async function configurator({ root, before = null, docs }) {
+	root = path.resolve(root);
+	const items = docs.map(parseDocArg).map(d => {
+		const file = inside(root, d.path), doc = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
+		const outputs = Object.keys(doc.outputs || {});
+		if (d.outputs.length > 1) throw new Error(`refused: --configurator takes one output per document (${d.path} names ${d.outputs.length})`);
+		const output = d.outputs[0] ?? outputs[0];
+		if (output === undefined || !outputs.includes(output)) throw new Error(`refused: ${file} has no output ${output === undefined ? 'at all' : output}`);
+		return { file, name: doc.meta && doc.meta.name || file, output, doc };
+	});
+	const sides = [ [ 'after', root ], ...(before ? [ [ 'before', path.resolve(before) ] ] : []) ];
+	const libs = {}, bundles = {}, builds = [];
+	for (const [ side, r ] of sides) {
+		const b = await configuratorBundle(r);
+		libs[side] = b.text; bundles[side] = b.bytes;
+		builds.push({ side, commit: commitOf(r) });
+	}
+	// the before build first, on the left
+	builds.reverse();
+	const ui = await configuratorUi();
+	return { data: { items, builds, sizes: { bundles, docs: Buffer.byteLength(scriptJson(items)), ui: Buffer.byteLength(ui), page: PAGE_BYTES } }, libs, ui };
+}
+
+/** The scripts the configurator band puts in the page: each build's library as text for its worker, then the band's script. */
+function configuratorScripts({ libs, ui }) {
+	return [ ...Object.entries(libs).map(([ side, text ]) => `<script type="text/plain" id="cfg-lib-${side}">${text}</script>`),
+		`<script>${ui}</script>`,
+		'<script>\n{ const C = JSON.parse(document.getElementById(\'data\').textContent).data.configurator; const libs = {}; for (const b of C.builds) libs[b.side] = document.getElementById(\'cfg-lib-\' + b.side).textContent; Configurator.start(C, libs, JSON.parse(document.getElementById(\'data\').textContent).texts.labels || {}); }\n</script>' ].join('\n');
+}
+
+/**
  * The page: the template with the data and texts put in. `viewer` is the bundled scene viewer (`bundleSceneViewer()`),
  * needed when the data has a `sceneFile`: it is put in as the text of an inline script (`inlineScript`). It was a
  * base64 `data:` URL before, which claude.ai's content security policy refuses for scripts (only inline scripts and
  * a few CDNs may run there), so the published page showed "the glTF viewer did not load".
  */
-export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null) {
+export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null, configured = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
-	for (const [ name, on ] of [ [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	if (data && data.configurator && configured === null) throw new Error('the data has a configurator: give its libraries and script (configurator())');
+	for (const [ name, on ] of [ [ 'configurator', !!(data && data.configurator) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
 		__TITLE__: () => escapeHtml(texts.title || 'Check page'),
 		__DATA__: () => scriptJson({ data, texts }),
 		__VIEWER__: () => inlineScript(viewer || ''),
+		__CONFIGURATOR__: () => configured === null ? '' : configuratorScripts(configured),
 	};
-	return template.replace(/__TITLE__|__DATA__|__VIEWER__/g, k => put[k]());
+	const html = template.replace(/__TITLE__|__DATA__|__VIEWER__|__CONFIGURATOR__/g, k => put[k]());
+	if (!(data && data.configurator)) return html;
+	// the configurator states the page's size: the placeholder in the data becomes the size, padded to its own length
+	const at = html.indexOf(PAGE_BYTES);
+	if (at < 0 || html.indexOf(PAGE_BYTES, at + 1) >= 0) throw new Error('the page holds the size placeholder other than once');
+	const bytes = String(Buffer.byteLength(html)).padEnd(PAGE_BYTES.length, ' ');
+	return html.slice(0, at) + bytes + html.slice(at + PAGE_BYTES.length);
 }
 
 /**
@@ -285,10 +371,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 	try {
 		const argv = process.argv.slice(2), rest = [];
 		const opt = { texts: null, out: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null };
+		const configured = [];
 		const flags = { 'require-explained': false, 'rule-demo': false };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
-			if (argv[i].startsWith('--') && k in flags) flags[k] = true;
+			if (argv[i] === '--configurator') configured.push(argv[++i]);
+			else if (argv[i].startsWith('--') && k in flags) flags[k] = true;
 			else if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
 			else rest.push(argv[i], ...(argv[i] === '--before' || argv[i] === '--root' || argv[i] === '--scene-file' ? [ argv[++i] ] : []));
 		}
@@ -299,7 +387,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			const at = rest.indexOf('--root'), root = path.resolve(at >= 0 ? rest[at + 1] : process.cwd());
 			const why = reuseRefusal(data, commitOf(root).sha);
 			if (why !== null) throw new Error(`refused: ${why}`);
-		} else data = (await run(rest)).data;
+		} else data = (await run(rest, { docsOptional: configured.length > 0 })).data;
+		let cfg = null;
+		if (configured.length > 0) {
+			const at = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
+			cfg = await configurator({ root: at('--root') ?? process.cwd(), before: at('--before'), docs: configured });
+			data.configurator = cfg.data;
+		}
 		if (opt['gate-log']) data.gate = { ...parseGateLog(readFileSync(opt['gate-log'], 'utf8')), log: path.basename(opt['gate-log']) };
 		if (opt.speed) data.speed = speedData(opt.speed);
 		if (opt.times) data.times = timesData(opt.times);
@@ -317,8 +411,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		} else for (const line of ruleFailures([ data.screens, data.sameTwice ].filter(b => b))) console.error(`warning: ${line}`);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
-		writeFileSync(opt.out, page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null));
+		const html = page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null, cfg);
+		writeFileSync(opt.out, html);
 		console.error(`check page written to ${opt.out} (commit ${data.commit.short})`);
+		if (cfg !== null) {
+			const k = n => `${(n / 1024).toFixed(0)} KB`, z = cfg.data.sizes;
+			console.error(`page size: ${k(Buffer.byteLength(html))} (${Buffer.byteLength(html)} bytes); configurator: ${cfg.data.builds.map(b => `${b.side} library ${k(z.bundles[b.side])}`).join(', ')}, documents ${k(z.docs)}, band script ${k(z.ui)}`);
+		}
 	} catch (e) {
 		console.error(e.message);
 		process.exit(1);
