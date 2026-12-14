@@ -4,8 +4,8 @@
 //   node scripts/speed/map.mjs [--root <root>] [--only <title>] --out map.json
 //
 // Each sample is read in a Node process of its own (`--child`), on the build at <root>, as the speed table drives it: an
-// engine client in the same realm (`EngineClient.local`), the document evaluated once, then edited twice to values never
-// evaluated before (the number the speed table edits: speed.mjs's `findEdit`, or the one SAMPLE_SETTINGS names). V8's
+// engine client in the same realm (`EngineClient.local`), the document evaluated once, then edited twice to values just past
+// the table's own (the number the speed table edits: speed.mjs's `findEdit`, or the one SAMPLE_SETTINGS names). V8's
 // precise coverage (the inspector's Profiler domain, call counts per function) is taken, and its counters reset, after
 // the first evaluation, so only what the edits ran counts: a file whose code the unchanged part of the document ran
 // once, and that the cache then answers, cannot change the time of an edit. A file counts when one of its functions ran
@@ -23,6 +23,13 @@ import * as speed from '../check-page/speed.mjs';
 import { MAP_VERSION, SAMPLE_SETTINGS } from './select.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The values the map's edits use are k = MAP_FIRST_VALUE + 1 and + 2 (the factor 1 + k/1000): just past the table's own
+ * (its two warm-ups 1 and 2, its 42 timed runs 3 to 44, their settling edits 45 to 86), so that the map reads the edit
+ * of the same size as the table times, and the branches it takes, with values new to the engine.
+ */
+export const MAP_FIRST_VALUE = 86;
 
 /** How many edits are read after the first evaluation (two: the first edit after a full evaluation may differ from the rest). */
 export const MAP_EDITS = 2;
@@ -79,7 +86,7 @@ async function child(root, title) {
 		if (refused(first)) throw new Error(`refused: ${refused(first).error}`);
 		await session.post('Profiler.takePreciseCoverage');
 		for (let k = 1; k <= MAP_EDITS; k++) {
-			const rs = await view.run({ doc: speed.editedDocument(sample.doc, keys, 900 + k), shelf });
+			const rs = await view.run({ doc: speed.editedDocument(sample.doc, keys, MAP_FIRST_VALUE + k), shelf });
 			if (refused(rs)) throw new Error(`the edit was refused: ${refused(rs).error}`);
 		}
 		const files = filesRun(root, await session.post('Profiler.takePreciseCoverage'));
@@ -116,7 +123,9 @@ export async function makeMap(root, { only = null, log = () => {} } = {}) {
 		samples[t] = await readSample(root, t);
 		log(`map: ${t}: ${samples[t].error ? `no map (${samples[t].error})` : `${samples[t].files.length} source files`} in ${Math.round((Date.now() - t0) / 1000)} s`);
 	}
-	const commit = execFileSync('git', [ 'rev-parse', 'HEAD' ], { cwd: root, encoding: 'utf8' }).trim();
+	// without the variables a git hook sets (the pre-push gate runs this): GIT_DIR would name the hook's repository
+	const env = Object.fromEntries(Object.entries(process.env).filter(([ k ]) => !k.startsWith('GIT_')));
+	const commit = execFileSync('git', [ 'rev-parse', 'HEAD' ], { cwd: root, encoding: 'utf8', env }).trim();
 	return { version: MAP_VERSION, commit, made: new Date().toISOString(), samples };
 }
 

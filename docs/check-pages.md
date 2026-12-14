@@ -569,7 +569,7 @@ never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/night
 3. **Chooses the samples** (`scripts/speed/select.mjs`). The coverage map (`scripts/speed/map.mjs`, `npm run
    speed:map`) records, for each editor sample, the source files its edit runs: each sample in a process of its own, as
    the table drives it, the document evaluated once, then V8's precise coverage (call counts per function) reset and
-   two edits made to new values of the number the table edits; a file counts when one of its functions ran during
+   two edits made to the number the table edits, by factors just past the table's own (1.087 and 1.088); a file counts when one of its functions ran during
    the edits, `dist/<p>.js` standing for `src/<p>.ts`. The map of tonight's main is made once per commit
    (`.cache/speed-nightly/map-<sha>.json`). A sample is timed when a file that changed since the last timed night is in
    its files in the map of either commit; the others are listed as skipped, with the reason. Every sample is timed when
@@ -602,7 +602,7 @@ For a change under `src/` or `packages/`, `gate:fast` ends, after green tests, w
 change touches against its merge base (`scripts/speed/quick.mjs`). It never fails the gate and is stopped at 120 s.
 It skips itself, saying why, while a heavy job runs (the load is not read: the gate's own tests have just raised
 it), when there is no coverage map yet, or when the build's settings changed. It builds the merge base once
-(`.claude/speed-quick/<sha>`, with this tree's `node_modules` linked in), picks the touched samples whose edit the map
+(`.claude/speed-quick/<sha>`, with this tree's `node_modules` linked in, the 3 newest kept), picks the touched samples whose edit the map
 times under 600 ms, quickest first, as many as fit, and times each with its self-test, 8 runs over 4 pairs of fresh
 processes. It shows a large change (a few percent) at once; it is a hint, and the nightly table is the verdict.
 
@@ -613,7 +613,9 @@ processes. It shows a large change (a few percent) at once; it is a hint, and th
 - **The map follows the code an edit runs, not all that can change its time.** A change to code the edit never calls
   but that changes the memory the process holds, or a change to the samples' documents, does not select a sample;
   shared code and the build's settings time every sample for that reason. A file whose functions only run at import,
-  or only in the first evaluation, is not in the map: the cache answers it during an edit.
+  or only in the first evaluation, is not in the map, and neither is a file of constants alone (no function of it runs
+  during an edit, though an edit may read its values): a change to such a file outside `src/core/` and `src/engine/`
+  does not select a sample.
 - **A busy machine delays the verdict.** A refused night, or a sample stopped too often, moves nothing: the next night
   times the changes of both. Workbench cannot yet keep other jobs from starting while the table runs; the table stops and
   restarts its sample instead.

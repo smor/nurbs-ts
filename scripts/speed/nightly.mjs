@@ -276,7 +276,7 @@ export async function nightly(o, deps = {}) {
 		writeFileSync(stateFile, JSON.stringify({ lastTimed: after, at: now().toISOString() }, null, '\t') + '\n');
 		log(`the last timed night is now main ${after.slice(0, 8)}`);
 	} else log(`some samples got no verdict: the next night times the changes since ${before.slice(0, 8)} again`);
-	if (o.rootOf === undefined) pruneBuilds({ main, work, keep: [ after, ...(complete ? [] : [ before ]), ...slowdowns.map(s => s.before) ], env, log });
+	if (o.rootOf === undefined) pruneBuilds({ main, work, keep: [ after, ...(complete ? [] : [ before ]), ...results.filter(x => x.issue !== null).map(x => x.before) ], env, log });
 	record({ before, timed: results, skipped: choice.skipped.map(s => s.title), slower: results.filter(x => x.verdict === 'slower').map(x => x.title) });
 	return 0;
 }

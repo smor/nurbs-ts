@@ -18,7 +18,7 @@
 //    the merge base, QUICK_RUNS runs over QUICK_PROCESSES pairs of fresh processes, --predictable-gc-schedule, a
 //    settling edit before each. The line gives both orders, the balanced value and the self-test's spread.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadSamples, measureSample, orderLine, selfTest } from '../check-page/speed.mjs';
@@ -37,6 +37,20 @@ export const QUICK_BUDGET_S = 110;
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([ k ]) => !k.startsWith('GIT_')));
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: cleanEnv() }).trim();
 const pct = x => `${x >= 0 ? '+' : ''}${(100 * x).toFixed(2)}%`;
+
+/** The file a finished merge-base build holds (ignored by git: the worktree's .git/info is shared, so it is named as a build output). */
+export const QUICK_BUILT = 'dist/.speed-quick-built';
+
+/** How many merge-base builds the quick reading keeps (each lane may be on its own base). */
+export const QUICK_KEEP = 3;
+
+/** Removes all but the `keep` newest merge-base builds under `dir` (worktrees of the repository at `main`). */
+export function pruneQuick(main, dir, keep) {
+	const builds = readdirSync(dir).map(n => path.join(dir, n)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+	for (const d of builds.slice(keep)) {
+		try { git(main, 'worktree', 'remove', '--force', d); } catch { /* not a worktree, or in use */ }
+	}
+}
 
 /** The newest coverage map the nightly table left in `state`, or null. */
 export function newestMap(state) {
@@ -75,12 +89,15 @@ async function run(argv, log) {
 
 	const main = path.dirname(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
 	const before = path.join(main, '.claude', 'speed-quick', base.slice(0, 12));
-	if (!existsSync(path.join(before, 'dist', 'index.js'))) {
+	// a build counts once it finished (QUICK_BUILT, written last): one stopped half-way is made again
+	if (!existsSync(path.join(before, QUICK_BUILT))) {
 		if (!existsSync(path.join(before, '.git'))) git(main, 'worktree', 'add', '-q', '--detach', before, base);
 		if (!existsSync(path.join(before, 'node_modules'))) symlinkSync(path.join(root, 'node_modules'), path.join(before, 'node_modules'));
 		const b = spawnSync('npm', [ 'run', 'build' ], { cwd: before, encoding: 'utf8', env: cleanEnv() });
 		if (b.status !== 0) return log(`no reading: the merge base ${base.slice(0, 8)} does not build`);
+		writeFileSync(path.join(before, QUICK_BUILT), new Date().toISOString() + '\n');
 		log(`built the merge base ${base.slice(0, 8)} in ${Math.round((Date.now() - t0) / 1000)} s`);
+		pruneQuick(main, path.dirname(before), QUICK_KEEP);
 	}
 
 	const map = newestMap(path.join(main, '.cache', 'speed-nightly'));

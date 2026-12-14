@@ -136,6 +136,27 @@ describe('the nightly speed table (#371)', function () {
 		});
 	});
 
+	describe('the coverage map read from a real edit', function () {
+		it('the box\'s edit runs the Boolean and the fillet and not the STEP writer, and a change to the Boolean then times the box @slow', async function () {
+			var M = await mod('speed/map.mjs');
+			var map = await M.makeMap(root, { only : BOX });
+			map.version.should.equal(Sel.MAP_VERSION);
+			map.commit.should.equal(git(root, 'rev-parse', 'HEAD'));
+			var e = map.samples[BOX];
+			should(e.error).be.undefined();
+			e.edit.should.equal('nodes.h.in.value');
+			e.ms.should.be.above(0);
+			// what a box less a cone, rounded must run, and what an edit of it cannot (the STEP writer runs on export only)
+			[ 'src/solid/BrepBoolean.ts', 'src/solid/Fillet.ts', 'src/engine/Engine.ts', 'src/model/Graph.ts' ].forEach(function (f) { e.files.should.containEql(f); });
+			e.files.should.not.containEql('src/io/Step.ts');
+			e.files.forEach(function (f) { fs.existsSync(path.join(root, f)).should.be.true(f); });
+			// the real map, as both nights' maps: the Boolean times the box, the STEP writer does not
+			var both = { before : map, after : map }, commits = { before : map.commit, after : map.commit };
+			Sel.select({ titles : [ BOX ], changed : [ 'src/solid/BrepBoolean.ts' ], maps : both, commits : commits }).timed.map(function (x) { return x.title; }).should.eql([ BOX ]);
+			Sel.select({ titles : [ BOX ], changed : [ 'src/io/Step.ts' ], maps : both, commits : commits }).skipped.map(function (x) { return x.title; }).should.eql([ BOX ]);
+		});
+	});
+
 	describe('a quiet machine', function () {
 		var procs = [
 			{ pid : 50, ppid : 1, command : '/bin/zsh -lc cd "/repo" && npx --no-install wb nightly; cd .claude/nightly && npm run --silent speed:nightly' },
