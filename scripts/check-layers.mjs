@@ -14,6 +14,9 @@
 // import by name, and which folders of the library's src/ it may import by path. It reads those from the library's
 // build (`../../../dist/core/…`), the path that also works from the package's own dist/ at run time. Which folders of
 // the library may import a workspace package is PACKAGE_USERS; no file of the library reaches into packages/ by path.
+// Since #323 the packages are bundled into the library's dist/ and published under its own name (`nurbs-ts/sketch`, an
+// entry of package.json's exports): src/ imports a workspace package through that self-reference, which counts as the
+// package for PACKAGE_USERS and is not a dependency; its bare scoped name would not resolve once the library is installed.
 //
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 
@@ -82,7 +85,14 @@ function files( dir ) {
 }
 
 // the runtime dependencies: the only packages src/ may import (the scene imports none)
-const DEPENDENCIES = Object.keys( JSON.parse( readFileSync( resolve( SRC, "..", "package.json" ), "utf8" ) ).dependencies ?? {} );
+const MANIFEST = JSON.parse( readFileSync( resolve( SRC, "..", "package.json" ), "utf8" ) );
+const DEPENDENCIES = Object.keys( MANIFEST.dependencies ?? {} );
+
+// the library's self-references to its bundled workspace packages (#323): `<name>/<folder>` -> the package of that folder,
+// for a folder of PACKAGES that package.json exports as `./<folder>`
+const SELF = Object.fromEntries( Object.entries( PACKAGES )
+    .filter( ( [folder] ) => MANIFEST.exports?.[`./${folder}`] != null )
+    .map( ( [folder, p] ) => [`${MANIFEST.name}/${folder}`, p.name] ) );
 
 // Every module specifier of a file, with its offset, read by TypeScript's own parser (typescript is a devDependency): a
 // static import or export with `from`, a bare side-effect import, `import x = require( "…" )`, a dynamic import call, an
@@ -127,6 +137,14 @@ for (const file of files( SRC )) {
         const line = src.slice( 0, index ).split( "\n" ).length;
         if (!spec.startsWith( "." )) {
             const pkg = packageOf( spec );
+            if (pkg == MANIFEST.name) {
+                const own = SELF[spec];
+                if (own == null)
+                    errors.push( `${rel}:${line} imports "${spec}": the library names itself only to import a bundled workspace package (${either( Object.keys( SELF ) )}, docs/packages.md)` );
+                else if (!PACKAGE_USERS[own].includes( layer ))
+                    errors.push( `${rel}:${line} imports the workspace package "${own}" (as "${spec}"): the folders of src/ that may import it: ${either( PACKAGE_USERS[own] )} (docs/packages.md)` );
+                continue;
+            }
             if (WORKSPACE.includes( pkg ) && spec != pkg)
                 errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
             else if (WORKSPACE.includes( pkg ) && !PACKAGE_USERS[pkg].includes( layer ))

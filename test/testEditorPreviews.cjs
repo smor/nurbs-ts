@@ -1,6 +1,7 @@
 var should = require('should');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var budget = require('./support/budget.cjs');
 
 // The 3D drawings of previewed values (editor/previews.ts, #175, D-10): the objects built per type, read from the built three.js
@@ -11,7 +12,7 @@ var budget = require('./support/budget.cjs');
 var root = path.join(__dirname, '..');
 var P, THREE;
 before(function () {
-	var out = esbuild.buildSync({ stdin : { contents : 'export * from "./previews.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "./previews.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
 		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);

@@ -657,7 +657,7 @@ export class BrepBoolean {
 
         // the runs as cuts of their faces; a branch that another one on the same face already traces
         // (two coincident faces crossing a third) cuts that face once
-        const traced = BrepBoolean.traced( curves, snap, runs );
+        const traced = BrepBoolean.traced( solids, curves, snap, runs );
         const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
         runs.forEach( (r, g) => {
             if (r.own) return;
@@ -1060,15 +1060,53 @@ export class BrepBoolean {
 
     // The sides ("curve:k") of branches that another branch on the same face of the same solid already traces: every
     // point of one lies on the other's polyline (when each lies on the other, the earlier one is kept).
-    private static traced( curves : BooleanResult["curves"], eps : number, runs : Array<{ ci : number, curve : IntersectionCurve, own? : boolean }> ) : Map<string, { ci : number, k : 0 | 1, by : number }> {
+    private static traced( solids : Array<BrepSolid>, curves : BooleanResult["curves"], eps : number, runs : Array<{ ci : number, curve : IntersectionCurve, own? : boolean }> ) : Map<string, { ci : number, k : 0 | 1, by : number }> {
         // "ci:k" (branch ci on its face k) -> the branch that traces it there
         const out = new Map<string, { ci : number, k : 0 | 1, by : number }>();
-        const near = (p : Point, c : IntersectionCurve) => {
+        // How far from a segment of a polyline a point still lies on the curve it samples: eps, plus the curve's way
+        // off its chord. For a branch, 5% of the segment: an allowance for the arc between two samples. An edge
+        // of a solid made from a shell (a trim) is the image of the straight segment between its samples in its face's
+        // parameters, so its way off the chord is known: the distance from the chord's middle to the image of the
+        // parameters' middle, nothing on a straight edge. (That image is the face's own boundary; the exact edge, where
+        // it is not an isoline, can differ from it at second order. A branch along an edge usually takes the edge's points
+        // before this, in `alongEdges` and `edgeContacts`.) With 5% there, a branch 1.7e-3 mm beside the straight edge
+        // between a window's side and its rounded corner, where a slot's rounded end just passes the corner's tangent
+        // line (alpha 137 on the batten bracket, #284), counted as running along that edge, and the corner's face
+        // was not cut where the slot's faces were.
+        // (a trim lies on two faces, whose images of its chords differ: a plane's is straight, a cylinder's an arc; so
+        // the sagittas are kept per run and per face)
+        const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
+        const sagittas = new Map<IntersectionCurve, Map<BrepFace, Array<number>>>();
+        const allowance = (c : IntersectionCurve, k : number, length : number, trim : { face : BrepFace, a : boolean } | null) : number => {
+            if (trim == null) return eps + 0.05 * length;
+            const n = c.points.length;
+            let byFace = sagittas.get( c );
+            if (byFace == null) sagittas.set( c, byFace = new Map<BrepFace, Array<number>>() );
+            let list = byFace.get( trim.face );
+            if (list == null) {
+                const D = BrepSolid.domainOf( trim.face ), uv = trim.a ? c.uvA : c.uvB, segs = c.closed ? n : n - 1;
+                list = [];
+                for (let j = 0; j < segs; j++) {
+                    const u0 = slot( uv, j ), u1 = slot( uv, (j + 1) % n ), p0 = slot( c.points, j ), p1 = slot( c.points, (j + 1) % n );
+                    if (u0 == null || u1 == null || p0 == null || p1 == null) { list.push( 0 ); continue; }
+                    const mid = BrepBoolean.eval( trim.face.surface, SurfaceIntersect.lerpUV( D, 0.5, u0, u1 ) );
+                    list.push( Vec.dist( mid, Vec.mul( 0.5, Vec.add( p0, p1 ) ) ) );
+                }
+                byFace.set( trim.face, list );
+            }
+            return eps + (slot( list, k ) ?? 0);
+        };
+        // a trim `g` on face `fi` of solid `si`, which it bounds, and whether its parameters there are uvA; null for a branch
+        const trimOn = (g : BooleanResult["curves"][number] | undefined, si : number, fi : number) : { face : BrepFace, a : boolean } | null => {
+            const solid = slot( solids, si ), face = g != null && g.trim && solid != null ? slot( solid.faces, fi ) : undefined;
+            return g == null || face == null ? null : { face : face, a : g.faces[0] == fi };
+        };
+        const near = (p : Point, c : IntersectionCurve, trim : { face : BrepFace, a : boolean } | null) => {
             const n = c.points.length, segs = c.closed ? n : n - 1;
             for (let k = 0; k < segs; k++) {
                 const a = c.points[k], b = c.points[(k + 1) % n], ab = Vec.sub( b, a ), l2 = Vec.dot( ab, ab );
                 const t = l2 > 0 ? Math.min( 1, Math.max( 0, Vec.dot( Vec.sub( p, a ), ab ) / l2 ) ) : 0;
-                if (Vec.dist( p, Vec.add( a, Vec.mul( t, ab ) ) ) < eps + 0.05 * Math.sqrt( l2 )) return true;
+                if (Vec.dist( p, Vec.add( a, Vec.mul( t, ab ) ) ) < allowance( c, k, Math.sqrt( l2 ), trim )) return true;
             }
             return false;
         };
@@ -1111,8 +1149,10 @@ export class BrepBoolean {
                 // (by its runs, the parts of it inside both its faces' trims: a branch of a face's surface outside its
                 // trims, where a hole in a third solid crosses that plane next to the face, traces nothing, #166)
                 const kept = runs.filter( r => r.ci == cj && !r.own ).map( r => r.curve );
-                if (!e.curve.points.every( p => kept.some( c => near( p, c ) ) )) continue;
-                if (cj > ci && f.curve.closed == e.curve.closed && f.curve.points.every( p => near( p, e.curve ) )) continue;
+                // (a trim, on the face it shares with e: its parameters there are uvA when it is its first face)
+                const trim = trimOn( f, e.solids[k], e.faces[k] );
+                if (!e.curve.points.every( p => kept.some( c => near( p, c, trim ) ) )) continue;
+                if (cj > ci && f.curve.closed == e.curve.closed && f.curve.points.every( p => near( p, e.curve, trimOn( e, e.solids[k], e.faces[k] ) ) )) continue;
                 out.set( ci + ":" + k, { ci : ci, k : k, by : cj } ); break;
             }
         } } );
@@ -1825,7 +1865,8 @@ export class BrepBoolean {
     // Two branches on one face that lie along each other for a stretch of their length, and no further (two pockets of
     // one depth that overlap, their sides in one plane: each side's branch with the plate's bottom runs along the
     // other's where the sides overlap, #120), are sampled each on its own: the face takes the points of both and the
-    // face across the stretch only those of one. Each takes the other's points along the stretch, so both have them all.
+    // face across the stretch only those of one. Each takes the other's points along the stretch, so both have them all;
+    // where each has its own sample within eps of the other's, the later branch takes the earlier one's (#284).
     private static sharedStretches( solids : Array<BrepSolid>, curves : BooleanResult["curves"], eps : number ) : void {
         const boxes = curves.map( e => {
             const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -1841,6 +1882,7 @@ export class BrepBoolean {
         const indexed = curves.map( e => ({ B : e, index : new SegmentIndex( ring( e.curve ) ) }) );
         const along = (index : SegmentIndex, p : Point) => index.near( p, 2 * eps ).some( c => BrepBoolean.chordDistance( c.a, c.b, p ) < eps );
         const adds : Array<{ to : number, p : Point, uvA : UV, uvB : UV }> = [];
+        const twins : Array<{ c : IntersectionCurve, p : Point, uvA : UV, uvB : UV, q : Point }> = [];
         curves.forEach( (A, ia) => indexed.forEach( ({ B, index }, ib) => {
             // (a branch along an edge of a solid made from a shell takes the edge's points in alongEdges, between its
             // corners; here an edge only takes a branch's, as where pockets cut one after another overlap)
@@ -1854,7 +1896,15 @@ export class BrepBoolean {
             const side = keys[ib].indexOf( keys[ia][shared] );
             const other = solids[B.solids[1 - side]].faces[B.faces[1 - side]];
             P.forEach( (p, k) => {
-                if (!on[k] || B.curve.points.some( q => Vec.dist( p, q ) < eps )) return;
+                if (!on[k]) return;
+                // a point of B's within eps of p: both sampled the stretch there on their own. Neither takes the
+                // other's point, which is too close to its own, so the face across the stretch from one would not
+                // share that point with the face along it (#284, fault 2). One sample is enough: the later branch
+                // takes the earlier one's in place of its own, the nearest (not on a trim, whose points its edge's
+                // faces share)
+                let twin : Point | undefined, twinD = eps;
+                for (const q of B.curve.points) { const d = Vec.dist( p, q ); if (d < twinD) { twin = q; twinD = d; } }
+                if (twin !== undefined && (ib < ia || B.trim || Vec.dist( p, twin ) == 0)) return;
                 // on a stretch: a neighbour on it too
                 const prev = k > 0 ? k - 1 : A.curve.closed ? n - 1 : -1, next = k + 1 < n ? k + 1 : A.curve.closed ? 0 : -1;
                 // and running along it, not across it at a shallow angle (two pockets' sides crossing near a corner,
@@ -1882,9 +1932,20 @@ export class BrepBoolean {
                 const uvO = SurfaceIntersect.project( other.surface, p, 12, (side == 0 ? B.curve.uvB : B.curve.uvA)[nearest] );
                 if (Vec.dist( BrepBoolean.eval( other.surface, uvO ), p ) > eps) return;
                 const same : UV = [uvS[0], uvS[1]];
-                adds.push( { to : ib, p : [p[0], p[1], p[2]], uvA : side == 0 ? same : uvO, uvB : side == 0 ? uvO : same } );
+                const uvA = side == 0 ? same : uvO, uvB = side == 0 ? uvO : same;
+                if (twin !== undefined) twins.push( { c : B.curve, p : p.slice(), uvA : uvA, uvB : uvB, q : twin } );
+                else adds.push( { to : ib, p : p.slice(), uvA : uvA, uvB : uvB } );
             } );
         } ) );
+        // a twin replaced only where it is an inner sample of its branch alone: not an end, a corner shared with
+        // another branch, nor a point on a seam
+        const owners = new Map<Point, number>();
+        for (const e of curves) for (const q of e.curve.points) owners.set( q, (owners.get( q ) || 0) + 1 );
+        for (const a of twins) {
+            const c = a.c, j = c.points.indexOf( a.q ), n = c.points.length;
+            if (j < 0 || (!c.closed && (j == 0 || j == n - 1)) || owners.get( a.q ) != 1 || c.seamA[j] != 0 || c.seamB[j] != 0) continue;
+            c.points[j] = a.p; c.uvA[j] = a.uvA; c.uvB[j] = a.uvB;
+        }
         for (const a of adds) {
             const c = curves[a.to].curve;
             if (c.points.some( q => Vec.dist( q, a.p ) < eps )) continue;
@@ -2263,8 +2324,9 @@ export class BrepBoolean {
                          hi : [0, 1, 2].map( c => Math.max( P[0][c], P[1][c], P[2][c] ) + margin[L] ) as Point };
             } );
             const visit = (group : typeof tri) : void => {
-                const lo = [0, 1, 2].map( c => Math.min( ...group.map( g => g.lo[c] ) ) ) as Point;
-                const hi = [0, 1, 2].map( c => Math.max( ...group.map( g => g.hi[c] ) ) ) as Point;
+                // a fold, not `Math.min( ...array )`: a spread puts one argument per triangle on the stack (#312)
+                const lo = [0, 1, 2].map( c => group.reduce( (m, g) => Math.min( m, g.lo[c] ), Infinity ) ) as Point;
+                const hi = [0, 1, 2].map( c => group.reduce( (m, g) => Math.max( m, g.hi[c] ), -Infinity ) ) as Point;
                 if (!test( L, lo, hi )) return;
                 if (group.length == 1) {
                     for (let c = 0; c < 3; c++) { out.min[c] = Math.min( out.min[c], lo[c] ); out.max[c] = Math.max( out.max[c], hi[c] ); }

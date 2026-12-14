@@ -1,6 +1,7 @@
 import { NurbsCurveData, NurbsSurfaceData, Point } from "../core/Data.js";
 import { Divide } from "../eval/Divide.js";
 import { Eval } from "../eval/Eval.js";
+import { Fit } from "../eval/Fit.js";
 import { Make } from "../eval/Make.js";
 import { Modify } from "../eval/Modify.js";
 import { triangulate } from "../eval/Cdt.js";
@@ -9,23 +10,39 @@ import { BrepShell, ShellBuilder, ShellEdge, ShellFace } from "./BrepShell.js";
 import { TriMesh } from "./TriMesh.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { Vec } from "../core/Vec.js";
 
 /** A point of a profile, in mm, in the plane of the profile (x, y). */
 export type ProfilePoint = [number, number];
 
 /**
  * One segment of a profile path, from the current point: a line to `to`, an arc from the current point through `via`
- * to `to`, or a cubic Bézier curve with control points `c1` and `c2` to `to`.
+ * to `to`, a cubic Bézier curve with control points `c1` and `c2` to `to`, or a spline (#415) passing through the
+ * points `through` (none or more) to `to`, the curve of `Fit.throughPoints`, leaving the current point along the
+ * direction `start` and arriving at `to` along `end` when they are given (a sketch's spline). Each is one side face,
+ * however many points a spline has. `id` names its side face
+ * (`{path}.{id}`, decision D4 of #197): a segment keeps its name when others are inserted or removed. Without ids, a
+ * path's segments are named by their rank, 0, 1, ... (the form before #323, which `scripts/convert-profile-ids.mjs`
+ * writes out as ids); a path gives an id to all its segments or to none.
  */
 export type ProfileSegmentSpec =
-    | { type : "line", to : ProfilePoint }
-    | { type : "arc", via : ProfilePoint, to : ProfilePoint }
-    | { type : "cubic", c1 : ProfilePoint, c2 : ProfilePoint, to : ProfilePoint };
+    | { type : "line", to : ProfilePoint, id? : string }
+    | { type : "arc", via : ProfilePoint, to : ProfilePoint, id? : string }
+    | { type : "cubic", c1 : ProfilePoint, c2 : ProfilePoint, to : ProfilePoint, id? : string }
+    | { type : "spline", through : Array<ProfilePoint>, to : ProfilePoint, start? : ProfilePoint, end? : ProfilePoint, id? : string };
 
-/** A closed path: segments from `start`, the last one ending at `start`; or a circle. */
+/**
+ * A closed path: segments from `start`, the last one ending at `start`; or a circle (with an `id` of its own, by default
+ * 0). `name` comes before the segments' ids in the side faces' names: by default `outer` for the outer path and
+ * `hole{i}` for hole i; a sketch's regions are named by the sketch (`boss.sk.a`, #323). Two side faces of one profile
+ * may not end up with the same name.
+ */
 export type ProfilePath =
-    | { kind : "path", start : ProfilePoint, segments : Array<ProfileSegmentSpec> }
-    | { kind : "circle", center : ProfilePoint, r : number };
+    | { kind : "path", start : ProfilePoint, segments : Array<ProfileSegmentSpec>, name? : string }
+    | { kind : "circle", center : ProfilePoint, r : number, id? : string, name? : string };
+
+/** An id of a profile segment or a path's name: letters, digits, `_` and `-` (a rank, `3`, is an id too). */
+const PROFILE_ID = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
 
 /**
  * How the top follows the bottom (#86): turned by `twist` degrees (counter-clockwise, seen from above) and scaled by
@@ -43,17 +60,19 @@ export interface ProfileSpec {
     holes? : Array<ProfilePath>;
 }
 
-// one segment as an exact curve over [0, 1] in the plane z = 0, with the index it had in its path
-interface Piece { curve : NurbsCurveData, index : number }
+// one segment as an exact curve over [0, 1] in the plane z = 0, with the index it had in its path and the name of its
+// side face (`{path}.{id}`)
+interface Piece { curve : NurbsCurveData, index : number, name : string }
 
 /**
  * Exact extrusions of planar profiles along z, as solids of trimmed faces (`ShellBuilder.solid`), so that they are
  * operands of Booleans like any shell.
  *
  * Each segment of a path becomes a side face: a ruled surface over the segment's exact curve (lines, rational arcs and
- * circles, cubic Béziers). The top and bottom are planes trimmed by the paths. Face names: `bottom`, `top`, `outer.k`
- * for the face of the outer path's segment k, `hole{i}.k` for hole i's (both counted from 0; a circle is segment 0).
- * The names follow the segments as given, whichever way round a path runs.
+ * circles, cubic Béziers). The top and bottom are planes trimmed by the paths. Face names: `bottom`, `top`, and
+ * `{path}.{id}` for a segment's side: `outer.k` for the outer path's segment k and `hole{i}.k` for hole i's (both
+ * counted from 0; a circle is segment 0) unless the profile gives paths names and segments ids (#323). The names follow
+ * the segments as given, whichever way round a path runs.
  */
 export class Extrusion {
 
@@ -134,7 +153,7 @@ export class Extrusion {
             const Q = start.map( p => vertices.push( [ca * p[0] - sa * p[1], sa * p[0] + ca * p[1], zt] ) - 1 );
             const side = l.pieces.map( q => {
                 faces.push( { surface : sideOf( q.curve ), sameSense : true, closed : [n == 1, false], loops : [],
-                              source : faces.length, name : l.name + "." + q.index } );
+                              source : faces.length, name : q.name } );
                 return faces.length - 1;
             } );
             // vertical edges: V[k] up the start of piece k, piece k - 1 on its left and piece k on its right
@@ -170,16 +189,23 @@ export class Extrusion {
      * and the holes clockwise, a path of one piece (a circle) split into two halves that keep its name (#122). The
      * extrusion's, and the sweep's (`ProfileSweep`).
      */
-    public static loops( profile : ProfileSpec ) : Array<{ name : string, outer : boolean, pieces : Array<{ curve : NurbsCurveData, index : number }> }> {
+    public static loops( profile : ProfileSpec ) : Array<{ name : string, outer : boolean, pieces : Array<Piece> }> {
         if (profile == null || profile.outer == null) throw new Error( "Extrusion: a profile has an outer path" );
         const paths = [{ path : profile.outer, name : "outer", outer : true }]
             .concat( (profile.holes ?? []).map( (h, i) => ({ path : h, name : "hole" + i, outer : false }) ) );
+        // no two side faces with one name (the names of two paths, or ids, given twice)
+        const named = new Map<string, string>();
+        for (const p of paths) for (const q of Extrusion.pieces( p.path, p.name )) {
+            const was = named.get( q.name );
+            if (was != null && was != p.name) throw new Error( `Extrusion: the ${was} path and the ${p.name} path both name a side "${q.name}"; give their paths other names or their segments other ids` );
+            named.set( q.name, p.name );
+        }
         // the pieces of each path, counter-clockwise for the outer path and clockwise for holes
         return paths.map( p => {
             let pieces = Extrusion.pieces( p.path, p.name );
             const area = Extrusion.area( pieces );
             if (!(Math.abs( area ) > 0)) throw new Error( `Extrusion: the ${p.name} path encloses no area` );
-            if ((area > 0) != p.outer) pieces = pieces.slice().reverse().map( q => ({ curve : Modify.curveReverse( q.curve ), index : q.index }) );
+            if ((area > 0) != p.outer) pieces = pieces.slice().reverse().map( q => ({ curve : Modify.curveReverse( q.curve ), index : q.index, name : q.name }) );
             // a path of one piece (a circle) is split in two halves, exactly: a side face round the whole of it would
             // meet itself along its seam, which the Booleans do not cut against (#122); both halves keep its name
             if (pieces.length == 1) {
@@ -191,7 +217,8 @@ export class Extrusion {
                     const m = 0.5 * (ks[i] + ks[i + 1]);
                     if (Math.abs( m - 0.5 * (a + b) ) < Math.abs( u - 0.5 * (a + b) )) u = m;
                 }
-                pieces = Divide.curveSplit( c, u ).map( h => ({ curve : Extrusion.unit( h ), index : pieces[0].index }) );
+                const whole = pieces[0];
+                pieces = Divide.curveSplit( c, u ).map( h => ({ ...whole, curve : Extrusion.unit( h ) }) );
             }
             return { name : p.name, outer : p.outer, pieces : pieces };
         } );
@@ -311,22 +338,35 @@ export class Extrusion {
         return a;
     }
 
-    // the segments of a path as exact curves over [0, 1] in the plane z = 0
+    // the segments of a path as exact curves over [0, 1] in the plane z = 0, each with the name of its side face: the
+    // path's name (its own, else `name`) and the segment's id (its own, else its rank)
     // (also the revolve's, `Lathe`)
-    public static pieces( path : ProfilePath, name : string ) : Array<{ curve : NurbsCurveData, index : number }> {
+    public static pieces( path : ProfilePath, name : string ) : Array<Piece> {
         const P = (p : ProfilePoint, what : string) : Point => {
             if (!Array.isArray( p ) || p.length != 2 || !isFinite( p[0] ) || !isFinite( p[1] )) throw new Error( `Extrusion: ${name}: ${what} is a point [x, y]` );
             return [p[0], p[1], 0];
         };
         if (path == null) throw new Error( `Extrusion: ${name} is a path` );
+        const ID = (v : unknown, what : string) : string => {
+            if (typeof v != "string" || !PROFILE_ID.test( v )) throw new Error( `Extrusion: ${name}: ${what} is "${String( v )}"; an id or a name holds letters, digits, _ and -` );
+            return v;
+        };
+        const own = path.name == null ? name : ID( path.name, "the path's name" );
         if (path.kind == "circle") {
             const c = P( path.center, "the centre" );
             if (!(path.r > 0)) throw new Error( `Extrusion: ${name}: a circle's radius is positive` );
-            return [{ curve : Extrusion.unit( Make.arc( c, [1, 0, 0], [0, 1, 0], path.r, 0, 2 * Math.PI ) ), index : 0 }];
+            const id = path.id == null ? "0" : ID( path.id, "the circle's id" );
+            return [{ curve : Extrusion.unit( Make.arc( c, [1, 0, 0], [0, 1, 0], path.r, 0, 2 * Math.PI ) ), index : 0, name : own + "." + id }];
         }
         if (path.kind != "path") throw new Error( `Extrusion: ${name}: a path's kind is "path" or "circle"` );
         if (!Array.isArray( path.segments ) || path.segments.length == 0) throw new Error( `Extrusion: ${name}: a path has segments` );
         const out : Array<Piece> = [];
+        // ids: on every segment or on none (then the rank); none given twice
+        const given = path.segments.filter( q => q.id != null ).length;
+        if (given != 0 && given != path.segments.length)
+            throw new Error( `Extrusion: ${name}: ${String( given )} of its ${String( path.segments.length )} segments have an id; give every segment an id, or none (scripts/convert-profile-ids.mjs writes their ranks as ids)` );
+        const ids = path.segments.map( (q, k) => q.id == null ? String( k ) : ID( q.id, `segment ${String( k )}'s id` ) );
+        ids.forEach( (id, k) => { if (ids.indexOf( id ) != k) throw new Error( `Extrusion: ${name}: segments ${String( ids.indexOf( id ) )} and ${String( k )} have the same id "${id}"` ); } );
         const start = P( path.start, "the start" );
         let at = start;
         const n = path.segments.length;
@@ -346,8 +386,23 @@ export class Extrusion {
             else if (s.type == "cubic") {
                 const c1 = P( s.c1, what + "'s c1" ), c2 = P( s.c2, what + "'s c2" );
                 curve = new NurbsCurveData( 3, [0, 0, 0, 0, 1, 1, 1, 1], [at, c1, c2, to].map( p => [p[0], p[1], 0, 1] ) );
-            } else throw new Error( `Extrusion: ${name}: ${what}'s type is "line", "arc" or "cubic"` );
-            out.push( { curve : curve, index : k } );
+            } else if (s.type == "spline") {
+                if (!Array.isArray( s.through )) throw new Error( `Extrusion: ${name}: ${what}'s through is a list of points [x, y]` );
+                const pts = [at, ...s.through.map( (p, i) => P( p, `${what}'s through[${String( i )}]` ) ), to];
+                let prev = at;
+                pts.slice( 1 ).forEach( (p, i) => {
+                    if (Vec.dist( p, prev ) == 0) throw new Error( `Extrusion: ${name}: ${what} goes through one place twice in a row (points ${String( i )} and ${String( i + 1 )})` );
+                    prev = p;
+                } );
+                const dir = (d : ProfilePoint | undefined, end : string) => {
+                    if (d == null) return null;
+                    const v = P( d, `${what}'s ${end} direction` );
+                    if (Vec.norm( v ) == 0) throw new Error( `Extrusion: ${name}: ${what}'s ${end} direction has no length` );
+                    return v;
+                };
+                curve = Fit.throughPoints( pts, dir( s.start, "start" ), dir( s.end, "end" ) );
+            } else throw new Error( `Extrusion: ${name}: ${what}'s type is "line", "arc", "cubic" or "spline"` );
+            out.push( { curve : curve, index : k, name : own + "." + ids[k] } );
             at = to;
         } );
         return out;

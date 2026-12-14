@@ -216,8 +216,8 @@ export class Engine {
         // the outputs of this document are the ones whose scenes stay kept for the view
         const keep = this.keptOf( send, view );
         keep.prune( [...outputNames( doc ), r.output] );
-        // the analysis mesh before the view mesh, as the editor's worker builds them: building the view first changes
-        // the analysis mesh of some results (#220). The result's edges and seams once, when a scene is built; each reply's
+        // the analysis mesh before the view mesh, as the editor's worker builds them: the page can draw it at once (the
+        // view mesh no longer changes it, #220). The result's edges and seams once, when a scene is built; each reply's
         // scene writes them into its own buffer (PD-7)
         const lines = lazyLines( r );
         const sa = partOf( keep.sceneOf( "analysis", r.output, r, () => builtOf( r.output, r, Meshes.analysis( r, REUSE ), lines() ) ) );

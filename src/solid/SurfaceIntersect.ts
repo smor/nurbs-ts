@@ -137,17 +137,30 @@ export class SurfaceIntersect {
         const meshEdge = () => edge >= 0 ? edge : (edge = SurfaceIntersect.meshEdge( ma, mb ));
         if (!coincide) for (const pl of Intersect.meshes( ma, mb )) {
             const pts : Array<Point> = [], ua : Array<UV> = [], ub : Array<UV> = [];
+            // the polyline's last point refined, kept or not: where it is within a fifth of a step of the point
+            // before it, it is not kept, but it is still where the branch ends (unless it is back at the first: below)
+            let last : { point : Point, uvA : UV, uvB : UV } | null = null, kept : { uvA : UV, uvB : UV } | null = null, first : Point | null = null;
             for (const ip of pl) {
                 const r = SurfaceIntersect.refine( A, B, ip.uv0, ip.uv1, tol );
                 if (r == null) continue;
+                last = r;
                 if (pts.length > 0 && Vec.dist( pts[pts.length - 1], r.point ) < step * 0.2) continue;
                 pts.push( r.point ); ua.push( r.uvA ); ub.push( r.uvB );
+                kept = r;
+                if (first == null) first = r.point;
             }
-            if (pts.length < 2) continue;
+            if (pts.length < 2 || last == null || kept == null || first == null) continue;
             const gap = Vec.dist( pts[0], pts[pts.length - 1] );
             // ends close together close the branch, unless both lie on a side of a domain (an arc cut short by an
-            // edge, such as a notch across a rim, whose ends can be nearer each other than a mesh edge)
-            const bothOnSides = SurfaceIntersect.endOnSide( A, B, ua[0], ub[0] ) && SurfaceIntersect.endOnSide( A, B, ua[ua.length - 1], ub[ub.length - 1] );
+            // edge, such as a notch across a rim, whose ends can be nearer each other than a mesh edge). The last end
+            // is the last point refined, even where it was not kept: a window's rounded corner, a branch 1.9 mm long
+            // against a cap whose grid cells are 7.6 mm across, ends on the corner's side 0.15 mm past the last point
+            // kept, and read from that point it was taken for a closed loop, which left the cap uncut (#284). A
+            // polyline that comes back to its first point is a loop, and its last point, the copy of the first, says
+            // nothing of a side: refined onto a closed surface's seam (two equal cylinders whose axes meet, #240), it
+            // would open the loop; there the last point kept is read, as before
+            const end = Vec.dist( last.point, first ) < step * 0.2 ? kept : last;
+            const bothOnSides = SurfaceIntersect.endOnSide( A, B, ua[0], ub[0] ) && SurfaceIntersect.endOnSide( A, B, end.uvA, end.uvB );
             const closed = !bothOnSides && (gap < step * 2 || gap < meshEdge() * 1.5);
             if (closed && gap < step * 0.2) { pts.pop(); ua.pop(); ub.pop(); }
             let c : IntersectionCurve = { points : pts, uvA : ua, uvB : ub, seamA : pts.map( _ => 0 ), seamB : pts.map( _ => 0 ), closed : closed };
@@ -960,10 +973,19 @@ export class SurfaceIntersect {
 
     // An open branch leaves through an edge of one of the two faces. Put an exact vertex where it crosses that edge
     // (isocurve/surface Newton from the branch's last vertex), so the faces on both sides of the edge share it.
-    // `reach` bounds how far the edge may be from the last vertex.
+    // `reach` bounds how far the edge may be from the last vertex. The vertex is ahead of the end, where the branch
+    // runs on: on a branch shorter than about two steps, the side it started from can be nearer the other end than the
+    // side it runs out at, and an end put there would fold the branch back onto itself (a slot's rounded end crossing
+    // a window's corner, 0.8 mm of branch traced in one step of 0.9 mm, came back to its start, and the copy cut the
+    // slot's face a second time, #284). A crossing within a fiftieth of `reach`, which moves the end in place, is taken
+    // whichever side it lies on.
     public static extendToEdges( A : SurfaceDomain, B : SurfaceDomain, c : IntersectionCurve, reach : number, tol : number ) : IntersectionCurve {
         const end = (k : number) => {
             const p = c.points[k];
+            // the way the branch runs out at this end (none for a branch of one point)
+            const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
+            const here = slot( c.points, k ), q = slot( c.points, k == 0 ? 1 : c.points.length - 2 );
+            const out = here != null && q != null && c.points.length > 1 ? Vec.sub( here, q ) : null;
             let best : { point : Point, uvA : UV, uvB : UV, d : number } | null = null;
             for (let side = 0; side < 2; side++) {
                 const S = side == 0 ? A : B, O = side == 0 ? B : A;
@@ -983,6 +1005,7 @@ export class SurfaceIntersect {
                         if (r == null) continue;
                         const dist = Vec.dist( r.point, p );
                         if (dist > reach || (best != null && dist >= best.d)) continue;
+                        if (dist >= reach * 0.02 && out != null && here != null && Vec.dot( Vec.sub( r.point, here ), out ) < 0) continue; // behind the end
                         const onS : UV = a == 0 ? [value, r.t] : [r.t, value];
                         const onO = SurfaceIntersect.toDomain( O, r.uvB );
                         const od = SurfaceIntersect.domain( O.surface );

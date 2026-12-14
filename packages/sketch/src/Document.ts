@@ -70,8 +70,27 @@ export interface ArcEntity {
     readonly auxiliary? : boolean;
 }
 
+/**
+ * A spline (#415): one smooth curve, a cubic B-spline in the kernel. It is one entity with a drawing mode (the owner's
+ * decision of 2026-12-14, on #372): `through`, the only mode built yet, passes exactly through the sketch's points
+ * `through`, in order, from the first to the last; `pen` (anchors and handles) and `control` (control points) come with
+ * #372. Its points are ordinary points of the sketch: fixed, dimensioned or driven by parameters like any other. A
+ * `tangent` between one of its ends and a segment or an arc that ends there sets the direction it leaves or arrives
+ * along; otherwise its ends are free (natural). Its curve is `Fit.throughPoints` of the kernel, which the curve node
+ * of the same name uses too.
+ */
+export interface SplineEntity {
+    readonly id : string;
+    readonly kind : "spline";
+    /** How it is drawn: `through` (the default). */
+    readonly mode? : "through";
+    /** The points it passes through, in order: two or more, the first and the last its ends. */
+    readonly through : readonly string[];
+    readonly auxiliary? : boolean;
+}
+
 /** Anything drawn in a sketch. */
-export type Entity = PointEntity | SegmentEntity | CircleEntity | ArcEntity;
+export type Entity = PointEntity | SegmentEntity | CircleEntity | ArcEntity | SplineEntity;
 
 /** The constraints of the word table (D7), which take no value. */
 export type ConstraintKind = "coincident" | "on" | "horizontal" | "vertical" | "parallel" | "perpendicular" | "tangent" | "equal"
@@ -87,7 +106,9 @@ export type DimensionKind = "distance" | "angle" | "radius" | "diameter" | "leng
  * * `horizontal`, `vertical` [segment] or [point, point] (one merge);
  * * `parallel`, `perpendicular` [segment, segment];
  * * `tangent` [segment, circle or arc] or [circle or arc, circle or arc]: which side, or touching inside or outside, is
- *   the one drawn (D1);
+ *   the one drawn (D1); or [spline, segment or arc] (either order) sharing an end: the spline leaves or arrives there
+ *   along the other curve, with no corner. That one holds by construction (it sets the spline's end direction) and adds
+ *   no equation;
  * * `equal` [segment, segment] (lengths) or [circle or arc, circle or arc] (radii; two circles' radii are merged);
  * * `symmetric` [point, point] about `about` (a segment's line, or a point);
  * * `midpoint` [point, segment];
@@ -135,6 +156,11 @@ export interface SketchDocument {
      * otherwise; 507's models ask): a sketch with a free direction left fails with `not-fully-constrained`.
      */
     readonly requireFull? : boolean;
+    /**
+     * What the sketch gives besides its regions and its report, as outputs of the sketch node (#323): ids of dimensions
+     * (their measured value) and of points, segments, circles and arcs. Only what is listed here becomes an output.
+     */
+    readonly publish? : readonly string[];
 }
 
 /** Why a document was refused before solving. */
@@ -232,8 +258,17 @@ export function checkEntity( raw : unknown ) : Entity {
                 throw new SketchError( "bad-value", id, `the circle "${id}" needs a positive recorded radius` );
             return { id, kind : "circle", centre : text( raw, "centre", id ), radius, ...auxiliary( raw, id ) };
         }
+        case "spline": {
+            if (raw.mode !== undefined && raw.mode !== "through")
+                throw new SketchError( "format", id, raw.mode === "pen" || raw.mode === "control" ? `the spline "${id}" is drawn "${raw.mode}", which comes with #372; the mode built yet is "through"`
+                    : `the spline "${id}" has the mode ${JSON.stringify( raw.mode )}; the modes are through, pen and control (pen and control come with #372)` );
+            const through = raw.through;
+            if (!Array.isArray( through ) || !allText( through ) || through.length < 2)
+                throw new SketchError( "format", id, `the spline "${id}" needs "through": the ids of two points or more, in order` );
+            return { id, kind : "spline", ...(raw.mode === "through" ? { mode : "through" as const } : {}), through : through.slice(), ...auxiliary( raw, id ) };
+        }
         default:
-            throw new SketchError( "format", id, `the entity "${id}" has the kind "${String( raw.kind )}"; the kinds are point, segment, circle and arc` );
+            throw new SketchError( "format", id, `the entity "${id}" has the kind "${String( raw.kind )}"; the kinds are point, segment, circle, arc and spline` );
     }
 }
 

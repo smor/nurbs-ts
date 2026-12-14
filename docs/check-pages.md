@@ -73,6 +73,110 @@ see. The owner approves it on the issue. The check page is then built to show ex
    `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
    and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.
 
+## The parts viewer (#427)
+
+The band "Turn the parts" draws one part at a time, picked in one control:
+
+- **The picker.** One menu, grouped by document. The documents with a changed part come first, and in each document its
+  changed parts come first; a changed part is marked "●" and says what changed. "Changed only" is on by default when
+  anything changed, and then the menu holds exactly the changed parts. "Previous" and "Next" step through the menu's
+  order, with "3 of 12" beside them. A part that changed shows "Before" and "After"; a part refused after the change is
+  listed too, with its refusal and its part before. With no build before, nothing was compared and "Changed only" is not
+  shown.
+- **One flat colour per face.** The view mesh shares the vertices along each edge between neighbouring faces. A colour per
+  vertex on that mesh blended the two faces across every triangle at the edge, and normals averaged over both faces
+  rounded the edge (the flywheel of #414). The viewer now gives each face its own copy of its border vertices, so each
+  face is one colour, its label's, its normals smooth inside a curved face and crisp at the edges between faces. The
+  lights are white (the hemisphere's ground colour was bluish and tinted the faces turned down), with a weak light from
+  below so that those faces are not black.
+- **The face names** are folded behind one line ("88 faces ▸"). A tap on a name lights that face up: the other faces turn
+  pale grey until the name is tapped again.
+- **On a phone** (390 by 844), with the band's title at the top of the screen, the picker and the whole view fit on it.
+
+The configurator band (#411) has its own view, which draws the analysis mesh in one colour: it has no face per triangle,
+so its normals are split where neighbouring triangles turn by more than 40° (`creases.mjs`, `CREASE_DEGREES`). A real edge
+flatter than that (a shallow chamfer) is drawn smooth there. It runs in the page on each rebuild: 5.3 ms (median of 15) in
+Node on the M5 for the batten bracket's 26,212 triangles, whose evaluation takes 3.4 s.
+
+Limits: a face's colour follows its place in the part's list of faces, so when a change renames or reorders faces, the
+same face may take another colour before and after. The test's three.js is 0.187, not r128: it converts colours to linear
+space and uses other light units, so its pixels are darker than r128's; the hue argument holds for both. The view's height
+on a phone is 46vh, measured in Chrome at 390 by 844; inside the claude.ai app, whose bars take part of the screen, it was
+not measured.
+
+`test/testCheckPage.cjs` opens a page in Chrome Headless Shell with every request failed but the one for three.js, which
+it answers with this checkout's own three (node_modules, bundled by esbuild as the global `THREE`): a stand-in for the r128
+the page loads from cdnjs, using only what both have. On the two-face cone (`test/fixtures/poles/cone.graph.json`), turned
+to show its bottom and its side, every pixel of the part has the hue of one of the two labels within 12°, but for the
+antialiased pixels along the edge where they meet and along the outline; the old viewer gave 18,382 pixels of other hues
+on the same view. A tap on the side's label leaves no pixel of the bottom's hue. On a page of the cone and curve-shared,
+with a build before whose groove is 1 mm³ larger, "changed only" lists the groove alone; without it the menu lists the
+four parts by document, curve-shared first with the groove first, and Previous and Next step through them; at 390 by 844
+the picker and the view fit the screen.
+
+## A live configurator (#411): `--configurator`
+
+For a part with parameters, dragging a slider through its range and watching the part stay closed is a stronger check
+than a few fixed rows, and it lets the owner print exactly the values chosen. `--configurator <doc.graph.json[:output]>`
+(a document inside the repository, its first output when none is named; repeat it for several documents, which share one
+band) adds the band "Set the values: the part is built live in your browser":
+
+```
+npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
+  --configurator test/fixtures/check-pages/411/batten-bracket.graph.json
+```
+
+The documents named without an option may then be left out: the page has the band alone.
+
+- **Both builds, in the browser.** Each build's library (this one's `dist/`, and the `--before` build's when one is given)
+  is bundled by esbuild into the page (`configurator-worker.mjs`, `configuratorBundle` in build.mjs: its import of the
+  library is pointed at that root's `dist/index.js`, and a bundle that reads another root's `dist/` is refused).
+  In the page each runs in a worker made from a Blob URL, and evaluates the document with `new Graph().evaluate()`,
+  measured as `data.mjs` measures it in Node: the volume is the result's report, closed and holes are
+  `checkClosedManifold` of the result's mesh. The libraries and documents are in the page, so the parts are built with no
+  network; the band's 3D views draw with the three.js r128 that the page already loads from cdnjs for the parts viewer
+  (without it the band keeps its readouts and has no 3D view, as in the test, which fails every http(s) request).
+- **One slider per number input**: a `number` node whose value is a number (a formula is computed, not set), with the
+  document's own range (`view.params[id]`: min, max, step, unit, as the editor keeps them) or, without one, the editor's
+  guess around the value (`resolve` of `editor/controls/math.ts`, bundled into the band's script), marked "guessed"; and
+  a field for the exact value, which may lie outside the range.
+- **A readout per build**, updated on each change: the kernel's verdict, closed or open (with the count of open edges),
+  holes (the genus) and volume. Once both builds have built the same values, what differs is highlighted: the verdict,
+  closedness and holes exactly, the volume beyond a relative 1e-9 (`VOLUME_RTOL`, as in the parts table). The 3D views
+  draw the analysis mesh, which those numbers are measured on, with the open edges in red; they turn together, and "Cut
+  in half" clips both at the part's middle to show the inside.
+- **"Download STL" per build**: the print mesh of the values shown, as the editor's engine writes it (`Meshes.printStl`:
+  within 0.02 mm of the exact faces, the analysis mesh failing that), written in the worker. In claude.ai the page saves it
+  through the `downloads` capability, which the published artifact must declare (`declare_capabilities` with
+  `{ downloads: true }`); elsewhere through a link to the file.
+- **"Building…", and the latest change wins.** While a build runs, its last readout and view stay, dimmed. Each change is sent to every build at once; a change made while a build is
+  still running ends that worker and starts a new one, so a slider dragged through its range never queues evaluations.
+  A worker kept between changes keeps its `Graph`, whose cache serves the next one.
+- **No mesh in the page.** The band's data holds the documents as they are in the repository and each build's commit,
+  nothing else: its size is the two bundles (about 670 KB each today), the documents and the band's script (about 13 KB).
+  The page states its own size to the byte (the data's placeholder `PAGE_BYTES` is replaced by the size, padded to its
+  own length), and the script prints it with the parts.
+
+A document that lives on another branch is copied into a page-only fixture folder, `test/fixtures/check-pages/<issue>/`,
+which no spec, baseline recorder or sample list reads, and the pull request says so.
+
+`node scripts/check-page/configurator-drive.mjs page.html [--doc <i>] --set L=140 --set alpha=120 ...` opens a built page
+in Chrome Headless Shell with every http(s) request failed, makes each change, and prints each build's readout and the
+time from the change to both readouts. `--throttle 4` asks DevTools to slow the CPU four times, as a stand-in for a phone;
+Chrome 159 applies it to the page's own thread only (`Emulation.setCPUThrottlingRate` on a worker: "Operation is only
+supported for pages, not workers"), so the evaluations in the workers run at full speed, and the tool says so.
+
+`test/testCheckPage.cjs` builds a page on `test/fixtures/check-pages/configurator.graph.json` and opens it there: a slider
+set and an exact value typed give the volume, closedness, genus and verdict of `Graph.evaluate` in Node to 1e-9; the
+downloaded STL encloses the print mesh's volume to 1e-6; with a build before made to differ (its volume 1 mm³ larger
+above a width of 50), the readouts are highlighted there, on the volume alone, and nowhere at the default width; and the
+page holds no mesh and states its own size.
+
+Limits: the evaluation takes in the browser what it takes in Node (the batten bracket about 3 s per change on the M5, in
+both builds at once): the band does not make the kernel faster, and on a phone it takes several times longer. A phone was
+not tested. The 3D view shows the analysis mesh, not the view mesh. Documents with components (`use`) are not supported
+by the band: their components are not bundled, so they are refused like any failed evaluation.
+
 ## The scene (#194): `--scenes` and `--scene-file`
 
 Two options show the scene, the engine's meshes as a plain glTF 2.0 file (see [scene.md](scene.md)). A page built
@@ -122,7 +226,8 @@ wrongly. The validator does not know `EXT_mesh_features` and `EXT_structural_met
 glTF says them, not the band and motif looks. An output whose mesh cannot be packed is recorded with its message.
 
 The output is one self-contained HTML file (three.js r128 comes from cdnjs for the parts viewer). It is published privately for the owner,
-and **the pull request links it** in its "Check" section.
+and **the pull request links it on the first line of its body**, as `🔍 **[Check page: <short, clear title>](<link>)**` (the owner's
+decision of 2026-12-14: a phone folds a long description), and again in its "Check" section.
 
 ## The speed table (#194): `speed.mjs` and `--speed`
 
@@ -638,16 +743,58 @@ node scripts/check-page/screens.mjs --app viewer --repeat 3 --root . --out shots
 count, if any pixel differs between them. `--only <title or id>` (or `--only first`) takes one sample. `--diagnose` prints
 what the browser reports instead of a picture (below). The pictures are `shots/<app>/<id>.<n>.png`.
 
+### The browser: Chrome Headless Shell (#317)
+
+The pictures and the browser timings run in Chrome Headless Shell, Google's test-only build of headless Chrome. It is a
+plain executable, not an app, so on macOS it never shows in the Dock. Until #317 they ran in the installed Google Chrome
+app, started headless, which bounced the owner's Chrome icon in the Dock for every picture and could leave ghost icons
+behind. Install the shell once, into Puppeteer's cache (it needs no package in this repository):
+
+```
+npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/puppeteer
+```
+
+Without `--path` the command unpacks it into the current folder, where `screens.mjs` does not look. The browser is
+chosen in this order (`findChrome` in `screens.mjs`):
+
+1. `--chrome <path>`;
+2. the CHROME variable;
+3. the newest shell in Puppeteer's cache for this machine (`~/.cache/puppeteer/chrome-headless-shell/<platform>-<version>/…/chrome-headless-shell`,
+   by version number);
+4. the newest in Playwright's (`~/Library/Caches/ms-playwright/chromium_headless_shell-<n>/…` on macOS,
+   `~/.cache/ms-playwright` elsewhere).
+
+With none of them, the run is refused with the install command above. It never falls back to the Chrome app: give
+`--chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"` to use it on purpose. A record names the
+browser that ran, its version and which executable it was (for example "HeadlessChrome/159.0.8154.59 (Chrome Headless
+Shell)"), and the page shows it.
+
+`--before-chrome <path>` (with `--before`) shoots the before side in another browser, to compare two browsers on the same
+build. On 2026-12-14, at 183640f, the shell (159.0.8154.59) against the Chrome app (159.0.8154.58), on all 47 samples
+(12 editor, 20 viewer, 15 playground): 0 differing pixels in every sample. The shell pictured twice, each time in a new
+browser: 0 differing pixels in every sample too (the check page of #317). Before the generic fonts were set (below), the
+20 viewer examples differed by 634 to 2225 pixels each, all in their text:
+
+```
+npm run editor && npm run viewer && npm run playground
+node scripts/check-page/screens.mjs --app editor,viewer,playground --root . --before . --before-chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --timeout 1800 --out out/shell-vs-app
+```
+
 How a picture is taken:
 
-- The Google Chrome installed on the machine (`--chrome <path>` or the CHROME variable otherwise), headless, driven
-  through the DevTools protocol, which the script speaks over Node's own WebSocket (no package). Every shot starts Chrome
-  on a fresh temporary profile, removed afterwards, with the debugging port chosen by Chrome and bound to 127.0.0.1.
+- Chrome Headless Shell (above), driven through the DevTools protocol, which the script speaks over Node's own
+  WebSocket (no package). Every shot starts the browser on a fresh temporary profile, removed afterwards, with the
+  debugging port chosen by the browser and bound to 127.0.0.1.
 - WebGL is drawn by SwiftShader, Chrome's CPU implementation of the GPU, not by the machine's GPU: the flags
   `--use-angle=swiftshader --enable-unsafe-swiftshader` (below).
 - The window is 1024 by 768 at device scale 1, light colour scheme, reduced motion. Every http(s) request is failed: the
   apps load their fonts from Google Fonts, and a font that arrives in one shot and not in the next would change the
-  picture. The pictures therefore show the system's fallback font, on both sides of a comparison.
+  picture. The pictures therefore show the fallback font of the family the app names (the viewer's "Inter, sans-serif"
+  falls back to the browser's sans-serif), on both sides of a comparison. On macOS every page gets the Chrome app's fonts
+  for the generic families (`MAC_FONT_FAMILIES`: Helvetica for sans-serif, Times for serif and the standard font, Apple
+  Chancery, Papyrus, STIX Two Math), whichever browser runs: the shell's own are Arial and Times New Roman, and with them
+  all 20 viewer examples differed from the app's pictures by 634 to 2225 pixels, all in the label and the Re-frame button
+  (#317). Other systems keep the browser's own fonts.
 - The editor opens each sample from its link (`#g=` and `editor/storage.ts`'s `encode`), with no saved state; the viewer
   opens each example from its saved choice (localStorage `verb-viewer`, written before the page's scripts run).
 - A picture is taken when the app has finished, seen from outside and with no change to the apps: a script that runs
@@ -855,6 +1002,47 @@ How it measures:
 Limits: one machine and one Chrome version. SwiftShader draws on the processor, so the drawing takes longer than on a
 graphics card and the scene's share is smaller than it would be there. Headless Chrome's frames are not a display's. The
 time ends at the end of the drawing, not when the picture reaches the screen (compositing is not timed).
+
+## Docs-only changes (#364)
+
+For a change to the docs, parts before and after prove nothing, since no code changed. The page script reads the change
+as the everyday gate reads it: the difference between the working tree (untracked files included) and its merge base
+with `--onto <ref>`, origin/main by default. When every file in it is docs, by the gate's own rule
+(`scripts/docs-only.mjs`, which `scripts/gate-fast.mjs` imports too, so the two cannot disagree: Markdown anywhere,
+anything under `docs/`, an image outside a `src/` folder), the page:
+
+- builds no parts and has no viewer: three.js is not loaded, and the documents, `--before`, `--scenes`,
+  `--scene-file` and `--configurator` are not used (the script names them on stderr). `--parts` builds them anyway, and
+  the page then has the parts band as well as the list of files;
+- shows the band "What changed": the line "No code, test, tool or app changed: every file is docs.", and each file with
+  its lines added and removed (git's `--numstat`; "—" for a binary file);
+- takes the log of a docs-only gate run. Such a run has no "N passing" line, since it runs no spec: the log must instead
+  hold the line of each static step (layers, ratchets, strictness, audit:tools; lint's warnings are read from ESLint's
+  summary and the cap from `config.maxLintWarnings` in `package.json`; build passed when gate-fast.mjs ran at all, since
+  the npm script chains its steps with `&&`) and gate-fast.mjs's docs-only lines, and be the run of this change: one run,
+  its base and count of files the page's, and the commit the pre-push hook names, if any, the page's commit. It is shown
+  as "layers, lint (44 warnings, cap 50), ratchets, audit and build passed; 0 specs, docs only".
+
+The change is not read for a page built from data measured earlier (`--data`), and a checkout with no merge base with
+origin/main (no `--onto` given) builds the page as before; a base given with `--onto` that git cannot find is refused.
+The base must be the pull request's real base: the page shows it beside the files.
+
+A gate log with neither test counts nor the docs-only lines is refused, and so is a docs-only log for a change that is
+not docs only, so that a gate that ran no test can never pass for one that did. The tree must be clean, as for any page.
+
+To build one for a past commit, check it out in a temporary worktree and give its parent as the base, the base its gate
+ran against:
+
+```
+git worktree add --detach /tmp/docs-page <sha>
+npm run check-page -- --root /tmp/docs-page --onto <sha>^ --texts texts.json --gate-log gate.log --out index.html
+```
+
+A page built for a change that touches anything else is the page the script built before (the template's `parts`
+markers are taken out, and the `change` blocks with their contents).
+
+Limits: a docs-only change whose doc a spec reads (a spec that names the file's path in quotes) runs that spec in the gate;
+its log then has test counts, which the page shows as for any change.
 
 ## A change with nothing visible
 

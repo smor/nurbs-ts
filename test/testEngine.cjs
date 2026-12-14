@@ -8,8 +8,9 @@ var hash = require('./support/engineHash.cjs');
 // The engine (src/engine): a typed message protocol over a port. Each fixture document's outputs go through EngineClient,
 // Engine and Meshes, and the meshes that come back are compared, byte for byte, with test/fixtures/engine-meshes.json,
 // the digests the editor's own code gave before the engine existed (test/support/engineHash.cjs says how they are made).
-// The analysis mesh is built before the view mesh, as the editor's worker does: for wall-bracket#bracket, N-stacked-rings#solid
-// and O-flush-walls#solid building the view first changes the analysis mesh, so the byte comparison below enforces the order.
+// The analysis mesh is built before the view mesh, as the editor's worker does. Until #220, building the view first changed
+// the analysis mesh of wall-bracket#bracket, N-stacked-rings#solid and O-flush-walls#solid; test/testViewLeavesResult.cjs
+// now checks on every key that it does not.
 
 var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', file), 'utf8')); };
 
@@ -60,8 +61,8 @@ describe("engine (src/engine)", function () {
 			kinds[key].should.eql(baseline[key].error != null || baseline[key].view == null ? ["result", "done"] : ["result", "refine", "done"], key);
 			got[key].should.eql(baseline[key], key);
 		});
-		// the first output of each of the 20 fixture documents (the helix frames sample the 20th) is among them
-		hash.FIXTURES.length.should.equal(20);
+		// the first output of each of the 22 fixture documents (the two sketched plates, #323, the 21st and 22nd) is among them
+		hash.FIXTURES.length.should.equal(22);
 		hash.FIXTURES.forEach(function (f) { should(got[f.file + '#' + f.outputs[0]]).not.be.undefined(); });
 	});
 

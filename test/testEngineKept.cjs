@@ -32,8 +32,8 @@ var bytesOf = function (scene) {
 };
 
 // The scenes of an output built from scratch, in a graph of their own, as the engine built them before it kept scenes:
-// the first request takes the edges and seams, then the analysis mesh, then the view mesh, which builds the exact shell
-// and can move the result's surfaces (#220); a later request takes all three again on the moved surfaces
+// the first request takes the edges and seams, then the analysis mesh, then the view mesh, which builds the exact shell;
+// a later request takes all three again on the same result (until #220 the shell moved the result's surfaces in between)
 var scratch = function (doc, output) {
 	var g = new lib.Graph(), r = g.evaluate(doc, { output : output }), lines = lib.Parts.lines(r);
 	var first = lib.Parts.of(output, r, lib.Meshes.analysis(r), lines).scene;
@@ -99,22 +99,22 @@ describe("the engine's kept scenes (src/engine/KeptScenes.ts)", function () {
 		should(o.replies[1].deviation).equal(s3.replies.filter(function (r) { return r.part == 'B' && r.refine; })[0].deviation, 'the kept deviation');
 	});
 
-	it("keeps a scene the exact shell changed as the engine sends it: wall-bracket's analysis mesh after its view mesh (#220), the same as from scratch", async function () {
+	it("keeps wall-bracket's scenes from its first request: its view mesh leaves the result as it was, so its analysis mesh is the same after it (#220), as from scratch", async function () {
 		var file = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'editor/samples/wall-bracket.graph.json'), 'utf8'));
 		var t = rig(), want = scratch(file, 'bracket');
-		Buffer.compare(want.first, want.after).should.not.equal(0, 'the shell changes this analysis mesh');
+		// until #220 the exact shell moved this result's surfaces, and the analysis mesh after the view mesh was another
+		same(want.after, want.first, 'the analysis mesh after the view mesh');
+		same(want.viewAfter, want.view, 'the view mesh asked again');
 		var r1 = await t.run({ seq : 1, doc : file, output : 'bracket' });
 		var r2 = await t.run({ seq : 2, doc : file, output : 'bracket' });
 		var r3 = await t.run({ seq : 3, doc : file, output : 'bracket' });
-		same(bytesOf(r1.replies[0].scene), want.first, 'first result');
-		same(bytesOf(r2.replies[0].scene), want.after, 'second result: built again on the moved surfaces');
-		same(bytesOf(r3.replies[0].scene), want.after, 'third result: kept');
 		r1.built.should.eql(['bracket', 'bracket']);
-		r2.built.should.eql(['bracket', 'bracket'], 'both built again on the moved surfaces');
+		r2.built.should.eql([], 'both kept from the first request: the surfaces did not move');
 		r3.built.should.eql([], 'both kept');
-		same(bytesOf(r1.replies[1].scene), want.view, 'refine 1');
-		same(bytesOf(r2.replies[1].scene), want.viewAfter, 'refine 2');
-		same(bytesOf(r3.replies[1].scene), want.viewAfter, 'refine 3');
+		[r1, r2, r3].forEach(function (r, i) {
+			same(bytesOf(r.replies[0].scene), want.first, 'result ' + (i + 1));
+			same(bytesOf(r.replies[1].scene), want.view, 'refine ' + (i + 1));
+		});
 	});
 
 	it("builds a new scene when what it is built from changes: a parameter, an upstream node, the looks, the output's name, two names swapped; and lets a removed output go", async function () {

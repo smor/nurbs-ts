@@ -181,6 +181,20 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 			[ 'model/Solve.ts:1', '"@nurbs-ts/constraints"', 'the folders of src/ that may import it: none', '1 layering violation(s)' ]);
 	});
 
+	// Since #323 the packages are bundled into the library and published under its name (nurbs-ts/sketch): the model imports
+	// the sketch through that self-reference, which is no dependency; other folders, and unexported names, are refused.
+	it('passes the model\'s self-reference to the bundled sketch, and refuses it elsewhere or for a name the library does not export', function(){
+		fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name : 'nurbs-ts', exports : { '.' : './dist/index.js', './sketch' : './dist/sketch/index.js' }, dependencies : pkg.dependencies }));
+		write('model/Sketch.ts', 'import type { SketchDocument } from "nurbs-ts/sketch";\nexport type D = SketchDocument;\n');
+		var r = check();
+		r.status.should.equal(0, r.out);
+		refused({ 'geom/Uses.ts' : 'import { solveSketch } from "nurbs-ts/sketch";\nexport const u = solveSketch;\n',
+			'model/Other.ts' : 'export const o = () => import( "nurbs-ts/constraints" );\n' },
+			[ 'geom/Uses.ts:1 imports the workspace package "@nurbs-ts/sketch" (as "nurbs-ts/sketch"): the folders of src/ that may import it: model',
+				'model/Other.ts:1 imports "nurbs-ts/constraints": the library names itself only to import a bundled workspace package (nurbs-ts/sketch',
+				'2 layering violation(s)' ]);
+	});
+
 	it('refuses the entry point when it reaches into packages/ by path', function(){
 		refused({ 'index.ts' : 'export * from "./core/Vec.js";\nexport * from "../packages/sketch/src/index.js";\n', 'core/Vec.ts' : 'export const v = 1;\n' },
 			[ 'index.ts:2', 'packages/sketch/src/index.js', 'imports nothing outside src/ by path', '1 layering violation(s)' ]);

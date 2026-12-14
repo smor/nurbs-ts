@@ -17,7 +17,10 @@
     "nodes": {
       "type": "object",
       "propertyNames": {
-        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+        "not": {
+          "const": "__proto__"
+        }
       },
       "additionalProperties": {
         "$ref": "#/$defs/node"
@@ -56,6 +59,10 @@
       "additionalProperties": {
         "$ref": "#"
       }
+    },
+    "requireFull": {
+      "type": "boolean",
+      "description": "Every sketch of the document must be fully constrained (decision D5)"
     }
   },
   "$defs": {
@@ -161,6 +168,7 @@
             "curve/function",
             "freeform/prism",
             "freeform/vessel",
+            "sketch",
             "profile/extrude",
             "profile/sweep",
             "profile/sweep2",
@@ -1324,6 +1332,18 @@
           },
           "then": {
             "$ref": "#/$defs/freeform.vessel"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "sketch"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/sketch"
           }
         },
         {
@@ -5572,6 +5592,143 @@
         }
       }
     },
+    "sketch": {
+      "title": "Sketch",
+      "description": "A flat drawing on a plane (points, segments, circles, arcs), held by constraints and dimensions and solved; its document is written in code (docs/sketch.md). Inputs: the plane, then each parameter of the document by its name (wired, it sets the parameter; left alone, it keeps the document's value). Outputs: its closed regions (wire them into Extrude, Revolve or Sweep profile: the side faces are named by the curves, boss.sk.a), the solved sketch, its report, and what the document publishes: a dimension's measured value, a point, a segment, a circle or an arc",
+      "type": "object",
+      "required": [
+        "type",
+        "sketch"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "sketch"
+        },
+        "label": {
+          "type": "string"
+        },
+        "sketch": {
+          "type": "object",
+          "description": "The sketch document (docs/sketch.md): { sketch: 1, params, entities, constraints, requireFull, publish }",
+          "required": [
+            "sketch",
+            "entities",
+            "constraints"
+          ],
+          "properties": {
+            "sketch": {
+              "const": 1
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            "entities": {
+              "type": "array"
+            },
+            "constraints": {
+              "type": "array"
+            },
+            "requireFull": {
+              "type": "boolean"
+            },
+            "publish": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "in": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "properties": {
+            "plane": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "origin",
+                    "x",
+                    "y"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "origin": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "x": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "y": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "number",
+                          "string"
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    }
+                  }
+                }
+              ],
+              "description": "plane: a plane, \"@node\" or its value written out",
+              "default": {
+                "origin": [
+                  0,
+                  0,
+                  0
+                ],
+                "x": [
+                  1,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  1,
+                  0
+                ]
+              }
+            }
+          },
+          "additionalProperties": {
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        }
+      }
+    },
     "profile.extrude": {
       "title": "Extrude profile",
       "description": "A planar profile (an outer path and holes: lines, three-point arcs, cubic Béziers, circles) extruded from z up by height, exact; the top turned by twist degrees and scaled by scaleTop about the z axis (helical and conical sides); faces bottom, top, outer.k and hole{i}.k for segment k. outer: a closed curve in place of the profile, drawn in z = 0 and written in numbers: a circle (its radius and centre numbers) or a closed polynomial NURBS curve of degree 1 to 3 (its points numbers); the solid stands at z",
@@ -5698,6 +5855,11 @@
               "type": "string",
               "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
               "description": "outer: a curve, \"@node\""
+            },
+            "region": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "region: the closed regions of a sketch, \"@sketch.regions\"; in place of profile"
             }
           }
         }
@@ -5832,6 +5994,11 @@
               "type": "string",
               "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
               "description": "path: a curve, \"@node\""
+            },
+            "region": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "region: the closed regions of a sketch, \"@sketch.regions\"; in place of profile"
             }
           }
         }
@@ -5976,6 +6143,11 @@
               "type": "string",
               "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
               "description": "path 2: a curve, \"@node\""
+            },
+            "region": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "region: the closed regions of a sketch, \"@sketch.regions\"; in place of profile"
             }
           }
         }
@@ -6085,6 +6257,11 @@
               ],
               "description": "degrees (°)",
               "default": 360
+            },
+            "region": {
+              "type": "string",
+              "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
+              "description": "region: the closed regions of a sketch, \"@sketch.regions\"; in place of profile"
             }
           }
         }
