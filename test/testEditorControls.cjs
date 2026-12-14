@@ -1,13 +1,14 @@
 var should = require('should');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 
 // The arithmetic of the editor's number controls (editor/controls/math.ts): ranges at the value's scale, stepping with
 // modifiers, snapping without floating-point drift, display at the step's precision.
 
 var M;
 before(function () {
-	var out = esbuild.buildSync({ entryPoints : [path.join(__dirname, '..', 'editor', 'controls', 'math.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(__dirname, '..', 'editor', 'controls', 'math.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 	M = m.exports;

@@ -52,8 +52,18 @@ r.points.C; // [52.5, 20]
   gives the same bits.
 * **Entities**: `point` (`at`); `segment` (`from`, `to`); `circle` (`centre`, `radius`, the radius an unknown); `arc`
   (`centre`, `from`, `to`, counter-clockwise from `from` to `to`; both ends are held at the same distance from the
-  centre by the arc's own equation, reported as `arc(id)`). Any of them may be `"auxiliary": true` (helper geometry:
-  solved, but not part of the profile, and not looked at by the crossing check).
+  centre by the arc's own equation, reported as `arc(id)`); `spline` (#415: `through`, two or more points in order,
+  and `mode`, `"through"` by default). Any of them may be `"auxiliary": true` (helper geometry: solved, but not part of
+  the profile, and not looked at by the crossing check).
+* **Splines** (#415). A spline is one smooth curve, drawn one of three ways (the owner's decision, 2026-12-14, on
+  #372): `through` its points (built), `pen`, anchors with handles (#372), or by `control` points (#372). Drawn
+  `through`, it passes exactly through its points, which stay ordinary points: fixed, dimensioned, driven by
+  parameters. Its curve is the kernel's `Fit.throughPoints` (cubic, centripetal parameters, Lee 1989), the same one the
+  curve node through points of #181 is to use, so the sketch's checks, its regions and the solid built from it see one
+  curve. A `tangent` between a spline end and a segment or an arc that ends at the same place makes the spline leave
+  (or arrive) along that curve with no corner: the direction is a condition of the curve, so the tangency holds by
+  construction, adds no equation, and is reported held with residual 0. An end with no tangent is free. Built, a spline
+  is **one** face, named after it (`pot.sk.w`), however many points it has.
 * **Dimensions** take a `value`: a number, or an expression over the parameters (`"w / 4 + 5"`), with the grammar of the
   graph's number inputs ([formats.md](formats.md); `core/Expr`, moved there from `model` for this). Lengths in
   millimetres, angles in degrees. `"drives": false` makes a measured dimension: it reads its value instead of imposing
@@ -72,7 +82,7 @@ The owner's word table of 2026-12-12 (#197): English ids, French labels.
 | `on` | sur la courbe | point, segment / circle / arc | equation (on the segment's line, or the circle) |
 | `horizontal`, `vertical` | horizontal, vertical | segment, or point, point | one merge (exact) |
 | `parallel`, `perpendicular` | parallèle, perpendiculaire | segment, segment | equation |
-| `tangent` | tangent | segment, circle / arc; or circle / arc, circle / arc | equation, on the side drawn |
+| `tangent` | tangent | segment, circle / arc; or circle / arc, circle / arc; or spline, segment / arc sharing an end | equation, on the side drawn; with a spline, its end direction (no equation) |
 | `equal` | égal | segment, segment (lengths); circle / arc, circle / arc (radii) | equation; two circles' radii: a merge |
 | `symmetric` | symétrique | point, point, `about` a segment or a point | two equations |
 | `midpoint` | milieu | point, segment | two equations |
@@ -145,15 +155,18 @@ are ours).
 
 Each is reported and named, never corrected:
 
-* `zero-length`: a segment whose ends are one point, **by elimination** (horizontal and vertical on the same segment:
-  the merges named) or by measure (`ZERO_LENGTH`, 1e-9 mm); `zero-radius` and `negative-radius` for circles and arcs;
+* `zero-length`: a segment whose ends are one point, or a spline two of whose consecutive points are, **by
+  elimination** (horizontal and vertical on the same segment, a coincident: the merges named) or by measure
+  (`ZERO_LENGTH`, 1e-9 mm); `zero-radius` and `negative-radius` for circles and arcs;
 * `not-checked`: a curve longer than `ZERO_LENGTH` but not longer than `CONTACT_TOLERANCE` (or an arc of a whole turn,
   drawn with both ends at one place), too small for the crossing test: named so that a crossing on it is not missed
   silently;
 * `crossing`: two curves of the profile in contact where nothing joins them (`Crossings.of` of #327 at
   `CONTACT_TOLERANCE`, 1e-6 mm): a crossing, a touch, an end lying on a curve, an overlap. Contacts the sketch means are
   not reported: two ends at one place, the touch of a tangent pair at one end, an end lying on a curve by an `on` or
-  `midpoint` constraint (on that end, or on a point coincident with it, also when the other curve ends there too);
+  `midpoint` constraint (on that end, or on a point coincident with it, also when the other curve ends there too). A
+  spline is also checked against itself: cut into pieces that each turn by less than a half turn (so cannot cross
+  themselves), it is reported crossing itself, `[w, w]`, where two of them meet;
 * `coincident-by-chance` and `aligned-by-chance`: two points in the same place, or three on one line (within
   `ALIGNED_TOLERANCE`, 1e-6 mm), that no constraint explains. After Foufou and Michelucci ("Interrogating witnesses for
   geometric constraint solving", Information and Computation 216, 2012, §4.4): the degeneracy is explained when the
@@ -177,7 +190,29 @@ between them, which no dimension drives. Then `missing` is shorter than the flex
 the sketch is still accepted. A suggestion whose default id is taken already (a measured `length(a)`, say) comes with
 an `id` of its own (`length_a`, then `length_a_2`, …), so that every suggestion can be appended as it is.
 
-## Limits
+## Regions, published outputs and the sketch node (#323)
+
+`sketchRegions( doc, result )` joins the curves that are not auxiliary into closed loops: two curves join where they
+share a point, or points made one by `coincident`; a place where exactly two curves end is a joint, and a circle is a
+loop of its own. A curve that ends where nothing goes on (open) or where three or more curves meet (a branch) is in no
+loop, and is named in `loose`, never dropped. Loops are nested by their exact winding numbers (the polygon through
+the pieces' ends, plus the circular segment of each arc, plus each spline's bulge: its Bézier pieces cut in halves
+until the point is outside the box of their control points, where a piece counts as its chord), no sampling: a loop inside an even number of others is the
+outside of a region, one inside an odd number a hole of the loop just around it. Loops and regions come in the order
+of their first curve in the document; regions are told apart by their pieces, never by area. This is the first form,
+for the node; the arrangement of #328 (crossings, regions named `region(a|b|c)`) replaces it.
+
+`publish` lists, by id, what the sketch gives other nodes: a dimension (its value measured on the solved sketch: a
+measured dimension, `"drives": false`, is a reading) or a point, a segment, a circle or an arc (a spline is refused for
+now: it is published as a curve once the graph has curves through points, #181). `publishedOf( doc )`
+reads and checks it (`unknown-entity` for an id the sketch does not have, `format` for a constraint without a value
+or an id listed twice). Only what is listed becomes an output (the owner's decision, 2026-12-13).
+
+In a graph, the sketch node solves the document, takes its parameters as inputs by name, and gives its regions to an
+extrusion, a revolve or a sweep, whose side faces are then named by the curves (`plate.sk.bottom`; decision D4).
+[formats.md, Sketches](formats.md#sketches) says what it takes, gives and refuses. A library user imports the
+package from the one install: `import { solveSketch } from "nurbs-ts/sketch"` (docs/packages.md).
+
 
 * **Which branch a large change lands on.** The solve starts from the recorded positions. For a large change of a
   dimension, Newton's method can land on another branch even where the drawn one still exists; the flip check then
@@ -193,8 +228,12 @@ an `id` of its own (`length_a`, then `length_a_2`, …), so that every suggestio
 * **Aligned by chance in a fully constrained sketch.** There the kernel holds only the displacements, so every
   alignment the values produce is "explained": the check can only flag what a free direction could undo. This is the
   theory's own scope (the test is meant at a generic witness, #333).
-* **Crossings are looked at pairwise**, between curves that are not auxiliary; a curve crossing itself (impossible for
-  segments, circles and arcs) is not looked for.
+* **Crossings are looked at pairwise**, between curves that are not auxiliary, and each spline against itself.
+* **Splines** (#415): only `through` is built (`pen` and `control` come with #372); a spline is open (one that ends
+  where it starts is refused: draw two); it is tangent to a segment or an arc at a shared end, not to another spline
+  (#372, with curvature continuity), and no point can be put `on` it, nor a `length` taken of it. The corner between a
+  spline and a curve it is not tangent to is recorded from the spline's own end direction, so it can flip like any
+  corner. The model's mesh of a turned spline has 16 rings per span, like a cubic's.
 * **Zero size in the drawing**, by case: a segment from a point to itself, an arc whose three points are not three
   different ids, or a circle whose recorded radius is not positive is refused with `bad-value`. Distinct points drawn
   at one place are refused with `degenerate-drawing` where a residual takes its scale from that size (an arc's radius,
@@ -202,5 +241,10 @@ an `id` of its own (`length_a`, then `length_a_2`, …), so that every suggestio
   as a line is accepted, and reported
   `zero-length` if it is still of no length after the solve.
 * **Measured values** of angles use `Fdlibm.atan2`, exact to two units in the last place, not at quarter turns.
-* **Words.** `distance` between two segments, splines and ellipses are not in v0.
+* **Words.** `distance` between two segments, and ellipses, are not in v0.
+* **Regions.** One region per sketch node for now (several are refused until #328); loops are assumed not to cross
+  (the crossing check refuses a sketch whose curves do). A circle's side face is two halves with the circle's name
+  (#122). A sketch on a plane is placed for an extrusion only; a revolve or a sweep takes its region in its own plane.
+* **Parameters' metadata.** A parameter is a name and a value: its range, step and unit come with #174; the editor's
+  slider range is a guess from the value, never a limit. Linked, valid domains of parameters are research (#350).
 * Every number compared against is named in `packages/sketch/src/Tolerances.ts`, with what it measures.

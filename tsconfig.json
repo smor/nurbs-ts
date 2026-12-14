@@ -5,15 +5,27 @@
     "moduleResolution": "NodeNext",
     "declaration": true,
     "sourceMap": true,
-    "outDir": "dist",
-    "rootDir": "src",
     "strict": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
     "strictPropertyInitialization": false,
     "skipLibCheck": true,
-    "useDefineForClassFields": false
+    "useDefineForClassFields": false,
+    // The library as TypeScript sees it while it is linted, type-checked or edited: the workspace packages are read from
+    // their sources (the owner's decision of 2026-12-14 on #351), so a fresh `npm ci && npm run gate:fast` lints with
+    // nothing built. A package's source imports the kernel as ../../../dist/core/…; `rootDirs` lets that name find
+    // src/core/… while dist/ is not built (once it is, the same declarations, written from those sources). This file
+    // emits nothing: the build is tsconfig.build.json (tsc writes into dist/ only files taken from src/, so it reads the
+    // packages' declarations there). esbuild reads `paths` too: the bundles pass `alias` (scripts/bundle-alias.cjs), so
+    // that a bundle holds one copy of the kernel.
+    "noEmit": true,
+    "rootDirs": ["./src", "./dist"],
+    "paths": {
+      "nurbs-ts/sketch": ["./packages/sketch/src/index.ts"],
+      "nurbs-ts/constraints": ["./packages/constraints/src/index.ts"],
+      "@nurbs-ts/constraints": ["./packages/constraints/src/index.ts"]
+    }
   },
   "include": ["src"]
 }

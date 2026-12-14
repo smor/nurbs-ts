@@ -1,0 +1,173 @@
+{
+  "version": 2,
+  "meta": {
+    "name": "Vase cut in half at its default values",
+    "description": "For the check page of #407 only, not a sample: editor/samples/art-nouveau-vase.graph.json at its default values, in the order main had (output \"before\") and in #407's (output \"after\"), each less the half x > 0.5 mm so its inside shows"
+  },
+  "nodes": {
+    "h": {
+      "type": "number",
+      "in": {
+        "value": 120
+      },
+      "label": "Height"
+    },
+    "belly": {
+      "type": "number",
+      "in": {
+        "value": 26
+      },
+      "label": "Belly"
+    },
+    "neck": {
+      "type": "number",
+      "in": {
+        "value": 9
+      },
+      "label": "Neck radius"
+    },
+    "flare": {
+      "type": "number",
+      "in": {
+        "value": 12
+      },
+      "label": "Lip flare"
+    },
+    "wall": {
+      "type": "number",
+      "in": {
+        "value": 2.4
+      },
+      "label": "Wall"
+    },
+    "base": {
+      "type": "number",
+      "in": {
+        "value": 5
+      },
+      "label": "Floor"
+    },
+    "body": {
+      "type": "freeform/revolve",
+      "in": {
+        "radius": "(belly * sin(pi * (0.85 * t + 0.08)) + neck + flare * pow(t, 6) - 0.35 * belly * t)",
+        "height": "@h",
+        "samples": 18
+      },
+      "label": "Body"
+    },
+    "cavityShape": {
+      "type": "freeform/revolve",
+      "in": {
+        "radius": "(belly * sin(pi * (0.85 * (base + t * (h - base + 2)) / h + 0.08)) + neck + flare * pow((base + t * (h - base + 2)) / h, 6) - 0.35 * belly * (base + t * (h - base + 2)) / h) - wall",
+        "height": "h - base + 2",
+        "samples": 18
+      },
+      "label": "Cavity"
+    },
+    "cavity": {
+      "type": "transform/move",
+      "in": {
+        "of": "@cavityShape",
+        "z": "@base"
+      },
+      "label": "Lift the cavity"
+    },
+    "handle": {
+      "type": "freeform/pipe",
+      "label": "Whiplash handle",
+      "in": {
+        "x": "(neck + 0.4 * belly) + 0.55 * belly * sin(pi * t) + 4 * sin(3 * pi * t)",
+        "y": "0",
+        "z": "h * (0.82 - 0.42 * t) + 6 * sin(2 * pi * t)",
+        "radius": 2.2,
+        "samples": 16
+      }
+    },
+    "handle2": {
+      "type": "transform/rotate",
+      "in": {
+        "of": "@handle",
+        "axis": "z",
+        "degrees": 180
+      },
+      "label": "Other handle"
+    },
+    "handles": {
+      "type": "boolean/union",
+      "in": {
+        "a": "@handle",
+        "b": "@handle2"
+      }
+    },
+    "withHandles": {
+      "type": "boolean/union",
+      "in": {
+        "a": "@body",
+        "b": "@handles"
+      },
+      "label": "Body and handles"
+    },
+    "vase": {
+      "type": "boolean/difference",
+      "in": {
+        "from": "@withHandles",
+        "minus": "@cavity"
+      },
+      "label": "After #407: (body ∪ handles) − cavity"
+    },
+    "vessel": {
+      "type": "boolean/difference",
+      "in": {
+        "from": "@body",
+        "minus": "@cavity"
+      }
+    },
+    "mainVase": {
+      "type": "boolean/union",
+      "in": {
+        "a": "@vessel",
+        "b": "@handles"
+      },
+      "label": "Before #407: (body − cavity) ∪ handles"
+    },
+    "half": {
+      "type": "primitive/box",
+      "in": {
+        "width": 400,
+        "depth": 400,
+        "height": 800
+      },
+      "label": "The half x > 0.5 mm"
+    },
+    "halfAt": {
+      "type": "transform/move",
+      "in": {
+        "of": "@half",
+        "x": 200.5,
+        "z": -100
+      },
+      "label": "Placed"
+    },
+    "beforeCut": {
+      "type": "boolean/difference",
+      "in": {
+        "from": "@mainVase",
+        "minus": "@halfAt"
+      },
+      "label": "Before #407, cut in half"
+    },
+    "afterCut": {
+      "type": "boolean/difference",
+      "in": {
+        "from": "@vase",
+        "minus": "@halfAt"
+      },
+      "label": "After #407, cut in half"
+    }
+  },
+  "outputs": {
+    "before": "@beforeCut",
+    "after": "@afterCut"
+  }
+}

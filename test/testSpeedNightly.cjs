@@ -275,7 +275,7 @@ describe('the nightly speed table (#371)', function () {
 	});
 
 	describe('a night with a slower build, and the next night', function () {
-		var dir, repo, beforeDir, A, B, bin, state;
+		var dir, repo, beforeDir, A, B, bin, state, titles;
 
 		// 10 runs of a 200 ms edit of one build against itself, with a little noise: a passing self-test, as
 		// test/testSceneSpeed.cjs makes one, since a busy machine running the other tests in parallel could otherwise
@@ -330,7 +330,7 @@ describe('the nightly speed table (#371)', function () {
 			// the coverage maps of both commits: only the box runs src/geom/Fillet.ts
 			state = path.join(dir, 'state');
 			fs.mkdirSync(state);
-			var titles = (await S.loadSamples(repo)).map(function (s) { return s.title; });
+			titles = (await S.loadSamples(repo)).map(function (s) { return s.title; });
 			[ A, B ].forEach(function (c) {
 				var samples = {};
 				titles.forEach(function (t) { samples[t] = { edit : 'x', ms : 100, files : t === BOX ? [ 'src/core/Vec.ts', 'src/geom/Fillet.ts' ] : [ 'src/core/Vec.ts', 'src/solid/Brep.ts' ] }; });
@@ -360,7 +360,10 @@ describe('the nightly speed table (#371)', function () {
 			fs.renameSync(path.join(state, 'map-' + B + '.json'), path.join(dir, 'map-B.json'));
 			var plan = await night({ before : B, plan : true });
 			plan.code.should.equal(0);
-			plan.log.filter(function (l) { return /^speed:nightly: to time: /.test(l); }).length.should.equal(12);
+			// every editor sample, as the table loads them from the copied editor/samples (14 since #323 added the two
+			// sketched plates): read, not typed, so a new sample does not break this test
+			titles.length.should.be.above(0);
+			plan.log.filter(function (l) { return /^speed:nightly: to time: /.test(l); }).length.should.equal(titles.length);
 			plan.log.join('\n').should.match(/there is no coverage map of the last timed night/);
 			fs.renameSync(path.join(dir, 'map-B.json'), path.join(state, 'map-' + B + '.json'));
 
@@ -369,7 +372,7 @@ describe('the nightly speed table (#371)', function () {
 			n1.code.should.equal(0, n1.log.join('\n'));
 			var text = n1.log.join('\n');
 			text.should.match(new RegExp('to time: ' + BOX + ': its edit runs src/geom/Fillet.ts'));
-			n1.log.filter(function (l) { return /^speed:nightly: skipped: .*none of the 2 source files its edit runs changed$/.test(l); }).length.should.equal(11);
+			n1.log.filter(function (l) { return /^speed:nightly: skipped: .*none of the 2 source files its edit runs changed$/.test(l); }).length.should.equal(titles.length - 1);
 			text.should.match(new RegExp(BOX + ': SLOWER: balanced \\+'));
 			var issues = JSON.parse(fs.readFileSync(path.join(dir, 'issues.json'), 'utf8'));
 			issues.length.should.equal(1);

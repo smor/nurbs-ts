@@ -2,6 +2,7 @@ var should = require('should');
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
 var editorSplit = require('./support/editorSplit.cjs');
@@ -19,7 +20,7 @@ var hash = require('./support/engineHash.cjs');
 var root = path.join(__dirname, '..');
 var E, THREE;
 before(function () {
-	var out = esbuild.buildSync({ stdin : { contents : 'export * from "./geometry.ts"; export { dress } from "./looks.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "./geometry.ts"; export { dress } from "./looks.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
 		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error', external : ['../src/index.js'] });
 	var m = { exports : {} };
 	var req = function (p) { return p == '../src/index.js' ? lib : require(p); };
@@ -160,7 +161,7 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 
 // editor/replies.ts, bundled with esbuild against the built library
 var replies = function () {
-	var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'replies.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'editor', 'replies.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
 		external : ['../src/index.js'] });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, function (p) { return p == '../src/index.js' ? lib : require(p); });

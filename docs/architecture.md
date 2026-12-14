@@ -64,7 +64,7 @@ drawing adapter (#195).
   that makes every tessellated result watertight without welding.
 * **Meshes.** `TriMesh` is an indexed triangle mesh. It is the only output that leaves the library for
   fabrication (STL/OBJ, manifold-3d).
-* **Wires.** In the model layer, `Wires` (`src/model/Wires.ts`) holds the 13 types a wire can carry, the lattice
+* **Wires.** In the model layer, `Wires` (`src/model/Wires.ts`) holds the 15 types a wire can carry, the lattice
   (curves, surfaces, solids and meshes are geometry) and the conversion table, version 1, which the compiler (`Graph`)
   and the editor both ask, so the editor draws no wire the compiler refuses. A curve is kept as its definition and
   sampled by each consumer at its own samples. `WireValues` (`src/model/WireValues.ts`) turns a value into numbers and,

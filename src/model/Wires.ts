@@ -3,10 +3,13 @@
 // version 2 (docs/formats.md): once released, a type or a conversion is kept, or the format is versioned.
 
 /**
- * The 13 types of wire, in the order the editor lists them. Function, line, arc, circle and NURBS curves are all a
- * `curve` on a wire (`CurveKind` says which); curves, surfaces, solids and meshes are geometry.
+ * The 15 types of wire, in the order the editor lists them. Function, line, arc, circle and NURBS curves are all a
+ * `curve` on a wire (`CurveKind` says which); curves, surfaces, solids and meshes are geometry. A `sketch` is a solved
+ * sketch on its plane and a `region` the closed regions of one (#323): what a sketch node gives, and what an extrusion,
+ * a revolve or a sweep takes in place of a profile written out.
  */
-export type WireType = "point" | "vector" | "plane" | "domain" | "curve" | "surface" | "solid" | "mesh" | "number" | "integer" | "boolean" | "text" | "colour";
+export type WireType = "point" | "vector" | "plane" | "domain" | "curve" | "surface" | "solid" | "mesh" | "number" | "integer" | "boolean" | "text" | "colour"
+    | "sketch" | "region";
 
 /** What a curve is, as it is defined (the kind of the node that makes it). Pipes and sweeps sample any of them. */
 export type CurveKind = "function" | "line" | "arc" | "circle" | "nurbs";
@@ -68,9 +71,9 @@ export class Wires {
      */
     public static readonly GEOMETRY : ReadonlyArray<WireType> = Object.freeze( ["curve", "surface", "solid", "mesh"] as Array<WireType> );
 
-    /** The 13 types of wire. */
+    /** The 15 types of wire. */
     public static readonly TYPES : ReadonlyArray<WireType> = Object.freeze( ["point", "vector", "plane", "domain", "curve", "surface", "solid", "mesh",
-        "number", "integer", "boolean", "text", "colour"] as Array<WireType> );
+        "number", "integer", "boolean", "text", "colour", "sketch", "region"] as Array<WireType> );
 
     /**
      * The conversions of version 1, in this order: three lossless and applied implicitly, one lossy and explicit only
@@ -114,8 +117,8 @@ export class Wires {
 
     /**
      * The JSON form of a type's value written in a document, as a JSON Schema (draft 2020-12): what a port of that type
-     * holds when it is not wired. null for the types that have none on a wire port: a solid and a mesh are wired, never
-     * written, and text is written inline as a string by the node that gives it (no port takes a text wire, D-16).
+     * holds when it is not wired. null for the types that have none on a wire port: a solid, a mesh, a sketch and a region
+     * are wired, never written, and text is written inline as a string by the node that gives it (no port takes a text wire, D-16).
      * A number in a value may also be an expression over the document's number nodes, written as a string.
      */
     public static literalSchema( type : WireType ) : object | null {
