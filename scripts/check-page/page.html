@@ -331,9 +331,10 @@ $('copy').addEventListener('click', () => {
 
 // the viewer (#427): one compact picker, grouped by document with the changed parts first, a "changed only" filter on
 // by default when anything changed, and previous and next buttons; Before/After when the part changed
-// every part with a mesh, in the picker's order: the documents with a changed part first, and in each document its
+// every part with a mesh before or after (a part refused after the change is listed, with its refusal and its Before), in
+// the picker's order: the documents with a changed part first, and in each document its
 // changed parts first, each order otherwise as given
-const groups = D.docs.map((d, k) => ({ k, name: d.name, file: d.file, parts: d.outputs.map(o => ({ name: label(d, o), short: ((X.labels || {})[o.out]) || o.out, file: d.file, doc: k, ...o })).filter(p => p.after.mesh) }))
+const groups = D.docs.map((d, k) => ({ k, name: d.name, file: d.file, parts: d.outputs.map(o => ({ name: label(d, o), short: ((X.labels || {})[o.out]) || o.out, file: d.file, doc: k, ...o })).filter(p => p.after.mesh || (p.before && p.before.mesh)) }))
   .filter(g => g.parts.length > 0);
 const isChanged = p => p.changed.length > 0;
 const firstChanged = (a, b) => (isChanged(b) ? 1 : 0) - (isChanged(a) ? 1 : 0);
@@ -371,7 +372,9 @@ const info = () => {
 const pick = $('pick'), whenBox = $('when'), onlyBox = $('only');
 if (shown.length === 0) { $('viewer-band').hidden = true; } else {
   onlyBox.checked = only;
-  if (!shown.some(isChanged)) { onlyBox.disabled = true; $('only-box').title = 'No part changed'; }
+  // with no build before nothing was compared, and the filter is not offered; with nothing changed it is offered off
+  if (!D.before) $('only-box').hidden = true;
+  else if (!shown.some(isChanged)) { onlyBox.disabled = true; $('only-box').title = 'No part changed'; }
   // the options, by document; a changed part is marked, with what changed
   const fill = () => {
     const L = list();
@@ -415,7 +418,7 @@ if (shown.length === 0) { $('viewer-band').hidden = true; } else {
       // (#444455) and tinted the faces turned down; a weak light from below keeps them from going black
       scene.add(new T3.HemisphereLight(0xffffff, 0x555555, 0.75));
       const sun = new T3.DirectionalLight(0xffffff, 0.7); sun.position.set(1, 2, 1.5); scene.add(sun);
-      const fill = new T3.DirectionalLight(0xffffff, 0.3); fill.position.set(-1, -2, -1.5); scene.add(fill);
+      const under = new T3.DirectionalLight(0xffffff, 0.3); under.position.set(-1, -2, -1.5); scene.add(under);
       const turn = new T3.Group(); turn.rotation.x = -Math.PI / 2; const spin = new T3.Group(); spin.add(turn); scene.add(spin);
       let mesh = null, faceOf = null, dist = 100, rad = 30, yaw = 0.6, pitch = 0.45;
       // fit the bounding sphere in the narrower of the two fields of view

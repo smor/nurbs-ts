@@ -481,6 +481,8 @@ describe('check pages: the parts viewer (#427)', function () {
 		var p = await open(data);
 		try {
 			await until(p, 'document.getElementById("hint").textContent.startsWith("Drag")');
+			// with no build before, nothing was compared: no "changed only"
+			(await p.value('document.getElementById("only-box").hidden')).should.be.true();
 			// the labels: folded behind one line, each with its face's colour
 			(await p.value('document.querySelector("#info details.faces").open')).should.be.false();
 			(await p.value('document.querySelector("#info details.faces summary").textContent')).should.equal('2 faces ▸');
@@ -510,24 +512,51 @@ describe('check pages: the parts viewer (#427)', function () {
 
 	it('lists every part in one picker grouped by document, the changed ones first, shows exactly the changed parts with "changed only", steps with previous and next, and fits a 390 by 844 phone screen @slow', async function () {
 		this.timeout(120000);
-		// the build before: this one, whose groove is reported 1 mm³ larger; the cone's document comes first in the list
+		// the build before: this one, whose groove is reported 1 mm³ larger; the build after: this one, which refuses the
+		// lever; the cone's document comes first in the list
 		var Before = class extends L.Graph {
 			evaluate(d, o) { var r = super.evaluate(d, o); if (o.output === 'groove') r.result.report = Object.assign({}, r.result.report, { volume : r.result.report.volume + 1 }); return r; }
 		};
-		var docs = D.collect(L, [ { file : CONE, doc : read(CONE) }, { file : FIXTURE, doc : read(FIXTURE) } ], Object.assign({}, L, { Graph : Before }));
+		var After = class extends L.Graph {
+			evaluate(d, o) { if (o.output === 'lever') throw new Error('the lever is refused'); return super.evaluate(d, o); }
+		};
+		var docs = D.collect(Object.assign({}, L, { Graph : After }), [ { file : CONE, doc : read(CONE) }, { file : FIXTURE, doc : read(FIXTURE) } ], Object.assign({}, L, { Graph : Before }));
 		var changedOut = docs.flatMap(function (d) { return d.outputs.filter(function (o) { return o.changed.length > 0; }).map(function (o) { return o.out; }); });
-		changedOut.should.eql([ 'groove' ]);
+		changedOut.should.eql([ 'groove', 'lever' ]);
+		// on a phone: with the band's title at the top of the screen, the picker and the whole view are on it, and
+		// nothing is wider than the screen
+		var fits = async function () {
+			var fit = await p.value('(() => { const band = document.getElementById("viewer-band"); scrollTo(0, band.offsetTop); const t = band.querySelector("h2").getBoundingClientRect(), v = document.getElementById("view").getBoundingClientRect(); return { top: t.top, bottom: v.bottom, height: innerHeight, width: innerWidth, wide: document.documentElement.scrollWidth }; })()');
+			fit.width.should.equal(390);
+			fit.height.should.equal(844);
+			fit.top.should.be.aboveOrEqual(0);
+			fit.bottom.should.be.belowOrEqual(fit.height);
+			fit.wide.should.be.belowOrEqual(390);
+		};
 		var p = await open({ commit : D.commitOf(root), before : D.commitOf(root), docs : docs }, { width : 390, height : 844, mobile : true });
 		try {
 			await until(p, 'document.getElementById("hint").textContent.startsWith("Drag")');
 			var options = '[...document.querySelectorAll("#pick optgroup")].map(g => [ g.label, [...g.querySelectorAll("option")].map(o => o.textContent) ])';
 			(await p.value('document.getElementById("only").checked')).should.be.true();
-			(await p.value(options)).should.eql([ [ docs[1].name, [ '● groove — changed: volume' ] ] ]);
-			(await p.value('document.getElementById("pos").textContent')).should.equal('1 of 1 changed');
+			// exactly the changed parts: the groove, and the lever, refused after the change
+			var got = await p.value(options);
+			got.length.should.equal(1);
+			got[0][0].should.equal(docs[1].name);
+			got[0][1].length.should.equal(2);
+			got[0][1][0].should.equal('● groove — changed: volume');
+			got[0][1][1].should.startWith('● lever — changed: ');
+			got[0][1][1].should.containEql('refused');
+			(await p.value('document.getElementById("pos").textContent')).should.equal('1 of 2 changed');
+			// as the page opens: the first changed part, with Before and After, fits the phone's screen
 			(await p.value('document.querySelector("#when").hidden')).should.be.false();
+			await fits();
 			// every part, by document: the document with a change first, its changed part first
 			await p.value('(() => { const c = document.getElementById("only"); c.click(); })()');
-			(await p.value(options)).should.eql([ [ docs[1].name, [ '● groove — changed: volume', 'tube', 'lever' ] ], [ docs[0].name, [ 'cone' ] ] ]);
+			got = await p.value(options);
+			got.map(function (g) { return g[0]; }).should.eql([ docs[1].name, docs[0].name ]);
+			got[0][1].slice(0, 1).concat(got[0][1].slice(2)).should.eql([ '● groove — changed: volume', 'tube' ]);
+			got[0][1][1].should.startWith('● lever');
+			got[1][1].should.eql([ 'cone' ]);
 			(await p.value('document.querySelectorAll("#pick option").length')).should.equal(docs[0].outputs.length + docs[1].outputs.length);
 			// previous and next step through that order
 			(await p.value('document.getElementById("prev").disabled')).should.be.true();
@@ -536,19 +565,18 @@ describe('check pages: the parts viewer (#427)', function () {
 				seen.push(await p.value('document.querySelector("#info h2").textContent'));
 				if (i < 3) await p.value('document.getElementById("next").click()');
 			}
-			seen.should.eql([ docs[1].name + ' · groove (after)', docs[1].name + ' · tube', docs[1].name + ' · lever', docs[0].name + ' · cone' ]);
+			seen.should.eql([ docs[1].name + ' · groove (after)', docs[1].name + ' · lever (after)', docs[1].name + ' · tube', docs[0].name + ' · cone' ]);
 			(await p.value('document.getElementById("next").disabled')).should.be.true();
 			(await p.value('document.getElementById("pos").textContent')).should.equal('4 of 4');
 			await p.value('document.getElementById("prev").click()');
-			(await p.value('document.querySelector("#info h2").textContent')).should.equal(docs[1].name + ' · lever');
-			// on a phone: with the band's title at the top of the screen, the picker and the whole view are on it, and
-			// nothing is wider than the screen
-			var fit = await p.value('(() => { const band = document.getElementById("viewer-band"); scrollTo(0, band.offsetTop); const t = band.querySelector("h2").getBoundingClientRect(), v = document.getElementById("view").getBoundingClientRect(); return { top: t.top, bottom: v.bottom, height: innerHeight, width: innerWidth, wide: document.documentElement.scrollWidth }; })()');
-			fit.width.should.equal(390);
-			fit.height.should.equal(844);
-			fit.top.should.be.aboveOrEqual(0);
-			fit.bottom.should.be.belowOrEqual(fit.height);
-			fit.wide.should.be.belowOrEqual(390);
+			(await p.value('document.querySelector("#info h2").textContent')).should.equal(docs[1].name + ' · tube');
+			await fits();
+			// the refused lever: its refusal after, and its part before
+			await p.value('document.getElementById("prev").click()');
+			(await p.value('document.querySelector("#info .no").textContent')).should.equal('the lever is refused');
+			await p.value('document.querySelector("#when button[data-w=before]").click()');
+			(await p.value('document.querySelector("#info h2").textContent')).should.equal(docs[1].name + ' · lever (before)');
+			(await p.value('document.querySelector("#info details.faces summary").textContent')).should.match(/^\d+ faces ▸$/);
 			p.logs.should.eql([]);
 		} finally { await p.close(); }
 	});
