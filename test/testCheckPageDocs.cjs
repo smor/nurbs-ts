@@ -306,7 +306,7 @@ describe('check pages for docs-only changes (#364)', function () {
 		} finally { clean(dir); }
 	});
 
-	it('draws, in Chrome with no network, the files, the gate\'s result and no viewer, with no error', async function () {
+	it('draws, in Chrome with no network, the files, the gate\'s result and no viewer, with no error @slow', async function () {
 		this.timeout(120000);
 		var Drive = await mod('check-page/configurator-drive.mjs');
 		var dir = repo(), p = null;
