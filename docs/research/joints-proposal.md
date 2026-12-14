@@ -191,15 +191,17 @@ runs on `packages/constraints`, the core the sketches use, with the additions of
    feasible range cannot be met: the motion stops there with a named event (the driver, its last feasible value, the
    pose), never a silent reversal.
 6. **Branches** (changed 2026-12-14, [joints.md](joints.md) §7). A branch is identified by the sign of each loop's
-   orientation determinant, carried from step to step. Two tests run at each step (Gosselin and Angeles, 1990):
-   the Jacobian with respect to the solved values (the driver's column removed) losing rank marks a **toggle**, where
-   the driver can no longer move the mechanism; the rate of an output with respect to the driver passing through zero
-   marks a **dead point**, where the output stops and turns back. The first alone misses the second (a slider-crank
-   driven by its crank keeps a full-rank loop Jacobian at alignment while its slider stops). Following the owner's decision D2 (2026-12-12, on #197),
-   the mechanism **continues** along its configuration curve, as the real one does, and the report **logs** each
-   passage with its pose, its type and the branch taken; nothing is chosen silently. Where two branches really cross
-   (a bifurcation), the rule for which one to follow is the one #331 fixes for sketches, and a document can name the
-   branch it wants per loop (`"through" : "crossed"`). Typing a value while editing keeps the drawn side instead (D1).
+   orientation determinant, carried from step to step. Two tests run at each step (Gosselin and Angeles, 1990): the
+   Jacobian with respect to the solved values (the driver's column removed) losing rank marks a **dead point** (their
+   type II), where the driver can no longer move the mechanism; the rate of an output with respect to the driver passing
+   through zero marks a **toggle** or limit position (their type I), where the output stops and turns back (names
+   corrected 2026-12-14, second reading pass, [joints.md](joints.md) §2). The first alone misses the second (a
+   slider-crank driven by its crank keeps a full-rank loop Jacobian at alignment while its slider stops). The type
+   depends on which joint drives. Following the owner's decision D2 (2026-12-12, on #197), the mechanism **continues**
+   along its configuration curve, as the real one does, and the report **logs** each passage with its pose, its driver,
+   its type and the branch taken; nothing is chosen silently. Where two branches really cross (a bifurcation), the rule
+   for which one to follow is the one #331 fixes for sketches, and a document can name the branch it wants per loop
+   (`"through" : "crossed"`). Typing a value while editing keeps the drawn side instead (D1).
 7. **Inverse kinematics.** IK is the same solve with a **target** added (a port of one part at a given frame, or a
    point on a given point or line) and named drivers freed. An underdetermined IK takes the least-norm step from the
    current pose (Levenberg–Marquardt does this naturally) and reports the freedoms left over.
