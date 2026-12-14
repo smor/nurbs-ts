@@ -570,6 +570,31 @@ describe('the pictures of the apps: the band of the check page (#194)', function
 		doc3.byId['screens-lead'].textContent.should.containEql('Each build was shot 3 times, each time in a new browser, and its 3 shots were identical');
 	});
 
+	it('names both browsers, on the lead and over each picture, for a record whose before side ran in another browser (#317)', function () {
+		var file = write(4), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		r.chrome = 'HeadlessChrome/159.0.8154.59 (Chrome Headless Shell)';
+		r.beforeChrome = 'Chrome/159.0.8154.58 (the Google Chrome app)';
+		fs.writeFileSync(file, JSON.stringify(r));
+		var screens = B.screensData(file);
+		screens.beforeChrome.should.equal(r.beforeChrome);
+		var html = B.page(data(screens), { title: 'x' });
+		var doc = fakeDocument(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1]);
+		vm.runInNewContext(html.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.screens') >= 0; })[0].slice(8, -9), { document: doc });
+		doc.byId['screens-lead'].textContent.should.containEql('Before is the build 8f7c34a shot in Chrome/159.0.8154.58 (the Google Chrome app), after is the build c464fa5 shot in HeadlessChrome/159.0.8154.59 (Chrome Headless Shell). Each picture');
+		var texts = walk(doc.byId['screens-apps'], []).map(function (n) { return typeof n === 'string' ? n : n.textContent; });
+		texts.should.containEql('before (Chrome/159.0.8154.58 (the Google Chrome app))');
+		texts.should.containEql('after (HeadlessChrome/159.0.8154.59 (Chrome Headless Shell))');
+		// two commits in two browsers are not "the same pages"
+		doc.byId['screens-lead'].textContent.should.not.containEql('the same pages');
+		// one build in two browsers is: and the same-twice table refuses it, since it is not one build in one browser
+		r.before.commit = r.after.commit;
+		fs.writeFileSync(file, JSON.stringify(r));
+		var one = B.page(data(B.screensData(file)), { title: 'x' }), doc1 = fakeDocument(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(one)[1]);
+		vm.runInNewContext(one.match(/<script>[\s\S]*?<\/script>/g).filter(function (s) { return s.indexOf('D.screens') >= 0; })[0].slice(8, -9), { document: doc1 });
+		doc1.byId['screens-lead'].textContent.should.containEql('shot in HeadlessChrome/159.0.8154.59 (Chrome Headless Shell): the same pages in two browsers.');
+		(function () { B.sameTwiceData(file); }).should.throw(/pictures its before side in Chrome\/159.0.8154.58 \(the Google Chrome app\) and its after side in HeadlessChrome\/159.0.8154.59 \(Chrome Headless Shell\): it is not one build in one browser/);
+	});
+
 	it('refuses a screens.json whose count disagrees with its pictures, and one that names a file outside its folder', function () {
 		(function () { B.screensData(write(0)); }).should.throw(/says 0 pixels differ for editor "Box", but its pictures differ in 4/);
 		var file = path.join(dir, 'screens.json'), r = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -845,5 +870,146 @@ describe('the pixel rule (a): its known limit, stated as it stands (#195)', func
 		for (y = 0; y < n; y++) for (x = 0; x < n; x++) if ((x + y) % 2 === 0) { q = (y * n + x) * 4; b[q] += 4; b[q + 1] += 4; b[q + 2] += 4; }
 		var r = P.compareRule({ width: n, height: n, rgba: a }, { width: n, height: n, rgba: b });
 		[ r.differing, r.over, r.offEdge, r.wide, r.pass ].should.eql([ 2048, 0, 0, 0, true ]);
+	});
+});
+
+describe('the browser of the pictures: Chrome Headless Shell, never the Chrome app unless named (#317)', function () {
+	var S, P, dir;
+	var fs = require('fs'), os = require('os'), cp = require('child_process');
+	before(async function () { S = await mod('screens.mjs'); P = await mod('png.mjs'); });
+	beforeEach(function () { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-shell-')); });
+	afterEach(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+
+	// a stand-in shell at `<folder>/<inner>/<name>`, as Puppeteer and Playwright unpack it
+	var shell = function (folder, inner, name) {
+		var p = path.join(folder, inner || 'chrome-headless-shell-mac-arm64');
+		fs.mkdirSync(p, { recursive: true });
+		p = path.join(p, name || 'chrome-headless-shell');
+		fs.writeFileSync(p, '#!/bin/sh\n', { mode: 0o755 });
+		return p;
+	};
+	var mac = { env: {}, platform: 'darwin', arch: 'arm64' };
+	var at = function (home, extra) { return S.findChrome(Object.assign({ home: home }, mac, extra || {})); };
+
+	it('chooses the newest shell of this platform in a fake Puppeteer cache, by version number, skipping a folder with no executable', function () {
+		var pup = path.join(dir, '.cache', 'puppeteer', 'chrome-headless-shell');
+		shell(path.join(pup, 'mac_arm-131.0.6778.204'));
+		shell(path.join(pup, 'mac_arm-159.0.8154.59'));
+		var newest = shell(path.join(pup, 'mac_arm-159.0.8154.100'));
+		fs.mkdirSync(path.join(pup, 'mac_arm-160.0.0.0', 'chrome-headless-shell-mac-arm64'), { recursive: true });
+		shell(path.join(pup, 'mac-200.0.0.0'), 'chrome-headless-shell-mac-x64');
+		shell(path.join(pup, 'linux-300.0.0.0'), 'chrome-headless-shell-linux64');
+		at(dir).should.eql({ chrome: newest, from: 'puppeteer' });
+		// an Intel Mac takes the `mac-` folder, a Linux machine the `linux-` one
+		at(dir, { arch: 'x64' }).chrome.should.equal(path.join(pup, 'mac-200.0.0.0', 'chrome-headless-shell-mac-x64', 'chrome-headless-shell'));
+		at(dir, { platform: 'linux', arch: 'x64' }).chrome.should.equal(path.join(pup, 'linux-300.0.0.0', 'chrome-headless-shell-linux64', 'chrome-headless-shell'));
+	});
+
+	it('resolves in order: CHROME first, then Puppeteer\'s cache, then Playwright\'s newest build', function () {
+		var pw = path.join(dir, 'Library', 'Caches', 'ms-playwright');
+		shell(path.join(pw, 'chromium_headless_shell-999'));
+		var pwNewest = shell(path.join(pw, 'chromium_headless_shell-1248'));
+		shell(path.join(pw, 'chromium-1300'), 'chrome-mac-arm64', 'chrome-headless-shell');
+		at(dir).should.eql({ chrome: pwNewest, from: 'playwright' });
+		var pup = shell(path.join(dir, '.cache', 'puppeteer', 'chrome-headless-shell', 'mac_arm-159.0.8154.59'));
+		at(dir).should.eql({ chrome: pup, from: 'puppeteer' });
+		at(dir, { env: { CHROME: '/some/browser' } }).should.eql({ chrome: '/some/browser', from: 'CHROME' });
+	});
+
+	it('refuses with none found, naming both caches and the install command, and never falls back to the Chrome app', function () {
+		var e = null;
+		try { at(dir); } catch (x) { e = x; }
+		should(e).not.be.null();
+		e.message.should.containEql('no Chrome Headless Shell found');
+		e.message.should.containEql(path.join(dir, '.cache', 'puppeteer', 'chrome-headless-shell'));
+		e.message.should.containEql(path.join(dir, 'Library', 'Caches', 'ms-playwright'));
+		e.message.should.containEql('`npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/puppeteer`');
+		e.message.should.containEql('--chrome <path> or CHROME');
+		should(S.DEFAULT_CHROME).be.undefined();
+	});
+
+	it('refuses the command itself, before starting any browser, on a machine with no shell and no CHROME', function () {
+		this.timeout(30000);
+		var env = Object.assign({}, process.env, { HOME: dir });
+		delete env.CHROME;
+		var r = cp.spawnSync(process.execPath, [ path.join(root, 'scripts/check-page/screens.mjs'), '--app', 'viewer', '--root', root, '--out', path.join(dir, 'out') ], { env: env, encoding: 'utf8', timeout: 20000 });
+		r.status.should.equal(1);
+		r.stderr.should.containEql('refused: no Chrome Headless Shell found');
+		r.stderr.should.containEql('npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/puppeteer');
+		fs.existsSync(path.join(dir, 'out')).should.be.false();
+	});
+
+	it('names the executable beside the version a record keeps, so a page tells the shell from the app', function () {
+		S.browserLabel('HeadlessChrome/159.0.8154.59', '/x/chrome-headless-shell-mac-arm64/chrome-headless-shell').should.equal('HeadlessChrome/159.0.8154.59 (Chrome Headless Shell)');
+		S.browserLabel('Chrome/159.0.8154.58', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome').should.equal('Chrome/159.0.8154.58 (the Google Chrome app)');
+		S.browserLabel('HeadlessChrome/150.0.1.2', '/opt/chromium/headless_shell').should.equal('HeadlessChrome/150.0.1.2 (Chrome Headless Shell)');
+	});
+
+	it('lets --chrome win over CHROME and the caches, and names a missing --chrome or --before-chrome path', async function () {
+		var env = Object.assign({}, process.env, { HOME: dir, CHROME: path.join(dir, 'from-variable') });
+		var r = cp.spawnSync(process.execPath, [ path.join(root, 'scripts/check-page/screens.mjs'), '--app', 'viewer', '--root', root, '--chrome', path.join(dir, 'from-option'), '--out', path.join(dir, 'out') ], { env: env, encoding: 'utf8', timeout: 20000 });
+		r.status.should.equal(1);
+		r.stderr.should.containEql('no browser at ' + path.join(dir, 'from-option') + ': give --chrome <path> or set CHROME');
+		var real = shell(path.join(dir, 'b'));
+		await S.run([ '--app', 'viewer', '--root', root, '--chrome', real, '--before', root, '--before-chrome', path.join(dir, 'gone'), '--out', path.join(dir, 'out') ]).should.be.rejectedWith('no browser at ' + path.join(dir, 'gone') + ': give --before-chrome <path> an existing browser');
+	});
+
+	it('takes --before-chrome only with --before, and not with --time', async function () {
+		var base = [ '--app', 'viewer', '--root', root, '--out', dir, '--before-chrome', '/x/chrome' ];
+		await S.run(base).should.be.rejectedWith(/--before-chrome shoots the before side of the pictures in another browser: give it with --before <root>/);
+		await S.run(base.concat([ '--before', root, '--time', '8', '--scene-times', 'x.json' ])).should.be.rejectedWith(/without --time or --diagnose/);
+	});
+
+	// the viewer's labels are set in "Inter, sans-serif" and the web font is blocked: the shell's own sans-serif is Arial,
+	// the Chrome app's on macOS Helvetica, which made every viewer picture differ by hundreds of pixels (#317)
+	it('draws the viewer\'s labels in the font the Chrome app uses for sans-serif on macOS (Helvetica), with the shell found @slow', async function () {
+		this.timeout(120000);
+		if (S.staleApp('viewer', root) !== null) cp.execFileSync(process.execPath, [ path.join(root, 'viewer', 'build.mjs') ], { cwd: root, stdio: 'ignore' });
+		var shot = (await S.shotsOf('viewer', root))[0];
+		var o = await S.openApp('viewer', shot, { chrome: S.findChrome({ env: {} }).chrome });
+		try {
+			await o.send('DOM.enable'); await o.send('CSS.enable');
+			var doc = await o.send('DOM.getDocument');
+			var fonts = {};
+			for (var sel of [ '#status', '#stage button' ]) {
+				var n = await o.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: sel });
+				fonts[sel] = (await o.send('CSS.getPlatformFontsForNode', { nodeId: n.nodeId })).fonts.map(function (f) { return f.familyName; });
+			}
+			o.product.should.match(/\(Chrome Headless Shell\)$/);
+			if (process.platform === 'darwin') fonts.should.eql({ '#status': [ 'Helvetica' ], '#stage button': [ 'Helvetica' ] });
+			else fonts['#status'].length.should.be.above(0);
+		} finally { await o.b.close(); }
+	});
+
+	// the real browser: one editor sample and one viewer example, shot by the command with no CHROME, through the shell
+	// found in this machine's cache (installed with SHELL_INSTALL); the apps are built first when older than their sources
+	it('shoots one editor sample and one viewer example with the shell found, each a picture with a drawn shape, not a blank view @slow', function () {
+		this.timeout(240000);
+		[ 'editor', 'viewer' ].forEach(function (app) {
+			if (S.staleApp(app, root) !== null) cp.execFileSync(process.execPath, [ path.join(root, app, 'build.mjs') ], { cwd: root, stdio: 'ignore' });
+		});
+		var env = Object.assign({}, process.env);
+		delete env.CHROME;
+		var r = cp.spawnSync(process.execPath, [ path.join(root, 'scripts/check-page/screens.mjs'), '--app', 'editor,viewer', '--root', root, '--only', 'first', '--out', dir ], { env: env, encoding: 'utf8', timeout: 220000 });
+		if (r.status !== 0) throw new Error('screens.mjs failed: ' + r.stderr);
+		var out = JSON.parse(r.stdout);
+		out.chrome.should.equal(S.findChrome({ env: {} }).chrome);
+		out.results.map(function (x) { return x.app; }).should.eql([ 'editor', 'viewer' ]);
+		out.results.forEach(function (x) {
+			x.chrome.should.match(/^HeadlessChrome\/\d+\.\d+\.\d+\.\d+ \(Chrome Headless Shell\)$/);
+			var pic = P.decode(fs.readFileSync(path.join(dir, x.app, x.id + '.png')));
+			[ pic.width, pic.height ].should.eql([ x.width, x.height ]);
+			pic.width.should.be.above(100);
+			// the background, the grid and the labels are grey; what WebGL draws of the model is coloured (the editor's blue
+			// vase, the viewer's orange control polygon and blue points). A drawn shape: at least 0.2% of the pixels coloured
+			// (channels more than 24 apart; the vase has 17%, the exact circle 0.42%), and many colours, not a flat view
+			var colours = new Set(), coloured = 0, c = pic.rgba;
+			for (var i = 0; i < c.length; i += 4) {
+				colours.add((c[i] << 16) | (c[i + 1] << 8) | c[i + 2]);
+				if (Math.max(c[i], c[i + 1], c[i + 2]) - Math.min(c[i], c[i + 1], c[i + 2]) > 24) coloured++;
+			}
+			colours.size.should.be.above(50);
+			(coloured / (pic.width * pic.height)).should.be.above(0.002);
+		});
 	});
 });

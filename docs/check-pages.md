@@ -638,16 +638,58 @@ node scripts/check-page/screens.mjs --app viewer --repeat 3 --root . --out shots
 count, if any pixel differs between them. `--only <title or id>` (or `--only first`) takes one sample. `--diagnose` prints
 what the browser reports instead of a picture (below). The pictures are `shots/<app>/<id>.<n>.png`.
 
+### The browser: Chrome Headless Shell (#317)
+
+The pictures and the browser timings run in Chrome Headless Shell, Google's test-only build of headless Chrome. It is a
+plain executable, not an app, so on macOS it never shows in the Dock. Until #317 they ran in the installed Google Chrome
+app, started headless, which bounced the owner's Chrome icon in the Dock for every picture and could leave ghost icons
+behind. Install the shell once, into Puppeteer's cache (it needs no package in this repository):
+
+```
+npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/puppeteer
+```
+
+Without `--path` the command unpacks it into the current folder, where `screens.mjs` does not look. The browser is
+chosen in this order (`findChrome` in `screens.mjs`):
+
+1. `--chrome <path>`;
+2. the CHROME variable;
+3. the newest shell in Puppeteer's cache for this machine (`~/.cache/puppeteer/chrome-headless-shell/<platform>-<version>/…/chrome-headless-shell`,
+   by version number);
+4. the newest in Playwright's (`~/Library/Caches/ms-playwright/chromium_headless_shell-<n>/…` on macOS,
+   `~/.cache/ms-playwright` elsewhere).
+
+With none of them, the run is refused with the install command above. It never falls back to the Chrome app: give
+`--chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"` to use it on purpose. A record names the
+browser that ran, its version and which executable it was (for example "HeadlessChrome/159.0.8154.59 (Chrome Headless
+Shell)"), and the page shows it.
+
+`--before-chrome <path>` (with `--before`) shoots the before side in another browser, to compare two browsers on the same
+build. On 2026-12-14, at 183640f, the shell (159.0.8154.59) against the Chrome app (159.0.8154.58), on all 47 samples
+(12 editor, 20 viewer, 15 playground): 0 differing pixels in every sample. The shell pictured twice, each time in a new
+browser: 0 differing pixels in every sample too (the check page of #317). Before the generic fonts were set (below), the
+20 viewer examples differed by 634 to 2225 pixels each, all in their text:
+
+```
+npm run editor && npm run viewer && npm run playground
+node scripts/check-page/screens.mjs --app editor,viewer,playground --root . --before . --before-chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --timeout 1800 --out out/shell-vs-app
+```
+
 How a picture is taken:
 
-- The Google Chrome installed on the machine (`--chrome <path>` or the CHROME variable otherwise), headless, driven
-  through the DevTools protocol, which the script speaks over Node's own WebSocket (no package). Every shot starts Chrome
-  on a fresh temporary profile, removed afterwards, with the debugging port chosen by Chrome and bound to 127.0.0.1.
+- Chrome Headless Shell (above), driven through the DevTools protocol, which the script speaks over Node's own
+  WebSocket (no package). Every shot starts the browser on a fresh temporary profile, removed afterwards, with the
+  debugging port chosen by the browser and bound to 127.0.0.1.
 - WebGL is drawn by SwiftShader, Chrome's CPU implementation of the GPU, not by the machine's GPU: the flags
   `--use-angle=swiftshader --enable-unsafe-swiftshader` (below).
 - The window is 1024 by 768 at device scale 1, light colour scheme, reduced motion. Every http(s) request is failed: the
   apps load their fonts from Google Fonts, and a font that arrives in one shot and not in the next would change the
-  picture. The pictures therefore show the system's fallback font, on both sides of a comparison.
+  picture. The pictures therefore show the fallback font of the family the app names (the viewer's "Inter, sans-serif"
+  falls back to the browser's sans-serif), on both sides of a comparison. On macOS every page gets the Chrome app's fonts
+  for the generic families (`MAC_FONT_FAMILIES`: Helvetica for sans-serif, Times for serif and the standard font, Apple
+  Chancery, Papyrus, STIX Two Math), whichever browser runs: the shell's own are Arial and Times New Roman, and with them
+  all 20 viewer examples differed from the app's pictures by 634 to 2225 pixels, all in the label and the Re-frame button
+  (#317). Other systems keep the browser's own fonts.
 - The editor opens each sample from its link (`#g=` and `editor/storage.ts`'s `encode`), with no saved state; the viewer
   opens each example from its saved choice (localStorage `verb-viewer`, written before the page's scripts run).
 - A picture is taken when the app has finished, seen from outside and with no change to the apps: a script that runs
