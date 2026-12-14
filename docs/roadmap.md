@@ -72,7 +72,7 @@ Nothing is removed before what replaces it is in place and tested.
 | assemblies | placements, instances, joints, motion, bills of materials | #152, #150 |
 | materials | a shared library, appearance and physical values | #196 |
 | exchange | STEP import, face names and a recipe link in STEP, glTF, 3MF | #88, #143, #145 |
-| view | scene, WebGPU adapter, view cube, sections with exact caps, measurement, exploded views, picking to nodes | #194, #195, #179 |
+| view | scene, three.js adapter (WebGPU later, #389), view cube, sections with exact caps, measurement, exploded views, picking to nodes | #194, #195, #389, #179 |
 | exact view | curves, shading, silhouettes and face outlines exact to half a pixel at any zoom | milestone 5, #251 to #261, and #293 before #254 |
 | embedding | `nurbs-view`, `nurbs-customizer`, `nurbs-editor` web components | to open |
 | packaging | the packages of [packages.md](packages.md) on npm, a documentation site | no rush |
@@ -88,10 +88,10 @@ milestone 5's issues.
 
 | track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
 |---|---|---|---|---|
-| platform | engine package (#193); scene format (#194); three.js adapter, WebGPU with WebGL 2 fallback (#195) | document extensions; headless render tests (#169) | the engine carries what 507 reads (#227), then 507 builds through it; npm packages and a documentation site, when needed | stable APIs for other projects |
+| platform | engine package (#193); scene format (#194); three.js adapter on today's WebGL renderer, the only code that imports three.js (#195); headless render check (#169) | document extensions | the engine carries what 507 reads (#227), then 507 builds through it; add-ons for the adapter in plain data (#390); npm packages and a documentation site, when needed | stable APIs for other projects |
 | library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182); exact rails on wired curves (#217); text reaching a port (#219) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
 | kernel | BVH classification for Booleans (#66) | exact p-curves (#32); sketch constraints and their solver (#197) | Booleans of results (exact-booleans plan) | Boolean limits closed; certification by default |
-| view and embedding | editor and viewer on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps; the editor draws every wire the compiler accepts (#222) | `nurbs-customizer` with typed inputs from outside (#218); picking to nodes, measurement (#179) | exploded views played in the view |
+| view and embedding | editor, viewer and playground on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps; the editor draws every wire the compiler accepts (#222) | `nurbs-customizer` with typed inputs from outside (#218); picking to nodes, measurement (#179) | exploded views played in the view |
 | product data | materials schema, first entries, weights per part (#196) | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
 
 The test that closes each milestone:
@@ -164,3 +164,7 @@ Taken later:
   worktree, each passing the gate and its check page; a milestone branch only when work cannot land in safe pieces.
   The planning notes land on main too. #250's stages 3 to 6 are in milestone 4; #251, #252, #253 and #261 in
   milestone 5.
+* 14 December 2026 (on #195): milestone 1's drawing adapter is the adapter alone, on today's WebGL renderer and
+  shaders, with a plain-data interface. WebGPU and the TSL shaders move to milestone 5, the exact view (#389),
+  replacing "WebGPU now" of 30 November. Add-ons for the adapter (materials, overlays, tools, in plain data) go to
+  milestone 3 (#390).
