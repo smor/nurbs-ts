@@ -107,8 +107,9 @@ with their comments.
 * **One numerical method**: Levenberg–Marquardt with minimum-norm steps from the recorded start, QR on the augmented
   matrix, no fallback, every residual reported. For joints the start is the previous pose along a motion, or the
   document's `start` hint (proposal §4). The minimum-norm step is what an under-determined inverse kinematics needs:
-  the least motion from where the mechanism was (Lynch and Park, *Modern Robotics*, 2017, §6.2, describe the same
-  least-norm step for redundant arms).
+  a solution near where the mechanism was. Each damped linearised step is the least-norm one; the total motion is not
+  guaranteed to be the least possible (Lynch and Park, *Modern Robotics*, 2017, §6.2, describe the same least-norm
+  step for redundant arms).
 * **The soft constraint of dragging** (`drag`): pulling a part of a mechanism with the mouse is the same weighted
   minimum-norm step, never stored. Its test already drags a four-bar's crank pin out of reach: the pin stops on its
   circle.
@@ -197,9 +198,12 @@ For joints this means:
   by its angle at its extreme), pseudo-arclength steps along the curve pass the turning point (H. B. Keller, "Numerical
   solution of bifurcation and nonlinear eigenvalue problems", in *Applications of Bifurcation Theory*, Academic Press,
   1977).
-* A **dead centre or a toggle** is where the smallest singular value of the loop's Jacobian falls to the rank threshold
-  (C. Gosselin and J. Angeles, "Singularity analysis of closed-loop kinematic chains", *IEEE Transactions on Robotics
-  and Automation* 6(3), 1990, types I and II). Under D2 the mechanism passes it as the real one would, and the report
+* A **dead centre or a toggle** needs two tests (C. Gosselin and J. Angeles, "Singularity analysis of closed-loop
+  kinematic chains", *IEEE Transactions on Robotics and Automation* 6(3), 1990, types I and II): the Jacobian with
+  respect to the solved values (the driver's column removed) losing rank, where the driver can no longer move the
+  mechanism; and the rate of an output with respect to the driver passing through zero, where the output stops and
+  turns back. The first alone misses the second: a slider-crank driven by its crank keeps a full-rank loop Jacobian at
+  the aligned pose while its slider stops. Under D2 the mechanism passes it as the real one would, and the report
   logs the pose, the type and the branch taken (the orientation signs before and after). The first version and the
   proposal said "stop and report"; that contradicted D2 and is corrected.
 * A **bifurcation**, where two branches really cross (a parallelogram linkage folding into an antiparallelogram), is
@@ -604,7 +608,9 @@ What this means for a mechanism:
   prismatic joint is exact the same way (linear translation along its axis).
 * A part that closes a loop (a four-bar's coupler) moves by a general rigid motion; linear translation with spherical
   rotation between keyframes only approximates it, so the export must sample the motion finely enough for a stated
-  error, which the solver can bound from its own steps.
+  error. The solver's residuals bound the error only at the sampled poses: interpolating the joint values of two valid
+  poses can open a closed loop between them. A bound between keyframes is unresolved; the exporter will have to
+  measure the loop's closure at the midpoints and refine until it is under the stated error.
 * Couplings, contacts and drivers do not exist in the file: only the solved trajectory.
 
 ### `KHR_physics_rigid_bodies` and `KHR_implicit_shapes` / `KHR_collision_shapes`
@@ -777,7 +783,7 @@ Kept from the first version (not re-read this time; see Sources):
 | cylindrical | linear [0, 1] at 0; angular [0, 1] at 0 |
 | spherical | linear [0, 1, 2] at 0; optional cone (angular [0, 1]) |
 | planar (normal z) | linear [2] at 0; angular [0, 1] at 0 |
-| universal | linear [0, 1, 2] at 0; angular [2] at 0 (the twist), "as in a universal joint" |
+| universal | linear [0, 1, 2] at 0; angular [2] at 0 (the twist), "as in a universal joint"; this gives two rotational freedoms but not a Hooke joint's exact motion: Rx(a)·Ry(b) has a twist about axis 2 when both angles move (about 19.5° at 45° and 45°), so an exact universal joint is not expressible with these limits |
 | **screw** | **not expressible**: no limit ties a translation to a rotation |
 
 What is lost:
@@ -938,8 +944,8 @@ the mate is satisfied even if the radii make the pin larger than the bore. No st
   (damped) from the current or previous pose; placement is a solve from the parts' defined poses, motion is a
   sequence of solves as drivers change, and inverse kinematics is a solve with a target constraint added (a frame of
   one part at a given place) and some drivers freed. In this project that solve is `packages/constraints`: elimination,
-  Levenberg–Marquardt with minimum-norm steps (the least motion, which is what an under-determined inverse kinematics
-  wants), and the diagnosis at the solved pose (section 1).
+  Levenberg–Marquardt with minimum-norm steps (each step the least-norm one, so the solution found is near the
+  previous pose, which is what an under-determined inverse kinematics wants; not a guaranteed least total motion), and the diagnosis at the solved pose (section 1).
 * **Trees first**: a part attached by a single joint chain to ground needs no solve: its pose is the product of the
   joints' motions (build123d's `connect_to`, Assembly4, URDF). Only loops need iteration; a decomposition (Kramer's
   plan, a DR-plan, Modelica's loop cutting) keeps the iteration small and local.
@@ -995,7 +1001,7 @@ own kinds, each with its form in every format, as this table records. It is a ma
 | cylindrical | generic joint with `LimitAPI` | linear [0,1] and angular [0,1] at 0 | none / none (two joints) | `cylindrical_pair` |
 | spherical | `PhysicsSphericalJoint` | linear [0,1,2] at 0, optional cone | none / `ball` | `spherical_pair` |
 | planar | generic joint with `LimitAPI` | linear [2] and angular [0,1] at 0 | `planar` / none | `planar_pair` |
-| universal | generic joint with `LimitAPI` | linear [0,1,2] and angular [2] at 0 | none / `universal` | `universal_pair` |
+| universal | generic joint with `LimitAPI` | linear [0,1,2] and angular [2] at 0 (approximate: two rotational freedoms, not a Hooke joint's exact motion; see the KHR row of section 5) | none / `universal` | `universal_pair` |
 | screw | none | none | none / `screw` (`screw_thread_pitch`) | `screw_pair` |
 | couplings (gear, rack, belt, mimic) | PhysX schema only (gear joint, mimic API) | none | `mimic` / `gearbox`, `mimic` | `gear_pair`, `rack_and_pinion_pair`, `linear_flexible_and_pinion_pair`; couplers in the AP242 XML practice only |
 | contact on faces | none | none | none | high-order pairs (surface, curve, rolling, sliding) |

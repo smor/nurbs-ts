@@ -186,11 +186,16 @@ runs on `packages/constraints`, the core the sketches use, with the additions of
 5. **Continuation.** Along a motion, each step predicts the next pose from the tangent of the solution curve (the
    null space of the Jacobian with the driver free), then corrects it by Newton. The step is halved when the
    corrector needs more than a few iterations or the pose moves too far. Keller's pseudo-arclength form (1977)
-   handles a driver that reverses (a rocker at its extreme) without failing.
+   follows the curve past a turning point of the driver (a rocker at its extreme) when the motion is not tied to a
+   prescribed driver value (dragging, or running the mechanism along its curve). A prescribed driver value beyond its
+   feasible range cannot be met: the motion stops there with a named event (the driver, its last feasible value, the
+   pose), never a silent reversal.
 6. **Branches** (changed 2026-12-14, [joints.md](joints.md) §7). A branch is identified by the sign of each loop's
-   orientation determinant, carried from step to step. When the smallest singular value of the loop's Jacobian falls
-   through a threshold, the pose is a **dead point** (Type I) if the output cannot follow the input, a **toggle**
-   (Type II) if the input locks (Gosselin and Angeles, 1990). Following the owner's decision D2 (2026-12-12, on #197),
+   orientation determinant, carried from step to step. Two tests run at each step (Gosselin and Angeles, 1990):
+   the Jacobian with respect to the solved values (the driver's column removed) losing rank marks a **toggle**, where
+   the driver can no longer move the mechanism; the rate of an output with respect to the driver passing through zero
+   marks a **dead point**, where the output stops and turns back. The first alone misses the second (a slider-crank
+   driven by its crank keeps a full-rank loop Jacobian at alignment while its slider stops). Following the owner's decision D2 (2026-12-12, on #197),
    the mechanism **continues** along its configuration curve, as the real one does, and the report **logs** each
    passage with its pose, its type and the branch taken; nothing is chosen silently. Where two branches really cross
    (a bifurcation), the rule for which one to follow is the one #331 fixes for sketches, and a document can name the
