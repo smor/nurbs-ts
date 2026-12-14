@@ -45,8 +45,20 @@ dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;mar
 dt{color:var(--mute)}
 dd{margin:0}
 .names{display:flex;flex-wrap:wrap;gap:6px}
-.names i{font-style:normal;font-size:13px;padding:2px 8px;border-radius:4px;color:#fff;font-family:ui-monospace,Menlo,monospace}
 .scroll{overflow-x:auto}
+.picker{display:grid;gap:8px;margin:10px 0}
+.picker select{font:inherit;font-size:16px;min-height:44px;width:100%;padding:6px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink)}
+.steps{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.step{font:inherit;font-size:15px;min-height:44px;padding:6px 14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:22px;cursor:pointer}
+.step:disabled{opacity:.4;cursor:default}
+.only{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:15px;cursor:pointer}
+.only input{width:20px;height:20px;accent-color:var(--bad)}
+#pos{font-variant-numeric:tabular-nums}
+details.faces summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+details.faces summary::-webkit-details-marker{display:none}
+.names button{font:13px ui-monospace,Menlo,monospace;padding:4px 8px;min-height:32px;border:2px solid transparent;border-radius:4px;color:#fff;cursor:pointer}
+.names button[aria-pressed=true]{border-color:var(--ink);outline:2px solid var(--bg);outline-offset:-4px}
+@media(max-width:600px){#viewer-band{padding-top:16px}#viewer-band h2{margin-bottom:2px}#viewer-band>.meta{font-size:13px;margin-bottom:4px}.view{height:46vh;min-height:240px}#when{margin:4px 0}}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 6px 0}
 td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
@@ -113,8 +125,16 @@ li{margin-bottom:6px}
 <!--/configurator-->
 <section class="band" id="viewer-band">
   <h2>Turn the parts</h2>
-  <p>Drag to turn, pinch or scroll to zoom. Each face has its own colour, and its persistent name is listed beside the part.</p>
-  <div class="chips" id="chips" role="group" aria-label="Part to show"></div>
+  <p class="meta">Drag to turn, pinch or scroll to zoom. Each face is one flat colour; tap a face name to light that face up.</p>
+  <div class="picker">
+    <select id="pick" aria-label="Part to show"></select>
+    <div class="steps">
+      <button type="button" class="step" id="prev" aria-label="Previous part">&lsaquo; Previous</button>
+      <button type="button" class="step" id="next" aria-label="Next part">Next &rsaquo;</button>
+      <span class="meta" id="pos" aria-live="polite"></span>
+      <label class="only" id="only-box"><input type="checkbox" id="only"> Changed only</label>
+    </div>
+  </div>
   <div class="chips" id="when" role="group" aria-label="Before or after" hidden></div>
   <div class="plate">
     <div class="view" id="view"><canvas id="cv" aria-label="3D view of the selected part"></canvas><span class="hint" id="hint">Loading the 3D viewer…</span></div>
@@ -309,35 +329,81 @@ $('copy').addEventListener('click', () => {
   navigator.clipboard.writeText($('cmd').textContent).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Select the text to copy'; });
 });
 
-// the viewer: one chip per part with a mesh, and Before/After when the part changed
-const shown = parts.filter(p => p.after.mesh);
+// the viewer (#427): one compact picker, grouped by document with the changed parts first, a "changed only" filter on
+// by default when anything changed, and previous and next buttons; Before/After when the part changed
+// every part with a mesh before or after (a part refused after the change is listed, with its refusal and its Before), in
+// the picker's order: the documents with a changed part first, and in each document its
+// changed parts first, each order otherwise as given
+const groups = D.docs.map((d, k) => ({ k, name: d.name, file: d.file, parts: d.outputs.map(o => ({ name: label(d, o), short: ((X.labels || {})[o.out]) || o.out, file: d.file, doc: k, ...o })).filter(p => p.after.mesh || (p.before && p.before.mesh)) }))
+  .filter(g => g.parts.length > 0);
+const isChanged = p => p.changed.length > 0;
+const firstChanged = (a, b) => (isChanged(b) ? 1 : 0) - (isChanged(a) ? 1 : 0);
+groups.forEach(g => { g.parts = g.parts.map((p, i) => [ p, i ]).sort((a, b) => firstChanged(a[0], b[0]) || a[1] - b[1]).map(x => x[0]); });
+groups.sort((a, b) => (b.parts.some(isChanged) ? 1 : 0) - (a.parts.some(isChanged) ? 1 : 0) || a.k - b.k);
+const shown = groups.flatMap(g => g.parts);
 // three r128 parses hsl() only with commas
 const pal = i => 'hsl(' + Math.round((i * 137.5 + 205) % 360) + ', 62%, 52%)';
-let cur = 0, when = 'after', show = () => {};
+let cur = shown[0] || null, when = 'after', only = shown.some(isChanged), lit = null, show = () => {}, light = () => {};
+const list = () => only ? shown.filter(isChanged) : shown;
 const info = () => {
-  const p = shown[cur], m = p[when], box = $('info');
+  const p = cur, m = p[when], box = $('info');
   box.replaceChildren(el('h2', { textContent: p.name + (p.before && p.before.mesh ? (when === 'after' ? ' (after)' : ' (before)') : '') }));
   if (m.error !== undefined) { box.append(el('p', { className: 'no', textContent: m.error })); return; }
   const dl = el('dl');
   [ [ 'Volume', vol(m.volume) + ' mm³' ], [ 'Closed', yes(m.closed) ], [ 'Holes through it', m.genus === null ? '—' : String(m.genus) ],
     [ 'Kernel verdict', m.verdict || '—' ], [ 'Faces', String(m.faces.length) ], [ 'Document', p.file ] ]
     .forEach(r => dl.append(el('dt', { textContent: r[0] }), el('dd', {}, r[1])));
-  box.append(dl, el('div', { className: 'names' }, ...m.faces.map((n, i) => { const t = el('i', { textContent: n }); t.style.background = pal(i); return t; })));
+  // the face names, folded behind one line; a tap on a name lights that face up in the viewer, a second tap lights all
+  const sum = el('summary'), fold = el('details', { className: 'faces' }, sum);
+  const word = () => { sum.textContent = m.faces.length + (m.faces.length === 1 ? ' face ' : ' faces ') + (fold.open ? '▾' : '▸'); };
+  fold.addEventListener('toggle', word); word();
+  const names = el('div', { className: 'names', id: 'face-names' }, ...m.faces.map((n, i) => {
+    const b = el('button', { type: 'button', textContent: n }); b.dataset.f = i; b.style.background = pal(i); b.setAttribute('aria-pressed', 'false'); return b;
+  }));
+  names.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    lit = lit === +b.dataset.f ? null : +b.dataset.f;
+    names.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.f === lit)));
+    light(lit);
+  });
+  fold.append(names);
+  box.append(dl, fold);
 };
-const chips = $('chips'), whenBox = $('when');
+const pick = $('pick'), whenBox = $('when'), onlyBox = $('only');
 if (shown.length === 0) { $('viewer-band').hidden = true; } else {
-  chips.append(...shown.map((p, i) => { const b = el('button', { type: 'button', textContent: p.name }); b.dataset.i = i; b.setAttribute('aria-pressed', String(i === 0)); return b; }));
+  onlyBox.checked = only;
+  // with no build before nothing was compared, and the filter is not offered; with nothing changed it is offered off
+  if (!D.before) $('only-box').hidden = true;
+  else if (!shown.some(isChanged)) { onlyBox.disabled = true; $('only-box').title = 'No part changed'; }
+  // the options, by document; a changed part is marked, with what changed
+  const fill = () => {
+    const L = list();
+    if (!L.includes(cur)) cur = L[0];
+    pick.replaceChildren(...groups.map(g => {
+      const ps = g.parts.filter(p => L.includes(p));
+      if (ps.length === 0) return null;
+      const og = el('optgroup', { label: g.name });
+      og.append(...ps.map(p => { const o = el('option', { textContent: (isChanged(p) ? '● ' : '') + p.short + (isChanged(p) ? ' — changed: ' + p.changed.map(k => WORD[k] || k).join(', ') : '') }); o.value = String(shown.indexOf(p)); o.selected = p === cur; return o; }));
+      return og;
+    }).filter(x => x));
+  };
   whenBox.append(...[ 'before', 'after' ].map(w => { const b = el('button', { type: 'button', textContent: w === 'after' ? 'After' : 'Before' }); b.dataset.w = w; return b; }));
   const sync = () => {
-    const p = shown[cur], two = !!(p.before && p.before.mesh);
+    const p = cur, two = !!(p.before && p.before.mesh), L = list(), i = L.indexOf(p);
     if (!two) when = 'after';
     whenBox.hidden = !two;
-    chips.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.i === cur)));
+    pick.value = String(shown.indexOf(p));
+    $('pos').textContent = (i + 1) + ' of ' + L.length + (only ? ' changed' : '');
+    $('prev').disabled = i <= 0; $('next').disabled = i >= L.length - 1;
     whenBox.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.w === when)));
-    info(); show(p[when]);
+    lit = null; info(); show(p[when]);
   };
-  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; sync(); } });
+  pick.addEventListener('change', () => { cur = shown[+pick.value]; sync(); });
+  $('prev').addEventListener('click', () => { const L = list(), i = L.indexOf(cur); if (i > 0) { cur = L[i - 1]; sync(); } });
+  $('next').addEventListener('click', () => { const L = list(), i = L.indexOf(cur); if (i < L.length - 1) { cur = L[i + 1]; sync(); } });
+  onlyBox.addEventListener('change', () => { only = onlyBox.checked; fill(); sync(); });
   whenBox.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { when = b.dataset.w; sync(); } });
+  fill();
 
   const hint = $('hint');
   if (!window.THREE) { hint.textContent = 'The 3D viewer could not load; the numbers beside it still hold.'; } else {
@@ -348,29 +414,58 @@ if (shown.length === 0) { $('viewer-band').hidden = true; } else {
       hint.textContent = 'Drag to turn · pinch or scroll to zoom';
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       const scene = new T3.Scene(), cam = new T3.PerspectiveCamera(35, 1, 0.1, 10000);
-      scene.add(new T3.HemisphereLight(0xffffff, 0x444455, 0.75));
+      // white lights only, so a face keeps its label's hue wherever it is turned (#427): the ground colour was bluish
+      // (#444455) and tinted the faces turned down; a weak light from below keeps them from going black
+      scene.add(new T3.HemisphereLight(0xffffff, 0x555555, 0.75));
       const sun = new T3.DirectionalLight(0xffffff, 0.7); sun.position.set(1, 2, 1.5); scene.add(sun);
+      const under = new T3.DirectionalLight(0xffffff, 0.3); under.position.set(-1, -2, -1.5); scene.add(under);
       const turn = new T3.Group(); turn.rotation.x = -Math.PI / 2; const spin = new T3.Group(); spin.add(turn); scene.add(spin);
-      let mesh = null, dist = 100, rad = 30, yaw = 0.6, pitch = 0.45;
+      let mesh = null, faceOf = null, dist = 100, rad = 30, yaw = 0.6, pitch = 0.45;
       // fit the bounding sphere in the narrower of the two fields of view
       const fit = () => { const v = cam.fov * Math.PI / 360, h = Math.atan(Math.tan(v) * cam.aspect); dist = rad / Math.sin(Math.min(v, h)) * 1.1; };
       const bg = () => { const s = getComputedStyle(box).backgroundColor; renderer.setClearColor(new T3.Color(s.startsWith('rgb') ? s : '#f4f6f9')); };
       const place = () => { cam.position.set(dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw)); cam.lookAt(0, 0, 0); };
       const draw = () => { place(); renderer.render(scene, cam); };
       const size = () => { const w = box.clientWidth, h = box.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); fit(); bg(); draw(); };
+      // each vertex takes its own face's colour; with a face lit, the other faces are drawn pale grey
+      const DIM = new T3.Color(0.78, 0.79, 0.82);
+      light = f => {
+        if (!mesh) return;
+        const a = mesh.geometry.getAttribute('color'), cc = new T3.Color(), cols = new Map();
+        for (let i = 0; i < faceOf.length; i++) {
+          const k = faceOf[i];
+          if (!cols.has(k)) cols.set(k, f === null || f === k ? cc.clone().set(pal(k)) : DIM);
+          const c = cols.get(k); a.setXYZ(i, c.r, c.g, c.b);
+        }
+        a.needsUpdate = true; draw();
+      };
       show = m => {
-        if (mesh) { turn.remove(mesh); mesh.geometry.dispose(); mesh = null; }
+        if (mesh) { turn.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; }
         if (!m || !m.mesh) { draw(); return; }
-        const M = m.mesh, g = new T3.BufferGeometry();
-        g.setAttribute('position', new T3.Float32BufferAttribute(M.v, 3));
-        g.setIndex(M.t);
-        const col = new Float32Array(M.v.length), cc = new T3.Color();
-        M.f.forEach((f, k) => { cc.set(pal(f)); for (let j = 0; j < 3; j++) { const v = M.t[3 * k + j]; col[3 * v] = cc.r; col[3 * v + 1] = cc.g; col[3 * v + 2] = cc.b; } });
-        g.setAttribute('color', new T3.BufferAttribute(col, 3));
+        // Each face gets its own copy of its border vertices (#427): the view mesh shares them between neighbouring faces,
+        // so a colour per vertex would blend the two faces across every triangle at their border, and normals averaged
+        // over both faces would round the sharp edge between them. Split per face, the colour is flat on each face and
+        // the normals are smooth inside a curved face and crisp at the edges between faces, as in the editor.
+        const M = m.mesh, nv = M.v.length / 3, at = new Map(), pos = [], idx = new Array(M.t.length);
+        faceOf = [];
+        for (let k = 0; k < M.f.length; k++) {
+          const f = M.f[k];
+          for (let j = 0; j < 3; j++) {
+            const v = M.t[3 * k + j], key = f * nv + v;
+            let n = at.get(key);
+            if (n === undefined) { n = faceOf.length; at.set(key, n); faceOf.push(f); pos.push(M.v[3 * v], M.v[3 * v + 1], M.v[3 * v + 2]); }
+            idx[3 * k + j] = n;
+          }
+        }
+        const g = new T3.BufferGeometry();
+        g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.setAttribute('color', new T3.BufferAttribute(new Float32Array(pos.length), 3));
         g.computeVertexNormals(); g.computeBoundingSphere();
         const s = g.boundingSphere; g.translate(-s.center.x, -s.center.y, -s.center.z);
         mesh = new T3.Mesh(g, new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, side: T3.DoubleSide }));
-        turn.add(mesh); rad = s.radius; fit(); cam.near = s.radius / 50; cam.far = s.radius * 50; cam.updateProjectionMatrix(); draw();
+        turn.add(mesh); rad = s.radius; fit(); cam.near = s.radius / 50; cam.far = s.radius * 50; cam.updateProjectionMatrix();
+        light(lit);
       };
       const pts = new Map(); let pinch = 0;
       cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [ e.clientX, e.clientY ]); });
