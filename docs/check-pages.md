@@ -226,7 +226,8 @@ wrongly. The validator does not know `EXT_mesh_features` and `EXT_structural_met
 glTF says them, not the band and motif looks. An output whose mesh cannot be packed is recorded with its message.
 
 The output is one self-contained HTML file (three.js r128 comes from cdnjs for the parts viewer). It is published privately for the owner,
-and **the pull request links it** in its "Check" section.
+and **the pull request links it on the first line of its body**, as `🔍 **[Check page: <short, clear title>](<link>)**` (the owner's
+decision of 2026-12-14: a phone folds a long description), and again in its "Check" section.
 
 ## The speed table (#194): `speed.mjs` and `--speed`
 
