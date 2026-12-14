@@ -95,6 +95,87 @@ export class Fit {
         return Fit.curveWithKnots( points, params, degree, Fit.knotsByAveraging( params, degree ) );
     }
 
+    /**
+     * The smooth curve through `points` in order (#415, #181): a non-rational B-spline of degree 3 (lower when there are
+     * too few points: 2 points make a line) over [0, 1], passing exactly through every point, optionally leaving the
+     * first point along the direction `start` and arriving at the last along `end` (directions only; their length is
+     * ignored). A sketch's spline drawn through points and the curve node of the same name both build their curve here,
+     * so the same points give the same curve.
+     *
+     * Parameters: centripetal, u_k − u_{k−1} proportional to the square root of the chord between points k − 1 and k
+     * (E. T. Y. Lee, "Choosing nodes in parametric curve interpolation", Computer-Aided Design 21(6), 1989). Unlike chord
+     * length, it keeps the curve from overshooting or looping where the points are unevenly spaced, as hand-placed or
+     * measured points are. An end direction is a derivative condition (L. Piegl and W. Tiller, The NURBS Book, 2nd ed.,
+     * Springer, 1997, §9.2.2): its site is the end's parameter given twice, and the knots are averaged over the sites
+     * (eq. 9.8), so the Schoenberg-Whitney conditions hold and the system is solvable; the derivative's length is the
+     * speed of the neighbouring chord, |P1 − P0| / (u1 − u0), so a direction bends the curve only near its end.
+     *
+     * @param points two or more points, no two consecutive ones at the same place
+     * @param start the direction the curve leaves the first point along, or null
+     * @param end the direction the curve arrives at the last point along, or null
+     * @returns the curve, its parameter from 0 at the first point to 1 at the last
+     */
+    public static throughPoints( points : Array<Point>, start : Point | null = null, end : Point | null = null ) : NurbsCurveData {
+        const first = item( points, 0 ), last = item( points, -1 ), second = item( points, 1 ), before = item( points, -2 );
+        if (first == null || last == null || second == null || before == null) throw new Error( "Fit.throughPoints: a curve through points needs two points or more" );
+        const n = points.length, dim = first.length;
+        // the parameters: steps as the square roots of the chords, from 0 to exactly 1
+        const steps : Array<number> = [];
+        let prev = first;
+        points.slice( 1 ).forEach( (p, i) => {
+            if (p.length != dim) throw new Error( `Fit.throughPoints: point ${String( i + 1 )} has ${String( p.length )} coordinates, point 0 has ${String( dim )}` );
+            const d = Vec.dist( p, prev );
+            if (!(d > 0)) throw new Error( `Fit.throughPoints: points ${String( i )} and ${String( i + 1 )} are at the same place` );
+            steps.push( Math.sqrt( d ) );
+            prev = p;
+        } );
+        const total = steps.reduce( (x, y) => x + y, 0 );
+        const us = [0.0];
+        let acc = 0;
+        steps.forEach( (h, i) => { acc += h; us.push( i == steps.length - 1 ? 1 : acc / total ); } );
+        const unit = (d : Point | null, what : string) : Point | null => {
+            if (d == null) return null;
+            const l = Vec.norm( d );
+            if (d.length != dim || !(l > 0) || !isFinite( l )) throw new Error( `Fit.throughPoints: the ${what} direction is a vector of ${String( dim )} finite numbers, not zero` );
+            return d.map( x => x / l );
+        };
+        const t0 = unit( start, "start" ), t1 = unit( end, "end" );
+        // the sites: each point's parameter, an end's twice when its direction is given
+        const sites = (t0 != null ? [0] : []).concat( us, t1 != null ? [1] : [] );
+        const m = sites.length, degree = Math.min( 3, m - 1 );
+        const knots = Fit.knotsByAveraging( sites, degree );
+        const knot = (i : number) : number => item( knots, i ) ?? Number.NaN;
+        const zeros = () => new Array<number>( m ).fill( 0.0 );
+        const row = (u : number) : Array<number> => {
+            const span = Eval.knotSpanGivenN( m - 1, degree, u, knots );
+            const r = zeros();
+            Eval.basisFunctionsGivenKnotSpanIndex( span, u, degree, knots ).forEach( (v, k) => { r[span - degree + k] = v; } );
+            return r;
+        };
+        // rows of the collocation matrix and their right-hand sides; on a clamped knot vector C'(0) = degree / knot[degree
+        // + 1] (P1 − P0) and C'(1) = degree / (1 − knot[m − 1]) (P(m−1) − P(m−2)) (The NURBS Book, eq. 3.7)
+        const A : Matrix = [], B : Array<Point> = [];
+        points.forEach( (p, i) => {
+            if (i == n - 1 && t1 != null) {
+                const k = degree / (1 - knot( m - 1 )), speed = Vec.dist( last, before ) / (1 - (item( us, -2 ) ?? 0));
+                const r = zeros(); r[m - 2] = -k; r[m - 1] = k;
+                A.push( r ); B.push( t1.map( x => x * speed ) );
+            }
+            A.push( row( item( us, i ) ?? 0 ) ); B.push( p.slice() );
+            if (i == 0 && t0 != null) {
+                const k = degree / knot( degree + 1 ), speed = Vec.dist( second, first ) / (item( us, 1 ) ?? 1);
+                const r = zeros(); r[0] = -k; r[1] = k;
+                A.push( r ); B.push( t0.map( x => x * speed ) );
+            }
+        } );
+        const lu = Mat.LU( A );
+        const cols = first.map( (_ : number, k : number) => Mat.LUsolve( lu, B.map( p => item( p, k ) ?? 0 ) ) );
+        const cps = B.map( (_, i) => cols.map( (c : Array<number>) => item( c, i ) ?? 0 ) );
+        // the ends exactly at the first and last points (they are interpolated; this removes the rounding of the solve)
+        cps[0] = first.slice(); cps[m - 1] = last.slice();
+        return new NurbsCurveData( degree, knots, Eval.homogenize1d( cps, null ) );
+    }
+
     // Interpolate a grid of points `grid[i][j]` placed at (paramsU[i], paramsV[j]) with fixed knot vectors.
 
     public static surfaceWithKnots( grid : Array<Array<Point>>,
@@ -367,4 +448,10 @@ export class Fit {
     public static insertKnots( knots : KnotArray, values : Array<number> ) : KnotArray {
         return knots.concat( values ).sort( (a, b) => a - b );
     }
+}
+
+// an entry of a list, counted from the end when i is negative, or undefined past its ends
+function item<T>( a : ReadonlyArray<T>, i : number ) : T | undefined {
+    const v : T | undefined = a[i < 0 ? a.length + i : i];
+    return v;
 }
