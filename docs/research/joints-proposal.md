@@ -3,6 +3,10 @@
 The proposal asked for in #152, built on the research in [joints.md](joints.md). Nothing here is implemented. It is
 for reading and discussion first, as #152 asks. Section 9 lists the decisions it needs.
 
+Written on 2026-11-28. The study was updated on 2026-12-14 (the constraints core of #320 and #321, the owner's decision
+D2 on #197, the guards of #383, and the standards read from their specifications). This proposal was changed only where
+the study contradicts it; each change is marked (changed 2026-12-14, [joints.md](joints.md) §7).
+
 ## 1. What it is for
 
 A mechanism is parts joined at ports. The kernel should answer four questions about one, exactly, on the parts'
@@ -31,8 +35,12 @@ gear designer. Those are applications that use what the kernel provides.
   `Graph.closestApproach` gives the least distance over a motion with a guaranteed bound (docs/mechanics.md).
 * **Mass properties** on exact shells.
 * **Components.** One graph document can be used inside another, its names nested under the instance's id.
+* **A solving core** (changed 2026-12-14, [joints.md](joints.md) §7): `packages/constraints` (#320, #321), built for
+  sketches, joints and rigging: named unknowns and constraints, expressions with exact derivatives, exact elimination,
+  Levenberg–Marquardt with minimum-norm steps, the soft constraint of dragging, and the diagnosis by SVD (freedom,
+  free directions, dependent groups as fundamental circuits, rigid parts). Section 5 runs on it.
 
-What is missing is a frame read from a named feature, a joint, and a solver.
+What is missing is a frame read from a named feature and a joint, and, in the core, angles and continuation (section 5).
 
 ## 3. Ports
 
@@ -49,6 +57,9 @@ practice (Onshape's implicit mate connectors, build123d joints and BOSL2 anchors
 | straight edge | its start, middle or end | along the edge | from the edge's first face |
 | vertex | the vertex | given | given |
 | helical face (a thread) | on the axis | the axis | toward the helix's start |
+
+A port may also take its origin from one feature and its z axis from another (the centre of a circular edge and the
+normal of a face), which is how Onshape's mates are built in practice (changed 2026-12-14, [joints.md](joints.md) §7).
 
 Each is computed from the exact surface or curve: a cylinder's axis comes from its NURBS form, not from a mesh fit.
 It is therefore exact, and it follows the part's parameters (a bore that moves carries its port with it). A port is
@@ -88,10 +99,14 @@ Each motion is expressed in a's frame and has a named value:
 | `cord` | none | the distance between two ports stays at most `length` (one-sided) |
 
 These are the six lower pairs, fixed and universal, plus higher pairs as contact and the one-sided cord: the "in the
-kernel" set from the research (section 4, "Which joint types"). Every joint can carry:
+kernel" set from the research (section 6, "Which joint types"; section numbers of the 2026-12-14 version). Every joint
+can carry:
 
 * **`limits`**, per value: `[lower, upper]`, either end open, and optionally one-sided `stops` that act only once
-  reached (a ratchet's tooth is a stop that moves with history; see History, below);
+  reached (a ratchet's tooth is a stop that moves with history; see History, below). Limits, stops and `cord` are
+  **guards** in the sense of #383 (changed 2026-12-14, [joints.md](joints.md) §7): checked while editing, walls while
+  dragging, active constraints along a motion when a passive freedom reaches them; a driven freedom that reaches one
+  ends the motion with a named event, never a silent clamp;
 * **`play`**: a radial and an axial clearance, given or read from the realising faces (section 6), for the checks.
   It is never solved as extra freedom (section 9, decision 4).
 
@@ -107,6 +122,10 @@ what it models, which also tells the checks what to look for:
 
 A screw with its nut is a `screw` joint, not a coupling, because its lead belongs to the pair (as in STEP and
 SDFormat).
+
+A coupling, a screw's lead and a driver past one turn need the angle itself as an unknown, and so sine and cosine in
+the core's expressions, which today allow only +, −, ×, ÷ and square root (decision 7) (changed 2026-12-14,
+[joints.md](joints.md) §7).
 
 ### Drivers and ground
 
@@ -141,7 +160,9 @@ step the active set (which one-sided constraints are closed) and the branch. A p
 
 ## 5. Solving
 
-The method is the one the research found common to SolveSpace, Simscape and Modelica, with branch tracking added.
+The method is the one the research found common to SolveSpace, Simscape and Modelica, with branch tracking added. It
+runs on `packages/constraints`, the core the sketches use, with the additions of [joints.md](joints.md) §1.2
+(changed 2026-12-14, [joints.md](joints.md) §7).
 
 1. **Tree and loops.** The joints form a graph on the parts, with ground as the root. A spanning tree is taken that
    prefers lower pairs. Every part's pose is then the product of the tree joints' motions from ground: product of
@@ -153,7 +174,8 @@ The method is the one the research found common to SolveSpace, Simscape and Mode
    closed one-sided constraint gives one equation. The unknowns are the tree joints' values only (reduced
    coordinates), so a mechanism with no loop needs no solve at all.
 3. **Newton, damped.** Levenberg–Marquardt on the residuals, starting from the previous pose (or from `start`), with
-   Jacobian columns that are the joint twists carried to the current pose: exact, with no finite differences.
+   the core's exact derivatives of expression trees (the same columns as the joint twists carried to the current pose,
+   with no hand-written derivative and no finite differences) (changed 2026-12-14, [joints.md](joints.md) §7).
 4. **Rank.** At each solved pose, an SVD of the Jacobian gives the **mobility** (the size of its null space less the
    drivers), the **free directions** (its null space, as joint-value directions), and the **redundant constraints**
    (rows beyond its rank). Redundancy is accepted when consistent, because every planar mechanism is
@@ -163,11 +185,14 @@ The method is the one the research found common to SolveSpace, Simscape and Mode
    null space of the Jacobian with the driver free), then corrects it by Newton. The step is halved when the
    corrector needs more than a few iterations or the pose moves too far. Keller's pseudo-arclength form (1977)
    handles a driver that reverses (a rocker at its extreme) without failing.
-6. **Branches.** A branch is identified by the sign of each loop's orientation determinant, carried from step to
-   step. When the smallest singular value of the loop's Jacobian falls through a threshold, the solver stops at that
-   pose and reports it: a **dead point** (Type I) if the output cannot follow the input, a **toggle** (Type II) if
-   the input locks (Gosselin and Angeles, 1990). It never chooses silently. A document can say, per loop, to pass a
-   toggle onto a named branch (`"through" : "crossed"`) when that is the design.
+6. **Branches** (changed 2026-12-14, [joints.md](joints.md) §7). A branch is identified by the sign of each loop's
+   orientation determinant, carried from step to step. When the smallest singular value of the loop's Jacobian falls
+   through a threshold, the pose is a **dead point** (Type I) if the output cannot follow the input, a **toggle**
+   (Type II) if the input locks (Gosselin and Angeles, 1990). Following the owner's decision D2 (2026-12-12, on #197),
+   the mechanism **continues** along its configuration curve, as the real one does, and the report **logs** each
+   passage with its pose, its type and the branch taken; nothing is chosen silently. Where two branches really cross
+   (a bifurcation), the rule for which one to follow is the one #331 fixes for sketches, and a document can name the
+   branch it wants per loop (`"through" : "crossed"`). Typing a value while editing keeps the drawn side instead (D1).
 7. **Inverse kinematics.** IK is the same solve with a **target** added (a port of one part at a given frame, or a
    point on a given point or line) and named drivers freed. An underdetermined IK takes the least-norm step from the
    current pose (Levenberg–Marquardt does this naturally) and reports the freedoms left over.
@@ -175,7 +200,7 @@ The method is the one the research found common to SolveSpace, Simscape and Mode
    (u, v on F, s, w on G) as unknowns. The residuals say the two points coincide and the normals are opposite. These
    are evaluated on the exact NURBS faces, the same alternating projections that `Clearance` uses. A contact is
    one-sided: it is active while the solve would make the parts penetrate, and released when its multiplier would
-   pull (the active-set rule of section 1 of the research, from Pfeiffer and Glocker, 1996). A pin in a slot is a
+   pull (the active-set rule of section 2 of the research, from Pfeiffer and Glocker, 1996). A pin in a slot is a
    pin face in contact with either slot wall. A cam follower is the follower's face in contact with the cam's.
 
 The output at each solved pose is a transform per part, plus a report: mobility, free directions, redundant
@@ -183,7 +208,7 @@ constraints, active one-sided constraints, the smallest singular value per loop,
 
 ## 6. Realised joints
 
-This is where the kernel adds what CAD does not (section 5 of the research). A joint can say which faces realise it,
+This is where the kernel adds what CAD does not (section 7 of the research). A joint can say which faces realise it,
 or the kernel can infer them from its ports: a revolute between a port on `pin.tube` (a cylinder) and a port on
 `crank.hole0.0` (a bore). From those faces the kernel checks, at the solved pose, exactly:
 
@@ -228,8 +253,9 @@ Each phase is usable on its own and comes with tests, docs and a 507 case.
    `cylindrical`, `spherical`, `planar` and `universal` in a tree, with drivers. Parts are posed by product of
    exponentials, and posed solids come out. This needs no solver. Test: a hinge, a lead screw with its nut, a robot
    arm.
-2. **Loops.** Residuals, damped Newton, rank (mobility, free directions, redundancy), couplings, limits as hard
-   ranges, and continuation with branch signs, dead points and toggles. Test: a slider–crank (both branches), a
+2. **Loops.** Residuals, damped Newton, rank (mobility, free directions, redundancy), couplings, limits as guards,
+   and continuation with branch signs and logged dead points and toggles, on `packages/constraints` and shared with
+   #331 (changed 2026-12-14, [joints.md](joints.md) §7). Test: a slider–crank (both branches), a
    four-bar through its toggle (507's ~203), Bennett's linkage (rank finds M = 1 where the count says −2), and a gear
    train with an idler.
 3. **Contacts and one-sided constraints.** `contact` on exact faces, `cord`, stops, active sets carried along a
@@ -237,10 +263,14 @@ Each phase is usable on its own and comes with tests, docs and a 507 case.
    cord that cannot push (507's ~159).
 4. **Realised joints.** Alignment, fit, bearing length, retention, friction circle, and interference over a cycle.
    Test: a pawl tipping within its bore's play (507's ~80), and a lever clamping on a bare shank (507's ~78).
-5. **Exchange.** Export of the mechanism to STEP AP242 kinematics (ISO 10303-105 pairs with ranges, links tied to
-   the parts' shapes, and a pose as pair values), and to URDF or SDFormat where the mechanism is a tree or has
-   loops SDFormat allows. Couplings and one-sided joints that a format cannot carry are listed as such, not dropped
-   silently.
+5. **Exchange.** Export of the mechanism to STEP AP242 kinematics (ISO 10303-105 pairs with ranges, links tied to the
+   parts' shapes, and a pose as pair values), and to URDF or SDFormat where the mechanism is a tree or has loops
+   SDFormat allows. Couplings and one-sided joints that a format cannot carry are listed as such, not dropped
+   silently. (changed 2026-12-14, [joints.md](joints.md) §7): STEP through AP242 Domain Model XML, the form the
+   CAx-IF's recommended practice tests, with the exact geometry in Part 21; glTF with the solved motion as core
+   animation, and, once `KHR_physics_rigid_bodies` is ratified, its limits for the lower pairs (the mapping table of
+   [joints.md](joints.md) §7). Screws, couplings and contacts go to glTF as solved motion only. No USD export (the
+   roadmap's decision).
 
 ## 9. Decisions to take
 
@@ -256,8 +286,15 @@ Each phase is usable on its own and comes with tests, docs and a 507 case.
 4. **Play: a check only, or solved freedom.** Solving play makes every revolute a small planar joint and the system
    much larger. I recommend reading play for the checks (tilt, lift, clearance band) in phase 4, and solving it only
    if a case needs it.
-5. **Branch policy at a toggle:** stop and report (the default proposed here), or pass onto the branch the document
-   names.
+5. **Branch policy at a toggle:** decided (changed 2026-12-14, [joints.md](joints.md) §7). The owner's decision D2
+   (2026-12-12, on #197): a driven mechanism continues through a dead centre or a toggle and logs each passage with
+   the branch taken; section 5, step 6, follows it.
 6. **Graph nodes.** A `mechanism/pose` node (a part at a `t`) that other nodes can use, so posed parts can feed a
    Boolean (a cutter at its end positions). This is useful, but it ties the solid graph to the mechanism, so its
    inputs would need care to avoid cycles.
+7. **Sine and cosine in the shared core** (changed 2026-12-14, [joints.md](joints.md) §7). Couplings, screw leads and
+   drivers past one turn need angles as unknowns. Either `packages/constraints` gains sine and cosine nodes (evaluated
+   with the library's deterministic fdlibm port, #270, so the same bits come out everywhere; those rows then fall
+   outside the exact witness's polynomial domain, #333, which says so), or couplings are solved in a layer outside the
+   core. The study recommends the first: one system, one report. It changes code that sketches share, so it is the
+   owner's decision.
