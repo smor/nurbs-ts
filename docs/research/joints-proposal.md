@@ -169,8 +169,10 @@ runs on `packages/constraints`, the core the sketches use, with the additions of
    exponentials, exact, with no iteration (Brockett, 1984; Lynch and Park, 2017). The joints left over close
    **loops**.
 2. **Residuals.** Each loop joint gives a residual: the relative transform of its two ports, mapped into the joint's
-   allowed motion, should be the identity. That is 6 minus the joint's freedoms equations, written in twist
-   coordinates (the logarithm in SE(3)). Each coupling gives one linear equation, each driver fixes a value, and each
+   allowed motion, should be the identity. That is 6 minus the joint's freedoms equations, written as coincidences of
+   frames (a point on a point, an axis along an axis), polynomial in the sines and cosines of the joint values, not
+   through the logarithm of SE(3), which needs an inverse cosine or an arctangent that the core does not have (changed
+   2026-12-14, [joints.md](joints.md) §1.3 and §7). Each coupling gives one linear equation, each driver fixes a value, and each
    closed one-sided constraint gives one equation. The unknowns are the tree joints' values only (reduced
    coordinates), so a mechanism with no loop needs no solve at all.
 3. **Newton, damped.** Levenberg–Marquardt on the residuals, starting from the previous pose (or from `start`), with
@@ -292,9 +294,12 @@ Each phase is usable on its own and comes with tests, docs and a 507 case.
 6. **Graph nodes.** A `mechanism/pose` node (a part at a `t`) that other nodes can use, so posed parts can feed a
    Boolean (a cutter at its end positions). This is useful, but it ties the solid graph to the mechanism, so its
    inputs would need care to avoid cycles.
-7. **Sine and cosine in the shared core** (changed 2026-12-14, [joints.md](joints.md) §7). Couplings, screw leads and
-   drivers past one turn need angles as unknowns. Either `packages/constraints` gains sine and cosine nodes (evaluated
-   with the library's deterministic fdlibm port, #270, so the same bits come out everywhere; those rows then fall
-   outside the exact witness's polynomial domain, #333, which says so), or couplings are solved in a layer outside the
-   core. The study recommends the first: one system, one report. It changes code that sketches share, so it is the
-   owner's decision.
+7. **Sine and cosine in the shared core** (changed 2026-12-14, [joints.md](joints.md) §1.3 and §7). The real choice:
+   **angles as unknowns** (the reduced coordinates of step 1), with sine and cosine as expression nodes of
+   `packages/constraints`, needed in every loop row and not only in couplings (evaluated with the library's
+   deterministic fdlibm port, #270, so the same bits come out everywhere; those rows then fall outside the exact
+   witness's polynomial domain, #333, which says so); or **a pair (c, s) per revolute** with c² + s² = 1, which keeps
+   loop rows polynomial but adds an unknown and a row per revolute, changes the diagnosis's free directions, and still
+   cannot write a coupling of general ratio or a driver past one turn. The study recommends the first: couplings need
+   the angles anyway, and the report stays in joint values. It changes code that sketches share, so it is the owner's
+   decision.

@@ -1,12 +1,20 @@
 # Joints: what the literature and practice say
 
 Research for #152, so that the proposal that follows it ([joints-proposal.md](joints-proposal.md)) can be judged
-against it. The first version was written on 2026-11-28 (commit 80d5c49). This version, of 2026-12-14, completes it as
-the owner decided: the whole literature read before anything is designed (the owner's decision, 2026-12-11), the
-study done now as a research document with no kernel code (the owner's decision, 2026-12-14), and the recent
-constraints work taken into account first (the owner's words, 2026-12-14: "it's a bit old, so maybe we should take
-recent research we did for constraints into account first"). Building anything from it needs a new issue that links
-#152.
+against it. The first version was written on 2026-11-28 (commit 80d5c49). This version, of 2026-12-14, takes the
+recent constraints work into account first (the owner's words, 2026-12-14: "it's a bit old, so maybe we should take
+recent research we did for constraints into account first") and reads the standards from their specifications. The
+study is a research document with no kernel code (the owner's decision, 2026-12-14). Building anything from it needs a
+new issue that links #152.
+
+**What was not read in full.** The owner's decision of 2026-12-11 asks for the whole literature read before anything
+is designed. This version meets it for the project's constraints work and for the standards (glTF, its physics and
+interactivity extensions, USD Physics, URDF, SDFormat; ISO 10303-105 only from its published schema index and the
+CAx-IF practice only in part). It does **not** meet it for the classic theory and the CAD and engine documentation of
+sections 2 and 3 (Reuleaux, Grübler and Kutzbach, Bennett, Gogu, Ball and Hunt, Denavit and Hartenberg, Gosselin and
+Angeles, Allgower and Georg, Keller, Pfeiffer and Glocker, Flores, Kramer, Hoffmann et al., Otter et al.): they are
+kept from the first version and cited, not re-read. The Sources list marks each one. Reading them is the open
+question of this PR for the owner.
 
 Sources are cited inline (author, title, venue, year, or a specification's name, organisation, version and date). The
 list at the end says, for each one, whether it was read in full, in part, or only cited, and why. 507's practice is a
@@ -17,8 +25,8 @@ test case here, not a source: what it does is listed at the end of #152.
 * **A new section 1, "Joints on the constraints solver".** `packages/constraints` (#320, #321) now exists and was
   built to serve joints too. The section says what joints reuse as it is, what they add (rigid-body unknowns, angles,
   continuation through dead centres as decided in D2 for #331, one-sided constraints as the guards of #383), and one
-  finding the first version could not see: the core's expressions have no sine or cosine, on purpose, and a gear,
-  belt, rack or screw coupling cannot be written without them (section 1.3).
+  finding the first version could not see: the core's expressions have no sine or cosine, on purpose, and joints with
+  angles as unknowns need them in every loop row, as gear, belt, rack and screw couplings do (section 1.3).
 * **The branch rule is now the owner's.** The first version and the proposal said "stop at a toggle and report". The
   owner's decision D2 of 2026-12-12 (on #197, for #331) says a driven mechanism continues through a dead centre or a
   toggle and logs each passage. The study now follows D2, and the proposal is corrected (section 7).
@@ -28,11 +36,12 @@ test case here, not a source: what it does is listed at the end of #152.
   vocabulary" as USD Physics; it cannot express a screw pair; the tested route for STEP kinematics is AP242 Domain
   Model XML, not entities added to our Part 21 file; `KHR_interactivity` is ratified and could run a closed-form
   mechanism live in a viewer.
-* **STEP kinematics is richer than the first version said.** ISO 10303-105:2019 has coupled pairs (screw, gear, rack
-  and pinion, a flexible element on a pinion for belts and cables, two- and three-joint couplers) and actuated pairs.
-  The first version said it carried no couplings beyond gears and racks; that was wrong.
-* **SDFormat now has `mimic`** (version 1.12), and its screw pitch is `screw_thread_pitch` in metres per turn; the old
-  `thread_pitch` is deprecated.
+* **STEP kinematics is richer than the first version said.** ISO 10303-105:2019 has pairs with motion coupling
+  (gear, rack and pinion, screw, and a linear flexible element on a pinion for belts and cables) and actuated pairs; the
+  CAx-IF AP242 XML practice adds two- and three-joint couplers. The first version named only gears and racks: it missed
+  the screw pair and the flexible element.
+* **SDFormat has `mimic`** (since version 1.11), and its screw pitch is `screw_thread_pitch` in metres per turn
+  (since 1.10); the old `thread_pitch` is deprecated.
 * **Recent data on what people really join.** Two studies of large CAD datasets (Onshape mates, Fusion 360 joints)
   confirm the port as a frame read from B-rep entities, and say that 62 % of mates are fixed ones (section 3).
 * **The proposal is changed only where the study contradicts it** (section 7 lists each change).
@@ -43,7 +52,8 @@ test case here, not a source: what it does is listed at the end of #152.
    constraints, the exact elimination, Levenberg–Marquardt with minimum-norm steps, the soft constraint of dragging,
    the SVD diagnosis with free directions, fundamental circuits and rigid parts are what joints need (section 1).
 2. **Three things must be added**, each already planned or decided elsewhere: (a) unknowns for rigid motions and
-   angles, which need sine and cosine in the expressions (a change to the shared core, so a decision for the owner);
+   angles, which need sine and cosine in the expressions, in every loop row when the angles are the unknowns (a change
+   to the shared core, so a decision for the owner);
    (b) continuation along a motion, through dead centres and toggles, logged, as D2 decided and #331 builds for
    sketches; (c) one-sided constraints (limits, stops, cords, contacts) as the guards of #383: checked while editing,
    walls while dragging, and active constraints carried from step to step along a motion.
@@ -60,13 +70,13 @@ test case here, not a source: what it does is listed at the end of #152.
 
 ## The five hypotheses of 2026-12-11
 
-| # | hypothesis | verdict | the passage that decides it (section 5) |
+| # | hypothesis | verdict | the passage that decides it (section 5, one subsection per hypothesis) |
 |---|---|---|---|
-| 1 | `KHR_physics_rigid_bodies` joints (limits, drives) express our lower pairs and limits without loss | **overturned in part.** Revolute, prismatic, cylindrical, spherical, planar, universal and fixed can be composed from its limits; a screw pair cannot, a signed range past half a turn has no clear meaning, and the joint is a force model for a physics engine. Status on 2026-12-14: review draft (PR 2424), not ratified | "Rather than defining explicit types of connections, joints are composed of simple primitive limits"; the registry lists it as "Review Draft" |
-| 2 | USD Physics and `KHR_physics` use the same joint types and parameters | **overturned as stated; a mapping exists.** Both join two bodies through two local frames and have per-axis drives with the same law, but USD has typed joints in degrees and `KHR_physics` has no types, in radians | USD: `PhysicsRevoluteJoint` … "Units: degrees"; `KHR_physics`: "joints are composed of simple primitive limits" |
-| 3 | higher pairs and couplings have no standard glTF form, so they go as baked motion | **confirmed** for glTF (neither `KHR_physics_rigid_bodies` nor `OMI_physics_joint` has a coupling or a contact pair), with one way out: `KHR_interactivity` can compute a coupling live | `KHR_physics` joint object: limits and drives only; no other property |
-| 4 | STEP AP242 kinematics fits our STEP export better than glTF for exact exchange of mechanisms | **confirmed, with corrections**: it is the only standard that carries pairs, couplings and ranges tied to shapes, but the tested route is AP242 XML (not our AP214 Part 21 file), the pair frames lose the face they came from, and readers support only some pairs | CAx-IF, *Recommended Practices for AP242 XML Kinematics* 1.3 (2025): pair frames written as absolute positions; per-system support notes (read through a reading tool, so paraphrased) |
-| 5 | `KHR_interactivity` and `KHR_animation_pointer` could drive a mechanism live | **confirmed for closed-form mechanisms, open for general ones.** `KHR_interactivity` is ratified, has trigonometry, quaternions, a tick event and writes to node transforms; a loop solver would have to be rewritten as a behaviour graph. `KHR_animation_pointer` still replays keyframes | `KHR_interactivity`: "Complete, Ratified"; `event/onTick`, `pointer/set`; `KHR_animation_pointer`: "animating arbitrary glTF properties" from keyframes |
+| [1](#hypothesis-1-khr_physics_rigid_bodies-expresses-our-lower-pairs-and-limits-without-loss) | `KHR_physics_rigid_bodies` joints (limits, drives) express our lower pairs and limits without loss | **overturned in part.** Revolute, prismatic, cylindrical, spherical, planar, universal and fixed can be composed from its limits; a screw pair cannot, a signed range past half a turn has no clear meaning, and the joint is a force model for a physics engine. Status on 2026-12-14: review draft (PR 2424), not ratified | "Rather than defining explicit types of connections, joints are composed of simple primitive limits"; the registry lists it as "Review Draft" |
+| [2](#hypothesis-2-usd-physics-and-khr_physics-share-joint-types-and-parameters) | USD Physics and `KHR_physics` use the same joint types and parameters | **overturned as stated; a mapping exists.** Both join two bodies through two local frames and have per-axis drives with the same law, but USD has typed joints in degrees and `KHR_physics` has no types, in radians | USD: `PhysicsRevoluteJoint` … "Units: degrees"; `KHR_physics`: "joints are composed of simple primitive limits" |
+| [3](#hypothesis-3-higher-pairs-and-couplings-have-no-standard-gltf-form-and-go-as-baked-motion) | higher pairs and couplings have no standard glTF form, so they go as baked motion | **confirmed** for glTF (neither `KHR_physics_rigid_bodies` nor `OMI_physics_joint` has a coupling or a contact pair), with one way out: `KHR_interactivity` can compute a coupling live | `KHR_physics` joint object: limits and drives only; no other property |
+| [4](#hypothesis-4-step-ap242-kinematics-beats-gltf-for-exact-exchange-of-mechanisms) | STEP AP242 kinematics fits our STEP export better than glTF for exact exchange of mechanisms | **confirmed in part**: it is the only standard that carries pairs, couplings and ranges tied to shapes, but the tested route is AP242 XML (not our AP214 Part 21 file), the pair frames lose the face they came from, and readers support only some pairs | CAx-IF, *Recommended Practices for AP242 XML Kinematics* 1.3 (2025): pair frames written as absolute positions; per-system support notes (read through a reading tool, so paraphrased) |
+| [5](#hypothesis-5-khr_interactivity-and-khr_animation_pointer-can-drive-a-mechanism-live) | `KHR_interactivity` and `KHR_animation_pointer` could drive a mechanism live | **confirmed for closed-form mechanisms, open for general ones.** `KHR_interactivity` is ratified, has trigonometry, quaternions, a tick event and writes to node transforms; a loop solver would have to be rewritten as a behaviour graph. `KHR_animation_pointer` still replays keyframes | `KHR_interactivity`: "Complete, Ratified"; `event/onTick`, `pointer/set`; `KHR_animation_pointer`: "animating arbitrary glTF properties" from keyframes |
 
 ## 1. Joints on the constraints solver
 
@@ -142,22 +152,31 @@ same bits, and every equation stays a polynomial or a square root of one, which 
 in a finite field. "An angle enters an equation through its cosine and sine, computed by the caller"
 (`packages/constraints/src/Expr.ts`). That is enough for sketches, whose angles are given values.
 
-It is not enough for joints:
+It is not enough for joints, and the choice of unknowns decides how far it falls short:
 
-* A **revolute value** can be written without trigonometry as a pair (c, s) with c² + s² = 1, the usual trick of
-  algebraic kinematics (C. W. Wampler and A. J. Sommese, "Numerical algebraic geometry and algebraic kinematics", *Acta
-  Numerica* 20, 2011). An angle driver then fixes c and s, computed by the caller. So far the core suffices.
-* A **coupling** is linear in angles: a gear θ₂ = −(z₁/z₂) θ₁, a belt, a rack x = r θ, a screw's travel = lead · θ / 2π.
-  With (c, s) pairs it is not algebraic for a general ratio. It needs the angle itself as an unknown, and sine and
-  cosine of it in the expressions.
-* A **driver past one turn** (a crank turned ten times, a screw driven through many turns) needs the angle, not only
-  its cosine and sine; continuation can count turns, but the coupling above still needs θ.
+* **Angles as the unknowns** (the reduced coordinates recommended in section 1.2). A part's pose is a product of
+  rotations and translations, so every loop row is built from the sines and cosines of every revolute in the loop:
+  trigonometry in every row, not only in couplings.
+* **A pair (c, s) per revolute, with c² + s² = 1** (the usual writing of algebraic kinematics: C. W. Wampler and A. J.
+  Sommese, "Numerical algebraic geometry and algebraic kinematics", *Acta Numerica* 20, 2011). Every loop row is then
+  polynomial and the core suffices for it. But each revolute adds an unknown and a unit-circle row, so the counts and
+  the free directions change: a free direction is a tangent to the circle, which must be turned back into "j3 turns"
+  for the report, and the circle rows join the circuits.
+* Either way, a **coupling** is linear in angles (a gear θ₂ = −(z₁/z₂) θ₁, a belt, a rack x = r θ, a screw's travel =
+  lead · θ / 2π), which is not algebraic in (c, s) for a general ratio, and a **driver past one turn** (a crank turned
+  ten times, a screw driven through many turns) needs θ itself.
 
-So joints need either sine and cosine as expression nodes (evaluated with the library's deterministic port of fdlibm,
-#270, so that the same bits come out on every engine; those rows then sit outside the exact witness's polynomial
-domain and the witness says so), or a coupling layer outside the core. The first is simpler and keeps one report.
+**The study recommends angles as unknowns, with sine and cosine as expression nodes** of the core, evaluated with the
+library's deterministic port of fdlibm (#270) so that the same bits come out on every engine. Reasons: couplings and
+multi-turn drivers need the angles anyway, so (c, s) would only add a second writing beside them; the report stays in
+joint values, which is what the user wrote; and the row and unknown counts stay those of the mechanism. The cost: loop
+rows leave the exact witness's polynomial domain (#333), which then says so for those rows. Residuals are written as
+coincidences of frames (a point on a point, an axis along an axis), polynomial in the sines and cosines, never through
+the logarithm of SE(3), which would need an inverse cosine or an arctangent (proposal §5, step 2, changed). The (c, s)
+writing stays the fallback if the witness must cover mechanisms.
+
 **It changes shared code** (`packages/constraints`, used by sketches), so it is an owner's decision for the build
-issue, not something this study decides.
+issue (decision 7 of the proposal), not something this study decides.
 
 ### 1.4 Branches: continuation through dead centres (D2, #331)
 
@@ -520,8 +539,9 @@ Two recent studies read large sets of real assemblies, and both bear on ports.
   B-rep entities of the part: one gives the origin (a centre, a centroid, a mid point, a point at the top, middle or
   bottom of an axis), the other the z axis (a plane's normal, a cylinder's axis), and the frames are referenced to the
   topology, not stored as coordinates.
-* K. D. D. Willis et al., "JoinABLe: learning bottom-up assembly of parametric CAD joints", *CVPR* 2022: 8,251
-  Fusion 360 assemblies with 32,148 joints, each joint axis defined by B-rep faces and edges of each part (a circle's
+* K. D. D. Willis et al., "JoinABLe: learning bottom-up assembly of parametric CAD joints", *CVPR* 2022: a joint dataset of
+  19,156 joint sets holding 32,148 joints between 23,029 Fusion 360 parts (its separate assembly dataset has 8,251
+  assemblies), each joint axis defined by B-rep faces and edges of each part (a circle's
   centre and normal, for example), between faces and edges of any kind.
 
 What they confirm: a port is a frame read from the part's own B-rep entities, often from two of them (one for the
@@ -623,9 +643,12 @@ impulses, ray casts and trigger events.
 The Open Metaverse Interoperability Group's extension (stage 1 proposal, by the author who also contributes to
 `KHR_physics_rigid_bodies`; known implementation: a Godot add-on) has the same shape: a joint node, a `connectedNode`,
 document-level joint settings made of `limits` (`linearAxes`, `angularAxes`, `min`, `max`, `stiffness`, `damping`) and
-`drives` with the same force law. It names "special cases" for display only: weld, pin, hinge, slider. It differs in
-detail (defaults of ±infinity, a hinge written as a 2D angular limit with equal min and max). It is a predecessor and a
-sibling of the Khronos draft, not a different model.
+`drives` with the same force law. It names "special cases" (weld, pin, hinge, slider) for converting to an engine's optimised joints
+or as a friendly name to show a user. It differs from the Khronos draft in one point of meaning, not only of detail:
+its two- and three-axis limits restrict each axis separately ("restrict the translation … on two axes"), while
+`KHR_physics_rigid_bodies` limits a distance from a line or a point and an angle within a cone; an exporter writing
+both must convert, not copy. Otherwise (defaults of ±infinity, a hinge written as an angular limit with equal min and
+max) it is a predecessor and a sibling of the Khronos draft.
 
 ### `KHR_animation_pointer` and `KHR_interactivity`
 
@@ -637,8 +660,9 @@ sibling of the Khronos draft, not a different model.
   (`event/onStart`, `event/onTick` "at most one tick per rendered frame"), custom variables, control flow with loops
   (it states it is Turing-complete), math on double-precision floats including sine, cosine, arctangent 2, vectors,
   matrices and quaternions, and `pointer/get` and `pointer/set` on object-model properties such as
-  `/nodes/1/rotation`. Implementations "MAY restrict the size and complexity of behavior graphs" and the precision of
-  functions such as sine is not specified beyond "an approximation".
+  `/nodes/1/rotation`. Implementations "MAY restrict the size and complexity of behavior graphs" and no precision is
+  required of its math functions: `math/sin` is defined simply as sin(a), and the word "an approximation" is used for
+  others (arctangent, hypot, the matrix inverse).
 
 ### USD Physics (`UsdPhysics`)
 
@@ -676,12 +700,13 @@ referenceJointPosition + offset = 0). The roadmap's decisions of 2026-11-29 and 
 * **The resource.** ISO 10303-105:2019, *Integrated application resource: Kinematics* (index read from STEP Tools'
   published copy), has six schemas: kinematic property, topology, structure, state, motion representation, and
   analysis control and result. Pairs:
-  * low order: revolute, prismatic, cylindrical, planar, spherical, universal, spherical with pin, unconstrained, fully
-    constrained;
+  * low order: revolute, prismatic, cylindrical, planar, spherical, universal (with its constant-velocity subtype,
+    homokinetic), spherical with pin, unconstrained, fully constrained;
   * high order: surface pair, planar curve pair, sliding and rolling curve pairs, sliding and rolling surface pairs,
-    point on surface, point on planar curve;
-  * **coupled**: gear, rack and pinion, screw, homokinetic, low-order pair with motion coupling, and a linear flexible
-    element on a pinion (a belt or a cable);
+    point on surface, point on planar curve, and a linear flexible element on a planar curve;
+  * **with motion coupling** (the abstract `low_order_kinematic_pair_with_motion_coupling`, of exactly four subtypes):
+    gear, rack and pinion, screw, and a linear flexible element on a pinion (a belt or a cable). The resource has no
+    coupler entity: the two- and three-joint couplers belong to the CAx-IF XML practice below;
   * most with a `_with_range` form, and an `actuated_kinematic_pair` that says which freedoms are driven.
   Topology: `kinematic_link`, `kinematic_joint`, `kinematic_loop`, tree and network structures. State: a `pair_value`
   per pair kind. Motion: `kinematic_path`s and link motions along them. Links are tied to shape:
@@ -702,7 +727,7 @@ referenceJointPosition + offset = 0). The roadmap's decisions of 2026-11-29 and 
 
 ### B-rep in glTF and USD
 
-* **`KHR_brep`** (PR 2763, draft, opened 2026-12-08; with `KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`): a
+* **`KHR_brep`** (PR 2763, draft; with `KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`): a
   radial-edge B-rep in glTF buffers, "BrepArrays are instantiated by nodes, and inherit the transform of the referencing
   node"; a mesh on the same node "SHOULD be considered to be an approximate representation". Faces, edges and loops are
   array entries with no names. Its requirements section is still a TODO.
@@ -797,7 +822,8 @@ behaviour graph that computes a closed-form coupling live (hypothesis 5).
 
 ### Hypothesis 4: STEP AP242 kinematics beats glTF for exact exchange of mechanisms
 
-**Confirmed, with three corrections.** It is the only standard read here that carries the pairs (lower, higher and
+**Confirmed in part, with three corrections** (the part about "our STEP export" is not confirmed: our writer is AP214
+Part 21, and the tested route is AP242 XML). It is the only standard read here that carries the pairs (lower, higher and
 coupled), their ranges with several turns, actuation, poses and motions, with links tied to the parts' shapes and exact
 geometry. glTF carries no exact mechanism at all; even with `KHR_brep` it carries exact solids that move by animation or
 physics. The corrections:
@@ -819,7 +845,7 @@ tick, has the math (sine, cosine, arctangent 2, quaternions, matrices) and write
 `pointer/set`. A gear train, a slider–crank or a four-bar on a chosen branch, written in closed form, can therefore
 turn live in any conforming viewer, from a slider or a click (with `KHR_node_selectability`, also ratified). A general
 mechanism with loops would need its solver rewritten as a behaviour graph: possible in principle (the graph is
-Turing-complete), not reasonable in practice, not exact (function precision is "an approximation", implementations may
+Turing-complete), not reasonable in practice, not exact (no precision is required of its math functions, implementations may
 cap graph size), and with no standard to share it. `KHR_animation_pointer` only replays keyframes, though it can
 replay them onto any mutable property, including a physics drive's target. So: precomputed motion stays the default
 export, and a live behaviour graph is an option for mechanisms whose motion the kernel can write in closed form.
@@ -860,8 +886,8 @@ cylindrical face named `pin.tube` has an exact axis and radius, so its port is e
   revolute tied to a prismatic: CAD screw mates, STEP and SDFormat screw pairs, where it is one joint), rack and
   pinion (a revolute's angle times the pitch radius gives a prismatic's travel), belt (two revolutes, ratio of the
   pulleys' radii, a sign for crossed belts). MJCF allows a polynomial, which covers non-circular gears to first
-  order; a cam is not a coupling but a contact (its law is the shape). STEP carries gear, rack and pinion, screw, a
-  flexible element on a pinion, and two- and three-joint couplers; SDFormat 1.12 has `mimic` with a reference value;
+  order; a cam is not a coupling but a contact (its law is the shape). STEP carries gear, rack and pinion, screw and a
+  flexible element on a pinion (ISO 10303-105), and the CAx-IF AP242 XML practice adds two- and three-joint couplers; SDFormat 1.12 has `mimic` with a reference value;
   glTF has none. In the constraints core a coupling needs the angle as an unknown, so sine and cosine in the
   expressions (section 1.3).
 * **Drivers** are a joint's value as a function of time or of a parameter (Onshape animation, Creo servo motors,
@@ -967,7 +993,7 @@ own kinds, each with its form in every format, as this table records. It is a ma
 | planar | generic joint with `LimitAPI` | linear [2] and angular [0,1] at 0 | `planar` / none | `planar_pair` |
 | universal | generic joint with `LimitAPI` | linear [0,1,2] and angular [2] at 0 | none / `universal` | `universal_pair` |
 | screw | none | none | none / `screw` (`screw_thread_pitch`) | `screw_pair` |
-| couplings (gear, rack, belt, mimic) | PhysX schema only (gear joint, mimic API) | none | `mimic` / `gearbox`, `mimic` | `gear_pair`, `rack_and_pinion_pair`, couplers, flexible element on a pinion |
+| couplings (gear, rack, belt, mimic) | PhysX schema only (gear joint, mimic API) | none | `mimic` / `gearbox`, `mimic` | `gear_pair`, `rack_and_pinion_pair`, `linear_flexible_and_pinion_pair`; couplers in the AP242 XML practice only |
 | contact on faces | none | none | none | high-order pairs (surface, curve, rolling, sliding) |
 | cord, limit, stop (guards) | `PhysicsDistanceJoint` max only; limits | one-sided limit | limits only | ranges only |
 
@@ -982,7 +1008,12 @@ Only where the study contradicts it, each marked in the proposal with "(changed 
 * **§4, limits and stops**: they are guards (#383); a driven freedom that reaches its guard ends the motion with a
   named event.
 * **§4, couplings**: a coupling needs the angle as an unknown, so sine and cosine in the core's expressions (section
-  1.3); this becomes decision 7.
+  1.3); this becomes decision 7, which now states the real choice (angles as unknowns, trigonometry in every loop row,
+  or (c, s) pairs, polynomial rows) and recommends the first.
+* **§5, step 2, residuals**: written as frame coincidences polynomial in the sines and cosines, not in twist
+  coordinates through the logarithm of SE(3), which the core cannot write.
+* **Section numbers**: the proposal's references to sections of this research (its lines naming "section 2", "section
+  6" and "section 7 of the research") follow this version's numbering; those are renumberings only, not marked.
 * **§5, solving**: it runs on `packages/constraints`, with exact derivatives from expression trees instead of
   hand-written twist columns; step 6 follows D2 (continue through dead centres and toggles, log each passage), instead
   of stopping.
@@ -1021,13 +1052,13 @@ tool to precise questions, not as the whole text, and are counted as read in par
 * `KHR_physics_rigid_bodies`, Khronos Group, draft, PR 2424 head (2026-12-14). In full (README and top-level schema).
   https://github.com/KhronosGroup/glTF/pull/2424. PR 2257's page: in part, through a reading tool (it is the
   superseded proposal).
-* `KHR_implicit_shapes`, Khronos Group, draft, PR 2370 head. In part (overview and shape types): only collision shapes.
+* `KHR_collision_shapes` (formerly `KHR_implicit_shapes`), Khronos Group, draft, PR 2370 head. In part (overview and shape types): only collision shapes.
 * `KHR_animation_pointer`, Khronos Group, ratified. In full.
 * `KHR_interactivity`, Khronos Group, ratified (`Specification.adoc`, about 250 kB). In part: status, motivation,
   limits, math and quaternion operation lists, object model access, `pointer/set`, `event/onTick`, runtime limits. The
   remaining operation definitions were not needed for the hypothesis.
 * `OMI_physics_joint`, Open Metaverse Interoperability Group, stage 1 proposal (omigroup/gltf-extensions, main). In full.
-* `KHR_brep`, `KHR_brep_surface_nurbs`, `KHR_brep_curve_nurbs`, Khronos Group, draft, PR 2763 head (opened 2026-12-08).
+* `KHR_brep`, `KHR_brep_surface_nurbs`, `KHR_brep_curve_nurbs`, Khronos Group, draft, PR 2763 head.
   In part: overview, concepts, node instancing and validation of `KHR_brep`; the two companion files only checked to
   exist. Enough for joints (how a solid attaches to a node); #293 owns the full reading.
 * `KITTYCAD_boundary_representation`, KittyCAD, draft, PR 2343 head. In part (overview and usage).
