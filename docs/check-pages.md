@@ -92,8 +92,9 @@ The documents named without an option may then be left out: the page has the ban
   library is pointed at that root's `dist/index.js`, and a bundle that reads another root's `dist/` is refused).
   In the page each runs in a worker made from a Blob URL, and evaluates the document with `new Graph().evaluate()`,
   measured as `data.mjs` measures it in Node: the volume is the result's report, closed and holes are
-  `checkClosedManifold` of the result's mesh. The page loads nothing for the band from the network (the fonts and the
-  parts viewer's three.js still come from their CDNs; without three.js the band keeps its readouts and has no 3D view).
+  `checkClosedManifold` of the result's mesh. The libraries and documents are in the page, so the parts are built with no
+  network; the band's 3D views draw with the three.js r128 that the page already loads from cdnjs for the parts viewer
+  (without it the band keeps its readouts and has no 3D view, as in the test, which fails every http(s) request).
 - **One slider per number input**: a `number` node whose value is a number (a formula is computed, not set), with the
   document's own range (`view.params[id]`: min, max, step, unit, as the editor keeps them) or, without one, the editor's
   guess around the value (`resolve` of `editor/controls/math.ts`, bundled into the band's script), marked "guessed"; and
@@ -107,7 +108,7 @@ The documents named without an option may then be left out: the page has the ban
   within 0.02 mm of the exact faces, the analysis mesh failing that), written in the worker. In claude.ai the page saves it
   through the `downloads` capability, which the published artifact must declare (`declare_capabilities` with
   `{ downloads: true }`); elsewhere through a link to the file.
-- **"Building…", and the latest change wins.** Each change is sent to every build at once; a change made while a build is
+- **"Building…", and the latest change wins.** While a build runs, its last readout and view stay, dimmed. Each change is sent to every build at once; a change made while a build is
   still running ends that worker and starts a new one, so a slider dragged through its range never queues evaluations.
   A worker kept between changes keeps its `Graph`, whose cache serves the next one.
 - **No mesh in the page.** The band's data holds the documents as they are in the repository and each build's commit,

@@ -291,6 +291,23 @@ describe('check pages: the configurator (#411)', function () {
 		B.page({ commit : C.builds[0].commit, before : null, docs : [] }, { title : 'none' }).should.not.match(/cfg-/);
 	});
 
+	it('draws in red exactly the edges checkClosedManifold counts as open: none on the closed plate, the three of a removed triangle, each one segment between that triangle\'s corners', async function () {
+		var W = await mod('configurator-worker.mjs');
+		var g = new lib.Graph(), mesh = g.evaluate(cfgDoc, { output : 'part' }).result.mesh;
+		W.openEdges(mesh).length.should.equal(0);
+		var open = new lib.TriMesh();
+		open.vertices = mesh.vertices.slice();
+		open.triangles = mesh.triangles.slice(1);
+		var c = open.checkClosedManifold(), segs = W.openEdges(open);
+		c.boundaryEdges.should.equal(3);
+		(segs.length / 6).should.equal(c.boundaryEdges + c.badEdges);
+		var gone = mesh.triangles[0].map(function (i) { return mesh.vertices[i]; });
+		for (var k = 0; k < segs.length; k += 3) {
+			var p = [ segs[k], segs[k + 1], segs[k + 2] ];
+			gone.some(function (q) { return Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) + Math.abs(q[2] - p[2]) < 1e-4; }).should.be.true();
+		}
+	});
+
 	it('refuses a document outside the repository, an output the document lacks and a build with no dist/', async function () {
 		this.timeout(30000);
 		await B.configurator({ root : root, docs : [ '../outside.graph.json' ] }).should.be.rejectedWith(/outside the repository/);

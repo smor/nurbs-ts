@@ -179,8 +179,9 @@ export function start(C, libs, labels = {}) {
 
 	function send(side) {
 		const s = state[side], it = C.items[item];
-		// a change while the build is still running ends that evaluation: the worker is started again
-		if (s.busy) s.worker.reset();
+		// a change while the build is still running, or still writing an STL, ends that work: the worker is started again
+		if (s.busy || s.stlName) s.worker.reset();
+		s.stlName = null; s.note.textContent = '';
 		s.busy = true; s.sent = keyOf(values); s.seq = ++seq; s.t0 = performance.now();
 		s.worker.send({ kind: 'eval', seq: s.seq, doc: withValues(it.doc, values), output: it.output });
 		paint();
@@ -188,7 +189,7 @@ export function start(C, libs, labels = {}) {
 	function receive(side, m) {
 		const s = state[side];
 		if (m.seq !== s.seq) return;
-		if (m.kind === 'stl') { saved(side, m); return; }
+		if (m.kind === 'stl') { const name = s.stlName; s.stlName = null; saved(side, m, name); return; }
 		s.busy = false; s.result = m; s.key = s.sent; s.wall = performance.now() - s.t0;
 		s.col.dataset.at = String(performance.now());
 		fit(m);
@@ -203,7 +204,7 @@ export function start(C, libs, labels = {}) {
 			const s = state[side], r = s.result, fresh = !s.busy && r && s.key === keyOf(values);
 			s.col.dataset.state = s.busy ? 'building' : !r ? 'idle' : r.ok ? 'ready' : 'error';
 			s.col.dataset.key = s.key || '';
-			s.status.textContent = s.busy ? 'Building…' : !r ? '' : (r.ok ? 'Built in ' : 'Refused after ') + (s.wall / 1000).toFixed(1) + ' s';
+			s.status.textContent = s.busy ? (r ? 'Building… (the last values are shown, dimmed)' : 'Building…') : !r ? '' : (r.ok ? 'Built in ' : 'Refused after ') + (s.wall / 1000).toFixed(1) + ' s';
 			s.button.disabled = !fresh || !r.ok;
 			s.dl.replaceChildren();
 			if (!r) continue;
@@ -230,13 +231,15 @@ export function start(C, libs, labels = {}) {
 	};
 	function download(side) {
 		const s = state[side];
+		// the file is named for the values it is written for, when it is asked for
+		s.stlName = fileName(side);
 		s.note.textContent = 'Writing the print mesh…';
-		s.worker.send({ kind: 'stl', seq: s.seq, name: fileName(side) });
+		s.worker.send({ kind: 'stl', seq: s.seq, name: s.stlName });
 	}
-	async function saved(side, m) {
+	async function saved(side, m, name) {
 		const s = state[side];
 		if (m.error) { s.note.textContent = 'No STL: ' + m.error; return; }
-		const name = fileName(side), blob = new Blob([ m.data ], { type: 'model/stl' });
+		const blob = new Blob([ m.data ], { type: 'model/stl' });
 		s.note.textContent = name + ', ' + m.triangles.toLocaleString('en-GB') + ' triangles, ' + kb(m.data.byteLength);
 		const d = await downloads;
 		if (d) {
