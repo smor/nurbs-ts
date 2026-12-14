@@ -553,7 +553,7 @@ hours per kernel pull request on a machine kept quiet, which blocked the work.
 
 ### What runs, and when
 
-workbench.json's night job runs `wb nightly` (the whole `gate:full`, test/README.md) and then, once it has finished,
+workbench.json's night job fetches main from GitHub and runs `wb nightly --ref origin/main` (the whole `gate:full`, test/README.md, on GitHub's main, not on the main checkout's local `main`, which nothing moves) and then, once it has finished,
 never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/nightly`, main as `gate:full` tested it).
 `scripts/speed/nightly.mjs`:
 
