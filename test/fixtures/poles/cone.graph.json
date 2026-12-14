@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "meta": {
+    "name": "A cone, its apex a pole",
+    "description": "Fixture for #302: the side face's domain collapses to a point at the apex, and its seam runs into it."
+  },
+  "nodes": {
+    "cone": {
+      "type": "primitive/cone",
+      "in": {
+        "radius": 15,
+        "height": 30,
+        "top_radius": 0
+      }
+    }
+  },
+  "outputs": {
+    "cone": "@cone"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "meta": {
+    "name": "A sphere, with two poles",
+    "description": "Fixture for #302: the face's domain collapses to a point at each pole, and its seam runs from one to the other."
+  },
+  "nodes": {
+    "sphere": {
+      "type": "primitive/sphere",
+      "in": {
+        "radius": 15
+      }
+    }
+  },
+  "outputs": {
+    "sphere": "@sphere"
+  }
+}

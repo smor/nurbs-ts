@@ -145,7 +145,9 @@ export class FaceEdges {
     /**
      * The trim, natural and seam lines of a result, from each face's boundary loops in (u, v): a segment along a
      * periodic side of the domain is a seam (drawn once, from the lower side), along another side of the domain a
-     * natural edge, anywhere else a trim; sides that collapse to a point (poles) are skipped.
+     * natural edge, anywhere else a trim. A segment that runs along a side collapsed to a point (a pole) is skipped. A
+     * natural edge or a seam that only ends at a pole (into a cone's apex or a sphere's pole) is drawn up to the pole; a
+     * trim that ends at a pole is skipped, as the mesh's fan edges there cannot be told from it.
      *
      * @param r the result
      * @param tol null: every sample is one segment (the lines `Inspect.brep` draws on the result's own mesh). A length
@@ -167,8 +169,9 @@ export class FaceEdges {
             const at = pointsOf( s );
             const poleSide : [boolean, boolean, boolean, boolean] = [pole( t => at( d[0], d[2] + (d[3] - d[2]) * t ) ), pole( t => at( d[1], d[2] + (d[3] - d[2]) * t ) ),
                               pole( t => at( d[0] + (d[1] - d[0]) * t, d[2] ) ), pole( t => at( d[0] + (d[1] - d[0]) * t, d[3] ) )];
-            const atPole = ( uv : Uv ) => (poleSide[0] && Math.abs( uv[0] - d[0] ) < eps) || (poleSide[1] && Math.abs( uv[0] - d[1] ) < eps)
-                || (poleSide[2] && Math.abs( uv[1] - d[2] ) < eps) || (poleSide[3] && Math.abs( uv[1] - d[3] ) < eps);
+            // the pole sides a point of the domain lies on, one bit per side (u = u0, u = u1, v = v0, v = v1)
+            const poleBits = ( uv : Uv ) : number => (poleSide[0] && Math.abs( uv[0] - d[0] ) < eps ? 1 : 0) | (poleSide[1] && Math.abs( uv[0] - d[1] ) < eps ? 2 : 0)
+                | (poleSide[2] && Math.abs( uv[1] - d[2] ) < eps ? 4 : 0) | (poleSide[3] && Math.abs( uv[1] - d[3] ) < eps ? 8 : 0);
             const edges = { trim : 0, natural : 0, seam : 0 };
             // (with a tolerance: each run of one kind as a polyline, thinned to it)
             let run : { layer : EdgeLines, pts : Array<Point>, last : Point } | null = null;
@@ -177,10 +180,18 @@ export class FaceEdges {
             for (const loop of f.loops) for (let k = 0; k < loop.length; k++) {
                 // (k and k + 1 modulo the length are in the loop)
                 const a = loop[k] as Uv, c = loop[(k + 1) % loop.length] as Uv;
-                if (atPole( a ) || atPole( c )) continue;
+                // a segment that runs along a pole side (both ends on the same one) is the pole itself: no edge (#302)
+                const pa = poleBits( a ), pc = poleBits( c );
+                if ((pa & pc) != 0) continue;
                 const oa = on( a ), oc = on( c );
                 const alongU = oa[0] && oc[0] && Math.abs( a[0] - c[0] ) < eps, alongV = oa[1] && oc[1] && Math.abs( a[1] - c[1] ) < eps;
                 const kind : "trim" | "natural" | "seam" = alongU || alongV ? ((alongU && per[0]) || (alongV && per[1]) ? "seam" : "natural") : "trim";
+                // one that only ends at a pole is kept when it runs along another side of the domain: a natural edge or a
+                // seam into a cone's apex or a sphere's pole (#302), whose samples at the pole are of zero length and are
+                // dropped below. One across the domain is not: a face's loops are its mesh's boundary in (u, v), which
+                // zigzags along a pole between the pole and the first row of the mesh, and those pieces are fan edges of
+                // the mesh, no edges of the face. A trim that runs into a pole is dropped with them (docs/scene.md)
+                if ((pa | pc) != 0 && kind == "trim") continue;
                 // a seam is the same curve on both of its sides of the domain: draw it from the lower side only
                 if (kind == "seam" && (alongU ? Math.abs( a[0] - d[1] ) < eps : Math.abs( a[1] - d[3] ) < eps)) continue;
                 const layer = layers[kind];
