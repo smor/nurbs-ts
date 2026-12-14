@@ -80,6 +80,61 @@ describe("Gates: the two test levels", function(){
 		});
 	});
 
+	// #195: a spec that draws names the paths that reach its drawing, and a change under one of them brings its @slow tests
+	describe('gate-fast runs a drawing spec\'s @slow tests when a path it draws from changes', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'viewer/main.ts', 'export const v = 1;\n');
+			write(dir, 'editor/main.tsx', 'export const e = 1;\n');
+			write(dir, 'scripts/check-page/png.mjs', 'export const p = 1;\n');
+			write(dir, 'docs/viewer.md', '# The viewer\n');
+			write(dir, 'test/testViewerPictures.cjs', "// gate:fast draws: viewer/ scripts/check-page/\nit('pictures every example @slow');\n");
+			write(dir, 'test/testTwoLines.cjs', "// gate:fast draws: editor/\n// gate:fast draws: playground/main.ts\nit('pictures the editor @slow');\n");
+			write(dir, 'test/testNoLine.cjs', "it('draws the viewer, says so only in words @slow');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var slowOf = function(){
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			r.stdout.split('\n').filter(Boolean).length.should.equal(3, r.stdout);
+			var m = /@slow tests of \d+ spec files: (.*)$/m.exec(r.stdout);
+			return m[1] === 'none' ? [] : m[1].split(' ');
+		};
+
+		it('an app file under a named prefix brings the spec, and a spec without the line is unchanged', function(){
+			write(dir, 'viewer/main.ts', 'export const v = 2;\n');
+			slowOf().should.eql([ 'testViewerPictures.cjs' ]);
+		});
+
+		it('either of two prefixes on one line counts: a check page tool brings the spec', function(){
+			write(dir, 'scripts/check-page/png.mjs', 'export const p = 2;\n');
+			slowOf().should.eql([ 'testViewerPictures.cjs' ]);
+		});
+
+		it('two lines in one spec both count, a file prefix included', function(){
+			write(dir, 'playground/main.ts', 'export const g = 1;\n');
+			slowOf().should.eql([ 'testTwoLines.cjs' ]);
+			write(dir, 'editor/main.tsx', 'export const e = 2;\n');
+			slowOf().should.eql([ 'testTwoLines.cjs' ]);
+		});
+
+		it('a deleted drawing file counts too', function(){
+			fs.rmSync(path.join(dir, 'viewer', 'main.ts'));
+			slowOf().should.eql([ 'testViewerPictures.cjs' ]);
+		});
+
+		it('a Markdown file under docs/ brings no drawing spec', function(){
+			write(dir, 'docs/viewer.md', '# The viewer, changed\n');
+			slowOf().should.eql([]);
+		});
+	});
+
 	// #337: the untagged specs are chosen by the case of each changed file; anything not known runs every spec
 	describe('gate-fast picks the untagged specs by what changed', function(){
 		var dir;
