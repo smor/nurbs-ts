@@ -5,6 +5,7 @@ var path = require('path');
 var cp = require('child_process');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var Graph = lib.Graph, GraphError = lib.GraphError, Model = lib.Model;
 
 // The sketch node (#323): a sketch document (#322) in a graph, its parameters as inputs, its regions into an extrusion
@@ -498,9 +499,19 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		built(after).faceNames.should.eql(before);
 	});
 
+	it('bundles the library with one copy of the kernel, from its sources, when the bundle takes the alias (owner\'s decision of 2026-12-14)', function () {
+		var esbuild = require('esbuild');
+		var r = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'src', 'index.ts')], bundle : true, format : 'cjs', platform : 'node',
+			write : false, metafile : true, logLevel : 'error', absWorkingDir : root });
+		var inputs = Object.keys(r.metafile.inputs);
+		inputs.filter(function (f) { return /^(dist|packages\/[^/]+\/dist)\//.test(f); }).should.eql([]);
+		inputs.should.containEql('src/core/Vec.ts');
+		inputs.filter(function (f) { return /^build\/lib\/sketch\//.test(f); }).length.should.be.above(0);
+	});
+
 	it('keeps the editor\'s sketch card usable on a null constraint, and refuses a parameter named "__proto__"', function () {
 		var esbuild = require('esbuild');
-		var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'sketch.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
+		var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'editor', 'sketch.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
 			external : ['../src/index.js'] });
 		var m = { exports : {} };
 		// the editor's "../src/index.js" is the built library

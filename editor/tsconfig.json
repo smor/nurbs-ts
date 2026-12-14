@@ -16,9 +16,12 @@
     "useDefineForClassFields": false,
     "noImplicitAny": true,
     "resolveJsonModule": true,
+    // the workspace packages from their sources, as tsconfig.json reads them (the owner's decision of 2026-12-14 on #351)
+    "rootDirs": ["../src", "../dist"],
     "paths": {
-      "nurbs-ts/sketch": ["../build/lib/sketch/index.d.ts"],
-      "nurbs-ts/constraints": ["../build/lib/constraints/index.d.ts"]
+      "nurbs-ts/sketch": ["../packages/sketch/src/index.ts"],
+      "nurbs-ts/constraints": ["../packages/constraints/src/index.ts"],
+      "@nurbs-ts/constraints": ["../packages/constraints/src/index.ts"]
     }
   },
   "include": [

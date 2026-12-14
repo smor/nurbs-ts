@@ -20,6 +20,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
 import { commitOf, parseGateLog, run } from './data.mjs';
 import { EDGE_STEP, LEVELS, compareRule, decode, diff, encode, ruleDemo } from './png.mjs';
 import { ruleCounts, timeRow } from './screens.mjs';
@@ -46,7 +47,7 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
  * @param root the directory the metafile's paths are relative to (the repository's root)
  */
 export async function sceneViewerBundle(entry = path.join(here, 'scene-viewer.mjs'), root = path.resolve(here, '..', '..')) {
-	const result = await build({ entryPoints: [ entry ], absWorkingDir: root, bundle: true, format: 'iife', globalName: 'SceneViewer', minify: true, write: false, metafile: true, platform: 'browser', logLevel: 'silent' });
+	const result = await build({ alias: PACKAGE_ALIAS, entryPoints: [ entry ], absWorkingDir: root, bundle: true, format: 'iife', globalName: 'SceneViewer', minify: true, write: false, metafile: true, platform: 'browser', logLevel: 'silent' });
 	const inputs = Object.keys(result.metafile.inputs).map(i => i.replace(/\\/g, '/'));
 	for (const input of inputs) {
 		if (input.startsWith('src/') || input.startsWith('dist/')) throw new Error(`refused: the scene viewer ${path.basename(entry)} loads ${input}, which is nurbs-ts code; the viewer must stand alone`);

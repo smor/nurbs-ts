@@ -93,11 +93,23 @@ How the bundling works. `npm run build` first runs `tsc -b packages/constraints 
 
 * into `dist/<name>/`, the published copy, where `../../../dist/core/…` becomes `../core/…` and `@nurbs-ts/constraints`
   becomes `../constraints/index.js`, so the copy runs on the library's own `dist/core` (one copy of each module);
-* into `build/lib/<name>/` (ignored by git), the copy the library's sources type-check against, whose kernel imports
-  point at `src/core/…`: `tsconfig.json`'s `paths` maps `nurbs-ts/sketch` there, because resolving the self-reference
-  through `exports` would read `dist/core`'s declarations, which `tsc -p .` is about to write (TS5055).
+* into `build/lib/<name>/` (ignored by git), the copy every bundle takes (the apps, and the tests and check pages that
+  bundle editor or viewer modules), whose kernel imports point at `src/core/…`, so that a bundle holds one copy of the
+  kernel: esbuild is given it by `alias` (`scripts/bundle-alias.cjs`), which comes before tsconfig paths.
 
-Then `tsc -p .` builds the library. `src/model` imports the sketch as `nurbs-ts/sketch`, the package's self-reference:
+TypeScript sees the packages' **sources** (the owner's decision of 2026-12-14 on #351): `tsconfig.json` and
+`editor/tsconfig.json` map `nurbs-ts/sketch`, `nurbs-ts/constraints` and `@nurbs-ts/constraints` to
+`packages/<name>/src/index.ts`, and their `rootDirs` (`src`, `dist`) let a package's kernel import
+(`../../../dist/core/…`) find `src/core/…` while `dist/` is not built. So lint, `npm run typecheck`, `audit:tools` and an
+editor need nothing built, and a fresh `npm ci && npm run gate:fast` passes. `tsconfig.json` emits nothing. Not chosen:
+building before lint in `gate:fast`.
+
+The build alone reads declarations, because tsc writes into `dist/` only files taken from `src/` (a package's source in
+the program is an error, TS6059): `tsconfig.build.json` maps the self-references to `build/lib/<name>`, the copies
+`bundle-packages` writes just before it, whose kernel imports name `src/` (resolving through `exports` would read
+`dist/core`'s declarations, which the build is about to write: TS5055).
+
+Then `tsc -p tsconfig.build.json` builds the library. `src/model` imports the sketch as `nurbs-ts/sketch`, the package's self-reference:
 at run time Node resolves it through `exports` to `dist/sketch/index.js`. `npm run layers` counts that self-reference
 as `@nurbs-ts/sketch` for the rule "only `src/model` may import the sketch", does not ask it to be a dependency, and
 refuses `nurbs-ts/<x>` for any `<x>` the library does not export as a bundled package (the layering note of #323).

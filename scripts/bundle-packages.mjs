@@ -10,16 +10,16 @@
 // * to `dist/<name>/`, what is published and what Node loads for `nurbs-ts/<name>` (the package's exports):
 //     ../../../dist/core/…, ../../../dist/eval/…  ->  ../core/…, ../eval/…   (the kernel stays one copy: the library's own)
 //     @nurbs-ts/constraints                      ->  ../constraints/index.js
-// * to `build/lib/<name>/`, what the library's own sources see for `nurbs-ts/<name>` while they are compiled or bundled
-//   (`paths` in tsconfig.json and editor/tsconfig.json, which esbuild reads too, name the folder, whose package.json
-//   gives the entry: tsc then reads index.d.ts and esbuild index.js): the kernel taken from `src/`
-//   (../../../src/core/…), so that `tsc -p .` reads no declaration in the dist/ it writes (TS5055), and the apps'
-//   bundles hold one copy of the kernel, from its sources.
+// * to `build/lib/<name>/`, what every bundle takes for `nurbs-ts/<name>` (esbuild's `alias`, scripts/bundle-alias.cjs):
+//   the kernel taken from `src/` (../../../src/core/…), so that a bundle holds one copy of the kernel, from its sources.
+//   The build (tsconfig.build.json) also type-checks against this copy's declarations, as tsc writes into dist/ only
+//   files taken from src/; everything else TypeScript does reads the packages' sources (tsconfig.json, the owner's
+//   decision of 2026-12-14 on #351).
 //
 // Copying the compiled modules rather than bundling them into one file keeps their declarations and maps as tsc wrote
 // them; the kernel's modules are left out either way, as the decision asks.
 //
-// Run by `npm run build` and `npm run typecheck`, after `tsc -b packages/…` and before `tsc -p .`.
+// Run by `npm run build`, after `tsc -b packages/…` and before `tsc -p tsconfig.build.json`.
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";

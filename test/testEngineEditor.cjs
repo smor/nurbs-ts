@@ -2,6 +2,7 @@ var should = require('should');
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var worker_threads = require('node:worker_threads');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
@@ -27,7 +28,7 @@ describe("the editor's worker entry on the engine (editor/worker.ts)", function 
 	var client, port1;
 
 	before(function () {
-		var out = esbuild.buildSync({ entryPoints : [path.join(ROOT, 'editor', 'worker.ts')], bundle : true, format : 'cjs', platform : 'node',
+		var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(ROOT, 'editor', 'worker.ts')], bundle : true, format : 'cjs', platform : 'node',
 			write : false, logLevel : 'error', external : ['../src/index.js'] });
 		var m = { exports : {} };
 		var req = function (p) { return p == '../src/index.js' ? lib : require(p); };
