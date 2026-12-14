@@ -558,7 +558,7 @@ parts sharing a face. Three things make them work.
   its own, and two samples traced each on its own can fall that close (1.2e-4 mm apart, on the batten bracket at
   t = 6): the corner's face had both, the bore's cap only one, and the union was open there. Of two such samples, the
   later branch now takes the earlier one's in place of its own (an inner sample of its branch alone, not an end, a
-  corner, a point on a seam or on a trim): both branches have the same points along the stretch. Nothing is welded:
+  corner or a point on a seam; never on a trim, a branch along an edge of a solid made from a shell): both branches have the same points along the stretch. Nothing is welded:
   both samples lie on the same exact line, and only one of them is kept. Test `testBattenBracketBoolean.cjs`, fault 2:
   the bracket's profile less its window and four holes closes at t from 2 to 8, kd = 0.4, rw = 2, L = 50 and 60, with
   its exact volume against the closed form to 1e-6.
