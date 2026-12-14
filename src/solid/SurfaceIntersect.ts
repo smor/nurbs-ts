@@ -139,22 +139,27 @@ export class SurfaceIntersect {
             const pts : Array<Point> = [], ua : Array<UV> = [], ub : Array<UV> = [];
             // the polyline's last point refined, kept or not: where it is within a fifth of a step of the point
             // before it, it is not kept, but it is still where the branch ends
-            let last : { uvA : UV, uvB : UV } | null = null;
+            let last : { point : Point, uvA : UV, uvB : UV } | null = null, kept : { uvA : UV, uvB : UV } | null = null;
             for (const ip of pl) {
                 const r = SurfaceIntersect.refine( A, B, ip.uv0, ip.uv1, tol );
                 if (r == null) continue;
                 last = r;
                 if (pts.length > 0 && Vec.dist( pts[pts.length - 1], r.point ) < step * 0.2) continue;
                 pts.push( r.point ); ua.push( r.uvA ); ub.push( r.uvB );
+                kept = r;
             }
-            if (pts.length < 2 || last == null) continue;
+            if (pts.length < 2 || last == null || kept == null) continue;
             const gap = Vec.dist( pts[0], pts[pts.length - 1] );
             // ends close together close the branch, unless both lie on a side of a domain (an arc cut short by an
             // edge, such as a notch across a rim, whose ends can be nearer each other than a mesh edge). The last end
             // is the last point refined, even where it was not kept: a window's rounded corner, a branch 1.9 mm long
             // against a cap whose grid cells are 7.6 mm across, ends on the corner's side 0.15 mm past the last point
-            // kept, and read from that point it was taken for a closed loop, which left the cap uncut (#284)
-            const bothOnSides = SurfaceIntersect.endOnSide( A, B, ua[0], ub[0] ) && SurfaceIntersect.endOnSide( A, B, last.uvA, last.uvB );
+            // kept, and read from that point it was taken for a closed loop, which left the cap uncut (#284). A
+            // polyline that comes back to its first point is a loop, and its last point, the copy of the first, says
+            // nothing of a side: refined onto a closed surface's seam (two equal cylinders whose axes meet, #240), it
+            // would open the loop; there the last point kept is read, as before
+            const end = Vec.dist( last.point, pts[0] ) < step * 0.2 ? kept : last;
+            const bothOnSides = SurfaceIntersect.endOnSide( A, B, ua[0], ub[0] ) && SurfaceIntersect.endOnSide( A, B, end.uvA, end.uvB );
             const closed = !bothOnSides && (gap < step * 2 || gap < meshEdge() * 1.5);
             if (closed && gap < step * 0.2) { pts.pop(); ua.pop(); ub.pop(); }
             let c : IntersectionCurve = { points : pts, uvA : ua, uvB : ub, seamA : pts.map( _ => 0 ), seamB : pts.map( _ => 0 ), closed : closed };

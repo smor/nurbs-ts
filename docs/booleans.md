@@ -710,7 +710,9 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
   where that point is not kept for being within a fifth of a step of the one before it: the batten bracket's window
   has corners rounded by 1 mm, each meeting the profile's caps in an arc 1.9 mm long, against cap cells 7.6 mm across
   at L = 140. The arc's end on the corner's side was dropped that way, the arc was taken for a loop, neither cap was
-  cut, and the difference opened from L = 120 to 190 (#284, test `testBattenBracketBoolean.cjs`).
+  cut, and the difference opened from L = 120 to 190 (#284, test `testBattenBracketBoolean.cjs`). A polyline that
+  comes back to its first point is a loop, and its end is read at the last point kept, as before: the copy of its first
+  point, refined onto a cylinder's seam, would otherwise open two equal cylinders' ellipses (#240).
   `certify: true` (a Boolean option, or a model document's flag) runs `IntersectionCertificate.check` (below) on
   every pair of faces that meet. It is off by default because it costs a fraction of a second per pair. Pairs it
   leaves unresolved, near tangency, are where a missed loop could still hide.
