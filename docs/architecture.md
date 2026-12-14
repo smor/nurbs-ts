@@ -124,6 +124,7 @@ drawing adapter (#195).
 | Vertex blends | `src/solid/FilletCorner.ts` |
 | Meshes, fabrication checks | `src/solid/TriMesh.ts`, `src/solid/Makeable.ts` |
 | Mass properties, clearance, mechanism measurements | `src/solid/MassProperties.ts`, `src/solid/Clearance.ts`, [mechanics.md](mechanics.md) |
+| Point in a face's trims (exact, flat arrays for the GPU) | `src/solid/PointInFace.ts`, [booleans.md](booleans.md#point-in-face) |
 | Display data | `src/view/Inspect.ts` |
 | Evaluating documents for an app, a worker or a Node script | `src/engine/`, [engine.md](engine.md) |
 | STEP export | `src/io/Step.ts`, [step.md](step.md) |

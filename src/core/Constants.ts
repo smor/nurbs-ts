@@ -39,3 +39,20 @@ export const VIEW_NORMAL_LENGTH_TOL = 5e-4;
  * circles and arcs are solved in closed form and do not use it.
  */
 export const CROSSING_FLATNESS = 0.125;
+/**
+ * PointInFace (#253): a parameter interval this narrow, of a Bézier piece's [0, 1], holds one root of its derivative's
+ * numerator (an extremum of u(t) or v(t)) to float64's resolution, and a piece's sub-interval this narrow is not halved
+ * further when the grid's cells are marked.
+ */
+export const TRIM_ROOT_RESOLUTION = 1e-15;
+/**
+ * PointInFace (#253): the derivative's numerator of a Bézier piece is taken as identically zero (the piece constant in u
+ * or in v) when all its Bernstein coefficients are within this fraction of the largest: a few units in the last place of
+ * the coefficients' products.
+ */
+export const TRIM_ZERO_DERIVATIVE = 1e-13;
+/**
+ * PointInFace (#253): the pieces' u-ranges in each v-interval, and their boxes on the grid, are padded by this fraction of
+ * the face's box: their ends, solved by bisection to float64's resolution, are rounded by a few units in the last place.
+ */
+export const TRIM_RANGE_PAD = 1e-14;
