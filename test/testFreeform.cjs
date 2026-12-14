@@ -150,6 +150,7 @@ describe('editor freeform samples (editor/samples)', function () {
 		Math.abs(vase - (withHandles - inside)).should.be.belowOrEqual(1e-6 * vase);
 		// the old order kept the handles' part inside the cavity, and only that: (B − C) ∪ H less (B ∪ H) − C is H ∩ C
 		var before = volumeOf(x, '@before'), stubs = volumeOf(x, '@stubs');
+		// the stubs main kept are about 286 mm³ at the default values: well above round-off, so the identity below is not 0 = 0
 		stubs.should.be.above(100);
 		Math.abs((before - vase) - stubs).should.be.belowOrEqual(1e-6 * vase);
 		// still hollow: more than the body less the cavity (the handles outside it), less than that plus the handles
@@ -236,6 +237,11 @@ describe('editor freeform samples (editor/samples)', function () {
 		// once (checked below). wall = 0: the cavity's wall is the body's wall, and the Boolean refuses after about two
 		// minutes ("could not place the seam crossing of an intersection curve"), too long for a test; not run here.
 		var refused = { 'h=0' : /Expression/ }, notRun = { 'wall=0' : true };
+		// The genus is 2, for the two handles, except at two ends, where main's order gives the same. base = 0: the cavity
+		// reaches the bottom, the floor is gone and the vase is an open tube, one more hole (3). flare = 50: the lip's flare
+		// widens the body over the handles, whose tubes then run inside the wall and only bulge out of it, so no handle
+		// leaves a hole (0).
+		var genusAt = { 'base=0' : 3, 'flare=50' : 0 };
 		var cases = [['the default values', {}]].concat(ends.map(function (e) { var s = {}; s[e[0]] = e[1]; return [e[0] + '=' + e[1], s]; }));
 
 		cases.forEach(function (c) {
@@ -266,6 +272,7 @@ describe('editor freeform samples (editor/samples)', function () {
 				var mesh = function (out) { return manifold(new Graph().evaluate(d, { output : out, set : set }).result.mesh); };
 				var ref = mesh('@body').add(mesh('@handles')).subtract(mesh('@cavity'));
 				ref.genus().should.equal(report.genus);
+				report.genus.should.equal(name in genusAt ? genusAt[name] : 2);
 				m.volume().should.be.approximately(ref.volume(), 2e-3 * ref.volume());
 			});
 		});
