@@ -6,7 +6,6 @@ var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var validator = require('gltf-validator');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
-var os = require('os');
 var Worker = require('worker_threads').Worker;
 
 // one engine's shelf evaluation of a document in a worker thread: it posts the engine's replies as they come (#442)
@@ -16,6 +15,12 @@ var SHELF_WORKER = [
 	"view.listen(function (r) { wt.parentPort.postMessage(r.kind == 'part' ? { kind : r.kind, part : r.part, refine : r.refine === true, scene : r.scene } : { kind : r.kind }); });",
 	"view.evaluate({ seq : 1, doc : wt.workerData.doc, shelf : true });",
 ].join('\n');
+// how many engines share the pottery sample's outputs: fixed, so the split is the same on every machine
+var SHELF_ENGINES = 4;
+// the shelf workers still running: all stopped when one fails or the test ends, so none keeps a core busy afterwards
+var workers = [];
+var stopWorkers = function () { workers.splice(0).forEach(function (w) { w.terminate(); }); };
+after(stopWorkers);
 
 // The shelf on a glTF scene (#194, SCN-03; the owner's decisions of 2026-12-03 and 2026-12-09): src/scene/Shelf.ts lays
 // the parts of a merged scene out by writing a `translation` on each part's node, from each part's bounds (the POSITION
@@ -162,21 +167,22 @@ describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN
 			should.not.exist(sets[which].boxes[r.part], which + ' ' + r.part + ': sent once');
 			sets[which].boxes[r.part] = b; sets[which].scenes[r.part] = r.scene; checked[which]++;
 		};
-		// The 78 outputs take about 11 minutes of one core (670 s measured on 2026-12-15 in a 4-core cloud container, most
+		// The 73 outputs take about 11 minutes of one core (670 s measured on 2026-12-15 in a 4-core cloud container, most
 		// of it in the Boolean and the view mesh), more than the limit, so they are shared between engines in worker threads,
 		// each running the same shelf evaluation on its share of the outputs (#442). Each engine's replies are checked in
 		// order (its analysis parts, its shelf, its view parts, done), and the boxes and the layout are checked here on all
 		// the parts together, as before.
-		var n = Math.max(1, Math.min(4, os.availableParallelism ? os.availableParallelism() : os.cpus().length));
+		var n = SHELF_ENGINES;
 		var shares = Array.from({ length : n }, function () { return []; });
 		names.forEach(function (name, i) { shares[i % n].push(name); });
-		var shelves = await Promise.all(shares.map(function (share) {
+		await Promise.all(shares.map(function (share) {
 			var doc = Object.assign({}, d, { outputs : {} });
 			share.forEach(function (name) { doc.outputs[name] = d.outputs[name]; });
 			return new Promise(function (resolve, reject) {
 				var w = new Worker(SHELF_WORKER, { eval : true, workerData : { lib : require.resolve('../dist/index.js'), doc : doc } });
+				workers.push(w);
 				var seen = { analysis : [], view : [] }, shelf = false, failed = null, finished = false;
-				var fail = function (e) { if (failed == null) { failed = e; w.terminate(); reject(e); } };
+				var fail = function (e) { if (failed == null) { failed = e; stopWorkers(); reject(e); } };
 				w.on('message', function (r) {
 					try {
 						if (r.kind == 'part') {
@@ -195,7 +201,6 @@ describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN
 				w.on('exit', function (code) { if (!finished) fail(new Error('a shelf worker stopped (exit ' + code + ') before done')); });
 			});
 		}));
-		shelves.length.should.equal(n);
 		var counts = { analysis : arrangeSet('analysis'), view : arrangeSet('view') };
 		counts.analysis.should.equal(names.length);
 		counts.view.should.equal(counts.analysis);
