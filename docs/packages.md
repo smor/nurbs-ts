@@ -112,6 +112,11 @@ TypeScript sees the packages' **sources** (the owner's decision of 2026-12-14 on
 editor need nothing built, and a fresh `npm ci && npm run gate:fast` passes. `tsconfig.json` emits nothing. Not chosen:
 building before lint in `gate:fast`.
 
+The limit of that choice: once `dist/` exists, the kernel import finds it first, so a checkout that keeps an older
+`dist/` type-checks the packages against the older kernel (#463: the nightly's worktree read the night before's
+`Fit`, and typecheck and `audit:tools` failed on `packages/sketch/src/Spline.ts`). `gate:full` therefore builds first;
+in a working copy, run `npm run build` (or delete `dist/`) before trusting `npm run typecheck` after pulling.
+
 The build alone reads declarations, because tsc writes into `dist/` only files taken from `src/` (a package's source in
 the program is an error, TS6059): `tsconfig.build.json` maps the self-references to `build/lib/<name>`, the copies
 `bundle-packages` writes just before it, whose kernel imports name `src/` (resolving through `exports` would read

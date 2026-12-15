@@ -1,8 +1,11 @@
 // The nightly gate (`npm run gate:full`): every check and every test, on a quiet machine. See test/README.md,
 // "Two levels". Its exit code is the verdict; each step runs even after one fails, so a night reports them all.
 //
-//   1. typecheck, layers, lint, ratchets and audit:tools (the counts of the standard tools against their baseline);
-//   2. the build, then every test, @slow included, with the wall-clock budgets on (NIGHTLY=1, test/support/perf.cjs),
+//   1. the build first, then typecheck, layers, lint, ratchets and audit:tools (the counts of the standard tools against
+//      their baseline). The build comes first because a package's kernel import (`../../../dist/core/…`, #351) reads
+//      dist/ when it exists: in a checkout that keeps last night's dist/ (the nightly's worktree), typecheck and
+//      audit:tools would read the old kernel's declarations (#463: Fit.throughPoints, the night of 2026-12-14);
+//   2. every test, @slow included, with the wall-clock budgets on (NIGHTLY=1, test/support/perf.cjs),
 //      written as a mocha JSON report (--report <path>, out/test-report.json by default): the night's timings;
 //   3. check-slow on that report: no untagged test takes 3 s or more;
 //   4. `npm run apps`: the demos, the playground, the viewer, the editor and the API docs build;
@@ -36,12 +39,12 @@ const rerun = f => [ mocha, [ '--no-config', '--forbid-only', '--timeout', Strin
 const watched = { 'every test' : IDLE_LIMIT_MS, coverage : IDLE_LIMIT_MS * COVERAGE_SLOWDOWN };
 
 const steps = [
+	[ 'build', npm, [ 'run', '--silent', 'build' ] ],
 	[ 'typecheck', npm, [ 'run', '--silent', 'typecheck' ] ],
 	[ 'layers', npm, [ 'run', '--silent', 'layers' ] ],
 	[ 'lint', npm, [ 'run', '--silent', 'lint' ] ],
 	[ 'ratchets', npm, [ 'run', '--silent', 'ratchets' ] ],
 	[ 'audit:tools', npm, [ 'run', '--silent', 'audit:tools' ] ],
-	[ 'build', npm, [ 'run', '--silent', 'build' ] ],
 	[ 'every test', path.join('node_modules', '.bin', 'mocha'), [ '--reporter', 'json', '--reporter-option', `output=${report}` ], { NIGHTLY: '1' } ],
 	[ 'check-slow', process.execPath, [ 'scripts/check-slow.mjs', report ] ],
 	[ 'apps', npm, [ 'run', '--silent', 'apps' ] ],
