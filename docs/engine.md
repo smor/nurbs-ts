@@ -328,7 +328,8 @@ Changes come in this order, each field replacing the one before (`Quality.resolv
 
 A tolerance and a preview are replaced whole; `meshes`, `pacing` and `budget` field by field. An unknown task, field or a
 value out of range is refused (the request) or thrown (`new Engine`, `client.view`), so a typo is never silently a
-default. Every reply to a request carries its `task`. With `meshes.analysis` false a result or part reply has no `scene`;
+default. Every reply to a request that names a task carries it (`task`); a request without one gets today's replies,
+field for field. With `meshes.analysis` false a result or part reply has no `scene`;
 with `meshes.view` null no `refine` (or refine part) is sent. A view mesh kept for a view (`KeptScenes`) is taken again only
 at the same tolerance.
 
@@ -377,6 +378,9 @@ part replies: their mesh is the glTF `scene` alone (see "Replies"). Version 1 ad
 
 The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on the result and shelf replies, with
 `ENGINE_PROTOCOL` unchanged.
+
+The quality profiles of #476 added `task` and `quality` to the evaluate and export requests, and `task` to the replies of
+a request that names one, with `ENGINE_PROTOCOL` unchanged.
 
 ## Known limits
 

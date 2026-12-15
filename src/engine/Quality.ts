@@ -71,14 +71,20 @@ const TASKS : ReadonlyArray<QualityTask> = ["moving", "editing", "viewing", "exp
 const profile = ( task : QualityTask, p : Omit<QualityProfile, "task" | "pacing" | "budget"> ) : QualityProfile =>
     ({ task, ...p, pacing : { ...PACING }, budget : { ...NO_BUDGET } });
 
-// research note docs/research/interactive-builds.md, section 3: what each task makes. `editing` is today's behaviour
-const PROFILES : { readonly [T in QualityTask] : QualityProfile } = {
-    moving : profile( "moving", { preview : { method : "mesh-boolean", grid : 0.25 }, exact : "when-live", meshes : { analysis : true, view : null, print : PRINT } } ),
-    editing : profile( "editing", { preview : { method : "mesh-boolean", grid : 1 }, exact : "always", meshes : { analysis : true, view : VIEW, print : PRINT } } ),
-    viewing : profile( "viewing", { preview : null, exact : "always", meshes : { analysis : false, view : VIEW, print : PRINT } } ),
-    export : profile( "export", { preview : null, exact : "always", meshes : { analysis : false, view : null, print : PRINT } } ),
-    analysis : profile( "analysis", { preview : null, exact : "always", meshes : { analysis : true, view : null, print : PRINT } } ),
+// a profile frozen to its leaves: the defaults are shared by every engine of a realm, so none may change them
+const frozen = ( p : QualityProfile ) : QualityProfile => {
+    for (const v of [p.preview, p.meshes, p.meshes.view, p.meshes.print, p.pacing, p.budget]) if (v != null) Object.freeze( v );
+    return Object.freeze( p );
 };
+
+// research note docs/research/interactive-builds.md, section 3: what each task makes. `editing` is today's behaviour
+const PROFILES : { readonly [T in QualityTask] : QualityProfile } = Object.freeze( {
+    moving : frozen( profile( "moving", { preview : { method : "mesh-boolean", grid : 0.25 }, exact : "when-live", meshes : { analysis : true, view : null, print : PRINT } } ) ),
+    editing : frozen( profile( "editing", { preview : { method : "mesh-boolean", grid : 1 }, exact : "always", meshes : { analysis : true, view : VIEW, print : PRINT } } ) ),
+    viewing : frozen( profile( "viewing", { preview : null, exact : "always", meshes : { analysis : false, view : VIEW, print : PRINT } } ) ),
+    export : frozen( profile( "export", { preview : null, exact : "always", meshes : { analysis : false, view : null, print : PRINT } } ) ),
+    analysis : frozen( profile( "analysis", { preview : null, exact : "always", meshes : { analysis : true, view : null, print : PRINT } } ) ),
+} );
 
 const isObject = ( x : unknown ) : x is { [k : string] : unknown } => x != null && typeof x == "object" && !Array.isArray( x );
 const positive = ( x : unknown ) : boolean => typeof x == "number" && Number.isFinite( x ) && x > 0;
@@ -92,6 +98,7 @@ const copyOf = ( p : QualityProfile ) : QualityProfile => ({
 
 const tolerance = ( t : unknown, what : string ) : MeshTolerance => {
     if (!isObject( t ) || !positive( t.chordal )) throw new Error( `quality: ${what} needs a positive chordal tolerance` );
+    for (const k of Object.keys( t )) if (k != "chordal" && k != "angle" && k != "maxEdge") throw new Error( `quality: ${what} has no field "${k}"` );
     if (t.angle != null && !positive( t.angle )) throw new Error( `quality: ${what}'s angle must be positive` );
     if (t.maxEdge != null && !positive( t.maxEdge )) throw new Error( `quality: ${what}'s maxEdge must be positive` );
     const out : MeshTolerance = { chordal : t.chordal as number };
@@ -185,10 +192,13 @@ const pick = ( all : QualityOverrides | null | undefined, task : QualityTask ) :
 const merge = ( a : QualityOverride | null | undefined, b : QualityOverride | null | undefined ) : QualityOverride | undefined => {
     if (a == null) return b ?? undefined;
     if (b == null) return a;
-    const out : QualityOverride = { ...a, ...b };
-    if (a.meshes != null && b.meshes != null) out.meshes = { ...a.meshes, ...b.meshes };
-    if (a.pacing != null && b.pacing != null) out.pacing = { ...a.pacing, ...b.pacing };
-    if (a.budget != null && b.budget != null) out.budget = { ...a.budget, ...b.budget };
+    if (!isObject( a ) || !isObject( b )) throw new Error( "quality: an override is an object" );
+    // a field given as undefined is not given, as `resolve` reads it
+    const defined = <T extends object>( o : T ) : Partial<T> => Object.fromEntries( Object.entries( o ).filter( ([, v]) => v !== undefined ) ) as Partial<T>;
+    const out : QualityOverride = { ...defined( a ), ...defined( b ) };
+    if (isObject( a.meshes ) && isObject( b.meshes )) out.meshes = { ...defined( a.meshes ), ...defined( b.meshes ) };
+    if (isObject( a.pacing ) && isObject( b.pacing )) out.pacing = { ...defined( a.pacing ), ...defined( b.pacing ) };
+    if (isObject( a.budget ) && isObject( b.budget )) out.budget = { ...defined( a.budget ), ...defined( b.budget ) };
     return out;
 };
 

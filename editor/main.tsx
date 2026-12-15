@@ -7,7 +7,7 @@ import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState
 import flowCss from "@xyflow/react/dist/style.css";
 import { createDrawing } from "@nurbs-ts/draw-three";
 import type { Drawing, DrawLabel } from "@nurbs-ts/draw-three";
-import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing } from "../src/index.js";
+import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality } from "../src/index.js";
 import type { GraphDocument, GraphPort, GraphValue, ModelValue, WireType, QualityTask } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
@@ -108,7 +108,10 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
     values? : Array<GraphValue> }
 // the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
 const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) ) );
-const shown3d = engine.view( "editor" );
+// The editor's builds while a slider is held are "moving" ones (#476), but until a preview replaces the view mesh (#478)
+// they keep today's view mesh, so that what the editor draws during a drag does not change: a pause in a drag still shows
+// the exact faces, and a drag that ends where it began (no commit) still ends on them
+const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view } } } } );
 // the camera frames the solid of the first evaluation sent after a document is opened (fitAt), not a stale one
 let fitWanted = true, fitAt = 0;
 // SHELF: every output at once. A shelf request is sent at once, even while one is running: the worker drops a shelf
@@ -156,8 +159,8 @@ const typicalMs = () => pacing.typical();
 const sent = new Map<number, string>();
 let lastGood : string | null = null;
 
-// what a build is for (#476): "moving" while a gesture lasts (no view mesh is made for it), "editing" otherwise; a build
-// waiting behind a busy one takes the task of the latest call, so a release after a drag always ends on "editing"
+// what a build is for (#476): "moving" while a gesture lasts, "editing" otherwise (the editor's view keeps the view mesh
+// for both, above); a build waiting behind a busy one takes the task of the latest call
 let pendingTask : QualityTask = "editing";
 function evaluate( task : QualityTask = "editing" ) {
     if (busy && !SHELF) { pending = true; pendingTask = task; return; }

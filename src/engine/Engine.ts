@@ -177,8 +177,11 @@ export class Engine {
                 send( { kind : "refused", error : `${q.kind} request: ${messageOf( err )}`, ...Engine.route( request ) }, [] );
                 return;
             }
+            // the task goes back on the replies of a request that named one; a request without one gets today's replies,
+            // field for field
+            const named = q.task !== undefined ? { task } : {};
             const say = ( reply : EngineReply, transfer : Array<ArrayBuffer> = [] ) => {
-                send( { ...extras, ...reply, task }, transfer );
+                send( { ...extras, ...reply, ...named }, transfer );
                 if (q.kind == "evaluate") answered.by = { q, extras };
             };
             if (q.kind == "export") await this.export( q, say, profile );
@@ -187,7 +190,7 @@ export class Engine {
         } catch (err) {
             try {
                 const a = answered.by;
-                if (a != null) send( { ...a.extras, kind : "done", view : a.q.view, seq : a.q.seq, superseded : false, error : messageOf( err ), task : a.q.task ?? "editing" }, [] );
+                if (a != null) send( { ...a.extras, kind : "done", view : a.q.view, seq : a.q.seq, superseded : false, error : messageOf( err ), ...(a.q.task !== undefined ? { task : a.q.task } : {}) }, [] );
                 else send( { kind : "refused", error : messageOf( err ), ...Engine.route( request ) }, [] );
             } catch { /* the port is gone: nothing is left to tell */ }
         }

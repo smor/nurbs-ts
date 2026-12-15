@@ -30,7 +30,7 @@ export interface EvaluateRequest {
     shelf? : boolean;
     /**
      * What the build is for (`Quality`, #476): it decides which meshes are sent. Default `"editing"`, today's replies.
-     * Every reply to the request names it.
+     * When it is given, every reply to the request names it.
      */
     task? : QualityTask;
     /** Changes to the task's profile for this request only, after the engine's own (`EngineOptions.quality`). */
@@ -53,7 +53,7 @@ export type ResultReply = {
     kind : "result";
     view : string;
     seq : number;
-    /** The task of the request (`EvaluateRequest.task`), on every reply to it since #476. */
+    /** The task of the request (`EvaluateRequest.task`), on every reply to a request that names one (#476). */
     task? : QualityTask;
     ok : true;
     ms : number;

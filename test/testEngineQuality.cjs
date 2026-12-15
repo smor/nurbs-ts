@@ -75,6 +75,12 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 			p.pacing.window = 7;
 			lib.Quality.PROFILES.editing.meshes.view.chordal.should.equal(lib.ShellMesher.tolerance("view").chordal);
 			lib.Quality.PROFILES.editing.pacing.window.should.equal(3);
+			// the defaults are frozen to their leaves: a page cannot change every engine's profile
+			Object.isFrozen(lib.Quality.PROFILES).should.equal(true);
+			Object.isFrozen(lib.Quality.PROFILES.editing.meshes.view).should.equal(true);
+			Object.isFrozen(lib.Quality.PROFILES.moving.pacing).should.equal(true);
+			// merging leaves out fields given as undefined, as resolve does
+			lib.Quality.resolve("editing", lib.Quality.merge({ meshes : { view : { chordal : 0.05 } } }, { meshes : { view : undefined } })).meshes.view.should.eql({ chordal : 0.05 });
 			// a view mesh switched off, a preview switched off
 			should(lib.Quality.resolve("editing", { meshes : { view : null }, preview : null }).meshes.view).be.null();
 		});
@@ -88,6 +94,10 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 			(function () { lib.Quality.resolve("editing", { pacing : { window : 2.5 } }); }).should.throw(/window/);
 			(function () { lib.Quality.resolve("editing", { exact : "sometimes" }); }).should.throw(/always, when-live or never/);
 			(function () { lib.Quality.pick({ fast : {} }, "editing"); }).should.throw(/unknown task "fast"/);
+			(function () { lib.Quality.resolve("editing", { meshes : { view : { chordal : 0.1, angel : 10 } } }); }).should.throw(/no field "angel"/);
+			(function () { lib.Quality.resolve("editing", JSON.parse('{"__proto__":{"exact":"never"}}')); }).should.throw(/no field "__proto__"/);
+			(function () { lib.Quality.resolve("editing", { pacing : { liveBelow : NaN } }); }).should.throw(/positive/);
+			(function () { lib.Quality.resolve("editing", { meshes : { view : { chordal : Infinity } } }); }).should.throw(/positive chordal/);
 		});
 	});
 
@@ -125,13 +135,18 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 		afterEach(function () { closers.forEach(function (c) { c(); }); });
 		var own = function (client) { closers.push(function () { client.close(); }); return client; };
 
-		it("a request without a task is today's: result then refine, the recorded digests, and every reply says editing", async function () {
+		it("a request without a task is today's: result then refine, the recorded digests, and no field added to any reply", async function () {
 			var key = WALL + '#' + WALL_OUTPUT, b = baseline[key];
 			var replies = await own(lib.EngineClient.local()).view("v").run({ doc : doc(WALL), output : WALL_OUTPUT });
 			kindsOf(replies).should.eql(["result", "refine", "done"]);
 			hash.digest(replies[0]).should.equal(b.analysis);
 			hash.digest(replies[1]).should.equal(b.view);
-			replies.forEach(function (r) { r.task.should.equal("editing"); });
+			replies.forEach(function (r) { should(r.task).be.undefined(); });
+			// the same request naming its task: the same bytes, and every reply says editing
+			var named = await own(lib.EngineClient.local()).view("v").run({ doc : doc(WALL), output : WALL_OUTPUT, task : "editing" });
+			hash.digest(named[0]).should.equal(b.analysis);
+			hash.digest(named[1]).should.equal(b.view);
+			named.forEach(function (r) { r.task.should.equal("editing"); });
 		});
 
 		[[WALL, WALL_OUTPUT], [RINGS, RINGS_OUTPUT]].forEach(function (c) {
@@ -163,11 +178,12 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 			var key = WALL + '#' + WALL_OUTPUT, b = baseline[key], client = own(lib.EngineClient.local());
 			var fine = await client.export({ id : WALL_OUTPUT + '#1', doc : doc(WALL), output : WALL_OUTPUT, format : "stl" });
 			fine.ok.should.equal(true);
-			fine.task.should.equal("export");
+			should(fine.task).be.undefined();
 			hash.fileDigest(fine.data).should.equal(b.stl);
 			fine.deviation.should.be.belowOrEqual(lib.Quality.PROFILES.export.meshes.print.chordal);
-			var coarse = await client.export({ id : WALL_OUTPUT + '#1', doc : doc(WALL), output : WALL_OUTPUT, format : "stl", quality : { meshes : { print : { chordal : 0.2 } } } });
+			var coarse = await client.export({ id : WALL_OUTPUT + '#1', doc : doc(WALL), output : WALL_OUTPUT, format : "stl", task : "export", quality : { meshes : { print : { chordal : 0.2 } } } });
 			coarse.ok.should.equal(true);
+			coarse.task.should.equal("export");
 			coarse.deviation.should.be.belowOrEqual(0.2);
 			coarse.triangles.should.be.below(fine.triangles);
 		});
@@ -234,7 +250,7 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 
 	it("the batten bracket's exact part is the same under every task: volume, faces and verdict, closed and of genus 6 @slow", async function () {
 		this.timeout(budget(600000));
-		var client = lib.EngineClient.local(), view = client.view("v"), first = null;
+		var client = lib.EngineClient.local(), view = client.view("v"), first = null, analysis = null;
 		try {
 			for (var i = 0; i < lib.Quality.TASKS.length; i++) {
 				var task = lib.Quality.TASKS[i];
@@ -244,6 +260,9 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 				r.volume.should.equal(first.volume, task);
 				r.faces.should.equal(first.faces, task);
 				r.verdict.kind.should.equal(first.verdict.kind, task);
+				// the tasks that send the analysis mesh send the same bytes
+				if (lib.Quality.PROFILES[task].meshes.analysis) { var d = hash.digest(r); if (analysis == null) analysis = d; d.should.equal(analysis, task); }
+				else should(r.scene).be.undefined();
 			}
 		} finally { client.close(); }
 		var check = printMesh(BATTEN);

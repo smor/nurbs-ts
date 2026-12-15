@@ -18,7 +18,7 @@ export interface ViewOptions {
 }
 
 // a caller's export request: what an export request holds besides `kind`, with an `id` the client makes up when it is absent
-type ExportCall = { doc : GraphDocument, output? : string, format : "stl", name? : string, id? : string } & Extras;
+type ExportCall = { doc : GraphDocument, output? : string, format : "stl", name? : string, id? : string, task? : QualityTask, quality? : QualityOverride } & Extras;
 
 // a counter from 1: the seq numbers of a view made on its own
 const counter = () : ( () => number ) => { let n = 0; return () => ++n; };
