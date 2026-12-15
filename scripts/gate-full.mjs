@@ -4,7 +4,8 @@
 //   1. the build first, then typecheck, layers, lint, ratchets and audit:tools (the counts of the standard tools against
 //      their baseline). The build comes first because a package's kernel import (`../../../dist/core/…`, #351) reads
 //      dist/ when it exists: in a checkout that keeps last night's dist/ (the nightly's worktree), typecheck and
-//      audit:tools would read the old kernel's declarations (#463: Fit.throughPoints, the night of 2026-12-14);
+//      audit:tools would read the old kernel's declarations (#463: Fit.throughPoints, the night of 2026-12-14). A red
+//      build leaves dist/ half updated: read its errors first, the later steps' may follow from them;
 //   2. every test, @slow included, with the wall-clock budgets on (NIGHTLY=1, test/support/perf.cjs),
 //      written as a mocha JSON report (--report <path>, out/test-report.json by default): the night's timings;
 //   3. check-slow on that report: no untagged test takes 3 s or more;

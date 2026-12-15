@@ -114,8 +114,13 @@ building before lint in `gate:fast`.
 
 The limit of that choice: once `dist/` exists, the kernel import finds it first, so a checkout that keeps an older
 `dist/` type-checks the packages against the older kernel (#463: the nightly's worktree read the night before's
-`Fit`, and typecheck and `audit:tools` failed on `packages/sketch/src/Spline.ts`). `gate:full` therefore builds first;
-in a working copy, run `npm run build` (or delete `dist/`) before trusting `npm run typecheck` after pulling.
+`Fit`, and typecheck and `audit:tools` failed on `packages/sketch/src/Spline.ts`). The packages keep importing
+`dist/` because that path is the same from `packages/sketch/src` and from `packages/sketch/dist`, so it works at run
+time too (above). `gate:full` therefore builds first. Three other paths still read an older `dist/` the same way, and
+can show a false red (never a false green: the build that follows catches a real error): `gate:fast` (lint and
+`audit:tools` run before its build), typed lint (`eslint.config.js`'s `projectService` on `packages/*/src`), and the
+`pre-commit` hook (typecheck and lint, no build). After a pull that adds a kernel API a package uses, run
+`npm run build` (or delete `dist/`) first.
 
 The build alone reads declarations, because tsc writes into `dist/` only files taken from `src/` (a package's source in
 the program is an error, TS6059): `tsconfig.build.json` maps the self-references to `build/lib/<name>`, the copies
