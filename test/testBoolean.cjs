@@ -55,6 +55,50 @@ describe("verb.solid.SurfaceIntersect", function(){
 		});
 	});
 
+	it("ends a branch that runs into a side lying on the other surface where the two are tangent, on both, at any angle (#446)", function(){
+		// a saddle z = v (u - 0.3) over the unit square, whose side v = 0 is the x axis, lying in the plane z = 0: it
+		// meets the plane along that side and along the line u = 0.3, which reaches the side at (0.3, 0, 0), where the
+		// saddle's normal is the plane's. Every point of the side is on the plane: Newton along it has nothing to converge
+		// to, and turned (so that its system is singular only to rounding) it "converged" at u = 0.106 at 2.7 rad
+		var NSD = verb.core.NurbsSurfaceData;
+		var k = Vec.normalized([0.3, -0.5, 0.8]);
+		[0, 0.3, 1.1, 2.7].forEach(function (angle) {
+			// Rodrigues' rotation about k
+			var R = function (p) {
+				var c = Math.cos(angle), s = Math.sin(angle), x = Vec.cross(k, p), d = Vec.dot(k, p);
+				return [0, 1, 2].map(function (i) { return p[i] * c + x[i] * s + k[i] * d * (1 - c); });
+			};
+			var net = function (rows) { return rows.map(function (r) { return r.map(function (q) { return R(q).concat([1]); }); }); };
+			var saddle = new NSD(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], net([[[0, 0, 0], [0, 1, -0.3]], [[1, 0, 0], [1, 1, 0.7]]]));
+			var plane = new NSD(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], net([[[-1, -1, 0], [-1, 2, 0]], [[2, -1, 0], [2, 2, 0]]]));
+			// the branch along u = 0.3, traced from v = 0.6 down to v = 0.2, a step of 0.2 short of the side
+			var vs = [0.6, 0.4, 0.2];
+			var c = { points : vs.map(function (v) { return R([0.3, v, 0]); }), uvA : vs.map(function (v) { return [0.3, v]; }),
+				uvB : vs.map(function (v) { return [1.3 / 3, (v + 1) / 3]; }), seamA : [0, 0, 0], seamB : [0, 0, 0], closed : false };
+			var out = SurfaceIntersect.extendToEdges({ surface : saddle }, { surface : plane }, c, 0.3, 1e-10);
+			var n = out.points.length, end = out.points[n - 1];
+			n.should.equal(4);
+			Vec.dist(end, R([0.3, 0, 0])).should.be.below(1e-12);
+			out.uvA[n - 1][1].should.equal(0);
+			Math.abs(out.uvA[n - 1][0] - 0.3).should.be.below(1e-12);
+			Vec.dist(Eval.rationalSurfacePoint(plane, out.uvB[n - 1][0], out.uvB[n - 1][1]), end).should.be.below(1e-12);
+			// the normals agree there: the saddle's derivative across the side has no part along the plane's normal
+			var d = Eval.rationalSurfaceDerivatives(saddle, out.uvA[n - 1][0], 0, 1);
+			Math.abs(Vec.dot(d[0][1], R([0, 0, 1])) / Vec.norm(d[0][1])).should.be.below(1e-12);
+			// and the start, 0.4 from the side v = 1, beyond reach, stays where it was
+			Vec.dist(out.points[0], R([0.3, 0.6, 0])).should.equal(0);
+			// a branch that comes in at an angle: z = v (u - 0.3 + v) over u from 0.1 to 1 meets the plane along v = 0 and
+			// along u = 0.3 - v, which reaches the side at (0.3, 0, 0), 0.212 from the branch's end at (0.15, 0.15), while
+			// the side's corner (0.1, 0, 0) is only 0.158 from it: the side's crossing for that branch is the root alone,
+			// not the corner as well
+			var bent = new NSD(1, 2, [0, 0, 1, 1], [0, 0, 0, 1, 1, 1], net([[[0.1, 0, 0], [0.1, 0.5, -0.1], [0.1, 1, 0.8]], [[1, 0, 0], [1, 0.5, 0.35], [1, 1, 1.7]]]));
+			var crossings = SurfaceIntersect.leavesSide(bent, false, 0, 0.05 / 0.9, plane, [1.15 / 3, 1.15 / 3], 1e-10);
+			crossings.length.should.equal(1);
+			Vec.dist(crossings[0].point, R([0.3, 0, 0])).should.be.below(1e-12);
+			Math.abs(crossings[0].t - 0.2 / 0.9).should.be.below(1e-12);
+		});
+	});
+
 	it('splits a loop that crosses a seam into a piece from one side of the domain to the other', function(){
 		var rods = crossingRods(48);
 		var fa = rods[0].faces[0], fb = rods[1].faces[0];
