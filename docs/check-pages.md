@@ -211,6 +211,48 @@ both builds at once): the band does not make the kernel faster, and on a phone i
 not tested. The 3D view shows the analysis mesh, not the view mesh. Documents with components (`use`) are not supported
 by the band: their components are not bundled, so they are refused like any failed evaluation.
 
+## The GPU preview (#497): `--preview-pictures` and `--preview-live`
+
+Two options add the band "The GPU preview: the part drawn before it is computed" (see [scene.md](scene.md), "The GPU
+preview"). Either may be given alone.
+
+```
+PREVIEW_SPEC_OUT=/tmp/preview npx mocha --no-config --timeout 600000 test/testPreviewDraw.cjs -g "5 settings"
+npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
+  --preview-pictures /tmp/preview --preview-live test/fixtures/check-pages/411/batten-bracket.graph.json \
+  test/fixtures/batten-bracket-holes.graph.json:t2,t5,t8,rw2,L60
+```
+
+- **`--preview-pictures <dir>`**: the pictures `test/testPreviewDraw.cjs` writes when `PREVIEW_SPEC_OUT` names a folder:
+  at each of its settings of the batten bracket fixture, the preview as the owner sees it (dimmed) beside the exact
+  part's view mesh from the same camera, with the pixels that differ in red on the exact part, and the counts (the
+  part's pixels, those that differ and why, those further than 2 px from an edge). The counts are the spec's, and the
+  page script counts the red pixels again (where `<output>.diff.png` is not `<output>.exact.png`): a folder whose count
+  disagrees with its pictures, or whose reasons do not add up, is refused (`previewBand` in build.mjs).
+- **`--preview-live <doc.graph.json[:output]>`** (a document inside the repository, its first output when none is
+  named): a panel that draws the document's preview in the reader's browser with `createPreview` (WebGL 2), under the
+  word "Preview", with one slider per number input (the same inputs and ranges as the configurator's). Each change
+  runs `Graph.previewTree` and `PreviewPlans.plan` in the page and hands the plan to the drawing: no solid is built,
+  no Boolean is run, and the exact part is never built by this band. Below the picture the panel says what the last
+  change sent (numbers alone, an outline's display mesh, or the shader), what it took on the reader's device (the
+  operands, the plan, the hand-over to the GPU), and how far apart the frames were while a slider was dragged. The
+  picture turns by dragging it. Values the exact part would be refused at show the refusal and keep the last picture.
+  This build's library and the drawing adapter (with three.js) are bundled into the band's script (preview-page.mjs),
+  so the panel needs no network; the band's data is the document as it is in the repository, and no mesh. A document
+  whose tree has no GPU preview is refused when the page is built, with the tree's reason.
+
+`test/testCheckPagePreview.cjs` builds the band on hand-made pictures (a right count accepted, a wrong one and reasons
+that do not add up refused) and opens a page with the live panel in headless Chrome with no network: the bracket is
+drawn, the hole's slider sends numbers alone and the picture uncovers pixels, the length's slider sends an outline and
+the part covers more.
+
+Limits: the time the panel shows is the page's own (computing and submitting a frame, and the gap between frames); it
+does not wait for the GPU to finish a frame, so on a device whose GPU is the slow part the gap between frames is the
+number to read. The pictures are drawn by headless Chrome on SwiftShader, a CPU: they show what is drawn, not how fast.
+A marked pixel is one pixel of an 800 by 600 picture: on a phone, zoom in to see it. The panel has one build (no
+before side: main has no preview). Documents with a part that has no formula (a round, a shell, a sweep) cannot be
+shown live.
+
 ## The scene (#194): `--scenes` and `--scene-file`
 
 Two options show the scene, the engine's meshes as a plain glTF 2.0 file (see [scene.md](scene.md)). A page built

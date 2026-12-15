@@ -16,6 +16,11 @@
 // origin/main builds the page as before. A docs-only gate log (no "N passing" line, "docs only: 0 specs") is accepted for a docs-only change only
 // (change.mjs `gateOf`).
 //
+// `--preview-pictures <dir>` and `--preview-live <doc.graph.json[:output]>` (#497) add the band "The GPU preview": the
+// pictures test/testPreviewDraw.cjs wrote with PREVIEW_SPEC_OUT=<dir> (the preview beside the exact part at each setting,
+// their differing pixels recounted here), and a live panel that draws the document's preview in the browser from its
+// operands, with one slider per number input (preview-page.mjs). Either may be given alone.
+//
 // With either form: `--explain <explain.json> [--require-explained]` puts each pair's written cause and trace under it
 // and, with --require-explained, refuses to build while a pair with a differing pixel has none or an explanation names a
 // pair with none (#195, D-31); `--rule-demo` adds the band that shows the owner's pixel rule (a) computed on four
@@ -124,6 +129,66 @@ export async function configuratorUi() {
 	const result = await build({ entryPoints: [ path.join(here, 'configurator-page.mjs') ], bundle: true, format: 'iife', globalName: 'Configurator', minify: true,
 		write: false, platform: 'browser', target: 'es2020', logLevel: 'silent' });
 	return inlineScript(result.outputFiles[0].text);
+}
+
+/**
+ * The GPU preview band (#497): its data for the page and its script.
+ *
+ * `pictures` is the folder test/testPreviewDraw.cjs wrote with PREVIEW_SPEC_OUT: per setting `<output>.json` (the counts),
+ * `<output>.preview.png`, `<output>.exact.png` and `<output>.diff.png` (the exact part with the differing pixels in red),
+ * and `run.json` (the settings in order, the size and the rule's limits). The counts are not taken on trust: the pixels
+ * where `diff` is not `exact` are counted, and a folder whose count disagrees is refused.
+ *
+ * `live` is a document inside the repository (`path[:output]`, its first output when none is named), whose preview the
+ * page draws in the browser: this build's library and the drawing adapter are bundled into the band's script
+ * (preview-page.mjs, its import of the library pointed at `<root>/dist/index.js`). A document whose tree has no GPU
+ * preview is refused, with the tree's reason. No mesh is stored.
+ * @param {{ root: string, pictures?: string | null, live?: string | null }} o
+ */
+export async function previewBand({ root, pictures = null, live = null }) {
+	root = path.resolve(root);
+	const data = { pictures: null, live: null };
+	if (pictures !== null) {
+		const dir = path.resolve(pictures), runFile = path.join(dir, 'run.json');
+		if (!existsSync(runFile)) throw new Error(`refused: ${dir} has no run.json: write the pictures with PREVIEW_SPEC_OUT=<dir> and test/testPreviewDraw.cjs`);
+		const r = JSON.parse(readFileSync(runFile, 'utf8'));
+		if (!Array.isArray(r.settings) || r.settings.length === 0) throw new Error(`refused: ${runFile} names no setting`);
+		const settings = r.settings.map(output => {
+			if (typeof output !== 'string' || !/^[\w.-]+$/.test(output)) throw new Error(`refused: ${runFile} names the setting ${JSON.stringify(output)}, which is not a plain name`);
+			const s = JSON.parse(readFileSync(path.join(dir, `${output}.json`), 'utf8'));
+			const png = k => readFileSync(path.join(dir, `${output}.${k}.png`));
+			const exact = decode(png('exact')), marked = decode(png('diff'));
+			if (exact.width !== r.width || exact.height !== r.height || marked.width !== r.width || marked.height !== r.height) throw new Error(`refused: the pictures of ${output} are not ${r.width} by ${r.height}, as run.json says`);
+			let differing = 0;
+			for (let i = 0; i < exact.rgba.length; i += 4) if (exact.rgba[i] !== marked.rgba[i] || exact.rgba[i + 1] !== marked.rgba[i + 1] || exact.rgba[i + 2] !== marked.rgba[i + 2]) differing++;
+			if (differing !== s.differing) throw new Error(`refused: ${output}.json says ${s.differing} pixels differ, but ${output}.diff.png marks ${differing}`);
+			if (s.cover + s.deep + s.turned !== s.differing) throw new Error(`refused: ${output}.json's reasons (${s.cover} + ${s.deep} + ${s.turned}) do not add up to its ${s.differing} differing pixels`);
+			const uri = k => `data:image/png;base64,${png(k).toString('base64')}`;
+			return { output, part: s.part, differing, offEdge: s.offEdge, cover: s.cover, deep: s.deep, turned: s.turned, preview: uri('preview'), diff: uri('diff') };
+		});
+		data.pictures = { settings, width: r.width, height: r.height, depth: r.depth, angle: r.angle, limit: r.limit, spec: r.spec };
+	}
+	let script = null;
+	if (live !== null) {
+		const d = parseDocArg(live), file = inside(root, d.path), doc = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
+		const outputs = Object.keys(doc.outputs || {});
+		if (d.outputs.length > 1) throw new Error(`refused: --preview-live takes one output (${d.path} names ${d.outputs.length})`);
+		const output = d.outputs[0] ?? outputs[0];
+		if (output === undefined || !outputs.includes(output)) throw new Error(`refused: ${file} has no output ${output === undefined ? 'at all' : output}`);
+		const index = path.join(root, 'dist', 'index.js');
+		if (!existsSync(index)) throw new Error(`refused: ${root} has no build (dist/index.js): run npm run build there`);
+		const lib = await import(pathToFileURL(index).href), tree = new lib.Graph().previewTree(doc, { output });
+		if (tree.unsupported != null) throw new Error(`refused: ${file} (${output}) has no GPU preview: ${tree.unsupported}`);
+		data.live = { file, name: doc.meta && doc.meta.name || file, output, doc, commit: commitOf(root) };
+	}
+	if (pictures !== null || live !== null) {
+		const entry = path.join(here, 'preview-page.mjs'), index = path.join(root, 'dist', 'index.js');
+		const library = { name: 'library', setup(b) { b.onResolve({ filter: /^\.\.\/\.\.\/dist\/index\.js$/ }, a => a.importer === entry ? { path: index } : undefined); } };
+		const result = await build({ alias: PACKAGE_ALIAS, entryPoints: [ entry ], plugins: [ library ], bundle: true, format: 'iife', globalName: 'PreviewBand', minify: true,
+			write: false, platform: 'browser', target: 'es2020', logLevel: 'silent', absWorkingDir: root });
+		script = inlineScript(result.outputFiles[0].text);
+	}
+	return { data, script };
 }
 
 /**
@@ -246,10 +311,11 @@ export function headerLinks({ pr = null, issues = [], texts = {}, reused = null,
  * base64 `data:` URL before, which claude.ai's content security policy refuses for scripts (only inline scripts and
  * a few CDNs may run there), so the published page showed "the glTF viewer did not load".
  */
-export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null, configured = null) {
+export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null, configured = null, preview = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
+	if (data && data.preview && preview === null) throw new Error('the data has a preview band: give its script (previewBand())');
 	if (data && data.configurator && configured === null) throw new Error('the data has a configurator: give its libraries and script (configurator())');
-	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'preview', !!(data && data.preview) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
@@ -257,8 +323,9 @@ export function page(data, texts, template = readFileSync(path.join(here, 'page.
 		__DATA__: () => scriptJson({ data, texts }),
 		__VIEWER__: () => inlineScript(viewer || ''),
 		__CONFIGURATOR__: () => configured === null ? '' : configuratorScripts(configured),
+		__PREVIEW__: () => preview === null ? '' : `<script>${preview}</script>\n<script>\nwindow.previewBand = PreviewBand.start(JSON.parse(document.getElementById('data').textContent).data.preview);\n</script>`,
 	};
-	const html = template.replace(/__TITLE__|__DATA__|__VIEWER__|__CONFIGURATOR__/g, k => put[k]());
+	const html = template.replace(/__TITLE__|__DATA__|__VIEWER__|__CONFIGURATOR__|__PREVIEW__/g, k => put[k]());
 	if (!(data && data.configurator)) return html;
 	// the configurator states the page's size: the placeholder in the data becomes the size, padded to its own length
 	const at = html.indexOf(PAGE_BYTES);
@@ -455,7 +522,7 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null, pr: null, repo: null };
+		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null, 'preview-pictures': null, 'preview-live': null, pr: null, repo: null };
 		const configured = [], issues = [];
 		const flags = { 'require-explained': false, 'rule-demo': false, parts: false };
 		for (let i = 0; i < argv.length; i++) {
@@ -492,12 +559,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			const at = rest.indexOf('--root'), root = path.resolve(at >= 0 ? rest[at + 1] : process.cwd());
 			const why = reuseRefusal(data, commitOf(root).sha);
 			if (why !== null) throw new Error(`refused: ${why}`);
-		} else data = (await run(rest, { docsOptional: configured.length > 0 })).data;
+		} else data = (await run(rest, { docsOptional: configured.length > 0 || !!opt['preview-pictures'] || !!opt['preview-live'] })).data;
 		if (change !== null && change.docsOnly) data.change = { onto: change.onto, base: change.base, files: change.files, parts: !docsPage };
 		let cfg = null;
 		if (configured.length > 0 && !docsPage) {
 			cfg = await configurator({ root, before: at('--before'), docs: configured });
 			data.configurator = cfg.data;
+		}
+		let pv = null;
+		if ((opt['preview-pictures'] || opt['preview-live']) && !docsPage) {
+			pv = await previewBand({ root, pictures: opt['preview-pictures'], live: opt['preview-live'] });
+			data.preview = pv.data;
 		}
 		if (opt['gate-log']) {
 			// a docs-only run's result goes with the change, which only a docs-only page has; test counts stay where they were
@@ -521,7 +593,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
 		data.links = links;
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
-		const html = page(data, texts, undefined, data.sceneFile ? await bundleSceneViewer() : null, cfg);
+		const html = page(data, texts, undefined, data.sceneFile ? await bundleSceneViewer() : null, cfg, pv === null ? null : pv.script);
 		writeFileSync(opt.out, html);
 		console.error(`check page written to ${opt.out} (commit ${data.commit.short}${data.links.pr ? `, pull request #${data.links.pr.number}` : ', no pull request yet: give --pr <n> once it is open'})`);
 		if (cfg !== null) {

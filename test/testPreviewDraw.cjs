@@ -1,4 +1,4 @@
-// gate:fast draws: packages/draw-three/ src/model/Canonical.ts src/model/PreviewPlans.ts scripts/check-page/png.mjs test/support/chrome.cjs
+// gate:fast draws: packages/draw-three/ src/model/Canonical.ts src/model/PreviewPlans.ts src/model/Model.ts scripts/check-page/png.mjs test/support/chrome.cjs
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path'), url = require('url');
 var lib = require('../dist/index.js');
@@ -21,6 +21,8 @@ var SETTINGS = ['t2', 't5', 't8', 'rw2', 'L60'];
 // (0.01 / cos 84 = 0.1); the part's depth spans about 100 mm, so 0.1 is a thousandth of it. ANGLE, 10 degrees: the two
 // meshes' normals are interpolated over different triangles, a few degrees apart on the bores and the rounded corners.
 var DEPTH = 0.1, ANGLE = 10;
+// The share of the part's pixels that may differ: the issue's 0.5 %.
+var LIMIT = 0.005;
 // An edge of the exact picture: a pixel one of whose 8 neighbours is not covered as it is (the outline), or faces more
 // than CREASE degrees another way (an edge between two faces).
 var CREASE = 20;
@@ -123,6 +125,9 @@ var save = async function (output, r) {
 	fs.writeFileSync(path.join(o, output + '.preview.png'), png.encode({ width : W, height : H, rgba : Buffer.from(p.data) }));
 	fs.writeFileSync(path.join(o, output + '.exact.png'), png.encode({ width : W, height : H, rgba : Buffer.from(e.data) }));
 	fs.writeFileSync(path.join(o, output + '.diff.png'), png.encode({ width : W, height : H, rgba : d }));
+	// what the check page's band reads first (scripts/check-page/build.mjs `previewBand`): the settings in order, the
+	// pictures' size and the rule's limits
+	fs.writeFileSync(path.join(o, 'run.json'), JSON.stringify({ spec : 'test/testPreviewDraw.cjs', settings : SETTINGS, width : W, height : H, depth : DEPTH, angle : ANGLE, limit : LIMIT }));
 	fs.writeFileSync(path.join(o, output + '.json'), JSON.stringify({ output : output, part : r.part, differing : r.differing, offEdge : r.offEdge, cover : r.cover, deep : r.deep, turned : r.turned }));
 };
 
@@ -163,14 +168,14 @@ describe('the GPU preview draws the part before it is computed (#497)', function
 			console.log('      ' + output + ': the part covers ' + r.part + ' pixels; ' + r.differing + ' differ (' + (100 * r.differing / r.part).toFixed(3) + ' %: ' + r.cover + ' covered by one only, '
 				+ r.deep + ' deeper than ' + DEPTH + ' mm, ' + r.turned + ' turned more than ' + ANGLE + ' degrees), ' + r.offEdge + ' further than 2 px from an edge; the update cost "' + cost.cost + '"');
 			r.part.should.be.above(20000);
-			(r.differing / r.part).should.be.below(0.005);
+			(r.differing / r.part).should.be.below(LIMIT);
 			r.offEdge.should.equal(0);
 			// the first plan builds the program; the next ones keep it (the same tree), and upload a prism's mesh at most
 			cost.cost.should.equal(s == 0 ? 'program' : 'meshes');
 		}
 	});
 
-	it('a second mesh given under the name of the first is the one drawn, and the same mesh given again is not uploaded again', async function () {
+	it('a second mesh given under the name of the first is the one drawn, and the same mesh given again is not uploaded again @slow', async function () {
 		// a mesh in the model's frame: a canonical shape's display mesh, placed
 		var meshOf = function (shape) {
 			var leaf = lib.PreviewPlans.plan({ leaves : [ { name : 'a', shape : shape, matrix : lib.Canonical.IDENTITY } ], form : 0 }, { tolerance : 0.01 }).leaves[0];

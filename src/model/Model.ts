@@ -357,7 +357,12 @@ export class Model {
                     if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
                     // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
                     const v = Catalog.values( "cone", Model.primitiveValues( f.values, num ) );
-                    return leaf( { kind : "cone", radius : v.radius, top : v["top radius"], height : v.height } );
+                    const value = (name : string) : number => {
+                        const x = own( v, name );
+                        if (x == null) throw new Error( `Catalog: "cone" has no parameter "${name}"` );
+                        return x;
+                    };
+                    return leaf( { kind : "cone", radius : value( "radius" ), top : value( "top radius" ), height : value( "height" ) } );
                 }
                 case "transform": {
                     const M = Canonical.affine( Model.matrix( f, num, point ) );
