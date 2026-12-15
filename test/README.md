@@ -122,7 +122,8 @@ The drawing specs today: `packages/draw-three/test/testDrawThree.cjs` (the adapt
 drawing: the wall bracket with its picks and a lit face, a pottery vessel in its looks, every kind of preview, the same
 picture twice) and `test/testAppsDraw.cjs` (each app's real build beside main's drawing: the editor's wall bracket; the
 viewer through its shadings, stripes, fields and a 40-pixel grid of picks on four examples; three playground samples,
-one made for a machine). Both are `@slow`; their
+one made for a machine), and `test/testPreviewDraw.cjs` (#497: the GPU preview of the batten bracket fixture beside the
+exact part's view mesh, by depth and normal per pixel; `PREVIEW_SPEC_OUT=<dir>` writes its pictures). All are `@slow`; their
 `// gate:fast draws:` lines bring them into `gate:fast` when the drawing changes. `DRAW_SPEC_OUT=<dir>` writes their
 pictures and differences there.
 
