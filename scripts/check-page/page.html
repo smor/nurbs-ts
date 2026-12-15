@@ -76,19 +76,32 @@ ul{padding-left:1.2em;margin:0 0 12px}
 li{margin-bottom:6px}
 .copy{font:inherit;font-size:14px;min-height:44px;padding:6px 14px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer}
 [hidden]{display:none!important}
+h1 .pr{white-space:nowrap;color:var(--ok);text-decoration:none}
+h1 .pr:hover,h1 .pr:focus-visible{text-decoration:underline}
+h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
+.issues{font-size:16px;margin:0 0 14px}
+.issues a{color:var(--ok)}
+.toc ol{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px;padding:0}
+.toc li{margin:0}
+.toc a{display:inline-flex;align-items:center;min-height:44px;padding:4px 14px;border:1px solid var(--rule);border-radius:22px;color:var(--ink);text-decoration:none;font-size:14px;line-height:1.2}
+.toc a:hover{border-color:var(--ink)}
+.toc a:focus-visible,.up:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.up{float:right;margin-left:12px;padding:8px 0;font-size:14px;line-height:28px;color:var(--mute);text-decoration:none}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute)}}
 </style>
 </head>
 <body>
 <header class="band">
   <h1 id="title"></h1>
+  <p class="issues" id="issues"></p>
+  <nav class="toc" id="toc" aria-label="Contents"><ol id="toc-list"></ol></nav>
   <p class="lead" id="finding"></p>
   <p class="meta" id="meta"></p>
   <p class="warn" id="warn" hidden></p>
   <div class="figs" id="figs"></div>
 </header>
 <!--change-->
-<section class="band" id="change-band">
+<section class="band" id="change-band" data-toc="What changed">
   <h2>What changed</h2>
   <p id="change-none"></p>
   <p id="change-lead"></p>
@@ -117,7 +130,7 @@ li{margin-bottom:6px}
 .cfg-read{margin:8px 0}
 .cfg-read dd.chg{background:var(--chg);color:var(--bad);font-weight:600;padding:0 4px;border-radius:3px}
 </style>
-<section class="band" id="cfg-band">
+<section class="band" id="cfg-band" data-toc="Set the values">
   <h2>Set the values: the part is built live in your browser</h2>
   <p id="cfg-lead"></p>
   <p class="meta" id="cfg-doc"></p>
@@ -153,7 +166,7 @@ li{margin-bottom:6px}
 <!--/parts-->
 </section>
 
-<section class="band" id="parts-band">
+<section class="band" id="parts-band" data-toc="Parts, measured">
   <h2>The parts, measured</h2>
   <p id="parts-lead"></p>
   <div class="scroll"><table class="stack" id="parts"><thead><tr></tr></thead><tbody></tbody></table></div>
@@ -161,7 +174,7 @@ li{margin-bottom:6px}
 </section>
 
 <!--scene-file-->
-<section class="band" id="scene-band">
+<section class="band" id="scene-band" data-toc="Scene file">
   <h2>The scene, as a plain glTF file read without nurbs-ts</h2>
   <p id="scene-lead"></p>
   <div class="chips" id="scene-downloads" role="group" aria-label="Download the scene"></div>
@@ -173,7 +186,7 @@ li{margin-bottom:6px}
 </section>
 <!--/scene-file-->
 <!--speed-->
-<section class="band" id="speed-band">
+<section class="band" id="speed-band" data-toc="Speed">
   <h2>Speed: what the scene costs</h2>
   <p id="speed-lead"></p>
   <div class="scroll"><table class="stack" id="speed-table"><thead><tr></tr></thead><tbody></tbody></table></div>
@@ -182,7 +195,7 @@ li{margin-bottom:6px}
 </section>
 <!--/speed-->
 <!--times-->
-<section class="band" id="times-band">
+<section class="band" id="times-band" data-toc="Speed in the browser">
   <h2>Speed in the browser: from an edit to the redrawn picture</h2>
   <p id="times-lead"></p>
   <div class="scroll"><table class="stack" id="times-table"></table></div>
@@ -208,7 +221,7 @@ li{margin-bottom:6px}
 .pair .why{margin:6px 0 0;font-size:14px;border-left:3px solid var(--rule);padding-left:8px}
 .pair .px{font-size:12px;color:var(--mute);margin:4px 0 0;word-break:break-word}
 </style>
-<section class="band" id="screens-band">
+<section class="band" id="screens-band" data-toc="Pictures">
   <h2>Pictures: before and after</h2>
   <p id="screens-verdict" class="verdict"></p>
   <p id="screens-lead"></p>
@@ -217,7 +230,7 @@ li{margin-bottom:6px}
 </section>
 <!--/screens-->
 <!--rule-demo-->
-<section class="band" id="rule-band">
+<section class="band" id="rule-band" data-toc="Pixel rule">
   <h2>The pixel rule, computed</h2>
   <p id="rule-words"></p>
   <p id="rule-target"></p>
@@ -225,7 +238,7 @@ li{margin-bottom:6px}
 </section>
 <!--/rule-demo-->
 <!--same-twice-->
-<section class="band" id="same-band">
+<section class="band" id="same-band" data-toc="Same build twice">
   <h2>#169: the same build pictured twice</h2>
   <p id="same-lead"></p>
   <div class="scroll"><table class="stack" id="same-table"><thead><tr><th>App</th><th>Sample</th><th class="n">Pixels that differ</th><th class="n">Time per picture (median, longest)</th></tr></thead><tbody id="same-body"></tbody></table></div>
@@ -233,7 +246,7 @@ li{margin-bottom:6px}
 <!--/same-twice-->
 <!--scenes-->
 <style>#scenes-table td:first-child{min-width:12em}</style>
-<section class="band" id="scenes-band">
+<section class="band" id="scenes-band" data-toc="Scenes">
   <h2>Scenes, per document</h2>
   <p id="scenes-lead"></p>
   <div class="scroll"><table class="stack" id="scenes-table"><thead><tr></tr></thead><tbody></tbody></table></div>
@@ -243,7 +256,7 @@ li{margin-bottom:6px}
   <p class="meta" id="scenes-meaning"></p>
 </section>
 <!--/scenes-->
-<section class="band two">
+<section class="band two" id="notes-band" data-toc="Not checked, verdict, gate">
   <div>
     <h2>What was not checked</h2>
     <ul id="not-checked"></ul>
@@ -787,5 +800,41 @@ for (const s of all) {
 }
 </script>
 <!--/same-twice-->
+<script>
+{
+// the header's links (#485): the pull request's number at the end of the title, linked to it, the issues it serves
+// just below, then the contents, one link per band left on the page; every band gets a link back up to them. The links
+// are made from the repository's name and the numbers, both checked here, never from a text.
+const { data: D, texts: X } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const L = D.links || null;
+const repo = L && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(L.repo) ? L.repo : null;
+const num = n => Number.isInteger(n) && n > 0;
+const pr = repo && L.pr && num(L.pr.number) ? L.pr : null;
+if (pr) {
+  $('title').append(' ', el('a', { className: 'pr', href: 'https://github.com/' + repo + '/pull/' + pr.number, textContent: '(#' + pr.number + ')', title: 'Pull request #' + pr.number + ': ' + (pr.title || '') }));
+  document.title = (X.title || 'Check page') + ' (#' + pr.number + ')';
+} else $('title').append(' ', el('span', { className: 'pr none', textContent: '(no pull request yet)' }));
+const issues = repo && Array.isArray(L.issues) ? L.issues.filter(i => num(i.number)) : [];
+if (issues.length === 0) $('issues').hidden = true;
+issues.forEach((i, k) => {
+  if (k > 0) $('issues').append(el('br'));
+  $('issues').append('Fixes ', el('a', { href: 'https://github.com/' + repo + '/issues/' + i.number, textContent: '#' + i.number }), ': ' + (i.title || ''));
+});
+const bands = [...document.querySelectorAll('section.band[id]')].filter(b => !b.hidden);
+$('toc-list').append(...bands.map(b => {
+  const h = b.querySelector('h2');
+  const a = el('a', { href: '#' + b.id, textContent: b.dataset.toc || (h ? h.textContent : b.id) });
+  if (h) a.title = h.textContent;
+  return el('li', {}, a);
+}));
+if (bands.length === 0) $('toc').hidden = true;
+for (const b of bands) {
+  const h = b.querySelector('h2');
+  if (h) h.before(el('a', { className: 'up', href: '#toc', textContent: '\u2191 Contents' }));
+}
+}
+</script>
 </body>
 </html>
