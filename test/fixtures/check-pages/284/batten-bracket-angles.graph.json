@@ -1,0 +1,2125 @@
+{
+	"version": 2,
+	"meta": {
+		"name": "Batten bracket at every angle (#284, check page only)",
+		"description": "The batten bracket sample of PR #285, whole, at its defaults and one output per whole degree of alpha from 90 to 150. For the check page of #284 fault 3 only; no spec reads it."
+	},
+	"nodes": {
+		"L": {
+			"type": "number",
+			"in": {
+				"value": 80
+			}
+		},
+		"alpha": {
+			"type": "number",
+			"in": {
+				"value": 135
+			}
+		},
+		"t": {
+			"type": "number",
+			"in": {
+				"value": 4
+			}
+		},
+		"w": {
+			"type": "number",
+			"in": {
+				"value": 20
+			}
+		},
+		"kd": {
+			"type": "number",
+			"in": {
+				"value": 0.5
+			}
+		},
+		"hole": {
+			"type": "number",
+			"in": {
+				"value": 4.5
+			}
+		},
+		"head": {
+			"type": "number",
+			"in": {
+				"value": 8
+			}
+		},
+		"ends": {
+			"type": "number",
+			"in": {
+				"value": 10
+			}
+		},
+		"slotW": {
+			"type": "number",
+			"in": {
+				"value": 10
+			}
+		},
+		"play": {
+			"type": "number",
+			"in": {
+				"value": 1
+			}
+		},
+		"rw": {
+			"type": "number",
+			"in": {
+				"value": 1
+			}
+		},
+		"rj": {
+			"type": "number",
+			"in": {
+				"value": 3
+			}
+		},
+		"rEnd": {
+			"type": "number",
+			"in": {
+				"value": 3
+			}
+		},
+		"over": {
+			"type": "number",
+			"in": {
+				"value": 0.2
+			}
+		},
+		"at_a90": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 90,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a91": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 91,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a92": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 92,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a93": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 93,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a94": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 94,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a95": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 95,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a96": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 96,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a97": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 97,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a98": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 98,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a99": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 99,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a100": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 100,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a101": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 101,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a102": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 102,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a103": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 103,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a104": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 104,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a105": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 105,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a106": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 106,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a107": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 107,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a108": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 108,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a109": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 109,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a110": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 110,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a111": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 111,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a112": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 112,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a113": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 113,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a114": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 114,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a115": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 115,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a116": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 116,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a117": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 117,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a118": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 118,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a119": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 119,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a120": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 120,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a121": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 121,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a122": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 122,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a123": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 123,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a124": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 124,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a125": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 125,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a126": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 126,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a127": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 127,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a128": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 128,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a129": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 129,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a130": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 130,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a131": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 131,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a132": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 132,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a133": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 133,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a134": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 134,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a135": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 135,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a136": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 136,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a137": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 137,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a138": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 138,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a139": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 139,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a140": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 140,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a141": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 141,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a142": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 142,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a143": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 143,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a144": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 144,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a145": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 145,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a146": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 146,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a147": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 147,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a148": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 148,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a149": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 149,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		},
+		"at_a150": {
+			"type": "component",
+			"in": {
+				"L": "@L",
+				"alpha": 150,
+				"t": "@t",
+				"w": "@w",
+				"kd": "@kd",
+				"hole": "@hole",
+				"head": "@head",
+				"ends": "@ends",
+				"slotW": "@slotW",
+				"play": "@play",
+				"rw": "@rw",
+				"rj": "@rj",
+				"rEnd": "@rEnd",
+				"over": "@over"
+			},
+			"use": "#Batten_bracket"
+		}
+	},
+	"outputs": {
+		"a90": "@at_a90.bracket",
+		"a91": "@at_a91.bracket",
+		"a92": "@at_a92.bracket",
+		"a93": "@at_a93.bracket",
+		"a94": "@at_a94.bracket",
+		"a95": "@at_a95.bracket",
+		"a96": "@at_a96.bracket",
+		"a97": "@at_a97.bracket",
+		"a98": "@at_a98.bracket",
+		"a99": "@at_a99.bracket",
+		"a100": "@at_a100.bracket",
+		"a101": "@at_a101.bracket",
+		"a102": "@at_a102.bracket",
+		"a103": "@at_a103.bracket",
+		"a104": "@at_a104.bracket",
+		"a105": "@at_a105.bracket",
+		"a106": "@at_a106.bracket",
+		"a107": "@at_a107.bracket",
+		"a108": "@at_a108.bracket",
+		"a109": "@at_a109.bracket",
+		"a110": "@at_a110.bracket",
+		"a111": "@at_a111.bracket",
+		"a112": "@at_a112.bracket",
+		"a113": "@at_a113.bracket",
+		"a114": "@at_a114.bracket",
+		"a115": "@at_a115.bracket",
+		"a116": "@at_a116.bracket",
+		"a117": "@at_a117.bracket",
+		"a118": "@at_a118.bracket",
+		"a119": "@at_a119.bracket",
+		"a120": "@at_a120.bracket",
+		"a121": "@at_a121.bracket",
+		"a122": "@at_a122.bracket",
+		"a123": "@at_a123.bracket",
+		"a124": "@at_a124.bracket",
+		"a125": "@at_a125.bracket",
+		"a126": "@at_a126.bracket",
+		"a127": "@at_a127.bracket",
+		"a128": "@at_a128.bracket",
+		"a129": "@at_a129.bracket",
+		"a130": "@at_a130.bracket",
+		"a131": "@at_a131.bracket",
+		"a132": "@at_a132.bracket",
+		"a133": "@at_a133.bracket",
+		"a134": "@at_a134.bracket",
+		"a135": "@at_a135.bracket",
+		"a136": "@at_a136.bracket",
+		"a137": "@at_a137.bracket",
+		"a138": "@at_a138.bracket",
+		"a139": "@at_a139.bracket",
+		"a140": "@at_a140.bracket",
+		"a141": "@at_a141.bracket",
+		"a142": "@at_a142.bracket",
+		"a143": "@at_a143.bracket",
+		"a144": "@at_a144.bracket",
+		"a145": "@at_a145.bracket",
+		"a146": "@at_a146.bracket",
+		"a147": "@at_a147.bracket",
+		"a148": "@at_a148.bracket",
+		"a149": "@at_a149.bracket",
+		"a150": "@at_a150.bracket"
+	},
+	"components": {
+		"Batten_bracket": {
+			"version": 2,
+			"meta": {
+				"name": "Batten bracket",
+				"description": "The batten bracket sample of PR #285, whole, as a component of its numbers."
+			},
+			"nodes": {
+				"L": {
+					"type": "number",
+					"in": {
+						"value": 80
+					}
+				},
+				"alpha": {
+					"type": "number",
+					"in": {
+						"value": 135
+					}
+				},
+				"t": {
+					"type": "number",
+					"in": {
+						"value": 4
+					}
+				},
+				"w": {
+					"type": "number",
+					"in": {
+						"value": 20
+					}
+				},
+				"kd": {
+					"type": "number",
+					"in": {
+						"value": 0.5
+					}
+				},
+				"hole": {
+					"type": "number",
+					"in": {
+						"value": 4.5
+					}
+				},
+				"head": {
+					"type": "number",
+					"in": {
+						"value": 8
+					}
+				},
+				"ends": {
+					"type": "number",
+					"in": {
+						"value": 10
+					}
+				},
+				"slotW": {
+					"type": "number",
+					"in": {
+						"value": 10
+					}
+				},
+				"play": {
+					"type": "number",
+					"in": {
+						"value": 1
+					}
+				},
+				"rw": {
+					"type": "number",
+					"in": {
+						"value": 1
+					}
+				},
+				"rj": {
+					"type": "number",
+					"in": {
+						"value": 3
+					}
+				},
+				"rEnd": {
+					"type": "number",
+					"in": {
+						"value": 3
+					}
+				},
+				"over": {
+					"type": "number",
+					"in": {
+						"value": 0.2
+					}
+				},
+				"h2": {
+					"type": "number",
+					"in": {
+						"value": "alpha / 2"
+					}
+				},
+				"rh": {
+					"type": "number",
+					"in": {
+						"value": "hole / 2"
+					}
+				},
+				"rH": {
+					"type": "number",
+					"in": {
+						"value": "head / 2"
+					}
+				},
+				"bx": {
+					"type": "number",
+					"in": {
+						"value": "-sind(alpha)"
+					}
+				},
+				"by": {
+					"type": "number",
+					"in": {
+						"value": "-cosd(alpha)"
+					}
+				},
+				"ay": {
+					"type": "number",
+					"in": {
+						"value": "-t / tand(h2)"
+					}
+				},
+				"kL": {
+					"type": "number",
+					"in": {
+						"value": "kd * L - t / tand(h2)"
+					}
+				},
+				"kw": {
+					"type": "number",
+					"in": {
+						"value": "kL - t / cosd(h2)"
+					}
+				},
+				"sa": {
+					"type": "number",
+					"in": {
+						"value": "kd * L / 2"
+					}
+				},
+				"cFar": {
+					"type": "number",
+					"in": {
+						"value": "(kL - sa - ay) / sind(h2) - kL * sind(h2)"
+					}
+				},
+				"cWin": {
+					"type": "number",
+					"in": {
+						"value": "(kw - sa - ay) / sind(h2) - kw * sind(h2)"
+					}
+				},
+				"slot": {
+					"type": "number",
+					"in": {
+						"value": "2 * max(abs(cFar), abs(cWin)) + head + play"
+					}
+				},
+				"profile": {
+					"type": "freeform/prism",
+					"in": {
+						"height": "w",
+						"outline": "0, -L; 0, 0; L * bx, L * by; L * bx + t * cosd(alpha), L * by - t * sind(alpha); -t + (kL) * bx, ay + (kL) * by, rj; -t, ay - (kL), rj; -t, -L"
+					}
+				},
+				"window0": {
+					"type": "freeform/prism",
+					"in": {
+						"height": "w + 2",
+						"outline": "-t, ay, rw; -t, ay - (kw), rw; -t + (kw) * bx, ay + (kw) * by, rw"
+					}
+				},
+				"window": {
+					"type": "transform/move",
+					"in": {
+						"of": "@window0",
+						"z": -1
+					}
+				},
+				"H_hole": {
+					"type": "component",
+					"in": {
+						"t": "@t",
+						"hole": "@hole",
+						"head": "@head",
+						"over": "@over"
+					},
+					"use": "#Countersunk_hole"
+				},
+				"H": {
+					"type": "transform/place",
+					"in": {
+						"of": "@H_hole.hole",
+						"x": 0,
+						"y": "-L + ends",
+						"z": "w / 2",
+						"ux": 0,
+						"uy": -1,
+						"uz": 0,
+						"vx": 0,
+						"vy": 0,
+						"vz": 1
+					}
+				},
+				"J_hole": {
+					"type": "component",
+					"in": {
+						"t": "@t",
+						"hole": "@hole",
+						"head": "@head",
+						"over": "@over"
+					},
+					"use": "#Countersunk_hole"
+				},
+				"J": {
+					"type": "transform/place",
+					"in": {
+						"of": "@J_hole.hole",
+						"x": 0,
+						"y": "-sa",
+						"z": "w / 2",
+						"ux": 0,
+						"uy": -1,
+						"uz": 0,
+						"vx": 0,
+						"vy": 0,
+						"vz": 1
+					}
+				},
+				"F_hole": {
+					"type": "component",
+					"in": {
+						"t": "@t",
+						"hole": "@hole",
+						"head": "@head",
+						"over": "@over"
+					},
+					"use": "#Countersunk_hole"
+				},
+				"F": {
+					"type": "transform/place",
+					"in": {
+						"of": "@F_hole.hole",
+						"x": "(L - ends) * bx",
+						"y": "(L - ends) * by",
+						"z": "w / 2",
+						"ux": "-bx",
+						"uy": "-by",
+						"uz": 0,
+						"vx": 0,
+						"vy": 0,
+						"vz": 1
+					}
+				},
+				"Lscrew_hole": {
+					"type": "component",
+					"in": {
+						"t": "@t",
+						"hole": "@hole",
+						"head": "@head",
+						"over": "@over"
+					},
+					"use": "#Countersunk_hole"
+				},
+				"Lscrew": {
+					"type": "transform/place",
+					"in": {
+						"of": "@Lscrew_hole.hole",
+						"x": "sa * bx",
+						"y": "sa * by",
+						"z": "w / 2",
+						"ux": "-bx",
+						"uy": "-by",
+						"uz": 0,
+						"vx": 0,
+						"vy": 0,
+						"vz": 1
+					}
+				},
+				"slot0": {
+					"type": "freeform/prism",
+					"in": {
+						"height": "t + 2",
+						"outline": "-slot / 2, -slotW / 2, slotW / 2; slot / 2, -slotW / 2, slotW / 2; slot / 2, slotW / 2, slotW / 2; -slot / 2, slotW / 2, slotW / 2"
+					}
+				},
+				"slot1": {
+					"type": "transform/move",
+					"in": {
+						"of": "@slot0",
+						"z": -1
+					}
+				},
+				"slotAt": {
+					"type": "transform/place",
+					"in": {
+						"of": "@slot1",
+						"x": "((-t) + (-t + (kL) * bx)) / 2",
+						"y": "((ay - (kL)) + (ay + (kL) * by)) / 2",
+						"z": "w / 2",
+						"ux": "(-t + (kL) * bx) - (-t)",
+						"uy": "(ay + (kL) * by) - (ay - (kL))",
+						"uz": 0,
+						"vx": 0,
+						"vy": 0,
+						"vz": 1
+					}
+				},
+				"endC_c": {
+					"type": "component",
+					"in": {
+						"L": "@L",
+						"r": "@rEnd",
+						"t": "@t",
+						"w": "@w"
+					},
+					"use": "#End_corners"
+				},
+				"endC": {
+					"type": "transform/place",
+					"in": {
+						"of": "@endC_c.cut",
+						"x": 0,
+						"y": 0,
+						"z": 0,
+						"ux": 0,
+						"uy": -1,
+						"uz": 0,
+						"vx": 0,
+						"vy": 0,
+						"vz": 1
+					}
+				},
+				"endB_c": {
+					"type": "component",
+					"in": {
+						"L": "@L",
+						"r": "@rEnd",
+						"t": "@t",
+						"w": "@w"
+					},
+					"use": "#End_corners"
+				},
+				"endB": {
+					"type": "transform/place",
+					"in": {
+						"of": "@endB_c.cut",
+						"x": 0,
+						"y": 0,
+						"z": 0,
+						"ux": "bx",
+						"uy": "by",
+						"uz": 0,
+						"vx": 0,
+						"vy": 0,
+						"vz": 1
+					}
+				},
+				"c1": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@window",
+						"b": "@H"
+					}
+				},
+				"c2": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@c1",
+						"b": "@J"
+					}
+				},
+				"c3": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@c2",
+						"b": "@F"
+					}
+				},
+				"c4": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@c3",
+						"b": "@Lscrew"
+					}
+				},
+				"c5": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@c4",
+						"b": "@slotAt"
+					}
+				},
+				"c6": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@c5",
+						"b": "@endC"
+					}
+				},
+				"c7": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@c6",
+						"b": "@endB"
+					}
+				},
+				"bracket": {
+					"type": "boolean/difference",
+					"in": {
+						"from": "@profile",
+						"minus": "@c7"
+					}
+				}
+			},
+			"outputs": {
+				"bracket": "@bracket"
+			}
+		},
+		"Countersunk_hole": {
+			"version": 2,
+			"meta": {
+				"name": "Countersunk hole",
+				"description": "A screw hole with a 90° countersink, along z: from z = -1 to the face z = t, the countersink flush with it"
+			},
+			"nodes": {
+				"t": {
+					"type": "number",
+					"in": {
+						"value": 4
+					},
+					"label": "Épaisseur"
+				},
+				"hole": {
+					"type": "number",
+					"in": {
+						"value": 4.5
+					},
+					"label": "Perçage"
+				},
+				"head": {
+					"type": "number",
+					"in": {
+						"value": 8
+					},
+					"label": "Fraisage"
+				},
+				"over": {
+					"type": "number",
+					"in": {
+						"value": 0.2
+					},
+					"label": "Dépasse de"
+				},
+				"bore0": {
+					"type": "primitive/cylinder",
+					"in": {
+						"radius": "hole / 2",
+						"height": "t + over + 1"
+					},
+					"label": "Perçage"
+				},
+				"bore": {
+					"type": "transform/move",
+					"in": {
+						"of": "@bore0",
+						"z": -1
+					},
+					"label": "Depuis z = -1"
+				},
+				"cone0": {
+					"type": "primitive/cone",
+					"in": {
+						"radius": "hole / 4",
+						"height": "head / 2 - hole / 4 + over",
+						"top_radius": "head / 2 + over"
+					},
+					"label": "Fraisage 90°"
+				},
+				"cone": {
+					"type": "transform/move",
+					"in": {
+						"of": "@cone0",
+						"z": "t - head / 2 + hole / 4"
+					},
+					"label": "Affleurant"
+				},
+				"both": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@bore",
+						"b": "@cone"
+					},
+					"label": "Vis"
+				}
+			},
+			"outputs": {
+				"hole": "@both"
+			},
+			"view": {
+				"nodes": {
+					"t": {
+						"x": 0,
+						"y": 0
+					},
+					"hole": {
+						"x": 0,
+						"y": 170
+					},
+					"head": {
+						"x": 0,
+						"y": 340
+					},
+					"over": {
+						"x": 0,
+						"y": 510
+					},
+					"bore0": {
+						"x": 320,
+						"y": 0
+					},
+					"cone0": {
+						"x": 320,
+						"y": 260
+					},
+					"bore": {
+						"x": 640,
+						"y": 0
+					},
+					"cone": {
+						"x": 640,
+						"y": 260
+					},
+					"both": {
+						"x": 960,
+						"y": 120
+					}
+				}
+			}
+		},
+		"End_corners": {
+			"version": 2,
+			"meta": {
+				"name": "End corners",
+				"description": "Both corners of a strap's end, to subtract: in the leg's frame, the end at x = L, the width along y from 0 to w, through z"
+			},
+			"nodes": {
+				"L": {
+					"type": "number",
+					"in": {
+						"value": 80
+					},
+					"label": "Longueur"
+				},
+				"r": {
+					"type": "number",
+					"in": {
+						"value": 3
+					},
+					"label": "Rayon"
+				},
+				"t": {
+					"type": "number",
+					"in": {
+						"value": 4
+					},
+					"label": "Épaisseur"
+				},
+				"w": {
+					"type": "number",
+					"in": {
+						"value": 20
+					},
+					"label": "Largeur"
+				},
+				"aBox0": {
+					"type": "primitive/box",
+					"in": {
+						"width": "r + 1",
+						"depth": "r + 1",
+						"height": "2 * t + 4"
+					},
+					"label": "Coin 1"
+				},
+				"aBox": {
+					"type": "transform/move",
+					"in": {
+						"of": "@aBox0",
+						"x": "L - r + (r + 1) / 2",
+						"y": "(r + 1) / 2 - 1",
+						"z": "-t - 2"
+					},
+					"label": "Au coin"
+				},
+				"aCyl0": {
+					"type": "primitive/cylinder",
+					"in": {
+						"radius": "r",
+						"height": "2 * t + 6"
+					},
+					"label": "Arrondi 1"
+				},
+				"aCyl": {
+					"type": "transform/move",
+					"in": {
+						"of": "@aCyl0",
+						"x": "L - r",
+						"y": "r",
+						"z": "-t - 3"
+					},
+					"label": "Centre de l'arrondi"
+				},
+				"aCut": {
+					"type": "boolean/difference",
+					"in": {
+						"from": "@aBox",
+						"minus": "@aCyl"
+					},
+					"label": "Ce qui tombe"
+				},
+				"bBox0": {
+					"type": "primitive/box",
+					"in": {
+						"width": "r + 1",
+						"depth": "r + 1",
+						"height": "2 * t + 4"
+					},
+					"label": "Coin 2"
+				},
+				"bBox": {
+					"type": "transform/move",
+					"in": {
+						"of": "@bBox0",
+						"x": "L - r + (r + 1) / 2",
+						"y": "w - r + (r + 1) / 2",
+						"z": "-t - 2"
+					},
+					"label": "Au coin"
+				},
+				"bCyl0": {
+					"type": "primitive/cylinder",
+					"in": {
+						"radius": "r",
+						"height": "2 * t + 6"
+					},
+					"label": "Arrondi 2"
+				},
+				"bCyl": {
+					"type": "transform/move",
+					"in": {
+						"of": "@bCyl0",
+						"x": "L - r",
+						"y": "w - r",
+						"z": "-t - 3"
+					},
+					"label": "Centre de l'arrondi"
+				},
+				"bCut": {
+					"type": "boolean/difference",
+					"in": {
+						"from": "@bBox",
+						"minus": "@bCyl"
+					},
+					"label": "Ce qui tombe"
+				},
+				"both": {
+					"type": "boolean/union",
+					"in": {
+						"a": "@aCut",
+						"b": "@bCut"
+					},
+					"label": "Les deux coins"
+				}
+			},
+			"outputs": {
+				"cut": "@both"
+			},
+			"view": {
+				"nodes": {
+					"L": {
+						"x": 0,
+						"y": 0
+					},
+					"r": {
+						"x": 0,
+						"y": 170
+					},
+					"t": {
+						"x": 0,
+						"y": 340
+					},
+					"w": {
+						"x": 0,
+						"y": 510
+					},
+					"aBox0": {
+						"x": 320,
+						"y": 0
+					},
+					"aCyl0": {
+						"x": 320,
+						"y": 200
+					},
+					"aBox": {
+						"x": 640,
+						"y": 0
+					},
+					"aCyl": {
+						"x": 640,
+						"y": 200
+					},
+					"aCut": {
+						"x": 960,
+						"y": 100
+					},
+					"bBox0": {
+						"x": 320,
+						"y": 400
+					},
+					"bCyl0": {
+						"x": 320,
+						"y": 600
+					},
+					"bBox": {
+						"x": 640,
+						"y": 400
+					},
+					"bCyl": {
+						"x": 640,
+						"y": 600
+					},
+					"bCut": {
+						"x": 960,
+						"y": 500
+					},
+					"both": {
+						"x": 1280,
+						"y": 300
+					}
+				}
+			}
+		}
+	}
+}
