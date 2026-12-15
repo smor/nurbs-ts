@@ -127,7 +127,7 @@ var save = async function (output, r) {
 };
 
 describe('the GPU preview draws the part before it is computed (#497)', function () {
-	this.timeout(budget(900000));
+	this.timeout(budget(300000));
 
 	before(async function () {
 		png = await import(url.pathToFileURL(path.join(ROOT, 'scripts', 'check-page', 'png.mjs')).href);
