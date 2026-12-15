@@ -356,6 +356,36 @@ branches as cuts. A branch is clipped where it crosses an edge, at the point whe
 surface, and the faces keep only what lies inside their trims. So a rounded part can be drilled or united without
 rounding it again. See [exact-booleans.md](exact-booleans.md), step A3.
 
+## Point in face
+
+`PointInFace.build(shell, face, tol)` (`src/solid/PointInFace.ts`, #253) gives a face of an exact shell an exact test of
+whether a point of its (u, v) parameters is inside it, `PointInFace.inside(index, u, v, tol)`, and the state of a cell
+of its grid (inside, outside or mixed: `cell`, `cellAt`, and `region` for a rectangle, conservatively). Nothing uses it
+yet: it is meant for the exact view's per-pixel trimming, Boolean classification and picking.
+
+* **Method.** The loops' p-curves are cut into rational Bézier pieces monotone in u and v, sorted into v-intervals and,
+  in each, disjoint u-intervals that hold the count of definite crossings of a +u ray and the candidate pieces; a
+  candidate is classified by bisection on its parameter (Schollmeyer and Fröhlich, "Direct trimming of NURBS surfaces
+  on the GPU", ACM TOG 28(3), 2009). A uniform 16 x 16 grid in front marks the cells no piece passes through as wholly
+  inside or outside, so most points take no curve evaluation (after Zhu et al., "Projection-driven grid-BSP tree for
+  real-time trimming on GPU", CAGD 119, 2025; their BSP part is left out). The answer is the parity of the crossings,
+  so holes, several loops, a seam's two sides and loops along or through the domain's corners need nothing special. A
+  gap between two p-curves of a loop, where a loop runs into the pole of a polar parameterisation, is closed by a
+  straight piece along the pole's line.
+* **Stored form.** Flat typed arrays (`FaceTrimIndex`), indices for references, so they go to a GPU buffer as they are
+  (as float32 there: WGSL has no f64).
+* **Accuracy.** The answer is exact for points farther than `tol` from the loops, horizontally.
+  `test/testPointInFace.cjs` checks it on every face of the primitives and of 507's fixture Booleans against the winding
+  number of a dense polyline of the exact p-curves: 10,000 random points and 1,000 points within 1e-9 of the loops per
+  face, no disagreement away from the loops, and near them only within the tolerance. It prints the table (and writes it
+  as JSON to the file `POINT_IN_FACE_TABLE` names).
+* **Limits.** The test answers in the sheet of the parameter plane where the loops lie: a point is not wrapped by a
+  closed surface's period (the shell's faces are cut at their seams), and where a p-curve strays past the domain's side
+  (fitted near a pole) the region it bounds lies past it too. Loops must not cross. A face whose p-curves are not
+  finite is refused: four faces of 507's fixture A, at the poles of its discs, have such p-curves today (a defect of the
+  shell's p-curves there, not of this test: #435). A face of a surface closed both ways whose loops wrap a period is not
+  handled (none is made today).
+
 ## Export mesh
 
 The result's mesh is the one the Booleans work on: a dense grid per face (`BrepFace.divs`), which the intersection
