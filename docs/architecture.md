@@ -7,7 +7,8 @@ through it, which invariants hold everywhere, and where to start reading for eac
 
 ```
                  ┌───────────────────────────────────────────────┐
-   apps          │ viewer/ playground/ editor/ (three.js)         │
+   apps          │ viewer/ playground/ editor/                    │
+                 │   draw through packages/draw-three (three.js) │
                  └───────────────────────▲───────────────────────┘
                  ┌───────────────────────┴───────────────────────┐
    engine        │ Engine, EngineClient: documents → typed       │
@@ -48,8 +49,8 @@ scene layer (`src/scene`, [scene.md](scene.md)) holds what is shown as plain glT
 parts (`Shelf`, `src/scene/Shelf.ts`), written into the scene as each part node's `translation`. It imports no package and no
 library file but `core/Fdlibm`, so it sits under the engine and the apps and any glTF viewer can read what it writes;
 the same check refuses any package in `src/` that is not a runtime dependency. The engine writes the scene of every
-mesh it sends, and the editor draws from it; the viewer draws from scenes its own worker writes (`ViewScene`), until the
-drawing adapter (#195).
+mesh it sends, and the editor draws from it; the viewer draws from scenes its own worker writes (`ViewScene`). All three apps draw
+through the drawing adapter (#195, below).
 
 ## Data model
 
@@ -105,8 +106,37 @@ drawing adapter (#195).
   or more folds). Parts of a sweep far apart along the rail can also come back near each other (strands of a knot,
   turns of a coil). `noFold` narrows the section smoothly where, and only where, either would happen, and the swept
   recipes turn it on.
-* **No rendering in the library.** `view/Inspect` returns plain arrays. three.js lives only in `viewer/` and
-  `playground/`.
+* **No rendering in the library.** `view/Inspect` returns plain arrays. three.js lives only in the drawing adapter,
+  `packages/draw-three` (below).
+
+## The drawing adapter (#195)
+
+`@nurbs-ts/draw-three` (`packages/draw-three`) is the only module that imports three.js. Two files outside it keep their
+own three.js import for good, with their reasons in `scripts/three-imports.json`: the check page's stand-alone glTF
+viewer (`scripts/check-page/scene-viewer.mjs`, which proves that a scene needs no nurbs-ts code) and phase 2's test
+oracle (`test/support/editorSplit.cjs`, never shipped). `npm run layers` refuses any other.
+
+Its interface is plain data, both ways: parts as typed arrays (positions, normals, triangles, face names, per-vertex
+colours), looks and materials as values, lines and points, labels, previewed values, a camera as numbers; it answers
+with plain data too (a pick as a face name, a piece, a previewed value or a triangle and a point; a sphere or a box; a
+picture as RGBA bytes). No three.js object crosses it (`packages/draw-three/test/testDrawNode.cjs` checks the exported
+types), so that another drawing adapter could take the same values. It has two entry points: `createDrawing`, the
+editor's view (the solid with its looks, the shelf, the previews, labels, a render on change), and `createStage`, the
+viewer's and the playground's (surfaces with the viewer's studio, zebra and isophote shadings or a clear-coated
+material, lines and points, a light that follows the camera or a sun with soft shadows on a floor, a frame drawn every
+frame). Both were moved from the apps as they were: the apps' pictures are main's to the pixel
+(`test/testAppsDraw.cjs` holds each app's real build to a frozen copy of main's drawing).
+
+What each app keeps: its framing (`editor/fit.ts`, `viewer/frame.ts`, `playground/frame.ts`: the camera's numbers are
+the app's choice, computed to the bit as before), the meaning of a hover or a pick (the viewer maps a picked triangle to
+its item), the colours of a field (the viewer's colour ramps, handed over as per-vertex colours), and its files (the
+playground's STL, `playground/stl.ts`).
+
+Known limits, written down: one draw call per part (no batching); drawing in world coordinates, so precision falls far
+from the origin; picking by a ray against the drawn triangles, on the main thread; WebGL 2 only; no sections yet (the
+owner's decision of 2026-12-15 on #195: they come after a UI/UX pass on how an app offers them). What moved to #389
+(milestone 5, the exact view): the WebGPU renderer, TSL shaders, batching, eye-relative drawing, and GPU-id or BVH
+picking. Add-ons will plug into this plain-data interface, per #390.
 
 ## Where to start reading
 

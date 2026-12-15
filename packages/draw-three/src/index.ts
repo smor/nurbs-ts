@@ -2,4 +2,6 @@
 // data (Types.ts); docs/packages.md, "Only the drawing adapter imports three.js".
 export { createDrawing } from "./View.js";
 export type { Drawing } from "./View.js";
+export { createStage, linearColor } from "./Stage.js";
+export type { Stage, StageBox, StageCamera, StageHit, StageLayer, StageLight, StageLines, StageMesh, StageOptions, StageShading, StageShadows, StageSurface } from "./Stage.js";
 export type { DrawCamera, DrawImage, DrawingOptions, DrawLabel, DrawLook, DrawMaterial, DrawPart, DrawPick, DrawSphere, DrawTokens, DrawValue, DrawVec } from "./Types.js";
