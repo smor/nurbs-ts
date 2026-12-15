@@ -699,6 +699,12 @@ The result is `proven` only when nothing is unresolved and nothing was missed. C
 have wide cones however small they get, so pairs may be split 8 times by default. A cell already less than half the
 size of the other is not split again; the other one is, until the boxes part.
 
+A cell is computed once (#488). Its box is made with it, its normal cone only when a pair needs it, since most pairs
+part by their boxes alone. Its four children are kept, and the cells of a surface are kept with the surface (a weak
+map keyed by the surface, then by the cell's bounds), so the pairs of faces of one Boolean that share a surface share
+its cells. Splits are halves of the grid's cells, so the counts are exactly those of computing every cell again; on
+the vine column the certificate went from about 90 s to under 5 s.
+
 With `certify: true`, `BrepBoolean` runs the check on every pair of faces whose boxes meet, and reports
 `report.certificate`: the pairs, how many are proven, and the others with their counts. A model document with
 `certify: true` passes it on, and its verdict notes either that every intersection is proven complete or how many

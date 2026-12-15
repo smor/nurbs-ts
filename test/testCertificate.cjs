@@ -17,6 +17,39 @@ function planeAndSphere(eps) {
 
 describe("verb.solid.IntersectionCertificate", function(){
 
+	// #488: the counts per pair (proven, pairs, apart, noLoop, unresolved, missed) that the certificate gave before its
+	// cells were shared and its cones made lazy, on main at 750151a; the speed-ups must not change a single one
+	it('gives the same counts, pair by pair, as before its cells were shared (#488)', function(){
+		var p = { surface : plane(0) };
+		var cyl = { surface : Sweep.pipe(Make.rationalBezierCurve([[0,0,-10],[0,0,10]]), 5).surface, periodic : [false, true] };
+		var sph = function (c, r) { return { surface : Make.sphericalSurface(c, [0,0,1], [1,0,0], r), periodic : [false, true] }; };
+		var got = [[p, cyl], [p, sph([0,0,3], 8)], [cyl, sph([0,0,3], 8)], [sph([0,0,0], 10), sph([0,0,17], 8)]].map(function (q) {
+			var r = IntersectionCertificate.check(q[0], q[1], SurfaceIntersect.surfaces(q[0], q[1]));
+			return [r.proven, r.pairs, r.apart, r.noLoop, r.unresolved, r.missed.length].join(',');
+		});
+		got.should.eql(['true,256,249,7,0,0', 'true,256,250,6,0,0', 'true,976,898,78,0,0', 'true,865,762,103,0,0']);
+	});
+
+	it('computes each cell of a surface once, across the pairs that share it (#488)', function(){
+		var a = { surface : Make.sphericalSurface([0,0,0], [0,0,1], [1,0,0], 10), periodic : [false, true] };
+		var b = { surface : Make.sphericalSurface([0,0,17], [0,0,1], [1,0,0], 8), periodic : [false, true] };
+		var c = { surface : Make.sphericalSurface([0,0,-15], [0,0,1], [1,0,0], 7), periodic : [false, true] };
+		var cells = function (f) { var before = IntersectionCertificate.computed; var r = f(); return { n : IntersectionCertificate.computed - before, r : r }; };
+		var ab = cells(function () { return IntersectionCertificate.check(a, b, SurfaceIntersect.surfaces(a, b)); });
+		ab.n.should.be.above(0);
+		// the same pair again: every cell is known, none is computed, and the counts are the same
+		var again = cells(function () { return IntersectionCertificate.check(a, b, SurfaceIntersect.surfaces(a, b)); });
+		again.n.should.be.equal(0);
+		again.r.pairs.should.be.equal(ab.r.pairs);
+		again.r.apart.should.be.equal(ab.r.apart);
+		// a's cells serve a pair with c too: fewer cells are computed than for the same pair on fresh copies of both
+		var ac = cells(function () { return IntersectionCertificate.check(a, c, SurfaceIntersect.surfaces(a, c)); });
+		var cAlone = cells(function () { return IntersectionCertificate.check({ surface : JSON.parse(JSON.stringify(a.surface)), periodic : a.periodic }, { surface : JSON.parse(JSON.stringify(c.surface)), periodic : c.periodic }, SurfaceIntersect.surfaces(a, c)); });
+		ac.n.should.be.below(cAlone.n);
+		ac.r.pairs.should.be.equal(cAlone.r.pairs);
+		ac.r.noLoop.should.be.equal(cAlone.r.noLoop);
+	});
+
 	it('proves a plane through a cylinder complete, and finds the branch when it is left out', function(){
 		var A = { surface : plane(0) };
 		var B = { surface : Sweep.pipe(Make.rationalBezierCurve([[0,0,-10],[0,0,10]]), 5).surface, periodic : [false, true] };
