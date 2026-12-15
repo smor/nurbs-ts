@@ -11,7 +11,8 @@ import { Primitives } from "./primitives/Primitives.js";
  *
  * The path is closed, as for an extrusion. A segment along the axis (r = 0 at both ends) is the axis itself and makes
  * no face; the rest must then run from the axis back to it. A path off the axis (a pulley with its bore) makes a solid
- * with a hole through it. Each other segment is one face, named `outer.k` after its index in the path; the seam of
+ * with a hole through it. Each other segment is one face, named `outer.k` after its index in the path (or the path's
+ * name and the segment's id, `Extrusion`'s names, #323); the seam of
  * every face is in the half-plane y = 0, x > 0.
  */
 export class Lathe {
@@ -41,7 +42,7 @@ export class Lathe {
         }
         const segs = chain.map( q => ({ curve : q.curve, divs : Lathe.divs( q.curve ), corner : true }) );
         // (Primitives.revolve: each segment its own face, as all are corners; the names follow the segments)
-        return Primitives.revolve( segs, 64, chain.map( q => "outer." + q.index ) );
+        return Primitives.revolve( segs, 64, chain.map( q => q.name ) );
     }
 
     // divisions along a segment: 4 on a line, 16 per span of a curve (a rational arc spans up to a quarter turn: 64 a

@@ -20,7 +20,12 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 smor/workbench runs both levels from `workbench.json`: `wb commit` runs `gate:fast` on exactly the tree it commits
 and records the result in the `Tested-Affected` and `Tested-Tree` trailers, and `wb nightly` runs `gate:full` on
-main's tip at 23:30, in its own worktree, with the report in `.cache/workbench/nightly/` (a red night raises a notification on the Mac, or through ntfy when `notify` is set).
+main's tip at 23:30 (fetched first and tested as `origin/main`: the main checkout's local `main` goes stale), in its own worktree, with the report in `.cache/workbench/nightly/` (a red night raises a notification on the Mac, or through ntfy when `notify` is set).
+Once `gate:full` has finished, the same night job runs the speed table on that commit (`npm run speed:nightly`, #371):
+it times main against the last timed night's main on the editor samples whose code changed, on a quiet machine, and a
+slower row opens a `perf` issue. Speed is proven there, not before merge (`docs/check-pages.md`, "Speed is proven every
+night"). For a change under `src/` or `packages/`, `gate:fast` ends with a quick speed reading of the samples it
+touches, which never fails the gate and is stopped at 120 s.
 Install the night job once per machine with `npm run nightly:install` (`wb schedule --install`); `npx wb schedule --print` shows it first.
 The job runs in a login shell (`zsh -l` on a Mac), which reads `~/.zprofile` but not `~/.zshrc`: `node` and `npx` must be
 on the PATH set there, or the night fails at once with `command not found` (507's night jobs did, from 2026-11-30).
@@ -83,6 +88,11 @@ touches its spec file, or a source file `src/**/X.ts` whose name `X` the spec fi
 change to `src/solid/BrepBoolean.ts` runs the `@slow` tests of every spec that names `BrepBoolean`). A package's source
 file `packages/<p>/src/**/X.ts` is looked for in the package's own specs and in the specs that name `@nurbs-ts/<p>` only,
 so that a generic name such as `index` does not pull in the library's.
+A spec that draws (#195) also names the paths that reach its drawing, on a line of its own:
+`// gate:fast draws: editor/ viewer/ scripts/check-page/` (root-relative prefixes, separated by spaces; a spec may have
+several such lines). A changed, deleted or renamed file that starts with one of them runs that spec's `@slow` tests, so
+a change to an app, the check page's tools or the drawing adapter cannot skip the drawing tests: an app's file name is
+not a word such a spec writes, and the word search alone would miss it.
 `node scripts/gate-fast.mjs --list` prints which spec files a change pulls in, without running them. Every `@slow`
 test runs every night.
 
@@ -94,6 +104,27 @@ and could lose the tag.
 
 On 2026-11-30, on four cores: the full suite is 854 tests in about 5.5 minutes; 63 of them are `@slow` and take 81% of
 the CPU time; the other 791 run in about 80 seconds.
+
+### The drawing specs need Google Chrome (#195)
+
+The specs that draw (the apps and the drawing adapter, in headless Chrome on WebGL 2) get their browser from
+`test/support/chrome.cjs`, the way the check page's pictures do (`scripts/check-page/screens.mjs`): `CHROME` when it is
+set, else the newest Chrome Headless Shell in Puppeteer's or Playwright's cache (`npx @puppeteer/browsers install
+chrome-headless-shell@stable --path ~/.cache/puppeteer` installs one). It runs with `--use-angle=swiftshader
+--enable-unsafe-swiftshader`, so WebGL 2 is drawn on SwiftShader, in software, and the pixels do not depend on the
+machine's GPU. When no Chrome is found, or `CHROME` names a path that does not exist, a spec that needs it fails with
+"Google Chrome is needed by this spec and was not found …: install it, or set CHROME to its path (test/README.md)". It
+never skips: a machine without Chrome cannot pass a drawing test it did not run. In a container that runs as root,
+Chrome also needs `--no-sandbox`: point `CHROME` at a two-line script that adds it. `test/testChrome.cjs` tests the
+helper.
+
+The drawing specs today: `packages/draw-three/test/testDrawThree.cjs` (the adapter beside the frozen copy of main's
+drawing: the wall bracket with its picks and a lit face, a pottery vessel in its looks, every kind of preview, the same
+picture twice) and `test/testAppsDraw.cjs` (each app's real build beside main's drawing: the editor's wall bracket; the
+viewer through its shadings, stripes, fields and a 40-pixel grid of picks on four examples; three playground samples,
+one made for a machine). Both are `@slow`; their
+`// gate:fast draws:` lines bring them into `gate:fast` when the drawing changes. `DRAW_SPEC_OUT=<dir>` writes their
+pictures and differences there.
 
 ### Wall-clock budgets
 

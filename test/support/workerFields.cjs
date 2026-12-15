@@ -16,6 +16,7 @@
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var engineHash = require('./engineHash.cjs');
 
 var ROOT = path.join(__dirname, '..', '..');
@@ -23,7 +24,7 @@ var CLASSES = ['result ok', 'result failed', 'refine', 'part', 'part view', 'she
 
 // a worker source (TypeScript text) as one CommonJS bundle; "../src/index.js" stays a require, `run` maps it to the library
 async function bundle(source) {
-	var out = await esbuild.build({ stdin : { contents : source, resolveDir : path.join(ROOT, 'editor'), sourcefile : 'worker.ts', loader : 'ts' },
+	var out = await esbuild.build({ alias : PACKAGE_ALIAS, stdin : { contents : source, resolveDir : path.join(ROOT, 'editor'), sourcefile : 'worker.ts', loader : 'ts' },
 		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error', external : ['../src/index.js'] });
 	return out.outputFiles[0].text;
 }

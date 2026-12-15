@@ -180,7 +180,7 @@ describe("wire types (#175)", function () {
 			Wires.CONVERSIONS.entries.map(function (c) { return [c.from, c.to, c.lossless]; }).should.eql([
 				['point', 'vector', true], ['number', 'domain', true], ['integer', 'number', true], ['solid', 'mesh', false]]);
 			Wires.CONVERSIONS.entries[3].converter.should.equal('mesh/from-solid');
-			Wires.TYPES.should.eql(['point', 'vector', 'plane', 'domain', 'curve', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour']);
+			Wires.TYPES.should.eql(['point', 'vector', 'plane', 'domain', 'curve', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour', 'sketch', 'region']);
 		});
 
 		it('accepts a type into itself, converts the lossless ones, and refuses the lossy one and the rest', function () {
@@ -231,7 +231,8 @@ describe("wire types (#175)", function () {
 			var added = { 'freeform/pipe' : ['path'], 'profile/sweep' : ['path'], 'profile/sweep2' : ['path', 'path2'] };
 			Object.keys(released).forEach(function (type) {
 				var inputs = Object.keys(Graph.REGISTRY[type].inputs);
-				inputs.should.eql(released[type].concat(added[type]));
+				// and, since #323, the region of a sketch in place of the profile, on the two sweeps
+				inputs.should.eql(released[type].concat(added[type]).concat(type == 'freeform/pipe' ? [] : ['region']));
 				added[type].forEach(function (k) {
 					var p = Graph.REGISTRY[type].inputs[k];
 					p.kind.should.equal('curve');
@@ -242,6 +243,7 @@ describe("wire types (#175)", function () {
 			});
 			Graph.REGISTRY['freeform/pipe'].inputs.path.replaces.should.eql(['x', 'y', 'z']);
 			Graph.REGISTRY['profile/sweep2'].inputs.path2.replaces.should.eql(['x2', 'y2', 'z2']);
+			Graph.REGISTRY['profile/sweep'].inputs.region.should.eql({ kind : 'region', label : 'region', optional : true, replaces : ['profile'] });
 		});
 
 		it('keeps the released rail choice of the two sweeps: open or closed, open by default', function () {
@@ -576,7 +578,7 @@ describe("wire types (#175)", function () {
 	describe("the format is the same bytes when it is made twice (#175)", function () {
 		it('lists its types and conversions in a fixed order and makes the same schema every time', function () {
 			JSON.stringify(Graph.schema()).should.equal(JSON.stringify(Graph.schema()));
-			Wires.TYPES.slice().should.eql(['point', 'vector', 'plane', 'domain', 'curve', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour']);
+			Wires.TYPES.slice().should.eql(['point', 'vector', 'plane', 'domain', 'curve', 'surface', 'solid', 'mesh', 'number', 'integer', 'boolean', 'text', 'colour', 'sketch', 'region']);
 			var defs = Object.keys(Graph.schema().$defs);
 			defs.indexOf('integer').should.be.lessThan(defs.indexOf('surface'));
 			defs.slice(defs.indexOf('integer'), defs.indexOf('integer') + 10).should.eql(['integer', 'boolean', 'text', 'colour', 'domain', 'point', 'vector', 'plane', 'curve', 'surface']);
@@ -612,14 +614,14 @@ describe("wire types (#175)", function () {
 			try { m.status().should.equal('NoError'); } finally { m.delete(); }
 		};
 
-		it('has curve/line, curve/arc, curve/circle and mesh/from-solid in the registry and 128 definitions in the schema', function () {
+		it('has curve/line, curve/arc, curve/circle and mesh/from-solid in the registry and 129 definitions in the schema (the sketch node\'s since #323)', function () {
 			['curve/line', 'curve/arc', 'curve/circle'].forEach(function (t) { Graph.REGISTRY[t].outputs.should.eql({ curve : 'curve' }); Graph.REGISTRY[t].category.should.equal('curve'); });
 			Graph.REGISTRY['mesh/from-solid'].outputs.should.eql({ mesh : 'mesh' });
 			Graph.REGISTRY['mesh/from-solid'].category.should.equal('mesh');
 			Object.keys(Graph.REGISTRY['curve/arc'].inputs).should.eql(['plane', 'radius', 'angles']);
 			Graph.REGISTRY['curve/arc'].inputs.angles.value.should.eql([0, 90]);
 			var defs = read('schema/graph.v2.schema.json').$defs;
-			Object.keys(defs).length.should.equal(128);
+			Object.keys(defs).length.should.equal(129);
 			['curve.line', 'curve.arc', 'curve.circle', 'mesh.from-solid'].forEach(function (k) { should.exist(defs[k], k); });
 			[kinds(), kindsInline()].forEach(function (d) { if (!validGraph(d)) throw new Error(ajv.errorsText(validGraph.errors)); });
 		});
@@ -1240,9 +1242,10 @@ describe("wire types (#175)", function () {
 			o.should.eql({ kind : 'curve', label : 'outer', optional : true, replaces : ['profile'] });
 			['profile/revolve', 'profile/sweep', 'profile/sweep2'].forEach(function (t) {
 				Graph.REGISTRY[t].inputs.profile.kind.should.equal('outline');
+				// no curve stands in for their profile; only a sketch's region does (#323)
 				Object.keys(Graph.REGISTRY[t].inputs).forEach(function (k) {
 					var p = Graph.REGISTRY[t].inputs[k];
-					(p.replaces || []).should.not.containEql('profile');
+					if (k == 'region') p.kind.should.equal('region'); else (p.replaces || []).should.not.containEql('profile');
 				});
 			});
 			var h = Graph.REGISTRY['profile/extrude'].help;

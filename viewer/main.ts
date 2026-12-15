@@ -1,8 +1,6 @@
-import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { createStage, linearColor } from "@nurbs-ts/draw-three";
 import { EXAMPLES } from "./examples.js";
+import { frame as frameOf } from "./frame.js";
 import { ViewScene } from "../src/view/ViewScene.js";
 import type { ViewSceneField, ViewSceneLayer, ViewSceneRead } from "../src/view/ViewScene.js";
 import type { Scene } from "../src/scene/Scene.js";
@@ -18,51 +16,36 @@ interface StepMsg { id : number; ok : true; step : string; name : string }
 const $ = (id : string) => document.getElementById( id )!;
 const GROUPS = ["Curves", "Surfaces", "B-reps", "Meshes"] as const;
 
-// ---------- three.js ----------
+// ---------- the 3D view ----------
+// drawn by the drawing adapter (#195): a light that follows the camera, damped orbit controls, a frame drawn every frame
+let stripes = 12;
 const canvas = $( "view" ) as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer( { canvas, antialias : true, alpha : true } );
-renderer.setPixelRatio( Math.min( window.devicePixelRatio, 2 ) );
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator( renderer ).fromScene( new RoomEnvironment(), 0.04 ).texture;
-const camera = new THREE.PerspectiveCamera( 35, 1, 0.1, 20000 );
-camera.up.set( 0, 0, 1 );
-const controls = new OrbitControls( camera, canvas );
-controls.enableDamping = true;
-const sun = new THREE.DirectionalLight( 0xffffff, 1.2 );
-scene.add( sun );
-const root = new THREE.Group(), overlayRoot = new THREE.Group();
-scene.add( root, overlayRoot );
-
-function resize() {
-    const r = canvas.parentElement!.getBoundingClientRect();
-    renderer.setSize( r.width, r.height, false );
-    camera.aspect = r.width / Math.max( r.height, 1 );
-    camera.updateProjectionMatrix();
-}
-new ResizeObserver( resize ).observe( canvas.parentElement! );
-renderer.setAnimationLoop( () => {
-    controls.update();
-    sun.position.copy( camera.position );
-    renderer.render( scene, camera );
-} );
+const view3d = createStage( canvas, { maxPixelRatio : 2, fov : 35, near : 0.1, far : 20000, damping : true, light : { kind : "camera", intensity : 1.2 }, stripes } );
 
 // ---------- colour maps ----------
 // diverging (blue - white - red) for signed fields such as curvature; sequential (orange - teal) for thickness
 const DIVERGING = ["#2f5fb3", "#8fb0e0", "#f3f4f4", "#e8a08a", "#b8322a"];
 const SEQUENTIAL = ["#c2410c", "#f59e0b", "#e8e3c8", "#7cc4b8", "#1f6f6a"];
-// A colour of the page as three.js reads it, parsed once: THREE.Color parses a CSS string with regular expressions, and
-// paint() colours every vertex of a mesh, so parsing there cost milliseconds an example (3 ms of the sphere's 17 ms, #194)
-const COLOURS = new Map<string, THREE.Color>();
-const colour = ( css : string ) : THREE.Color => {
+// A colour of the page as three.js reads it (linear sRGB), parsed once: the drawing parses a CSS string with regular
+// expressions, and paint() colours every vertex of a mesh, so parsing there cost milliseconds an example (3 ms of the
+// sphere's 17 ms, #194)
+type RGB = [number, number, number];
+const COLOURS = new Map<string, RGB>();
+const colour = ( css : string ) : RGB => {
     let c = COLOURS.get( css );
-    if (c == null) { c = new THREE.Color( css ); COLOURS.set( css, c ); }
+    if (c == null) { c = linearColor( css ); COLOURS.set( css, c ); }
     return c;
 };
-function ramp( stops : Array<string>, t : number, out : THREE.Color ) {
+// copy a colour into `out`, and move `out` towards another by `t` (THREE.Color's copy and lerp, in the same order)
+const copy = ( out : RGB, c : RGB ) : RGB => { out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out; };
+const lerp = ( out : RGB, c : RGB, t : number ) : RGB => {
+    out[0] += (c[0] - out[0]) * t; out[1] += (c[1] - out[1]) * t; out[2] += (c[2] - out[2]) * t;
+    return out;
+};
+function ramp( stops : Array<string>, t : number, out : RGB ) {
     t = Math.min( 1, Math.max( 0, t ) ) * (stops.length - 1);
     const i = Math.min( stops.length - 2, Math.floor( t ) );
-    return out.copy( colour( stops[i] ) ).lerp( colour( stops[i + 1] ), t - i );
+    return lerp( copy( out, colour( stops[i] ) ), colour( stops[i + 1] ), t - i );
 }
 function range( f : Field ) : [number, number] {
     const v = Array.from( f.values ).filter( x => isFinite( x ) ).sort( (a, b) => a - b );
@@ -87,50 +70,29 @@ let example = "mug";
 let colourMode = "";
 let picked = -1;
 const layerVisible = new Map<string, boolean>();
-const objects = new Map<string, THREE.Object3D>();
-let pickMesh : { mesh : THREE.Mesh, layer : Layer } | null = null;
+// (each layer is drawn under its name; the picked item's overlay under "overlay <n>")
+let pickMesh : { id : string, layer : Layer } | null = null;
+let overlays = 0;
 
-// The materials, made once for each set of parameters and kept: a material disposed with its last object frees its
-// compiled shader program, and three.js compiled the programs again for the next example (9 ms of the sphere's 17 ms,
-// #194). There are few of them (a colour and an opacity per kind of layer), so they live as long as the page.
-const MATERIALS = new Map<string, THREE.Material>();
-const kept = <M extends THREE.Material,>( key : string, make : () => M ) : M => {
-    let m = MATERIALS.get( key );
-    if (m == null) { m = make(); MATERIALS.set( key, m ); }
-    return m as M;
-};
-const isKept = ( m : THREE.Material ) => [...MATERIALS.values()].includes( m );
-
-function lineObject( l : Layer, opacity = 1 ) : THREE.Object3D {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute( "position", new THREE.BufferAttribute( l.pos, 3 ) );
-    if (l.kind == "points") {
-        return new THREE.Points( g, kept( `points ${l.color}`, () => new THREE.PointsMaterial( { color : l.color, size : 7, sizeAttenuation : false, depthTest : true } ) ) );
-    }
-    if (l.idx) g.setIndex( new THREE.BufferAttribute( l.idx, 1 ) );
-    const seg = new THREE.LineSegments( g, l.dashed
-        ? kept( `dashed ${l.color} ${opacity}`, () => new THREE.LineDashedMaterial( { color : l.color, dashSize : 3, gapSize : 2, transparent : opacity < 1, opacity } ) )
-        : kept( `line ${l.color} ${opacity}`, () => new THREE.LineBasicMaterial( { color : l.color, transparent : opacity < 1, opacity } ) ) );
-    if (l.dashed) seg.computeLineDistances();
-    return seg;
+// a line or point layer, drawn under this id (the drawing keeps one material per colour, opacity and kind: a material
+// disposed with its last object frees its compiled shader program, which cost 9 ms of the sphere's 17 ms, #194)
+function drawLines( id : string, l : Layer, layer : "main" | "overlay", opacity = 1 ) {
+    view3d.lines( id, layer, { kind : l.kind == "points" ? "points" : "segments", position : l.pos, index : l.idx ?? undefined, color : l.color, dashed : l.dashed, opacity } );
 }
 
 // a mesh layer, unwelded so each triangle can take its item's colour. With the surface's exact normals (NURBS and
 // B-reps) the shading shows the surface itself; without them (plain meshes), creased normals keep sharp edges sharp.
-function meshObject( l : Layer ) : THREE.Mesh {
+function drawMesh( id : string, l : Layer ) {
     const idx = l.idx!;
     const n = idx.length;
     const pos = new Float32Array( n * 3 );
     for (let k = 0; k < n; k++) { const i = idx[k]; pos[3 * k] = l.pos[3 * i]; pos[3 * k + 1] = l.pos[3 * i + 1]; pos[3 * k + 2] = l.pos[3 * i + 2]; }
-    let g = new THREE.BufferGeometry();
-    g.setAttribute( "position", new THREE.BufferAttribute( pos, 3 ) );
-    g.setAttribute( "color", new THREE.BufferAttribute( new Float32Array( n * 3 ), 3 ) );
+    let nrm : Float32Array | undefined;
     if (l.nrm) {
-        const nrm = new Float32Array( n * 3 );
+        nrm = new Float32Array( n * 3 );
         for (let k = 0; k < n; k++) { const i = idx[k]; nrm[3 * k] = l.nrm[3 * i]; nrm[3 * k + 1] = l.nrm[3 * i + 1]; nrm[3 * k + 2] = l.nrm[3 * i + 2]; }
-        g.setAttribute( "normal", new THREE.BufferAttribute( nrm, 3 ) );
-    } else g = toCreasedNormals( g, Math.PI / 6 );
-    return new THREE.Mesh( g, surfaceMaterial() );
+    }
+    view3d.mesh( id, "main", { position : pos, normal : nrm, crease : nrm ? undefined : Math.PI / 6, colors : true }, { kind : "shaded" } );
 }
 
 // ---------- surface analysis shading ----------
@@ -138,57 +100,10 @@ function meshObject( l : Layer ) : THREE.Mesh {
 // of parallel stripes; they move with the view, and their continuity across a seam reads off the seam's continuity
 // (stripes break: G0, position only; kink: G1, tangent; flow smoothly: G2, curvature). "isophotes": lines of equal
 // angle between the normal and a fixed light, fixed to the object, the same test without the view dependence.
+// (the shaders are the drawing's, packages/draw-three/src/Shading.ts; every mesh shares the material of its shading)
 let shading : "studio" | "zebra" | "isophotes" = "studio";
-let stripes = 12;
-const analysisUniforms = { mode : { value : 0 }, stripes : { value : stripes }, across : { value : 0 }, light : { value : new THREE.Vector3( 0.3, -0.5, 0.81 ).normalize() } };
-// (one material per shading, kept: every mesh shares it; the analysis shadings share their uniforms, whose mode is set here)
-function surfaceMaterial() : THREE.Material {
-    if (shading == "studio") return kept( "studio", () => new THREE.MeshStandardMaterial( { vertexColors : true, roughness : 0.45, metalness : 0.0, side : THREE.DoubleSide,
-        polygonOffset : true, polygonOffsetFactor : 1, polygonOffsetUnits : 1 } ) );
-    analysisUniforms.mode.value = shading == "zebra" ? 0 : 1;
-    return kept( "analysis", () => new THREE.ShaderMaterial( {
-        uniforms : analysisUniforms, side : THREE.DoubleSide, polygonOffset : true, polygonOffsetFactor : 1, polygonOffsetUnits : 1,
-        vertexShader : `
-            varying vec3 vViewNormal; varying vec3 vViewPos; varying vec3 vWorldNormal;
-            void main() {
-                vec4 mv = modelViewMatrix * vec4( position, 1.0 );
-                vViewPos = mv.xyz;
-                vViewNormal = normalize( normalMatrix * normal );
-                vWorldNormal = normalize( mat3( modelMatrix ) * normal );
-                gl_Position = projectionMatrix * mv;
-            }`,
-        fragmentShader : `
-            uniform int mode; uniform float stripes; uniform vec3 light; uniform int across;
-            varying vec3 vViewNormal; varying vec3 vViewPos; varying vec3 vWorldNormal;
-            const float PI = 3.141592653589793;
-            void main() {
-                vec3 n = normalize( vViewNormal );
-                if (!gl_FrontFacing) n = -n;
-                float x;
-                if (mode == 0) {
-                    // reflect the view ray and take its angle around the view's vertical axis (vertical stripes) or
-                    // its elevation (horizontal stripes)
-                    vec3 r = reflect( normalize( vViewPos ), n );
-                    x = across == 1 ? asin( clamp( r.y, -1.0, 1.0 ) ) / PI : atan( r.x, -r.z ) / PI;
-                } else {
-                    vec3 w = normalize( vWorldNormal ) * (gl_FrontFacing ? 1.0 : -1.0);
-                    x = acos( clamp( dot( w, light ), -1.0, 1.0 ) ) / PI;
-                }
-                float f = x * stripes;
-                // anti-aliased square wave: the edge is as wide as a pixel
-                float w = fwidth( f );
-                float s = smoothstep( 0.5 - w, 0.5 + w, abs( fract( f ) - 0.5 ) * 2.0 );
-                float shade = 0.35 + 0.65 * abs( n.z );
-                vec3 dark = vec3( 0.08, 0.09, 0.1 ), lit = vec3( 0.97 ) * shade + 0.03;
-                gl_FragColor = vec4( mix( dark, lit, s ), 1.0 );
-            }`,
-    } ) );
-}
 function applyShading() {
-    for (const o of root.children) if ((o as THREE.Mesh).isMesh) {
-        const mesh = o as THREE.Mesh;
-        mesh.material = surfaceMaterial();
-    }
+    view3d.shading( shading );
     ($( "colourRow" ) as HTMLElement).style.display = shading == "studio" ? "" : "none";
     ($( "stripesRow" ) as HTMLElement).style.display = shading == "studio" ? "none" : "";
     if (shading == "studio") paint(); else $( "legend" ).style.display = "none";
@@ -197,8 +112,8 @@ function applyShading() {
 function paint() {
     if (!view || !pickMesh) { $( "legend" ).style.display = "none"; return; }
     const l = pickMesh.layer, idx = l.idx!;
-    const col = pickMesh.mesh.geometry.getAttribute( "color" ) as THREE.BufferAttribute;
-    const c = new THREE.Color();
+    const col = new Float32Array( 3 * idx.length );
+    const c : RGB = [0, 0, 0];
     const field = colourMode != "" && colourMode != "items" ? l.fields[colourMode] : null;
     let lo = 0, hi = 1;
     if (field) {
@@ -208,21 +123,21 @@ function paint() {
         ($( "legendBar" ) as HTMLElement).style.background = "linear-gradient(90deg," + (field.symmetric ? DIVERGING : SEQUENTIAL).join( "," ) + ")";
         $( "legendMin" ).textContent = fmt( lo ); $( "legendMax" ).textContent = fmt( hi );
     } else $( "legend" ).style.display = "none";
-    const base = new THREE.Color( l.color );
+    const base = linearColor( l.color );
     for (let k = 0; k < idx.length; k++) {
         const tri = Math.floor( k / 3 );
         const item = l.pick ? l.pick[tri] : -1;
         if (field) {
             const v = field.values[idx[k]];
-            if (!isFinite( v )) c.copy( colour( "#9aa3a8" ) );
+            if (!isFinite( v )) copy( c, colour( "#9aa3a8" ) );
             else ramp( field.symmetric ? DIVERGING : SEQUENTIAL, (v - lo) / (hi - lo), c );
         } else if (colourMode == "items" && item >= 0 && view.items[item]) {
-            c.copy( colour( view.items[item].type == "Fillet face" ? FILLET_COLOR : ITEM_COLORS[item % ITEM_COLORS.length] ) );
-        } else c.copy( base );
-        if (picked >= 0 && item == picked) c.lerp( colour( "#1f6f6a" ), 0.45 );
-        col.setXYZ( k, c.r, c.g, c.b );
+            copy( c, colour( view.items[item].type == "Fillet face" ? FILLET_COLOR : ITEM_COLORS[item % ITEM_COLORS.length] ) );
+        } else copy( c, base );
+        if (picked >= 0 && item == picked) lerp( c, colour( "#1f6f6a" ), 0.45 );
+        col[3 * k] = c[0]; col[3 * k + 1] = c[1]; col[3 * k + 2] = c[2];
     }
-    col.needsUpdate = true;
+    view3d.colors( pickMesh.id, col );
 }
 
 function fmt( x : number ) {
@@ -230,27 +145,14 @@ function fmt( x : number ) {
     return a != 0 && (a < 1e-3 || a >= 1e5) ? x.toExponential( 2 ) : String( Math.round( x * 1000 ) / 1000 );
 }
 
-function clear( g : THREE.Group ) {
-    for (const o of [...g.children]) {
-        g.remove( o );
-        // (every object here is a mesh, a line set or a point set: each has a geometry and a material)
-        const m = o as THREE.Mesh;
-        m.geometry.dispose();
-        for (const x of Array.isArray( m.material ) ? m.material : [m.material]) if (!isKept( x )) x.dispose();
-    }
-}
-
 function show( v : ViewSceneRead & { ms : number, solid : boolean } ) {
     view = v; picked = -1;
-    clear( root ); clear( overlayRoot ); objects.clear(); pickMesh = null;
+    view3d.clear( "main" ); view3d.clear( "overlay" ); pickMesh = null;
     for (const l of v.layers) {
-        const o = l.kind == "mesh" ? meshObject( l ) : lineObject( l );
-        if (l.kind == "mesh" && !pickMesh) pickMesh = { mesh : o as THREE.Mesh, layer : l };
-        o.name = l.name;
+        if (l.kind == "mesh") drawMesh( l.name, l ); else drawLines( l.name, l, "main" );
+        if (l.kind == "mesh" && !pickMesh) pickMesh = { id : l.name, layer : l };
         const key = v.kind + ":" + l.name;
-        o.visible = layerVisible.has( key ) ? layerVisible.get( key )! : l.visible;
-        objects.set( l.name, o );
-        root.add( o );
+        view3d.show( l.name, layerVisible.has( key ) ? layerVisible.get( key )! : l.visible );
     }
     // colour choices: the mesh's fields, and per-face colours for a B-rep
     const sel = $( "colour" ) as HTMLSelectElement;
@@ -277,11 +179,10 @@ function renderLayers() {
     box.innerHTML = "";
     if (!view) return;
     for (const l of view.layers) {
-        const o = objects.get( l.name )!;
         const lab = document.createElement( "label" );
         const cb = document.createElement( "input" );
-        cb.type = "checkbox"; cb.checked = o.visible;
-        cb.onchange = () => { o.visible = cb.checked; layerVisible.set( view!.kind + ":" + l.name, cb.checked ); };
+        cb.type = "checkbox"; cb.checked = view3d.shown( l.name );
+        cb.onchange = () => { view3d.show( l.name, cb.checked ); layerVisible.set( view!.kind + ":" + l.name, cb.checked ); };
         const sw = document.createElement( "span" );
         sw.className = "sw" + (l.dashed ? " dash" : "") + (l.kind == "points" ? " dot" : "");
         sw.style.background = l.color; sw.style.color = l.color;
@@ -312,7 +213,7 @@ function renderFacts() {
 }
 
 function renderPicked() {
-    clear( overlayRoot );
+    view3d.clear( "overlay" );
     const card = $( "picked" );
     if (!view || picked < 0 || !view.items[picked]) { card.style.display = "none"; return; }
     const it = view.items[picked];
@@ -320,31 +221,23 @@ function renderPicked() {
     $( "pickedName" ).textContent = it.label;
     $( "pickedType" ).textContent = it.type + (view.kind == "brep" ? ": its whole surface's control net and knot lines are drawn" : "");
     dl( $( "pickedFacts" ), it.facts );
-    for (const l of it.overlay) overlayRoot.add( lineObject( l, 0.9 ) );
+    for (const l of it.overlay) drawLines( "overlay " + String( ++overlays ), l, "overlay", 0.9 );
 }
 
+// the camera from the sphere round the drawn layers (viewer/frame.ts)
 function frame() {
-    const box = new THREE.Box3().setFromObject( root );
-    if (box.isEmpty()) return;
-    const bs = box.getBoundingSphere( new THREE.Sphere() );
-    controls.target.copy( bs.center );
-    const vfov = THREE.MathUtils.degToRad( camera.fov );
-    const hfov = 2 * Math.atan( Math.tan( vfov / 2 ) * camera.aspect );
-    const d = bs.radius / Math.sin( Math.min( vfov, hfov ) / 2 ) * 1.05;
-    camera.position.copy( bs.center ).add( new THREE.Vector3( 0.55, -0.75, 0.42 ).normalize().multiplyScalar( d ) );
-    camera.near = d / 100; camera.far = d * 20; camera.updateProjectionMatrix();
+    const bs = view3d.layerSphere( "main" );
+    if (bs == null) return;
+    view3d.camera( frameOf( bs, view3d.fov(), view3d.aspect() ) );
 }
 
 // ---------- picking ----------
-const ray = new THREE.Raycaster();
 let down : { x : number, y : number } | null = null;
 canvas.addEventListener( "pointerdown", e => { down = { x : e.clientX, y : e.clientY }; } );
 canvas.addEventListener( "pointerup", e => {
     if (!down || Math.hypot( e.clientX - down.x, e.clientY - down.y ) > 4 || !view || !pickMesh || !pickMesh.layer.pick || view.items.length == 0) return;
-    const r = canvas.getBoundingClientRect();
-    ray.setFromCamera( new THREE.Vector2( (e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1 ), camera );
-    const hit = pickMesh.mesh.visible ? ray.intersectObject( pickMesh.mesh )[0] : undefined;
-    const next = hit && hit.faceIndex != null ? pickMesh.layer.pick[hit.faceIndex] : -1;
+    const hit = view3d.pick( pickMesh.id, e.clientX, e.clientY );
+    const next = hit ? pickMesh.layer.pick[hit.triangle] : -1;
     picked = next == picked ? -1 : next;
     paint(); renderPicked();
 } );
@@ -421,8 +314,8 @@ function renderExamples() {
 }
 ($( "example" ) as HTMLSelectElement).onchange = e => load( (e.target as HTMLSelectElement).value );
 ($( "shading" ) as HTMLSelectElement).onchange = e => { shading = (e.target as HTMLSelectElement).value as typeof shading; applyShading(); };
-($( "across" ) as HTMLSelectElement).onchange = e => { analysisUniforms.across.value = (e.target as HTMLSelectElement).value == "horizontal" ? 1 : 0; };
-($( "stripes" ) as HTMLInputElement).oninput = e => { stripes = +(e.target as HTMLInputElement).value; analysisUniforms.stripes.value = stripes; };
+($( "across" ) as HTMLSelectElement).onchange = e => { view3d.across( (e.target as HTMLSelectElement).value == "horizontal" ); };
+($( "stripes" ) as HTMLInputElement).oninput = e => { stripes = +(e.target as HTMLInputElement).value; view3d.stripes( stripes ); };
 ($( "colour" ) as HTMLSelectElement).onchange = e => { colourMode = (e.target as HTMLSelectElement).value; paint(); };
 $( "recenter" ).onclick = () => frame();
 $( "step" ).onclick = () => downloadStep();
@@ -438,4 +331,4 @@ try {
     if (saved && EXAMPLES.some( x => x.id == saved.example )) example = saved.example;
 } catch (err) { /* storage unavailable */ }
 group = EXAMPLES.find( x => x.id == example )!.group;
-renderGroups(); renderExamples(); resize(); load( example );
+renderGroups(); renderExamples(); load( example );

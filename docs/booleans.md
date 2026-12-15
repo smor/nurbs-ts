@@ -61,11 +61,30 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
    * **Run to the edge.** A branch that leaves a face through one of its edges gets an exact end vertex there.
      It is found by Newton's method on that edge's isocurve against the other surface. The branch on the
      neighbouring face computes the same point from its side, and the two ends are joined.
+     An edge that lies on the other surface (the two faces touch along it) has no crossing for Newton to find: every
+     point of it is one, and the system is singular, exactly or to rounding (where Newton can "converge" anywhere
+     along the edge: at 2.7 rad on the turned saddle of the test, 0.19 from the right point). This is decided by the
+     geometry first, before Newton: the edge lies on the other surface at the end's parameter and at the sample next
+     to it. A branch that runs across the face into such an edge ends where the two faces stop touching along it,
+     where they are tangent: the root of g(t) = (da/dw) . n_b, the face's way across the edge along the other
+     surface's normal, found by bisection on a bracket read along the edge in 64 samples; or at the edge's end, where
+     g keeps its sign to there (#446). Limits: two roots within one sample are not seen, and where the faces are
+     tangent all along the edge the root is where rounding puts it.
+     The ~167 groove's side face and the cone placed at its start are the case: the cutter's slanted side and the
+     cone's are one line, so the side face's start edge is a generator of the cone. Without this, the branch's end
+     went to the groove's corner, behind its other end, and the solid closed only by luck; with ends behind the branch
+     refused (#436, reverted by #447), the branch stopped 0.02 mm short of the edge and the union was open. A branch that is the edge itself (the two faces along it) ends where
+     the edge does, as before.
    * **Split at seams.** Wherever a branch crosses the seam of a periodic face, insert an exact vertex there. It is
      found by Newton's method on the isocurve at the seam against the other surface. A segment with an end at a pole
      of the face (a disc's centre, where the isocurve along the seam's direction collapses to a point) does not cross
      that seam: a branch straight through the centre jumps the angle by half a turn, and rounding alone would decide
      the side (#235).
+   * **Ends on another curve.** A branch that ends on another curve of one of its faces, between that curve's
+     points (within the snapping distance of its polyline, with no allowance for a chord's sag, and on both of its
+     faces), puts its end into that curve, so the curve's runs end there too. The branch across the groove's side
+     face above ends in the middle of the cone's start generator, which three curves follow (the side face's edge,
+     and the side face's and the end cap's branches with the cone); each takes the end (#446).
 2. **Triple points.** Where two branches cross inside a face, three faces meet. The crossing of the two polylines
    is refined by Newton's method on F(a) = G(b) = H(c) (six equations, six unknowns) and inserted into all three
    branches. This is how a notch through a rim works: the rim, the inner wall and the tool meet at one point.
@@ -100,6 +119,21 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
 
    This handles any expression over any number of solids in one pass. `union`, `intersection` and `difference` are
    one-line wrappers, and the mug is `(body || handle) && !cavity`.
+
+   Each region is classified on its own, and nothing yet ties neighbours' answers together. The rule that should
+   (Hoffmann, "Geometric and Solid Modeling", Morgan Kaufmann, 1989, chapter 4) is measured: `RegionGraph`
+   (`src/solid/BooleanRegions.ts`) links two regions of one solid that share edges of the welded mesh. Across an own edge
+   of the solid they lie on the same side of every other solid; across a seam with solid *j* they lie on opposite sides
+   of *j*. `report.regionConflicts` counts the pairs of linked regions, and the solid, whose classification breaks that
+   rule, each a region misclassified; `report.regionLinks` counts the links by kind (own, seam, mixed: a link that is
+   both, or whose cut has no single other solid, carries no rule; so is a cut that two coincident faces share, as where
+   two solids stand flush on a third's face, since the regions either side of it flip with respect to both). It changes
+   no result, and it costs no time: the graph reads only the edges that can border a region (each face's boundary and
+   its cuts), from the edge index (`LocalEdges`) that `BrepBoolean.regions` builds for its own grouping, which it made
+   faster than the map it replaced (measured 2026-12-13 on 25 unions of primitives, interleaved with main in one
+   process: 0.99 to 1.00 of main's time). Carrying the exact seam sides
+   through the graph instead of classifying each region apart is stage 3 of #250, parked until milestone 4
+   (`docs/plans/boolean-propagation.md`): on the fuzz cases, 9 evaluations have conflicts today.
 
 ### Skipping pairs that cannot reach the result
 
@@ -341,6 +375,36 @@ branches as cuts. A branch is clipped where it crosses an edge, at the point whe
 surface, and the faces keep only what lies inside their trims. So a rounded part can be drilled or united without
 rounding it again. See [exact-booleans.md](exact-booleans.md), step A3.
 
+## Point in face
+
+`PointInFace.build(shell, face, tol)` (`src/solid/PointInFace.ts`, #253) gives a face of an exact shell an exact test of
+whether a point of its (u, v) parameters is inside it, `PointInFace.inside(index, u, v, tol)`, and the state of a cell
+of its grid (inside, outside or mixed: `cell`, `cellAt`, and `region` for a rectangle, conservatively). Nothing uses it
+yet: it is meant for the exact view's per-pixel trimming, Boolean classification and picking.
+
+* **Method.** The loops' p-curves are cut into rational Bézier pieces monotone in u and v, sorted into v-intervals and,
+  in each, disjoint u-intervals that hold the count of definite crossings of a +u ray and the candidate pieces; a
+  candidate is classified by bisection on its parameter (Schollmeyer and Fröhlich, "Direct trimming of NURBS surfaces
+  on the GPU", ACM TOG 28(3), 2009). A uniform 16 x 16 grid in front marks the cells no piece passes through as wholly
+  inside or outside, so most points take no curve evaluation (after Zhu et al., "Projection-driven grid-BSP tree for
+  real-time trimming on GPU", CAGD 119, 2025; their BSP part is left out). The answer is the parity of the crossings,
+  so holes, several loops, a seam's two sides and loops along or through the domain's corners need nothing special. A
+  gap between two p-curves of a loop, where a loop runs into the pole of a polar parameterisation, is closed by a
+  straight piece along the pole's line.
+* **Stored form.** Flat typed arrays (`FaceTrimIndex`), indices for references, so they go to a GPU buffer as they are
+  (as float32 there: WGSL has no f64).
+* **Accuracy.** The answer is exact for points farther than `tol` from the loops, horizontally.
+  `test/testPointInFace.cjs` checks it on every face of the primitives and of 507's fixture Booleans against the winding
+  number of a dense polyline of the exact p-curves: 10,000 random points and 1,000 points within 1e-9 of the loops per
+  face, no disagreement away from the loops, and near them only within the tolerance. It prints the table (and writes it
+  as JSON to the file `POINT_IN_FACE_TABLE` names).
+* **Limits.** The test answers in the sheet of the parameter plane where the loops lie: a point is not wrapped by a
+  closed surface's period (the shell's faces are cut at their seams), and where a p-curve strays past the domain's side
+  (fitted near a pole) the region it bounds lies past it too. Loops must not cross. A face whose p-curves are not
+  finite is refused: four faces of 507's fixture A, at the poles of its discs, have such p-curves today (a defect of the
+  shell's p-curves there, not of this test: #435). A face of a surface closed both ways whose loops wrap a period is not
+  handled (none is made today).
+
 ## Export mesh
 
 The result's mesh is the one the Booleans work on: a dense grid per face (`BrepFace.divs`), which the intersection
@@ -536,6 +600,17 @@ parts sharing a face. Three things make them work.
   both have them all. Overlapping pockets, rotated or in a row, close with their exact volume (test "507
   regressions", K); a slot cut as a run of overlapping pockets closes too. (Rotated pockets, whose floors share a
   plane but whose sides cross, closed with #123's edges flush along part of their length.)
+* **Two samples of a stretch within snapping distance (#284).** A countersunk hole (a bore united with a cone whose
+  top lies in the bore's end cap plane) whose caps straddle a window's rounded corner: the bore's cap and the cone's
+  top, coplanar, cross the corner's face along one line, and their two branches with it lie along each other. Each
+  takes the other's points along the stretch, but not a point within snapping distance (50 weld tolerances) of one of
+  its own, and two samples traced each on its own can fall that close (1.2e-4 mm apart, on the batten bracket at
+  t = 6): the corner's face had both, the bore's cap only one, and the union was open there. Of two such samples, the
+  later branch now takes the earlier one's in place of its own (an inner sample of its branch alone, not an end, a
+  corner or a point on a seam; never on a trim, a branch along an edge of a solid made from a shell): both branches have the same points along the stretch. Nothing is welded:
+  both samples lie on the same exact line, and only one of them is kept. Test `testBattenBracketBoolean.cjs`, fault 2:
+  the bracket's profile less its window and four holes closes at t from 2 to 8, kd = 0.4, rw = 2, L = 50 and 60, with
+  its exact volume against the closed form to 1e-6.
 * **Short runs along an edge (#120).** Three pockets along an arc, each overlapping the next: where the third one's
   floor meets the first one's side, two corners (the second's and the third's edges crossing that side) lie close
   together, and the branch of the first one's side with the third one's floor has a run of two points between them,
@@ -691,7 +766,13 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
   notch across a rim). The meshes may stop such an arc short of the rim, with neither end on a side yet: ends more
   than two steps apart close a branch only if extending it at both ends, by less than half the gap, does not reach a
   side of a domain (#95; the wrong loop's closing chord cut across the notch's wall, and a notch on the disc's seam
-  failed to place its seam crossing).
+  failed to place its seam crossing). Whether an end lies on a side is read at the meshes' last point, refined, even
+  where that point is not kept for being within a fifth of a step of the one before it: the batten bracket's window
+  has corners rounded by 1 mm, each meeting the profile's caps in an arc 1.9 mm long, against cap cells 7.6 mm across
+  at L = 140. The arc's end on the corner's side was dropped that way, the arc was taken for a loop, neither cap was
+  cut, and the difference opened from L = 120 to 190 (#284, test `testBattenBracketBoolean.cjs`). A polyline that
+  comes back to its first point is a loop, and its end is read at the last point kept, as before: the copy of its first
+  point, refined onto a cylinder's seam, would otherwise open two equal cylinders' ellipses (#240).
   `certify: true` (a Boolean option, or a model document's flag) runs `IntersectionCertificate.check` (below) on
   every pair of faces that meet. It is off by default because it costs a fraction of a second per pair. Pairs it
   leaves unresolved, near tangency, are where a missed loop could still hide.

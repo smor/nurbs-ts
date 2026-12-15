@@ -1,7 +1,6 @@
-import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { createStage } from "@nurbs-ts/draw-three";
+import { frame as frameOf } from "./frame.js";
+import { binarySTL } from "./stl.js";
 
 declare const WORKER_SOURCE : string;
 
@@ -214,61 +213,23 @@ function buildParams() : Record<string, number | string> {
 
 const remember = () => { try { localStorage.setItem( "verb-playground", JSON.stringify( { current, values, mode, machine } ) ); } catch (e) { /* ignore */ } };
 
-// ---------- three.js view ----------
+// ---------- the 3D view ----------
+// drawn by the drawing adapter (#195): a sun that casts soft shadows on a floor, a clear-coated material, damped orbit
+// controls, a frame drawn every frame
 const canvas = $( "view" ) as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer( { canvas, antialias : true, alpha : true } );
-renderer.setPixelRatio( Math.min( window.devicePixelRatio, 2 ) );
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator( renderer ).fromScene( new RoomEnvironment(), 0.04 ).texture;
-const camera = new THREE.PerspectiveCamera( 35, 1, 1, 5000 );
-camera.up.set( 0, 0, 1 );
-const controls = new OrbitControls( camera, canvas );
-controls.enableDamping = true;
-const sun = new THREE.DirectionalLight( 0xffffff, 1.4 );
-sun.position.set( 200, -300, 500 );
-sun.castShadow = true;
-sun.shadow.mapSize.set( 2048, 2048 );
-scene.add( sun, sun.target );
-const material = new THREE.MeshPhysicalMaterial( { color : 0x3f9c95, roughness : 0.18, metalness : 0.0, clearcoat : 1, clearcoatRoughness : 0.08, side : THREE.DoubleSide } );
-const mesh = new THREE.Mesh( new THREE.BufferGeometry(), material );
-mesh.castShadow = true;
-scene.add( mesh );
-const floor = new THREE.Mesh( new THREE.CircleGeometry( 1, 64 ), new THREE.ShadowMaterial( { opacity : 0.18 } ) );
-floor.receiveShadow = true;
-scene.add( floor );
+const view3d = createStage( canvas, { maxPixelRatio : 2, fov : 35, near : 1, far : 5000, damping : true,
+    light : { kind : "sun", intensity : 1.4, position : [200, -300, 500], shadowMapSize : 2048, floorOpacity : 0.18 } } );
+const MATERIAL = { kind : "physical", color : "#3f9c95", roughness : 0.18, metalness : 0.0, clearcoat : 1, clearcoatRoughness : 0.08 } as const;
+view3d.mesh( "model", "main", { position : new Float32Array( 0 ) }, MATERIAL );
 let framed = "";
 
-function resize() {
-    const r = canvas.parentElement!.getBoundingClientRect();
-    renderer.setSize( r.width, r.height, false );
-    camera.aspect = r.width / Math.max( r.height, 1 );
-    camera.updateProjectionMatrix();
-}
-new ResizeObserver( resize ).observe( canvas.parentElement! );
-renderer.setAnimationLoop( () => { controls.update(); renderer.render( scene, camera ); } );
-
 function frame( force : boolean ) {
-    const g = mesh.geometry;
-    g.computeBoundingSphere();
-    const bs = g.boundingSphere!;
-    g.computeBoundingBox();
-    floor.position.set( bs.center.x, bs.center.y, g.boundingBox!.min.z - 0.01 );
-    floor.scale.setScalar( bs.radius * 3 );
-    sun.target.position.copy( bs.center );
-    sun.position.copy( bs.center ).add( new THREE.Vector3( 0.25, -0.35, 1 ).normalize().multiplyScalar( bs.radius * 4 ) );
-    const sc = sun.shadow.camera;
-    sc.left = sc.bottom = -bs.radius * 1.5; sc.right = sc.top = bs.radius * 1.5; sc.near = 1; sc.far = bs.radius * 8;
-    sc.updateProjectionMatrix();
+    const b = view3d.bounds( "model" );
+    if (b == null) return;
+    view3d.shadows( { center : b.sphere.center, radius : b.sphere.radius, floorZ : b.box.min[2] } );
     if (!force && framed == current) return;
     framed = current;
-    controls.target.copy( bs.center );
-    const vfov = THREE.MathUtils.degToRad( camera.fov );
-    const hfov = 2 * Math.atan( Math.tan( vfov / 2 ) * camera.aspect );
-    const d = bs.radius / Math.sin( Math.min( vfov, hfov ) / 2 ) * 1.05;
-    camera.position.copy( bs.center ).add( new THREE.Vector3( 0.55, -0.75, 0.42 ).normalize().multiplyScalar( d ) );
+    view3d.camera( frameOf( b.sphere, view3d.fov(), view3d.aspect() ) );
 }
 
 // ---------- worker ----------
@@ -307,14 +268,8 @@ worker.onmessage = (e : MessageEvent) => {
         }
         showError( r.message ); return;
     }
-    const indexed = new THREE.BufferGeometry();
-    indexed.setAttribute( "position", new THREE.BufferAttribute( r.pos, 3 ) );
-    indexed.setIndex( new THREE.BufferAttribute( r.idx, 1 ) );
     // smooth shading, but keep sharp edges (rims, hole edges) sharp
-    const g = toCreasedNormals( indexed, Math.PI / 5 );
-    indexed.dispose();
-    mesh.geometry.dispose();
-    mesh.geometry = g;
+    view3d.mesh( "model", "main", { position : r.pos, index : r.idx, crease : Math.PI / 5 }, MATERIAL );
     lastPos = r.pos; lastIdx = r.idx;
     stepReady = r.fine && r.stats.step; certified = r.certified === true;
     frame( false );
@@ -464,23 +419,6 @@ $( "shuffle" ).addEventListener( "click", () => {
 
 $( "recenter" ).addEventListener( "click", () => frame( true ) );
 
-function binarySTL() : Uint8Array {
-    const pos = lastPos!, idx = lastIdx!;
-    const n = idx.length / 3;
-    const buf = new ArrayBuffer( 84 + n * 50 );
-    const dv = new DataView( buf );
-    dv.setUint32( 80, n, true );
-    let o = 84;
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nr = new THREE.Vector3();
-    for (let i = 0; i < n; i++) {
-        a.fromArray( pos, idx[3*i] * 3 ); b.fromArray( pos, idx[3*i+1] * 3 ); c.fromArray( pos, idx[3*i+2] * 3 );
-        nr.subVectors( b, a ).cross( c.clone().sub( a ) ).normalize();
-        for (const v of [nr, a, b, c]) { dv.setFloat32( o, v.x, true ); dv.setFloat32( o + 4, v.y, true ); dv.setFloat32( o + 8, v.z, true ); o += 12; }
-        o += 2;
-    }
-    return new Uint8Array( buf );
-}
-
 // A zip of stored (uncompressed) files. The artifact viewer only lets pages save common formats, and .stl and .step
 // are not among them, so there they travel inside a zip; several STEP files (the appliance's parts) always do.
 function crc32( data : Uint8Array ) : number {
@@ -555,7 +493,7 @@ const slug = () => MODELS[current].name.toLowerCase().replace( / /g, "-" );
 
 $( "save" ).addEventListener( "click", () => {
     if (!lastPos) return;
-    saveFiles( slug() + "-stl", [{ name : slug() + ".stl", data : binarySTL(), type : "model/stl" }] );
+    saveFiles( slug() + "-stl", [{ name : slug() + ".stl", data : binarySTL( lastPos, lastIdx! ), type : "model/stl" }] );
 } );
 
 $( "saveStep" ).addEventListener( "click", () => {
@@ -580,5 +518,4 @@ $( "prove" ).addEventListener( "click", () => request( true, true ) );
 
 renderControls();
 renderMode();
-resize();
 request( false );

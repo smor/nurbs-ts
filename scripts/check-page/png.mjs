@@ -109,3 +109,124 @@ export function diff(a, b) {
 	}
 	return { count, image: { width: a.width, height: a.height, rgba } };
 }
+
+/**
+ * The largest channel difference, in levels of 255, that a pixel may have: the owner's rule (a),
+ * issuecomment-7679926338 on #195. A pixel whose difference is above it always fails. Fixed in #195's first pull request,
+ * before any picture of the drawing adapter exists; a later change to it is the owner's to make.
+ */
+export const LEVELS = 4;
+
+/**
+ * The smallest channel step, in levels of 255, between a pixel and one of its 8 neighbours that makes it an edge pixel
+ * (in the picture before or in the picture after). A silhouette or a crease drawn on a face is a step of tens of levels;
+ * a shaded face changes by a few levels from one pixel to the next. Chosen in #195's first pull request (03-01, PD-2),
+ * before any picture of the drawing adapter exists, and fixed there.
+ */
+export const EDGE_STEP = 24;
+
+/** The radius, in pixels, of the red ring drawn around each failing pixel in the rule's picture. */
+const RING = 6;
+
+/**
+ * The owner's pixel rule (a) on #195 (issuecomment-7679926338), computed: "at most 4 levels out of 255, and only on
+ * 1-pixel edges; with the same renderer, the target is 0 pixels". For each pixel, `d` is the largest absolute difference
+ * over its four channels (R, G, B, A). A pixel with `d` above 0 differs; it fails when any of these holds:
+ * - `d` is above `LEVELS` (`over`);
+ * - it is not an edge pixel (`offEdge`): an edge pixel is one whose largest channel step to any of its 8 neighbours is at
+ *   least `EDGE_STEP`, in the picture before or in the picture after;
+ * - it is one of the four pixels of a 2 by 2 square of differing pixels (`wide`): a line one pixel wide, straight,
+ *   diagonal or stepped, holds no such square, so a difference wider than a 1-pixel edge is caught.
+ * A differing pixel that fails none of them is `faint`. The verdict is strict: the pair passes only when `over`,
+ * `offEdge` and `wide` are all 0 (`failing` counts the pixels that fail, once each). Passing is not the aim: the target
+ * is 0 differing pixels (`differing`, D-31), and a pair that differs at all carries a written cause on the check page.
+ *
+ * Returns `{ differing, over, offEdge, wide, faint, pass, failing, pixels, image }`: `pixels` lists every differing pixel
+ * as `{ x, y, d, edge, wide }`; `image` is the after picture faded to a quarter of its contrast on white (as `diff`
+ * fades it), each faint pixel in blue and each failing pixel in red with a red ring of radius 6 pixels around it.
+ * Refuses pictures of different sizes.
+ */
+export function compareRule(before, after) {
+	if (before.width !== after.width || before.height !== after.height) throw new Error(`the pictures differ in size: ${before.width} by ${before.height} and ${after.width} by ${after.height}`);
+	const { width: w, height: h } = after, A = before.rgba, B = after.rgba;
+	const d = new Uint8Array(w * h);
+	for (let p = 0; p < w * h; p++) {
+		let m = 0;
+		for (let k = 0; k < 4; k++) m = Math.max(m, Math.abs(A[p * 4 + k] - B[p * 4 + k]));
+		d[p] = m;
+	}
+	const step = (P, p, q) => Math.max(Math.abs(P[p * 4] - P[q * 4]), Math.abs(P[p * 4 + 1] - P[q * 4 + 1]), Math.abs(P[p * 4 + 2] - P[q * 4 + 2]), Math.abs(P[p * 4 + 3] - P[q * 4 + 3]));
+	const edgeAt = (x, y) => {
+		const p = y * w + x;
+		for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+			const nx = x + dx, ny = y + dy;
+			if ((dx === 0 && dy === 0) || nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+			const q = ny * w + nx;
+			if (step(A, p, q) >= EDGE_STEP || step(B, p, q) >= EDGE_STEP) return true;
+		}
+		return false;
+	};
+	const wide = new Uint8Array(w * h);
+	for (let y = 0; y + 1 < h; y++) for (let x = 0; x + 1 < w; x++) {
+		const p = y * w + x;
+		if (d[p] > 0 && d[p + 1] > 0 && d[p + w] > 0 && d[p + w + 1] > 0) wide[p] = wide[p + 1] = wide[p + w] = wide[p + w + 1] = 1;
+	}
+	const pixels = [], fail = [];
+	let over = 0, offEdge = 0, wideCount = 0, faint = 0;
+	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+		const p = y * w + x;
+		if (d[p] === 0) continue;
+		const edge = edgeAt(x, y), isWide = wide[p] === 1;
+		pixels.push({ x, y, d: d[p], edge, wide: isWide });
+		if (d[p] > LEVELS) over++;
+		if (!edge) offEdge++;
+		if (isWide) wideCount++;
+		if (d[p] > LEVELS || !edge || isWide) fail.push(p); else faint++;
+	}
+	const rgba = new Uint8Array(w * h * 4);
+	for (let p = 0; p < w * h; p++) {
+		for (let k = 0; k < 3; k++) rgba[p * 4 + k] = 191 + (B[p * 4 + k] >> 2);
+		rgba[p * 4 + 3] = 255;
+	}
+	const paint = (p, r, g, b) => { rgba[p * 4] = r; rgba[p * 4 + 1] = g; rgba[p * 4 + 2] = b; };
+	for (const px of pixels) paint(px.y * w + px.x, 0, 90, 220);
+	for (const p of fail) {
+		const cx = p % w, cy = (p - cx) / w;
+		for (let y = Math.max(0, cy - RING - 1); y <= Math.min(h - 1, cy + RING + 1); y++) for (let x = Math.max(0, cx - RING - 1); x <= Math.min(w - 1, cx + RING + 1); x++) {
+			const r = Math.hypot(x - cx, y - cy);
+			if (r >= RING - 0.5 && r < RING + 0.5) paint(y * w + x, 220, 0, 0);
+		}
+	}
+	for (const p of fail) paint(p, 220, 0, 0);
+	return { differing: pixels.length, over, offEdge, wide: wideCount, faint, pass: fail.length === 0, failing: fail.length, pixels, image: { width: w, height: h, rgba } };
+}
+
+/**
+ * The four hand-made pairs that show rule (a) at work, shared by the tests and the check page: 32 by 32 pictures of a
+ * mid-grey square (level 128, from pixel 8 to pixel 23 in both directions) on white. Each pair is `{ id, title, before,
+ * after }`:
+ * 1. `edge`: the square's right silhouette (column 23) 2 levels lighter, on that column only;
+ * 2. `band`: a band 2 pixels wide (columns 14 and 15, rows 10 to 21) 3 levels lighter, inside the square;
+ * 3. `over`: one pixel inside the square (16, 16) 5 levels lighter;
+ * 4. `patch`: a 4 by 4 patch (columns and rows 11 to 14) 1 level lighter, inside the square.
+ */
+export function ruleDemo() {
+	const N = 32;
+	const square = () => {
+		const rgba = new Uint8Array(N * N * 4).fill(255);
+		for (let y = 8; y <= 23; y++) for (let x = 8; x <= 23; x++) rgba.fill(128, (y * N + x) * 4, (y * N + x) * 4 + 3);
+		return { width: N, height: N, rgba };
+	};
+	const changed = (cells, by) => {
+		const pic = square();
+		for (const [ x, y ] of cells) pic.rgba.fill(128 + by, (y * N + x) * 4, (y * N + x) * 4 + 3);
+		return pic;
+	};
+	const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+	return [
+		{ id: 'edge', title: 'A faint 1-pixel edge difference', before: square(), after: changed(range(8, 23).map(y => [ 23, y ]), 2) },
+		{ id: 'band', title: 'A difference 2 pixels wide', before: square(), after: changed(range(10, 21).flatMap(y => [ [ 14, y ], [ 15, y ] ]), 3) },
+		{ id: 'over', title: 'One pixel 5 levels off', before: square(), after: changed([ [ 16, 16 ] ], 5) },
+		{ id: 'patch', title: 'A faint patch inside a face', before: square(), after: changed(range(11, 14).flatMap(y => range(11, 14).map(x => [ x, y ])), 1) },
+	];
+}

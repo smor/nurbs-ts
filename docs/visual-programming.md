@@ -84,9 +84,12 @@ come from.
   Parametric Models in the Practice of Architecture*, PhD thesis, RMIT, 2013. Large Grasshopper models become
   unreadable without clusters and naming; modular ones are understood and changed faster. The case for groups from
   the first version.
-* **Incremental rebuilds.** A. Mokhov, N. Mitchell, S. Peyton Jones, "Build systems à la carte", *ICFP* 2018:
-  `Model`'s cache is a build system with constructive traces keyed by content hashes, the strongest kind (it allows
-  early cut-off: a node whose inputs changed but whose result did not stops the rebuild). M. A. Hammer et al.,
+* **Incremental rebuilds.** A. Mokhov, N. Mitchell, S. Peyton Jones, "Build systems à la carte: theory and
+  practice", *JFP* 30, 2020 (the journal version of their *ICFP* 2018 paper; the sections below are the journal's):
+  `Model`'s cache is a build system with *deep* constructive traces: a feature's key hashes its type, its resolved
+  values and its inputs' keys, not their results. That is the Nix/Buck row of the paper's Table 2, which has no early
+  cut-off (§5.4): an edit that changes an upstream value but not its solid still rebuilds everything below it. Early
+  cut-off needs the results' hashes in the keys (§5.3, §7.3; `docs/research/best-of-the-science.md`, §4.2; #358). M. A. Hammer et al.,
   "Adapton: composable, demand-driven incremental computation", *PLDI* 2014: demand-driven, so only what the
   viewport shows is computed.
 * **Persistent naming**, already cited in `docs/model.md` (Kripac 1997; Capoyleas, Chen, Hoffmann 1996): it is what
@@ -295,8 +298,9 @@ What changes from version 1, and why none of it gets in the way of hierarchy:
   function. The editor's palette, the document validator and the evaluator read the same table. `Catalog.ENTRIES`
   and `Nodes` generate their entries.
 * **Pull evaluation with content hashes.** The output (or any node the viewport shows) pulls its inputs; each node's
-  hash covers its type, resolved values and its inputs' hashes; a hit in the cache is returned as is. Early cut-off:
-  a node whose recomputed result has the same hash as before stops the rebuild there.
+  hash covers its type, resolved values and its inputs' hashes; a hit in the cache is returned as is. Early cut-off
+  (a node whose recomputed result has the same hash as before stops the rebuild there) is not built yet: it needs
+  the results' hashes in the keys, above.
 * **CSG stays one Boolean per tree.** Boolean nodes pass a CSG expression downstream rather than a cut solid, and
   the evaluator compiles a connected run of them into one N-ary Boolean, as `Model` does now. A node that needs the
   boundary (round, shell, STEP, a face query) forces it.
@@ -467,7 +471,7 @@ Graph.compile( doc );         // the version 1 model document it runs
   * **Painted band** and **Painted motif**: paint between two heights given as fractions of the solid's own height (0
     the foot, 1 the top), round its vertical axis. A motif is a meander, waves, a zigzag, dots, rays or a chequer,
     repeated `count` times round.
-  * The 3D view (`editor/looks.ts`) groups each mesh's triangles by what they wear, gives each group a physical
+  * The 3D view (`packages/draw-three/src/Looks.ts` since #195; `editor/looks.ts` keeps the presets) groups each mesh's triangles by what they wear, gives each group a physical
     material, and draws paint and grain in its shader, in the solid's own coordinates (its angle round the axis, its
     height). The view is tone-mapped (ACES filmic). The pottery collection is dressed by
     `scripts/ceramic-looks.mjs`: a material for each vessel's ware as AIPPD records it (impasto, fine clay,
@@ -481,11 +485,11 @@ Graph.compile( doc );         // the version 1 model document it runs
   node deleted with its wires) is one step, a slider drag is one step while it keeps moving (`COALESCE_MS`), moving
   nodes and Open and New are steps too, and the last 200 are kept. Ctrl+Z or Cmd+Z, and Shift+Ctrl+Z, Cmd+Shift+Z or
   Ctrl+Y, or the toolbar's buttons; a text field keeps its own undo while it has the focus.
-* **Wire types (#175).** A wire carries one of 13 types (point, vector, plane, domain, curve, surface, solid, mesh,
+* **Wire types (#175).** A wire carries one of 15 types (point, vector, plane, domain, curve, sketch, region, surface, solid, mesh,
   number, integer, boolean, text, colour), listed with their JSON forms, the conversions and every limit in
   [formats.md, Wire types](formats.md#wire-types). In the editor:
   * **Colour and label.** Colour says the kind, in five families: numbers (number, integer, domain, boolean, orange as
-    before), placement (point, vector, plane, indigo), curves (teal), surfaces and solids (surface, solid, mesh, grey
+    before), placement (point, vector, plane, indigo), curves (curve, sketch and region, teal), surfaces and solids (surface, solid, mesh, grey
     as before) and text and colour (raspberry). The label after a port names its type (a number's and a solid's
     look as they always did), there is one dot per port, and a wire in the family colour; after Blender's sockets and
     Grasshopper's. Within a family only the label tells the types apart. The Port types button lists all of them.

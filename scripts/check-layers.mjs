@@ -14,6 +14,16 @@
 // import by name, and which folders of the library's src/ it may import by path. It reads those from the library's
 // build (`../../../dist/core/…`), the path that also works from the package's own dist/ at run time. Which folders of
 // the library may import a workspace package is PACKAGE_USERS; no file of the library reaches into packages/ by path.
+// Since #323 the packages are bundled into the library's dist/ and published under its own name (`nurbs-ts/sketch`, an
+// entry of package.json's exports): src/ imports a workspace package through that self-reference, which counts as the
+// package for PACKAGE_USERS and is not a dependency; its bare scoped name would not resolve once the library is installed.
+//
+// The third walk (#195): only the drawing adapter imports three.js. It reads every source file of the apps (editor/,
+// viewer/, playground/), the tools (scripts/), the tests (test/) and every package's tests (packages/<name>/test), .js,
+// .jsx, .mjs and .cjs files too, and refuses a three.js import (any sub-path) outside packages/draw-three/ unless the file is
+// named in scripts/three-imports.json: under `allowed`, with its reason, or under `notYetMoved`, an app file that a later
+// pull request moves onto the adapter. A named file that is missing, or imports no three.js any more, is refused by
+// name, so the list cannot rot into a wider rule; `npm run ratchets` holds `notYetMoved` to shrinking only.
 //
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 
@@ -63,11 +73,14 @@ const SCENE_ALLOWED = ["core/Fdlibm.ts"];
 const PACKAGES = {
     constraints : { name : "@nurbs-ts/constraints", packages : [], library : [] }, // the solver's numeric core: imports nothing
     sketch : { name : "@nurbs-ts/sketch", packages : ["@nurbs-ts/constraints"], library : ["core", "eval"] },
+    // the drawing adapter (#195): the only module that imports three.js; it draws plain data and reads no library file
+    "draw-three" : { name : "@nurbs-ts/draw-three", packages : ["three"], library : [] },
 };
 // the folders of the library's src/ that may import a workspace package by name
 const PACKAGE_USERS = {
     "@nurbs-ts/constraints" : [],
     "@nurbs-ts/sketch" : ["model"], // the sketch node (#323)
+    "@nurbs-ts/draw-three" : [], // the library never draws: only the apps import the adapter
 };
 const WORKSPACE = Object.values( PACKAGES ).map( p => p.name );
 const slash = p => p.split( "\\" ).join( "/" );
@@ -82,7 +95,19 @@ function files( dir ) {
 }
 
 // the runtime dependencies: the only packages src/ may import (the scene imports none)
-const DEPENDENCIES = Object.keys( JSON.parse( readFileSync( resolve( SRC, "..", "package.json" ), "utf8" ) ).dependencies ?? {} );
+const MANIFEST = JSON.parse( readFileSync( resolve( SRC, "..", "package.json" ), "utf8" ) );
+const DEPENDENCIES = Object.keys( MANIFEST.dependencies ?? {} );
+
+// the library's self-references to its bundled workspace packages (#323): `<name>/<folder>` -> the package of that folder,
+// for a folder of PACKAGES that package.json exports as `./<folder>`
+const SELF = Object.fromEntries( Object.entries( PACKAGES )
+    .filter( ( [folder] ) => MANIFEST.exports?.[`./${folder}`] != null )
+    .map( ( [folder, p] ) => [`${MANIFEST.name}/${folder}`, p.name] ) );
+
+// the script kind TypeScript's parser reads a file as, from its extension: TSX for .tsx, JavaScript for .js, .mjs and
+// .cjs, JSX for .jsx (so that a require call, a dynamic import and an export from are all found there), TypeScript otherwise
+const kindOf = file => file.endsWith( ".tsx" ) ? ts.ScriptKind.TSX : file.endsWith( ".jsx" ) ? ts.ScriptKind.JSX
+    : /\.(m|c)?js$/.test( file ) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
 
 // Every module specifier of a file, with its offset, read by TypeScript's own parser (typescript is a devDependency): a
 // static import or export with `from`, a bare side-effect import, `import x = require( "…" )`, a dynamic import call, an
@@ -92,7 +117,7 @@ const DEPENDENCIES = Object.keys( JSON.parse( readFileSync( resolve( SRC, "..", 
 // the imports after such a regex literal and a require inside a template string, #194.)
 function specifiers( src, file ) {
     // a .tsx file is parsed as TSX, so an import inside JSX (`<p>{import( "three" )}</p>`) is read too
-    const sf = ts.createSourceFile( file, src, ts.ScriptTarget.Latest, true, file.endsWith( ".tsx" ) ? ts.ScriptKind.TSX : ts.ScriptKind.TS );
+    const sf = ts.createSourceFile( file, src, ts.ScriptTarget.Latest, true, kindOf( file ) );
     const out = [];
     const add = n => { if (n != null && ts.isStringLiteralLike( n )) out.push( { spec : n.text, index : n.getStart( sf ) + 1 } ); };
     const visit = n => {
@@ -127,6 +152,14 @@ for (const file of files( SRC )) {
         const line = src.slice( 0, index ).split( "\n" ).length;
         if (!spec.startsWith( "." )) {
             const pkg = packageOf( spec );
+            if (pkg == MANIFEST.name) {
+                const own = SELF[spec];
+                if (own == null)
+                    errors.push( `${rel}:${line} imports "${spec}": the library names itself only to import a bundled workspace package (${either( Object.keys( SELF ) )}, docs/packages.md)` );
+                else if (!PACKAGE_USERS[own].includes( layer ))
+                    errors.push( `${rel}:${line} imports the workspace package "${own}" (as "${spec}"): the folders of src/ that may import it: ${either( PACKAGE_USERS[own] )} (docs/packages.md)` );
+                continue;
+            }
             if (WORKSPACE.includes( pkg ) && spec != pkg)
                 errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
             else if (WORKSPACE.includes( pkg ) && !PACKAGE_USERS[pkg].includes( layer ))
@@ -171,7 +204,8 @@ for (const dir of packageDirs) {
                 const pkg = packageOf( spec );
                 if (!rules.packages.includes( pkg ))
                     errors.push( `${rel}:${line} imports the package "${pkg}": the packages ${rules.name} may import: ${either( rules.packages )} (docs/packages.md)` );
-                else if (spec != pkg)
+                // a workspace package by its bare name; a package from outside the workspace (three) by any of its paths
+                else if (WORKSPACE.includes( pkg ) && spec != pkg)
                     errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
                 continue;
             }
@@ -191,9 +225,49 @@ for (const dir of packageDirs) {
     }
 }
 
+// the third walk: three.js only in the drawing adapter and the files scripts/three-imports.json names (#195)
+const THREE_LIST = "scripts/three-imports.json";
+const ADAPTER = "packages/draw-three/";
+const APP_DIRS = ["editor", "viewer", "playground", "scripts", "test", ...packageDirs.map( d => `packages/${d}/test` )]
+    .filter( d => existsSync( resolve( ROOT, d ) ) );
+// not read: installed and built files, and the layer check's own test inputs
+const skipped = rel => /(^|\/)(node_modules|dist)(\/|$)/.test( rel ) || rel.startsWith( "test/fixtures/layers/" );
+function sources( dir ) {
+    return readdirSync( dir ).flatMap( f => {
+        const p = join( dir, f );
+        if (skipped( slash( relative( ROOT, p ) ) )) return [];
+        return statSync( p ).isDirectory() ? sources( p ) : /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test( p ) ? [p] : [];
+    } );
+}
+let threeList = null;
+try {
+    const parsed = JSON.parse( readFileSync( resolve( ROOT, THREE_LIST ), "utf8" ) );
+    threeList = { allowed : parsed.allowed ?? {}, notYetMoved : parsed.notYetMoved ?? {} };
+} catch (e) {
+    errors.push( `${THREE_LIST}: missing or not JSON (${e.message.split( "\n" )[0]}); it names the files outside packages/draw-three that may import three.js (docs/packages.md)` );
+}
+const listed = threeList == null ? [] : [...Object.keys( threeList.allowed ), ...Object.keys( threeList.notYetMoved )];
+const importsThree = new Set();
+for (const file of APP_DIRS.flatMap( d => sources( resolve( ROOT, d ) ) )) {
+    const rel = slash( relative( ROOT, file ) );
+    const src = readFileSync( file, "utf8" );
+    for (const { spec, index } of specifiers( src, file )) {
+        if (spec.startsWith( "." ) || packageOf( spec ) != "three") continue;
+        importsThree.add( rel );
+        if (rel.startsWith( ADAPTER ) || listed.includes( rel )) continue;
+        const line = src.slice( 0, index ).split( "\n" ).length;
+        errors.push( `${rel}:${line} imports three.js ("${spec}"): only the drawing adapter, packages/draw-three, imports three.js; a file outside it needs a reason in ${THREE_LIST} (docs/packages.md)` );
+    }
+}
+for (const rel of listed) {
+    if (!existsSync( resolve( ROOT, rel ) )) errors.push( `${rel}: named in ${THREE_LIST} but missing` );
+    else if (!importsThree.has( rel )) errors.push( `${rel}: named in ${THREE_LIST} but imports no three.js any more: take it off the list` );
+}
+
 if (errors.length > 0) {
     console.error( errors.join( "\n" ) );
     console.error( `\n${errors.length} layering violation(s).` );
     process.exit( 1 );
 }
 console.log( "Layering: every import in src/ and packages/ follows docs/packages.md." );
+console.log( `three.js: imported only by the drawing adapter and the ${listed.length} files named in ${THREE_LIST} (${Object.keys( threeList?.notYetMoved ?? {} ).length} not yet moved).` );

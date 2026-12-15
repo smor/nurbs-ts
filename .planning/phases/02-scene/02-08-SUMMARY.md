@@ -178,6 +178,10 @@ pottery shelf's edit 3.5 s in the browser against 15.3 s on main.
    down: it cancels a worker's periodic collection when both browsers have one (run 16's pattern), but not when only one
    does (6 and 5 of 11 runs, so one order's median still lands on the slow side), and it splits every 3rd run unevenly
    (7 and 1). Stated as a limit in docs/check-pages.md, the code and a test.
+   *Correction, 2026-12-13 (CodeRabbit on #361):* run 17, above, contradicts "it cancels a worker's periodic
+   collection when both browsers have one": both workers collected every 2nd edit there, out of step, and the two
+   orders still read -8.31% and -54.64%. The order cancelled run 16's pattern, not every case where both workers
+   collect periodically. The draft PR body (02-08-pr-body.draft.md) repeats the claim; this line corrects both.
 7. **[Rule 1] gate:fast red at 1ee09a3** (30 noUncheckedIndexedAccess errors from 71058ad): fixed in 6565014 and
    1c5e0f5 with the same bits; one generic reader had made the box's edges 4.4 ms against 2.9.
 8. **The predictable schedule overstates allocation costs** in Node (FaceEdges 2.83 ms against 0.92 under V8's own),

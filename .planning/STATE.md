@@ -3,18 +3,19 @@ gsd_state_version: "1.0"
 milestone: v1.0
 milestone_name: One engine, one view
 status: between phases
-stopped_at: Completed 02-08-PLAN.md again with the final tables (review, push, PR and publishing left to the coordinator)
-last_updated: "2026-12-13T11:35:00.000Z"
-last_activity: 2026-12-10
-last_activity_desc: Phase 02 execution started
+stopped_at: Phase 3 re-planned after the owner narrowed it on 2026-12-14 (4 plans, 03-01 to 03-04; not started)
+last_updated: "2026-12-13T19:00:00.000Z"
+last_activity: 2026-12-14
+last_activity_desc: Phase 3 (Drawing adapter, #195) re-planned to the adapter alone on today's WebGL renderer: 4 plans, one PR each (WebGPU to #389, add-ons to #390)
 state_head: e0995b1df476ab10156c07f5a52dfcdf9acb6581
 progress:
   total_phases: 7
-  completed_phases: 2
-  total_plans: 8
-  completed_plans: 20
-current_phase: null
-current_phase_name: Scene
+  completed_phases: 3
+  # plan counts are of the phases planned on main (1, 2, 3 and 4: 10 + 8 + 4 + 10); phase 7's plans are on claude/66-phase7-plan
+  total_plans: 32
+  completed_plans: 28
+current_phase: 3
+current_phase_name: Drawing adapter
 ---
 
 # Project State
@@ -24,15 +25,16 @@ current_phase_name: Scene
 See: .planning/PROJECT.md (updated 2026-11-30)
 
 **Core value:** 507 builds its parts through the engine package, and the editor and the viewer draw through the one adapter with no visible change, while every result stays exact, deterministic and manifold.
-**Current focus:** Phase 02 — Scene
+**Current focus:** between phases. Phase 3 (Drawing adapter, #195) is the only phase left on the closing test's path; phase 7 (#66) has plans 07-01 and 07-02 in PR #276.
 
 ## Current Position
 
-Phases 1 (Engine package, #193) and 4 (Wire types, #175) are done: 20 of 20 plans.
-Phases 2, 3, 5, 6 and 7 are not started, and none is planned yet. 2 needs 1 (done); 3 needs 2.
-Last activity: 2026-12-10 — Phase 02 execution started
+Phases 1 (Engine package, #193), 2 (Scene, #194) and 4 (Wire types, #175) are done: 28 of 28 plans (10 + 8 + 10).
+Phase 3 (#195) is planned: 4 plans in `.planning/phases/03-drawing-adapter/`, one PR each, not started (re-planned 2026-12-14 after the owner narrowed it to the adapter alone on today's WebGL renderer; WebGPU and TSL to #389, add-ons to #390). Phases 5 and 6 are not started or planned. Phase 7 (#66) is planned on `claude/66-phase7-plan`, with 07-01 and
+07-02 in PR #276. 3 needs 2 (done).
+Last activity: 2026-12-14 — Phase 3 re-planned (#195): 4 plans, after the owner's narrowing; before that 2026-12-13, Phase 3 planned in 7 plans and Phase 2 done (#295, #301, #308, #349)
 
-Progress: 2 of 7 phases [███░░░░░░░] 29%
+Progress: 3 of 7 phases [████░░░░░░] 43%
 
 ## Performance Metrics
 
@@ -68,7 +70,7 @@ Recent decisions affecting current work:
 
 - [Roadmap]: Seven phases, one per issue of GitHub milestone 1, each landing by its own `claude/<issue>-<slug>` branch and PR to main (the owner, 2026-11-30)
 - [Roadmap]: Platform track 1 → 2 → 3. Phases 4, 5, 6 and 7 have no dependencies and run in parallel with it (roadmap decision)
-- [Roadmap]: The milestone branch holds only `.planning/` notes; `docs/roadmap.md` is not edited by any phase (the owner, 2026-11-30)
+- [Roadmap]: A milestone's phases land on main by PR on short branches, each in its own worktree, and the planning notes land on main too; a milestone branch only when work cannot land in safe pieces (the owner's decision of 2026-12-13, #355, issuecomment-7675190510). It replaces the milestone branch for `.planning/` notes of 2026-11-30, now retired (`archive/milestone-one-engine-one-view`, .planning/README.md). `docs/roadmap.md` is not edited by any phase (the owner, 2026-11-30)
 - [Phase 02]: ENGINE_PROTOCOL 2: result, refine and part replies carry the glTF scene alone; the flat names stay reserved (owner's decision 2026-12-11)
 - [Phase 02]: The engine packs its meshes into reused working buffers (Meshes PackOptions reuse): fresh packed-mesh ArrayBuffers set off V8 full collections that cost the pottery edit about 1.5 s
 - [Phase 02]: engine-meshes.json digests are of each reply's scene part, re-derived at 0c8156a anchored on the recorded flat digests
@@ -76,6 +78,7 @@ Recent decisions affecting current work:
 - [Phase 02]: The speed tools time each build in 21 pairs of fresh processes, with --predictable-gc-schedule, a 50 ms pause and a settling edit before each timed edit (Node), and take turns in the Thue-Morse order in the browser (the owner's decision 2026-12-13, issuecomment-7670186422); a self-test (the new build against itself, both orders within 3%) comes before any verdict
 - [Phase 02]: The predictable collection schedule replaced the brief's --single-threaded-gc: it alone removed both order effects (recorded on #194)
 - [Phase 02]: Final tables: Node run 15 at 1c5e0f5, 12 of 12 within 5% and 12 self-tests passing; browser run 17 at d0fdf1d, 32 of 32 within 5%; 32 picture pairs at 0 pixels at 1c5e0f5
+- [Phase 03]: Phase 3 is the adapter alone: `packages/draw-three` on today's WebGL renderer and shaders, a plain-data interface, 0 differing pixels as the goal under rule (a); WebGPU, TSL and the renderer label to milestone 5 (#389), add-ons to milestone 3 (#390) (the owner's decision, 2026-12-14, #195 issuecomment-7689785186)
 
 ### Pending Todos
 
@@ -84,7 +87,6 @@ None yet.
 ### Blockers/Concerns
 
 - #193 and #175 have `ready-for-agent`; the other five do not (checked 2026-11-30). Planning may go ahead; a phase executes only once its issue has the label or the owner says so.
-- [Phase 1]: ENG-09 is checked in smor/507 through a `request` issue and its acceptance probe. Phase 1's PR can land first; ENG-09 stays open until the probe passes on the build 507 uses.
 - [Phases 3, 4]: "No visible change" is read as applying to the existing fixtures; #175's wire colours and shapes are additions. The owner approved this reading with the roadmap, 2026-11-30.
 - [Parallel tracks]: Phases 1 and 4 share the worker messages, and Phases 3, 4 and 6 share the editor's drawing code. The later PR rebases onto the earlier (ROADMAP.md, "Execution tracks").
 - [Phase 4]: Planned with one warning accepted by the owner (2026-11-30): 04-10 Task 2's branch-1 `<automated>` verify counts 4 passing tests without naming them; its acceptance lines 338-339 run each named preview test and require EngineClient, which the orchestrator read as covering it. Two readings to confirm in the PR: a transform's input row changes look (D-12), and an integer from outside counts as a number (D-15).
@@ -153,3 +155,16 @@ Resume file: None
   removed. #230 is to be closed as replaced once #288 is merged.
 - Next: the owner chooses the next phase (2 Scene, 5 Seeds, 6 Materials or 7 BVH); its check is agreed before planning.
 - Still open: #217's title (`rail: "exact"` is taken).
+
+## 2026-12-13
+- **#349 merged** (14:47Z), after #295, #301 and #308 on 2026-12-11. #194 is closed, so phase 2 is done.
+- The owner's decision on #355 (issuecomment-7675190510): phases land on main by PR on short branches, and the
+  planning notes land on main (#361). The milestone branch is retired; its notes and data are under the archive tags
+  (.planning/README.md).
+- ENG-09 and the request to smor/507 are milestone 3's (#227), so they are not a blocker of milestone 1.
+
+## 2026-12-14
+- The owner narrowed phase 3 (#195 issuecomment-7689785186): the adapter alone, on today's WebGL renderer. WebGPU and
+  TSL moved to #389 (milestone 5), add-ons to #390 (milestone 3). Phase 3 re-planned in 4 plans, one PR each: 03-01
+  measure and decide (#169), 03-02 gates only, 03-03 the package and the editor, 03-04 the viewer, the playground and
+  `Fixes #195`. DRW-03, DRW-04, DRW-05, DRW-07 and DRW-09's WebGPU half are marked moved in REQUIREMENTS.md.

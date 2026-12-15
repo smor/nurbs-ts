@@ -2,6 +2,7 @@ var should = require('should');
 var fs = require('fs');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var validator = require('gltf-validator');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
@@ -15,7 +16,7 @@ var budget = require('./support/budget.cjs');
 var root = path.join(__dirname, '..');
 var E, THREE;
 before(function () {
-	var out = esbuild.buildSync({ stdin : { contents : 'export * from "./geometry.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "../packages/draw-three/src/Parts.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
 		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error', external : ['../src/index.js'] });
 	var m = { exports : {} };
 	var req = function (p) { return p == '../src/index.js' ? lib : require(p); };
@@ -162,7 +163,7 @@ describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN
 	});
 
 	it('editor/shelf.ts re-exports the scene\'s layout, so the editor and test/testCeramics.cjs use the moved code', function () {
-		var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'shelf.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'editor', 'shelf.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 		var m = { exports : {} };
 		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 		m.exports.GAP.should.equal(lib.Shelf.GAP);

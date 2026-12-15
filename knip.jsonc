@@ -7,6 +7,9 @@
   "workspaces": {
     ".": {
       "entry": [
+        // the library: package.json's exports name dist/index.js, which knip maps back to src/ through a tsconfig's
+        // outDir and rootDir; tsconfig.json has neither since it reads the packages' sources (#351), the build's has them
+        "src/index.ts",
         "{editor,viewer,playground}/{main.ts,main.tsx,worker.ts}",
         "editor/{components,history,meshes,previews,sample,shelf,storage,values,wires}.ts",
         "editor/controls/math.ts",
@@ -28,6 +31,12 @@
     },
     "packages/*": {
       "entry": [ "test/**/*.cjs" ],
+      "project": [ "src/**/*.ts", "test/**/*.cjs" ]
+    },
+    // the drawing adapter (#195): test/testEditorPreviews.cjs bundles Overlay.ts with esbuild and reads its sizes and
+    // colours, which knip cannot follow
+    "packages/draw-three": {
+      "entry": [ "test/**/*.cjs", "src/Overlay.ts" ],
       "project": [ "src/**/*.ts", "test/**/*.cjs" ]
     }
   },

@@ -3,6 +3,7 @@ coverage.html
 out/
 .idea/
 build/cs/
+build/lib/
 lib-cov
 *.seed
 *.log
@@ -24,3 +25,8 @@ docs/api/
 coverage/
 .c8_output/
 editor/dist/
+
+# the nightly speed table (#371): its builds, the quick reading's merge-base builds, and its records
+/.claude/speed-nightly/
+/.claude/speed-quick/
+/.cache/speed-nightly/

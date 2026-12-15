@@ -55,6 +55,50 @@ describe("verb.solid.SurfaceIntersect", function(){
 		});
 	});
 
+	it("ends a branch that runs into a side lying on the other surface where the two are tangent, on both, at any angle (#446)", function(){
+		// a saddle z = v (u - 0.3) over the unit square, whose side v = 0 is the x axis, lying in the plane z = 0: it
+		// meets the plane along that side and along the line u = 0.3, which reaches the side at (0.3, 0, 0), where the
+		// saddle's normal is the plane's. Every point of the side is on the plane: Newton along it has nothing to converge
+		// to, and turned (so that its system is singular only to rounding) it "converged" at u = 0.106 at 2.7 rad
+		var NSD = verb.core.NurbsSurfaceData;
+		var k = Vec.normalized([0.3, -0.5, 0.8]);
+		[0, 0.3, 1.1, 2.7].forEach(function (angle) {
+			// Rodrigues' rotation about k
+			var R = function (p) {
+				var c = Math.cos(angle), s = Math.sin(angle), x = Vec.cross(k, p), d = Vec.dot(k, p);
+				return [0, 1, 2].map(function (i) { return p[i] * c + x[i] * s + k[i] * d * (1 - c); });
+			};
+			var net = function (rows) { return rows.map(function (r) { return r.map(function (q) { return R(q).concat([1]); }); }); };
+			var saddle = new NSD(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], net([[[0, 0, 0], [0, 1, -0.3]], [[1, 0, 0], [1, 1, 0.7]]]));
+			var plane = new NSD(1, 1, [0, 0, 1, 1], [0, 0, 1, 1], net([[[-1, -1, 0], [-1, 2, 0]], [[2, -1, 0], [2, 2, 0]]]));
+			// the branch along u = 0.3, traced from v = 0.6 down to v = 0.2, a step of 0.2 short of the side
+			var vs = [0.6, 0.4, 0.2];
+			var c = { points : vs.map(function (v) { return R([0.3, v, 0]); }), uvA : vs.map(function (v) { return [0.3, v]; }),
+				uvB : vs.map(function (v) { return [1.3 / 3, (v + 1) / 3]; }), seamA : [0, 0, 0], seamB : [0, 0, 0], closed : false };
+			var out = SurfaceIntersect.extendToEdges({ surface : saddle }, { surface : plane }, c, 0.3, 1e-10);
+			var n = out.points.length, end = out.points[n - 1];
+			n.should.equal(4);
+			Vec.dist(end, R([0.3, 0, 0])).should.be.below(1e-12);
+			out.uvA[n - 1][1].should.equal(0);
+			Math.abs(out.uvA[n - 1][0] - 0.3).should.be.below(1e-12);
+			Vec.dist(Eval.rationalSurfacePoint(plane, out.uvB[n - 1][0], out.uvB[n - 1][1]), end).should.be.below(1e-12);
+			// the normals agree there: the saddle's derivative across the side has no part along the plane's normal
+			var d = Eval.rationalSurfaceDerivatives(saddle, out.uvA[n - 1][0], 0, 1);
+			Math.abs(Vec.dot(d[0][1], R([0, 0, 1])) / Vec.norm(d[0][1])).should.be.below(1e-12);
+			// and the start, 0.4 from the side v = 1, beyond reach, stays where it was
+			Vec.dist(out.points[0], R([0.3, 0.6, 0])).should.equal(0);
+			// a branch that comes in at an angle: z = v (u - 0.3 + v) over u from 0.1 to 1 meets the plane along v = 0 and
+			// along u = 0.3 - v, which reaches the side at (0.3, 0, 0), 0.212 from the branch's end at (0.15, 0.15), while
+			// the side's corner (0.1, 0, 0) is only 0.158 from it: the side's crossing for that branch is the root alone,
+			// not the corner as well
+			var bent = new NSD(1, 2, [0, 0, 1, 1], [0, 0, 0, 1, 1, 1], net([[[0.1, 0, 0], [0.1, 0.5, -0.1], [0.1, 1, 0.8]], [[1, 0, 0], [1, 0.5, 0.35], [1, 1, 1.7]]]));
+			var crossings = SurfaceIntersect.leavesSide(bent, false, 0, 0.05 / 0.9, plane, [1.15 / 3, 1.15 / 3], 1e-10);
+			crossings.length.should.equal(1);
+			Vec.dist(crossings[0].point, R([0.3, 0, 0])).should.be.below(1e-12);
+			Math.abs(crossings[0].t - 0.2 / 0.9).should.be.below(1e-12);
+		});
+	});
+
 	it('splits a loop that crosses a seam into a piece from one side of the domain to the other', function(){
 		var rods = crossingRods(48);
 		var fa = rods[0].faces[0], fb = rods[1].faces[0];
@@ -94,6 +138,8 @@ describe("verb.solid.BrepBoolean", function(){
 			r.report.manifold.genus.should.be.equal(cases[name][2]);
 			r.report.intersectionCurves.should.be.equal(2);
 			r.report.maxCurveError.should.be.lessThan(1e-8);
+			// neighbouring regions agree on their sides: the same across own edges, opposite across a seam (#250)
+			r.report.regionConflicts.should.be.equal(0);
 			var m = manifold(r.mesh);
 			m.status().should.be.equal('NoError');
 			var ref = cases[name][1](manifold(meshes[0]), manifold(meshes[1]));
@@ -132,6 +178,73 @@ describe("verb.solid.BrepBoolean", function(){
 		r.report.manifold.closedManifold.should.be.true();
 		r.report.intersectionCurves.should.be.equal(2);
 		r.report.volume.should.be.approximately(meshes[0].signedVolume(), 1e-4 * meshes[0].signedVolume());
+	});
+});
+
+describe("verb.solid.BrepBoolean region graph (#250)", function(){
+	// two primitives, B moved by (x, y, z) and turned about y, united
+	var unite = function(a, b, move, turn){
+		return new lib.Graph().evaluate({ version : 2, nodes : { a : a, b0 : b,
+			bt : { type : 'transform/rotate', in : { of : '@b0', axis : 'y', degrees : turn } },
+			b : { type : 'transform/move', in : { of : '@bt', x : move[0], y : move[1], z : move[2] } },
+			u : { type : 'boolean/union', in : { a : '@a', b : '@b' } } }, outputs : { u : '@u' } });
+	};
+	var sphere = { type : 'primitive/sphere', in : { radius : 6 } };
+	var torus = { type : 'primitive/torus', in : { major : 7, minor : 2.5, minor_z : 2.5 } };
+	var capsule = { type : 'primitive/capsule', in : { radius : 3, length : 12 } };
+	var box = { type : 'primitive/box', in : { width : 10, depth : 10, height : 10 } };
+	var cylinder = { type : 'primitive/cylinder', in : { radius : 3, height : 20 } };
+	[['a sphere through a torus\' tube', sphere, torus, [7, 0, 1], 0],
+	 ['two capsules crossed at right angles', capsule, capsule, [0, 0, 6], 90],
+	 ['a cylinder through a box', box, cylinder, [2, 1, -5], 30]].forEach(function(x){
+		it(x[0] + ': seams link regions of one face, and every link keeps the rule: no conflict', function(){
+			var r = unite(x[1], x[2], x[3], x[4]).result;
+			r.report.manifold.closedManifold.should.be.true();
+			r.report.intersectionCurves.should.be.above(0);
+			// a closed seam splits a face of each solid: one seam link on each solid at least (a seam crossing an edge
+			// of a solid is pieces of several branches, still one link where its two sides are one region each)
+			r.report.regionLinks.seam.should.be.aboveOrEqual(2);
+			r.report.regionConflicts.should.be.equal(0);
+		});
+	});
+	it('a box\'s faces meet at own edges: own links join regions of different faces', function(){
+		var r = unite(box, cylinder, [2, 1, -5], 30).result;
+		// the box's twelve edges, each between two of its faces (the cylinder's caps meet its side at two more)
+		r.report.regionLinks.own.should.be.aboveOrEqual(12);
+	});
+	it('flags a flipped region: across a seam with j the sides of j differ, across an own edge they agree', function(){
+		var g = new lib.RegionGraph();
+		g.nodes = [0, 1, 2].map(function(f){ return { solid : 0, face : f, triangles : [0] }; });
+		g.links = [{ a : 0, b : 1, kind : 'seam', other : 1, edges : 4 }, { a : 1, b : 2, kind : 'own', other : -1, edges : 3 }];
+		var sides = [[false, true], [false, false], [false, false]];
+		var at = function(n){ return sides[n]; };
+		g.conflicts(at, 2).length.should.equal(0);
+		// region 1 flipped: both its links break the rule, about solid 1
+		sides[1] = [false, true];
+		g.conflicts(at, 2).should.eql([{ link : 0, solid : 1 }, { link : 1, solid : 1 }]);
+		// a region not classified checks nothing; the side of its own solid is never checked
+		g.conflicts(function(n){ return n == 1 ? null : sides[n]; }, 2).length.should.equal(0);
+		sides[1] = [true, false];
+		g.conflicts(at, 2).length.should.equal(0);
+	});
+
+	it("two boxes flush on a third's top face: one seam with each, and the line between them carries no rule", function(){
+		// A = [0,10]^3; B and C stand on A's top face, flush at x = 5. The two branches along x = 5 (A's top with B's
+		// side and with C's) are one cut of A's top: the footprints on either side of it flip with respect to both B
+		// and C, so the cut is mixed, and the exact results report no conflict
+		var RG = lib.RegionGraph, build = RG.build, g = null;
+		RG.build = function(){ g = build.apply(this, arguments); return g; };
+		try {
+			var solids = [BrepSolid.box([0,0,0],[10,10,10]), BrepSolid.box([2,2,5],[5,8,15]), BrepSolid.box([5,2,5],[8,8,15])];
+			[ [function(x){ return x[0] || x[1] || x[2]; }, 1180], [function(x){ return x[0] && !x[1] && !x[2]; }, 820] ].forEach(function(c){
+				var r = BrepBoolean.evaluate(solids, c[0]);
+				r.report.manifold.closedManifold.should.be.true();
+				r.report.volume.should.be.approximately(c[1], 1e-6);
+				r.report.regionConflicts.should.equal(0);
+				var top = g.links.filter(function(l){ var a = g.nodes[l.a], b = g.nodes[l.b]; return a.solid == 0 && b.solid == 0 && a.face == b.face && l.kind != "own"; });
+				top.map(function(l){ return l.kind + ":" + l.other; }).sort().should.eql(["mixed:-1", "seam:1", "seam:2"]);
+			});
+		} finally { RG.build = build; }
 	});
 });
 

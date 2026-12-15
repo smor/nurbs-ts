@@ -16,7 +16,7 @@ boundaries and how they would map to packages, so new code respects them now.
 | `view` | `Inspect`, display data for curves, surfaces, B-reps and meshes, and `ViewScene`, which writes such a view as a scene | core, eval, solid, scene |
 | `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, how .glb and .gltf files are written and read (`Scenes`), and the shelf's layout of parts, written as each part node's translation (`Shelf`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
 | `engine` | the graph engine: evaluates documents for a page, a worker or a Node script through a typed message protocol (`Engine`, `EngineClient`, `Meshes`; [engine.md](engine.md)). It emits scenes (`Parts`) | core, eval, solid, model, scene |
-| `playground/`, `viewer/` | single-file web apps (three.js) | the library |
+| `playground/`, `viewer/` | single-file web apps, drawn through `@nurbs-ts/draw-three` | the library, the drawing adapter |
 | `experimental` | parked work that no model, recipe or app uses yet: `IGA` (isogeometric analysis). Not in `src/index.ts`; import it by path (`dist/experimental/IGA.js`) | core, eval |
 
 Dependencies only point down this table: no folder imports from one below it.
@@ -27,7 +27,7 @@ Dependencies only point down this table: no folder imports from one below it.
    `eval`), as they did upstream, so they belong in one package.
 2. **mesh**: `TriMesh`, `MeshBVH`, `Makeable`, `Implicit`, `Growth`. These depend only on `core/Data`, `core/Vec`, `core/Fdlibm` and each other, so they
    can serve any mesh, not just ours.
-3. **brep**: `Brep`, `SurfaceIntersect`, `BrepBoolean`, `BrepShell` (with `Seams`), `ShellMesher`, `MassProperties`, `Clearance`, `Extrusion`, `Lathe`, `Fillet`, `Shell`, and the primitives (`solid/primitives/`). Depends on nurbs and mesh.
+3. **brep**: `Brep`, `SurfaceIntersect`, `BrepBoolean`, `BrepShell` (with `Seams`), `ShellMesher`, `PointInFace`, `MassProperties`, `Clearance`, `Extrusion`, `Lathe`, `Fillet`, `Shell`, and the primitives (`solid/primitives/`). Depends on nurbs and mesh.
 4. **recipes**: depends on nurbs and brep.
 5. **model**: `model/`. Depends on nurbs and brep. The modelling front end that recipes and apps build on.
 6. **io**: `io/Step.ts`. Depends on nurbs and brep. It could live in brep; on its own it keeps file formats out of the
@@ -39,7 +39,8 @@ Dependencies only point down this table: no folder imports from one below it.
 9. **scene**: `scene/`. What is shown, as glTF 2.0 data ([scene.md](scene.md)), and the shelf's layout of parts
    (`Shelf`). It depends on nothing but nurbs's `core/Fdlibm` (one function of it, for a colour), so it can serve any app,
    and no engine or view code.
-10. **apps**: the playground, the viewer and the editor, which depend on everything above and on three.js.
+10. **apps**: the playground, the viewer and the editor, which depend on everything above and draw through the drawing
+    adapter (`@nurbs-ts/draw-three`), the only module that imports three.js.
 
 ## The workspace packages (#319)
 
@@ -53,6 +54,7 @@ section 4).
 |---|---|---|---|
 | `@nurbs-ts/constraints` | `packages/constraints` | the solving core shared by sketches, joints (#152) and rigging (#313), with no geometry ([constraints.md](constraints.md)): expression trees with exact derivatives, exact elimination of merges and fixes with its register, Levenberg–Marquardt with minimum-norm steps, the soft constraint of dragging, a result that names each constraint (#320); the diagnosis by SVD: freedom, displacements and flexions, dependent groups, rigid parts (#321) | nothing |
 | `@nurbs-ts/sketch` | `packages/sketch` | the 2D sketch: since #322, sketch v0 (points, segments, circles, arcs, the constraints and dimensions of the word table, recorded orientations, checks, missing dimensions; [sketch.md](sketch.md)). Planned: 2D constructions, arrangement, named regions, SVG | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
+| `@nurbs-ts/draw-three` | `packages/draw-three` | the drawing adapter (#195): the only module that imports three.js. `createDrawing( host, options )` gives a `Drawing` that the apps drive with plain data (parts as typed arrays, looks, previewed values, labels, a camera as numbers) and that hands back plain data (a pick, a sphere, an RGBA picture): today's WebGL renderer, environment, grid, orbit controls, looks with their shader code, previews and picking, moved from the editor as they were; and `createStage( canvas, options )`, the viewer's and the playground's view (surfaces with the viewer's shadings or a clear-coated material, lines and points, a light that follows the camera or a sun with soft shadows, a pick that returns a triangle), moved from those apps as it was. The editor draws through it since 03-03, the viewer and the playground since 03-04 | `three` (its own dependency; the root's `dependencies` stay `cdt2d` and `robust-in-sphere`) |
 
 How the sketch reaches the kernel without a cycle. The kernel's `model` will import the sketch (the sketch node, #323),
 and the sketch needs `core` and `eval`, so neither can be a package the other installs. Until `core` and `eval` move into
@@ -65,39 +67,107 @@ library's `Vec`, which its smoke test checks). When the package "nurbs" exists, 
 
 What covers the packages, from the start:
 
-* `npm run build` builds the library, then `tsc -b packages/constraints packages/sketch`; `npm run typecheck` checks both
+* `npm run build` builds `tsc -b packages/constraints packages/sketch packages/draw-three`, bundles them, then the library; `npm run typecheck` checks both
   (for the packages it is the same `tsc -b`, so it also writes their `dist/` and the library's `dist/core` and `dist/eval`).
 * Each package's `tsconfig.json` extends the library's and turns on the three strict flags the library does not have
   yet (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `strictPropertyInitialization`); `npm run ratchets`
   keeps every strict flag of a package's `tsconfig.json` on, as it does the library's, from the moment the package
   exists on main (it compares with main, so the pull request that adds a package is not held by it).
 * Lint applies the library's rules to `packages/*/src` (the typed rules and the determinism rules included), under the
-  same warning cap; coverage counts `packages/*/src` with the library's thresholds; `audit:strictness` and the import
+  same warning cap; coverage counts `packages/*/src` with the library's thresholds (not yet the drawing adapter's, whose code runs only in Chrome: see below); `audit:strictness` and the import
   cycles of `audit:tools` read the packages' sources too (a package names its tolerances in its own `src/Tolerances.ts`,
   which `audit:strictness` counts like `src/core/Constants.ts`: the owner's decision, 2026-12-12, on #320); knip treats each package as a workspace.
 * The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
+* The drawing adapter's specs (#195) draw in headless Chrome (test/README.md, "The drawing specs need Google Chrome"):
+  `packages/draw-three/test/testDrawThree.cjs` draws the same data through the adapter and through a frozen copy of main's
+  drawing at 5fd6d79 (`packages/draw-three/test/legacy/`, which must not change but for the one exception its README records, #468), and holds each pair to the owner's pixel
+  rule (a); `test/testAppsDraw.cjs` does the same with each app's real build: the editor's beside the frozen copy, the
+  viewer's and the playground's beside the same app built with main's `main.ts` at 1247db4 (kept byte for byte as
+  `legacy/<app>.main.ts.txt`, a text file so that the linters leave main's code as it was; `packages/draw-three/test/support/apps.cjs`
+  builds both), the viewer through its shadings, fields and a grid of picks; `test/testAppsFrame.cjs` and
+  `test/testPlaygroundStl.cjs` hold the viewer's and the playground's cameras and the STL bytes to main's, to the bit;
+  `testDrawNode.cjs` checks with the
+  TypeScript checker that no exported type of the package refers to a three.js declaration. Known limit: coverage does not
+  count the package yet, because its code runs only in Chrome, which c8 does not see (it is not counted as uncovered
+  either: c8 counts the files a Node test loads). Counting it from Chrome's precise coverage is the follow-up named on #195.
 * `npm run layers` checks the table above: a package not listed in `scripts/check-layers.mjs` is refused, a package
   imports another one by name only, reads the library only through `dist/` and only the folders listed, and no file of
   `src/` (the entry point included) reaches into `packages/` by path. A workspace package is imported by its bare name,
-  never a subpath, and a `/// <reference path>` counts as an import. Only `src/model` may import `@nurbs-ts/sketch`, and
-  no folder of `src/` imports `@nurbs-ts/constraints` yet. The refused tree `test/fixtures/layers/forbidden` breaks each
+  never a subpath, and a `/// <reference path>` counts as an import. Only `src/model` may import `@nurbs-ts/sketch` (as
+  `nurbs-ts/sketch`, below), and no folder of `src/` imports `@nurbs-ts/constraints` yet. The refused tree `test/fixtures/layers/forbidden` breaks each
   rule once.
 
-How a developer gets them (decided on #323, 2026-12-12): one install, `nurbs-ts`, which exposes `nurbs-ts/sketch` and
-`nurbs-ts/constraints`; the library's build bundles the two packages into its own `dist/`, so the published `nurbs-ts`
-never depends on an unpublished `@nurbs-ts/*` package. Until #323 builds that, an import of `@nurbs-ts/sketch` from
-`src/model` would also have to be a runtime dependency (the package rule below). The packages are published on their
-own only when `core` and `eval` become the package "nurbs".
+How a developer gets them (decided on #323, 2026-12-12, built by #323): one install, `nurbs-ts`, which exposes
+`nurbs-ts/sketch` and `nurbs-ts/constraints` (subpath `exports` of `package.json`); the library's build bundles the two
+packages into its own `dist/`, so the published `nurbs-ts` never depends on an unpublished `@nurbs-ts/*` package. The
+packages are published on their own only when `core` and `eval` become the package "nurbs".
+
+How the bundling works. `npm run build` first runs `tsc -b packages/constraints packages/sketch`, then
+`scripts/bundle-packages.mjs`, which copies each package's `dist/` (JavaScript, declarations and maps) twice:
+
+* into `dist/<name>/`, the published copy, where `../../../dist/core/…` becomes `../core/…` and `@nurbs-ts/constraints`
+  becomes `../constraints/index.js`, so the copy runs on the library's own `dist/core` (one copy of each module);
+* into `build/lib/<name>/` (ignored by git), the copy every bundle takes (the apps, and the tests and check pages that
+  bundle editor or viewer modules), whose kernel imports point at `src/core/…`, so that a bundle holds one copy of the
+  kernel: esbuild is given it by `alias` (`scripts/bundle-alias.cjs`), which comes before tsconfig paths.
+
+TypeScript sees the packages' **sources** (the owner's decision of 2026-12-14 on #351): `tsconfig.json` and
+`editor/tsconfig.json` map `nurbs-ts/sketch`, `nurbs-ts/constraints` and `@nurbs-ts/constraints` to
+`packages/<name>/src/index.ts`, and their `rootDirs` (`src`, `dist`) let a package's kernel import
+(`../../../dist/core/…`) find `src/core/…` while `dist/` is not built. So lint, `npm run typecheck`, `audit:tools` and an
+editor need nothing built, and a fresh `npm ci && npm run gate:fast` passes. `tsconfig.json` emits nothing. Not chosen:
+building before lint in `gate:fast`.
+
+The build alone reads declarations, because tsc writes into `dist/` only files taken from `src/` (a package's source in
+the program is an error, TS6059): `tsconfig.build.json` maps the self-references to `build/lib/<name>`, the copies
+`bundle-packages` writes just before it, whose kernel imports name `src/` (resolving through `exports` would read
+`dist/core`'s declarations, which the build is about to write: TS5055).
+
+Then `tsc -p tsconfig.build.json` builds the library. `src/model` imports the sketch as `nurbs-ts/sketch`, the package's self-reference:
+at run time Node resolves it through `exports` to `dist/sketch/index.js`. `npm run layers` counts that self-reference
+as `@nurbs-ts/sketch` for the rule "only `src/model` may import the sketch", does not ask it to be a dependency, and
+refuses `nurbs-ts/<x>` for any `<x>` the library does not export as a bundled package (the layering note of #323).
+
+The check of the decision, run on #323 by hand: `npm pack`, then in a scratch project `npm install <tarball>`; there
+`import { solveSketch } from "nurbs-ts/sketch"` runs and type-checks (NodeNext, `skipLibCheck` off), and `npm ls --all`
+lists no `@nurbs-ts/*` package. A consumer needs a module resolution that reads `exports` (`node16`, `nodenext` or
+`bundler`): the library's declarations name `nurbs-ts/sketch`, which the old `node` (node10) resolution cannot find.
 
 ## Rules to keep the split easy
 
 * Don't import from a layer above (for example `solid` must not import from `recipes` or `view`).
 * `TriMesh`, `MeshBVH`, `Makeable`, `Implicit` and `Growth` import nothing from the B-rep code.
-* Rendering code (three.js) stays in the apps; `Inspect` returns plain arrays.
+* Rendering code (three.js) stays out of the library; `Inspect` returns plain arrays. Inside the repository, three.js
+  is the drawing adapter's alone (below).
 * The package rule: a file in `src/` imports a package only when it is a runtime dependency in `package.json`
   (`dependencies`: `cdt2d` and `robust-in-sphere` today), and a file under `src/scene` imports no package and no library
-  file but `core/Fdlibm.ts`. A framework (three.js, React, React Flow) is a dependency of an app, never of `src/`.
+  file but `core/Fdlibm.ts`. A framework (three.js, React, React Flow) is a dependency of an app, never of `src/`; the
+  library never imports the drawing adapter either (no folder of `src/` is allowed `@nurbs-ts/draw-three`).
 * `src/index.ts` is generated; each package would get its own index the same way.
+* Only the drawing adapter imports three.js (#195). `npm run layers` also reads every source file of the apps
+  (`editor/`, `viewer/`, `playground/`), the tools (`scripts/`), the tests (`test/`) and every package's tests
+  (`packages/<name>/test`), `.js`, `.jsx`, `.mjs` and `.cjs` files included (installed and built files, and the check's own
+  inputs under `test/fixtures/layers/`, are not read). Every file under `packages/draw-three/` may import three.js; any
+  other file may only when `scripts/three-imports.json` names it, in one of two parts:
+  * `allowed`: a file that keeps its own three.js import for good, with its reason. A new entry needs its reason here
+    too (`npm run ratchets` refuses one this page does not name in backticks). Today: `scripts/check-page/scene-viewer.mjs`, the
+    check page's stand-alone glTF viewer, which proves that the scene needs no nurbs-ts code and so loads three.js and
+    nothing of the library (the owner's named exception, #195 issuecomment-7689785186, and phase 2's D-04 on #194);
+    `test/support/editorSplit.cjs`, phase 2's independent reference for the scene's vertices and normals, rebuilt with
+    three's `computeVertexNormals`, a test oracle that is never shipped (D-35 of #195).
+  * `notYetMoved`: an app file that a later pull request moves onto the adapter, with that pull request's plan. This
+    part may only shrink: `npm run ratchets` refuses a file added to it. It is empty since 03-04: no app imports three.js.
+
+  A named file that is missing, or imports no three.js any more, is refused by name, so the list cannot rot into a wider
+  rule.
+
+  Known limits: the check reads module specifiers, so three.js reached another way is not seen. Today that is the check
+  page's parts band, which loads three.js r128 by a `<script>` tag (`scripts/check-page/page.html`; `.html` files are
+  not read), with `test/testCheckPage.cjs` bundling three.js from an esbuild string to serve that tag in its tests, and
+  the old verb demos under `examples/` (HTML pages with a copy of `three.min.js`; the folder is not read). None of these
+  is the product's drawing; they are flagged to the owner on #195 with the adapter's pull requests. Also not seen: a
+  relative path into `node_modules/three`, a `require` under another name (`createRequire`), `import.meta.resolve`,
+  and the files at the repository's root.
 
 The layer rules and the package rule are checked by `npm run layers` (`scripts/check-layers.mjs`), on every commit and in the nightly gate. It reads
 every import form (`import`, `export … from`, a side-effect import, `import = require`, a dynamic import, an import type and a
@@ -137,3 +207,10 @@ Changes to the table, recorded:
 * The workspace packages (#319) add rows of their own, under "The workspace packages" above, and narrow `src/`: a file
   of `src/` may no longer import anything outside `src/` by path, and only `src/model` may import `@nurbs-ts/sketch`.
   `constraints` imports nothing; `sketch` imports `@nurbs-ts/constraints` by name and `core` and `eval` through `dist/`.
+* The three.js rule narrows the check (#195): `npm run layers` now also reads the apps, the tools, the tests and the
+  packages' tests, and refuses three.js there outside `packages/draw-three/` and the files `scripts/three-imports.json`
+  names (each one imported three.js when the rule came in). It widens nothing: no folder gains an import.
+* The `draw-three` row (#195, 03-03) widens the table: a workspace package may now import a package from outside the
+  workspace, `three`, by any of its paths (`three/examples/jsm/...` included); a workspace package is still imported by
+  its bare name only. No folder of `src/` may import the adapter. The editor's own three.js imports leave the list, so
+  the apps import three.js in fewer files than before.

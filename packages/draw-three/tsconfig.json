@@ -1,0 +1,19 @@
+{
+  // The library's compiler settings, plus the strict flags a package starts with (as packages/sketch), and the DOM for the
+  // canvas the adapter draws in. It references no part of the library: the adapter draws plain data (#195, D-30).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "rootDirs": [],
+    "paths": {},
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "strictPropertyInitialization": true
+  },
+  "include": ["src"]
+}

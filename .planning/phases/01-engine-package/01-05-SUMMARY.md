@@ -32,6 +32,12 @@ actuals:
 
 # Phase 1 Plan 05: The editor on the engine Summary
 
+*Correction, 2026-12-13 (CodeRabbit on #361):* "every reply field the old worker sent is still sent (64 of 64)"
+claims more than `test/support/workerFields.cjs` checks. It compares the union of the fields of each reply class: each
+of the 64 class-and-field pairs seen in the old worker's replies is seen in at least one reply of that class from the
+new one. A field missing from one reply passes when another reply of its class has it. The summary is otherwise kept
+as it was.
+
 The editor's worker is now `Engine.serve( self )` and its page talks to it through `EngineClient`; every reply field the old worker sent is still sent (64 of 64), the 29 STL files and the one looks record keep their recorded bytes through the editor's own worker entry, and the editor's 23 tests pass unedited.
 
 ## Run-time precondition: #175 NOT on main (the "without #175" path)

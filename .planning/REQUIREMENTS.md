@@ -10,14 +10,14 @@ issue is the source of truth for each group; a requirement here never widens its
 
 ### Engine package (#193)
 
-- [ ] **ENG-01**: The graph worker and the mesh packing (`editor/worker.ts`, `editor/meshes.ts`) live in an engine module with a typed message protocol
-- [ ] **ENG-02**: A caller can evaluate a document (one output or the shelf) and receives the analysis mesh, then the view mesh
-- [ ] **ENG-03**: A caller can request export files (STL now) and receives node states and failures
-- [ ] **ENG-04**: The protocol passes fields it does not know through untouched
-- [ ] **ENG-05**: One engine serves several views on a page and owns the content-hash cache
-- [ ] **ENG-06**: `exe/Dispatcher` is replaced and verb's async methods keep working
-- [ ] **ENG-07**: The editor runs on the engine with no visible change, and its tests pass unchanged
-- [ ] **ENG-08**: A Node script evaluates a document through the same protocol
+- [x] **ENG-01**: The graph worker and the mesh packing (`editor/worker.ts`, `editor/meshes.ts`) live in an engine module with a typed message protocol
+- [x] **ENG-02**: A caller can evaluate a document (one output or the shelf) and receives the analysis mesh, then the view mesh
+- [x] **ENG-03**: A caller can request export files (STL now) and receives node states and failures
+- [x] **ENG-04**: The protocol passes fields it does not know through untouched
+- [x] **ENG-05**: One engine serves several views on a page and owns the content-hash cache
+- [x] **ENG-06**: `exe/Dispatcher` is replaced and verb's async methods keep working
+- [x] **ENG-07**: The editor runs on the engine with no visible change, and its tests pass unchanged
+- [x] **ENG-08**: A Node script evaluates a document through the same protocol
 - ~~**ENG-09**: 507 builds its parts through the engine module~~ Moved out of milestone 1 by the owner's decision of 2026-12-03 (#227 issuecomment-7362662229); milestone 1 closes on nurbs-ts's own tests
 
 ### Scene (#194)
@@ -33,22 +33,22 @@ issue is the source of truth for each group; a requirement here never widens its
 
 - [ ] **DRW-01**: One adapter is the only code that imports three.js, enforced by the layer check
 - [ ] **DRW-02**: The adapter puts a scene, updates parts (mesh, transform, look, visibility), sets sections and the camera, picks a face name at a pixel, and renders to an image
-- [ ] **DRW-03**: It uses `three.webgpu.js` (WebGPURenderer, WebGL 2 fallback), with zebra, curvature, looks and face-id shaders in TSL
-- [ ] **DRW-04**: It batches parts (`BatchedMesh`), picks through a BVH or a GPU id buffer, and draws relative to the eye
-- [ ] **DRW-05**: Drawing features (a material, an overlay, a tool) are added through a registration call
+- ~~**DRW-03**: It uses `three.webgpu.js` (WebGPURenderer, WebGL 2 fallback), with zebra, curvature, looks and face-id shaders in TSL~~ Moved to milestone 5, #389, by the owner's decision of 2026-12-14 (#195 issuecomment-7689785186); phase 3 keeps today's WebGL renderer and shaders
+- ~~**DRW-04**: It batches parts (`BatchedMesh`), picks through a BVH or a GPU id buffer, and draws relative to the eye~~ Moved to milestone 5, #389, with the WebGPU work (the owner's decision of 2026-12-14 (#195 issuecomment-7689785186), as read by the planner: these change pixels or the picking method; flagged to the owner, 03-CONTEXT.md D-32); phase 3 keeps today's picking
+- ~~**DRW-05**: Drawing features (a material, an overlay, a tool) are added through a registration call~~ Moved to milestone 3, #390, by the owner's decision of 2026-12-14 (#195 issuecomment-7689785186); phase 3's interface is plain data so add-ons can plug in later
 - [ ] **DRW-06**: The editor and the viewer draw through the adapter with no visible change, compared on fixtures
-- [ ] **DRW-07**: The same pages work with WebGPU turned off (WebGL 2)
+- ~~**DRW-07**: The same pages work with WebGPU turned off (WebGL 2)~~ Moved to milestone 5, #389, by the owner's decision of 2026-12-14 (#195 issuecomment-7689785186)
 - [ ] **DRW-08**: A first step answers #169's questions and picks the headless render check (headless-gl in Node, or Playwright with headless Chromium/SwiftShader); its PR closes #169 or comments the result, and #169 moves to milestone 1 (owner, 2026-11-30)
-- [ ] **DRW-09**: Each half of the fixture comparison states where it runs: WebGL 2 headless in `npm run check`; WebGPU where a device is really available, as a separate check outside the pre-push hook if not headless. It is never claimed as checked where it is not (owner, 2026-11-30)
+- [ ] **DRW-09**: Each half of the fixture comparison states where it runs: WebGL 2 headless in `npm run check`; WebGPU where a device is really available, as a separate check outside the pre-push hook if not headless. It is never claimed as checked where it is not (owner, 2026-11-30) *(Since the owner's decision of 2026-12-14 (#195 issuecomment-7689785186): phase 3 delivers the WebGL 2 half; the WebGPU half moved to #389.)*
 
 ### Wire types (#175)
 
-- [ ] **WIRE-01**: Wire types exist for point, vector, plane (frame), domain, curve, surface, solid, mesh, number, integer, boolean, text and colour
-- [ ] **WIRE-02**: Each type has a JSON form with a schema, a family colour and a label naming its type in the editor (one dot per port; the owner, 2026-11-30), refusal of a wrong wire, a 3D preview or a node readout, and the unambiguous conversions
-- [ ] **WIRE-03**: Curves and points carry persistent names, as faces do
-- [ ] **WIRE-04**: Existing nodes keep working; pipe and sweep paths and the extrude outline also accept a curve wire (the owner, 2026-11-30: revolve outlines and sweep sections keep their JSON outline, a written limit, listed on #176)
-- [ ] **WIRE-05**: A curve built by one node and wired into a pipe and a sweep equals the inline form to 1e-12
-- [ ] **WIRE-06**: The format version and the stability rules of `docs/formats.md` are respected
+- [x] **WIRE-01**: Wire types exist for point, vector, plane (frame), domain, curve, surface, solid, mesh, number, integer, boolean, text and colour
+- [x] **WIRE-02**: Each type has a JSON form with a schema, a family colour and a label naming its type in the editor (one dot per port; the owner, 2026-11-30), refusal of a wrong wire, a 3D preview or a node readout, and the unambiguous conversions
+- [x] **WIRE-03**: Curves and points carry persistent names, as faces do
+- [x] **WIRE-04**: Existing nodes keep working; pipe and sweep paths and the extrude outline also accept a curve wire (the owner, 2026-11-30: revolve outlines and sweep sections keep their JSON outline, a written limit, listed on #176)
+- [x] **WIRE-05**: A curve built by one node and wired into a pipe and a sweep equals the inline form to 1e-12
+- [x] **WIRE-06**: The format version and the stability rules of `docs/formats.md` are respected
 
 ### Seeds (#177)
 
@@ -98,36 +98,36 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ENG-01 | Phase 1 | Pending |
-| ENG-02 | Phase 1 | Pending |
-| ENG-03 | Phase 1 | Pending |
-| ENG-04 | Phase 1 | Pending |
-| ENG-05 | Phase 1 | Pending |
-| ENG-06 | Phase 1 | Pending |
-| ENG-07 | Phase 1 | Pending |
-| ENG-08 | Phase 1 | Pending |
-| ENG-09 | later milestone | Moved out (owner, 2026-12-03) |
-| SCN-01 | Phase 2 | Complete |
-| SCN-02 | Phase 2 | Complete |
-| SCN-03 | Phase 2 | Complete |
-| SCN-04 | Phase 2 | Complete |
-| SCN-05 | Phase 2 | Complete |
-| SCN-06 | Phase 2 | Complete |
+| ENG-01 | Phase 1 | Complete (#221) |
+| ENG-02 | Phase 1 | Complete (#221) |
+| ENG-03 | Phase 1 | Complete (#221) |
+| ENG-04 | Phase 1 | Complete (#221) |
+| ENG-05 | Phase 1 | Complete (#221) |
+| ENG-06 | Phase 1 | Complete (#221) |
+| ENG-07 | Phase 1 | Complete (#221) |
+| ENG-08 | Phase 1 | Complete (#221) |
+| ENG-09 | milestone 3 (#227) | Moved out (owner, 2026-12-03 and 2026-12-10) |
+| SCN-01 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-02 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-03 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-04 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-05 | Phase 2 | Complete (#295, #301, #349) |
+| SCN-06 | Phase 2 | Complete (#295, #301, #349) |
 | DRW-01 | Phase 3 | Pending |
 | DRW-02 | Phase 3 | Pending |
-| DRW-03 | Phase 3 | Pending |
-| DRW-04 | Phase 3 | Pending |
-| DRW-05 | Phase 3 | Pending |
+| DRW-03 | milestone 5 (#389) | Moved out (owner, 2026-12-14, issuecomment-7689785186) |
+| DRW-04 | milestone 5 (#389) | Moved out (owner, 2026-12-14, issuecomment-7689785186; the planner's reading, D-32, flagged) |
+| DRW-05 | milestone 3 (#390) | Moved out (owner, 2026-12-14, issuecomment-7689785186) |
 | DRW-06 | Phase 3 | Pending |
-| DRW-07 | Phase 3 | Pending |
+| DRW-07 | milestone 5 (#389) | Moved out (owner, 2026-12-14, issuecomment-7689785186) |
 | DRW-08 | Phase 3 | Pending |
-| DRW-09 | Phase 3 | Pending |
-| WIRE-01 | Phase 4 | Pending |
-| WIRE-02 | Phase 4 | Pending |
-| WIRE-03 | Phase 4 | Pending |
-| WIRE-04 | Phase 4 | Pending |
-| WIRE-05 | Phase 4 | Pending |
-| WIRE-06 | Phase 4 | Pending |
+| DRW-09 | Phase 3 (WebGL 2 half); WebGPU half to milestone 5 (#389) | Pending |
+| WIRE-01 | Phase 4 | Complete (#228) |
+| WIRE-02 | Phase 4 | Complete (#228) |
+| WIRE-03 | Phase 4 | Complete (#228) |
+| WIRE-04 | Phase 4 | Complete (#228) |
+| WIRE-05 | Phase 4 | Complete (#228) |
+| WIRE-06 | Phase 4 | Complete (#228) |
 | SEED-01 | Phase 5 | Pending |
 | SEED-02 | Phase 5 | Pending |
 | SEED-03 | Phase 5 | Pending |
@@ -149,7 +149,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 - v1 requirements: 46 total
 - Mapped to phases: 46
 - Unmapped: 0 ✓
+- Moved out of milestone 1 (counted above with their new home): ENG-09 (milestone 3, #227); DRW-03, DRW-04, DRW-07 and DRW-09's WebGPU half (milestone 5, #389); DRW-05 (milestone 3, #390)
 
 ---
 *Requirements defined: 2026-11-30*
-*Last updated: 2026-11-30 after roadmap approval (DRW-08, DRW-09, BOOL-02 changed by the owner)*
+*Last updated: 2026-12-14 after the owner narrowed phase 3 (#195 issuecomment-7689785186): DRW-03, DRW-04, DRW-05, DRW-07 and DRW-09's WebGPU half moved; before that 2026-11-30, after roadmap approval (DRW-08, DRW-09, BOOL-02 changed by the owner)*

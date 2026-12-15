@@ -1,3 +1,8 @@
+🔍 **[Check page: <short, clear title>](<the check page's link>)**
+
+<!-- Keep this line first (the owner's decision, 2026-12-14): the owner reads on a phone, and GitHub folds a long
+     description, so the link to the check page must be visible without unfolding. Use 🔍, not ✅. -->
+
 ## What and why
 
 <!-- One purpose per pull request. What changes, and why. -->

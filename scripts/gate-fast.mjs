@@ -7,9 +7,10 @@
 //
 // Which untagged specs run is chosen by what changed (#337). Each changed file falls in one case:
 //   - a spec file (test/*.cjs, packages/*/test/*.cjs): that spec;
-//   - docs (Markdown anywhere, docs/**, an image outside a src/ folder): no spec, except the specs that write the file's
-//     path as a string, in quotes (testScene reads 'docs/scene.md'; a bare path in a comment does not count, a
-//     quoted one does: the search reads the text, not the code, and errs toward running a spec);
+//   - docs (Markdown anywhere, docs/**, an image outside a src/ folder: the rule of scripts/docs-only.mjs, which the
+//     check page shares): no spec, except the specs that write the file's path as a string, in quotes (testScene
+//     reads 'docs/scene.md'; a bare path in a comment does not count, a quoted one does: the search reads the text,
+//     not the code, and errs toward running a spec);
 //   - a workspace package's file (packages/<p>/**): the specs of <p> and of the packages that depend on it (by their
 //     manifests, or by their sources naming it in any form), and every spec that names "@nurbs-ts/<p>" or one of those
 //     dependents; but every spec when the library's src/ names <p> or one of those dependents, since a library spec
@@ -21,16 +22,26 @@
 // Which @slow tests a change pulls in is read from the files, so it stays repeatable and needs no table to maintain:
 //   - a changed spec file brings its own @slow tests;
 //   - a changed source file src/**/X.ts brings the @slow tests of every spec file that names X as a word; a package's
-//     packages/<p>/src/**/X.ts, those of the specs that name X and are the package's own or name "@nurbs-ts/<p>".
+//     packages/<p>/src/**/X.ts, those of the specs that name X and are the package's own or name "@nurbs-ts/<p>";
+//   - a spec that draws names the paths that reach its drawing on a line `// gate:fast draws: <prefix> <prefix> …`
+//     (root-relative, space-separated; any number of such lines): a changed file that starts with one of them brings
+//     that spec's @slow tests (#195). So a change to an app, the check page's tools or the drawing adapter cannot skip
+//     the drawing tests, which a word search would miss (an app's file name is no word the spec writes).
 // `--list` prints both choices and runs nothing. Expects a fresh build in dist/ (the npm script builds first).
+//
+// After green tests, a change under src/ or packages/ gets the quick speed reading (scripts/speed/quick.mjs, #371): a
+// short timing of the editor samples it touches against the merge base, printed, never failing the gate, and stopped
+// at QUICK_LIMIT_S. The verdict on speed is the nightly table's (docs/check-pages.md, "Speed is proven every night").
 //
 // Each mocha run is watched (scripts/mocha-watchdog.mjs, #272): a run that prints nothing and finishes no test for
 // `IDLE_LIMIT_MS` is stopped, its failures so far are printed, the spec files it had not finished are run again one at a
 // time without --parallel, and the gate fails.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+// what counts as docs is shared with the check page (#364), which builds no parts for a docs-only change
+import { isDoc } from './docs-only.mjs';
 import { runWatched } from './mocha-watchdog.mjs';
 import { specFiles } from './specs.mjs';
 
@@ -38,6 +49,8 @@ const args = process.argv.slice(2);
 const at = args.indexOf('--onto');
 const onto = at >= 0 ? args[at + 1] : 'origin/main';
 const listOnly = args.includes('--list');
+/** The longest the quick speed reading may add to the gate, in s (#371: about 2 minutes; scripts/speed/quick.mjs). */
+const QUICK_LIMIT_S = 120;
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
 const lines = s => s.split('\n').filter(Boolean);
@@ -61,7 +74,7 @@ const manifest = p => {
 	const f = path.join('packages', p, 'package.json');
 	return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
 };
-const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
+const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const codeFiles = dir => existsSync(dir) ? readdirSync(dir, { recursive : true, withFileTypes : true })
 	.filter(e => e.isFile() && CODE.test(e.name)).map(e => path.join(e.parentPath ?? e.path, e.name)) : [];
 // the packages a folder's code may import: every "@nurbs-ts/<name>" its text names, in any form (from "…", import(`…`),
@@ -86,10 +99,6 @@ function withDependents(p) {
 	}
 	return [ ...out ];
 }
-
-const IMAGE = /\.(png|jpe?g|gif|svg|webp)$/i;
-const inSrc = f => f.startsWith('src/') || /^packages\/[^/]+\/src\//.test(f);
-const isDoc = f => /\.(md|markdown)$/i.test(f) || f.startsWith('docs/') || (IMAGE.test(f) && !inSrc(f));
 
 // the case of one file: its name in the summary, and the specs it needs (null: every spec)
 function caseOf(f) {
@@ -125,6 +134,11 @@ const untagged = `${caseName}: ${count(picked.length)}`;
 
 // --- the @slow tests: of the touched spec files and of the specs that name a touched source file ---
 
+// the prefixes a spec's `// gate:fast draws:` lines name
+const DRAWS = /^\s*\/\/\s*gate:fast draws:(.*)$/gm;
+const drawsFrom = spec => [ ...source.get(spec).matchAll(DRAWS) ].flatMap(m => m[1].trim().split(/\s+/).filter(Boolean));
+const draws = new Map(specs.filter(hasSlow).map(s => [ s, drawsFrom(s) ]).filter(e => e[1].length > 0));
+
 const slow = new Set();
 for (const f of changed) {
 	if (source.has(f) && hasSlow(f)) slow.add(f);
@@ -135,6 +149,8 @@ for (const f of changed) {
 	const reaches = s => m[1] === undefined || s.startsWith(path.join('packages', m[1], 'test')) || source.get(s).includes(`@nurbs-ts/${m[1]}`);
 	for (const s of specs) if (hasSlow(s) && reaches(s) && word.test(source.get(s))) slow.add(s);
 }
+// a drawing path deleted or renamed counts too, by both names
+for (const f of named) for (const [ s, prefixes ] of draws) if (prefixes.some(p => f.startsWith(p))) slow.add(s);
 const slowSpecs = [ ...slow ].sort();
 
 const names = list => list.map(f => path.basename(f)).join(' ') || 'none';
@@ -164,6 +180,17 @@ if (everything !== null) ok = await run('untagged tests', notSlow, [], specs);
 else if (picked.length > 0) ok = await run(`untagged tests (${untagged})`, notSlow, [ ...own, '--parallel', ...picked ], picked);
 else console.log(`gate:fast: untagged tests: none to run (${untagged})`);
 if (slowSpecs.length > 0) ok = await run('@slow tests of the touched spec files', [ '--grep', '@slow' ], [ ...own, '--parallel', ...slowSpecs ], slowSpecs) && ok;
+
+// the quick speed reading of the samples a change under src/ or packages/ touches (#371): a hint printed after green
+// tests, never a verdict and never a failure; stopped, with its processes, at QUICK_LIMIT_S
+if (ok && named.some(f => f.startsWith('src/') || f.startsWith('packages/'))) {
+	await new Promise(resolve => {
+		const p = spawn(process.execPath, [ path.join('scripts', 'speed', 'quick.mjs'), '--onto', onto ], { stdio: 'inherit', detached: true });
+		const stop = setTimeout(() => { console.log(`speed:quick: stopped at ${QUICK_LIMIT_S} s`); try { process.kill(-p.pid, 'SIGKILL'); } catch { /* gone */ } }, QUICK_LIMIT_S * 1000);
+		p.on('close', () => { clearTimeout(stop); resolve(); });
+		p.on('error', () => { clearTimeout(stop); resolve(); });
+	});
+}
 
 // workbench reads this line into the commit's Tested-Affected trailer
 console.log(`wb-summary: gate:fast (untagged tests of ${untagged}, @slow of ${slowSpecs.map(f => path.basename(f, '.cjs')).join(', ') || 'none'})`);

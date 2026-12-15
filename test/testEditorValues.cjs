@@ -1,6 +1,7 @@
 var should = require('should');
 var path = require('path');
 var esbuild = require('esbuild');
+var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var budget = require('./support/budget.cjs');
 
 // What the editor shows of a value on its node (editor/values.ts, #175): the readouts of the types that have no place in
@@ -11,7 +12,7 @@ var budget = require('./support/budget.cjs');
 var root = path.join(__dirname, '..');
 var V;
 before(function () {
-	var out = esbuild.buildSync({ entryPoints : [path.join(root, 'editor', 'values.ts')], bundle : true, format : 'cjs', platform : 'node',
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'editor', 'values.ts')], bundle : true, format : 'cjs', platform : 'node',
 		write : false, logLevel : 'error', external : ['../src/index.js'] });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
