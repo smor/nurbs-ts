@@ -18,7 +18,7 @@ import type { MeshTolerance } from "../solid/ShellMesher.js";
 import type { TriMesh } from "../solid/TriMesh.js";
 import type { ProfileSegmentSpec, ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
-import type { ModelDocument, ModelFeature, ModelPoint, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
+import type { ModelDocument, ModelFeature, ModelPoint, ModelPreview, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
 import { Wires } from "./Wires.js";
 import { WireValues } from "./WireValues.js";
 import type { WireCurve, WirePlaneDefinition, WireSurface } from "./WireValues.js";
@@ -543,6 +543,14 @@ export class Graph {
         }
         const looked = looks.length == 0 ? {} : { looks : Graph.looksOf( looks, model, r.faceNames, r.parameters ) };
         return this.withMesh( { ...r, model : model, output : options.output ?? Object.keys( doc.outputs )[0], nodes : nodes, ...looked }, options );
+    }
+
+    /**
+     * The preview tree of a graph document's output (`Model.previewTree`, #497): its operands and the Boolean expression
+     * over them, or why a preview cannot be drawn by formula. Nothing is built and no Boolean is run.
+     */
+    public previewTree( doc : GraphDocument | ModelDocument, options : GraphOptions = {} ) : ModelPreview {
+        return this.model.previewTree( doc.version === 1 ? doc : Graph.compileTyped( doc, options ).model );
     }
 
     /**

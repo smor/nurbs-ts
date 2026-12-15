@@ -141,6 +141,11 @@ export type { ViewSceneField, ViewSceneLayer, ViewSceneItem, ViewSceneRead } fro
 export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOptions } from "./view/Inspect.js";
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
+import { Canonical } from "./model/Canonical.js";
+export type { Affine, CanonicalForm, CanonicalMesh, CanonicalPacked, CanonicalPlacement, CanonicalShape } from "./model/Canonical.js";
+import { PreviewPlans } from "./model/PreviewPlans.js";
+export type { PreviewPlan, PreviewPlanLeaf, PreviewPlanOptions } from "./model/PreviewPlans.js";
+export type { ModelPreview, ModelPreviewLeaf } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
 import { Expr } from "./core/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
@@ -309,6 +314,8 @@ export {
     VIEW_NORMAL_LENGTH_TOL,
     Step,
     Model,
+    Canonical,
+    PreviewPlans,
     Graph,
     GraphError,
     Wires,
@@ -468,6 +475,8 @@ export const io = {
 
 export const model = {
     Model,
+    Canonical,
+    PreviewPlans,
     Graph,
     GraphError,
     ModelError,

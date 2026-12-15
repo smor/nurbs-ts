@@ -1,0 +1,179 @@
+import { Canonical, type Affine, type CanonicalForm, type CanonicalMesh, type CanonicalShape } from "./Canonical.js";
+import type { ModelPreview } from "./Model.js";
+
+/**
+ * One operand of a preview, ready to draw: its display mesh (the same object while `meshKey` stays the same, so a
+ * drawing uploads it once), and how the mesh is placed: a vertex u goes to
+ * `matrix · (u.x · k · scale.x, u.y · k · scale.y, u.z · scale.z, 1)`, `k = taper[0] + (taper[1] - taper[0]) · u.z`,
+ * with `matrix` a 4x4 in column-major order (WebGL's).
+ */
+export interface PreviewPlanLeaf { name : string, meshKey : string, mesh : CanonicalMesh, matrix : Float32Array, scale : [number, number, number], taper : [number, number] }
+
+/**
+ * A preview as plain data for a drawing adapter (#497), which needs no kernel code to draw it:
+ *
+ * * `key` names the program: while it stays the same (the same kinds of leaves, in the same number, with the same
+ *   expression, and prisms with as many points), a change is new numbers in `rows`, `values` and the leaves'
+ *   placements, and a prism's mesh when its outline changed;
+ * * `glsl` is GLSL ES 3.00 for a fragment shader: the uniforms `uPreviewRows` and `uPreviewValues` (arrays of vec4,
+ *   `rows.length / 4` and `values.length / 4` long) and the function `int previewKept( int own, vec3 p )`, which
+ *   says what becomes of a fragment of leaf `own` at the point p of the model's frame, as `Canonical.kept` does:
+ *   0 dropped, 1 kept, -1 kept with its normal turned over;
+ * * `rows`: for each leaf, the three rows of the map from the model's frame to its formula's frame;
+ * * `values`: the leaves' packed values, one after the other (`CanonicalPacked`).
+ */
+export interface PreviewPlan { key : string, glsl : string, rows : Float32Array, values : Float32Array, leaves : Array<PreviewPlanLeaf>, unsupported? : undefined }
+
+/** What a plan is made with. */
+export interface PreviewPlanOptions {
+    /** How far a prism's display mesh may be from its arcs, in mm (the view's tolerance). */
+    tolerance : number;
+    /** The plan before, whose meshes are kept where their keys are the same. */
+    previous? : PreviewPlan;
+    /**
+     * How many vec4 of uniforms the plan may take (200 when left out: WebGL 2 promises a fragment shader 224, and the
+     * drawing's own take a few). A tree that needs more gives no plan, and says so.
+     */
+    maxVectors? : number;
+}
+
+// the uniform vectors a plan may take when the caller names no limit: WebGL 2's least MAX_FRAGMENT_UNIFORM_VECTORS
+// (224, OpenGL ES 3.0.6 table 6.33) less 24 for the drawing's own uniforms
+const MAX_VECTORS = 200;
+
+const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism" };
+
+/**
+ * The membership functions in GLSL ES 3.00, `Canonical.insidePacked` line for line: `q` is the point in the
+ * formula's frame, `at` the index of the shape's first vec4 in `uPreviewValues`.
+ */
+const GLSL = `
+vec3 previewLocal( int j, vec3 p ) {
+vec4 h = vec4( p, 1.0 );
+return vec3( dot( uPreviewRows[3 * j], h ), dot( uPreviewRows[3 * j + 1], h ), dot( uPreviewRows[3 * j + 2], h ) );
+}
+bool previewBox( vec3 q, int at ) {
+return all( greaterThanEqual( q, uPreviewValues[at].xyz ) ) && all( lessThanEqual( q, uPreviewValues[at + 1].xyz ) );
+}
+bool previewCylinder( vec3 q, int at ) {
+vec4 v = uPreviewValues[at];
+return q.z >= 0.0 && q.z <= v.y && dot( q.xy, q.xy ) <= v.x * v.x;
+}
+bool previewCone( vec3 q, int at ) {
+vec4 v = uPreviewValues[at];
+if (!(q.z >= 0.0 && q.z <= v.z)) return false;
+float r = v.x + (v.y - v.x) * (q.z / v.z);
+return dot( q.xy, q.xy ) <= r * r;
+}
+bool previewPrism( vec3 q, int at ) {
+vec4 head = uPreviewValues[at];
+if (!(q.z >= 0.0 && q.z <= head.x)) return false;
+int n = int( head.y );
+bool inside = false;
+for (int i = 0; i < n; i++) {
+    int o = at + 1 + 3 * i;
+    for (int k = 0; k < 2; k++) {
+        vec4 s = uPreviewValues[o + k];
+        if ((s.y > q.y) != (s.w > q.y) && q.x < s.x + (s.z - s.x) * (q.y - s.y) / (s.w - s.y)) inside = !inside;
+    }
+    vec4 ch = uPreviewValues[o + 1], c = uPreviewValues[o + 2];
+    vec2 d = q.xy - c.xy;
+    float side = (ch.z - ch.x) * (q.y - ch.y) - (ch.w - ch.y) * (q.x - ch.x);
+    float centre = (ch.z - ch.x) * (c.y - ch.y) - (ch.w - ch.y) * (c.x - ch.x);
+    if (dot( d, d ) < c.z * c.z && side * centre < 0.0) inside = !inside;
+}
+return inside;
+}
+`;
+
+/** A form as a GLSL expression over the array `x` of the leaves' bits. */
+function expression( form : CanonicalForm ) : string {
+    if (typeof form == "number") return `x[${String( form )}]`;
+    const parts = form.of.map( expression );
+    if (form.op == "union") return "(" + parts.join( " || " ) + ")";
+    if (form.op == "intersection") return "(" + parts.join( " && " ) + ")";
+    return parts.length == 1 ? parts[0] : `(${parts[0]} && !(${parts.slice( 1 ).join( " || " )}))`;
+}
+
+function columns( m : Affine ) : Float32Array {
+    return new Float32Array( [m[0][0], m[1][0], m[2][0], 0, m[0][1], m[1][1], m[2][1], 0, m[0][2], m[1][2], m[2][2], 0, m[0][3], m[1][3], m[2][3], 1] );
+}
+
+/**
+ * The plan of a preview tree, or why there is none: the tree's own reason, or that it needs more uniforms than
+ * the drawing has (`maxVectors`).
+ */
+function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan | { unsupported : string, feature? : string } {
+    if (tree.unsupported != null) return tree;
+    if (!(options.tolerance > 0)) throw new Error( "PreviewPlans: the tolerance must be positive" );
+    const rows : Array<number> = [], values : Array<number> = [], lines : Array<string> = [], kinds : Array<string> = [];
+    const before = new Map( (options.previous?.leaves ?? []).map( l => [l.meshKey, l.mesh] ) ), made = new Map<string, CanonicalMesh>();
+    const leaves = tree.leaves.map( (l, j) : PreviewPlanLeaf => {
+        const k = Canonical.pack( l.shape ), at = values.length / 4;
+        for (const row of Canonical.inverse( Canonical.compose( l.matrix, k.frame ) )) rows.push( row[0], row[1], row[2], row[3] );
+        values.push( ...k.values );
+        lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
+        kinds.push( k.kind == "prism" ? `prism${String( l.shape.kind == "prism" ? l.shape.outline.length : 0 )}` : k.kind );
+        const place = Canonical.placement( l.shape ), meshKey = place.mesh.startsWith( "prism" ) ? `${place.mesh} ${String( options.tolerance )}` : place.mesh;
+        let mesh = made.get( meshKey ) ?? before.get( meshKey );
+        if (mesh == null) mesh = Canonical.mesh( l.shape, options.tolerance );
+        made.set( meshKey, mesh );
+        return { name : l.name, meshKey : meshKey, mesh : mesh, matrix : columns( Canonical.compose( l.matrix, place.frame ) ), scale : [place.scale[0], place.scale[1], place.scale[2]], taper : place.taper };
+    } );
+    const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
+    if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
+    const expr = expression( tree.form ), n = leaves.length;
+    const glsl = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n${GLSL}`
+        + `int previewKept( int own, vec3 p ) {\n    bool x[${String( n )}];\n${lines.join( "\n" )}\n    x[own] = true;\n    bool on = ${expr};\n    x[own] = false;\n    bool off = ${expr};\n`
+        + "    return on == off ? 0 : on ? 1 : -1;\n}\n";
+    return { key : kinds.join( "," ) + " " + expr, glsl : glsl, rows : new Float32Array( rows ), values : new Float32Array( values ), leaves : leaves };
+}
+
+/**
+ * The plan that draws one mesh as it is (every fragment kept): the exact part once it has arrived, drawn by the
+ * same pass as its preview. `positions`, `normals` and `indices` as in `CanonicalMesh`, in the model's frame.
+ */
+function ofMesh( name : string, mesh : CanonicalMesh ) : PreviewPlan {
+    return { key : "mesh", glsl : "uniform vec4 uPreviewRows[1];\nuniform vec4 uPreviewValues[1];\nint previewKept( int own, vec3 p ) { return 1; }\n",
+             rows : new Float32Array( 4 ), values : new Float32Array( 4 ),
+             leaves : [{ name : name, meshKey : "mesh " + name, mesh : mesh, matrix : columns( Canonical.IDENTITY ), scale : [1, 1, 1], taper : [1, 1] }] };
+}
+
+/**
+ * A leaf's display mesh where it is drawn: its vertices in the model's frame, three coordinates each, by the
+ * placement the vertex shader applies (`PreviewPlanLeaf`). The software reference of the drawing's vertices.
+ */
+function vertices( leaf : PreviewPlanLeaf ) : Float64Array {
+    const u = leaf.mesh.positions, m = leaf.matrix, out = new Float64Array( u.length );
+    for (let i = 0; i < u.length; i += 3) {
+        const k = leaf.taper[0] + (leaf.taper[1] - leaf.taper[0]) * u[i + 2];
+        const x = u[i] * k * leaf.scale[0], y = u[i + 1] * k * leaf.scale[1], z = u[i + 2] * leaf.scale[2];
+        for (let c = 0; c < 3; c++) out[i + c] = m[c] * x + m[4 + c] * y + m[8 + c] * z + m[12 + c];
+    }
+    return out;
+}
+
+/**
+ * The software reference of the shader's rule: what becomes of a point p (in the model's frame) of leaf `own`'s
+ * display mesh, read from the plan's own numbers (`rows`, `values`) with `Canonical.insidePacked` and
+ * `Canonical.kept`. The tests cast rays with it; a drawing does the same per fragment.
+ */
+function kept( tree : ModelPreview, plan : PreviewPlan, own : number, p : ArrayLike<number> ) : -1 | 0 | 1 {
+    if (tree.unsupported != null) throw new Error( "PreviewPlans: no preview tree" );
+    let at = 0;
+    const inside = tree.leaves.map( (l, j) => {
+        const k = Canonical.pack( l.shape ), start = at;
+        at += k.values.length;
+        if (j == own) return false;
+        const q = [0, 1, 2].map( i => plan.rows[12 * j + 4 * i] * p[0] + plan.rows[12 * j + 4 * i + 1] * p[1] + plan.rows[12 * j + 4 * i + 2] * p[2] + plan.rows[12 * j + 4 * i + 3] );
+        return Canonical.insidePacked( k.kind, plan.values, start, q );
+    } );
+    return Canonical.kept( tree.form, inside, own );
+}
+
+/**
+ * Turns a preview tree (`Model.previewTree`) into what a drawing adapter draws (#497): the display meshes, their
+ * placements, and the fragment shader's membership functions and expression, generated from the same packed numbers
+ * `Canonical.insidePacked` reads, so that the shader and the TypeScript formulas cannot drift apart.
+ */
+export const PreviewPlans = Object.freeze( { GLSL, expression, plan, ofMesh, vertices, kept } );

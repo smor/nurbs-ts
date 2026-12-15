@@ -21,6 +21,7 @@ import { ProfileOffset } from "../solid/ProfileOffset.js";
 import { Wall } from "./Wall.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { Canonical, type Affine, type CanonicalForm, type CanonicalShape } from "./Canonical.js";
 import { Sketches, type ModelMeasure, type ModelSketch, type ModelSketchProfile, type ModelSketchReport, type SolvedSketch } from "./Sketches.js";
 
 // |cos| of the angle between a plane's two axes above which they are not at right angles (Model.skewed): 1e-9 is an
@@ -122,6 +123,17 @@ export interface ModelDocument {
     // of faces it cannot prove (`IntersectionCertificate`; default false)
     certify? : boolean;
 }
+
+/** A leaf of a preview tree: the feature's name behind its transforms ("T/box"), its shape in its own frame, and the map from that frame to the model's. */
+export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine }
+
+/**
+ * A feature's solid as what a preview draws without computing it (#497): its operands, and the Boolean expression over
+ * them as a structure. Or, when a preview cannot be drawn by formula, why, and the feature at fault.
+ */
+export type ModelPreview =
+    | { leaves : Array<ModelPreviewLeaf>, form : CanonicalForm, unsupported? : undefined }
+    | { unsupported : string, feature : string };
 
 // What a model regenerates to: the solid, its faces' persistent names, the verdict, and what was rebuilt.
 export interface ModelResult {
@@ -265,9 +277,9 @@ export class Model {
 
     private cache = new Map<string, unknown>();
 
-    // Regenerates a document. The model keeps what it built, so evaluating an edited document rebuilds only what
-    // the edit changed.
-    public evaluate( given : ModelDocument ) : ModelResult {
+    // A document made ready to build: its parameters' values, its switches resolved, its sketches' profiles and its
+    // offsets written out, a round as the output lifted over its transforms; and how a value and a point are read.
+    private prepared( given : ModelDocument ) {
         if (given.version !== 1) throw new Error( "Model: unknown document version " + String( given.version ) );
         if (given.features?.[given.output] == null) throw new Error( `Model: the output "${given.output}" is not a feature` );
         const solved = new Map<string, SolvedSketch>();
@@ -285,8 +297,93 @@ export class Model {
             if (!Array.isArray( p ) || p.length != 3) throw new Error( `Model: ${what} must be a point [x, y, z]` );
             return [num( p[0], what + "[0]" ), num( p[1], what + "[1]" ), num( p[2], what + "[2]" )];
         };
+        if (doc.features[doc.output] == null) throw new Error( `Model: the output "${doc.output}" is not a feature` );
+        return { doc, params, chosen, solved, num, point };
+    }
+
+    /**
+     * The document's solid as a preview tree, without building anything (#497): the leaves in the order of the Boolean
+     * that `evaluate` runs (a union's and an intersection's operands in order, a difference's `from` then its
+     * cutters), each with its canonical shape and its placement (the transforms it went through, composed), and the
+     * expression over them as a structure. No solid is built, no Boolean is run and no entry of the cache changes its
+     * result (a sketch solved on the way is kept, as `evaluate` would keep it), so the exact result is the same with
+     * and without a preview.
+     *
+     * A tree a GPU preview cannot decide by formula gives `unsupported`, with the reason in plain words and the
+     * feature: a leaf that is not a box, a cylinder, a prism or the catalogue's cone; a round, a shell or a lattice.
+     * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
+     */
+    public previewTree( given : ModelDocument ) : ModelPreview {
+        const { doc, num, point } = this.prepared( given );
         const features = doc.features;
-        if (features[doc.output] == null) throw new Error( `Model: the output "${doc.output}" is not a feature` );
+        const leaves : Array<ModelPreviewLeaf> = [];
+        class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
+        const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
+        const walk = (id : string, matrix : Affine, path : string, seen : Array<string>) : CanonicalForm => {
+            const f = own( features, id );
+            if (f == null) throw new Error( `Model: unknown feature "${id}"` );
+            if (seen.includes( id )) throw new Error( `Model: feature "${id}" depends on itself` );
+            const leaf = (shape : CanonicalShape) : number => leaves.push( { name : path + id, shape : shape, matrix : matrix } ) - 1;
+            switch (f.type) {
+                case "box": {
+                    const a = point( f.min, "min" ), b = point( f.max, "max" );
+                    for (let k = 0; k < 3; k++) if (!(b[k] > a[k])) throw new Error( "Model: a box's max must exceed its min on every axis" );
+                    return leaf( { kind : "box", min : a, max : b } );
+                }
+                case "cylinder": {
+                    const a = point( f.from, "from" ), b = point( f.to, "to" );
+                    if (Vec.dist( a, b ) == 0) throw new Error( "Model: a cylinder's ends must differ" );
+                    return leaf( { kind : "cylinder", from : a, to : b, radius : positive( num( f.radius, "radius" ), "a cylinder's radius" ) } );
+                }
+                case "prism":
+                    return leaf( { kind : "prism", outline : Model.outline( f, num ), height : positive( num( f.height, "height" ), "a prism's height" ) } );
+                case "primitive": {
+                    if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
+                    const given = Model.primitiveValues( f.values, num ), v : { [name : string] : number } = {};
+                    for (const p of Catalog.entry( "cone" ).parameters) {
+                        const x = given[p.name] ?? p.value;
+                        if (!(x >= p.min && x <= p.max)) throw new Error( `Catalog: "cone" takes ${p.name} from ${String( p.min )} to ${String( p.max )}, not ${String( x )}` );
+                        v[p.name] = x;
+                    }
+                    return leaf( { kind : "cone", radius : v.radius, top : v["top radius"], height : v.height } );
+                }
+                case "transform": {
+                    const M = Model.matrix( f, num, point );
+                    // (leaves are named as `evaluate` names them: the outermost transform first)
+                    const before = leaves.length, form = walk( f.of, Canonical.compose( matrix, M ), path, seen.concat( id ) );
+                    for (let k = before; k < leaves.length; k++) leaves[k].name = path + id + "/" + leaves[k].name.slice( path.length );
+                    return form;
+                }
+                case "union": case "intersection": case "difference": {
+                    const ids = f.type == "difference" ? [f.from].concat( f.minus ) : f.of;
+                    if (ids.length == 0) throw new Error( `Model: "${id}" has no operands` );
+                    return { op : f.type, of : ids.map( k => walk( k, matrix, path, seen.concat( id ) ) ) };
+                }
+                case "round": case "shell": case "lattice":
+                    throw new Unsupported( `a ${f.type} is not drawn by a preview: it waits for the exact part`, id );
+                default:
+                    throw new Unsupported( `a ${f.type} has no formula for a preview yet`, id );
+            }
+        };
+        try {
+            const form = walk( doc.output, Canonical.IDENTITY, "", [] );
+            const names = new Set<string>();
+            for (const l of leaves) {
+                if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${doc.output}"; place a copy with a transform` );
+                names.add( l.name );
+            }
+            return { leaves : leaves, form : form };
+        } catch (e) {
+            if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
+            throw e;
+        }
+    }
+
+    // Regenerates a document. The model keeps what it built, so evaluating an edited document rebuilds only what
+    // the edit changed.
+    public evaluate( given : ModelDocument ) : ModelResult {
+        const { doc, params, chosen, solved, num, point } = this.prepared( given );
+        const features = doc.features;
 
         // hashes, depth first, with cycles caught
         const hashes = new Map<string, string>(), visiting = new Set<string>();
