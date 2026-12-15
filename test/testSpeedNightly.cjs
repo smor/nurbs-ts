@@ -242,6 +242,15 @@ describe('the nightly speed table (#371)', function () {
 			R.verdict(row(-0.1, -0.1, -0.1), st).slower.should.be.false();
 		});
 
+		it('the before build drew the sample only with a mesh at every edit, a different one at each (#461)', function () {
+			S.beforeDraws([ [ 'p:1', 'p:2' ], [ 'p:3', 'p:4' ] ], [ 'p:2', 'p:4' ]).should.eql({ ok : true, why : null });
+			// no mesh: the answer of a build older than the sample's node type
+			S.beforeDraws([ [ '', '' ], [ 'p:3', '' ] ], [ '', '' ]).should.eql({ ok : false, why : '3 of its 4 edits gave no mesh' });
+			// the same mesh for two values: the edit did not reach what it draws
+			S.beforeDraws([ [ 'p:1', 'p:1' ] ], [ 'p:1' ]).should.eql({ ok : false, why : 'two edits of pair 1 gave the same mesh' });
+			S.beforeDraws([ [ 'p:1', 'p:2' ], [ 'p:3', 'p:2' ] ], [ 'p:2', 'p:2' ]).should.eql({ ok : false, why : 'two timed edits gave the same mesh' });
+		});
+
 		it('finds the pull requests merged since the last timed night, merged or squashed', function () {
 			var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-prs-'));
 			try {
@@ -289,12 +298,17 @@ describe('the nightly speed table (#371)', function () {
 
 		// a build of `dir` whose dist/ is this checkout's, with a busy loop of 80 ms in every request the engine handles,
 		// in the table's own processes only (speed-child.mjs: the test's process loads the same library)
-		var built = function (d, slow) {
+		// a build of the real library: as it is, 80 ms slower per request (`slow`), or `blind`: it answers every request at
+		// once with no mesh, as a build older than a sample's node type does (#461: beb3f043 and the sketch node)
+		var built = function (d, slow, blind) {
 			var real = JSON.stringify(url.pathToFileURL(path.join(root, 'dist', 'index.js')).href);
 			fs.mkdirSync(path.join(d, 'dist'), { recursive : true });
+			var wrap = function (body) { return 'import * as L from ' + real + ';\nif (process.argv[1] && process.argv[1].endsWith("speed-child.mjs")) {\n\tconst handle = L.Engine.prototype.handle;\n\t' + body + '\n}\nexport * from ' + real + ';\n'; };
 			fs.writeFileSync(path.join(d, 'dist', 'index.js'), slow
-				? 'import * as L from ' + real + ';\nif (process.argv[1] && process.argv[1].endsWith("speed-child.mjs")) {\n\tconst handle = L.Engine.prototype.handle;\n\tL.Engine.prototype.handle = function (...a) { const t = performance.now(); while (performance.now() - t < 80); return handle.apply(this, a); };\n}\nexport * from ' + real + ';\n'
-				: 'export * from ' + real + ';\n');
+				? wrap('L.Engine.prototype.handle = function (...a) { const t = performance.now(); while (performance.now() - t < 80); return handle.apply(this, a); };')
+				: blind
+					? wrap('L.Engine.prototype.handle = function (req, send) { return handle.call(this, req, (r, ...t) => send(r && (r.kind === "result" || r.kind === "part") ? { ...r, scene: undefined, pos: undefined } : r, ...t)); };')
+					: 'export * from ' + real + ';\n');
 			if (!fs.existsSync(path.join(d, 'node_modules'))) fs.symlinkSync(path.join(root, 'node_modules'), path.join(d, 'node_modules'));
 			var t = Date.now() / 1000 - 100;
 			[ 'src/a.ts', 'src/geom/Fillet.ts', 'tsconfig.json' ].forEach(function (f) { fs.utimesSync(path.join(d, f), t, t); });
@@ -395,6 +409,24 @@ describe('the nightly speed table (#371)', function () {
 			issues[0].comments.length.should.equal(1);
 			issues[0].comments[0].should.match(/^\*\*Still slower\*\* the night of \d{4}-\d{2}-\d{2}: main [0-9a-f]{8} against [0-9a-f]{8}/);
 			calls(dir).filter(function (c) { return c.args[1] === 'create'; }).length.should.equal(1);
+		});
+
+		it('gives no verdict, and opens no issue, when the before build draws nothing for the sample (#461) @slow', async function () {
+			// B again, built blind: it answers the box's edits at once with no mesh, as beb3f043 answered the sketched plate
+			var blindDir = path.join(dir, 'blind'), blindState = path.join(dir, 'blind-state');
+			git(repo, 'worktree', 'add', '-q', '--detach', blindDir, B);
+			built(blindDir, false, true);
+			fs.mkdirSync(blindState);
+			[ A, B ].forEach(function (c) { fs.copyFileSync(path.join(state, 'map-' + c + '.json'), path.join(blindState, 'map-' + c + '.json')); });
+			var created = calls(dir).filter(function (c) { return c.args[1] === 'create'; }).length;
+			var n = await night({ before : B, state : blindState, rootOf : [ [ A, repo ], [ B, blindDir ] ] });
+			n.code.should.equal(0, n.log.join('\n'));
+			var text = n.log.join('\n');
+			// the after build is 80 ms slower per edit and the blind before takes no time: a slowdown it would have read
+			text.should.match(new RegExp('no verdict on ' + BOX + ': the before build ' + B.slice(0, 8) + ' does not draw this sample: \\d+ of its \\d+ edits gave no mesh'));
+			text.should.not.match(new RegExp(BOX + ': SLOWER'));
+			text.should.match(/some samples got no verdict/);
+			calls(dir).filter(function (c) { return c.args[1] === 'create'; }).length.should.equal(created);
 		});
 	});
 });

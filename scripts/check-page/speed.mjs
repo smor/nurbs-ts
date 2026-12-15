@@ -283,6 +283,27 @@ export function editedDocument(doc, p, k) {
 // whether a reply carries a mesh: a scene (since ENGINE_PROTOCOL 2, #194, the only one), or the flat arrays of a build before
 const hasMesh = r => r.scene != null || r.pos instanceof Float32Array;
 
+/**
+ * Whether the before build drew a sample (#461): every edit it ran gave a mesh, and no two edits of one pair of processes,
+ * nor two timed edits, gave the same one. The after build is held to the same (`distinct`); the before build must be too,
+ * or a sample it cannot draw, such as one using a node type newer than it, times its empty answer as the before time.
+ *
+ * @param perPair each pair of processes' before fingerprints, in run order (warm-ups, settling and timed edits)
+ * @param timed the before fingerprints of the timed edits, all pairs
+ * @returns `{ ok, why }`, `why` null when it drew the sample, else in words
+ */
+export function beforeDraws(perPair, timed) {
+	const all = perPair.flat();
+	const refused = all.find(f => f.startsWith('refused'));
+	if (refused !== undefined) return { ok: false, why: `an edit was ${refused}` };
+	const empty = all.filter(f => f === '').length;
+	if (empty > 0) return { ok: false, why: `${empty} of its ${all.length} edits gave no mesh` };
+	const same = perPair.findIndex(fs => new Set(fs).size !== fs.length);
+	if (same >= 0) return { ok: false, why: `two edits of pair ${same + 1} gave the same mesh` };
+	if (new Set(timed).size !== timed.length) return { ok: false, why: 'two timed edits gave the same mesh' };
+	return { ok: true, why: null };
+}
+
 // the first-output meshes a request's replies carry (a shelf's parts too), as one string: what the edit changed
 function fingerprint(replies) {
 	const refused = replies.find(r => r.kind === 'refused');
@@ -636,11 +657,14 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 	// the timed runs of the whole sample, and every run of the after build (warm-ups included), by build; each pair of
 	// processes' record
 	const done = { before: [], after: [] }, everyAfter = [], timedFingerprints = [], pairs = [], settled = { before: 0, after: 0 };
+	// the before build's meshes, checked as the after's are (#461): a before build that cannot draw the sample (a node
+	// type it does not know) answers at once with no mesh, and its time would read as a huge slowdown of the after
+	const beforeTimed = [];
 	try {
 		for (let p = 0; p < pairsOf; p++) {
 			const sessions = open();
 			try {
-				const fingerprints = [];
+				const fingerprints = [], beforeFingerprints = [];
 				for (let k = 0; k < warmups + per; k++) {
 					const timed = k >= warmups, j = p * per + k - warmups;
 					const sequence = timed ? timedOrder[j] : [ 'before', 'after' ];
@@ -654,7 +678,7 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 							if (pause > 0) await sleep(pause);
 							const r = await sessions[b].run(editedDocument(sample.doc, edit.keys, warmups + runs + j + 1), shelf);
 							if (r.error) throw new Error(`${sample.title}: the ${b} build's settling edit gave ${r.error}`);
-							if (b === 'after') fingerprints.push(r.fingerprint);
+							(b === 'after' ? fingerprints : beforeFingerprints).push(r.fingerprint);
 							settled[b]++;
 						}
 						// the same pause before every edit of both builds (PAUSE_MS)
@@ -665,12 +689,14 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 						const r = pair[b];
 						if (r.error) throw new Error(`${sample.title}: the ${b} build gave ${r.error}`);
 						if (b === 'after') { fingerprints.push(r.fingerprint); everyAfter.push(r); if (timed) timedFingerprints.push(r.fingerprint); }
+						else { beforeFingerprints.push(r.fingerprint); if (timed) beforeTimed.push(r.fingerprint); }
 						if (timed) done[b].push(r);
 					}
 				}
 				pairs.push({
 					transferred: transferOf(await sessions.after.log()), transferredBefore: transferOf(await sessions.before.log()),
 					distinct: new Set(fingerprints).size === fingerprints.length,
+					beforeFingerprints,
 					warmup: { before: await sessions.before.warmup(), after: await sessions.after.warmup() },
 					processes: { before: sessions.before.pid, after: sessions.after.pid },
 					flags: { before: await sessions.before.flags(), after: await sessions.after.flags() },
@@ -712,6 +738,8 @@ export async function measureSample(sample, builds, { runs, warmups = 2, edit, f
 		// every pair's: the first that failed, if any
 		transferred: firstBad('transferred'), transferredBefore: firstBad('transferredBefore'),
 		distinct: pairs.every(x => x.distinct) && new Set(timedFingerprints).size === timedFingerprints.length,
+		// whether the before build drew the sample: a mesh at every edit, a different one at each (#461)
+		beforeDraws: beforeDraws(pairs.map(x => x.beforeFingerprints), beforeTimed),
 		// the warm-up each build's session ran before its first run (WARMUP_DOC), in the first pair of processes: its time,
 		// its replies, and the scene time and Parts.of calls it added to the counted ones (none: it runs before the timers count)
 		warmup: pairs[0].warmup,

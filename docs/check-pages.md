@@ -685,6 +685,11 @@ never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/night
    measured", unchanged: its own self-test before the verdict, 42 runs over 21 pairs of fresh processes, the balanced
    estimate, `--predictable-gc-schedule`, a settling edit before each timed one (the pottery shelf with its named edit
    and 3 pairs of processes, as in "How to run it"). A sample whose self-test fails gets no verdict that night.
+   Nor does a sample the before build does not draw (#461): every edit of the before build, as of the after, must give a
+   mesh, a different one for each value. A build older than a sample's node type answers its edits at once with no mesh
+   (beb3f043 and the sketched plate, the night of 2026-12-14: 0.2 ms against 55 ms, read as +24967%); the row then says
+   "the before build … does not draw this sample", opens no issue, and the next night times it again. `speed:quick`
+   skips such a sample the same way.
 5. **Judges each row** (`scripts/speed/report.mjs`, `verdict`). A row is **slower** when both orders read slower and
    the balanced value is past its self-test's spread (how far from 0% the build timed against itself read, in either
    order), at any size: there is no 5% allowance at night.
