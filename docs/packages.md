@@ -80,7 +80,7 @@ What covers the packages, from the start:
 * The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
 * The drawing adapter's specs (#195) draw in headless Chrome (test/README.md, "The drawing specs need Google Chrome"):
   `packages/draw-three/test/testDrawThree.cjs` draws the same data through the adapter and through a frozen copy of main's
-  drawing at 5fd6d79 (`packages/draw-three/test/legacy/`, which must not change), and holds each pair to the owner's pixel
+  drawing at 5fd6d79 (`packages/draw-three/test/legacy/`, which must not change but for the one exception its README records, #468), and holds each pair to the owner's pixel
   rule (a); `test/testAppsDraw.cjs` does the same with each app's real build: the editor's beside the frozen copy, the
   viewer's and the playground's beside the same app built with main's `main.ts` at 1247db4 (kept byte for byte as
   `legacy/<app>.main.ts.txt`, a text file so that the linters leave main's code as it was; `packages/draw-three/test/support/apps.cjs`
