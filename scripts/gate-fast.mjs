@@ -22,7 +22,11 @@
 // Which @slow tests a change pulls in is read from the files, so it stays repeatable and needs no table to maintain:
 //   - a changed spec file brings its own @slow tests;
 //   - a changed source file src/**/X.ts brings the @slow tests of every spec file that names X as a word; a package's
-//     packages/<p>/src/**/X.ts, those of the specs that name X and are the package's own or name "@nurbs-ts/<p>".
+//     packages/<p>/src/**/X.ts, those of the specs that name X and are the package's own or name "@nurbs-ts/<p>";
+//   - a spec that draws names the paths that reach its drawing on a line `// gate:fast draws: <prefix> <prefix> …`
+//     (root-relative, space-separated; any number of such lines): a changed file that starts with one of them brings
+//     that spec's @slow tests (#195). So a change to an app, the check page's tools or the drawing adapter cannot skip
+//     the drawing tests, which a word search would miss (an app's file name is no word the spec writes).
 // `--list` prints both choices and runs nothing. Expects a fresh build in dist/ (the npm script builds first).
 //
 // After green tests, a change under src/ or packages/ gets the quick speed reading (scripts/speed/quick.mjs, #371): a
@@ -70,7 +74,7 @@ const manifest = p => {
 	const f = path.join('packages', p, 'package.json');
 	return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
 };
-const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
+const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const codeFiles = dir => existsSync(dir) ? readdirSync(dir, { recursive : true, withFileTypes : true })
 	.filter(e => e.isFile() && CODE.test(e.name)).map(e => path.join(e.parentPath ?? e.path, e.name)) : [];
 // the packages a folder's code may import: every "@nurbs-ts/<name>" its text names, in any form (from "…", import(`…`),
@@ -130,6 +134,11 @@ const untagged = `${caseName}: ${count(picked.length)}`;
 
 // --- the @slow tests: of the touched spec files and of the specs that name a touched source file ---
 
+// the prefixes a spec's `// gate:fast draws:` lines name
+const DRAWS = /^\s*\/\/\s*gate:fast draws:(.*)$/gm;
+const drawsFrom = spec => [ ...source.get(spec).matchAll(DRAWS) ].flatMap(m => m[1].trim().split(/\s+/).filter(Boolean));
+const draws = new Map(specs.filter(hasSlow).map(s => [ s, drawsFrom(s) ]).filter(e => e[1].length > 0));
+
 const slow = new Set();
 for (const f of changed) {
 	if (source.has(f) && hasSlow(f)) slow.add(f);
@@ -140,6 +149,8 @@ for (const f of changed) {
 	const reaches = s => m[1] === undefined || s.startsWith(path.join('packages', m[1], 'test')) || source.get(s).includes(`@nurbs-ts/${m[1]}`);
 	for (const s of specs) if (hasSlow(s) && reaches(s) && word.test(source.get(s))) slow.add(s);
 }
+// a drawing path deleted or renamed counts too, by both names
+for (const f of named) for (const [ s, prefixes ] of draws) if (prefixes.some(p => f.startsWith(p))) slow.add(s);
 const slowSpecs = [ ...slow ].sort();
 
 const names = list => list.map(f => path.basename(f)).join(' ') || 'none';

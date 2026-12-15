@@ -347,6 +347,7 @@ export class BrepBoolean {
         BrepBoolean.alongEdges( solids, curves, snap );
         BrepBoolean.sharedStretches( solids, curves, snap );
         BrepBoolean.edgesOnFaces( solids, curves, snap );
+        BrepBoolean.endsOnCurves( solids, curves, snap );
         BrepBoolean.dropNearSamples( curves, snap );
 
         // the edges of the result: runs of each branch between corners, the points where it meets another branch
@@ -1800,6 +1801,58 @@ export class BrepBoolean {
             } ); } );
         }
         for (const e of added) curves.push( e );
+    }
+
+    // A branch that ends on another curve of a face it lies on, between that curve's points, ends at a point of it: the
+    // curve takes the branch's end, and its runs end there too. Where two faces touch along an edge of one of them (a
+    // groove's side face whose start edge is a generator of the cone placed at the groove's start), the branch across
+    // the face ends on the edge, where the faces stop touching (`SurfaceIntersect.leavesSide`), in the middle of both the
+    // edge and the branch along it; without the point there, neither face would be cut where the branch ends (#446).
+    // A branch that runs on along the curve (the middle of its last segment on the curve too) is left as it is.
+    // The end is put in only where it lies within eps of the curve's polyline, with no allowance for a chord's sag
+    // (two fragments of one pair of faces where a sweep folds over, #162, end within a chord's sag of each other and
+    // must not join), and on both of the curve's faces within eps.
+    private static endsOnCurves( solids : Array<BrepSolid>, curves : BooleanResult["curves"], eps : number ) : void {
+        const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
+        const keys = curves.map( e => [0, 1].map( m => [slot( e.solids, m ), slot( e.faces, m )].join( ":" ) ) );
+        // each curve's box grown by eps: a search aid only, a point outside it is farther than eps from the polyline
+        const boxes = curves.map( e => {
+            const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+            for (const p of e.curve.points) for (let a = 0; a < 3; a++) {
+                lo[a] = Math.min( slot( lo, a ) ?? Infinity, (slot( p, a ) ?? Infinity) - eps );
+                hi[a] = Math.max( slot( hi, a ) ?? -Infinity, (slot( p, a ) ?? -Infinity) + eps );
+            }
+            return { lo : lo, hi : hi };
+        } );
+        const outside = (p : Point, b : { lo : Array<number>, hi : Array<number> }) =>
+            [0, 1, 2].some( a => { const x = slot( p, a ), l = slot( b.lo, a ), h = slot( b.hi, a ); return x == null || l == null || h == null || x < l || x > h; } );
+        const ring = (c : IntersectionCurve) => c.closed ? c.points.concat( c.points.slice( 0, 1 ) ) : c.points;
+        curves.forEach( (e, ie) => {
+            if (e.trim || e.own != null || e.curve.closed) return;
+            const mine = slot( keys, ie ) ?? [];
+            const n = e.curve.points.length;
+            // each end with the point next to it
+            for (const [p, next] of [[slot( e.curve.points, 0 ), slot( e.curve.points, 1 )], [slot( e.curve.points, n - 1 ), slot( e.curve.points, n - 2 )]]) curves.forEach( (U, iu) => {
+                const box = slot( boxes, iu ), theirs = slot( keys, iu );
+                if (p == null || next == null || iu == ie || box == null || theirs == null || outside( p, box ) || !theirs.some( k => mine.includes( k ) )) return;
+                const P = U.curve.points, along = ring( U.curve );
+                if (P.includes( p ) || P.some( q => Vec.dist( q, p ) < eps ) || BrepBoolean.onto( along, p ).d > eps) return;
+                // a branch that runs along the curve there (two coplanar faces' branches along one edge, overlapping:
+                // the flush lip of the wall bracket) does not end on it: `sharedStretches` gives them each other's
+                // points, so the middle of its last segment is on the curve too. (The middle, not the next point: a
+                // chord of two points with both ends on the curve, a straight branch across a disc between two points
+                // of a circle, ends on it at both)
+                if (BrepBoolean.onto( along, Vec.lerp( 0.5, p, next ) ).d <= eps) return;
+                let nearest = 0, nd = Infinity;
+                P.forEach( (q, k) => { const x = Vec.dist( q, p ); if (x < nd) { nd = x; nearest = k; } } );
+                const sa = slot( solids, slot( U.solids, 0 ) ?? -1 ), sb = slot( solids, slot( U.solids, 1 ) ?? -1 );
+                const FA = sa != null ? slot( sa.faces, slot( U.faces, 0 ) ?? -1 ) : undefined, FB = sb != null ? slot( sb.faces, slot( U.faces, 1 ) ?? -1 ) : undefined;
+                if (FA == null || FB == null) return;
+                const uvA = SurfaceIntersect.project( FA.surface, p, 12, slot( U.curve.uvA, nearest ) ), uvB = SurfaceIntersect.project( FB.surface, p, 12, slot( U.curve.uvB, nearest ) );
+                if (Vec.dist( BrepBoolean.eval( FA.surface, uvA ), p ) > eps || Vec.dist( BrepBoolean.eval( FB.surface, uvB ), p ) > eps) return;
+                BrepBoolean.insertPoint( U.curve, p, uvA, uvB, eps );
+            } );
+        } );
     }
 
     // A sample of a curve within eps of the next or previous point of it, and in no other curve, is dropped: a corner

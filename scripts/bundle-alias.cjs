@@ -11,4 +11,6 @@ const ROOT = path.resolve( __dirname, ".." );
 exports.PACKAGE_ALIAS = {
     "nurbs-ts/sketch" : path.resolve( ROOT, "build/lib/sketch/index.js" ),
     "nurbs-ts/constraints" : path.resolve( ROOT, "build/lib/constraints/index.js" ),
+    // the drawing adapter (#195), bundled from its sources: it imports nothing of the library, so it carries no kernel
+    "@nurbs-ts/draw-three" : path.resolve( ROOT, "packages/draw-three/src/index.ts" ),
 };

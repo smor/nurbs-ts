@@ -16,7 +16,7 @@ var budget = require('./support/budget.cjs');
 var root = path.join(__dirname, '..');
 var E, THREE;
 before(function () {
-	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "./geometry.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "../packages/draw-three/src/Parts.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
 		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error', external : ['../src/index.js'] });
 	var m = { exports : {} };
 	var req = function (p) { return p == '../src/index.js' ? lib : require(p); };

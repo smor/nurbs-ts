@@ -1,0 +1,30 @@
+{
+  "name": "@nurbs-ts/draw-three",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The drawing adapter (#195): the only module that imports three.js. It draws the scenes the engine sends on three.js's WebGL renderer, behind an interface of plain data.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && mocha --no-config --forbid-only 'test/*.cjs'"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
+  }
+}

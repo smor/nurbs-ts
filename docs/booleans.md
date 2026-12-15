@@ -61,11 +61,30 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
    * **Run to the edge.** A branch that leaves a face through one of its edges gets an exact end vertex there.
      It is found by Newton's method on that edge's isocurve against the other surface. The branch on the
      neighbouring face computes the same point from its side, and the two ends are joined.
+     An edge that lies on the other surface (the two faces touch along it) has no crossing for Newton to find: every
+     point of it is one, and the system is singular, exactly or to rounding (where Newton can "converge" anywhere
+     along the edge: at 2.7 rad on the turned saddle of the test, 0.19 from the right point). This is decided by the
+     geometry first, before Newton: the edge lies on the other surface at the end's parameter and at the sample next
+     to it. A branch that runs across the face into such an edge ends where the two faces stop touching along it,
+     where they are tangent: the root of g(t) = (da/dw) . n_b, the face's way across the edge along the other
+     surface's normal, found by bisection on a bracket read along the edge in 64 samples; or at the edge's end, where
+     g keeps its sign to there (#446). Limits: two roots within one sample are not seen, and where the faces are
+     tangent all along the edge the root is where rounding puts it.
+     The ~167 groove's side face and the cone placed at its start are the case: the cutter's slanted side and the
+     cone's are one line, so the side face's start edge is a generator of the cone. Without this, the branch's end
+     went to the groove's corner, behind its other end, and the solid closed only by luck; with ends behind the branch
+     refused (#436, reverted by #447), the branch stopped 0.02 mm short of the edge and the union was open. A branch that is the edge itself (the two faces along it) ends where
+     the edge does, as before.
    * **Split at seams.** Wherever a branch crosses the seam of a periodic face, insert an exact vertex there. It is
      found by Newton's method on the isocurve at the seam against the other surface. A segment with an end at a pole
      of the face (a disc's centre, where the isocurve along the seam's direction collapses to a point) does not cross
      that seam: a branch straight through the centre jumps the angle by half a turn, and rounding alone would decide
      the side (#235).
+   * **Ends on another curve.** A branch that ends on another curve of one of its faces, between that curve's
+     points (within the snapping distance of its polyline, with no allowance for a chord's sag, and on both of its
+     faces), puts its end into that curve, so the curve's runs end there too. The branch across the groove's side
+     face above ends in the middle of the cone's start generator, which three curves follow (the side face's edge,
+     and the side face's and the end cap's branches with the cone); each takes the end (#446).
 2. **Triple points.** Where two branches cross inside a face, three faces meet. The crossing of the two polylines
    is refined by Newton's method on F(a) = G(b) = H(c) (six equations, six unknowns) and inserted into all three
    branches. This is how a notch through a rim works: the rim, the inner wall and the tool meet at one point.
@@ -355,6 +374,36 @@ A Boolean result's exact shell (`ShellBuilder.fromResult`) can be an operand of 
 branches as cuts. A branch is clipped where it crosses an edge, at the point where the edge meets the branch's other
 surface, and the faces keep only what lies inside their trims. So a rounded part can be drilled or united without
 rounding it again. See [exact-booleans.md](exact-booleans.md), step A3.
+
+## Point in face
+
+`PointInFace.build(shell, face, tol)` (`src/solid/PointInFace.ts`, #253) gives a face of an exact shell an exact test of
+whether a point of its (u, v) parameters is inside it, `PointInFace.inside(index, u, v, tol)`, and the state of a cell
+of its grid (inside, outside or mixed: `cell`, `cellAt`, and `region` for a rectangle, conservatively). Nothing uses it
+yet: it is meant for the exact view's per-pixel trimming, Boolean classification and picking.
+
+* **Method.** The loops' p-curves are cut into rational Bézier pieces monotone in u and v, sorted into v-intervals and,
+  in each, disjoint u-intervals that hold the count of definite crossings of a +u ray and the candidate pieces; a
+  candidate is classified by bisection on its parameter (Schollmeyer and Fröhlich, "Direct trimming of NURBS surfaces
+  on the GPU", ACM TOG 28(3), 2009). A uniform 16 x 16 grid in front marks the cells no piece passes through as wholly
+  inside or outside, so most points take no curve evaluation (after Zhu et al., "Projection-driven grid-BSP tree for
+  real-time trimming on GPU", CAGD 119, 2025; their BSP part is left out). The answer is the parity of the crossings,
+  so holes, several loops, a seam's two sides and loops along or through the domain's corners need nothing special. A
+  gap between two p-curves of a loop, where a loop runs into the pole of a polar parameterisation, is closed by a
+  straight piece along the pole's line.
+* **Stored form.** Flat typed arrays (`FaceTrimIndex`), indices for references, so they go to a GPU buffer as they are
+  (as float32 there: WGSL has no f64).
+* **Accuracy.** The answer is exact for points farther than `tol` from the loops, horizontally.
+  `test/testPointInFace.cjs` checks it on every face of the primitives and of 507's fixture Booleans against the winding
+  number of a dense polyline of the exact p-curves: 10,000 random points and 1,000 points within 1e-9 of the loops per
+  face, no disagreement away from the loops, and near them only within the tolerance. It prints the table (and writes it
+  as JSON to the file `POINT_IN_FACE_TABLE` names).
+* **Limits.** The test answers in the sheet of the parameter plane where the loops lie: a point is not wrapped by a
+  closed surface's period (the shell's faces are cut at their seams), and where a p-curve strays past the domain's side
+  (fitted near a pole) the region it bounds lies past it too. Loops must not cross. A face whose p-curves are not
+  finite is refused: four faces of 507's fixture A, at the poles of its discs, have such p-curves today (a defect of the
+  shell's p-curves there, not of this test: #435). A face of a surface closed both ways whose loops wrap a period is not
+  handled (none is made today).
 
 ## Export mesh
 
