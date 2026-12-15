@@ -152,6 +152,33 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 		} finally { await a.close(); await b.close(); }
 	});
 
+	it('shades a curved solid with the normals it is given, not one normal per triangle @slow', async function () {
+		// The vase's view mesh (smooth exact normals at its corners) drawn as given, then with every normal turned a quarter
+		// turn about z. A lit material that honours the normal attribute changes nearly every pixel of the solid; one
+		// compiled with flat shading (#468: the program three.js made for a first geometry with no normal attribute) uses
+		// the triangles' own normals and draws the same picture twice.
+		var spec = await specOf('editor/samples/art-nouveau-vase.graph.json');
+		var turned = JSON.parse(JSON.stringify(spec)), n = turned.part.normal;
+		for (var v = 0; v < n.length; v += 3) { var x = n[v]; n[v] = -n[v + 1]; n[v + 1] = x; }
+		var a = await open('adapter', spec), b = await open('adapter', turned);
+		try {
+			var pa = await shot(a), pb = await shot(b);
+			// the solid's pixels: a grid of 40 by 30 picked in the first page (the same camera in both: it frames the positions)
+			var on = 0, changed = 0;
+			for (var gi = 0; gi < 40; gi++) for (var gj = 0; gj < 30; gj++) {
+				var px = Math.round((gi + 0.5) * W / 40), py = Math.round((gj + 0.5) * H / 30);
+				if (await a.value('window.view.pick(' + px + ',' + py + ')') == null) continue;
+				on++;
+				var o = 4 * (py * W + px), d = 0;
+				for (var c = 0; c < 3; c++) d = Math.max(d, Math.abs(pa.rgba[o + c] - pb.rgba[o + c]));
+				if (d > 2) changed++;
+			}
+			console.log('      vase: ' + changed + ' of ' + on + ' solid pixels change with the normals');
+			on.should.be.above(100, 'the grid finds the solid');
+			(changed / on).should.be.above(0.9, changed + ' of ' + on + ' solid pixels change when the normals turn');
+		} finally { await a.close(); await b.close(); }
+	});
+
 	it('draws the same picture twice @slow', async function () {
 		var spec = await specOf('editor/samples/wall-bracket.graph.json');
 		var a = await open(process.env.TWICE || 'adapter', spec), b = await open(process.env.TWICE || 'adapter', spec);

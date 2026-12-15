@@ -7,3 +7,7 @@ the camera and the orbit controls as arguments. The drawing specs
 (`../testDrawThree.cjs`) draw the same data through this copy and through the adapter and compare the pictures with the
 owner's pixel rule (a). These files must not change, except to copy more of main's drawing as it was at 5fd6d79 (the
 viewer's and the playground's, by 03-04).
+
+One deliberate change since then (#468, 2026-12-15): main started the solid on a bare `BufferGeometry`, so three.js
+compiled the plain material with flat shading and the engine's exact normals were never drawn. `main.ts` now starts the
+solid on an empty geometry with a normal attribute, as `src/View.ts` does, so the pairs keep comparing the same drawing.

@@ -31,7 +31,13 @@ const controls = new OrbitControls( camera, renderer.domElement );
 // main read --solid from the page; this page sets none, so main's fallback colour
 const colour = getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf";
 const material = new THREE.MeshStandardMaterial( { color : colour, metalness : 0.15, roughness : 0.45, vertexColors : true } );
-const mesh = new THREE.Mesh( new THREE.BufferGeometry(), material );
+// The one change since 5fd6d79 (#468): main started the solid on a bare BufferGeometry, so three.js compiled the plain
+// material with flat shading and the engine's exact normals were never drawn. Both sides start on a geometry with a
+// normal attribute now, as packages/draw-three/src/View.ts does, so the pairs still compare the same drawing.
+const start = new THREE.BufferGeometry();
+start.setAttribute( "position", new THREE.BufferAttribute( new Float32Array( 0 ), 3 ) );
+start.setAttribute( "normal", new THREE.BufferAttribute( new Float32Array( 0 ), 3 ) );
+const mesh = new THREE.Mesh( start, material );
 const shelf = new THREE.Group(), labels = new THREE.Group();
 scene.add( mesh, shelf, labels );
 const previews = new THREE.Group();
