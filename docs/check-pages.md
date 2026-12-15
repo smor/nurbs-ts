@@ -57,9 +57,11 @@ see. The owner approves it on the issue. The check page is then built to show ex
 5. Build the page, from the root of the worktree:
 
    ```
-   npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
+   npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log --pr 486 --issue 485 \
      test/fixtures/wires/curve-shared.graph.json editor/samples/wall-bracket.graph.json
    ```
+
+   `--pr` names the pull request, so open it first (as a draft if need be); see "The header" below.
 
    Each document (inside the repository; a path outside it is refused) is evaluated with `new Graph().evaluate()`
    for all its outputs, or for the outputs named after a colon (`doc.graph.json:tube,groove`). Per output the page

@@ -172,12 +172,15 @@ function configuratorScripts({ libs, ui }) {
 /** A GitHub repository's full name, `owner/name`, as the page accepts it in its links. */
 const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
+/** The `owner/name` that a GitHub remote URL names (https, ssh or scp form, with or without `.git`), or null. */
+export function githubRepoOfUrl(remote) {
+	const m = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec(String(remote).trim());
+	return m && REPO_NAME.test(m[1]) ? m[1] : null;
+}
+
 /** The `owner/name` of the GitHub repository that the `origin` remote of the checkout at `root` names, or null. */
 export function githubRepoOf(root) {
-	let remote;
-	try { remote = execFileSync('git', [ 'remote', 'get-url', 'origin' ], { cwd: root, encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] }).trim(); } catch { return null; }
-	const m = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec(remote);
-	return m && REPO_NAME.test(m[1]) ? m[1] : null;
+	try { return githubRepoOfUrl(execFileSync('git', [ 'remote', 'get-url', 'origin' ], { cwd: root, encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] })); } catch { return null; }
 }
 
 /** GitHub's answer for an API path (`repos/owner/name/pulls/1`), read with `gh api`; throws GitHub's message. */
@@ -221,6 +224,20 @@ export function linksOf({ repo, pr = null, issues = [] }, get = ghGet) {
 		if (!out.issues.some(i => i.number === n)) out.issues.push({ number: n, title: r.title });
 	}
 	return out;
+}
+
+/**
+ * The header's links a page gets (#485), from the command line's `--pr` and `--issue`, which win over the texts' `"pr"`
+ * and `"issues"`. When neither gives any, data measured earlier keeps the links it has (`reused`), and otherwise the
+ * page has none: `{ repo, pr: null, issues: [] }`. Refuses texts whose `"issues"` is not a list.
+ * @param {{ pr?: string | null, issues?: string[], texts?: object, reused?: object | null, repo: string | null }} o
+ * @param get reads a GitHub API path (`ghGet`; a stub in the tests)
+ */
+export function headerLinks({ pr = null, issues = [], texts = {}, reused = null, repo }, get = ghGet) {
+	const p = pr ?? texts.pr ?? null, listed = issues.length > 0 ? issues : texts.issues ?? [];
+	if (!Array.isArray(listed)) throw new Error(`refused: the texts' "issues" must be a list of numbers, not ${JSON.stringify(listed)}`);
+	if (p === null && listed.length === 0) return reused ?? { repo, pr: null, issues: [] };
+	return linksOf({ repo, pr: p, issues: listed }, get);
 }
 
 /**
@@ -444,7 +461,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i] === '--configurator') configured.push(argv[++i]);
-			else if (argv[i] === '--issue') issues.push(argv[++i]);
+			else if (argv[i] === '--issue' || argv[i] === '--pr' || argv[i] === '--repo') {
+				const v = argv[++i];
+				if (v === undefined || v.startsWith('--')) throw new Error(`refused: ${argv[i - 1]} needs a value`);
+				if (argv[i - 1] === '--issue') issues.push(v); else opt[k] = v;
+			}
 			else if (argv[i].startsWith('--') && k in flags) flags[k] = true;
 			else if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
 			else rest.push(argv[i], ...(argv[i] === '--before' || argv[i] === '--root' || argv[i] === '--scene-file' ? [ argv[++i] ] : []));
@@ -453,6 +474,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		const texts = JSON.parse(readFileSync(opt.texts, 'utf8'));
 		const at = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
 		const root = path.resolve(at('--root') ?? process.cwd());
+		// the header's links are read from GitHub before anything is measured, so that a wrong number costs no run; data
+		// measured earlier keeps its own links when neither the options nor the texts give any
+		const links = headerLinks({ pr: opt.pr, issues, texts, reused: opt.data ? JSON.parse(readFileSync(opt.data, 'utf8')).links ?? null : null, repo: opt.repo ?? githubRepoOf(root) });
 		// the change is not read for data measured earlier (`--data` describes its own page), and a missing default base
 		// leaves the page as it was before #364; a base given with --onto that git cannot find is refused
 		const change = opt.data ? null : changeOf(root, opt.onto ?? 'origin/main', { required: opt.onto !== null });
@@ -495,13 +519,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			for (const line of [ ...fails, ...bad ]) console.error(`warning: ${line}`);
 		} else for (const line of ruleFailures([ data.screens, data.sameTwice ].filter(b => b))) console.error(`warning: ${line}`);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
-		// the header's links: the options win over the texts; data measured earlier keeps its own when neither gives any
-		const pr = opt.pr ?? texts.pr ?? null, issued = issues.length > 0 ? issues : texts.issues ?? [];
-		if (!Array.isArray(issued)) throw new Error(`refused: the texts' "issues" must be a list of numbers, not ${JSON.stringify(issued)}`);
-		if (pr !== null || issued.length > 0 || !data.links) {
-			const repo = opt.repo ?? githubRepoOf(root);
-			data.links = pr === null && issued.length === 0 ? { repo, pr: null, issues: [] } : linksOf({ repo, pr, issues: issued });
-		}
+		data.links = links;
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
 		const html = page(data, texts, undefined, data.sceneFile ? await bundleSceneViewer() : null, cfg);
 		writeFileSync(opt.out, html);

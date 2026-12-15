@@ -658,7 +658,20 @@ describe('check pages: the header\'s links and contents (#485)', function () {
 		(function () { B.linksOf({ repo : 'o/r', pr : 'twelve' }, get); }).should.throw(/is not a number/);
 		(function () { B.linksOf({ repo : 'javascript:alert(1)//x', pr : 12 }, get); }).should.throw(/not a GitHub repository/);
 		(function () { B.linksOf({ repo : null, pr : 12 }, get); }).should.throw(/give --repo/);
-		B.githubRepoOf(root).should.match(/^[\w.-]+\/[\w.-]+$/);
+		[ 'https://github.com/smor/nurbs-ts', 'https://github.com/smor/nurbs-ts.git', 'git@github.com:smor/nurbs-ts.git', 'ssh://git@github.com/smor/nurbs-ts/' ].forEach(function (u) { B.githubRepoOfUrl(u).should.equal('smor/nurbs-ts', u); });
+		[ 'git@github-smor:smor/nurbs-ts.git', 'https://gitlab.com/smor/nurbs-ts', 'https://github.com/smor' ].forEach(function (u) { (B.githubRepoOfUrl(u) === null).should.be.true(u); });
+	});
+
+	it('takes the links from --pr and --issue over the texts, from the texts alone, keeps the links of reused data when neither gives any, and refuses texts whose issues are not a list', function () {
+		var reused = { repo : 'o/r', pr : { number : 12, title : 'Draw the links' }, issues : [] };
+		B.headerLinks({ pr : '12', issues : [ '9' ], texts : { pr : 99, issues : [ 98 ] }, repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : { number : 12, title : 'Draw the links' }, issues : [ { number : 9, title : 'A second issue' } ] });
+		B.headerLinks({ pr : null, issues : [], texts : { pr : 12, issues : [ 7 ] }, repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : { number : 12, title : 'Draw the links' }, issues : [ { number : 7, title : 'Check pages: links' } ] });
+		B.headerLinks({ texts : { issues : [ 7 ] }, repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : null, issues : [ { number : 7, title : 'Check pages: links' } ] });
+		B.headerLinks({ texts : {}, reused : reused, repo : 'o/r' }, get).should.equal(reused);
+		B.headerLinks({ issues : [ '7' ], texts : {}, reused : reused, repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : null, issues : [ { number : 7, title : 'Check pages: links' } ] });
+		B.headerLinks({ texts : {}, reused : null, repo : null }, get).should.eql({ repo : null, pr : null, issues : [] });
+		(function () { B.headerLinks({ texts : { issues : 7 }, repo : 'o/r' }, get); }).should.throw(/"issues" must be a list/);
+		(function () { B.headerLinks({ pr : '13', texts : {}, repo : 'o/r' }, get); }).should.throw(/no pull request #13/);
 	});
 
 	it('puts the pull request\'s number in the static title, escaped with the rest', function () {
