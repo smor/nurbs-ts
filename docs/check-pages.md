@@ -226,7 +226,8 @@ npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --g
 - **`--preview-pictures <dir>`**: the pictures `test/testPreviewDraw.cjs` writes when `PREVIEW_SPEC_OUT` names a folder:
   at each of its settings of the batten bracket fixture, the preview as the owner sees it (dimmed) beside the exact
   part's view mesh from the same camera, with the pixels that differ in red on the exact part, and the counts (the
-  part's pixels, those that differ and why, those further than 2 px from an edge). The counts are the spec's, and the
+  part's pixels, those that differ and why, those further than 2 px from an edge). The page shows both pictures cropped
+  to the part, with a red ring drawn round each red pixel so that one pixel can be seen on a phone. The counts are the spec's, and the
   page script counts the red pixels again (where `<output>.diff.png` is not `<output>.exact.png`): a folder whose count
   disagrees with its pictures, or whose reasons do not add up, is refused (`previewBand` in build.mjs).
 - **`--preview-live <doc.graph.json[:output]>`** (a document inside the repository, its first output when none is
@@ -249,7 +250,7 @@ the part covers more.
 Limits: the time the panel shows is the page's own (computing and submitting a frame, and the gap between frames); it
 does not wait for the GPU to finish a frame, so on a device whose GPU is the slow part the gap between frames is the
 number to read. The pictures are drawn by headless Chrome on SwiftShader, a CPU: they show what is drawn, not how fast.
-A marked pixel is one pixel of an 800 by 600 picture: on a phone, zoom in to see it. The panel has one build (no
+The panel has one build (no
 before side: main has no preview). Documents with a part that has no formula (a round, a shell, a sweep) cannot be
 shown live.
 

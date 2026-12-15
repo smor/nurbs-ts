@@ -60,14 +60,13 @@ describe('check pages: the GPU preview band (#497)', function () {
 		await B.previewBand({ root : ROOT, live : piped + ':tube' }).should.be.rejectedWith(/has no GPU preview: a pipe/);
 	});
 
-	it('in Chrome with no network, the live panel draws the bracket\'s preview from its operands; the hole\'s slider sends numbers alone and uncovers pixels, the length\'s sends an outline and covers more, with the word "Preview" on it @slow', async function () {
-		var band = await B.previewBand({ root : ROOT, live : LIVE });
+	it('in Chrome with no network, the pictures ring each marked pixel, and the live panel draws the bracket\'s preview from its operands; the hole\'s slider sends numbers alone and uncovers pixels, the length\'s sends an outline and covers more, with the word "Preview" on it @slow', async function () {
+		var band = await B.previewBand({ root : ROOT, live : LIVE, pictures : folder('page', [ 3, 9, 17 ], { differing : 3, cover : 1, deep : 2, turned : 0 }) });
 		var html = B.page({ commit : band.data.live.commit, before : null, docs : [], preview : band.data }, { title : 'Preview test' }, undefined, null, null, band.script);
 		// the band stores the document as it is in the repository, and nothing drawn
 		var stored = dataOf(html).preview;
 		stored.live.doc.should.eql(JSON.parse(fs.readFileSync(path.join(ROOT, LIVE), 'utf8')));
 		Object.keys(stored.live).sort().should.eql([ 'commit', 'doc', 'file', 'name', 'output' ]);
-		should(stored.pictures).equal(null);
 		var file = path.join(dir, 'page.html'), browser = null;
 		fs.writeFileSync(file, html);
 		try {
@@ -92,7 +91,9 @@ describe('check pages: the GPU preview band (#497)', function () {
 			first.operands.should.equal(tree.leaves.length);
 			(await page.value('document.getElementById("pv-tag").textContent')).should.equal('Preview');
 			(await page.value('document.getElementById("pv-live-block").hidden')).should.be.false();
-			(await page.value('document.getElementById("pv-pictures-block").hidden')).should.be.true();
+			// the pictures: both cropped alike, and a ring round each of the 3 marked pixels of the exact part
+			var pics = await page.value('new Promise(function (done) { var n = 0, t = setInterval(function () { var c = Array.from(document.querySelectorAll("#pv-pictures canvas")); if (c.length == 2 && c[1].dataset.marks != null && c[0].width == c[1].width || ++n > 200) { clearInterval(t); done(c.map(function (x) { return { w : x.width, h : x.height, marks : x.dataset.marks == null ? null : Number(x.dataset.marks) }; })); } }, 25); })');
+			pics.should.eql([ { w : 8, h : 4, marks : null }, { w : 8, h : 4, marks : 3 } ]);
 			var a = await page.value('window.previewBand.covered()');
 			a.covered.should.be.above(0.03 * a.width * a.height);
 			// the screw holes from 4.5 to 3 mm: the same tree and outlines, so numbers alone; narrower holes hide more of

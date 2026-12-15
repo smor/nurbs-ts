@@ -35,19 +35,61 @@ export function frameOf(plan) {
 	return { center: [ 0, 1, 2 ].map(k => (lo[k] + hi[k]) / 2), radius: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 };
 }
 
-/** The pictures: one row per setting, the preview beside the exact part with the differing pixels in red. */
+/** How far round a picture's part its crop reaches, and the radius of the ring drawn round a differing pixel, in the picture's pixels. */
+const MARGIN = 12, RING = 7;
+
+/**
+ * A picture drawn on a canvas, cropped to `box` (or, when `box` is null, to the box of its pixels that are not the white
+ * background, grown by MARGIN, which is then returned for the picture beside it). With `rings`, every pixel that is pure red (a differing
+ * pixel, as the drawing spec marks it) gets a red ring of radius RING, so that a single pixel can be seen on a phone;
+ * the canvas's `data-marks` is their count. Resolves with the box once drawn.
+ */
+function cropped(canvas, src, box, rings) {
+	return new Promise((resolve, reject) => {
+		const img = new Image();
+		img.onerror = () => reject(new Error('a picture could not be read'));
+		img.onload = () => {
+			const w = img.naturalWidth, h = img.naturalHeight, whole = el('canvas', { width: w, height: h }), g = whole.getContext('2d');
+			g.drawImage(img, 0, 0);
+			const px = g.getImageData(0, 0, w, h).data, marks = [];
+			let x0 = w, y0 = h, x1 = -1, y1 = -1;
+			for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+				const i = 4 * (y * w + x), r = px[i], gr = px[i + 1], b = px[i + 2];
+				if (r === 255 && gr === 255 && b === 255) continue;
+				if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+				if (rings && r === 255 && gr === 0 && b === 0) marks.push([ x, y ]);
+			}
+			const c = box ?? (x1 < 0 ? { x: 0, y: 0, w, h } : { x: Math.max(0, x0 - MARGIN), y: Math.max(0, y0 - MARGIN), w: Math.min(w, x1 + 1 + MARGIN) - Math.max(0, x0 - MARGIN), h: Math.min(h, y1 + 1 + MARGIN) - Math.max(0, y0 - MARGIN) });
+			canvas.width = c.w; canvas.height = c.h;
+			const out = canvas.getContext('2d');
+			out.drawImage(whole, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
+			out.strokeStyle = '#e0101c'; out.lineWidth = 1.5;
+			for (const [ x, y ] of marks) { out.beginPath(); out.arc(x - c.x + 0.5, y - c.y + 0.5, RING, 0, 2 * Math.PI); out.stroke(); }
+			if (rings) canvas.dataset.marks = String(marks.length);
+			resolve(c);
+		};
+		img.src = src;
+	});
+}
+
+/** The pictures: one row per setting, the preview beside the exact part with the differing pixels in red, both cropped to the part. */
 function pictures(P, box, lead) {
 	const pct = s => (100 * s.differing / s.part).toFixed(3) + ' %';
 	lead.textContent = 'At ' + P.settings.length + ' settings, the GPU preview (left, dimmed) and the exact part (right) drawn from the same camera, ' + P.width + ' by ' + P.height
-		+ ' pixels. The pixels that differ are red on the exact part: a pixel differs when only one of the two covers it, when the depths are more than ' + P.depth
+		+ ' pixels, shown cropped to the part. The pixels that differ are red on the exact part, each with a red ring round it so that it can be seen: a pixel differs when only one of the two covers it, when the depths are more than ' + P.depth
 		+ ' mm apart, or when the normals are more than ' + P.angle + ' degrees apart. The counts are those of ' + P.spec + ', recounted from the pictures when the page was built.';
 	for (const s of P.settings) {
-		const fig = (src, cap) => el('figure', null, el('img', { src, alt: cap, loading: 'lazy' }), el('figcaption', { textContent: cap }));
+		const left = el('canvas', { className: 'pv-pic' }), right = el('canvas', { className: 'pv-pic' });
+		left.setAttribute('role', 'img'); right.setAttribute('role', 'img');
+		left.setAttribute('aria-label', 'The preview at ' + s.output); right.setAttribute('aria-label', 'The exact part at ' + s.output + ', differing pixels ringed in red');
+		const fig = (pic, cap) => el('figure', null, pic, el('figcaption', { textContent: cap }));
 		const count = el('p', { className: 'count', textContent: s.differing + ' of the part\'s ' + s.part + ' pixels differ (' + pct(s) + '): ' + s.cover + ' covered by one only, ' + s.deep + ' deeper, ' + s.turned
 			+ ' turned; ' + (s.offEdge === 0 ? 'all within 2 px of an edge.' : s.offEdge + ' further than 2 px from an edge.') });
 		if (s.offEdge > 0 || s.differing / s.part >= P.limit) count.classList.add('changed');
 		box.append(el('div', { className: 'pair pv-pair' }, el('h4', { textContent: s.output }),
-			el('div', { className: 'two-up' }, fig(s.preview, 'Preview (GPU, before the part is computed)'), fig(s.diff, 'Exact part, differing pixels in red')), count));
+			el('div', { className: 'two-up' }, fig(left, 'Preview (GPU, before the part is computed)'), fig(right, 'Exact part, differing pixels ringed in red')), count));
+		// the exact part's crop is the preview's too, so the two can be compared by eye
+		cropped(right, s.diff, null, true).then(c => cropped(left, s.preview, c, false)).catch(e => { count.textContent += ' (' + e.message + ')'; });
 	}
 }
 
