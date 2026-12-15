@@ -154,6 +154,7 @@ picking. Add-ons will plug into this plain-data interface, per #390.
 | Vertex blends | `src/solid/FilletCorner.ts` |
 | Meshes, fabrication checks | `src/solid/TriMesh.ts`, `src/solid/Makeable.ts` |
 | Mass properties, clearance, mechanism measurements | `src/solid/MassProperties.ts`, `src/solid/Clearance.ts`, [mechanics.md](mechanics.md) |
+| Proven grid density of a rational Bézier patch, half a pixel in object space (#251) | `src/eval/GridDensity.ts`, [research/exact-view.md](research/exact-view.md#grid-density-251) |
 | Point in a face's trims (exact, flat arrays for the GPU) | `src/solid/PointInFace.ts`, [booleans.md](booleans.md#point-in-face) |
 | Display data | `src/view/Inspect.ts` |
 | Evaluating documents for an app, a worker or a Node script | `src/engine/`, [engine.md](engine.md) |

@@ -52,6 +52,8 @@ export type { OffsetOptions, OffsetResult } from "./eval/Offset.js";
 import { RotationMinimizingFrames, Sweep } from "./eval/Sweep.js";
 export type { Frame, FrameOptions, SweepOptions, SweepResult } from "./eval/Sweep.js";
 import { Tess, AdaptiveRefinementOptions, AdaptiveRefinementNode } from "./eval/Tess.js";
+import { GridDensity } from "./eval/GridDensity.js";
+export type { BezierPatch, PatchBounds, GridSpacing, CameraBox, PixelView } from "./eval/GridDensity.js";
 import { Arc } from "./geom/Arc.js";
 import { BezierCurve } from "./geom/BezierCurve.js";
 import { Circle } from "./geom/Circle.js";
@@ -244,6 +246,7 @@ export {
     RotationMinimizingFrames,
     Sweep,
     Tess,
+    GridDensity,
     AdaptiveRefinementOptions,
     AdaptiveRefinementNode,
     Arc,
@@ -393,6 +396,7 @@ export const eval_ = {
     RotationMinimizingFrames,
     Sweep,
     Tess,
+    GridDensity,
     AdaptiveRefinementOptions,
     AdaptiveRefinementNode,
 };
