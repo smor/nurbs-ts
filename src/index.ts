@@ -76,6 +76,8 @@ import { RegionGraph } from "./solid/BooleanRegions.js";
 export type { RegionNode, RegionLink, RegionFace, RegionConflict } from "./solid/BooleanRegions.js";
 export type { TrimmedFace, BooleanOptions, BooleanResult } from "./solid/BrepBoolean.js";
 import { ShellBuilder } from "./solid/BrepShell.js";
+import { PointInFace, CELL_OUTSIDE, CELL_INSIDE, CELL_MIXED } from "./solid/PointInFace.js";
+export type { FaceTrimIndex, PointInFaceOptions, PointInFaceStats } from "./solid/PointInFace.js";
 import { MassPropertiesOf } from "./solid/MassProperties.js";
 export type { MassProperties } from "./solid/MassProperties.js";
 import { Clearance } from "./solid/Clearance.js";
@@ -265,6 +267,10 @@ export {
     BrepBoolean,
     RegionGraph,
     ShellBuilder,
+    PointInFace,
+    CELL_OUTSIDE,
+    CELL_INSIDE,
+    CELL_MIXED,
     MassPropertiesOf,
     Clearance,
     ProfileOffset,
@@ -414,6 +420,7 @@ export const solid = {
     BrepBoolean,
     RegionGraph,
     ShellBuilder,
+    PointInFace,
     MassPropertiesOf,
     Clearance,
     ProfileOffset,

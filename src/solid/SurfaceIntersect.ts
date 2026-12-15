@@ -973,19 +973,13 @@ export class SurfaceIntersect {
 
     // An open branch leaves through an edge of one of the two faces. Put an exact vertex where it crosses that edge
     // (isocurve/surface Newton from the branch's last vertex), so the faces on both sides of the edge share it.
-    // `reach` bounds how far the edge may be from the last vertex. The vertex is ahead of the end, where the branch
-    // runs on: on a branch shorter than about two steps, the side it started from can be nearer the other end than the
-    // side it runs out at, and an end put there would fold the branch back onto itself (a slot's rounded end crossing
-    // a window's corner, 0.8 mm of branch traced in one step of 0.9 mm, came back to its start, and the copy cut the
-    // slot's face a second time, #284). A crossing within a fiftieth of `reach`, which moves the end in place, is taken
-    // whichever side it lies on.
+    // `reach` bounds how far the edge may be from the last vertex.
     public static extendToEdges( A : SurfaceDomain, B : SurfaceDomain, c : IntersectionCurve, reach : number, tol : number ) : IntersectionCurve {
         const end = (k : number) => {
             const p = c.points[k];
-            // the way the branch runs out at this end (none for a branch of one point)
+            // the point before the end (none for a branch of one point)
             const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
-            const here = slot( c.points, k ), q = slot( c.points, k == 0 ? 1 : c.points.length - 2 );
-            const out = here != null && q != null && c.points.length > 1 ? Vec.sub( here, q ) : null;
+            const q = c.points.length > 1 ? slot( c.points, k == 0 ? 1 : c.points.length - 2 ) : undefined;
             // whether the branch runs across the side of S (`axis` 0: u = value) at this end rather than along it: the
             // point before the end is off the side, by more than `tol` (a branch that is the side itself, where the side
             // lies on the other face, ends where the side does)
@@ -1025,7 +1019,6 @@ export class SurfaceIntersect {
                         for (const r of lying ?? (one != null ? [one] : [])) {
                             const dist = Vec.dist( r.point, p );
                             if (dist > reach || (best != null && dist >= best.d)) continue;
-                            if (dist >= reach * 0.02 && out != null && here != null && Vec.dot( Vec.sub( r.point, here ), out ) < 0) continue; // behind the end
                             const onS : UV = a == 0 ? [value, r.t] : [r.t, value];
                             const onO = SurfaceIntersect.toDomain( O, r.uvB );
                             const od = SurfaceIntersect.domain( O.surface );
