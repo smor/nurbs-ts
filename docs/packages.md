@@ -53,6 +53,7 @@ section 4).
 |---|---|---|---|
 | `@nurbs-ts/constraints` | `packages/constraints` | the solving core shared by sketches, joints (#152) and rigging (#313), with no geometry ([constraints.md](constraints.md)): expression trees with exact derivatives, exact elimination of merges and fixes with its register, Levenberg–Marquardt with minimum-norm steps, the soft constraint of dragging, a result that names each constraint (#320); the diagnosis by SVD: freedom, displacements and flexions, dependent groups, rigid parts (#321) | nothing |
 | `@nurbs-ts/sketch` | `packages/sketch` | the 2D sketch: since #322, sketch v0 (points, segments, circles, arcs, the constraints and dimensions of the word table, recorded orientations, checks, missing dimensions; [sketch.md](sketch.md)). Planned: 2D constructions, arrangement, named regions, SVG | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
+| `@nurbs-ts/draw-three` | `packages/draw-three` | the drawing adapter (#195): the only module that imports three.js. `createDrawing( host, options )` gives a `Drawing` that the apps drive with plain data (parts as typed arrays, looks, previewed values, labels, a camera as numbers) and that hands back plain data (a pick, a sphere, an RGBA picture): today's WebGL renderer, environment, grid, orbit controls, looks with their shader code, previews and picking, moved from the editor as they were. The editor draws through it since 03-03; the viewer and the playground follow in 03-04 | `three` (its own dependency; the root's `dependencies` stay `cdt2d` and `robust-in-sphere`) |
 
 How the sketch reaches the kernel without a cycle. The kernel's `model` will import the sketch (the sketch node, #323),
 and the sketch needs `core` and `eval`, so neither can be a package the other installs. Until `core` and `eval` move into
@@ -65,17 +66,24 @@ library's `Vec`, which its smoke test checks). When the package "nurbs" exists, 
 
 What covers the packages, from the start:
 
-* `npm run build` builds `tsc -b packages/constraints packages/sketch`, bundles them, then the library; `npm run typecheck` checks both
+* `npm run build` builds `tsc -b packages/constraints packages/sketch packages/draw-three`, bundles them, then the library; `npm run typecheck` checks both
   (for the packages it is the same `tsc -b`, so it also writes their `dist/` and the library's `dist/core` and `dist/eval`).
 * Each package's `tsconfig.json` extends the library's and turns on the three strict flags the library does not have
   yet (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `strictPropertyInitialization`); `npm run ratchets`
   keeps every strict flag of a package's `tsconfig.json` on, as it does the library's, from the moment the package
   exists on main (it compares with main, so the pull request that adds a package is not held by it).
 * Lint applies the library's rules to `packages/*/src` (the typed rules and the determinism rules included), under the
-  same warning cap; coverage counts `packages/*/src` with the library's thresholds; `audit:strictness` and the import
+  same warning cap; coverage counts `packages/*/src` with the library's thresholds (not yet the drawing adapter's, whose code runs only in Chrome: see below); `audit:strictness` and the import
   cycles of `audit:tools` read the packages' sources too (a package names its tolerances in its own `src/Tolerances.ts`,
   which `audit:strictness` counts like `src/core/Constants.ts`: the owner's decision, 2026-12-12, on #320); knip treats each package as a workspace.
 * The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
+* The drawing adapter's specs (#195) draw in headless Chrome (test/README.md, "The drawing specs need Google Chrome"):
+  `packages/draw-three/test/testDrawThree.cjs` draws the same data through the adapter and through a frozen copy of main's
+  drawing at 5fd6d79 (`packages/draw-three/test/legacy/`, which must not change), and holds each pair to the owner's pixel
+  rule (a); `test/testAppsDraw.cjs` does the same with the editor's real build; `testDrawNode.cjs` checks with the
+  TypeScript checker that no exported type of the package refers to a three.js declaration. Known limit: coverage does not
+  count the package yet, because its code runs only in Chrome, which c8 does not see (it is not counted as uncovered
+  either: c8 counts the files a Node test loads). Counting it from Chrome's precise coverage is the follow-up named on #195.
 * `npm run layers` checks the table above: a package not listed in `scripts/check-layers.mjs` is refused, a package
   imports another one by name only, reads the library only through `dist/` and only the folders listed, and no file of
   `src/` (the entry point included) reaches into `packages/` by path. A workspace package is imported by its bare name,
@@ -127,7 +135,8 @@ lists no `@nurbs-ts/*` package. A consumer needs a module resolution that reads 
   is the drawing adapter's alone (below).
 * The package rule: a file in `src/` imports a package only when it is a runtime dependency in `package.json`
   (`dependencies`: `cdt2d` and `robust-in-sphere` today), and a file under `src/scene` imports no package and no library
-  file but `core/Fdlibm.ts`. A framework (three.js, React, React Flow) is a dependency of an app, never of `src/`.
+  file but `core/Fdlibm.ts`. A framework (three.js, React, React Flow) is a dependency of an app, never of `src/`; the
+  library never imports the drawing adapter either (no folder of `src/` is allowed `@nurbs-ts/draw-three`).
 * `src/index.ts` is generated; each package would get its own index the same way.
 * Only the drawing adapter imports three.js (#195). `npm run layers` also reads every source file of the apps
   (`editor/`, `viewer/`, `playground/`), the tools (`scripts/`), the tests (`test/`) and every package's tests
@@ -141,7 +150,8 @@ lists no `@nurbs-ts/*` package. A consumer needs a module resolution that reads 
     `test/support/editorSplit.cjs`, phase 2's independent reference for the scene's vertices and normals, rebuilt with
     three's `computeVertexNormals`, a test oracle that is never shipped (D-35 of #195).
   * `notYetMoved`: an app file that a later pull request moves onto the adapter, with that pull request's plan. This
-    part may only shrink: `npm run ratchets` refuses a file added to it.
+    part may only shrink: `npm run ratchets` refuses a file added to it. Since 03-03 the editor imports no three.js and
+    is not on it; `viewer/main.ts` and `playground/main.ts` are, for 03-04.
 
   A named file that is missing, or imports no three.js any more, is refused by name, so the list cannot rot into a wider
   rule.
@@ -195,3 +205,7 @@ Changes to the table, recorded:
 * The three.js rule narrows the check (#195): `npm run layers` now also reads the apps, the tools, the tests and the
   packages' tests, and refuses three.js there outside `packages/draw-three/` and the files `scripts/three-imports.json`
   names (each one imported three.js when the rule came in). It widens nothing: no folder gains an import.
+* The `draw-three` row (#195, 03-03) widens the table: a workspace package may now import a package from outside the
+  workspace, `three`, by any of its paths (`three/examples/jsm/...` included); a workspace package is still imported by
+  its bare name only. No folder of `src/` may import the adapter. The editor's own three.js imports leave the list, so
+  the apps import three.js in fewer files than before.

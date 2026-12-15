@@ -17,7 +17,8 @@ alone can write a scene that `Scenes.parts` reads.
   view as a scene, in the same layer rules: the viewer's worker writes its examples that way.
 * **Readers.**
   * **The editor** draws every mesh from the engine's scenes: a single output's `result` and `refine`, and each `part` of a
-    shelf, read with `Scenes.parts( reply.scene )` (`editor/geometry.ts`). It draws the scene's vertices, split per face, and
+    shelf, read with `Scenes.parts( reply.scene )` (`editor/main.tsx`), and drawn by the drawing adapter
+    (`packages/draw-three/src/Parts.ts`, #195). It draws the scene's vertices, split per face, and
     their NORMAL as they are, with no split or normal averaging of its own. A shelf's parts are laid out by `Shelf.arrange`
     (below) on the scene of the parts drawn (`Scenes.merge` of the part replies).
   * **The viewer** draws from glTF scenes too, but its own worker writes them: `ViewScene.of` in `viewer/worker.ts` (its one

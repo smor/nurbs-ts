@@ -146,7 +146,7 @@ Every reply that carries a mesh (an ok `result`, a `refine`, and each `part`) ca
 the editor draws it, each with one face index into the part's face names; every triangle corner keeps the exact normal of the
 face's surface there bit for bit; it has the output's edges and seams and the result's looks as materials, so each scene is
 complete by itself (the refine reply's too). The editor reads only `scene` for a mesh, with `Scenes.parts( reply.scene )`
-(`editor/geometry.ts`), and draws its split vertices as they are. The parts of one request
+(`editor/main.tsx`), and the drawing adapter (`packages/draw-three/src/Parts.ts`, #195) draws its split vertices as they are. The parts of one request
 together make the document's scene (`Scenes.merge`); the engine never lays them out: the apps arrange the parts (the shelf:
 `Shelf.arrange`, which writes each part node's translation) from the bounds the scene reports. A scene that cannot be built
 (`Scenes.part` refuses a non-finite number or more than 2^24 face names; the edges can fail to draw) leaves only itself out:

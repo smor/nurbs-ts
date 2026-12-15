@@ -9,7 +9,7 @@
   },
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc -b packages/constraints packages/sketch && node scripts/bundle-packages.mjs && tsc -p tsconfig.build.json",
+    "build": "tsc -b packages/constraints packages/sketch packages/draw-three && node scripts/bundle-packages.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p .",
     "layers": "node scripts/check-layers.mjs",
     "lint": "eslint . --max-warnings $npm_package_config_maxLintWarnings",
@@ -61,6 +61,7 @@
   ],
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@nurbs-ts/draw-three": "0.0.0",
     "@smor/workbench": "github:smor/workbench#v0.1.0",
     "@types/node": "^26.6.7",
     "@types/react": "^18.3.32",
