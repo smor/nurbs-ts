@@ -16,7 +16,7 @@ The short answer:
 * **The cache saves the operands, not the Boolean.** The bracket is one Boolean of 19 operands, so changing one corner
   radius runs the whole Boolean again: 5.9 s instead of 7.1 s.
 * **Two things do change the picture, both measured in a prototype.** A preview from a mesh Boolean of the operands'
-  own meshes is ready in 0.06 to 0.6 s with the right genus and the volume within 0.03 %. Keeping the intersection of
+  own meshes is ready in 0.06 to 0.6 s once the operands are known (getting them takes 0.01 to 0.4 s on an edit, 1 s on a first build) with the right genus and the volume within 0.03 %. Keeping the intersection of
   each pair of faces from one build to the next brings an edit of one cutter from 5.9 s to 2.9 s with the same bytes.
 * So the profiles per task are worth building, but what they must control is **which work is done** for a task (a
   preview, the exact build, the view mesh), more than how fine a mesh is.
@@ -234,7 +234,11 @@ a dev dependency of the tests). "Grid" scales every face's grid. Each time is th
 
 The mesh Boolean's time includes copying the meshes into its arrays. The prototype handles unions, differences,
 intersections and transforms; a `shell`, a `round` and a lattice are not handled. Reading: a preview of the bracket is
-ready in 60 ms at a quarter of the grid and in 0.6 s at the full grid, against 6 to 7 s for the exact part. It is a
+ready in 60 ms at a quarter of the grid and in 0.6 s at the full grid, against 6 to 7 s for the exact part. These times
+start once the operands are known. The prototype gets them by hooking `BrepBoolean.evaluate` after a full exact build;
+from `Graph.evaluate` to the start of the Boolean takes 994 ms on a first build, then 12 ms (`rw`), 137 ms (`alpha`) and
+402 ms (`L`) on an edit. No API returns a model's tree and operands without running the Boolean today (`Model.evaluate`
+always builds), so a preview needs that stage first (#478). It is a
 mesh: it has no exact faces, no names, no verdict, and its volume is an approximation.
 
 ### Prototype: the same exact Boolean on coarser grids
@@ -253,7 +257,7 @@ is not a preview. It also is not the model: the volume read from its mesh moves 
 
 ### Prototype: keeping each pair of faces' intersection
 
-`node docs/research/interactive-builds/phases.mjs ... --memo` keeps what `SurfaceIntersect.analyze` returns for a pair of
+`node docs/research/interactive-builds/phases.mjs ... --memo` (a plain recursive copy; `CLONE=structured` uses `structuredClone`) keeps what `SurfaceIntersect.analyze` returns for a pair of
 surfaces, keyed by the two surface objects (an operand that an edit did not touch keeps its faces) and the options, and
 hands out a copy. Times are `Graph.evaluate`, in one process after the first build.
 
@@ -388,10 +392,11 @@ back on the replies, so a page can show which one made what it draws.
 
 Where it lives:
 
-* `src/core/Quality.ts`: the types, the named defaults and `resolve`. Plain data and one pure function; it imports
-  nothing, so every layer and every package may read it. `ShellMesher`'s `"view"` and `"print"` presets become the
-  `viewing` and `export` profiles' tolerances, the same numbers, read from one place.
-* `src/core/Pacing.ts`: `noteTime` as a small class (`note( ms )`, `live`, `typical`), moved out of
+* `src/engine/Quality.ts`: the types, the named defaults and `resolve`. Plain data and one pure function. It lives in
+  the engine, not in `src/core`, which is the NURBS package (`docs/packages.md`); the engine may import `solid`, so the
+  `viewing` and `export` profiles read their tolerances from `ShellMesher`'s `"view"` and `"print"` presets, the same
+  numbers in one place. Every app and viewer that talks to the engine reads it from there.
+* `src/engine/Pacing.ts`: `noteTime` as a small class (`note( ms )`, `live`, `typical`), moved out of
   `editor/main.tsx` unchanged, so the check page and the viewer use the same rule.
 * `src/engine`: the `task` and `quality` fields of an evaluate request (added, so `ENGINE_PROTOCOL` stays 2), the
   profile on the replies, and the stages a profile switches off. A `preview` reply: `kind : "preview"`, `preview : true`,
@@ -419,7 +424,7 @@ exact result through the engine and 8.4 s after a drag in the check page.
 
 | Idea | Expected gain | Cost | Risk |
 |---|---|---|---|
-| **1. Preview, then exact: a mesh Boolean of the operands' meshes** | something to see in 0.06 to 0.6 s instead of 6 to 8 s; the exact part arrives as before | a reply kind, a provider package, a label in the editor and the check page; about three small PRs | a new dependency for the preview (manifold-3d, in a package of its own); `shell` and `round` not covered at first, so those parts get no preview; a preview that looks final unless it is clearly labelled |
+| **1. Preview, then exact: a mesh Boolean of the operands' meshes** | something to see in 0.07 to 1 s on an edit (operands 0.01 to 0.4 s, then 0.06 to 0.6 s) instead of 6 to 8 s; the exact part arrives as before | a reply kind, a provider package, a label in the editor and the check page; about three small PRs | a new dependency for the preview (manifold-3d, in a package of its own); `shell` and `round` not covered at first, so those parts get no preview; a preview that looks final unless it is clearly labelled |
 | 1b. Preview: the same exact Boolean on a coarse grid | 6.5 s → 3.3 s at best | small | it is neither fast nor the model: **not kept** |
 | 1c. Preview: only a coarser view mesh | 114 ms → 71 ms of a 9 s edit | none | **not kept**: no gain |
 | 1d. Preview: the operands drawn as they are, the cutters as ghosts | 12 to 120 ms, no dependency | small | shows the stock and the tools, not the part; kept as the fallback when no provider is given |
@@ -457,12 +462,12 @@ task (viewing only, while editing, moving). Every later step of #449 (the check 
 budget) needs one place that says what a task gets.
 
 **Wanted.**
-1. `src/core/Quality.ts`: the type `QualityProfile` (`preview`, `exact`, `meshes`, `pacing`, `budget`, as in the
+1. `src/engine/Quality.ts`: the type `QualityProfile` (`preview`, `exact`, `meshes`, `pacing`, `budget`, as in the
    research note, section 3), the named defaults `moving`, `editing`, `viewing`, `export` and `analysis`, and
-   `Quality.resolve( task, ...overrides )`. It imports nothing. With TSDoc.
-2. `ShellMesher`'s `"view"` and `"print"` presets read their numbers from the `viewing` and `export` profiles: the same
-   numbers, in one place.
-3. `src/core/Pacing.ts`: the editor's `noteTime` rule as a class, with the profile's `pacing` numbers; the editor uses
+   `Quality.resolve( task, ...overrides )`. With TSDoc. Not in `src/core`, which is the NURBS package.
+2. The `viewing` and `export` profiles read their mesh tolerances from `ShellMesher`'s `"view"` and `"print"` presets:
+   the same numbers, in one place.
+3. `src/engine/Pacing.ts`: the editor's `noteTime` rule as a class, with the profile's `pacing` numbers; the editor uses
    it and behaves as before.
 4. The engine: an evaluate request may carry `task` (default `"editing"`) and `quality` (overrides); `new Engine( {
    quality } )` and `engine.view( id, { quality } )` override for an engine and for a view. The engine does only the
@@ -539,22 +544,25 @@ two steps.
 ### Issue 3 (#478). A preview at once, labelled, then the exact part
 
 **Seen.** 2026-12-15, the prototype in `docs/research/interactive-builds/meshpreview.mjs`: a mesh Boolean of the
-operands' own meshes gives the batten bracket in 60 ms (a quarter of the grid) to 590 ms (the full grid), with the exact
+operands' own meshes gives the batten bracket in 60 ms (a quarter of the grid) to 590 ms (the full grid), once the
+operands are known (getting them takes 12 to 402 ms on an edit, 994 ms on a first build), with the exact
 part's genus (6) and its volume within 0.03 %. The exact part takes 6 to 7 s.
 
 **Why.** Item 1 of #449: show something at once, then the exact part. AGENTS.md, "Exact geometry first": a mesh is an
 output or a search aid, never the model. So the preview must be a different kind of answer, and must say what it is.
 
 **Wanted.**
-1. The engine answers a request whose profile asks for a preview with a `preview` reply before `result`: a scene, the
+1. A `Model`/`Graph` stage that returns an output's tree and its operands without running the Boolean, with its own
+   test (the operands are the ones the exact build cuts, and asking for them changes no cache entry's result).
+2. The engine answers a request whose profile asks for a preview with a `preview` reply before `result`: a scene, the
    method, the grid, and no volume, verdict or face names. `ENGINE_PROTOCOL` stays 2 (a kind is added).
-2. `new Engine( { preview : provider } )`: the provider gets the operands' meshes and the model's tree and returns a
+3. `new Engine( { preview : provider } )`: the provider gets the operands' meshes and the model's tree and returns a
    mesh. Without a provider the method is `"operands"`: the first solid drawn as it is and the tools as ghosts.
-3. `packages/preview-manifold`: the provider with manifold-3d. Only this package imports it. A tree it cannot follow (a
+4. `packages/preview-manifold`: the provider with manifold-3d. Only this package imports it. A tree it cannot follow (a
    `shell`, a `round`, a lattice) gives no preview, and the reply says why.
-4. The editor and the check page draw a preview dimmed, with the word "Preview" on the view and no numbers beside it.
+5. The editor and the check page draw a preview dimmed, with the word "Preview" on the view and no numbers beside it.
    "Download STL" and every measure wait for the exact part.
-5. `docs/engine.md`, `docs/scene.md` and `docs/packages.md` say what a preview is and is not.
+6. `docs/engine.md`, `docs/scene.md` and `docs/packages.md` say what a preview is and is not.
 
 **Tests.**
 - *A preview stays a preview*: for the batten bracket and the wall bracket, the `result` after a preview has the same
@@ -701,7 +709,8 @@ help these edits.
    the exact part. (b) The same, with approximate numbers marked "≈". Recommended: (a). An approximate volume beside a
    part invites using it.
 3. **The budget.** Proposed for the batten bracket on a desktop: a preview within 200 ms, the exact part within 3 s
-   once issue 4 lands (today 6 to 7 s). For a phone nothing was measured: (a) set the phone's budget after the check
+   once issue 4 lands (today 6 to 7 s). 200 ms holds for a corner radius (`rw`: operands in 12 ms) at a quarter grid,
+   not for a length or the angle (`L`: 402 ms, `alpha`: 137 ms before the mesh Boolean starts). For a phone nothing was measured: (a) set the phone's budget after the check
    page of issue 2 shows the times on your phone; (b) set it now as three times the desktop's. Recommended: (a).
 4. **While a slider is held and builds are slow, does the exact build start?** (a) No: preview only, exact on release
    (the editor's rule today). (b) Yes, in the background, restarted at each pause. Recommended: (a). On a phone (b)

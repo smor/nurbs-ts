@@ -10,7 +10,6 @@ const { Graph } = await imp('index.js');
 const { SurfaceIntersect } = await imp('solid/SurfaceIntersect.js');
 const { BrepBoolean } = await imp('solid/BrepBoolean.js');
 const { BrepSolid, FaceMesher } = await imp('solid/Brep.js');
-const { MeshBVH } = await imp('solid/MeshBVH.js');
 const doc = JSON.parse(readFileSync(file, 'utf8'));
 let output, memo = false; const edits = [{}];
 for (let i = 0; i < rest.length; i++) { if (rest[i] === '--set') { const s = {}; for (const kv of rest[++i].split(',')) { const [k, v] = kv.split('='); s[k] = Number(v); } edits.push(s); } else if (rest[i] === '--memo') memo = true; else if (rest[i] === '--back') edits.push({}); else output = rest[i]; }
@@ -30,7 +29,8 @@ const wrap = (obj, name, label = name) => {
 // the memo, under the timer: keyed by the two surfaces (the objects: an unchanged operand keeps its faces) and the options
 const store = new WeakMap(); let hits = 0, misses = 0;
 const clone = x => Array.isArray(x) ? x.map(clone) : x !== null && typeof x === 'object' ? (ArrayBuffer.isView(x) ? x.slice() : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, clone(v)]))) : x;
-const CLONE = process.env.CLONE === 'own' ? clone : structuredClone;
+// a plain recursive copy by default; CLONE=structured uses structuredClone, which slows the rest of the Boolean by about 2 s
+const CLONE = process.env.CLONE === 'structured' ? structuredClone : clone;
 if (memo) {
 	const f = SurfaceIntersect.analyze;
 	SurfaceIntersect.analyze = function (A, B, o) {
