@@ -595,7 +595,7 @@ const kb = n => n < 1024 ? n.toFixed(0) + ' B' : n < 1048576 ? (n / 1024).toFixe
 const tick = (ok, why) => ok ? el('span', { className: 'yes', textContent: '\u2713' }) : el('span', {}, el('span', { className: 'no', textContent: '\u2717' }), why ? el('span', { className: 'diff', textContent: why }) : '');
 const orders = o => [ [ 'before first', o.beforeFirst ], [ 'after first', o.afterFirst ] ].map(([ n, x ]) => el('span', { className: 'diff', textContent: n + ' (' + x.runs + ' runs): ' + ms(x.before) + ' \u2192 ' + ms(x.after) + ' ms, ' + (x.added >= 0 ? '+' : '') + pct(x.added) }));
 // a row whose before build drew nothing has no verdict (#461): its before time is an empty answer, not work
-const blind = r => r.beforeDraws != null && !r.beforeDraws.ok, whyBlind = r => 'no verdict: the before build does not draw this sample (' + r.beforeDraws.why + ')';
+const blind = r => r.beforeDraws != null && !r.beforeDraws.ok, whyBlind = r => 'no verdict: the before build ' + S.before.short + ' does not draw this sample (' + r.beforeDraws.why + ')';
 const timed = rows.filter(r => r.edit !== null && !blind(r)), over = timed.filter(r => !r.addedOk), notTimed = rows.filter(r => r.edit === null || blind(r));
 const sign = x => (x >= 0 ? '+' : '') + pct(x), T = S.selfTest;
 const selfTest = T ? 'Before any verdict, the self-test timed the after build against itself, as two builds are timed, on each sample whose edit takes under a second; each order must read within ' + pct(T.tol) + ' of 0% for the table to give verdicts. It read: ' + T.rows.map(t => '"' + t.title + '" ' + sign(t.beforeFirst) + ' with the first copy first, ' + sign(t.afterFirst) + ' with the second first (' + t.runs + ' runs)').join('; ') + '.' : '';
