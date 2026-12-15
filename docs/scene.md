@@ -326,10 +326,17 @@ bit on and off, drops the fragment when the two agree and turns its normal over 
 Rossignac, "Blister", ACM Transactions on Graphics 24(3), 2005; Rossignac, Fudos and Vasilakis, "Direct rendering of
 Boolean combinations of self-trimmed surfaces", Computer-Aided Design 45(2), 2013.)
 
+What it refuses. A document `evaluate` refuses is refused by `previewTree` too, with the same error (a `ModelError`
+that names the feature): a prism is read by the one function both use, so an outline whose rounded corners overlap
+along a side, a corner too flat or too sharp to round, and an outline that encloses no area never reach a formula. The
+catalogue's cone takes its values through `Catalog.values`, as `Catalog.build` does.
+
 What a slider costs. While the tree keeps its shape (the same kinds of operands, the same expression, prisms with as many
 points), a new plan has the same `key` and `Preview.update` answers `uniforms`: the box, the cylinder and the cone are
 unit meshes sized in the vertex shader, so only numbers change. A prism whose outline changed gets a new display mesh
-(`meshes`); another tree builds the shader again (`program`).
+(`meshes`); another tree builds the shader again (`program`). A drawing keeps each upload by its
+leaf's `meshKey`; `PreviewPlans.ofMesh` (the exact part drawn by the same pass) keys a mesh by its name and a digest of
+its content, so a second part given under the same name is drawn, and the same part given again is not uploaded again.
 
 What a preview is not. It is a picture: it has no faces to pick, no volume, no verdict and nothing to export. It is drawn
 dimmed (`PreviewOptions.dim`), the app writes the word "Preview" beside it, and measures and exports wait for the exact
@@ -349,6 +356,13 @@ Known limits:
   instead of passing through it), the fragments of one lie on the boundary of the other and the formula's rounding
   decides each pixel: the face can show speckles. The exact part has no such limit. Tools that pass through (the
   bracket's `over`) avoid it.
+* **Single precision on the GPU.** The plan's `rows` and `values` and the leaves' placements are `Float32Array`s, and
+  the shader's point (`vWorld`) is a 32-bit float as well: a float32 carries about 7 digits, so a coordinate is known
+  to its size times 6e-8 (0.000006 mm at 100 mm from the origin, 0.00006 mm at 1 m, 0.06 mm at 1 km). Membership on
+  the GPU is decided to that, not to the 1e-9 of the TypeScript formulas, which work in doubles. For a part of the
+  editor's sizes near the origin this is far under a pixel. A part modelled far from the origin (a bracket 1 km out)
+  would show its cuts' edges jitter by that much, and faces closer together than that are told apart at random; the
+  cure is to draw relative to the part's centre, which is not done yet. The exact part has no such limit.
 * **No antialiasing.** A fragment is kept or dropped whole, so the edges a cut makes are stepped by a pixel.
 * **Uniforms bound the tree.** The operands' numbers are uniforms: WebGL 2 promises a fragment shader 224 vectors, and a
   plan takes 3 per operand plus its values (the batten bracket, 19 operands: 122). A tree that needs more than

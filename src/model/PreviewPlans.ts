@@ -138,14 +138,36 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
     return { key : kinds.join( "," ) + " " + expr, glsl : glsl, rows : new Float32Array( rows ), values : new Float32Array( values ), leaves : leaves };
 }
 
+// FNV-1a over 32 bits (Fowler, Noll and Vo): the offset basis and the prime of the published function, and a second
+// basis (any other odd value) for the second half of a 64-bit digest
+const FNV_BASIS = 0x811c9dc5, FNV_BASIS_2 = 0x9e3779b1, FNV_PRIME = 0x01000193;
+
+/**
+ * A digest of a mesh's content, as 16 hex digits: FNV-1a over the bytes of its positions, normals and indices and
+ * their lengths, twice from two bases. Two meshes with the same numbers have the same digest; two that differ have
+ * different ones but for a chance of 2^-64.
+ */
+function digest( mesh : CanonicalMesh ) : string {
+    let a = FNV_BASIS, b = FNV_BASIS_2;
+    for (const part of [mesh.positions, mesh.normals, mesh.indices]) {
+        const bytes = new Uint8Array( part.buffer, part.byteOffset, part.byteLength ), n = bytes.length;
+        for (let k = 0; k < 4; k++) { const x = (n >>> (8 * k)) & 255; a = Math.imul( a ^ x, FNV_PRIME ); b = Math.imul( b ^ x, FNV_PRIME ); }
+        for (let i = 0; i < n; i++) { const x = at( bytes, i ); a = Math.imul( a ^ x, FNV_PRIME ); b = Math.imul( b ^ x, FNV_PRIME ); }
+    }
+    return (a >>> 0).toString( 16 ).padStart( 8, "0" ) + (b >>> 0).toString( 16 ).padStart( 8, "0" );
+}
+
 /**
  * The plan that draws one mesh as it is (every fragment kept): the exact part once it has arrived, drawn by the
  * same pass as its preview. `positions`, `normals` and `indices` as in `CanonicalMesh`, in the model's frame.
+ *
+ * Its `meshKey` is the name with a digest of the mesh's content (`digest`), so that a drawing which keeps its
+ * uploads by key draws a second mesh given under the same name, and uploads the same mesh once.
  */
 function ofMesh( name : string, mesh : CanonicalMesh ) : PreviewPlan {
     return { key : "mesh", glsl : "uniform vec4 uPreviewRows[1];\nuniform vec4 uPreviewValues[1];\nint previewKept( int own, vec3 p ) { return 1; }\n",
              rows : new Float32Array( 4 ), values : new Float32Array( 4 ),
-             leaves : [{ name : name, meshKey : "mesh " + name, mesh : mesh, matrix : columns( Canonical.IDENTITY ), scale : [1, 1, 1], taper : [1, 1] }] };
+             leaves : [{ name : name, meshKey : `mesh ${name} ${digest( mesh )}`, mesh : mesh, matrix : columns( Canonical.IDENTITY ), scale : [1, 1, 1], taper : [1, 1] }] };
 }
 
 /**

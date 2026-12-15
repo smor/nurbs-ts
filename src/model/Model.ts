@@ -319,10 +319,19 @@ export class Model {
         const leaves : Array<ModelPreviewLeaf> = [];
         class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
         const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
+        // a feature's form; what refuses it is reported as `evaluate` reports it (`Model.failure`)
         const walk = (id : string, matrix : Affine, seen : Array<string>) : CanonicalForm => {
             const f = own( features, id );
             if (f == null) throw new Error( `Model: unknown feature "${id}"` );
             if (seen.includes( id )) throw new Error( `Model: feature "${id}" depends on itself` );
+            try {
+                return form( id, f, matrix, seen );
+            } catch (e) {
+                if (e instanceof Unsupported) throw e;
+                throw Model.failure( e, { feature : id, type : f.type } );
+            }
+        };
+        const form = (id : string, f : ModelFeature, matrix : Affine, seen : Array<string>) : CanonicalForm => {
             const leaf = (shape : CanonicalShape) : number => leaves.push( { name : id, shape : shape, matrix : matrix } ) - 1;
             switch (f.type) {
                 case "box": {
@@ -335,28 +344,27 @@ export class Model {
                     if (Vec.dist( a, b ) == 0) throw new Error( "Model: a cylinder's ends must differ" );
                     return leaf( { kind : "cylinder", from : a, to : b, radius : positive( num( f.radius, "radius" ), "a cylinder's radius" ) } );
                 }
-                case "prism":
-                    return leaf( { kind : "prism", outline : Model.outline( f, num ), height : positive( num( f.height, "height" ), "a prism's height" ) } );
+                case "prism": {
+                    // the outline as `evaluate` reads it, and refused as `evaluate` refuses it, by the same functions
+                    // (`Model.prism`, then the extrusion's own reading of the profile): corners too flat or too sharp
+                    // to round, rounded corners that overlap along a side, an outline that encloses no area. A
+                    // formula is never given numbers the exact part would not be built from.
+                    const prism = Model.prism( f, num );
+                    Extrusion.loops( prism.profile );
+                    return leaf( { kind : "prism", outline : prism.outline, height : prism.height } );
+                }
                 case "primitive": {
                     if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
                     // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
-                    const given = Model.primitiveValues( f.values, num ), parameters = Catalog.entry( "cone" ).parameters;
-                    const value = (name : string) : number => {
-                        const p = parameters.find( q => q.name == name );
-                        if (p == null) throw new Error( `Catalog: "cone" has no parameter "${name}"` );
-                        const x = own( given, name ) ?? p.value;
-                        if (!(x >= p.min && x <= p.max)) throw new Error( `Catalog: "cone" takes ${p.name} from ${String( p.min )} to ${String( p.max )}, not ${String( x )}` );
-                        return x;
-                    };
-                    for (const k of Object.keys( given )) if (!parameters.some( q => q.name == k )) throw new Error( `Catalog: "cone" has no parameter "${k}"` );
-                    return leaf( { kind : "cone", radius : value( "radius" ), top : value( "top radius" ), height : value( "height" ) } );
+                    const v = Catalog.values( "cone", Model.primitiveValues( f.values, num ) );
+                    return leaf( { kind : "cone", radius : v.radius, top : v["top radius"], height : v.height } );
                 }
                 case "transform": {
                     const M = Canonical.affine( Model.matrix( f, num, point ) );
                     // (leaves are named as `evaluate` names them: the outermost transform first)
-                    const before = leaves.length, form = walk( f.of, Canonical.compose( matrix, M ), seen.concat( id ) );
+                    const before = leaves.length, inner = walk( f.of, Canonical.compose( matrix, M ), seen.concat( id ) );
                     leaves.forEach( (l, k) => { if (k >= before) l.name = id + "/" + l.name; } );
-                    return form;
+                    return inner;
                 }
                 case "union": case "intersection": case "difference": {
                     const ids = f.type == "difference" ? [f.from].concat( f.minus ) : f.of;
@@ -370,13 +378,13 @@ export class Model {
             }
         };
         try {
-            const form = walk( doc.output, Canonical.IDENTITY, [] );
+            const whole = walk( doc.output, Canonical.IDENTITY, [] );
             const names = new Set<string>();
             for (const l of leaves) {
                 if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${doc.output}"; place a copy with a transform` );
                 names.add( l.name );
             }
-            return { leaves : leaves, form : form };
+            return { leaves : leaves, form : whole };
         } catch (e) {
             if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
             throw e;
@@ -428,11 +436,7 @@ export class Model {
             try {
                 v = make();
             } catch (e) {
-                const message = e instanceof Error ? e.message : String( e );
-                const where = { feature : id, type : features[id]?.type };
-                const error = e instanceof ModelError && e.feature != null ? e
-                    : message.startsWith( "Model:" ) ? new ModelError( message, where, e instanceof Error ? (e as { cause? : unknown }).cause : undefined )
-                    : new ModelError( `Model: building "${id}" failed: ${message}`, where, e );
+                const error = Model.failure( e, { feature : id, type : features[id]?.type } );
                 this.cache.set( key, new ModelFailure( error ) );
                 built.add( id );
                 throw error;
@@ -1060,8 +1064,8 @@ export class Model {
                 // an exact extrusion (`Extrusion`): caps that are planes trimmed by the outline, so any simple polygon
                 // will do and a Boolean does not depend on where a fan's centre falls (#99). (`center`, the point the
                 // caps fanned from before, is no longer read.)
-                const pts = Model.outline( f, num ), h = positive( num( f.height, "height" ), "a prism's height" );
-                return Extrusion.solid( Model.outlineProfile( pts ), h );
+                const prism = Model.prism( f, num );
+                return Extrusion.solid( prism.profile, prism.height );
             }
             case "extrude": {
                 const s = Extrusion.solid( Model.spec( f.profile ), num( f.height, "height" ), f.z == null ? 0 : num( f.z, "z" ),
@@ -1139,6 +1143,25 @@ export class Model {
             at = c.out;
         }
         return { outer : { kind : "path", start : corners[0].out, segments } };
+    }
+
+    // A prism as it is built: its outline resolved, its height (refused unless positive) and its exact profile, with
+    // the refusals of `outlineProfile`. The one reading of a prism, for the exact part (`primitive`) and for its
+    // preview (`previewTree`), so that neither accepts an outline the other refuses.
+    private static prism( f : Extract<ModelFeature, { type : "prism" }>, num : (v : ModelValue, what : string) => number ) : { outline : Array<[number, number, number]>, height : number, profile : ProfileSpec } {
+        const outline = Model.outline( f, num ), height = num( f.height, "height" );
+        if (!(height > 0)) throw new Error( "Model: a prism's height must be positive" );
+        return { outline : outline, height : height, profile : Model.outlineProfile( outline ) };
+    }
+
+    // What a feature's failure is reported as, by `evaluate` and by `previewTree` alike: the error itself when it
+    // names its feature already, the model's own refusal with the feature it is about, and a failure from inside the
+    // kernel as the failure of building that feature, with the kernel's error as its cause.
+    private static failure( e : unknown, where : { feature : string, type? : string } ) : ModelError {
+        const message = e instanceof Error ? e.message : String( e );
+        return e instanceof ModelError && e.feature != null ? e
+            : message.startsWith( "Model:" ) ? new ModelError( message, where, e instanceof Error ? (e as { cause? : unknown }).cause : undefined )
+            : new ModelError( `Model: building "${where.feature}" failed: ${message}`, where, e );
     }
 
     // a prism's outline, resolved: [x, y, r] per point (r 0 for a sharp corner)

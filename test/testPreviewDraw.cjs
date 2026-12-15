@@ -170,6 +170,29 @@ describe('the GPU preview draws the part before it is computed (#497)', function
 		}
 	});
 
+	it('a second mesh given under the name of the first is the one drawn, and the same mesh given again is not uploaded again', async function () {
+		// a mesh in the model's frame: a canonical shape's display mesh, placed
+		var meshOf = function (shape) {
+			var leaf = lib.PreviewPlans.plan({ leaves : [ { name : 'a', shape : shape, matrix : lib.Canonical.IDENTITY } ], form : 0 }, { tolerance : 0.01 }).leaves[0];
+			return { positions : new Float32Array(lib.PreviewPlans.vertices(leaf)), normals : leaf.mesh.normals, indices : leaf.mesh.indices };
+		};
+		var small = meshOf({ kind : 'box', min : [-10, -10, -10], max : [10, 10, 10] }), large = meshOf({ kind : 'box', min : [-30, -30, -30], max : [30, 30, 30] });
+		var cam = { position : [200, 150, 120], target : [0, 0, 0], near : 50, far : 500 };
+		var covered = async function () { var im = await image('exact', 'depth'), c = 0; for (var i = 3; i < im.data.length; i += 4) if (im.data[i] > 0) c++; return c; };
+		await update('exact', lib.PreviewPlans.ofMesh('part', small));
+		await page.value('window.preview.camera("exact",' + JSON.stringify(cam) + ')');
+		var first = await covered();
+		var second = await update('exact', lib.PreviewPlans.ofMesh('part', large)), then = await covered();
+		var third = await update('exact', lib.PreviewPlans.ofMesh('part', { positions : large.positions.slice(), normals : large.normals.slice(), indices : large.indices.slice() })), again = await covered();
+		console.log('      a box of 20 mm covers ' + first + ' pixels; a box of 60 mm under the same name covers ' + then + ' (the update cost "' + second.cost + '"); given again, ' + again + ' ("' + third.cost + '")');
+		first.should.be.above(1000);
+		// three times the size from the same camera: about nine times the pixels (more, being nearer the eye)
+		then.should.be.above(8 * first);
+		second.cost.should.equal('meshes');
+		again.should.equal(then);
+		third.cost.should.equal('uniforms');
+	});
+
 	it('a slider that changes sizes alone (the screw holes\' diameter) updates uniforms only, and the picture follows it @slow', async function () {
 		var g = new lib.Graph(), at = function (hole) { return g.previewTree(doc(), { output : 't4', set : { hole : hole } }); };
 		var first = lib.PreviewPlans.plan(at(4.5), { tolerance : 0.01 });

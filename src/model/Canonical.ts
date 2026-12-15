@@ -123,6 +123,11 @@ function apply( m : Affine, p : Triple ) : Triple {
  * The corners of a prism's outline, as `Model` rounds them: at a corner of radius r, the arc of that radius
  * tangent to both sides, from the side towards the point before to the side towards the next; a sharp corner is
  * an arc of radius 0 at the point.
+ *
+ * The outline is one `Model` builds a prism from (`Model.previewTree` refuses the others with `evaluate`'s own
+ * checks): a rounded corner is neither flat nor a spike, so its half angle is strictly between 0 and a quarter turn
+ * and none of the divisions below is by zero, and the arcs of two corners do not overlap along their side. For any
+ * other outline (a rounded corner on a straight run, say) the numbers are not finite and the formula means nothing.
  */
 function corners( outline : Array<Triple> ) : Array<Corner> {
     const n = outline.length;
@@ -177,8 +182,10 @@ function pack( s : CanonicalShape ) : CanonicalPacked {
  * the parity of the crossings of the closed polygon (a side counts when its ends lie on either side of the ray's
  * height, the upper end left out: the half-open rule, so a vertex on the ray counts once), turned over once for
  * each arc whose segment (between the arc and its chord) holds q, since the ray crosses the arc and the chord a
- * number of times of different parity exactly there. An arc that rounds a corner turns less than half a circle,
- * so its segment is the part of its disc across the chord from its centre.
+ * number of times of different parity exactly there. An arc that rounds a corner turns less than half a circle
+ * (it turns by pi less the corner's angle, and `Model` refuses a corner too flat or too sharp to round, as it refuses
+ * arcs that overlap along a side and an outline that encloses no area: `corners`), so its segment is the part of its
+ * disc across the chord from its centre.
  */
 function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : number, q : Triple ) : boolean {
     const g = ( i : number ) => at( v, start + i );

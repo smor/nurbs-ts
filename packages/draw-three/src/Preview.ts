@@ -12,7 +12,10 @@
 import * as THREE from "three";
 import type { DrawImage, DrawVec } from "./Types.js";
 
-/** A display mesh: three coordinates per vertex, three per normal, three vertex indices per triangle. */
+/**
+ * A display mesh: three coordinates per vertex, three per normal, three vertex indices per triangle. A drawing keeps its
+ * upload by the leaf's `meshKey`: another mesh needs another key (nurbs-ts `PreviewPlans` keys a given mesh by its content).
+ */
 export interface PreviewMesh { positions : Float32Array; normals : Float32Array; indices : Uint32Array }
 
 /**
@@ -78,6 +81,14 @@ export interface Preview {
 
 const OUTPUTS : Array<PreviewOutput> = ["shaded", "depth", "normal", "leaf"];
 
+// The share of the part's colour a face keeps when it is seen edge on, from 0 (black) to 1 (no shading): the light is
+// at the eye, a face seen straight on has the whole colour, and the rest falls off with the cosine of the angle between
+// the normal and the eye.
+const AMBIENT = 0.35;
+// The camera's near and far planes, in mm, until `camera` sets them: from 1 mm in front of the eye to 5 m, which holds
+// any part of the editor's (its catalogue's largest length is 1 m) seen from a few times its size.
+const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
+
 const VERTEX = `
 precision highp float;
 in vec3 position;
@@ -134,7 +145,7 @@ void main() {
         outColor = vec4( float( uOwn + 1 ) / 255.0, 0.0, 0.0, 1.0 );
     } else {
         // a light at the eye; the part's colour, dimmed towards the background
-        float lit = 0.35 + 0.65 * max( dot( n, normalize( uEye - vWorld ) ), 0.0 );
+        float lit = ${AMBIENT.toFixed( 2 )} + ${(1 - AMBIENT).toFixed( 2 )} * max( dot( n, normalize( uEye - vWorld ) ), 0.0 );
         outColor = vec4( mix( uBackground, uColor * lit, uDim ), 1.0 );
     }
 }
@@ -154,7 +165,7 @@ export function createPreview( canvas : HTMLCanvasElement, options : PreviewOpti
     renderer.setPixelRatio( Math.min( devicePixelRatio, options.maxPixelRatio ) );
     const background = new THREE.Color( options.background ).convertLinearToSRGB(), color = new THREE.Color( options.color ).convertLinearToSRGB();
     const scene = new THREE.Scene();
-    const cam = new THREE.PerspectiveCamera( options.fov, canvas.clientWidth / Math.max( 1, canvas.clientHeight ), 1, 5000 );
+    const cam = new THREE.PerspectiveCamera( options.fov, canvas.clientWidth / Math.max( 1, canvas.clientHeight ), DEFAULT_NEAR, DEFAULT_FAR );
     cam.up.set( 0, 0, 1 );
     // what every leaf's material shares: the plan's numbers, the colours, the eye and the picture's kind
     const shared = {
