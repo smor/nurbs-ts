@@ -1,0 +1,14 @@
+{
+  "allowed" : {
+    "scripts/check-page/scene-viewer.mjs" : "The check page's stand-alone glTF viewer proves that the scene needs no nurbs-ts code, so it loads three.js itself and nothing of the library: the owner's named exception of 2026-12-14 (#195, issuecomment-7689785186), and phase 2's D-04 on #194.",
+    "test/support/editorSplit.cjs" : "Phase 2's independent reference for the scene's vertices and normals (#194): main's split at 8f7c34a re-typed, with three's computeVertexNormals; a test oracle, never shipped (D-35 of #195)."
+  },
+  "notYetMoved" : {
+    "editor/geometry.ts" : "03-03",
+    "editor/looks.ts" : "03-03",
+    "editor/main.tsx" : "03-03",
+    "editor/previews.ts" : "03-03",
+    "viewer/main.ts" : "03-04",
+    "playground/main.ts" : "03-04"
+  }
+}

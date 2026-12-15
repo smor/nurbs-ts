@@ -123,11 +123,36 @@ lists no `@nurbs-ts/*` package. A consumer needs a module resolution that reads 
 
 * Don't import from a layer above (for example `solid` must not import from `recipes` or `view`).
 * `TriMesh`, `MeshBVH`, `Makeable`, `Implicit` and `Growth` import nothing from the B-rep code.
-* Rendering code (three.js) stays in the apps; `Inspect` returns plain arrays.
+* Rendering code (three.js) stays out of the library; `Inspect` returns plain arrays. Inside the repository, three.js
+  is the drawing adapter's alone (below).
 * The package rule: a file in `src/` imports a package only when it is a runtime dependency in `package.json`
   (`dependencies`: `cdt2d` and `robust-in-sphere` today), and a file under `src/scene` imports no package and no library
   file but `core/Fdlibm.ts`. A framework (three.js, React, React Flow) is a dependency of an app, never of `src/`.
 * `src/index.ts` is generated; each package would get its own index the same way.
+* Only the drawing adapter imports three.js (#195). `npm run layers` also reads every source file of the apps
+  (`editor/`, `viewer/`, `playground/`), the tools (`scripts/`), the tests (`test/`) and every package's tests
+  (`packages/<name>/test`), `.js`, `.jsx`, `.mjs` and `.cjs` files included (installed and built files, and the check's own
+  inputs under `test/fixtures/layers/`, are not read). Every file under `packages/draw-three/` may import three.js; any
+  other file may only when `scripts/three-imports.json` names it, in one of two parts:
+  * `allowed`: a file that keeps its own three.js import for good, with its reason. A new entry needs its reason here
+    too (`npm run ratchets` refuses one this page does not name in backticks). Today: `scripts/check-page/scene-viewer.mjs`, the
+    check page's stand-alone glTF viewer, which proves that the scene needs no nurbs-ts code and so loads three.js and
+    nothing of the library (the owner's named exception, #195 issuecomment-7689785186, and phase 2's D-04 on #194);
+    `test/support/editorSplit.cjs`, phase 2's independent reference for the scene's vertices and normals, rebuilt with
+    three's `computeVertexNormals`, a test oracle that is never shipped (D-35 of #195).
+  * `notYetMoved`: an app file that a later pull request moves onto the adapter, with that pull request's plan. This
+    part may only shrink: `npm run ratchets` refuses a file added to it.
+
+  A named file that is missing, or imports no three.js any more, is refused by name, so the list cannot rot into a wider
+  rule.
+
+  Known limits: the check reads module specifiers, so three.js reached another way is not seen. Today that is the check
+  page's parts band, which loads three.js r128 by a `<script>` tag (`scripts/check-page/page.html`; `.html` files are
+  not read), with `test/testCheckPage.cjs` bundling three.js from an esbuild string to serve that tag in its tests, and
+  the old verb demos under `examples/` (HTML pages with a copy of `three.min.js`; the folder is not read). None of these
+  is the product's drawing; they are flagged to the owner on #195 with the adapter's pull requests. Also not seen: a
+  relative path into `node_modules/three`, a `require` under another name (`createRequire`), `import.meta.resolve`,
+  and the files at the repository's root.
 
 The layer rules and the package rule are checked by `npm run layers` (`scripts/check-layers.mjs`), on every commit and in the nightly gate. It reads
 every import form (`import`, `export … from`, a side-effect import, `import = require`, a dynamic import, an import type and a
@@ -167,3 +192,6 @@ Changes to the table, recorded:
 * The workspace packages (#319) add rows of their own, under "The workspace packages" above, and narrow `src/`: a file
   of `src/` may no longer import anything outside `src/` by path, and only `src/model` may import `@nurbs-ts/sketch`.
   `constraints` imports nothing; `sketch` imports `@nurbs-ts/constraints` by name and `core` and `eval` through `dist/`.
+* The three.js rule narrows the check (#195): `npm run layers` now also reads the apps, the tools, the tests and the
+  packages' tests, and refuses three.js there outside `packages/draw-three/` and the files `scripts/three-imports.json`
+  names (each one imported three.js when the rule came in). It widens nothing: no folder gains an import.
