@@ -117,9 +117,10 @@ The limit of that choice: once `dist/` exists, the kernel import finds it first,
 `Fit`, and typecheck and `audit:tools` failed on `packages/sketch/src/Spline.ts`). The packages keep importing
 `dist/` because that path is the same from `packages/sketch/src` and from `packages/sketch/dist`, so it works at run
 time too (above). `gate:full` therefore builds first. Three other paths still read an older `dist/` the same way, and
-can show a false red (never a false green: the build that follows catches a real error): `gate:fast` (lint and
+can show a false red: `gate:fast` (lint and
 `audit:tools` run before its build), typed lint (`eslint.config.js`'s `projectService` on `packages/*/src`), and the
-`pre-commit` hook (typecheck and lint, no build). After a pull that adds a kernel API a package uses, run
+`pre-commit` hook (typecheck and lint, no build: it can also pass a commit that a fresh build fails, which
+`gate:fast`'s build then catches before the push). After a pull that adds a kernel API a package uses, run
 `npm run build` (or delete `dist/`) first.
 
 The build alone reads declarations, because tsc writes into `dist/` only files taken from `src/` (a package's source in
