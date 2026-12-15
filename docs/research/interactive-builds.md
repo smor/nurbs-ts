@@ -443,7 +443,7 @@ The fourth, the kernel's own speed, is where the language could matter, and it w
 In order. Each is `small` (one PR) unless it says otherwise. Issue 1 is the one to build first: it is the piece of the
 core that every later issue reads, and the check page's configurator uses it in issue 2.
 
-### Issue 1 (build this first). Quality profiles per task, in the core and the engine
+### Issue 1 (#476, build this first). Quality profiles per task, in the core and the engine
 
 **Seen.** 2026-12-15, research for #449 (`docs/research/interactive-builds.md`). What a build makes is fixed in four
 places: the view mesh's tolerance in `src/solid/ShellMesher.ts:42` and `src/engine/Meshes.ts:66`, the print mesh's in
@@ -496,9 +496,9 @@ will find a table with the five tasks (moving, editing, viewing, export, analysi
 line "the exact part is the same under every task", with the volume and the number of faces of the bracket shown once
 per task: five equal rows. If you open the editor on the wall bracket and move a slider, it behaves as it does today.
 
-### Issue 2. The check page's configurator builds through the engine, on release when builds are slow
+### Issue 2 (#477). The check page's configurator builds through the engine, on release when builds are slow
 
-**Seen.** 2026-12-14, the owner on his phone, #285's check page: a slider move of the batten bracket takes a long
+**Seen.** 2026-12-14, the owner, on a phone, #285's check page: a slider move of the batten bracket takes a long
 time. Measured 2026-12-15 in Chromium on the cloud machine: after a drag of 10 moves the part arrives 8.4 s after the
 last move, because each move ends the worker (`scripts/check-page/configurator-page.mjs:63`, `:185`) and the last build
 starts with no cache and cold code. Through a kept engine worker the same release takes 5.9 s.
@@ -536,7 +536,7 @@ build when you let go. After you let go, the part appears once. On a desktop it 
 instead of about 8 s; on a phone, longer, and the page shows the time it took. It is not fast yet: that is the next
 two steps.
 
-### Issue 3. A preview at once, labelled, then the exact part
+### Issue 3 (#478). A preview at once, labelled, then the exact part
 
 **Seen.** 2026-12-15, the prototype in `docs/research/interactive-builds/meshpreview.mjs`: a mesh Boolean of the
 operands' own meshes gives the batten bracket in 60 ms (a quarter of the grid) to 590 ms (the full grid), with the exact
@@ -574,7 +574,7 @@ your finger as a dimmed shape with the word "Preview" on it, and no volume is sh
 exact part replaces it, the word goes away, and the numbers appear. If you download the STL, it is always the exact
 part's.
 
-### Issue 4. Keep each pair of faces' intersection between builds
+### Issue 4 (#479). Keep each pair of faces' intersection between builds
 
 **Seen.** 2026-12-15, the prototype in `docs/research/interactive-builds/phases.mjs --memo`. The bracket is one Boolean
 of 19 operands; changing one of them intersects all 243 pairs of faces again (3.3 to 3.7 s of 5.9 s). With each pair's
@@ -609,7 +609,7 @@ half the time of main or less.
 part arrives in about half the time it took before this change. Change "Angle BAC": it takes as long as before, because
 the angle moves the profile, which every cutter meets. The check page shows both times, before and after.
 
-### Issue 5. A build that is already known answers at once
+### Issue 5 (#480). A build that is already known answers at once
 
 **Seen.** 2026-12-15: going back to values that were built takes 272 ms on the batten bracket, 170 ms on the flywheel:
 over the 120 ms under which a drag is live. About 150 ms is the verdict, computed on every evaluation
@@ -632,7 +632,7 @@ the three samples.
 **How you'll check it.** Move a slider to a new value, wait for the part, move it back to the old value: the old part
 comes back at once, with no "Building…".
 
-### Issue 6. A speed budget for a slider move, in the nightly table
+### Issue 6 (#481). A speed budget for a slider move, in the nightly table
 
 **Seen.** 2026-12-15: the nightly table (#371) times the editor's samples' edits; it has no row for "a slider move of
 the batten bracket" and none for the time to a first picture.
@@ -655,7 +655,7 @@ the batten bracket" and none for the time to a first picture.
 **How you'll check it.** The night's report has three new lines per part, in plain words: "Batten bracket, one slider
 move: preview after … ms, exact part after … s", each with the budget next to it and a mark when it is over.
 
-### Issue 7. A newer request stops a Boolean that is running
+### Issue 7 (#482). A newer request stops a Boolean that is running
 
 **Seen.** 2026-12-15: the engine checks for a newer request only between stages (`src/engine/Engine.ts:336`). A new
 gesture started while the bracket's Boolean runs waits up to 6 s before its first preview.
