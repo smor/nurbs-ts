@@ -166,6 +166,7 @@ import { Scenes, SCENE_VERSION, MODEL_FRAME, NO_NORMAL } from "./scene/Scene.js"
 export type { Scene, SceneLook, SceneLines, ScenePartInput, ScenePart, SceneArray } from "./scene/Scene.js";
 import { GLTF } from "./scene/Gltf.js";
 import { Shelf } from "./scene/Shelf.js";
+import { Fingerprint } from "./scene/Fingerprint.js";
 export type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./scene/Shelf.js";
 export type { Gltf, GltfObject, GltfAsset, GltfScene, GltfNode, GltfMesh, GltfPrimitive, GltfMaterial, GltfAccessor, GltfBufferView, GltfBuffer, GltfExtras, MeshFeatures, StructuralMetadata } from "./scene/Gltf.js";
 import { Meshes } from "./engine/Meshes.js";
@@ -316,6 +317,7 @@ export {
     Expr,
     Scenes,
     Shelf,
+    Fingerprint,
     SCENE_VERSION,
     MODEL_FRAME,
     NO_NORMAL,

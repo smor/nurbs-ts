@@ -3,7 +3,7 @@ import type { GraphDocument, GraphOptions, GraphResult, GraphValue, GraphValues 
 import { Scenes } from "../scene/Scene.js";
 import type { Scene } from "../scene/Scene.js";
 import { KeptScenes } from "./KeptScenes.js";
-import type { SentScene } from "./KeptScenes.js";
+import type { HeldScene, NoScene, PrintedScene, SentScene } from "./KeptScenes.js";
 import { Meshes } from "./Meshes.js";
 import { Parts } from "./Parts.js";
 import type { PartLines } from "./Parts.js";
@@ -53,9 +53,17 @@ const builtOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.o
     return "scene" in s.part ? { scene : s.part.scene, transfer : s.transfer } : { sceneError : s.part.sceneError };
 };
 
-// the reply fields of a kept or built scene ({ scene } or { sceneError }), and its transfer
-const partOf = ( s : SentScene | { sceneError : string } ) : { part : { scene : Scene } | { sceneError : string }, transfer : Array<ArrayBuffer> } =>
-    "scene" in s ? { part : { scene : s.scene }, transfer : s.transfer } : { part : { sceneError : s.sceneError }, transfer : [] };
+// the reply fields of a kept or built scene ({ scene, fingerprint }, { fingerprint } alone when the page holds it, or
+// { sceneError }), and its transfer. `shown` is the fingerprint the reply names when the page holds the scene: the page's
+// own (a first answer can name the view scene the page holds for an analysis scene rebuilt byte for byte, #315)
+type ReplyPart = { scene : Scene, fingerprint : string } | { fingerprint : string } | { sceneError : string };
+const partOf = ( s : PrintedScene | HeldScene | NoScene, shown? : string ) : { part : ReplyPart, transfer : Array<ArrayBuffer> } =>
+    "scene" in s ? { part : { scene : s.scene, fingerprint : s.fingerprint }, transfer : s.transfer }
+        : "held" in s ? { part : { fingerprint : shown ?? s.fingerprint }, transfer : [] }
+            : { part : { sceneError : s.sceneError }, transfer : [] };
+
+// the fingerprint of a reply's part, when it has a scene (attached or held); null when it has none
+const printOf = ( p : ReplyPart ) : string | null => "fingerprint" in p ? p.fingerprint : null;
 
 // the names of a document's outputs (a version 1 model document, accepted as it is, has none)
 const outputNames = ( doc : { outputs? : object } ) : Array<string> => Object.keys( doc.outputs ?? {} );
@@ -87,7 +95,7 @@ const failureOf = ( err : unknown ) : { failure? : EngineFailure } => {
 
 // the fields each kind of request defines: any other top-level field of a request is an extra
 const DEFINED = {
-    evaluate : new Set( ["kind", "view", "seq", "doc", "output", "shelf"] ),
+    evaluate : new Set( ["kind", "view", "seq", "doc", "output", "shelf", "have"] ),
     export : new Set( ["kind", "id", "doc", "output", "format", "name"] ),
 };
 const RESERVED = new Set( PROTOCOL_FIELDS );
@@ -188,6 +196,9 @@ export class Engine {
         if (kind == "evaluate") {
             if (!isName( request.view )) return { refused : "evaluate request: view is not a non-empty string" };
             if (typeof request.seq != "number" || !Number.isFinite( request.seq )) return { refused : "evaluate request: seq is not a finite number" };
+            const have = request.have;
+            if (have !== undefined && (!isObject( have ) || Array.isArray( have ) || Object.values( have ).some( f => typeof f != "string" )))
+                return { refused : "evaluate request: have is not an object of fingerprints (strings) by output name" };
         } else {
             if (!isName( request.id )) return { refused : "export request: id is not a non-empty string" };
             if (request.format != "stl") return { refused : `export request: format ${JSON.stringify( request.format )} is not one the engine writes (stl)` };
@@ -220,7 +231,8 @@ export class Engine {
         // view mesh no longer changes it, #220). The result's edges and seams once, when a scene is built; each reply's
         // scene writes them into its own buffer (PD-7)
         const lines = lazyLines( r );
-        const sa = partOf( keep.sceneOf( "analysis", r.output, r, () => builtOf( r.output, r, Meshes.analysis( r, REUSE ), lines() ) ) );
+        const h = q.have?.[r.output];
+        const sa = Engine.analysisOf( keep, r.output, r, lines, h );
         const ms = performance.now() - t, found = this.values( doc );
         say( { kind : "result", view, seq, ok : true, ms,
             volume : r.result.report.volume, faces : r.faceNames.length, verdict : { kind : r.verdict.kind, reasons : r.verdict.reasons }, nodes : r.nodes,
@@ -230,7 +242,7 @@ export class Engine {
             say( { kind : "done", view, seq, superseded : true } );
             return;
         }
-        const v = keep.sceneOf( "view", r.output, r, () => this.viewOf( r.output, r, lines ) );
+        const v = this.viewSceneOf( keep, r.output, r, lines, printOf( sa.part ), sa.analysis );
         if (v != null) {
             // complete by itself: the same lines and looks as the result reply's scene, in a buffer of its own
             const sv = partOf( v );
@@ -247,7 +259,8 @@ export class Engine {
         const names = outputNames( doc );
         const keep = this.keptOf( send, view );
         keep.prune( names );
-        const nodes : GraphResult["nodes"] = {}, failed : Array<string> = [], failures : ShelfReply["failures"] = [], off : Array<string> = [], built : Array<[string, GraphResult, () => PartLines | { error : string }]> = [];
+        const parts : ShelfReply["parts"] = [];
+        const nodes : GraphResult["nodes"] = {}, failed : Array<string> = [], failures : ShelfReply["failures"] = [], off : Array<string> = [], built : Array<[string, GraphResult, () => PartLines | { error : string }, string | null, string | null]> = [];
         let params : GraphResult["parameters"] = {};
         let volume = 0, buildable = 0, unproven = 0;
         const stale = async () => {
@@ -257,12 +270,12 @@ export class Engine {
         };
         for (const name of names) {
             if (await stale()) return;
-            let r : GraphResult, lines : () => PartLines | { error : string }, sa : ReturnType<typeof partOf>;
+            let r : GraphResult, lines : () => PartLines | { error : string }, sa : ReturnType<typeof Engine.analysisOf>;
             try {
                 r = this.graph.evaluate( doc, { output : name, resolve : this.options.resolve } );
                 const R = r;
                 lines = lazyLines( R );
-                sa = partOf( keep.sceneOf( "analysis", name, R, () => builtOf( name, R, Meshes.analysis( R, REUSE ), lines() ) ) );
+                sa = Engine.analysisOf( keep, name, R, lines, q.have?.[name] );
             } catch (err) {
                 // an output switched off is left off the shelf, not a failure
                 if (/is switched off/.test( messageOf( err ) )) off.push( name );
@@ -274,23 +287,50 @@ export class Engine {
             params = { ...params, ...r.parameters };
             if (r.verdict.kind == "buildable") buildable++; else if (r.verdict.kind == "unproven") unproven++;
             // the output's edges and seams once, kept with it for its view part (PD-7)
-            built.push( [name, r, lines] );
+            built.push( [name, r, lines, sa.analysis, printOf( sa.part )] );
+            parts.push( { part : name, fingerprint : printOf( sa.part ) } );
             say( { kind : "part", view, seq, part : name, verdict : r.verdict.kind, looks : looksOf( r ), ...sa.part }, sa.transfer );
         }
         const shown = names.length - off.length;
         say( { kind : "shelf", view, seq, ok : failed.length == 0, shelf : true, off, ms : performance.now() - t, volume, faces : 0, nodes, params,
             verdict : { kind : buildable == shown ? "buildable" : buildable + unproven == shown ? "unproven" : "visual",
                 reasons : [`${buildable} of ${shown} outputs buildable` + (unproven > 0 ? `, ${unproven} unproven` : ""), ...(off.length ? [`switched off: ${off.join( ", " )}`] : []), ...failed] },
-            ...(failed.length > 0 ? { error : failed.join( "; " ) } : {}), failures, values : this.values( doc, [] ).values } );
-        for (const [name, r, lines] of built) {
+            ...(failed.length > 0 ? { error : failed.join( "; " ) } : {}), failures, values : this.values( doc, [] ).values, parts } );
+        for (const [name, r, lines, analysis, holds] of built) {
             if (await stale()) return;
-            const v = keep.sceneOf( "view", name, r, () => this.viewOf( name, r, lines ) );
+            const v = this.viewSceneOf( keep, name, r, lines, holds, analysis );
             if (v != null) {
                 const sv = partOf( v );
                 say( { kind : "part", view, seq, part : name, refine : true, verdict : r.verdict.kind, looks : looksOf( r ), deviation : v.deviation ?? null, ...sv.part }, sv.transfer );
             }
         }
         say( { kind : "done", view, seq, superseded : false } );
+    }
+
+    // The first answer's scene of an output (#315), `h` being the fingerprint of the scene the page holds for it:
+    //  - the page holds the view scene that would be taken again now: nothing is built, and the reply names it;
+    //  - the analysis scene is built (or taken again), and not sent when the page holds it, or holds the view scene last
+    //    built from the same analysis bytes (an edit that rebuilt them gives the same fingerprint: the early cutoff), the
+    //    reply then naming the page's scene; the view scene that follows decides whether that one still stands.
+    // `analysis` is the analysis scene's own fingerprint (null when none was built or taken), for `viewSceneOf`.
+    private static analysisOf( keep : KeptScenes, name : string, r : GraphResult, lines : () => PartLines | { error : string }, h : string | undefined ) : ReturnType<typeof partOf> & { analysis : string | null } {
+        if (h != null && keep.fingerprintOf( "view", name, r ) == h) return { part : { fingerprint : h }, transfer : [], analysis : null };
+        // (not for a lattice: its view scene is the lattice's own mesh, which can change while the solid it fills, and so
+        // the analysis scene, stays the same)
+        const paired = r.lattice == null;
+        const held = ( f : string ) => h != null && (f == h || (paired && keep.viewFor( name, f ) == h));
+        const a = keep.sceneOf( "analysis", name, r, () => builtOf( name, r, Meshes.analysis( r, REUSE ), lines() ), held );
+        return { ...partOf( a, h ), analysis : "fingerprint" in a ? a.fingerprint : null };
+    }
+
+    // The view mesh's scene of an output, not sent when the page holds it (`h`: the fingerprint the page holds once the
+    // first answer has reached it, the one that answer named, not the request's, since an analysis scene sent replaces what
+    // the page held), with the analysis scene it goes with recorded for the next edit (`KeptScenes.pair`); null when the
+    // exact shell cannot be meshed
+    private viewSceneOf( keep : KeptScenes, name : string, r : GraphResult, lines : () => PartLines | { error : string }, h : string | null, a : string | null ) : ( PrintedScene | HeldScene | ( NoScene & { deviation : number | null } ) ) | null {
+        const v = keep.sceneOf( "view", name, r, () => this.viewOf( name, r, lines ), f => f == h );
+        if (v != null && "fingerprint" in v && a != null && r.lattice == null) keep.pair( name, a, v.fingerprint );
+        return v as ( PrintedScene | HeldScene | ( NoScene & { deviation : number | null } ) ) | null;
     }
 
     // the view mesh's scene of a result and its deviation, or null when the exact shell cannot be meshed
