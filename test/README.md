@@ -118,6 +118,12 @@ never skips: a machine without Chrome cannot pass a drawing test it did not run.
 Chrome also needs `--no-sandbox`: point `CHROME` at a two-line script that adds it. `test/testChrome.cjs` tests the
 helper.
 
+The drawing specs today: `packages/draw-three/test/testDrawThree.cjs` (the adapter beside the frozen copy of main's
+drawing: the wall bracket with its picks and a lit face, a pottery vessel in its looks, every kind of preview, the same
+picture twice) and `test/testAppsDraw.cjs` (the editor's real build beside the frozen copy). Both are `@slow`; their
+`// gate:fast draws:` lines bring them into `gate:fast` when the drawing changes. `DRAW_SPEC_OUT=<dir>` writes their
+pictures and differences there.
+
 ### Wall-clock budgets
 
 A test that asserts how long an operation took takes its budget from `support/perf.cjs`. The budget applies only when

@@ -283,15 +283,25 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 		threeRefused({ 'packages/sketch/test/testSketch.cjs' : 'const THREE = require("three");\nmodule.exports = THREE;\n' }, [ 'packages/sketch/test/testSketch.cjs:1' ]);
 	});
 
-	// The adapter's row in the package table comes with the adapter (03-03 of #195); until then a packages/draw-three
-	// folder is refused as a package with no rules, and for nothing else: three.js is allowed in every file under it.
+	// The adapter's row in the package table (03-03 of #195): three.js by any of its paths in every file under
+	// packages/draw-three/, nothing else; and no folder of src/ may import the adapter.
 	it('passes three.js in every file under packages/draw-three/, its sources and its tests', function(){
-		writeAt('packages/draw-three/src/Draw.ts', 'import * as THREE from "three";\nexport const d = THREE;\n');
+		writeAt('packages/draw-three/src/Draw.ts', 'import * as THREE from "three";\nimport { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";\nexport const d = [ THREE, OrbitControls ];\n');
 		writeAt('packages/draw-three/test/testDraw.cjs', 'const THREE = require("three");\nmodule.exports = THREE;\n');
 		var r = check();
+		r.status.should.equal(0, r.out);
 		r.out.should.not.containEql('imports three.js');
-		r.out.should.containEql('packages/draw-three: a workspace package with no rules in scripts/check-layers.mjs');
-		r.out.should.containEql('1 layering violation(s)');
+	});
+
+	it('refuses the drawing adapter a workspace package, and the library the drawing adapter', function(){
+		writeAt('packages/sketch/src/index.ts', 'export const s = 1;\n');
+		writeAt('packages/draw-three/src/Draw.ts', 'import { s } from "@nurbs-ts/sketch";\nexport const d = s;\n');
+		writeAt('src/view/Shown.ts', 'import { createDrawing } from "@nurbs-ts/draw-three";\nexport const c = createDrawing;\n');
+		var r = check();
+		r.status.should.not.equal(0);
+		r.out.should.containEql('packages/draw-three/src/Draw.ts:1 imports the package "@nurbs-ts/sketch"');
+		r.out.should.containEql('view/Shown.ts:1 imports the workspace package "@nurbs-ts/draw-three": the folders of src/ that may import it: none');
+		r.out.should.containEql('3 layering violation(s)');
 	});
 
 	it('does not take three.js named in a string or a comment for an import', function(){
@@ -344,6 +354,6 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 		var r = child.spawnSync(process.execPath, [ 'scripts/check-layers.mjs' ], { cwd : root, encoding : 'utf8', env : env });
 		r.status.should.equal(0, r.stdout + r.stderr);
 		r.stdout.should.containEql('Layering: every import in src/ and packages/ follows docs/packages.md.');
-		r.stdout.should.containEql('three.js: imported only by the drawing adapter and the 8 files named in scripts/three-imports.json (6 not yet moved).');
+		r.stdout.should.containEql('three.js: imported only by the drawing adapter and the 4 files named in scripts/three-imports.json (2 not yet moved).');
 	});
 });
