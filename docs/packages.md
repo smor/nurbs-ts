@@ -79,7 +79,7 @@ What covers the packages, from the start:
 * The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
 * The drawing adapter's specs (#195) draw in headless Chrome (test/README.md, "The drawing specs need Google Chrome"):
   `packages/draw-three/test/testDrawThree.cjs` draws the same data through the adapter and through a frozen copy of main's
-  drawing at 5fd6d79 (`packages/draw-three/test/legacy/`, which must not change), and holds each pair to the owner's pixel
+  drawing at 5fd6d79 (`packages/draw-three/test/legacy/`, which must not change but for the one exception its README records, #468), and holds each pair to the owner's pixel
   rule (a); `test/testAppsDraw.cjs` does the same with the editor's real build; `testDrawNode.cjs` checks with the
   TypeScript checker that no exported type of the package refers to a three.js declaration. Known limit: coverage does not
   count the package yet, because its code runs only in Chrome, which c8 does not see (it is not counted as uncovered
