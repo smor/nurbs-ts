@@ -45,9 +45,14 @@ see. The owner approves it on the issue. The check page is then built to show ex
      "verdict": "The reviewer agent's verdict: pass, or the blocking findings and how they were fixed.",
      "gate": "What else ran and what did not, for example: gate:full was not run.",
      "howToTry": { "intro": "On your Mac, from the repository:", "commands": "git pull\nnpm run editor", "then": "Open … and you should see …" },
-     "labels": { "tube": "Tube on the shared curve" }
+     "labels": { "tube": "Tube on the shared curve" },
+     "pr": 486,
+     "issues": [ 485 ]
    }
    ```
+
+   `"pr"` and `"issues"` give the page's header links (below); `--pr <n>` and `--issue <n>` (repeatable) on the command
+   line win over them.
 
 5. Build the page, from the root of the worktree:
 
@@ -72,6 +77,33 @@ see. The owner approves it on the issue. The check page is then built to show ex
 
    `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
    and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.
+
+## The header: pull request, issues and contents (#485)
+
+The owner reads a page on a phone and must see at once which pull request and which issue it is about, and reach any
+band in one tap.
+
+- **The title ends with "(#N)"**, N the pull request's number, linked to the pull request on GitHub; the browser tab's
+  title ends the same way.
+- **Just below**, one line per issue: "Fixes #M: <the issue's title>", `#M` linked to the issue.
+- **The contents**, right under that line: one chip per band the page shows, in page order (a band dropped by an
+  option, or hidden because it has nothing to show, is not listed). Each chip carries a short name (the band's
+  `data-toc` in `page.html`; its `<h2>` when it has none), and the full title as its tooltip. A tap scrolls the band's
+  title to the top of the screen.
+- **Back up**: each band has "↑ Contents" beside its title, so any band is two taps from any other.
+
+The numbers and titles are read from GitHub with `gh api`, in the repository of the checkout's `origin` remote
+(`--repo owner/name` names another), when the page is built; they are never typed. A number GitHub does not know there,
+or an issue number that is a pull request, is refused. The links are made from the repository's name and the numbers,
+never from a text. Without a pull request the title says "(no pull request yet)": fine for a try, not for the page a
+pull request links.
+
+So the order is: push the branch and open the pull request (as a draft if the page is not ready), build the page with
+`--pr <n> --issue <m>`, publish it, then put its link on the pull request's first line.
+
+A check page is built with `npm run check-page`. When a change needs a band the template lacks, add the band to
+`page.html` behind an option (a `<!--name-->` block, with a `data-toc` name) rather than writing a one-off page script:
+a one-off page has no header links, no contents and none of the checks the builder makes.
 
 ## The parts viewer (#427)
 

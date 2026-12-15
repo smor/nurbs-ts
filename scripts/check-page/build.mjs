@@ -25,9 +25,15 @@
 // data that data.mjs wrote, only when it was measured at HEAD. `--gate-log` reads the test counts from the log of a
 // gate run (mocha's "N passing" lines), so they are not typed by hand either. The texts JSON holds:
 //   { "title", "finding", "notChecked": [..], "verdict", "gate": "<what ran, what did not>",
-//     "howToTry": { "intro", "commands", "then" }, "labels": { "<output>": "<name shown>" } }
+//     "howToTry": { "intro", "commands", "then" }, "labels": { "<output>": "<name shown>" }, "pr": <n>, "issues": [<n>, ..] }
+//
+// `--pr <n>` and `--issue <n>` (repeatable; they win over the texts' "pr" and "issues") put the pull request's number at
+// the end of the title, linked to it, and each issue with its title just below (#485). Both are read from GitHub with
+// `gh api` in the repository of the checkout's `origin` remote (or `--repo owner/name`), and a number GitHub does not
+// know, or an issue that is a pull request, is refused. Without a pull request the title says "no pull request yet".
 // Every value is shown as text: the page sets it with textContent, and the JSON is escaped so that no value can
 // close the script element that carries it.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -163,6 +169,60 @@ function configuratorScripts({ libs, ui }) {
 		'<script>\n{ const C = JSON.parse(document.getElementById(\'data\').textContent).data.configurator; const libs = {}; for (const b of C.builds) libs[b.side] = document.getElementById(\'cfg-lib-\' + b.side).textContent; Configurator.start(C, libs, JSON.parse(document.getElementById(\'data\').textContent).texts.labels || {}); }\n</script>' ].join('\n');
 }
 
+/** A GitHub repository's full name, `owner/name`, as the page accepts it in its links. */
+const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/** The `owner/name` of the GitHub repository that the `origin` remote of the checkout at `root` names, or null. */
+export function githubRepoOf(root) {
+	let remote;
+	try { remote = execFileSync('git', [ 'remote', 'get-url', 'origin' ], { cwd: root, encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] }).trim(); } catch { return null; }
+	const m = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec(remote);
+	return m && REPO_NAME.test(m[1]) ? m[1] : null;
+}
+
+/** GitHub's answer for an API path (`repos/owner/name/pulls/1`), read with `gh api`; throws GitHub's message. */
+export function ghGet(apiPath) {
+	try {
+		return JSON.parse(execFileSync('gh', [ 'api', apiPath ], { encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'pipe' ] }));
+	} catch (e) {
+		const said = String(e.stderr || e.message).trim().split('\n')[0];
+		throw new Error(`gh api ${apiPath}: ${said}`);
+	}
+}
+
+/** A pull request or issue number as given (`485` or `#485`), or a refusal naming what was given. */
+function numberOf(v, what) {
+	const n = typeof v === 'number' ? v : /^#?\d+$/.test(String(v).trim()) ? Number(String(v).trim().replace('#', '')) : NaN;
+	if (!Number.isInteger(n) || n <= 0) throw new Error(`refused: ${what} ${JSON.stringify(v)} is not a number`);
+	return n;
+}
+
+/**
+ * The header's links (#485): the pull request and the issues it serves, each with its number and its title as GitHub
+ * gives them, in `repo`. Refuses a number GitHub does not know in that repository, and an issue that is a pull request.
+ * `{ repo, pr: { number, title } | null, issues: [{ number, title }] }`; the page makes the links from these.
+ * @param {{ repo: string, pr?: number | string | null, issues?: (number | string)[] }} o
+ * @param get reads an API path (`ghGet`; a stub in the tests)
+ */
+export function linksOf({ repo, pr = null, issues = [] }, get = ghGet) {
+	if (typeof repo !== 'string' || !REPO_NAME.test(repo)) throw new Error(`refused: ${JSON.stringify(repo)} is not a GitHub repository's owner/name; give --repo`);
+	const ask = (kind, n) => {
+		let r;
+		try { r = get(`repos/${repo}/${kind}/${n}`); } catch (e) { throw new Error(`refused: GitHub knows no ${kind === 'pulls' ? 'pull request' : 'issue'} #${n} in ${repo} (${e.message})`); }
+		if (!r || r.number !== n || typeof r.title !== 'string') throw new Error(`refused: GitHub's answer for #${n} in ${repo} has no number ${n} and title`);
+		return r;
+	};
+	const p = pr === null || pr === undefined ? null : numberOf(pr, 'the pull request');
+	const out = { repo, pr: null, issues: [] };
+	if (p !== null) out.pr = { number: p, title: ask('pulls', p).title };
+	for (const v of issues) {
+		const n = numberOf(v, 'the issue'), r = ask('issues', n);
+		if (r.pull_request) throw new Error(`refused: #${n} in ${repo} is a pull request, not an issue`);
+		if (!out.issues.some(i => i.number === n)) out.issues.push({ number: n, title: r.title });
+	}
+	return out;
+}
+
 /**
  * The page: the template with the data and texts put in. `viewer` is the bundled scene viewer (`bundleSceneViewer()`),
  * needed when the data has a `sceneFile`: it is put in as the text of an inline script (`inlineScript`). It was a
@@ -176,7 +236,7 @@ export function page(data, texts, template = readFileSync(path.join(here, 'page.
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
-		__TITLE__: () => escapeHtml(texts.title || 'Check page'),
+		__TITLE__: () => escapeHtml((texts.title || 'Check page') + (data && data.links && data.links.pr ? ` (#${data.links.pr.number})` : '')),
 		__DATA__: () => scriptJson({ data, texts }),
 		__VIEWER__: () => inlineScript(viewer || ''),
 		__CONFIGURATOR__: () => configured === null ? '' : configuratorScripts(configured),
@@ -378,17 +438,19 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null };
-		const configured = [];
+		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null, pr: null, repo: null };
+		const configured = [], issues = [];
 		const flags = { 'require-explained': false, 'rule-demo': false, parts: false };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i] === '--configurator') configured.push(argv[++i]);
+			else if (argv[i] === '--issue') issues.push(argv[++i]);
 			else if (argv[i].startsWith('--') && k in flags) flags[k] = true;
 			else if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
 			else rest.push(argv[i], ...(argv[i] === '--before' || argv[i] === '--root' || argv[i] === '--scene-file' ? [ argv[++i] ] : []));
 		}
 		if (!opt.texts || !opt.out) throw new Error('give --texts <texts.json> and --out <page.html>');
+		const texts = JSON.parse(readFileSync(opt.texts, 'utf8'));
 		const at = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
 		const root = path.resolve(at('--root') ?? process.cwd());
 		// the change is not read for data measured earlier (`--data` describes its own page), and a missing default base
@@ -433,10 +495,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			for (const line of [ ...fails, ...bad ]) console.error(`warning: ${line}`);
 		} else for (const line of ruleFailures([ data.screens, data.sameTwice ].filter(b => b))) console.error(`warning: ${line}`);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
+		// the header's links: the options win over the texts; data measured earlier keeps its own when neither gives any
+		const pr = opt.pr ?? texts.pr ?? null, issued = issues.length > 0 ? issues : texts.issues ?? [];
+		if (!Array.isArray(issued)) throw new Error(`refused: the texts' "issues" must be a list of numbers, not ${JSON.stringify(issued)}`);
+		if (pr !== null || issued.length > 0 || !data.links) {
+			const repo = opt.repo ?? githubRepoOf(root);
+			data.links = pr === null && issued.length === 0 ? { repo, pr: null, issues: [] } : linksOf({ repo, pr, issues: issued });
+		}
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
-		const html = page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null, cfg);
+		const html = page(data, texts, undefined, data.sceneFile ? await bundleSceneViewer() : null, cfg);
 		writeFileSync(opt.out, html);
-		console.error(`check page written to ${opt.out} (commit ${data.commit.short})`);
+		console.error(`check page written to ${opt.out} (commit ${data.commit.short}${data.links.pr ? `, pull request #${data.links.pr.number}` : ', no pull request yet: give --pr <n> once it is open'})`);
 		if (cfg !== null) {
 			const k = n => `${(n / 1024).toFixed(0)} KB`, z = cfg.data.sizes;
 			console.error(`page size: ${k(Buffer.byteLength(html))} (${Buffer.byteLength(html)} bytes); configurator: ${cfg.data.builds.map(b => `${b.side} library ${k(z.bundles[b.side])}`).join(', ')}, documents ${k(z.docs)}, band script ${k(z.ui)}`);
