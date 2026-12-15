@@ -296,16 +296,20 @@ describe('the nightly speed table (#371)', function () {
 			return Object.assign({ title : title, edit : 'nodes.h.in.value', runs : 10, orders : orders, added : b.added }, S.selfTestVerdict(orders));
 		};
 
-		// a build of `dir` whose dist/ is this checkout's, with a busy loop of 80 ms in every request the engine handles,
-		// in the table's own processes only (speed-child.mjs: the test's process loads the same library)
-		// a build of the real library: as it is, 80 ms slower per request (`slow`), or `blind`: it answers every request at
-		// once with no mesh, as a build older than a sample's node type does (#461: beb3f043 and the sketch node)
+		// a build of `dir` whose dist/ is this checkout's, with a busy loop of SLOW_MS in every request the engine handles,
+		// in the table's own processes only (speed-child.mjs: the test's process loads the same library). 80 ms was too
+		// little on a busy machine: in a 4-core cloud container running gate:fast's other tests, the box's edit took about
+		// 590 ms and one order of 4 runs read it not slower (balanced +13.63%, 2026-12-15, #442), so night 1 opened no
+		// issue. 500 ms is close to the whole edit, which the noise between two runs of one order does not reach.
+		// `blind` instead answers every request at once with no mesh, as a build older than a sample's node type does
+		// (#461: beb3f043 and the sketch node)
+		var SLOW_MS = 500;
 		var built = function (d, slow, blind) {
 			var real = JSON.stringify(url.pathToFileURL(path.join(root, 'dist', 'index.js')).href);
 			fs.mkdirSync(path.join(d, 'dist'), { recursive : true });
 			var wrap = function (body) { return 'import * as L from ' + real + ';\nif (process.argv[1] && process.argv[1].endsWith("speed-child.mjs")) {\n\tconst handle = L.Engine.prototype.handle;\n\t' + body + '\n}\nexport * from ' + real + ';\n'; };
 			fs.writeFileSync(path.join(d, 'dist', 'index.js'), slow
-				? wrap('L.Engine.prototype.handle = function (...a) { const t = performance.now(); while (performance.now() - t < 80); return handle.apply(this, a); };')
+				? wrap('L.Engine.prototype.handle = function (...a) { const t = performance.now(); while (performance.now() - t < ' + SLOW_MS + '); return handle.apply(this, a); };')
 				: blind
 					? wrap('L.Engine.prototype.handle = function (req, send) { return handle.call(this, req, (r, ...t) => send(r && (r.kind === "result" || r.kind === "part") ? { ...r, scene: undefined, pos: undefined } : r, ...t)); };')
 					: 'export * from ' + real + ';\n');
@@ -422,7 +426,7 @@ describe('the nightly speed table (#371)', function () {
 			var n = await night({ before : B, state : blindState, rootOf : [ [ A, repo ], [ B, blindDir ] ] });
 			n.code.should.equal(0, n.log.join('\n'));
 			var text = n.log.join('\n');
-			// the after build is 80 ms slower per edit and the blind before takes no time: a slowdown it would have read
+			// the after build is SLOW_MS slower per edit and the blind before takes no time: a slowdown it would have read
 			text.should.match(new RegExp('no verdict on ' + BOX + ': the before build ' + B.slice(0, 8) + ' does not draw this sample: \\d+ of its \\d+ edits gave no mesh'));
 			text.should.not.match(new RegExp(BOX + ': SLOWER'));
 			text.should.match(/some samples got no verdict/);

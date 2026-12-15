@@ -14,7 +14,7 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 | Level | Command | When | What runs |
 |---|---|---|---|
 | Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, the tests not tagged `@slow` of the spec files the change can reach (below), and the `@slow` tests of the spec files the change touches |
-| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, `audit:tools`, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
+| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | the build first (#463), then typecheck, layers, lint, ratchets, `audit:tools`, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
 
@@ -120,7 +120,9 @@ helper.
 
 The drawing specs today: `packages/draw-three/test/testDrawThree.cjs` (the adapter beside the frozen copy of main's
 drawing: the wall bracket with its picks and a lit face, a pottery vessel in its looks, every kind of preview, the same
-picture twice) and `test/testAppsDraw.cjs` (the editor's real build beside the frozen copy). Both are `@slow`; their
+picture twice) and `test/testAppsDraw.cjs` (each app's real build beside main's drawing: the editor's wall bracket; the
+viewer through its shadings, stripes, fields and a 40-pixel grid of picks on four examples; three playground samples,
+one made for a machine). Both are `@slow`; their
 `// gate:fast draws:` lines bring them into `gate:fast` when the drawing changes. `DRAW_SPEC_OUT=<dir>` writes their
 pictures and differences there.
 

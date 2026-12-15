@@ -1,4 +1,4 @@
-// gate:fast draws: editor/ packages/draw-three/ scripts/check-page/ test/support/chrome.cjs
+// gate:fast draws: editor/ viewer/ playground/ packages/draw-three/ scripts/check-page/ test/support/chrome.cjs
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path'), url = require('url');
 var child = require('child_process');
@@ -66,5 +66,162 @@ describe('the editor draws as main\'s editor drew (#195)', function () {
 			rule.pass.should.be.true();
 			await p.close();
 		} finally { await chrome.close(browser); }
+	});
+});
+
+// The viewer's real build draws and picks as main's viewer did (#195, D-13): this tree's viewer beside the same viewer
+// built with the frozen copy of main's viewer/main.ts (packages/draw-three/test/legacy/viewer.main.ts.txt, byte for byte
+// main's at 1247db4; packages/draw-three/test/support/apps.cjs builds both). Each is opened as the check page opens it
+// (screens.mjs `openApp`), then put through the same steps: shadings, stripes, fields, picks. After each step the 3D view
+// is pictured once it stops changing, and the two pictures must pass rule (a), their differing count printed against the
+// target 0. The picks click a 40-pixel grid over the view and read the card that names the picked face.
+var apps = require('../packages/draw-three/test/support/apps.cjs');
+
+// the steps, as expressions run in the page; each returns what the page shows that is not a picture (the picked card)
+var set = function (id, value) {
+	return '(() => { const e = document.getElementById(' + JSON.stringify(id) + '); e.value = ' + JSON.stringify(value) + '; e.dispatchEvent(new Event(' + JSON.stringify(id == 'stripes' ? 'input' : 'change') + ')); return e.value; })()';
+};
+// a click as the browser's input makes it (DevTools Input events: OrbitControls captures the pointer, which a script's
+// synthetic event cannot give), then the name on the picked card ("" when the card is hidden)
+var NAME = 'document.getElementById("picked").style.display == "block" ? document.getElementById("pickedName").textContent : ""';
+async function click(o, x, y) {
+	await o.send('Input.dispatchMouseEvent', { type : 'mousePressed', x : x, y : y, button : 'left', buttons : 1, clickCount : 1 });
+	await o.send('Input.dispatchMouseEvent', { type : 'mouseReleased', x : x, y : y, button : 'left', buttons : 0, clickCount : 1 });
+	return o.value(NAME);
+}
+var clickAt = function (fx, fy) {
+	return async function (o, box) { return click(o, box.x + box.width * fx, box.y + box.height * fy); };
+};
+async function grid(o, box) {
+	var out = [];
+	// every 40 pixels: a click takes about a third of a second in the 4-core cloud (a 16-pixel grid, 1849 clicks, took
+	// 11 minutes there, and named the same faces as main's at every one)
+	for (var y = box.y + 20; y < box.y + box.height; y += 40) for (var x = box.x + 20; x < box.x + box.width; x += 40) out.push(await click(o, x, y));
+	return out;
+}
+
+var VIEWER_CASES = [
+	{ example : 'boss2', steps : [ [ 'studio', null ], [ 'zebra', set('shading', 'zebra') ], [ 'horizontal, 20 stripes', set('across', 'horizontal') + ',' + set('stripes', '20') ], [ 'isophotes', set('shading', 'isophotes') ], [ 'studio again', set('shading', 'studio') ] ] },
+	{ example : 'saddle', steps : [ [ 'first colour', null ], [ 'plain', set('colour', '') ] ] },
+	{ example : 'baseMesh', steps : [ [ 'thickness', null ], [ 'plain', set('colour', '') ] ] },
+	{ example : 'mug', steps : [ [ 'by face', null ], [ 'a face picked, its net drawn', clickAt(0.5, 0.5) ], [ 'the grid of picks', grid ], [ 'plain', set('colour', '') ] ] },
+];
+
+describe('the viewer draws and picks as main\'s viewer did (#195)', function () {
+	this.timeout(budget(600000));
+	var dir, png, screens, where;
+
+	before(async function () {
+		png = await import(url.pathToFileURL(path.join(ROOT, 'scripts', 'check-page', 'png.mjs')).href);
+		screens = await import(url.pathToFileURL(path.join(ROOT, 'scripts', 'check-page', 'screens.mjs')).href);
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-viewer-draw-'));
+		apps.build('viewer', dir, false); apps.build('viewer', dir, true);
+		where = await chrome.chromePath();
+	});
+	after(function () { if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
+
+	// opens one build on an example, runs the steps, and returns per step its picture and what the page answered
+	async function run(build, kase) {
+		var shot = (await screens.shotsOf('viewer', ROOT)).find(function (s) { return s.id == kase.example; });
+		should.exist(shot, 'the viewer has the example ' + kase.example);
+		shot.url = url.pathToFileURL(path.join(dir, build)).href;
+		var o = await screens.openApp('viewer', shot, { chrome : where });
+		try {
+			var frames = 'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))';
+			var box = await o.value('(() => { const r = document.querySelector("#stage").getBoundingClientRect(); return { x : r.x, y : r.y, width : r.width, height : r.height }; })()');
+			var clip = { x : Math.round(box.x), y : Math.round(box.y), width : Math.round(box.width), height : Math.round(box.height), scale : 1 };
+			await o.value(screens.hideOverlaps('#stage'));
+			var out = [];
+			for (var i = 0; i < kase.steps.length; i++) {
+				var step = kase.steps[i][1];
+				var said = step == null ? null : typeof step == 'function' ? await step(o, box) : await o.value(step);
+				await o.value(frames);
+				var previous = null, picture = null;
+				for (var k = 0; k < 40 && picture == null; k++) {
+					var data = Buffer.from((await o.send('Page.captureScreenshot', { format : 'png', clip : clip, captureBeyondViewport : false })).data, 'base64');
+					if (previous != null && previous.equals(data)) picture = data;
+					previous = data;
+					await o.value(frames);
+				}
+				should.exist(picture, kase.example + ', ' + kase.steps[i][0] + ': the picture keeps changing');
+				out.push({ said : said, picture : picture });
+			}
+			// what the page logged (main's viewer warns that dashed lines over indexed segments get no dashes: both must log the same)
+			out.logs = o.logs.filter(function (l) { return !/ResizeObserver/.test(l); });
+			return out;
+		} finally { await o.b.close(); }
+	}
+
+	VIEWER_CASES.forEach(function (kase) {
+		it('draws "' + kase.example + '" through every step within rule (a) of main\'s viewer @slow', async function () {
+			var before = await run('viewer-legacy.html', kase), now = await run('viewer.html', kase);
+			for (var i = 0; i < kase.steps.length; i++) {
+				var a = png.decode(before[i].picture), b = png.decode(now[i].picture);
+				var rule = png.compareRule(a, b);
+				if (process.env.DRAW_SPEC_OUT) {
+					fs.mkdirSync(process.env.DRAW_SPEC_OUT, { recursive : true });
+					var stem = path.join(process.env.DRAW_SPEC_OUT, 'viewer-' + kase.example + '-' + i);
+					fs.writeFileSync(stem + '.legacy.png', before[i].picture); fs.writeFileSync(stem + '.viewer.png', now[i].picture);
+					fs.writeFileSync(stem + '.diff.png', png.encode(rule.image));
+				}
+				console.log('      ' + kase.example + ', ' + kase.steps[i][0] + ': ' + rule.differing + ' differing pixels (target 0), rule (a) ' + (rule.pass ? 'passes' : 'fails: ' + rule.failing + ' failing'));
+				rule.pass.should.be.true(kase.example + ', ' + kase.steps[i][0]);
+				should.deepEqual(now[i].said, before[i].said, kase.example + ', ' + kase.steps[i][0] + ': the page answered the same');
+			}
+			should.deepEqual(now.logs, before.logs, kase.example + ': the page logged as main\'s');
+			now.logs.filter(function (l) { return /exception|error/.test(l); }).should.eql([]);
+			var picks = now.map(function (s) { return s.said; }).filter(Array.isArray);
+			picks.forEach(function (p) {
+				var named = p.filter(function (x) { return x != ''; });
+				console.log('      ' + kase.example + ': ' + p.length + ' picks, ' + named.length + ' named a face, ' + new Set(named).size + ' different faces, all as main\'s');
+				new Set(named).size.should.be.above(2, 'the grid picks more than two faces');
+			});
+		});
+	});
+});
+
+// The playground's real build draws as main's playground did (#195, D-13): this tree's playground beside the same
+// playground built with the frozen copy of main's playground/main.ts (packages/draw-three/test/legacy/
+// playground.main.ts.txt, byte for byte main's at 1247db4), each shot as the check page shoots it (screens.mjs `shoot`),
+// on a sample in the free mode and one made for a machine (the floor and the sun's shadow follow the model). The pairs must
+// pass rule (a), their differing count printed against the target 0. The check page compares every sample with main's
+// real build.
+var PLAYGROUND_CASES = [ 'vessel', 'pierced', 'vessel-fdm' ];
+
+describe('the playground draws as main\'s playground did (#195)', function () {
+	this.timeout(budget(600000));
+	var dir, png, screens, where;
+
+	before(async function () {
+		png = await import(url.pathToFileURL(path.join(ROOT, 'scripts', 'check-page', 'png.mjs')).href);
+		screens = await import(url.pathToFileURL(path.join(ROOT, 'scripts', 'check-page', 'screens.mjs')).href);
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-playground-draw-'));
+		apps.build('playground', dir, false); apps.build('playground', dir, true);
+		where = await chrome.chromePath();
+	});
+	after(function () { if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
+
+	PLAYGROUND_CASES.forEach(function (id) {
+		it('draws "' + id + '" within rule (a) of main\'s playground @slow', async function () {
+			var shot = (await screens.shotsOf('playground', ROOT)).find(function (s) { return s.id == id; });
+			should.exist(shot, 'the playground has the sample ' + id);
+			var pics = {};
+			for (var build of [ 'playground-legacy.html', 'playground.html' ]) {
+				pics[build] = await screens.shoot('playground', Object.assign({}, shot, { url : url.pathToFileURL(path.join(dir, build)).href }), { chrome : where });
+			}
+			var a = pics['playground-legacy.html'], b = pics['playground.html'];
+			var rule = png.compareRule(png.decode(a.png), png.decode(b.png));
+			if (process.env.DRAW_SPEC_OUT) {
+				fs.mkdirSync(process.env.DRAW_SPEC_OUT, { recursive : true });
+				var stem = path.join(process.env.DRAW_SPEC_OUT, 'playground-' + id);
+				fs.writeFileSync(stem + '.legacy.png', a.png); fs.writeFileSync(stem + '.playground.png', b.png); fs.writeFileSync(stem + '.diff.png', png.encode(rule.image));
+			}
+			console.log('      ' + id + ': ' + rule.differing + ' differing pixels (target 0), rule (a) ' + (rule.pass ? 'passes' : 'fails: ' + rule.failing + ' failing'));
+			rule.pass.should.be.true();
+			// main's playground warned that PCFSoftShadowMap is gone (three.js r187 draws with PCFShadowMap): the adapter asks
+			// for PCFShadowMap, so this build draws the same without the warning
+			var quiet = function (n) { return !/ResizeObserver|PCFSoftShadowMap has been removed/.test(n); };
+			(b.notes || []).filter(quiet).should.eql((a.notes || []).filter(quiet));
+		});
 	});
 });
