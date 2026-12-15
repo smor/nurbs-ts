@@ -89,8 +89,8 @@ band in one tap.
   title ends the same way.
 - **Just below**, one line per issue: "Fixes #M: <the issue's title>", `#M` linked to the issue.
 - **The contents**, right under that line: one chip per band the page shows, in page order (a band dropped by an
-  option, or hidden because it has nothing to show, is not listed). Each chip carries a short name (the band's
-  `data-toc` in `page.html`; its `<h2>` when it has none), and the full title as its tooltip. A tap scrolls the band's
+  option, or hidden because it has nothing to show, is not listed). Each chip carries the band's `<h2>`, or a shorter
+  name where that title is long (the band's `data-toc` in `page.html`), and the full title as its tooltip. A tap scrolls the band's
   title to the top of the screen.
 - **Back up**: each band has "↑ Contents" beside its title, so any band is two taps from any other.
 

@@ -491,7 +491,8 @@ describe('check pages: the parts viewer (#427)', function () {
 			var hues = labels.map(function (l) { var c = l[1].match(/\d+/g).map(Number); return hsv(c[0], c[1], c[2])[0]; });
 			hueGap(hues[0], hues[1]).should.be.above(4 * HUE_TOL);
 			// turned to look from below, so that the bottom and the side are both in view
-			var box = await p.value('(() => { const b = document.getElementById("view").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
+			// the view is brought on screen first: since #485 the header's contents push it lower on the page
+			var box = await p.value('(() => { const v = document.getElementById("view"); v.scrollIntoView({ block: "center" }); const b = v.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
 			await p.drag(box.x, box.y + 60, box.x, box.y - 60);
 			var all = classify(await viewShot(p), hues);
 			all.counts[0].should.be.above(2000, 'pixels of the bottom');
