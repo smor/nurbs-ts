@@ -941,6 +941,7 @@ export async function run(argv, log = () => {}, hooks = {}) {
 			if (edit === null) { rows.push({ title: s.title, group: s.group, shelf, edit: null, reason }); log(`${s.title}: ${reason}`); continue; }
 			const r = await measureSample(s, { roots: { before: opt.before, after: opt.root } }, { runs, edit, ...settings });
 			rows.push(r);
+			if (r.beforeDraws && !r.beforeDraws.ok) { log(`${s.title}: no verdict: the before build does not draw this sample: ${r.beforeDraws.why} (before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms)`); continue; }
 			log(`${s.title}: before ${r.before.median.toFixed(1)} ms, after ${r.after.median.toFixed(1)} ms, added ${(100 * r.added).toFixed(2)}% balanced, ${r.addedOk ? 'ok' : 'OVER 5%'} (${orderLine(r.orders)}; the scene's own share ${(100 * r.share.balanced).toFixed(2)}%), transferred ${r.transferred.ok ? 'ok' : r.transferred.reason}`);
 		}
 	}
@@ -961,7 +962,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		const { data, out } = await run(process.argv.slice(2), m => console.error(m));
 		const text = JSON.stringify(data);
 		if (out) writeFileSync(out, text); else process.stdout.write(text + '\n');
-		const over = data.samples.filter(s => s.edit !== null && !s.addedOk);
+		const over = data.samples.filter(s => s.edit !== null && !s.addedOk && !(s.beforeDraws && !s.beforeDraws.ok));
 		console.error(`speed: ${data.samples.length} samples at ${data.commit.short}, ${over.length} over ${100 * SHARE_LIMIT}%`);
 	} catch (e) {
 		console.error(e.message);
