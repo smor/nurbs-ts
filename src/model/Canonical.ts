@@ -1,4 +1,3 @@
-import { Point } from "../core/Data.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 
 /**
@@ -12,13 +11,19 @@ import { Fdlibm } from "../core/Fdlibm.js";
  *   corner, 0 for a sharp one, in either orientation) in the plane z = 0, raised to z = `height`.
  */
 export type CanonicalShape =
-    | { kind : "box", min : Point, max : Point }
-    | { kind : "cylinder", from : Point, to : Point, radius : number }
+    | { kind : "box", min : Triple, max : Triple }
+    | { kind : "cylinder", from : Triple, to : Triple, radius : number }
     | { kind : "cone", radius : number, top : number, height : number }
-    | { kind : "prism", outline : Array<[number, number, number]>, height : number };
+    | { kind : "prism", outline : Array<Triple>, height : number };
+
+/** A point or a direction: x, y, z. */
+export type Triple = [number, number, number];
+
+/** A row [a b c t] of an affine map. */
+export type AffineRow = [number, number, number, number];
 
 /** An affine map, as three rows [a b c t] of a 3x4 matrix (`Model`'s transforms). */
-export type Affine = Array<Array<number>>;
+export type Affine = [AffineRow, AffineRow, AffineRow];
 
 /**
  * A Boolean expression over leaves as a structure: a leaf's index, or an operation over forms. A difference is its
@@ -49,39 +54,69 @@ export interface CanonicalMesh { positions : Float32Array, normals : Float32Arra
  * The box, the cylinder and the cone are unit meshes (`mesh`: "box" or "round"), so a change of their sizes changes
  * these numbers alone; a prism's mesh is its outline at unit height, and its `mesh` key changes with the outline.
  */
-export interface CanonicalPlacement { mesh : string, frame : Affine, scale : Point, taper : [number, number] }
+export interface CanonicalPlacement { mesh : string, frame : Affine, scale : Triple, taper : [number, number] }
 
 // the sides of the unit round mesh (a cylinder's and a cone's): 96, the turn divisions of `Model`'s cylinder
 const ROUND_SIDES = 96;
 
+type Pair = [number, number];
+
 /** A prism's rounded corner: where its arc starts (on the side from the point before) and ends, its centre and radius. */
-interface Corner { in : [number, number], out : [number, number], centre : [number, number], radius : number }
+interface Corner { in : Pair, out : Pair, centre : Pair, radius : number }
+
+/** A point of a prism's ring, with the outward normal of the side before it and of the side after it. */
+interface RingPoint { p : Pair, before : Pair, after : Pair }
+
+// a value that must be there: a missing one is a fault of the caller's data, and is said
+function need<T>( x : T | undefined ) : T {
+    if (x === undefined) throw new Error( "Canonical: an index past the end of a list" );
+    return x;
+}
+// an array's entry that must be there
+function at<T>( a : ArrayLike<T>, i : number ) : T { return need( a[i] ); }
 
 const IDENTITY : Affine = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
 
+/** An affine map from rows of numbers (three rows of four); refuses any other shape. */
+function affine( rows : ArrayLike<ArrayLike<number>> ) : Affine {
+    if (rows.length != 3) throw new Error( "Canonical: an affine map has three rows" );
+    const row = ( i : number ) : AffineRow => { const r = at( rows, i ); return [at( r, 0 ), at( r, 1 ), at( r, 2 ), at( r, 3 )]; };
+    return [row( 0 ), row( 1 ), row( 2 )];
+}
+
+/** A point from a list of three numbers. */
+function triple( p : ArrayLike<number> ) : Triple {
+    return [at( p, 0 ), at( p, 1 ), at( p, 2 )];
+}
+
 /** The map "b, then a". */
 function compose( a : Affine, b : Affine ) : Affine {
-    return a.map( row => [0, 1, 2, 3].map( j => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j] + (j == 3 ? row[3] : 0) ) );
+    const row = ( r : AffineRow ) : AffineRow => [
+        r[0] * b[0][0] + r[1] * b[1][0] + r[2] * b[2][0], r[0] * b[0][1] + r[1] * b[1][1] + r[2] * b[2][1],
+        r[0] * b[0][2] + r[1] * b[1][2] + r[2] * b[2][2], r[0] * b[0][3] + r[1] * b[1][3] + r[2] * b[2][3] + r[3]];
+    return [row( a[0] ), row( a[1] ), row( a[2] )];
 }
 
 /** The inverse of an affine map, by the adjugate of its 3x3 part; refuses a map that flattens space. */
 function inverse( m : Affine ) : Affine {
-    const [a, b, c] = [m[0], m[1], m[2]];
-    const co = [
+    const [a, b, c] = m;
+    const co : [Triple, Triple, Triple] = [
         [b[1] * c[2] - b[2] * c[1], a[2] * c[1] - a[1] * c[2], a[1] * b[2] - a[2] * b[1]],
         [b[2] * c[0] - b[0] * c[2], a[0] * c[2] - a[2] * c[0], a[2] * b[0] - a[0] * b[2]],
         [b[0] * c[1] - b[1] * c[0], a[1] * c[0] - a[0] * c[1], a[0] * b[1] - a[1] * b[0]],
     ];
     const det = a[0] * co[0][0] + a[1] * co[1][0] + a[2] * co[2][0];
     if (det == 0 || !isFinite( det )) throw new Error( "Canonical: a placement that flattens space has no inverse" );
-    return co.map( row => {
-        const r = row.map( x => x / det );
-        return [r[0], r[1], r[2], -(r[0] * a[3] + r[1] * b[3] + r[2] * c[3])];
-    } );
+    const row = ( r : Triple ) : AffineRow => {
+        const x = r[0] / det, y = r[1] / det, z = r[2] / det;
+        return [x, y, z, -(x * a[3] + y * b[3] + z * c[3])];
+    };
+    return [row( co[0] ), row( co[1] ), row( co[2] )];
 }
 
-function apply( m : Affine, p : Point ) : Point {
-    return [0, 1, 2].map( i => m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3] );
+function apply( m : Affine, p : Triple ) : Triple {
+    const row = ( r : AffineRow ) => r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3];
+    return [row( m[0] ), row( m[1] ), row( m[2] )];
 }
 
 /**
@@ -89,16 +124,16 @@ function apply( m : Affine, p : Point ) : Point {
  * tangent to both sides, from the side towards the point before to the side towards the next; a sharp corner is
  * an arc of radius 0 at the point.
  */
-function corners( outline : Array<[number, number, number]> ) : Array<Corner> {
+function corners( outline : Array<Triple> ) : Array<Corner> {
     const n = outline.length;
     return outline.map( (p, i) => {
-        const a = outline[(i + n - 1) % n], b = outline[(i + 1) % n], r = p[2];
+        const a = at( outline, (i + n - 1) % n ), b = at( outline, (i + 1) % n ), r = p[2];
         if (!(r > 0)) return { in : [p[0], p[1]], out : [p[0], p[1]], centre : [p[0], p[1]], radius : 0 };
         const la = Fdlibm.hypot( a[0] - p[0], a[1] - p[1] ), lb = Fdlibm.hypot( b[0] - p[0], b[1] - p[1] );
-        const ua = [(a[0] - p[0]) / la, (a[1] - p[1]) / la], ub = [(b[0] - p[0]) / lb, (b[1] - p[1]) / lb];
+        const ua : Pair = [(a[0] - p[0]) / la, (a[1] - p[1]) / la], ub : Pair = [(b[0] - p[0]) / lb, (b[1] - p[1]) / lb];
         const cos = Math.max( -1, Math.min( 1, ua[0] * ub[0] + ua[1] * ub[1] ) ), half = Fdlibm.acos( cos ) / 2;
         const d = r / Fdlibm.tan( half ), toC = r / Fdlibm.sin( half );
-        const lbis = Fdlibm.hypot( ua[0] + ub[0], ua[1] + ub[1] ), bis = [(ua[0] + ub[0]) / lbis, (ua[1] + ub[1]) / lbis];
+        const lbis = Fdlibm.hypot( ua[0] + ub[0], ua[1] + ub[1] ), bis : Pair = [(ua[0] + ub[0]) / lbis, (ua[1] + ub[1]) / lbis];
         return { in : [p[0] + ua[0] * d, p[1] + ua[1] * d], out : [p[0] + ub[0] * d, p[1] + ub[1] * d],
                  centre : [p[0] + bis[0] * toC, p[1] + bis[1] * toC], radius : r };
     } );
@@ -109,31 +144,33 @@ function pack( s : CanonicalShape ) : CanonicalPacked {
     switch (s.kind) {
         case "box": return { kind : "box", frame : IDENTITY, values : [s.min[0], s.min[1], s.min[2], 0, s.max[0], s.max[1], s.max[2], 0] };
         case "cylinder": {
-            const d = [s.to[0] - s.from[0], s.to[1] - s.from[1], s.to[2] - s.from[2]], len = Fdlibm.hypot( d[0], d[1], d[2] );
-            const z = d.map( x => x / len );
+            const d : Triple = [s.to[0] - s.from[0], s.to[1] - s.from[1], s.to[2] - s.from[2]], len = Fdlibm.hypot( d[0], d[1], d[2] );
+            const z : Triple = [d[0] / len, d[1] / len, d[2] / len];
             // an axis across z: the coordinate axis z leans least along, less its part along z
-            const k = [0, 1, 2].reduce( (m, i) => Math.abs( z[i] ) < Math.abs( z[m] ) ? i : m, 0 );
-            const e = [0, 0, 0]; e[k] = 1;
-            const w = e.map( (x, i) => x - z[k] * z[i] ), lw = Fdlibm.hypot( w[0], w[1], w[2] ), x = w.map( v => v / lw );
-            const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
-            return { kind : "cylinder", frame : [0, 1, 2].map( i => [x[i], y[i], z[i], s.from[i]] ), values : [s.radius, len, 0, 0] };
+            const ax = Math.abs( z[0] ), ay = Math.abs( z[1] ), az = Math.abs( z[2] );
+            const e : Triple = ax <= ay && ax <= az ? [1, 0, 0] : ay <= az ? [0, 1, 0] : [0, 0, 1];
+            const along = e[0] * z[0] + e[1] * z[1] + e[2] * z[2];
+            const w : Triple = [e[0] - along * z[0], e[1] - along * z[1], e[2] - along * z[2]], lw = Fdlibm.hypot( w[0], w[1], w[2] );
+            const x : Triple = [w[0] / lw, w[1] / lw, w[2] / lw];
+            const y : Triple = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+            return { kind : "cylinder", frame : [[x[0], y[0], z[0], s.from[0]], [x[1], y[1], z[1], s.from[1]], [x[2], y[2], z[2], s.from[2]]], values : [s.radius, len, 0, 0] };
         }
         case "cone": return { kind : "cone", frame : IDENTITY, values : [s.radius, s.top, s.height, 0] };
         case "prism": {
             const c = corners( s.outline ), n = c.length, values = [s.height, n, 0, 0];
-            for (let i = 0; i < n; i++) {
-                const next = c[(i + 1) % n];
-                values.push( c[i].out[0], c[i].out[1], next.in[0], next.in[1] );
-                values.push( c[i].in[0], c[i].in[1], c[i].out[0], c[i].out[1] );
-                values.push( c[i].centre[0], c[i].centre[1], c[i].radius, 0 );
-            }
+            c.forEach( (corner, i) => {
+                const next = at( c, (i + 1) % n );
+                values.push( corner.out[0], corner.out[1], next.in[0], next.in[1] );
+                values.push( corner.in[0], corner.in[1], corner.out[0], corner.out[1] );
+                values.push( corner.centre[0], corner.centre[1], corner.radius, 0 );
+            } );
             return { kind : "prism", frame : IDENTITY, values : values };
         }
     }
 }
 
 /**
- * Whether the point q, in the formula's frame, is inside the shape whose packed values start at `at` in `v`. The
+ * Whether the point q, in the formula's frame, is inside the shape whose packed values start at `start` in `v`. The
  * shader's functions (`PreviewPlans.GLSL`) are these, line for line.
  *
  * The prism's outline is decided by crossings of the ray from q along +x: with each arc replaced by its chord,
@@ -143,28 +180,29 @@ function pack( s : CanonicalShape ) : CanonicalPacked {
  * number of times of different parity exactly there. An arc that rounds a corner turns less than half a circle,
  * so its segment is the part of its disc across the chord from its centre.
  */
-function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, at : number, q : Point ) : boolean {
+function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : number, q : Triple ) : boolean {
+    const g = ( i : number ) => at( v, start + i );
     switch (kind) {
         case "box":
-            return q[0] >= v[at] && q[1] >= v[at + 1] && q[2] >= v[at + 2] && q[0] <= v[at + 4] && q[1] <= v[at + 5] && q[2] <= v[at + 6];
+            return q[0] >= g( 0 ) && q[1] >= g( 1 ) && q[2] >= g( 2 ) && q[0] <= g( 4 ) && q[1] <= g( 5 ) && q[2] <= g( 6 );
         case "cylinder":
-            return q[2] >= 0 && q[2] <= v[at + 1] && q[0] * q[0] + q[1] * q[1] <= v[at] * v[at];
+            return q[2] >= 0 && q[2] <= g( 1 ) && q[0] * q[0] + q[1] * q[1] <= g( 0 ) * g( 0 );
         case "cone": {
-            if (!(q[2] >= 0 && q[2] <= v[at + 2])) return false;
-            const r = v[at] + (v[at + 1] - v[at]) * (q[2] / v[at + 2]);
+            if (!(q[2] >= 0 && q[2] <= g( 2 ))) return false;
+            const r = g( 0 ) + (g( 1 ) - g( 0 )) * (q[2] / g( 2 ));
             return q[0] * q[0] + q[1] * q[1] <= r * r;
         }
         case "prism": {
-            if (!(q[2] >= 0 && q[2] <= v[at])) return false;
-            const n = v[at + 1];
+            if (!(q[2] >= 0 && q[2] <= g( 0 ))) return false;
+            const n = g( 1 );
             let inside = false;
             for (let i = 0; i < n; i++) {
-                const o = at + 4 + 12 * i;
+                const o = 4 + 12 * i;
                 for (let k = 0; k < 2; k++) {
-                    const ax = v[o + 4 * k], ay = v[o + 4 * k + 1], bx = v[o + 4 * k + 2], by = v[o + 4 * k + 3];
+                    const ax = g( o + 4 * k ), ay = g( o + 4 * k + 1 ), bx = g( o + 4 * k + 2 ), by = g( o + 4 * k + 3 );
                     if ((ay > q[1]) != (by > q[1]) && q[0] < ax + (bx - ax) * (q[1] - ay) / (by - ay)) inside = !inside;
                 }
-                const ax = v[o + 4], ay = v[o + 5], bx = v[o + 6], by = v[o + 7], cx = v[o + 8], cy = v[o + 9], r = v[o + 10];
+                const ax = g( o + 4 ), ay = g( o + 5 ), bx = g( o + 6 ), by = g( o + 7 ), cx = g( o + 8 ), cy = g( o + 9 ), r = g( o + 10 );
                 const dx = q[0] - cx, dy = q[1] - cy;
                 const side = (bx - ax) * (q[1] - ay) - (by - ay) * (q[0] - ax), centre = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
                 if (dx * dx + dy * dy < r * r && side * centre < 0) inside = !inside;
@@ -175,45 +213,39 @@ function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, at 
 }
 
 /** Whether a point, in the shape's own frame, is inside the shape (its boundary's points may go either way). */
-function inside( s : CanonicalShape, p : Point ) : boolean {
+function inside( s : CanonicalShape, p : Triple ) : boolean {
     const k = pack( s );
     return insidePacked( k.kind, k.values, 0, k.frame === IDENTITY ? p : apply( inverse( k.frame ), p ) );
 }
 
-/** The form's value where `inside[j]` says whether the point is inside leaf j. */
-function evaluate( form : CanonicalForm, inside : ArrayLike<boolean> ) : boolean {
-    if (typeof form == "number") return inside[form];
-    if (form.op == "union") return form.of.some( f => evaluate( f, inside ) );
-    if (form.op == "intersection") return form.of.every( f => evaluate( f, inside ) );
-    return evaluate( form.of[0], inside ) && !form.of.slice( 1 ).some( f => evaluate( f, inside ) );
+/** The form's value where `bits[j]` says whether the point is inside leaf j. */
+function evaluate( form : CanonicalForm, bits : ArrayLike<boolean> ) : boolean {
+    if (typeof form == "number") return at( bits, form );
+    if (form.op == "union") return form.of.some( f => evaluate( f, bits ) );
+    if (form.op == "intersection") return form.of.every( f => evaluate( f, bits ) );
+    return evaluate( at( form.of, 0 ), bits ) && !form.of.slice( 1 ).some( f => evaluate( f, bits ) );
 }
 
 /**
- * What becomes of a point of leaf i's boundary, `inside[j]` saying whether it is inside each other leaf (entry i
+ * What becomes of a point of leaf i's boundary, `bits[j]` saying whether it is inside each other leaf (entry i
  * is not read): 0 when the form has the same value with i's bit on and off (the point is not on the result's
  * boundary), 1 when the result is there on i's inside (i's outward normal is the result's), -1 when it is on i's
  * outside (a subtracted tool: the result's outward normal is i's turned over).
  */
-function kept( form : CanonicalForm, inside : ArrayLike<boolean>, i : number ) : -1 | 0 | 1 {
-    const bits = Array.from( inside );
-    bits[i] = true;
-    const on = evaluate( form, bits );
-    bits[i] = false;
-    return on == evaluate( form, bits ) ? 0 : on ? 1 : -1;
-}
-
-/** The leaves a form names, each once, in the order met. */
-function leavesOf( form : CanonicalForm, out : Array<number> = [] ) : Array<number> {
-    if (typeof form == "number") { if (!out.includes( form )) out.push( form ); } else for (const f of form.of) leavesOf( f, out );
-    return out;
+function kept( form : CanonicalForm, bits : ArrayLike<boolean>, i : number ) : -1 | 0 | 1 {
+    const own = Array.from( bits );
+    own[i] = true;
+    const on = evaluate( form, own );
+    own[i] = false;
+    return on == evaluate( form, own ) ? 0 : on ? 1 : -1;
 }
 
 /** How a shape's display mesh is placed in the shape's own frame (`CanonicalPlacement`). */
 function placement( s : CanonicalShape ) : CanonicalPlacement {
     switch (s.kind) {
-        case "box": return { mesh : "box", frame : [0, 1, 2].map( i => [i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0, s.min[i]] ),
+        case "box": return { mesh : "box", frame : [[1, 0, 0, s.min[0]], [0, 1, 0, s.min[1]], [0, 0, 1, s.min[2]]],
                              scale : [s.max[0] - s.min[0], s.max[1] - s.min[1], s.max[2] - s.min[2]], taper : [1, 1] };
-        case "cylinder": { const k = pack( s ); return { mesh : "round", frame : k.frame, scale : [1, 1, k.values[1]], taper : [s.radius, s.radius] }; }
+        case "cylinder": { const k = pack( s ); return { mesh : "round", frame : k.frame, scale : [1, 1, at( k.values, 1 )], taper : [s.radius, s.radius] }; }
         case "cone": return { mesh : "round", frame : IDENTITY, scale : [1, 1, s.height], taper : [s.radius, s.top] };
         case "prism": return { mesh : "prism " + JSON.stringify( s.outline ), frame : IDENTITY, scale : [1, 1, s.height], taper : [1, 1] };
     }
@@ -227,39 +259,42 @@ function placement( s : CanonicalShape ) : CanonicalPlacement {
  */
 function mesh( s : CanonicalShape, tolerance : number ) : CanonicalMesh {
     const pos : Array<number> = [], nor : Array<number> = [], idx : Array<number> = [];
-    const vertex = (p : Array<number>, n : Array<number>) => { pos.push( p[0], p[1], p[2] ); nor.push( n[0], n[1], n[2] ); return pos.length / 3 - 1; };
-    // the wall over a closed ring of points [x, y] (counter-clockwise), with a normal [nx, ny] at each end of each side
-    const wall = (ring : Array<{ p : [number, number], before : [number, number], after : [number, number] }>) => {
+    const vertex = (p : Triple, n : Triple) => { pos.push( p[0], p[1], p[2] ); nor.push( n[0], n[1], n[2] ); return pos.length / 3 - 1; };
+    // the wall over a closed ring of points (counter-clockwise), with a normal at each end of each side
+    const wall = (ring : Array<RingPoint>) => {
         ring.forEach( (a, i) => {
-            const b = ring[(i + 1) % ring.length];
-            const v = [vertex( [a.p[0], a.p[1], 0], [a.after[0], a.after[1], 0] ), vertex( [b.p[0], b.p[1], 0], [b.before[0], b.before[1], 0] ),
-                       vertex( [b.p[0], b.p[1], 1], [b.before[0], b.before[1], 0] ), vertex( [a.p[0], a.p[1], 1], [a.after[0], a.after[1], 0] )];
-            idx.push( v[0], v[1], v[2], v[0], v[2], v[3] );
+            const b = at( ring, (i + 1) % ring.length );
+            const v0 = vertex( [a.p[0], a.p[1], 0], [a.after[0], a.after[1], 0] ), v1 = vertex( [b.p[0], b.p[1], 0], [b.before[0], b.before[1], 0] );
+            const v2 = vertex( [b.p[0], b.p[1], 1], [b.before[0], b.before[1], 0] ), v3 = vertex( [a.p[0], a.p[1], 1], [a.after[0], a.after[1], 0] );
+            idx.push( v0, v1, v2, v0, v2, v3 );
         } );
     };
     if (s.kind == "box") {
         for (let axis = 0; axis < 3; axis++) for (let side = 0; side < 2; side++) {
-            const u = (axis + 1) % 3, w = (axis + 2) % 3, n = [0, 0, 0];
-            n[axis] = side == 1 ? 1 : -1;
-            const corner = (a : number, b : number) => { const p = [0, 0, 0]; p[axis] = side; p[u] = a; p[w] = b; return vertex( p, n ); };
-            const v = [corner( 0, 0 ), corner( 1, 0 ), corner( 1, 1 ), corner( 0, 1 )];
-            if (side == 1) idx.push( v[0], v[1], v[2], v[0], v[2], v[3] ); else idx.push( v[0], v[2], v[1], v[0], v[3], v[2] );
+            // the face across `axis` at 0 or 1: its corners over the two other axes, turned to face outward
+            const corner = (a : number, b : number) : number => {
+                const p : Triple = axis == 0 ? [side, a, b] : axis == 1 ? [b, side, a] : [a, b, side];
+                const out = side == 1 ? 1 : -1, n : Triple = axis == 0 ? [out, 0, 0] : axis == 1 ? [0, out, 0] : [0, 0, out];
+                return vertex( p, n );
+            };
+            const v0 = corner( 0, 0 ), v1 = corner( 1, 0 ), v2 = corner( 1, 1 ), v3 = corner( 0, 1 );
+            if (side == 1) idx.push( v0, v1, v2, v0, v2, v3 ); else idx.push( v0, v2, v1, v0, v3, v2 );
         }
     } else if (s.kind == "cylinder" || s.kind == "cone") {
-        const at = (i : number) : [number, number] => { const a = 2 * Math.PI * (i % ROUND_SIDES) / ROUND_SIDES; return [Fdlibm.cos( a ), Fdlibm.sin( a )]; };
-        wall( Array.from( { length : ROUND_SIDES }, (_, i) => ({ p : at( i ), before : at( i ), after : at( i ) }) ) );
+        const round = (i : number) : Pair => { const a = 2 * Math.PI * (i % ROUND_SIDES) / ROUND_SIDES; return [Fdlibm.cos( a ), Fdlibm.sin( a )]; };
+        wall( Array.from( { length : ROUND_SIDES }, (_, i) => ({ p : round( i ), before : round( i ), after : round( i ) }) ) );
         for (let top = 0; top < 2; top++) {
-            const n = [0, 0, top == 1 ? 1 : -1], c = vertex( [0, 0, top], n );
-            const rim = Array.from( { length : ROUND_SIDES }, (_, i) => { const p = at( i ); return vertex( [p[0], p[1], top], n ); } );
-            for (let i = 0; i < ROUND_SIDES; i++) { const j = (i + 1) % ROUND_SIDES; if (top == 1) idx.push( c, rim[i], rim[j] ); else idx.push( c, rim[j], rim[i] ); }
+            const n : Triple = [0, 0, top == 1 ? 1 : -1], c = vertex( [0, 0, top], n );
+            const rim = Array.from( { length : ROUND_SIDES }, (_, i) => { const p = round( i ); return vertex( [p[0], p[1], top], n ); } );
+            rim.forEach( (v, i) => { const w = at( rim, (i + 1) % ROUND_SIDES ); if (top == 1) idx.push( c, v, w ); else idx.push( c, w, v ); } );
         }
     } else {
         const ring = outlineRing( s.outline, tolerance );
         wall( ring );
         const tris = ears( ring.map( r => r.p ) );
         for (let top = 0; top < 2; top++) {
-            const n = [0, 0, top == 1 ? 1 : -1], v = ring.map( r => vertex( [r.p[0], r.p[1], top], n ) );
-            for (const t of tris) if (top == 1) idx.push( v[t[0]], v[t[1]], v[t[2]] ); else idx.push( v[t[0]], v[t[2]], v[t[1]] );
+            const n : Triple = [0, 0, top == 1 ? 1 : -1], v = ring.map( r => vertex( [r.p[0], r.p[1], top], n ) );
+            for (const t of tris) if (top == 1) idx.push( at( v, t[0] ), at( v, t[1] ), at( v, t[2] ) ); else idx.push( at( v, t[0] ), at( v, t[2] ), at( v, t[1] ) );
         }
     }
     return { positions : new Float32Array( pos ), normals : new Float32Array( nor ), indices : new Uint32Array( idx ) };
@@ -268,11 +303,11 @@ function mesh( s : CanonicalShape, tolerance : number ) : CanonicalMesh {
 // A prism's outline as a counter-clockwise ring of points, each arc as chords within `tolerance` of it, with the
 // outward normal of the side before and after each point (the same across a point inside an arc and where an arc
 // meets its side, which it is tangent to).
-function outlineRing( outline : Array<[number, number, number]>, tolerance : number ) : Array<{ p : [number, number], before : [number, number], after : [number, number] }> {
+function outlineRing( outline : Array<Triple>, tolerance : number ) : Array<RingPoint> {
     let area = 0;
-    outline.forEach( (p, i) => { const q = outline[(i + 1) % outline.length]; area += p[0] * q[1] - q[0] * p[1]; } );
+    outline.forEach( (p, i) => { const q = at( outline, (i + 1) % outline.length ); area += p[0] * q[1] - q[0] * p[1]; } );
     const ccw = area > 0 ? outline : outline.slice().reverse();
-    const pts : Array<{ p : [number, number], smooth : boolean }> = [];
+    const pts : Array<{ p : Pair, smooth : boolean }> = [];
     for (const c of corners( ccw )) {
         if (!(c.radius > 0)) { pts.push( { p : c.in, smooth : false } ); continue; }
         const a0 = Fdlibm.atan2( c.in[1] - c.centre[1], c.in[0] - c.centre[0] );
@@ -288,16 +323,16 @@ function outlineRing( outline : Array<[number, number, number]>, tolerance : num
         }
     }
     // (a side of no length, where two arcs meet or an arc ends at the next one's start, is left out)
-    const kept = pts.filter( (x, i) => { const y = pts[(i + 1) % pts.length]; return x.p[0] != y.p[0] || x.p[1] != y.p[1]; } );
-    const n = kept.length;
-    const normal = (i : number) : [number, number] => {
-        const a = kept[i].p, b = kept[(i + 1) % n].p, l = Fdlibm.hypot( b[0] - a[0], b[1] - a[1] );
+    const sides = pts.filter( (x, i) => { const y = at( pts, (i + 1) % pts.length ); return x.p[0] != y.p[0] || x.p[1] != y.p[1]; } );
+    const n = sides.length;
+    const normal = (i : number) : Pair => {
+        const a = at( sides, i ).p, b = at( sides, (i + 1) % n ).p, l = Fdlibm.hypot( b[0] - a[0], b[1] - a[1] );
         return [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
     };
-    return kept.map( (x, i) => {
+    return sides.map( (x, i) => {
         const before = normal( (i + n - 1) % n ), after = normal( i );
         if (!x.smooth) return { p : x.p, before : before, after : after };
-        const l = Fdlibm.hypot( before[0] + after[0], before[1] + after[1] ), mean : [number, number] = [(before[0] + after[0]) / l, (before[1] + after[1]) / l];
+        const l = Fdlibm.hypot( before[0] + after[0], before[1] + after[1] ), mean : Pair = [(before[0] + after[0]) / l, (before[1] + after[1]) / l];
         return { p : x.p, before : mean, after : mean };
     } );
 }
@@ -306,23 +341,26 @@ function outlineRing( outline : Array<[number, number, number]>, tolerance : num
 // American Mathematical Monthly 82(6), 1975): the corner that turns left and holds no other point is cut off, until
 // three are left. Where rounding leaves no such corner (points in a line), the flattest corner is cut, so every
 // point of the ring stays a vertex of the cap and the cap's rim is the wall's.
-function ears( p : Array<[number, number]> ) : Array<[number, number, number]> {
-    const left = p.map( (_, i) => i ), out : Array<[number, number, number]> = [];
-    const cross = (a : number, b : number, c : number) => (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[b][1] - p[a][1]) * (p[c][0] - p[a][0]);
+function ears( p : Array<Pair> ) : Array<Triple> {
+    const left = p.map( (_, i) => i ), out : Array<Triple> = [];
+    const cross = (a : number, b : number, c : number) => {
+        const A = at( p, a ), B = at( p, b ), C = at( p, c );
+        return (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+    };
+    const corner = (i : number) : Triple => { const n = left.length; return [at( left, (i + n - 1) % n ), at( left, i ), at( left, (i + 1) % n )]; };
     while (left.length > 3) {
-        const n = left.length;
         let ear = -1, flat = 0, flattest = Infinity;
-        for (let i = 0; i < n && ear < 0; i++) {
-            const a = left[(i + n - 1) % n], b = left[i], c = left[(i + 1) % n], area = cross( a, b, c );
+        for (let i = 0; i < left.length && ear < 0; i++) {
+            const [a, b, c] = corner( i ), area = cross( a, b, c );
             if (Math.abs( area ) < flattest) { flattest = Math.abs( area ); flat = i; }
             if (!(area > 0)) continue;
             if (!left.some( k => k != a && k != b && k != c && cross( a, b, k ) >= 0 && cross( b, c, k ) >= 0 && cross( c, a, k ) >= 0 )) ear = i;
         }
         const i = ear >= 0 ? ear : flat;
-        out.push( [left[(i + n - 1) % n], left[i], left[(i + 1) % n]] );
+        out.push( corner( i ) );
         left.splice( i, 1 );
     }
-    out.push( [left[0], left[1], left[2]] );
+    out.push( corner( 1 ) );
     return out;
 }
 
@@ -334,4 +372,4 @@ function ears( p : Array<[number, number]> ) : Array<[number, number, number]> {
  * shapes", ACM Transactions on Graphics 24(3), 2005; J. Rossignac, I. Fudos, A. Vasilakis, "Direct rendering of
  * Boolean combinations of self-trimmed surfaces", Computer-Aided Design 45(2), 2013.
  */
-export const Canonical = Object.freeze( { IDENTITY, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, leavesOf, placement, mesh } );
+export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh } );

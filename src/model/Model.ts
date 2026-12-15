@@ -319,19 +319,19 @@ export class Model {
         const leaves : Array<ModelPreviewLeaf> = [];
         class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
         const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
-        const walk = (id : string, matrix : Affine, path : string, seen : Array<string>) : CanonicalForm => {
+        const walk = (id : string, matrix : Affine, seen : Array<string>) : CanonicalForm => {
             const f = own( features, id );
             if (f == null) throw new Error( `Model: unknown feature "${id}"` );
             if (seen.includes( id )) throw new Error( `Model: feature "${id}" depends on itself` );
-            const leaf = (shape : CanonicalShape) : number => leaves.push( { name : path + id, shape : shape, matrix : matrix } ) - 1;
+            const leaf = (shape : CanonicalShape) : number => leaves.push( { name : id, shape : shape, matrix : matrix } ) - 1;
             switch (f.type) {
                 case "box": {
-                    const a = point( f.min, "min" ), b = point( f.max, "max" );
-                    for (let k = 0; k < 3; k++) if (!(b[k] > a[k])) throw new Error( "Model: a box's max must exceed its min on every axis" );
+                    const a = Canonical.triple( point( f.min, "min" ) ), b = Canonical.triple( point( f.max, "max" ) );
+                    if (!(b[0] > a[0] && b[1] > a[1] && b[2] > a[2])) throw new Error( "Model: a box's max must exceed its min on every axis" );
                     return leaf( { kind : "box", min : a, max : b } );
                 }
                 case "cylinder": {
-                    const a = point( f.from, "from" ), b = point( f.to, "to" );
+                    const a = Canonical.triple( point( f.from, "from" ) ), b = Canonical.triple( point( f.to, "to" ) );
                     if (Vec.dist( a, b ) == 0) throw new Error( "Model: a cylinder's ends must differ" );
                     return leaf( { kind : "cylinder", from : a, to : b, radius : positive( num( f.radius, "radius" ), "a cylinder's radius" ) } );
                 }
@@ -339,25 +339,29 @@ export class Model {
                     return leaf( { kind : "prism", outline : Model.outline( f, num ), height : positive( num( f.height, "height" ), "a prism's height" ) } );
                 case "primitive": {
                     if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
-                    const given = Model.primitiveValues( f.values, num ), v : { [name : string] : number } = {};
-                    for (const p of Catalog.entry( "cone" ).parameters) {
-                        const x = given[p.name] ?? p.value;
+                    // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
+                    const given = Model.primitiveValues( f.values, num ), parameters = Catalog.entry( "cone" ).parameters;
+                    const value = (name : string) : number => {
+                        const p = parameters.find( q => q.name == name );
+                        if (p == null) throw new Error( `Catalog: "cone" has no parameter "${name}"` );
+                        const x = own( given, name ) ?? p.value;
                         if (!(x >= p.min && x <= p.max)) throw new Error( `Catalog: "cone" takes ${p.name} from ${String( p.min )} to ${String( p.max )}, not ${String( x )}` );
-                        v[p.name] = x;
-                    }
-                    return leaf( { kind : "cone", radius : v.radius, top : v["top radius"], height : v.height } );
+                        return x;
+                    };
+                    for (const k of Object.keys( given )) if (!parameters.some( q => q.name == k )) throw new Error( `Catalog: "cone" has no parameter "${k}"` );
+                    return leaf( { kind : "cone", radius : value( "radius" ), top : value( "top radius" ), height : value( "height" ) } );
                 }
                 case "transform": {
-                    const M = Model.matrix( f, num, point );
+                    const M = Canonical.affine( Model.matrix( f, num, point ) );
                     // (leaves are named as `evaluate` names them: the outermost transform first)
-                    const before = leaves.length, form = walk( f.of, Canonical.compose( matrix, M ), path, seen.concat( id ) );
-                    for (let k = before; k < leaves.length; k++) leaves[k].name = path + id + "/" + leaves[k].name.slice( path.length );
+                    const before = leaves.length, form = walk( f.of, Canonical.compose( matrix, M ), seen.concat( id ) );
+                    leaves.forEach( (l, k) => { if (k >= before) l.name = id + "/" + l.name; } );
                     return form;
                 }
                 case "union": case "intersection": case "difference": {
                     const ids = f.type == "difference" ? [f.from].concat( f.minus ) : f.of;
                     if (ids.length == 0) throw new Error( `Model: "${id}" has no operands` );
-                    return { op : f.type, of : ids.map( k => walk( k, matrix, path, seen.concat( id ) ) ) };
+                    return { op : f.type, of : ids.map( k => walk( k, matrix, seen.concat( id ) ) ) };
                 }
                 case "round": case "shell": case "lattice":
                     throw new Unsupported( `a ${f.type} is not drawn by a preview: it waits for the exact part`, id );
@@ -366,7 +370,7 @@ export class Model {
             }
         };
         try {
-            const form = walk( doc.output, Canonical.IDENTITY, "", [] );
+            const form = walk( doc.output, Canonical.IDENTITY, [] );
             const names = new Set<string>();
             for (const l of leaves) {
                 if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${doc.output}"; place a copy with a transform` );

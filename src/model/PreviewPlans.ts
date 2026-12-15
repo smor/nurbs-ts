@@ -41,6 +41,14 @@ export interface PreviewPlanOptions {
 // (224, OpenGL ES 3.0.6 table 6.33) less 24 for the drawing's own uniforms
 const MAX_VECTORS = 200;
 
+// a value that must be there: a missing one is a fault of the caller's data, and is said
+function need<T>( x : T | undefined ) : T {
+    if (x === undefined) throw new Error( "PreviewPlans: an index past the end of a list" );
+    return x;
+}
+// an array's entry that must be there
+function at( a : ArrayLike<number>, i : number ) : number { return need( a[i] ); }
+
 const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism" };
 
 /**
@@ -92,7 +100,8 @@ function expression( form : CanonicalForm ) : string {
     const parts = form.of.map( expression );
     if (form.op == "union") return "(" + parts.join( " || " ) + ")";
     if (form.op == "intersection") return "(" + parts.join( " && " ) + ")";
-    return parts.length == 1 ? parts[0] : `(${parts[0]} && !(${parts.slice( 1 ).join( " || " )}))`;
+    const first = need( parts[0] ), rest = parts.slice( 1 );
+    return rest.length == 0 ? first : `(${first} && !(${rest.join( " || " )}))`;
 }
 
 function columns( m : Affine ) : Float32Array {
@@ -144,11 +153,11 @@ function ofMesh( name : string, mesh : CanonicalMesh ) : PreviewPlan {
  * placement the vertex shader applies (`PreviewPlanLeaf`). The software reference of the drawing's vertices.
  */
 function vertices( leaf : PreviewPlanLeaf ) : Float64Array {
-    const u = leaf.mesh.positions, m = leaf.matrix, out = new Float64Array( u.length );
+    const u = leaf.mesh.positions, out = new Float64Array( u.length ), m = ( i : number ) => at( leaf.matrix, i );
     for (let i = 0; i < u.length; i += 3) {
-        const k = leaf.taper[0] + (leaf.taper[1] - leaf.taper[0]) * u[i + 2];
-        const x = u[i] * k * leaf.scale[0], y = u[i + 1] * k * leaf.scale[1], z = u[i + 2] * leaf.scale[2];
-        for (let c = 0; c < 3; c++) out[i + c] = m[c] * x + m[4 + c] * y + m[8 + c] * z + m[12 + c];
+        const k = leaf.taper[0] + (leaf.taper[1] - leaf.taper[0]) * at( u, i + 2 );
+        const x = at( u, i ) * k * leaf.scale[0], y = at( u, i + 1 ) * k * leaf.scale[1], z = at( u, i + 2 ) * leaf.scale[2];
+        for (let c = 0; c < 3; c++) out[i + c] = m( c ) * x + m( 4 + c ) * y + m( 8 + c ) * z + m( 12 + c );
     }
     return out;
 }
@@ -160,13 +169,13 @@ function vertices( leaf : PreviewPlanLeaf ) : Float64Array {
  */
 function kept( tree : ModelPreview, plan : PreviewPlan, own : number, p : ArrayLike<number> ) : -1 | 0 | 1 {
     if (tree.unsupported != null) throw new Error( "PreviewPlans: no preview tree" );
-    let at = 0;
+    let next = 0;
     const inside = tree.leaves.map( (l, j) => {
-        const k = Canonical.pack( l.shape ), start = at;
-        at += k.values.length;
+        const k = Canonical.pack( l.shape ), start = next;
+        next += k.values.length;
         if (j == own) return false;
-        const q = [0, 1, 2].map( i => plan.rows[12 * j + 4 * i] * p[0] + plan.rows[12 * j + 4 * i + 1] * p[1] + plan.rows[12 * j + 4 * i + 2] * p[2] + plan.rows[12 * j + 4 * i + 3] );
-        return Canonical.insidePacked( k.kind, plan.values, start, q );
+        const row = ( i : number ) => at( plan.rows, 12 * j + 4 * i ) * at( p, 0 ) + at( plan.rows, 12 * j + 4 * i + 1 ) * at( p, 1 ) + at( plan.rows, 12 * j + 4 * i + 2 ) * at( p, 2 ) + at( plan.rows, 12 * j + 4 * i + 3 );
+        return Canonical.insidePacked( k.kind, plan.values, start, [row( 0 ), row( 1 ), row( 2 )] );
     } );
     return Canonical.kept( tree.form, inside, own );
 }
