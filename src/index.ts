@@ -174,8 +174,11 @@ export type { CornerNormal, PackedMesh, PackOptions } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
 export type { EngineSend, EngineOptions } from "./engine/Engine.js";
 import { EngineClient, EngineView } from "./engine/Client.js";
-export type { EngineListener } from "./engine/Client.js";
+export type { EngineListener, ViewOptions } from "./engine/Client.js";
 import { ENGINE_PROTOCOL, PROTOCOL_FIELDS } from "./engine/Protocol.js";
+import { Quality } from "./engine/Quality.js";
+export type { QualityTask, QualityProfile, QualityOverride, QualityOverrides, QualityPreview } from "./engine/Quality.js";
+import { Pacing } from "./engine/Pacing.js";
 export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
@@ -325,6 +328,8 @@ export {
     EngineView,
     ENGINE_PROTOCOL,
     PROTOCOL_FIELDS,
+    Quality,
+    Pacing,
     registerSerializable,
 };
 

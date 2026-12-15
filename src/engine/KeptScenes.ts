@@ -3,6 +3,7 @@ import { Scenes } from "../scene/Scene.js";
 import type { Scene } from "../scene/Scene.js";
 import { Meshes } from "./Meshes.js";
 import { Parts } from "./Parts.js";
+import type { MeshTolerance } from "../solid/ShellMesher.js";
 
 /** Which of an output's two scenes: the analysis mesh's or the view mesh's. */
 export type KeptKind = "analysis" | "view";
@@ -67,8 +68,8 @@ const sameNumbers = ( a : Float64Array, b : Float64Array ) : boolean => a.length
 // verifying traces of Mokhov, Mitchell and Peyton Jones, "Build Systems a la Carte", ICFP 2018. An output is kept under
 // its name, and a name now given to another node finds another result object, so a renamed or swapped output never takes
 // the old entry's scenes.
-const traceOf = ( kind : KeptKind, name : string, r : GraphResult ) : string =>
-    JSON.stringify( [kind, kind == "view" ? [Meshes.DISPLAY, Meshes.ON_FACE] : null, name, r.faceNames, Parts.looks( r ) ?? null] );
+const traceOf = ( kind : KeptKind, name : string, r : GraphResult, tolerance : MeshTolerance | null ) : string =>
+    JSON.stringify( [kind, kind == "view" ? [tolerance ?? Meshes.DISPLAY, Meshes.ON_FACE] : null, name, r.faceNames, Parts.looks( r ) ?? null] );
 
 /**
  * The scenes of the outputs an engine has sent, per view, so that an edit does not build again the scene of an output it
@@ -140,11 +141,13 @@ export class KeptScenes {
      * @param name the output's name
      * @param r the output's result
      * @param build builds the scene when the kept one cannot be taken
+     * @param tolerance the view mesh's tolerance, when not the display preset (a quality profile's, #476): a scene kept at
+     * another tolerance is not taken
      */
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene ) : SentScene | NoScene;
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null ) : SentScene | NoScene | null;
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null ) : SentScene | NoScene | null {
-        const trace = traceOf( kind, name, r );
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene, tolerance? : MeshTolerance | null ) : SentScene | NoScene;
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, tolerance? : MeshTolerance | null ) : SentScene | NoScene | null;
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, tolerance : MeshTolerance | null = null ) : SentScene | NoScene | null {
+        const trace = traceOf( kind, name, r, tolerance );
         let o = this.outputs.get( name );
         const lattice = r.lattice ?? null;
         if (o == null || o.result !== r.result || o.lattice !== lattice) { o = { result : r.result, lattice }; this.outputs.set( name, o ); }

@@ -2,12 +2,20 @@ import type { GraphDocument } from "../model/Graph.js";
 import { Engine } from "./Engine.js";
 import type { EngineSend } from "./Engine.js";
 import type { EnginePort, EngineReply, Extras, FileReply, RefusedReply } from "./Protocol.js";
+import { Quality } from "./Quality.js";
+import type { QualityOverride, QualityOverrides, QualityTask } from "./Quality.js";
 
 /** What a view hears: every reply to one of its requests, as received. */
 export type EngineListener = ( reply : EngineReply & Extras ) => void;
 
 // a caller's request of a view: what an evaluate request holds besides `kind` and `view`, which the view sets
-type ViewRequest = { seq? : number, doc : GraphDocument, output? : string, shelf? : boolean } & Extras;
+type ViewRequest = { seq? : number, doc : GraphDocument, output? : string, shelf? : boolean, task? : QualityTask, quality? : QualityOverride } & Extras;
+
+/** What a view is opened with. */
+export interface ViewOptions {
+    /** Changes to the quality profiles, by task, for this view's requests (`Quality`, #476): after the engine's, before a request's own. */
+    quality? : QualityOverrides;
+}
 
 // a caller's export request: what an export request holds besides `kind`, with an `id` the client makes up when it is absent
 type ExportCall = { doc : GraphDocument, output? : string, format : "stl", name? : string, id? : string } & Extras;
@@ -30,6 +38,7 @@ export class EngineView {
      * @param release tells the client the view is closed
      * @param next gives the next seq of this view's name; the client keeps it per name, so a view reopened under a name
      * never reuses a seq of the view that had it before (whose replies may still be on their way)
+     * @param options the view's own changes to the quality profiles (`ViewOptions`)
      */
     public constructor(
         public readonly id : string,
@@ -37,6 +46,7 @@ export class EngineView {
         private readonly listenTo : ( listener : EngineListener ) => () => void,
         private readonly release : () => void = () => {},
         private readonly next : () => number = counter(),
+        private readonly options : ViewOptions = {},
     ) {}
 
     /**
@@ -53,12 +63,14 @@ export class EngineView {
      * Sends an evaluate request. The replies reach the listeners (`listen`).
      *
      * @param request the document, the output (default: the document's first), and `seq` (default: the next number of this
-     * view's name on its client, which goes on counting when a view of the same name is closed and opened again);
-     * any other field is an extra, which the engine echoes on every reply
+     * view's name on its client, which goes on counting when a view of the same name is closed and opened again), the
+     * task (default `"editing"`) and changes to its profile, which come after the view's own (`ViewOptions`); any other
+     * field is an extra, which the engine echoes on every reply
      */
     public evaluate( request : ViewRequest ) : void {
         if (!this.open) throw new Error( `the view "${this.id}" is closed` );
-        this.post( { ...request, kind : "evaluate", view : this.id, seq : request.seq ?? this.next() } );
+        const quality = Quality.merge( Quality.pick( this.options.quality, request.task ?? "editing" ), request.quality );
+        this.post( { ...request, ...(quality != null ? { quality } : {}), kind : "evaluate", view : this.id, seq : request.seq ?? this.next() } );
     }
 
     /**
@@ -157,11 +169,14 @@ export class EngineClient {
      * those: other views of this client, and views of other clients (even with the same name), are not touched.
      *
      * @param id the view's name (default: `view-1`, `view-2`, ... the first not open)
-     * @throws Error when a view of this id is open on this client (close it first)
+     * @param options the view's own changes to the quality profiles, by task (`ViewOptions`, #476)
+     * @throws Error when a view of this id is open on this client (close it first), or when `options.quality` is wrong
      */
-    public view( id? : string ) : EngineView {
+    public view( id? : string, options : ViewOptions = {} ) : EngineView {
         if (id == null) { do id = "view-" + ++this.count; while (this.views.has( id )); }
         else if (this.views.has( id )) throw new Error( `a view "${id}" is already open on this client` );
+        // a wrong override throws before the name is taken
+        for (const task of Quality.TASKS) Quality.resolve( task, Quality.pick( options.quality, task ) );
         const name = id, set = new Set<EngineListener>();
         this.views.set( name, set );
         return new EngineView( name, m => this.port.postMessage( m, [] ), listener => {
@@ -171,7 +186,7 @@ export class EngineClient {
             const n = ( this.seqs.get( name ) ?? 0 ) + 1;
             this.seqs.set( name, n );
             return n;
-        } );
+        }, options );
     }
 
     /**

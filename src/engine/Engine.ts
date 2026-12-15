@@ -8,6 +8,9 @@ import { Meshes } from "./Meshes.js";
 import { Parts } from "./Parts.js";
 import type { PartLines } from "./Parts.js";
 import { PROTOCOL_FIELDS } from "./Protocol.js";
+import { Quality } from "./Quality.js";
+import type { QualityOverrides, QualityProfile } from "./Quality.js";
+import type { MeshTolerance } from "../solid/ShellMesher.js";
 import type { EngineFailure, EngineLook, EnginePort, EngineReply, EvaluateRequest, ExportRequest, Extras, ShelfReply } from "./Protocol.js";
 
 /** Hands a reply to whoever asked, with the buffers it owns to transfer (a `postMessage` list). */
@@ -17,6 +20,11 @@ export type EngineSend = ( reply : EngineReply & Extras, transfer : Array<ArrayB
 export interface EngineOptions {
     /** Gives a component's document from the path its node names (`use`) and the path of the document that uses it, as `Graph` takes it. */
     resolve? : GraphOptions["resolve"];
+    /**
+     * Changes to the quality profiles, by task, for every request this engine answers (`Quality`, #476): what an
+     * application sets for all its views. A request's own `quality` comes after it.
+     */
+    quality? : QualityOverrides;
 }
 
 // the looks of a result, each with the names of the faces it covers (a mesh's faces are named, in any order)
@@ -46,6 +54,9 @@ const sceneOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.o
         return { part : { scene }, transfer : Scenes.transfer( scene ) };
     } catch (err) { return { part : { sceneError : messageOf( err ) }, transfer : [] }; }
 };
+
+// the reply fields when a profile sends no analysis mesh: no scene, nothing to transfer
+const NO_PART : { part : Record<string, never>, transfer : Array<ArrayBuffer> } = { part : {}, transfer : [] };
 
 // a scene built for a reply, as KeptScenes takes it: the scene and its transfer, or why it could not be built
 const builtOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.of>[2], lines : PartLines | { error : string } ) : SentScene | { sceneError : string } => {
@@ -87,8 +98,8 @@ const failureOf = ( err : unknown ) : { failure? : EngineFailure } => {
 
 // the fields each kind of request defines: any other top-level field of a request is an extra
 const DEFINED = {
-    evaluate : new Set( ["kind", "view", "seq", "doc", "output", "shelf"] ),
-    export : new Set( ["kind", "id", "doc", "output", "format", "name"] ),
+    evaluate : new Set( ["kind", "view", "seq", "doc", "output", "shelf", "task", "quality"] ),
+    export : new Set( ["kind", "id", "doc", "output", "format", "name", "task", "quality"] ),
 };
 const RESERVED = new Set( PROTOCOL_FIELDS );
 
@@ -116,8 +127,13 @@ export class Engine {
     // (KeptScenes); let go of with the connection
     private readonly kept = new WeakMap<EngineSend, Map<string, KeptScenes>>();
 
-    /** @param options what the engine is made with (`resolve`: how a component's document is read) */
-    public constructor( private readonly options : EngineOptions = {} ) {}
+    /**
+     * @param options what the engine is made with (`resolve`: how a component's document is read; `quality`: changes to
+     * the quality profiles, checked here, so that a wrong one throws now rather than refuse every request)
+     */
+    public constructor( private readonly options : EngineOptions = {} ) {
+        for (const task of Quality.TASKS) Quality.resolve( task, Quality.pick( options.quality, task ) );
+    }
 
     /**
      * Answers one request. Never throws: an exception of the evaluation is a reply, and so is a request that is not
@@ -152,17 +168,26 @@ export class Engine {
                 return;
             }
             const { q, extras } = checked;
+            // the request's profile: the task's default, the engine's changes, the request's own (#476); one that cannot be
+            // read is refused before any work
+            let profile : QualityProfile;
+            const task = q.task ?? (q.kind == "export" ? "export" : "editing");
+            try { profile = Quality.resolve( task, Quality.pick( this.options.quality, task ), q.quality ); }
+            catch (err) {
+                send( { kind : "refused", error : `${q.kind} request: ${messageOf( err )}`, ...Engine.route( request ) }, [] );
+                return;
+            }
             const say = ( reply : EngineReply, transfer : Array<ArrayBuffer> = [] ) => {
-                send( { ...extras, ...reply }, transfer );
+                send( { ...extras, ...reply, task }, transfer );
                 if (q.kind == "evaluate") answered.by = { q, extras };
             };
-            if (q.kind == "export") await this.export( q, say );
-            else if (q.shelf) await this.shelf( q, say, send );
-            else await this.evaluate( q, say, send );
+            if (q.kind == "export") await this.export( q, say, profile );
+            else if (q.shelf) await this.shelf( q, say, send, profile );
+            else await this.evaluate( q, say, send, profile );
         } catch (err) {
             try {
                 const a = answered.by;
-                if (a != null) send( { ...a.extras, kind : "done", view : a.q.view, seq : a.q.seq, superseded : false, error : messageOf( err ) }, [] );
+                if (a != null) send( { ...a.extras, kind : "done", view : a.q.view, seq : a.q.seq, superseded : false, error : messageOf( err ), task : a.q.task ?? "editing" }, [] );
                 else send( { kind : "refused", error : messageOf( err ), ...Engine.route( request ) }, [] );
             } catch { /* the port is gone: nothing is left to tell */ }
         }
@@ -192,6 +217,8 @@ export class Engine {
             if (!isName( request.id )) return { refused : "export request: id is not a non-empty string" };
             if (request.format != "stl") return { refused : `export request: format ${JSON.stringify( request.format )} is not one the engine writes (stl)` };
         }
+        if (request.task !== undefined && !Quality.isTask( request.task )) return { refused : `${kind} request: task ${JSON.stringify( request.task )} is not one of ${Quality.TASKS.join( ", " )}` };
+        if (request.quality !== undefined && (!isObject( request.quality ) || Array.isArray( request.quality ))) return { refused : `${kind} request: quality is not an object` };
         const extras = Object.fromEntries( Object.entries( request ).filter( ([k]) => !DEFINED[kind].has( k ) ) );
         for (const k of Object.keys( extras )) {
             if (RESERVED.has( k )) return { refused : `the field "${k}" is used by the protocol: an extension field needs a name of its own (a prefix)` };
@@ -199,8 +226,9 @@ export class Engine {
         return { q : request as unknown as EvaluateRequest | ExportRequest, extras };
     }
 
-    // one output: the analysis mesh at once, then the view mesh unless a newer request has arrived in between
-    private async evaluate( q : EvaluateRequest, say : Say, send : EngineSend ) : Promise<void> {
+    // one output: the analysis mesh at once, then the view mesh unless a newer request has arrived in between; the profile
+    // says which of the two are sent (#476): the exact result is the same either way
+    private async evaluate( q : EvaluateRequest, say : Say, send : EngineSend, profile : QualityProfile ) : Promise<void> {
         const { view, seq, doc, output } = q;
         this.newest( send ).set( view, seq );
         const t = performance.now();
@@ -220,17 +248,22 @@ export class Engine {
         // view mesh no longer changes it, #220). The result's edges and seams once, when a scene is built; each reply's
         // scene writes them into its own buffer (PD-7)
         const lines = lazyLines( r );
-        const sa = partOf( keep.sceneOf( "analysis", r.output, r, () => builtOf( r.output, r, Meshes.analysis( r, REUSE ), lines() ) ) );
+        const sa = profile.meshes.analysis ? partOf( keep.sceneOf( "analysis", r.output, r, () => builtOf( r.output, r, Meshes.analysis( r, REUSE ), lines() ) ) ) : NO_PART;
         const ms = performance.now() - t, found = this.values( doc );
         say( { kind : "result", view, seq, ok : true, ms,
             volume : r.result.report.volume, faces : r.faceNames.length, verdict : { kind : r.verdict.kind, reasons : r.verdict.reasons }, nodes : r.nodes,
             model : r.model, params : r.parameters, looks : looksOf( r ), values : found.values, ...sa.part, ...(found.error != null ? { error : found.error } : {}) },
             [...sa.transfer, ...buffersOf( found.values )] );
+        const tolerance = profile.meshes.view;
+        if (tolerance == null) {
+            say( { kind : "done", view, seq, superseded : false } );
+            return;
+        }
         if (await this.superseded( send, view, seq )) {
             say( { kind : "done", view, seq, superseded : true } );
             return;
         }
-        const v = keep.sceneOf( "view", r.output, r, () => this.viewOf( r.output, r, lines ) );
+        const v = keep.sceneOf( "view", r.output, r, () => this.viewOf( r.output, r, lines, tolerance ), tolerance );
         if (v != null) {
             // complete by itself: the same lines and looks as the result reply's scene, in a buffer of its own
             const sv = partOf( v );
@@ -240,7 +273,7 @@ export class Engine {
     }
 
     // every output: a part each as it is built (analysis meshes), the summary, then the view meshes
-    private async shelf( q : EvaluateRequest, say : Say, send : EngineSend ) : Promise<void> {
+    private async shelf( q : EvaluateRequest, say : Say, send : EngineSend, profile : QualityProfile ) : Promise<void> {
         const { view, seq, doc } = q;
         this.newest( send ).set( view, seq );
         const t = performance.now();
@@ -257,12 +290,12 @@ export class Engine {
         };
         for (const name of names) {
             if (await stale()) return;
-            let r : GraphResult, lines : () => PartLines | { error : string }, sa : ReturnType<typeof partOf>;
+            let r : GraphResult, lines : () => PartLines | { error : string }, sa : ReturnType<typeof partOf> | typeof NO_PART;
             try {
                 r = this.graph.evaluate( doc, { output : name, resolve : this.options.resolve } );
                 const R = r;
                 lines = lazyLines( R );
-                sa = partOf( keep.sceneOf( "analysis", name, R, () => builtOf( name, R, Meshes.analysis( R, REUSE ), lines() ) ) );
+                sa = profile.meshes.analysis ? partOf( keep.sceneOf( "analysis", name, R, () => builtOf( name, R, Meshes.analysis( R, REUSE ), lines() ) ) ) : NO_PART;
             } catch (err) {
                 // an output switched off is left off the shelf, not a failure
                 if (/is switched off/.test( messageOf( err ) )) off.push( name );
@@ -282,9 +315,12 @@ export class Engine {
             verdict : { kind : buildable == shown ? "buildable" : buildable + unproven == shown ? "unproven" : "visual",
                 reasons : [`${buildable} of ${shown} outputs buildable` + (unproven > 0 ? `, ${unproven} unproven` : ""), ...(off.length ? [`switched off: ${off.join( ", " )}`] : []), ...failed] },
             ...(failed.length > 0 ? { error : failed.join( "; " ) } : {}), failures, values : this.values( doc, [] ).values } );
+        const tolerance = profile.meshes.view;
+        // (no view meshes when the profile sends none: the shelf is done after its summary)
         for (const [name, r, lines] of built) {
+            if (tolerance == null) break;
             if (await stale()) return;
-            const v = keep.sceneOf( "view", name, r, () => this.viewOf( name, r, lines ) );
+            const v = keep.sceneOf( "view", name, r, () => this.viewOf( name, r, lines, tolerance ), tolerance );
             if (v != null) {
                 const sv = partOf( v );
                 say( { kind : "part", view, seq, part : name, refine : true, verdict : r.verdict.kind, looks : looksOf( r ), deviation : v.deviation ?? null, ...sv.part }, sv.transfer );
@@ -294,18 +330,18 @@ export class Engine {
     }
 
     // the view mesh's scene of a result and its deviation, or null when the exact shell cannot be meshed
-    private viewOf( id : string, r : GraphResult, lines : () => PartLines | { error : string } ) : ( SentScene | { sceneError : string, deviation : number | null } ) | null {
-        const v = Meshes.view( this.graph, r, REUSE );
+    private viewOf( id : string, r : GraphResult, lines : () => PartLines | { error : string }, tolerance : MeshTolerance ) : ( SentScene | { sceneError : string, deviation : number | null } ) | null {
+        const v = Meshes.view( this.graph, r, REUSE, tolerance );
         if (v == null) return null;
         return { ...builtOf( id, r, v, lines() ), deviation : v.deviation };
     }
 
     // a print file of one output, apart from the evaluations: it neither starts nor stops one, and reads no `latest`
-    private export( q : ExportRequest, say : Say ) : void {
+    private export( q : ExportRequest, say : Say, profile : QualityProfile ) : void {
         const { id, doc, output, format } = q;
         try {
             const r = this.graph.evaluate( doc, { output, resolve : this.options.resolve } );
-            const f = Meshes.printStl( this.graph, r, q.name ?? id );
+            const f = Meshes.printStl( this.graph, r, q.name ?? id, profile.meshes.print );
             say( { kind : "file", id, format, ok : true, data : f.data, triangles : f.triangles, deviation : f.deviation, verdict : r.verdict.kind }, [f.data] );
         } catch (err) { say( { kind : "file", id, format, ok : false, error : messageOf( err ), ...failureOf( err ) } ); }
     }
