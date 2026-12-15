@@ -73,11 +73,14 @@ const SCENE_ALLOWED = ["core/Fdlibm.ts"];
 const PACKAGES = {
     constraints : { name : "@nurbs-ts/constraints", packages : [], library : [] }, // the solver's numeric core: imports nothing
     sketch : { name : "@nurbs-ts/sketch", packages : ["@nurbs-ts/constraints"], library : ["core", "eval"] },
+    // the drawing adapter (#195): the only module that imports three.js; it draws plain data and reads no library file
+    "draw-three" : { name : "@nurbs-ts/draw-three", packages : ["three"], library : [] },
 };
 // the folders of the library's src/ that may import a workspace package by name
 const PACKAGE_USERS = {
     "@nurbs-ts/constraints" : [],
     "@nurbs-ts/sketch" : ["model"], // the sketch node (#323)
+    "@nurbs-ts/draw-three" : [], // the library never draws: only the apps import the adapter
 };
 const WORKSPACE = Object.values( PACKAGES ).map( p => p.name );
 const slash = p => p.split( "\\" ).join( "/" );
@@ -201,7 +204,8 @@ for (const dir of packageDirs) {
                 const pkg = packageOf( spec );
                 if (!rules.packages.includes( pkg ))
                     errors.push( `${rel}:${line} imports the package "${pkg}": the packages ${rules.name} may import: ${either( rules.packages )} (docs/packages.md)` );
-                else if (spec != pkg)
+                // a workspace package by its bare name; a package from outside the workspace (three) by any of its paths
+                else if (WORKSPACE.includes( pkg ) && spec != pkg)
                     errors.push( `${rel}:${line} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
                 continue;
             }

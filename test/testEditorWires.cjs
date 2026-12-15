@@ -858,10 +858,14 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 		});
 
 		it('renders texts as text', function () {
-			main.should.not.match(/dangerouslySetInnerHTML/);
-			(main.match(/innerHTML/g) || []).length.should.equal(1);
-			main.should.containEql('el.innerHTML = ""');
+			main.should.not.match(/innerHTML|dangerouslySetInnerHTML/);
 			wires.should.not.match(/innerHTML|dangerouslySetInnerHTML/);
+			// the 3D view's one use, to empty its host when it goes, lives in the drawing adapter since #195; its labels are
+			// text (textContent)
+			var view = fs.readFileSync(path.join(root, 'packages', 'draw-three', 'src', 'View.ts'), 'utf8');
+			(view.match(/innerHTML/g) || []).length.should.equal(1);
+			view.should.containEql('el.innerHTML = ""');
+			view.should.containEql('div.textContent = l.text');
 		});
 
 		it('writes no conversion note and no converter title of its own', function () {
