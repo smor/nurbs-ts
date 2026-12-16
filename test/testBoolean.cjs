@@ -773,3 +773,31 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		v.makeable.wall.p01.should.be.within(2.5, 3.2);
 	});
 });
+
+describe("verb.solid.BrepBoolean coverage of a later face (#531)", function(){
+	// A later operand's triangle counts as lying on an earlier operand's trimmed face only when no trim of that face
+	// reaches into it: samples at its corners, sides and centre miss a hole smaller than the triangle (#539, review).
+	// The face: the square [0, 10]^2 of a plane, with a square hole [4, 5]^2.
+	var plane = Make.fourPointSurface([0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], 1);
+	var d = SurfaceIntersect.domain(plane), sq = function (a, b) {
+		var s = function (u, v) { return [d[0] + (d[1] - d[0]) * u / 10, d[2] + (d[3] - d[2]) * v / 10]; };
+		return [s(a, a), s(b, a), s(b, b), s(a, b)];
+	};
+	var g = { surface : plane, periodic : [false, false], divs : [1, 1], reversed : false, trims : [sq(0, 10), sq(4, 5)] };
+	var at = function (u, v) { return [d[0] + (d[1] - d[0]) * u / 10, d[2] + (d[3] - d[2]) * v / 10]; };
+	var clear = function (a, b, c) { return BrepBoolean.trimsClear(g, at(a[0], a[1]), at(b[0], b[1]), at(c[0], c[1])); };
+
+	it('a triangle round the hole, every sample of it on the face, is not clear of the trims', function(){
+		clear([1, 1], [9, 1], [5, 9]).should.be.false();
+		// its corners, the points a third along its sides and its centre all lie inside the trims: only the trim test sees the hole
+		[[1, 1], [9, 1], [5, 9], [11 / 3, 1], [19 / 3, 1], [23 / 3, 11 / 3], [19 / 3, 19 / 3], [11 / 3, 19 / 3], [7 / 3, 11 / 3], [5, 11 / 3]].forEach(function (p) {
+			BrepSolid.insideTrims(g.trims, at(p[0], p[1])).should.be.true(p.join(', '));
+		});
+	});
+
+	it('a triangle away from the hole is clear; one crossing the hole\'s side or touching the outline is not', function(){
+		clear([1, 1], [3, 1], [2, 3]).should.be.true();
+		clear([3, 4.5], [6, 4.5], [4.5, 8]).should.be.false();
+		clear([0, 0], [3, 0], [1, 2]).should.be.false();
+	});
+});

@@ -4,6 +4,7 @@ var fs = require('fs');
 var path = require('path');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
+var perf = require('./support/perf.cjs');
 var Graph = lib.Graph;
 
 // Graph documents from the 507 project (Brown's 507 Mechanical Movements) that once failed: each output builds into a
@@ -94,8 +95,10 @@ describe("507 regressions (test/fixtures/507)", function () {
 		};
 		var median = function (n) { var a = [time(n), time(n), time(n)].sort(function (x, y) { return x - y; }); return a[1]; };
 		time(1);
+		// (a wall-clock comparison: it binds in the nightly run, on a quiet machine, support/perf.cjs; the everyday
+		// gate still builds and checks every run)
 		var one = median(1), six = median(6);
-		six.should.be.belowOrEqual(1.25 * 6 * one, 'one window: ' + one.toFixed(0) + ' ms, six: ' + six.toFixed(0) + ' ms');
+		six.should.be.belowOrEqual(perf(1.25 * 6 * one), 'one window: ' + one.toFixed(0) + ' ms, six: ' + six.toFixed(0) + ' ms');
 	});
 
 	it('F: unions of solids flush at a side as well as a plane: a T, an L, a rim on a disc (#94)', function () {
