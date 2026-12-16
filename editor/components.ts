@@ -68,7 +68,7 @@ function uses( node : GraphNode, t : GraphNodeType | null ) : { wires : Array<{ 
         const m = REF.exec( v.trim() );
         if (m) { wires.push( { port : k, id : m[1], out : m[2] ?? null } ); continue; }
         const kind = t?.inputs[k]?.kind;
-        if (kind == "number" || kind == "function" || kind == "points" || kind == "profile" || typed) read( v );
+        if (kind == "number" || kind == "function" || kind == "points" || typed) read( v );
     }
     return { wires, names };
 }
@@ -86,7 +86,7 @@ function renameIn( node : GraphNode, t : GraphNodeType | null, wire : ( id : str
         const m = REF.exec( v.trim() );
         if (m) { const w = wire( m[1], m[2] ?? null ); if (w != null) node.in[k] = w; continue; }
         const kind = t?.inputs[k]?.kind;
-        if (kind == "number" || kind == "function" || kind == "points" || kind == "profile" || typed) node.in[k] = rename( v );
+        if (kind == "number" || kind == "function" || kind == "points" || typed) node.in[k] = rename( v );
         else if (kind == "text")
             // "s.side.3|*", "*crank/disc.top": a feature id after a pattern's start, a "|", a "*" or a ","
             node.in[k] = v.replace( /(?<![A-Za-z0-9_/.])([A-Za-z_][A-Za-z0-9_]*)(?=[./])/g, ( all, id : string ) => face( id ) ?? all );

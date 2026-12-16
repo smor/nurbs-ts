@@ -77,9 +77,6 @@ export type GraphPort =
     // an expression over number nodes and one variable (`t`, running from 0 to 1), sampled by the node: a curve's
     // coordinates, a profile's radius. Within it, the variable hides a number node of the same id
     | { kind : "function", label : string, value : string, variable : string }
-    // a half-section as drawn, from the base up: points "r z; r z; ..." in millimetres, radius from the axis and
-    // height, the heights increasing; empty for none where the node allows it
-    | { kind : "profile", label : string, value : string, optional : boolean }
     // a closed outline in a plane as points "x, y; x, y, r; ..." where each coordinate is a number or an expression
     // over number nodes, and an optional third value rounds that corner
     | { kind : "points", label : string, value : string }
@@ -981,7 +978,7 @@ export class Graph {
                     if (typeof c != "string" || !p.options.includes( c )) throw new Error( `Graph: "${id}.${k}" must be one of ${p.options.join( ", " )}` );
                     return c;
                 }
-                case "text": case "function": case "profile": case "points":
+                case "text": case "function": case "points":
                     if (v != null && typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be text` );
                     return v ?? p.value;
                 case "outline": throw new Error( `Graph: "${id}.${k}" is a profile, not a number or text` );
@@ -1545,23 +1542,6 @@ export class Graph {
                 throw new Error( `Graph: "${id}.${k}" must be a whole number from ${p.min} to ${p.max}, written as a number, not ${JSON.stringify( v )}` );
             return v;
         };
-        // a profile input: its points, or null when it is empty and may be
-        const points = ( id : string, k : string ) : Array<[number, number]> | null => {
-            const p = types[id].inputs[k] as Extract<GraphPort, { kind : "profile" }>;
-            const v = own( nodes[id].in ?? {}, k ) ?? p.value;
-            if (typeof v != "string") throw new Error( `Graph: "${id}.${k}" must be points "r z; r z; ..."` );
-            if (v.trim() == "") {
-                if (p.optional) return null;
-                throw new Error( `Graph: "${id}.${k}" needs points "r z; r z; ..."` );
-            }
-            const pts = v.split( ";" ).map( s => s.trim() ).filter( s => s != "" ).map( ( s, i ) => {
-                const xy = s.split( /[\s,]+/ ).map( Number );
-                if (xy.length != 2 || !xy.every( Number.isFinite )) throw new Error( `Graph: "${id}.${k}" point ${i + 1} is "${s}", not two numbers "r z"` );
-                return xy as [number, number];
-            } );
-            if (pts.length < 2) throw new Error( `Graph: "${id}.${k}" has ${pts.length} point; a profile needs two or more` );
-            return pts;
-        };
         // a points input: its points, each coordinate a number or an expression over number nodes (in parentheses),
         // split at the semicolons and commas outside parentheses
         const pointsOf = ( id : string, k : string ) : Array<Array<ModelValue>> => {
@@ -1756,21 +1736,6 @@ export class Graph {
                     features[id] = { type : "revolve", profile : samples( count( id, "samples" ) ).map( t => [r( t ), z( t )] as [ModelValue, ModelValue] ) };
                     break;
                 }
-                case "freeform/vessel": {
-                    // the body turned from its outer profile, less the cavity open at the rim and the hollow under a
-                    // foot, each its own revolve under the node's id
-                    const minus : Array<string> = [];
-                    for (const k of ["cavity", "foot"]) {
-                        const pts = points( id, k );
-                        if (pts == null) continue;
-                        features[`${id}/${k}`] = { type : "revolve", profile : pts };
-                        minus.push( `${id}/${k}` );
-                    }
-                    const body = { type : "revolve" as const, profile : points( id, "outer" )! };
-                    if (minus.length == 0) features[id] = body;
-                    else { features[`${id}/body`] = body; features[id] = { type : "difference", from : `${id}/body`, minus : minus }; }
-                    break;
-                }
                 case "freeform/prism": {
                     const pts = pointsOf( id, "outline" );
                     if (pts.length < 3) throw new Error( `Graph: "${id}.outline" has ${pts.length} points; an outline needs three or more` );
@@ -1823,7 +1788,7 @@ export class Graph {
         for (const [id, sub] of Object.entries( inner ))
             for (const [name, f] of Object.entries( sub.compiled.outputs )) resolved[`${id}.${name}`] = f;
         // each feature's node type: a node's own, an instance's from inside it. A node that compiles to several
-        // features (`freeform/vessel` gives `v/body`, `v/cavity`, ...) names them under its id, like an instance.
+        // features names them under its id (`v/body`, ...), like an instance.
         const typeOf : { [feature : string] : string } = {};
         for (const fid of Object.keys( features )) {
             const slash = fid.indexOf( "/" ), owner = slash < 0 ? fid : fid.slice( 0, slash );
@@ -2012,7 +1977,6 @@ export class Graph {
                     : p.kind == "geometry" ? { ...wire, description : `${p.label}: ${Wires.kinds( p.kinds )}, "@node"; a solid goes to "${p.replaces?.[0] ?? "of"}"` }
                     : p.kind == "choice" ? { enum : p.options, description : p.label, default : p.value }
                     : p.kind == "points" ? { type : "string", description : `${p.label}: points "x, y; x, y, r; ...", millimetres; each value a number or an expression over number nodes; r rounds that corner`, default : p.value }
-                    : p.kind == "profile" ? { type : "string", description : `${p.label}: points "r z; r z; ...", millimetres, from the base up${p.optional ? "; empty for none" : ""}`, default : p.value }
                     : p.kind == "function" ? { type : "string", description : `${p.label}, an expression of ${p.variable} (0 to 1) and number nodes`, default : p.value }
                     : p.kind == "outline" ? { type : "object", description : `${p.label}: { outer, holes }, paths of lines, three-point arcs and cubic Béziers, or circles, in millimetres (docs/formats.md, Profiles)`,
                         required : ["outer"], properties : { outer : { type : "object" }, holes : { type : "array", items : { type : "object" } } }, default : p.value }
@@ -2234,11 +2198,11 @@ export class Graph {
         const run = ( d : GraphDocument, only : string | null ) : Array<GraphValue> => {
             const set = options.set == null || only == null ? options.set : Object.fromEntries( Object.entries( options.set ).filter( ([k]) => d.nodes[k] != null ) );
             const c = Graph.compileAll( d, { ...(set != null ? { set : set } : {}), ...(options.resolve != null ? { resolve : options.resolve } : {}) }, [], library, false );
-            let params : { [name : string] : number };
-            const solved = new Map<string, SolvedSketch>();
-            try { params = Model.parameters( c.parameters, c.sketches, solved ); Model.solveSketches( c.sketches, params, solved ); }
+            // (through the model's cache: the sketches an evaluation of the same document solved are not solved again)
+            let at : { params : { [name : string] : number }, solved : Map<string, SolvedSketch> };
+            try { at = this.model.solveAll( c.parameters, c.sketches ); }
             catch (e) { throw new GraphError( e instanceof Error ? e.message : String( e ), "build" ); }
-            return this.valuesOf( c, only, preview, tolerance, params, solved );
+            return this.valuesOf( c, only, preview, tolerance, at.params, at.solved );
         };
         try {
             return { values : run( doc, null ) };
@@ -2290,10 +2254,12 @@ export class Graph {
                     return d;
                 }
                 case "sketch": {
-                    // a solved sketch: its state, its points and radii in its plane's (u, v), and its report
+                    // a solved sketch: its state, its points, radii and splines (#415: points in order, end directions) in its
+                    // plane's (u, v), and its report
                     const r = Graph.solvedOf( solved, (d as { sketch : string }).sketch ), rep = Sketches.report( r );
-                    return { status : rep.status, state : rep.state, freedom : rep.freedom, points : { ...r.result.points }, radii : { ...r.result.radii },
-                        regions : rep.regions, report : rep.message };
+                    // (copied through: the solve may be the model's cached one, which a caller must not be able to change)
+                    return { status : rep.status, state : rep.state, freedom : rep.freedom, points : structuredClone( r.result.points ), radii : { ...r.result.radii },
+                        splines : structuredClone( r.result.splines ), regions : rep.regions, report : rep.message };
                 }
                 case "boolean": case "colour": return d;
                 case "domain": case "point": case "vector": return (d as Array<ModelValue>).map( num );
@@ -2492,13 +2458,6 @@ export class Graph {
             help : "An outline in the xy plane, extruded from z = 0 to its height. Points 'x, y' or 'x, y, r' (r rounds the corner), each value a number or an expression over number nodes. Any simple polygon: it is built as an exact extrusion, its caps planes trimmed by the outline. For curves, arcs and holes, Extrude profile",
             inputs : { outline : { kind : "points", label : "outline", value : "0, 0; 40, 0, 4; 40, 20, 4; 0, 20" }, height : num( "height", 5, 0.1, 400, 0.1, "mm" ),
                 center : { kind : "points", label : "cap centre (not used)", value : "" } },
-            outputs : { solid : "solid" } };
-        // a vessel from its drawn section: the archaeologist's half-profile, outside, inside and under the foot
-        const prof = ( label : string, v : string, optional : boolean ) : GraphPort => ({ kind : "profile", label : label, value : v, optional : optional });
-        r["freeform/vessel"] = { title : "Vessel", category : "freeform",
-            help : "A pot from its drawn half-section, in millimetres from the base up: the outer profile turned about z, less the cavity (from its floor to above the rim) and the hollow under a foot",
-            inputs : { outer : prof( "outer", "30 0; 40 12; 46 30; 40 50; 44 60", false ), cavity : prof( "cavity", "26 5; 36 14; 42 30; 36 50; 40 63", true ),
-                foot : prof( "foot", "", true ) },
             outputs : { solid : "solid" } };
         r["sketch"] = SKETCH_TYPE;
         // where a sketch's closed region goes in place of the profile written out

@@ -663,9 +663,9 @@ after first (22 runs, 6d16eb1, `02-08-trace13/lid-aa-tm.log`), although its two 
 # Node, one sample per invocation: each runs its own self-test (the build against itself) and then its table row,
 # 42 runs over 21 pairs of processes, each timed edit after a settling one (about 5 hours for the 12 samples)
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Box less a cone, rounded" --out speed-box.json
-# the pottery shelf has no number to edit: name one, and use 3 pairs of processes
+# the pottery shelf: name its edit (its first vessel's height, as scripts/speed/select.mjs does), and use 3 pairs of processes
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Pottery of ancient Italy, by period and form" \
-  --edit nodes.EBA_cup.in.outer --processes 3 --out speed-pottery.json
+  --edit nodes.EBA_cup_section.sketch.params.H --processes 3 --out speed-pottery.json
 # the viewer's scene times (a few minutes)
 node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json
 # The browser, in the Thue-Morse order: its self-test on the quickest editor sample, then every sample of both apps
