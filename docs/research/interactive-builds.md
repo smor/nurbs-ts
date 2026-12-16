@@ -7,6 +7,14 @@ today, what was measured, what a quality profile per task would hold, what each 
 measurements, and which small issues to file. Nothing in `src/` was changed. The scripts that made every number are in
 [interactive-builds/](interactive-builds/) and are named beside each table.
 
+> **Update, 16 December 2026.** The preview this note recommends (item 1, a mesh Boolean of the operands' meshes with
+> manifold-3d, and the engine's `preview` reply and provider of section 4) was **not built**. The owner chose instead, on
+> 15 December, a preview the GPU resolves per pixel from the operands (image-space CSG on canonical operands, #497,
+> merged as PR #512 on 16 December): no Boolean, no mesh made from one, no engine reply, drawn in the page. So the
+> `preview` field of the quality profiles is dropped from #476, #478 now covers only the parts the GPU preview cannot
+> draw (`shell`, `round`, lattices, free surfaces), and the manifold-3d prototype below stays a measurement and a
+> possible test witness. The measurements of the exact build, and issues 4 to 7, are unchanged.
+
 The short answer:
 
 * **The mesh tolerance is not the cost.** Meshing the batten bracket's exact shell takes 0.07 to 0.11 s at every
