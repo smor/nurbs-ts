@@ -1,5 +1,7 @@
 import { Fdlibm } from "../core/Fdlibm.js";
 import { GLTF } from "./Gltf.js";
+import { BREP_EXTENSIONS, brepAccessorSlots, packBrep, readBrep } from "./Brep.js";
+import type { SceneBrep } from "./Brep.js";
 import type { Gltf, GltfAccessor, GltfBufferView, GltfExtras, GltfMaterial, GltfMesh, GltfNode, GltfObject, GltfPrimitive, MeshFeatures, StructuralMetadata } from "./Gltf.js";
 
 // The scene (#194, D-20): what is shown, as glTF 2.0 itself. In memory a scene is the glTF JSON and its binary buffers
@@ -67,10 +69,12 @@ export interface SceneLines {
  */
 export interface ScenePartInput {
     id : string;
-    mesh : { pos : Float32Array, idx : Uint32Array, face : Uint32Array, names : Array<string>, normal : Float32Array };
+    mesh : { pos : Float32Array, idx : Uint32Array, face : Uint32Array, names : Array<string>, normal : Float32Array, uv? : Float32Array, brepFace? : Uint32Array };
     edges : SceneLines;
     seams : SceneLines;
     looks : Array<SceneLook>;
+    /** The part's exact B-rep (#254), written as `KHR_brep` beside the mesh; none when absent. */
+    brep? : SceneBrep;
 }
 
 /**
@@ -97,10 +101,22 @@ export interface ScenePart {
     cornerNormals : Float32Array | null;
     edges : { position : Float32Array, index : Uint32Array } | null;
     seams : { position : Float32Array, index : Uint32Array } | null;
+    /**
+     * Each vertex's parameters (u, v) on the surface of its face, or null where the scene has none (#254): the
+     * `_NURBS_UV` attribute. A vertex on a closed surface's seam has two (u, v), one per side: it keeps the one of the
+     * corner that made it, and `cornerUV` has every corner's.
+     */
+    uv : Float32Array | null;
+    /** The (u, v) at every triangle corner, 2 floats per corner in the order of `index`, or null where the scene has none. */
+    cornerUV : Float32Array | null;
+    /** Each triangle's face of `brep` (whose surface its corners' (u, v) are on), one per triangle in the order of `index` (0xFFFFFFFF: none), or null where the scene has none. */
+    brepFace : Uint32Array | null;
+    /** The part's exact B-rep (`KHR_brep` on its node), or null where the scene has none. */
+    brep : SceneBrep | null;
 }
 
 /** The typed arrays an accessor can give. */
-export type SceneArray = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int16Array | Int8Array;
+export type SceneArray = Float64Array | Float32Array | Uint32Array | Uint16Array | Uint8Array | Int16Array | Int8Array;
 
 // ---------------------------------------------------------------- helpers
 
@@ -194,6 +210,8 @@ interface Built {
     face : Float32Array;
     /** For each triangle of the engine, its three new vertex indices. */
     out : Uint32Array;
+    /** For each new vertex, the engine corner (3 * triangle + k) that made it. */
+    from : Uint32Array;
 }
 
 /**
@@ -254,7 +272,7 @@ const split = ( mesh : ScenePartInput["mesh"] ) : Built => {
         const s = 1 / len;
         vnormal[3 * m] = x * s; vnormal[3 * m + 1] = y * s; vnormal[3 * m + 2] = z * s;
     }
-    return { nVertices : n, position, normal : vnormal, face : vface, out };
+    return { nVertices : n, position, normal : vnormal, face : vface, out, from };
 };
 
 // ---------------------------------------------------------------- reading helpers
@@ -270,26 +288,29 @@ const viewBytes = ( scene : Scene, view : number, what : string ) : Uint8Array =
 // the bits of a float array, to compare and copy floats exactly (-0 and 0 stay apart)
 const bitsOf = ( a : Float32Array ) => new Uint32Array( a.buffer, a.byteOffset, a.length );
 
-// Every corner's exact normal, 3 floats per corner in the order of `index`: its vertex's NORMAL, except at the corners
-// that `own` lists (a mesh's extras["nurbs-ts"].cornerNormals: `corners`, increasing corner numbers, and `normals`, the
-// normal at each). Refuses lists of different lengths, a corner out of range or out of order, and a NORMAL that is not
-// one per vertex.
-const cornerNormalsOf = ( scene : Scene, own : { corners? : unknown, normals? : unknown }, index : Uint32Array, normal : Float32Array, nVertices : number ) : Float32Array => {
-    const what = "Scenes.parts: corner normals";
-    if (normal.length != 3 * nVertices) throw new Error( `${what}: the part's NORMAL is not one per vertex` );
-    const out = new Float32Array( 3 * index.length ), o = bitsOf( out ), n = bitsOf( normal );
-    for (let c = 0; c < index.length; c++) { const v = 3 * index[c]; o[3 * c] = n[v]; o[3 * c + 1] = n[v + 1]; o[3 * c + 2] = n[v + 2]; }
-    if (own.corners == null && own.normals == null) return out;
-    if (typeof own.corners != "number" || typeof own.normals != "number") throw new Error( `${what}: corners and normals come together` );
-    const corners = Scenes.array( scene, own.corners ), values = floatsOf( scene, own.normals, "corner normals: normals" );
-    if (!(corners instanceof Uint32Array) || scene.gltf.accessors![own.corners].type != "SCALAR") throw new Error( `${what}: the corners are not SCALAR UNSIGNED_INT` );
-    if (values.length != 3 * corners.length) throw new Error( `${what}: ${corners.length} corners, ${values.length / 3} normals` );
+// Every corner's value, `dim` floats per corner in the order of `index`: its vertex's, except at the corners that `own`
+// lists (`corners`, increasing corner numbers, and `own[key]`, the value at each): the corner normals (a mesh's
+// extras["nurbs-ts"].cornerNormals, key "normals") and the corner (u, v) (cornerUV, key "uvs"). Refuses lists of
+// different lengths, a corner out of range or out of order, and a vertex array that is not one per vertex.
+/** `a[i]`, or 0 past its end: for the integer and bit arrays below, whose indices are in range or checked first. */
+const int = ( a : ArrayLike<number>, i : number ) : number => a[i] ?? 0;
+
+const cornerValuesOf = ( scene : Scene, own : { [k : string] : unknown }, key : string, index : Uint32Array, perVertex : Float32Array, nVertices : number, dim : number, what : string ) : Float32Array => {
+    if (perVertex.length != dim * nVertices) throw new Error( `${what}: the part's ${key == "normals" ? "NORMAL" : "_NURBS_UV"} is not one per vertex` );
+    const out = new Float32Array( dim * index.length ), o = bitsOf( out ), n = bitsOf( perVertex );
+    for (let c = 0; c < index.length; c++) { const v = dim * int( index, c ); for (let j = 0; j < dim; j++) o[dim * c + j] = int( n, v + j ); }
+    const cs = own["corners"], vs = own[key];
+    if (cs == null && vs == null) return out;
+    if (typeof cs != "number" || typeof vs != "number") throw new Error( `${what}: corners and ${key} come together` );
+    const corners = Scenes.array( scene, cs ), values = floatsOf( scene, vs, `${what}: ${key}` );
+    if (!(corners instanceof Uint32Array) || scene.gltf.accessors![cs].type != "SCALAR") throw new Error( `${what}: the corners are not SCALAR UNSIGNED_INT` );
+    if (values.length != dim * corners.length) throw new Error( `${what}: ${corners.length} corners, ${values.length / dim} ${key}` );
     const vb = bitsOf( values );
     for (let i = 0; i < corners.length; i++) {
         const c = corners[i];
         if (c >= index.length) throw new Error( `${what}: corner ${c} is out of range` );
         if (i > 0 && c <= corners[i - 1]) throw new Error( `${what}: the corners are not in increasing order` );
-        o[3 * c] = vb[3 * i]; o[3 * c + 1] = vb[3 * i + 1]; o[3 * c + 2] = vb[3 * i + 2];
+        for (let j = 0; j < dim; j++) o[dim * c + j] = int( vb, dim * i + j );
     }
     return out;
 };
@@ -422,7 +443,7 @@ const read = ( gltf : Gltf, bin : Uint8Array | null, what : string ) : Scene => 
 // components would take for numbers. Those accessors are refused rather than misread; a MAT2 of 2-byte and a MAT4 of
 // any components have no padding.
 const PADDED : { [type : string] : ReadonlyArray<number> } = { MAT2 : [1], MAT3 : [1, 2] };
-const COMPONENT_NAMES : { [componentType : number] : string } = { 5120 : "BYTE", 5121 : "UNSIGNED_BYTE", 5122 : "SHORT", 5123 : "UNSIGNED_SHORT", 5125 : "UNSIGNED_INT", 5126 : "FLOAT" };
+const COMPONENT_NAMES : { [componentType : number] : string } = { 5120 : "BYTE", 5121 : "UNSIGNED_BYTE", 5122 : "SHORT", 5123 : "UNSIGNED_SHORT", 5125 : "UNSIGNED_INT", 5126 : "FLOAT", 5130 : "DOUBLE" };
 const refusePadded = ( what : string, i : number, a : GltfAccessor ) : void => {
     if (PADDED[a.type]?.includes( GLTF.BYTES[a.componentType] ) === true)
         throw new Error( `${what}: accessor ${i} is a ${a.type} of ${COMPONENT_NAMES[a.componentType]}, whose columns glTF pads to 4 bytes; it is not read` );
@@ -468,6 +489,8 @@ export class Scenes {
         const nTri = idx.length / 3;
         if (face.length != nTri) throw new Error( "Scenes.part: face is not one per triangle" );
         if (normal.length != 9 * nTri) throw new Error( "Scenes.part: normal is not nine per triangle" );
+        if (mesh.uv != null && mesh.uv.length != 6 * nTri) throw new Error( "Scenes.part: uv is not six per triangle" );
+        if (mesh.brepFace != null && mesh.brepFace.length != nTri) throw new Error( "Scenes.part: brepFace is not one per triangle" );
         if (pos.length % 3 != 0) throw new Error( "Scenes.part: pos is not three per vertex" );
         if (names.length > MAX_NAMES) throw new Error( `Scenes.part: ${names.length} face names; at most ${MAX_NAMES} are kept` );
         const nPos = pos.length / 3;
@@ -516,6 +539,28 @@ export class Scenes {
             const aPos = pack.accessor( { bufferView : pack.view( b.position, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "VEC3", min : bb.min, max : bb.max } );
             const aNrm = pack.accessor( { bufferView : pack.view( b.normal, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "VEC3" } );
             const aFace = pack.accessor( { bufferView : pack.view( b.face, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "SCALAR" } );
+            // each vertex's (u, v), from the corner that made it, and the corners whose (u, v) is not, bit for bit, their
+            // vertex's (a seam's other side, #254), as the corner normals do
+            let aUV : number | null = null;
+            const uv = mesh.uv;
+            if (uv != null) {
+                const vuv = new Float32Array( 2 * b.nVertices ), cb = bitsOf( uv ), vb = bitsOf( vuv );
+                for (let m = 0; m < b.nVertices; m++) { const c = int( b.from, m ); vb[2 * m] = int( cb, 2 * c ); vb[2 * m + 1] = int( cb, 2 * c + 1 ); }
+                const oddUV : Array<number> = [];
+                for (let s = 0; s < nTri; s++) for (let k = 0; k < 3; k++) {
+                    const c = 2 * (3 * int( from, s ) + k), v = 2 * int( index, 3 * s + k );
+                    if (cb[c] != vb[v] || cb[c + 1] != vb[v + 1]) oddUV.push( 3 * s + k );
+                }
+                aUV = pack.accessor( { bufferView : pack.view( vuv, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "VEC2" } );
+                if (oddUV.length > 0) {
+                    const values = new Uint32Array( 2 * oddUV.length );
+                    oddUV.forEach( ( c, i ) => { const e = 2 * (3 * int( from, (c - c % 3) / 3 ) + c % 3); values[2 * i] = int( cb, e ); values[2 * i + 1] = int( cb, e + 1 ); } );
+                    meshExtras["cornerUV"] = {
+                        corners : pack.accessor( { bufferView : pack.view( Uint32Array.from( oddUV ) ), componentType : GLTF.UNSIGNED_INT, count : oddUV.length, type : "SCALAR", name : "corner uv: corners" } ),
+                        uvs : pack.accessor( { bufferView : pack.view( new Float32Array( values.buffer ) ), componentType : GLTF.FLOAT, count : oddUV.length, type : "VEC2", name : "corner uv: uvs" } )
+                    };
+                }
+            }
             const vIndex = pack.view( index, GLTF.ELEMENT_ARRAY_BUFFER );
             const own : { corners? : number, normals? : number } = {};
             if (odd.length > 0) {
@@ -525,6 +570,12 @@ export class Scenes {
                 own.normals = pack.accessor( { bufferView : pack.view( values ), componentType : GLTF.FLOAT, count : odd.length, type : "VEC3", name : "corner normals: normals" } );
             }
             meshExtras["cornerNormals"] = own;
+            // each triangle's face of the B-rep, in the order of `index` (#254)
+            if (mesh.brepFace != null) {
+                const bf = new Uint32Array( nTri );
+                for (let s = 0; s < nTri; s++) bf[s] = int( mesh.brepFace, int( from, s ) );
+                meshExtras["brepFaces"] = pack.accessor( { bufferView : pack.view( bf ), componentType : GLTF.UNSIGNED_INT, count : nTri, type : "SCALAR", name : "brep face of each triangle" } );
+            }
             // the names, once each, as UTF-8 and the offsets of each in it (EXT_structural_metadata STRING)
             const enc = new TextEncoder(), encoded = names.map( n => enc.encode( n ) ), offsets = new Uint32Array( names.length + 1 );
             encoded.forEach( ( e, i ) => { offsets[i + 1] = offsets[i] + e.length; } );
@@ -535,7 +586,7 @@ export class Scenes {
             const matIndex = new Map<number, number>();
             groupMat.forEach( ( m, g ) => {
                 const prim : GltfPrimitive = {
-                    attributes : { POSITION : aPos, NORMAL : aNrm, _FEATURE_ID_0 : aFace },
+                    attributes : { POSITION : aPos, NORMAL : aNrm, _FEATURE_ID_0 : aFace, ...(aUV != null ? { _NURBS_UV : aUV } : {}) },
                     indices : pack.accessor( { bufferView : vIndex, byteOffset : 4 * 3 * start[g], componentType : GLTF.UNSIGNED_INT, count : 3 * counts[g], type : "SCALAR" } ),
                     mode : GLTF.TRIANGLES,
                     extensions : { EXT_mesh_features : { featureIds : [{ featureCount : names.length, attribute : 0, propertyTable : 0, label : "face" }] } as MeshFeatures },
@@ -566,6 +617,13 @@ export class Scenes {
         lines( seams, "seams", SEAM_COLOR );
 
         const part : GltfNode = { name : input.id, extras : { [NS] : { part : true } } };
+        // the exact B-rep beside the mesh (#254): a BrepArray of its own, instantiated by the part's node
+        const brepArrays : Array<{ [k : string] : unknown }> = [];
+        if (input.brep != null) {
+            brepArrays.push( packBrep( input.brep, pack ) );
+            part.extensions = { KHR_brep : { brepArray : 0 } };
+            for (const e of BREP_EXTENSIONS) used.add( e );
+        }
         const meshes : Array<GltfMesh> = [];
         if (primitives.length > 0) { part.mesh = 0; meshes.push( { name : input.id, primitives, extras : { [NS] : meshExtras } } ); }
         const gltf : Gltf = {
@@ -577,10 +635,13 @@ export class Scenes {
             ...(meshes.length > 0 ? { meshes } : {}),
             ...(materials.length > 0 ? { materials } : {}),
             ...(pack.accessors.length > 0 ? { accessors : pack.accessors, bufferViews : pack.views, buffers : [{ byteLength : pack.byteLength() }] } : {}),
-            ...(propertyTables.length > 0 ? { extensions : { EXT_structural_metadata : {
-                schema : { id : "nurbs_ts_scene", classes : { face : { name : "Face", properties : { name : { type : "STRING" } } } } },
-                propertyTables
-            } as StructuralMetadata } } : {})
+            ...(propertyTables.length > 0 || brepArrays.length > 0 ? { extensions : {
+                ...(propertyTables.length > 0 ? { EXT_structural_metadata : {
+                    schema : { id : "nurbs_ts_scene", classes : { face : { name : "Face", properties : { name : { type : "STRING" } } } } },
+                    propertyTables
+                } as StructuralMetadata } : {}),
+                ...(brepArrays.length > 0 ? { KHR_brep : { brepArrays } } : {})
+            } } : {})
         };
         return { gltf, buffers : pack.accessors.length > 0 ? [pack.buffer()] : [] };
     }
@@ -632,8 +693,15 @@ export class Scenes {
         const part : ScenePart = {
             id : n.name ?? "", node, transform : matrixOf( n ), bounds : null, names : [], looks : (ours( mesh )["looks"] as Array<SceneLook> | undefined) ?? [],
             vertices : { position : new Float32Array( 0 ), normal : new Float32Array( 0 ), face : new Float32Array( 0 ) },
-            index : new Uint32Array( 0 ), groups : [], cornerNormals : null, edges : null, seams : null
+            index : new Uint32Array( 0 ), groups : [], cornerNormals : null, edges : null, seams : null, uv : null, cornerUV : null, brepFace : null, brep : null
         };
+        const kb = ( n.extensions?.["KHR_brep"] as { brepArray? : unknown } | undefined )?.brepArray;
+        if (kb !== undefined) {
+            const arrays = ( g.extensions?.["KHR_brep"] as { brepArrays? : Array<{ [k : string] : unknown }> } | undefined )?.brepArrays;
+            const o = typeof kb == "number" ? arrays?.[kb] : undefined;
+            if (o == null) throw new Error( `Scenes.parts: node ${String( node )} names brepArray ${JSON.stringify( kb )}, which does not exist` );
+            part.brep = readBrep( o, k => Scenes.array( scene, k ) );
+        }
         if (tris.length > 0) {
             const first = tris[0], posAcc = first.attributes["POSITION"];
             part.vertices.position = floatsOf( scene, posAcc, "POSITION" );
@@ -655,7 +723,20 @@ export class Scenes {
             const c = ours( mesh )["cornerNormals"];
             // (a number is the layout of PR 1 of #194, an accessor of every corner, never released: refused, not misread)
             if (c !== undefined && (typeof c != "object" || c == null || Array.isArray( c ))) throw new Error( "Scenes.parts: the corner normals are not { corners, normals }" );
-            if (c !== undefined) part.cornerNormals = cornerNormalsOf( scene, c, part.index, part.vertices.normal, g.accessors![posAcc].count );
+            if (c !== undefined) part.cornerNormals = cornerValuesOf( scene, c as { [k : string] : unknown }, "normals", part.index, part.vertices.normal, g.accessors![posAcc].count, 3, "Scenes.parts: corner normals" );
+            const uvAcc = (first.attributes as { [semantic : string] : number | undefined })["_NURBS_UV"];
+            if (uvAcc !== undefined) {
+                part.uv = floatsOf( scene, uvAcc, "_NURBS_UV" );
+                const cu = ours( mesh )["cornerUV"];
+                if (cu !== undefined && (typeof cu != "object" || cu == null || Array.isArray( cu ))) throw new Error( "Scenes.parts: the corner (u, v) are not { corners, uvs }" );
+                const bfa = ours( mesh )["brepFaces"];
+                if (typeof bfa == "number") {
+                    const bf = Scenes.array( scene, bfa );
+                    if (!(bf instanceof Uint32Array) || bf.length * 3 != part.index.length) throw new Error( "Scenes.parts: the brep faces are not UNSIGNED_INT, one per triangle" );
+                    part.brepFace = bf;
+                }
+                part.cornerUV = cornerValuesOf( scene, ( cu ?? {} ) as { [k : string] : unknown }, "uvs", part.index, part.uv, part.vertices.position.length / 3, 2, "Scenes.parts: corner (u, v)" );
+            }
         }
         for (const kind of ["edges", "seams"] as const) {
             const p = prims.find( q => role( q ) == kind );
@@ -695,6 +776,7 @@ export class Scenes {
         const make = ( b : ArrayBuffer, o : number ) : SceneArray => {
             const n = a.count * comps;
             switch (a.componentType) {
+                case GLTF.DOUBLE : return new Float64Array( b, o, n );
                 case GLTF.FLOAT : return new Float32Array( b, o, n );
                 case GLTF.UNSIGNED_INT : return new Uint32Array( b, o, n );
                 case GLTF.UNSIGNED_SHORT : return new Uint16Array( b, o, n );
@@ -780,11 +862,21 @@ export class Scenes {
                     for (const f of (p.extensions?.["EXT_mesh_features"] as MeshFeatures | undefined)?.featureIds ?? []) if (f.propertyTable != null) f.propertyTable += tables;
                 }
                 const mine = ours( m );
-                const cn = mine["cornerNormals"] as { corners? : unknown, normals? : unknown } | undefined;
-                if (typeof cn == "object" && cn != null) for (const k of ["corners", "normals"] as const) { const x = cn[k]; if (typeof x == "number") cn[k] = x + aBase; }
+                if (typeof mine["brepFaces"] == "number") mine["brepFaces"] += aBase;
+                for (const [key, keys] of [["cornerNormals", ["corners", "normals"]], ["cornerUV", ["corners", "uvs"]]] as const) {
+                    const cn = mine[key] as { [k : string] : unknown } | undefined;
+                    if (typeof cn == "object" && cn != null) for (const k of keys) { const x = cn[k]; if (typeof x == "number") cn[k] = x + aBase; }
+                }
             }
+            // the B-reps (#254): their arrays join the first scene's, each accessor index offset, and each node's index into them
+            const breps = ( h.extensions?.["KHR_brep"] as { brepArrays? : Array<{ [k : string] : unknown }> } | undefined )?.brepArrays ?? [];
+            for (const o of breps) for (const [obj, k] of brepAccessorSlots( o )) obj[k] = ( obj[k] as number ) + aBase;
+            const into = g.extensions?.["KHR_brep"] as { brepArrays? : Array<{ [k : string] : unknown }> } | undefined;
+            const kBase = into?.brepArrays?.length ?? 0;
             const nodes = (h.nodes ?? []).slice( 1 );
             for (const n of nodes) {
+                const kb = n.extensions?.["KHR_brep"] as { brepArray? : unknown } | undefined;
+                if (kb != null && typeof kb.brepArray == "number") kb.brepArray += kBase;
                 if (n.mesh != null) n.mesh += mBase;
                 if (n.children != null) n.children = n.children.map( reach );
             }
@@ -793,6 +885,10 @@ export class Scenes {
             if (meta != null) {
                 const into = md( g );
                 if (into == null) { g.extensions = { ...g.extensions, EXT_structural_metadata : meta }; } else into.propertyTables.push( ...meta.propertyTables );
+            }
+            if (breps.length > 0) {
+                if (into?.brepArrays != null) into.brepArrays.push( ...breps );
+                else g.extensions = { ...g.extensions, KHR_brep : { ...(into ?? {}), brepArrays : breps } };
             }
             adopt( g, h ); adopt( g.asset, h.asset ); adopt( g.scenes?.[g.scene ?? 0], h.scenes?.[h.scene ?? 0] ); adopt( g.nodes[0], h.nodes?.[0] );
             g.nodes[0].children = [...(g.nodes[0].children ?? []), ...(root.children ?? []).map( reach )];

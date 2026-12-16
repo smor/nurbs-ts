@@ -96,6 +96,14 @@ describe("verb.solid.SurfaceIntersect", function(){
 			crossings.length.should.equal(1);
 			Vec.dist(crossings[0].point, R([0.3, 0, 0])).should.be.below(1e-12);
 			Math.abs(crossings[0].t - 0.2 / 0.9).should.be.below(1e-12);
+			// and the branch running into that side ends there, ahead of it (#436 refuses Newton's crossing behind)
+			var ws = [0.19, 0.17, 0.15];
+			var b = { points : ws.map(function (v) { return R([0.3 - v, v, 0]); }), uvA : ws.map(function (v) { return [(0.2 - v) / 0.9, v]; }),
+				uvB : ws.map(function (v) { return [(1.3 - v) / 3, (v + 1) / 3]; }), seamA : [0, 0, 0], seamB : [0, 0, 0], closed : false };
+			var bout = SurfaceIntersect.extendToEdges({ surface : bent }, { surface : plane }, b, 0.3, 1e-10);
+			var m = bout.points.length;
+			Vec.dist(bout.points[m - 1], R([0.3, 0, 0])).should.be.below(1e-12);
+			Math.abs(bout.uvA[m - 1][0] - 0.2 / 0.9).should.be.below(1e-12);
 		});
 	});
 

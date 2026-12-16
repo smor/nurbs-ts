@@ -36,6 +36,11 @@ export interface Drawing {
     aspect() : number;
     /** Puts the camera there, turning round the target. */
     camera( view : DrawCamera ) : void;
+    /**
+     * Where the camera is now (the pointer turns it): its position, the target it turns round, and its near and far
+     * planes. A drawing laid over this one (the editor's GPU preview, #497) takes it to draw from the same place.
+     */
+    currentCamera() : DrawCamera;
     /** What is under the pointer at these client coordinates, lit up (a preview, else a face); null for nothing. */
     pick( x : number, y : number ) : DrawPick | null;
     /** Lights nothing. */
@@ -75,7 +80,11 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     camera.up.set( 0, 0, 1 ); camera.position.set( 110, -150, 110 );
     const controls = new OrbitControls( camera, renderer.domElement );
     const material = new THREE.MeshStandardMaterial( { color : options.solid.color, metalness : options.solid.metalness, roughness : options.solid.roughness, vertexColors : true } );
-    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | Array<THREE.Material>>( new THREE.BufferGeometry(), material );
+    // The solid starts on an empty part's geometry, which has a normal attribute, never on a bare BufferGeometry: three.js
+    // compiles a lit material's program for the first geometry it draws with, turns flat shading on when that geometry has
+    // no normal attribute (WebGLPrograms, `flatShading`), and does not compile again when a later geometry brings normals.
+    // A bare geometry here drew every solid with one normal per triangle and ignored the engine's exact corner normals.
+    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | Array<THREE.Material>>( geometryOf( null ), material );
     const shelf = new THREE.Group(), labelGroup = new THREE.Group();
     scene.add( mesh, shelf, labelGroup );
     // a drawing starts on the one solid: the shelf and its labels show once showShelf( true ) asks
@@ -173,6 +182,7 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             camera.near = view.near; camera.far = view.far; camera.updateProjectionMatrix();
             controls.update();
         },
+        currentCamera() { return { position : vec( camera.position ), target : vec( controls.target ), near : camera.near, far : camera.far }; },
         pick,
         unlight() { if (drawn != null) lightPreview( drawn, null ); light( mesh.geometry, -1 ); render(); },
         render,

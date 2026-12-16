@@ -225,3 +225,147 @@ describe('the batten bracket\'s profile less its window and screw holes (#284, f
 		top.filter(function (p) { return p[2] >= lo && p[2] <= hi; }).forEach(function (p) { shares(p, cap).should.be.true(); });
 	});
 });
+
+// The batten bracket's profile less the union of its window, the slot in its brace and the end corners of both legs
+// (#284, fault 3), from a trimmed copy of the sample of PR #285: test/fixtures/batten-bracket-slot.graph.json, one
+// output per angle alpha, the sample's other values at their defaults, no screw holes. The slot is a stadium-ended
+// prism across the brace, from 1 mm outside its outer face to 1 mm inside the window; the end corners are a box less a
+// cylinder tangent to the strap's end and side. Before the fix the window united with the slot was open at alpha 137,
+// 144 and 145, where the slot's rounded ends reach the window's rounded corners:
+// - at 144 and 145 a branch of a corner with a slot's end, 0.8 mm long at 145, was traced in one step of 0.9 mm, and
+//   its far end was put on the side it had started from, so the branch came back on itself and cut the slot's face
+//   twice;
+// - at 137 the slot's end passes the corner's tangent line by 1.7e-3 mm, and its branch with the corner, that close to
+//   the straight edge between the corner and the window's side, counted as running along that edge, so the corner
+//   was not cut where the slot was.
+// The end corners opened the part from alpha 140 when the issue was filed; they have closed since #414.
+var SLOT = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'batten-bracket-slot.graph.json'), 'utf8'));
+var S = { L : 80, t : 4, w : 20, kd : 0.5, head : 8, play : 1, slotW : 10, rw : 1, rj : 3, rEnd : 3 };
+
+// The volume in closed form: the profile less the window, times w, less the slot where it is in the part, less the
+// four end corners, r^2 (1 - pi / 4) t each.
+// - The slot, in the brace's frame (s along the outer face from the midpoint M of its corners E and D, n across it
+//   towards A), spans n from -1 to t + 1 and |s| <= h(z) = H - rho + sqrt(rho^2 - (z - w / 2)^2), with rho = slotW / 2
+//   and H its half length (the sample's: the farther of the two projections that clear the screws' heads, plus
+//   (head + play) / 2). Below n = 0 it is in the air (it stops short of the rounded joints at E and D, where the
+//   legs' inner faces leave the outer face's line); from 0 to t it is in the brace; from t to t + 1 in the brace's part
+//   beyond the window, which lies in n >= t, symmetric about M. So the slot takes 2 h (t + 1) - W(h) of each section,
+//   W(h) the window's area there.
+// - W(h) = 2 (min(h, c) + F(min(h, c + q) - c)) for h > c (2 h below): the window's side on the brace runs to c from M,
+//   where the rounded corner's centre is (t + rw above the outer face); past it the arc rises above n = t + 1 at
+//   q = sqrt(rw^2 - (rw - 1)^2) from c (rw >= 1, as here), and F(u) = (u sqrt(rw^2 - u^2) + rw^2 asin(u / rw)) / 2 -
+//   (rw - 1) u is the area between the arc and n = t + 1 out to u.
+// - The integral over z is taken over theta, z - w / 2 = rho sin(theta), by Gauss-Legendre on pieces split where h
+//   crosses c and c + q, where W has a kink.
+function expectedSlot(Q) {
+	var s = sketch(Q), t = Q.t, a = Q.alpha * Math.PI / 180, h2 = a / 2, rw = Q.rw;
+	var ay = -t / Math.tan(h2), kL = Q.kd * Q.L - t / Math.tan(h2), kw = kL - t / Math.cos(h2), sa = Q.kd * Q.L / 2;
+	var cFar = (kL - sa - ay) / Math.sin(h2) - kL * Math.sin(h2), cWin = (kw - sa - ay) / Math.sin(h2) - kw * Math.sin(h2);
+	var H = Math.max(Math.abs(cFar), Math.abs(cWin)) + (Q.head + Q.play) / 2, rho = Q.slotW / 2;
+	// the brace's outer corners, and the window's side on the brace
+	var uB = [ -Math.sin(a), -Math.cos(a) ], E = [ -t, ay - kL ], D = [ -t + kL * uB[0], ay + kL * uB[1] ];
+	var M = [ (E[0] + D[0]) / 2, (E[1] + D[1]) / 2 ], ED = Math.hypot(D[0] - E[0], D[1] - E[1]);
+	var u = [ (D[0] - E[0]) / ED, (D[1] - E[1]) / ED ], n = [ u[1], -u[0] ];
+	if (dot(n, [ -M[0], -M[1] ]) < 0) n = [ -n[0], -n[1] ];
+	var u1 = [ s.Ai[0] - s.WC[0], s.Ai[1] - s.WC[1] ], u2 = [ s.WB[0] - s.WC[0], s.WB[1] - s.WC[1] ];
+	var phi = Math.acos(dot(u1, u2) / Math.hypot(u1[0], u1[1]) / Math.hypot(u2[0], u2[1]));
+	var c = Math.hypot(u2[0], u2[1]) / 2 - rw / Math.tan(phi / 2), q = Math.sqrt(rw * rw - (rw - 1) * (rw - 1));
+	// (the window's side is on n = t, and the slot stays inside the brace and the legs: short of the rounded joints at
+	// E and D, and with its corners inside the legs' outer faces)
+	Math.abs(dot([ s.WC[0] - M[0], s.WC[1] - M[1] ], n) - t).should.be.below(1e-9);
+	Math.abs(dot([ s.WB[0] - M[0], s.WB[1] - M[1] ], n) - t).should.be.below(1e-9);
+	// (the joint at E, between the outer face and leg C's inner face, along -y, at an angle delta, is tangent to the
+	// outer face's line at rj tan(delta / 2) from E)
+	H.should.be.below(ED / 2 - Q.rj * Math.tan(Math.acos(Math.abs(u[1])) / 2));
+	var nB = dot([ -uB[1], uB[0] ], [ 0, -1 ]) > 0 ? [ -uB[1], uB[0] ] : [ uB[1], -uB[0] ]; // leg B's normal towards leg C
+	[ -1, 1 ].forEach(function (sg) { [ -1, t + 1 ].forEach(function (m) {
+		var P = add(add(M, u, sg * H), n, m);
+		P[0].should.be.below(0); // inside leg C's outer face, x = 0
+		dot(P, nB).should.be.above(0); // and leg B's
+	}); });
+	var F = function (x) { return (x * Math.sqrt(rw * rw - x * x) + rw * rw * Math.asin(x / rw)) / 2 - (rw - 1) * x; };
+	var W = function (h) { return h <= c ? 2 * h : 2 * (c + F(Math.min(h, c + q) - c)); };
+	var hz = function (th) { return H - rho + rho * Math.cos(th); };
+	// the pieces of theta in [-pi/2, pi/2] between the kinks (h = H - rho + rho cos(theta) runs from H - rho to H)
+	var cuts = [ -Math.PI / 2, Math.PI / 2 ];
+	[ c, c + q ].forEach(function (x) { var k = (x - H + rho) / rho; if (k > 0 && k < 1) { var th = Math.acos(k); cuts.push(-th, th); } });
+	cuts.sort(function (x, y) { return x - y; });
+	var slot = 0;
+	for (var i = 0; i + 1 < cuts.length; i++) slot += integral(function (th) { var h = hz(th); return (2 * h * (t + 1) - W(h)) * rho * Math.cos(th); }, cuts[i], cuts[i + 1], 32);
+	return (s.profile - s.window) * Q.w - slot - 4 * Q.rEnd * Q.rEnd * (1 - Math.PI / 4) * t;
+}
+
+describe('the batten bracket\'s profile less its window, slot and end corners, at every angle (#284, fault 3)', function () {
+	var at = function (o) { return SLOT.nodes[SLOT.outputs[o].slice(1).split('.')[0]].in; };
+	var ANGLES = [ 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 137, 140, 144, 145, 150 ];
+
+	it('holds the values the closed form is written for, one output per angle', function () {
+		Object.keys(S).forEach(function (k) { SLOT.nodes[k].in.value.should.equal(S[k]); });
+		ANGLES.forEach(function (A) {
+			at('a' + A).alpha.should.equal(A);
+			Object.keys(S).forEach(function (k) { at('a' + A)[k].should.equal('@' + k); });
+		});
+		Object.keys(SLOT.outputs).should.eql(ANGLES.map(function (A) { return 'a' + A; }).concat([ 'cutters_a145', 'cutters_a137' ]));
+	});
+
+	ANGLES.forEach(function (A) {
+		var Q = Object.assign({ alpha : A }, S);
+		it('is a closed 2-manifold of genus 2 whose exact volume is the closed form, to 1e-6, at alpha = ' + A + ' @slow', function () {
+			this.timeout(budget(60000));
+			var r = new Graph().evaluate(SLOT, { output : 'a' + A });
+			var m = r.result.mesh.checkClosedManifold();
+			m.closedManifold.should.be.true();
+			m.genus.should.equal(2); // the window, and the slot through the brace into it
+			var V = ShellBuilder.volume(ShellBuilder.fromResult(r.result, { tolerance : 1e-4 }), 8), E = expectedSlot(Q);
+			Math.abs(V - E).should.be.below(E * 1e-6);
+		});
+	});
+
+	// the causes, each on its own, on the union of the window and the slot
+	it('traces each branch of the window\'s corner with the slot\'s rounded end once, never back onto itself, at alpha = 145', function () {
+		this.timeout(budget(30000));
+		var r = new Graph().evaluate(SLOT, { output : 'cutters_a145' });
+		var m = r.result.mesh.checkClosedManifold();
+		m.closedManifold.should.be.true();
+		m.genus.should.equal(0);
+		var branches = r.result.curves.filter(function (c) { return !c.trim && c.solids[0] == 0 && c.solids[1] == 1; });
+		branches.length.should.be.above(0);
+		branches.forEach(function (c) {
+			var P = c.curve.points;
+			if (!c.curve.closed) Vec.dist(P[0], P[P.length - 1]).should.be.above(1e-6);
+			for (var i = 0; i + 2 < P.length; i++) {
+				var a = Vec.sub(P[i + 1], P[i]), b = Vec.sub(P[i + 2], P[i + 1]);
+				Vec.dot(a, b).should.be.above(-0.866 * Vec.norm(a) * Vec.norm(b)); // no turn back past 150 degrees
+			}
+		});
+	});
+
+	it('cuts the window\'s rounded corner where the slot\'s end passes its tangent line by 1.7e-3 mm, at alpha = 137', function () {
+		this.timeout(budget(30000));
+		var r = new Graph().evaluate(SLOT, { output : 'cutters_a137' });
+		var m = r.result.mesh.checkClosedManifold();
+		m.closedManifold.should.be.true();
+		m.genus.should.equal(0);
+		// the slot's tips: the ends of its branches with the window at mid-width, z = w / 2, where its rounded end is
+		// farthest out; each 1.7e-3 mm from the window's edge between its side on the brace and its corner
+		var branches = r.result.curves.filter(function (c) { return !c.trim && c.solids[0] == 0 && c.solids[1] == 1; });
+		var edges = r.result.curves.filter(function (c) { return c.trim && c.solids[0] == 0 && c.solids[1] == 0; });
+		var toEdges = function (p) { var best = Infinity; edges.forEach(function (e) { for (var k = 1; k < e.curve.points.length; k++) {
+			var a = e.curve.points[k - 1], ab = Vec.sub(e.curve.points[k], a), x = Math.max(0, Math.min(1, Vec.dot(Vec.sub(p, a), ab) / Vec.dot(ab, ab)));
+			best = Math.min(best, Vec.dist(p, Vec.add(a, Vec.mul(x, ab))));
+		} }); return best; };
+		var tips = [];
+		branches.forEach(function (c) { [ c.curve.points[0], c.curve.points[c.curve.points.length - 1] ].forEach(function (p) {
+			if (Math.abs(p[2] - S.w / 2) < 1e-9 && !tips.some(function (q) { return Vec.dist(p, q) < 1e-9; })) tips.push(p);
+		}); });
+		tips.length.should.equal(2); // one at each end of the slot
+		tips.forEach(function (p) { toEdges(p).should.be.within(1e-3, 3e-3); });
+		// each tip is a vertex of a triangle of the window's faces and of one of the slot's
+		var V = r.result.mesh.vertices, T = r.result.mesh.triangles, faces = r.result.faces;
+		tips.forEach(function (p) {
+			var solids = {};
+			T.forEach(function (tri, k) { if (tri.some(function (v) { return Vec.dist(V[v], p) < 1e-9; })) solids[faces[r.result.faceOf[k]].solid] = true; });
+			Object.keys(solids).sort().should.eql([ '0', '1' ]);
+		});
+	});
+});

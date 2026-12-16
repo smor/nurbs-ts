@@ -21,6 +21,7 @@ import { ProfileOffset } from "../solid/ProfileOffset.js";
 import { Wall } from "./Wall.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { Canonical, type Affine, type CanonicalForm, type CanonicalShape } from "./Canonical.js";
 import { Sketches, type ModelMeasure, type ModelSketch, type ModelSketchProfile, type ModelSketchReport, type SolvedSketch } from "./Sketches.js";
 
 // |cos| of the angle between a plane's two axes above which they are not at right angles (Model.skewed): 1e-9 is an
@@ -122,6 +123,17 @@ export interface ModelDocument {
     // of faces it cannot prove (`IntersectionCertificate`; default false)
     certify? : boolean;
 }
+
+/** A leaf of a preview tree: the feature's name behind its transforms ("T/box"), its shape in its own frame, and the map from that frame to the model's. */
+export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine }
+
+/**
+ * A feature's solid as what a preview draws without computing it (#497): its operands, and the Boolean expression over
+ * them as a structure. Or, when a preview cannot be drawn by formula, why, and the feature at fault.
+ */
+export type ModelPreview =
+    | { leaves : Array<ModelPreviewLeaf>, form : CanonicalForm, parameters : { [name : string] : number }, unsupported? : undefined }
+    | { unsupported : string, feature : string };
 
 // What a model regenerates to: the solid, its faces' persistent names, the verdict, and what was rebuilt.
 export interface ModelResult {
@@ -262,12 +274,18 @@ export class ModelError extends Error {
 }
 
 export class Model {
+    /**
+     * The most operands a preview tree takes (`previewTree`): past it the tree is refused as it is walked. A GPU
+     * preview needs at least four uniform vectors an operand, and WebGL 2 promises 224 (`PreviewPlans`), so a tree
+     * past this bound could not be drawn anyway.
+     */
+    public static readonly PREVIEW_LEAVES = 64;
 
     private cache = new Map<string, unknown>();
 
-    // Regenerates a document. The model keeps what it built, so evaluating an edited document rebuilds only what
-    // the edit changed.
-    public evaluate( given : ModelDocument ) : ModelResult {
+    // A document made ready to build: its parameters' values, its switches resolved, its sketches' profiles and its
+    // offsets written out, a round as the output lifted over its transforms; and how a value and a point are read.
+    private prepared( given : ModelDocument ) {
         if (given.version !== 1) throw new Error( "Model: unknown document version " + String( given.version ) );
         if (given.features?.[given.output] == null) throw new Error( `Model: the output "${given.output}" is not a feature` );
         const solved = new Map<string, SolvedSketch>();
@@ -285,8 +303,118 @@ export class Model {
             if (!Array.isArray( p ) || p.length != 3) throw new Error( `Model: ${what} must be a point [x, y, z]` );
             return [num( p[0], what + "[0]" ), num( p[1], what + "[1]" ), num( p[2], what + "[2]" )];
         };
+        if (doc.features[doc.output] == null) throw new Error( `Model: the output "${doc.output}" is not a feature` );
+        return { doc, params, chosen, solved, num, point };
+    }
+
+    /**
+     * The document's solid as a preview tree, without building anything (#497): the leaves in the order of the Boolean
+     * that `evaluate` runs (a union's and an intersection's operands in order, a difference's `from` then its
+     * cutters), each with its canonical shape and its placement (the transforms it went through, composed), and the
+     * expression over them as a structure. No solid is built, no Boolean is run and no entry of the cache changes its
+     * result (a sketch solved on the way is kept, as `evaluate` would keep it), so the exact result is the same with
+     * and without a preview.
+     *
+     * A tree a GPU preview cannot decide by formula gives `unsupported`, with the reason in plain words and the
+     * feature: a leaf that is not a box, a cylinder, a prism or the catalogue's cone; a round, a shell or a lattice.
+     * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
+     */
+    public previewTree( given : ModelDocument ) : ModelPreview {
+        const { doc, params, num, point } = this.prepared( given );
         const features = doc.features;
-        if (features[doc.output] == null) throw new Error( `Model: the output "${doc.output}" is not a feature` );
+        const leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
+        class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
+        const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
+        // a feature's form; what refuses it is reported as `evaluate` reports it (`Model.failure`)
+        const walk = (id : string, matrix : Affine, seen : Array<string>) : CanonicalForm => {
+            const f = own( features, id );
+            if (f == null) throw new Error( `Model: unknown feature "${id}"` );
+            if (seen.includes( id )) throw new Error( `Model: feature "${id}" depends on itself` );
+            try {
+                return form( id, f, matrix, seen );
+            } catch (e) {
+                if (e instanceof Unsupported) throw e;
+                throw Model.failure( e, { feature : id, type : f.type } );
+            }
+        };
+        const form = (id : string, f : ModelFeature, matrix : Affine, seen : Array<string>) : CanonicalForm => {
+            // (each leaf gets its own copy of the placement, so that a caller who changes one changes no other leaf and no
+            // later preview; and the operands are counted as they come, so that a graph that reuses a subgraph many
+            // times is refused before its expansion grows, not after)
+            const leaf = (shape : CanonicalShape) : number => {
+                if (leaves.length >= Model.PREVIEW_LEAVES) throw new Unsupported( `the part has more than ${String( Model.PREVIEW_LEAVES )} operands, too many for a preview on the GPU`, id );
+                return leaves.push( { name : id, shape : shape, matrix : Canonical.affine( matrix ) } ) - 1;
+            };
+            switch (f.type) {
+                case "box": {
+                    const a = Canonical.triple( point( f.min, "min" ) ), b = Canonical.triple( point( f.max, "max" ) );
+                    if (!(b[0] > a[0] && b[1] > a[1] && b[2] > a[2])) throw new Error( "Model: a box's max must exceed its min on every axis" );
+                    // (its divisions are read as `evaluate` reads them, so an expression that fails refuses the preview too)
+                    if (f.divs != null) num( f.divs, "divs" );
+                    return leaf( { kind : "box", min : a, max : b } );
+                }
+                case "cylinder": {
+                    const a = Canonical.triple( point( f.from, "from" ) ), b = Canonical.triple( point( f.to, "to" ) );
+                    if (Vec.dist( a, b ) == 0) throw new Error( "Model: a cylinder's ends must differ" );
+                    if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
+                    return leaf( { kind : "cylinder", from : a, to : b, radius : positive( num( f.radius, "radius" ), "a cylinder's radius" ) } );
+                }
+                case "prism": {
+                    // the outline as `evaluate` reads it, and refused as `evaluate` refuses it, by the same functions
+                    // (`Model.prism`, then the extrusion's own reading of the profile): corners too flat or too sharp
+                    // to round, rounded corners that overlap along a side, an outline that encloses no area. A
+                    // formula is never given numbers the exact part would not be built from.
+                    const prism = Model.prism( f, num );
+                    Extrusion.loops( prism.profile );
+                    return leaf( { kind : "prism", outline : prism.outline, height : prism.height } );
+                }
+                case "primitive": {
+                    if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
+                    // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
+                    const v = Catalog.values( "cone", Model.primitiveValues( f.values, num ) );
+                    const value = (name : string) : number => {
+                        const x = own( v, name );
+                        if (x == null) throw new Error( `Catalog: "cone" has no parameter "${name}"` );
+                        return x;
+                    };
+                    return leaf( { kind : "cone", radius : value( "radius" ), top : value( "top radius" ), height : value( "height" ) } );
+                }
+                case "transform": {
+                    const M = Canonical.affine( Model.matrix( f, num, point ) );
+                    // (leaves are named as `evaluate` names them: the outermost transform first)
+                    const before = leaves.length, inner = walk( f.of, Canonical.compose( matrix, M ), seen.concat( id ) );
+                    leaves.forEach( (l, k) => { if (k >= before) l.name = id + "/" + l.name; } );
+                    return inner;
+                }
+                case "union": case "intersection": case "difference": {
+                    const ids = f.type == "difference" ? [f.from].concat( f.minus ) : f.of;
+                    if (ids.length == 0) throw new Error( `Model: "${id}" has no operands` );
+                    return { op : f.type, of : ids.map( k => walk( k, matrix, seen.concat( id ) ) ) };
+                }
+                case "round": case "shell": case "lattice":
+                    throw new Unsupported( `a ${f.type} is not drawn by a preview: it waits for the exact part`, id );
+                default:
+                    throw new Unsupported( `a ${f.type} has no formula for a preview yet`, id );
+            }
+        };
+        try {
+            const whole = walk( doc.output, Canonical.IDENTITY, [] );
+            for (const l of leaves) {
+                if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${doc.output}"; place a copy with a transform` );
+                names.add( l.name );
+            }
+            return { leaves : leaves, form : whole, parameters : { ...params } };
+        } catch (e) {
+            if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
+            throw e;
+        }
+    }
+
+    // Regenerates a document. The model keeps what it built, so evaluating an edited document rebuilds only what
+    // the edit changed.
+    public evaluate( given : ModelDocument ) : ModelResult {
+        const { doc, params, chosen, solved, num, point } = this.prepared( given );
+        const features = doc.features;
 
         // hashes, depth first, with cycles caught
         const hashes = new Map<string, string>(), visiting = new Set<string>();
@@ -327,11 +455,7 @@ export class Model {
             try {
                 v = make();
             } catch (e) {
-                const message = e instanceof Error ? e.message : String( e );
-                const where = { feature : id, type : features[id]?.type };
-                const error = e instanceof ModelError && e.feature != null ? e
-                    : message.startsWith( "Model:" ) ? new ModelError( message, where, e instanceof Error ? (e as { cause? : unknown }).cause : undefined )
-                    : new ModelError( `Model: building "${id}" failed: ${message}`, where, e );
+                const error = Model.failure( e, { feature : id, type : features[id]?.type } );
                 this.cache.set( key, new ModelFailure( error ) );
                 built.add( id );
                 throw error;
@@ -959,8 +1083,8 @@ export class Model {
                 // an exact extrusion (`Extrusion`): caps that are planes trimmed by the outline, so any simple polygon
                 // will do and a Boolean does not depend on where a fan's centre falls (#99). (`center`, the point the
                 // caps fanned from before, is no longer read.)
-                const pts = Model.outline( f, num ), h = positive( num( f.height, "height" ), "a prism's height" );
-                return Extrusion.solid( Model.outlineProfile( pts ), h );
+                const prism = Model.prism( f, num );
+                return Extrusion.solid( prism.profile, prism.height );
             }
             case "extrude": {
                 const s = Extrusion.solid( Model.spec( f.profile ), num( f.height, "height" ), f.z == null ? 0 : num( f.z, "z" ),
@@ -1038,6 +1162,25 @@ export class Model {
             at = c.out;
         }
         return { outer : { kind : "path", start : corners[0].out, segments } };
+    }
+
+    // A prism as it is built: its outline resolved, its height (refused unless positive) and its exact profile, with
+    // the refusals of `outlineProfile`. The one reading of a prism, for the exact part (`primitive`) and for its
+    // preview (`previewTree`), so that neither accepts an outline the other refuses.
+    private static prism( f : Extract<ModelFeature, { type : "prism" }>, num : (v : ModelValue, what : string) => number ) : { outline : Array<[number, number, number]>, height : number, profile : ProfileSpec } {
+        const outline = Model.outline( f, num ), height = num( f.height, "height" );
+        if (!(height > 0)) throw new Error( "Model: a prism's height must be positive" );
+        return { outline : outline, height : height, profile : Model.outlineProfile( outline ) };
+    }
+
+    // What a feature's failure is reported as, by `evaluate` and by `previewTree` alike: the error itself when it
+    // names its feature already, the model's own refusal with the feature it is about, and a failure from inside the
+    // kernel as the failure of building that feature, with the kernel's error as its cause.
+    private static failure( e : unknown, where : { feature : string, type? : string } ) : ModelError {
+        const message = e instanceof Error ? e.message : String( e );
+        return e instanceof ModelError && e.feature != null ? e
+            : message.startsWith( "Model:" ) ? new ModelError( message, where, e instanceof Error ? (e as { cause? : unknown }).cause : undefined )
+            : new ModelError( `Model: building "${where.feature}" failed: ${message}`, where, e );
     }
 
     // a prism's outline, resolved: [x, y, r] per point (r 0 for a sharp corner)

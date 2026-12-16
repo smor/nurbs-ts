@@ -11,12 +11,12 @@ boundaries and how they would map to packages, so new code respects them now.
 | `geom` | object wrappers (`NurbsCurve`, `NurbsSurface`, …) | core, eval |
 | `solid` | B-reps, surface/surface intersection, Booleans, fillets (new edges and own edges, `BrepEdges`), triangle meshes, makeability checks, implicit solids and lattices (`Implicit`), differential growth (`Growth`), parameterised primitive solids (`solid/primitives/`: `Profile`, `Profiles`, `Polyhedra`, `Primitives`, `Catalog`, and the Grasshopper-style builders `Nodes`), and the edges and seams of a Boolean result as lines (`FaceEdges`) | core, eval |
 | `recipes` | parametric objects (vessels, mug, appliance, …) | core, eval, solid |
-| `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`) | core, eval, solid |
+| `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`); a part's preview tree, the canonical solids' membership by formula (`Canonical`) and the plan a drawing adapter draws a preview from, with its GLSL (`PreviewPlans`, #497) | core, eval, solid |
 | `io` | file formats: STEP export of B-rep results (`Step`) | core, eval, solid |
 | `view` | `Inspect`, display data for curves, surfaces, B-reps and meshes, and `ViewScene`, which writes such a view as a scene | core, eval, solid, scene |
 | `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, how .glb and .gltf files are written and read (`Scenes`), and the shelf's layout of parts, written as each part node's translation (`Shelf`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
 | `engine` | the graph engine: evaluates documents for a page, a worker or a Node script through a typed message protocol (`Engine`, `EngineClient`, `Meshes`; [engine.md](engine.md)). It emits scenes (`Parts`) | core, eval, solid, model, scene |
-| `playground/`, `viewer/` | single-file web apps (three.js) | the library |
+| `playground/`, `viewer/` | single-file web apps, drawn through `@nurbs-ts/draw-three` | the library, the drawing adapter |
 | `experimental` | parked work that no model, recipe or app uses yet: `IGA` (isogeometric analysis). Not in `src/index.ts`; import it by path (`dist/experimental/IGA.js`) | core, eval |
 
 Dependencies only point down this table: no folder imports from one below it.
@@ -39,7 +39,8 @@ Dependencies only point down this table: no folder imports from one below it.
 9. **scene**: `scene/`. What is shown, as glTF 2.0 data ([scene.md](scene.md)), and the shelf's layout of parts
    (`Shelf`). It depends on nothing but nurbs's `core/Fdlibm` (one function of it, for a colour), so it can serve any app,
    and no engine or view code.
-10. **apps**: the playground, the viewer and the editor, which depend on everything above and on three.js.
+10. **apps**: the playground, the viewer and the editor, which depend on everything above and draw through the drawing
+    adapter (`@nurbs-ts/draw-three`), the only module that imports three.js.
 
 ## The workspace packages (#319)
 
@@ -53,7 +54,7 @@ section 4).
 |---|---|---|---|
 | `@nurbs-ts/constraints` | `packages/constraints` | the solving core shared by sketches, joints (#152) and rigging (#313), with no geometry ([constraints.md](constraints.md)): expression trees with exact derivatives, exact elimination of merges and fixes with its register, Levenberg–Marquardt with minimum-norm steps, the soft constraint of dragging, a result that names each constraint (#320); the diagnosis by SVD: freedom, displacements and flexions, dependent groups, rigid parts (#321) | nothing |
 | `@nurbs-ts/sketch` | `packages/sketch` | the 2D sketch: since #322, sketch v0 (points, segments, circles, arcs, the constraints and dimensions of the word table, recorded orientations, checks, missing dimensions; [sketch.md](sketch.md)). Planned: 2D constructions, arrangement, named regions, SVG | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
-| `@nurbs-ts/draw-three` | `packages/draw-three` | the drawing adapter (#195): the only module that imports three.js. `createDrawing( host, options )` gives a `Drawing` that the apps drive with plain data (parts as typed arrays, looks, previewed values, labels, a camera as numbers) and that hands back plain data (a pick, a sphere, an RGBA picture): today's WebGL renderer, environment, grid, orbit controls, looks with their shader code, previews and picking, moved from the editor as they were. The editor draws through it since 03-03; the viewer and the playground follow in 03-04 | `three` (its own dependency; the root's `dependencies` stay `cdt2d` and `robust-in-sphere`) |
+| `@nurbs-ts/draw-three` | `packages/draw-three` | the drawing adapter (#195): the only module that imports three.js. `createDrawing( host, options )` gives a `Drawing` that the apps drive with plain data (parts as typed arrays, looks, previewed values, labels, a camera as numbers) and that hands back plain data (a pick, a sphere, an RGBA picture): today's WebGL renderer, environment, grid, orbit controls, looks with their shader code, previews and picking, moved from the editor as they were; and `createStage( canvas, options )`, the viewer's and the playground's view (surfaces with the viewer's shadings or a clear-coated material, lines and points, a light that follows the camera or a sun with soft shadows, a pick that returns a triangle), moved from those apps as it was; and `createPreview( canvas, options )`, the GPU preview (#497, [scene.md](scene.md), "The GPU preview"): a part's operands drawn from their display meshes and resolved per pixel by a shader that arrives as text in the plan (`PreviewPlans` of `model`), so the adapter still reads no library file. The editor draws through it since 03-03, the viewer and the playground since 03-04 | `three` (its own dependency; the root's `dependencies` stay `cdt2d` and `robust-in-sphere`) |
 
 How the sketch reaches the kernel without a cycle. The kernel's `model` will import the sketch (the sketch node, #323),
 and the sketch needs `core` and `eval`, so neither can be a package the other installs. Until `core` and `eval` move into
@@ -79,8 +80,13 @@ What covers the packages, from the start:
 * The specs in `packages/<name>/test/*.cjs` run in both gates and in `npm test` (test/README.md).
 * The drawing adapter's specs (#195) draw in headless Chrome (test/README.md, "The drawing specs need Google Chrome"):
   `packages/draw-three/test/testDrawThree.cjs` draws the same data through the adapter and through a frozen copy of main's
-  drawing at 5fd6d79 (`packages/draw-three/test/legacy/`, which must not change), and holds each pair to the owner's pixel
-  rule (a); `test/testAppsDraw.cjs` does the same with the editor's real build; `testDrawNode.cjs` checks with the
+  drawing at 5fd6d79 (`packages/draw-three/test/legacy/`, which must not change but for the one exception its README records, #468), and holds each pair to the owner's pixel
+  rule (a); `test/testAppsDraw.cjs` does the same with each app's real build: the editor's beside the frozen copy, the
+  viewer's and the playground's beside the same app built with main's `main.ts` at 1247db4 (kept byte for byte as
+  `legacy/<app>.main.ts.txt`, a text file so that the linters leave main's code as it was; `packages/draw-three/test/support/apps.cjs`
+  builds both), the viewer through its shadings, fields and a grid of picks; `test/testAppsFrame.cjs` and
+  `test/testPlaygroundStl.cjs` hold the viewer's and the playground's cameras and the STL bytes to main's, to the bit;
+  `testDrawNode.cjs` checks with the
   TypeScript checker that no exported type of the package refers to a three.js declaration. Known limit: coverage does not
   count the package yet, because its code runs only in Chrome, which c8 does not see (it is not counted as uncovered
   either: c8 counts the files a Node test loads). Counting it from Chrome's precise coverage is the follow-up named on #195.
@@ -111,6 +117,17 @@ TypeScript sees the packages' **sources** (the owner's decision of 2026-12-14 on
 (`../../../dist/core/…`) find `src/core/…` while `dist/` is not built. So lint, `npm run typecheck`, `audit:tools` and an
 editor need nothing built, and a fresh `npm ci && npm run gate:fast` passes. `tsconfig.json` emits nothing. Not chosen:
 building before lint in `gate:fast`.
+
+The limit of that choice: once `dist/` exists, the kernel import finds it first, so a checkout that keeps an older
+`dist/` type-checks the packages against the older kernel (#463: the nightly's worktree read the night before's
+`Fit`, and typecheck and `audit:tools` failed on `packages/sketch/src/Spline.ts`). The packages keep importing
+`dist/` because that path is the same from `packages/sketch/src` and from `packages/sketch/dist`, so it works at run
+time too (above). `gate:full` therefore builds first. Three other paths still read an older `dist/` the same way, and
+can show a false red: `gate:fast` (lint and
+`audit:tools` run before its build), typed lint (`eslint.config.js`'s `projectService` on `packages/*/src`), and the
+`pre-commit` hook (typecheck and lint, no build: it can also pass a commit that a fresh build fails, which
+`gate:fast`'s build then catches before the push). After a pull that adds a kernel API a package uses, run
+`npm run build` (or delete `dist/`) first.
 
 The build alone reads declarations, because tsc writes into `dist/` only files taken from `src/` (a package's source in
 the program is an error, TS6059): `tsconfig.build.json` maps the self-references to `build/lib/<name>`, the copies
@@ -150,8 +167,7 @@ lists no `@nurbs-ts/*` package. A consumer needs a module resolution that reads 
     `test/support/editorSplit.cjs`, phase 2's independent reference for the scene's vertices and normals, rebuilt with
     three's `computeVertexNormals`, a test oracle that is never shipped (D-35 of #195).
   * `notYetMoved`: an app file that a later pull request moves onto the adapter, with that pull request's plan. This
-    part may only shrink: `npm run ratchets` refuses a file added to it. Since 03-03 the editor imports no three.js and
-    is not on it; `viewer/main.ts` and `playground/main.ts` are, for 03-04.
+    part may only shrink: `npm run ratchets` refuses a file added to it. It is empty since 03-04: no app imports three.js.
 
   A named file that is missing, or imports no three.js any more, is refused by name, so the list cannot rot into a wider
   rule.

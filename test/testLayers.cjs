@@ -354,6 +354,6 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 		var r = child.spawnSync(process.execPath, [ 'scripts/check-layers.mjs' ], { cwd : root, encoding : 'utf8', env : env });
 		r.status.should.equal(0, r.stdout + r.stderr);
 		r.stdout.should.containEql('Layering: every import in src/ and packages/ follows docs/packages.md.');
-		r.stdout.should.containEql('three.js: imported only by the drawing adapter and the 4 files named in scripts/three-imports.json (2 not yet moved).');
+		r.stdout.should.containEql('three.js: imported only by the drawing adapter and the 2 files named in scripts/three-imports.json (0 not yet moved).');
 	});
 });

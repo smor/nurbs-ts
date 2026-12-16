@@ -95,9 +95,10 @@ trims; OpenCascade.js and rhino3dm hand out fixed meshes.
    trims, optional float64 (`KHR_accessor_float64`), and lets one node hold the exact solid beside its mesh. #293 reads
    its state again before #254 is planned and checks that it carries what this plan needs: rational patches, trims,
    edge curves, the u, v of each vertex, the point-in-face structure (#253), and whether its float64 rules fit our
-   tolerances. The scene's readers and writers pass an extension's fields through untouched today
-   ([scene.md](../scene.md)), but they refuse an accessor of a component type they do not know, so a file that uses
-   float64 accessors is refused until #254 reads them.
+   tolerances. **Built (#254, after the owner's decision of 2026-12-16 on #293 to follow the draft as it stands):** the
+   scene writes a part's B-rep as `KHR_brep` in doubles beside its mesh, the (u, v) of each corner and each triangle's
+   B-rep face, and reads them back; rational Bézier patches are split from the surfaces when read, and the point-in-face
+   structure is built from the UV curves ([scene.md](../scene.md), "Exact NURBS data").
 3. In the three.js adapter (#195, milestone 1's phase 3), which reads the glTF scene: exact curves (#255), exact
    shading (#256). #254 also lists GPU evaluation and trimming references added on 10 December 2026 (Krishnamurthy et
    al. 2007 and 2009; Guthe, Balázs and Klein 2005), with tessellation by WebGPU compute at the current zoom. This plan
@@ -105,6 +106,51 @@ trims; OpenCascade.js and rhino3dm hand out fixed meshes.
    roadmap decided on 30 November 2026.
 4. The pixel test (#257), on #169.
 5. The spike (#258), then exact faces (#259), then closed seams (#260).
+
+## Grid density (#251)
+
+Built in `src/eval/GridDensity.ts`, with no GPU:
+
+* `bezierPatches(surface)` splits a clamped NURBS surface into rational Bézier patches by knot insertion, in double
+  precision. It refuses knot vectors that are not clamped, and an inner knot repeated more than the degree.
+* `spacing(patch, eps)` gives the steps of a uniform grid, each cell cut into two right triangles, that stays within
+  `eps` of the patch, and `error`, the proven distance at the grid's own steps. It takes the better of two proven
+  bounds, each taken over the patch cut in 4 x 4 pieces (Bernstein bounds tighten under subdivision):
+  * Zheng and Sederberg's bound on the homogeneous second derivatives (2000, Theorem 4). All pieces are taken about
+    the whole patch's centre and radius, because the theorem needs one origin for a triangle that may cross pieces.
+    Its `error` comes from the bounds at tolerance 0, which hold for any distance;
+  * the same theorem with denominator 1 on the point's own second derivatives. Their `w^3` multiples are polynomials,
+    bounded by their Bernstein coefficients (Filip, Magedson and Markot, 1986).
+
+  The second bound exists because the first is loose on a cylinder's side (17 times with the 4 x 4 pieces, about 100
+  without them): the weights vary along the circle and the points along the straight line, so the homogeneous mixed
+  derivative is not zero although the side is straight.
+* `screenTolerance(box, view)` is ETER's half pixel in object space, for a patch's camera-space box.
+
+**What is bounded:** the distance between each triangle and the piece of surface over it, both ways. Zheng and
+Sederberg compare the surface with the triangle under a fractional-linear parameterization (their equation 10), so for
+a rational patch the distance at equal (u, v) can be larger. A fresh review measured it 35 to 94 times the bound on
+patches with uneven weights, while the distance to the triangle stayed within the bound.
+
+Measured on 2026-12-15 (`test/testGridDensity.cjs`): the largest distance from the surface to its triangles (exact
+closest points), against the proven error. The other direction, from the triangle to the surface by projection, is
+also within the error everywhere.
+
+| Surface | Largest distance / eps | Proven error / largest distance |
+|---|---|---|
+| Cylinder | 0.82 | 1.13 |
+| Cone | 0.80 | 1.24 |
+| Sphere | 0.36 | 2.62 |
+| Torus | 0.39 | 2.77 |
+| A rounded box's faces | 0.36 to 0.82 | at most 2.80 |
+| Tulip lamp's faces | 0.60 to 0.89 | at most 2.92 |
+
+A sphere 20 units in front of a 1280 x 720 camera stays within 0.140 px of its grid, both ways.
+
+**Limits.**
+* Nothing is said about cracks between patches of different density (ETER's and WATER's subject, #259).
+* A weight that is not positive is refused.
+* The screen bound assumes a perspective projection centred on the view axis.
 
 ## Risks and odds
 
