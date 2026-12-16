@@ -29,6 +29,8 @@ import { arrived, haveOf, kept, refined, shelfChanges, shelfErrors } from "./rep
 import type { Mesh, Part } from "./replies.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { viewLabel, tokens as previewTokens } from "./previews.js";
+import { createGpuPreview } from "./gpuPreview.js";
+import type { GpuPreview } from "./gpuPreview.js";
 
 declare const WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
@@ -166,6 +168,11 @@ function noteTime( ms : number ) {
     const m = [...times].sort( (a, b) => a - b )[Math.floor( times.length / 2 )];
     if (liveMode && m > 250) liveMode = false; else if (!liveMode && m < 120) liveMode = true;
 }
+// The GPU preview (#497, editor/gpuPreview.ts): drawn over the 3D view while a gesture lasts and rebuilds wait for its
+// release, until the exact result of the released values arrives. Made by the view; told of the gesture by the edits, and of
+// the exact result by the engine's listener. `gpuShownListener` keeps the page's "Preview" and its waiting readouts in step,
+// `gpuRefusedListener` says once why no preview can be drawn
+let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
 const typicalMs = () => times.length ? [...times].sort( (a, b) => a - b )[Math.floor( times.length / 2 )] : 0;
 // what each evaluation was of, to offer the last buildable state back
 const sent = new Map<number, string>();
@@ -671,7 +678,10 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         const theme = new MutationObserver( retheme );
         theme.observe( document.documentElement, { attributes : true, attributeFilter : ["data-theme"] } );
         three.current = { draw, pieces : new Map(), setPreviews };
-        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); draw.dispose(); };
+        // the GPU preview, laid over this drawing and drawn from its camera (made on the first slow gesture)
+        gpu = createGpuPreview( { draw, host : el, doc : evalDoc, output : () => { const s = shownNode(); return s == "" ? undefined : solidRef( s ); },
+            color : () => plainLook().color, onShown : v => gpuShownListener( v ), onRefused : r => gpuRefusedListener( r ) } );
+        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; draw.dispose(); };
     }, [] );
     // frames the solid (from the front right and above) or the shelf (from the front)
     const fit = ( draw : Drawing, of : "solid" | "shelf" ) => {
@@ -876,6 +886,10 @@ function App() {
     const [result, setResult] = useState<Result | null>( null );
     const [tab, setTab] = useState<"params" | "graph" | "model">( Object.values( G().nodes ).some( n => n.type == "number" ) ? "params" : "graph" );
     const [holding, setHolding] = useState( false );
+    // the GPU preview is on the view: "Preview" shows on it, and the readouts wait for the exact part
+    const [gpuShown, setGpuShown] = useState( false );
+    // the reasons already said for drawing no GPU preview, once each per document opened
+    const gpuTold = useRef( new Set<string>() );
     const [menuAt, setMenuAt] = useState<{ id : string, x : number, y : number } | null>( null );
     const [parts, setParts] = useState<Map<string, Part>>( new Map() );
     const [shelfMode, setShelfMode] = useState( false );
@@ -891,7 +905,7 @@ function App() {
     // every edit of the document goes through changed (or reload, for a whole new document), which records an undo step
     const changed = ( key? : string ) => { setTick( x => x + 1 ); setEdges( toEdges() ); setNodes( ns => ns.map( n => ({ ...n, data : {} }) ) ); record( key ?? null ); evaluate(); };
     const reload = ( fit = true ) => {
-        if (fit) forgetSession();
+        if (fit) { forgetSession(); gpuTold.current.clear(); }
         if (fit) { fitWanted = true; setParts( new Map() ); heldParts.clear(); heldSolid = null; setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null ); }
         FAILURE = null;
         setNodes( toNodes() ); setEdges( toEdges() ); setTick( x => x + 1 ); evaluate();
@@ -901,6 +915,9 @@ function App() {
     const undo = () => restore( history.undo() ), redo = () => restore( history.redo() );
     useEffect( () => {
         listener = r => {
+            // the exact result of the latest values takes the GPU preview off (one of older values, with a newer request
+            // still to come, leaves it on)
+            if (!pending) gpu?.exact();
             setResult( r );
             // the wire an evaluation failed at is drawn failed (only when it changes: new edges forget which are selected)
             const failure = r.ok ? null : r.failure ?? null;
@@ -920,6 +937,8 @@ function App() {
         setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null );
         evaluate();
         historyListener = () => setTick( x => x + 1 );
+        gpuShownListener = setGpuShown;
+        gpuRefusedListener = r => { if (!gpuTold.current.has( r )) { gpuTold.current.add( r ); tell( `No GPU preview while dragging: ${r}`, 8000 ); } };
         // the focus on a wire shows its type chip (React Flow draws no focus event for edges, so the page's is read)
         const focusIn = ( e : FocusEvent ) => setFocusEdge( (e.target as Element | null)?.closest?.( ".react-flow__edge" )?.getAttribute( "data-id" ) ?? null );
         const focusOut = () => setFocusEdge( null );
@@ -1062,9 +1081,19 @@ function App() {
     // a sketch's parameter set on its card goes to its document unless the node overrides it (editor/sketch.ts, #323)
     const setValue = ( id : string, k : string, v : ModelValue ) => setInput( G().nodes[id], k, v );
     const edit : Edit = {
-        preview : ( id, k, v ) => { setValue( id, k, v ); if (liveMode) evaluate(); },
+        // (rebuilds on release: the GPU preview draws each value instead, when the gesture began one)
+        preview : ( id, k, v ) => { setValue( id, k, v ); if (liveMode) evaluate(); else gpu?.change(); },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
-        holding : on => setHolding( on ),
+        // a gesture whose rebuild waits for its release: the GPU preview is drawn while it lasts (not on the shelf, which
+        // shows every output). Once released, the commit's evaluation replaces it; a gesture that changed nothing sends
+        // none, and takes it off at once
+        holding : on => {
+            setHolding( on );
+            if (SHELF) return;
+            if (on) { gpu?.begin(); return; }
+            gpu?.release();
+            queueMicrotask( () => { if (!busy && !pending) gpu?.exact(); } );
+        },
         menu : ( id, at ) => setMenuAt( { id, ...at } ),
         locate : id => { void flow.fitView( { nodes : [{ id }], duration : 300, maxZoom : 1.2 } ); },
         params : result?.params ?? {},
@@ -1126,7 +1155,7 @@ function App() {
                     <button onClick={() => void openDialog()}>Open…</button>
                     <button onClick={() => void save()} title="Save the graph file (it is also kept in this browser as you work)">Save</button>
                     {!inViewer() && <button onClick={() => void share()} title="Copy a link that holds the whole graph: whoever opens it gets this graph and its parameters">Share link</button>}
-                    <button onClick={() => void downloadStl()} title="Download the shown part as STL for printing (on the shelf: every part), meshed within 0.02 mm of its exact faces">STL</button>
+                    <button onClick={() => void downloadStl()} disabled={gpuShown} title="Download the shown part as STL for printing (on the shelf: every part), meshed within 0.02 mm of its exact faces">STL</button>
                     <button aria-pressed={shelfMode} onClick={() => { setShelf( !shelfMode ); fitWanted = true; evaluate(); }}
                         title="Show every output of the graph at once, side by side">Shelf</button>
                     <button aria-pressed={big} onClick={() => setBig( !big )} title="A larger 3D view">Large view</button>
@@ -1146,11 +1175,13 @@ function App() {
             <aside className={"side" + (tab == "params" ? " customizing" : "")}>
                 <div className="view3d">
                     <Viewport result={result} parts={parts} shelfMode={shelfMode} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
+                    {gpuShown && <div className="gpu-badge" role="status" title="Drawn by the GPU from the part's operands, before the part is computed: it has no volume, no verdict and nothing to export">Preview</div>}
                     {hovered && (hovered.kind == "piece" ? <PieceCard name={hovered.name} x={hovered.x} y={hovered.y} />
                         : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />
                         : <div className="piece-card face" style={{ left : hovered.x + 14, top : hovered.y + 14 }} role="tooltip">face <b>{hovered.name}</b></div>)}
                 </div>
-                <div className="readout" aria-live="polite">
+                <div className={"readout" + (gpuShown ? " waiting" : "")} aria-live="polite" aria-busy={gpuShown}>
+                    {gpuShown && <p className="gpu-wait">Preview: the volume, the verdict and the STL wait for the exact part.</p>}
                     {holding && <p className="hold-hint">Release to rebuild{typicalMs() > 0 ? ` (about ${typicalMs() < 1000 ? Math.round( typicalMs() / 100 ) / 10 : Math.round( typicalMs() / 1000 )} s)` : ""}</p>}
                     {unbuildable && lastGood != null && lastGood != JSON.stringify( DOC ) &&
                         <p className="back-good"><button type="button" onClick={backToGood}>Back to the last buildable values</button></p>}
