@@ -106,15 +106,21 @@ export function start(P) {
 	$('pv-live-lead').textContent = 'Drag a slider: the picture below is drawn by your device\'s GPU from the part\'s operands (' + L.name + ', output "' + L.output + '", ' + L.file + ' at ' + L.commit.short
 		+ '). Each change computes the operands\' places and sizes and nothing else: no solid is built, no Boolean is run, and the exact part is not built on this page. Drag the picture to turn it.';
 	box.prepend(canvas);
+	const graph = new Graph(), inputs = inputsOf(L.doc), values = {};
+	for (const i of inputs) values[i.id] = i.value;
 	let view;
 	try {
 		view = createPreview(canvas, { maxPixelRatio: 2, fov: FOV, color: '#8fa7bf', background: '#ffffff', dim: DIM });
 	} catch (e) {
-		status.textContent = 'This browser gave no WebGL 2 context, so the live preview cannot draw here (' + (e && e.message ? e.message : e) + '). The pictures above still hold.';
+		// the sliders are still shown, greyed, so that the reader sees what the panel would do, and why it cannot here
+		status.textContent = 'This browser gave no WebGL 2 context, so the live preview cannot draw here (' + (e && e.message ? e.message : e) + '). Open this page in a browser that has WebGL 2 (Chrome, Safari or Firefox opened directly, outside an app). The pictures above still hold.';
+		status.classList.add('bad');
+		for (const i of inputs) {
+			const r = i.range;
+			panel.append(el('div', { className: 'cfg-row pv-row' }, el('label', { textContent: i.label }), el('input', { type: 'range', min: String(r.min), max: String(r.max), step: String(r.step), value: String(i.value), disabled: true })));
+		}
 		return null;
 	}
-	const graph = new Graph(), inputs = inputsOf(L.doc), values = {};
-	for (const i of inputs) values[i.id] = i.value;
 	const cam = { yaw: -2.4, pitch: 0.6, center: [ 0, 0, 0 ], radius: 50 };
 	let plan = null, dirty = true, fitted = false, lastFrame = null, dragging = false, changes = 0;
 	const last = { cost: null, tree: 0, plan: 0, draw: 0, error: null };

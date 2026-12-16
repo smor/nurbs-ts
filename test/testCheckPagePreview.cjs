@@ -115,4 +115,32 @@ describe('check pages: the GPU preview band (#497)', function () {
 			if (browser) await chrome.close(browser);
 		}
 	});
+
+	var stored = function (band) { return band.data.live; };
+
+	it('in a browser that gives no WebGL context, the live panel still shows every slider, greyed, and says why it cannot draw', async function () {
+		var band = await B.previewBand({ root : ROOT, live : LIVE });
+		var html = B.page({ commit : band.data.live.commit, before : null, docs : [], preview : band.data }, { title : 'Preview test' }, undefined, null, null, band.script);
+		// a browser without WebGL, as some apps' web views are: every WebGL context is refused before the page runs
+		var refuse = '<script>(function(){ var g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k) { return /webgl/i.test(k) ? null : g.apply(this, arguments); }; })();</script>';
+		var file = path.join(dir, 'page-no-webgl.html'), browser = null;
+		fs.writeFileSync(file, html.replace(/<head>/i, '<head>' + refuse));
+		try {
+			browser = await chrome.chrome();
+			var page = await chrome.page(browser, url.pathToFileURL(file).href);
+			var seen = null;
+			for (var k = 0; k < 200 && seen === null; k++) {
+				var s = await page.value('(function(){ var r = Array.from(document.querySelectorAll("#pv-inputs input[type=range]")); return r.length ? { sliders : r.length, disabled : r.filter(function (x) { return x.disabled; }).length, status : document.getElementById("pv-status").textContent } : null; })()');
+				if (s !== null) seen = s; else await new Promise(function (r) { setTimeout(r, 25); });
+			}
+			should(seen).not.equal(null, 'no slider was shown');
+			var inputs = Object.keys(stored(band).doc.nodes).filter(function (id) { return stored(band).doc.nodes[id].type === 'number'; }).length;
+			seen.sliders.should.be.above(0);
+			seen.sliders.should.be.belowOrEqual(inputs);
+			seen.disabled.should.equal(seen.sliders);
+			seen.status.should.match(/no WebGL 2 context/);
+		} finally {
+			if (browser) await chrome.close(browser);
+		}
+	});
 });
