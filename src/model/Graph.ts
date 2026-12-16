@@ -221,6 +221,12 @@ const SKETCH_TYPE : GraphNodeType = { title : "Sketch", category : "sketch",
     inputs : { plane : SKETCH_PLANE },
     outputs : { regions : "region", sketch : "sketch", report : "text" } };
 
+// node types removed while the formats are a draft (#229), with the way to convert a document that still has one: the
+// unknown-type error says it, so an old file or an editor autosave says how to come back
+const REMOVED_TYPES = new Map<string, string>( [
+    ["freeform/vessel", "it was removed by #416: convert the document with `node scripts/convert-vessels.mjs <file.json>`"],
+] );
+
 /**
  * Why a graph could not be evaluated, and where, for a caller to report (#68 A6):
  * * `stage`: "document" (the document as a whole: its version, a top-level key, an output, a `set`), "node" (a node's
@@ -867,8 +873,9 @@ export class Graph {
             // a sketch's type is made from its document: its parameters are inputs, what it publishes outputs
             if (n.type == "sketch") types[id] = Graph.sketchType( n, id );
             else if (n.sketch != null) throw new Error( `Graph: node "${id}" has "sketch", which only a sketch node has` );
-            const t = types[id] ?? Graph.REGISTRY[n.type];
-            if (t == null) throw new Error( `Graph: node "${id}" has an unknown type "${n.type}"` );
+            const t = types[id] ?? (Object.prototype.hasOwnProperty.call( Graph.REGISTRY, n.type ) ? Graph.REGISTRY[n.type] : undefined);
+            const removed = REMOVED_TYPES.get( n.type );
+            if (t == null) throw new Error( `Graph: node "${id}" has an unknown type "${n.type}"` + (removed != null ? "; " + removed : "") );
             types[id] = t;
             for (const k of Object.keys( n.in ?? {} )) if (t.inputs[k] == null) { here( { node : id, type : n.type, port : k } ); throw new Error( `Graph: node "${id}" (${n.type}) has no input "${k}"` ); }
             if (Graph.isParam( t )) {

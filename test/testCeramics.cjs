@@ -136,6 +136,10 @@ describe('vessel sections: a sketch turned by Revolve profile (#416)', function 
 		doc.nodes.v_ware.in.of.should.equal('@v');
 		buildable(new Graph().evaluate(doc));
 		CV.convertDocument(doc).should.equal(0);
+		// an old document (a file, an editor autosave) is refused with the way to convert it
+		(function () { Graph.compile({ version : 2, nodes : { v : { type : 'freeform/vessel', in : {} } }, outputs : { v : '@v' } }); }).should.throw(/node "v" has an unknown type "freeform\/vessel"; it was removed by #416: convert the document with `node scripts\/convert-vessels\.mjs <file\.json>`/);
+		// an unknown type that was never ours gets no hint, whatever its name
+		(function () { Graph.compile({ version : 2, nodes : { v : { type : 'constructor', in : {} } }, outputs : { v : '@v' } }); }).should.throw(/has an unknown type "constructor"$/);
 		// a vessel whose points are wired cannot be converted
 		(function () { CV.convertDocument({ version : 2, nodes : { v : { type : 'freeform/vessel', in : { outer : '@p' } } } }); }).should.throw(/the vessel "v" has its outer wired/);
 		// an input left out takes the removed node's default (a cavity), one written empty stays empty, and an empty
