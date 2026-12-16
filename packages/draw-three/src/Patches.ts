@@ -86,7 +86,11 @@ export function packPatches( surfaces : ReadonlyArray<PatchSurface> ) : PatchPac
         const cut = patchesOf( s, origin );
         if (cut == null) { faces.push( 0, 0, 0, 0, 0, 0, 0, 0 ); continue; }
         faces.push( points.length / 4, cut.us.length - 1, cut.vs.length - 1, breaks.length, s.degreeU, s.degreeV, 1, 0 );
-        points.push( ...cut.points ); breaks.push( ...cut.us, ...cut.vs );
+        // appended one by one: a large face (degree 7, 24 spans each way: 147,456 numbers) passed as arguments would
+        // pass the engine's limit on a call's arguments
+        for (const x of cut.points) points.push( x );
+        for (const x of cut.us) breaks.push( x );
+        for (const x of cut.vs) breaks.push( x );
         packed++;
     }
     return { origin, points : Float32Array.from( points ), faces : Float32Array.from( faces ), breaks : Float32Array.from( breaks ), packed };
@@ -100,14 +104,18 @@ function patchesOf( s : PatchSurface, origin : [number, number, number] ) : { po
     if (s.knotsU.length != nu + p + 1 || s.knotsV.length != nv + q + 1) return null;
     const us = distinctOf( s.knotsU, p ), vs = distinctOf( s.knotsV, q );
     if (us == null || vs == null) return null;
-    // the breaks go to the GPU in single precision: two knots that round to one would make a span of no length there
-    const apart = ( k : Array<number> ) => k.every( ( x, i ) => i == 0 || Math.fround( x ) > Math.fround( num( k, i - 1 ) ) );
+    // the breaks go to the GPU in single precision: each must stay finite, and two knots that round to one would make a
+    // span of no length there
+    const apart = ( k : Array<number> ) => k.every( ( x, i ) => Number.isFinite( Math.fround( x ) ) && (i == 0 || Math.fround( x ) > Math.fround( num( k, i - 1 ) )) );
     if (!apart( us ) || !apart( vs )) return null;
     // the net, homogeneous, about the origin: point (i, j) at (i * nv + j) * 4 (rows in u, as the scene lists them)
+    // The weights are scaled by their largest (the surface does not change when every weight is scaled alike), so that
+    // tiny weights do not round to 0 in single precision
+    let wMax = 0;
+    for (let k = 0; k < nu * nv; k++) { const w = num( s.weights, k ); if (!(w > 0) || !Number.isFinite( w )) return null; wMax = Math.max( wMax, w ); }
     const h : Array<number> = [];
     for (let k = 0; k < nu * nv; k++) {
-        const w = num( s.weights, k );
-        if (!(w > 0) || !Number.isFinite( w )) return null;
+        const w = num( s.weights, k ) / wMax;
         for (let j = 0; j < 3; j++) {
             const x = num( s.points, 3 * k + j );
             if (!Number.isFinite( x )) return null;
@@ -130,6 +138,8 @@ function patchesOf( s : PatchSurface, origin : [number, number, number] ) : { po
     for (let a = 0; a + 1 < us.length; a++) for (let b = 0; b + 1 < vs.length; b++)
         for (let i = 0; i <= p; i++) for (let j = 0; j <= q; j++) for (let c = 0; c < 4; c++) out.push( at( a * p + i, b * q + j, c ) );
     if (NU != (us.length - 1) * p + 1 || NV != (vs.length - 1) * q + 1) return null;
+    // what the GPU will read, in single precision: finite coordinates, and weights still above 0
+    for (let i = 0; i < out.length; i++) { const x = Math.fround( num( out, i ) ); if (!Number.isFinite( x ) || (i % 4 == 3 && !(x > 0))) return null; }
     return { points : out, us, vs };
 }
 
@@ -171,7 +181,8 @@ export function patchEval( pack : PatchPack, face : number, u : number, v : numb
     // a pole or a collapsed edge, as the shader tests it (Tolerances.ts)
     if (!(len > 0) || len * len <= EXACT_POLE_SINE2 * E * G || E <= EXACT_POLE_RATIO2 * G || G <= EXACT_POLE_RATIO2 * E) return null;
     const N = n.map( x => x / len );
-    const L = dot( Suu, N ), M = dot( Suv, N ), NN = dot( Svv, N ), det = E * G - F * F;
+    // E G - F^2 is |S_u x S_v|^2, taken from the cross product: the subtraction of near-equal numbers is avoided
+    const L = dot( Suu, N ), M = dot( Suv, N ), NN = dot( Svv, N ), det = len * len;
     return { point : S as [number, number, number], normal : N as [number, number, number], mean : (L * G - 2 * M * F + NN * E) / (2 * det), gauss : (L * NN - M * M) / det };
 }
 

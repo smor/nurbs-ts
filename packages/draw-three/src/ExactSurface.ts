@@ -134,7 +134,8 @@ bool exactAt( float faceIn, vec2 uv, out vec3 normal, out float mean ) {
     if ( dot( c, c ) <= EXACT_POLE_SINE2 * E * G || E <= EXACT_POLE_RATIO2 * G || G <= EXACT_POLE_RATIO2 * E ) return false;
     normal = normalize( c );
     float L = dot( Suu, normal ), M = dot( Suv, normal ), N = dot( Svv, normal );
-    mean = ( L * G - 2.0 * M * F + N * E ) / ( 2.0 * ( E * G - F * F ) );
+    // E G - F^2 is |S_u x S_v|^2: taken from the cross product, with no subtraction of near-equal numbers
+    mean = ( L * G - 2.0 * M * F + N * E ) / ( 2.0 * dot( c, c ) );
     return true;
 }
 `;

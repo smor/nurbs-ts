@@ -146,15 +146,16 @@ describe('exact shading (#256)', function () {
 			var K = kernelAt(S, u, v);
 			if (K == null) continue;
 			var drawn = octDecode(u16(normals[o], normals[o + 1]) * 2 - 1, u16(normals[o + 2], normals[o + 3]) * 2 - 1);
+			var mesh = octDecode(u16(before[o], before[o + 1]) * 2 - 1, u16(before[o + 2], before[o + 3]) * 2 - 1);
 			if (!same) {
 				// a pixel on a face's border is not judged, but its stripes tell its neighbours how near an edge they are
-				var nb = dot(K.n, drawn) < 0 ? [-K.n[0], -K.n[1], -K.n[2]] : K.n;
+				var nb = dot(K.n, mesh) < 0 ? [-K.n[0], -K.n[1], -K.n[2]] : K.n;
 				tAt[y * W + x] = zebraT(x, y, nb); tOn[y * W + x] = 1;
 				continue;
 			}
-			var mesh = octDecode(u16(before[o], before[o + 1]) * 2 - 1, u16(before[o + 2], before[o + 3]) * 2 - 1);
-			// the kernel's normal, turned to the side the drawing chose (the mesh's, outwards)
-			var n = dot(K.n, drawn) < 0 ? [-K.n[0], -K.n[1], -K.n[2]] : K.n;
+			// the kernel's normal, turned to the mesh normal's side (outwards), not to the drawn one's: a drawing that turned
+			// its normal the wrong way fails the angle, and the curvature's sign
+			var n = dot(K.n, mesh) < 0 ? [-K.n[0], -K.n[1], -K.n[2]] : K.n;
 			var a = Math.acos(Math.min(1, dot(n, drawn))) * 180 / Math.PI, aBefore = Math.acos(Math.min(1, Math.abs(dot(n, mesh)))) * 180 / Math.PI;
 			worst = Math.max(worst, a); worstBefore = Math.max(worstBefore, aBefore); inside++;
 			// where the surface point at the drawn (u, v) lands on the screen, against the pixel's centre: the (u, v) is the

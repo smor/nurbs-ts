@@ -145,7 +145,8 @@ Tiller A5.1) and packs them into three float textures (control points about the 
 fragment shader (`ExactSurface.ts`) finds the patch under the pixel's interpolated (u, v), evaluates it with its first
 and second derivatives, and takes the unit normal of S_u x S_v, turned to the eye, and the mean curvature. The lit
 materials get it after three.js's own normal (and after a look's own change of the shader); the view keeps its exact
-materials and uniforms for its whole life, so a new part changes only the uniforms' values and compiles nothing; `Drawing.shading` also offers reflection lines (`zebra`), the mean
+uniforms, its analysis material and the plain material's exact copy for its whole life, so a new part changes only
+the uniforms' values there (a part's looks still get new materials, compiled again, as before #256); `Drawing.shading` also offers reflection lines (`zebra`), the mean
 curvature (`curvature`: red where the part bulges, blue where it is hollow) and three data pictures for tests
 (`normals`, `parameters`, `faces`, read with `toImage`). `testDrawExact.cjs` holds the drawn normal of every pixel inside
 a face to the kernel's within 0.1 degree at 1x and 50x (measured: 0.008 degree, against 8.9 degrees for the mesh normals

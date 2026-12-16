@@ -8,11 +8,11 @@ var fs = require('fs'), path = require('path'), url = require('url');
 // cylinder, its point, unit normal, mean and Gaussian curvature must equal the kernel's (Eval.rationalSurfaceDerivatives,
 // second order, with the first and second fundamental forms), and the sphere's and cylinder's curvatures their radius'.
 // It refuses what the shader cannot evaluate (degree over 7, unclamped or decreasing knots, a weight not above 0, two
-// knots that single precision rounds to one), and
+// knots that single precision rounds to one, a knot it cannot hold), but packs weights too small for it by scaling them alike, and
 // those faces keep their mesh normals.
 var ROOT = path.join(__dirname, '..', '..', '..');
-var lib = require(path.join(ROOT, 'dist', 'index.js'));
-var P;
+// the kernel (the root build, `npm run build`) and the packer (packages/draw-three/dist), loaded when a test of this spec runs
+var lib, P;
 
 var dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
 var cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
@@ -85,7 +85,7 @@ var partOf = function (file, g2) {
 
 describe('exact surfaces packed for the GPU (#256)', function () {
 	this.timeout(120000);
-	before(async function () { P = await import(url.pathToFileURL(path.join(ROOT, 'packages', 'draw-three', 'dist', 'Patches.js')).href); });
+	before(async function () { lib = require(path.join(ROOT, 'dist', 'index.js')); P = await import(url.pathToFileURL(path.join(ROOT, 'packages', 'draw-three', 'dist', 'Patches.js')).href); });
 
 	it('packs the sphere and the cylinder exactly: the curvatures are their radius\'', function () {
 		var r = compare([sphere, cylinder]);
@@ -126,9 +126,16 @@ describe('exact surfaces packed for the GPU (#256)', function () {
 		var zero = Object.assign({}, flat, { weights : flat.weights.map(function (w, i) { return i == 2 ? 0 : w; }) });
 		// two inner knots that single precision rounds to one
 		var merged = Object.assign({}, flat, { countV : 4, knotsV : [0, 0, 0.5, 0.50000001, 1, 1], points : flat.points.concat(flat.points), weights : flat.weights.concat(flat.weights) });
-		var pack = P.packPatches([high, flat, unclamped, falling, zero, merged]);
+		// a break that single precision cannot hold
+		var huge = Object.assign({}, flat, { knotsV : [0, 0, 1e40, 1e40] });
+		var pack = P.packPatches([high, flat, unclamped, falling, zero, merged, huge]);
 		pack.packed.should.equal(1);
-		[0, 2, 3, 4, 5].forEach(function (f) { pack.faces[8 * f + 6].should.equal(0); should(P.patchEval(pack, f, 0.5, 0.5)).equal(null); });
+		[0, 2, 3, 4, 5, 6].forEach(function (f) { pack.faces[8 * f + 6].should.equal(0); should(P.patchEval(pack, f, 0.5, 0.5)).equal(null); });
 		should.exist(P.patchEval(pack, 1, 0.5, 0.5));
+		// every weight scaled alike, so small that single precision would hold 0: the same surface, packed and evaluated alike
+		var tiny = Object.assign({}, flat, { weights : flat.weights.map(function (w) { return w * 1e-50; }) }), both = P.packPatches([flat, tiny]);
+		both.packed.should.equal(2);
+		var a = P.patchEval(both, 0, 0.3, 0.6), b = P.patchEval(both, 1, 0.3, 0.6);
+		for (var k = 0; k < 3; k++) { Math.abs(a.point[k] - b.point[k]).should.be.below(1e-5); Math.abs(a.normal[k] - b.normal[k]).should.be.below(1e-6); }
 	});
 });

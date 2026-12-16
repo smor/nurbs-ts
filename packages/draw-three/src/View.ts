@@ -262,7 +262,11 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
                 const clear = renderer.getClearColor( new THREE.Color() ), alpha = renderer.getClearAlpha();
                 if (dataPicture) renderer.setClearColor( 0x000000, 0 );
                 renderer.clear();
+                // a data picture holds the solid's numbers only: the previews, the shelf and the labels are left out of it
+                const shown = [previewGroup, shelf, labelGroup].map( o => o.visible );
+                if (dataPicture) for (const o of [previewGroup, shelf, labelGroup]) o.visible = false;
                 renderer.render( scene, camera );
+                [previewGroup, shelf, labelGroup].forEach( ( o, i ) => { o.visible = shown[i] ?? o.visible; } );
                 renderer.readRenderTargetPixels( target, 0, 0, w, h, raw );
                 renderer.setRenderTarget( null ); renderer.setClearColor( clear, alpha );
                 target.dispose();
