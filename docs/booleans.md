@@ -60,7 +60,12 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      interpolation takes the short way across periodic seams.
    * **Run to the edge.** A branch that leaves a face through one of its edges gets an exact end vertex there.
      It is found by Newton's method on that edge's isocurve against the other surface. The branch on the
-     neighbouring face computes the same point from its side, and the two ends are joined.
+     neighbouring face computes the same point from its side, and the two ends are joined. The vertex is the nearest
+     crossing ahead of the end, where the branch runs on, never one behind it (unless it lies within a fiftieth of the
+     search's reach, where it moves the end in place). A branch shorter than about two steps (a slot's rounded end
+     crossing a window's rounded corner on the batten bracket at alpha 144 and 145, 0.8 mm traced in one step of
+     0.9 mm, #284) can have the side it started from nearer its far end than the side it runs out at; put there, its
+     far end folded the branch back onto itself, and the copy cut the slot's face a second time.
      An edge that lies on the other surface (the two faces touch along it) has no crossing for Newton to find: every
      point of it is one, and the system is singular, exactly or to rounding (where Newton can "converge" anywhere
      along the edge: at 2.7 rad on the turned saddle of the test, 0.19 from the right point). This is decided by the
@@ -73,7 +78,7 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      The ~167 groove's side face and the cone placed at its start are the case: the cutter's slanted side and the
      cone's are one line, so the side face's start edge is a generator of the cone. Without this, the branch's end
      went to the groove's corner, behind its other end, and the solid closed only by luck; with ends behind the branch
-     refused (#436, reverted by #447), the branch stopped 0.02 mm short of the edge and the union was open. A branch that is the edge itself (the two faces along it) ends where
+     refused (#436) and nothing else, the branch stopped 0.02 mm short of the edge and the union was open. A branch that is the edge itself (the two faces along it) ends where
      the edge does, as before.
    * **Split at seams.** Wherever a branch crosses the seam of a periodic face, insert an exact vertex there. It is
      found by Newton's method on the isocurve at the seam against the other surface. A segment with an end at a pole
@@ -611,6 +616,16 @@ parts sharing a face. Three things make them work.
   both samples lie on the same exact line, and only one of them is kept. Test `testBattenBracketBoolean.cjs`, fault 2:
   the bracket's profile less its window and four holes closes at t from 2 to 8, kd = 0.4, rw = 2, L = 50 and 60, with
   its exact volume against the closed form to 1e-6.
+* **A branch just beside a straight edge (#284).** A branch that runs along another one on the same face cuts that
+  face once (two coincident faces crossing a third). "Along" allowed each point 5% of the other's segment, for the arc
+  between its samples. An edge of a solid made from a shell is the image of the straight segment between its samples
+  in its face's parameters, so the arc's way off its chord is known there: the distance from the chord's middle to the
+  image of the parameters' middle, which is nothing on a straight edge. Against such an edge a point now gets only that
+  (plus the snapping distance). On the batten bracket at alpha 137 the slot's rounded end passes the window's corner's
+  tangent line by 1.7e-3 mm: its branches with the corner, 0.13 mm long, lay within 5% of the straight edge between the
+  corner and the window's side on the brace, counted as running along it, and the corner's face was not cut where the
+  slot's faces were. Test `testBattenBracketBoolean.cjs`, fault 3: the profile less its window, slot and end corners
+  closes at alpha 90 to 150, with its exact volume against the closed form to 1e-6.
 * **Short runs along an edge (#120).** Three pockets along an arc, each overlapping the next: where the third one's
   floor meets the first one's side, two corners (the second's and the third's edges crossing that side) lie close
   together, and the branch of the first one's side with the third one's floor has a run of two points between them,
@@ -782,6 +797,17 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
   `certify: true` (a Boolean option, or a model document's flag) runs `IntersectionCertificate.check` (below) on
   every pair of faces that meet. It is off by default because it costs a fraction of a second per pair. Pairs it
   leaves unresolved, near tangency, are where a missed loop could still hide.
+* **An edge whose chord crosses a face its exact curve misses (#284).** The faces of a solid made from a shell are
+  trimmed by the polyline of their edges' samples in their parameters, and the face's boundary between two samples is
+  the image of that chord. Where another face passes between a curved edge and its chord, the two disagree. On the
+  batten bracket at alpha 144 (the full sample of PR #285, defaults otherwise), the slot's top meets its rounded end
+  along an edge sampled every 0.44 mm, 0.009 mm off its chords, and that edge passes 0.004 mm outside the rim of
+  screw J's countersink top: the chord crosses the top, the exact edge does not. The chord's point, kept where
+  Newton's method on the three faces finds their meeting point outside the top's face, became a corner on the top,
+  and the top was not cut there, so the part opens. Dropping that point instead leaves the stretch of the slot's top
+  between the chord and the exact edge, where the countersink's side crosses it, outside the top's trims, so the
+  part opens all the same. It needs a face's boundary that follows its exact edge, not its chords. 143.5, 143.8,
+  144.2 and 144.5 close, and so does every whole degree from 90 to 150 but 144.
 * **Small loops** are found from collinear normal points. The normal cones that select their candidate cells are
   sampled; the certificate's cones are rigorous, and could replace them.
 * **Every face is trimmed NURBS.** Blends and corner patches are faces like the operands' faces: `cornerUV` gives

@@ -43,7 +43,7 @@
       "src/recipes/Appliance.ts": 24,
       "src/recipes/BooleanObjects.ts": 36,
       "src/recipes/FreeformVessel.ts": 11,
-      "src/scene/Scene.ts": 210,
+      "src/scene/Scene.ts": 203,
       "src/solid/Brep.ts": 264,
       "src/solid/BrepBoolean.ts": 1082,
       "src/solid/BrepEdges.ts": 72,

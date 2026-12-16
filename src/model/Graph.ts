@@ -18,7 +18,7 @@ import type { MeshTolerance } from "../solid/ShellMesher.js";
 import type { TriMesh } from "../solid/TriMesh.js";
 import type { ProfileSegmentSpec, ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
-import type { ModelDocument, ModelFeature, ModelPoint, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
+import type { ModelDocument, ModelFeature, ModelPoint, ModelPreview, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
 import { Wires } from "./Wires.js";
 import { WireValues } from "./WireValues.js";
 import type { WireCurve, WirePlaneDefinition, WireSurface } from "./WireValues.js";
@@ -536,13 +536,30 @@ export class Graph {
             nodes[id] = Graph.isNumber( t ) || valued ? "parameter" : f == null ? "unused" : f.built ? "built" : "cached";
         }
         // an integer node's value is whole (an expression may give a number that is not): checked once the parameters are known
-        for (const [id, n] of Object.entries( doc.nodes )) {
-            const v = r.parameters[id];
-            if (n.type == "integer" && !Number.isSafeInteger( v ))
-                throw new GraphError( `Graph: "${id}.value" takes an integer, but it is ${v}; give a whole number`, "node", { node : id, type : "integer", port : "value" } );
-        }
+        Graph.wholeIntegers( doc, r.parameters );
         const looked = looks.length == 0 ? {} : { looks : Graph.looksOf( looks, model, r.faceNames, r.parameters ) };
         return this.withMesh( { ...r, model : model, output : options.output ?? Object.keys( doc.outputs )[0], nodes : nodes, ...looked }, options );
+    }
+
+    /**
+     * The preview tree of a graph document's output (`Model.previewTree`, #497): its operands and the Boolean expression
+     * over them, or why a preview cannot be drawn by formula. Nothing is built and no Boolean is run.
+     */
+    public previewTree( doc : GraphDocument | ModelDocument, options : GraphOptions = {} ) : ModelPreview {
+        if (doc.version === 1) return this.model.previewTree( doc );
+        const tree = this.model.previewTree( Graph.compileTyped( doc, options ).model );
+        // an integer node's value is whole, as `evaluate` checks it: a preview is never drawn at values the exact part refuses
+        if (tree.unsupported == null) Graph.wholeIntegers( doc, tree.parameters );
+        return tree;
+    }
+
+    // Refuses an integer node whose value, once the parameters are known, is not whole (an expression may give one).
+    private static wholeIntegers( doc : GraphDocument, parameters : { [name : string] : number } ) : void {
+        for (const [id, n] of Object.entries( doc.nodes )) {
+            const v = parameters[id];
+            if (n.type == "integer" && !Number.isSafeInteger( v ))
+                throw new GraphError( `Graph: "${id}.value" takes an integer, but it is ${String( v )}; give a whole number`, "node", { node : id, type : "integer", port : "value" } );
+        }
     }
 
     /**

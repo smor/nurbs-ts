@@ -145,6 +145,53 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
   <p class="meta" id="cfg-size"></p>
 </section>
 <!--/configurator-->
+<!--preview-->
+<style>
+.pv-pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,30em),1fr));gap:24px 32px;margin:12px 0 20px}
+.pv-pair h4{font-size:16px;margin:0 0 6px;font-weight:600}
+.pv-pair .two-up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.pv-pair figure{margin:0}
+.pv-pair canvas.pv-pic{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:4px;background:#fff}
+.pv-pair figcaption{font-size:13px;color:var(--mute);margin-top:2px}
+.pv-pair .count{margin:6px 0 0;font-size:15px}
+.pv-pair .count.changed{background:var(--chg);color:var(--bad);font-weight:600;padding:2px 6px;border-radius:4px}
+.pv-plate{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 24px;align-items:start}
+@media(min-width:900px){.pv-plate{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.pv-stage{position:sticky;top:8px}}
+@media(max-width:899px){.pv-stage{position:sticky;top:0;z-index:2;background:var(--bg);padding-top:6px;border-bottom:1px solid var(--rule)}#pv-view{height:34vh!important;min-height:180px!important}}
+#pv-view{position:relative;height:min(52vh,460px);min-height:240px;border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:#fff;touch-action:none}
+#pv-view canvas{display:block;width:100%;height:100%}
+#pv-tag{position:absolute;left:8px;top:6px;font-size:14px;font-weight:600;letter-spacing:.04em;color:#5b6675;background:rgba(255,255,255,.8);padding:1px 8px;border-radius:10px;pointer-events:none}
+.pv-row{display:grid;grid-template-columns:minmax(0,1fr) 5.5em;gap:2px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}
+.pv-row label{grid-column:1/-1;font-size:15px}
+.pv-row input[type=range]{width:100%;min-height:44px;accent-color:var(--ok)}
+.pv-row output{text-align:right;font-variant-numeric:tabular-nums}
+#pv-status{min-height:1.5em;margin:6px 0;font-size:14px;color:var(--mute)}
+#pv-status.bad{color:var(--bad);font-weight:600}
+#pv-read{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:8px 0;font-size:14px}
+#pv-read dt{color:var(--mute)}
+#pv-read dd{margin:0;font-variant-numeric:tabular-nums}
+</style>
+<section class="band" id="preview-band" data-toc="GPU preview">
+  <h2>The GPU preview: the part drawn before it is computed</h2>
+  <div id="pv-pictures-block">
+    <p id="pv-pictures-lead"></p>
+    <div class="pv-pairs" id="pv-pictures"></div>
+  </div>
+  <div id="pv-live-block">
+    <h3>Live: drag a slider</h3>
+    <p id="pv-live-lead"></p>
+    <div class="pv-plate">
+      <div class="pv-stage">
+        <div id="pv-view"><span id="pv-tag">Preview</span></div>
+        <p id="pv-status" role="status"></p>
+        <dl id="pv-read"></dl>
+        <div class="chips"><button type="button" id="pv-fit">Fit the part in the picture</button></div>
+      </div>
+      <div id="pv-inputs"></div>
+    </div>
+  </div>
+</section>
+<!--/preview-->
 <section class="band" id="viewer-band">
 <!--parts-->
   <h2>Turn the parts</h2>
@@ -543,6 +590,9 @@ if (C.gate) {
 <!--configurator-->
 __CONFIGURATOR__
 <!--/configurator-->
+<!--preview-->
+__PREVIEW__
+<!--/preview-->
 <!--scene-file-->
 <script>__VIEWER__</script>
 <script>

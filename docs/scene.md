@@ -85,6 +85,9 @@ Our own data sits inside any `extras` under the single key `"nurbs-ts"`, so that
 | a part's node | `part` | `true` |
 | a part's mesh | `looks` | the looks, as the engine sends them |
 | a part's mesh | `cornerNormals` | every triangle corner's exact normal, as the corners where it is not, bit for bit, the NORMAL of the corner's vertex: `corners`, the index of an accessor of their corner numbers (UNSIGNED_INT, increasing; corner `3t + k` is corner `k` of triangle `t` in the order of the part's index), and `normals`, the index of an accessor of their normals (VEC3 float32, (0, 0, 0) where the engine found none). `{}` when every corner's normal is its vertex's. Every other corner's exact normal is its vertex's NORMAL |
+| a part's mesh | `cornerUV` | with the exact data (#254): the corners whose (u, v) is not, bit for bit, their vertex's `_NURBS_UV` (a vertex on a closed surface's seam, shared by both sides), as `cornerNormals` does: `corners` and `uvs` (VEC2 float32) |
+| a part's mesh | `brepFaces` | with the exact data (#254): the index of an accessor of each triangle's face of the part's B-rep (UNSIGNED_INT, one per triangle in the order of the part's index), whose surface its corners' (u, v) are on. A face name does not tell it: two faces can share one (#122) |
+| a part's BrepArray | `faceNames`, `edgeTolerance` | with the exact data (#254): each B-rep face's name (as the mesh's face names), and the index of an accessor of each edge's own tolerance (DOUBLE) |
 | a primitive | `role` | `"faces"`, `"edges"` or `"seams"` |
 | a line material | `role` | `"edges"` or `"seams"` |
 | a look's material | `look` | the look's id |
@@ -303,8 +306,113 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 
 ## Exact NURBS data
 
-The scene holds meshes, edges and seams, not the exact surfaces. Exact NURBS data is not in this phase (D-24 on #194).
-Issue #254 (milestone 5) is to carry it, following Khronos's proposed **KHR_brep**
-([KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), a draft opened on 2026-12-08: B-rep data on nodes,
-the tessellated mesh an approximation of it), in the room that `extensions` and `extras` leave: a scene that carries
-the extension today passes through every reader and writer here untouched, as the section "What passes through" says.
+A part can carry its exact solid beside its mesh (#254): `Parts.of( id, r, mesh, lines, { shell : graph.shellOf( r ) } )`,
+with a mesh packed with `{ uv : true }` (`Meshes.view` or `Meshes.analysis`). Nothing else changes: a part made without it
+writes no KHR_brep, no (u, v) and no new extras, and the engine does not send it yet (the exact curves and shading of #255 and
+#256 will read it). It follows Khronos's draft **KHR_brep** as it stands (the owner's decision of 2026-12-16 on #293;
+[KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), draft of 2026-12-08, with
+`KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`), written by `src/scene/Brep.ts`:
+
+* **The B-rep.** One BrepArray per part, on the part's node, the node's mesh being "an approximate representation" of it.
+  Two regions, each with one shell: the void and the solid. Each face is used once by each shell, as the draft asks ("each
+  face is referenced by exactly two face-uses"): face-use `u` and face-use `n + u` stand for face `u`, with opposite
+  orientations. A face-use is SAME when the face's normal points into its shell's region, as the draft defines it. Each
+  face's NURBS surface, its loops (outer first) of edge-uses, each with its edge's p-curve in that face as its UV curve;
+  each edge's NURBS curve, range and two vertices; the vertices (all of type POINT). The two uses of an edge are each
+  other's next radial use. The draft lists loops per face but walks them per face-use; this keeps one set of loops, on
+  the face, and the draft's "Requirements" are still TODO.
+* **Doubles.** Every number of the geometry is a 64-bit float (`KHR_accessor_float64`, component type 5130): a reader
+  that rebuilds the solid gets the kernel's numbers (the homogeneous points divided by their weights, as the draft asks).
+  Counts and indices are UNSIGNED_INT, enumerations UNSIGNED_BYTE. `extensionsUsed` lists the four extensions; none is
+  required, so a reader that knows none of them still draws the mesh. `Scenes.array` and every reader here read DOUBLE;
+  the Khronos glTF Validator, which does not know it, warns about each such accessor and finds no error.
+* **(u, v).** Each vertex's parameters on its face's surface as the `_NURBS_UV` attribute (VEC2 float32), the corners that
+  differ in `cornerUV`, and each triangle's B-rep face in `brepFaces` (see the table above). A corner's (u, v) are on its
+  triangle's side of a closed surface's seam, and at a pole (the centre of a turned cap) the collapsed parameter is the
+  mean of its triangle's other corners, so a triangle's (u, v) cover the piece of surface it stands for.
+* **Reading.** `Scenes.parts` gives `brep` (a `SceneBrep`: the same arrays, plain), `uv`, `cornerUV` and `brepFace`.
+  `Parts.toSurface` and `Parts.toCurve` turn a surface or curve back into the kernel's; `Modify.decomposeSurfaceIntoBeziers`
+  and `Modify.decomposeCurveIntoBeziers` split them into the rational Bézier patches and spans a drawing takes (#255). The
+  point-in-face structure (#253) is built from the UV curves when read (`PointInFace`), so the file carries none.
+* **Merging.** `Scenes.merge` joins the BrepArrays and offsets every accessor index in them, and each node's index into them.
+* **Checked by** `test/testSceneBrep.cjs`: on every editor sample and the check-page fixtures, the surfaces, their Bézier
+  patches, the edges and their Bézier spans evaluate to the kernel's to 1e-9 of the part's size (1e-13 or better is
+  measured), and every corner's (u, v) gives its vertex within the view mesh's measured deviation from its faces.
+* **Limits.** One closed shell per part: an open result, a lattice or several shells are not written. The B-rep's one
+  tolerance is the largest of the shell's and its edges'. The view mesh's vertices are within the mesh's deviation of their
+  faces (about 0.1 mm), not on them, so their (u, v) are the nearest points' and give the vertex to that deviation.
+  A face must have loops and an outer loop; a face with none is refused (a full sphere or torus face, which the kernel
+  does not make today), and a reader that does not sort loops takes the first as the outer one, as this writer orders
+  them. A loop's UV curves are head to tail except across a pole, where the surface collapses and the loop is open in
+  (u, v): point-in-face (#253) closes it along the pole. `brepExtent` bounds the vertices and control points, so it holds
+  the solid but is not tight.
+
+## The GPU preview (#497)
+
+A preview shows a part before its Boolean is computed, while a slider moves. **The owner's decision, 2026-12-15** (#497):
+the preview is resolved by the GPU from the operands, with no mesh Boolean.
+
+How it works. `Model.previewTree` (`Graph.previewTree` for a graph) gives the part's operands and its Boolean expression
+as a structure, without building a solid: each operand with its canonical shape (a box, a cylinder, the catalogue's cone,
+a prism with rounded corners) in its own frame, and the transforms it went through, composed. `PreviewPlans.plan` turns
+that into plain data for a drawing: a display mesh per operand, its placement, and GLSL generated from the same packed
+numbers that `Canonical.insidePacked` reads in TypeScript (one source for the formulas, so the shader and the kernel
+cannot drift apart). `createPreview` of `@nurbs-ts/draw-three` draws each operand once, both sides; for each fragment the
+shader asks, by formula, which other operands hold the fragment's point, evaluates the expression with the operand's own
+bit on and off, drops the fragment when the two agree and turns its normal over when the part is on the operand's outside
+(a subtracted tool). The depth buffer keeps the nearest fragment left. It is rasterised: no ray is cast. (Hable and
+Rossignac, "Blister", ACM Transactions on Graphics 24(3), 2005; Rossignac, Fudos and Vasilakis, "Direct rendering of
+Boolean combinations of self-trimmed surfaces", Computer-Aided Design 45(2), 2013.)
+
+What it refuses. A document `evaluate` refuses is refused by `previewTree` too, with the same error (a `ModelError`
+that names the feature): a prism is read by the one function both use, so an outline whose rounded corners overlap
+along a side, a corner too flat or too sharp to round, and an outline that encloses no area never reach a formula. The
+catalogue's cone takes its values through `Catalog.values`, as `Catalog.build` does.
+
+What a slider costs. While the tree keeps its shape (the same kinds of operands, the same expression, prisms with as many
+points), a new plan has the same `key` and `Preview.update` answers `uniforms`: the box, the cylinder and the cone are
+unit meshes sized in the vertex shader, so only numbers change. A prism whose outline changed gets a new display mesh
+(`meshes`); another tree builds the shader again (`program`). A drawing keeps each upload by its
+leaf's `meshKey`; `PreviewPlans.ofMesh` (the exact part drawn by the same pass) keys a mesh by its name and a digest of
+its content, so a second part given under the same name is drawn, and the same part given again is not uploaded again.
+
+What a preview is not. It is a picture: it has no faces to pick, no volume, no verdict and nothing to export. It is drawn
+dimmed (`PreviewOptions.dim`), the app writes the word "Preview" beside it, and measures and exports wait for the exact
+part. Asking for a preview builds nothing and changes no entry of the model's cache: the exact result has the same
+digest with and without it (`test/testPreviewTree.cjs`).
+
+Known limits:
+
+* **Canonical operands only.** A leaf that is not a box, a cylinder, a prism or the catalogue's cone (an extrusion of a
+  profile, a sweep, a lathe, any other catalogue primitive), and a tree with a round, a shell or a lattice, give no
+  preview: `previewTree` answers `unsupported` with the reason and the feature, and the app keeps what it showed. An
+  offset that grows a box or a cylinder is written out as a round, so it gives none either.
+* **The operands are drawn from display meshes**, not from their exact surfaces, until #259 and #260: a bore is a
+  96-sided prism on the screen (0.002 mm off at a radius of 4 mm), a rounded corner is chords within the view's
+  tolerance. Membership of the other operands is exact, by formula.
+* **Coincident faces are decided to half a pixel.** Where two operands share a face (a tool that ends flush with the part
+  instead of passing through it), the fragments of one lie on the boundary of the other and the formula's rounding
+  decides each pixel: the face can show speckles. The exact part has no such limit. Tools that pass through (the
+  bracket's `over`) avoid it.
+* **Single precision on the GPU.** The plan's `rows` and `values` and the leaves' placements are `Float32Array`s, and
+  the shader's point (`vWorld`) is a 32-bit float as well: a float32 carries about 7 digits, so a coordinate is known
+  to its size times 6e-8 (0.000006 mm at 100 mm from the origin, 0.00006 mm at 1 m, 0.06 mm at 1 km). Membership on
+  the GPU is decided to that, not to the 1e-9 of the TypeScript formulas, which work in doubles. For a part of the
+  editor's sizes near the origin this is far under a pixel. A part modelled far from the origin (a bracket 1 km out)
+  would show its cuts' edges jitter by that much, and faces closer together than that are told apart at random; the
+  cure is to draw relative to the part's centre, which is not done yet. The exact part has no such limit.
+* **No antialiasing.** A fragment is kept or dropped whole, so the edges a cut makes are stepped by a pixel.
+* **Uniforms bound the tree.** The operands' numbers are uniforms: WebGL 2 promises a fragment shader 224 vectors, and a
+  plan takes 3 per operand plus its values (the batten bracket, 19 operands: 122). A tree that needs more than
+  `maxVectors` gives no plan, with the count. A data texture would lift the bound.
+* **In the editor, a canvas over the view.** The editor draws the preview during a slow gesture
+  ([visual-programming.md](visual-programming.md), "Slow rebuilds: the GPU preview") on a canvas of its own, laid
+  over the drawing's and drawn from the drawing's camera (`Drawing.currentCamera`), with its own WebGL 2 context.
+  That keeps `@nurbs-ts/draw-three` taking plain data (the editor computes the tree and the plan; the package never
+  imports the kernel) and reuses `createPreview` as the check page uses it; the cost is a second context, made on the
+  first slow gesture. Drawing the preview inside the drawing's own renderer would save it, and is not done yet.
+
+Measured (`test/testPreviewDraw.cjs`, headless Chrome on SwiftShader, 800 by 600): at 5 settings of the batten bracket
+fixture, the preview and the exact part's view mesh, drawn from the same camera, differ on 0.09 % to 0.18 % of the part's
+pixels (33 to 81 pixels of 33,000 to 45,000), all within 2 px of an edge. Frame times are not measured there: SwiftShader
+is a CPU.
