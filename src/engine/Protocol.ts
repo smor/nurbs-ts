@@ -1,5 +1,6 @@
 import type { GraphDocument, GraphResult, GraphValue } from "../model/Graph.js";
 import type { Scene } from "../scene/Scene.js";
+import type { QualityOverride, QualityTask } from "./Quality.js";
 
 /**
  * The version of the engine's message protocol. A page, a worker and a Node script that talk to the same engine agree
@@ -35,6 +36,13 @@ export interface EvaluateRequest {
      * only added).
      */
     have? : { [output : string] : string };
+    /**
+     * What the build is for (`Quality`, #476): it decides which meshes are sent. Default `"editing"`, today's replies.
+     * When it is given, every reply to the request names it.
+     */
+    task? : QualityTask;
+    /** Changes to the task's profile for this request only, after the engine's own (`EngineOptions.quality`). */
+    quality? : QualityOverride;
 }
 
 /** How a solid looks, as a reply carries it: a look's values and the names of the faces it covers. */
@@ -53,6 +61,8 @@ export type ResultReply = {
     kind : "result";
     view : string;
     seq : number;
+    /** The task of the request (`EvaluateRequest.task`), on every reply to a request that names one (#476). */
+    task? : QualityTask;
     ok : true;
     ms : number;
     volume : number;
@@ -93,6 +103,7 @@ export type ResultReply = {
     kind : "result";
     view : string;
     seq : number;
+    task? : QualityTask;
     ok : false;
     error : string;
     /** Where the document failed, when the evaluation says (a `GraphError`): the stage and the node, port or output at fault. */
@@ -110,6 +121,7 @@ export type RefineReply = {
     kind : "refine";
     view : string;
     seq : number;
+    task? : QualityTask;
     refine : true;
     deviation : number | null;
     /**
@@ -141,6 +153,7 @@ export interface DoneReply {
     kind : "done";
     view : string;
     seq : number;
+    task? : QualityTask;
     superseded : boolean;
     /** Why the work stopped, when it failed after a reply had been sent (a view mesh that threw, say). */
     error? : string;
@@ -179,6 +192,10 @@ export interface ExportRequest {
     format : "stl";
     /** The name in the file's header, `<name>, from nurbs-ts` (default: `id`). */
     name? : string;
+    /** What the file is for (`Quality`, #476): its profile's `meshes.print` is the print mesh's tolerance. Default `"export"`. */
+    task? : QualityTask;
+    /** Changes to the task's profile for this request only. */
+    quality? : QualityOverride;
 }
 
 /** Every request the engine takes. */
@@ -192,6 +209,7 @@ export type PartReply = {
     kind : "part";
     view : string;
     seq : number;
+    task? : QualityTask;
     part : string;
     verdict : string;
     looks? : Array<EngineLook>;
@@ -224,6 +242,7 @@ export interface ShelfReply {
     kind : "shelf";
     view : string;
     seq : number;
+    task? : QualityTask;
     /** False when an output failed (`failures`). */
     ok : boolean;
     shelf : true;
@@ -256,6 +275,7 @@ export type FileReply = {
     kind : "file";
     id : string;
     format : "stl";
+    task? : QualityTask;
     ok : true;
     /** The file's bytes. */
     data : ArrayBuffer;
@@ -267,6 +287,7 @@ export type FileReply = {
     kind : "file";
     id : string;
     format : "stl";
+    task? : QualityTask;
     ok : false;
     error : string;
     failure? : EngineFailure;
@@ -285,7 +306,7 @@ export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply |
 export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
     "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
     "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
-    "off", "data", "triangles", "superseded", "values", "scene", "sceneError", "have", "fingerprint", "parts",
+    "off", "data", "triangles", "superseded", "values", "scene", "sceneError", "have", "fingerprint", "parts", "task", "quality",
 ] );
 
 /**

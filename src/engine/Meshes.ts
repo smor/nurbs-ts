@@ -4,6 +4,7 @@ import { ShellBuilder } from "../solid/BrepShell.js";
 import type { TriMesh } from "../solid/TriMesh.js";
 import type { NurbsSurfaceData } from "../core/Data.js";
 import type { Graph, GraphResult } from "../model/Graph.js";
+import type { MeshTolerance } from "../solid/ShellMesher.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { FACE_POLE_TOLERANCE } from "../core/Constants.js";
 
@@ -175,10 +176,11 @@ export class Meshes {
      * @param graph the graph that evaluated `r`
      * @param r the result
      * @param options `reuse`: into working buffers (`PackOptions`)
+     * @param tolerance the view mesh's tolerance (default: the display preset; a quality profile's `meshes.view`, #476)
      */
-    public static view( graph : Graph, r : GraphResult, options : PackOptions = {} ) : ( PackedMesh & { deviation : number | null } ) | null {
+    public static view( graph : Graph, r : GraphResult, options : PackOptions = {}, tolerance : "view" | MeshTolerance = Meshes.DISPLAY ) : ( PackedMesh & { deviation : number | null } ) | null {
         let e;
-        try { e = graph.exportMesh( r, Meshes.DISPLAY ); } catch { return null; }
+        try { e = graph.exportMesh( r, tolerance ); } catch { return null; }
         const proj = new Map<number, ReturnType<typeof ShellBuilder.projector>>(), last = new Map<number, [number, number]>(), done = new Map<string, Array<number>>();
         // each (face, vertex)'s parameters, as the normal's projection found them (#254)
         const uvs = new Map<string, ArrayLike<number>>(), closedOf = new Map<number, [boolean, boolean]>();
@@ -302,10 +304,11 @@ export class Meshes {
      * @param graph the graph that evaluated `r`
      * @param r the result
      * @param name the file's name, for its header
+     * @param tolerance the print mesh's tolerance (default: the print preset; a quality profile's `meshes.print`, #476)
      */
-    public static printStl( graph : Graph, r : GraphResult, name : string ) : { data : ArrayBuffer, triangles : number, deviation : number | null } {
+    public static printStl( graph : Graph, r : GraphResult, name : string, tolerance : "print" | MeshTolerance = "print" ) : { data : ArrayBuffer, triangles : number, deviation : number | null } {
         let m : TriMesh = r.result.mesh, deviation : number | null = null;
-        try { const e = graph.exportMesh( r, "print" ); m = e.mesh; deviation = e.deviation; } catch { /* the analysis mesh, closed too */ }
+        try { const e = graph.exportMesh( r, tolerance ); m = e.mesh; deviation = e.deviation; } catch { /* the analysis mesh, closed too */ }
         return { data : Meshes.stl( m, `${name}, from nurbs-ts` ), triangles : m.triangles.length, deviation };
     }
 }

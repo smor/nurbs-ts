@@ -4,6 +4,7 @@ import { Scenes } from "../scene/Scene.js";
 import type { Scene } from "../scene/Scene.js";
 import { Meshes } from "./Meshes.js";
 import { Parts } from "./Parts.js";
+import type { MeshTolerance } from "../solid/ShellMesher.js";
 
 /** Which of an output's two scenes: the analysis mesh's or the view mesh's. */
 export type KeptKind = "analysis" | "view";
@@ -83,8 +84,8 @@ const sameNumbers = ( a : Float64Array, b : Float64Array ) : boolean => a.length
 // verifying traces of Mokhov, Mitchell and Peyton Jones, "Build Systems a la Carte", ICFP 2018. An output is kept under
 // its name, and a name now given to another node finds another result object, so a renamed or swapped output never takes
 // the old entry's scenes.
-const traceOf = ( kind : KeptKind, name : string, r : GraphResult ) : string =>
-    JSON.stringify( [kind, kind == "view" ? [Meshes.DISPLAY, Meshes.ON_FACE] : null, name, r.faceNames, Parts.looks( r ) ?? null] );
+const traceOf = ( kind : KeptKind, name : string, r : GraphResult, tolerance : MeshTolerance | null ) : string =>
+    JSON.stringify( [kind, kind == "view" ? [tolerance ?? Meshes.DISPLAY, Meshes.ON_FACE] : null, name, r.faceNames, Parts.looks( r ) ?? null] );
 
 /**
  * The scenes of the outputs an engine has sent, per view, so that an edit does not build again the scene of an output it
@@ -165,12 +166,13 @@ export class KeptScenes {
      * @param kind the analysis mesh's scene or the view mesh's
      * @param name the output's name
      * @param r the output's result
+     * @param tolerance the view mesh's tolerance, as `sceneOf` takes it (#476)
      */
-    public fingerprintOf( kind : KeptKind, name : string, r : GraphResult ) : string | null {
+    public fingerprintOf( kind : KeptKind, name : string, r : GraphResult, tolerance : MeshTolerance | null = null ) : string | null {
         const o = this.outputs.get( name );
         if (o == null || o.result !== r.result || o.lattice !== (r.lattice ?? null)) return null;
         const k = o[kind];
-        return k != null && k.trace == traceOf( kind, name, r ) && sameNumbers( k.surfaces, KeptScenes.surfaces( r.result.faces ) ) ? k.fingerprint : null;
+        return k != null && k.trace == traceOf( kind, name, r, tolerance ) && sameNumbers( k.surfaces, KeptScenes.surfaces( r.result.faces ) ) ? k.fingerprint : null;
     }
 
     /**
@@ -214,11 +216,13 @@ export class KeptScenes {
      * @param r the output's result
      * @param build builds the scene when the kept one cannot be taken
      * @param held whether the page holds the scene of a fingerprint (default: never)
+     * @param tolerance the view mesh's tolerance, when not the display preset (a quality profile's, #476): a scene kept at
+     * another tolerance is not taken
      */
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene, held? : ( fingerprint : string ) => boolean ) : PrintedScene | HeldScene | NoScene;
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held? : ( fingerprint : string ) => boolean ) : PrintedScene | HeldScene | NoScene | null;
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held : ( fingerprint : string ) => boolean = () => false ) : PrintedScene | HeldScene | NoScene | null {
-        const trace = traceOf( kind, name, r );
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene, held? : ( fingerprint : string ) => boolean, tolerance? : MeshTolerance | null ) : PrintedScene | HeldScene | NoScene;
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held? : ( fingerprint : string ) => boolean, tolerance? : MeshTolerance | null ) : PrintedScene | HeldScene | NoScene | null;
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held : ( fingerprint : string ) => boolean = () => false, tolerance : MeshTolerance | null = null ) : PrintedScene | HeldScene | NoScene | null {
+        const trace = traceOf( kind, name, r, tolerance );
         let o = this.outputs.get( name );
         const lattice = r.lattice ?? null;
         if (o == null || o.result !== r.result || o.lattice !== lattice) { o = { result : r.result, lattice }; this.outputs.set( name, o ); }

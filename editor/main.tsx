@@ -7,8 +7,8 @@ import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState
 import flowCss from "@xyflow/react/dist/style.css";
 import { createDrawing } from "@nurbs-ts/draw-three";
 import type { Drawing, DrawLabel } from "@nurbs-ts/draw-three";
-import { Graph, Expr, EngineClient, Scenes, Shelf } from "../src/index.js";
-import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType } from "../src/index.js";
+import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality } from "../src/index.js";
+import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType, QualityTask } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -110,7 +110,11 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
     values? : Array<GraphValue> }
 // the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
 const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) ) );
-const shown3d = engine.view( "editor" );
+// The editor's builds while a slider is held are "moving" ones (#476). Only a live drag sends them (quick builds): a slow
+// drag sends nothing, and the GPU preview draws each value instead (#497). They keep the editing profile's view mesh, so
+// that a live drag draws what it drew before: a pause in it still shows the exact faces, and a drag that ends where it
+// began (no commit) still ends on them
+const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view } } } } );
 // the camera frames the solid of the first evaluation sent after a document is opened (fitAt), not a stale one
 let fitWanted = true, fitAt = 0;
 // SHELF: every output at once. A shelf request is sent at once, even while one is running: the worker drops a shelf
@@ -159,32 +163,28 @@ function rangeOf( key : string, value : number, given : { min? : number, max? : 
     return sessionRange.get( k )!;
 }
 // Live or on release: decided at the start of each gesture from the median of the last three rebuilds, with
-// hysteresis (live below 120 ms, on release above 250 ms)
-const times : Array<number> = [];
-let liveMode = true;
-function noteTime( ms : number ) {
-    times.push( ms );
-    if (times.length > 3) times.shift();
-    const m = [...times].sort( (a, b) => a - b )[Math.floor( times.length / 2 )];
-    if (liveMode && m > 250) liveMode = false; else if (!liveMode && m < 120) liveMode = true;
-}
+// hysteresis (live below 120 ms, on release above 250 ms): the engine's `Pacing`, with the editing profile's numbers (#476)
+const pacing = new Pacing();
 // The GPU preview (#497, editor/gpuPreview.ts): drawn over the 3D view while a gesture lasts and rebuilds wait for its
 // release, until the exact result of the released values arrives. Made by the view; told of the gesture by the edits, and of
 // the exact result by the engine's listener. `gpuShownListener` keeps the page's "Preview" and its waiting readouts in step,
 // `gpuRefusedListener` says once why no preview can be drawn
 let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
-const typicalMs = () => times.length ? [...times].sort( (a, b) => a - b )[Math.floor( times.length / 2 )] : 0;
+const typicalMs = () => pacing.typical();
 // what each evaluation was of, to offer the last buildable state back
 const sent = new Map<number, string>();
 let lastGood : string | null = null;
 
-function evaluate() {
-    if (busy && !SHELF) { pending = true; return; }
+// what a build is for (#476): "moving" while a gesture lasts, "editing" otherwise (the editor's view keeps the view mesh
+// for both, above); a build waiting behind a busy one takes the task of the latest call
+let pendingTask : QualityTask = "editing";
+function evaluate( task : QualityTask = "editing" ) {
+    if (busy && !SHELF) { pending = true; pendingTask = task; return; }
     busy = true;
     const shown = shownNode();
     // (the scenes the page holds: the engine attaches only the ones whose fingerprint differs, #315)
     shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF,
-        have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ) } );
+        have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ), task } );
     sent.set( seq, JSON.stringify( DOC ) );
     for (const k of sent.keys()) if (k < seq - 20) sent.delete( k );
     if (fitWanted) { fitWanted = false; fitAt = seq; }
@@ -221,7 +221,7 @@ shown3d.listen( r => {
     let res : Result = r.kind == "refused" ? { seq : at, ok : false, ms : 0, error : r.error } : r;
     if (r.kind == "result" && r.ok) { res = kept( heldSolid, withPart( r ) ); heldSolid = res; }
     listener( res );
-    if (pending) { pending = false; evaluate(); }
+    if (pending) { pending = false; evaluate( pendingTask ); }
 } );
 
 // ---------------------------------------------------------------- print files
@@ -290,7 +290,7 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
     const range = rangeOf( `${id}.${k}`, n, own ? { min : meta.min, max : meta.max, step : meta.step } : { min : port.min, max : port.max, step : port.step }, !!port.integer, !own );
     return <NumberField label={label} id={fid} value={value} computed={computed} range={range} compact={!full} unit={meta.unit ?? port.unit}
         hard={port.integer ? { integer : true } : undefined} defaultValue={meta.default ?? openValue.get( `${id}.${k}` )}
-        presets={meta.kind == "choice" ? undefined : meta.presets} live={() => liveMode}
+        presets={meta.kind == "choice" ? undefined : meta.presets} live={() => pacing.live}
         onPreview={v => edit.preview( id, k, v )} onCommit={( v, key ) => edit.commit( id, k, v, key )} onHolding={edit.holding}
         onMenu={isParam ? at => edit.menu( id, at ) : undefined} onLocate={full ? () => edit.locate( id ) : undefined} />;
 }
@@ -927,7 +927,7 @@ function App() {
             // the wire an evaluation failed at is drawn failed (only when it changes: new edges forget which are selected)
             const failure = r.ok ? null : r.failure ?? null;
             if (JSON.stringify( failure ) != JSON.stringify( FAILURE )) { FAILURE = failure; setEdges( toEdges() ); }
-            if (r.ok) noteTime( r.ms );
+            if (r.ok) pacing.note( r.ms );
             // (an unproven part is good to go back to: it passes every check, some without a proof)
             if (r.ok && r.verdict != null && r.verdict.kind != "visual" && sent.has( r.seq )) lastGood = sent.get( r.seq )!;
             // a finished shelf: drop pieces of outputs that are gone
@@ -1091,8 +1091,8 @@ function App() {
     const setValue = ( id : string, k : string, v : ModelValue ) => setInput( G().nodes[id], k, v );
     const edit : Edit = {
         // (rebuilds on release: the GPU preview draws each value instead, when the gesture began one)
-        // (the gesture's own mode decides, not liveMode now: a quick result arriving mid-gesture must not freeze the preview)
-        preview : ( id, k, v ) => { setValue( id, k, v ); if (gpu?.dragging() === true) gpu.change(); else if (liveMode) evaluate(); },
+        // (the gesture's own mode decides, not `pacing.live` now: a quick result arriving mid-gesture must not freeze the preview)
+        preview : ( id, k, v ) => { setValue( id, k, v ); if (gpu?.dragging() === true) gpu.change(); else if (pacing.live) evaluate( "moving" ); },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
         // a gesture whose rebuild waits for its release: the GPU preview is drawn while it lasts (not on the shelf, which
         // shows every output). Once released, the commit's evaluation replaces it; a gesture that changed nothing sends
