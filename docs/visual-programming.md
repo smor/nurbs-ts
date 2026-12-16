@@ -418,6 +418,18 @@ Graph.compile( doc );         // the version 1 model document it runs
   while rebuilds take under 120 ms (the median of the last three) and only on release above 250 ms. A commit that
   leaves the part visual offers "Back to the last buildable values" (the last values that were buildable or
   unproven).
+* **Slow rebuilds: the GPU preview** (#497, `editor/gpuPreview.ts`; how it is drawn: [scene.md](scene.md), "The GPU
+  preview"). While a gesture lasts and rebuilds wait for its release, the 3D view shows the part as the GPU resolves it
+  from its operands, at every frame: dimmed, with the word **Preview** on the view, the last exact part's verdict and
+  volume dimmed under "Preview: the volume, the verdict and the STL wait for the exact part", and **STL** disabled.
+  No evaluation is sent while it lasts. On release the exact build runs as before, and its result takes the preview
+  off when it arrives (a result of older values, with a newer request still to come, leaves it on). The preview is a
+  second canvas laid over the drawing, drawn from the drawing's camera at each frame, so it sits where the part is,
+  and the view still turns under it. When the shown output has no GPU preview (an operand with no formula, a round, a
+  shell, a lattice, values the exact part would refuse, no WebGL 2), the view keeps the last exact part as before,
+  and the reason is said once in the toolbar's note ("No GPU preview while dragging: …"), once per reason for each
+  document opened. Limits: not on the shelf; the drawing's grid and the previews of values are hidden under the
+  preview while it shows; the preview has no antialiasing, so its outline is stepped where the exact part's is smooth.
 * **Keeping and sharing** (`editor/storage.ts`). The document is autosaved in the browser (localStorage) with each
   undo step and reopened on the next visit. **Share link** copies a link holding the whole document, deflated, in its
   fragment (`#g=...`, never sent to a server): whoever opens it gets this graph with its parameters. **Save** and
