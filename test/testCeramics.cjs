@@ -136,6 +136,21 @@ describe('vessel sections: a sketch turned by Revolve profile (#416)', function 
 		CV.convertDocument(doc).should.equal(0);
 		// a vessel whose points are wired cannot be converted
 		(function () { CV.convertDocument({ version : 2, nodes : { v : { type : 'freeform/vessel', in : { outer : '@p' } } } }); }).should.throw(/the vessel "v" has its outer wired/);
+		// an input left out takes the removed node's default (a cavity), one written empty stays empty, and an empty
+		// entry after a trailing ";" is left out, as the old reader did
+		var d1 = { version : 2, nodes : { a : { type : 'freeform/vessel', in : { outer : '20 0; 26 12; 29 50;' } }, b : { type : 'freeform/vessel', in : { outer : '20 0; 29 50', cavity : '' } } }, outputs : { a : '@a', b : '@b' } };
+		CV.convertDocument(d1).should.equal(2);
+		d1.nodes.a_section.sketch.entities.some(function (x) { return x.id == 'cavity'; }).should.be.true();
+		d1.nodes.b_section.sketch.entities.some(function (x) { return x.id == 'cavity'; }).should.be.false();
+		d1.nodes.a_section.sketch.params.H.should.equal(50);
+		// an instance that pins its component by hash is pinned to the converted component; a stale pin stays stale
+		var comp = { version : 2, nodes : { v : { type : 'freeform/vessel', in : { outer : '20 0; 29 50', cavity : '' } } }, outputs : { v : '@v' } };
+		var d2 = { version : 2, components : { pot : comp }, nodes : { i : { type : 'component', use : '#pot', hash : Graph.hash(comp) }, j : { type : 'component', use : '#pot', hash : 'stale' } }, outputs : { i : '@i.v' } };
+		CV.convertDocument(d2).should.equal(1);
+		d2.nodes.i.hash.should.equal(Graph.hash(d2.components.pot));
+		d2.nodes.j.hash.should.equal('stale');
+		delete d2.nodes.j;
+		buildable(new Graph().evaluate(d2));
 	});
 });
 
@@ -349,6 +364,9 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 			// the height: the sketch's H, the drawing's height (cm) at its real size
 			sec.sketch.params.H.should.be.approximately(it.height_cm * 10, 0.06, n);
 			var e = exact(sec.sketch);
+			// and the solved section reaches it: the outer wall's last point is at the rim
+			var rimAt = e.solved.splines.outer.through[e.solved.splines.outer.through.length - 1];
+			rimAt[1].should.be.approximately(it.height_cm * 10, 0.06, n + ': the solved rim');
 			e.solved.state.should.equal('full', n);
 			// the capacity, filled to the rim, exactly from the cavity's spline, against the dataset's (stacked cylinders
 			// on the drawing)
@@ -390,6 +408,9 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 			made(out[n].verdict, n + ': ' + (out[n].verdict.reasons || []).join('; '));
 			out[n].manifold.closedManifold.should.be.true(n);
 			out[n].manifold.genus.should.equal(0, n);
+			// the same solid as at the normal stack, to 1e-9 (a stack-dependent change shows here), and still the old pot
+			var normal = new Graph().evaluate(doc, { output : n }).result.report.volume;
+			out[n].volume.should.be.approximately(normal, 1e-9 * normal, n + ': at the normal stack');
 			out[n].volume.should.be.approximately(before[n].old_volume_mm3, volumeTolerance(n) * before[n].old_volume_mm3, n);
 		});
 	});

@@ -142,11 +142,13 @@ const BOX_SLACK = 1e-9;
  */
 export function sketchPicture( doc : SketchDocument, value : unknown, width = 240, margin = 8, maxHeight = width ) : SketchPicture | null {
     const v = value as { points? : Record<string, [number, number]>, radii? : Record<string, number>, splines? : Record<string, SplineShape> } | null;
-    if (v == null || typeof v != "object" || v.points == null) return null;
+    // (a document being replaced may arrive with the solve of the one before it, or malformed: no picture, the evaluation says why)
+    if (v == null || typeof v != "object" || v.points == null || !Array.isArray( doc.entities )) return null;
     const P = v.points, at = ( id : string ) : [number, number] | null => Object.prototype.hasOwnProperty.call( P, id ) ? P[id] : null;
     // each curve as polylines in (u, v)
     const lines : Array<{ id : string, pts : Array<[number, number]>, closed : boolean, auxiliary : boolean }> = [];
-    for (const e of doc.entities) {
+    for (const e of doc.entities as unknown[] as Array<SketchDocument["entities"][number] | null>) {
+        if (e == null || typeof e != "object") continue;
         const aux = "auxiliary" in e && e.auxiliary === true;
         if (e.kind == "segment") { const a = at( e.from ), b = at( e.to ); if (a && b) lines.push( { id : e.id, pts : [a, b], closed : false, auxiliary : aux } ); }
         else if (e.kind == "circle") {
@@ -176,7 +178,9 @@ export function sketchPicture( doc : SketchDocument, value : unknown, width = 24
     if (all.length == 0) for (const p of Object.values( P )) all.push( p );
     if (all.length == 0) return null;
     const us = all.map( p => p[0] ), vs = all.map( p => p[1] );
-    const u0 = Math.min( ...us ), u1 = Math.max( ...us ), v0 = Math.min( ...vs ), v1 = Math.max( ...vs );
+    // (folded, not spread: a long list of points would pass the engine's limit on arguments)
+    const low = ( xs : number[] ) : number => xs.reduce( ( a, b ) => Math.min( a, b ), Infinity ), high = ( xs : number[] ) : number => xs.reduce( ( a, b ) => Math.max( a, b ), -Infinity );
+    const u0 = low( us ), u1 = high( us ), v0 = low( vs ), v1 = high( vs );
     // the largest scale at which the figure fits `width` and `maxHeight` (a tall section is drawn narrower, not taller)
     const k = Math.min( (width - 2 * margin) / Math.max( u1 - u0, BOX_SLACK ), (maxHeight - 2 * margin) / Math.max( v1 - v0, BOX_SLACK ) );
     const X = ( u : number ) : number => margin + (u - u0) * k, Y = ( w : number ) : number => margin + (v1 - w) * k;

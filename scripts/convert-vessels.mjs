@@ -14,8 +14,13 @@
 // The formats are a draft until milestone 2 closes (#229): `freeform/vessel` is removed with this conversion.
 
 import { readFileSync, writeFileSync } from "node:fs";
+import * as lib from "../dist/index.js";
 import { jsonText } from "./json-text.mjs";
 import { parsePoints, vesselSketch } from "./vessel-sketch.mjs";
+
+// what the removed node took for an input left out (its registry's defaults on main 47eebdd); an input written empty
+// ("") stays empty: no cavity, no foot
+const DEFAULTS = { outer : "30 0; 40 12; 46 30; 40 50; 44 60", cavity : "26 5; 36 14; 42 30; 36 50; 40 63", foot : "" };
 
 /** The sketch node's id for a vessel's id. */
 export const sectionId = ( id ) => `${id}_section`;
@@ -26,7 +31,7 @@ export function convertNodes( nodes, view, where ) {
     for (const [id, node] of Object.entries( nodes )) {
         if (node?.type != "freeform/vessel") continue;
         const field = ( k ) => {
-            const v = node.in?.[k];
+            const v = node.in?.[k] ?? DEFAULTS[k];
             if (v != null && typeof v != "string") throw new Error( `${where}: the vessel "${id}" has its ${k} wired or not text; write its points to convert it` );
             if (typeof v == "string" && v.trim().startsWith( "@" )) throw new Error( `${where}: the vessel "${id}" has its ${k} wired; write its points to convert it` );
             return parsePoints( v );
@@ -43,10 +48,19 @@ export function convertNodes( nodes, view, where ) {
     return n;
 }
 
-/** A document converted in place; the number of vessels converted. */
+/**
+ * A document converted in place; the number of vessels converted. An instance that pins a component of the document
+ * by its hash (`use: "#name"`, `hash`) and matched it before is pinned to the converted component; a pin that was
+ * already stale stays as it was.
+ */
 export function convertDocument( doc, where = "document" ) {
+    const comps = doc.components ?? {};
+    const instances = [doc.nodes ?? {}, ...Object.values( comps ).map( c => c.nodes ?? {} )].flatMap( nodes => Object.values( nodes ) )
+        .filter( x => x?.type == "component" && typeof x.use == "string" && x.use.startsWith( "#" ) && typeof x.hash == "string" );
+    const pinned = instances.filter( x => comps[x.use.slice( 1 )] != null && x.hash == lib.Graph.hash( comps[x.use.slice( 1 )] ) );
     let n = convertNodes( doc.nodes ?? {}, doc.view, where );
-    for (const [name, c] of Object.entries( doc.components ?? {} )) n += convertNodes( c.nodes ?? {}, c.view, `${where}, component "${name}"` );
+    for (const [name, c] of Object.entries( comps )) n += convertNodes( c.nodes ?? {}, c.view, `${where}, component "${name}"` );
+    for (const x of pinned) x.hash = lib.Graph.hash( comps[x.use.slice( 1 )] );
     return n;
 }
 

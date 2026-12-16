@@ -588,6 +588,14 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		// no value yet (the sketch not solved): no picture
 		should(m.exports.sketchPicture(sketch, null)).be.null();
 		should(m.exports.sketchPicture(sketch, { status : 'x' })).be.null();
+		// a malformed document arriving with the solve of the one before it: no picture, or the usable curves only
+		should(m.exports.sketchPicture({ entities : null }, value)).be.null();
+		m.exports.sketchPicture(Object.assign({}, sketch, { entities : [null].concat(sketch.entities) }), value).strokes.length.should.equal(pic.strokes.length);
+		// the values handed out are copies: changing one does not change the next answer for the same document
+		var g = new lib.Graph(), first = g.values(doc).values.filter(function (x) { return x.port == 'sketch'; })[0].value;
+		var o0 = first.points.O[0]; first.points.O[0] = 99; first.splines.outer.through[0][0] = 99;
+		var again = g.values(doc).values.filter(function (x) { return x.port == 'sketch'; })[0].value;
+		again.points.O[0].should.equal(o0); again.splines.outer.through[0][0].should.not.equal(99);
 	});
 
 	it('converts 507\'s documents (an extrusion, a revolve and a sweep, from its sentinel probes) into documents that build the same solids with the same face names, and sets "fully constrained required" @slow', function () {

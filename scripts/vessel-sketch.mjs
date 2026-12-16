@@ -18,9 +18,10 @@ const FRACTION_DIGITS = 5;
 export function parsePoints( text ) {
     const t = String( text ?? "" ).trim();
     if (t == "") return null;
-    return t.split( ";" ).map( ( p, i ) => {
-        const xy = p.trim().split( /[\s,]+/ ).map( Number );
-        if (xy.length != 2 || !xy.every( Number.isFinite )) throw new Error( `vessel-sketch: point ${i + 1} ("${p.trim()}") is not two numbers "r z"` );
+    // (an empty entry, as after a trailing ";", is left out, as the removed node's reader did)
+    return t.split( ";" ).map( p => p.trim() ).filter( p => p != "" ).map( ( p, i ) => {
+        const xy = p.split( /[\s,]+/ ).map( Number );
+        if (xy.length != 2 || !xy.every( Number.isFinite )) throw new Error( `vessel-sketch: point ${i + 1} ("${p}") is not two numbers "r z"` );
         return xy;
     } );
 }

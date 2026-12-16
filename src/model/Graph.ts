@@ -2257,8 +2257,9 @@ export class Graph {
                     // a solved sketch: its state, its points, radii and splines (#415: points in order, end directions) in its
                     // plane's (u, v), and its report
                     const r = Graph.solvedOf( solved, (d as { sketch : string }).sketch ), rep = Sketches.report( r );
-                    return { status : rep.status, state : rep.state, freedom : rep.freedom, points : { ...r.result.points }, radii : { ...r.result.radii },
-                        splines : { ...r.result.splines }, regions : rep.regions, report : rep.message };
+                    // (copied through: the solve may be the model's cached one, which a caller must not be able to change)
+                    return { status : rep.status, state : rep.state, freedom : rep.freedom, points : structuredClone( r.result.points ), radii : { ...r.result.radii },
+                        splines : structuredClone( r.result.splines ), regions : rep.regions, report : rep.message };
                 }
                 case "boolean": case "colour": return d;
                 case "domain": case "point": case "vector": return (d as Array<ModelValue>).map( num );
