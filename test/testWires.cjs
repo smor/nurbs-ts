@@ -614,14 +614,14 @@ describe("wire types (#175)", function () {
 			try { m.status().should.equal('NoError'); } finally { m.delete(); }
 		};
 
-		it('has curve/line, curve/arc, curve/circle and mesh/from-solid in the registry and 129 definitions in the schema (the sketch node\'s since #323)', function () {
+		it('has curve/line, curve/arc, curve/circle and mesh/from-solid in the registry and 128 definitions in the schema (the sketch node\'s since #323, freeform/vessel\'s gone since #416)', function () {
 			['curve/line', 'curve/arc', 'curve/circle'].forEach(function (t) { Graph.REGISTRY[t].outputs.should.eql({ curve : 'curve' }); Graph.REGISTRY[t].category.should.equal('curve'); });
 			Graph.REGISTRY['mesh/from-solid'].outputs.should.eql({ mesh : 'mesh' });
 			Graph.REGISTRY['mesh/from-solid'].category.should.equal('mesh');
 			Object.keys(Graph.REGISTRY['curve/arc'].inputs).should.eql(['plane', 'radius', 'angles']);
 			Graph.REGISTRY['curve/arc'].inputs.angles.value.should.eql([0, 90]);
 			var defs = read('schema/graph.v2.schema.json').$defs;
-			Object.keys(defs).length.should.equal(129);
+			Object.keys(defs).length.should.equal(128);
 			['curve.line', 'curve.arc', 'curve.circle', 'mesh.from-solid'].forEach(function (k) { should.exist(defs[k], k); });
 			[kinds(), kindsInline()].forEach(function (d) { if (!validGraph(d)) throw new Error(ajv.errorsText(validGraph.errors)); });
 		});

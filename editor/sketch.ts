@@ -3,8 +3,8 @@
 // editor's ways to build one are #334. What the card edits, it edits in the sketch's own document (`node.sketch`), so the
 // node's inputs keep meaning "wired, or written on the node" and an input left alone reads the document's value
 // (#323, the owner's decision of 2026-12-13).
-import { Expr, type GraphNode, type ModelValue } from "../src/index.js";
-import type { SketchDocument } from "nurbs-ts/sketch";
+import { Eval, Expr, type GraphNode, type ModelValue } from "../src/index.js";
+import { splineCurve, type SketchDocument, type SplineShape } from "nurbs-ts/sketch";
 
 // a parameter's name: as in expressions (letters, digits and _, not starting with a digit)
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -122,4 +122,69 @@ export function addParameter( n : GraphNode, name : string, value : number ) : s
     params[k] = value;
     n.sketch = { ...d, params : params } as SketchDocument;
     return null;
+}
+
+/** One curve of a sketch's picture: an SVG path in the picture's coordinates, and whether it is helper geometry. */
+export interface SketchStroke { id : string, d : string, auxiliary : boolean }
+/** A sketch drawn in 2D (#416): its curves and points, v up, fitted in a box `width` wide with a margin. */
+export interface SketchPicture { width : number, height : number, strokes : Array<SketchStroke>, dots : Array<{ id : string, x : number, y : number }> }
+
+// how many straight pieces a spline is drawn with, per Bézier piece of its curve (enough for a card a few hundred pixels wide)
+const SPLINE_STEPS = 12;
+// how far (in the sketch's units) a point may sit outside the box of the curves and still be drawn: rounding only
+const BOX_SLACK = 1e-9;
+
+/**
+ * The picture of a solved sketch, from its document and the value of its `sketch` output (points, radii, splines in
+ * (u, v)): each curve a path, splines through their exact curve (`splineCurve`, sampled), helper geometry marked; or null
+ * when the value carries no points. The drawing is the sketch's plane seen from its front, v up, at the largest scale
+ * that fits `width` by `maxHeight` pixels (a square by default); it shows the solved figure, not the recorded one.
+ */
+export function sketchPicture( doc : SketchDocument, value : unknown, width = 240, margin = 8, maxHeight = width ) : SketchPicture | null {
+    const v = value as { points? : Record<string, [number, number]>, radii? : Record<string, number>, splines? : Record<string, SplineShape> } | null;
+    if (v == null || typeof v != "object" || v.points == null) return null;
+    const P = v.points, at = ( id : string ) : [number, number] | null => Object.prototype.hasOwnProperty.call( P, id ) ? P[id] : null;
+    // each curve as polylines in (u, v)
+    const lines : Array<{ id : string, pts : Array<[number, number]>, closed : boolean, auxiliary : boolean }> = [];
+    for (const e of doc.entities) {
+        const aux = "auxiliary" in e && e.auxiliary === true;
+        if (e.kind == "segment") { const a = at( e.from ), b = at( e.to ); if (a && b) lines.push( { id : e.id, pts : [a, b], closed : false, auxiliary : aux } ); }
+        else if (e.kind == "circle") {
+            const c = at( e.centre ), r = v.radii?.[e.id];
+            if (c && r != null) lines.push( { id : e.id, pts : Array.from( { length : 48 }, ( _, k ) => [c[0] + r * Math.cos( 2 * Math.PI * k / 48 ), c[1] + r * Math.sin( 2 * Math.PI * k / 48 )] as [number, number] ), closed : true, auxiliary : aux } );
+        } else if (e.kind == "arc") {
+            const c = at( e.centre ), a = at( e.from ), b = at( e.to );
+            if (c && a && b) {
+                const r = Math.hypot( a[0] - c[0], a[1] - c[1] ), t0 = Math.atan2( a[1] - c[1], a[0] - c[0] );
+                let t1 = Math.atan2( b[1] - c[1], b[0] - c[0] );
+                while (t1 <= t0) t1 += 2 * Math.PI;
+                const n = Math.max( 4, Math.ceil( (t1 - t0) / (Math.PI / 24) ) );
+                lines.push( { id : e.id, pts : Array.from( { length : n + 1 }, ( _, k ) => { const t = t0 + (t1 - t0) * k / n; return [c[0] + r * Math.cos( t ), c[1] + r * Math.sin( t )] as [number, number]; } ), closed : false, auxiliary : aux } );
+            }
+        } else if (e.kind == "spline") {
+            const s = v.splines?.[e.id];
+            if (s == null) continue;
+            try {
+                const c = splineCurve( s ), n = SPLINE_STEPS * Math.max( 1, new Set( c.knots ).size - 1 );
+                lines.push( { id : e.id, pts : Array.from( { length : n + 1 }, ( _, k ) => { const p = Eval.rationalCurvePoint( c, k / n ); return [p[0], p[1]] as [number, number]; } ), closed : false, auxiliary : aux } );
+            } catch { lines.push( { id : e.id, pts : s.through.map( p => [p[0], p[1]] as [number, number] ), closed : false, auxiliary : aux } ); }
+        }
+    }
+    // the box of what is drawn (helper geometry only when nothing else is)
+    const shown = lines.some( l => !l.auxiliary ) ? lines.filter( l => !l.auxiliary ) : lines;
+    const all = shown.flatMap( l => l.pts );
+    if (all.length == 0) for (const p of Object.values( P )) all.push( p );
+    if (all.length == 0) return null;
+    const us = all.map( p => p[0] ), vs = all.map( p => p[1] );
+    const u0 = Math.min( ...us ), u1 = Math.max( ...us ), v0 = Math.min( ...vs ), v1 = Math.max( ...vs );
+    // the largest scale at which the figure fits `width` and `maxHeight` (a tall section is drawn narrower, not taller)
+    const k = Math.min( (width - 2 * margin) / Math.max( u1 - u0, BOX_SLACK ), (maxHeight - 2 * margin) / Math.max( v1 - v0, BOX_SLACK ) );
+    const X = ( u : number ) : number => margin + (u - u0) * k, Y = ( w : number ) : number => margin + (v1 - w) * k;
+    const f = ( x : number ) : string => x.toFixed( 1 );
+    const strokes = lines.map( l => ({ id : l.id, auxiliary : l.auxiliary,
+        d : l.pts.map( ( p, i ) => `${i == 0 ? "M" : "L"}${f( X( p[0] ) )} ${f( Y( p[1] ) )}` ).join( "" ) + (l.closed ? "Z" : "") }) );
+    // the points that lie in the box drawn (helper points far outside it are left out)
+    const dots = Object.entries( P ).filter( ( [, p] ) => p[0] >= u0 - BOX_SLACK && p[0] <= u1 + BOX_SLACK && p[1] >= v0 - BOX_SLACK && p[1] <= v1 + BOX_SLACK )
+        .map( ( [id, p] ) => ({ id, x : X( p[0] ), y : Y( p[1] ) }) );
+    return { width, height : Math.ceil( 2 * margin + (v1 - v0) * k ), strokes, dots };
 }

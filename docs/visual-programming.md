@@ -352,12 +352,12 @@ g.evaluate( doc ).nodes;      // box, cut and round "built"; coneShape and cone 
 Graph.compile( doc );         // the version 1 model document it runs
 ```
 
-* **Node types** (`Graph.REGISTRY`, 111 of them): `number` and `expression`; the math nodes `math/add`, `sub`, `mul`,
+* **Node types** (`Graph.REGISTRY`, 126 of them): `number` and `expression`; the math nodes `math/add`, `sub`, `mul`,
   `div`, `min`, `max`, `pow`, `sqrt`, `abs`, `sin`, `cos`, `rad`, `mix`, `clamp`; one `primitive/<shape>` per catalogue
   entry (`Catalog.ENTRIES`), with the catalogue's parameters as ports (`top radius` becomes the port `top_radius`);
   `transform/move`, `rotate`, `scale`, `place`; `boolean/union`, `intersection`, `difference`; `finish/round` (edge patterns,
-  comma separated; circular, curvature or chamfer), `finish/shell` and `finish/offset` (docs/mechanics.md); the freeform nodes `freeform/revolve`,
-  `freeform/pipe` and `freeform/vessel`; `profile/extrude`, `profile/revolve`, `profile/sweep` and `profile/sweep2`.
+  comma separated; circular, curvature or chamfer), `finish/shell` and `finish/offset` (docs/mechanics.md); the freeform nodes `freeform/revolve`
+  and `freeform/pipe`; `profile/extrude`, `profile/revolve`, `profile/sweep` and `profile/sweep2`.
 * **Profiles** (`profile/extrude`, `profile/revolve`) take an *outline* port: a planar region as JSON (507's
   profiles: lines, three-point arcs, cubic Béziers and circles, with holes; docs/formats.md, Profiles), extruded
   exactly from `z` up by `height` (the top turned by `twist` degrees and scaled by `scaleTop`: a worm, a tapered
@@ -384,12 +384,14 @@ Graph.compile( doc );         // the version 1 model document it runs
   trimmed by the outline, so any simple polygon will do. (Its caps were fans from a centre while the outline was
   star-shaped, and Booleans then failed or held depending on where that centre fell, #99. The `center` port is still
   accepted, and no longer read.) For holes, Bézier curves and 507's profile JSON, `profile/extrude`.
-* **Vessels** (`freeform/vessel`) take *profile* ports: a half-section as an archaeologist draws it, points
-  `"r z; r z; ..."` in millimetres from the base up. The outer profile is turned about z (the model's `revolve`), less
-  the cavity (from its floor to above the rim, so the mouth is open) and the hollow under a foot, each a revolve of its
-  own under the node's id (`v/body`, `v/cavity`, `v/foot`). `scripts/aippd.mjs` makes such vessels from AIPPD, the
+* **Vessels** are a sketch of the half-section as an archaeologist draws it (#416): one closed region in the (r, z)
+  plane, its outer wall, cavity wall and hollow foot splines through the drawing's points, joined by the rim, the floor,
+  the base and the segment along the axis, turned by `profile/revolve`, exact and with no Boolean. The sketch's two
+  parameters, `H` (height) and `D` (widest diameter), hold every point as a fraction of one of them, so a number wired
+  into either resizes the pot and keeps its section's shape. `scripts/aippd.mjs` makes such vessels from AIPPD, the
   Ancient Italy Pottery Profiles Dataset (Cardarelli 2024), and wrote the editor's pottery collection
-  (`editor/samples/ceramics`, with its sources).
+  (`editor/samples/ceramics`, with its sources). The node `freeform/vessel`, which turned three point lists and
+  subtracted the cavity, was removed (#416, #229); `scripts/convert-vessels.mjs` converts a document that has it.
 * **How it compiles.** Number and math nodes become model parameters named by their ids, so an expression may name
   them (`"h + 10"`) and a wire to one (`"@h"`) is just its name. Solid nodes become features with the same ids, so
   persistent face names are the node ids (`box.+z`, `round(box.-x|box.-y)`, `cone/coneShape.side`).

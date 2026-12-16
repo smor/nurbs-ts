@@ -1005,6 +1005,18 @@ export class Model {
         return { ...doc, features : features };
     }
 
+    /**
+     * The parameters' values and every sketch solved, as `evaluate` reads them, through this model's cache: a sketch whose
+     * document and values have not changed since an earlier call or evaluation is not solved again (#416: a document of
+     * 73 sketches re-solved them all for each list of values the editor asked).
+     */
+    public solveAll( parameters : { [name : string] : ModelValue | ModelMeasure }, sketches : { [id : string] : ModelSketch } ) : { params : { [name : string] : number }, solved : Map<string, SolvedSketch> } {
+        const solved = new Map<string, SolvedSketch>();
+        const params = Model.parameters( parameters, sketches, solved, this.cache );
+        Model.solveSketches( sketches, params, solved, this.cache );
+        return { params : params, solved : solved };
+    }
+
     /** Solves every sketch of a document not solved yet (into `solved`), at the parameters' values. */
     public static solveSketches( sketches : { [id : string] : ModelSketch }, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown> ) : void {
         const expression = (v : ModelValue, what : string) : number => {

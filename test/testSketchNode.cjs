@@ -547,6 +547,49 @@ describe('the profile ids conversion (#323, scripts/convert-profile-ids.mjs)', f
 		node.sketch.params.depth.should.equal(3);
 	});
 
+	it('draws a solved sketch in 2D for its card (#416): the section of a pot fitted to the card, v up, its splines through their solved points, helper lines marked (drawn faint) and out of the box', async function () {
+		var esbuild = require('esbuild');
+		var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, entryPoints : [path.join(root, 'editor', 'sketch.ts')], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error',
+			external : ['../src/index.js'] });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, function (id) { return id == '../src/index.js' ? lib : require(id); });
+		var VS = await import('../scripts/vessel-sketch.mjs');
+		// a bowl 30 high, 50 wide at its rim, its cavity a spline up from the axis 4 above the ground (profiles are listed bottom up)
+		var sketch = VS.vesselSketch([[20, 0], [24, 15], [25, 30]], [[0, 4], [18, 12], [22, 30]], null);
+		var doc = { version : 2, nodes : { sk : { type : 'sketch', sketch : sketch }, pot : { type : 'profile/revolve', in : { region : '@sk.regions' } } }, outputs : { pot : '@pot' } };
+		var value = sketchValue(doc);
+		value.state.should.equal('full');
+		var pic = m.exports.sketchPicture(sketch, value, 240, 8);
+		// the box drawn is the section (r from 0 to 25, z from 0 to 30), not the helper lines 100 long
+		var k = (240 - 16) / 30;
+		pic.width.should.equal(240);
+		pic.height.should.equal(Math.ceil(16 + 30 * k));
+		var helpers = pic.strokes.filter(function (s) { return s.auxiliary; }).map(function (s) { return s.id; }).sort();
+		helpers.should.eql(['axis_line', 'ground_line']);
+		var xy = function (d) { return d.match(/-?[0-9.]+/g).map(Number); };
+		// every curve drawn inside the card's margins, the section touching the left (the axis), top (the rim) and bottom (the ground)
+		var xs = [], ys = [];
+		pic.strokes.filter(function (s) { return !s.auxiliary; }).forEach(function (s) {
+			var n = xy(s.d);
+			for (var i = 0; i < n.length; i += 2) { xs.push(n[i]); ys.push(n[i + 1]); }
+		});
+		Math.min.apply(null, xs).should.be.approximately(8, 0.05); Math.max.apply(null, xs).should.be.within(8 + 25 * k - 0.05, 232 + 0.05);
+		Math.min.apply(null, ys).should.be.approximately(8, 0.05); Math.max.apply(null, ys).should.be.approximately(8 + 30 * k, 0.05);
+		// each spline runs from its first solved point to its last, drawn v up (z = 0 at the bottom)
+		['outer', 'cavity'].forEach(function (id) {
+			var through = value.splines[id].through, n = xy(pic.strokes.filter(function (s) { return s.id == id; })[0].d);
+			var a = through[0], b = through[through.length - 1];
+			n[0].should.be.approximately(8 + a[0] * k, 0.05); n[1].should.be.approximately(8 + (30 - a[1]) * k, 0.05);
+			n[n.length - 2].should.be.approximately(8 + b[0] * k, 0.05); n[n.length - 1].should.be.approximately(8 + (30 - b[1]) * k, 0.05);
+		});
+		// the helper points far out (Z at 100 high, X at 100 out) are not dotted; the origin is
+		var dots = pic.dots.map(function (d) { return d.id; });
+		dots.should.containEql('O'); dots.should.not.containEql('Z'); dots.should.not.containEql('X');
+		// no value yet (the sketch not solved): no picture
+		should(m.exports.sketchPicture(sketch, null)).be.null();
+		should(m.exports.sketchPicture(sketch, { status : 'x' })).be.null();
+	});
+
 	it('converts 507\'s documents (an extrusion, a revolve and a sweep, from its sentinel probes) into documents that build the same solids with the same face names, and sets "fully constrained required" @slow', function () {
 		var from = path.join(root, 'test', 'fixtures', 'profile-ids');
 		var files = fs.readdirSync(from).filter(function (f) { return /\.json$/.test(f); });

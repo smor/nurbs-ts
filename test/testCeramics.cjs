@@ -8,42 +8,134 @@ var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
 var Graph = lib.Graph;
 
-// Vessels from drawn sections: the freeform/vessel node, the AIPPD profile reader (scripts/aippd-profile.mjs), the
-// editor's shelf layout (editor/shelf.ts), and the pottery collection (editor/samples/ceramics), whose every vessel
-// must hold the capacity its source documents.
+// Vessels from drawn sections: a vessel is a sketch of its half-section turned by "Revolve profile" (#416,
+// scripts/vessel-sketch.mjs, scripts/convert-vessels.mjs); the AIPPD profile reader (scripts/aippd-profile.mjs), the
+// editor's shelf layout (editor/shelf.ts), and the pottery collection (editor/samples/ceramics), whose every vessel must
+// hold the capacity its source documents.
 
 var PI = Math.PI;
-var vessel = function (inputs) { return { version : 2, nodes : { v : { type : 'freeform/vessel', in : inputs } }, outputs : { v : '@v' } }; };
+// the sketch package (@nurbs-ts/sketch) as the library ships it, beside dist/index.js, on the same kernel
+var sk = require('../dist/sketch/index.js');
+var VS, CV;
+before(async function () { VS = await import('../scripts/vessel-sketch.mjs'); CV = await import('../scripts/convert-vessels.mjs'); });
+// a vessel as the shelf writes it: the sketch `v_section` turned by the revolve `v`
+var vessel = function (outer, cavity, foot, params) {
+	var sec = { type : 'sketch', label : 'section', sketch : VS.vesselSketch(outer, cavity || null, foot || null) };
+	if (params) sec.in = params;
+	return { version : 2, nodes : { v_section : sec, v : { type : 'profile/revolve', in : { region : '@v_section.regions' } } }, outputs : { v : '@v' } };
+};
 var buildable = function (r) {
 	made(r.verdict, (r.verdict.reasons || []).join('; '));
 	r.result.report.manifold.closedManifold.should.be.true();
 	r.result.report.manifold.genus.should.equal(0);
 	return r;
 };
+// the exact volume and capacity of a vessel's section (Pappus, Gauss–Legendre exact on the cubic pieces)
+var exact = function (sketch, params) {
+	var r = sk.solveSketch(sketch, params ? { params : params } : {});
+	var loop = sk.sketchRegions(sketch, r).regions[0].outer;
+	return { solved : r, volume : VS.turnedVolume(loop.pieces, sk.splineCurve, lib.Eval.rationalCurveDerivatives),
+		capacity : VS.capacityOf(r.splines.cavity, sk.splineCurve, lib.Eval.rationalCurveDerivatives) };
+};
 
-describe('freeform/vessel', function () {
+// how far a converted vessel's volume may be from the old freeform/vessel's: 0.5% (#416). Three written waivers, measured
+// 2026-12-16 (exact new volume against the old mesh): OP_cup +0.84%, AP_footed_cup -0.53%, EIA1_footed_cup +0.53%. On
+// these cups the cavity's last drawn point is 3 to 6 mm above the rim: the old cavity crossed the rim's height along its
+// loft, the section cuts it on the straight line between the two points around that height (vessel-sketch radiusAt), and
+// on a thin rim that moves a visible share of a small volume. Listed in the PR for the owner to judge
+var VOLUME_WAIVERS = { OP_cup : 0.009, AP_footed_cup : 0.006, EIA1_footed_cup : 0.006 };
+var volumeTolerance = function (n) { return Object.prototype.hasOwnProperty.call(VOLUME_WAIVERS, n) ? VOLUME_WAIVERS[n] : 0.005; };
+
+describe('vessel sections: a sketch turned by Revolve profile (#416)', function () {
 	this.timeout(budget(60000));
 
-	it('a straight-walled pot is a cylinder less its cavity: pi (R^2 H - r^2 (H - floor))', function () {
-		var r = buildable(new Graph().evaluate(vessel({ outer : '20 0; 20 40', cavity : '17 4; 17 43' })));
-		r.result.report.volume.should.be.approximately(PI * (400 * 40 - 289 * 36), 5e-3 * PI * 400 * 40);
-		r.faceNames.should.containEql('v/cavity.wall');
+	it('a straight-walled pot is one closed section turned: pi (R^2 H - r^2 (H - floor)), exactly, its faces named by the section\'s curves', function () {
+		var d = vessel([[20, 0], [20, 40]], [[17, 4], [17, 43]]);
+		var want = PI * (400 * 40 - 289 * 36);
+		exact(d.nodes.v_section.sketch).volume.should.be.approximately(want, 1e-9 * want);
+		var r = buildable(new Graph().evaluate(d));
+		r.result.report.volume.should.be.approximately(want, 5e-3 * want);
+		['v.v_section.outer', 'v.v_section.cavity', 'v.v_section.rim', 'v.v_section.floor', 'v.v_section.base'].forEach(function (f) { r.faceNames.should.containEql(f); });
+		// the section is fully constrained, its parameters the pot's height and widest diameter
+		var s = d.nodes.v_section.sketch;
+		s.params.should.eql({ H : 40, D : 40 });
+		sk.solveSketch(s).state.should.equal('full');
+		// H and D drive what they name, also when they are equal: D doubled doubles every radius and moves no height, H
+		// doubled the reverse
+		var base = sk.solveSketch(s).points, wide = sk.solveSketch(s, { params : { D : 80 } }).points, tall = sk.solveSketch(s, { params : { H : 80 } }).points;
+		['B0', 'B1', 'C'].forEach(function (p) {
+			wide[p][0].should.be.approximately(2 * base[p][0], 1e-9, p); wide[p][1].should.be.approximately(base[p][1], 1e-9, p);
+			tall[p][0].should.be.approximately(base[p][0], 1e-9, p); tall[p][1].should.be.approximately(2 * base[p][1], 1e-9, p);
+		});
+		// nothing above the rim any more: the cavity stops at it
+		Math.max.apply(null, r.result.mesh.vertices.map(function (p) { return p[2]; })).should.be.approximately(40, 1e-9);
 	});
 
-	it('a hollow foot is taken from under the base, and a vessel with no cavity is the turned body', function () {
-		var withFoot = buildable(new Graph().evaluate(vessel({ outer : '20 0; 20 40', cavity : '17 10; 17 43', foot : '12 -3; 12 5' })));
-		withFoot.result.report.volume.should.be.approximately(PI * (400 * 40 - 289 * 30 - 144 * 5), 5e-3 * PI * 400 * 40);
-		var solid = buildable(new Graph().evaluate(vessel({ outer : '20 0; 20 40', cavity : '' })));
-		solid.result.report.volume.should.be.approximately(PI * 400 * 40, 5e-3 * PI * 400 * 40);
-		Graph.compile(vessel({ outer : '20 0; 20 40', cavity : '' })).features.v.type.should.equal('revolve');
+	it('a hollow foot is cut from under the base, and a vessel with no cavity is the turned body', function () {
+		var foot = vessel([[20, 0], [20, 40]], [[17, 10], [17, 43]], [[12, -3], [12, 5]]);
+		var want = PI * (400 * 40 - 289 * 30 - 144 * 5);
+		exact(foot.nodes.v_section.sketch).volume.should.be.approximately(want, 1e-9 * want);
+		buildable(new Graph().evaluate(foot)).result.report.volume.should.be.approximately(want, 5e-3 * want);
+		var solid = vessel([[20, 0], [20, 40]], null);
+		exact(solid.nodes.v_section.sketch).volume.should.be.approximately(PI * 400 * 40, 1e-9 * PI * 400 * 40);
+		buildable(new Graph().evaluate(solid)).result.report.volume.should.be.approximately(PI * 400 * 40, 5e-3 * PI * 400 * 40);
 	});
 
-	it('refuses points that are not pairs of numbers, a one-point profile, and a missing outer profile', function () {
-		var f = function (inputs) { return function () { Graph.compile(vessel(inputs)); }; };
-		f({ outer : '20 0; 20' }).should.throw(/"v.outer" point 2 is "20", not two numbers "r z"/);
-		f({ outer : '20 0; a 4' }).should.throw(/point 2 is "a 4"/);
-		f({ outer : '20 0' }).should.throw(/has 1 point; a profile needs two or more/);
-		f({ outer : '' }).should.throw(/"v.outer" needs points/);
+	it('wiring H to twice its value doubles every point\'s height, the pot\'s height and (nearly) its volume; D widens it; both scale it exactly', function () {
+		var pts = [[20, 0], [26, 12], [30, 25], [27, 40], [29, 50]], cav = [[10, 6], [22, 14], [27, 25], [24, 40], [26, 53]];
+		var d = vessel(pts, cav), s = d.nodes.v_section.sketch;
+		var one = exact(s), two = exact(s, { H : 2 * s.params.H }), wide = exact(s, { D : 3 * s.params.D });
+		// the points scale exactly; the spline through them is drawn again (its centripetal parameters follow the chords,
+		// which a stretch in z alone changes unevenly), so the volume doubles to within a few tenths of a percent
+		two.volume.should.be.approximately(2 * one.volume, 5e-3 * one.volume);
+		two.capacity.should.be.approximately(2 * one.capacity, 5e-3 * one.capacity);
+		// scaled alike in H and D, the whole section scales exactly: the volume by k^3
+		var both = exact(s, { H : 1.5 * s.params.H, D : 1.5 * s.params.D });
+		both.volume.should.be.approximately(3.375 * one.volume, 1e-9 * one.volume);
+		both.capacity.should.be.approximately(3.375 * one.capacity, 1e-9 * one.capacity);
+		// only z scales: each point keeps its radius and doubles its height
+		// (the helper points O, Z, X fix the axis and the ground: they do not move)
+		var drawn = Object.keys(one.solved.points).filter(function (p) { return ['O', 'Z', 'X'].indexOf(p) < 0; });
+		drawn.forEach(function (p) {
+			two.solved.points[p][0].should.be.approximately(one.solved.points[p][0], 1e-9, p);
+			two.solved.points[p][1].should.be.approximately(2 * one.solved.points[p][1], 1e-9, p);
+		});
+		// three times as wide: the radii triple, the volume grows about nine times (r^2; the spline drawn again, as above)
+		wide.volume.should.be.approximately(9 * one.volume, 2e-2 * one.volume);
+		drawn.forEach(function (p) { wide.solved.points[p][0].should.be.approximately(3 * one.solved.points[p][0], 1e-9, p); });
+		// and through the graph: the revolve is twice as tall
+		var g = new Graph(), a = buildable(g.evaluate(d)), b = buildable(g.evaluate(vessel(pts, cav, null, { H : 2 * s.params.H })));
+		var top = function (m) { return Math.max.apply(null, m.vertices.map(function (p) { return p[2]; })); };
+		top(b.result.mesh).should.be.approximately(2 * top(a.result.mesh), 1e-9);
+		b.result.report.volume.should.be.approximately(2 * a.result.report.volume, 5e-3 * a.result.report.volume);
+		b.faceNames.should.eql(a.faceNames);
+		// the drawn points land where they were drawn (to the 5 digits of their fractions of H and D)
+		pts.forEach(function (q, k) {
+			var p = one.solved.points['B' + k];
+			p[0].should.be.approximately(q[0], 5e-6 * s.params.D, 'B' + k);
+			p[1].should.be.approximately(q[1], 5e-6 * s.params.H, 'B' + k);
+		});
+	});
+
+	it('refuses an outer profile of fewer than two points', function () {
+		(function () { VS.vesselSketch([[20, 0]], null, null); }).should.throw(/two points or more/);
+	});
+
+	it('converts a document with freeform/vessel into sketch + revolve, keeping the id, the label, the readers and the place on the canvas', function () {
+		var doc = { version : 2, nodes : {
+			v : { type : 'freeform/vessel', label : 'X_0001', in : { outer : '20 0; 26 12; 29 50', cavity : '10 6; 22 14; 26 53', foot : '' } },
+			v_ware : { type : 'look/material', in : { of : '@v', color : '#aa6633' } } },
+			outputs : { v : '@v_ware' }, view : { nodes : { v : { x : 600, y : 200 } } } };
+		CV.convertDocument(doc).should.equal(1);
+		doc.nodes.v.should.eql({ type : 'profile/revolve', label : 'X_0001', in : { region : '@v_section.regions' } });
+		doc.nodes.v_section.type.should.equal('sketch');
+		doc.nodes.v_section.sketch.params.should.eql({ H : 50, D : 58 });
+		doc.view.nodes.v_section.should.eql({ x : 40, y : 200 });
+		doc.nodes.v_ware.in.of.should.equal('@v');
+		buildable(new Graph().evaluate(doc));
+		CV.convertDocument(doc).should.equal(0);
+		// a vessel whose points are wired cannot be converted
+		(function () { CV.convertDocument({ version : 2, nodes : { v : { type : 'freeform/vessel', in : { outer : '@p' } } } }); }).should.throw(/the vessel "v" has its outer wired/);
 	});
 });
 
@@ -178,9 +270,7 @@ describe('AIPPD profile reader (scripts/aippd-profile.mjs)', function () {
 		p.foot.should.not.be.null();
 		p.foot[0][1].should.be.below(0);
 		p.foot[0][0].should.be.approximately(26, 1e-9);   // from the ring's inner side (x = 173) to the axis (x = 200)
-		var d = { outer : p.outer.map(function (q) { return q.join(' '); }).join('; '), cavity : p.cavity.map(function (q) { return q.join(' '); }).join('; '),
-			foot : p.foot.map(function (q) { return q.join(' '); }).join('; ') };
-		buildable(new Graph().evaluate(vessel(d)));
+		buildable(new Graph().evaluate(vessel(p.outer, p.cavity, p.foot)));
 	});
 });
 
@@ -246,37 +336,39 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 		});
 	});
 
-	it('every vessel is at its documented height and its cavity holds its documented capacity @slow', function () {
-		var g = new Graph();
-		Object.keys(doc.outputs).forEach(function (n) {
-			var it = doc.meta.items[n];
-			// the height: the top of the outer profile, which is the drawing's height (cm) at its real size
-			var outer = doc.nodes[n].in.outer.split(';'), top = +outer[outer.length - 1].trim().split(' ')[1];
-			top.should.be.approximately(it.height_cm * 10, 0.06, n);
-			// the capacity: the cavity's volume against the dataset's (stacked cylinders on the drawing)
-			// to the rim: the cavity runs a few millimetres above it so the mouth is open, a cylinder of its last radius
-			var cav = Graph.compile(doc, { output : n }).features[n + '/cavity'];
-			var pts = doc.nodes[n].in.cavity.split(';').map(function (p) { return p.trim().split(' ').map(Number); }), last = pts[pts.length - 1];
-			var over = Math.PI * last[0] * last[0] * Math.max(0, last[1] - top);
-			var cr = g.evaluate({ version : 1, features : { c : cav }, output : 'c' }).result;
-			var c = (cr.report.volume - over) / 1e6;
-			c.should.be.approximately(it.capacity_l, 0.12 * it.capacity_l, n);
-			// the turned cavity follows the drawing: it never swings below its floor (through the base, at worst)
-			var low = Math.min.apply(null, cr.mesh.vertices.map(function (v) { return v[2]; }));
-			low.should.be.above(pts[0][1] - 1, n + ': the cavity dips below its floor');
+	var before = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'vessel-volumes-before.json'), 'utf8')).vessels;
+
+	it('every vessel is a sketch turned by Revolve profile, at its documented height, holding its documented capacity, its volume as before @slow', function () {
+		var names = Object.keys(doc.outputs);
+		names.length.should.equal(Object.keys(before).length);
+		names.forEach(function (n) {
+			var it = doc.meta.items[n], rev = doc.nodes[n], sec = doc.nodes[n + '_section'];
+			rev.type.should.equal('profile/revolve', n);
+			rev.in.region.should.equal('@' + n + '_section.regions', n);
+			sec.type.should.equal('sketch', n);
+			// the height: the sketch's H, the drawing's height (cm) at its real size
+			sec.sketch.params.H.should.be.approximately(it.height_cm * 10, 0.06, n);
+			var e = exact(sec.sketch);
+			e.solved.state.should.equal('full', n);
+			// the capacity, filled to the rim, exactly from the cavity's spline, against the dataset's (stacked cylinders
+			// on the drawing)
+			(e.capacity / 1e6).should.be.approximately(it.capacity_l, 0.12 * it.capacity_l, n);
+			// the solid's volume, exact, against the old freeform/vessel's (its mesh, a loft of circles): the same pot
+			e.volume.should.be.approximately(before[n].old_volume_mm3, volumeTolerance(n) * before[n].old_volume_mm3, n);
+			// the cavity follows the drawing: its spline never swings below its floor (through the base, at worst)
+			var c = e.solved.splines.cavity, floor = c.through[c.through.length - 1][1], curve = sk.splineCurve(c);
+			for (var i = 0; i <= 400; i++) lib.Eval.rationalCurvePoint(curve, i / 400)[1].should.be.above(floor - 1, n + ': the cavity dips below its floor');
 		});
 	});
 
 	// #312: in the editor's web worker these 7 failed with "Maximum call stack size exceeded". Chrome gives a dedicated
 	// worker about 510 KB of stack (measured on 2026-12-14 in Chrome Headless Shell 159.0.8154.59: a fixed recursion probe
 	// reached in a Worker the depth Node 24 reaches at --stack-size=509 to 510), half of Node's default; 500 is a little
-	// under it. The volumes are those Node built at b58e1f4 with its default stack, before the fix.
-	it('the necked jars, the amphora and the krater build with a browser worker\'s stack (500 KB), unchanged (#312) @slow', function () {
+	// under it. Since #416 each is one revolve of its section, no longer a Boolean; the volumes are compared with those the
+	// old freeform/vessel built (test/fixtures/vessel-volumes-before.json).
+	it('the necked jars, the amphora and the krater build with a browser worker\'s stack (500 KB) (#312) @slow', function () {
 		this.timeout(budget(180000));
-		var built = {
-			EBA_necked_jar : 1529467.3964183368, FBA_necked_jar : 2083401.6866158117, FBA_amphora : 1665186.0566650815, EIA2_jar : 1492546.988166635,
-			OP_necked_jar : 1060833.4907919765, AP_necked_jar : 1237519.0770900578, AP_krater : 2074194.046328797,
-		};
+		var names = ['EBA_necked_jar', 'FBA_necked_jar', 'FBA_amphora', 'EIA2_jar', 'OP_necked_jar', 'AP_necked_jar', 'AP_krater'];
 		var child = function (root, names) {
 			var lib = require(root + '/dist/index.js'), fs = require('fs');
 			var doc = JSON.parse(fs.readFileSync(root + '/editor/samples/ceramics/italy-by-period.graph.json', 'utf8'));
@@ -289,16 +381,16 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 			});
 			process.stdout.write(JSON.stringify(out));
 		};
-		var script = '(' + child.toString() + ')(' + JSON.stringify(path.join(__dirname, '..')) + ', ' + JSON.stringify(Object.keys(built)) + ')';
+		var script = '(' + child.toString() + ')(' + JSON.stringify(path.join(__dirname, '..')) + ', ' + JSON.stringify(names) + ')';
 		var run = require('child_process').spawnSync(process.execPath, ['--stack-size=500', '-e', script], { encoding : 'utf8', maxBuffer : 1 << 24 });
 		run.status.should.equal(0, run.stderr);
 		var out = JSON.parse(run.stdout);
-		Object.keys(built).forEach(function (n) {
+		names.forEach(function (n) {
 			(out[n].error === undefined).should.be.true(n + ': ' + out[n].error);
 			made(out[n].verdict, n + ': ' + (out[n].verdict.reasons || []).join('; '));
 			out[n].manifold.closedManifold.should.be.true(n);
 			out[n].manifold.genus.should.equal(0, n);
-			out[n].volume.should.be.approximately(built[n], 1e-9 * built[n], n);
+			out[n].volume.should.be.approximately(before[n].old_volume_mm3, volumeTolerance(n) * before[n].old_volume_mm3, n);
 		});
 	});
 

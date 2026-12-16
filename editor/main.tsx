@@ -21,7 +21,7 @@ import type { End, Shown, InputRow, EdgeData, Failure } from "./wires.js";
 import { encode, fromLink, restore, autosave, saveFile, saveBinary, openFile, forgetFile, LINK_KEY, inViewer, zip } from "./storage.js";
 import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
-import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, measuredValue } from "./sketch.js";
+import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, measuredValue, sketchPicture } from "./sketch.js";
 import { PRESETS } from "./looks.js";
 import { solidPart } from "./geometry.js";
 import { FOV, TAN_HALF_FOV, fitCamera } from "./fit.js";
@@ -439,7 +439,7 @@ function GeometryInput( { id, row } : { id : string, row : InputRow } ) {
     </div>;
 }
 
-function TextInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "text" | "choice" | "function" | "profile" | "points" }> } ) {
+function TextInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "text" | "choice" | "function" | "points" }> } ) {
     const { changed } = useContext( Ctx );
     const v = String( G().nodes[id].in?.[k] ?? port.value );
     const [text, setText] = useState( v );
@@ -477,11 +477,17 @@ function OutlineInput( { id, k, port } : { id : string, k : string, port : Extra
 
 // a sketch node's own rows (#323): its dimensions, each value a number or an expression of the parameters, and the "+"
 // that adds a parameter (an input of the node by its name, usable in the dimensions). The sketch is written in code for
-// now; drawing it is #332
+// now; drawing it is #332. Above the rows, the solved sketch drawn in 2D (#416), from the latest result's value of its
+// `sketch` output; a long list of dimensions is folded behind a button
+const DIMENSIONS_SHOWN = 8;
 function SketchCard( { id } : { id : string } ) {
-    const { changed, edit } = useContext( Ctx );
+    const { changed, edit, values } = useContext( Ctx );
     const n = G().nodes[id];
     const [adding, setAdding] = useState( false );
+    const [allRows, setAllRows] = useState( false );
+    const solved = values.get( valueKey( id, "sketch" ) )?.value;
+    const picture = useMemo( () => n?.sketch == null ? null : sketchPicture( n.sketch, solved ), [n?.sketch, solved] );
+    const dims = n == null ? [] : dimensionsOf( n );
     const [name, setName] = useState( "" );
     const [why, setWhy] = useState<string | null>( null );
     const add = () => {
@@ -490,11 +496,19 @@ function SketchCard( { id } : { id : string } ) {
         if (r == null) { setAdding( false ); setName( "" ); changed(); }
     };
     return <div className="sketch-card">
-        {dimensionsOf( n ).map( d => d.measured
+        {picture != null && <svg className="sketch-picture" role="img" aria-label={`The sketch ${n.label ?? id}, solved, in 2D`} width={picture.width} height={picture.height}
+            viewBox={`0 0 ${picture.width} ${picture.height}`}>
+            {picture.strokes.map( s => <path key={s.id} d={s.d} fill="none" stroke="currentColor" strokeWidth={s.auxiliary ? 0.75 : 1.5}
+                opacity={s.auxiliary ? 0.35 : 1}><title>{s.id}</title></path> )}
+            {picture.dots.map( d => <circle key={d.id} cx={d.x} cy={d.y} r={1.6} fill="currentColor"><title>{d.id}</title></circle> )}
+        </svg>}
+        {(allRows ? dims : dims.slice( 0, DIMENSIONS_SHOWN )).map( d => d.measured
             // a measured dimension drives nothing: its value is the solved sketch's, read when the sketch publishes it (id_name)
             ? <div className="row" key={d.index}><span className="lbl" title="A measured dimension: it drives nothing, it reads the solved sketch">{d.name}</span>
                 <span className="muted small">{measuredText( measuredValue( n, id, d.name, edit?.params ) )}</span></div>
             : <DimensionRow key={d.index} id={id} index={d.index} name={d.name} value={d.value} /> )}
+        {dims.length > DIMENSIONS_SHOWN && <div className="row"><button className="nodrag show" onClick={() => setAllRows( !allRows )}>
+            {allRows ? "Show fewer dimensions" : `Show all ${dims.length} dimensions`}</button></div>}
         {adding
             ? <div className="row"><input className="nodrag val wide" aria-label="Name of the new parameter" placeholder="name" value={name} autoFocus
                 onChange={e => setName( e.target.value )} onKeyDown={e => { if (e.key == "Enter") add(); if (e.key == "Escape") setAdding( false ); }} />

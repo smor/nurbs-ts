@@ -3,7 +3,7 @@
 // The real size comes from the vessel's height (cm): the box's height in pixels is that height.
 //
 // Returns { outer, cavity, foot, mmPerPx, heightMm }, each profile an array of [r, z] in millimetres from the base up,
-// as `freeform/vessel` takes them:
+// as scripts/vessel-sketch.mjs takes them (it cuts the cavity at the rim and the foot at the base):
 //   outer:  the outside, row by row, from z = 0 to the rim;
 //   cavity: the room between the wall and the axis, from its floor to 3 mm above the rim (so the mouth is open), or
 //           null for a solid shape;
@@ -62,9 +62,9 @@ export function profile( get, heightCm, samples = 22 ) {
     return { outer, cavity, foot, mmPerPx : s, heightMm : z( top ) };
 }
 
-// A profile with its long segments split evenly, so no two points are more than `step` mm apart along it. The revolve
-// lofts a cubic through its points: rows sampled evenly in height leave a flat floor as one long segment beside short
-// ones, and the cubic then swings far past the drawing there, through the base at worst.
+// A profile with its long segments split evenly, so no two points are more than `step` mm apart along it. The wall is a
+// cubic spline through its points: rows sampled evenly in height leave a flat stretch as one long segment beside short
+// ones, and a cubic can swing past the drawing there, through the base at worst.
 export const STEP_MM = 8;
 export function densify( pts, step = STEP_MM ) {
     if (pts == null || pts.length < 2) return pts;

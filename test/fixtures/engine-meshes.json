@@ -11,15 +11,15 @@
   "stl": "568a98c4db44fa83"
  },
  "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
-  "analysis": "9bc3677d4fd1d46e",
-  "view": "e6665c989f343a33",
-  "volume": 167888.0419829404,
-  "verdict": "unproven",
+  "analysis": "b07e3f4c03e14810",
+  "view": "d725f4f49033db79",
+  "volume": 167870.6758971857,
+  "verdict": "buildable",
   "reasons": [
-   "the intersections of the 2 operands are not proven complete (evaluate with certify to prove them)"
+   "passes every check"
   ],
-  "looks": "d719ceaac53c7e73",
-  "stl": "af1c48aefe65e6a0"
+  "looks": "aa0d27f0403ecda5",
+  "stl": "8811f5b3d4924063"
  },
  "editor/samples/fern-sprout.graph.json#sprout": {
   "analysis": "055b513a5135fd27",
