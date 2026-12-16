@@ -33,6 +33,9 @@ describe("the solver against PlaneGCS on 200 Henneberg graphs (packages/constrai
 		var seeds = corpus.cases.map(function(c){ return c.seed; });
 		new Set(seeds).size.should.equal(200);
 		corpus.oracleElsewhere.forEach(function(seed){ seeds.should.containEql(seed); });
+		// in corpus order, as the single test of 200 required: each quarter checks the order within it only
+		var at = corpus.oracleElsewhere.map(function(seed){ return seeds.indexOf(seed); });
+		at.should.eql(at.slice().sort(function(a, b){ return a - b; }));
 	});
 
 	[0, 1, 2, 3].forEach(function(q){
