@@ -7,6 +7,9 @@ import type { Scene, SceneLines } from "../scene/Scene.js";
 import { FaceEdges } from "../solid/FaceEdges.js";
 import type { EdgeLines } from "../solid/FaceEdges.js";
 import { ShellMesher } from "../solid/ShellMesher.js";
+import { PointInFace } from "../solid/PointInFace.js";
+import type { FaceTrimIndex } from "../solid/PointInFace.js";
+import { FACE_SIDE_TOLERANCE } from "../core/Constants.js";
 import { Meshes } from "./Meshes.js";
 import type { PackedMesh } from "./Meshes.js";
 import type { EngineLook } from "./Protocol.js";
@@ -71,15 +74,58 @@ export class Parts {
      */
     public static of( id : string, r : GraphResult, mesh : PackedMesh, lines : PartLines = Parts.lines( r ), exact : { shell : BrepShell } | null = null ) : { scene : Scene } {
         if (exact == null) return { scene : Scenes.part( { id, mesh, edges : lines.edges, seams : lines.seams, looks : Parts.looks( r ) ?? [] } ) };
-        // each triangle's face of the B-rep: the first shell face of its source (the faces a seam cuts out of one
-        // source share its surface)
+        // each triangle's face of the B-rep: the shell face of its source (a source whose seam cut it into regions has
+        // a shell face per region, on one surface: the triangle's is the one whose loops hold its centre's (u, v))
         let input = mesh;
         if (mesh.source != null) {
-            const first = new Map<number, number>();
-            exact.shell.faces.forEach( ( f, i ) => { if (!first.has( f.source )) first.set( f.source, i ); } );
-            input = { ...mesh, brepFace : mesh.source.map( s => first.get( s ) ?? NO_FACE ) } as PackedMesh;
+            input = { ...mesh, brepFace : Parts.brepFaces( exact.shell, mesh.source, mesh.uv ?? null ) } as PackedMesh;
         }
         return { scene : Scenes.part( { id, mesh : input, edges : lines.edges, seams : lines.seams, looks : Parts.looks( r ) ?? [], brep : Parts.brep( exact.shell, r.faceNames ) } ) };
+    }
+
+    // Each triangle's shell face, from its source (`PackedMesh.source`) and, where a source has several shell faces,
+    // its corners' (u, v) (`uv`, 6 per triangle): the face whose trim holds the triangle's centre. Without (u, v), or
+    // when no candidate holds it (a centre within the trim tolerance of a loop), the source's first face.
+    private static brepFaces( shell : BrepShell, source : ArrayLike<number>, uv : ArrayLike<number> | null ) : Uint32Array {
+        const of = new Map<number, Array<number>>();
+        shell.faces.forEach( ( f, i ) => { const l = of.get( f.source ); if (l == null) of.set( f.source, [i] ); else l.push( i ); } );
+        const trims = new Map<number, FaceTrimIndex | null>(), out = new Uint32Array( source.length );
+        const trim = ( i : number ) => {
+            if (!trims.has( i )) trims.set( i, PointInFace.build( shell, i, Parts.paramTol( shell, i ) ) );
+            return trims.get( i ) ?? null;
+        };
+        for (let t = 0; t < source.length; t++) {
+            const list = of.get( num( source, t ) );
+            const first = list == null ? undefined : entry( list, 0 );
+            if (list == null || first == null) { out[t] = NO_FACE; continue; }
+            out[t] = first;
+            if (list.length == 1 || uv == null) continue;
+            const u = (num( uv, 6 * t ) + num( uv, 6 * t + 2 ) + num( uv, 6 * t + 4 )) / 3, v = (num( uv, 6 * t + 1 ) + num( uv, 6 * t + 3 ) + num( uv, 6 * t + 5 )) / 3;
+            for (const i of list) {
+                const F = trim( i ), face = entry( shell.faces, i );
+                if (F == null || face == null) continue;
+                const [wu, wv] = Parts.wrap( face.surface, u, v );
+                if (PointInFace.inside( F, wu, wv, Parts.paramTol( shell, i ) )) { out[t] = i; break; }
+            }
+        }
+        return out;
+    }
+
+    // a distance in face `i`'s parameters for the trim test: FACE_SIDE_TOLERANCE of its domain's larger side
+    private static paramTol( shell : BrepShell, i : number ) : number {
+        const s = entry( shell.faces, i )?.surface;
+        if (s == null) return 0;
+        const span = ( k : Array<number> ) => num( k, k.length - 1 ) - num( k, 0 );
+        return FACE_SIDE_TOLERANCE * Math.max( span( s.knotsU ), span( s.knotsV ) );
+    }
+
+    // (u, v) brought into a surface's domain by whole periods: a seam corner's (u, v) may lie a period outside it
+    private static wrap( s : NurbsSurfaceData, u : number, v : number ) : [number, number] {
+        const into = ( k : Array<number>, x : number ) => {
+            const lo = num( k, 0 ), hi = num( k, k.length - 1 ), p = hi - lo;
+            return p > 0 && (x < lo || x > hi) ? x - p * Math.floor( (x - lo) / p ) : x;
+        };
+        return [into( s.knotsU, u ), into( s.knotsV, v )];
     }
 
     /**

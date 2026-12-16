@@ -135,6 +135,21 @@ var roundTrip = function (x) {
 		var L = Math.max(dist(cs[0], cs[1]), dist(cs[1], cs[2]), dist(cs[2], cs[0]));
 		worst.straddle = Math.max(worst.straddle, (dist(lib.Eval.rationalSurfacePoint(S, cu, cv), c) - dev) / L);
 	}
+	// a source that its seam cut into several shell faces: each of its triangles names the face whose trim holds its
+	// centre's (u, v), not the source's first face
+	var bySource = {};
+	shell.faces.forEach(function (f, i) { (bySource[f.source] = bySource[f.source] || []).push(i); });
+	var trims = {}, split = 0;
+	for (var t2 = 0; t2 < idx.length / 3; t2++) {
+		var mine2 = bySource[shell.faces[bf[t2]].source];
+		if (mine2.length < 2) continue;
+		var F = trims[bf[t2]] = trims[bf[t2]] || lib.PointInFace.build(shell, bf[t2], 1e-9);
+		var S2 = shell.faces[bf[t2]].surface, ku2 = S2.knotsU, kv2 = S2.knotsV;
+		var wrap = function (x, k) { var lo = k[0], p = k[k.length - 1] - lo; return x < lo || x > lo + p ? x - p * Math.floor((x - lo) / p) : x; };
+		var u2 = wrap((cuv[6 * t2] + cuv[6 * t2 + 2] + cuv[6 * t2 + 4]) / 3, ku2), v2 = wrap((cuv[6 * t2 + 1] + cuv[6 * t2 + 3] + cuv[6 * t2 + 5]) / 3, kv2);
+		if (!lib.PointInFace.inside(F, u2, v2, 1e-9)) throw new Error(file + ": triangle " + t2 + " names face " + bf[t2] + ", whose trim does not hold its centre");
+		split++;
+	}
 	worst.surface.should.be.below(REL, file + ": a surface");
 	worst.patch.should.be.below(REL, file + ": a Bézier patch");
 	worst.edge.should.be.below(REL, file + ": an edge");
@@ -142,7 +157,7 @@ var roundTrip = function (x) {
 	worst.uv.should.not.be.above(dev, file + ": a corner's (u, v)");
 	worst.straddle.should.be.below(1, file + ": a triangle's (u, v) straddle a seam or a pole");
 	worst.pcurve.should.not.be.above(1e-9, file + ": a use's (u, v) curve leaves its edge by more than the edge's tolerance");
-	return { worst : worst, patches : patches, spans : spans };
+	return { worst : worst, patches : patches, spans : spans, split : split };
 };
 
 describe("the exact data in the scene (KHR_brep, #254)", function () {
@@ -280,6 +295,40 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 			}
 		}); });
 		(function () { lib.Modify.decomposeSurfaceIntoBeziers(new lib.NurbsSurfaceData(1, 1, [0, 0.5, 1, 1.5], [0, 0, 1, 1], [[[0, 0, 0, 1], [0, 1, 0, 1]], [[1, 0, 0, 1], [1, 1, 0, 1]]])); }).should.throw(/not clamped/);
+	});
+
+	it("splits near-coincident interior knots into patches of their own, each the surface over its span, however short", function () {
+		// degree 2 in u, knots 0.5 and 0.50000000001 apart by 1e-11 (counted as one knot of two by a tolerance), linear in v
+		var pts = [0, 1, 2, 3, 4].map(function (x) { return [[x, 0, 0, 1], [x, 1, 0, 1]]; });
+		var s = new lib.NurbsSurfaceData(2, 1, [0, 0, 0, 0.5, 0.50000000001, 1, 1, 1], [0, 0, 1, 1], pts);
+		var P = lib.Modify.decomposeSurfaceIntoBeziers(s);
+		P.length.should.equal(3);
+		P.forEach(function (row) { var p = row[0]; [0, 0.5, 1].forEach(function (f) {
+			var u = p.knotsU[0] + f * (p.knotsU[5] - p.knotsU[0]);
+			dist(lib.Eval.rationalSurfacePoint(p, u, 0.5), lib.Eval.rationalSurfacePoint(s, u, 0.5)).should.be.below(1e-9);
+		}); });
+	});
+
+	it("reads each triangle's B-rep face back with or without (u, v)", function () {
+		var x = build('editor/samples/sketched-plate.graph.json'), mesh = Object.assign({}, x.view);
+		delete mesh.uv;
+		var s = lib.Parts.of('plate', x.r, mesh, lib.Parts.lines(x.r), { shell : x.shell }).scene, p = lib.Scenes.parts(lib.Scenes.fromGlb(lib.Scenes.toGlb(s)))[0];
+		should(p.uv).be.null();
+		Array.from(p.brepFace).should.eql(Array.from(x.part.brepFace));
+	});
+
+	it("refuses a B-rep whose counts do not add up to its arrays, before building anything from them", function () {
+		var x = build('editor/samples/sketched-plate.graph.json'), scene = lib.Scenes.fromGlb(x.glb);
+		var o = scene.gltf.extensions.KHR_brep.brepArrays[0], counts = lib.Scenes.array(scene, o.faceLoopCount);
+		counts[0] = 4294967295;
+		(function () { lib.Scenes.parts(scene); }).should.throw(/loop counts do not add up/);
+	});
+
+	it("refuses to merge a scene whose node names a B-rep it does not hold", function () {
+		var a = build('editor/samples/sketched-plate.graph.json'), c = build('test/fixtures/check-pages/configurator.graph.json');
+		var bad = lib.Scenes.fromGlb(a.glb);
+		bad.gltf.nodes.forEach(function (n) { if (n.extensions && n.extensions.KHR_brep) n.extensions.KHR_brep.brepArray = 1; });
+		(function () { lib.Scenes.merge([bad, c.scene]); }).should.throw(/names brepArray 1, which it does not hold/);
 	});
 
 	it("round-trips every editor sample and check-page fixture: surfaces, patches, edges and spans to 1e-9, every corner's (u, v) on its face @slow", function () {

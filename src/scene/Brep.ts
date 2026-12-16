@@ -276,12 +276,25 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
     const loopCount = at( o, "faceLoopCount" ), useCount = at( o, "loopEdgeuseCount" );
     const useEdge = at( o, "edgeuseEdgeIndex" ), useOrient = at( o, "edgeuseOrientation" );
     const edgeVerts = at( o, "edgeVertexIndices" ), vertices = at( o, "vertexPointPosition" );
+    // every count a whole number, and the counts adding up to the arrays they index, before anything is built from them
+    const total = ( a : ArrayLike<number>, k : string ) => {
+        let t = 0;
+        for (let i = 0; i < a.length; i++) { const x = num( a, i ); if (!Number.isInteger( x ) || x < 0) throw new Error( `${what}: ${k}[${String( i )}] is not a count` ); t += x; }
+        return t;
+    };
+    if (loopCount.length != nFaces) throw new Error( `${what}: ${String( loopCount.length )} faces have loop counts, for ${String( nFaces )} faces` );
+    if (total( loopCount, "faceLoopCount" ) != useCount.length) throw new Error( `${what}: the faces' loop counts do not add up to the loops` );
+    const nUses = total( useCount, "loopEdgeuseCount" );
+    if (nUses != useEdge.length || nUses != useOrient.length) throw new Error( `${what}: the loops' edge-use counts do not add up to the edge-uses` );
     const tol = num( at( o, "brepTolerance" ), 0 );
     const names = ( own?.["faceNames"] ?? [] ) as Array<string>, edgeTol = maybe( own, "edgeTolerance" );
     // the curves of a list, one after another: counts, orders, then flat points, knots and weights
     const curves = ( prefix : string, dim : number, from : { [k : string] : unknown } | undefined ) : Array<SceneCurve> => {
         const n = at( from, prefix + "VertexCount" ), ord = at( from, prefix + "Order" );
         const pts = at( from, prefix + "ControlVertices" ), knots = at( from, prefix + "Knots" ), w = at( from, prefix + "Weights" );
+        const nPoints = total( n, prefix + "VertexCount" ), nKnots = nPoints + total( ord, prefix + "Order" );
+        if (ord.length != n.length || pts.length != dim * nPoints || w.length != nPoints || knots.length != nKnots)
+            throw new Error( `${what}: ${prefix}'s counts do not add up to its points, weights and knots` );
         const out : Array<SceneCurve> = [];
         let p = 0, k = 0;
         for (let i = 0; i < n.length; i++) {
@@ -292,8 +305,18 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
         return out;
     };
     const edgeCurves = curves( "edgeCurveNurbs", 3, C ), uvCurves = curves( "uvCurveNurbs", 2, C );
+    if (uvCurves.length != nUses) throw new Error( `${what}: ${String( uvCurves.length )} (u, v) curves for ${String( nUses )} edge-uses` );
+    if (edgeVerts.length != 2 * edgeCurves.length) throw new Error( `${what}: the edges' vertices are not two per edge` );
+    for (let i = 0; i < nUses; i++) if (!(num( useEdge, i ) < edgeCurves.length)) throw new Error( `${what}: edge-use ${String( i )} names an edge that does not exist` );
     const cu = at( S, "surfaceNurbsVertexCountU" ), cv = at( S, "surfaceNurbsVertexCountV" ), ou = at( S, "surfaceNurbsOrderU" ), ov = at( S, "surfaceNurbsOrderV" );
     const sp = at( S, "surfaceNurbsControlVertices" ), ku = at( S, "surfaceNurbsKnotsU" ), kv = at( S, "surfaceNurbsKnotsV" ), sw = at( S, "surfaceNurbsWeights" );
+    {
+        total( cu, "surfaceNurbsVertexCountU" ); total( cv, "surfaceNurbsVertexCountV" ); total( ou, "surfaceNurbsOrderU" ); total( ov, "surfaceNurbsOrderV" );
+        let np = 0, nu = 0, nv = 0;
+        for (let i = 0; i < cu.length; i++) { np += num( cu, i ) * num( cv, i ); nu += num( cu, i ) + num( ou, i ); nv += num( cv, i ) + num( ov, i ); }
+        if (cv.length != cu.length || ou.length != cu.length || ov.length != cu.length || cu.length != nFaces || sp.length != 3 * np || sw.length != np || ku.length != nu || kv.length != nv)
+            throw new Error( `${what}: the surfaces' counts do not add up to their points, weights and knots, one surface per face` );
+    }
     const surfaces : Array<SceneSurface> = [];
     let p = 0, a = 0, c = 0;
     for (let i = 0; i < cu.length; i++) {
