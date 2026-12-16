@@ -29,6 +29,13 @@ var MIN_COVERED = 2000;
  * pixels of the outline, where the exact part is drawn antialiased and the preview is not (docs/scene.md, "No antialiasing").
  */
 var MAX_OFF_PART = 0.02;
+/**
+ * The least spread between a pixel's largest and smallest channel for it to be the part's: the part is drawn tinted
+ * (blue, and grey-blue when dimmed as a preview), while the ground grid and the background are neutral grey (spread 0).
+ * The grid shows under the exact part but not under the preview, which covers the view, so the camera match reads the
+ * part's tinted pixels only.
+ */
+var PART_SPREAD = 6;
 /** How often the page is read while waiting for it, in ms. */
 var POLL_MS = 100;
 
@@ -115,11 +122,13 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 			counts.set(c, n);
 			if (n > best) { best = n; bg = c; }
 		}
-		var drawn = 0, mask = new Uint8Array(im.width * im.height);
+		var drawn = 0, mask = new Uint8Array(im.width * im.height), part = new Uint8Array(im.width * im.height);
 		for (var j = 0; j < im.rgba.length; j += 4) {
+			var hi = Math.max(im.rgba[j], im.rgba[j + 1], im.rgba[j + 2]), lo = Math.min(im.rgba[j], im.rgba[j + 1], im.rgba[j + 2]);
+			if (hi - lo > PART_SPREAD) part[j / 4] = 1;
 			if (Math.abs(im.rgba[j] - (bg >> 16)) > BACKGROUND_LEVELS || Math.abs(im.rgba[j + 1] - ((bg >> 8) & 255)) > BACKGROUND_LEVELS || Math.abs(im.rgba[j + 2] - (bg & 255)) > BACKGROUND_LEVELS) { drawn++; mask[j / 4] = 1; }
 		}
-		return { drawn : drawn, mask : mask, rgba : im.rgba, width : im.width, height : im.height };
+		return { drawn : drawn, mask : mask, part : part, rgba : im.rgba, width : im.width, height : im.height };
 	};
 	// what the page shows round the view: the word on it, the readouts, the hint and the preview's canvas
 	var looks = function (p) {
@@ -151,6 +160,7 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		DRAG.forEach(function (v) { v.should.be.within(range.min, range.max); });
 		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))');
 		// at the value the exact part was built at, the preview lands on the part's own pixels: the camera is the view's
+		// (the part's tinted pixels, PART_SPREAD: the grid shows round the exact part, not round the preview)
 		(await set(p, doc.nodes[NODE].in.value)).should.equal(String(doc.nodes[NODE].in.value));
 		var same = await covered(p), on = 0, off = 0, missed = 0;
 		// (the word "Preview" lies over the view: its box is left out)
@@ -159,8 +169,8 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		for (var k = 0; k < same.mask.length; k++) {
 			var x = k % same.width, y = Math.floor(k / same.width);
 			if (x >= word.x0 && x < word.x1 && y >= word.y0 && y < word.y1) continue;
-			if (same.mask[k]) { if (exactPicture.mask[k]) on++; else off++; }
-			else if (exactPicture.mask[k]) missed++;
+			if (same.part[k]) { if (exactPicture.part[k]) on++; else off++; }
+			else if (exactPicture.part[k]) missed++;
 		}
 		(on + off).should.be.above(MIN_COVERED);
 		// both ways: preview pixels off the exact part, and exact-part pixels the preview leaves bare, over the union of the two
