@@ -86,7 +86,7 @@ Our own data sits inside any `extras` under the single key `"nurbs-ts"`, so that
 | a part's mesh | `looks` | the looks, as the engine sends them |
 | a part's mesh | `cornerNormals` | every triangle corner's exact normal, as the corners where it is not, bit for bit, the NORMAL of the corner's vertex: `corners`, the index of an accessor of their corner numbers (UNSIGNED_INT, increasing; corner `3t + k` is corner `k` of triangle `t` in the order of the part's index), and `normals`, the index of an accessor of their normals (VEC3 float32, (0, 0, 0) where the engine found none). `{}` when every corner's normal is its vertex's. Every other corner's exact normal is its vertex's NORMAL |
 | a part's mesh | `cornerUV` | with the exact data (#254): the corners whose (u, v) is not, bit for bit, their vertex's `_NURBS_UV` (a vertex on a closed surface's seam, shared by both sides), as `cornerNormals` does: `corners` and `uvs` (VEC2 float32) |
-| a part's mesh | `brepFaces` | with the exact data (#254): the index of an accessor of each triangle's face of the part's B-rep (UNSIGNED_INT, one per triangle in the order of the part's index), whose surface its corners' (u, v) are on. A face name does not tell it: two faces can share one (#122) |
+| a part's mesh | `brepFaces` | with the exact data (#254): the index of an accessor of each triangle's face of the part's B-rep (UNSIGNED_INT, one per triangle in the order of the part's index), whose surface its corners' (u, v) are on and whose trim holds the triangle (a face that a seam cut into regions is a B-rep face per region, and each triangle names its region's). A face name does not tell it: two faces can share one (#122). Read with or without `_NURBS_UV` |
 | a part's BrepArray | `faceNames`, `edgeTolerance` | with the exact data (#254): each B-rep face's name (as the mesh's face names), and the index of an accessor of each edge's own tolerance (DOUBLE) |
 | a primitive | `role` | `"faces"`, `"edges"` or `"seams"` |
 | a line material | `role` | `"edges"` or `"seams"` |
@@ -317,14 +317,17 @@ writes no KHR_brep, no (u, v) and no new extras, and the engine does not send it
   Two regions, each with one shell: the void and the solid. Each face is used once by each shell, as the draft asks ("each
   face is referenced by exactly two face-uses"): face-use `u` and face-use `n + u` stand for face `u`, with opposite
   orientations. A face-use is SAME when the face's normal points into its shell's region, as the draft defines it. Each
-  face's NURBS surface, its loops (outer first) of edge-uses, each with its edge's p-curve in that face as its UV curve;
+  face's NURBS surface, its loops (outer first) of edge-uses, each with its edge's p-curve in that face as its UV curve, in the edge's direction (a use against the edge stores it
+  as the edge runs: reverse it to walk the loop, as `PointInFace.build` does);
   each edge's NURBS curve, range and two vertices; the vertices (all of type POINT). The two uses of an edge are each
   other's next radial use. The draft lists loops per face but walks them per face-use; this keeps one set of loops, on
   the face, and the draft's "Requirements" are still TODO.
 * **Doubles.** Every number of the geometry is a 64-bit float (`KHR_accessor_float64`, component type 5130): a reader
   that rebuilds the solid gets the kernel's numbers (the homogeneous points divided by their weights, as the draft asks).
   Counts and indices are UNSIGNED_INT, enumerations UNSIGNED_BYTE. `extensionsUsed` lists the four extensions; none is
-  required, so a reader that knows none of them still draws the mesh. `Scenes.array` and every reader here read DOUBLE;
+  required, so a reader that knows none of them still draws the mesh, provided it skips the DOUBLE accessors it does not
+  use (the nurbs-ts reader before this change refuses any accessor of an unknown type, so it reads no part of such a file:
+  the format is a draft until milestone 2, and the writer leaves the exact data out unless asked). `Scenes.array` and every reader here read DOUBLE;
   the Khronos glTF Validator, which does not know it, warns about each such accessor and finds no error.
 * **(u, v).** Each vertex's parameters on its face's surface as the `_NURBS_UV` attribute (VEC2 float32), the corners that
   differ in `cornerUV`, and each triangle's B-rep face in `brepFaces` (see the table above). A corner's (u, v) are on its
@@ -333,7 +336,8 @@ writes no KHR_brep, no (u, v) and no new extras, and the engine does not send it
 * **Reading.** `Scenes.parts` gives `brep` (a `SceneBrep`: the same arrays, plain), `uv`, `cornerUV` and `brepFace`.
   `Parts.toSurface` and `Parts.toCurve` turn a surface or curve back into the kernel's; `Modify.decomposeSurfaceIntoBeziers`
   and `Modify.decomposeCurveIntoBeziers` split them into the rational Bézier patches and spans a drawing takes (#255). The
-  point-in-face structure (#253) is built from the UV curves when read (`PointInFace`), so the file carries none.
+  point-in-face structure (#253) is built from the UV curves when read (`PointInFace`), so the file carries none. The
+  reader checks every count against the arrays it indexes before building anything, and refuses the part otherwise.
 * **Merging.** `Scenes.merge` joins the BrepArrays and offsets every accessor index in them, and each node's index into them.
 * **Checked by** `test/testSceneBrep.cjs`: on every editor sample and the check-page fixtures, the surfaces, their Bézier
   patches, the edges and their Bézier spans evaluate to the kernel's to 1e-9 of the part's size (1e-13 or better is
@@ -343,7 +347,7 @@ writes no KHR_brep, no (u, v) and no new extras, and the engine does not send it
   faces (about 0.1 mm), not on them, so their (u, v) are the nearest points' and give the vertex to that deviation.
   A face must have loops and an outer loop; a face with none is refused (a full sphere or torus face, which the kernel
   does not make today), and a reader that does not sort loops takes the first as the outer one, as this writer orders
-  them. A loop's UV curves are head to tail except across a pole, where the surface collapses and the loop is open in
+  them. A loop's UV curves, each turned the way its use runs, are head to tail except across a pole, where the surface collapses and the loop is open in
   (u, v): point-in-face (#253) closes it along the pole. `brepExtent` bounds the vertices and control points, so it holds
   the solid but is not tight.
 
