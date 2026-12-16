@@ -5,6 +5,7 @@ import type { TriMesh } from "../solid/TriMesh.js";
 import type { NurbsSurfaceData } from "../core/Data.js";
 import type { Graph, GraphResult } from "../model/Graph.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { FACE_POLE_TOLERANCE } from "../core/Constants.js";
 
 /**
  * The exact surface normal at a triangle corner: `at( t, k )` gives the normal at corner k of triangle t, or null
@@ -61,7 +62,8 @@ export type CornerUV = ( t : number, k : number ) => ArrayLike<number> | null;
 
 // A pole, for a view mesh corner's (u, v) (#254): where one first derivative of the surface is below this share of the
 // other's, so moving that parameter does not move the point (the centre of a turned cap: 1e-15 against 56 on a vase).
-const POLE = 1e-9;
+// The same share FaceEdges takes to call a domain side a pole.
+const POLE = FACE_POLE_TOLERANCE;
 
 // the source of a triangle that has none (a mesh with no face map)
 const NO_SOURCE = 0xFFFFFFFF;
@@ -194,7 +196,7 @@ export class Meshes {
             let hit = P( p, last.get( f ) );
             if (Fdlibm.hypot( hit.p[0] - p[0], hit.p[1] - p[1], hit.p[2] - p[2] ) > Meshes.ON_FACE) hit = P( p );
             last.set( f, hit.uv as [number, number] );
-            uvs.set( key, hit.uv );
+            if (options.uv === true) uvs.set( key, hit.uv );
             const n = normalAt( s, hit.uv );
             if (n == null) {
                 // a pole: the normal at the triangle's centroid, projected on the face (not kept for the vertex's other

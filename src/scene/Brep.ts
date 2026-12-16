@@ -10,13 +10,15 @@ import type { GltfAccessor } from "./Gltf.js";
 // How our closed shell maps onto the extension's radial-edge structure:
 // - one B-rep per part, in a BrepArray of its own on the part's node (the node's mesh is then "an approximate
 //   representation" of it, as the extension says);
-// - two regions: the infinite void (region 0, which the extension makes void) with no shell, and the solid with one
-//   shell, whose face-uses are the faces, one each. The void side of each face is implied: the extension's minimal
-//   form for a closed solid is not spelt out in the draft (its "Requirements" are still TODO), so this is the
-//   smallest reading that keeps every face once;
+// - two regions, each bounded by one shell: the infinite void (region 0, which the extension makes void) and the
+//   solid. Each face has two face-uses, as the draft's concepts say ("each face is referenced by exactly two
+//   face-uses"): one in the void's shell, one in the solid's, with opposite orientations. (The draft's loops are
+//   counted per face, `N_loop = sum( faceLoopCount )`, while its traversal pseudo-code reads them per face-use: the
+//   loops are written once per face, as the counts say);
 // - a face's surface is NURBS, its loops are our loops (the outer loop first), its range is the surface's knot domain;
 // - a face-use is SAME when the face's surface normal points into the region its shell bounds (the draft's words), so
-//   a face whose normal points out of the solid (our `sameSense`) has an OPPOSITE face-use in the solid's shell;
+//   a face whose normal points out of the solid (our `sameSense`) has a SAME face-use in the void's shell and an
+//   OPPOSITE one in the solid's;
 // - an edge-use is SAME when it runs with its edge's curve; its UV curve is the edge's p-curve in that face, over the
 //   edge curve's own parameter; the two uses of an edge are each other's next radial use, and a use is entered from
 //   its face's top (the side the surface normal points to) when it runs with the edge and the normal points into the
@@ -71,7 +73,7 @@ export interface SceneBrep {
 export const BREP_EXTENSIONS = ["KHR_brep", "KHR_brep_surface_nurbs", "KHR_brep_curve_nurbs", "KHR_accessor_float64"] as const;
 
 const NS = "nurbs-ts";
-const VOID = 0, SOLID = 1, SAME = 0, OPPOSITE = 1, TOP = 0, BOTTOM = 1;
+const VOID = 0, SOLID = 1, SAME = 0, OPPOSITE = 1, TOP = 0, BOTTOM = 1, POINT = 1;
 
 /** What a B-rep's arrays are written with: a buffer view per array, then an accessor on it (`Pack` in Scene.ts). */
 export interface BrepPacker {
@@ -165,11 +167,11 @@ export const packBrep = ( b : SceneBrep, pack : BrepPacker ) : { [k : string] : 
         brepTolerance : scalar( Float64Array.of( b.tolerance ), "brep tolerance" ),
         brepExtent : vec( Float64Array.from( [...min, ...max] ), "VEC3", "brep extent" ),
         brepRegionCount : scalar( Uint8Array.of( 2 ), "brep region count" ),
-        regionShellCount : scalar( Uint32Array.of( 0, 1 ), "region shell count" ),
+        regionShellCount : scalar( Uint32Array.of( 1, 1 ), "region shell count" ),
         regionType : scalar( Uint8Array.of( VOID, SOLID ), "region type" ),
-        shellFaceuseCount : scalar( Uint32Array.of( b.faces.length ), "shell face-use count" ),
-        faceuseFaceIndex : scalar( ints( b.faces.map( ( _, i ) => i ) ), "face-use face" ),
-        faceuseOrientation : scalar( bytes( b.faces.map( f => f.sameSense ? OPPOSITE : SAME ) ), "face-use orientation" ),
+        shellFaceuseCount : scalar( Uint32Array.of( b.faces.length, b.faces.length ), "shell face-use count" ),
+        faceuseFaceIndex : scalar( ints( [...b.faces.map( ( _, i ) => i ), ...b.faces.map( ( _, i ) => i )] ), "face-use face" ),
+        faceuseOrientation : scalar( bytes( [...b.faces.map( f => f.sameSense ? SAME : OPPOSITE ), ...b.faces.map( f => f.sameSense ? OPPOSITE : SAME )] ), "face-use orientation" ),
         faceLoopCount : scalar( ints( b.faces.map( f => f.loops.length ) ), "face loop count" ),
         faceRange : vec( doubles( surfaces.map( s => [s.knotsU[0], s.knotsV[0], s.knotsU[s.knotsU.length - 1], s.knotsV[s.knotsV.length - 1]] ) ), "VEC2", "face range" ),
         loopEdgeuseCount : scalar( ints( loops.map( l => l.length ) ), "loop edge-use count" ),
@@ -179,6 +181,7 @@ export const packBrep = ( b : SceneBrep, pack : BrepPacker ) : { [k : string] : 
         edgeuseNextRadialEdgeuseIndex : scalar( next, "edge-use next radial" ),
         edgeRange : vec( doubles( curves.map( c => [c.knots[0], c.knots[c.knots.length - 1]] ) ), "VEC2", "edge range" ),
         edgeVertexIndices : vec( ints( b.edges.flatMap( e => [e.start, e.end] ) ), "VEC2", "edge vertices" ),
+        vertexPointType : scalar( new Uint8Array( nv ).fill( POINT ), "vertex point type" ),
         vertexPointPosition : vec( Float64Array.from( b.vertices ), "VEC3", "vertex position" ),
         extensions : {
             KHR_brep_surface_nurbs : {
@@ -228,7 +231,8 @@ export const brepAccessorSlots = ( o : { [k : string] : unknown } ) : Array<[{ [
 };
 
 /**
- * Reads back a BrepArray written by `packBrep` (one B-rep, two regions, one shell): `array` reads an accessor as a
+ * Reads back a BrepArray written by `packBrep` (one B-rep, a void and a solid region of one shell each, face-use i of
+ * each shell on face i, opposite in the two): `array` reads an accessor as a
  * typed array. Refuses the layouts `packBrep` does not write (several B-reps, more shells, wire edges, loops of one
  * vertex, other surface or curve types) rather than misreading them.
  */
@@ -249,10 +253,13 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
     const regions = at( o, "brepRegionCount" );
     if (regions.length != 1) throw new Error( `${what}: ${String( regions.length )} B-reps in one array; one is read` );
     const shells = at( o, "regionShellCount" );
-    if (shells.length != 2 || shells[0] != 0 || shells[1] != 1) throw new Error( `${what}: the regions are not a void and a solid of one shell` );
+    if (shells.length != 2 || shells[0] != 1 || shells[1] != 1) throw new Error( `${what}: the regions are not a void and a solid of one shell each` );
+    const types = at( o, "regionType" );
+    if (types[0] != VOID || types[1] != SOLID) throw new Error( `${what}: the regions are not a void and a solid` );
     for (const k of ["shellWireEdgeCount", "shellPointType", "loopVertexIndex", "faceSurfaceType", "edgeCurveType"])
         if (o[k] != null) { const a = array( o[k] as number ); for (let i = 0; i < a.length; i++) if (a[i] != 0) throw new Error( `${what}: ${k} is not read` ); }
-    const nFaces = at( o, "shellFaceuseCount" )[0];
+    const perShell = at( o, "shellFaceuseCount" ), nFaces = perShell[0];
+    if (perShell.length != 2 || perShell[1] != nFaces) throw new Error( `${what}: the two shells do not use the same faces` );
     const faceOf = at( o, "faceuseFaceIndex" ), orient = at( o, "faceuseOrientation" );
     const loopCount = at( o, "faceLoopCount" ), useCount = at( o, "loopEdgeuseCount" );
     const useEdge = at( o, "edgeuseEdgeIndex" ), useOrient = at( o, "edgeuseOrientation" );
@@ -299,6 +306,10 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
         }
         facesByIndex.push( { surface : surfaces[f], sameSense : false, name : names[f] ?? "", loops } );
     }
-    for (let u = 0; u < nFaces; u++) facesByIndex[faceOf[u]].sameSense = orient[u] == OPPOSITE;
+    if (nFaces != facesByIndex.length) throw new Error( `${what}: ${String( nFaces )} face-uses per shell for ${String( facesByIndex.length )} faces` );
+    for (let u = 0; u < nFaces; u++) {
+        if (faceOf[u] != u || faceOf[nFaces + u] != u || orient[u] == orient[nFaces + u]) throw new Error( `${what}: face-use ${String( u )} of each shell is not face ${String( u )}, once each way` );
+        facesByIndex[u].sameSense = orient[nFaces + u] == OPPOSITE;
+    }
     return { tolerance : tol, vertices : Array.from( vertices ), edges, faces : facesByIndex };
 };

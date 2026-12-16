@@ -308,17 +308,19 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 
 A part can carry its exact solid beside its mesh (#254): `Parts.of( id, r, mesh, lines, { shell : graph.shellOf( r ) } )`,
 with a mesh packed with `{ uv : true }` (`Meshes.view` or `Meshes.analysis`). Nothing else changes: a part made without it
-is the same scene, byte for byte, as before, and the engine does not send it yet (the exact curves and shading of #255 and
+writes no KHR_brep, no (u, v) and no new extras, and the engine does not send it yet (the exact curves and shading of #255 and
 #256 will read it). It follows Khronos's draft **KHR_brep** as it stands (the owner's decision of 2026-12-16 on #293;
 [KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), draft of 2026-12-08, with
 `KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`), written by `src/scene/Brep.ts`:
 
 * **The B-rep.** One BrepArray per part, on the part's node, the node's mesh being "an approximate representation" of it.
-  Two regions: the infinite void (no shell) and the solid (one shell, a face-use per face). Each face's NURBS surface, its
-  loops (outer first) of edge-uses, each with its edge's p-curve in that face as its UV curve; each edge's NURBS curve,
-  range and two vertices; the vertices. A face-use is SAME when the face's normal points into the solid, as the draft
-  defines it; the two uses of an edge are each other's next radial use. The draft's "Requirements" are still TODO, so
-  this is the smallest reading that keeps every face once; the void side of each face is implied.
+  Two regions, each with one shell: the void and the solid. Each face is used once by each shell, as the draft asks ("each
+  face is referenced by exactly two face-uses"): face-use `u` and face-use `n + u` stand for face `u`, with opposite
+  orientations. A face-use is SAME when the face's normal points into its shell's region, as the draft defines it. Each
+  face's NURBS surface, its loops (outer first) of edge-uses, each with its edge's p-curve in that face as its UV curve;
+  each edge's NURBS curve, range and two vertices; the vertices (all of type POINT). The two uses of an edge are each
+  other's next radial use. The draft lists loops per face but walks them per face-use; this keeps one set of loops, on
+  the face, and the draft's "Requirements" are still TODO.
 * **Doubles.** Every number of the geometry is a 64-bit float (`KHR_accessor_float64`, component type 5130): a reader
   that rebuilds the solid gets the kernel's numbers (the homogeneous points divided by their weights, as the draft asks).
   Counts and indices are UNSIGNED_INT, enumerations UNSIGNED_BYTE. `extensionsUsed` lists the four extensions; none is
@@ -339,6 +341,11 @@ is the same scene, byte for byte, as before, and the engine does not send it yet
 * **Limits.** One closed shell per part: an open result, a lattice or several shells are not written. The B-rep's one
   tolerance is the largest of the shell's and its edges'. The view mesh's vertices are within the mesh's deviation of their
   faces (about 0.1 mm), not on them, so their (u, v) are the nearest points' and give the vertex to that deviation.
+  A face must have loops and an outer loop; a face with none is refused (a full sphere or torus face, which the kernel
+  does not make today), and a reader that does not sort loops takes the first as the outer one, as this writer orders
+  them. A loop's UV curves are head to tail except across a pole, where the surface collapses and the loop is open in
+  (u, v): point-in-face (#253) closes it along the pole. `brepExtent` bounds the vertices and control points, so it holds
+  the solid but is not tight.
 
 ## The GPU preview (#497)
 

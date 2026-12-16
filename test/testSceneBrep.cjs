@@ -50,7 +50,7 @@ var roundTrip = function (x) {
 	b.faces.length.should.equal(shell.faces.length, file + ": faces");
 	b.edges.length.should.equal(shell.edges.length, file + ": edges");
 	(b.vertices.length / 3).should.equal(shell.vertices.length, file + ": vertices");
-	var worst = { surface : 0, patch : 0, edge : 0, span : 0, uv : 0, straddle : 0 }, patches = 0, spans = 0;
+	var worst = { surface : 0, patch : 0, edge : 0, span : 0, uv : 0, straddle : 0, pcurve : 0 }, patches = 0, spans = 0;
 	b.faces.forEach(function (f, i) {
 		var K = shell.faces[i].surface, S = lib.Parts.toSurface(f.surface), size = sizeOf(flat(K));
 		f.sameSense.should.equal(shell.faces[i].sameSense, file + ": face " + i + " sense");
@@ -73,6 +73,29 @@ var roundTrip = function (x) {
 		var mine = shell.faces[i].loops.slice().sort(function (a, c) { return Number(c.outer) - Number(a.outer); });
 		f.loops.length.should.equal(mine.length);
 		f.loops.forEach(function (l, j) { l.map(function (u) { return [u.edge, u.forward]; }).should.eql(mine[j].edges, file + ": face " + i + " loop " + j); });
+		// each use's (u, v) curve, on this face's surface, runs along its edge's curve within the edge's tolerance, over
+		// the edge curve's own parameter; and the uses of a loop meet head to tail in (u, v), except across a pole or by
+		// a whole period of a closed surface (the same point either way)
+		var closed = [lib.Analyze.isRationalSurfaceClosed(S, true), lib.Analyze.isRationalSurfaceClosed(S, false)];
+		var collapsed = function (uv) { var d = lib.Eval.rationalSurfaceDerivatives(S, uv[0], uv[1], 1), a = Math.hypot.apply(null, d[1][0]), c = Math.hypot.apply(null, d[0][1]); return Math.min(a, c) <= 1e-9 * Math.max(a, c); };
+		f.loops.forEach(function (l, j) {
+			var ends = l.map(function (u) {
+				var P = lib.Parts.toCurve(u.uv, 2), E = lib.Parts.toCurve(b.edges[u.edge].curve, 3), k = E.knots, tol = b.edges[u.edge].tolerance;
+				P.knots[0].should.equal(k[0]); P.knots[P.knots.length - 1].should.equal(k[k.length - 1]);
+				for (var n = 0; n <= 8; n++) {
+					var t = k[0] + n / 8 * (k[k.length - 1] - k[0]), uv = lib.Eval.rationalCurvePoint(P, t);
+					worst.pcurve = Math.max(worst.pcurve, dist(lib.Eval.rationalSurfacePoint(S, uv[0], uv[1]), lib.Eval.rationalCurvePoint(E, t)) - tol);
+				}
+				var a = lib.Eval.rationalCurvePoint(P, k[0]), z = lib.Eval.rationalCurvePoint(P, k[k.length - 1]);
+				return u.forward ? [a, z] : [z, a];
+			});
+			ends.forEach(function (e, n) {
+				var to = ends[(n + 1) % ends.length][0], from = e[1], du = Math.abs(to[0] - from[0]), dv = Math.abs(to[1] - from[1]);
+				var pu = ku[ku.length - 1] - ku[0], pv = kv[kv.length - 1] - kv[0], small = 1e-6;
+				var meets = (du <= small * pu || (closed[0] && Math.abs(du - pu) <= small * pu)) && (dv <= small * pv || (closed[1] && Math.abs(dv - pv) <= small * pv));
+				if (!meets && !collapsed(from) && !collapsed(to)) throw new Error(file + ": face " + i + " loop " + j + ": use " + n + " ends at (" + from + ") and the next starts at (" + to + ")");
+			});
+		});
 	});
 	b.edges.forEach(function (e, i) {
 		var K = shell.edges[i].curve, C = lib.Parts.toCurve(e.curve, 3), k = C.knots, size = Math.max(sizeOf(K.controlPoints), 1e-9);
@@ -118,6 +141,7 @@ var roundTrip = function (x) {
 	worst.span.should.be.below(REL, file + ": an edge's Bézier span");
 	worst.uv.should.not.be.above(dev, file + ": a corner's (u, v)");
 	worst.straddle.should.be.below(1, file + ": a triangle's (u, v) straddle a seam or a pole");
+	worst.pcurve.should.not.be.above(1e-9, file + ": a use's (u, v) curve leaves its edge by more than the edge's tolerance");
 	return { worst : worst, patches : patches, spans : spans };
 };
 
@@ -140,8 +164,11 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 		acc(o.faceuseOrientation).componentType.should.equal(5121);
 		// the counts agree, as KHR_brep defines them: face-uses, loops, edge-uses, one UV curve per edge-use
 		var arr = function (k) { return lib.Scenes.array(x.scene, k); }, sum = function (a) { return Array.from(a).reduce(function (s, y) { return s + y; }, 0); };
+		Array.from(arr(o.regionShellCount)).should.eql([1, 1]);
+		Array.from(arr(o.vertexPointType)).every(function (t) { return t === 1; }).should.be.true();
+		arr(o.vertexPointType).length.should.equal(x.part.brep.vertices.length / 3);
 		var nFace = arr(o.shellFaceuseCount)[0], nLoop = sum(arr(o.faceLoopCount)), nUse = sum(arr(o.loopEdgeuseCount));
-		arr(o.faceuseFaceIndex).length.should.equal(nFace);
+		arr(o.faceuseFaceIndex).length.should.equal(2 * nFace);
 		arr(o.loopEdgeuseCount).length.should.equal(nLoop);
 		arr(o.edgeuseEdgeIndex).length.should.equal(nUse);
 		arr(o.extensions.KHR_brep_curve_nurbs.uvCurveNurbsVertexCount).length.should.equal(nUse);
@@ -153,6 +180,50 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 		for (var i = 0; i < v.length; i++) v[i].should.be.within(ext[i % 3], ext[3 + i % 3]);
 		var got = roundTrip(x);
 		got.patches.should.be.above(0); got.spans.should.be.above(0);
+	});
+
+	it("writes each face-use's orientation and each edge-use's radial entry as the geometry has them: the mesh's outward triangles and the side a turn round the edge enters from", function () {
+		var x = build('editor/samples/sketched-plate.graph.json'), o = x.scene.gltf.extensions.KHR_brep.brepArrays[0], b = x.part.brep;
+		var arr = function (k) { return lib.Scenes.array(x.scene, k); };
+		var orient = arr(o.faceuseOrientation), entry = arr(o.edgeuseRadialEntryType), n = b.faces.length;
+		var part = x.part, pos = part.vertices.position, idx = part.index, bf = part.brepFace, cuv = part.cornerUV;
+		var surfaces = b.faces.map(function (f) { return lib.Parts.toSurface(f.surface); });
+		var corner = function (t, k) { var i = 3 * idx[3 * t + k]; return [pos[i], pos[i + 1], pos[i + 2]]; };
+		var sub = function (a, c) { return [a[0] - c[0], a[1] - c[1], a[2] - c[2]]; }, dot = function (a, c) { return a[0] * c[0] + a[1] * c[1] + a[2] * c[2]; };
+		var cross = function (a, c) { return [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]]; };
+		// the truth from the mesh, which Makeable proves outward: each face's surface normal against its triangles' normals
+		var outward = b.faces.map(function () { return 0; });
+		for (var t = 0; t < idx.length / 3; t++) {
+			var tn = cross(sub(corner(t, 1), corner(t, 0)), sub(corner(t, 2), corner(t, 0)));
+			var u = (cuv[6 * t] + cuv[6 * t + 2] + cuv[6 * t + 4]) / 3, v = (cuv[6 * t + 1] + cuv[6 * t + 3] + cuv[6 * t + 5]) / 3;
+			outward[bf[t]] += Math.sign(dot(tn, lib.Eval.rationalSurfaceNormal(surfaces[bf[t]], u, v)));
+		}
+		for (var f = 0; f < n; f++) {
+			outward[f].should.not.equal(0);
+			// in the solid's shell (face-uses n .. 2n - 1) SAME means the normal points into the solid; the void's are opposite
+			orient[n + f].should.equal(outward[f] > 0 ? 1 : 0, "face " + f + " in the solid's shell");
+			orient[f].should.equal(outward[f] > 0 ? 0 : 1, "face " + f + " in the void's shell");
+		}
+		// each edge-use: turning round the edge's curve by the right-hand rule, the use's face is entered from the side
+		// opposite t x d (d: from the edge into the face, read from the face's own triangles); TOP is its normal's side
+		var use = 0, checked = 0;
+		b.faces.forEach(function (face, fi) { face.loops.forEach(function (l) { l.forEach(function (eu) {
+			var E = lib.Parts.toCurve(b.edges[eu.edge].curve, 3), k = E.knots, tm = (k[0] + k[k.length - 1]) / 2;
+			var der = lib.Eval.rationalCurveDerivatives(E, tm, 1), P = der[0], tan = der[1];
+			var uv = lib.Eval.rationalCurvePoint(lib.Parts.toCurve(eu.uv, 2), tm), N = lib.Eval.rationalSurfaceNormal(surfaces[fi], uv[0], uv[1]);
+			// the nearest centroid of this face's triangles: a point inside the face beside the edge
+			var best = null, bd = Infinity;
+			for (var t = 0; t < idx.length / 3; t++) if (bf[t] == fi) {
+				var c = [0, 1, 2].map(function (j) { return (corner(t, 0)[j] + corner(t, 1)[j] + corner(t, 2)[j]) / 3; }), dd = dist(c, P);
+				if (dd < bd) { bd = dd; best = c; }
+			}
+			var d = sub(best, P), along = dot(d, tan) / dot(tan, tan);
+			d = sub(d, [tan[0] * along, tan[1] * along, tan[2] * along]);
+			var side = dot(N, cross(tan, d));
+			if (Math.abs(side) > 1e-9) { entry[use].should.equal(side < 0 ? 0 : 1, "edge-use " + use); checked++; }
+			use++;
+		}); }); });
+		checked.should.be.above(use * 0.9);
 	});
 
 	it("passes the Khronos glTF Validator with no error: only KHR_accessor_float64's DOUBLE, which it does not know, is warned about", function () {
