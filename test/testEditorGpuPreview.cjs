@@ -152,7 +152,7 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))');
 		// at the value the exact part was built at, the preview lands on the part's own pixels: the camera is the view's
 		(await set(p, doc.nodes[NODE].in.value)).should.equal(String(doc.nodes[NODE].in.value));
-		var same = await covered(p), on = 0, off = 0;
+		var same = await covered(p), on = 0, off = 0, missed = 0;
 		// (the word "Preview" lies over the view: its box is left out)
 		var word = await p.value('(() => { const v = document.querySelector(".view3d .viewport").getBoundingClientRect(), b = document.querySelector(".view3d .gpu-badge").getBoundingClientRect();\n' +
 			'return { x0 : Math.floor(b.left - v.left), y0 : Math.floor(b.top - v.top), x1 : Math.ceil(b.right - v.left), y1 : Math.ceil(b.bottom - v.top) }; })()');
@@ -160,9 +160,11 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 			var x = k % same.width, y = Math.floor(k / same.width);
 			if (x >= word.x0 && x < word.x1 && y >= word.y0 && y < word.y1) continue;
 			if (same.mask[k]) { if (exactPicture.mask[k]) on++; else off++; }
+			else if (exactPicture.mask[k]) missed++;
 		}
 		(on + off).should.be.above(MIN_COVERED);
-		(off / (on + off)).should.be.below(MAX_OFF_PART, off + ' of the preview\'s ' + (on + off) + ' pixels are off the exact part\'s');
+		// both ways: preview pixels off the exact part, and exact-part pixels the preview leaves bare, over the union of the two
+		((off + missed) / (on + off + missed)).should.be.below(MAX_OFF_PART, off + ' preview pixels off the exact part and ' + missed + ' exact-part pixels not covered, of ' + (on + off + missed));
 		var seen = [];
 		for (var i = 0; i < DRAG.length; i++) {
 			(await set(p, DRAG[i])).should.equal(String(DRAG[i]));

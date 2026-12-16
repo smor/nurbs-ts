@@ -34,8 +34,6 @@ export interface GpuPreview {
     exact() : void;
     /** Whether the preview is on the view now. */
     shown() : boolean;
-    /** The preview canvas, for a test: how many of its pixels the part covers (`Preview.image( "leaf" )`); null when it draws nothing. */
-    covered() : number | null;
     dispose() : void;
 }
 
@@ -138,13 +136,6 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
             show( false );
         },
         shown() { return on; },
-        covered() {
-            if (view == null || !on) return null;
-            const im = view.image( "leaf" );
-            let n = 0;
-            for (let k = 3; k < im.data.length; k += 4) if ((im.data[k] ?? 0) > 0) n++;
-            return n;
-        },
         dispose() { if (frame != 0) cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); },
     };
 }

@@ -654,13 +654,16 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         let drawnValues : ReadonlyArray<GraphValue> | null = null;
         // what is under the pointer: on the shelf, a piece (its output's name); otherwise a previewed value nearer than the solid (lit
         // up, with the persistent name it carries), else a face of the solid, lit up (its persistent name)
+        const leave = () => { draw.unlight(); hover.current( null, 0, 0, "face" ); };
         const move = ( e : PointerEvent ) => {
             if (e.buttons != 0) return;
+            // while the GPU preview stands over the view, the solid under it is the older exact part: nothing is picked from it, so
+            // no face name or value card speaks for a part that is not the one shown (#497: a preview stays a preview)
+            if (gpu?.shown() === true) { leave(); return; }
             const h = draw.pick( e.clientX, e.clientY );
             const value = h?.kind == "preview" ? h.value as GraphValue : undefined;
             hover.current( h == null ? null : h.kind == "preview" ? value!.name : h.name, e.clientX, e.clientY, h?.kind ?? (onShelf.current ? "piece" : "face"), value );
         };
-        const leave = () => { draw.unlight(); hover.current( null, 0, 0, "face" ); };
         const canvas = el.querySelector( "canvas" )!;
         canvas.addEventListener( "pointermove", move );
         canvas.addEventListener( "pointerleave", leave );
@@ -938,7 +941,11 @@ function App() {
         evaluate();
         historyListener = () => setTick( x => x + 1 );
         gpuShownListener = setGpuShown;
-        gpuRefusedListener = r => { if (!gpuTold.current.has( r )) { gpuTold.current.add( r ); tell( `No GPU preview while dragging: ${r}`, 8000 ); } };
+        gpuRefusedListener = r => {
+            // once per kind of reason (the words before a colon), so that a refusal quoting the values does not speak again at every change
+            const kind = r.split( ":" )[0] ?? r;
+            if (!gpuTold.current.has( kind )) { gpuTold.current.add( kind ); tell( `No GPU preview while dragging: ${r}`, 8000 ); }
+        };
         // the focus on a wire shows its type chip (React Flow draws no focus event for edges, so the page's is read)
         const focusIn = ( e : FocusEvent ) => setFocusEdge( (e.target as Element | null)?.closest?.( ".react-flow__edge" )?.getAttribute( "data-id" ) ?? null );
         const focusOut = () => setFocusEdge( null );
