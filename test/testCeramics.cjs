@@ -153,6 +153,14 @@ describe('vessel sections: a sketch turned by Revolve profile (#416)', function 
 		d2.nodes.j.hash.should.equal('stale');
 		delete d2.nodes.j;
 		buildable(new Graph().evaluate(d2));
+		// a pin on a component that pins the converted one is refreshed after it, whatever the order of the nodes
+		var inner = { version : 2, nodes : { v : { type : 'freeform/vessel', in : { outer : '20 0; 29 50', cavity : '' } } }, outputs : { v : '@v' } };
+		var wrapper = { version : 2, nodes : { p : { type : 'component', use : '#pot', hash : Graph.hash(inner) } }, outputs : { v : '@p.v' } };
+		var d5 = { version : 2, components : { wrapper : wrapper, pot : inner }, nodes : { w : { type : 'component', use : '#wrapper', hash : Graph.hash(wrapper) } }, outputs : { w : '@w.v' } };
+		CV.convertDocument(d5).should.equal(1);
+		d5.components.wrapper.nodes.p.hash.should.equal(Graph.hash(d5.components.pot));
+		d5.nodes.w.hash.should.equal(Graph.hash(d5.components.wrapper));
+		buildable(new Graph().evaluate(d5));
 		// a pattern that names one of a vessel's old faces is refused, the document untouched; a glob naming no node
 		// ("*") is kept, since it still reads after the conversion
 		var pot = function () { return { type : 'freeform/vessel', in : { outer : '20 0; 29 50', cavity : '18 3; 27 52' } }; };

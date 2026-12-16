@@ -90,7 +90,16 @@ export function convertDocument( doc, where = "document" ) {
     const pinned = instances.filter( x => comps[x.use.slice( 1 )] != null && x.hash == lib.Graph.hash( comps[x.use.slice( 1 )] ) );
     let n = convertNodes( doc.nodes ?? {}, doc.view, where );
     for (const [name, c] of Object.entries( comps )) n += convertNodes( c.nodes ?? {}, c.view, `${where}, component "${name}"` );
-    for (const x of pinned) x.hash = lib.Graph.hash( comps[x.use.slice( 1 )] );
+    // refreshed until nothing moves: a pin inside a component changes that component's hash, so a pin on it (outside,
+    // or in another component) is refreshed on a later pass; one pass per level of nesting, at most one per component
+    for (let pass = 0; pass <= Object.keys( comps ).length; pass++) {
+        let moved = false;
+        for (const x of pinned) {
+            const h = lib.Graph.hash( comps[x.use.slice( 1 )] );
+            if (x.hash != h) { x.hash = h; moved = true; }
+        }
+        if (!moved) break;
+    }
     return n;
 }
 
