@@ -120,6 +120,7 @@ the wrong type is refused (`refused`), not thrown.
 | `doc` | `GraphDocument` | The document |
 | `output` | string, optional | An output's name, or a reference to any solid node (`"@cut"`); default: the document's first output |
 | `shelf` | boolean, optional | Every output of the document, one reply each, instead of one output |
+| `have` | object, optional | The scenes the page holds (#315): by output name, the fingerprint of the scene it draws. A reply attaches a scene only where its fingerprint differs; without `have`, every scene is attached. See "Sending only what a page lacks" |
 | `task` | `"moving"`, `"editing"`, `"viewing"`, `"export"` or `"analysis"`, optional | What the build is for: its quality profile decides which meshes are sent (see "Quality profiles"); default `"editing"`, today's replies |
 | `quality` | object, optional | Changes to the task's profile for this request only (`QualityOverride`) |
 
@@ -196,7 +197,8 @@ refused.
 | `looks` | array, optional | The looks that reach the output: `{ id, kind, values, faces }`, `faces` being face names |
 | `values` | array | Every value the document gives (`Graph.values`, #175): `{ node, port, type, kind?, name, value?, error?, preview? }`. The nodes in the document's `view.preview` carry `preview`, the data to draw them (a curve's `polyline`, a surface's or a mesh's `pos`, `idx` and `loops`), whose buffers are transferred |
 | `error` | string, optional | Why `Graph.values` could not be asked (then `values` is empty); the result itself is ok |
-| `scene` | `Scene` | The analysis mesh (the Booleans' own, at once) as a one-part glTF scene, in a buffer of its own that is handed over with the reply |
+| `scene` | `Scene`, optional | The analysis mesh (the Booleans' own, at once) as a one-part glTF scene, in a buffer of its own that is handed over with the reply; absent when the page holds the scene `fingerprint` names |
+| `fingerprint` | string | The fingerprint of the scene that stands for the output now (32 hexadecimal digits, #315), attached or not; absent with `sceneError` |
 
 Or, when the evaluation fails: `kind`, `view`, `seq`, `ok` false, `error` (the message), `ms`, `failure` when the
 evaluation says where (see below), and `values`: the values that compile, as on an ok result, previews included.
@@ -208,7 +210,8 @@ evaluation says where (see below), and `values`: the values that compile, as on 
 | `kind`, `view`, `seq` | `"refine"`, string, number | |
 | `refine` | `true` | |
 | `deviation` | number or null | The largest deviation of the view mesh from the exact faces (null: not measured) |
-| `scene` | `Scene` | The view mesh (tessellated from the exact shell within 0.1 mm with far fewer triangles) as a one-part glTF scene, with the result's looks, edges and seams, in a buffer of its own |
+| `scene` | `Scene`, optional | The view mesh (tessellated from the exact shell within 0.1 mm with far fewer triangles) as a one-part glTF scene, with the result's looks, edges and seams, in a buffer of its own; absent when the page holds it |
+| `fingerprint` | string | As in result |
 
 It is absent when a newer request of the view came in first, or when the view mesh could not be built.
 
@@ -222,7 +225,8 @@ It is absent when a newer request of the view came in first, or when the view me
 | `looks` | array, optional | As in result |
 | `refine` | `true`, optional | Present on the part that carries the output's view mesh |
 | `deviation` | number or null, optional | On a part with `refine`, as in refine |
-| `scene` | `Scene` | The analysis mesh, or (with `refine`) the view mesh, as a one-part glTF scene named for the output, in a buffer of its own |
+| `scene` | `Scene`, optional | The analysis mesh, or (with `refine`) the view mesh, as a one-part glTF scene named for the output, in a buffer of its own; absent when the page holds it |
+| `fingerprint` | string | As in result |
 
 **shelf**: the outputs of a shelf together, after every analysis mesh.
 
@@ -241,6 +245,7 @@ It is absent when a newer request of the view came in first, or when the view me
 | `error` | string, optional | The failures joined by "; ", when there are any |
 | `failures` | array | Each output that failed: `output`, `error`, and where (`stage`, `node`, `type`, `port`) when the evaluation says |
 | `values` | array | Every value the document gives, as in result, with no preview (previews are not drawn on the shelf) |
+| `parts` | array | Every output on the shelf, in the document's order: `{ part, fingerprint }`, the fingerprint its `part` reply named (null when its scene could not be built). An output not listed (removed, switched off, failed) is off the shelf, and the page drops what it drew of it |
 
 **done**: the last answer to every evaluate request.
 
@@ -277,6 +282,100 @@ A refusal does not carry the request's extras, and no `done` follows it.
 **failure**: where a document failed, when the evaluation knows (a `GraphError`). `stage` is `"document"` (the document
 itself), `"node"` (one node's value or wire) or `"build"` (the solid could not be built); `node`, `type`, `port` and
 `output` name the fault and are left out when they do not apply.
+
+## Sending only what a page lacks (#315)
+
+An edit of a document with hundreds of outputs used to send every output's scene again, even the ones the edit left
+alone, and the page uploaded them all to the graphics card again: the pottery sample's 146 scenes, about 208 MB, on
+every edit, a cost that grew with the size of the document and not with the edit. **The owner's decision of 2026-12-12**
+(#315): the page says what it already has, and the engine sends only what is missing or different.
+
+**Fingerprints.** Every scene has a fingerprint, `Fingerprint.of( scene )` (`src/scene/Fingerprint.ts`): MurmurHash3
+x86_128 (Austin Appleby, SMHasher, 2011) of the hashes of its glTF JSON and of each of its buffers, each with its length,
+written as 32 hexadecimal digits. The engine computes it once, when it builds a scene, and keeps it with the scene
+(`KeptScenes`): a scene taken again is never hashed again. The same bytes give the same fingerprint on every machine and
+in every engine (after a restart, in another worker), which is what lets a page compare what it holds with what an engine
+it has never talked to would send.
+
+The function was chosen by measuring the candidates on 8 MB of scene bytes, in Node 22 on the container that built this
+change (median of 9 runs; `checks/315/hash-cost.mjs` in the project files):
+
+| Candidate | ms per MB |
+|---|---|
+| FNV-1a, 32 bits, byte by byte | 1.5 |
+| MurmurHash3 x86_32, 32 bits, word by word | 0.70 |
+| **MurmurHash3 x86_128, 128 bits** (chosen) | **0.63** |
+| SHA-256, Node's native `crypto` (reference only: the engine imports nothing, and the browser's is asynchronous) | 0.59 |
+
+A 32-bit fingerprint costs about the same but gives even odds that two of some 77,000 scenes collide by chance (the
+birthday bound), and a collision shows the wrong shape; 128 bits makes a collision a 2^-128 event per pair. Runs vary by
+about a quarter from one to the next (a first run gave 0.84 ms per MB for the chosen hash), never enough to change the
+order. The pottery shelf's 208 MB hash in about 0.13 to 0.17 s once, when they are built, against seconds to build them; a kept scene costs nothing
+more. MurmurHash3 is not cryptographic: it guards against chance, not against a scene made to collide, which a page and
+its own engine never send each other.
+
+**Requests.** An evaluate request may carry `have`: by output name, the fingerprint of the scene the page draws for it.
+
+**Replies.** Every mesh reply (`result`, `refine`, each `part`) carries `fingerprint`, the scene that stands for the output
+now, and attaches `scene` only when that fingerprint differs from the one in `have`. A reply with a fingerprint and no
+scene tells the page to keep what it draws. The shelf reply lists every output on the shelf, in the document's order,
+with its fingerprint (`parts`): an output it does not list is gone, and the page drops it. For one output, the reply
+names the output's scene the same way.
+
+The first answer of an output (its analysis scene) can name the page's view scene instead of its own:
+
+- when the page holds the view scene the engine would take again now (its trace verifies, `KeptScenes.fingerprintOf`),
+  nothing is built at all, and the reply names it;
+- when the analysis scene, built again, has the same bytes as one the engine made a view scene from before, and the page
+  holds that view scene (`KeptScenes.viewFor`, the 16 newest pairs per output), the reply names the view scene, and the
+  page keeps drawing it. The view scene that follows decides: the same bytes, nothing sent; other bytes, sent. A lattice
+  output is left out of this pairing: its view scene is the lattice's own mesh, which changes with the lattice's values
+  while the solid it fills, and so its analysis scene, stays the same. The pairing assumes that, for any other output,
+  two results with the same analysis bytes have the same exact shape; should the view phase be superseded, the page
+  keeps the view scene of the identical analysis scene until the next request.
+
+The view answer compares its fingerprint with what the page holds once the first answer reached it (the fingerprint that
+answer named), not with `have`: an analysis scene sent replaces what the page held.
+
+**The force.** A request without `have` gets every scene, as before #315: a fresh page, a reload and a script need nothing
+new, and the scenes are byte for byte the ones an engine without `have` sent. An empty `have` (`{}`) is the same. The editor
+always sends `have`; the viewer does not talk to the engine (its worker writes its examples' scenes itself, `ViewScene.of`),
+so it has nothing to send.
+
+**Early cutoff.** An edit that changes an input but rebuilds identical bytes gives the same fingerprint, so nothing is sent:
+the early cutoff of Mokhov, Mitchell and Peyton Jones, *Build Systems à la Carte*, ICFP 2018, where a rule that rebuilds
+the same value stops what depends on it. A slider moved and moved back before the page drew the first move is one such
+edit (`test/testEngineFingerprint.cjs`).
+
+**Prior art.** The exchange is HTTP's conditional request (RFC 9110, *HTTP Semantics*, 2022, sections 8.8.3 and 13.1.2):
+the page's `have` is an `If-None-Match` carrying entity tags, and a reply with a fingerprint and no scene is a `304 Not
+Modified`. Unlike HTTP, one request covers every output, and every reply still names its scene, so that the page's list
+and the engine's agree after each request. Deciding inside the engine which scenes to build again stays with the verifying
+traces of `KeptScenes` (Mokhov et al., above), not with dirty flags pushed from the change, as self-adjusting computation
+does (Acar, *Self-Adjusting Computation*, PhD thesis, Carnegie Mellon University, 2005) and its demand-driven form, Adapton
+(Hammer, Phang, Hicks and Foster, *Adapton: Composable, Demand-Driven Incremental Computation*, PLDI 2014): the fingerprints
+need the engine to know only what each scene's bytes are, never what changed.
+
+**Order.** The replies keep their order ("Order and superseding"): a `part` for each output in the document's order, the
+`shelf`, then the view `part`s, then `done`. A part that sends nothing still comes, at its place.
+
+**The page** (`editor/main.tsx`, `editor/replies.ts`) keeps, beside its requests, what it holds: every shelf part as it
+arrived, and the solid on display. Each request lists exactly what the page will hold when its replies arrive (the replies
+of an older request are dropped, so they never change it). A reply that names a held scene keeps its very scene part
+(`kept`): the geometry drawn from it is not made, uploaded or disposed again, and a shelf piece keeps its box, read once per
+scene. The shelf is laid out again from those boxes whenever a part arrives, so a piece that grows or shrinks moves its row
+and column as `Shelf.layout` places a fresh build. A reply that names a fingerprint the page does not hold is a scene
+error: nothing of an older edit is shown for it.
+
+Limits:
+
+- **Memory.** The engine keeps the scenes of each view's latest document (`KeptScenes`, "Known limits"); fingerprints add
+  32 bytes per scene and 16 pairs per output, a few kB.
+- **After an engine restart**, the first request sends every scene again: the new engine cannot tell that the view scenes
+  the page holds go with the analysis scenes it builds, so it sends those, and the page then holds them in place of the
+  view scenes. The next request sends only what changed.
+- **Two connections** keep their scenes apart, so each page learns of an edit on its own request. Nothing stale is shown:
+  a fingerprint names bytes, whoever built them.
 
 ## Order and superseding
 
@@ -315,9 +414,12 @@ sent with it changes. `test/testEngineQuality.cjs` holds that on the wall bracke
 | `export` | a file is asked for | no | no | 0.02 mm |
 | `analysis` | a measure, a check, a check page's numbers | yes | no | 0.02 mm |
 
-The tolerances are `ShellMesher`'s `"view"` and `"print"` presets, read from there. A profile also holds `preview` (#478),
-`exact` (when a client should ask for the exact part: `always`, `when-live` or `never`), `pacing` (the live or on-release
-rule's thresholds, used by `Pacing`) and `budget` (the times the task should meet, #481).
+The tolerances are `ShellMesher`'s `"view"` and `"print"` presets, read from there. A profile also holds `exact` (when a
+client should ask for the exact part: `always`, `when-live` or `never`), `pacing` (the live or on-release rule's
+thresholds, used by `Pacing`) and `budget` (the times the task should meet, #481). It holds no preview: the preview is
+drawn by the page, on the GPU, from the part's operands (#497, [scene.md](scene.md), "The GPU preview"), and the engine
+makes none. In the editor, a slow drag sends no request at all while the GPU preview draws; `moving` is sent only by a
+live drag, when builds are quick.
 
 Changes come in this order, each field replacing the one before (`Quality.resolve`):
 
@@ -379,6 +481,11 @@ part replies: their mesh is the glTF `scene` alone (see "Replies"). Version 1 ad
 The wire values of #175 (`Graph.values`) arrived as a new field, `values`, on the result and shelf replies, with
 `ENGINE_PROTOCOL` unchanged.
 
+The fingerprints of #315 arrived the same way, with `ENGINE_PROTOCOL` still 2: `have` on the evaluate request, `fingerprint`
+on every mesh reply, and `parts` on the shelf reply, each only added. A client that does not send `have` gets every scene
+as before. The three names are now in `PROTOCOL_FIELDS`, so a request extra of one of those names, which an older engine
+echoed, is refused.
+
 The quality profiles of #476 added `task` and `quality` to the evaluate and export requests, and `task` to the replies of
 a request that names one, with `ENGINE_PROTOCOL` unchanged.
 
@@ -391,9 +498,9 @@ a request that names one, with `ENGINE_PROTOCOL` unchanged.
 * **Documents carry their components.** A document that uses a component by path needs an engine made with `resolve`;
   without it the evaluation fails with "nothing was given to resolve components". In Node the resolver is the script's to
   write (see the limit of `examples/engine.mjs` under "In Node").
-* **Profiles do not make previews or skip the exact build yet.** `preview` and `exact` are in the profiles and are
-  checked, but the engine builds the exact part for every request and makes no preview (#478); a client reads `exact`
-  and `pacing` to decide when to ask. `budget` is read by nothing yet (#481).
+* **Profiles do not skip the exact build.** `exact` is in the profiles and is checked, but the engine builds the exact
+  part for every request; a client reads `exact` and `pacing` to decide when to ask. `budget` is read by nothing yet
+  (#481).
 * **Exports are STL only for now.** STEP, from `src/io`, can follow as another `format`.
 * **Extras are copied onto every reply.** Keep them small: a document in an extra is sent back on every reply.
 * **View ids are unique per client.** Opening a view whose id is open on the same client throws.
@@ -410,7 +517,7 @@ a request that names one, with `ENGINE_PROTOCOL` unchanged.
   corner parameters (`R.cornerUV`), which the scene is also built from: nothing changes them once the result is made, and
   a change that did would have to add them to the trace. Reuse is decided by checking these, not
   by a flag set when something changes: the verifying traces of Mokhov, Mitchell and Peyton Jones, "Build Systems à la
-  Carte", ICFP 2018. Each kept scene has room for the fingerprint of its bytes that #315 will send. What is sent is a copy, so the transfer never detaches what is kept;
+  Carte", ICFP 2018. Each kept scene carries the fingerprint of its bytes (#315), computed once when it is built. What is sent is a copy, so the transfer never detaches what is kept;
   copying the pottery shelf's 146 scenes (217 MB) takes 0.56 to 0.89 s in Node, about what `Parts.of` alone takes to build
   them (0.52 to 0.58 s, the same bytes to allocate), and far less than building them from the results (their exact corner
   normals alone are 19 s of an edit). The memory is the bytes of those scenes, on top of the graph's cache: 217 MB for

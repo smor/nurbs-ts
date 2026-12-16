@@ -36,6 +36,11 @@ export interface Drawing {
     aspect() : number;
     /** Puts the camera there, turning round the target. */
     camera( view : DrawCamera ) : void;
+    /**
+     * Where the camera is now (the pointer turns it): its position, the target it turns round, and its near and far
+     * planes. A drawing laid over this one (the editor's GPU preview, #497) takes it to draw from the same place.
+     */
+    currentCamera() : DrawCamera;
     /** What is under the pointer at these client coordinates, lit up (a preview, else a face); null for nothing. */
     pick( x : number, y : number ) : DrawPick | null;
     /** Lights nothing. */
@@ -177,6 +182,7 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             camera.near = view.near; camera.far = view.far; camera.updateProjectionMatrix();
             controls.update();
         },
+        currentCamera() { return { position : vec( camera.position ), target : vec( controls.target ), near : camera.near, far : camera.far }; },
         pick,
         unlight() { if (drawn != null) lightPreview( drawn, null ); light( mesh.geometry, -1 ); render(); },
         render,

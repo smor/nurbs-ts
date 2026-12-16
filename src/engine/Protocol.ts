@@ -29,6 +29,14 @@ export interface EvaluateRequest {
     /** Every output of the document, one reply each, instead of one output. */
     shelf? : boolean;
     /**
+     * The scenes the page holds (#315): by output name, the fingerprint of the scene it draws for that output (the
+     * `fingerprint` of the reply it came with). A reply attaches a scene only where its fingerprint differs from the one
+     * listed here. Without it, every reply carries its scene (the "force": a fresh page, a reload, a script); an editor
+     * or a viewer that keeps what it drew always sends it, `{}` when it holds nothing. Since `ENGINE_PROTOCOL` 2 (a field
+     * only added).
+     */
+    have? : { [output : string] : string };
+    /**
      * What the build is for (`Quality`, #476): it decides which meshes are sent. Default `"editing"`, today's replies.
      * When it is given, every reply to the request names it.
      */
@@ -81,6 +89,14 @@ export type ResultReply = {
      * mesh: since `ENGINE_PROTOCOL` 2 the flat mesh fields are not sent (the owner's decision of 2026-12-11 on #194).
      */
     scene? : Scene;
+    /**
+     * The fingerprint of the scene that stands for this output now (`Fingerprint.of`, 32 hexadecimal digits; #315), sent
+     * whether the scene is attached or not: absent `scene` and `sceneError`, the page already holds the scene of that
+     * fingerprint (the request's `have`) and keeps drawing it. On a first answer (`result`, a `part` without `refine`) it
+     * can be the fingerprint of the view scene the page holds, when this edit rebuilt the analysis scene it was made with
+     * byte for byte (docs/engine.md, "Sending only what a page lacks"). Absent when there is no scene (`sceneError`).
+     */
+    fingerprint? : string;
     /** Why this reply's scene could not be built (then `scene` is absent, and the reply has no mesh); absent otherwise. */
     sceneError? : string;
 } | {
@@ -117,6 +133,14 @@ export type RefineReply = {
      * mesh: since `ENGINE_PROTOCOL` 2 the flat mesh fields are not sent (the owner's decision of 2026-12-11 on #194).
      */
     scene? : Scene;
+    /**
+     * The fingerprint of the scene that stands for this output now (`Fingerprint.of`, 32 hexadecimal digits; #315), sent
+     * whether the scene is attached or not: absent `scene` and `sceneError`, the page already holds the scene of that
+     * fingerprint (the request's `have`) and keeps drawing it. On a first answer (`result`, a `part` without `refine`) it
+     * can be the fingerprint of the view scene the page holds, when this edit rebuilt the analysis scene it was made with
+     * byte for byte (docs/engine.md, "Sending only what a page lacks"). Absent when there is no scene (`sceneError`).
+     */
+    fingerprint? : string;
     /** Why this reply's scene could not be built (then `scene` is absent, and the reply has no mesh); absent otherwise. */
     sceneError? : string;
 };
@@ -201,6 +225,14 @@ export type PartReply = {
      * mesh: since `ENGINE_PROTOCOL` 2 the flat mesh fields are not sent (the owner's decision of 2026-12-11 on #194).
      */
     scene? : Scene;
+    /**
+     * The fingerprint of the scene that stands for this output now (`Fingerprint.of`, 32 hexadecimal digits; #315), sent
+     * whether the scene is attached or not: absent `scene` and `sceneError`, the page already holds the scene of that
+     * fingerprint (the request's `have`) and keeps drawing it. On a first answer (`result`, a `part` without `refine`) it
+     * can be the fingerprint of the view scene the page holds, when this edit rebuilt the analysis scene it was made with
+     * byte for byte (docs/engine.md, "Sending only what a page lacks"). Absent when there is no scene (`sceneError`).
+     */
+    fingerprint? : string;
     /** Why this reply's scene could not be built (then `scene` is absent, and the reply has no mesh); absent otherwise. */
     sceneError? : string;
 };
@@ -230,6 +262,12 @@ export interface ShelfReply {
     failures : Array<{ output : string; error : string } & Partial<EngineFailure>>;
     /** Every value the document gives (`Graph.values`, #175), with no preview: previews are not drawn on the shelf. */
     values : Array<GraphValue>;
+    /**
+     * Every output on the shelf, in the document's order, with the fingerprint of its scene as its `part` reply gave it
+     * (null when its scene could not be built), #315. An output not listed (removed, switched off, failed) is not on
+     * the shelf: the page drops what it drew of it.
+     */
+    parts : Array<{ part : string, fingerprint : string | null }>;
 }
 
 /** The answer to an export request: the file, or why there is none. */
@@ -268,7 +306,7 @@ export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply |
 export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
     "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
     "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
-    "off", "data", "triangles", "superseded", "values", "scene", "sceneError", "task", "quality",
+    "off", "data", "triangles", "superseded", "values", "scene", "sceneError", "have", "fingerprint", "parts", "task", "quality",
 ] );
 
 /**

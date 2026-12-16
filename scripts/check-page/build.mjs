@@ -16,6 +16,11 @@
 // origin/main builds the page as before. A docs-only gate log (no "N passing" line, "docs only: 0 specs") is accepted for a docs-only change only
 // (change.mjs `gateOf`).
 //
+// `--preview-pictures <dir>` and `--preview-live <doc.graph.json[:output]>` (#497) add the band "The GPU preview": the
+// pictures test/testPreviewDraw.cjs wrote with PREVIEW_SPEC_OUT=<dir> (the preview beside the exact part at each setting,
+// their differing pixels recounted here), and a live panel that draws the document's preview in the browser from its
+// operands, with one slider per number input (preview-page.mjs). Either may be given alone.
+//
 // With either form: `--explain <explain.json> [--require-explained]` puts each pair's written cause and trace under it
 // and, with --require-explained, refuses to build while a pair with a differing pixel has none or an explanation names a
 // pair with none (#195, D-31); `--rule-demo` adds the band that shows the owner's pixel rule (a) computed on four
@@ -25,9 +30,15 @@
 // data that data.mjs wrote, only when it was measured at HEAD. `--gate-log` reads the test counts from the log of a
 // gate run (mocha's "N passing" lines), so they are not typed by hand either. The texts JSON holds:
 //   { "title", "finding", "notChecked": [..], "verdict", "gate": "<what ran, what did not>",
-//     "howToTry": { "intro", "commands", "then" }, "labels": { "<output>": "<name shown>" } }
+//     "howToTry": { "intro", "commands", "then" }, "labels": { "<output>": "<name shown>" }, "pr": <n>, "issues": [<n>, ..] }
+//
+// `--pr <n>` and `--issue <n>` (repeatable; they win over the texts' "pr" and "issues") put the pull request's number at
+// the end of the title, linked to it, and each issue with its title just below (#485). Both are read from GitHub with
+// `gh api` in the repository of the checkout's `origin` remote (or `--repo owner/name`), and a number GitHub does not
+// know, or an issue that is a pull request, is refused. Without a pull request the title says "no pull request yet".
 // Every value is shown as text: the page sets it with textContent, and the JSON is escaped so that no value can
 // close the script element that carries it.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -121,6 +132,73 @@ export async function configuratorUi() {
 }
 
 /**
+ * The GPU preview band (#497): its data for the page and its script.
+ *
+ * `pictures` is the folder test/testPreviewDraw.cjs wrote with PREVIEW_SPEC_OUT: per setting `<output>.json` (the counts),
+ * `<output>.preview.png`, `<output>.exact.png` and `<output>.diff.png` (the exact part with the differing pixels in red),
+ * and `run.json` (the settings in order, the size and the rule's limits). The counts are not taken on trust: the pixels
+ * where `diff` is not `exact` are counted, and a folder whose count disagrees is refused.
+ *
+ * `live` is a document inside the repository (`path[:output]`, its first output when none is named), whose preview the
+ * page draws in the browser: this build's library and the drawing adapter are bundled into the band's script
+ * (preview-page.mjs, its import of the library pointed at `<root>/dist/index.js`). A document whose tree has no GPU
+ * preview is refused, with the tree's reason. No mesh is stored.
+ * @param {{ root: string, pictures?: string | null, live?: string | null }} o
+ */
+export async function previewBand({ root, pictures = null, live = null }) {
+	root = path.resolve(root);
+	const data = { pictures: null, live: null };
+	if (pictures !== null) {
+		const dir = path.resolve(pictures), runFile = path.join(dir, 'run.json');
+		if (!existsSync(runFile)) throw new Error(`refused: ${dir} has no run.json: write the pictures with PREVIEW_SPEC_OUT=<dir> and test/testPreviewDraw.cjs`);
+		const r = JSON.parse(readFileSync(runFile, 'utf8'));
+		if (!Array.isArray(r.settings) || r.settings.length === 0) throw new Error(`refused: ${runFile} names no setting`);
+		const settings = r.settings.map(output => {
+			if (typeof output !== 'string' || !/^[\w.-]+$/.test(output)) throw new Error(`refused: ${runFile} names the setting ${JSON.stringify(output)}, which is not a plain name`);
+			const s = JSON.parse(readFileSync(path.join(dir, `${output}.json`), 'utf8'));
+			const png = k => readFileSync(path.join(dir, `${output}.${k}.png`));
+			const exact = decode(png('exact')), marked = decode(png('diff'));
+			if (exact.width !== r.width || exact.height !== r.height || marked.width !== r.width || marked.height !== r.height) throw new Error(`refused: the pictures of ${output} are not ${r.width} by ${r.height}, as run.json says`);
+			let differing = 0;
+			for (let i = 0; i < exact.rgba.length; i += 4) if (exact.rgba[i] !== marked.rgba[i] || exact.rgba[i + 1] !== marked.rgba[i + 1] || exact.rgba[i + 2] !== marked.rgba[i + 2]) differing++;
+			if (differing !== s.differing) throw new Error(`refused: ${output}.json says ${s.differing} pixels differ, but ${output}.diff.png marks ${differing}`);
+			if (s.cover + s.deep + s.turned !== s.differing) throw new Error(`refused: ${output}.json's reasons (${s.cover} + ${s.deep} + ${s.turned}) do not add up to its ${s.differing} differing pixels`);
+			const uri = k => `data:image/png;base64,${png(k).toString('base64')}`;
+			return { output, part: s.part, differing, offEdge: s.offEdge, cover: s.cover, deep: s.deep, turned: s.turned, preview: uri('preview'), diff: uri('diff') };
+		});
+		data.pictures = { settings, width: r.width, height: r.height, depth: r.depth, angle: r.angle, limit: r.limit, spec: r.spec };
+	}
+	let script = null;
+	if (live !== null) {
+		const d = parseDocArg(live), file = inside(root, d.path), doc = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
+		const outputs = Object.keys(doc.outputs || {});
+		if (d.outputs.length > 1) throw new Error(`refused: --preview-live takes one output (${d.path} names ${d.outputs.length})`);
+		const output = d.outputs[0] ?? outputs[0];
+		if (output === undefined || !outputs.includes(output)) throw new Error(`refused: ${file} has no output ${output === undefined ? 'at all' : output}`);
+		const index = path.join(root, 'dist', 'index.js');
+		if (!existsSync(index)) throw new Error(`refused: ${root} has no build (dist/index.js): run npm run build there`);
+		const lib = await import(pathToFileURL(index).href), tree = new lib.Graph().previewTree(doc, { output });
+		if (tree.unsupported != null) throw new Error(`refused: ${file} (${output}) has no GPU preview: ${tree.unsupported}`);
+		data.live = { file, name: doc.meta && doc.meta.name || file, output, doc, commit: commitOf(root) };
+	}
+	if (pictures !== null || live !== null) script = await previewScript(root);
+	return { data, script };
+}
+
+/**
+ * The band's script (`preview-page.mjs` with the library of `root`'s build), bundled for the page: also for a page
+ * rebuilt from saved data (`--data`) whose band was made before.
+ */
+export async function previewScript(root) {
+	const entry = path.join(here, 'preview-page.mjs'), index = path.join(root, 'dist', 'index.js');
+	if (!existsSync(index)) throw new Error(`refused: ${root} has no build (dist/index.js): run npm run build there`);
+	const library = { name: 'library', setup(b) { b.onResolve({ filter: /^\.\.\/\.\.\/dist\/index\.js$/ }, a => a.importer === entry ? { path: index } : undefined); } };
+	const result = await build({ alias: PACKAGE_ALIAS, entryPoints: [ entry ], plugins: [ library ], bundle: true, format: 'iife', globalName: 'PreviewBand', minify: true,
+		write: false, platform: 'browser', target: 'es2020', logLevel: 'silent', absWorkingDir: root });
+	return inlineScript(result.outputFiles[0].text);
+}
+
+/**
  * The page's size in bytes, written in the page itself: the data holds this placeholder, of fixed length, which `page`
  * replaces with the number padded with spaces to the same length, so the size it states is the page's exact size.
  */
@@ -163,25 +241,98 @@ function configuratorScripts({ libs, ui }) {
 		'<script>\n{ const C = JSON.parse(document.getElementById(\'data\').textContent).data.configurator; const libs = {}; for (const b of C.builds) libs[b.side] = document.getElementById(\'cfg-lib-\' + b.side).textContent; Configurator.start(C, libs, JSON.parse(document.getElementById(\'data\').textContent).texts.labels || {}); }\n</script>' ].join('\n');
 }
 
+/** A GitHub repository's full name, `owner/name`, as the page accepts it in its links. */
+const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/** The `owner/name` that a GitHub remote URL names (https, ssh or scp form, with or without `.git`), or null. */
+export function githubRepoOfUrl(remote) {
+	const m = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec(String(remote).trim());
+	return m && REPO_NAME.test(m[1]) ? m[1] : null;
+}
+
+/** The `owner/name` of the GitHub repository that the `origin` remote of the checkout at `root` names, or null. */
+export function githubRepoOf(root) {
+	try { return githubRepoOfUrl(execFileSync('git', [ 'remote', 'get-url', 'origin' ], { cwd: root, encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] })); } catch { return null; }
+}
+
+/** GitHub's answer for an API path (`repos/owner/name/pulls/1`), read with `gh api`; throws GitHub's message. */
+export function ghGet(apiPath) {
+	try {
+		return JSON.parse(execFileSync('gh', [ 'api', apiPath ], { encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'pipe' ] }));
+	} catch (e) {
+		const said = String(e.stderr || e.message).trim().split('\n')[0];
+		throw new Error(`gh api ${apiPath}: ${said}`);
+	}
+}
+
+/** A pull request or issue number as given (`485` or `#485`), or a refusal naming what was given. */
+function numberOf(v, what) {
+	const n = typeof v === 'number' ? v : /^#?\d+$/.test(String(v).trim()) ? Number(String(v).trim().replace('#', '')) : NaN;
+	if (!Number.isInteger(n) || n <= 0) throw new Error(`refused: ${what} ${JSON.stringify(v)} is not a number`);
+	return n;
+}
+
+/**
+ * The header's links (#485): the pull request and the issues it serves, each with its number and its title as GitHub
+ * gives them, in `repo`. Refuses a number GitHub does not know in that repository, and an issue that is a pull request.
+ * `{ repo, pr: { number, title } | null, issues: [{ number, title }] }`; the page makes the links from these.
+ * @param {{ repo: string, pr?: number | string | null, issues?: (number | string)[] }} o
+ * @param get reads an API path (`ghGet`; a stub in the tests)
+ */
+export function linksOf({ repo, pr = null, issues = [] }, get = ghGet) {
+	if (typeof repo !== 'string' || !REPO_NAME.test(repo)) throw new Error(`refused: ${JSON.stringify(repo)} is not a GitHub repository's owner/name; give --repo`);
+	const ask = (kind, n) => {
+		let r;
+		try { r = get(`repos/${repo}/${kind}/${n}`); } catch (e) { throw new Error(`refused: GitHub knows no ${kind === 'pulls' ? 'pull request' : 'issue'} #${n} in ${repo} (${e.message})`); }
+		if (!r || r.number !== n || typeof r.title !== 'string') throw new Error(`refused: GitHub's answer for #${n} in ${repo} has no number ${n} and title`);
+		return r;
+	};
+	const p = pr === null || pr === undefined ? null : numberOf(pr, 'the pull request');
+	const out = { repo, pr: null, issues: [] };
+	if (p !== null) out.pr = { number: p, title: ask('pulls', p).title };
+	for (const v of issues) {
+		const n = numberOf(v, 'the issue'), r = ask('issues', n);
+		if (r.pull_request) throw new Error(`refused: #${n} in ${repo} is a pull request, not an issue`);
+		if (!out.issues.some(i => i.number === n)) out.issues.push({ number: n, title: r.title });
+	}
+	return out;
+}
+
+/**
+ * The header's links a page gets (#485), from the command line's `--pr` and `--issue`, which win over the texts' `"pr"`
+ * and `"issues"`. When neither gives any, data measured earlier keeps the links it has (`reused`), and otherwise the
+ * page has none: `{ repo, pr: null, issues: [] }`. Refuses texts whose `"issues"` is not a list.
+ * @param {{ pr?: string | null, issues?: string[], texts?: object, reused?: object | null, repo: string | null }} o
+ * @param get reads a GitHub API path (`ghGet`; a stub in the tests)
+ */
+export function headerLinks({ pr = null, issues = [], texts = {}, reused = null, repo }, get = ghGet) {
+	const p = pr ?? texts.pr ?? null, listed = issues.length > 0 ? issues : texts.issues ?? [];
+	if (!Array.isArray(listed)) throw new Error(`refused: the texts' "issues" must be a list of numbers, not ${JSON.stringify(listed)}`);
+	if (p === null && listed.length === 0) return reused ?? { repo, pr: null, issues: [] };
+	return linksOf({ repo, pr: p, issues: listed }, get);
+}
+
 /**
  * The page: the template with the data and texts put in. `viewer` is the bundled scene viewer (`bundleSceneViewer()`),
  * needed when the data has a `sceneFile`: it is put in as the text of an inline script (`inlineScript`). It was a
  * base64 `data:` URL before, which claude.ai's content security policy refuses for scripts (only inline scripts and
  * a few CDNs may run there), so the published page showed "the glTF viewer did not load".
  */
-export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null, configured = null) {
+export function page(data, texts, template = readFileSync(path.join(here, 'page.html'), 'utf8'), viewer = null, configured = null, preview = null) {
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
+	if (data && data.preview && preview === null) throw new Error('the data has a preview band: give its script (previewBand())');
 	if (data && data.configurator && configured === null) throw new Error('the data has a configurator: give its libraries and script (configurator())');
-	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'preview', !!(data && data.preview) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
-		__TITLE__: () => escapeHtml(texts.title || 'Check page'),
+		__TITLE__: () => escapeHtml((texts.title || 'Check page') + (data && data.links && data.links.pr ? ` (#${data.links.pr.number})` : '')),
 		__DATA__: () => scriptJson({ data, texts }),
 		__VIEWER__: () => inlineScript(viewer || ''),
 		__CONFIGURATOR__: () => configured === null ? '' : configuratorScripts(configured),
+		__PREVIEW__: () => preview === null ? '' : `<script>${preview}</script>\n<script>\nwindow.previewBand = PreviewBand.start(JSON.parse(document.getElementById('data').textContent).data.preview);\n</script>`,
 	};
-	const html = template.replace(/__TITLE__|__DATA__|__VIEWER__|__CONFIGURATOR__/g, k => put[k]());
+	const html = template.replace(/__TITLE__|__DATA__|__VIEWER__|__CONFIGURATOR__|__PREVIEW__/g, k => put[k]());
 	if (!(data && data.configurator)) return html;
 	// the configurator states the page's size: the placeholder in the data becomes the size, padded to its own length
 	const at = html.indexOf(PAGE_BYTES);
@@ -378,19 +529,28 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null };
-		const configured = [];
+		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null, 'preview-pictures': null, 'preview-live': null, pr: null, repo: null };
+		const configured = [], issues = [];
 		const flags = { 'require-explained': false, 'rule-demo': false, parts: false };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i] === '--configurator') configured.push(argv[++i]);
+			else if (argv[i] === '--issue' || argv[i] === '--pr' || argv[i] === '--repo') {
+				const v = argv[++i];
+				if (v === undefined || v.startsWith('--')) throw new Error(`refused: ${argv[i - 1]} needs a value`);
+				if (argv[i - 1] === '--issue') issues.push(v); else opt[k] = v;
+			}
 			else if (argv[i].startsWith('--') && k in flags) flags[k] = true;
 			else if (argv[i].startsWith('--') && k in opt) opt[k] = argv[++i];
 			else rest.push(argv[i], ...(argv[i] === '--before' || argv[i] === '--root' || argv[i] === '--scene-file' ? [ argv[++i] ] : []));
 		}
 		if (!opt.texts || !opt.out) throw new Error('give --texts <texts.json> and --out <page.html>');
+		const texts = JSON.parse(readFileSync(opt.texts, 'utf8'));
 		const at = k => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
 		const root = path.resolve(at('--root') ?? process.cwd());
+		// the header's links are read from GitHub before anything is measured, so that a wrong number costs no run; data
+		// measured earlier keeps its own links when neither the options nor the texts give any
+		const links = headerLinks({ pr: opt.pr, issues, texts, reused: opt.data ? JSON.parse(readFileSync(opt.data, 'utf8')).links ?? null : null, repo: opt.repo ?? githubRepoOf(root) });
 		// the change is not read for data measured earlier (`--data` describes its own page), and a missing default base
 		// leaves the page as it was before #364; a base given with --onto that git cannot find is refused
 		const change = opt.data ? null : changeOf(root, opt.onto ?? 'origin/main', { required: opt.onto !== null });
@@ -406,13 +566,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			const at = rest.indexOf('--root'), root = path.resolve(at >= 0 ? rest[at + 1] : process.cwd());
 			const why = reuseRefusal(data, commitOf(root).sha);
 			if (why !== null) throw new Error(`refused: ${why}`);
-		} else data = (await run(rest, { docsOptional: configured.length > 0 })).data;
+		} else data = (await run(rest, { docsOptional: configured.length > 0 || !!opt['preview-pictures'] || !!opt['preview-live'] })).data;
 		if (change !== null && change.docsOnly) data.change = { onto: change.onto, base: change.base, files: change.files, parts: !docsPage };
 		let cfg = null;
 		if (configured.length > 0 && !docsPage) {
 			cfg = await configurator({ root, before: at('--before'), docs: configured });
 			data.configurator = cfg.data;
 		}
+		let pv = null;
+		if ((opt['preview-pictures'] || opt['preview-live']) && !docsPage) {
+			pv = await previewBand({ root, pictures: opt['preview-pictures'], live: opt['preview-live'] });
+			data.preview = pv.data;
+		} else if (data.preview && !docsPage) pv = { data: data.preview, script: await previewScript(root) };
 		if (opt['gate-log']) {
 			// a docs-only run's result goes with the change, which only a docs-only page has; test counts stay where they were
 			const g = { ...gateOf(readFileSync(opt['gate-log'], 'utf8'), change, data.commit, root), log: path.basename(opt['gate-log']) };
@@ -433,10 +598,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			for (const line of [ ...fails, ...bad ]) console.error(`warning: ${line}`);
 		} else for (const line of ruleFailures([ data.screens, data.sameTwice ].filter(b => b))) console.error(`warning: ${line}`);
 		if (data.sameCommit) console.error(`warning: the before build is the same commit (${data.commit.short}); nothing is compared`);
+		data.links = links;
 		if (opt['data-out']) writeFileSync(opt['data-out'], JSON.stringify(data));
-		const html = page(data, JSON.parse(readFileSync(opt.texts, 'utf8')), undefined, data.sceneFile ? await bundleSceneViewer() : null, cfg);
+		const html = page(data, texts, undefined, data.sceneFile ? await bundleSceneViewer() : null, cfg, pv === null ? null : pv.script);
 		writeFileSync(opt.out, html);
-		console.error(`check page written to ${opt.out} (commit ${data.commit.short})`);
+		console.error(`check page written to ${opt.out} (commit ${data.commit.short}${data.links.pr ? `, pull request #${data.links.pr.number}` : ', no pull request yet: give --pr <n> once it is open'})`);
 		if (cfg !== null) {
 			const k = n => `${(n / 1024).toFixed(0)} KB`, z = cfg.data.sizes;
 			console.error(`page size: ${k(Buffer.byteLength(html))} (${Buffer.byteLength(html)} bytes); configurator: ${cfg.data.builds.map(b => `${b.side} library ${k(z.bundles[b.side])}`).join(', ')}, documents ${k(z.docs)}, band script ${k(z.ui)}`);

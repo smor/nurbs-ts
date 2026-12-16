@@ -81,13 +81,16 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 			Object.isFrozen(lib.Quality.PROFILES.moving.pacing).should.equal(true);
 			// merging leaves out fields given as undefined, as resolve does
 			lib.Quality.resolve("editing", lib.Quality.merge({ meshes : { view : { chordal : 0.05 } } }, { meshes : { view : undefined } })).meshes.view.should.eql({ chordal : 0.05 });
-			// a view mesh switched off, a preview switched off
-			should(lib.Quality.resolve("editing", { meshes : { view : null }, preview : null }).meshes.view).be.null();
+			// a view mesh switched off
+			should(lib.Quality.resolve("editing", { meshes : { view : null } }).meshes.view).be.null();
 		});
 
 		it("refuses an unknown task, an unknown field and a value out of range, naming it", function () {
 			(function () { lib.Quality.resolve("fast"); }).should.throw(/unknown task "fast"/);
 			(function () { lib.Quality.resolve("editing", { mesh : {} }); }).should.throw(/no field "mesh"/);
+			// a profile holds no preview: the page draws it on the GPU (#497)
+			(function () { lib.Quality.resolve("editing", { preview : null }); }).should.throw(/no field "preview"/);
+			Object.keys(lib.Quality.PROFILES.moving).should.not.containEql("preview");
 			(function () { lib.Quality.resolve("editing", { meshes : { view : { chordal : 0 } } }); }).should.throw(/positive chordal/);
 			(function () { lib.Quality.resolve("editing", { meshes : { view : { chordal : 0.1, angle : -5 } } }); }).should.throw(/angle must be positive/);
 			(function () { lib.Quality.resolve("editing", { pacing : { liveBelow : 300 } }); }).should.throw(/liveBelow is above/);
@@ -213,6 +216,33 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 			// and the fine view's kept scene is not taken for a request at another tolerance, either way
 			var again = await fine.run({ doc : doc(WALL), output : WALL_OUTPUT });
 			hash.digest(again[1]).should.equal(hash.digest(f[1]));
+		});
+
+		it("a profile and the scenes a page holds (#315) together: viewing sends no analysis scene, keeps the page's view scene, and never takes one of another tolerance", async function () {
+			var key = WALL + '#' + WALL_OUTPUT, b = baseline[key];
+			var client = own(lib.EngineClient.local()), v = client.view("v");
+			var first = await v.run({ doc : doc(WALL), output : WALL_OUTPUT, task : "viewing", have : {} });
+			kindsOf(first).should.eql(["result", "refine", "done"]);
+			should(first[0].scene).be.undefined();
+			should(first[0].fingerprint).be.undefined();
+			hash.digest(first[1]).should.equal(b.view);
+			var held = first[1].fingerprint;
+			held.should.be.a.String();
+			// the same request from a page that holds that view scene: nothing is sent again, and both replies name it
+			var have = {}; have[WALL_OUTPUT] = held;
+			var again = await v.run({ doc : doc(WALL), output : WALL_OUTPUT, task : "viewing", have : have });
+			kindsOf(again).should.eql(["result", "refine", "done"]);
+			again.forEach(function (r) { should(r.scene).be.undefined(); });
+			again[0].fingerprint.should.equal(held);
+			again[1].fingerprint.should.equal(held);
+			again[0].volume.should.equal(first[0].volume);
+			// a finer view mesh asked by the same page: its scene is sent, the one held at the display tolerance does not stand for it
+			var fine = await v.run({ doc : doc(WALL), output : WALL_OUTPUT, task : "viewing", have : have, quality : { meshes : { view : { chordal : 0.02, angle : 20 } } } });
+			kindsOf(fine).should.eql(["result", "refine", "done"]);
+			should(fine[0].scene).be.undefined();
+			should(fine[1].scene).not.be.undefined();
+			fine[1].fingerprint.should.not.equal(held);
+			fine[1].deviation.should.be.belowOrEqual(0.02);
 		});
 
 		it("a shelf follows the profile: moving sends every output's analysis mesh and the summary, and no view mesh @slow", async function () {

@@ -8,25 +8,18 @@ import type { MeshTolerance } from "../solid/ShellMesher.js";
  */
 export type QualityTask = "moving" | "editing" | "viewing" | "export" | "analysis";
 
-/** How a preview is made, before the exact part (#478): the operands as they are, or a mesh Boolean of their meshes. */
-export interface QualityPreview {
-    method : "operands" | "mesh-boolean";
-    /** The scale of the operands' face grids, 1 being their own. */
-    grid : number;
-}
-
 /**
  * What one task gets: which work is done and how fine each mesh is. A profile never reaches the model: the exact result
  * (its faces, volume, verdict and content hashes) is the same under every profile; only what is sent with it changes.
+ * A profile holds no preview: the preview is drawn by the page, on the GPU, from the operands (#497), not made by the
+ * engine.
  */
 export interface QualityProfile {
     /** The task this profile is for. */
     task : QualityTask;
-    /** A preview before the exact part, or null for none. Read by #478; the engine does not make previews yet. */
-    preview : QualityPreview | null;
     /**
-     * When the exact part is built: `always`, only `when-live` (the pacing rule says builds are quick), or `never` (a
-     * preview only). A client reads it to decide whether to ask; the engine builds whatever it is asked to.
+     * When the exact part is built: `always`, only `when-live` (the pacing rule says builds are quick), or `never` (the
+     * page's GPU preview only, #497). A client reads it to decide whether to ask; the engine builds whatever it is asked to.
      */
     exact : "always" | "when-live" | "never";
     /** The meshes sent with the exact part. */
@@ -43,13 +36,12 @@ export interface QualityProfile {
      * under `liveBelow` ms, on release once it passes `releaseAbove` ms (hysteresis between the two).
      */
     pacing : { liveBelow : number; releaseAbove : number; window : number };
-    /** The times the task should meet, in ms (null: no budget yet), read by the speed rows of #481. */
+    /** The times the task should meet, in ms (null: no budget yet), read by the speed rows of #481; `previewMs` is the page's GPU preview's time per frame (#497). */
     budget : { previewMs : number | null; exactMs : number | null };
 }
 
-/** Changes to one profile: any field, and any field of `meshes`, `pacing` and `budget`; a tolerance or a preview is replaced whole. */
+/** Changes to one profile: any field, and any field of `meshes`, `pacing` and `budget`; a tolerance is replaced whole. */
 export interface QualityOverride {
-    preview? : QualityPreview | null;
     exact? : QualityProfile["exact"];
     meshes? : Partial<QualityProfile["meshes"]>;
     pacing? : Partial<QualityProfile["pacing"]>;
@@ -73,17 +65,17 @@ const profile = ( task : QualityTask, p : Omit<QualityProfile, "task" | "pacing"
 
 // a profile frozen to its leaves: the defaults are shared by every engine of a realm, so none may change them
 const frozen = ( p : QualityProfile ) : QualityProfile => {
-    for (const v of [p.preview, p.meshes, p.meshes.view, p.meshes.print, p.pacing, p.budget]) if (v != null) Object.freeze( v );
+    for (const v of [p.meshes, p.meshes.view, p.meshes.print, p.pacing, p.budget]) if (v != null) Object.freeze( v );
     return Object.freeze( p );
 };
 
 // research note docs/research/interactive-builds.md, section 3: what each task makes. `editing` is today's behaviour
 const PROFILES : { readonly [T in QualityTask] : QualityProfile } = Object.freeze( {
-    moving : frozen( profile( "moving", { preview : { method : "mesh-boolean", grid : 0.25 }, exact : "when-live", meshes : { analysis : true, view : null, print : PRINT } } ) ),
-    editing : frozen( profile( "editing", { preview : { method : "mesh-boolean", grid : 1 }, exact : "always", meshes : { analysis : true, view : VIEW, print : PRINT } } ) ),
-    viewing : frozen( profile( "viewing", { preview : null, exact : "always", meshes : { analysis : false, view : VIEW, print : PRINT } } ) ),
-    export : frozen( profile( "export", { preview : null, exact : "always", meshes : { analysis : false, view : null, print : PRINT } } ) ),
-    analysis : frozen( profile( "analysis", { preview : null, exact : "always", meshes : { analysis : true, view : null, print : PRINT } } ) ),
+    moving : frozen( profile( "moving", { exact : "when-live", meshes : { analysis : true, view : null, print : PRINT } } ) ),
+    editing : frozen( profile( "editing", { exact : "always", meshes : { analysis : true, view : VIEW, print : PRINT } } ) ),
+    viewing : frozen( profile( "viewing", { exact : "always", meshes : { analysis : false, view : VIEW, print : PRINT } } ) ),
+    export : frozen( profile( "export", { exact : "always", meshes : { analysis : false, view : null, print : PRINT } } ) ),
+    analysis : frozen( profile( "analysis", { exact : "always", meshes : { analysis : true, view : null, print : PRINT } } ) ),
 } );
 
 const isObject = ( x : unknown ) : x is { [k : string] : unknown } => x != null && typeof x == "object" && !Array.isArray( x );
@@ -91,7 +83,7 @@ const positive = ( x : unknown ) : boolean => typeof x == "number" && Number.isF
 
 // a copy that shares nothing with the defaults, so a caller may change what it gets
 const copyOf = ( p : QualityProfile ) : QualityProfile => ({
-    task : p.task, preview : p.preview == null ? null : { ...p.preview }, exact : p.exact,
+    task : p.task, exact : p.exact,
     meshes : { analysis : p.meshes.analysis, view : p.meshes.view == null ? null : { ...p.meshes.view }, print : { ...p.meshes.print } },
     pacing : { ...p.pacing }, budget : { ...p.budget },
 });
@@ -114,12 +106,7 @@ const apply = ( p : QualityProfile, o : unknown ) : void => {
     if (!isObject( o )) throw new Error( "quality: an override is an object" );
     for (const [k, v] of Object.entries( o )) {
         if (v === undefined) continue;
-        if (k == "preview") {
-            if (v === null) { p.preview = null; continue; }
-            const method = isObject( v ) ? v.method : undefined;
-            if (!isObject( v ) || (method !== "operands" && method !== "mesh-boolean") || !positive( v.grid )) throw new Error( "quality: preview is null or { method : \"operands\" | \"mesh-boolean\", grid > 0 }" );
-            p.preview = { method, grid : v.grid as number };
-        } else if (k == "exact") {
+        if (k == "exact") {
             if (v !== "always" && v !== "when-live" && v !== "never") throw new Error( `quality: exact ${JSON.stringify( v )} is not always, when-live or never` );
             p.exact = v;
         } else if (k == "meshes") {
