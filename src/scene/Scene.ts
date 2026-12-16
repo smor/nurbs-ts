@@ -296,7 +296,7 @@ const bitsOf = ( a : Float32Array ) => new Uint32Array( a.buffer, a.byteOffset, 
 const int = ( a : ArrayLike<number>, i : number ) : number => a[i] ?? 0;
 
 const cornerValuesOf = ( scene : Scene, own : { [k : string] : unknown }, key : string, index : Uint32Array, perVertex : Float32Array, nVertices : number, dim : number, what : string ) : Float32Array => {
-    if (perVertex.length != dim * nVertices) throw new Error( `${what}: the part's vertex values are not one per vertex` );
+    if (perVertex.length != dim * nVertices) throw new Error( `${what}: the part's ${key == "normals" ? "NORMAL" : "_NURBS_UV"} is not one per vertex` );
     const out = new Float32Array( dim * index.length ), o = bitsOf( out ), n = bitsOf( perVertex );
     for (let c = 0; c < index.length; c++) { const v = dim * int( index, c ); for (let j = 0; j < dim; j++) o[dim * c + j] = int( n, v + j ); }
     const cs = own["corners"], vs = own[key];
