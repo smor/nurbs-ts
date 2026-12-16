@@ -499,14 +499,17 @@ export class Modify {
         // over the span [k[i], k[i+1]) the nonzero basis functions are N(i - p) ... N(i): once each interior knot has
         // multiplicity p, those p + 1 points are the span's Bézier points
         const spans = ( k : Array<number>, p : number ) => {
-            const out : Array<number> = [];
-            for (let i = p; i < k.length - p - 1; i++) if (k[i] < k[i + 1]) out.push( i );
+            const out : Array<{ i : number, a : number, b : number }> = [];
+            for (let i = p; i < k.length - p - 1; i++) {
+                const kk = k as Array<number | undefined>, a = kk[i], b = kk[i + 1];
+                if (a !== undefined && b !== undefined && a < b) out.push( { i, a, b } );
+            }
             return out;
         };
         const pu = s.degreeU, pv = s.degreeV;
-        return spans( s.knotsU, pu ).map( i => spans( s.knotsV, pv ).map( j => {
-            const ku = [...Vec.rep( pu + 1, s.knotsU[i] ), ...Vec.rep( pu + 1, s.knotsU[i + 1] )];
-            const kv = [...Vec.rep( pv + 1, s.knotsV[j] ), ...Vec.rep( pv + 1, s.knotsV[j + 1] )];
+        return spans( s.knotsU, pu ).map( ( { i, a : u0, b : u1 } ) => spans( s.knotsV, pv ).map( ( { i : j, a : v0, b : v1 } ) => {
+            const ku = [...Vec.rep( pu + 1, u0 ), ...Vec.rep( pu + 1, u1 )];
+            const kv = [...Vec.rep( pv + 1, v0 ), ...Vec.rep( pv + 1, v1 )];
             const pts = s.controlPoints.slice( i - pu, i + 1 ).map( row => row.slice( j - pv, j + 1 ).map( p => p.slice() ) );
             return new NurbsSurfaceData( pu, pv, ku, kv, pts );
         } ) );

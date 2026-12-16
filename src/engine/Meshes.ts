@@ -67,6 +67,14 @@ const POLE = FACE_POLE_TOLERANCE;
 
 // the source of a triangle that has none (a mesh with no face map)
 const NO_SOURCE = 0xFFFFFFFF;
+/** A point's (u, v) on its face's surface. */
+type UV = [number, number];
+/** `a[i]`, or NaN past its end (every index here is within its array). */
+const num = ( a : ArrayLike<number>, i : number ) : number => a[i] ?? NaN;
+/** `a[i]`, which may be past its end. */
+const entry = <T>( a : ArrayLike<T>, i : number ) : T | undefined => a[i];
+/** The length of a vector of three numbers, 0 when there is none. */
+const length = ( v : ArrayLike<number> | undefined ) : number => v == null ? 0 : Fdlibm.hypot( num( v, 0 ), num( v, 1 ), num( v, 2 ) );
 
 // the working buffers of `reuse`, grown when a mesh needs more (they keep the size of the largest mesh packed so far)
 const WORK = new Map<string, ArrayBuffer>();
@@ -120,7 +128,7 @@ export class Meshes {
             const tn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
             const ns = [at( i, 0 ), at( i, 1 ), at( i, 2 )];
             // (after the triangle's three normals: a corner's (u, v) can depend on its triangle's other corners)
-            if (uv != null && uvAt != null) for (let k = 0; k < 3; k++) { const p = uvAt( i, k ); if (p != null) { uv[6 * i + 2 * k] = p[0]; uv[6 * i + 2 * k + 1] = p[1]; } }
+            if (uv != null && uvAt != null) for (let k = 0; k < 3; k++) { const p = uvAt( i, k ); if (p != null) { uv[6 * i + 2 * k] = num( p, 0 ); uv[6 * i + 2 * k + 1] = num( p, 1 ); } }
             for (let k = 0; k < 3; k++) {
                 const n = ns[k];
                 if (n == null) continue;
@@ -207,50 +215,55 @@ export class Meshes {
             done.set( key, n );
             return n;
         }, options, ( t, k ) => {
-            const f = faceOf?.[t];
-            if (f == null) return null;
-            const q = m.triangles[t], raw = [0, 1, 2].map( j => uvs.get( `${String( f )}/${String( q[j] )}` ) ?? null );
+            const f = faceOf?.[t], q = entry( m.triangles, t );
+            if (f == null || q == null) return null;
+            const raw = [0, 1, 2].map( ( j ) : UV | null => {
+                const p = uvs.get( `${String( f )}/${String( num( q, j ) )}` );
+                return p == null ? null : [num( p, 0 ), num( p, 1 )];
+            } );
             if (raw[k] == null) return null;
-            const s = surfaces.get( f ) ?? r.result.faces[f].surface;
+            const s = surfaces.get( f ) ?? entry( r.result.faces, f )?.surface;
+            if (s == null) return null;
             let closed = closedOf.get( f );
             if (closed == null) { closed = [Analyze.isRationalSurfaceClosed( s, true ), Analyze.isRationalSurfaceClosed( s, false )]; closedOf.set( f, closed ); }
-            const out = raw.map( p => p == null ? null : [p[0], p[1]] );
+            const out = raw.map( p => p == null ? null : [p[0], p[1]] as UV );
             // the corners at a pole, and the parameter that does not move the point there (`collapsed`, -1: none)
             const collapsed = raw.map( p => {
                 if (p == null) return -1;
                 const dv = Eval.rationalSurfaceDerivatives( s, p[0], p[1], 1 );
-                const su = Fdlibm.hypot( dv[1][0][0], dv[1][0][1], dv[1][0][2] ), sv = Fdlibm.hypot( dv[0][1][0], dv[0][1][1], dv[0][1][2] );
+                const su = length( dv[1]?.[0] ), sv = length( dv[0]?.[1] );
                 return su <= POLE * sv ? 0 : sv <= POLE * su ? 1 : -1;
             } );
+            const interior = ( j : number ) => (collapsed[j] ?? -1) < 0;
             // A vertex on a closed surface's seam is shared by the triangles on both sides, and its projection gives one
             // side's parameters: the corner takes the other side's when its triangle's most interior corner lies nearer
             // that side, in each closed direction (#254).
-            for (const d of [0, 1]) {
+            for (const d of [0, 1] as const) {
                 if (!closed[d]) continue;
-                const kn = d == 0 ? s.knotsU : s.knotsV, lo = kn[0], hi = kn[kn.length - 1], period = hi - lo;
+                const kn = d == 0 ? s.knotsU : s.knotsV, lo = num( kn, 0 ), hi = num( kn, kn.length - 1 ), period = hi - lo;
                 let ref = NaN, depth = -1;
-                raw.forEach( ( p, j ) => { if (p != null && collapsed[j] < 0) { const x = Math.min( p[d] - lo, hi - p[d] ); if (x > depth) { depth = x; ref = p[d]; } } } );
+                raw.forEach( ( p, j ) => { if (p != null && interior( j )) { const x = Math.min( p[d] - lo, hi - p[d] ); if (x > depth) { depth = x; ref = p[d]; } } } );
                 if (Number.isNaN( ref )) continue;
                 // (a corner is on the seam when the surface's point at the seam's other end, for its other parameter, is
                 // within ON_FACE of its point: a seam vertex lies within ON_FACE of the seam, so its projection can land
                 // a little inside the domain)
                 out.forEach( ( o, j ) => {
-                    if (o == null || collapsed[j] >= 0) return;
+                    if (o == null || !interior( j )) return;
                     const to = hi - o[d] < o[d] - lo ? (ref - lo < hi - ref ? lo : null) : (hi - ref < ref - lo ? hi : null);
                     if (to == null) return;
-                    const moved = d == 0 ? [to, o[1]] : [o[0], to], v = Eval.rationalSurfacePoint( s, o[0], o[1] ), at = Eval.rationalSurfacePoint( s, moved[0], moved[1] );
+                    const moved : UV = d == 0 ? [to, o[1]] : [o[0], to], v = Eval.rationalSurfacePoint( s, o[0], o[1] ), at = Eval.rationalSurfacePoint( s, moved[0], moved[1] );
                     // (by a whole period, which is the same point: a corner a hair inside the domain lands a hair outside it,
                     // where the end span's polynomial still gives the surface)
-                    if (Fdlibm.hypot( at[0] - v[0], at[1] - v[1], at[2] - v[2] ) <= Meshes.ON_FACE) o[d] += to == lo ? -period : period;
+                    if (Fdlibm.hypot( num( at, 0 ) - num( v, 0 ), num( at, 1 ) - num( v, 1 ), num( at, 2 ) - num( v, 2 ) ) <= Meshes.ON_FACE) o[d] += to == lo ? -period : period;
                 } );
             }
             // At a pole (where the surface collapses to a point, as at the centre of a turned cap) every value of one
             // parameter gives the same point: the corner takes there the mean of its triangle's other corners, so the
             // triangle's parameters cover the piece of surface it stands for.
-            const mine = out[k], d = collapsed[k];
+            const mine = out[k], d = collapsed[k] ?? -1;
             if (mine == null) return null;
-            if (d >= 0) {
-                const others = out.filter( ( o, j ) => o != null && collapsed[j] < 0 ) as Array<Array<number>>;
+            if (d == 0 || d == 1) {
+                const others = out.filter( ( o, j ) : o is UV => o != null && interior( j ) );
                 if (others.length > 0) mine[d] = others.reduce( ( a, o ) => a + o[d], 0 ) / others.length;
             }
             return mine;

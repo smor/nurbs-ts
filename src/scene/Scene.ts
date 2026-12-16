@@ -292,10 +292,13 @@ const bitsOf = ( a : Float32Array ) => new Uint32Array( a.buffer, a.byteOffset, 
 // lists (`corners`, increasing corner numbers, and `own[key]`, the value at each): the corner normals (a mesh's
 // extras["nurbs-ts"].cornerNormals, key "normals") and the corner (u, v) (cornerUV, key "uvs"). Refuses lists of
 // different lengths, a corner out of range or out of order, and a vertex array that is not one per vertex.
+/** `a[i]`, or 0 past its end: for the integer and bit arrays below, whose indices are in range or checked first. */
+const int = ( a : ArrayLike<number>, i : number ) : number => a[i] ?? 0;
+
 const cornerValuesOf = ( scene : Scene, own : { [k : string] : unknown }, key : string, index : Uint32Array, perVertex : Float32Array, nVertices : number, dim : number, what : string ) : Float32Array => {
     if (perVertex.length != dim * nVertices) throw new Error( `${what}: the part's vertex values are not one per vertex` );
     const out = new Float32Array( dim * index.length ), o = bitsOf( out ), n = bitsOf( perVertex );
-    for (let c = 0; c < index.length; c++) { const v = dim * index[c]; for (let j = 0; j < dim; j++) o[dim * c + j] = n[v + j]; }
+    for (let c = 0; c < index.length; c++) { const v = dim * int( index, c ); for (let j = 0; j < dim; j++) o[dim * c + j] = int( n, v + j ); }
     const cs = own["corners"], vs = own[key];
     if (cs == null && vs == null) return out;
     if (typeof cs != "number" || typeof vs != "number") throw new Error( `${what}: corners and ${key} come together` );
@@ -307,7 +310,7 @@ const cornerValuesOf = ( scene : Scene, own : { [k : string] : unknown }, key : 
         const c = corners[i];
         if (c >= index.length) throw new Error( `${what}: corner ${c} is out of range` );
         if (i > 0 && c <= corners[i - 1]) throw new Error( `${what}: the corners are not in increasing order` );
-        for (let j = 0; j < dim; j++) o[dim * c + j] = vb[dim * i + j];
+        for (let j = 0; j < dim; j++) o[dim * c + j] = int( vb, dim * i + j );
     }
     return out;
 };
@@ -542,16 +545,16 @@ export class Scenes {
             const uv = mesh.uv;
             if (uv != null) {
                 const vuv = new Float32Array( 2 * b.nVertices ), cb = bitsOf( uv ), vb = bitsOf( vuv );
-                for (let m = 0; m < b.nVertices; m++) { const c = b.from[m]; vb[2 * m] = cb[2 * c]; vb[2 * m + 1] = cb[2 * c + 1]; }
+                for (let m = 0; m < b.nVertices; m++) { const c = int( b.from, m ); vb[2 * m] = int( cb, 2 * c ); vb[2 * m + 1] = int( cb, 2 * c + 1 ); }
                 const oddUV : Array<number> = [];
                 for (let s = 0; s < nTri; s++) for (let k = 0; k < 3; k++) {
-                    const c = 2 * (3 * from[s] + k), v = 2 * index[3 * s + k];
+                    const c = 2 * (3 * int( from, s ) + k), v = 2 * int( index, 3 * s + k );
                     if (cb[c] != vb[v] || cb[c + 1] != vb[v + 1]) oddUV.push( 3 * s + k );
                 }
                 aUV = pack.accessor( { bufferView : pack.view( vuv, GLTF.ARRAY_BUFFER ), componentType : GLTF.FLOAT, count : b.nVertices, type : "VEC2" } );
                 if (oddUV.length > 0) {
                     const values = new Uint32Array( 2 * oddUV.length );
-                    oddUV.forEach( ( c, i ) => { const e = 2 * (3 * from[(c - c % 3) / 3] + c % 3); values[2 * i] = cb[e]; values[2 * i + 1] = cb[e + 1]; } );
+                    oddUV.forEach( ( c, i ) => { const e = 2 * (3 * int( from, (c - c % 3) / 3 ) + c % 3); values[2 * i] = int( cb, e ); values[2 * i + 1] = int( cb, e + 1 ); } );
                     meshExtras["cornerUV"] = {
                         corners : pack.accessor( { bufferView : pack.view( Uint32Array.from( oddUV ) ), componentType : GLTF.UNSIGNED_INT, count : oddUV.length, type : "SCALAR", name : "corner uv: corners" } ),
                         uvs : pack.accessor( { bufferView : pack.view( new Float32Array( values.buffer ) ), componentType : GLTF.FLOAT, count : oddUV.length, type : "VEC2", name : "corner uv: uvs" } )
@@ -570,7 +573,7 @@ export class Scenes {
             // each triangle's face of the B-rep, in the order of `index` (#254)
             if (mesh.brepFace != null) {
                 const bf = new Uint32Array( nTri );
-                for (let s = 0; s < nTri; s++) bf[s] = mesh.brepFace[from[s]];
+                for (let s = 0; s < nTri; s++) bf[s] = int( mesh.brepFace, int( from, s ) );
                 meshExtras["brepFaces"] = pack.accessor( { bufferView : pack.view( bf ), componentType : GLTF.UNSIGNED_INT, count : nTri, type : "SCALAR", name : "brep face of each triangle" } );
             }
             // the names, once each, as UTF-8 and the offsets of each in it (EXT_structural_metadata STRING)
@@ -721,8 +724,8 @@ export class Scenes {
             // (a number is the layout of PR 1 of #194, an accessor of every corner, never released: refused, not misread)
             if (c !== undefined && (typeof c != "object" || c == null || Array.isArray( c ))) throw new Error( "Scenes.parts: the corner normals are not { corners, normals }" );
             if (c !== undefined) part.cornerNormals = cornerValuesOf( scene, c as { [k : string] : unknown }, "normals", part.index, part.vertices.normal, g.accessors![posAcc].count, 3, "Scenes.parts: corner normals" );
-            const uvAcc = Object.prototype.hasOwnProperty.call( first.attributes, "_NURBS_UV" ) ? first.attributes["_NURBS_UV"] : null;
-            if (uvAcc !== null) {
+            const uvAcc = (first.attributes as { [semantic : string] : number | undefined })["_NURBS_UV"];
+            if (uvAcc !== undefined) {
                 part.uv = floatsOf( scene, uvAcc, "_NURBS_UV" );
                 const cu = ours( mesh )["cornerUV"];
                 if (cu !== undefined && (typeof cu != "object" || cu == null || Array.isArray( cu ))) throw new Error( "Scenes.parts: the corner (u, v) are not { corners, uvs }" );

@@ -81,6 +81,15 @@ export interface BrepPacker {
     accessor( a : GltfAccessor ) : number;
 }
 
+/** `a[i]`, or NaN past its end: a reading that every check below then refuses. */
+const num = ( a : ArrayLike<number>, i : number ) : number => a[i] ?? NaN;
+/** `a[i]` as an index into something else, which must be there. */
+const item = <T>( a : ArrayLike<T>, i : number, what : string ) : T => {
+    const v = a[i];
+    if (v === undefined) throw new Error( `${what}: index ${String( i )} is past the end` );
+    return v;
+};
+
 const finite = ( a : ArrayLike<number>, what : string ) => {
     for (let i = 0; i < a.length; i++) if (!Number.isFinite( a[i] )) throw new Error( `Scenes.part: brep ${what}[${String( i )}] is not finite` );
 };
@@ -91,7 +100,7 @@ const checkCurve = ( c : SceneCurve, dim : number, what : string ) => {
     if (c.points.length != dim * n) throw new Error( `Scenes.part: brep ${what} has ${String( c.points.length )} coordinates for ${String( n )} control points of dimension ${String( dim )}` );
     if (c.knots.length != n + c.degree + 1) throw new Error( `Scenes.part: brep ${what} has ${String( c.knots.length )} knots, not ${String( n + c.degree + 1 )}` );
     finite( c.points, what + " points" ); finite( c.knots, what + " knots" ); finite( c.weights, what + " weights" );
-    for (let i = 0; i < n; i++) if (!(c.weights[i] > 0)) throw new Error( `Scenes.part: brep ${what} weight ${String( i )} is not positive` );
+    for (let i = 0; i < n; i++) if (!(num( c.weights, i ) > 0)) throw new Error( `Scenes.part: brep ${what} weight ${String( i )} is not positive` );
 };
 
 /**
@@ -109,7 +118,7 @@ export const packBrep = ( b : SceneBrep, pack : BrepPacker ) : { [k : string] : 
         if (!(e.tolerance >= 0)) throw new Error( `Scenes.part: brep edge ${String( i )} tolerance ${String( e.tolerance )} is not zero or more` );
     } );
     // every edge used once each way (twice by one face for a seam): a closed shell
-    const uses = b.edges.map( () => [0, 0] );
+    const forward = new Uint32Array( b.edges.length ), reversed = new Uint32Array( b.edges.length );
     b.faces.forEach( ( f, i ) => {
         const s = f.surface, n = s.countU * s.countV;
         if (!Number.isInteger( s.degreeU ) || !Number.isInteger( s.degreeV ) || s.degreeU < 1 || s.degreeV < 1 || s.countU < s.degreeU + 1 || s.countV < s.degreeV + 1)
@@ -117,18 +126,19 @@ export const packBrep = ( b : SceneBrep, pack : BrepPacker ) : { [k : string] : 
         if (s.points.length != 3 * n || s.weights.length != n) throw new Error( `Scenes.part: brep face ${String( i )}'s surface has the wrong number of points or weights` );
         if (s.knotsU.length != s.countU + s.degreeU + 1 || s.knotsV.length != s.countV + s.degreeV + 1) throw new Error( `Scenes.part: brep face ${String( i )}'s surface has the wrong number of knots` );
         finite( s.points, `face ${String( i )} points` ); finite( s.knotsU, `face ${String( i )} knots u` ); finite( s.knotsV, `face ${String( i )} knots v` ); finite( s.weights, `face ${String( i )} weights` );
-        for (let k = 0; k < n; k++) if (!(s.weights[k] > 0)) throw new Error( `Scenes.part: brep face ${String( i )} weight ${String( k )} is not positive` );
+        for (let k = 0; k < n; k++) if (!(num( s.weights, k ) > 0)) throw new Error( `Scenes.part: brep face ${String( i )} weight ${String( k )} is not positive` );
         if (f.loops.length == 0) throw new Error( `Scenes.part: brep face ${String( i )} has no loop` );
         f.loops.forEach( ( l, j ) => {
             if (l.length == 0) throw new Error( `Scenes.part: brep face ${String( i )} loop ${String( j )} has no edge` );
             l.forEach( ( u, k ) => {
-                if (!(u.edge >= 0 && u.edge < uses.length)) throw new Error( `Scenes.part: brep face ${String( i )} loop ${String( j )} names edge ${String( u.edge )}, which does not exist` );
+                if (!(u.edge >= 0 && u.edge < b.edges.length)) throw new Error( `Scenes.part: brep face ${String( i )} loop ${String( j )} names edge ${String( u.edge )}, which does not exist` );
                 checkCurve( u.uv, 2, `face ${String( i )} loop ${String( j )} use ${String( k )} uv` );
-                uses[u.edge][u.forward ? 0 : 1]++;
+                const count = u.forward ? forward : reversed;
+                count[u.edge] = num( count, u.edge ) + 1;
             } );
         } );
     } );
-    uses.forEach( ( [f, r], i ) => { if (f != 1 || r != 1) throw new Error( `Scenes.part: brep edge ${String( i )} is used ${String( f )} times forward and ${String( r )} times reversed; a closed shell uses it once each way` ); } );
+    forward.forEach( ( f, i ) => { const r = num( reversed, i ); if (f != 1 || r != 1) throw new Error( `Scenes.part: brep edge ${String( i )} is used ${String( f )} times forward and ${String( r )} times reversed; a closed shell uses it once each way` ); } );
 
     const ints = ( a : ArrayLike<number> ) => Uint32Array.from( a ), bytes = ( a : ArrayLike<number> ) => Uint8Array.from( a );
     const scalar = ( data : Uint32Array | Uint8Array | Float64Array, name : string ) => pack.accessor( {
@@ -147,20 +157,22 @@ export const packBrep = ( b : SceneBrep, pack : BrepPacker ) : { [k : string] : 
     };
     // the box of the vertices and of every control point (rational pieces lie in the hull of their points)
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-    const grow = ( p : ArrayLike<number> ) => { for (let i = 0; i < p.length; i += 3) for (let c = 0; c < 3; c++) { if (p[i + c] < min[c]) min[c] = p[i + c]; if (p[i + c] > max[c]) max[c] = p[i + c]; } };
+    const grow = ( p : ArrayLike<number> ) => {
+        for (let i = 0; i < p.length; i += 3) for (let c = 0; c < 3; c++) { const x = num( p, i + c ); min[c] = Math.min( num( min, c ), x ); max[c] = Math.max( num( max, c ), x ); }
+    };
     grow( b.vertices );
     for (const e of b.edges) grow( e.curve.points );
     for (const f of b.faces) grow( f.surface.points );
-    if (!(min[0] <= max[0])) { min.fill( 0 ); max.fill( 0 ); }
+    if (!(num( min, 0 ) <= num( max, 0 ))) { min.fill( 0 ); max.fill( 0 ); }
 
     const loops = b.faces.flatMap( f => f.loops ), all = loops.flat();
     // radial cycles: the uses of each edge, in the order the loops list them, each pointing to the next
     const usesOf = b.edges.map( () => [] as Array<number> );
-    all.forEach( ( u, i ) => usesOf[u.edge].push( i ) );
+    all.forEach( ( u, i ) => item( usesOf, u.edge, "Scenes.part: brep edge-use" ).push( i ) );
     const next = new Uint32Array( all.length );
-    for (const list of usesOf) list.forEach( ( u, k ) => { next[u] = list[(k + 1) % list.length]; } );
-    const faceOfUse : Array<number> = [];
-    b.faces.forEach( ( f, i ) => { for (const l of f.loops) for (let k = 0; k < l.length; k++) faceOfUse.push( i ); } );
+    for (const list of usesOf) list.forEach( ( u, k ) => { next[u] = num( list, (k + 1) % list.length ); } );
+    const senseOfUse : Array<boolean> = [];
+    for (const f of b.faces) for (const l of f.loops) for (let k = 0; k < l.length; k++) senseOfUse.push( f.sameSense );
 
     const surfaces = b.faces.map( f => f.surface ), curves = b.edges.map( e => e.curve ), uvs = all.map( u => u.uv );
     const brepArray = {
@@ -173,13 +185,13 @@ export const packBrep = ( b : SceneBrep, pack : BrepPacker ) : { [k : string] : 
         faceuseFaceIndex : scalar( ints( [...b.faces.map( ( _, i ) => i ), ...b.faces.map( ( _, i ) => i )] ), "face-use face" ),
         faceuseOrientation : scalar( bytes( [...b.faces.map( f => f.sameSense ? SAME : OPPOSITE ), ...b.faces.map( f => f.sameSense ? OPPOSITE : SAME )] ), "face-use orientation" ),
         faceLoopCount : scalar( ints( b.faces.map( f => f.loops.length ) ), "face loop count" ),
-        faceRange : vec( doubles( surfaces.map( s => [s.knotsU[0], s.knotsV[0], s.knotsU[s.knotsU.length - 1], s.knotsV[s.knotsV.length - 1]] ) ), "VEC2", "face range" ),
+        faceRange : vec( doubles( surfaces.map( s => [num( s.knotsU, 0 ), num( s.knotsV, 0 ), num( s.knotsU, s.knotsU.length - 1 ), num( s.knotsV, s.knotsV.length - 1 )] ) ), "VEC2", "face range" ),
         loopEdgeuseCount : scalar( ints( loops.map( l => l.length ) ), "loop edge-use count" ),
         edgeuseEdgeIndex : scalar( ints( all.map( u => u.edge ) ), "edge-use edge" ),
         edgeuseOrientation : scalar( bytes( all.map( u => u.forward ? SAME : OPPOSITE ) ), "edge-use orientation" ),
-        edgeuseRadialEntryType : scalar( bytes( all.map( ( u, i ) => u.forward != b.faces[faceOfUse[i]].sameSense ? TOP : BOTTOM ) ), "edge-use radial entry" ),
+        edgeuseRadialEntryType : scalar( bytes( all.map( ( u, i ) => u.forward != senseOfUse[i] ? TOP : BOTTOM ) ), "edge-use radial entry" ),
         edgeuseNextRadialEdgeuseIndex : scalar( next, "edge-use next radial" ),
-        edgeRange : vec( doubles( curves.map( c => [c.knots[0], c.knots[c.knots.length - 1]] ) ), "VEC2", "edge range" ),
+        edgeRange : vec( doubles( curves.map( c => [num( c.knots, 0 ), num( c.knots, c.knots.length - 1 )] ) ), "VEC2", "edge range" ),
         edgeVertexIndices : vec( ints( b.edges.flatMap( e => [e.start, e.end] ) ), "VEC2", "edge vertices" ),
         vertexPointType : scalar( new Uint8Array( nv ).fill( POINT ), "vertex point type" ),
         vertexPointPosition : vec( Float64Array.from( b.vertices ), "VEC3", "vertex position" ),
@@ -264,7 +276,7 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
     const loopCount = at( o, "faceLoopCount" ), useCount = at( o, "loopEdgeuseCount" );
     const useEdge = at( o, "edgeuseEdgeIndex" ), useOrient = at( o, "edgeuseOrientation" );
     const edgeVerts = at( o, "edgeVertexIndices" ), vertices = at( o, "vertexPointPosition" );
-    const tol = at( o, "brepTolerance" )[0];
+    const tol = num( at( o, "brepTolerance" ), 0 );
     const names = ( own?.["faceNames"] ?? [] ) as Array<string>, edgeTol = maybe( own, "edgeTolerance" );
     // the curves of a list, one after another: counts, orders, then flat points, knots and weights
     const curves = ( prefix : string, dim : number, from : { [k : string] : unknown } | undefined ) : Array<SceneCurve> => {
@@ -273,7 +285,7 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
         const out : Array<SceneCurve> = [];
         let p = 0, k = 0;
         for (let i = 0; i < n.length; i++) {
-            const m = n[i], d = ord[i] - 1;
+            const m = num( n, i ), d = num( ord, i ) - 1;
             out.push( { degree : d, points : Array.prototype.slice.call( pts, dim * p, dim * (p + m) ) as Array<number>, weights : Array.prototype.slice.call( w, p, p + m ) as Array<number>, knots : Array.prototype.slice.call( knots, k, k + m + d + 1 ) as Array<number> } );
             p += m; k += m + d + 1;
         }
@@ -285,7 +297,7 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
     const surfaces : Array<SceneSurface> = [];
     let p = 0, a = 0, c = 0;
     for (let i = 0; i < cu.length; i++) {
-        const nu = cu[i], nv = cv[i], du = ou[i] - 1, dv = ov[i] - 1;
+        const nu = num( cu, i ), nv = num( cv, i ), du = num( ou, i ) - 1, dv = num( ov, i ) - 1;
         surfaces.push( {
             degreeU : du, degreeV : dv, countU : nu, countV : nv,
             points : Array.prototype.slice.call( sp, 3 * p, 3 * (p + nu * nv) ) as Array<number>, weights : Array.prototype.slice.call( sw, p, p + nu * nv ) as Array<number>,
@@ -293,23 +305,23 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
         } );
         p += nu * nv; a += nu + du + 1; c += nv + dv + 1;
     }
-    const edges = edgeCurves.map( ( curve, i ) => ({ curve, start : edgeVerts[2 * i], end : edgeVerts[2 * i + 1], tolerance : edgeTol?.[i] ?? tol }) );
+    const edges = edgeCurves.map( ( curve, i ) => ({ curve, start : num( edgeVerts, 2 * i ), end : num( edgeVerts, 2 * i + 1 ), tolerance : edgeTol?.[i] ?? tol }) );
     // the faces in face-use order (`packBrep` writes face-use i on face i), their loops and uses in order
     const facesByIndex : SceneBrep["faces"] = [];
     let loop = 0, use = 0;
     for (let f = 0; f < loopCount.length; f++) {
         const loops : Array<Array<SceneEdgeUse>> = [];
-        for (let l = 0; l < loopCount[f]; l++, loop++) {
+        for (let l = 0; l < num( loopCount, f ); l++, loop++) {
             const list : Array<SceneEdgeUse> = [];
-            for (let u = 0; u < useCount[loop]; u++, use++) list.push( { edge : useEdge[use], forward : useOrient[use] == SAME, uv : uvCurves[use] } );
+            for (let u = 0; u < num( useCount, loop ); u++, use++) list.push( { edge : num( useEdge, use ), forward : useOrient[use] == SAME, uv : item( uvCurves, use, what ) } );
             loops.push( list );
         }
-        facesByIndex.push( { surface : surfaces[f], sameSense : false, name : names[f] ?? "", loops } );
+        facesByIndex.push( { surface : item( surfaces, f, what ), sameSense : false, name : names[f] ?? "", loops } );
     }
     if (nFaces != facesByIndex.length) throw new Error( `${what}: ${String( nFaces )} face-uses per shell for ${String( facesByIndex.length )} faces` );
     for (let u = 0; u < nFaces; u++) {
         if (faceOf[u] != u || faceOf[nFaces + u] != u || orient[u] == orient[nFaces + u]) throw new Error( `${what}: face-use ${String( u )} of each shell is not face ${String( u )}, once each way` );
-        facesByIndex[u].sameSense = orient[nFaces + u] == OPPOSITE;
+        item( facesByIndex, u, what ).sameSense = orient[nFaces + u] == OPPOSITE;
     }
     return { tolerance : tol, vertices : Array.from( vertices ), edges, faces : facesByIndex };
 };

@@ -13,6 +13,10 @@ import type { EngineLook } from "./Protocol.js";
 
 // a triangle on no face of the B-rep (the maximum of UNSIGNED_INT, as KHR_brep's "no vertex")
 const NO_FACE = 0xFFFFFFFF;
+/** `a[i]`, which may be past its end. */
+const entry = <T>( a : ArrayLike<T>, i : number ) : T | undefined => a[i];
+/** `a[i]`, or NaN past its end (every index below is within its array). */
+const num = ( a : ArrayLike<number>, i : number ) : number => a[i] ?? NaN;
 
 /** The edges and seams of a result, as `Parts.lines` computes them. */
 export interface PartLines {
@@ -92,15 +96,15 @@ export class Parts {
     public static brep( shell : BrepShell, faceNames : Array<string> | null = null ) : SceneBrep {
         return {
             tolerance : shell.edges.reduce( ( t, e ) => Math.max( t, e.tolerance ), shell.tolerance ),
-            vertices : shell.vertices.flatMap( v => [v[0], v[1], v[2]] ),
+            vertices : shell.vertices.flatMap( v => [num( v, 0 ), num( v, 1 ), num( v, 2 )] ),
             edges : shell.edges.map( e => ({ curve : Parts.curve( e.curve, 3 ), start : e.start, end : e.end, tolerance : e.tolerance }) ),
             faces : shell.faces.map( ( f, i ) => ({
                 surface : Parts.surface( f.surface ), sameSense : f.sameSense, name : faceNames?.[f.source] ?? f.name,
                 loops : [...f.loops].sort( ( a, b ) => Number( b.outer ) - Number( a.outer ) ).map( l => l.edges.map( ( [e, forward] ) => {
-                    const E = shell.edges[e];
                     // a seam has this face on both sides: its use along the edge is the left one, against it the right one
-                    const side = E.left == i && (forward || E.right != i) ? 0 : 1;
-                    return { edge : e, forward, uv : Parts.curve( E.pcurves[side], 2 ) };
+                    const E = entry( shell.edges, e ), side = E?.left == i && (forward || E.right != i) ? 0 : 1, pcurve = (E == null ? undefined : entry( E.pcurves, side ));
+                    if (pcurve == null) throw new Error( `Parts.brep: face ${String( i )} uses edge ${String( e )}, which has no p-curve on that side` );
+                    return { edge : e, forward, uv : Parts.curve( pcurve, 2 ) };
                 } ) )
             }) )
         };
@@ -116,7 +120,7 @@ export class Parts {
         const rows : Array<Array<Array<number>>> = [];
         for (let i = 0; i < s.countU; i++) {
             const row : Array<Array<number>> = [];
-            for (let j = 0; j < s.countV; j++) { const k = i * s.countV + j, w = s.weights[k]; row.push( [s.points[3 * k] * w, s.points[3 * k + 1] * w, s.points[3 * k + 2] * w, w] ); }
+            for (let j = 0; j < s.countV; j++) { const k = i * s.countV + j, w = num( s.weights, k ); row.push( [num( s.points, 3 * k ) * w, num( s.points, 3 * k + 1 ) * w, num( s.points, 3 * k + 2 ) * w, w] ); }
             rows.push( row );
         }
         return new NurbsSurfaceData( s.degreeU, s.degreeV, Array.from( s.knotsU ), Array.from( s.knotsV ), rows );
@@ -130,7 +134,7 @@ export class Parts {
      */
     public static toCurve( c : SceneCurve, dim : number ) : NurbsCurveData {
         const pts : Array<Array<number>> = [];
-        for (let i = 0; i < c.weights.length; i++) { const w = c.weights[i], p : Array<number> = []; for (let j = 0; j < dim; j++) p.push( c.points[dim * i + j] * w ); p.push( w ); pts.push( p ); }
+        for (let i = 0; i < c.weights.length; i++) { const w = num( c.weights, i ), p : Array<number> = []; for (let j = 0; j < dim; j++) p.push( num( c.points, dim * i + j ) * w ); p.push( w ); pts.push( p ); }
         return new NurbsCurveData( c.degree, Array.from( c.knots ), pts );
     }
 
@@ -138,9 +142,9 @@ export class Parts {
     private static curve( c : NurbsCurveData, dim : number ) : SceneCurve {
         const points : Array<number> = [], weights : Array<number> = [];
         for (const p of c.controlPoints) {
-            const w = p[dim];
+            const w = num( p, dim );
             weights.push( w );
-            for (let j = 0; j < dim; j++) points.push( p[j] / w );
+            for (let j = 0; j < dim; j++) points.push( num( p, j ) / w );
         }
         return { degree : c.degree, knots : c.knots.slice(), points, weights };
     }
@@ -148,8 +152,8 @@ export class Parts {
     // a NURBS surface with plain arrays, row u by row u
     private static surface( s : NurbsSurfaceData ) : SceneSurface {
         const points : Array<number> = [], weights : Array<number> = [];
-        for (const row of s.controlPoints) for (const p of row) { weights.push( p[3] ); points.push( p[0] / p[3], p[1] / p[3], p[2] / p[3] ); }
-        return { degreeU : s.degreeU, degreeV : s.degreeV, countU : s.controlPoints.length, countV : s.controlPoints[0].length, knotsU : s.knotsU.slice(), knotsV : s.knotsV.slice(), points, weights };
+        for (const row of s.controlPoints) for (const p of row) { const w = num( p, 3 ); weights.push( w ); points.push( num( p, 0 ) / w, num( p, 1 ) / w, num( p, 2 ) / w ); }
+        return { degreeU : s.degreeU, degreeV : s.degreeV, countU : s.controlPoints.length, countV : s.controlPoints[0]?.length ?? 0, knotsU : s.knotsU.slice(), knotsV : s.knotsV.slice(), points, weights };
     }
 
     // line sets as one, each later set's indices offset past the earlier ones' vertices
