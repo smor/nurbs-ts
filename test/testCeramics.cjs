@@ -2,6 +2,8 @@ var should = require('should');
 var made = require('./support/made.cjs');
 var fs = require('fs');
 var path = require('path');
+var os = require('os');
+var execFileSync = require('child_process').execFileSync;
 var esbuild = require('esbuild');
 var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var lib = require('../dist/index.js');
@@ -151,6 +153,22 @@ describe('vessel sections: a sketch turned by Revolve profile (#416)', function 
 		d2.nodes.j.hash.should.equal('stale');
 		delete d2.nodes.j;
 		buildable(new Graph().evaluate(d2));
+		// a pattern that names one of a vessel's old faces is refused, the document untouched; a glob naming no node
+		// ("*") is kept, since it still reads after the conversion
+		var pot = function () { return { type : 'freeform/vessel', in : { outer : '20 0; 29 50', cavity : '18 3; 27 52' } }; };
+		var d3 = { version : 2, nodes : { v : pot(), s : { type : 'finish/shell', in : { of : '@v', thickness : 1, open : 'v/cavity.*, v/body.*' } } }, outputs : { s : '@s' } };
+		(function () { CV.convertDocument(d3, 'd3'); }).should.throw(/d3: "s\.open" is "v\/cavity\.\*, v\/body\.\*", which names a face of the vessel "v"/);
+		d3.nodes.v.type.should.equal('freeform/vessel');
+		should(d3.nodes.v_section).be.undefined();
+		var d4 = { version : 2, nodes : { v : pot(), r : { type : 'finish/round', in : { of : '@v', radius : 0.5, edges : '*' } } }, outputs : { r : '@r' } };
+		CV.convertDocument(d4).should.equal(1);
+		// the command line writes the converted file whole, leaving nothing beside it
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vessels-')), f = path.join(dir, 'pot.json');
+		fs.writeFileSync(f, JSON.stringify({ version : 2, nodes : { a : pot() }, outputs : { a : '@a' } }, null, 1));
+		execFileSync(process.execPath, [path.join(__dirname, '../scripts/convert-vessels.mjs'), f]);
+		JSON.parse(fs.readFileSync(f, 'utf8')).nodes.a.type.should.equal('profile/revolve');
+		fs.readdirSync(dir).should.eql(['pot.json']);
+		fs.rmSync(dir, { recursive : true });
 	});
 });
 
