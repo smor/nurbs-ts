@@ -127,6 +127,36 @@ describe("try-pr: a pull request in a worktree of its own", function(){
 		git(wt, 'rev-parse', 'HEAD').should.equal(first);
 	});
 
+	// npm ci runs the PR's `prepare`, which may set core.hooksPath in the configuration every worktree shares
+	var failingInstall = function(){
+		fs.writeFileSync(path.join(origin, 'package.json'), JSON.stringify({ name : 'p', version : '1.0.0',
+			scripts : { prepare : 'git config core.hooksPath from-the-pr && exit 3' } }));
+		fs.writeFileSync(path.join(origin, 'package-lock.json'), JSON.stringify({ name : 'p', version : '1.0.0',
+			lockfileVersion : 3, requires : true, packages : { '' : { name : 'p', version : '1.0.0' } } }));
+		git(origin, 'add', '-A');
+		push('pr with an install that fails\n');
+	};
+	var tryBuild = function(){
+		return child.spawnSync(process.execPath, [ script, '7', '--no-browser' ], { cwd : main, encoding : 'utf8',
+			env : Object.assign({}, env, { TRY_PR_DIR : wt, TRY_PR_PORTS : path.join(root, 'ports.json') }) });
+	};
+	it('puts back the repository\'s own core.hooksPath when the install fails', function(){
+		this.timeout(60000);
+		failingInstall();
+		git(main, 'config', 'core.hooksPath', 'mine');
+		var r = tryBuild();
+		r.status.should.equal(1);
+		r.stderr.should.match(/npm ci failed/);
+		git(main, 'config', '--local', 'core.hooksPath').should.equal('mine');
+	});
+	it('leaves core.hooksPath unset when it was unset, after a failed install', function(){
+		this.timeout(60000);
+		failingInstall();
+		var r = tryBuild();
+		r.status.should.equal(1);
+		(function(){ git(main, 'config', '--local', 'core.hooksPath'); }).should.throw();
+	});
+
 	it('says so when the PR does not exist, and makes no worktree', function(){
 		var r = tryPr('8');
 		r.status.should.equal(1);

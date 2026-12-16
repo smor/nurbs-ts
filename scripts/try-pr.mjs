@@ -15,7 +15,7 @@
 // PR's). A port is an origin of its own with a storage of its own. The port is the PR's (40000 + n % 20000), so
 // edits made while trying a PR are still there on the next run; `fresh` takes a port never used before, whose storage
 // is empty, and the editor then opens on its first sample, or on the document named after the number. The ports used
-// are recorded in the repository's git folder (try-pr-ports.json), so one address never serves two worktrees.
+// are recorded for the whole account (~/.cache/try-pr/ports.json), so one address never serves two worktrees.
 //
 // Usage (npm keeps words that start with "--" for itself unless they come after "--"):
 //   npm run try-pr 523                 the PR in the editor, with what was autosaved for it
@@ -113,11 +113,12 @@ if (checkoutOnly) process.exit(0);
 
 // ------------------------------------------------------------ the editor's address
 // The browser keeps one storage per origin (here, per port), for as long as the profile lives, servers come and go.
-// So every port try-pr has used is recorded with what it served, in the repository's git folder: a PR's own port
+// So every port try-pr has used is recorded with what it served, in one file for the whole account (two clones
+// share the browser too), ~/.cache/try-pr/ports.json (TRY_PR_PORTS moves it): a PR's own port
 // (40000 + n % 20000) is refused when it served another worktree, and a fresh launch takes a port never used before
 // (60000 and up), whose storage is empty.
-const common = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir');
-const ports = path.join(common, 'try-pr-ports.json');
+const ports = path.resolve(process.env.TRY_PR_PORTS ?? path.join(os.homedir(), '.cache', 'try-pr', 'ports.json'));
+mkdirSync(path.dirname(ports), { recursive : true });
 const used = (() => { try { return JSON.parse(readFileSync(ports, 'utf8')); } catch { return {}; } })();
 let port;
 if (fresh) {
@@ -141,11 +142,12 @@ if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== lockHash) {
 	// npm ci runs the PR's `prepare`, which sets core.hooksPath in the configuration all worktrees share: put back what
 	// this repository had, set or not, whatever happens to the install
 	const hooks = (() => { try { return git(repo, 'config', '--local', 'core.hooksPath'); } catch { return null; } })();
-	try { run(dir, 'npm', 'ci', '--no-audit', '--no-fund'); }
-	finally {
-		if (hooks == null) { try { git(repo, 'config', '--local', '--unset', 'core.hooksPath'); } catch { /* was not set */ } }
-		else git(repo, 'config', '--local', 'core.hooksPath', hooks);
-	}
+	console.log(`\n$ npm ci --no-audit --no-fund   (in ${dir})`);
+	const ci = spawnSync('npm', [ 'ci', '--no-audit', '--no-fund' ], { cwd : dir, stdio : 'inherit', shell : process.platform === 'win32' });
+	// put back before any exit, a failed install included (die() exits at once)
+	if (hooks == null) { try { git(repo, 'config', '--local', '--unset', 'core.hooksPath'); } catch { /* was not set */ } }
+	else git(repo, 'config', '--local', 'core.hooksPath', hooks);
+	if (ci.status !== 0) die(`npm ci failed (${ci.status ?? ci.signal})`);
 	writeFileSync(stamp, lockHash);
 } else console.log('try-pr: package-lock.json unchanged since the last install, no npm ci');
 run(dir, 'npm', 'run', '--silent', 'build');
