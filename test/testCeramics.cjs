@@ -169,11 +169,22 @@ describe('vessel sections: a sketch turned by Revolve profile (#416)', function 
 		// ("*") is kept, since it still reads after the conversion
 		var pot = function () { return { type : 'freeform/vessel', in : { outer : '20 0; 29 50', cavity : '18 3; 27 52' } }; };
 		var d3 = { version : 2, nodes : { v : pot(), s : { type : 'finish/shell', in : { of : '@v', thickness : 1, open : 'v/cavity.*, v/body.*' } } }, outputs : { s : '@s' } };
-		(function () { CV.convertDocument(d3, 'd3'); }).should.throw(/d3: "s\.open" is "v\/cavity\.\*, v\/body\.\*", which names a face of the vessel "v"/);
+		(function () { CV.convertDocument(d3, 'd3'); }).should.throw(/d3: "s\.open" is "v\/cavity\.\*, v\/body\.\*", which names faces of the vessel "v"/);
 		d3.nodes.v.type.should.equal('freeform/vessel');
 		should(d3.nodes.v_section).be.undefined();
 		var d4 = { version : 2, nodes : { v : pot(), r : { type : 'finish/round', in : { of : '@v', radius : 0.5, edges : '*' } } }, outputs : { r : '@r' } };
 		CV.convertDocument(d4).should.equal(1);
+		// a glob is read as the engine reads it: "v*/cavity.*" names the old cavity's faces
+		var d6 = { version : 2, nodes : { v : pot(), s : { type : 'finish/shell', in : { of : '@v', thickness : 1, open : 'v*/cavity.*' } } }, outputs : { s : '@s' } };
+		(function () { CV.convertDocument(d6); }).should.throw(/which names faces of the vessel "v"/);
+		// a pattern is read in its own graph: a component's own box "v" is not the document's vessel "v" ...
+		var boxed = { version : 2, nodes : { v : { type : 'primitive/box', in : {} }, s : { type : 'finish/shell', in : { of : '@v', thickness : 1, open : 'v.+z' } } }, outputs : { s : '@s' } };
+		var d7 = { version : 2, components : { boxed : boxed }, nodes : { v : pot() }, outputs : { v : '@v' } };
+		CV.convertDocument(d7).should.equal(1);
+		// ... and an instance's path reaches the vessel inside its component
+		var d8 = { version : 2, components : { pot : { version : 2, nodes : { v : pot() }, outputs : { v : '@v' } } },
+			nodes : { i : { type : 'component', use : '#pot' }, s : { type : 'finish/shell', in : { of : '@i.v', thickness : 1, open : 'i/v/cavity.*' } } }, outputs : { s : '@s' } };
+		(function () { CV.convertDocument(d8, 'd8'); }).should.throw(/d8: "s\.open" is "i\/v\/cavity\.\*", which names faces of the vessel "i\/v"/);
 		// the command line writes the converted file whole, leaving nothing beside it
 		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vessels-')), f = path.join(dir, 'pot.json');
 		fs.writeFileSync(f, JSON.stringify({ version : 2, nodes : { a : pot() }, outputs : { a : '@a' } }, null, 1));
