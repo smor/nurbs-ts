@@ -46,18 +46,18 @@
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel": {
   "model": "3a6879ab0df23d13",
-  "volume": 12232.642207470337,
-  "names": "acb80c6d229992d3"
+  "volume": 12232.642207470362,
+  "names": "b9db6a1c879fd050"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel-overlap": {
   "model": "e30600219400f3c9",
-  "volume": 12235.313534326795,
-  "names": "327db4872389c8bb"
+  "volume": 12235.306293520885,
+  "names": "6ba6fa1077314a74"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#wheel": {
   "model": "ade19e2ba6e36eef",
-  "volume": 12105.49067153936,
-  "names": "65aa5817fa903c1b"
+  "volume": 12105.490671539343,
+  "names": "13d8a302301cf3d5"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#block-pin": {
   "model": "be625e85e50ee602",
@@ -91,27 +91,27 @@
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-2": {
   "model": "56950553dca69da4",
-  "volume": 19417.268632555293,
+  "volume": 19417.26857799828,
   "names": "313c64cc33550f30"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-4": {
   "model": "c8bcb86834caa395",
-  "volume": 15760.430621524833,
-  "names": "da4d5da7d48b1e15"
+  "volume": 15760.430547357893,
+  "names": "dfcec920fb5c040f"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-6": {
   "model": "5662276aeec6bf5c",
-  "volume": 12103.562457156353,
-  "names": "87aa98c8adf86d51"
+  "volume": 12103.562334160237,
+  "names": "7e2a1f4402e18c87"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-2": {
   "model": "258be2789892a6a1",
-  "volume": 4874.51878753529,
+  "volume": 4874.518805234057,
   "names": "f4903a1fb6e2dfb2"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-6": {
   "model": "b81b721c3ce03a44",
-  "volume": 14623.587462705813,
+  "volume": 14623.587552253766,
   "names": "24fa53717a6836d6"
  },
  "test/fixtures/507/E-flush-union.graph.json#rim-spoke": {
@@ -141,8 +141,8 @@
  },
  "test/fixtures/export-open/R-lever-on-bored-ring.graph.json#solid": {
   "model": "6babb4880eef65da",
-  "volume": 5237.539138298892,
-  "names": "29886640449d3f07"
+  "volume": 5239.563426987089,
+  "names": "ae1a527c2af1eaea"
  },
  "test/fixtures/formats/cone-cut.graph.json#solid": {
   "model": "8f15553acf1cc205",
