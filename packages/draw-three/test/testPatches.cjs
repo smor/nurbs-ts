@@ -8,7 +8,7 @@ var fs = require('fs'), path = require('path'), url = require('url');
 // cylinder, its point, unit normal, mean and Gaussian curvature must equal the kernel's (Eval.rationalSurfaceDerivatives,
 // second order, with the first and second fundamental forms), and the sphere's and cylinder's curvatures their radius'.
 // It refuses what the shader cannot evaluate (degree over 7, unclamped or decreasing knots, a weight not above 0, two
-// knots that single precision rounds to one, a knot it cannot hold), but packs weights too small for it by scaling them alike, and
+// knots that single precision rounds to one, a knot or a span it cannot hold), but packs weights too small for it by scaling them alike, and
 // those faces keep their mesh normals.
 var ROOT = path.join(__dirname, '..', '..', '..');
 // the kernel (the root build, `npm run build`) and the packer (packages/draw-three/dist), loaded when a test of this spec runs
@@ -128,9 +128,11 @@ describe('exact surfaces packed for the GPU (#256)', function () {
 		var merged = Object.assign({}, flat, { countV : 4, knotsV : [0, 0, 0.5, 0.50000001, 1, 1], points : flat.points.concat(flat.points), weights : flat.weights.concat(flat.weights) });
 		// a break that single precision cannot hold
 		var huge = Object.assign({}, flat, { knotsV : [0, 0, 1e40, 1e40] });
-		var pack = P.packPatches([high, flat, unclamped, falling, zero, merged, huge]);
+		// two breaks single precision holds, whose span it cannot
+		var wide = Object.assign({}, flat, { knotsV : [-3e38, -3e38, 3e38, 3e38] });
+		var pack = P.packPatches([high, flat, unclamped, falling, zero, merged, huge, wide]);
 		pack.packed.should.equal(1);
-		[0, 2, 3, 4, 5, 6].forEach(function (f) { pack.faces[8 * f + 6].should.equal(0); should(P.patchEval(pack, f, 0.5, 0.5)).equal(null); });
+		[0, 2, 3, 4, 5, 6, 7].forEach(function (f) { pack.faces[8 * f + 6].should.equal(0); should(P.patchEval(pack, f, 0.5, 0.5)).equal(null); });
 		should.exist(P.patchEval(pack, 1, 0.5, 0.5));
 		// every weight scaled alike, so small that single precision would hold 0: the same surface, packed and evaluated alike
 		var tiny = Object.assign({}, flat, { weights : flat.weights.map(function (w) { return w * 1e-50; }) }), both = P.packPatches([flat, tiny]);

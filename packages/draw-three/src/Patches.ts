@@ -104,9 +104,14 @@ function patchesOf( s : PatchSurface, origin : [number, number, number] ) : { po
     if (s.knotsU.length != nu + p + 1 || s.knotsV.length != nv + q + 1) return null;
     const us = distinctOf( s.knotsU, p ), vs = distinctOf( s.knotsV, q );
     if (us == null || vs == null) return null;
-    // the breaks go to the GPU in single precision: each must stay finite, and two knots that round to one would make a
-    // span of no length there
-    const apart = ( k : Array<number> ) => k.every( ( x, i ) => Number.isFinite( Math.fround( x ) ) && (i == 0 || Math.fround( x ) > Math.fround( num( k, i - 1 ) )) );
+    // the breaks go to the GPU in single precision: each must stay finite, and so must each span's width there (the shader
+    // divides by it), above 0: two knots that round to one would make a span of no length
+    const apart = ( k : Array<number> ) => k.every( ( x, i ) => {
+        if (!Number.isFinite( Math.fround( x ) )) return false;
+        if (i == 0) return true;
+        const width = Math.fround( Math.fround( x ) - Math.fround( num( k, i - 1 ) ) );
+        return Number.isFinite( width ) && width > 0;
+    } );
     if (!apart( us ) || !apart( vs )) return null;
     // the net, homogeneous, about the origin: point (i, j) at (i * nv + j) * 4 (rows in u, as the scene lists them)
     // The weights are scaled by their largest (the surface does not change when every weight is scaled alike), so that
