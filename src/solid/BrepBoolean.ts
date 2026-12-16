@@ -2494,12 +2494,12 @@ export class BrepBoolean {
                 if (kc.face != face) continue;
                 const g = BrepBoolean.at( BrepBoolean.at( solids, J )?.faces ?? [], face );
                 if (g === undefined) continue;
-                // (and the points a third and two thirds along its sides, and its centre, projected onto g from the
-                // same mix of the corners' parameters there; and, on a trimmed g, no trim reaching into the triangle of
-                // those parameters: a face that holds the corners may still not hold the inside, around a hole, a
-                // notch, or the dent of a star-shaped outline, and samples alone miss one smaller than the triangle
-                // (#531, reviews))
-                if (g.trims != null && g.trims.length > 0 && !BrepBoolean.trimsClear( g, ka.uv, kb.uv, kc.uv )) continue;
+                // (a trimmed g never covers: its trims are polygons in its own parameters, and the triangle's image there
+                // has curved sides when the two faces are parameterised differently, so no test on the corners'
+                // parameters bounds it, and a hole of g can lie inside the triangle between every sample, #539 reviews.
+                // On an untrimmed g, the points a third and two thirds along the sides and the centre, projected onto g
+                // from the same mix of the corners' parameters, check that g holds the inside, not only the corners)
+                if (g.trims != null && g.trims.length > 0) continue;
                 if (!sideOn( f, t, J, face, g, va, vb, ka.uv, kb.uv ) || !sideOn( f, t, J, face, g, vb, vc, kb.uv, kc.uv ) || !sideOn( f, t, J, face, g, vc, va, kc.uv, ka.uv )) continue;
                 const a = BrepBoolean.at( t.uv, va ), b = BrepBoolean.at( t.uv, vb ), c = BrepBoolean.at( t.uv, vc );
                 if (a === undefined || b === undefined || c === undefined) continue;
@@ -2540,44 +2540,6 @@ export class BrepBoolean {
             if (tri.length > 0) visit( tri );
             return out;
         } ) );
-    }
-
-    // Whether no trim of face g reaches into the triangle (a, b, c) of its parameters: no trim vertex lies inside it
-    // or on its sides, and no trim segment crosses or touches a side. A trim is a polygon in g's parameters, so with the
-    // corners inside the trims (they lie on g) the whole triangle then is inside them: a hole or a notch of g that
-    // reaches into it has a vertex inside it or crosses one of its sides (#539, review). A triangle whose parameters
-    // span more than half a periodic direction may wrap the other way round: it is not cleared.
-    private static trimsClear( g : BrepFace, ua : UV, ub : UV, uc : UV ) : boolean {
-        type P = [number, number];
-        const xy = (p : UV) : P => [BrepBoolean.at( p, 0 ) ?? 0, BrepBoolean.at( p, 1 ) ?? 0];
-        const a = xy( ua ), b = xy( ub ), c = xy( uc );
-        const [u0, u1, v0, v1] = SurfaceIntersect.domain( g.surface );
-        const wraps = (k : 0 | 1, width : number) : boolean => g.periodic[k] && Math.max( a[k], b[k], c[k] ) - Math.min( a[k], b[k], c[k] ) > width / 2;
-        if (wraps( 0, u1 - u0 ) || wraps( 1, v1 - v0 )) return false;
-        // (twice the signed area of p, q, r: positive when they turn counter-clockwise)
-        const turn = (p : P, q : P, r : P) : number => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-        const sense = turn( a, b, c ) >= 0 ? 1 : -1;
-        const sides : Array<[P, P]> = [[a, b], [b, c], [c, a]];
-        // inside the triangle or on a side (closed)
-        const within = (p : P) : boolean => sides.every( ([q, r]) => sense * turn( q, r, p ) >= 0 );
-        // whether segments pq and rs share a point (touching counts)
-        const meet = (p : P, q : P, r : P, s : P) : boolean => {
-            const d1 = turn( r, s, p ), d2 = turn( r, s, q ), d3 = turn( p, q, r ), d4 = turn( p, q, s );
-            if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
-            const on = (x : P, y : P, z : P, t : number) : boolean => t == 0 && Math.min( x[0], y[0] ) <= z[0] && z[0] <= Math.max( x[0], y[0] )
-                && Math.min( x[1], y[1] ) <= z[1] && z[1] <= Math.max( x[1], y[1] );
-            return on( r, s, p, d1 ) || on( r, s, q, d2 ) || on( p, q, r, d3 ) || on( p, q, s, d4 );
-        };
-        for (const poly of g.trims ?? []) {
-            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-                const pi = BrepBoolean.at( poly, i ), qj = BrepBoolean.at( poly, j );
-                if (pi === undefined || qj === undefined) continue;
-                const p = xy( pi ), q = xy( qj );
-                if (within( p )) return false;
-                if (sides.some( ([r, s]) => meet( p, q, r, s ) )) return false;
-            }
-        }
-        return true;
     }
 
     // a[i], or undefined past its end
