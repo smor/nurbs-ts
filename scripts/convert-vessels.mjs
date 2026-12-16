@@ -26,26 +26,47 @@ import { parsePoints, vesselSketch } from "./vessel-sketch.mjs";
 const DEFAULTS = { outer : "30 0; 40 12; 46 30; 40 50; 44 60", cavity : "26 5; 36 14; 42 30; 36 50; 40 63", foot : "" };
 
 // each face or edge pattern in a document: every graph's nodes, their inputs of the kind "text" that a round or a
-// shell reads as names (the registry's), as [where, the pattern]
+// shell reads as names (the registry's), as [where, the pattern, the graph's nodes]
 function patterns( doc, where ) {
     const graphs = [[where, doc.nodes ?? {}], ...Object.entries( doc.components ?? {} ).map( ([name, c]) => [`${where}, component "${name}"`, c.nodes ?? {}] )];
     const out = [];
     for (const [w, nodes] of graphs)
         for (const [id, node] of Object.entries( nodes )) {
-            const t = lib.Graph.REGISTRY[node?.type];
+            const t = Object.hasOwn( lib.Graph.REGISTRY, node?.type ) ? lib.Graph.REGISTRY[node.type] : null;
             if (t == null || t.outputs?.solid == null) continue;
             for (const [k, port] of Object.entries( t.inputs ))
-                if (port.kind == "text" && typeof node.in?.[k] == "string") out.push( [`${w}: "${id}.${k}"`, node.in[k]] );
+                if (port.kind == "text" && typeof node.in?.[k] == "string") out.push( [`${w}: "${id}.${k}"`, node.in[k], nodes] );
         }
     return out;
 }
 
-// whether a pattern names a face of the node `id` by its id: a term whose path ("a/b" before the first ".") has a
-// segment that is the id itself (a glob such as "*" names no node and still reads after the conversion)
-const names = ( pattern, id ) => pattern.split( /[|,]/ ).some( term => {
-    const dot = term.indexOf( "." );
-    return (dot < 0 ? term : term.slice( 0, dot )).split( "/" ).some( seg => seg.trim() == id );
-} );
+// the feature paths a graph's patterns could name a vessel's old faces by: each vessel's id with the leaves it compiled
+// to (`v`, `v/body`, `v/cavity`, `v/foot`), and through an instance of a component of the document, the instance's id
+// before the paths inside it (a component met again on the way is not followed twice)
+const LEAVES = ["", "/body", "/cavity", "/foot"];
+function vesselPaths( nodes, comps, seen = new Set() ) {
+    const out = [];
+    for (const [id, node] of Object.entries( nodes )) {
+        if (node?.type == "freeform/vessel") for (const leaf of LEAVES) out.push( id + leaf );
+        const use = node?.type == "component" && typeof node.use == "string" && node.use.startsWith( "#" ) ? node.use.slice( 1 ) : null;
+        if (use == null || !Object.hasOwn( comps, use ) || seen.has( use )) continue;
+        for (const p of vesselPaths( comps[use].nodes ?? {}, comps, new Set( [...seen, use] ) )) out.push( `${id}/${p}` );
+    }
+    return out;
+}
+
+// the vessel path a pattern names, or null: a term whose path ("a/b" before the first "."), read as the engine reads
+// it ("*" for any run of characters), matches one; a path that is "*" alone selects every face and still reads after
+// the conversion
+function named( pattern, paths ) {
+    for (const term of pattern.split( /[|,]/ )) {
+        const dot = term.indexOf( "." ), path = (dot < 0 ? term : term.slice( 0, dot )).trim();
+        if (path == "" || path == "*") continue;
+        const re = lib.Model.pattern( path ), hit = paths.find( p => re.test( p ) );
+        if (hit != null) return hit;
+    }
+    return null;
+}
 
 /** The sketch node's id for a vessel's id. */
 export const sectionId = ( id ) => `${id}_section`;
@@ -82,11 +103,10 @@ export function convertDocument( doc, where = "document" ) {
     const comps = doc.components ?? {};
     const instances = [doc.nodes ?? {}, ...Object.values( comps ).map( c => c.nodes ?? {} )].flatMap( nodes => Object.values( nodes ) )
         .filter( x => x?.type == "component" && typeof x.use == "string" && x.use.startsWith( "#" ) && typeof x.hash == "string" );
-    const vessels = [doc.nodes ?? {}, ...Object.values( comps ).map( c => c.nodes ?? {} )]
-        .flatMap( nodes => Object.entries( nodes ).filter( ([, x]) => x?.type == "freeform/vessel" ).map( ([id]) => id ) );
-    for (const [w, p] of patterns( doc, where ))
-        for (const id of vessels)
-            if (names( p, id )) throw new Error( `${w} is ${JSON.stringify( p )}, which names a face of the vessel "${id}"; the converted vessel's faces are named after its section's curves, so rewrite it before converting` );
+    for (const [w, p, nodes] of patterns( doc, where )) {
+        const hit = named( p, vesselPaths( nodes, comps ) );
+        if (hit != null) throw new Error( `${w} is ${JSON.stringify( p )}, which names faces of the vessel "${hit.replace( /\/(body|cavity|foot)$/, "" )}"; the converted vessel's faces are named after its section's curves, so rewrite it before converting` );
+    }
     const pinned = instances.filter( x => comps[x.use.slice( 1 )] != null && x.hash == lib.Graph.hash( comps[x.use.slice( 1 )] ) );
     let n = convertNodes( doc.nodes ?? {}, doc.view, where );
     for (const [name, c] of Object.entries( comps )) n += convertNodes( c.nodes ?? {}, c.view, `${where}, component "${name}"` );
@@ -118,15 +138,19 @@ if (process.argv[1] && import.meta.url.endsWith( process.argv[1].split( "/" ).po
         if (check) { console.log( `${f}: ${n} vessel(s) to convert` ); continue; }
         // the indentation it had
         const indent = /^\{\n( +)"/.exec( text )?.[1].length ?? 1;
-        // written beside it, read back, then renamed over it: a failed write never leaves a half document
-        const out = jsonText( doc, indent ), tmp = `${f}.converting`;
+        // written beside it in a file of its own (created, never taken over), read back, then renamed over it, unless
+        // the file changed since it was read: a failed or raced write never leaves a half or a lost document
+        const out = jsonText( doc, indent ), tmp = `${f}.converting-${process.pid}`;
+        let mine = false;
         try {
-            writeFileSync( tmp, out );
+            writeFileSync( tmp, out, { flag : "wx" } );
+            mine = true;
             JSON.parse( readFileSync( tmp, "utf8" ) );
+            if (readFileSync( f, "utf8" ) != text) throw new Error( `${f} changed while it was converted; nothing written, run again` );
             renameSync( tmp, f );
-        } catch (e) {
-            rmSync( tmp, { force : true } );
-            throw e;
+            mine = false;
+        } finally {
+            if (mine) rmSync( tmp, { force : true } );
         }
         console.log( `${f}: ${n} vessel(s) converted` );
     }
