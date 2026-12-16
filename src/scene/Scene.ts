@@ -292,6 +292,8 @@ const bitsOf = ( a : Float32Array ) => new Uint32Array( a.buffer, a.byteOffset, 
 // lists (`corners`, increasing corner numbers, and `own[key]`, the value at each): the corner normals (a mesh's
 // extras["nurbs-ts"].cornerNormals, key "normals") and the corner (u, v) (cornerUV, key "uvs"). Refuses lists of
 // different lengths, a corner out of range or out of order, and a vertex array that is not one per vertex.
+/** A triangle on no face of the part's B-rep, in `brepFaces` (the maximum of UNSIGNED_INT, as KHR_brep's "none"). */
+const NO_BREP_FACE = 0xFFFFFFFF;
 /** `a[i]`, or 0 past its end: for the integer and bit arrays below, whose indices are in range or checked first. */
 const int = ( a : ArrayLike<number>, i : number ) : number => a[i] ?? 0;
 
@@ -729,6 +731,8 @@ export class Scenes {
             if (typeof bfa == "number") {
                 const bf = Scenes.array( scene, bfa );
                 if (!(bf instanceof Uint32Array) || bf.length * 3 != part.index.length) throw new Error( "Scenes.parts: the brep faces are not UNSIGNED_INT, one per triangle" );
+                const nb = part.brep?.faces.length ?? 0;
+                for (let t = 0; t < bf.length; t++) { const f = int( bf, t ); if (f != NO_BREP_FACE && f >= nb) throw new Error( `Scenes.parts: triangle ${String( t )} names B-rep face ${String( f )}, which the part does not have` ); }
                 part.brepFace = bf;
             }
             const uvAcc = (first.attributes as { [semantic : string] : number | undefined })["_NURBS_UV"];
@@ -822,6 +826,19 @@ export class Scenes {
         // every node's B-rep reference resolved in its own scene, before the tables join and a dangling one could land on
         // another scene's B-rep (#254)
         scenes.forEach( ( s, i ) => {
+            // and every accessor the exact data names held by its own scene, which merge offsets without looking
+            const nAcc = s.gltf.accessors?.length ?? 0;
+            const local = ( x : unknown, what : string ) => {
+                if (x !== undefined && (typeof x != "number" || !Number.isInteger( x ) || x < 0 || x >= nAcc))
+                    throw new Error( `Scenes.merge: scene ${String( i )}'s ${what} names accessor ${JSON.stringify( x )}, which it does not hold` );
+            };
+            for (const m of s.gltf.meshes ?? []) {
+                const mine = ours( m ), cu = mine["cornerUV"] as { [k : string] : unknown } | undefined;
+                local( mine["brepFaces"], "brepFaces" );
+                if (typeof cu == "object") { local( cu["corners"], "cornerUV.corners" ); local( cu["uvs"], "cornerUV.uvs" ); }
+            }
+            for (const o of ( s.gltf.extensions?.["KHR_brep"] as { brepArrays? : Array<{ [k : string] : unknown }> } | undefined )?.brepArrays ?? [])
+                for (const [obj, k] of brepAccessorSlots( o )) local( obj[k], "brepArray." + k );
             const count = ( s.gltf.extensions?.["KHR_brep"] as { brepArrays? : Array<unknown> } | undefined )?.brepArrays?.length ?? 0;
             (s.gltf.nodes ?? []).forEach( ( n, k ) => {
                 const kb = n.extensions?.["KHR_brep"] as { brepArray? : unknown } | undefined;

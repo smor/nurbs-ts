@@ -1,6 +1,5 @@
 import { ArrayExtensions } from "../core/ArrayExtensions.js";
 import { Binomial } from "../core/Binomial.js";
-import { Constants } from "../core/Constants.js";
 import { Interval, KnotArray, Matrix, NurbsCurveData, NurbsSurfaceData, Point } from "../core/Data.js";
 import { Mat } from "../core/Mat.js";
 import { Vec } from "../core/Vec.js";
@@ -591,7 +590,10 @@ export class Modify {
                 const ind = k-degree+l;
                 let alfa = knots_post[k+l] - knotsToInsert[j];
 
-                if (Math.abs(alfa) < Constants.EPSILON){
+                // exactly zero only, as Piegl and Tiller's Algorithm A5.4 ("The NURBS Book", 2nd ed., 1997) tests it: a
+                // positive alfa below EPSILON over an equally small denominator is a real weight between knots that
+                // lie close together (#254, a Bézier patch over a span 1e-11 long)
+                if (alfa === 0){
                     controlPoints_post[ind-1] = controlPoints_post[ind];
                 } else {
                     alfa = alfa / (knots_post[k+l] - knots[i-degree+l]);

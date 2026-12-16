@@ -309,6 +309,34 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 		}); });
 	});
 
+	it("splits clustered interior knots, two spans 1e-11 long side by side, into patches that are the surface", function () {
+		var pts = [0, 1, 2, 3, 4, 5].map(function (x) { return [[x, 0, 0, 1], [x, 1, 0, 1]]; });
+		var s = new lib.NurbsSurfaceData(2, 1, [0, 0, 0, 0.5, 0.50000000001, 0.50000000002, 1, 1, 1], [0, 0, 1, 1], pts);
+		var P = lib.Modify.decomposeSurfaceIntoBeziers(s);
+		P.length.should.equal(4);
+		P.forEach(function (row) { var p = row[0]; [0, 0.25, 0.5, 0.75, 1].forEach(function (f) {
+			var u = p.knotsU[0] + f * (p.knotsU[5] - p.knotsU[0]);
+			dist(lib.Eval.rationalSurfacePoint(p, u, 0.5), lib.Eval.rationalSurfacePoint(s, u, 0.5)).should.be.below(1e-6);
+		}); });
+	});
+
+	it("refuses face-uses that are not two per face", function () {
+		var x = build('editor/samples/sketched-plate.graph.json'), scene = lib.Scenes.fromGlb(x.glb);
+		var o = scene.gltf.extensions.KHR_brep.brepArrays[0];
+		scene.gltf.accessors[o.faceuseOrientation].count = x.shell.faces.length;
+		(function () { lib.Scenes.parts(scene); }).should.throw(/not two per face/);
+	});
+
+	it("refuses a triangle naming a B-rep face the part does not have, and a merge input naming an accessor it does not hold", function () {
+		var x = build('editor/samples/sketched-plate.graph.json'), c = build('test/fixtures/check-pages/configurator.graph.json');
+		var scene = lib.Scenes.fromGlb(x.glb), m = scene.gltf.meshes.find(function (q) { return q.extras && q.extras['nurbs-ts'] && q.extras['nurbs-ts'].brepFaces != null; });
+		lib.Scenes.array(scene, m.extras['nurbs-ts'].brepFaces)[0] = x.shell.faces.length;
+		(function () { lib.Scenes.parts(scene); }).should.throw(/names B-rep face/);
+		var bad = lib.Scenes.fromGlb(x.glb), mb = bad.gltf.meshes.find(function (q) { return q.extras && q.extras['nurbs-ts'] && q.extras['nurbs-ts'].brepFaces != null; });
+		mb.extras['nurbs-ts'].brepFaces = bad.gltf.accessors.length;
+		(function () { lib.Scenes.merge([bad, c.scene]); }).should.throw(/brepFaces names accessor/);
+	});
+
 	it("reads each triangle's B-rep face back with or without (u, v)", function () {
 		var x = build('editor/samples/sketched-plate.graph.json'), mesh = Object.assign({}, x.view);
 		delete mesh.uv;

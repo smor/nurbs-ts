@@ -270,7 +270,7 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
     if (types[0] != VOID || types[1] != SOLID) throw new Error( `${what}: the regions are not a void and a solid` );
     for (const k of ["shellWireEdgeCount", "shellPointType", "loopVertexIndex", "faceSurfaceType", "edgeCurveType"])
         if (o[k] != null) { const a = array( o[k] as number ); for (let i = 0; i < a.length; i++) if (a[i] != 0) throw new Error( `${what}: ${k} is not read` ); }
-    const perShell = at( o, "shellFaceuseCount" ), nFaces = perShell[0];
+    const perShell = at( o, "shellFaceuseCount" ), nFaces = num( perShell, 0 );
     if (perShell.length != 2 || perShell[1] != nFaces) throw new Error( `${what}: the two shells do not use the same faces` );
     const faceOf = at( o, "faceuseFaceIndex" ), orient = at( o, "faceuseOrientation" );
     const loopCount = at( o, "faceLoopCount" ), useCount = at( o, "loopEdgeuseCount" );
@@ -282,6 +282,7 @@ export const readBrep = ( o : { [k : string] : unknown }, array : ( accessor : n
         for (let i = 0; i < a.length; i++) { const x = num( a, i ); if (!Number.isInteger( x ) || x < 0) throw new Error( `${what}: ${k}[${String( i )}] is not a count` ); t += x; }
         return t;
     };
+    if (faceOf.length != 2 * nFaces || orient.length != 2 * nFaces) throw new Error( `${what}: the face-uses are not two per face` );
     if (loopCount.length != nFaces) throw new Error( `${what}: ${String( loopCount.length )} faces have loop counts, for ${String( nFaces )} faces` );
     if (total( loopCount, "faceLoopCount" ) != useCount.length) throw new Error( `${what}: the faces' loop counts do not add up to the loops` );
     const nUses = total( useCount, "loopEdgeuseCount" );
