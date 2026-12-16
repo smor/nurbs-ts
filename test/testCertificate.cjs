@@ -34,20 +34,33 @@ describe("verb.solid.IntersectionCertificate", function(){
 		var a = { surface : Make.sphericalSurface([0,0,0], [0,0,1], [1,0,0], 10), periodic : [false, true] };
 		var b = { surface : Make.sphericalSurface([0,0,17], [0,0,1], [1,0,0], 8), periodic : [false, true] };
 		var c = { surface : Make.sphericalSurface([0,0,-15], [0,0,1], [1,0,0], 7), periodic : [false, true] };
-		var cells = function (f) { var before = IntersectionCertificate.computed; var r = f(); return { n : IntersectionCertificate.computed - before, r : r }; };
+		var copy = function (d) { return { surface : JSON.parse(JSON.stringify(d.surface)), periodic : d.periodic }; };
+		var counts = function (r) { return [r.proven, r.pairs, r.apart, r.noLoop, r.unresolved, r.missed.length].join(','); };
+		var cells = function (f) { var before = IntersectionCertificate.computed; var r = f(); return { n : IntersectionCertificate.computed - before, r : counts(r) }; };
 		var ab = cells(function () { return IntersectionCertificate.check(a, b, SurfaceIntersect.surfaces(a, b)); });
 		ab.n.should.be.above(0);
-		// the same pair again: every cell is known, none is computed, and the counts are the same
+		// the same pair again: every cell is known, none is computed, and every count is the same
 		var again = cells(function () { return IntersectionCertificate.check(a, b, SurfaceIntersect.surfaces(a, b)); });
 		again.n.should.be.equal(0);
-		again.r.pairs.should.be.equal(ab.r.pairs);
-		again.r.apart.should.be.equal(ab.r.apart);
-		// a's cells serve a pair with c too: fewer cells are computed than for the same pair on fresh copies of both
+		again.r.should.be.equal(ab.r);
+		// a's cells serve a pair with c too: fewer cells are computed than for the same pair on fresh copies of both,
+		// and every count is that of the fresh copies
 		var ac = cells(function () { return IntersectionCertificate.check(a, c, SurfaceIntersect.surfaces(a, c)); });
-		var cAlone = cells(function () { return IntersectionCertificate.check({ surface : JSON.parse(JSON.stringify(a.surface)), periodic : a.periodic }, { surface : JSON.parse(JSON.stringify(c.surface)), periodic : c.periodic }, SurfaceIntersect.surfaces(a, c)); });
-		ac.n.should.be.below(cAlone.n);
-		ac.r.pairs.should.be.equal(cAlone.r.pairs);
-		ac.r.noLoop.should.be.equal(cAlone.r.noLoop);
+		var fresh = cells(function () { return IntersectionCertificate.check(copy(a), copy(c), SurfaceIntersect.surfaces(a, c)); });
+		ac.n.should.be.below(fresh.n);
+		ac.r.should.be.equal(fresh.r);
+	});
+
+	it('gives the counts of fresh surfaces with other cells and depths on surfaces already cached (#488)', function(){
+		var a = { surface : Make.sphericalSurface([0,0,0], [0,0,1], [1,0,0], 10), periodic : [false, true] };
+		var b = { surface : Make.sphericalSurface([0,0,17], [0,0,1], [1,0,0], 8), periodic : [false, true] };
+		var copy = function (d) { return { surface : JSON.parse(JSON.stringify(d.surface)), periodic : d.periodic }; };
+		var counts = function (r) { return [r.proven, r.pairs, r.apart, r.noLoop, r.unresolved, r.missed.length].join(','); };
+		var curves = SurfaceIntersect.surfaces(a, b);
+		IntersectionCertificate.check(a, b, curves);
+		[{ cells : 2 }, { cells : 3 }, { cells : 8 }, { depth : 5 }, { cells : 2, depth : 10 }].forEach(function (o) {
+			counts(IntersectionCertificate.check(a, b, curves, o)).should.be.equal(counts(IntersectionCertificate.check(copy(a), copy(b), curves, o)), JSON.stringify(o));
+		});
 	});
 
 	it('proves a plane through a cylinder complete, and finds the branch when it is left out', function(){

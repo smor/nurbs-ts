@@ -156,7 +156,7 @@ export class IntersectionCertificate {
         return p.children;
     }
 
-    // The part of s over [lo, hi], with its rigorous box and normal cone, from its Bézier patches.
+    // The part of s over [lo, hi], with its rigorous box, from its Bézier patches (its normal cone comes later, `coneOf`).
     private static patch( s : NurbsSurfaceData, lo : UV, hi : UV ) : Patch {
         let cells = made.get( s );
         if (cells == null) { cells = new Map(); made.set( s, cells ); }
@@ -178,7 +178,8 @@ export class IntersectionCertificate {
     // The cell's normal cone, computed the first time it is asked for; its nets are then no longer needed.
     private static coneOf( p : Patch ) : { axis : Point, angle : number } {
         if (p.cone == null) {
-            p.cone = IntersectionCertificate.union( (p.nets ?? []).map( IntersectionCertificate.cone ) );
+            if (p.nets == null) throw new Error( "IntersectionCertificate: a cell has neither its cone nor its nets" );
+            p.cone = IntersectionCertificate.union( p.nets.map( IntersectionCertificate.cone ) );
             p.nets = null;
         }
         return p.cone;

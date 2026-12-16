@@ -718,7 +718,11 @@ A cell is computed once (#488). Its box is made with it, its normal cone only wh
 part by their boxes alone. Its four children are kept, and the cells of a surface are kept with the surface (a weak
 map keyed by the surface, then by the cell's bounds), so the pairs of faces of one Boolean that share a surface share
 its cells. Splits are halves of the grid's cells, so the counts are exactly those of computing every cell again; on
-the vine column the certificate went from about 90 s to under 5 s.
+the vine column the certificate went from 98 s to 15 s on one machine (the cloud's), with the same counts on every pair
+of the editor's samples and of the reference models below. The cells live as long as the surface object, and a cell
+whose boxes always part keeps its Bézier nets until then (4,296 cells on the vine column). The cache assumes that a
+`NurbsSurfaceData` is never changed in place: one changed after a certificate would get the old boxes and cones back,
+and could be proven wrongly. Make a new surface instead.
 
 With `certify: true`, `BrepBoolean` runs the check on every pair of faces whose boxes meet, and reports
 `report.certificate`: the pairs, how many are proven, and the others with their counts. A model document with
