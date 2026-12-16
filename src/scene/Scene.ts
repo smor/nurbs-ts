@@ -724,17 +724,18 @@ export class Scenes {
             // (a number is the layout of PR 1 of #194, an accessor of every corner, never released: refused, not misread)
             if (c !== undefined && (typeof c != "object" || c == null || Array.isArray( c ))) throw new Error( "Scenes.parts: the corner normals are not { corners, normals }" );
             if (c !== undefined) part.cornerNormals = cornerValuesOf( scene, c as { [k : string] : unknown }, "normals", part.index, part.vertices.normal, g.accessors![posAcc].count, 3, "Scenes.parts: corner normals" );
+            // each triangle's B-rep face, which a mesh can carry with or without (u, v)
+            const bfa = ours( mesh )["brepFaces"];
+            if (typeof bfa == "number") {
+                const bf = Scenes.array( scene, bfa );
+                if (!(bf instanceof Uint32Array) || bf.length * 3 != part.index.length) throw new Error( "Scenes.parts: the brep faces are not UNSIGNED_INT, one per triangle" );
+                part.brepFace = bf;
+            }
             const uvAcc = (first.attributes as { [semantic : string] : number | undefined })["_NURBS_UV"];
             if (uvAcc !== undefined) {
                 part.uv = floatsOf( scene, uvAcc, "_NURBS_UV" );
                 const cu = ours( mesh )["cornerUV"];
                 if (cu !== undefined && (typeof cu != "object" || cu == null || Array.isArray( cu ))) throw new Error( "Scenes.parts: the corner (u, v) are not { corners, uvs }" );
-                const bfa = ours( mesh )["brepFaces"];
-                if (typeof bfa == "number") {
-                    const bf = Scenes.array( scene, bfa );
-                    if (!(bf instanceof Uint32Array) || bf.length * 3 != part.index.length) throw new Error( "Scenes.parts: the brep faces are not UNSIGNED_INT, one per triangle" );
-                    part.brepFace = bf;
-                }
                 part.cornerUV = cornerValuesOf( scene, ( cu ?? {} ) as { [k : string] : unknown }, "uvs", part.index, part.uv, part.vertices.position.length / 3, 2, "Scenes.parts: corner (u, v)" );
             }
         }
@@ -818,6 +819,18 @@ export class Scenes {
                 throw new Error( `Scenes.merge: scene ${i} does not have the model frame as its node 0` );
             return root;
         };
+        // every node's B-rep reference resolved in its own scene, before the tables join and a dangling one could land on
+        // another scene's B-rep (#254)
+        scenes.forEach( ( s, i ) => {
+            const count = ( s.gltf.extensions?.["KHR_brep"] as { brepArrays? : Array<unknown> } | undefined )?.brepArrays?.length ?? 0;
+            (s.gltf.nodes ?? []).forEach( ( n, k ) => {
+                const kb = n.extensions?.["KHR_brep"] as { brepArray? : unknown } | undefined;
+                if (kb == null) return;
+                const at = kb.brepArray;
+                if (typeof at != "number" || !Number.isInteger( at ) || at < 0 || at >= count)
+                    throw new Error( `Scenes.merge: scene ${String( i )} node ${String( k )} names brepArray ${JSON.stringify( at )}, which it does not hold` );
+            } );
+        } );
         frame( scenes[0], 0 );
         const version = ours( scenes[0].gltf.asset )["version"];
         g.nodes = g.nodes ?? []; g.meshes = g.meshes ?? []; g.materials = g.materials ?? []; g.accessors = g.accessors ?? []; g.bufferViews = g.bufferViews ?? []; g.buffers = g.buffers ?? [];

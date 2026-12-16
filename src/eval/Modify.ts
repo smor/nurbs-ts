@@ -486,10 +486,18 @@ export class Modify {
     public static decomposeSurfaceIntoBeziers( surface : NurbsSurfaceData ) : Array<Array<NurbsSurfaceData>> {
         const clamped = ( k : Array<number>, p : number ) => k.slice( 0, p + 1 ).every( x => x == k[0] ) && k.slice( k.length - p - 1 ).every( x => x == k[k.length - 1] );
         if (!clamped( surface.knotsU, surface.degreeU ) || !clamped( surface.knotsV, surface.degreeV )) throw new Error( "Modify.decomposeSurfaceIntoBeziers: the knot vectors are not clamped" );
-        // the knots to insert so that every interior knot has multiplicity `p`
+        // the knots to insert so that every interior knot has multiplicity `p`: knots counted equal only when they are
+        // equal (not within a tolerance, as `Analyze.knotMultiplicities` counts them), as the spans below are cut, so that
+        // even a span 1e-11 long gets its own Bézier points
         const missing = ( k : Array<number>, p : number ) => {
-            const out : Array<number> = [];
-            for (const km of Analyze.knotMultiplicities( k )) if (km.knot != k[0] && km.knot != k[k.length - 1] && km.mult < p) for (let i = km.mult; i < p; i++) out.push( km.knot );
+            const kk = k as Array<number | undefined>, out : Array<number> = [], first = kk[0], last = kk[k.length - 1];
+            for (let i = 0; i < k.length;) {
+                const x = kk[i];
+                let j = i;
+                while (j < k.length && kk[j] === x) j++;
+                if (x !== undefined && x !== first && x !== last) for (let m = j - i; m < p; m++) out.push( x );
+                i = j;
+            }
             return out;
         };
         let s = surface;
