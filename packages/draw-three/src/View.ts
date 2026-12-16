@@ -9,13 +9,22 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { dress } from "./Looks.js";
 import { buildPreviews, dispose as disposePreviews, light as lightPreview, pickPreview, scaleMarks, setResolution, setTanHalfFov } from "./Overlay.js";
-import { geometryOf, light, partData } from "./Parts.js";
+import { exactGeometryOf, geometryOf, light, partData } from "./Parts.js";
+import { analysisMaterial, analysisMode, exactData, exactLit, exactUniforms } from "./ExactSurface.js";
+import type { DrawShading, ExactData } from "./ExactSurface.js";
 import type { DrawCamera, DrawImage, DrawingOptions, DrawLabel, DrawLook, DrawMaterial, DrawPart, DrawPick, DrawSphere, DrawTokens, DrawValue, DrawVec } from "./Types.js";
 
 /** The editor's 3D view, drawn by three.js: what `createDrawing` returns. Every argument and result is plain data. */
 export interface Drawing {
     /** Draws this part as the one solid (null: an empty solid), dressed in its looks; what a face without a look wears is `plain`. */
     solid( part : DrawPart | null, looks : Array<DrawLook> | undefined, plain : DrawMaterial ) : void;
+    /**
+     * Shades the one solid so (#256): lit (`studio`, the default), zebra, mean curvature, or a data picture (`normals`,
+     * `parameters`, see `DrawShading`). Where the part has exact data the shadings read the exact surfaces' normals and
+     * curvature; elsewhere the mesh's normals (and no curvature). `stripes` sets the zebra's stripes (12),
+     * `curvatureScale` the mean curvature, in 1/mm, drawn at full colour (0.1).
+     */
+    shading( mode : DrawShading, options? : { stripes? : number, curvatureScale? : number } ) : void;
     /** Puts a piece on the shelf under this name (replacing one of the same name), dressed in its looks. */
     putPiece( name : string, part : DrawPart, looks : Array<DrawLook> | undefined, plain : DrawMaterial ) : void;
     /** Takes a piece off the shelf. */
@@ -47,13 +56,20 @@ export interface Drawing {
     unlight() : void;
     /** Draws the view now. */
     render() : void;
-    /** The picture on the screen: renders, then reads the drawing buffer. */
-    toImage() : DrawImage;
+    /**
+     * The picture on the screen: renders, then reads the drawing buffer. `aliased` draws it again without antialiasing,
+     * as the data pictures always are, so that each pixel shows the one surface point at its centre (the tests measure
+     * the analysis views that way: an antialiased pixel can mix in a crack narrower than a pixel). The analysis views
+     * and data pictures write their colours as they are; a lit view drawn `aliased` comes out in linear colours.
+     */
+    toImage( options? : { aliased? : boolean } ) : DrawImage;
     /** Frees the renderer and empties the host. */
     dispose() : void;
 }
 
 const vec = ( v : THREE.Vector3 ) : DrawVec => [v.x, v.y, v.z];
+// the shadings whose pictures are numbers (#256)
+const isData = ( s : DrawShading ) : boolean => s == "normals" || s == "parameters" || s == "faces";
 
 /**
  * Creates the editor's 3D view in `host`: a canvas and a labels layer the size of the host, redrawn when the host is
@@ -85,6 +101,27 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     // no normal attribute (WebGLPrograms, `flatShading`), and does not compile again when a later geometry brings normals.
     // A bare geometry here drew every solid with one normal per triangle and ignored the engine's exact corner normals.
     const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | Array<THREE.Material>>( geometryOf( null ), material );
+    // the solid's shading (#256): its lit materials and the exact data on the GPU. The uniforms, the analysis material and
+    // the exact copy of the plain material live as long as the view, so that a new part only changes the uniforms' values
+    // and three.js never compiles their shaders again (disposing a material frees its program when no other uses it)
+    const uniforms = exactUniforms(), analysis = analysisMaterial( uniforms );
+    let studio : THREE.Material | Array<THREE.Material> = material, exact : ExactData | null = null, exactPlain : THREE.MeshStandardMaterial | null = null;
+    let shadingMode : DrawShading = "studio";
+    const shadingOptions = { stripes : 12, curvatureScale : 0.1 };
+    const applyShading = () => {
+        if (shadingMode == "studio") { mesh.material = studio; return; }
+        const u = analysis.uniforms;
+        if (u.mode != null) u.mode.value = analysisMode( shadingMode );
+        if (u.stripes != null) u.stripes.value = shadingOptions.stripes;
+        if (u.curvatureScale != null) u.curvatureScale.value = shadingOptions.curvatureScale;
+        mesh.material = analysis;
+    };
+    const modelView = new THREE.Matrix4();
+    // the exact normals are in the part's frame: the matrix that turns them into the camera's, before each draw
+    mesh.onBeforeRender = ( _r, _s, cam ) => {
+        const m = uniforms.exactNormalMatrix?.value as THREE.Matrix3 | undefined;
+        if (exact != null && m != null) m.getNormalMatrix( modelView.multiplyMatrices( cam.matrixWorldInverse, mesh.matrixWorld ) );
+    };
     const shelf = new THREE.Group(), labelGroup = new THREE.Group();
     scene.add( mesh, shelf, labelGroup );
     // a drawing starts on the one solid: the shelf and its labels show once showShelf( true ) asks
@@ -98,7 +135,8 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     const gm = grid.material as THREE.Material; gm.opacity = 0.18; gm.transparent = true;
     scene.add( grid );
     const render = () => {
-        grid.visible = mesh.visible;
+        // (a data picture holds numbers: no grid is blended over them)
+        grid.visible = mesh.visible && !isData( shadingMode );
         scaleMarks( previewGroup, camera, el.clientHeight );
         renderer.render( scene, camera );
         css.render( scene, camera );
@@ -131,9 +169,34 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     resize();
     return {
         solid( part, looks, plain ) {
-            const g = geometryOf( part );
+            // the geometry first: it checks the exact data, so a part that does not fit leaves the view as it was
+            const g = part?.exact != null ? exactGeometryOf( { ...part, exact : part.exact } ) : geometryOf( part );
+            exact?.dispose();
+            exact = part?.exact != null ? exactData( part.exact, uniforms ) : null;
             drop( mesh.geometry ); mesh.geometry = g;
-            mesh.material = dress( g, looks, material, plainOf( plain ) );
+            let dressed = dress( g, looks, material, plainOf( plain ) );
+            if (exact != null) {
+                // the exact normal in every lit material of this solid: the plain material's exact copy (made once, given
+                // the plain material's values each time) and the looks' own materials, made for this geometry
+                const lit = ( m : THREE.Material ) : THREE.Material => {
+                    if (m === material) {
+                        if (exactPlain == null) { exactPlain = material.clone(); exactLit( exactPlain, uniforms ); }
+                        else exactPlain.copy( material );
+                        return exactPlain;
+                    }
+                    if (m instanceof THREE.MeshStandardMaterial) exactLit( m, uniforms );
+                    return m;
+                };
+                dressed = Array.isArray( dressed ) ? dressed.map( lit ) : lit( dressed );
+            }
+            studio = dressed;
+            applyShading();
+        },
+        shading( mode, options ) {
+            shadingMode = mode;
+            if (options?.stripes != null) shadingOptions.stripes = options.stripes;
+            if (options?.curvatureScale != null) shadingOptions.curvatureScale = options.curvatureScale;
+            applyShading();
         },
         putPiece( name, part, looks, plain ) {
             const old = pieces.get( name );
@@ -186,14 +249,27 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
         pick,
         unlight() { if (drawn != null) lightPreview( drawn, null ); light( mesh.geometry, -1 ); render(); },
         render,
-        toImage() {
+        toImage( options ) {
             render();
             const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
             const raw = new Uint8Array( 4 * w * h ), data = new Uint8Array( 4 * w * h );
-            gl.readPixels( 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw );
+            const dataPicture = isData( shadingMode );
+            if (dataPicture || options?.aliased === true) {
+                // a data picture is drawn again without antialiasing: the screen's samples, averaged byte by byte where two
+                // triangles share a pixel, would mix the high and low bytes of the numbers
+                const target = new THREE.WebGLRenderTarget( w, h );
+                renderer.setRenderTarget( target );
+                const clear = renderer.getClearColor( new THREE.Color() ), alpha = renderer.getClearAlpha();
+                if (dataPicture) renderer.setClearColor( 0x000000, 0 );
+                renderer.clear();
+                renderer.render( scene, camera );
+                renderer.readRenderTargetPixels( target, 0, 0, w, h, raw );
+                renderer.setRenderTarget( null ); renderer.setClearColor( clear, alpha );
+                target.dispose();
+            } else gl.readPixels( 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw );
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
-        dispose() { ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; },
+        dispose() { exact?.dispose(); analysis.dispose(); exactPlain?.dispose(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; },
     };
 }

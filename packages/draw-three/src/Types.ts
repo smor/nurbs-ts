@@ -1,3 +1,4 @@
+import type { DrawExact } from "./ExactSurface.js";
 // The adapter's interface is plain data (#195, D-30): typed arrays, numbers, strings and CSS colours cross it, never a
 // three.js object, so that another adapter could draw the same values with its own code.
 
@@ -12,6 +13,8 @@ export interface DrawPart {
     names : Array<string>;
     vertices : { position : Float32Array, normal : Float32Array, face : Float32Array };
     index : Uint32Array;
+    /** The part's exact data (#254, #256), when its scene has it: the solid is then shaded with the exact surfaces' normals. */
+    exact? : DrawExact;
 }
 
 /** A look as the engine sends it: its values, and the names of the faces it covers (glTF metallic-roughness, bands, motifs). */

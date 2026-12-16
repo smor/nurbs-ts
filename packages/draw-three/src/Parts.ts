@@ -3,6 +3,7 @@
 // writes the scene, so the drawing does no split and computes no normal.
 import * as THREE from "three";
 import type { DrawPart } from "./Types.js";
+import { exactAttributes } from "./ExactSurface.js";
 
 // the colour of a vertex at rest, and of a vertex of the face under the pointer
 const BASE = new THREE.Color( 1, 1, 1 ), LIT = new THREE.Color( 1.25, 0.78, 0.45 );
@@ -64,4 +65,26 @@ export function light( g : THREE.BufferGeometry, f : number ) : void {
     }
     col.needsUpdate = true;
     u.lit = f;
+}
+
+/**
+ * The geometry of a part with exact data (#256): as `geometryOf`, but with one vertex per triangle corner (the index runs
+ * 0, 1, 2, …), so that each corner carries its own (u, v) and its triangle's B-rep face (`exactAttributes`): a vertex on a
+ * closed surface's seam has two (u, v), and a vertex shared by two B-rep faces has one per face. Positions and normals
+ * are copied from the part's vertices; the face data, the colours and the lighting work as in `geometryOf`.
+ *
+ * @param part a part whose `exact` is set, its `cornerUV` 2 per corner and its `brepFace` one per triangle
+ */
+export function exactGeometryOf( part : DrawPart & { exact : NonNullable<DrawPart["exact"]> } ) : THREE.BufferGeometry {
+    const idx = part.index, n = idx.length, src = part.vertices;
+    if (part.exact.cornerUV.length != 2 * n || part.exact.brepFace.length * 3 != n) throw new Error( "draw-three: the part's exact data does not have one (u, v) per corner and one face per triangle" );
+    const position = new Float32Array( 3 * n ), normal = new Float32Array( 3 * n ), face = new Float32Array( n ), index = new Uint32Array( n );
+    for (let c = 0; c < n; c++) {
+        const v = idx[c] ?? 0;
+        for (let k = 0; k < 3; k++) { position[3 * c + k] = src.position[3 * v + k] ?? 0; normal[3 * c + k] = src.normal[3 * v + k] ?? 0; }
+        face[c] = src.face[v] ?? 0; index[c] = c;
+    }
+    const g = fromViews( position, normal, face, index, part.names );
+    exactAttributes( g, part.exact );
+    return g;
 }

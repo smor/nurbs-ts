@@ -138,6 +138,36 @@ owner's decision of 2026-12-15 on #195: they come after a UI/UX pass on how an a
 (milestone 5, the exact view): the WebGPU renderer, TSL shaders, batching, eye-relative drawing, and GPU-id or BVH
 picking. Add-ons will plug into this plain-data interface, per #390.
 
+**Exact shading (#256).** A part handed to `createDrawing` with its exact data (#254: each corner's (u, v), each
+triangle's B-rep face and the faces' NURBS surfaces, `DrawPart.exact`) is shaded with its exact normal at every pixel.
+`Patches.ts` cuts each face's surface into rational Bézier patches (knot insertion to full multiplicity, Piegl and
+Tiller A5.1) and packs them into three float textures (control points about the part's centre, faces, knots); the
+fragment shader (`ExactSurface.ts`) finds the patch under the pixel's interpolated (u, v), evaluates it with its first
+and second derivatives, and takes the unit normal of S_u x S_v, turned to the eye, and the mean curvature. The lit
+materials get it after three.js's own normal (and after a look's own change of the shader); the view keeps its exact
+materials and uniforms for its whole life, so a new part changes only the uniforms' values and compiles nothing; `Drawing.shading` also offers reflection lines (`zebra`), the mean
+curvature (`curvature`: red where the part bulges, blue where it is hollow) and three data pictures for tests
+(`normals`, `parameters`, `faces`, read with `toImage`). `testDrawExact.cjs` holds the drawn normal of every pixel inside
+a face to the kernel's within 0.1 degree at 1x and 50x (measured: 0.008 degree, against 8.9 degrees for the mesh normals
+on the G2 fillets), the zebra to the kernel's stripes and the curvature colour to the kernel's sign; it also holds the lit
+picture, with and without a painted band, to the same part meshed far finer (at 1x, 31 pixels off by more than 8
+levels on the G2 box against 368 with the mesh normals); `testPatches.cjs`
+holds the packed patches' point, normal and curvatures to the kernel's on every face.
+
+Known limits: the editor does not send the exact data yet (the engine writes it only on request, #254), so the editor's
+solid is still shaded by its mesh normals until a follow-up wires it and offers the shadings; WebGL 2 only (no WebGPU,
+#389); single-precision control points, so the curvature is good to about 0.002 per mm (the curvature view's full colour
+is 0.1 per mm) and the normal to a hundredth of a degree; a face of degree above 7 in either direction, with unclamped
+or decreasing knots or a weight not above 0, keeps its mesh normals (`PATCH_MAX_DEGREE`); so do the pixels at a pole or
+within a thousandth of a collapsed edge, and a patch a thousand times longer than it is wide (`EXACT_POLE_SINE2`,
+`EXACT_POLE_RATIO2` in `Tolerances.ts`); the surface is evaluated at the (u, v) interpolated across the mesh's
+triangle, not where the pixel's ray meets it, so the normal drawn is that of a point a little off the pixel (measured
+by `testDrawExact.cjs`: up to 3.7 px at 1x on the tulip lamp's stem, where the interpolation runs along the stem, and
+11 px at 50x on the G2 box, mostly the mesh's own chordal gap), and its rate of change can step at triangle edges (the exact way:
+a few Newton steps of the ray against the patch from the interpolated (u, v)); the silhouette is
+still the mesh's (a pixel or two along it can show the surface from behind, where the normal is turned to the eye); a
+crack of the display mesh narrower than a pixel still shows through the antialiasing, as before.
+
 ## Where to start reading
 
 | You want to change | Start in |
