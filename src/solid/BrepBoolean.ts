@@ -224,7 +224,7 @@ export class BrepBoolean {
         let maxErr = 0.0;
         let tangentContacts = 0;
         const certificate = o.certify ? { pairs : 0, proven : 0, unproven : [] as NonNullable<BooleanResult["report"]["certificate"]>["unproven"] } : undefined;
-        const active = BrepBoolean.activeBoxes( solids, meshes, tessellations.map( t => t.faces ), expr, weldTol * 50 );
+        const active = BrepBoolean.activeBoxes( solids, meshes, tessellations.map( t => t.faces ), expr, weldTol * 50, o.certify === true );
         const facePairs = { intersected : 0, skipped : 0 };
         // the faces whose branches with an operand's face stand for a later operand's coincident face too, its pair
         // with them skipped ("solid:face:operand:face" -> the skipped faces, [operand, face])
@@ -873,11 +873,11 @@ export class BrepBoolean {
             const m = e.solids[0] == s ? 0 : 1;
             if (tracesOn.has( `${ String( run.ci ) }:${ String( s ) }:${ String( e.faces[m] ) }` )) return -1;
             // (and so does one whose other operand stands for a later one whose branch with this face was skipped,
-            // where the run lies on that later face too: past it, the run is a plain seam and keeps its rule, #539 review)
+            // where the whole run lies on that later face too: a run that reaches past it, the run is a plain seam and keeps its rule, #539 review)
             const skipped = coveredCuts.get( `${ String( s ) }:${ String( e.faces[m] ) }:${ String( e.solids[1 - m] ) }:${ String( e.faces[1 - m] ) }` );
             if (skipped != null && skipped.some( ([L, f]) => {
                 const g = BrepBoolean.at( BrepBoolean.at( solids, L )?.faces ?? [], f );
-                return g !== undefined && run.curve.points.some( p => BrepBoolean.holds( g, p, weldTol * 50 ) );
+                return g !== undefined && run.curve.points.every( p => BrepBoolean.holds( g, p, weldTol * 50 ) );
             } )) return -1;
             return m == 0 ? e.solids[1] : e.solids[0];
         } );
@@ -2364,7 +2364,7 @@ export class BrepBoolean {
     // that one's edges too). A pair of faces whose boxes of kept triangles miss has no branch on the result: when
     // windows are cut one after another, the faces of different windows are not paired. Up to 16 operands (a truth
     // table of the expression); with more, or only two, every pair whose face boxes meet is intersected.
-    private static activeBoxes( solids : Array<BrepSolid>, meshes : Array<MeshBVH>, meshed : Array<Array<FaceTessellation> | null>, expr : (inside : Array<boolean>) => boolean, eps : number ) : Array<Array<ActiveFace>> | null {
+    private static activeBoxes( solids : Array<BrepSolid>, meshes : Array<MeshBVH>, meshed : Array<Array<FaceTessellation> | null>, expr : (inside : Array<boolean>) => boolean, eps : number, certified = false ) : Array<Array<ActiveFace>> | null {
         const n = solids.length;
         if (n < 3 || n > 16) return null;
         const empty = () => ({ min : [Infinity, Infinity, Infinity] as Point, max : [-Infinity, -Infinity, -Infinity] as Point });
@@ -2429,7 +2429,9 @@ export class BrepBoolean {
             // there (the hub cylinders of windows cut one after another: the first window's hub is split along every
             // window, the others only along their own)
             const near = unknown.slice();
-            if (!matters( L, near ) && !near.some( K => K > L && matters( K, near.concat( [L] ) ) )) return false;
+            // (with `certify`, any operand that matters there keeps L active, as before #531: the certificate then
+            // speaks for every pair that may meet, #539 review)
+            if (!matters( L, near ) && !near.some( K => (certified || K > L) && matters( K, near.concat( [L] ) ) )) return false;
             lower.length = 0;
             for (const J of near) if (J < L) lower.push( J );
             return true;
