@@ -1,5 +1,8 @@
+import { NurbsCurveData, NurbsSurfaceData } from "../core/Data.js";
 import type { GraphResult } from "../model/Graph.js";
+import type { SceneBrep, SceneCurve, SceneSurface } from "../scene/Brep.js";
 import { Scenes } from "../scene/Scene.js";
+import type { BrepShell } from "../solid/BrepShell.js";
 import type { Scene, SceneLines } from "../scene/Scene.js";
 import { FaceEdges } from "../solid/FaceEdges.js";
 import type { EdgeLines } from "../solid/FaceEdges.js";
@@ -7,6 +10,9 @@ import { ShellMesher } from "../solid/ShellMesher.js";
 import { Meshes } from "./Meshes.js";
 import type { PackedMesh } from "./Meshes.js";
 import type { EngineLook } from "./Protocol.js";
+
+// a triangle on no face of the B-rep (the maximum of UNSIGNED_INT, as KHR_brep's "no vertex")
+const NO_FACE = 0xFFFFFFFF;
 
 /** The edges and seams of a result, as `Parts.lines` computes them. */
 export interface PartLines {
@@ -56,9 +62,94 @@ export class Parts {
      * @param r the result
      * @param mesh the result's packed mesh (`Meshes.analysis` or `Meshes.view`)
      * @param lines the result's edges and seams, when `Parts.lines( r )` has been called already
+     * @param exact the result's exact shell (`Graph.shellOf`), to write its B-rep beside the mesh as `KHR_brep` (#254,
+     *   `Parts.brep`); a mesh packed with `{ uv : true }` then also gives each triangle its face of the B-rep. None by default
      */
-    public static of( id : string, r : GraphResult, mesh : PackedMesh, lines : PartLines = Parts.lines( r ) ) : { scene : Scene } {
-        return { scene : Scenes.part( { id, mesh, edges : lines.edges, seams : lines.seams, looks : Parts.looks( r ) ?? [] } ) };
+    public static of( id : string, r : GraphResult, mesh : PackedMesh, lines : PartLines = Parts.lines( r ), exact : { shell : BrepShell } | null = null ) : { scene : Scene } {
+        if (exact == null) return { scene : Scenes.part( { id, mesh, edges : lines.edges, seams : lines.seams, looks : Parts.looks( r ) ?? [] } ) };
+        // each triangle's face of the B-rep: the first shell face of its source (the faces a seam cuts out of one
+        // source share its surface)
+        let input = mesh;
+        if (mesh.source != null) {
+            const first = new Map<number, number>();
+            exact.shell.faces.forEach( ( f, i ) => { if (!first.has( f.source )) first.set( f.source, i ); } );
+            input = { ...mesh, brepFace : mesh.source.map( s => first.get( s ) ?? NO_FACE ) } as PackedMesh;
+        }
+        return { scene : Scenes.part( { id, mesh : input, edges : lines.edges, seams : lines.seams, looks : Parts.looks( r ) ?? [], brep : Parts.brep( exact.shell, r.faceNames ) } ) };
+    }
+
+    /**
+     * A closed shell's exact data as the scene writes it (`KHR_brep`, #254): its vertices, each edge's curve (from its
+     * start vertex to its end vertex) and tolerance, and each face's surface, sense, name and loops, the outer loop
+     * first, each use of an edge with the edge's p-curve in that face (the left face's for a use along the edge, the
+     * right face's against it). Every number is the kernel's own: the homogeneous control points are divided by their
+     * weights, which `KHR_brep` asks (points "not pre-weighted"), and nothing else is changed.
+     *
+     * @param shell the shell (`Graph.shellOf`)
+     * @param faceNames the result's face names (`GraphResult.faceNames`), by a shell face's `source`: a face is then named
+     *   as the mesh's feature IDs name it; without them, by the shell face's own `name`
+     */
+    public static brep( shell : BrepShell, faceNames : Array<string> | null = null ) : SceneBrep {
+        return {
+            tolerance : shell.edges.reduce( ( t, e ) => Math.max( t, e.tolerance ), shell.tolerance ),
+            vertices : shell.vertices.flatMap( v => [v[0], v[1], v[2]] ),
+            edges : shell.edges.map( e => ({ curve : Parts.curve( e.curve, 3 ), start : e.start, end : e.end, tolerance : e.tolerance }) ),
+            faces : shell.faces.map( ( f, i ) => ({
+                surface : Parts.surface( f.surface ), sameSense : f.sameSense, name : faceNames?.[f.source] ?? f.name,
+                loops : [...f.loops].sort( ( a, b ) => Number( b.outer ) - Number( a.outer ) ).map( l => l.edges.map( ( [e, forward] ) => {
+                    const E = shell.edges[e];
+                    // a seam has this face on both sides: its use along the edge is the left one, against it the right one
+                    const side = E.left == i && (forward || E.right != i) ? 0 : 1;
+                    return { edge : e, forward, uv : Parts.curve( E.pcurves[side], 2 ) };
+                } ) )
+            }) )
+        };
+    }
+
+    /**
+     * A scene's surface back as the kernel's (homogeneous control points: each point times its weight, then the weight),
+     * for a reader that evaluates it (`Eval.rationalSurfacePoint`) or splits it into patches (`Modify.decomposeSurfaceIntoBeziers`).
+     *
+     * @param s a surface of `SceneBrep`
+     */
+    public static toSurface( s : SceneSurface ) : NurbsSurfaceData {
+        const rows : Array<Array<Array<number>>> = [];
+        for (let i = 0; i < s.countU; i++) {
+            const row : Array<Array<number>> = [];
+            for (let j = 0; j < s.countV; j++) { const k = i * s.countV + j, w = s.weights[k]; row.push( [s.points[3 * k] * w, s.points[3 * k + 1] * w, s.points[3 * k + 2] * w, w] ); }
+            rows.push( row );
+        }
+        return new NurbsSurfaceData( s.degreeU, s.degreeV, Array.from( s.knotsU ), Array.from( s.knotsV ), rows );
+    }
+
+    /**
+     * A scene's curve back as the kernel's, homogeneous (`dim` coordinates times the weight, then the weight).
+     *
+     * @param c a curve of `SceneBrep` (an edge's, dim 3, or a use's (u, v) curve, dim 2)
+     * @param dim its dimension
+     */
+    public static toCurve( c : SceneCurve, dim : number ) : NurbsCurveData {
+        const pts : Array<Array<number>> = [];
+        for (let i = 0; i < c.weights.length; i++) { const w = c.weights[i], p : Array<number> = []; for (let j = 0; j < dim; j++) p.push( c.points[dim * i + j] * w ); p.push( w ); pts.push( p ); }
+        return new NurbsCurveData( c.degree, Array.from( c.knots ), pts );
+    }
+
+    // a NURBS curve of `dim` dimensions with plain arrays: its homogeneous points (dim + 1 numbers) divided by their weights
+    private static curve( c : NurbsCurveData, dim : number ) : SceneCurve {
+        const points : Array<number> = [], weights : Array<number> = [];
+        for (const p of c.controlPoints) {
+            const w = p[dim];
+            weights.push( w );
+            for (let j = 0; j < dim; j++) points.push( p[j] / w );
+        }
+        return { degree : c.degree, knots : c.knots.slice(), points, weights };
+    }
+
+    // a NURBS surface with plain arrays, row u by row u
+    private static surface( s : NurbsSurfaceData ) : SceneSurface {
+        const points : Array<number> = [], weights : Array<number> = [];
+        for (const row of s.controlPoints) for (const p of row) { weights.push( p[3] ); points.push( p[0] / p[3], p[1] / p[3], p[2] / p[3] ); }
+        return { degreeU : s.degreeU, degreeV : s.degreeV, countU : s.controlPoints.length, countV : s.controlPoints[0].length, knotsU : s.knotsU.slice(), knotsV : s.knotsV.slice(), points, weights };
     }
 
     // line sets as one, each later set's indices offset past the earlier ones' vertices

@@ -472,6 +472,46 @@ export class Modify {
 
     }
 
+    /**
+     * The rational Bézier patches of a clamped NURBS surface, row u by row u: every interior knot raised to the degree's
+     * multiplicity by knot insertion (Piegl and Tiller, "The NURBS Book", 2nd ed., Springer 1997, section 5.3, Algorithm
+     * A5.5 applied per row, then the patches read off as in Algorithm A5.7's output), so each knot span becomes one
+     * patch of (degreeU + 1) x (degreeV + 1) homogeneous control points that are the surface's own over that span. Knot
+     * insertion is exact in real numbers; in doubles each new point is a convex combination of old ones, so a patch
+     * evaluates to the surface within a few units in the last place. Spans of zero length (repeated knots) give no patch.
+     *
+     * @param surface a surface whose knot vectors are clamped (their first and last degree + 1 knots equal)
+     * @returns the patches, `patches[i][j]` over the i-th u span and the j-th v span
+     */
+    public static decomposeSurfaceIntoBeziers( surface : NurbsSurfaceData ) : Array<Array<NurbsSurfaceData>> {
+        const clamped = ( k : Array<number>, p : number ) => k.slice( 0, p + 1 ).every( x => x == k[0] ) && k.slice( k.length - p - 1 ).every( x => x == k[k.length - 1] );
+        if (!clamped( surface.knotsU, surface.degreeU ) || !clamped( surface.knotsV, surface.degreeV )) throw new Error( "Modify.decomposeSurfaceIntoBeziers: the knot vectors are not clamped" );
+        // the knots to insert so that every interior knot has multiplicity `p`
+        const missing = ( k : Array<number>, p : number ) => {
+            const out : Array<number> = [];
+            for (const km of Analyze.knotMultiplicities( k )) if (km.knot != k[0] && km.knot != k[k.length - 1] && km.mult < p) for (let i = km.mult; i < p; i++) out.push( km.knot );
+            return out;
+        };
+        let s = surface;
+        const mu = missing( s.knotsU, s.degreeU ), mv = missing( s.knotsV, s.degreeV );
+        if (mu.length > 0) s = Modify.surfaceKnotRefine( s, mu, false );
+        if (mv.length > 0) s = Modify.surfaceKnotRefine( s, mv, true );
+        // over the span [k[i], k[i+1]) the nonzero basis functions are N(i - p) ... N(i): once each interior knot has
+        // multiplicity p, those p + 1 points are the span's Bézier points
+        const spans = ( k : Array<number>, p : number ) => {
+            const out : Array<number> = [];
+            for (let i = p; i < k.length - p - 1; i++) if (k[i] < k[i + 1]) out.push( i );
+            return out;
+        };
+        const pu = s.degreeU, pv = s.degreeV;
+        return spans( s.knotsU, pu ).map( i => spans( s.knotsV, pv ).map( j => {
+            const ku = [...Vec.rep( pu + 1, s.knotsU[i] ), ...Vec.rep( pu + 1, s.knotsU[i + 1] )];
+            const kv = [...Vec.rep( pv + 1, s.knotsV[j] ), ...Vec.rep( pv + 1, s.knotsV[j + 1] )];
+            const pts = s.controlPoints.slice( i - pu, i + 1 ).map( row => row.slice( j - pv, j + 1 ).map( p => p.slice() ) );
+            return new NurbsSurfaceData( pu, pv, ku, kv, pts );
+        } ) );
+    }
+
     //Insert a collection of knots on a curve
     //
     //Corresponds to Algorithm A5.4 (Piegl & Tiller)

@@ -85,6 +85,9 @@ Our own data sits inside any `extras` under the single key `"nurbs-ts"`, so that
 | a part's node | `part` | `true` |
 | a part's mesh | `looks` | the looks, as the engine sends them |
 | a part's mesh | `cornerNormals` | every triangle corner's exact normal, as the corners where it is not, bit for bit, the NORMAL of the corner's vertex: `corners`, the index of an accessor of their corner numbers (UNSIGNED_INT, increasing; corner `3t + k` is corner `k` of triangle `t` in the order of the part's index), and `normals`, the index of an accessor of their normals (VEC3 float32, (0, 0, 0) where the engine found none). `{}` when every corner's normal is its vertex's. Every other corner's exact normal is its vertex's NORMAL |
+| a part's mesh | `cornerUV` | with the exact data (#254): the corners whose (u, v) is not, bit for bit, their vertex's `_NURBS_UV` (a vertex on a closed surface's seam, shared by both sides), as `cornerNormals` does: `corners` and `uvs` (VEC2 float32) |
+| a part's mesh | `brepFaces` | with the exact data (#254): the index of an accessor of each triangle's face of the part's B-rep (UNSIGNED_INT, one per triangle in the order of the part's index), whose surface its corners' (u, v) are on. A face name does not tell it: two faces can share one (#122) |
+| a part's BrepArray | `faceNames`, `edgeTolerance` | with the exact data (#254): each B-rep face's name (as the mesh's face names), and the index of an accessor of each edge's own tolerance (DOUBLE) |
 | a primitive | `role` | `"faces"`, `"edges"` or `"seams"` |
 | a line material | `role` | `"edges"` or `"seams"` |
 | a look's material | `look` | the look's id |
@@ -303,11 +306,39 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 
 ## Exact NURBS data
 
-The scene holds meshes, edges and seams, not the exact surfaces. Exact NURBS data is not in this phase (D-24 on #194).
-Issue #254 (milestone 5) is to carry it, following Khronos's proposed **KHR_brep**
-([KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), a draft opened on 2026-12-08: B-rep data on nodes,
-the tessellated mesh an approximation of it), in the room that `extensions` and `extras` leave: a scene that carries
-the extension today passes through every reader and writer here untouched, as the section "What passes through" says.
+A part can carry its exact solid beside its mesh (#254): `Parts.of( id, r, mesh, lines, { shell : graph.shellOf( r ) } )`,
+with a mesh packed with `{ uv : true }` (`Meshes.view` or `Meshes.analysis`). Nothing else changes: a part made without it
+is the same scene, byte for byte, as before, and the engine does not send it yet (the exact curves and shading of #255 and
+#256 will read it). It follows Khronos's draft **KHR_brep** as it stands (the owner's decision of 2026-12-16 on #293;
+[KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), draft of 2026-12-08, with
+`KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`), written by `src/scene/Brep.ts`:
+
+* **The B-rep.** One BrepArray per part, on the part's node, the node's mesh being "an approximate representation" of it.
+  Two regions: the infinite void (no shell) and the solid (one shell, a face-use per face). Each face's NURBS surface, its
+  loops (outer first) of edge-uses, each with its edge's p-curve in that face as its UV curve; each edge's NURBS curve,
+  range and two vertices; the vertices. A face-use is SAME when the face's normal points into the solid, as the draft
+  defines it; the two uses of an edge are each other's next radial use. The draft's "Requirements" are still TODO, so
+  this is the smallest reading that keeps every face once; the void side of each face is implied.
+* **Doubles.** Every number of the geometry is a 64-bit float (`KHR_accessor_float64`, component type 5130): a reader
+  that rebuilds the solid gets the kernel's numbers (the homogeneous points divided by their weights, as the draft asks).
+  Counts and indices are UNSIGNED_INT, enumerations UNSIGNED_BYTE. `extensionsUsed` lists the four extensions; none is
+  required, so a reader that knows none of them still draws the mesh. `Scenes.array` and every reader here read DOUBLE;
+  the Khronos glTF Validator, which does not know it, warns about each such accessor and finds no error.
+* **(u, v).** Each vertex's parameters on its face's surface as the `_NURBS_UV` attribute (VEC2 float32), the corners that
+  differ in `cornerUV`, and each triangle's B-rep face in `brepFaces` (see the table above). A corner's (u, v) are on its
+  triangle's side of a closed surface's seam, and at a pole (the centre of a turned cap) the collapsed parameter is the
+  mean of its triangle's other corners, so a triangle's (u, v) cover the piece of surface it stands for.
+* **Reading.** `Scenes.parts` gives `brep` (a `SceneBrep`: the same arrays, plain), `uv`, `cornerUV` and `brepFace`.
+  `Parts.toSurface` and `Parts.toCurve` turn a surface or curve back into the kernel's; `Modify.decomposeSurfaceIntoBeziers`
+  and `Modify.decomposeCurveIntoBeziers` split them into the rational Bézier patches and spans a drawing takes (#255). The
+  point-in-face structure (#253) is built from the UV curves when read (`PointInFace`), so the file carries none.
+* **Merging.** `Scenes.merge` joins the BrepArrays and offsets every accessor index in them, and each node's index into them.
+* **Checked by** `test/testSceneBrep.cjs`: on every editor sample and the check-page fixtures, the surfaces, their Bézier
+  patches, the edges and their Bézier spans evaluate to the kernel's to 1e-9 of the part's size (1e-13 or better is
+  measured), and every corner's (u, v) gives its vertex within the view mesh's measured deviation from its faces.
+* **Limits.** One closed shell per part: an open result, a lattice or several shells are not written. The B-rep's one
+  tolerance is the largest of the shell's and its edges'. The view mesh's vertices are within the mesh's deviation of their
+  faces (about 0.1 mm), not on them, so their (u, v) are the nearest points' and give the vertex to that deviation.
 
 ## The GPU preview (#497)
 
