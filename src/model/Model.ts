@@ -132,7 +132,7 @@ export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matri
  * them as a structure. Or, when a preview cannot be drawn by formula, why, and the feature at fault.
  */
 export type ModelPreview =
-    | { leaves : Array<ModelPreviewLeaf>, form : CanonicalForm, unsupported? : undefined }
+    | { leaves : Array<ModelPreviewLeaf>, form : CanonicalForm, parameters : { [name : string] : number }, unsupported? : undefined }
     | { unsupported : string, feature : string };
 
 // What a model regenerates to: the solid, its faces' persistent names, the verdict, and what was rebuilt.
@@ -274,6 +274,12 @@ export class ModelError extends Error {
 }
 
 export class Model {
+    /**
+     * The most operands a preview tree takes (`previewTree`): past it the tree is refused as it is walked. A GPU
+     * preview needs at least four uniform vectors an operand, and WebGL 2 promises 224 (`PreviewPlans`), so a tree
+     * past this bound could not be drawn anyway.
+     */
+    public static readonly PREVIEW_LEAVES = 64;
 
     private cache = new Map<string, unknown>();
 
@@ -314,9 +320,9 @@ export class Model {
      * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
      */
     public previewTree( given : ModelDocument ) : ModelPreview {
-        const { doc, num, point } = this.prepared( given );
+        const { doc, params, num, point } = this.prepared( given );
         const features = doc.features;
-        const leaves : Array<ModelPreviewLeaf> = [];
+        const leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
         class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
         const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
         // a feature's form; what refuses it is reported as `evaluate` reports it (`Model.failure`)
@@ -332,16 +338,25 @@ export class Model {
             }
         };
         const form = (id : string, f : ModelFeature, matrix : Affine, seen : Array<string>) : CanonicalForm => {
-            const leaf = (shape : CanonicalShape) : number => leaves.push( { name : id, shape : shape, matrix : matrix } ) - 1;
+            // (each leaf gets its own copy of the placement, so that a caller who changes one changes no other leaf and no
+            // later preview; and the operands are counted as they come, so that a graph that reuses a subgraph many
+            // times is refused before its expansion grows, not after)
+            const leaf = (shape : CanonicalShape) : number => {
+                if (leaves.length >= Model.PREVIEW_LEAVES) throw new Unsupported( `the part has more than ${String( Model.PREVIEW_LEAVES )} operands, too many for a preview on the GPU`, id );
+                return leaves.push( { name : id, shape : shape, matrix : Canonical.affine( matrix ) } ) - 1;
+            };
             switch (f.type) {
                 case "box": {
                     const a = Canonical.triple( point( f.min, "min" ) ), b = Canonical.triple( point( f.max, "max" ) );
                     if (!(b[0] > a[0] && b[1] > a[1] && b[2] > a[2])) throw new Error( "Model: a box's max must exceed its min on every axis" );
+                    // (its divisions are read as `evaluate` reads them, so an expression that fails refuses the preview too)
+                    if (f.divs != null) num( f.divs, "divs" );
                     return leaf( { kind : "box", min : a, max : b } );
                 }
                 case "cylinder": {
                     const a = Canonical.triple( point( f.from, "from" ) ), b = Canonical.triple( point( f.to, "to" ) );
                     if (Vec.dist( a, b ) == 0) throw new Error( "Model: a cylinder's ends must differ" );
+                    if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
                     return leaf( { kind : "cylinder", from : a, to : b, radius : positive( num( f.radius, "radius" ), "a cylinder's radius" ) } );
                 }
                 case "prism": {
@@ -384,12 +399,11 @@ export class Model {
         };
         try {
             const whole = walk( doc.output, Canonical.IDENTITY, [] );
-            const names = new Set<string>();
             for (const l of leaves) {
                 if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${doc.output}"; place a copy with a transform` );
                 names.add( l.name );
             }
-            return { leaves : leaves, form : whole };
+            return { leaves : leaves, form : whole, parameters : { ...params } };
         } catch (e) {
             if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
             throw e;

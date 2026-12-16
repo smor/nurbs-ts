@@ -181,14 +181,21 @@ export async function previewBand({ root, pictures = null, live = null }) {
 		if (tree.unsupported != null) throw new Error(`refused: ${file} (${output}) has no GPU preview: ${tree.unsupported}`);
 		data.live = { file, name: doc.meta && doc.meta.name || file, output, doc, commit: commitOf(root) };
 	}
-	if (pictures !== null || live !== null) {
-		const entry = path.join(here, 'preview-page.mjs'), index = path.join(root, 'dist', 'index.js');
-		const library = { name: 'library', setup(b) { b.onResolve({ filter: /^\.\.\/\.\.\/dist\/index\.js$/ }, a => a.importer === entry ? { path: index } : undefined); } };
-		const result = await build({ alias: PACKAGE_ALIAS, entryPoints: [ entry ], plugins: [ library ], bundle: true, format: 'iife', globalName: 'PreviewBand', minify: true,
-			write: false, platform: 'browser', target: 'es2020', logLevel: 'silent', absWorkingDir: root });
-		script = inlineScript(result.outputFiles[0].text);
-	}
+	if (pictures !== null || live !== null) script = await previewScript(root);
 	return { data, script };
+}
+
+/**
+ * The band's script (`preview-page.mjs` with the library of `root`'s build), bundled for the page: also for a page
+ * rebuilt from saved data (`--data`) whose band was made before.
+ */
+export async function previewScript(root) {
+	const entry = path.join(here, 'preview-page.mjs'), index = path.join(root, 'dist', 'index.js');
+	if (!existsSync(index)) throw new Error(`refused: ${root} has no build (dist/index.js): run npm run build there`);
+	const library = { name: 'library', setup(b) { b.onResolve({ filter: /^\.\.\/\.\.\/dist\/index\.js$/ }, a => a.importer === entry ? { path: index } : undefined); } };
+	const result = await build({ alias: PACKAGE_ALIAS, entryPoints: [ entry ], plugins: [ library ], bundle: true, format: 'iife', globalName: 'PreviewBand', minify: true,
+		write: false, platform: 'browser', target: 'es2020', logLevel: 'silent', absWorkingDir: root });
+	return inlineScript(result.outputFiles[0].text);
 }
 
 /**
@@ -570,7 +577,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 		if ((opt['preview-pictures'] || opt['preview-live']) && !docsPage) {
 			pv = await previewBand({ root, pictures: opt['preview-pictures'], live: opt['preview-live'] });
 			data.preview = pv.data;
-		}
+		} else if (data.preview && !docsPage) pv = { data: data.preview, script: await previewScript(root) };
 		if (opt['gate-log']) {
 			// a docs-only run's result goes with the change, which only a docs-only page has; test counts stay where they were
 			const g = { ...gateOf(readFileSync(opt['gate-log'], 'utf8'), change, data.commit, root), log: path.basename(opt['gate-log']) };

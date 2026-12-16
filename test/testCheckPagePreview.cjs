@@ -49,6 +49,11 @@ describe('check pages: the GPU preview band (#497)', function () {
 		await B.previewBand({ root : ROOT, pictures : folder('count', [ 3, 9 ], { differing : 3, cover : 1, deep : 2, turned : 0 }) }).should.be.rejectedWith(/says 3 pixels differ, but a\.diff\.png marks 2/);
 		await B.previewBand({ root : ROOT, pictures : folder('sum', [ 3, 9, 17 ], { differing : 3, cover : 1, deep : 1, turned : 0 }) }).should.be.rejectedWith(/do not add up/);
 		await B.previewBand({ root : ROOT, pictures : path.join(dir, 'none') }).should.be.rejectedWith(/no run\.json/);
+		// a page rebuilt from saved data (--data) bundles the band's script on its own, with no pictures folder at hand
+		var script = await B.previewScript(ROOT);
+		script.should.match(/PreviewBand/);
+		var html = B.page({ commit : { sha : 'x', short : 'x', subject : 'x' }, before : null, docs : [], preview : ok.data }, { title : 'Saved' }, undefined, null, null, script);
+		dataOf(html).preview.pictures.settings[0].differing.should.equal(3);
 	});
 
 	it('refuses a live document outside the repository, an output it lacks, and a part with no GPU preview, with the tree\'s reason', async function () {

@@ -117,20 +117,27 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
     if (!(options.tolerance > 0)) throw new Error( "PreviewPlans: the tolerance must be positive" );
     const rows : Array<number> = [], values : Array<number> = [], lines : Array<string> = [], kinds : Array<string> = [];
     const before = new Map( (options.previous?.leaves ?? []).map( l => [l.meshKey, l.mesh] ) ), made = new Map<string, CanonicalMesh>();
-    const leaves = tree.leaves.map( (l, j) : PreviewPlanLeaf => {
+    // the uniforms first, which are cheap, so that a plan past the limit is refused before any display mesh is made
+    tree.leaves.forEach( (l, j) => {
         const k = Canonical.pack( l.shape ), at = values.length / 4;
         for (const row of Canonical.inverse( Canonical.compose( l.matrix, k.frame ) )) rows.push( row[0], row[1], row[2], row[3] );
         values.push( ...k.values );
         lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
         kinds.push( k.kind == "prism" ? `prism${String( l.shape.kind == "prism" ? l.shape.outline.length : 0 )}` : k.kind );
+    } );
+    const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
+    if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
+    for (const l of tree.leaves) {
+        const why = Canonical.meshRefusal( l.shape, options.tolerance );
+        if (why != null) return { unsupported : `${why}, too fine for a preview on the GPU`, feature : l.name };
+    }
+    const leaves = tree.leaves.map( (l) : PreviewPlanLeaf => {
         const place = Canonical.placement( l.shape ), meshKey = place.mesh.startsWith( "prism" ) ? `${place.mesh} ${String( options.tolerance )}` : place.mesh;
         let mesh = made.get( meshKey ) ?? before.get( meshKey );
         if (mesh == null) mesh = Canonical.mesh( l.shape, options.tolerance );
         made.set( meshKey, mesh );
         return { name : l.name, meshKey : meshKey, mesh : mesh, matrix : columns( Canonical.compose( l.matrix, place.frame ) ), scale : [place.scale[0], place.scale[1], place.scale[2]], taper : place.taper };
     } );
-    const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
-    if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
     const expr = expression( tree.form ), n = leaves.length;
     const glsl = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n${GLSL}`
         + `int previewKept( int own, vec3 p ) {\n    bool x[${String( n )}];\n${lines.join( "\n" )}\n    x[own] = true;\n    bool on = ${expr};\n    x[own] = false;\n    bool off = ${expr};\n`

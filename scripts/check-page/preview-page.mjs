@@ -28,10 +28,24 @@ const el = (tag, props, ...kids) => { const e = document.createElement(tag); Obj
 const median = a => { const s = a.slice().sort((x, y) => x - y); return s.length === 0 ? NaN : s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 const ms = x => (x < 10 ? x.toFixed(1) : x.toFixed(0)) + ' ms';
 
-/** The centre and the radius of the box of a plan's first operand as it is placed (the part's body: the tools reach past the part). */
-export function frameOf(plan) {
-	const v = PreviewPlans.vertices(plan.leaves[0]), lo = [ Infinity, Infinity, Infinity ], hi = [ -Infinity, -Infinity, -Infinity ];
-	for (let i = 0; i < v.length; i++) { lo[i % 3] = Math.min(lo[i % 3], v[i]); hi[i % 3] = Math.max(hi[i % 3], v[i]); }
+/**
+ * The leaves whose box bounds the part, read from the Boolean form: every operand of a union or an intersection (an
+ * intersection lies inside each, so their joint box is conservative), and only the body of a difference (the tools
+ * reach past the part).
+ */
+export function bodyLeaves(form) {
+	if (typeof form === 'number') return [ form ];
+	if (form.op === 'difference') return bodyLeaves(form.of[0]);
+	return form.of.flatMap(bodyLeaves);
+}
+
+/** The centre and the radius of the box round a plan's body operands as they are placed (`bodyLeaves` of the tree's form). */
+export function frameOf(plan, form) {
+	const lo = [ Infinity, Infinity, Infinity ], hi = [ -Infinity, -Infinity, -Infinity ];
+	for (const j of bodyLeaves(form)) {
+		const v = PreviewPlans.vertices(plan.leaves[j]);
+		for (let i = 0; i < v.length; i++) { lo[i % 3] = Math.min(lo[i % 3], v[i]); hi[i % 3] = Math.max(hi[i % 3], v[i]); }
+	}
 	return { center: [ 0, 1, 2 ].map(k => (lo[k] + hi[k]) / 2), radius: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 };
 }
 
@@ -148,7 +162,7 @@ export function start(P) {
 		const t2 = performance.now();
 		last.cost = view.update(next);
 		plan = next;
-		if (!fitted) { const f = frameOf(plan); cam.center = f.center; cam.radius = f.radius; fitted = true; }
+		if (!fitted) { const f = frameOf(plan, tree.form); cam.center = f.center; cam.radius = f.radius; fitted = true; }
 		place();
 		view.render();
 		const t3 = performance.now();
@@ -186,7 +200,7 @@ export function start(P) {
 		const slider = el('input', { type: 'range', id, min: String(r.min), max: String(r.max), step: String(r.step), value: String(i.value) });
 		const out = el('output', { textContent: format(i.value, r.step) + (i.unit ? ' ' + i.unit : '') });
 		slider.addEventListener('input', () => {
-			values[i.id] = snap(Number(slider.value), r.step);
+			values[i.id] = snap(Number(slider.value), r.step, r.min);
 			out.textContent = format(values[i.id], r.step) + (i.unit ? ' ' + i.unit : '');
 			dragging = true; dirty = true;
 		});

@@ -307,6 +307,40 @@ function mesh( s : CanonicalShape, tolerance : number ) : CanonicalMesh {
     return { positions : new Float32Array( pos ), normals : new Float32Array( nor ), indices : new Uint32Array( idx ) };
 }
 
+// the most chords one rounded corner is drawn with: a tolerance far below the corner's radius would otherwise ask
+// for an unbounded number of points (a quarter turn at radius 1000 within 0.01 takes 176)
+const MAX_ARC_CHORDS = 1024;
+
+// a rounded corner's arc: its start angle and its signed turn, the short way round (less than half a circle)
+function arcOf( c : Corner ) : { a0 : number, turn : number } {
+    const a0 = Fdlibm.atan2( c.in[1] - c.centre[1], c.in[0] - c.centre[0] );
+    let turn = Fdlibm.atan2( c.out[1] - c.centre[1], c.out[0] - c.centre[0] ) - a0;
+    if (turn > Math.PI) turn -= 2 * Math.PI; else if (turn < -Math.PI) turn += 2 * Math.PI;
+    return { a0, turn };
+}
+
+// How many chords draw an arc of `turn` radians at `radius` within `tolerance`: the chord of angle step has sagitta
+// r (1 - cos(step / 2)) = 2 r sin^2(step / 4), so step = 4 asin(sqrt(t / 2r)). This form stays exact for a tolerance
+// far below the radius, where 1 - t / r rounds to 1 and acos of it to 0 (a step of 0, chords without end).
+function chords( radius : number, turn : number, tolerance : number ) : number {
+    const step = 4 * Fdlibm.asin( Math.sqrt( Math.min( 1, tolerance / (2 * radius) ) ) );
+    return Math.max( 1, Math.ceil( Math.abs( turn ) / step ) );
+}
+
+function tooFine( radius : number, tolerance : number ) : string {
+    return `a rounded corner of radius ${String( radius )} needs more than ${String( MAX_ARC_CHORDS )} chords within ${String( tolerance )}`;
+}
+
+/**
+ * Why a shape's display mesh would be too fine to draw at `tolerance` (a rounded corner needing more than
+ * MAX_ARC_CHORDS chords), or null when it can be made: checked before `mesh` allocates anything.
+ */
+function meshRefusal( s : CanonicalShape, tolerance : number ) : string | null {
+    if (s.kind != "prism") return null;
+    for (const c of corners( s.outline )) if (c.radius > 0 && chords( c.radius, arcOf( c ).turn, tolerance ) > MAX_ARC_CHORDS) return tooFine( c.radius, tolerance );
+    return null;
+}
+
 // A prism's outline as a counter-clockwise ring of points, each arc as chords within `tolerance` of it, with the
 // outward normal of the side before and after each point (the same across a point inside an arc and where an arc
 // meets its side, which it is tangent to).
@@ -317,13 +351,8 @@ function outlineRing( outline : Array<Triple>, tolerance : number ) : Array<Ring
     const pts : Array<{ p : Pair, smooth : boolean }> = [];
     for (const c of corners( ccw )) {
         if (!(c.radius > 0)) { pts.push( { p : c.in, smooth : false } ); continue; }
-        const a0 = Fdlibm.atan2( c.in[1] - c.centre[1], c.in[0] - c.centre[0] );
-        let turn = Fdlibm.atan2( c.out[1] - c.centre[1], c.out[0] - c.centre[0] ) - a0;
-        // the short way round: a corner's arc turns less than half a circle
-        if (turn > Math.PI) turn -= 2 * Math.PI; else if (turn < -Math.PI) turn += 2 * Math.PI;
-        // chords whose sagitta, r (1 - cos(step / 2)), is the tolerance at most
-        const step = 2 * Fdlibm.acos( Math.max( 0, 1 - tolerance / c.radius ) );
-        const m = Math.max( 1, Math.ceil( Math.abs( turn ) / step ) );
+        const { a0, turn } = arcOf( c ), m = chords( c.radius, turn, tolerance );
+        if (m > MAX_ARC_CHORDS) throw new Error( tooFine( c.radius, tolerance ) );
         for (let k = 0; k <= m; k++) {
             const a = a0 + turn * k / m;
             pts.push( { p : k == 0 ? c.in : k == m ? c.out : [c.centre[0] + c.radius * Fdlibm.cos( a ), c.centre[1] + c.radius * Fdlibm.sin( a )], smooth : true } );
@@ -379,4 +408,4 @@ function ears( p : Array<Pair> ) : Array<Triple> {
  * shapes", ACM Transactions on Graphics 24(3), 2005; J. Rossignac, I. Fudos, A. Vasilakis, "Direct rendering of
  * Boolean combinations of self-trimmed surfaces", Computer-Aided Design 45(2), 2013.
  */
-export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh } );
+export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh, meshRefusal } );

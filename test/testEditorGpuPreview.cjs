@@ -162,19 +162,25 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		// at the value the exact part was built at, the preview lands on the part's own pixels: the camera is the view's
 		// (the part's tinted pixels, PART_SPREAD: the grid shows round the exact part, not round the preview)
 		(await set(p, doc.nodes[NODE].in.value)).should.equal(String(doc.nodes[NODE].in.value));
-		var same = await covered(p), on = 0, off = 0, missed = 0;
+		var same = await covered(p);
 		// (the word "Preview" lies over the view: its box is left out)
 		var word = await p.value('(() => { const v = document.querySelector(".view3d .viewport").getBoundingClientRect(), b = document.querySelector(".view3d .gpu-badge").getBoundingClientRect();\n' +
 			'return { x0 : Math.floor(b.left - v.left), y0 : Math.floor(b.top - v.top), x1 : Math.ceil(b.right - v.left), y1 : Math.ceil(b.bottom - v.top) }; })()');
-		for (var k = 0; k < same.mask.length; k++) {
-			var x = k % same.width, y = Math.floor(k / same.width);
-			if (x >= word.x0 && x < word.x1 && y >= word.y0 && y < word.y1) continue;
-			if (same.part[k]) { if (exactPicture.part[k]) on++; else off++; }
-			else if (exactPicture.part[k]) missed++;
-		}
-		(on + off).should.be.above(MIN_COVERED);
-		// both ways: preview pixels off the exact part, and exact-part pixels the preview leaves bare, over the union of the two
-		((off + missed) / (on + off + missed)).should.be.below(MAX_OFF_PART, off + ' preview pixels off the exact part and ' + missed + ' exact-part pixels not covered, of ' + (on + off + missed));
+		// a preview's part pixels against an exact picture's, both ways: on both, on the preview only, on the exact part only;
+		// `share` is the preview's off and missed pixels over the union of the two
+		var match = function (preview, exactOne) {
+			var on = 0, off = 0, missed = 0;
+			for (var k = 0; k < preview.part.length; k++) {
+				var x = k % preview.width, y = Math.floor(k / preview.width);
+				if (x >= word.x0 && x < word.x1 && y >= word.y0 && y < word.y1) continue;
+				if (preview.part[k]) { if (exactOne.part[k]) on++; else off++; }
+				else if (exactOne.part[k]) missed++;
+			}
+			return { on : on, off : off, missed : missed, share : (off + missed) / (on + off + missed), says : off + ' preview pixels off the exact part and ' + missed + ' exact-part pixels not covered, of ' + (on + off + missed) };
+		};
+		var at80 = match(same, exactPicture);
+		(at80.on + at80.off).should.be.above(MIN_COVERED);
+		at80.share.should.be.below(MAX_OFF_PART, at80.says);
 		var seen = [];
 		for (var i = 0; i < DRAG.length; i++) {
 			(await set(p, DRAG[i])).should.equal(String(DRAG[i]));
@@ -217,6 +223,11 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		should(after.hint).equal(null);
 		var shown = await covered(p);
 		shown.drawn.should.be.above(MIN_COVERED, 'the exact part is drawn');
+		// the preview drew the dragged dimension: at the last value it lies on the exact part built at that value, both
+		// ways, and plainly off the exact part at the value the drag began from (the shapes, not the dimming, differ)
+		var at90 = match(last, shown), from80 = match(last, exactPicture);
+		at90.share.should.be.below(MAX_OFF_PART, 'the preview at ' + DRAG[DRAG.length - 1] + ' mm against the exact part at that value: ' + at90.says);
+		from80.share.should.be.above(MAX_OFF_PART, 'the preview at ' + DRAG[DRAG.length - 1] + ' mm against the exact part at ' + doc.nodes[NODE].in.value + ' mm: ' + from80.says);
 		await p.close();
 
 		// the same values built by an editor that never drew a preview

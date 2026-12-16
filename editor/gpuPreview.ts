@@ -32,6 +32,13 @@ export interface GpuPreview {
     release() : void;
     /** The exact result arrived: the preview is taken off. */
     exact() : void;
+    /**
+     * The document changed outside the gesture (an undo, a redo, another document): the preview is taken off at once,
+     * whatever state it is in, so that it never covers a part that is no longer the one being dragged.
+     */
+    cancel() : void;
+    /** Whether a gesture is drawing the preview now (begun and not yet released): its values go to the preview. */
+    dragging() : boolean;
     /** Whether the preview is on the view now. */
     shown() : boolean;
     dispose() : void;
@@ -66,7 +73,7 @@ const backgroundOf = ( el : HTMLElement ) : string => {
 export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
     const graph = new Graph();
     let canvas : HTMLCanvasElement | null = null, view : Preview | null = null, failed = false;
-    let state : "off" | "drag" | "wait" = "off", on = false, dirty = false, frame = 0, plan : PreviewPlan | null = null, camera = "";
+    let state : "off" | "drag" | "wait" = "off", on = false, dirty = false, frame = 0, plan : PreviewPlan | null = null, camera = "", lost = false;
 
     const show = ( v : boolean ) => {
         if (v == on) return;
@@ -81,6 +88,10 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         c.className = "gpu-preview";
         c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none";
         h.host.appendChild( c );
+        // a lost context draws nothing: the overlay comes off at once and the exact view shows; once restored, the
+        // current plan is drawn again before the overlay comes back (tick shows it after a fresh draw)
+        c.addEventListener( "webglcontextlost", e => { e.preventDefault(); lost = true; camera = ""; show( false ); } );
+        c.addEventListener( "webglcontextrestored", () => { lost = false; dirty = true; camera = ""; loop(); } );
         try {
             view = createPreview( c, { maxPixelRatio : 2, fov : FOV, color : h.color(), background : backgroundOf( h.host ), dim : PREVIEW_DIM } );
             canvas = c;
@@ -104,6 +115,7 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
     const tick = () => {
         frame = 0;
         if (state == "off") return;
+        if (lost) { if (state == "drag") frame = requestAnimationFrame( tick ); return; }
         const v = make();
         if (v == null) return;
         let draw = false;
@@ -135,6 +147,8 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
             state = "off";
             show( false );
         },
+        cancel() { state = "off"; dirty = false; show( false ); },
+        dragging() { return state == "drag"; },
         shown() { return on; },
         dispose() { if (frame != 0) cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); },
     };

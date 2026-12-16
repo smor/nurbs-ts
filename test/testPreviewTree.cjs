@@ -154,19 +154,25 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 
 	CASES.forEach(function (c, ci) {
 		it('the formula classifies 10,000 points like the exact faces of ' + c.name + ', outside 1e-9 of its boundary @slow', function () {
-			var tree;
+			var tree, solid;
 			if (c.feature == null) {
 				// the profile prism of the batten bracket, as the fixture's graph compiles it
 				var whole = new lib.Graph().previewTree(fixture(HOLES), { output : 't4' });
 				tree = { leaves : [ { name : 'profile', shape : whole.leaves[0].shape, matrix : lib.Canonical.IDENTITY } ], form : 0 };
 				tree.leaves[0].shape.kind.should.equal('prism');
 				tree.leaves[0].shape.outline.filter(function (p) { return p[2] > 0; }).length.should.equal(2);
+				// the exact operand from the compiled graph's own feature (its expressions read at the graph's values),
+				// not from the preview's outline and height, which are what is under test
+				var compiled = lib.Graph.compile(fixture(HOLES), { output : 't4' }), profile = compiled.features[whole.leaves[0].name];
+				profile.type.should.equal('prism');
+				var resolved = function (v) { return typeof v == 'number' ? v : lib.Expr.evaluate(v, whole.parameters); };
+				solid = lib.Model.primitive(profile, resolved, function (p) { return p.map(resolved); });
 			} else tree = new lib.Model().previewTree({ version : 1, features : { a : c.feature }, output : 'a' });
 			should(tree.unsupported).equal(undefined);
 			var shape = tree.leaves[0].shape;
 			// the exact operand: the solid Model builds for the feature (its private builder, called as `evaluate` calls it)
-			var feature = c.feature != null ? c.feature : { type : 'prism', outline : shape.outline, height : shape.height };
-			var solid = lib.Model.primitive(feature, num, point), reference = exact(solid, shape);
+			if (c.feature != null) solid = lib.Model.primitive(c.feature, num, point);
+			var reference = exact(solid, shape);
 			var counted = 0, inside = 0, wrong = [];
 			pointsFor(shape, 100 + ci).forEach(function (p) {
 				var e = reference(p);
@@ -226,6 +232,65 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 			Array.from(plan.values).every(isFinite).should.be.true();
 			Array.from(plan.leaves[0].mesh.positions).every(isFinite).should.be.true();
 		});
+	});
+
+	it('a preview is refused where the exact part is: a box\'s or a cylinder\'s divisions that fail, an integer node that is not whole', function () {
+		var caught = function (f) { try { f(); } catch (e) { return e; } return null; };
+		[
+			{ type : 'box', min : [0, 0, 0], max : [1, 1, 1], divs : 'missing' },
+			{ type : 'cylinder', from : [0, 0, 0], to : [0, 0, 1], radius : 1, divs : [24, 'missing'] },
+		].forEach(function (f) {
+			var doc = { version : 1, output : 'a', features : { a : f } };
+			var exact = caught(function () { new lib.Model().evaluate(doc); }), preview = caught(function () { new lib.Model().previewTree(doc); });
+			should(exact).not.equal(null);
+			should(preview).not.equal(null, f.type + ': the preview is refused too');
+			// (for the same reason: the preview names the feature it was reading before it)
+			preview.message.should.endWith(exact.message);
+			preview.message.should.match(/unknown name "missing"/);
+		});
+		// an integer node given as an expression that is not whole (testWires' graph): the graph's own check, before any preview
+		var graph = { version : 2, nodes : { i : { type : 'integer', in : { value : 'n / 2' } }, n : { type : 'number', in : { value : 5 } }, b : { type : 'primitive/box' } }, outputs : { s : '@b' } };
+		var g = caught(function () { new lib.Graph().evaluate(graph); }), pv = caught(function () { new lib.Graph().previewTree(graph); });
+		should(g).not.equal(null);
+		should(pv).not.equal(null, 'the preview is refused at a value the exact part refuses');
+		pv.message.should.equal('Graph: "i.value" takes an integer, but it is 2.5; give a whole number');
+		pv.message.should.equal(g.message);
+		pv.node.should.equal('i');
+		// and at a whole value the same graph has its preview
+		graph.nodes.n.in.value = 4;
+		should(new lib.Graph().previewTree(graph).unsupported).equal(undefined);
+	});
+
+	it('a tolerance far below a corner\'s radius is refused before any mesh is made, and so is a plan past the uniforms, quickly', function () {
+		// a quarter turn of radius 1 within 1e-17: 1 - t / r rounds to 1, where a step from acos would be 0
+		var corner = { kind : 'prism', outline : [[0, 0, 1], [10, 0], [10, 10], [0, 10]], height : 1 };
+		var t0 = Date.now(), r = lib.PreviewPlans.plan({ leaves : [ { name : 'a', shape : corner, matrix : lib.Canonical.IDENTITY } ], form : 0 }, { tolerance : 1e-17 });
+		r.unsupported.should.match(/needs more than 1024 chords within 1e-17/);
+		r.feature.should.equal('a');
+		// a plan within the bound still draws the corner within its tolerance
+		lib.PreviewPlans.plan({ leaves : [ { name : 'a', shape : corner, matrix : lib.Canonical.IDENTITY } ], form : 0 }, { tolerance : 1e-5 }).leaves.length.should.equal(1);
+		// a prism of 1,000 points needs far more uniforms than the default limit: refused by count, its caps never cut
+		var ring = Array.from({ length : 1000 }, function (_, i) { var a = 2 * Math.PI * i / 1000; return [10 * Math.cos(a), 10 * Math.sin(a)]; });
+		var big = lib.PreviewPlans.plan({ leaves : [ { name : 'p', shape : { kind : 'prism', outline : ring, height : 1 }, matrix : lib.Canonical.IDENTITY } ], form : 0 }, { tolerance : 0.01 });
+		big.unsupported.should.match(/uniform vectors, the limit is 200/);
+		(Date.now() - t0).should.be.below(1000);
+	});
+
+	it('each leaf has its own placement, so that changing one changes no other and no later preview; a part with too many operands is refused as it is walked', function () {
+		var doc = { version : 1, output : 'u', features : { a : { type : 'box', min : [0, 0, 0], max : [1, 1, 1] }, b : { type : 'box', min : [2, 0, 0], max : [3, 1, 1] }, u : { type : 'union', of : ['a', 'b'] } } };
+		var m = new lib.Model(), first = m.previewTree(doc);
+		first.leaves[0].matrix.should.not.equal(first.leaves[1].matrix);
+		first.leaves[0].matrix[0][3] = 10;
+		first.leaves[1].matrix[0][3].should.equal(0);
+		m.previewTree(doc).leaves[0].matrix[0][3].should.equal(0);
+		lib.Canonical.IDENTITY[0][3].should.equal(0);
+		// 65 boxes under one union: past Model.PREVIEW_LEAVES
+		var features = {}, of = [];
+		for (var i = 0; i <= lib.Model.PREVIEW_LEAVES; i++) { features['b' + i] = { type : 'box', min : [i, 0, 0], max : [i + 0.5, 1, 1] }; of.push('b' + i); }
+		features.u = { type : 'union', of : of };
+		var many = m.previewTree({ version : 1, output : 'u', features : features });
+		many.unsupported.should.match(/more than 64 operands/);
+		many.feature.should.equal('b64');
 	});
 
 	it('a mesh given under a name it was given before has another key when its content differs, and the same key when it does not', function () {

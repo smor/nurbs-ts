@@ -908,6 +908,8 @@ function App() {
     // every edit of the document goes through changed (or reload, for a whole new document), which records an undo step
     const changed = ( key? : string ) => { setTick( x => x + 1 ); setEdges( toEdges() ); setNodes( ns => ns.map( n => ({ ...n, data : {} }) ) ); record( key ?? null ); evaluate(); };
     const reload = ( fit = true ) => {
+        // a whole new document (undo, redo, open): a preview being drawn belonged to the one before
+        gpu?.cancel(); setHolding( false );
         if (fit) { forgetSession(); gpuTold.current.clear(); }
         if (fit) { fitWanted = true; setParts( new Map() ); heldParts.clear(); heldSolid = null; setShelf( DOC.view?.shelf != null ); setBig( DOC.view?.shelf != null ); }
         FAILURE = null;
@@ -1089,16 +1091,18 @@ function App() {
     const setValue = ( id : string, k : string, v : ModelValue ) => setInput( G().nodes[id], k, v );
     const edit : Edit = {
         // (rebuilds on release: the GPU preview draws each value instead, when the gesture began one)
-        preview : ( id, k, v ) => { setValue( id, k, v ); if (liveMode) evaluate(); else gpu?.change(); },
+        // (the gesture's own mode decides, not liveMode now: a quick result arriving mid-gesture must not freeze the preview)
+        preview : ( id, k, v ) => { setValue( id, k, v ); if (gpu?.dragging() === true) gpu.change(); else if (liveMode) evaluate(); },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
         // a gesture whose rebuild waits for its release: the GPU preview is drawn while it lasts (not on the shelf, which
         // shows every output). Once released, the commit's evaluation replaces it; a gesture that changed nothing sends
         // none, and takes it off at once
         holding : on => {
             setHolding( on );
-            if (SHELF) return;
-            if (on) { gpu?.begin(); return; }
+            if (on) { if (!SHELF) gpu?.begin(); return; }
+            // released on every end, also once the shelf opened mid-gesture, so the preview never stays in its drag state
             gpu?.release();
+            if (SHELF) { gpu?.cancel(); return; }
             queueMicrotask( () => { if (!busy && !pending) gpu?.exact(); } );
         },
         menu : ( id, at ) => setMenuAt( { id, ...at } ),
