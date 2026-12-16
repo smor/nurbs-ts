@@ -149,6 +149,17 @@ into a graph that is saved as JSON and built by `Graph` in a web worker. Only th
 rebuilt. It opens with a box that has a truncated cone taken out of it and its edges rounded. See
 [docs/visual-programming.md](docs/visual-programming.md).
 
+To try a pull request in the editor without touching your checkout:
+
+```
+npm run try-pr 523            # PR 523 in ~/worktrees/nurbs-ts-523: npm ci when needed, build, editor in the browser
+npm run try-pr 523 pottery    # the same, opening on the sample whose file or name contains "pottery"
+npm --prefix ~/dev/nurbs-ts run try-pr 523   # from any folder
+```
+
+Run it again to follow the PR's new commits. The editor is served on a port of the PR's own, so what is autosaved for
+one PR (or for main's file) never opens in another; `fresh` starts with an empty storage. See `scripts/try-pr.mjs`.
+
 ## Playground
 
 ```
