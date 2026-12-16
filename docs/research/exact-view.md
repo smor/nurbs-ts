@@ -95,9 +95,10 @@ trims; OpenCascade.js and rhino3dm hand out fixed meshes.
    trims, optional float64 (`KHR_accessor_float64`), and lets one node hold the exact solid beside its mesh. #293 reads
    its state again before #254 is planned and checks that it carries what this plan needs: rational patches, trims,
    edge curves, the u, v of each vertex, the point-in-face structure (#253), and whether its float64 rules fit our
-   tolerances. The scene's readers and writers pass an extension's fields through untouched today
-   ([scene.md](../scene.md)), but they refuse an accessor of a component type they do not know, so a file that uses
-   float64 accessors is refused until #254 reads them.
+   tolerances. **Built (#254, after the owner's decision of 2026-12-16 on #293 to follow the draft as it stands):** the
+   scene writes a part's B-rep as `KHR_brep` in doubles beside its mesh, the (u, v) of each corner and each triangle's
+   B-rep face, and reads them back; rational Bézier patches are split from the surfaces when read, and the point-in-face
+   structure is built from the UV curves ([scene.md](../scene.md), "Exact NURBS data").
 3. In the three.js adapter (#195, milestone 1's phase 3), which reads the glTF scene: exact curves (#255), exact
    shading (#256). #254 also lists GPU evaluation and trimming references added on 10 December 2026 (Krishnamurthy et
    al. 2007 and 2009; Guthe, Balázs and Klein 2005), with tessellation by WebGPU compute at the current zoom. This plan
