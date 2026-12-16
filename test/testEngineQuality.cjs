@@ -218,7 +218,7 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 			hash.digest(again[1]).should.equal(hash.digest(f[1]));
 		});
 
-		it("a profile and the scenes a page holds (#315) together: viewing sends no analysis scene, keeps the page's view scene, and never takes one of another tolerance", async function () {
+		it("a profile and the scenes a page holds (#315) together, under viewing: no analysis scene, the page's view scene kept, and a finer view mesh sent rather than the held one", async function () {
 			var key = WALL + '#' + WALL_OUTPUT, b = baseline[key];
 			var client = own(lib.EngineClient.local()), v = client.view("v");
 			var first = await v.run({ doc : doc(WALL), output : WALL_OUTPUT, task : "viewing", have : {} });

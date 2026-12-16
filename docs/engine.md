@@ -198,7 +198,7 @@ refused.
 | `values` | array | Every value the document gives (`Graph.values`, #175): `{ node, port, type, kind?, name, value?, error?, preview? }`. The nodes in the document's `view.preview` carry `preview`, the data to draw them (a curve's `polyline`, a surface's or a mesh's `pos`, `idx` and `loops`), whose buffers are transferred |
 | `error` | string, optional | Why `Graph.values` could not be asked (then `values` is empty); the result itself is ok |
 | `scene` | `Scene`, optional | The analysis mesh (the Booleans' own, at once) as a one-part glTF scene, in a buffer of its own that is handed over with the reply; absent when the page holds the scene `fingerprint` names |
-| `fingerprint` | string | The fingerprint of the scene that stands for the output now (32 hexadecimal digits, #315), attached or not; absent with `sceneError` |
+| `fingerprint` | string | The fingerprint of the scene that stands for the output now (32 hexadecimal digits, #315), attached or not; absent with `sceneError`, and under a profile with no analysis mesh when the page holds no scene that stands ("Quality profiles") |
 
 Or, when the evaluation fails: `kind`, `view`, `seq`, `ok` false, `error` (the message), `ms`, `failure` when the
 evaluation says where (see below), and `values`: the values that compile, as on an ok result, previews included.
@@ -245,7 +245,7 @@ It is absent when a newer request of the view came in first, or when the view me
 | `error` | string, optional | The failures joined by "; ", when there are any |
 | `failures` | array | Each output that failed: `output`, `error`, and where (`stage`, `node`, `type`, `port`) when the evaluation says |
 | `values` | array | Every value the document gives, as in result, with no preview (previews are not drawn on the shelf) |
-| `parts` | array | Every output on the shelf, in the document's order: `{ part, fingerprint }`, the fingerprint its `part` reply named (null when its scene could not be built). An output not listed (removed, switched off, failed) is off the shelf, and the page drops what it drew of it |
+| `parts` | array | Every output on the shelf, in the document's order: `{ part, fingerprint }`, the fingerprint its `part` reply named (null when its scene could not be built, or when the profile sends no analysis mesh and the page holds no scene that stands). An output not listed (removed, switched off, failed) is off the shelf, and the page drops what it drew of it |
 
 **done**: the last answer to every evaluate request.
 
@@ -428,12 +428,17 @@ Changes come in this order, each field replacing the one before (`Quality.resolv
 3. a view's, for its own requests: `client.view( "before", { quality : { editing : { … } } } )`;
 4. a request's: `view.evaluate( { doc, task : "moving", quality : { … } } )`.
 
-A tolerance and a preview are replaced whole; `meshes`, `pacing` and `budget` field by field. An unknown task, field or a
+A tolerance is replaced whole; `meshes`, `pacing` and `budget` field by field. An unknown task, field or a
 value out of range is refused (the request) or thrown (`new Engine`, `client.view`), so a typo is never silently a
 default. Every reply to a request that names a task carries it (`task`); a request without one gets today's replies,
-field for field. With `meshes.analysis` false a result or part reply has no `scene`;
-with `meshes.view` null no `refine` (or refine part) is sent. A view mesh kept for a view (`KeptScenes`) is taken again only
-at the same tolerance.
+field for field. With `meshes.analysis` false a result or part reply has no `scene`, and no `fingerprint` either unless the
+page holds the view scene that still stands at the profile's tolerance (then it names it); a shelf's `parts` then lists
+`fingerprint : null` for such an output, and the view answer that follows decides. With `meshes.view` null no `refine` (or
+refine part) is sent. A view mesh kept for a view (`KeptScenes`) is taken again only at the same tolerance. One case is
+left: a page that holds a view scene and asks with a profile that sends the analysis scene but no view mesh (`moving`,
+`analysis`) is told its view scene still stands when the analysis bytes are the same (`KeptScenes.viewFor`, the early
+cutoff of #315), so it keeps a view mesh of another tolerance. The shape is the same; only how finely it is meshed
+differs, as after a superseded view answer on main.
 
 `Pacing` (`src/engine/Pacing.ts`) is the editor's live or on-release rule (#154) as a class: `note( ms )` after each build,
 `live` at the start of a gesture, `typical()` for "about N s". The editor sends `task : "moving"` for the builds it makes
