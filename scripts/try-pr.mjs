@@ -23,13 +23,13 @@
 //   --remote <name>   the remote to fetch from (default origin)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
 const die = (message, code = 1) => { console.error(`try-pr: ${message}`); process.exit(code); };
-const USAGE = 'usage: npm run try-pr <pr number> [fresh | <sample>] [-- --no-browser --checkout-only --remote <name>]';
+const USAGE = 'usage: npm run try-pr <pr number> [fresh | <sample word or .graph.json path>] [-- --no-browser --checkout-only --remote <name> --open <sample>]';
 
 // ------------------------------------------------------------ arguments
 const args = process.argv.slice(2);
@@ -61,7 +61,16 @@ const run = (cwd, cmd, ...a) => {
 
 let repo;
 try { repo = git(process.cwd(), 'rev-parse', '--show-toplevel'); } catch { die('run it from a nurbs-ts checkout (or with npm --prefix <checkout>)'); }
-const dir = path.resolve(process.env.TRY_PR_DIR ?? path.join(os.homedir(), 'worktrees', `${path.basename(repo)}-${pr}`));
+// the main worktree (the first one git lists) names the folder, also when this runs from another worktree
+const listed = () => git(repo, 'worktree', 'list', '--porcelain').split('\n')
+	.filter(l => l.startsWith('worktree ')).map(l => path.resolve(l.slice('worktree '.length)));
+// a worktree whose folder was deleted by hand is still listed until it is pruned: forget those first
+git(repo, 'worktree', 'prune');
+const mainTree = listed()[0];
+const dir = path.resolve(process.env.TRY_PR_DIR ?? path.join(os.homedir(), 'worktrees', `${path.basename(mainTree)}-${pr}`));
+const real = p => { try { return realpathSync(p); } catch { return path.resolve(p); } };
+// never the checkout this runs from, nor the main one (507 links it as its kernel)
+if ([ repo, mainTree ].some(t => real(t) === real(dir))) die(`${dir} is ${real(dir) === real(mainTree) ? 'the main checkout' : 'the checkout this runs from'}: a PR gets a worktree of its own (unset TRY_PR_DIR)`);
 const ref = `refs/try-pr/${pr}`;
 
 console.log(`try-pr: fetching PR #${pr} from ${remote}`);
@@ -70,10 +79,7 @@ catch (e) { die(`could not fetch pull/${pr}/head from ${remote}: ${String(e.stde
 const head = git(repo, 'rev-parse', ref);
 
 // a folder is "ours" when git lists it as a worktree of this repository
-const worktrees = git(repo, 'worktree', 'list', '--porcelain').split('\n')
-	.filter(l => l.startsWith('worktree ')).map(l => path.resolve(l.slice('worktree '.length)));
-const real = p => { try { return execFileSync('realpath', [ p ], { encoding : 'utf8' }).trim(); } catch { return p; } };
-const known = worktrees.some(w => w === dir || real(w) === real(dir));
+const known = listed().some(w => w === dir || real(w) === real(dir));
 if (!known && existsSync(dir)) die(`${dir} exists and is not a worktree of ${repo}: move it, or set TRY_PR_DIR`);
 
 let before = null;
@@ -107,7 +113,7 @@ run(dir, 'npm', 'run', '--silent', 'build');
 let start = null;
 if (sample != null) {
 	const asPath = path.resolve(dir, sample);
-	if (existsSync(asPath)) start = asPath;
+	if (/\.graph\.json$/.test(sample) && existsSync(asPath) && statSync(asPath).isFile()) start = asPath;
 	else {
 		const files = git(dir, 'ls-files', '--', 'editor/samples/*.graph.json', 'test/fixtures/*.graph.json').split('\n').filter(Boolean);
 		const word = sample.toLowerCase();

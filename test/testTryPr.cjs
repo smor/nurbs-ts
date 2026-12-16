@@ -86,6 +86,27 @@ describe("try-pr: a pull request in a worktree of its own", function(){
 		fs.readdirSync(wt).should.eql([ 'mine.txt' ]);
 	});
 
+	it('makes the worktree again when its folder was deleted by hand', function(){
+		push('pr, first push\n');
+		tryPr('7').status.should.equal(0);
+		fs.rmSync(wt, { recursive : true, force : true });
+		var second = push('pr, second push\n');
+		var r = tryPr('7');
+		r.status.should.equal(0, r.stderr);
+		git(wt, 'rev-parse', 'HEAD').should.equal(second);
+	});
+
+	it('never checks the PR out in the main checkout, even when TRY_PR_DIR names it', function(){
+		var mainHead = git(main, 'rev-parse', 'HEAD');
+		push('pr\n');
+		var r = child.spawnSync(process.execPath, [ script, '7', '--checkout-only' ],
+			{ cwd : main, encoding : 'utf8', env : Object.assign({}, env, { TRY_PR_DIR : main }) });
+		r.status.should.equal(1);
+		r.stderr.should.match(/the main checkout/);
+		git(main, 'rev-parse', '--abbrev-ref', 'HEAD').should.equal('main');
+		git(main, 'rev-parse', 'HEAD').should.equal(mainHead);
+	});
+
 	it('says so when the PR does not exist, and makes no worktree', function(){
 		var r = tryPr('8');
 		r.status.should.equal(1);
