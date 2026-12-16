@@ -322,9 +322,10 @@ describe("verb.solid.PointInFace (#253)", function(){
 			m : { type : 'transform/move', in : { of : '@c', x : 3, y : -2, z : -10 } },
 			d : { type : 'boolean/difference', in : { from : '@b', minus : '@m' } } }, outputs : { s : '@d' } };
 		checkShell('bored block', graphShell(doc, 's'));
-		// exactly the four faces of #435 are skipped: a new refusal fails here
+		// exactly the four faces of #435 are skipped: a new refusal fails here (two start caps and two end caps; the
+		// end caps were faces 39 and 40 until #531 found once the branches found twice, and the shell has 80 faces, not 94)
 		rows.filter(function(r){ return r.skipped; }).map(function(r){ return r.fixture + ' ' + r.face; })
-			.should.eql([ 'A-pin-overhanging-window 11', 'A-pin-overhanging-window 12', 'A-pin-overhanging-window 39', 'A-pin-overhanging-window 40' ]);
+			.should.eql([ 'A-pin-overhanging-window 11', 'A-pin-overhanging-window 12', 'A-pin-overhanging-window 32', 'A-pin-overhanging-window 33' ]);
 	});
 
 	it('splits a rational piece constant in u (or v) nowhere: the quintic side of a square stays one piece', function(){

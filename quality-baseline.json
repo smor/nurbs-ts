@@ -45,7 +45,7 @@
       "src/recipes/FreeformVessel.ts": 11,
       "src/scene/Scene.ts": 203,
       "src/solid/Brep.ts": 264,
-      "src/solid/BrepBoolean.ts": 1082,
+      "src/solid/BrepBoolean.ts": 1079,
       "src/solid/BrepEdges.ts": 72,
       "src/solid/BrepShell.ts": 524,
       "src/solid/Clearance.ts": 155,
