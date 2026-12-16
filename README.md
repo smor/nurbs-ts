@@ -158,7 +158,8 @@ npm --prefix ~/dev/nurbs-ts run try-pr 523   # from any folder
 ```
 
 Run it again to follow the PR's new commits. The editor is served on a port of the PR's own, so what is autosaved for
-one PR (or for main's file) never opens in another; `fresh` starts with an empty storage. See `scripts/try-pr.mjs`.
+one PR (or for main's file) never opens in another; `fresh` starts with an empty storage. It runs the PR's own install
+and build scripts with your permissions, like building it by hand: use it for PRs you trust. See `scripts/try-pr.mjs`.
 
 ## Playground
 

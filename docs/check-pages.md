@@ -1133,6 +1133,7 @@ It is one command, or a short block to copy, in `howToTry`, with what the owner 
 shows, that command is `npm run try-pr <n>` (with a sample's name when the page is about one: `npm run try-pr 523
 pottery`): it checks the pull request out in its own worktree, `~/worktrees/nurbs-ts-<n>`, builds it and opens the
 editor on a storage of its own, so the owner's checkout and the documents autosaved by other builds are left alone.
+Like any build, it runs the pull request's own scripts with the owner's permissions.
 
 ## Questions to the owner
 

@@ -7,11 +7,15 @@
 // 3. `npm ci` there when package-lock.json changed since its last install, then `npm run build` and `npm run editor`.
 // 4. Serves editor/dist/index.html on http://127.0.0.1:<port>/ and opens it in the browser, until Ctrl-C.
 //
+// It runs the PR's own code (its npm ci scripts, build and editor build) with your permissions, as checking it out
+// and building it by hand would: use it for pull requests you trust, such as this repository's own.
+//
 // Why a server, not the file: the editor reopens the document it autosaved in the browser's storage, and file://
 // pages share one storage, so a PR's build would open the document last edited in any other build (main's, another
 // PR's). A port is an origin of its own with a storage of its own. The port is the PR's (40000 + n % 20000), so
-// edits made while trying a PR are still there on the next run; `fresh` takes a new port, whose storage is empty, and
-// the editor then opens on its first sample, or on the document named after the number.
+// edits made while trying a PR are still there on the next run; `fresh` takes a port never used before, whose storage
+// is empty, and the editor then opens on its first sample, or on the document named after the number. The ports used
+// are recorded in the repository's git folder (try-pr-ports.json), so one address never serves two worktrees.
 //
 // Usage (npm keeps words that start with "--" for itself unless they come after "--"):
 //   npm run try-pr 523                 the PR in the editor, with what was autosaved for it
@@ -23,7 +27,7 @@
 //   --remote <name>   the remote to fetch from (default origin)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,7 +77,7 @@ const real = p => { try { return realpathSync(p); } catch { return path.resolve(
 if ([ repo, mainTree ].some(t => real(t) === real(dir))) die(`${dir} is ${real(dir) === real(mainTree) ? 'the main checkout' : 'the checkout this runs from'}: a PR gets a worktree of its own (unset TRY_PR_DIR)`);
 const ref = `refs/try-pr/${pr}`;
 
-console.log(`try-pr: fetching PR #${pr} from ${remote}`);
+console.log(`try-pr: fetching PR #${pr} from ${remote} (its install and build scripts will run with your permissions)`);
 try { git(repo, 'fetch', '--quiet', remote, `+refs/pull/${pr}/head:${ref}`); }
 catch (e) { die(`could not fetch pull/${pr}/head from ${remote}: ${String(e.stderr ?? e.message).trim()}`); }
 const head = git(repo, 'rev-parse', ref);
@@ -82,12 +86,20 @@ const head = git(repo, 'rev-parse', ref);
 const known = listed().some(w => w === dir || real(w) === real(dir));
 if (!known && existsSync(dir)) die(`${dir} exists and is not a worktree of ${repo}: move it, or set TRY_PR_DIR`);
 
+// what try-pr made a worktree for, kept in the worktree's own git folder: a run moves only a worktree it made for
+// the same PR from the same remote, never another linked checkout that TRY_PR_DIR happens to name
+const MARK = 'try-pr.json';
+const markOf = () => path.join(git(dir, 'rev-parse', '--absolute-git-dir'), MARK);
+const owner = JSON.stringify({ pr, remote });
 let before = null;
 if (!known) {
 	mkdirSync(path.dirname(dir), { recursive : true });
 	git(repo, 'worktree', 'add', '--quiet', '--detach', dir, head);
+	writeFileSync(markOf(), owner);
 	console.log(`try-pr: new worktree ${dir}`);
 } else {
+	const mark = existsSync(markOf()) ? readFileSync(markOf(), 'utf8') : null;
+	if (mark !== owner) die(`${dir} is a worktree that try-pr did not make for PR #${pr} from ${remote} (${mark ?? 'not made by try-pr'}): left as it is; set TRY_PR_DIR to another folder`);
 	const changes = git(dir, 'status', '--porcelain', '--untracked-files=normal');
 	if (changes !== '') die(`${dir} has changes of its own, kept as they are:\n${changes}\ncommit, stash or remove them, then run again`);
 	before = git(dir, 'rev-parse', 'HEAD');
@@ -99,12 +111,41 @@ console.log(before == null || before === head
 	: `try-pr: ${dir} moved from ${before.slice(0, 7)} to PR #${pr}'s head: ${subject}`);
 if (checkoutOnly) process.exit(0);
 
+// ------------------------------------------------------------ the editor's address
+// The browser keeps one storage per origin (here, per port), for as long as the profile lives, servers come and go.
+// So every port try-pr has used is recorded with what it served, in the repository's git folder: a PR's own port
+// (40000 + n % 20000) is refused when it served another worktree, and a fresh launch takes a port never used before
+// (60000 and up), whose storage is empty.
+const common = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+const ports = path.join(common, 'try-pr-ports.json');
+const used = (() => { try { return JSON.parse(readFileSync(ports, 'utf8')); } catch { return {}; } })();
+let port;
+if (fresh) {
+	port = 60000;
+	while (used[port] != null) port++;
+	if (port > 65535) die(`every fresh port has been used (${ports}): remove that file to start the count again`);
+} else {
+	port = 40000 + pr % 20000;
+	if (used[port] != null && used[port] !== dir) die(`port ${port} (the editor's storage there) served ${used[port]}: add "fresh" to use a port of its own`);
+}
+used[port] = dir;
+writeFileSync(ports, JSON.stringify(used, null, 1));
+// each address serves its own file: a later fresh launch of the same worktree never changes what an earlier one shows
+const page = path.join(dir, 'editor', 'dist', `try-pr-${port}.html`);
+
 // ------------------------------------------------------------ install (when the lock changed), build, editor
 const lock = path.join(dir, 'package-lock.json');
 const stamp = path.join(dir, 'node_modules', '.try-pr-lock');
 const lockHash = existsSync(lock) ? createHash('sha256').update(readFileSync(lock)).digest('hex') : '';
 if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== lockHash) {
-	run(dir, 'npm', 'ci', '--no-audit', '--no-fund');
+	// npm ci runs the PR's `prepare`, which sets core.hooksPath in the configuration all worktrees share: put back what
+	// this repository had, set or not, whatever happens to the install
+	const hooks = (() => { try { return git(repo, 'config', '--local', 'core.hooksPath'); } catch { return null; } })();
+	try { run(dir, 'npm', 'ci', '--no-audit', '--no-fund'); }
+	finally {
+		if (hooks == null) { try { git(repo, 'config', '--local', '--unset', 'core.hooksPath'); } catch { /* was not set */ } }
+		else git(repo, 'config', '--local', 'core.hooksPath', hooks);
+	}
 	writeFileSync(stamp, lockHash);
 } else console.log('try-pr: package-lock.json unchanged since the last install, no npm ci');
 run(dir, 'npm', 'run', '--silent', 'build');
@@ -125,12 +166,13 @@ if (sample != null) {
 	}
 	console.log(`try-pr: the editor opens on ${path.relative(dir, start)}`);
 }
-const env = { ...process.env };
+// written beside the page, then renamed over it, so a server never reads a half-written file
+const env = { ...process.env, EDITOR_OUT : page + '.part' };
 if (start != null) env.EDITOR_START = start; else delete env.EDITOR_START;
-console.log(`\n$ npm run editor   (in ${dir})`);
+console.log(`\n$ npm run editor   (in ${dir}, into ${path.relative(dir, page)})`);
 const built = spawnSync('npm', [ 'run', '--silent', 'editor' ], { cwd : dir, stdio : 'inherit', env, shell : process.platform === 'win32' });
-if (built.status !== 0) die('npm run editor failed');
-const page = path.join(dir, 'editor', 'dist', 'index.html');
+if (built.status !== 0 || !existsSync(env.EDITOR_OUT)) die('npm run editor failed');
+renameSync(env.EDITOR_OUT, page);
 
 // ------------------------------------------------------------ serve and open
 const openBrowser = url => {
@@ -144,13 +186,15 @@ const server = http.createServer((req, res) => {
 	const url = (req.url ?? '/').split('?')[0];
 	if (url === WHO) { res.writeHead(200, { 'content-type' : 'text/plain' }); res.end(dir); return; }
 	if (url !== '/' && url !== '/index.html') { res.writeHead(404); res.end(); return; }
-	// read on each request: a later run's build is what a reload shows
+	// read on each request: a later run's build for this address is what a reload shows
+	let html;
+	try { html = readFileSync(page); } catch { res.writeHead(410); res.end('try-pr: this build is gone (worktree removed?)'); return; }
 	res.writeHead(200, { 'content-type' : 'text/html; charset=utf-8', 'cache-control' : 'no-store' });
-	res.end(readFileSync(page));
+	res.end(html);
 });
-const port = fresh ? 0 : 40000 + pr % 20000;
 server.on('error', e => {
 	if (e.code !== 'EADDRINUSE') die(`could not serve on port ${port}: ${e.message}`);
+	if (fresh) die(`port ${port} is taken by another program; run again, the next fresh port will be tried`);
 	// a server is already on the PR's port: when it is an earlier try-pr of this PR, it serves the new build already
 	const url = `http://127.0.0.1:${port}/`;
 	http.get(url + WHO.slice(1), res => {
@@ -162,10 +206,12 @@ server.on('error', e => {
 			openBrowser(url);
 			process.exit(0);
 		});
-	}).on('error', () => die(`port ${port} is taken by another program; add "fresh" to use a free one`));
+	}).on('error', () => die(`port ${port} is taken by another program; add "fresh" to use a free one`))
+		// a suspended server (Ctrl-Z) takes the connection and never answers
+		.setTimeout(2000, function () { this.destroy(new Error('no answer')); });
 });
 server.listen(port, '127.0.0.1', () => {
-	const url = `http://127.0.0.1:${server.address().port}/`;
+	const url = `http://127.0.0.1:${port}/`;
 	console.log(`\ntry-pr: PR #${pr} (${subject}) in the editor at ${url}`);
 	console.log(fresh ? 'try-pr: a new address, so the editor starts with an empty storage'
 		: 'try-pr: this address keeps what you edit for this PR; add "fresh" (or a sample name) to start clean');

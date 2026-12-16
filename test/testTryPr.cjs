@@ -107,6 +107,26 @@ describe("try-pr: a pull request in a worktree of its own", function(){
 		git(main, 'rev-parse', 'HEAD').should.equal(mainHead);
 	});
 
+	it('never moves a worktree it did not make for that PR', function(){
+		var mine = git(main, 'rev-parse', 'HEAD');
+		git(main, 'worktree', 'add', '-q', '--detach', wt, mine);
+		push('pr\n');
+		var r = tryPr('7');
+		r.status.should.equal(1);
+		r.stderr.should.match(/not made by try-pr/);
+		git(wt, 'rev-parse', 'HEAD').should.equal(mine);
+	});
+
+	it("never moves PR 7's worktree to PR 8", function(){
+		var first = push('pr 7\n');
+		tryPr('7').status.should.equal(0);
+		git(origin, 'update-ref', 'refs/pull/8/head', git(origin, 'rev-parse', 'main'));
+		var r = tryPr('8');
+		r.status.should.equal(1);
+		r.stderr.should.match(/did not make for PR #8/);
+		git(wt, 'rev-parse', 'HEAD').should.equal(first);
+	});
+
 	it('says so when the PR does not exist, and makes no worktree', function(){
 		var r = tryPr('8');
 		r.status.should.equal(1);
