@@ -368,18 +368,25 @@ function endTangent( P : Piece, atEnd : boolean ) : P2 | null {
  * curve included). Two pieces meeting at a knot with unit tangents t₋ and t₊ are, a length L along each from the knot
  * (L the shorter chord of the two pieces), about L·|t₊ − t₋| apart: the knot is a corner when that is more than `tol`, so a
  * turn too small to be told from straight at the contact distance is not one. A curve smooth at a knot (an arc's
- * quarter-turn knots, any G1 join) has t₋ = t₊ and no corner.
+ * quarter-turn knots, any G1 join) has t₋ = t₊ and no corner. Pieces whose control points all lie within `tol` (a
+ * repeated vertex, a chamfer shorter than tol) are stepped over: the turn is read between the pieces on either side of
+ * them, and the corner is put at the first knot of the run, so a 90° turn split over such pieces is still one corner.
  */
 function cornersOf( pieces : Piece[], closed : boolean, tol : number ) : number[] {
     const out : number[] = [];
     const chord = ( P : Piece ) : number => { const [ s, e ] = ends( P ); return dist( s, e ); };
+    const long = pieces.filter( P => Math.max( P.box[2] - P.box[0], P.box[3] - P.box[1] ) > tol );
     const turns = ( P : Piece, Q : Piece ) : boolean => {
         const a = endTangent( P, true ), b = endTangent( Q, false );
         return a !== null && b !== null && Math.min( chord( P ), chord( Q ) ) * dist( a, b ) > tol;
     };
-    if (closed && pieces.length > 0 && turns( item( pieces, pieces.length - 1 ), item( pieces, 0 ) )) out.push( item( pieces, 0 ).a );
-    for (let i = 0; i + 1 < pieces.length; i++) if (turns( item( pieces, i ), item( pieces, i + 1 ) )) out.push( item( pieces, i ).b );
-    return out;
+    const lo = item( pieces, 0 ).a, hi = item( pieces, pieces.length - 1 ).b;
+    if (closed && long.length > 1 && turns( item( long, long.length - 1 ), item( long, 0 ) )) {
+        const k = item( long, long.length - 1 ).b;
+        out.push( k === hi ? lo : k );
+    }
+    for (let i = 0; i + 1 < long.length; i++) if (turns( item( long, i ), item( long, i + 1 ) )) out.push( item( long, i ).b );
+    return out.sort( ( x, y ) => x - y );
 }
 
 /**
@@ -670,6 +677,11 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
         const v = known ?? B.closest( x ).u;
         return { kind : "point", contact, u0 : norm0( u ), u1 : v, point0 : x, point1 : B.at( v ), end0 : null, end1 : null };
     };
+    // a touch at the middle of one of B's own stretches of contact inside a detour, which holds no end
+    const midTouch = ( a0 : number, a1 : number ) : CrossingPoint => {
+        const u = (a0 + a1) / 2, v = B.closest( A.at( u ) ).u;
+        return { kind : "point", contact : "touch", u0 : norm0( u ), u1 : v, point0 : A.at( u ), point1 : B.at( v ), end0 : null, end1 : null };
+    };
     const one = ( e : EndEvent ) : CrossingPoint => ({ kind : "point", contact : "end", u0 : norm0( e.uA ), u1 : e.uB,
         point0 : A.at( e.uA ), point1 : B.at( e.uB ), end0 : e.who === 0 ? e.end : null, end1 : e.who === 1 ? e.end : null });
     // the results of a zone's end events (sorted along A)
@@ -698,8 +710,7 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
                 ranges.forEach( ( [ a0, a1 ], k ) => {
                     const h = item( held, k );
                     if (h.length > 0) { settle( h, { ua : a0, ub : a1, full : false }, false ); return; }
-                    const u = (a0 + a1) / 2, v = B.closest( A.at( u ) ).u;
-                    out.push( { kind : "point", contact : "touch", u0 : norm0( u ), u1 : v, point0 : A.at( u ), point1 : B.at( v ), end0 : null, end1 : null } );
+                    out.push( midTouch( a0, a1 ) );
                 } );
                 return;
             }
@@ -707,9 +718,14 @@ function classify( A : Track, B : Track, zones : Zone[], tol : number, hooks : H
             out.push( { kind : "overlap", u0 : [ s, s + hi.uA - lo.uA ], u1, sameDirection : dir } );
             return;
         }
-        // corners alone make no point: the curves go on through them
+        // corners alone make no point: the curves go on through them. On a whole zone, its cross or touch; on one of B's
+        // own stretches inside a detour (`whole` false), a touch at its middle, as for a stretch that holds no event
         const real = ev.filter( e => e.end !== null );
-        if (real.length === 0) { out.push( pointOf( z ) ); return; }
+        if (real.length === 0) {
+            if (whole) { out.push( pointOf( z ) ); return; }
+            out.push( midTouch( z.ua, z.ub ) );
+            return;
+        }
         // an end of each curve, within tol of each other, is one corner; ends farther apart (two ends each lying on
         // the other curve's inside, one zone) give one point each, so that point0 and point1 stay within tol
         const a = real.find( e => e.who === 0 ), b = real.find( e => e.who === 1 );

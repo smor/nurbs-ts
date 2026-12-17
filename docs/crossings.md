@@ -42,7 +42,9 @@ Results are sorted along the first curve, which is the order in which a sketch n
 * A NURBS curve whose two ends are within `tol` is closed: it has no ends, and a zone may run across its seam.
 * **A corner ends an overlap as an end does** (#344, the owner's decision of 2026-12-13). A corner is a knot of a NURBS
   curve where it turns visibly at the contact distance: with unit tangents `t₋` and `t₊` on either side and `L` the
-  shorter chord of the two Bézier pieces that meet there, `L·|t₊ − t₋| > tol` (the seam of a closed curve included). An
+  shorter chord of the two Bézier pieces that meet there, `L·|t₊ − t₋| > tol` (the seam of a closed curve included).
+  Pieces no larger than `tol` (a repeated vertex, a tiny chamfer) are stepped over, so a turn split over them is one
+  corner. An
   L-shaped polyline whose first leg lies on a segment overlaps it from its start to its corner, and a polyline that
   leaves a segment and comes back across a gap under `2·tol` gives one overlap on each side of the gap. A corner alone
   makes no point: a polyline's vertex on a line still touches or crosses it. Segments, circles and arcs have no corners.

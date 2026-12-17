@@ -471,6 +471,26 @@ describe('Crossings of plane curves (#327)', () => {
 				q[0].u1[1].should.be.approximately(2, 1e-12);
 			});
 
+			it('a vertex touching the segment inside a detour stays a touch, in both orders (found by review)', () => {
+				// the detour above, with a vertex rising to touch the segment from below in the middle of the gap
+				const d = 0.75 * TOL, s = seg([ 0, 0 ], [ 10, 0 ]);
+				const b = nurbs(poly([ [ 1, 0 ], [ 5 - d, 0 ], [ 5 - d, -1 ], [ 5, 0 ], [ 5 + d, -1 ], [ 5 + d, 0 ], [ 9, 0 ] ]));
+				for (const r of [ Crossings.of(s, b, TOL), Crossings.of(b, s, TOL) ]) r.map(c => c.kind + (c.contact ?? '')).should.eql([ 'overlap', 'pointtouch', 'overlap' ]);
+			});
+
+			it('a repeated vertex, or a chamfer shorter than tol, at the corner is still one corner (found by review)', () => {
+				const s = seg([ 0, 0 ], [ 10, 0 ]);
+				for (const L of [ poly([ [ 1, 0 ], [ 9, 0 ], [ 9, 0 ], [ 9, -5 ] ]), poly([ [ 1, 0 ], [ 9 - 1e-7, 0 ], [ 9, -1e-7 ], [ 9, -5 ] ]) ]) {
+					const r = Crossings.of(s, nurbs(L), TOL), q = Crossings.of(nurbs(L), s, TOL);
+					r.should.have.length(1); q.should.have.length(1);
+					r[0].kind.should.equal('overlap'); q[0].kind.should.equal('overlap');
+					r[0].u0[0].should.be.approximately(0.1, 1e-12);
+					r[0].u0[1].should.be.approximately(0.9, 1e-7);
+					q[0].u1[1].should.be.approximately(0.9, 1e-7);
+					matched(r[0], asNurbs(s).curve, L); matched(q[0], L, asNurbs(s).curve);
+				}
+			});
+
 			it('a corner alone is no end: a polyline\'s vertex on a line still touches or crosses it', () => {
 				const s = seg([ 0, 0 ], [ 10, 0 ]);
 				const vee = poly([ [ 3, 2 ], [ 5, 0 ], [ 7, 2 ] ]), zig = poly([ [ 3, 2 ], [ 5, 0 ], [ 7, -2 ] ]);
