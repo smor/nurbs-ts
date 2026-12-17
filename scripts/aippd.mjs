@@ -6,18 +6,24 @@
 //
 // <AIPPD folder> is the unzipped repository (with data/aippd_profiles_256.npz unzipped into data/npz/). For each
 // period and form, the vessel closest to the median height of its cell that builds a closed hollow solid whose cavity
-// holds its documented capacity (within CAPACITY_TOLERANCE) becomes a `freeform/vessel` node, its documentation and
-// source in `meta.items`, its place in a period × form grid in `view.shelf`. Run after `npm run build`.
+// holds its documented capacity (within CAPACITY_TOLERANCE) becomes a sketch of its half-section (`<id>_section`,
+// scripts/vessel-sketch.mjs) turned by a "Revolve profile" node `<id>` (#416), its documentation and source in
+// `meta.items`, its place in a period × form grid in `view.shelf`. Run after `npm run build`.
 import { readFileSync, writeFileSync } from "node:fs";
+import { jsonText } from "./json-text.mjs";
 import { dress } from "./ceramic-looks.mjs";
 import { execFileSync } from "node:child_process";
 import { profile, densify } from "./aippd-profile.mjs";
+import { capacityOf, vesselSketch } from "./vessel-sketch.mjs";
+import { sectionId } from "./convert-vessels.mjs";
 
 const [dir, out] = process.argv.slice( 2 );
 if (dir == null || out == null) { console.error( "usage: node scripts/aippd.mjs <AIPPD folder> <out.graph.json>" ); process.exit( 1 ); }
-const { Graph } = await import( "../dist/index.js" );
+const { Graph, Eval } = await import( "../dist/index.js" );
+const { solveSketch, splineCurve } = await import( "../packages/sketch/dist/index.js" );
 
-// how far the cavity's volume may differ from the capacity the dataset gives (stacked cylinders on the drawing)
+// how far the cavity's volume, filled to the rim, may differ from the capacity the dataset gives (stacked cylinders on
+// the drawing)
 const CAPACITY_TOLERANCE = 0.12;
 // candidates tried per cell before the cell is left empty
 const TRIES = 8;
@@ -59,7 +65,8 @@ const mask = ( i ) => ( y, x ) => (masks[i * 8192 + y * 32 + (x >> 3)] >> (7 - (
 const commit = (() => { try { return execFileSync( "git", ["-C", dir, "rev-parse", "--short", "HEAD"], { encoding : "utf8" } ).trim(); } catch { return null; } })();
 
 const r1 = ( x ) => Math.round( x * 10 ) / 10;
-const text = ( pts ) => densify( pts ).map( ([r, z]) => `${r1( r )} ${r1( z )}` ).join( "; " );
+// a profile with its long pieces split (densify), to 0.1 mm
+const points = ( pts ) => pts == null ? null : densify( pts ).map( ([r, z]) => [r1( r ), r1( z )] );
 const nodes = {}, outputs = {}, items = {}, place = {};
 
 let built = 0;
@@ -73,21 +80,23 @@ for (const [period] of PERIODS) for (const [form, slug] of FORMS) {
     for (const c of cell.slice( 0, TRIES )) {
         const p = profile( mask( c.i ), +c.m.height_cm );
         if (p.cavity == null) continue;
-        const node = { type : "freeform/vessel", label : `${c.m.id}`, in : { outer : text( p.outer ), cavity : text( p.cavity ), foot : p.foot ? text( p.foot ) : "" } };
-        const doc = { version : 2, nodes : { [id] : node }, outputs : { [id] : "@" + id } };
+        const sid = sectionId( id );
         try {
-            const graph = new Graph(), r = graph.evaluate( doc );
+            const sketch = vesselSketch( points( p.outer ), points( p.cavity ), points( p.foot ) );
+            const pair = { [sid] : { type : "sketch", label : "section", sketch }, [id] : { type : "profile/revolve", label : `${c.m.id}`, in : { region : `@${sid}.regions` } } };
+            const r = new Graph().evaluate( { version : 2, nodes : pair, outputs : { [id] : "@" + id } } );
             const m = r.result.report.manifold;
             if (!m.closedManifold || m.genus != 0 || r.verdict.kind != "buildable") continue;
-            const cavity = graph.evaluate( { version : 1, features : { c : Graph.compile( doc ).features[id + "/cavity"] }, output : "c" } ).result.report.volume / 1e6;
+            // the cavity filled to the rim, exactly from its spline
+            const cavity = capacityOf( solveSketch( sketch ).splines.cavity, splineCurve, Eval.rationalCurveDerivatives ) / 1e6;
             if (Math.abs( cavity - +c.m.capacity_l ) > CAPACITY_TOLERANCE * +c.m.capacity_l) continue;
-            chosen = { c, node, cavity };
+            chosen = { c, pair, cavity };
             break;
         } catch { continue; }
     }
     if (chosen == null) { console.log( `${id}: no candidate built` ); continue; }
-    const { c, node, cavity } = chosen, m = c.m, b = bib[m.bibliography_id];
-    nodes[id] = node;
+    const { c, pair, cavity } = chosen, m = c.m, b = bib[m.bibliography_id];
+    Object.assign( nodes, pair );
     outputs[id] = "@" + id;
     place[id] = [period, slug];
     items[id] = {
@@ -124,5 +133,5 @@ const doc = {
         },
     },
 };
-writeFileSync( out, JSON.stringify( dress( doc ), null, 1 ) + "\n" );
+writeFileSync( out, jsonText( dress( doc ), 1 ) );
 console.log( `wrote ${out}: ${built} vessels` );

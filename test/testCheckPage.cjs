@@ -491,7 +491,8 @@ describe('check pages: the parts viewer (#427)', function () {
 			var hues = labels.map(function (l) { var c = l[1].match(/\d+/g).map(Number); return hsv(c[0], c[1], c[2])[0]; });
 			hueGap(hues[0], hues[1]).should.be.above(4 * HUE_TOL);
 			// turned to look from below, so that the bottom and the side are both in view
-			var box = await p.value('(() => { const b = document.getElementById("view").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
+			// the view is brought on screen first: since #485 the header's contents push it lower on the page
+			var box = await p.value('(() => { const v = document.getElementById("view"); v.scrollIntoView({ block: "center" }); const b = v.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
 			await p.drag(box.x, box.y + 60, box.x, box.y - 60);
 			var all = classify(await viewShot(p), hues);
 			all.counts[0].should.be.above(2000, 'pixels of the bottom');
@@ -623,5 +624,136 @@ describe('check pages: the configurator view\'s sharp edges (#427)', function ()
 		}
 		side.should.be.above(0);
 		caps.should.be.above(0);
+	});
+});
+
+// The header's links and the contents (#485): the pull request's number at the end of the title, linked to it, the
+// issues just below with the titles GitHub gives, and one link per band left on the page, each band linking back up.
+// GitHub is never called here: `linksOf` reads a stub, and the pages carry the links it returned.
+describe('check pages: the header\'s links and contents (#485)', function () {
+	var B, D, Drive, measured, THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', three;
+	// GitHub's answers, as `gh api` gives them, for a few numbers of a made-up repository
+	var GH = {
+		'repos/o/r/pulls/12' : { number : 12, title : 'Draw the links' },
+		'repos/o/r/issues/7' : { number : 7, title : 'Check pages: links' },
+		'repos/o/r/issues/9' : { number : 9, title : 'A second issue' },
+		'repos/o/r/issues/12' : { number : 12, title : 'Draw the links', pull_request : {} },
+	};
+	var get = function (p) { if (!(p in GH)) throw new Error('HTTP 404: Not Found'); return GH[p]; };
+
+	before(async function () {
+		this.timeout(60000);
+		B = await mod('build.mjs');
+		D = await mod('data.mjs');
+		Drive = await mod('configurator-drive.mjs');
+		measured = { commit : D.commitOf(root), before : null, docs : D.collect(await D.load(root), [ { file : FIXTURE, doc : read(FIXTURE) } ]) };
+		three = require('esbuild').buildSync({ stdin : { contents : "export * from 'three';", resolveDir : root }, bundle : true, format : 'iife', globalName : 'THREE', write : false, minify : true }).outputFiles[0].text;
+	});
+
+	it('reads the pull request and the issues from GitHub with their titles, and refuses a number GitHub does not know, an issue that is a pull request and a repository that is not one', function () {
+		B.linksOf({ repo : 'o/r', pr : '#12', issues : [ 7, '#9', '7' ] }, get).should.eql({ repo : 'o/r', pr : { number : 12, title : 'Draw the links' }, issues : [ { number : 7, title : 'Check pages: links' }, { number : 9, title : 'A second issue' } ] });
+		B.linksOf({ repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : null, issues : [] });
+		(function () { B.linksOf({ repo : 'o/r', pr : 13 }, get); }).should.throw(/GitHub knows no pull request #13 in o\/r \(HTTP 404/);
+		(function () { B.linksOf({ repo : 'o/r', issues : [ 8 ] }, get); }).should.throw(/GitHub knows no issue #8 in o\/r/);
+		(function () { B.linksOf({ repo : 'o/r', issues : [ 12 ] }, get); }).should.throw(/#12 in o\/r is a pull request, not an issue/);
+		(function () { B.linksOf({ repo : 'o/r', pr : 'twelve' }, get); }).should.throw(/is not a number/);
+		(function () { B.linksOf({ repo : 'javascript:alert(1)//x', pr : 12 }, get); }).should.throw(/not a GitHub repository/);
+		(function () { B.linksOf({ repo : null, pr : 12 }, get); }).should.throw(/give --repo/);
+		[ 'https://github.com/smor/nurbs-ts', 'https://github.com/smor/nurbs-ts.git', 'git@github.com:smor/nurbs-ts.git', 'ssh://git@github.com/smor/nurbs-ts/' ].forEach(function (u) { B.githubRepoOfUrl(u).should.equal('smor/nurbs-ts', u); });
+		[ 'git@github-smor:smor/nurbs-ts.git', 'https://gitlab.com/smor/nurbs-ts', 'https://github.com/smor' ].forEach(function (u) { (B.githubRepoOfUrl(u) === null).should.be.true(u); });
+	});
+
+	it('takes the links from --pr and --issue over the texts, from the texts alone, keeps the links of reused data when neither gives any, and refuses texts whose issues are not a list', function () {
+		var reused = { repo : 'o/r', pr : { number : 12, title : 'Draw the links' }, issues : [] };
+		B.headerLinks({ pr : '12', issues : [ '9' ], texts : { pr : 99, issues : [ 98 ] }, repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : { number : 12, title : 'Draw the links' }, issues : [ { number : 9, title : 'A second issue' } ] });
+		B.headerLinks({ pr : null, issues : [], texts : { pr : 12, issues : [ 7 ] }, repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : { number : 12, title : 'Draw the links' }, issues : [ { number : 7, title : 'Check pages: links' } ] });
+		B.headerLinks({ texts : { issues : [ 7 ] }, repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : null, issues : [ { number : 7, title : 'Check pages: links' } ] });
+		B.headerLinks({ texts : {}, reused : reused, repo : 'o/r' }, get).should.equal(reused);
+		B.headerLinks({ issues : [ '7' ], texts : {}, reused : reused, repo : 'o/r' }, get).should.eql({ repo : 'o/r', pr : null, issues : [ { number : 7, title : 'Check pages: links' } ] });
+		B.headerLinks({ texts : {}, reused : null, repo : null }, get).should.eql({ repo : null, pr : null, issues : [] });
+		(function () { B.headerLinks({ texts : { issues : 7 }, repo : 'o/r' }, get); }).should.throw(/"issues" must be a list/);
+		(function () { B.headerLinks({ pr : '13', texts : {}, repo : 'o/r' }, get); }).should.throw(/no pull request #13/);
+	});
+
+	it('puts the pull request\'s number in the static title, escaped with the rest', function () {
+		var links = B.linksOf({ repo : 'o/r', pr : 12, issues : [ 7 ] }, get);
+		B.page(Object.assign({}, measured, { links : links }), { title : 'A & B' }).should.containEql('<title>A &amp; B (#12)</title>');
+		B.page(measured, { title : 'A & B' }).should.containEql('<title>A &amp; B</title>');
+	});
+
+	var open = async function (data, texts) {
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-ts-toc-')), file = path.join(dir, 'page.html');
+		fs.writeFileSync(file, B.page(data, texts));
+		var p = await Drive.openPage(file, { width : 390, height : 844, mobile : true, serve : { [THREE_URL] : { body : three, type : 'text/javascript' } } });
+		var close = p.close;
+		p.close = async function () { await close(); fs.rmSync(dir, { recursive : true, force : true }); };
+		// the page's last script, the header's, has run once the document has loaded
+		for (var i = 0; i < 400 && !(await p.value('document.readyState === "complete"').catch(function () { return false; })); i++) await new Promise(function (r) { setTimeout(r, 50); });
+		return p;
+	};
+	// what the header and the contents show, read from the page; `bands` are the bands a reader can see, in page order
+	var READ = '(() => { const h1 = document.getElementById("title"), a = h1.querySelector("a.pr"); return {'
+		+ ' title: h1.textContent, doc: document.title, pr: a ? a.getAttribute("href") : null,'
+		+ ' issues: document.getElementById("issues").hidden ? null : document.getElementById("issues").textContent,'
+		+ ' issueLinks: [...document.querySelectorAll("#issues a")].map(x => x.getAttribute("href")),'
+		+ ' toc: [...document.querySelectorAll("#toc-list a")].map(x => [ x.getAttribute("href"), x.textContent ]),'
+		+ ' bands: [...document.querySelectorAll("section.band")].filter(b => b.offsetParent !== null).map(b => b.id),'
+		+ ' ups: [...document.querySelectorAll("section.band a.up")].filter(x => x.offsetParent !== null).map(x => x.closest("section").id),'
+		+ ' tocBottom: document.getElementById("toc").getBoundingClientRect().bottom, height: innerHeight, wide: document.documentElement.scrollWidth }; })()';
+	// taps each entry of the contents: its band's title comes on screen near the top, or as high as the page's end lets
+	// it, and the band's link back up brings the contents on screen again
+	var tapEach = async function (p, ids) {
+		for (var id of ids) {
+			var at = await p.value('(() => { scrollTo(0, 0); document.querySelector("#toc-list a[href=\\"#' + id + '\\"]").click(); const t = document.querySelector("#' + id + ' h2").getBoundingClientRect(); return { top: t.top, bottom: t.bottom, end: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight }; })()');
+			at.top.should.be.aboveOrEqual(0, id);
+			if (!at.end) at.top.should.be.belowOrEqual(80, id);
+			at.bottom.should.be.belowOrEqual(844, id);
+			var back = await p.value('(() => { document.querySelector("#' + id + ' a.up").click(); const t = document.getElementById("toc").getBoundingClientRect(); return { top: t.top, bottom: t.bottom }; })()');
+			back.top.should.be.aboveOrEqual(0, id);
+			back.bottom.should.be.belowOrEqual(844, id);
+		}
+	};
+
+	it('on a 390 by 844 phone: ends the title with "(#12)" linked to the pull request, lists the issues below it, gives one entry per band shown, in order, each reached in one tap and left in one more, with nothing wider than the screen @slow', async function () {
+		this.timeout(60000);
+		var links = B.linksOf({ repo : 'o/r', pr : 12, issues : [ 7, 9 ] }, get);
+		var finding = 'A finding of the usual length, three plain sentences that say what was seen. The second says why it matters. The third says what changed for the owner.';
+		var p = await open(Object.assign({}, measured, { links : links }), { title : 'The links of the check page', finding : finding });
+		try {
+			var r = await p.value(READ);
+			r.title.should.equal('The links of the check page (#12)');
+			r.doc.should.equal('The links of the check page (#12)');
+			r.pr.should.equal('https://github.com/o/r/pull/12');
+			r.issues.should.equal('Fixes #7: Check pages: linksFixes #9: A second issue');
+			r.issueLinks.should.eql([ 'https://github.com/o/r/issues/7', 'https://github.com/o/r/issues/9' ]);
+			// this page has the viewer, the parts and the notes, and no speed, configurator, pictures or change band
+			r.bands.should.eql([ 'viewer-band', 'parts-band', 'notes-band' ]);
+			r.toc.should.eql([ [ '#viewer-band', 'Turn the parts' ], [ '#parts-band', 'Parts, measured' ], [ '#notes-band', 'Not checked, verdict, gate' ] ]);
+			r.ups.should.eql(r.bands);
+			r.tocBottom.should.be.belowOrEqual(r.height);
+			r.wide.should.be.belowOrEqual(390);
+			await tapEach(p, r.bands);
+			p.logs.should.eql([]);
+		} finally { await p.close(); }
+	});
+
+	it('on a docs-only page with no pull request yet: says so in the title, shows no issue line, and lists only the change and the notes @slow', async function () {
+		this.timeout(60000);
+		var data = { commit : D.commitOf(root), before : null, sameCommit : false, gate : null, docs : [], links : { repo : null, pr : null, issues : [] },
+			change : { onto : 'origin/main', base : D.commitOf(root), files : [ { file : 'docs/check-pages.md', added : 3, removed : 1 } ], parts : false } };
+		var p = await open(data, { title : 'Docs only' });
+		try {
+			var r = await p.value(READ);
+			r.title.should.equal('Docs only (no pull request yet)');
+			r.doc.should.equal('Docs only');
+			should(r.pr).be.null();
+			should(r.issues).be.null();
+			r.bands.should.eql([ 'change-band', 'notes-band' ]);
+			r.toc.map(function (t) { return t[0]; }).should.eql([ '#change-band', '#notes-band' ]);
+			r.ups.should.eql(r.bands);
+			r.wide.should.be.belowOrEqual(390);
+			await tapEach(p, r.bands);
+			p.logs.should.eql([]);
+		} finally { await p.close(); }
 	});
 });

@@ -64,3 +64,13 @@ export const RANK_TOLERANCE = 1e-9;
  * QR", SIAM J. Matrix Anal. Appl. 13(4), 1992); the bound only stops a run that would not converge, which then throws.
  */
 export const MAX_SWEEPS = 60;
+
+/**
+ * How orthogonal two columns must be, relative to their lengths, for the Jacobi SVD (Svd.ts) to leave them alone:
+ * √m · ε for a matrix of m rows. An inner product of m terms carries a rounding error near √m · ε relative to the
+ * lengths, so a test at ε alone can never pass for a pair that is orthogonal to the working precision: a 129-row
+ * Jacobian of a vessel's section (#416) rotated one such pair back and forth for ever, its relative inner product
+ * 2.35e-16 against ε = 2.22e-16. LAPACK's one-sided Jacobi (dgesvj) uses the same √m · ε (Drmač and Veselić, "New fast
+ * and accurate Jacobi SVD algorithm I", SIAM J. Matrix Anal. Appl. 29(4), 2008, §2.3).
+ */
+export function orthogonalEnough( rows : number ) : number { return Math.sqrt( Math.max( rows, 1 ) ) * Number.EPSILON; }

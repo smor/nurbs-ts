@@ -1234,6 +1234,10 @@ describe('the browser of the pictures: Chrome Headless Shell, never the Chrome a
 		var shot = (await S.shotsOf('viewer', root))[0];
 		var o = await S.openApp('viewer', shot, { chrome: S.findChrome({ env: {} }).chrome });
 		try {
+			// two animation frames first, as a shot waits (`shoot`): the app's last status is written as its reply arrives,
+			// and a label not yet laid out has no platform font, so under load the font read empty (#465)
+			await o.value('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+			(await o.value('document.querySelector("#status").innerText')).should.not.match(/^\s*$|Building|Loading/);
 			await o.send('DOM.enable'); await o.send('CSS.enable');
 			var doc = await o.send('DOM.getDocument');
 			var fonts = {};

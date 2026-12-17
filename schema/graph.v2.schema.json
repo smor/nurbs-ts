@@ -167,7 +167,6 @@
             "freeform/pipe",
             "curve/function",
             "freeform/prism",
-            "freeform/vessel",
             "sketch",
             "profile/extrude",
             "profile/sweep",
@@ -1320,18 +1319,6 @@
           },
           "then": {
             "$ref": "#/$defs/freeform.prism"
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "freeform/vessel"
-              }
-            }
-          },
-          "then": {
-            "$ref": "#/$defs/freeform.vessel"
           }
         },
         {
@@ -5548,44 +5535,6 @@
             "center": {
               "type": "string",
               "description": "cap centre (not used): points \"x, y; x, y, r; ...\", millimetres; each value a number or an expression over number nodes; r rounds that corner",
-              "default": ""
-            }
-          }
-        }
-      }
-    },
-    "freeform.vessel": {
-      "title": "Vessel",
-      "description": "A pot from its drawn half-section, in millimetres from the base up: the outer profile turned about z, less the cavity (from its floor to above the rim) and the hollow under a foot",
-      "type": "object",
-      "required": [
-        "type"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "type": {
-          "const": "freeform/vessel"
-        },
-        "label": {
-          "type": "string"
-        },
-        "in": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "outer": {
-              "type": "string",
-              "description": "outer: points \"r z; r z; ...\", millimetres, from the base up",
-              "default": "30 0; 40 12; 46 30; 40 50; 44 60"
-            },
-            "cavity": {
-              "type": "string",
-              "description": "cavity: points \"r z; r z; ...\", millimetres, from the base up; empty for none",
-              "default": "26 5; 36 14; 42 30; 36 50; 40 63"
-            },
-            "foot": {
-              "type": "string",
-              "description": "foot: points \"r z; r z; ...\", millimetres, from the base up; empty for none",
               "default": ""
             }
           }

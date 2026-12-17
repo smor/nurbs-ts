@@ -34,7 +34,17 @@ export interface IntersectionCertificateOptions {
     tolerance? : number;
 }
 
-interface Patch { surface : NurbsSurfaceData, lo : UV, hi : UV, min : Point, max : Point, axis : Point, angle : number }
+// A cell of a surface: its box, found when the cell is made, and its normal cone, found only when a pair needs it
+// (most pairs are apart by their boxes alone). Its four children are kept once made.
+interface Patch {
+    surface : NurbsSurfaceData, lo : UV, hi : UV, min : Point, max : Point,
+    nets : Array<Array<Array<Array<number>>>> | null, cone : { axis : Point, angle : number } | null, children : Array<Patch> | null
+}
+
+// The cells made so far, per surface, keyed by their bounds. Splits are deterministic (halves of the grid's cells), so
+// the pairs of faces of one Boolean that share a surface share its cells, and a cell is computed once. Weak: the
+// cells go with the surface.
+const made = new WeakMap<NurbsSurfaceData, Map<string, Patch>>();
 
 type Crossing = { point : Point, uvA : UV, uvB : UV };
 
@@ -61,6 +71,9 @@ type Crossing = { point : Point, uvA : UV, uvB : UV };
  * `proven` is true when every pair is apart or loop-free, and every crossing of their edges lies on a curve.
  */
 export class IntersectionCertificate {
+
+    /** How many cells were computed since the process started (each distinct cell of a surface once): for tests. */
+    public static computed = 0;
 
     public static check( A : SurfaceDomain, B : SurfaceDomain, curves : Array<IntersectionCurve>, options? : IntersectionCertificateOptions ) : IntersectionCertificateResult {
         const n = options?.cells ?? 4, depth = options?.depth ?? 8;
@@ -113,7 +126,8 @@ export class IntersectionCertificate {
             // split the cell whose normals turn most (they keep the cones from parting), unless it is already much
             // smaller than the other (a cell round a pole keeps a wide cone however small: then the boxes must part)
             const ea = Vec.dist( a.min, a.max ), eb = Vec.dist( b.min, b.max );
-            const first = 2 * ea < eb ? false : 2 * eb < ea ? true : a.angle > b.angle + 1e-9 || (Math.abs( a.angle - b.angle ) <= 1e-9 && ea >= eb);
+            const ca = IntersectionCertificate.coneOf( a ), cb = IntersectionCertificate.coneOf( b );
+            const first = 2 * ea < eb ? false : 2 * eb < ea ? true : ca.angle > cb.angle + 1e-9 || (Math.abs( ca.angle - cb.angle ) <= 1e-9 && ea >= eb);
             if (first) for (const s of IntersectionCertificate.split( a )) visit( s, b, d - 1 );
             else for (const s of IntersectionCertificate.split( b )) visit( a, s, d - 1 );
         };
@@ -134,21 +148,41 @@ export class IntersectionCertificate {
     }
 
     private static split( p : Patch ) : Array<Patch> {
+        if (p.children != null) return p.children;
         const mu = 0.5 * (p.lo[0] + p.hi[0]), mv = 0.5 * (p.lo[1] + p.hi[1]);
         const s = p.surface;
-        return [[p.lo, [mu, mv]], [[mu, p.lo[1]], [p.hi[0], mv]], [[p.lo[0], mv], [mu, p.hi[1]]], [[mu, mv], p.hi]]
+        p.children = [[p.lo, [mu, mv]], [[mu, p.lo[1]], [p.hi[0], mv]], [[p.lo[0], mv], [mu, p.hi[1]]], [[mu, mv], p.hi]]
             .map( ([lo, hi]) => IntersectionCertificate.patch( s, lo as UV, hi as UV ) );
+        return p.children;
     }
 
-    // The part of s over [lo, hi], with its rigorous box and normal cone, from its Bézier patches.
+    // The part of s over [lo, hi], with its rigorous box, from its Bézier patches (its normal cone comes later, `coneOf`).
     private static patch( s : NurbsSurfaceData, lo : UV, hi : UV ) : Patch {
+        let cells = made.get( s );
+        if (cells == null) { cells = new Map(); made.set( s, cells ); }
+        const key = [lo[0], lo[1], hi[0], hi[1]].join( " " );
+        const known = cells.get( key );
+        if (known != null) return known;
         const nets = IntersectionCertificate.beziers( s, lo, hi );
         const min : Point = [Infinity, Infinity, Infinity], max : Point = [-Infinity, -Infinity, -Infinity];
         for (const net of nets) for (const row of net) for (const h of row) for (let k = 0; k < 3; k++) {
             const x = h[k] / h[3];
             min[k] = Math.min( min[k], x ); max[k] = Math.max( max[k], x );
         }
-        return { surface : s, lo : lo, hi : hi, min : min, max : max, ...IntersectionCertificate.union( nets.map( IntersectionCertificate.cone ) ) };
+        const p : Patch = { surface : s, lo : lo, hi : hi, min : min, max : max, nets : nets, cone : null, children : null };
+        cells.set( key, p );
+        IntersectionCertificate.computed++;
+        return p;
+    }
+
+    // The cell's normal cone, computed the first time it is asked for; its nets are then no longer needed.
+    private static coneOf( p : Patch ) : { axis : Point, angle : number } {
+        if (p.cone == null) {
+            if (p.nets == null) throw new Error( "IntersectionCertificate: a cell has neither its cone nor its nets" );
+            p.cone = IntersectionCertificate.union( p.nets.map( IntersectionCertificate.cone ) );
+            p.nets = null;
+        }
+        return p.cone;
     }
 
     // The Bézier patches of s over [lo, hi]: every knot inside the domain, lo and hi among them, raised to the
@@ -250,7 +284,8 @@ export class IntersectionCertificate {
     }
 
     // Whether a normal of a can be parallel (or opposite) to a normal of b.
-    private static parallelPossible( a : Patch, b : Patch ) : boolean {
+    private static parallelPossible( pa : Patch, pb : Patch ) : boolean {
+        const a = IntersectionCertificate.coneOf( pa ), b = IntersectionCertificate.coneOf( pb );
         if (a.angle >= Math.PI || b.angle >= Math.PI) return true;
         const c = Fdlibm.acos( Math.max( -1, Math.min( 1, Vec.dot( a.axis, b.axis ) ) ) );
         return c <= a.angle + b.angle || Math.PI - c <= a.angle + b.angle;

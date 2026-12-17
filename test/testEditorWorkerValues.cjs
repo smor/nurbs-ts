@@ -74,8 +74,10 @@ describe("the editor's worker sends values and failures (#175)", function () {
 		var got = await ask({ seq : 4, doc : doc });
 		var result = got.replies.filter(function (r) { return r.kind == 'result'; })[0];
 		// `scene`: the reply's glTF scene (#194, PR 2), its only mesh since PR 3 (ENGINE_PROTOCOL 2: no pos, idx, face, names or
-		// normal, the owner's decision of 2026-12-11); the list stays exact, so any other new field still fails here
-		Object.keys(result).sort().should.eql(['faces', 'kind', 'looks', 'model', 'ms', 'nodes', 'ok', 'params', 'scene', 'seq', 'values', 'verdict', 'view', 'volume'].sort());
+		// normal, the owner's decision of 2026-12-11); `fingerprint`: the scene's fingerprint (#315); the list stays exact, so
+		// any other new field still fails here
+		Object.keys(result).sort().should.eql(['faces', 'fingerprint', 'kind', 'looks', 'model', 'ms', 'nodes', 'ok', 'params', 'scene', 'seq', 'values', 'verdict', 'view', 'volume'].sort());
+		result.fingerprint.should.equal(lib.Fingerprint.of(result.scene), 'the fingerprint of the scene it carries');
 		result.ok.should.equal(true);
 		result.volume.should.be.above(0);
 		result.faces.should.be.above(0);

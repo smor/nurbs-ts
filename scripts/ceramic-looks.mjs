@@ -5,6 +5,7 @@
 // decoration, so the decoration illustrates the period's styles; it is not these vessels' own.
 // `node scripts/ceramic-looks.mjs [file]` dresses a collection already made (again, replacing its looks).
 import { readFileSync, writeFileSync } from "node:fs";
+import { jsonText } from "./json-text.mjs";
 
 const CLOSED = new Set( ["jug", "jar", "necked_jar", "amphora", "mug"] );
 // a number from 0 to 1, the same for the same text
@@ -61,11 +62,15 @@ export function dress( doc ) {
     for (const [name, ref] of Object.entries( doc.outputs )) {
         const id = ref.slice( 1 ).replace( /\..*/, "" );
         const node = doc.nodes[id];
-        if (node?.type != "freeform/vessel") continue;
-        // the canvas in the shelf's grid, a form per column and a period per row, wide enough for each vessel's looks
+        // a vessel is its section's revolve (#416): the sketch `<id>_section` turned by "Revolve profile"
+        if (node?.type != "profile/revolve") continue;
+        // the canvas in the shelf's grid, a form per column and a period per row, wide enough for each vessel's section
+        // card (its 2D picture and dimensions, about 500 by 800) and looks
         const [period, form] = place[name] ?? [];
         const col = (doc.view?.shelf?.columns ?? []).findIndex( c => c.key == form ), line = (doc.view?.shelf?.rows ?? []).findIndex( r => r.key == period );
-        const at = doc.view?.nodes && col >= 0 && line >= 0 ? (doc.view.nodes[id] = { x : col * 1500, y : line * 320 }) : null;
+        const at = doc.view?.nodes && col >= 0 && line >= 0 ? (doc.view.nodes[id] = { x : col * 2100, y : line * 900 }) : null;
+        // its section just before it
+        if (at != null && doc.nodes[`${id}_section`] != null) doc.view.nodes[`${id}_section`] = { x : at.x - 560, y : at.y };
         let prev = "@" + id;
         looksFor( id, doc.meta.items[name] ?? {}, place[name]?.[1] ?? "" ).forEach( ( [type, inputs], k ) => {
             const lid = `${id}_${type == "look/material" ? "ware" : "paint" + k}`;
@@ -84,6 +89,6 @@ export function dress( doc ) {
 if (process.argv[1] && import.meta.url.endsWith( process.argv[1].split( "/" ).pop() )) {
     const file = process.argv[2] ?? new URL( "../editor/samples/ceramics/italy-by-period.graph.json", import.meta.url ).pathname;
     const doc = dress( JSON.parse( readFileSync( file, "utf8" ) ) );
-    writeFileSync( file, JSON.stringify( doc, null, 1 ) + "\n" );
+    writeFileSync( file, jsonText( doc, 1 ) );
     console.log( `dressed ${Object.keys( doc.outputs ).length} vessels in ${file}` );
 }

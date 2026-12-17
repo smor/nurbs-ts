@@ -14,7 +14,7 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 | Level | Command | When | What runs |
 |---|---|---|---|
 | Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, the tests not tagged `@slow` of the spec files the change can reach (below), and the `@slow` tests of the spec files the change touches |
-| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, `audit:tools`, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
+| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | the build first (#463), then typecheck, layers, lint, ratchets, `audit:tools`, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
 
@@ -88,6 +88,11 @@ touches its spec file, or a source file `src/**/X.ts` whose name `X` the spec fi
 change to `src/solid/BrepBoolean.ts` runs the `@slow` tests of every spec that names `BrepBoolean`). A package's source
 file `packages/<p>/src/**/X.ts` is looked for in the package's own specs and in the specs that name `@nurbs-ts/<p>` only,
 so that a generic name such as `index` does not pull in the library's.
+A spec that draws (#195) also names the paths that reach its drawing, on a line of its own:
+`// gate:fast draws: editor/ viewer/ scripts/check-page/` (root-relative prefixes, separated by spaces; a spec may have
+several such lines). A changed, deleted or renamed file that starts with one of them runs that spec's `@slow` tests, so
+a change to an app, the check page's tools or the drawing adapter cannot skip the drawing tests: an app's file name is
+not a word such a spec writes, and the word search alone would miss it.
 `node scripts/gate-fast.mjs --list` prints which spec files a change pulls in, without running them. Every `@slow`
 test runs every night.
 
@@ -99,6 +104,29 @@ and could lose the tag.
 
 On 2026-11-30, on four cores: the full suite is 854 tests in about 5.5 minutes; 63 of them are `@slow` and take 81% of
 the CPU time; the other 791 run in about 80 seconds.
+
+### The drawing specs need Google Chrome (#195)
+
+The specs that draw (the apps and the drawing adapter, in headless Chrome on WebGL 2) get their browser from
+`test/support/chrome.cjs`, the way the check page's pictures do (`scripts/check-page/screens.mjs`): `CHROME` when it is
+set, else the newest Chrome Headless Shell in Puppeteer's or Playwright's cache (`npx @puppeteer/browsers install
+chrome-headless-shell@stable --path ~/.cache/puppeteer` installs one). It runs with `--use-angle=swiftshader
+--enable-unsafe-swiftshader`, so WebGL 2 is drawn on SwiftShader, in software, and the pixels do not depend on the
+machine's GPU. When no Chrome is found, or `CHROME` names a path that does not exist, a spec that needs it fails with
+"Google Chrome is needed by this spec and was not found …: install it, or set CHROME to its path (test/README.md)". It
+never skips: a machine without Chrome cannot pass a drawing test it did not run. In a container that runs as root,
+Chrome also needs `--no-sandbox`: point `CHROME` at a two-line script that adds it. `test/testChrome.cjs` tests the
+helper.
+
+The drawing specs today: `packages/draw-three/test/testDrawThree.cjs` (the adapter beside the frozen copy of main's
+drawing: the wall bracket with its picks and a lit face, a pottery vessel in its looks, every kind of preview, the same
+picture twice) and `test/testAppsDraw.cjs` (each app's real build beside main's drawing: the editor's wall bracket; the
+viewer through its shadings, stripes, fields and a 40-pixel grid of picks on four examples; three playground samples,
+one made for a machine), and `test/testPreviewDraw.cjs` (#497: the GPU preview of the batten bracket fixture beside the
+exact part's view mesh, by depth and normal per pixel; `PREVIEW_SPEC_OUT=<dir>` writes its pictures, which the check page's band reads), and the live panel of
+`test/testCheckPagePreview.cjs` (#497: the check page's GPU preview band, driven by its sliders). All are `@slow`; their
+`// gate:fast draws:` lines bring them into `gate:fast` when the drawing changes. `DRAW_SPEC_OUT=<dir>` writes their
+pictures and differences there.
 
 ### Wall-clock budgets
 
