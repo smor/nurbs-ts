@@ -150,10 +150,19 @@ matter:
 
 * an operand whose box the group misses is outside; one whose mesh comes nowhere near the group (within both
   meshes' distance from their exact faces) is inside or outside, by its mesh; any other is undecided;
-* the group is kept when some choice of the undecided operands makes L matter, or makes an undecided operand matter.
-  The second case keeps a face that coincides with another operand's (the hub cylinders of windows cut one after
-  another all lie on one cylinder), which the Boolean splits along that operand's edges too;
-* two faces whose boxes of kept triangles miss are not intersected.
+* the group is kept when some choice of the undecided operands makes L matter, or makes an undecided operand after L
+  matter. The second case keeps a face that coincides with a later operand's (the hub cylinders of windows cut one
+  after another all lie on one cylinder): the first of the solids sharing a region keeps it, so the Boolean splits that
+  face along the later operand's edges too. A later operand never keeps a shared region, so no earlier one's edges are
+  needed on its face (#531);
+* a kept triangle that lies on one face of an earlier operand (its corners, two points along each side and its centre
+  on that face) is not the face's own: that operand, or an earlier one, keeps every region there. One face, and points
+  inside: corners on two operands, or around a hole, a notch or the dent of a star-shaped outline, would leave a gap
+  where the face is alone;
+* two faces whose boxes of kept triangles miss are not intersected, and neither are two faces when one of them comes
+  near the other only with triangles that are not its own, unless the other is a face of an operand it lies on (whose
+  edges along it are the branch). Its branch with the other face lies on the earlier operand's branch with that face,
+  which is found, since the earlier operand is split wherever the later one matters.
 
 The expression is read as a truth table, so this runs for up to 16 operands. `report.facePairs` counts the pairs
 intersected and skipped. On 507's six windows cut one after another from a disc (#66), the faces of different windows
@@ -165,9 +174,30 @@ are no longer paired:
 | 4 | 110 (238) | 4.5 s (7.4 s) |
 | 6 | 219 (531) | 7.9 s (18.2 s) |
 
-The result is unchanged: the same triangles, closed, the same volume, and the same mesh hashes. The pairs still grow
+The result is unchanged: the same triangles, closed, the same volume, and the same mesh hashes. The pairs still grew
 faster than the windows because the hubs coincide: each window's hub cylinder lies on all the others, so their faces
-stay paired. 507's flywheel (fixture A: bored disc, six windows and a pin) builds in 3.3 s.
+stayed paired. 507's flywheel (fixture A: bored disc, six windows and a pin) builds in 3.3 s.
+
+Since #531 a later window's hub, which lies on the first window's, is no longer split along the other windows, nor
+intersected with faces of other operands (the hubs with each other included): the pairs grow with the windows (a fresh
+graph, cloud, 4 cores):
+
+| Windows | pairs intersected (before #531) | time (before #531) |
+|---|---|---|
+| 1 | 14 (14) | 0.9 s (0.8 s) |
+| 2 | 26 (37) | 1.5 s (1.9 s) |
+| 4 | 49 (110) | 2.4 s (4.0 s) |
+| 6 | 73 (219) | 4.2 s (8.5 s) |
+
+`test/test507.cjs` holds the pairs to at most 15 per window (#537) and six windows to at most 1.25 times six times
+one (#531; about 4.5 times, 10 times before). A good part of what is left is the test of the triangles that
+lie on an earlier operand's face (corners, two points along each side, centre, each projected onto that face). Four pairs between the sectors of two windows remain, near the z axis:
+their side faces' triangles there are large enough to reach the hub, where it is undecided (#535). The branches that
+were found twice, once from the first hub and again from a later one lying on it, are found once, so the meshes of 8 of
+the 18 Boolean outputs in `test/fixtures/boolean-baseline.json` moved (507's A and D documents): all closed, their
+volumes within 6e-7 of the recorded ones. With them, `export-open/R-lever-on-bored-ring` moved in the engine and wire
+baselines: the same exact volume (5230.07, `Graph.massProperties`), its bore meshed with fewer cuts, so its mesh volume
+moved from 5237.54 to 5239.56.
 
 ## Rolling-ball fillets
 
