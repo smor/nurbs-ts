@@ -64,6 +64,7 @@ th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8p
 td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.chg{background:var(--chg);color:var(--bad);font-weight:600}
+.ask{border:2px solid #e8590c;border-radius:8px;padding:10px 14px;font-weight:600;max-width:62ch}
 .warn{border-left:3px solid var(--bad);padding:6px 0 6px 12px;color:var(--bad);font-weight:600}
 .diff{display:block;font-size:13px;font-weight:400}
 .yes{color:var(--ok);font-weight:600;white-space:nowrap}
@@ -94,6 +95,7 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
 <header class="band">
   <h1 id="title"></h1>
   <p class="issues" id="issues"></p>
+  <p class="ask" id="coderabbit" hidden></p>
   <nav class="toc" id="toc" aria-label="Contents"><ol id="toc-list"></ol></nav>
   <p class="lead" id="finding"></p>
   <p class="meta" id="meta"></p>
@@ -866,6 +868,13 @@ if (pr) {
   $('title').append(' ', el('a', { className: 'pr', href: 'https://github.com/' + repo + '/pull/' + pr.number, textContent: '(#' + pr.number + ')', title: 'Pull request #' + pr.number + ': ' + (pr.title || '') }));
   document.title = (X.title || 'Check page') + ' (#' + pr.number + ')';
 } else $('title').append(' ', el('span', { className: 'pr none', textContent: '(no pull request yet)' }));
+// CodeRabbit is kept for the pull requests that matter (the owner's decision, 2026-12-17): when the builder suggests it,
+// the reason is shown at the top, with what to do; the owner decides by adding the label
+if (X.coderabbit) {
+  $('coderabbit').hidden = false;
+  $('coderabbit').append('\u{1F407} CodeRabbit suggested: ' + X.coderabbit + ' To ask for its review, add the label "coderabbit" to the pull request' + (pr ? ' ' : '.'));
+  if (pr) $('coderabbit').append(el('a', { href: 'https://github.com/' + repo + '/pull/' + pr.number, textContent: '#' + pr.number }), '.');
+}
 const issues = repo && Array.isArray(L.issues) ? L.issues.filter(i => num(i.number)) : [];
 if (issues.length === 0) $('issues').hidden = true;
 issues.forEach((i, k) => {
