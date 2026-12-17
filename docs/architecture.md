@@ -182,7 +182,8 @@ Known limits: WebGL 2 only (no WebGPU,
 is 0.1 per mm) and the normal to a hundredth of a degree; a face of degree above 7 in either direction, with unclamped
 or decreasing knots or a weight not above 0, keeps its mesh normals (`PATCH_MAX_DEGREE`); so do the pixels at a pole or
 within a thousandth of a collapsed edge, and a patch a thousand times longer than it is wide (`EXACT_POLE_SINE2`,
-`EXACT_POLE_RATIO2` in `Tolerances.ts`); the surface is evaluated at the (u, v) interpolated across the mesh's
+`EXACT_POLE_RATIO2` in `Tolerances.ts`), and in the curvature view all these pixels show the white of a flat surface,
+not a measured curvature (the shader has none to show there); the surface is evaluated at the (u, v) interpolated across the mesh's
 triangle, not where the pixel's ray meets it, so the normal drawn is that of a point a little off the pixel (measured
 by `testDrawExact.cjs`: up to 3.7 px at 1x on the tulip lamp's stem, where the interpolation runs along the stem, and
 11 px at 50x on the G2 box, mostly the mesh's own chordal gap), and its rate of change can step at triangle edges (the exact way:

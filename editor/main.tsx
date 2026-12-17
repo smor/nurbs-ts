@@ -648,10 +648,11 @@ const shelfSpec = () : ShelfSpec | null => {
 const plainLook = () => ({ color : getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf", roughness : 0.45, metalness : 0.15 });
 // the shading menu's entries (#256): Drawing.shading's modes for people; the data pictures are for tests
 const SHADINGS : ReadonlyArray<[DrawShading, string]> = [["studio", "Studio"], ["zebra", "Zebra"], ["curvature", "Curvature"]];
-// what the view draws for the menu's choice: a part with no exact surfaces (a lattice, an open result, the quick mesh before the
-// view mesh) has no curvature to show, and is drawn lit rather than all flat, which would pass for a measure
-const shownShading = ( chosen : DrawShading, result : Result | null ) : DrawShading =>
-    chosen == "curvature" && (result?.scenePart == null || drawPartOf( result.scenePart ).exact == null) ? "studio" : chosen;
+// what the view draws for the menu's choice on the solid drawn (which a failed evaluation leaves in place): a part with no exact
+// surfaces (a lattice, an open result, the quick mesh before the view mesh) has no curvature to show, and is drawn lit rather
+// than all flat, which would pass for a measure
+const shownShading = ( chosen : DrawShading, part : ScenePart | null | undefined ) : DrawShading =>
+    chosen == "curvature" && (part == null || drawPartOf( part ).exact == null) ? "studio" : chosen;
 // the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from
 interface Three { draw : Drawing, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
 function Viewport( { result, parts, shelfMode, shading, onHover } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean, shading : DrawShading,
@@ -722,13 +723,18 @@ function Viewport( { result, parts, shelfMode, shading, onHover } : { result : R
         if (fitAt > 0 && result.seq >= fitAt && result.scenePart != null) { fitAt = 0; fit( t.draw, "solid" ); }
         t.draw.render();
     }, [result, shelfMode] );
-    // how the one solid is shaded (the shading menu, #256): lit, reflection lines or mean curvature; the shelf's pieces stay lit
+    // how the one solid is shaded (the shading menu, #256): lit, reflection lines or mean curvature, judged on the solid drawn
+    // (the effect above has just drawn it); the shelf's pieces stay lit
+    const drawnShading = useRef<DrawShading | null>( null );
     useEffect( () => {
         const t = three.current;
         if (!t) return;
-        t.draw.shading( shading );
+        const s = shownShading( shading, drawnSolid.current );
+        if (s == drawnShading.current) return;
+        drawnShading.current = s;
+        t.draw.shading( s );
         t.draw.render();
-    }, [shading] );
+    }, [shading, result, shelfMode] );
     // the previewed values of the latest result: the previews are replaced only when a result with values arrives (never cleared when an
     // evaluation starts, so a dragged number never blanks them); the shelf summary's values are not drawn
     useEffect( () => {
@@ -1213,7 +1219,7 @@ function App() {
             <DragCard drag={drag} />
             <aside className={"side" + (tab == "params" ? " customizing" : "")}>
                 <div className="view3d">
-                    <Viewport result={result} parts={parts} shelfMode={shelfMode} shading={shownShading( shading, result )} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
+                    <Viewport result={result} parts={parts} shelfMode={shelfMode} shading={shading} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
                     {!shelfMode && <select className="shading" aria-label="Shading" value={shading} onChange={e => setShading( e.target.value as DrawShading )}
                         title="How the part is shaded: lit (Studio), reflection lines that show how smoothly faces meet (Zebra), or the mean curvature, red where it bulges and blue where it is hollow (Curvature)">
                         {SHADINGS.map( ( [v, label] ) => <option key={v} value={v}>{label}</option> )}
