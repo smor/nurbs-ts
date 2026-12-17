@@ -437,6 +437,69 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		doc.byId['times-lead'].textContent.should.containEql('the self-test timed the after build against itself, two browsers of it, as two builds are timed, on "Box", 8 runs: it read +0.33% in the runs where the first browser ran first and -0.33% in the others, within 3.00% of 0% in both orders');
 	});
 
+	it('gives no verdict on a row whose before build drew other parts than the after build, naming them (#467)', function () {
+		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		r.rows[1].beforeDraws = Sp.sameParts([ { before: [ 'A' ], after: [ 'A', 'B' ] } ]);
+		r.rows[0].beforeDraws = Sp.sameParts([ { before: [ 'A', 'B' ], after: [ 'A', 'B' ] } ]);
+		fs.writeFileSync(file, JSON.stringify(r));
+		var html = B.page({ commit: { sha: 'abc1234', short: 'abc1234', branch: 'b', date: '2026-12-11' }, before: null, sameCommit: false, gate: null, docs: [], times: B.timesData(file) }, { title: 'x' });
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var band = html.match(/<script>[\s\S]*?<\/script>/g).filter(function (x) { return x.indexOf('D.times') >= 0; });
+		var doc = fakeDocument(json);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc });
+		var rows = walk(doc.byId['times-table'], []).filter(function (n) { return n && n.tagName === 'TR'; }).slice(1);
+		var texts = function (n) { return walk(n, []).map(function (x) { return typeof x === 'string' ? x : x.textContent; }); };
+		var why = 'no verdict: the before build 8f7c34a does not draw this sample (at edit 1 of 1, it does not draw "B", which the after build draws)';
+		// the torus's +6% is not read as a slowdown: no cross, no percentage, the reason instead
+		var second = texts(rows[1]);
+		second.should.containEql(why);
+		second.should.not.containEql('+6.00% ');
+		second.should.not.containEql('\u2717');
+		texts(rows[0]).should.containEql('\u2713');
+		var lead = doc.byId['times-lead'].textContent;
+		lead.should.not.containEql('rows are not within');
+		lead.should.containEql('Not timed: Torus (' + why + ')');
+	});
+
+	it('the page reads which parts each reply drew, from the engine\'s real replies (#467)', async function () {
+		this.timeout(60000);
+		var lib = require('../dist/index.js');
+		// the watcher, run on a page whose Worker is the engine on a MessageChannel: what it records of each reply
+		var window = { requestAnimationFrame: function () { return 0; }, addEventListener: function () {} };
+		class Channel {
+			constructor() {
+				var ch = this.ch = new MessageChannel(), listeners = this.listeners = [];
+				lib.Engine.serve(ch.port1);
+				ch.port2.onmessage = function (e) { listeners.slice().forEach(function (l) { l(e); }); };
+			}
+			postMessage(m) { this.ch.port2.postMessage(m); }
+			addEventListener(k, l) { if (k === 'message') this.listeners.push(l); }
+			close() { this.ch.port1.close(); this.ch.port2.close(); }
+		}
+		var ctx = { window: window, Worker: Channel, performance: performance, localStorage: { setItem: function () {} }, queueMicrotask: queueMicrotask, addEventListener: function () {}, JSON: JSON, Object: Object, String: String, Event: function () {} };
+		window.Worker = Channel;
+		vm.runInNewContext(S.watcher(), Object.assign(ctx, { window: window }));
+		var w = new window.Worker();
+		var doc = { version: 2, nodes: { a: { type: 'primitive/box', in: { width: 30, depth: 20, height: 10 } }, b: { type: 'primitive/cylinder', in: { radius: 12, height: 25 } } }, outputs: { A: '@a', B: '@b' } };
+		var done = function (seq) { return new Promise(function (resolve, reject) { var n = 0, t = setInterval(function () { if (window.__shots.replies.some(function (b) { return b.seq === seq && b.kind === 'done'; })) { clearInterval(t); resolve(); } else if (++n > 3000) { clearInterval(t); reject(new Error('no done reply to ' + seq + ': ' + JSON.stringify(window.__shots))); } }, 10); }); };
+		w.postMessage({ kind: 'evaluate', view: 'v', seq: 1, doc: doc, shelf: true });
+		await done(1);
+		var drew = function (seq) { return JSON.parse(JSON.stringify(window.__shots.replies.filter(function (b) { return b.seq === seq && b.drew !== undefined; }).map(function (b) { return b.drew; }).sort())); };
+		// both parts, once each: the refined view meshes that follow are not first answers
+		drew(1).should.eql([ 'A', 'B' ]);
+		// a shelf where B fails (a cylinder of no radius): A alone is drawn
+		var bad = JSON.parse(JSON.stringify(doc));
+		bad.nodes.b.in.radius = -1;
+		w.postMessage({ kind: 'evaluate', view: 'v', seq: 2, doc: bad, shelf: true });
+		await done(2);
+		drew(2).should.eql([ 'A' ]);
+		// one output: its result is drawn, named ""
+		w.postMessage({ kind: 'evaluate', view: 'w', seq: 3, doc: doc, output: 'A' });
+		await done(3);
+		drew(3).should.eql([ '' ]);
+		w.close();
+	});
+
 	it('refuses a times.json with no self-test or a failing one, and runs the self-test on the sample whose edit is the quickest in Node (#194)', function () {
 		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
 		var t = r.selfTest.rows[0];
