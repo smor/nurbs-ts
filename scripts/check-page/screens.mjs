@@ -301,6 +301,8 @@ export function watcher(storage = {}, { linesAlone = false } = {}) {
 					: (b.kind === T.redraw || b.kind === 'refused') && s.posted.some(p => p.kind === 'evaluate' && p.t >= T.start && p.view === b.view && p.seq === b.seq);
 				if (!mine) return;
 				T.reply = b.t;
+				// the request this reply answers: an earlier one may have been superseded (a live edit while typing)
+				T.answered = { seq: b.seq, view: b.view };
 				// a refusal, a single result that failed and a viewer answer that failed draw no new picture: the run stops
 				// there. A shelf whose some outputs failed is drawn with the others, as before the change, so it is timed,
 				// and its failure is kept as a note (the pottery shelf in the browser, #312)
@@ -940,8 +942,9 @@ async function timeOne(app, shot, p, plan, { doc, redraw, k, timeout, record }) 
 	if (plan.how === 'field' && T.value !== want) throw new Error(`the page sent ${JSON.stringify(T.value)} for ${plan.path.join('.')}, not the ${JSON.stringify(want)} typed`);
 	if (app === 'viewer' && T.ask.example !== shot.id) throw new Error(`the page asked for ${T.ask.example}, not ${shot.id}`);
 	await settled(app, shot, p.value, Date.now() + timeout, [], timeout);
-	// the parts this edit drew (#467), from the replies to its request: what the before build is held to
-	const drew = app === 'editor' ? JSON.parse(await p.value(`JSON.stringify(window.__shots.replies.filter(b => b.seq === ${JSON.stringify(T.ask.seq)} && b.view === ${JSON.stringify(T.ask.view)} && b.drew !== undefined).map(b => b.drew).sort())`)) : null;
+	// the parts this edit drew (#467), from the replies to the request that redrew (not a superseded one): what the before
+	// build is held to; the viewer's answers carry no parts, so its rows are not held to it
+	const drew = app === 'editor' ? JSON.parse(await p.value(`JSON.stringify(window.__shots.replies.filter(b => b.seq === ${JSON.stringify(T.answered.seq)} && b.view === ${JSON.stringify(T.answered.view)} && b.drew !== undefined).map(b => b.drew).sort())`)) : null;
 	await p.value('(window.__shots.timing = null, true)');
 	await lifecycle(p, 'asleep', record);
 	return { ...timeOf(T), ...(T.note ? { note: T.note } : {}), drew };

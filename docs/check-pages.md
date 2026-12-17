@@ -815,8 +815,10 @@ never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/night
    skips such a sample the same way. The before build must also draw the same parts as the after build at every edit
    (#467): a shelf whose before build cannot build one part (a node type newer than it) still gives distinct meshes, as
    its other parts change, and would time a smaller shelf; the row then names the part ("at edit 1 of 44, it does not
-   draw "B", which the after build draws"). The browser's band on the check page holds its rows to the same, from the
-   parts each reply to the page drew, and shows such a row as "no verdict" with the same reason.
+   draw "B", which the after build draws"). The browser's band on the check page holds its editor rows to the same, from
+   the parts the replies to the request that redrew carried, and shows such a row as "no verdict" with the same reason;
+   its viewer rows are not held to it (the viewer's answers name no parts). A limit: a quality profile whose first answers
+   carry no mesh (`viewing`, `export`) would draw no part; the editor and the table use `editing` and `moving`.
 5. **Judges each row** (`scripts/speed/report.mjs`, `verdict`). A row is **slower** when both orders read slower and
    the balanced value is past its self-test's spread (how far from 0% the build timed against itself read, in either
    order), at any size: there is no 5% allowance at night.
