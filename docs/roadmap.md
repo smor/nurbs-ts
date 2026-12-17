@@ -129,6 +129,21 @@ Also in milestone 1: #356 (Booleans decide by majority vote, against the owner's
 (#315, #317, #352, #353). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
 (`.planning/phases/07-boolean-speed/`), until they land with its PRs.
 
+### The order of milestone 5 (17 December 2026)
+
+Agreed by the owner on 17 December 2026, after the shader workshop (#564): the pixel judge first, then the edges and
+normals already in pull requests, then extruded and revolved profiles as the first slice of exact faces, then the
+analyses, and the general case last, because it is the least certain (about 60 % at 1,000x,
+[research/exact-view.md](research/exact-view.md)).
+
+| step | issues | why here |
+|---|---|---|
+| 1 The pixel judge | #257 | every later step is measured by it |
+| 2 Exact edges and normals | #255 (PR #530), #256 (PR #538) | already in pull requests |
+| 3 Profiles, the first slice of exact faces | #543, then #259 for profiles | the technique of #259 on its simple case; with planes, profiles cover 76 % of the samples' face area (workshop probe), and more as sketches get used |
+| 4 Analyses | #379 | one shader line each once exact normals are drawn |
+| 5 The general case and 1,000x | #258, #259, #260, #389 | the hardest part: trimmed free faces, seams, float32 at 1,000x |
+
 ## Principles
 
 1. **Exact first.** Meshes are views of the geometry, never the truth.
@@ -171,3 +186,5 @@ Taken later:
 * 15 December 2026 (on #453): meshes are produced only where they serve. 3MF and glTF are the project's mesh
   formats, both carrying our metadata; STL stays for compatibility. Exporting or importing a mesh is fine; a mesh
   that serves nothing (kept, stored or computed only to carry the model around) is not made.
+* 17 December 2026 (#564): milestone 5 runs in the order of "The order of milestone 5" above; #543 joins milestone 5 as
+  the first slice of exact faces (profiles).
