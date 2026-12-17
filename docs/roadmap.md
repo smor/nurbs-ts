@@ -131,7 +131,9 @@ Also in milestone 1: #356 (Booleans decide by majority vote, against the owner's
 
 ### The order of milestone 5 (17 December 2026)
 
-Agreed by the owner on 17 December 2026, after the shader workshop (#564): the pixel judge first, then the edges and
+Agreed by the owner on 17 December 2026, after the shader workshop (#564). Milestone 5 starts once milestone 1 is
+closed (the owner's wish, same day); only the pull requests already written for it (#530, #538) may land before. The
+order: the pixel judge first, then the edges and
 normals already in pull requests, then extruded and revolved profiles as the first slice of exact faces, then the
 analyses, and the general case last, because it is the least certain (about 60 % at 1,000x,
 [research/exact-view.md](research/exact-view.md)).
@@ -186,5 +188,6 @@ Taken later:
 * 15 December 2026 (on #453): meshes are produced only where they serve. 3MF and glTF are the project's mesh
   formats, both carrying our metadata; STL stays for compatibility. Exporting or importing a mesh is fine; a mesh
   that serves nothing (kept, stored or computed only to carry the model around) is not made.
-* 17 December 2026 (#564): milestone 5 runs in the order of "The order of milestone 5" above; #543 joins milestone 5 as
+* 17 December 2026 (#564): milestone 5 starts after milestone 1 closes and runs in the order of "The order of
+  milestone 5" above; #543 joins milestone 5 as
   the first slice of exact faces (profiles).
