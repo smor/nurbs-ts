@@ -125,6 +125,22 @@ export class MassPropertiesOf {
                     }
                 }
             }
+            // a face with no loops is its whole domain (a sphere or a torus, closed on itself with no edges): its
+            // boundary is the domain's rectangle, counter-clockwise, on which F vanishes at u0 and dv vanishes along
+            // the sides of constant v, so the flux is ∫ F(u1, v) dv over the domain's v (as in `ShellBuilder.volume`)
+            if (F.loops.length == 0) {
+                const u1 = s.knotsU[s.knotsU.length - 1], v0 = s.knotsV[0], v1 = s.knotsV[s.knotsV.length - 1];
+                // F(u1, ·) is of degree 5 pv - 1 in v at most
+                const [ys, vs] = rule( poly ? Math.max( 1, Math.ceil( 5 * s.degreeV / 2 ) ) : order );
+                for (const [a, b] of spans( s.knotsV )) {
+                    const h = 0.5 * (b - a), m = 0.5 * (a + b);
+                    for (let k = 0; k < ys.length; k++) {
+                        const g = Fu( u1, m + h * ys[k] ), w = vs[k] * h;
+                        for (let c = 0; c < 10; c++) flux[c] += w * g[c];
+                    }
+                }
+                area = (u1 - u0) * (v1 - v0);
+            }
             // the region's orientation in the parameters, then the face's sense (as in `ShellBuilder.volume`)
             const sign = (area >= 0 ? 1 : -1) * (F.sameSense ? 1 : -1);
             for (let c = 0; c < 10; c++) total[c] += sign * flux[c];

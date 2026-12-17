@@ -43,6 +43,31 @@ describe("verb.solid.MassPropertiesOf", function () {
 		});
 	});
 
+	it('a lone sphere, a face with no edges: 4/3 π r³, centred at (0, 0, r), 2/5 m r² about every axis (#587)', function () {
+		// the sphere's one face closes on itself with no loops, so its region is its whole domain; before #587 it
+		// integrated to nothing and the solid "had no mass"
+		var g = new Graph(), r = 15, res = evaluate(g, { s : { type : 'primitive/sphere', in : { radius : r } } });
+		var m = g.massProperties(res), V = 4 / 3 * PI * r * r * r;
+		g.shellOf(res).faces.filter(function (f) { return f.loops.length == 0; }).should.have.length(1);
+		near(m.volume, V, 1e-8);
+		near(lib.ShellBuilder.volume(g.shellOf(res)), V, 1e-8);
+		[0, 0, r].forEach(function (c, k) { m.centroid[k].should.be.approximately(c, 1e-8 * r); });
+		m.principal.forEach(function (I) { near(I, 2 / 5 * V * r * r, 1e-8); });
+		[[0, 1], [0, 2], [1, 2]].forEach(function (p) { m.inertia[p[0]][p[1]].should.be.approximately(0, 1e-8 * V * r * r); });
+	});
+
+	it('a lone ellipsoid: 4/3 π a b c, and m (b² + c²) / 5, m (a² + c²) / 5, m (a² + b²) / 5 about its axes (#587)', function () {
+		var g = new Graph(), a = 20, b = 12, c = 8;
+		var res = evaluate(g, { s : { type : 'primitive/ellipsoid', in : { rx : a, ry : b, rz : c } } });
+		var m = g.massProperties(res), V = 4 / 3 * PI * a * b * c;
+		near(m.volume, V, 1e-8);
+		near(lib.ShellBuilder.volume(g.shellOf(res)), V, 1e-8);
+		m.centroid[2].should.be.approximately(c, 1e-8 * c);
+		near(m.inertia[0][0], V * (b * b + c * c) / 5, 1e-8);
+		near(m.inertia[1][1], V * (a * a + c * c) / 5, 1e-8);
+		near(m.inertia[2][2], V * (a * a + b * b) / 5, 1e-8);
+	});
+
 	it('a box turned about z and moved: the tensor turns with it (R I Rᵀ), and the centre of mass moves', function () {
 		var g = new Graph(), a = 30 * PI / 180, c = Math.cos(a), s = Math.sin(a);
 		var m = g.massProperties(evaluate(g, { b : box(2, 4, 6), t : { type : 'transform/rotate', in : { of : '@b', axis : 'z', degrees : 30 } },

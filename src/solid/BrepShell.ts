@@ -328,6 +328,19 @@ export class ShellBuilder {
                     }
                 }
             }
+            // a face with no loops is its whole domain (a sphere or a torus, closed on itself with no edges): its
+            // boundary is the domain's rectangle, counter-clockwise, on which F vanishes at u0 and dv vanishes along
+            // the sides of constant v, so the flux is ∫ F(u1, v) dv over the domain's v
+            if (F.loops.length == 0) {
+                const u1 = s.knotsU[s.knotsU.length - 1], v0 = s.knotsV[0], v1 = s.knotsV[s.knotsV.length - 1];
+                // F(u1, ·) is of degree 3 pv - 1 in v at most
+                const [ys, vs] = rule( poly ? Math.max( 1, Math.ceil( 3 * s.degreeV / 2 ) ) : order );
+                for (const [a, b] of spans( s.knotsV )) {
+                    const h = 0.5 * (b - a), m = 0.5 * (a + b);
+                    for (let k = 0; k < ys.length; k++) flux += vs[k] * h * Fu( u1, m + h * ys[k] );
+                }
+                area = (u1 - u0) * (v1 - v0);
+            }
             // the loops leave the face on their left as seen from the solid's outside: in the parameters they turn
             // counter-clockwise when the surface's normal points out, clockwise when it points in, and either way
             // the region's own orientation is the sign of its area
