@@ -183,7 +183,9 @@ export class Meshes {
         try { e = graph.exportMesh( r, tolerance ); } catch { return null; }
         const proj = new Map<number, ReturnType<typeof ShellBuilder.projector>>(), last = new Map<number, [number, number]>(), done = new Map<string, Array<number>>();
         // each (face, vertex)'s parameters, as the normal's projection found them (#254)
-        const uvs = new Map<string, ArrayLike<number>>(), closedOf = new Map<number, [boolean, boolean]>();
+        const uvs = new Map<string, ArrayLike<number>>(), closedOf = new Map<number, [boolean, boolean]>(), poles = new Map<string, number>();
+        // the corners of the triangle last asked (`cornersOf`)
+        let corners : ReturnType<typeof cornersOf> = null;
         const m = e.mesh, faceOf = e.faceOf;
         // the surface of each face of the result as the mesh was made from it: the exact shell's (whose faces are on copies
         // of the result's surfaces, with the edges' ends written in, #220) for a mesh of the shell, the result's own for a
@@ -217,24 +219,49 @@ export class Meshes {
             done.set( key, n );
             return n;
         }, options, ( t, k ) => {
+            // (a triangle's three corners are asked in turn, and each needs all three: worked out once per triangle)
+            if (corners == null || corners.t != t) corners = cornersOf( t );
+            if (corners == null) return null;
+            const { out, collapsed } = corners;
+            const interior = ( j : number ) => (collapsed[j] ?? -1) < 0;
+            const mine = out[k], d = collapsed[k] ?? -1;
+            if (mine == null) return null;
+            // At a pole (where the surface collapses to a point, as at the centre of a turned cap) every value of one
+            // parameter gives the same point: the corner takes there the mean of its triangle's other corners, so the
+            // triangle's parameters cover the piece of surface it stands for.
+            if (d == 0 || d == 1) {
+                const others = out.filter( ( o, j ) : o is UV => o != null && interior( j ) );
+                if (others.length > 0) return d == 0 ? [others.reduce( ( a, o ) => a + o[0], 0 ) / others.length, mine[1]] : [mine[0], others.reduce( ( a, o ) => a + o[1], 0 ) / others.length];
+            }
+            return mine;
+        }, t => faceOf?.[t] ?? NO_SOURCE ), deviation : e.deviation };
+        // A triangle's corners' (u, v) on its face's surface, from the normals' projections, once the seams are settled; and
+        // which corners are at a pole, with the parameter that does not move the point there (`collapsed`, -1: none).
+        function cornersOf( t : number ) : { t : number, out : Array<UV | null>, collapsed : Array<number> } | null {
             const f = faceOf?.[t], q = entry( m.triangles, t );
             if (f == null || q == null) return null;
-            const raw = [0, 1, 2].map( ( j ) : UV | null => {
-                const p = uvs.get( `${String( f )}/${String( num( q, j ) )}` );
+            const keys = [0, 1, 2].map( j => `${String( f )}/${String( num( q, j ) )}` );
+            const raw = keys.map( ( key ) : UV | null => {
+                const p = uvs.get( key );
                 return p == null ? null : [num( p, 0 ), num( p, 1 )];
             } );
-            if (raw[k] == null) return null;
             const s = surfaces.get( f ) ?? entry( r.result.faces, f )?.surface;
             if (s == null) return null;
             let closed = closedOf.get( f );
             if (closed == null) { closed = [Analyze.isRationalSurfaceClosed( s, true ), Analyze.isRationalSurfaceClosed( s, false )]; closedOf.set( f, closed ); }
             const out = raw.map( p => p == null ? null : [p[0], p[1]] as UV );
-            // the corners at a pole, and the parameter that does not move the point there (`collapsed`, -1: none)
-            const collapsed = raw.map( p => {
+            // (per face and vertex: a vertex's triangles on one face share its projection, and so its answer; at a pole the
+            // projection can land anywhere along the collapsed parameter, every such landing being at the pole all the same)
+            const collapsed = raw.map( ( p, j ) => {
                 if (p == null) return -1;
+                const key = keys[j] ?? "";
+                const known = poles.get( key );
+                if (known != null) return known;
                 const dv = Eval.rationalSurfaceDerivatives( s, p[0], p[1], 1 );
                 const su = length( dv[1]?.[0] ), sv = length( dv[0]?.[1] );
-                return su <= POLE * sv ? 0 : sv <= POLE * su ? 1 : -1;
+                const c = su <= POLE * sv ? 0 : sv <= POLE * su ? 1 : -1;
+                poles.set( key, c );
+                return c;
             } );
             const interior = ( j : number ) => (collapsed[j] ?? -1) < 0;
             // A vertex on a closed surface's seam is shared by the triangles on both sides, and its projection gives one
@@ -259,17 +286,8 @@ export class Meshes {
                     if (Fdlibm.hypot( num( at, 0 ) - num( v, 0 ), num( at, 1 ) - num( v, 1 ), num( at, 2 ) - num( v, 2 ) ) <= Meshes.ON_FACE) o[d] += to == lo ? -period : period;
                 } );
             }
-            // At a pole (where the surface collapses to a point, as at the centre of a turned cap) every value of one
-            // parameter gives the same point: the corner takes there the mean of its triangle's other corners, so the
-            // triangle's parameters cover the piece of surface it stands for.
-            const mine = out[k], d = collapsed[k] ?? -1;
-            if (mine == null) return null;
-            if (d == 0 || d == 1) {
-                const others = out.filter( ( o, j ) : o is UV => o != null && interior( j ) );
-                if (others.length > 0) mine[d] = others.reduce( ( a, o ) => a + o[d], 0 ) / others.length;
-            }
-            return mine;
-        }, t => faceOf?.[t] ?? NO_SOURCE ), deviation : e.deviation };
+            return { t, out, collapsed };
+        }
     }
 
     /**

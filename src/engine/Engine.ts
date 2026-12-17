@@ -47,10 +47,10 @@ const linesOf = ( r : GraphResult ) : PartLines | { error : string } => {
 // The scene of one reply and its buffers to hand over, or, when it cannot be built, why: a scene that fails never takes
 // the rest of the reply, or the rest of a shelf, with it (#194). The scene is the reply's only mesh: the packed mesh it is
 // built from is not sent (the owner's decision of 2026-12-11 on #194)
-const sceneOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.of>[2], lines : PartLines | { error : string } ) : { part : { scene : Scene } | { sceneError : string }, transfer : Array<ArrayBuffer> } => {
+const sceneOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.of>[2], lines : PartLines | { error : string }, exact : Parameters<typeof Parts.of>[4] = null ) : { part : { scene : Scene } | { sceneError : string }, transfer : Array<ArrayBuffer> } => {
     if ("error" in lines) return { part : { sceneError : `the edges could not be drawn: ${lines.error}` }, transfer : [] };
     try {
-        const { scene } = Parts.of( id, r, mesh, lines );
+        const { scene } = Parts.of( id, r, mesh, lines, exact );
         return { part : { scene }, transfer : Scenes.transfer( scene ) };
     } catch (err) { return { part : { sceneError : messageOf( err ) }, transfer : [] }; }
 };
@@ -59,8 +59,8 @@ const sceneOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.o
 const NO_PART : { part : Record<string, never>, transfer : Array<ArrayBuffer> } = { part : {}, transfer : [] };
 
 // a scene built for a reply, as KeptScenes takes it: the scene and its transfer, or why it could not be built
-const builtOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.of>[2], lines : PartLines | { error : string } ) : SentScene | { sceneError : string } => {
-    const s = sceneOf( id, r, mesh, lines );
+const builtOf = ( id : string, r : GraphResult, mesh : Parameters<typeof Parts.of>[2], lines : PartLines | { error : string }, exact : Parameters<typeof Parts.of>[4] = null ) : SentScene | { sceneError : string } => {
+    const s = sceneOf( id, r, mesh, lines, exact );
     return "scene" in s.part ? { scene : s.part.scene, transfer : s.transfer } : { sceneError : s.part.sceneError };
 };
 
@@ -263,7 +263,8 @@ export class Engine {
         // scene writes them into its own buffer (PD-7)
         const lines = lazyLines( r );
         const h = q.have?.[r.output];
-        const sa = Engine.analysisOf( keep, r.output, r, lines, h, profile );
+        const brep = profile.meshes.brep;
+        const sa = Engine.analysisOf( keep, r.output, r, lines, h, profile, brep );
         const ms = performance.now() - t, found = this.values( doc );
         say( { kind : "result", view, seq, ok : true, ms,
             volume : r.result.report.volume, faces : r.faceNames.length, verdict : { kind : r.verdict.kind, reasons : r.verdict.reasons }, nodes : r.nodes,
@@ -278,7 +279,7 @@ export class Engine {
             say( { kind : "done", view, seq, superseded : true } );
             return;
         }
-        const v = this.viewSceneOf( keep, r.output, r, lines, Engine.holds( sa.part, h, profile ), sa.analysis, tolerance );
+        const v = this.viewSceneOf( keep, r.output, r, lines, Engine.holds( sa.part, h, profile ), sa.analysis, tolerance, brep );
         if (v != null) {
             // complete by itself: the same lines and looks as the result reply's scene, in a buffer of its own
             const sv = partOf( v );
@@ -311,7 +312,7 @@ export class Engine {
                 r = this.graph.evaluate( doc, { output : name, resolve : this.options.resolve } );
                 const R = r;
                 lines = lazyLines( R );
-                sa = Engine.analysisOf( keep, name, R, lines, q.have?.[name], profile );
+                sa = Engine.analysisOf( keep, name, R, lines, q.have?.[name], profile, false );
             } catch (err) {
                 // an output switched off is left off the shelf, not a failure
                 if (/is switched off/.test( messageOf( err ) )) off.push( name );
@@ -337,7 +338,7 @@ export class Engine {
         for (const [name, r, lines, analysis, holds] of built) {
             if (tolerance == null) break;
             if (await stale()) return;
-            const v = this.viewSceneOf( keep, name, r, lines, holds, analysis, tolerance );
+            const v = this.viewSceneOf( keep, name, r, lines, holds, analysis, tolerance, false );
             if (v != null) {
                 const sv = partOf( v );
                 say( { kind : "part", view, seq, part : name, refine : true, verdict : r.verdict.kind, looks : looksOf( r ), deviation : v.deviation ?? null, ...sv.part }, sv.transfer );
@@ -358,15 +359,16 @@ export class Engine {
     //    built from the same analysis bytes (an edit that rebuilt them gives the same fingerprint: the early cutoff), the
     //    reply then naming the page's scene; the view scene that follows decides whether that one still stands.
     // `analysis` is the analysis scene's own fingerprint (null when none was built or taken), for `viewSceneOf`.
-    private static analysisOf( keep : KeptScenes, name : string, r : GraphResult, lines : () => PartLines | { error : string }, h : string | undefined, profile : QualityProfile ) : ReturnType<typeof partOf> & { analysis : string | null } {
+    // `brep`: whether the view scene carries the exact part (the profile's `meshes.brep` for one output, never on a shelf).
+    private static analysisOf( keep : KeptScenes, name : string, r : GraphResult, lines : () => PartLines | { error : string }, h : string | undefined, profile : QualityProfile, brep : boolean ) : ReturnType<typeof partOf> & { analysis : string | null } {
         const tolerance = profile.meshes.view;
-        if (h != null && tolerance != null && keep.fingerprintOf( "view", name, r, tolerance ) == h) return { part : { fingerprint : h }, transfer : [], analysis : null };
+        if (h != null && tolerance != null && keep.fingerprintOf( "view", name, r, tolerance, brep ) == h) return { part : { fingerprint : h }, transfer : [], analysis : null };
         // (a profile that sends no analysis mesh, #476: no scene on the first answer, and the page keeps what it holds)
         if (!profile.meshes.analysis) return { ...NO_PART, analysis : null };
         // (not for a lattice: its view scene is the lattice's own mesh, which can change while the solid it fills, and so
         // the analysis scene, stays the same)
         const paired = r.lattice == null;
-        const held = ( f : string ) => h != null && (f == h || (paired && keep.viewFor( name, f ) == h));
+        const held = ( f : string ) => h != null && (f == h || (paired && keep.viewFor( name, f, brep ) == h));
         const a = keep.sceneOf( "analysis", name, r, () => builtOf( name, r, Meshes.analysis( r, REUSE ), lines() ), held );
         return { ...partOf( a, h ), analysis : "fingerprint" in a ? a.fingerprint : null };
     }
@@ -375,17 +377,21 @@ export class Engine {
     // first answer has reached it, the one that answer named, not the request's, since an analysis scene sent replaces what
     // the page held), with the analysis scene it goes with recorded for the next edit (`KeptScenes.pair`); null when the
     // exact shell cannot be meshed
-    private viewSceneOf( keep : KeptScenes, name : string, r : GraphResult, lines : () => PartLines | { error : string }, h : string | null, a : string | null, tolerance : MeshTolerance ) : ( PrintedScene | HeldScene | ( NoScene & { deviation : number | null } ) ) | null {
-        const v = keep.sceneOf( "view", name, r, () => this.viewOf( name, r, lines, tolerance ), f => f == h, tolerance );
-        if (v != null && "fingerprint" in v && a != null && r.lattice == null) keep.pair( name, a, v.fingerprint );
+    private viewSceneOf( keep : KeptScenes, name : string, r : GraphResult, lines : () => PartLines | { error : string }, h : string | null, a : string | null, tolerance : MeshTolerance, brep : boolean ) : ( PrintedScene | HeldScene | ( NoScene & { deviation : number | null } ) ) | null {
+        const v = keep.sceneOf( "view", name, r, () => this.viewOf( name, r, lines, tolerance, brep ), f => f == h, tolerance, brep );
+        if (v != null && "fingerprint" in v && a != null && r.lattice == null) keep.pair( name, a, v.fingerprint, brep );
         return v as ( PrintedScene | HeldScene | ( NoScene & { deviation : number | null } ) ) | null;
     }
 
-    // the view mesh's scene of a result and its deviation, or null when the exact shell cannot be meshed
-    private viewOf( id : string, r : GraphResult, lines : () => PartLines | { error : string }, tolerance : MeshTolerance ) : ( SentScene | { sceneError : string, deviation : number | null } ) | null {
-        const v = Meshes.view( this.graph, r, REUSE, tolerance );
+    // the view mesh's scene of a result and its deviation, or null when the exact shell cannot be meshed; with `brep`, the
+    // scene carries the exact part (#254: the B-rep, each triangle's face, each corner's (u, v)) for exact shading (#256)
+    private viewOf( id : string, r : GraphResult, lines : () => PartLines | { error : string }, tolerance : MeshTolerance, brep : boolean ) : ( SentScene | { sceneError : string, deviation : number | null } ) | null {
+        const v = Meshes.view( this.graph, r, brep ? { ...REUSE, uv : true } : REUSE, tolerance );
         if (v == null) return null;
-        return { ...builtOf( id, r, v, lines() ), deviation : v.deviation };
+        // (a mesh that is not the exact shell's, as an open result's or a lattice's, has no deviation: no exact part is sent
+        // with it, and it is shaded by its mesh normals as before)
+        const exact = brep && v.deviation != null ? { shell : this.graph.shellOf( r ) } : null;
+        return { ...builtOf( id, r, v, lines(), exact ), deviation : v.deviation };
     }
 
     // a print file of one output, apart from the evaluations: it neither starts nor stops one, and reads no `latest`

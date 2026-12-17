@@ -155,8 +155,8 @@ picking. Add-ons will plug into this plain-data interface, per #390.
 
 **Exact shading (#256).** A part handed to `createDrawing` with its exact data (#254: each corner's (u, v), each
 triangle's B-rep face and the faces' NURBS surfaces, `DrawPart.exact`) is shaded with its exact normal at every pixel.
-`Patches.ts` cuts each face's surface into rational Bézier patches (knot insertion to full multiplicity, Piegl and
-Tiller A5.1) and packs them into three float textures (control points about the part's centre, faces, knots); the
+`Patches.ts` cuts each face's surface into rational Bézier patches (every inner knot raised to full multiplicity in one
+pass, Piegl and Tiller A5.6) and packs them into three float textures (control points about the part's centre, faces, knots); the
 fragment shader (`ExactSurface.ts`) finds the patch under the pixel's interpolated (u, v), evaluates it with its first
 and second derivatives, and takes the unit normal of S_u x S_v, turned to the eye, and the mean curvature. The lit
 materials get it after three.js's own normal (and after a look's own change of the shader); the view keeps its exact
@@ -170,8 +170,13 @@ picture, with and without a painted band, to the same part meshed far finer (at 
 levels on the G2 box against 368 with the mesh normals); `testPatches.cjs`
 holds the packed patches' point, normal and curvatures to the kernel's on every face.
 
-Known limits: the editor does not send the exact data yet (the engine writes it only on request, #254), so the editor's
-solid is still shaded by its mesh normals until a follow-up wires it and offers the shadings; WebGL 2 only (no WebGPU,
+In the editor, the view scene of the shown part carries the exact part (the quality profile's `meshes.brep`, which the
+editor's view turns on) and the solid is shaded from it once the view mesh arrives; a menu over the 3D view picks
+Studio, Zebra or Curvature (`testEditorShading.cjs`). The analysis mesh drawn before the view mesh has no exact data:
+the zebra then follows its mesh normals and the curvature shows every face as flat (grey) until the view mesh arrives.
+The shelf's pieces stay lit by their mesh normals (no menu there), and the GPU preview draws in its own way (#497).
+
+Known limits: WebGL 2 only (no WebGPU,
 #389); single-precision control points, so the curvature is good to about 0.002 per mm (the curvature view's full colour
 is 0.1 per mm) and the normal to a hundredth of a degree; a face of degree above 7 in either direction, with unclamped
 or decreasing knots or a weight not above 0, keeps its mesh normals (`PATCH_MAX_DEGREE`); so do the pixels at a pole or

@@ -434,7 +434,11 @@ default. Every reply to a request that names a task carries it (`task`); a reque
 field for field. With `meshes.analysis` false a result or part reply has no `scene`, and no `fingerprint` either unless the
 page holds the view scene that still stands at the profile's tolerance (then it names it); a shelf's `parts` then lists
 `fingerprint : null` for such an output, and the view answer that follows decides. With `meshes.view` null no `refine` (or
-refine part) is sent. A view mesh kept for a view (`KeptScenes`) is taken again only at the same tolerance. One case is
+refine part) is sent. With `meshes.brep` true (off in every default profile; the editor's view turns it on, #256) the
+view scene of one shown output carries its exact part (KHR_brep, each triangle's B-rep face and each corner's (u, v),
+[scene.md](scene.md), "Exact NURBS data"), so that the page shades it from its surfaces; a shelf's parts never carry it, and
+the analysis scene never does. The scene grows 2.5 to 5 times (wall bracket 19 to 98 KB, vine column 224 to 564 KB). A
+view mesh kept for a view (`KeptScenes`) is taken again only at the same tolerance, and with the same `meshes.brep`. One case is
 left: a page that holds a view scene and asks with a profile that sends the analysis scene but no view mesh (`moving`,
 `analysis`) is told its view scene still stands when the analysis bytes are the same (`KeptScenes.viewFor`, the early
 cutoff of #315), so it keeps a view mesh of another tolerance. The shape is the same; only how finely it is meshed

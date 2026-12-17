@@ -142,9 +142,10 @@ export const DEFAULT_TIMEOUT = 600000;
 /** How many times a picture is taken again, two frames apart, before a page whose picture keeps changing is refused. */
 export const MAX_RESHOTS = 20;
 
-// the 3D view's element (the canvas's container) and the element that says "Building", per app
+// the 3D view's element (the canvas's container) and the element that says "Building", per app. The editor's is the
+// drawing's own host: what lies over it in the view (its shading menu, a card, the word "Preview") is hidden for the shot
 const APPS = {
-	editor: { view: '.view3d', status: '.readout' },
+	editor: { view: '.view3d .viewport', status: '.readout' },
 	viewer: { view: '#stage', status: '#status' },
 	playground: { view: '#view', status: '#status' },
 };
