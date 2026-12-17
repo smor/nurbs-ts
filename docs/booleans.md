@@ -126,9 +126,10 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      (`BrepBoolean.joinKept`, #556). The cut is no edge there: the face goes on across it, on the same surface, and
      the material is on the same side of the face on both sides of it, so the face that made the cut is not kept along
      it. 507's wheel (a disc less a ring less six spokes) cut each cap into 19 pieces along the ring's and the spokes'
-     outlines; each cap is now one face with six holes, and its name has no `#k`. Only the grouping of the face's
-     triangles changes: the mesh, its points and the trims are the same. Pieces of one face that are apart, or meet
-     only facing opposite ways, stay pieces (`#1`, `#2`, ...).
+     outlines; each cap is now one face with six holes, and its name has no `#k`. The solid is the same (its volume,
+     and closed as before), but the joined face is triangulated as one, so its view mesh changes: the wheel's goes from
+     650 triangles to 574. Pieces of one face that are apart, or meet only facing opposite ways, stay pieces (`#1`,
+     `#2`, ...).
 
    This handles any expression over any number of solids in one pass. `union`, `intersection` and `difference` are
    one-line wrappers, and the mug is `(body || handle) && !cavity`.
