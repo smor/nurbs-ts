@@ -56,3 +56,10 @@ export const TRIM_ZERO_DERIVATIVE = 1e-13;
  * the face's box: their ends, solved by bisection to float64's resolution, are rounded by a few units in the last place.
  */
 export const TRIM_RANGE_PAD = 1e-14;
+/**
+ * Model face names (#554): two pieces of one split face whose areas differ by less than this fraction (of the larger),
+ * or whose centroids differ along an axis by less than this fraction of the face's size (the square root of its area),
+ * are tied for their "#k" order and fall to the next key. Mirror-image pieces of the samples differ by less than 1e-4
+ * in area (the mesh, the last bits of a sum); distinct pieces by 10 % or more (measured 2026-12-17).
+ */
+export const PIECE_TIE = 1e-3;

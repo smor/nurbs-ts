@@ -1,7 +1,7 @@
 {
  "editor/samples/art-nouveau-vase.graph.json#vase": {
-  "analysis": "567cd146a20b1de2",
-  "view": "b7c937b5efa348ba",
+  "analysis": "28c4db6762a231f4",
+  "view": "5cc77274614c3dc2",
   "volume": 47879.14566115124,
   "verdict": "unproven",
   "reasons": [
@@ -88,8 +88,8 @@
   "stl": "becb7fe4460065ef"
  },
  "editor/samples/wall-bracket.graph.json#bracket": {
-  "analysis": "5bb3fee0caf82604",
-  "view": "8225b3a9578bb760",
+  "analysis": "2a60117d538dcd56",
+  "view": "b2ec4f92042125da",
   "volume": 21670.437969378196,
   "verdict": "unproven",
   "reasons": [
@@ -99,8 +99,8 @@
   "stl": "7b5f00e2110b6390"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel": {
-  "analysis": "54e56e5f4b7eac97",
-  "view": "0740e64cb8fd56bb",
+  "analysis": "f6edfc75c3d127a3",
+  "view": "cedf23ca10dc2f31",
   "volume": 12232.642207470362,
   "verdict": "unproven",
   "reasons": [
@@ -110,8 +110,8 @@
   "stl": "ba1053c60c69a041"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel-overlap": {
-  "analysis": "ed80f0920c7b9e91",
-  "view": "4fe370a073d0c4be",
+  "analysis": "42c0e961d34a7e89",
+  "view": "facc4d772e5f4f12",
   "volume": 12235.306293520885,
   "verdict": "unproven",
   "reasons": [
@@ -121,8 +121,8 @@
   "stl": "247948f274ed1e89"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#wheel": {
-  "analysis": "6b87fff455785cf1",
-  "view": "1b8dc0eedde53569",
+  "analysis": "267ca4b436537c5e",
+  "view": "fd64a93a35fa1cd0",
   "volume": 12105.490671539343,
   "verdict": "unproven",
   "reasons": [
@@ -176,8 +176,8 @@
   "stl": "df2fecbd1bdc41e3"
  },
  "test/fixtures/507/C-operand-order.graph.json#flange-tube": {
-  "analysis": "5f7710d6292d3ac7",
-  "view": "51f9437b6d9f3641",
+  "analysis": "430af654ba3438f8",
+  "view": "40d7e4b4a88aab14",
   "volume": 4137.654285652716,
   "verdict": "unproven",
   "reasons": [
@@ -198,8 +198,8 @@
   "stl": "3d0a971da1636b6c"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-2": {
-  "analysis": "718f13c5dca4f999",
-  "view": "2e8f50ab190ccfe9",
+  "analysis": "b6a3c89a0ef3fdc1",
+  "view": "2c3cd3a17db46225",
   "volume": 19417.26857799828,
   "verdict": "unproven",
   "reasons": [
@@ -209,8 +209,8 @@
   "stl": "41ebea407e79c4ae"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-4": {
-  "analysis": "5cb9bbd072ec9821",
-  "view": "1fbc8d184fd1d1f6",
+  "analysis": "407c592f2e118af6",
+  "view": "8afe508742cdbf63",
   "volume": 15760.430547357893,
   "verdict": "unproven",
   "reasons": [
@@ -220,8 +220,8 @@
   "stl": "be99f9d47c24fbef"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-6": {
-  "analysis": "e40d1f69741bf240",
-  "view": "809aeacfedd992f3",
+  "analysis": "fe0956d06de94e54",
+  "view": "6082d59033a37f53",
   "volume": 12103.562334160237,
   "verdict": "unproven",
   "reasons": [
@@ -242,8 +242,8 @@
   "stl": "b86196cd215dd98b"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-6": {
-  "analysis": "6cd68ed8db1fece1",
-  "view": "431c12a922ef42d1",
+  "analysis": "4c2b296729dc7eea",
+  "view": "e70b7dd2a09ed8e3",
   "volume": 14623.587552253766,
   "verdict": "unproven",
   "reasons": [
