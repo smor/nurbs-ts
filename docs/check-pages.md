@@ -43,6 +43,7 @@ see. The owner approves it on the issue. The check page is then built to show ex
      "finding": "What was seen, in two or three plain sentences.",
      "notChecked": [ "Each thing that was not checked, one per item." ],
      "verdict": "The reviewer agent's verdict: pass, or the blocking findings and how they were fixed.",
+     "coderabbit": "Optional: why this change deserves CodeRabbit's review, when the builder suggests it.",
      "gate": "What else ran and what did not, for example: gate:full was not run.",
      "howToTry": { "intro": "On your Mac, from the repository:", "commands": "git pull\nnpm run editor", "then": "Open … and you should see …" },
      "labels": { "tube": "Tube on the shared curve" },
@@ -106,6 +107,15 @@ So the order is: push the branch and open the pull request (as a draft if the pa
 A check page is built with `npm run check-page`. When a change needs a band the template lacks, add the band to
 `page.html` behind an option (a `<!--name-->` block, with a `data-toc` name) rather than writing a one-off page script:
 a one-off page has no header links, no contents and none of the checks the builder makes.
+
+### CodeRabbit, suggested at the top
+
+CodeRabbit reviews only a pull request labelled `coderabbit` (`.coderabbit.yaml`; the owner's decision, 2026-12-17). The
+owner sets the label; the builder suggests it when the change deserves a second opinion from another model: kernel
+numerics, an intersection, a Boolean or a fillet, a tolerance, a gate, or a change it is unsure of. A suggestion is
+given twice, at the top of both places the owner reads: the pull request's second line (the template's 🐇 line), and the
+texts' `"coderabbit"` value, which the page shows just below its issue line, framed, with a link to the pull request.
+Without a suggestion, the template's line is deleted and the page shows nothing.
 
 ## The parts viewer (#427)
 
