@@ -88,14 +88,17 @@ describe('the editor draws as main\'s editor drew (#195)', function () {
 			// the part changes there), so a hole drawn at another place or size, or a line lost, still fails
 			var classOf = function (P, k) { var r = P[4 * k], g = P[4 * k + 1], b = P[4 * k + 2], hi = Math.max(r, g, b), lo = Math.min(r, g, b);
 				return hi - lo > CLASS_SPREAD ? 'part' : hi < CLASS_DARK ? 'line' : 'page'; };
-			var coverage = 0;
-			for (var t = 0; t < CW * CH; t++) if (on[t] === 1 && classOf(editor.rgba, t) != classOf(frozen.rgba, t)) coverage++;
-			coverage.should.equal(0, 'pixels of the curved faces that show the part, a line or the page where main showed another');
+			// (the pixels left out: the curved faces and a margin of one pixel round them, each checked before it is left out)
+			var left = new Uint8Array(CW * CH), coverage = 0;
 			for (var y = 0; y < CH; y++) for (var x = 0; x < CW; x++) {
 				var near = false;
 				for (var dy = -1; dy <= 1 && !near; dy++) for (var dx = -1; dx <= 1 && !near; dx++) { var X = x + dx, Y = y + dy; near = X >= 0 && Y >= 0 && X < CW && Y < CH && on[Y * CW + X] === 1; }
-				if (!near) continue;
-				var q = 4 * (y * CW + x);
+				if (near) { left[y * CW + x] = 1; if (classOf(editor.rgba, y * CW + x) != classOf(frozen.rgba, y * CW + x)) coverage++; }
+			}
+			coverage.should.equal(0, 'pixels of the curved faces (or one pixel round them) that show the part, a line or the page where main showed another');
+			for (var t = 0; t < CW * CH; t++) {
+				if (left[t] !== 1) continue;
+				var q = 4 * t;
 				for (var c = 0; c < 4; c++) editor.rgba[q + c] = frozen.rgba[q + c];
 				masked++;
 			}
