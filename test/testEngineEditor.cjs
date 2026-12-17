@@ -1,3 +1,4 @@
+// gate:fast draws: editor/worker.ts editor/main.tsx test/fixtures/engine-meshes.json
 var should = require('should');
 var fs = require('fs');
 var path = require('path');
@@ -63,7 +64,9 @@ describe("the editor's worker entry on the engine (editor/worker.ts)", function 
 	});
 
 	// both tests take well over the 3 s that makes a test @slow (#486: the STL files 35 s on four worker threads, the looks
-	// 12 s, alone in a 4-core cloud container on 2026-12-17), so they run every night and when a change touches this spec
+	// 12 s, alone in a 4-core cloud container on 2026-12-17), so they run every night, and in gate:fast when a change
+	// touches this spec, a source file it names, or a path of its `gate:fast draws:` line (the worker entry, the page's
+	// request in editor/main.tsx, the baseline)
 	it("saves each output's STL file with the bytes the editor saved before the move @slow", async function () {
 		var keys = Object.keys(BASELINE).filter(function (k) { return BASELINE[k].stl != null; });
 		var compared = 0;
