@@ -5,6 +5,7 @@ var path = require('path');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
 var perf = require('./support/perf.cjs');
+var hash = require('./support/engineHash.cjs');
 var Graph = lib.Graph;
 
 // Graph documents from the 507 project (Brown's 507 Mechanical Movements) that once failed: each output builds into a
@@ -417,5 +418,75 @@ describe("507 regressions (test/fixtures/507)", function () {
 		// a lever's bore on a bored ring's: the lever's rim, a small arc of a long solid, sampled by its turn as well as
 		// its length, as finely as the branches along it (Manifold's volume, to its polygons)
 		closes('R', 5229.877, 5e-3);
+	});
+	// #556: the pieces of one face of the result are its real faces. The wheel's caps, cut by the ring's and the spokes'
+	// outlines that were subtracted from each other, are each one face with six holes; and operands far away (boxes of
+	// 4 mm at x = 100 + 10 i, touching nothing) change neither the pieces nor their names. Past 16 operands, the active
+	// zones were dropped, every pair of faces was intersected, and the caps came out in 25 pieces instead of 19.
+	function farBoxes(n) {
+		var d = read('A'), last = '@wheel';
+		for (var i = 0; i < n; i++) {
+			d.nodes['a' + i + 'S'] = { type : 'primitive/box', in : { width : 4, depth : 4, height : 4 } };
+			d.nodes['a' + i] = { type : 'transform/move', in : { of : '@a' + i + 'S', x : 100 + 10 * i, y : 0, z : 0 } };
+			d.nodes['u' + i] = { type : 'boolean/union', in : { a : '@a' + i, b : last } }; last = '@u' + i;
+		}
+		d.outputs = { far : last };
+		return new Graph().evaluate(d, { output : 'far' });
+	}
+	// the mesh edges (welded ids "a,b", a < b) of each face of a result, and whether two pieces of one face share one:
+	// two faces of the result whose names are equal before "#k" and that come from the same face of the same operand
+	// (r.result.faces[f].solid and .face), meeting along a seam that is no edge of the solid. The two halves of a side
+	// round a circle (#122, docs/formats.md) are two faces of their operand by design, joined by an edge of the B-rep,
+	// with one name: they are not pieces of one face, and may meet
+	function piecesMeet(r) {
+		var at = new Map(), meet = [], leaf = function (f) { return r.result.faces[f].solid + ':' + r.result.faces[f].face; };
+		r.result.mesh.triangles.forEach(function (t, k) {
+			var f = r.result.faceOf[k], base = r.faceNames[f].replace(/#[0-9]+$/, '');
+			for (var e = 0; e < 3; e++) {
+				var a = t[e], b = t[(e + 1) % 3], key = a < b ? a + ',' + b : b + ',' + a, o = at.get(key);
+				if (o == null) at.set(key, f);
+				else if (o != f && r.faceNames[o].replace(/#[0-9]+$/, '') == base && leaf(o) == leaf(f)) meet.push(r.faceNames[o] + ' | ' + r.faceNames[f]);
+			}
+		});
+		return meet;
+	}
+
+	it('A: the wheel\'s caps are one face each, whatever is added far away (#556) @slow', function () {
+		var box = 4 * 4 * 4, names = null;
+		[0, 8, 9, 16].forEach(function (n) {
+			var r = farBoxes(n);
+			r.result.report.manifold.closedManifold.should.be.true();
+			r.result.report.volume.should.be.approximately(wheel + n * box, 5e-3 * wheel);
+			// one face per cap, the side whole, and the ring's faces in their six pieces between the windows
+			var count = function (p) { return r.faceNames.filter(function (f) { return f.split('#')[0] == p; }).length; };
+			[count('disc.start cap'), count('disc.end cap'), count('disc.tube')].should.eql([1, 1, 1], n + ' boxes');
+			r.faceNames.should.containEql('disc.start cap');
+			piecesMeet(r).should.eql([], n + ' boxes');
+			// each cap with its six windows: seven loops, the outer rim and one around each window
+			var cap = r.result.faces[r.faceNames.indexOf('disc.start cap')];
+			cap.loops.length.should.equal(7);
+			// the wheel's own names, the same with or without the boxes
+			var own = r.faceNames.filter(function (f) { return !/^a[0-9]+\//.test(f); }).sort();
+			if (names == null) names = own; else own.should.eql(names, n + ' boxes');
+		});
+	});
+
+	// every output the editor's baseline holds (test/fixtures/engine-meshes.json, test/support/engineHash.cjs): each
+	// sample of editor/samples and its ceramics, the parts of test/fixtures/507, formats and export-open, whose faces this
+	// change renamed
+	it('no two pieces of one face meet along a seam, in any sample or fixture (#556) @slow', function () {
+		var root = path.join(__dirname, '..');
+		hash.KEYS.length.should.be.above(30);
+		hash.KEYS.forEach(function (key) {
+			var at = key.indexOf('#'), file = key.slice(0, at), o = key.slice(at + 1);
+			var resolve = function (use) { return JSON.parse(fs.readFileSync(path.join(root, path.dirname(file), use), 'utf8')); };
+			var r = new Graph().evaluate(JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')), { output : o, resolve : resolve });
+			piecesMeet(r).should.eql([], key);
+		});
+		// the sketched plate's hole is #122's two halves: two faces of one name that meet, not pieces of one face
+		var plate = new Graph().evaluate(JSON.parse(fs.readFileSync(path.join(root, 'editor/samples/sketched-plate.graph.json'), 'utf8')), { output : 'plate' });
+		var halves = plate.faceNames.map(function (n, f) { return n == 'plate.sk.hole' ? f : -1; }).filter(function (f) { return f >= 0; });
+		halves.length.should.equal(2);
+		plate.result.faces[halves[0]].face.should.not.equal(plate.result.faces[halves[1]].face);
 	});
 });

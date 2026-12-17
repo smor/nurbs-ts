@@ -123,6 +123,8 @@ async function run(argv, log) {
 		const st = await selfTest(s, root, settings);
 		const row = await measureSample(s, { roots: { before, after: root } }, settings);
 		const v = verdict(row, st);
+		// a before build that cannot draw the sample times an empty answer (#461): no hint from that
+		if (row.beforeDraws && !row.beforeDraws.ok) { log(`not read: ${s.title} (the before build does not draw it: ${row.beforeDraws.why})`); continue; }
 		log(`${s.title}: ${pct(row.added)} balanced (${orderLine(row.orders)}); self-test ±${(100 * spreadOf(st)).toFixed(2)}%${st.ok ? '' : ' (failed: the machine is noisy, read nothing into it)'}; ${v.slower ? 'LOOKS SLOWER' : 'not slower'}`);
 	}
 	log(`done in ${Math.round((Date.now() - t0) / 1000)} s. A hint only: the nightly table on main is the verdict (docs/check-pages.md, "Speed is proven every night")`);

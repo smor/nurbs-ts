@@ -64,6 +64,7 @@ th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8p
 td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.chg{background:var(--chg);color:var(--bad);font-weight:600}
+.ask{border:2px solid #e8590c;border-radius:8px;padding:10px 14px;font-weight:600;max-width:62ch}
 .warn{border-left:3px solid var(--bad);padding:6px 0 6px 12px;color:var(--bad);font-weight:600}
 .diff{display:block;font-size:13px;font-weight:400}
 .yes{color:var(--ok);font-weight:600;white-space:nowrap}
@@ -94,6 +95,7 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
 <header class="band">
   <h1 id="title"></h1>
   <p class="issues" id="issues"></p>
+  <p class="ask" id="coderabbit" hidden></p>
   <nav class="toc" id="toc" aria-label="Contents"><ol id="toc-list"></ol></nav>
   <p class="lead" id="finding"></p>
   <p class="meta" id="meta"></p>
@@ -241,6 +243,14 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
   <p class="meta" id="speed-meaning"></p>
 </section>
 <!--/speed-->
+<!--opening-->
+<section class="band" id="opening-band" data-toc="Opening">
+  <h2>Opening a sample, end to end</h2>
+  <p id="opening-lead"></p>
+  <div class="scroll"><table class="stack" id="opening-table"><thead><tr><th>Sample</th><th>Moment</th><th class="n">Before</th><th class="n">After</th><th class="n">Change</th></tr></thead><tbody id="opening-body"></tbody></table></div>
+  <p class="meta" id="opening-meaning"></p>
+</section>
+<!--/opening-->
 <!--times-->
 <section class="band" id="times-band" data-toc="Speed in the browser">
   <h2>Speed in the browser: from an edit to the redrawn picture</h2>
@@ -657,11 +667,13 @@ const sp = x => ms(x.median) + ' (' + ms(x.p25) + ' to ' + ms(x.p75) + ')';
 const kb = n => n < 1024 ? n.toFixed(0) + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(2) + ' MB';
 const tick = (ok, why) => ok ? el('span', { className: 'yes', textContent: '\u2713' }) : el('span', {}, el('span', { className: 'no', textContent: '\u2717' }), why ? el('span', { className: 'diff', textContent: why }) : '');
 const orders = o => [ [ 'before first', o.beforeFirst ], [ 'after first', o.afterFirst ] ].map(([ n, x ]) => el('span', { className: 'diff', textContent: n + ' (' + x.runs + ' runs): ' + ms(x.before) + ' \u2192 ' + ms(x.after) + ' ms, ' + (x.added >= 0 ? '+' : '') + pct(x.added) }));
-const timed = rows.filter(r => r.edit !== null), over = timed.filter(r => !r.addedOk), notTimed = rows.filter(r => r.edit === null);
+// a row whose before build drew nothing has no verdict (#461): its before time is an empty answer, not work
+const blind = r => r.beforeDraws != null && !r.beforeDraws.ok, whyBlind = r => 'no verdict: the before build ' + S.before.short + ' does not draw this sample (' + r.beforeDraws.why + ')';
+const timed = rows.filter(r => r.edit !== null && !blind(r)), over = timed.filter(r => !r.addedOk), notTimed = rows.filter(r => r.edit === null || blind(r));
 const sign = x => (x >= 0 ? '+' : '') + pct(x), T = S.selfTest;
 const selfTest = T ? 'Before any verdict, the self-test timed the after build against itself, as two builds are timed, on each sample whose edit takes under a second; each order must read within ' + pct(T.tol) + ' of 0% for the table to give verdicts. It read: ' + T.rows.map(t => '"' + t.title + '" ' + sign(t.beforeFirst) + ' with the first copy first, ' + sign(t.afterFirst) + ' with the second first (' + t.runs + ' runs)').join('; ') + '.' : '';
 $('speed-lead').textContent = 'Measured in Node, on ' + S.machine.cpu + ' (' + S.machine.cores + ' cores, Node ' + S.machine.node + '), the engine as the editor drives it: one engine per sample and build, each build in a Node process of its own, kept across edits, from sending an edited document to receiving the reply that redraws the picture (the result, or the shelf for a document with a shelf view). Each row is the median of ' + S.runs + ' runs (after ' + S.warmups + ' discarded), with the 25th to 75th percentile in brackets; each run edits the document to a value never evaluated before, and the builds take turns, before then after and after then before, each first in half of the runs, so that drift falls on both. Before is ' + S.before.short + ' (main before the scene), after is ' + S.commit.short + '. The verdict is what the after build adds to the edit, balanced over the order the builds ran in: the median of the paired differences (after minus before, run by run) of the runs where the before build ran first, and the same of the runs where the after build ran first, averaged, over the before median, at most ' + pct(S.limit) + '. Each order\'s own medians are shown under the verdict: they should agree, and when they do not, the order the builds ran in moved the times. Both builds\' processes run ' + (S.gc === 'v8' ? 'V8\'s own garbage collection schedule' : 'V8\'s predictable garbage collection schedule' + (S.gc === 'single' ? ', on one thread' : '') + ', which follows the allocations and not the clock') + '; the tool pauses ' + S.pause + ' ms before each edit of either build, and splits each sample\'s runs over ' + S.processes + ' pair' + (S.processes === 1 ? '' : 's') + ' of new processes, since two processes of one build can differ in speed for their whole life (see docs/check-pages.md, How speed is measured). ' + selfTest + ' Beside it, for information, the scene\'s share is measured inside each run: the time spent building the glTF scene (the edges, the split per face and its normals, the corners whose exact normal is not their vertex\'s, the glTF JSON and its buffer), over the rest of that same run\'s time, balanced the same way (the mean of the two orders\' medians), with the 25th to 75th percentile of all runs in brackets. ' +
-  (over.length ? over.length + ' of ' + timed.length + ' samples are over ' + pct(S.limit) + ': ' + over.map(r => r.title).join('; ') + '.' : 'All ' + timed.length + ' timed samples are at most ' + pct(S.limit) + '.') + (notTimed.length ? ' Not timed: ' + notTimed.map(r => r.title + ' (' + r.reason + ')').join('; ') + '.' : '');
+  (over.length ? over.length + ' of ' + timed.length + ' samples are over ' + pct(S.limit) + ': ' + over.map(r => r.title).join('; ') + '.' : 'All ' + timed.length + ' timed samples are at most ' + pct(S.limit) + '.') + (notTimed.length ? ' Not timed: ' + notTimed.map(r => r.title + ' (' + (blind(r) ? whyBlind(r) : r.reason) + ')').join('; ') + '.' : '');
 const heads = [ 'Sample', 'Before, ms', 'After, ms', 'After minus before, ms', 'Added to the edit', 'The scene\'s own share', 'Bytes handed over, before', 'Bytes handed over, after', 'Handed over, not cloned' ];
 $('speed-table').querySelector('thead tr').append(...heads.map((h, i) => el('th', { className: i && i < 8 ? 'n' : '', textContent: h })));
 const body = $('speed-table').querySelector('tbody');
@@ -669,7 +681,7 @@ const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...k
 rows.forEach(r => {
   const tr = el('tr');
   tr.append(cell(heads[0], '', r.title, r.edit === null ? '' : el('span', { className: 'diff', textContent: 'edits ' + r.edit.path + (r.edit.given ? ' (named by hand, ' + (typeof r.edit.base === 'string' ? 'its first number' : 'a number') + ')' : '') })));
-  if (r.edit === null) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: r.reason })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
+  if (r.edit === null || blind(r)) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: r.edit === null ? r.reason : whyBlind(r) })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
   tr.append(cell(heads[1], 'n', sp(r.before)), cell(heads[2], 'n', sp(r.after)),
     cell(heads[3], 'n', ms(r.diff) + ' (' + (r.diff >= 0 ? '+' : '') + pct(r.diff / r.before.median) + ')', el('span', { className: 'diff', textContent: 'pairs: ' + sp(r.pairDiff) })),
     cell(heads[4], r.addedOk ? '' : 'chg', el('span', {}, (r.added >= 0 ? '+' : '') + pct(r.added) + ' '), tick(r.addedOk, r.addedOk ? '' : 'over ' + pct(S.limit)), ...orders(r.orders)),
@@ -830,6 +842,32 @@ for (const p of R.pairs) {
 }
 </script>
 <!--/rule-demo-->
+<!--opening-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const O = D.opening, words = { first: 'first piece', built: 'all built', firstSharp: 'first piece sharp', sharp: 'all sharp' };
+const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
+const runs = n => n + ' fresh process' + (n === 1 ? '' : 'es');
+$('opening-lead').textContent = 'Each sample opened by the editor\'s engine, every output asked at once, in fresh processes: the build ' + O.after.short + (O.before ? ' against ' + O.before.short + ', the order alternating' : '') + '. The times run from the request to each reply.';
+$('opening-meaning').textContent = 'First piece: the first output on screen (its analysis mesh). All built: every output built. First piece sharp: the first view mesh, which the engine sends only once all are built. All sharp: every view mesh. These are read, not judged: no verdict comes from them; a change in red is slower after.';
+const body = $('opening-body');
+const td = (l, cls, t) => { const c = el('td', { className: cls, textContent: t }); c.dataset.l = l; return c; };
+for (const r of O.rows) {
+  if (r.refused) { const tr = el('tr'); tr.append(td('Sample', '', r.title), td('Moment', '', 'no reading: ' + r.refused), td('Before', 'n', '\u2014'), td('After', 'n', '\u2014'), td('Change', 'n', '\u2014')); body.append(tr); continue; }
+  for (const k of Object.keys(words)) {
+    const a = r.after.median[k], b = r.before ? r.before.median[k] : null, ch = b === null ? null : (a - b) / b;
+    const tr = el('tr');
+    tr.append(td('Sample', '', k === 'first' ? r.title + ' (' + r.after.outputs + ' outputs' + (r.after.failed.length ? ', ' + r.after.failed.length + ' failed' : '') + '; ' + runs(r.after.runs) + ')' : ''), td('Moment', '', words[k]),
+      td('Before', 'n', b === null ? '\u2014' : sec(b)), td('After', 'n', sec(a)), td('Change', 'n' + (ch !== null && ch > 0 ? ' chg' : ''), ch === null ? '\u2014' : (ch >= 0 ? '+' : '') + (100 * ch).toFixed(1) + '%'));
+    body.append(tr);
+  }
+}
+}
+</script>
+<!--/opening-->
 <!--same-twice-->
 <script>
 {
@@ -866,6 +904,13 @@ if (pr) {
   $('title').append(' ', el('a', { className: 'pr', href: 'https://github.com/' + repo + '/pull/' + pr.number, textContent: '(#' + pr.number + ')', title: 'Pull request #' + pr.number + ': ' + (pr.title || '') }));
   document.title = (X.title || 'Check page') + ' (#' + pr.number + ')';
 } else $('title').append(' ', el('span', { className: 'pr none', textContent: '(no pull request yet)' }));
+// CodeRabbit is kept for the pull requests that matter (the owner's decision, 2026-12-17): when the builder suggests it,
+// the reason is shown at the top, with what to do; the owner decides by adding the label
+if (X.coderabbit) {
+  $('coderabbit').hidden = false;
+  $('coderabbit').append('\u{1F407} CodeRabbit suggested: ' + X.coderabbit + ' To ask for its review, add the label "coderabbit" to the pull request' + (pr ? ' ' : '.'));
+  if (pr) $('coderabbit').append(el('a', { href: 'https://github.com/' + repo + '/pull/' + pr.number, textContent: '#' + pr.number }), '.');
+}
 const issues = repo && Array.isArray(L.issues) ? L.issues.filter(i => num(i.number)) : [];
 if (issues.length === 0) $('issues').hidden = true;
 issues.forEach((i, k) => {
