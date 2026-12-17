@@ -7,6 +7,11 @@
 // workers), the failures it had recorded are printed, and each spec file that had not finished is run again on its own
 // without --parallel, under the same watch, so that its failure is printed in full or the file that hangs is named. A run
 // that was stopped fails, whatever the reruns give.
+//
+// Before its first sign of life (text printed or a test finished), a run is still starting: mocha loads its config and
+// the spec files, which on a busy machine can take longer than a short quiet limit (#309: a serial rerun's start-up went
+// past the watchdog test's 1.5 s at a load average of 24). The start-up has its own limit, `startMs`, which defaults to
+// `idleMs`, so that a test can keep a short quiet limit without counting a slow start-up as a hang.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
@@ -28,10 +33,11 @@ const FORWARDED = [ 'SIGINT', 'SIGTERM', 'SIGHUP' ];
 const sleep = ms => new Promise(res => setTimeout(res, ms));
 
 // runs `cmd argv` in its own process group, its output passed through; resolves with its exit code, or with null and
-// `hung` when it was quiet for `idleMs` (the group is then killed). `progress` is the file the hooks append to.
+// `hung` when it was quiet for `idleMs` after its first sign of life, or for `startMs` before it (the group is then
+// killed); `quietMs` is the limit that ran out. `progress` is the file the hooks append to.
 // The group is the run's own (so that a hung run is killed with all its workers), which also means it does not die with
 // the gate: a signal that ends the gate is passed on to the group, and whatever ends the gate kills the group.
-function watch(cmd, argv, { env = {}, idleMs, progress }) {
+function watch(cmd, argv, { env = {}, idleMs, startMs, progress }) {
 	return new Promise(resolve => {
 		const child = spawn(cmd, argv, { stdio : [ 'ignore', 'pipe', 'pipe' ], detached : true, env : { ...process.env, ...env, GATE_PROGRESS : progress } });
 		let closed = false;
@@ -40,23 +46,26 @@ function watch(cmd, argv, { env = {}, idleMs, progress }) {
 		const onSignal = sig => { killGroup(sig); process.exit(128 + os.constants.signals[sig]); };
 		process.on('exit', onExit);
 		for (const s of FORWARDED) process.on(s, onSignal);
-		let last = Date.now(), seen = 0, hung = false;
-		child.stdout.on('data', d => { last = Date.now(); process.stdout.write(d); });
-		child.stderr.on('data', d => { last = Date.now(); process.stderr.write(d); });
+		let last = Date.now(), seen = 0, hung = false, alive = false;
+		// mocha's reporter prints a blank line as the run starts, before any spec file is loaded: only printed text is a
+		// sign of life
+		const live = text => { alive = alive || text.trim() !== ''; last = Date.now(); };
+		child.stdout.on('data', d => { live(String(d)); process.stdout.write(d); });
+		child.stderr.on('data', d => { live(String(d)); process.stderr.write(d); });
 		const timer = setInterval(() => {
 			const n = progressLines(progress).length;
-			if (n !== seen) { seen = n; last = Date.now(); }
-			if (Date.now() - last < idleMs) return;
+			if (n !== seen) { seen = n; alive = true; last = Date.now(); }
+			if (Date.now() - last < (alive ? idleMs : startMs)) return;
 			hung = true;
 			clearInterval(timer);
 			killGroup('SIGKILL');
-		}, Math.min(5000, Math.max(100, idleMs / 10)));
+		}, Math.min(5000, Math.max(100, Math.min(idleMs, startMs) / 10)));
 		child.on('close', code => {
 			closed = true;
 			clearInterval(timer);
 			process.off('exit', onExit);
 			for (const s of FORWARDED) process.off(s, onSignal);
-			resolve({ code : hung ? null : code, hung });
+			resolve({ code : hung ? null : code, hung, quietMs : alive ? idleMs : startMs });
 		});
 	});
 }
@@ -86,28 +95,30 @@ function progressLines(file) {
  *   without --parallel
  * @param {object} [o.env] added to the environment
  * @param {number} [o.idleMs] the quiet time that stops a run (default `IDLE_LIMIT_MS`)
+ * @param {number} [o.startMs] the quiet time that stops a run before its first output or finished test, while mocha
+ *   starts (default `idleMs`)
  * @returns {Promise<{ ok: boolean, hung: boolean, code: number | null, unfinished: Array<string> }>}
  */
-export async function runWatched({ label, cmd, argv, files, rerun, env = {}, idleMs = IDLE_LIMIT_MS }) {
+export async function runWatched({ label, cmd, argv, files, rerun, env = {}, idleMs = IDLE_LIMIT_MS, startMs = idleMs }) {
 	const dir = mkdtempSync(path.join(tmpdir(), 'gate-'));
 	try {
 		const progress = path.join(dir, 'progress.jsonl');
-		const r = await watch(cmd, argv, { env, idleMs, progress });
+		const r = await watch(cmd, argv, { env, idleMs, startMs, progress });
 		if (!r.hung) return { ok : r.code === 0, hung : false, code : r.code, unfinished : [] };
 
 		const lines = progressLines(progress);
 		const done = new Set(lines.filter(l => l.done).map(l => path.resolve(l.done)));
 		const failed = lines.filter(l => l.failed);
 		const unfinished = files.filter(f => !done.has(path.resolve(f)));
-		console.log(`\n${label}: STOPPED: nothing printed and no test finished for ${Math.round(idleMs / 1000)} s (the run hung, test/README.md "When a run hangs").`);
+		console.log(`\n${label}: STOPPED: nothing printed and no test finished for ${Math.round(r.quietMs / 1000)} s (the run hung, test/README.md "When a run hangs").`);
 		for (const f of failed) console.log(`${label}: failed before it stopped: ${path.relative(process.cwd(), f.failed)}: ${f.title}\n    ${f.message.split('\n').join('\n    ')}`);
 		console.log(`${label}: ${unfinished.length} spec file(s) had not finished: ${unfinished.map(f => path.relative(process.cwd(), f)).join(' ') || 'none'}`);
 		for (const f of unfinished) {
 			const rel = path.relative(process.cwd(), f);
 			console.log(`${label}: running ${rel} on its own, without --parallel`);
 			const [ c, a ] = rerun(f);
-			const one = await watch(c, a, { env, idleMs, progress : path.join(dir, 'rerun.jsonl') });
-			console.log(`${label}: ${rel} ${one.hung ? `HUNG on its own too (nothing for ${Math.round(idleMs / 1000)} s): stopped` : one.code === 0 ? 'passed on its own' : 'FAILED on its own (above)'}`);
+			const one = await watch(c, a, { env, idleMs, startMs, progress : path.join(dir, 'rerun.jsonl') });
+			console.log(`${label}: ${rel} ${one.hung ? `HUNG on its own too (nothing for ${Math.round(one.quietMs / 1000)} s): stopped` : one.code === 0 ? 'passed on its own' : 'FAILED on its own (above)'}`);
 		}
 		return { ok : false, hung : true, code : null, unfinished };
 	} finally {
