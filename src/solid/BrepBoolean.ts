@@ -132,7 +132,13 @@ export interface BooleanResult {
 // A face's part that may be on a Boolean's boundary (`BrepBoolean.activeBoxes`): its box; the box of the part that
 // does not lie on faces of earlier operands (`own`); and the faces of earlier operands the rest lies on (`by`,
 // "operand:face").
-type ActiveFace = { min : Point, max : Point, own : { min : Point, max : Point }, by : Set<string> };
+type Box = { min : Point, max : Point };
+// a group of nearby kept triangles of a face's mesh: their box (grown by the operand's margin) and the triangles
+type Part = Box & { tris : Array<{ lo : Point, hi : Point, P : [Point, Point, Point] }> };
+// (`parts` and `ownParts`: the same, split into a few groups of nearby triangles, and `margin`, how far the face's mesh
+// may be from the face: two faces pair only where triangles of theirs come within both margins of each other, not
+// where only their boxes meet, as the slanted side faces of two neighbouring windows' sectors do, #535)
+type ActiveFace = { min : Point, max : Point, own : Box, by : Set<string>, parts : Array<Part>, ownParts : Array<Part>, margin : number };
 
 export class BrepBoolean {
 
@@ -237,7 +243,7 @@ export class BrepBoolean {
                 if (!BrepBoolean.boxesOverlap( BrepSolid.faceBox( fa ), BrepSolid.faceBox( fb ), weldTol )) return;
                 const A = active == null ? null : BrepBoolean.activeFace( active, i, ia ), B = active == null ? null : BrepBoolean.activeFace( active, j, ib );
                 if (A != null && B != null) {
-                    if (!BrepBoolean.boxesOverlap( A, B )) { facePairs.skipped++; return; }
+                    if (!BrepBoolean.partsOverlap( A.parts, B.parts, A.margin + B.margin )) { facePairs.skipped++; return; }
                     // a face whose part that may be on the boundary lies, near the other face, all on faces of earlier
                     // operands (they keep the regions there): its branch with the other face lies on theirs, which
                     // they find (each of them is split where the later one matters). Unless the other face is of one
@@ -2512,32 +2518,46 @@ export class BrepBoolean {
         };
         return solids.map( (s, L) => s.faces.map( (f, fi) => {
             const t = faceMeshes[L][fi];
-            const out : ActiveFace = { ...empty(), own : empty(), by : new Set<string>() };
+            const out : ActiveFace = { ...empty(), own : empty(), by : new Set<string>(), parts : [], ownParts : [], margin : margin[L] ?? 0 };
             onLower = new Map<number, Map<number, { face : number, uv : UV }>>();
             sides = new Map<string, boolean>();
             const tri = t.triangles.map( x => {
                 const P = x.map( k => t.points[k] );
                 return { lo : [0, 1, 2].map( c => Math.min( P[0][c], P[1][c], P[2][c] ) - margin[L] ) as Point,
-                         hi : [0, 1, 2].map( c => Math.max( P[0][c], P[1][c], P[2][c] ) + margin[L] ) as Point, x : x };
+                         hi : [0, 1, 2].map( c => Math.max( P[0][c], P[1][c], P[2][c] ) + margin[L] ) as Point, x : x,
+                         P : BrepBoolean.corners( P ) };
             } );
-            const visit = (group : typeof tri) : void => {
+            // (the triangles' tree is cut at depth PART_DEPTH: each subtree there keeps one box of its kept triangles,
+            // and one of those not covered; at most 2^PART_DEPTH boxes a face)
+            const visit = (group : typeof tri, depth : number, part : { all : Part, own : Part } | null) : void => {
                 // a fold, not `Math.min( ...array )`: a spread puts one argument per triangle on the stack (#312)
                 const lo = [0, 1, 2].map( c => group.reduce( (m, g) => Math.min( m, g.lo[c] ), Infinity ) ) as Point;
                 const hi = [0, 1, 2].map( c => group.reduce( (m, g) => Math.max( m, g.hi[c] ), -Infinity ) ) as Point;
                 if (!test( L, lo, hi )) return;
+                if (part == null && (depth == BrepBoolean.PART_DEPTH || group.length == 1)) {
+                    part = { all : { ...empty(), tris : [] }, own : { ...empty(), tris : [] } };
+                    out.parts.push( part.all ); out.ownParts.push( part.own );
+                }
                 if (group.length == 1) {
                     const box = { min : lo, max : hi };
                     BrepBoolean.grow( out, box );
-                    if (!covered( f, t, group[0].x, out.by )) BrepBoolean.grow( out.own, box );
+                    const g0 = BrepBoolean.at( group, 0 );
+                    if (g0 === undefined) return;
+                    if (part != null) { BrepBoolean.grow( part.all, box ); part.all.tris.push( g0 ); }
+                    if (!covered( f, t, g0.x, out.by )) {
+                        BrepBoolean.grow( out.own, box );
+                        if (part != null) { BrepBoolean.grow( part.own, box ); part.own.tris.push( g0 ); }
+                    }
                     return;
                 }
                 let axis = 0;
                 for (let c = 1; c < 3; c++) if (hi[c] - lo[c] > hi[axis] - lo[axis]) axis = c;
                 const sorted = group.slice().sort( (x, y) => (x.lo[axis] + x.hi[axis]) - (y.lo[axis] + y.hi[axis]) );
                 const h = sorted.length >> 1;
-                visit( sorted.slice( 0, h ) ); visit( sorted.slice( h ) );
+                visit( sorted.slice( 0, h ), depth + 1, part ); visit( sorted.slice( h ), depth + 1, part );
             };
-            if (tri.length > 0) visit( tri );
+            if (tri.length > 0) visit( tri, 0, null );
+            // (a part whose triangles are all covered has an empty own box, which meets nothing)
             return out;
         } ) );
     }
@@ -2565,7 +2585,50 @@ export class BrepBoolean {
         // (the face it lies on there meets it along no branch: the two coincide. Another face of that operand meets
         // it along that one's edge, which the branch is)
         for (const k of a.by) if (k.startsWith( String( other ) + ":" ) && k != `${ String( other ) }:${ String( otherFace ) }`) return false;
-        return !BrepBoolean.boxesOverlap( a.own, b );
+        return !BrepBoolean.partsOverlap( a.ownParts, b.parts, a.margin + b.margin );
+    }
+
+    // How deep the tree of a face's kept triangles is cut into parts (see `ActiveFace`).
+    private static readonly PART_DEPTH = 2;
+
+    // Whether some part of one list comes near some part of the other: their boxes meet, and two of their triangles
+    // come within `gap` of each other.
+    private static partsOverlap( a : ReadonlyArray<Part>, b : ReadonlyArray<Part>, gap : number ) : boolean {
+        return a.some( x => b.some( y => BrepBoolean.boxesOverlap( x, y )
+            && x.tris.some( s => BrepBoolean.boxesOverlap( { min : s.lo, max : s.hi }, y ) && y.tris.some( t => BrepBoolean.boxesOverlap( { min : s.lo, max : s.hi }, { min : t.lo, max : t.hi } )
+                && BrepBoolean.trianglesNear( s.P, t.P, gap ) ) ) ) );
+    }
+
+    // Whether triangles s and t may come within `gap` of each other: false only when some axis separates them by
+    // more than gap. The axes are the separating-axis theorem's for two triangles (Gottschalk, Lin and Manocha,
+    // "OBBTree: a hierarchical structure for rapid interference detection", SIGGRAPH 1996): both normals and the
+    // cross products of their edges. Two convex sets farther apart than gap are separated by more than gap along
+    // the direction joining their nearest points; that direction need not be among these axes, so the test is
+    // conservative (it may say near when they are not), never the other way.
+    private static trianglesNear( s : readonly [Point, Point, Point], t : readonly [Point, Point, Point], gap : number ) : boolean {
+        type V = [number, number, number];
+        const v = (p : Point) : V => [BrepBoolean.at( p, 0 ) ?? 0, BrepBoolean.at( p, 1 ) ?? 0, BrepBoolean.at( p, 2 ) ?? 0];
+        const [s0, s1, s2] = [v( s[0] ), v( s[1] ), v( s[2] )], [t0, t1, t2] = [v( t[0] ), v( t[1] ), v( t[2] )];
+        const sub = (p : V, q : V) : V => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        const cross = (p : V, q : V) : V => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+        const dot = (p : V, q : V) : number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+        const es = [sub( s1, s0 ), sub( s2, s1 ), sub( s0, s2 )], et = [sub( t1, t0 ), sub( t2, t1 ), sub( t0, t2 )];
+        const axes : Array<V> = [cross( sub( s1, s0 ), sub( s2, s1 ) ), cross( sub( t1, t0 ), sub( t2, t1 ) )];
+        for (const p of es) for (const q of et) axes.push( cross( p, q ) );
+        for (const n of axes) {
+            const len = Math.sqrt( dot( n, n ) );
+            if (len < 1e-300) continue;
+            const a = dot( n, s0 ) / len, b = dot( n, s1 ) / len, c = dot( n, s2 ) / len;
+            const d = dot( n, t0 ) / len, e = dot( n, t1 ) / len, f = dot( n, t2 ) / len;
+            if (Math.min( a, b, c ) - Math.max( d, e, f ) > gap || Math.min( d, e, f ) - Math.max( a, b, c ) > gap) return false;
+        }
+        return true;
+    }
+
+    // The first three points of a triangle's corners (a missing one repeats the first).
+    private static corners( P : ReadonlyArray<Point | undefined> ) : [Point, Point, Point] {
+        const a = BrepBoolean.at( P, 0 ) ?? [0, 0, 0];
+        return [a, BrepBoolean.at( P, 1 ) ?? a, BrepBoolean.at( P, 2 ) ?? a];
     }
 
     // Whether two boxes meet, or come within `gap` of each other.

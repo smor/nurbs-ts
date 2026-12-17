@@ -191,8 +191,15 @@ graph, cloud, 4 cores):
 
 `test/test507.cjs` holds the pairs to at most 15 per window (#537) and six windows to at most 1.25 times six times
 one (#531; about 4.5 times, 10 times before). A good part of what is left is the test of the triangles that
-lie on an earlier operand's face (corners, two points along each side, centre, each projected onto that face). Four pairs between the sectors of two windows remain, near the z axis:
-their side faces' triangles there are large enough to reach the hub, where it is undecided (#535). The branches that
+lie on an earlier operand's face (corners, two points along each side, centre, each projected onto that face).
+
+Since #535 a face keeps its kept triangles in up to four groups (the triangles' tree cut at depth 2), each with its box
+and its triangles, and two faces pair only where two of their triangles may come within both operands' margins: the
+separating-axis test of two triangles (Gottschalk, Lin and Manocha, SIGGRAPH 1996), conservative, after their boxes
+meet. The flat sides of two neighbouring windows' sectors are slanted planes whose boxes meet but whose triangles stay
+a window's gap apart: their 4 pairs (60 before #531) gave only curves on the z axis, outside both faces, and are no
+longer intersected. Six windows intersect 50 pairs (73 after #531), about a tenth faster; the meshes are the same byte
+for byte, only the recorded curve counts of five D outputs drop (`test/fixtures/boolean-baseline.json`). The branches that
 were found twice, once from the first hub and again from a later one lying on it, are found once, so the meshes of 8 of
 the 18 Boolean outputs in `test/fixtures/boolean-baseline.json` moved (507's A and D documents): all closed, their
 volumes within 6e-7 of the recorded ones. With them, `export-open/R-lever-on-bored-ring` moved in the engine and wire
