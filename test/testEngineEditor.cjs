@@ -62,7 +62,9 @@ describe("the editor's worker entry on the engine (editor/worker.ts)", function 
 		threads.forEach(function (t) { t.terminate(); });
 	});
 
-	it("saves each output's STL file with the bytes the editor saved before the move", async function () {
+	// both tests take well over the 3 s that makes a test @slow (#486: the STL files 35 s on four worker threads, the looks
+	// 12 s, alone in a 4-core cloud container on 2026-12-17), so they run every night and when a change touches this spec
+	it("saves each output's STL file with the bytes the editor saved before the move @slow", async function () {
 		var keys = Object.keys(BASELINE).filter(function (k) { return BASELINE[k].stl != null; });
 		var compared = 0;
 		// the print files take about 165 s of one core (measured alone on 2026-12-15 in a 4-core cloud container), more than
@@ -84,7 +86,7 @@ describe("the editor's worker entry on the engine (editor/worker.ts)", function 
 		compared.should.be.aboveOrEqual(29);
 	});
 
-	it("gives each output that has looks the looks the editor received before the move", async function () {
+	it("gives each output that has looks the looks the editor received before the move @slow", async function () {
 		var keys = Object.keys(BASELINE).filter(function (k) { return BASELINE[k].looks != null; });
 		var view = client.view('looks');
 		var compared = 0;
