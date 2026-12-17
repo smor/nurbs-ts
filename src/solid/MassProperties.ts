@@ -125,7 +125,7 @@ export class MassPropertiesOf {
                     }
                 }
             }
-            // a face with no loops is its whole domain (a sphere or a torus, closed on itself with no edges): its
+            // a face with no loops is its whole domain (a lone sphere or ellipsoid, closed on itself with no edges): its
             // boundary is the domain's rectangle, counter-clockwise, on which F vanishes at u0 and dv vanishes along
             // the sides of constant v, so the flux is ∫ F(u1, v) dv over the domain's v (as in `ShellBuilder.volume`)
             if (F.loops.length == 0) {

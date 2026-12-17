@@ -54,6 +54,14 @@ describe("verb.solid.MassPropertiesOf", function () {
 		[0, 0, r].forEach(function (c, k) { m.centroid[k].should.be.approximately(c, 1e-8 * r); });
 		m.principal.forEach(function (I) { near(I, 2 / 5 * V * r * r, 1e-8); });
 		[[0, 1], [0, 2], [1, 2]].forEach(function (p) { m.inertia[p[0]][p[1]].should.be.approximately(0, 1e-8 * V * r * r); });
+		// mirrored through the origin (scale -1), the face's normal turns against its parameters: the volume stays
+		// positive, and the centre of mass moves to (0, 0, -r)
+		var res2 = evaluate(g, { b : { type : 'primitive/sphere', in : { radius : r } }, s : { type : 'transform/scale', in : { of : '@b', factor : -1 } } });
+		g.shellOf(res2).faces.filter(function (f) { return !f.sameSense && f.loops.length == 0; }).should.have.length(1);
+		var m2 = g.massProperties(res2);
+		near(m2.volume, V, 1e-8);
+		near(lib.ShellBuilder.volume(g.shellOf(res2)), V, 1e-8);
+		m2.centroid[2].should.be.approximately(-r, 1e-8 * r);
 	});
 
 	it('a lone ellipsoid: 4/3 π a b c, and m (b² + c²) / 5, m (a² + c²) / 5, m (a² + b²) / 5 about its axes (#587)', function () {
