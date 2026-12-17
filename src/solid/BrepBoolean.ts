@@ -991,6 +991,14 @@ export class BrepBoolean {
         return out;
     }
 
+    // `region` sorted by decreasing `area`, as region.slice().sort( (a, b) => area( b ) - area( a ) ) sorts it (the sort is
+    // stable, and the keys compared are the same), with each area found once instead of at every comparison
+    private static largest( region : Array<number>, area : (k : number) => number ) : Array<number> {
+        const keys = region.map( area ), order = region.map( (_, i) => i );
+        order.sort( (a, b) => (keys[b] ?? NaN) - (keys[a] ?? NaN) );
+        return order.map( i => region[i] ?? -1 );
+    }
+
     // Whether a region of a face's tessellation has a vertex on a side of the face's domain.
     // The distance from p to the segment a-b.
     private static segmentDistance( p : Point, a : Point, b : Point ) : number {
@@ -1072,7 +1080,7 @@ export class BrepBoolean {
             const tri = t.triangles[k];
             return Vec.norm( Vec.cross( Vec.sub( t.points[tri[1]], t.points[tri[0]] ), Vec.sub( t.points[tri[2]], t.points[tri[0]] ) ) );
         };
-        const sample = region.slice().sort( (a, b) => area( b ) - area( a ) ).slice( 0, 3 ).map( k => {
+        const sample = BrepBoolean.largest( region, area ).slice( 0, 3 ).map( k => {
             const tri = t.triangles[k];
             const uv : UV = [(t.uv[tri[0]][0] + t.uv[tri[1]][0] + t.uv[tri[2]][0]) / 3, (t.uv[tri[0]][1] + t.uv[tri[1]][1] + t.uv[tri[2]][1]) / 3];
             return { p : BrepBoolean.eval( f.surface, uv ), n : BrepBoolean.normal( f, uv ) };
@@ -2325,7 +2333,7 @@ export class BrepBoolean {
             const tri = t.triangles[k];
             return Vec.norm( Vec.cross( Vec.sub( t.points[tri[1]], t.points[tri[0]] ), Vec.sub( t.points[tri[2]], t.points[tri[0]] ) ) );
         };
-        const sample = region.slice().sort( (a, b) => area( b ) - area( a ) ).slice( 0, 5 );
+        const sample = BrepBoolean.largest( region, area ).slice( 0, 5 );
         const centres = sample.map( k => {
             const tri = t.triangles[k];
             return Vec.mul( 1 / 3, Vec.add( t.points[tri[0]], Vec.add( t.points[tri[1]], t.points[tri[2]] ) ) );
