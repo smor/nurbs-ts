@@ -1,0 +1,1 @@
+Decides how an edge's two faces take part in the result by testing a point of the edge against the other solids' meshes (MeshBVH.contains); exactly: point-in-solid against the exact B-reps.

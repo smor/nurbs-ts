@@ -1,0 +1,1 @@
+Decides which way each face points by testing a point just off its largest triangle against the solid's tessellation (MeshBVH containsPoint); exactly: test a point off the exact face against the B-rep itself (ray against the trimmed surfaces, or winding number).

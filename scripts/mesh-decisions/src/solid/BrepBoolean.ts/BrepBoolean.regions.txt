@@ -1,0 +1,1 @@
+Splits a face into regions as connected groups of tessellation triangles that do not cross a cut; exactly: regions as the loops of trim and intersection curves in the face's domain.

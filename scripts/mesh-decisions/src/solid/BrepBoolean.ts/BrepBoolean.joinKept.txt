@@ -1,0 +1,1 @@
+Joins kept regions that share a triangle edge (by welded vertex id); exactly: join regions that share a boundary curve of the exact trim.

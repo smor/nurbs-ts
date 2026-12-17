@@ -167,6 +167,7 @@ A change is done when all of these hold:
 | Lint warnings | `config.maxLintWarnings` in `package.json` | The cap may go down, never up |
 | Coverage | `coverage` script in `package.json` | Thresholds may go up, never down |
 | Layering | `scripts/check-layers.mjs` | Allowed imports may be narrowed; widening one needs a note in `docs/packages.md` |
+| Mesh decisions | `scripts/mesh-decisions/` (`scripts/check-mesh-decisions.mjs`) | The functions that still decide with a mesh: a fix removes a file, nobody ever adds one (#570) |
 
 If a gate blocks you, fix the code. Do not lower a threshold, raise the cap, add `eslint-disable`, `@ts-ignore`,
 `as any`, `.only` or `.skip` to get past it. If a gate is genuinely wrong, change it in its own pull request
