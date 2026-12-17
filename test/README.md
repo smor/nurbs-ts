@@ -207,7 +207,10 @@ A gate ends red with the failure; it never hangs (#272). Two things hold that:
   it is done) from one that hangs. If a spec's own `afterEach` fails, mocha skips the root hook after it, so that test's
   error keeps its cycle and can still hang the run: the watchdog catches it then, as any other hang. A signal that ends
   the gate (Ctrl-C, SIGTERM, SIGHUP) is passed on to the run's process group, and the group is killed when the gate
-  exits, so a stopped gate leaves no mocha behind.
+  exits, so a stopped gate leaves no mocha behind. Until a run first prints text or finishes a test, mocha is still
+  starting, and the start-up has its own limit (`startMs`, the same 10 minutes by default): the watchdog's tests use a
+  1.5 s quiet limit, which a busy machine's mocha start-up went past (#309).
 
 `test/testGateWatchdog.cjs` runs the fixture specs of `test/fixtures/gate/` (a should.js failure, one on a large
-Float32Array, one that leaves a MessagePort open, a test that never ends) under the watchdog.
+Float32Array, one that leaves a MessagePort open, a test that never ends, one that passes a test then never ends, a file that
+loads slowly and one that never loads) under the watchdog.
