@@ -142,6 +142,10 @@ type ActiveFace = { min : Point, max : Point, own : Box, by : Set<string>, parts
 
 export class BrepBoolean {
 
+    // the most operands whose expression `activeBoxes` reads as a truth table (2^16 entries); with more, it asks the
+    // expression for each choice instead
+    private static readonly TABLE_OPERANDS = 16;
+
     // Closed blends whose contact curves on a shared face come within a tenth of the smaller radius of each other
     // (or cross) are rebuilt at 0.8 times their radius, up to six times; a pair that still cannot keep clear is left
     // sharp. Returns how many blends were made smaller, and how many dropped.
@@ -818,10 +822,8 @@ export class BrepBoolean {
             for (const x of keptRegions) for (const k of x.reg) kept.add( k );
             const drop = new Set<number>();
             for (const [j, k] of t.twins) if (kept.has( j ) && kept.has( k )) { drop.add( j ); drop.add( k ); }
-            for (const x of keptRegions) {
-                const reg = drop.size > 0 ? x.reg.filter( k => !drop.has( k ) ) : x.reg;
-                if (reg.length > 0) emitNow( reg, x.flip );
-            }
+            for (const x of BrepBoolean.joinKept( t, keptRegions.map( x => ({ reg : drop.size > 0 ? x.reg.filter( k => !drop.has( k ) ) : x.reg, flip : x.flip }) ) ))
+                if (x.reg.length > 0) emitNow( x.reg, x.flip );
         } ) );
         for (const b of blends) {
             const ids = b.points.map( p => welder.id( p ) );
@@ -2282,6 +2284,41 @@ export class BrepBoolean {
         return Array.from( groups.values() );
     }
 
+    // The kept regions of one face, those that meet along a cut with the material on the same side joined into one
+    // (#556). Such a cut is no edge of the result: the face goes on across it, on the same surface, facing the same
+    // way, and no other face of the result can meet it there (the material on either side of the face is the same on
+    // both sides of the cut, so the face that made the cut is not kept along it). Two regions meet where a triangle of
+    // each has the same two points (by welded id, which also joins them across a periodic side of the domain). Only
+    // the grouping of the face's own triangles changes: the mesh, its points and the trims stay exact as they are.
+    // The joined regions keep the order of their first one, each one's triangles in their order.
+    private static joinKept( t : FaceTessellation, kept : Array<{ reg : Array<number>, flip : boolean }> ) : Array<{ reg : Array<number>, flip : boolean }> {
+        if (kept.length < 2) return kept;
+        // (a union-find over the regions, each a root pointing to the lowest region of its group)
+        const parent = new Map<number, number>();
+        const find = (x : number) : number => { let r = x; for (let p = parent.get( r ); p !== undefined; p = parent.get( r )) r = p; if (r != x) parent.set( x, r ); return r; };
+        // each edge of a kept triangle, as "a,b" of its welded ids (a < b), to the region that has it first
+        const owner = new Map<string, { region : number, flip : boolean }>();
+        kept.forEach( (x, r) => { for (const k of x.reg) {
+            const ids = (BrepBoolean.at( t.triangles, k ) ?? []).map( v => BrepBoolean.at( t.ids, v ) ?? -1 );
+            ids.forEach( (a, e) => {
+                const b = ids[(e + 1) % ids.length] ?? a;
+                if (a == b || a < 0 || b < 0) return;
+                const key = a < b ? `${ String( a ) },${ String( b ) }` : `${ String( b ) },${ String( a ) }`;
+                const o = owner.get( key );
+                if (o == null) owner.set( key, { region : r, flip : x.flip } );
+                else if (o.region != r && o.flip == x.flip) { const p = find( o.region ), q = find( r ); if (p != q) parent.set( Math.max( p, q ), Math.min( p, q ) ); }
+            } );
+        } } );
+        const out : Array<{ reg : Array<number>, flip : boolean }> = [];
+        const at = new Map<number, { reg : Array<number>, flip : boolean }>();
+        kept.forEach( (x, r) => {
+            const root = find( r ), group = at.get( root );
+            if (group == null) { const g = { reg : x.reg.slice(), flip : x.flip }; at.set( root, g ); out.push( g ); }
+            else group.reg.push( ...x.reg );
+        } );
+        return out;
+    }
+
     // Inside/outside flags of a region against every other solid, by majority over a few of its largest triangles.
     private static classify( t : FaceTessellation, region : Array<number>, own : number, meshes : Array<MeshBVH> ) : Array<boolean> {
         const area = (k : number) => {
@@ -2368,11 +2405,11 @@ export class BrepBoolean {
     // some choice for the undecided operands makes L matter, or makes an undecided operand matter (a face that
     // coincides with another operand's, like the hub cylinders of windows cut one after another, is split along
     // that one's edges too). A pair of faces whose boxes of kept triangles miss has no branch on the result: when
-    // windows are cut one after another, the faces of different windows are not paired. Up to 16 operands (a truth
-    // table of the expression); with more, or only two, every pair whose face boxes meet is intersected.
+    // windows are cut one after another, the faces of different windows are not paired. With only two operands,
+    // every pair whose face boxes meet is intersected.
     private static activeBoxes( solids : Array<BrepSolid>, meshes : Array<MeshBVH>, meshed : Array<Array<FaceTessellation> | null>, expr : (inside : Array<boolean>) => boolean, eps : number, certified = false ) : Array<Array<ActiveFace>> | null {
         const n = solids.length;
-        if (n < 3 || n > 16) return null;
+        if (n < 3) return null;
         const empty = () => ({ min : [Infinity, Infinity, Infinity] as Point, max : [-Infinity, -Infinity, -Infinity] as Point });
         // each face's own mesh, and how far an operand's mesh may be from its exact faces: twice the largest gap
         // between a triangle's centroid and the surface at its parameters (a chord's sag peaks inside it), or a cell
@@ -2392,17 +2429,30 @@ export class BrepBoolean {
         const boxes = solids.map( s => s.boundingBox() );
         const flags = new Array<boolean>( n ).fill( false );
         const unknown : Array<number> = [];
-        // the expression's truth table, by bit mask of the operands a point is inside, and whether operand X matters
-        // for some choice of the operands in `free` (X aside), the others as in `flags`
-        const table = new Uint8Array( 1 << n );
-        const bits = new Array<boolean>( n );
-        for (let m = 0; m < table.length; m++) {
+        // whether operand X matters for some choice of the operands in `free` (X aside), the others as in `flags`. Up
+        // to TABLE_OPERANDS operands, the expression is read from its truth table, by bit mask of the operands a point
+        // is inside; with more, the table would not fit, and the expression is asked for each choice (#556: past the
+        // table, the active zones were dropped altogether, and the pieces of a face depended on operands far from it)
+        const table = n <= BrepBoolean.TABLE_OPERANDS ? new Uint8Array( 1 << n ) : null;
+        const bits = new Array<boolean>( n ).fill( false );
+        if (table != null) for (let m = 0; m < table.length; m++) {
             for (let k = 0; k < n; k++) bits[k] = ((m >> k) & 1) == 1;
             table[m] = expr( bits ) ? 1 : 0;
         }
         const matters = (X : number, free : Array<number>) : boolean => {
             const vary = free.filter( k => k != X );
             if (vary.length > 12) return true;
+            if (table == null) {
+                flags.forEach( (f, k) => { bits[k] = f && k != X && !vary.includes( k ); } );
+                for (let m = 0; m < (1 << vary.length); m++) {
+                    vary.forEach( (k, b) => { bits[k] = ((m >> b) & 1) == 1; } );
+                    bits[X] = false;
+                    const out = expr( bits );
+                    bits[X] = true;
+                    if (expr( bits ) != out) return true;
+                }
+                return false;
+            }
             let base = 0;
             for (let k = 0; k < n; k++) if (flags[k] && k != X && !vary.includes( k )) base |= 1 << k;
             const x = 1 << X;
