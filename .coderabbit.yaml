@@ -1,5 +1,5 @@
-# CodeRabbit (#296): a second opinion on every pull request, from another model than the builder's and the fresh
-# reviewer's. It reads AGENTS.md like everyone else; the strictness list below is what the routine looks for.
+# CodeRabbit (#296): a second opinion on the pull requests labelled `coderabbit` (below), from another model than the
+# builder's and the fresh reviewer's. It reads AGENTS.md like everyone else; the strictness list below is what the routine looks for.
 language: "en-US"
 tone_instructions: "Plain, direct English. Name the file and line, what is wrong and why it matters. No praise, no summary poems."
 
@@ -9,8 +9,14 @@ reviews:
   sequence_diagrams: false
   high_level_summary: true
   request_changes_workflow: false
+  # The owner's decision, 2026-12-17: CodeRabbit is kept for the pull requests that matter. It reviews only a pull
+  # request labelled `coderabbit` (the owner sets it; an agent may suggest it in the PR body), once: later pushes are
+  # not reviewed again unless someone comments `@coderabbitai review`.
   auto_review:
-    enabled: true
+    enabled: false
+    labels:
+      - "coderabbit"
+    auto_incremental_review: false
     drafts: false
   path_filters:
     - "!eslint-suppressions.json"
