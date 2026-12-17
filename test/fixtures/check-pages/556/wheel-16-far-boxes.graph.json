@@ -1,0 +1,592 @@
+{
+	"version": 2,
+	"meta": {
+		"name": "Flywheel and 16 boxes far away (#556)",
+		"expect": {
+			"wheel": {
+				"volume": "π(35²·6) − 6 windows of (46/360)·π(29²−9²)·6 = 23091 − 10985 ≈ 12106 (no bore here)",
+				"builds": true
+			},
+			"flywheel": {
+				"volume": "wheel + the pin (π·3²·4.5 = 127.2), less nothing: the pin bridges the window edge",
+				"builds": true
+			},
+			"flywheel-overlap": {
+				"note": "pin from z=5: same crash. Ø6 pin at r=20 is wider than the 14° spoke (4.9 mm) under it"
+			}
+		}
+	},
+	"nodes": {
+		"disc": {
+			"type": "primitive/cylinder",
+			"in": {
+				"radius": 35,
+				"height": 6
+			}
+		},
+		"ringS": {
+			"type": "primitive/tube",
+			"in": {
+				"outer": 29,
+				"inner": 9,
+				"height": 8
+			}
+		},
+		"ring": {
+			"type": "transform/move",
+			"in": {
+				"of": "@ringS",
+				"x": 0,
+				"y": 0,
+				"z": -1
+			}
+		},
+		"spokeS": {
+			"type": "primitive/cylinder-sector",
+			"in": {
+				"radius": 32,
+				"angle": 14,
+				"height": 10
+			}
+		},
+		"spoke": {
+			"type": "transform/move",
+			"in": {
+				"of": "@spokeS",
+				"x": 0,
+				"y": 0,
+				"z": -2
+			}
+		},
+		"sp0": {
+			"type": "transform/rotate",
+			"in": {
+				"of": "@spoke",
+				"axis": "z",
+				"degrees": 0
+			}
+		},
+		"r0": {
+			"type": "boolean/difference",
+			"in": {
+				"from": "@ring",
+				"minus": "@sp0"
+			}
+		},
+		"sp1": {
+			"type": "transform/rotate",
+			"in": {
+				"of": "@spoke",
+				"axis": "z",
+				"degrees": 60
+			}
+		},
+		"r1": {
+			"type": "boolean/difference",
+			"in": {
+				"from": "@r0",
+				"minus": "@sp1"
+			}
+		},
+		"sp2": {
+			"type": "transform/rotate",
+			"in": {
+				"of": "@spoke",
+				"axis": "z",
+				"degrees": 120
+			}
+		},
+		"r2": {
+			"type": "boolean/difference",
+			"in": {
+				"from": "@r1",
+				"minus": "@sp2"
+			}
+		},
+		"sp3": {
+			"type": "transform/rotate",
+			"in": {
+				"of": "@spoke",
+				"axis": "z",
+				"degrees": 180
+			}
+		},
+		"r3": {
+			"type": "boolean/difference",
+			"in": {
+				"from": "@r2",
+				"minus": "@sp3"
+			}
+		},
+		"sp4": {
+			"type": "transform/rotate",
+			"in": {
+				"of": "@spoke",
+				"axis": "z",
+				"degrees": 240
+			}
+		},
+		"r4": {
+			"type": "boolean/difference",
+			"in": {
+				"from": "@r3",
+				"minus": "@sp4"
+			}
+		},
+		"sp5": {
+			"type": "transform/rotate",
+			"in": {
+				"of": "@spoke",
+				"axis": "z",
+				"degrees": 300
+			}
+		},
+		"r5": {
+			"type": "boolean/difference",
+			"in": {
+				"from": "@r4",
+				"minus": "@sp5"
+			}
+		},
+		"wheel": {
+			"type": "boolean/difference",
+			"in": {
+				"from": "@disc",
+				"minus": "@r5"
+			}
+		},
+		"pinS": {
+			"type": "primitive/cylinder",
+			"in": {
+				"radius": 3,
+				"height": 4.5
+			}
+		},
+		"pin": {
+			"type": "transform/move",
+			"in": {
+				"of": "@pinS",
+				"x": 20,
+				"y": 0,
+				"z": 6
+			}
+		},
+		"flywheel": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@wheel",
+				"b": "@pin"
+			}
+		},
+		"pinO": {
+			"type": "primitive/cylinder",
+			"in": {
+				"radius": 3,
+				"height": 5.5
+			}
+		},
+		"pinO2": {
+			"type": "transform/move",
+			"in": {
+				"of": "@pinO",
+				"x": 20,
+				"y": 0,
+				"z": 5
+			}
+		},
+		"flywheelOverlap": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@pinO2",
+				"b": "@wheel"
+			}
+		},
+		"a0S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a0": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a0S",
+				"x": 100,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u0": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a0",
+				"b": "@wheel"
+			}
+		},
+		"a1S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a1": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a1S",
+				"x": 110,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u1": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a1",
+				"b": "@u0"
+			}
+		},
+		"a2S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a2": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a2S",
+				"x": 120,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u2": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a2",
+				"b": "@u1"
+			}
+		},
+		"a3S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a3": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a3S",
+				"x": 130,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u3": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a3",
+				"b": "@u2"
+			}
+		},
+		"a4S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a4": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a4S",
+				"x": 140,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u4": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a4",
+				"b": "@u3"
+			}
+		},
+		"a5S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a5": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a5S",
+				"x": 150,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u5": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a5",
+				"b": "@u4"
+			}
+		},
+		"a6S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a6": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a6S",
+				"x": 160,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u6": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a6",
+				"b": "@u5"
+			}
+		},
+		"a7S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a7": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a7S",
+				"x": 170,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u7": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a7",
+				"b": "@u6"
+			}
+		},
+		"a8S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a8": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a8S",
+				"x": 180,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u8": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a8",
+				"b": "@u7"
+			}
+		},
+		"a9S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a9": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a9S",
+				"x": 190,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u9": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a9",
+				"b": "@u8"
+			}
+		},
+		"a10S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a10": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a10S",
+				"x": 200,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u10": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a10",
+				"b": "@u9"
+			}
+		},
+		"a11S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a11": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a11S",
+				"x": 210,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u11": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a11",
+				"b": "@u10"
+			}
+		},
+		"a12S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a12": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a12S",
+				"x": 220,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u12": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a12",
+				"b": "@u11"
+			}
+		},
+		"a13S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a13": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a13S",
+				"x": 230,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u13": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a13",
+				"b": "@u12"
+			}
+		},
+		"a14S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a14": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a14S",
+				"x": 240,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u14": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a14",
+				"b": "@u13"
+			}
+		},
+		"a15S": {
+			"type": "primitive/box",
+			"in": {
+				"width": 4,
+				"depth": 4,
+				"height": 4
+			}
+		},
+		"a15": {
+			"type": "transform/move",
+			"in": {
+				"of": "@a15S",
+				"x": 250,
+				"y": 0,
+				"z": 0
+			}
+		},
+		"u15": {
+			"type": "boolean/union",
+			"in": {
+				"a": "@a15",
+				"b": "@u14"
+			}
+		}
+	},
+	"outputs": {
+		"far": "@u15"
+	}
+}
