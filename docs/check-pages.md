@@ -43,6 +43,7 @@ see. The owner approves it on the issue. The check page is then built to show ex
      "finding": "What was seen, in two or three plain sentences.",
      "notChecked": [ "Each thing that was not checked, one per item." ],
      "verdict": "The reviewer agent's verdict: pass, or the blocking findings and how they were fixed.",
+     "coderabbit": "Optional: why this change deserves CodeRabbit's review, when the builder suggests it.",
      "gate": "What else ran and what did not, for example: gate:full was not run.",
      "howToTry": { "intro": "On your Mac, from the repository:", "commands": "git pull\nnpm run editor", "then": "Open … and you should see …" },
      "labels": { "tube": "Tube on the shared curve" },
@@ -110,6 +111,15 @@ So the order is: push the branch and open the pull request (as a draft if the pa
 A check page is built with `npm run check-page`. When a change needs a band the template lacks, add the band to
 `page.html` behind an option (a `<!--name-->` block, with a `data-toc` name) rather than writing a one-off page script:
 a one-off page has no header links, no contents and none of the checks the builder makes.
+
+### CodeRabbit, suggested at the top
+
+CodeRabbit reviews only a pull request labelled `coderabbit` (`.coderabbit.yaml`; the owner's decision, 2026-12-17). The
+owner sets the label; the builder suggests it when the change deserves a second opinion from another model: kernel
+numerics, an intersection, a Boolean or a fillet, a tolerance, a gate, or a change it is unsure of. A suggestion is
+given twice, at the top of both places the owner reads: the pull request's second line (the template's 🐇 line), and the
+texts' `"coderabbit"` value, which the page shows just below its issue line, framed, with a link to the pull request.
+Without a suggestion, the template's line is deleted and the page shows nothing.
 
 ## The parts viewer (#427)
 
@@ -730,6 +740,38 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
 - Node's `process.cpuUsage()` and `process.resourceUsage()` (minor page faults, context switches), which `pot-cpu.mjs`
   reads around each timed edit.
 
+## Opening a sample end to end (#541): `opening.mjs` and `--opening`
+
+The table times edits; opening is timed apart, from the engine's own replies. Each run is a fresh Node process
+(`--predictable-gc-schedule`) that loads a build's `dist/` and sends its `Engine` one evaluate request for every output
+(`shelf: true`, what the editor asks for a shelf). Four moments are read, in the order the engine sends its replies
+(`src/engine/Engine.ts`, `shelf`: every analysis mesh, the summary, then every view mesh):
+
+| Moment | Reply | What it means |
+|---|---|---|
+| first piece | the first `part` | the first output on screen (its analysis mesh) |
+| all built | `shelf` | every output built, each with its analysis mesh |
+| first piece sharp | the first `part` with `refine` | the first view mesh: the engine sends none before every output is built |
+| all sharp | `done` | every view mesh |
+
+On the owner's Mac on 2026-12-17 (main 8d381ba, one run): the pottery shelf 4.31 s, 103.0 s, 104.0 s, 205.3 s; 507: six
+windows (median of 3) 3.38 s, 11.1 s, 11.9 s, 15.2 s.
+
+```
+# tonight's two samples (the pottery shelf once, about 3.5 minutes; six windows three times, about 45 s), before and after
+node scripts/speed/opening.mjs --root . --before "$BEFORE" --out opening.json
+# one sample, a given number of runs on each build
+node scripts/speed/opening.mjs --root . --before "$BEFORE" --only "Pottery of ancient Italy, by period and form" --runs 3 --out opening.json
+npm run check-page -- --texts texts.json --out index.html --opening opening.json ...
+```
+
+With `--before`, each run opens the sample on both builds, the order alternating from run to run. `--opening` puts the
+band "Opening a sample, end to end" on a check page: per sample, the four moments before and after and the change, a
+slower one in red. The page computes each median again from the record's runs, and refuses a record whose medians differ
+from its runs, or whose moments are not positive or not in the order above. Every track of #540 puts this band on its
+check page. The band shows numbers, not a verdict: one run of a sample is one reading, without the self-test or the
+balanced estimate of the speed table.
+
 ## Speed is proven every night (#371): `npm run speed:nightly`
 
 **The owner's decision, 2026-12-14** (#371): the rule "no change may make an edit slower" stays, and no slowdown is
@@ -766,6 +808,11 @@ never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/night
    measured", unchanged: its own self-test before the verdict, 42 runs over 21 pairs of fresh processes, the balanced
    estimate, `--predictable-gc-schedule`, a settling edit before each timed one (the pottery shelf with its named edit
    and 3 pairs of processes, as in "How to run it"). A sample whose self-test fails gets no verdict that night.
+   Nor does a sample the before build does not draw (#461): every edit of the before build, as of the after, must give a
+   mesh, a different one for each value. A build older than a sample's node type answers its edits at once with no mesh
+   (beb3f043 and the sketched plate, the night of 2026-12-14: 0.2 ms against 55 ms, read as +24967%); the row then says
+   "the before build … does not draw this sample", opens no issue, and the next night times it again. `speed:quick`
+   skips such a sample the same way.
 5. **Judges each row** (`scripts/speed/report.mjs`, `verdict`). A row is **slower** when both orders read slower and
    the balanced value is past its self-test's spread (how far from 0% the build timed against itself read, in either
    order), at any size: there is no 5% allowance at night.
@@ -775,12 +822,20 @@ never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/night
    (`<!-- speed-nightly sample="…" before=<sha> -->`), by which the next nights find it: while it is open, its sample is
    timed every night against the marker's baseline, and a row still slower is reported again on the same issue; a row
    no longer slower says so and closes it. The fix is a follow-up pull request, or a revert.
-7. **Records the night** in the main checkout's `.cache/speed-nightly/`: `latest.md` (the log), one line in
-   `history.jsonl`, each sample's speed.json under `nights/`, and `state.json` (the last timed commit). The last timed
-   commit moves to tonight's main only when every chosen sample got a verdict.
+7. **Opens two samples end to end** (`scripts/speed/opening.mjs`, #541; "Opening a sample end to end" above): the
+   pottery shelf (1 fresh process) and 507: six windows (3), on tonight's main, after a quiet wait. The log gives four
+   times for each, beside that sample's last reading: `opening Pottery of ancient Italy, by period and form (73
+   outputs, 1 run): first piece 4.31 s (was …), all built 103.0 s (was …), first piece sharp 104.0 s (was …), all sharp
+   205.3 s (was …)`. They are read, not judged: no verdict, no issue. A heavy job still running when an opening ends voids
+   that reading ("no reading: a heavy job was running when it ended"); one that fails, or takes over 30 minutes, is that
+   sample's "no reading", and the night goes on.
+8. **Records the night** in the main checkout's `.cache/speed-nightly/`: `latest.md` (the log), one line in
+   `history.jsonl` (with the openings, `opening`), each sample's speed.json under `nights/`, and `state.json` (the last
+   timed commit). The last timed commit moves to tonight's main only when every chosen sample got a verdict.
 
 On the first night (no `state.json`), the baseline is `--before`, or main as it was 24 hours earlier on its
-first-parent line. To see what a night would time without timing it: `npm run speed:nightly -- --plan`.
+first-parent line. To see what a night would time without timing it: `npm run speed:nightly -- --plan`. A night with
+nothing merged and no slowdown open times nothing, openings included: its numbers would be the last night's.
 
 ### The quick reading at push time
 

@@ -1,7 +1,7 @@
 // Builds a pull request's check page (#278): one self-contained HTML file from the measured data and a small JSON
 // of hand-written texts. See docs/check-pages.md.
 //
-//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--times times.json] [--screens screens.json] doc.graph.json[:outs] ...
+//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--opening opening.json] [--times times.json] [--screens screens.json] doc.graph.json[:outs] ...
 //   npm run check-page -- --texts texts.json --out page.html --data data.json [--gate-log gate.log]
 //
 // `--configurator <doc.graph.json[:output]>` (repeatable, #411) adds the band in which each such document is built live in
@@ -50,7 +50,8 @@ import { changeOf, gateOf } from './change.mjs';
 import { commitOf, inside, parseDocArg, run } from './data.mjs';
 import { EDGE_STEP, LEVELS, compareRule, decode, diff, encode, maskCompare, maskDemo, maskOf, ruleDemo } from './png.mjs';
 import { ruleCounts, timeRow } from './screens.mjs';
-import { SELF_TEST_TOL, balanced, order, orderOf, selfTestVerdict } from './speed.mjs';
+import { SELF_TEST_TOL, balanced, median, order, orderOf, selfTestVerdict } from './speed.mjs';
+import { MOMENTS } from '../speed/opening.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -324,7 +325,7 @@ export function page(data, texts, template = readFileSync(path.join(here, 'page.
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
 	if (data && data.preview && preview === null) throw new Error('the data has a preview band: give its script (previewBand())');
 	if (data && data.configurator && configured === null) throw new Error('the data has a configurator: give its libraries and script (configurator())');
-	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'preview', !!(data && data.preview) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'mask-demo', !!(data && data.maskDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'preview', !!(data && data.preview) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'opening', !!(data && data.opening) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'mask-demo', !!(data && data.maskDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
@@ -524,6 +525,33 @@ export function sameTwiceData(file) {
 }
 
 /**
+ * The opening band's data (#541): the record `scripts/speed/opening.mjs --out` wrote. Each side's medians are computed
+ * again from its runs, and a record whose medians differ from its runs, whose moments are not in the engine's order
+ * (first piece <= all built <= first piece sharp <= all sharp) or not positive, is refused, naming the sample.
+ * @param file the path of opening.json
+ * @returns `{ after, before, rows: [{ title, refused } | { title, after, before }] }` (`before` null when the record has none)
+ */
+export function openingData(file) {
+	const record = JSON.parse(readFileSync(file, 'utf8')), name = path.basename(file);
+	if (!record.after || !Array.isArray(record.rows)) throw new Error(`refused: ${name} is not a record of scripts/speed/opening.mjs (no after commit or rows)`);
+	const side = (row, k) => {
+		const s = row[k];
+		if (s === null || s === undefined) return null;
+		if (!Array.isArray(s.runs) || s.runs.length === 0) throw new Error(`refused: ${name} gives no runs for "${row.title}" (${k})`);
+		for (const m of s.runs) {
+			const xs = MOMENTS.map(x => m[x]);
+			if (!xs.every(x => typeof x === 'number' && Number.isFinite(x) && x > 0)) throw new Error(`refused: ${name} gives a moment that is not a positive time for "${row.title}" (${k})`);
+			if (xs.some((x, i) => i > 0 && x < xs[i - 1])) throw new Error(`refused: ${name} gives moments out of the engine's order for "${row.title}" (${k}): ${MOMENTS.join(' <= ')}`);
+		}
+		const again = Object.fromEntries(MOMENTS.map(x => [ x, median(s.runs.map(m => m[x])) ]));
+		for (const x of MOMENTS) if (again[x] !== s.median?.[x]) throw new Error(`refused: ${name} gives ${x} ${s.median?.[x]} for "${row.title}" (${k}), but its runs give ${again[x]}`);
+		return { outputs: s.outputs, failed: s.failed ?? [], runs: s.runs.length, median: again };
+	};
+	const rows = record.rows.map(r => r.refused ? { title: r.title, refused: r.refused } : { title: r.title, after: side(r, 'after'), before: record.before ? side(r, 'before') : null });
+	return { after: record.after, before: record.before ?? null, rows };
+}
+
+/**
  * The browser's speed band's data (#194, D-07, plan 02-08): the record `screens.mjs --time` wrote (`times.json`). Each
  * row's verdict is computed again here from its runs (`timeRow` on the two builds' times and the Node scene time it
  * names, in the run order the record names: `order`, or `alternating` for a record from before it was kept), and a record
@@ -600,7 +628,7 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null, 'preview-pictures': null, 'preview-live': null, pr: null, repo: null };
+		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, opening: null, times: null, screens: null, explain: null, 'same-twice': null, 'preview-pictures': null, 'preview-live': null, pr: null, repo: null };
 		const configured = [], issues = [];
 		const flags = { 'require-explained': false, 'rule-demo': false, 'mask-demo': false, parts: false };
 		for (let i = 0; i < argv.length; i++) {
@@ -655,6 +683,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			if (g.docsOnly) data.change.gate = g; else data.gate = g;
 		}
 		if (opt.speed) data.speed = speedData(opt.speed);
+		if (opt.opening) data.opening = openingData(opt.opening);
 		if (opt.times) data.times = timesData(opt.times);
 		if (opt.screens) data.screens = screensData(opt.screens);
 		if (opt['same-twice']) data.sameTwice = sameTwiceData(opt['same-twice']);
