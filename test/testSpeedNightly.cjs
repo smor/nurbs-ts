@@ -345,7 +345,7 @@ describe('the nightly speed table (#371)', function () {
 		after(function () { if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
 
 		var openings = [];
-		var night = async function (extra) {
+		var night = async function (extra, openWith) {
 			var logged = [];
 			var code = await N.nightly(Object.assign({ cwd : repo, ref : 'HEAD', repo : 'o/r', state : state, work : path.join(dir, 'work'), runs : 8, processes : 4, wait : 0, poll : 1, plan : false,
 				rootOf : [ [ A, repo ], [ B, beforeDir ] ], env : Object.assign({}, env, { PATH : bin + path.delimiter + env.PATH, FAKE_GH_DIR : dir }), log : function (m) { logged.push(m); } }, extra || {}), {
@@ -353,6 +353,7 @@ describe('the nightly speed table (#371)', function () {
 				makeMap : function () { throw new Error('the maps are given'); },
 				// opening (#541): a stand-in that answers at once, the night's k-th opening k seconds a moment
 				opening : async function (o) {
+					if (openWith) return openWith(o);
 					openings.push(o);
 					var k = openings.length * 1000;
 					return { title : o.title, after : { outputs : 5, failed : [], runs : [ {} ], median : { first : k, built : 2 * k, firstSharp : 3 * k, sharp : 4 * k } }, before : null };
@@ -414,6 +415,17 @@ describe('the nightly speed table (#371)', function () {
 			// night 2's openings beside night 1's: the third opening reads 3 s, night 1's first read 1 s
 			n2.log.join('\n').should.match(/^speed:nightly: opening Pottery of ancient Italy, by period and form \(5 outputs, 1 run\): first piece 3\.00 s \(was 1\.00 s\), all built 6\.00 s \(was 2\.00 s\)/m);
 			N.lastOpenings(path.join(state, 'history.jsonl'))[1].after.median.first.should.equal(4000);
+			// night 3: the shelf's opening fails and six windows is refused: the night still ends and records its verdicts,
+			// and the last reading of each stays night 2's
+			var failing = await night({}, function (o) {
+				if (o.title === '507: six windows') return { title : o.title, refused : 'it was superseded' };
+				throw new Error('out of memory');
+			});
+			failing.code.should.equal(0, failing.log.join('\n'));
+			failing.log.join('\n').should.match(/^speed:nightly: opening Pottery of ancient Italy, by period and form: no reading: it failed: out of memory$/m);
+			failing.log.join('\n').should.match(/^speed:nightly: opening 507: six windows: no reading: it was superseded$/m);
+			failing.log.join('\n').should.match(/issue #900: still slower, said so/);
+			N.lastOpenings(path.join(state, 'history.jsonl')).map(function (r) { return r.after.median.first; }).should.eql([ 3000, 4000 ]);
 		});
 	});
 });

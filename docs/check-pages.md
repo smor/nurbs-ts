@@ -805,10 +805,11 @@ never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/night
    no longer slower says so and closes it. The fix is a follow-up pull request, or a revert.
 7. **Opens two samples end to end** (`scripts/speed/opening.mjs`, #541; "Opening a sample end to end" above): the
    pottery shelf (1 fresh process) and 507: six windows (3), on tonight's main, after a quiet wait. The log gives four
-   times for each, beside the last night that read them: `opening Pottery of ancient Italy, by period and form (73
+   times for each, beside that sample's last reading: `opening Pottery of ancient Italy, by period and form (73
    outputs, 1 run): first piece 4.31 s (was …), all built 103.0 s (was …), first piece sharp 104.0 s (was …), all sharp
    205.3 s (was …)`. They are read, not judged: no verdict, no issue. A heavy job still running when an opening ends voids
-   that reading ("no reading: a heavy job ran during it").
+   that reading ("no reading: a heavy job was running when it ended"); one that fails, or takes over 30 minutes, is that
+   sample's "no reading", and the night goes on.
 8. **Records the night** in the main checkout's `.cache/speed-nightly/`: `latest.md` (the log), one line in
    `history.jsonl` (with the openings, `opening`), each sample's speed.json under `nights/`, and `state.json` (the last
    timed commit). The last timed commit moves to tonight's main only when every chosen sample got a verdict.

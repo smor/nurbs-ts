@@ -78,6 +78,15 @@ describe('opening a sample end to end (#541)', function () {
 			.should.eql({ title : 'x', refused : 'the after build: no done reply' });
 	});
 
+	it('stops an opening that takes too long, and refuses one whose process writes no record', function () {
+		var t = Date.now();
+		// a root with no build: the child fails at once, naming why, on its last line of stderr
+		O.openFresh(os.tmpdir(), 'x').refused.should.be.a.String().and.not.be.empty();
+		// a timeout of 1 ms stops the process before it can open anything
+		O.openFresh(root, O.OPENING_SAMPLES[1].title, process.env, 1).should.eql({ refused : 'it did not finish in 0 minutes' });
+		(Date.now() - t).should.be.below(30000);
+	});
+
 	it('writes the night\'s line with the last night\'s reading beside each moment', function () {
 		var row = function (k) { return { title : 'Shelf', after : { outputs : 73, failed : [], runs : [ {} ], median : { first : 4310 * k, built : 103000 * k, firstSharp : 104000 * k, sharp : 205300 * k } }, before : null }; };
 		O.openingLine(row(1)).should.equal('opening Shelf (73 outputs, 1 run): first piece 4.31 s, all built 103.0 s, first piece sharp 104.0 s, all sharp 205.3 s');

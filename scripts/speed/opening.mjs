@@ -79,11 +79,19 @@ export async function openOnce(lib, doc, now = () => performance.now()) {
 	return { moments: momentsOf(replies), outputs: Object.keys(doc.outputs ?? {}).length, failed: (shelf?.failures ?? []).map(f => f.output) };
 }
 
+/**
+ * How long one opening may take before its process is stopped, in ms: the pottery shelf takes 3.4 minutes on the owner's
+ * Mac (2026-12-17) and 10 in a 4-core cloud container (#540); a build that hangs must not stall the night.
+ */
+export const OPENING_TIMEOUT_MS = 30 * 60_000;
+
 /** One opening of `title` on the build at `root`, in a fresh process: openOnce's record, or `{ refused }`. */
-export function openFresh(root, title, env = process.env) {
-	const r = spawnSync(process.execPath, [ ...GC_FLAGS.predictable, here, '--child', '--root', root, '--only', title ], { encoding: 'utf8', env, maxBuffer: 1 << 24 });
+export function openFresh(root, title, env = process.env, timeout = OPENING_TIMEOUT_MS) {
+	const r = spawnSync(process.execPath, [ ...GC_FLAGS.predictable, here, '--child', '--root', root, '--only', title ], { encoding: 'utf8', env, maxBuffer: 1 << 24, timeout, killSignal: 'SIGKILL' });
+	if (r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL') return { refused: `it did not finish in ${Math.round(timeout / 60_000)} minutes` };
 	if (r.status !== 0) return { refused: (r.stderr || r.stdout || `the process ended with ${r.status}`).trim().split('\n').at(-1) };
-	const one = JSON.parse(r.stdout);
+	let one;
+	try { one = JSON.parse(r.stdout); } catch { return { refused: 'its process wrote no record' }; }
 	return one.moments.refused ? { refused: one.moments.refused } : one;
 }
 

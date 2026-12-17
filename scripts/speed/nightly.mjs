@@ -21,7 +21,8 @@
 //    an open issue that no longer reads slower closes it.
 // 5. Opening (#541, opening.mjs): the pottery shelf and one other sample with several outputs opened on tonight's main,
 //    each in fresh processes, four moments each (first piece, all built, first piece sharp, all sharp), printed beside
-//    the last night's reading. Read, not judged: no verdict and no issue. A heavy job that ran during it voids the reading.
+//    the last reading of each. Read, not judged: no verdict and no issue. A heavy job still running when an opening ends
+//    voids that reading; an opening that fails, or takes over 30 minutes, is that sample's "no reading", not the night's end.
 // 6. The night's record: `.cache/speed-nightly/latest.md` and one line in `history.jsonl`. The last timed commit moves
 //    to tonight's main only when every chosen sample got a verdict; otherwise the next night times the changes of both.
 //
@@ -64,14 +65,19 @@ export function repoOf(url) {
 
 const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 
-/** The openings of the last night that read them (`opening` in a line of `history.jsonl`), or `[]`. */
+/**
+ * The last reading of each sample's opening in `history.jsonl` (the `opening` of its lines, newest first): one row per
+ * sample, from the last night that read it (a refused row is not a reading), or `[]`.
+ */
 export function lastOpenings(history) {
 	if (!existsSync(history)) return [];
-	const lines = readFileSync(history, 'utf8').split('\n').filter(Boolean);
+	const lines = readFileSync(history, 'utf8').split('\n').filter(Boolean), found = new Map();
 	for (let i = lines.length - 1; i >= 0; i--) {
-		try { const h = JSON.parse(lines[i]); if (Array.isArray(h.opening)) return h.opening; } catch { /* a torn line */ }
+		let h;
+		try { h = JSON.parse(lines[i]); } catch { continue; /* a torn line */ }
+		for (const r of Array.isArray(h.opening) ? h.opening : []) if (!r.refused && !found.has(r.title)) found.set(r.title, r);
 	}
-	return [];
+	return [ ...found.values() ];
 }
 
 /**
@@ -295,9 +301,11 @@ export async function nightly(o, deps = {}) {
 			if (why.length > 0) row = { title: c.title, refused: `the machine stayed busy (${why.join('; ')})` };
 			else {
 				log(`opening ${c.title} on ${after.slice(0, 8)}, ${c.runs} fresh process${c.runs === 1 ? '' : 'es'}`);
-				row = deps.opening ? await deps.opening({ root: afterRoot, title: c.title, runs: c.runs }) : timeOpening({ root: afterRoot, title: c.title, runs: c.runs });
-				const during = quiet(false);
-				if (!row.refused && during.length > 0) row = { title: c.title, refused: `a heavy job ran during it (${during.join('; ')})` };
+				// an opening that fails is that sample's "no reading", never the night's end: the verdicts above are recorded
+				try { row = deps.opening ? await deps.opening({ root: afterRoot, title: c.title, runs: c.runs }) : timeOpening({ root: afterRoot, title: c.title, runs: c.runs }); }
+				catch (e) { row = { title: c.title, refused: `it failed: ${e && e.message || e}` }; }
+				const still = quiet(false);
+				if (!row.refused && still.length > 0) row = { title: c.title, refused: `a heavy job was running when it ended (${still.join('; ')})` };
 			}
 		}
 		log(openingLine(row, was.find(r => r.title === c.title) ?? null));
