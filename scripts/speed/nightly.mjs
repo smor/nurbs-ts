@@ -19,7 +19,10 @@
 // 4. Each chosen sample timed by speed.mjs, one per invocation (`--only`: each with its own self-test), and judged by
 //    report.mjs's `verdict`. A slower row opens an issue (perf, ready-for-agent), or comments on the open one; a row of
 //    an open issue that no longer reads slower closes it.
-// 5. The night's record: `.cache/speed-nightly/latest.md` and one line in `history.jsonl`. The last timed commit moves
+// 5. Opening (#541, opening.mjs): the pottery shelf and one other sample with several outputs opened on tonight's main,
+//    each in fresh processes, four moments each (first piece, all built, first piece sharp, all sharp), printed beside
+//    the last night's reading. Read, not judged: no verdict and no issue. A heavy job that ran during it voids the reading.
+// 6. The night's record: `.cache/speed-nightly/latest.md` and one line in `history.jsonl`. The last timed commit moves
 //    to tonight's main only when every chosen sample got a verdict; otherwise the next night times the changes of both.
 //
 // Exit codes: 0 the night was timed (a slower row is an issue, not a failure), 1 an error, 3 refused (a busy machine).
@@ -29,6 +32,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadSamples } from '../check-page/speed.mjs';
 import { makeMap } from './map.mjs';
+import { OPENING_SAMPLES, openingLine, timeOpening } from './opening.mjs';
 import { busyNow } from './quiet.mjs';
 import { commentText, issueText, mergedSince, openIssue, openSlowdowns, report, verdict } from './report.mjs';
 import { changedFiles, MAP_VERSION, SAMPLE_SETTINGS, select } from './select.mjs';
@@ -59,6 +63,16 @@ export function repoOf(url) {
 }
 
 const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
+
+/** The openings of the last night that read them (`opening` in a line of `history.jsonl`), or `[]`. */
+export function lastOpenings(history) {
+	if (!existsSync(history)) return [];
+	const lines = readFileSync(history, 'utf8').split('\n').filter(Boolean);
+	for (let i = lines.length - 1; i >= 0; i--) {
+		try { const h = JSON.parse(lines[i]); if (Array.isArray(h.opening)) return h.opening; } catch { /* a torn line */ }
+	}
+	return [];
+}
 
 /**
  * A built tree of `sha`: a detached worktree under `work`, `npm ci` and `npm run build` in it; reused when it is already
@@ -270,14 +284,34 @@ export async function nightly(o, deps = {}) {
 		results.push({ ...job, verdict: v.slower ? 'slower' : 'not slower', added: v.added, spread: v.spread });
 	}
 
-	// 5. the record, and the baseline of the next night
+	// 5. opening, beside the last night's reading
+	const was = lastOpenings(path.join(state, 'history.jsonl'));
+	const opening = [];
+	for (const c of OPENING_SAMPLES) {
+		let row;
+		if (!titles.includes(c.title)) row = { title: c.title, refused: 'it is no longer in editor/samples.ts' };
+		else {
+			why = await waitQuiet({ quiet: () => quiet(true), budget, poll: o.poll, log });
+			if (why.length > 0) row = { title: c.title, refused: `the machine stayed busy (${why.join('; ')})` };
+			else {
+				log(`opening ${c.title} on ${after.slice(0, 8)}, ${c.runs} fresh process${c.runs === 1 ? '' : 'es'}`);
+				row = deps.opening ? await deps.opening({ root: afterRoot, title: c.title, runs: c.runs }) : timeOpening({ root: afterRoot, title: c.title, runs: c.runs });
+				const during = quiet(false);
+				if (!row.refused && during.length > 0) row = { title: c.title, refused: `a heavy job ran during it (${during.join('; ')})` };
+			}
+		}
+		log(openingLine(row, was.find(r => r.title === c.title) ?? null));
+		opening.push(row);
+	}
+
+	// 6. the record, and the baseline of the next night
 	const complete = results.every(x => x.verdict !== null);
 	if (complete) {
 		writeFileSync(stateFile, JSON.stringify({ lastTimed: after, at: now().toISOString() }, null, '\t') + '\n');
 		log(`the last timed night is now main ${after.slice(0, 8)}`);
 	} else log(`some samples got no verdict: the next night times the changes since ${before.slice(0, 8)} again`);
 	if (o.rootOf === undefined) pruneBuilds({ main, work, keep: [ after, ...(complete ? [] : [ before ]), ...results.filter(x => x.issue !== null).map(x => x.before) ], env, log });
-	record({ before, timed: results, skipped: choice.skipped.map(s => s.title), slower: results.filter(x => x.verdict === 'slower').map(x => x.title) });
+	record({ before, timed: results, skipped: choice.skipped.map(s => s.title), slower: results.filter(x => x.verdict === 'slower').map(x => x.title), opening });
 	return 0;
 }
 

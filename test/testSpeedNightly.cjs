@@ -344,12 +344,19 @@ describe('the nightly speed table (#371)', function () {
 
 		after(function () { if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
 
+		var openings = [];
 		var night = async function (extra) {
 			var logged = [];
 			var code = await N.nightly(Object.assign({ cwd : repo, ref : 'HEAD', repo : 'o/r', state : state, work : path.join(dir, 'work'), runs : 8, processes : 4, wait : 0, poll : 1, plan : false,
 				rootOf : [ [ A, repo ], [ B, beforeDir ] ], env : Object.assign({}, env, { PATH : bin + path.delimiter + env.PATH, FAKE_GH_DIR : dir }), log : function (m) { logged.push(m); } }, extra || {}), {
 				quiet : function () { return []; },
 				makeMap : function () { throw new Error('the maps are given'); },
+				// opening (#541): a stand-in that answers at once, the night's k-th opening k seconds a moment
+				opening : async function (o) {
+					openings.push(o);
+					var k = openings.length * 1000;
+					return { title : o.title, after : { outputs : 5, failed : [], runs : [ {} ], median : { first : k, built : 2 * k, firstSharp : 3 * k, sharp : 4 * k } }, before : null };
+				},
 				speed : async function (argv) {
 					try {
 						return { data : (await S.run(argv, function () {}, { selfTest : async function (sample) { return fakeSelfTest(sample.title); } })).data };
@@ -387,6 +394,11 @@ describe('the nightly speed table (#371)', function () {
 			issues[0].body.should.match(/8 runs over 4 pairs of processes, --predictable-gc-schedule/);
 			R.readMarker(issues[0].body).should.eql({ title : BOX, before : B });
 			JSON.parse(fs.readFileSync(path.join(state, 'state.json'), 'utf8')).lastTimed.should.equal(A);
+			// opening (#541): the pottery shelf and six windows on tonight's main, after the timed samples, and in the record
+			openings.map(function (o) { return [ o.title, o.root, o.runs ]; }).should.eql([ [ 'Pottery of ancient Italy, by period and form', repo, 1 ], [ '507: six windows', repo, 3 ] ]);
+			text.should.match(/^speed:nightly: opening Pottery of ancient Italy, by period and form \(5 outputs, 1 run\): first piece 1\.00 s, all built 2\.00 s, first piece sharp 3\.00 s, all sharp 4\.00 s$/m);
+			var history = fs.readFileSync(path.join(state, 'history.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+			history[history.length - 1].opening.map(function (r) { return r.title; }).should.eql([ 'Pottery of ancient Italy, by period and form', '507: six windows' ]);
 
 			// night 2: nothing merged, the issue is open: the box again against its baseline, on the same issue
 			var n2 = await night();
@@ -399,6 +411,9 @@ describe('the nightly speed table (#371)', function () {
 			issues[0].comments.length.should.equal(1);
 			issues[0].comments[0].should.match(/^\*\*Still slower\*\* the night of \d{4}-\d{2}-\d{2}: main [0-9a-f]{8} against [0-9a-f]{8}/);
 			calls(dir).filter(function (c) { return c.args[1] === 'create'; }).length.should.equal(1);
+			// night 2's openings beside night 1's: the third opening reads 3 s, night 1's first read 1 s
+			n2.log.join('\n').should.match(/^speed:nightly: opening Pottery of ancient Italy, by period and form \(5 outputs, 1 run\): first piece 3\.00 s \(was 1\.00 s\), all built 6\.00 s \(was 2\.00 s\)/m);
+			N.lastOpenings(path.join(state, 'history.jsonl'))[1].after.median.first.should.equal(4000);
 		});
 	});
 });
