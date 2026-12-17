@@ -1,5 +1,6 @@
 import { NurbsCurveData, NurbsSurfaceData, Point } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
+import { PIECE_TIE } from "../core/Constants.js";
 import { Analyze } from "../eval/Analyze.js";
 import { Divide } from "../eval/Divide.js";
 import { Make } from "../eval/Make.js";
@@ -234,8 +235,8 @@ export interface ModelVerdict {
 //   "<feature>.<face>" ("lid.+z", "peg.tube"), behind any transforms "<transform>/<feature>.<face>"; a fillet is
 //   "round(<face>|<face>)", after the two faces it joins; a corner "corner(<face>|<face>|<face>)" (with ".<k>" for
 //   each part of a setback corner). Where one face is split into pieces, they are told apart by "#1", "#2", ...
-//   in order of decreasing area. Rules select edges by these names, so they keep selecting the same edges when
-//   the parameters change.
+//   in an order read first from the faces' adjacency, then from area and centroid (`names`, #554). Rules select
+//   edges by these names, so they keep selecting the same edges when the parameters change.
 // * The verdict says whether the result is buildable or only visual, and why (`ModelVerdict`).
 //
 // * A shell is the solid less its inside, in the same N-ary Boolean: X && !inside(X). The inside is the CSG tree
@@ -1430,20 +1431,71 @@ export class Model {
         } );
         const groups = new Map<string, Array<number>>();
         base.forEach( (b, k) => { let g = groups.get( b ); if (g == null) groups.set( b, g = [] ); g.push( k ); } );
-        const out = base.slice();
-        for (const [name, g] of groups) {
-            if (g.length < 2) continue;
+        const split = Array.from( groups.entries() ).filter( ([, g]) => {
+            if (g.length < 2) return false;
             // the halves of one side round a circle, each whole, are that one face (#122)
             const leaves = new Set( g.map( k => r.faces[k].solid + ":" + r.faces[k].face ) );
-            if (leaves.size == g.length && g.every( k => r.faces[k].solid >= 0 && half( r.faces[k].solid, r.faces[k].face ) )) continue;
-            const key = (k : number) => [-Model.round( area[k] ), ...centroid[k].map( x => Model.round( area[k] > 0 ? x / area[k] : 0 ) )];
-            g.sort( (p, q) => { const a = key( p ), b = key( q ); for (let i = 0; i < 4; i++) if (a[i] != b[i]) return a[i] - b[i]; return p - q; } );
-            g.forEach( (k, j) => { out[k] = name + "#" + (j + 1); } );
+            return !(leaves.size == g.length && g.every( k => r.faces[k].solid >= 0 && half( r.faces[k].solid, r.faces[k].face ) ));
+        } );
+        // The pieces are told apart first by where they sit among the other faces, then by their geometry (#554, #359),
+        // as V. Capoyleas, X. Chen, C. M. Hoffmann (CAD 28(1), 1996, §3.2: the reduced topological context, then the
+        // geometry) and D. Marcheix ("A persistent naming of shells", 2006, §5.2.1: the neighbours' ancestor faces) do.
+        // Where they sit: colour refinement over the faces' adjacency (B. Weisfeiler, A. Leman, "The reduction of a graph
+        // to canonical form and the algebra which appears therein", NTI 2(9), 1968), starting from the names before
+        // "#k". Each round a face's class becomes its class with the classes of its neighbours, until the pieces of
+        // every split face are told apart or the classes stop splitting. The classes come from names and adjacency
+        // only, so an edit that keeps the faces and their neighbours keeps the order, where areas or positions can
+        // trade places (a spoke turned a few degrees, two equal pieces whose areas differ in their last bits).
+        // Classes are compared as numbers, never as text: a class's number is its place among all the classes, and
+        // a face added elsewhere shifts those places without changing their order, so it does not reorder these pieces.
+        const order = <T>(xs : Array<T>, less : (a : T, b : T) => number) : Map<number, number> => {
+            const sorted = xs.map( (x, k) => ({ x : x, k : k }) ).sort( (a, b) => less( a.x, b.x ) );
+            const out = new Map<number, number>();
+            let c = -1, prev : { x : T } | null = null;
+            sorted.forEach( e => { if (prev == null || less( prev.x, e.x ) != 0) c++; out.set( e.k, c ); prev = e; } );
+            return out;
+        };
+        const byText = (a : string, b : string) : number => a < b ? -1 : a > b ? 1 : 0;
+        const byNumbers = (a : Array<number>, b : Array<number>) : number => {
+            for (let i = 0; i < Math.min( a.length, b.length ); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d != 0) return d; }
+            return a.length - b.length;
+        };
+        let cls = order( base, byText );
+        const classOf = (k : number) : number => cls.get( k ) ?? 0;
+        const apart = () => split.every( ([, g]) => new Set( g.map( classOf ) ).size == g.length );
+        for (let count = new Set( cls.values() ).size; !apart(); ) {
+            // its own class first, so a round only splits classes and never reorders two it has told apart
+            cls = order( adjacent.map( (around, k) => [classOf( k ), ...Array.from( around, classOf ).sort( (a, b) => a - b )] ), byNumbers );
+            const next = new Set( cls.values() ).size;
+            if (next == count) break;
+            count = next;
+        }
+        // each face's area and centroid, by face
+        const shape = new Map<number, Array<number>>();
+        centroid.forEach( (c, k) => { const a = Number( area[k] ); shape.set( k, [-a, ...c.map( x => a > 0 ? x / a : 0 )] ); } );
+        const out = base.slice();
+        for (const [name, g] of split) {
+            // Then, among pieces no class tells apart (mirror images), by decreasing area, then by centroid (x, y, z).
+            // Areas, or centroids along an axis, that agree to PIECE_TIE are tied, so that two equal pieces (equal up to
+            // the mesh and the last bits of a sum) fall to the next key; the centroid's tolerance is relative to the
+            // face's size (the square root of its area).
+            const key = (k : number) : Array<number> => shape.get( k ) ?? [0, 0, 0, 0];
+            const size = Math.sqrt( g.reduce( (s, k) => s - (key( k )[0] ?? 0), 0 ) );
+            g.sort( (p, q) => {
+                if (classOf( p ) != classOf( q )) return classOf( p ) - classOf( q );
+                const a = key( p ), b = key( q );
+                for (let i = 0; i < 4; i++) {
+                    const x = a[i] ?? 0, y = b[i] ?? 0;
+                    if (Math.abs( x - y ) > PIECE_TIE * (i == 0 ? Math.max( Math.abs( x ), Math.abs( y ) ) : size)) return x - y;
+                }
+                return p - q;
+            } );
+            g.forEach( (k, j) => { out[k] = name + "#" + String( j + 1 ); } );
         }
         return out;
     }
 
-    // to 9 significant digits: orders by value, not by the last bits of a sum
+    // to 9 significant digits, for the verdict's details
     private static round( x : number ) : number {
         return x == 0 ? 0 : Number( x.toPrecision( 9 ) );
     }

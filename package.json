@@ -35,6 +35,7 @@
     "audit:tools": "node scripts/audit-tools.mjs",
     "cycles": "depcruise src",
     "editor": "node editor/build.mjs",
+    "try-pr": "node scripts/try-pr.mjs",
     "schema": "node scripts/schema.mjs",
     "check-page": "node scripts/check-page/build.mjs",
     "speed:nightly": "node scripts/speed/nightly.mjs",

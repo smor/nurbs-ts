@@ -2,7 +2,7 @@
  "editor/samples/art-nouveau-vase.graph.json#vase": {
   "model": "b1b8ebca035c15ee",
   "volume": 47879.14566115124,
-  "names": "dc180d593ef37e9f"
+  "names": "88c34d2c1bad2629"
  },
  "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
   "model": "46d0508f4a847299",
@@ -42,22 +42,22 @@
  "editor/samples/wall-bracket.graph.json#bracket": {
   "model": "69bb45f95e024f1d",
   "volume": 21670.437969378196,
-  "names": "e702643c3850bbf3"
+  "names": "3e62b05dd46f7719"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel": {
   "model": "3a6879ab0df23d13",
-  "volume": 12232.642207470337,
-  "names": "acb80c6d229992d3"
+  "volume": 12232.642207470362,
+  "names": "5db02c80e5979a5a"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#flywheel-overlap": {
   "model": "e30600219400f3c9",
-  "volume": 12235.313534326795,
-  "names": "327db4872389c8bb"
+  "volume": 12235.306293520885,
+  "names": "c671cb222f24fa65"
  },
  "test/fixtures/507/A-pin-overhanging-window.graph.json#wheel": {
   "model": "ade19e2ba6e36eef",
-  "volume": 12105.49067153936,
-  "names": "65aa5817fa903c1b"
+  "volume": 12105.490671539343,
+  "names": "e976b002622e07b6"
  },
  "test/fixtures/507/B-rounded-rectangle-prism.graph.json#block-pin": {
   "model": "be625e85e50ee602",
@@ -82,7 +82,7 @@
  "test/fixtures/507/C-operand-order.graph.json#flange-tube": {
   "model": "1e8b8bf887bbe08c",
   "volume": 4137.654285652716,
-  "names": "871936bb18b2686e"
+  "names": "bdaa49a485cf2716"
  },
  "test/fixtures/507/C-operand-order.graph.json#tube-flange": {
   "model": "b35c576ce834e0e4",
@@ -91,28 +91,28 @@
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-2": {
   "model": "56950553dca69da4",
-  "volume": 19417.268632555293,
-  "names": "313c64cc33550f30"
+  "volume": 19417.26857799828,
+  "names": "b2db7a387c67aa8b"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-4": {
   "model": "c8bcb86834caa395",
-  "volume": 15760.430621524833,
-  "names": "da4d5da7d48b1e15"
+  "volume": 15760.430547357893,
+  "names": "017e01023ea81936"
  },
  "test/fixtures/507/D-six-windows.graph.json#one-by-one-6": {
   "model": "5662276aeec6bf5c",
-  "volume": 12103.562457156353,
-  "names": "87aa98c8adf86d51"
+  "volume": 12103.562334160237,
+  "names": "ba51102199ed4ca2"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-2": {
   "model": "258be2789892a6a1",
-  "volume": 4874.51878753529,
+  "volume": 4874.518805234057,
   "names": "f4903a1fb6e2dfb2"
  },
  "test/fixtures/507/D-six-windows.graph.json#union-of-6": {
   "model": "b81b721c3ce03a44",
-  "volume": 14623.587462705813,
-  "names": "24fa53717a6836d6"
+  "volume": 14623.587552253766,
+  "names": "89ff3743ef7627f2"
  },
  "test/fixtures/507/E-flush-union.graph.json#rim-spoke": {
   "model": "be535c59ef6729f4",
@@ -141,8 +141,8 @@
  },
  "test/fixtures/export-open/R-lever-on-bored-ring.graph.json#solid": {
   "model": "6babb4880eef65da",
-  "volume": 5237.539138298892,
-  "names": "29886640449d3f07"
+  "volume": 5239.563426987089,
+  "names": "ae1a527c2af1eaea"
  },
  "test/fixtures/formats/cone-cut.graph.json#solid": {
   "model": "8f15553acf1cc205",

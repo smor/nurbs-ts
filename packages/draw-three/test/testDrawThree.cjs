@@ -111,6 +111,13 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 	it('draws the previews of every kind of value within rule (a) of main\'s drawing, and picks the same ones @slow', async function () {
 		var spec = await specOf('test/fixtures/wires/geometry.graph.json', true);
 		spec.values.filter(function (v) { return v.preview != null || v.type == 'point' || v.type == 'plane'; }).length.should.be.above(5, 'values to preview');
+		// Since #255 the adapter draws a curve that has an exact form (degree, knots, points, weights) from that form, on the
+		// GPU, and no longer from its polyline: the curves change on purpose (testDrawCurves.cjs measures them against the
+		// exact curve). Here the curves' values lose their exact form, so the adapter draws their polylines as main did, and
+		// everything else is compared as before.
+		var curves = spec.values.filter(function (v) { return v.type == 'curve' && v.value != null && Array.isArray(v.value.knots); });
+		curves.length.should.be.above(3, 'curves with an exact form');
+		curves.forEach(function (v) { v.value = { exactFormLeftOut : true }; });
 		var p = await pair(spec);
 		try {
 			rule('previews', p.legacy, p.adapter).pass.should.be.true();

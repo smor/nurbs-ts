@@ -773,3 +773,17 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		v.makeable.wall.p01.should.be.within(2.5, 3.2);
 	});
 });
+
+describe("verb.solid.BrepBoolean coverage of a later face (#531)", function(){
+	it('with certify, every pair of faces that may meet is intersected and certified, even one a later operand alone would skip (#539, review)', function(){
+		// A u (B n C), C far from both: B matters nowhere, so without certify A's pairs with B are skipped; with it,
+		// they are intersected and certified as before #531
+		var A = BrepSolid.box([0, 0, 0], [10, 10, 10], 4), B = BrepSolid.box([5, 5, 5], [15, 15, 15], 4), C = BrepSolid.box([30, 30, 30], [40, 40, 40], 4);
+		var e = function (f) { return f[0] || (f[1] && f[2]); };
+		var r = BrepBoolean.evaluate([A, B, C], e, { certify : true });
+		r.report.facePairs.skipped.should.equal(0);
+		r.report.certificate.pairs.should.equal(r.report.facePairs.intersected);
+		r.report.facePairs.intersected.should.be.above(0);
+		r.report.manifold.closedManifold.should.be.true();
+	});
+});

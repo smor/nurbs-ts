@@ -12,6 +12,7 @@ import { buildPreviews, dispose as disposePreviews, light as lightPreview, pickP
 import { exactGeometryOf, geometryOf, light, partData } from "./Parts.js";
 import { analysisMaterial, analysisMode, exactData, exactLit, exactUniforms } from "./ExactSurface.js";
 import type { DrawShading, ExactData } from "./ExactSurface.js";
+import { fitSpans } from "./Curves.js";
 import type { DrawCamera, DrawImage, DrawingOptions, DrawLabel, DrawLook, DrawMaterial, DrawPart, DrawPick, DrawSphere, DrawTokens, DrawValue, DrawVec } from "./Types.js";
 
 /** The editor's 3D view, drawn by three.js: what `createDrawing` returns. Every argument and result is plain data. */
@@ -134,10 +135,14 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     grid.rotation.x = Math.PI / 2;
     const gm = grid.material as THREE.Material; gm.opacity = 0.18; gm.transparent = true;
     scene.add( grid );
+    const drawingBuffer = new THREE.Vector2();
     const render = () => {
         // (a data picture holds numbers: no grid is blended over them)
         grid.visible = mesh.visible && !isData( shadingMode );
         scaleMarks( previewGroup, camera, el.clientHeight );
+        // the exact curves' segments, planned for this camera so no chord sags a quarter of a pixel (#255)
+        const size = renderer.getDrawingBufferSize( drawingBuffer );
+        fitSpans( previewGroup, camera, size.x, size.y, renderer.getPixelRatio() );
         renderer.render( scene, camera );
         css.render( scene, camera );
     };

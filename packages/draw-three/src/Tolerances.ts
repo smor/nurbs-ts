@@ -9,6 +9,29 @@
 export const CLOSED_TOLERANCE = 1e-6;
 
 /**
+ * The largest distance, in device pixels, between an exact curve and the straight segments the GPU draws it with (#255):
+ * a quarter of a pixel, so a line's pixels follow the curve itself at any zoom. `planSpans` (Spans.ts) proves it with
+ * Zheng and Sederberg's bound.
+ */
+export const SPAN_SAG_PX = 0.25;
+
+/** The highest degree the GPU evaluates (the shader's fixed array, Curves.ts); a curve of a higher degree is drawn by its polyline, as before. */
+export const SPAN_MAX_DEGREE = 11;
+
+/** The most segments one piece of a span takes before it is cut in two: pieces off the screen are then left out, so a curve seen at a high zoom costs what its visible part needs. */
+export const SPAN_PIECE_CAP = 64;
+
+/** How many times a span may be halved for one view: 2^-24 of a span is far under a pixel at any zoom the camera reaches. */
+export const SPAN_MAX_DEPTH = 24;
+
+/**
+ * The segments a piece takes when it is still too big at the deepest cut: one that crosses the eye's plane (the GPU trims
+ * what lies behind the eye), or, in theory, one 2^-24 of a span long that still needs more than 64 steps. Such a piece
+ * is not held to `SPAN_SAG_PX`.
+ */
+export const SPAN_HARD_CAP = 256;
+
+/**
  * Where the exact shading (#256) leaves a pixel its mesh normal: at a pole, S_u x S_v squared at or below
  * `EXACT_POLE_SINE2` times |S_u|^2 |S_v|^2 (the tangents' sine squared, so they are parallel to 1e-6), or where one
  * tangent squared is at or below `EXACT_POLE_RATIO2` times the other's (one tangent under a thousandth of the other,
