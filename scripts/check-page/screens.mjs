@@ -174,7 +174,9 @@ export class Cdp {
 	/** Opens a connection to a DevTools WebSocket URL. */
 	static open(url) {
 		return new Promise((resolve, reject) => {
-			const ws = new WebSocket(url);
+			// Node's own WebSocket is a global from Node 22 on (#353): say so, rather than fail on a missing name
+			if (typeof globalThis.WebSocket !== 'function') { reject(new Error(`refused: Node ${process.version} has no built-in WebSocket, which the DevTools connection uses: run the tool on Node 22 or later`)); return; }
+			const ws = new globalThis.WebSocket(url);
 			ws.addEventListener('open', () => resolve(new Cdp(ws)), { once: true });
 			ws.addEventListener('error', () => reject(new Error(`could not open the DevTools connection ${url}`)), { once: true });
 		});
@@ -703,10 +705,14 @@ export function timeRow({ before, after, sceneMs, limit = SHARE_LIMIT, order = B
 	const bal = balanced(before, after, orderOf(order));
 	const pairs = after.map((x, i) => x - before[i]), b = spread(before), a = spread(after);
 	const added = bal.added;
-	const share = sceneMs === null ? null : sceneMs / (bal.after - sceneMs);
+	// the share of the scene in what is not the scene: a scene time as long as the browser's whole edit, or longer, leaves
+	// nothing that is not the scene, so no share can be read (a negative one would pass the limit, #353)
+	const rest = sceneMs === null ? null : bal.after - sceneMs;
+	const share = rest === null || !(rest > 0) ? null : sceneMs / rest;
 	const why = [];
 	if (!(added <= limit)) why.push(`adds ${(100 * added).toFixed(2)}% to the edit, over ${100 * limit}%`);
-	if (share === null) why.push('no scene time measured in Node for this edit');
+	if (sceneMs !== null && share === null) why.push(`the scene's ${sceneMs.toFixed(1)} ms in Node is not less than the browser's ${bal.after.toFixed(1)} ms: no share can be read`);
+	else if (share === null) why.push('no scene time measured in Node for this edit');
 	else if (!(share <= limit)) why.push(`the scene's share is ${(100 * share).toFixed(2)}%, over ${100 * limit}%`);
 	return { runs: after.length, before: { ...b, all: before }, after: { ...a, all: after }, diff: a.median - b.median, pairDiff: spread(pairs), added,
 		orders: { beforeFirst: bal.beforeFirst, afterFirst: bal.afterFirst }, afterBalanced: bal.after, sceneMs, share, ok: why.length === 0, why };
@@ -715,9 +721,12 @@ export function timeRow({ before, after, sceneMs, limit = SHARE_LIMIT, order = B
 /**
  * The scene's own time in Node (ms) for a sample, from a speed.json (speed.mjs on this branch): an editor sample's
  * balanced median by title (`sceneMsOf`: its runs ran in both orders), a viewer example's median by id (`--apps viewer`:
- * the viewer's scene is timed on one build, with no order to balance). null when the file has none.
+ * the viewer's scene is timed on one build, with no order to balance). null when the file has none, and for a sample
+ * timed on opening (`how` "open": the browser reloads the page, which is not the edit Node timed).
  */
-export function nodeSceneTime(speed, app, sample) {
+export function nodeSceneTime(speed, app, sample, how = null) {
+	// a sample timed on opening (the page reloaded, #353) does no edit: Node's time of an edit is not its scene's time
+	if (how === 'open') return null;
 	if (app === 'editor') {
 		const row = (speed.samples || []).find(r => r.title === sample.title && r.edit != null);
 		return row === undefined ? null : sceneMsOf(row).balanced;
@@ -859,7 +868,7 @@ async function timeSample(app, shots, { samples, speed, runs, record }, { chrome
 				log(`${app} "${s.title}" ${side} ${timed ? 'run ' + (j - TIME_WARMUPS + 1) + '/' + runs : 'warm-up ' + (j + 1)}: ${r.ms.toFixed(1)} ms (reply ${r.reply.toFixed(1)}, page ${r.page.toFixed(1)}, frame wait ${r.wait.toFixed(1)} left out)`);
 			}
 		}
-		const row = timeRow({ before: got.before, after: got.after, sceneMs: nodeSceneTime(speed, app, s) });
+		const row = timeRow({ before: got.before, after: got.after, sceneMs: nodeSceneTime(speed, app, s, plan.how) });
 		const edit = { how: plan.how, control: plan.control, path: plan.path === null ? null : plan.path.join('.'), given: plan.given, ...(plan.missing ? { missing: true } : {}) };
 		log(`${app} "${s.title}": before ${row.before.median.toFixed(1)} ms, after ${row.after.median.toFixed(1)} ms, added ${(100 * row.added).toFixed(2)}% balanced (${orderLine(row.orders)}), share ${row.share === null ? 'none' : (100 * row.share).toFixed(2) + '%'}, ${row.ok ? 'ok' : row.why.join('; ')}`);
 		return { app, id: s.id, title: s.title, edit, ...row, notes: [ ...notes ], reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },

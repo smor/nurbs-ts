@@ -22,7 +22,10 @@ export interface ShelfSpec {
 /** A piece's box, as built: x and y across, z up (mm, the model frame's units). */
 export interface Box { min : [number, number, number], max : [number, number, number] }
 
-/** The layout: how far to move each piece, and where the row and column labels go. */
+/**
+ * The layout: how far to move each piece, and where the row and column labels go. Each piece of `move` is an own key
+ * (written with `define`), so a piece named `__proto__` (or `constructor`) is a key like any other.
+ */
 export interface ShelfLayout {
     move : { [output : string] : [number, number, number] };
     rows : Array<{ label : string, note? : string, z : number, height : number }>;
@@ -36,46 +39,49 @@ export const GAP = 0.25;
 /**
  * Lays the pieces out: each centred in its column on x and y, standing on its row's floor. Rows go down the z axis
  * from z = 0 (the first row is on top), columns along +x. Pieces with no place, or whose row or column is not in
- * `spec`, go after the last row, in a row of their own. Pieces are taken in the order of `boxes`' keys.
+ * `spec`, go after the last row, in a row of their own. Pieces are taken in the order of `boxes`: a `Map`'s insertion
+ * order, or a record's keys (where JavaScript puts integer-like names such as "10" and "2" first, in numeric order;
+ * pass a `Map` to keep another order, as `arrange` does with the scene's).
  *
  * @param boxes each piece's box, by its output's name
  * @param spec where the document puts its outputs, or null for a grid in their order
  * @param minGap the smallest gap between pieces, mm
  */
-export function layout( boxes : { [output : string] : Box }, spec : ShelfSpec | null, minGap = 5 ) : ShelfLayout {
-    const names = Object.keys( boxes );
+export function layout( boxes : { [output : string] : Box } | ReadonlyMap<string, Box>, spec : ShelfSpec | null, minGap = 5 ) : ShelfLayout {
+    const entries : Array<[string, Box]> = boxes instanceof Map ? [...(boxes as ReadonlyMap<string, Box>)] : Object.entries( boxes as { [output : string] : Box } );
+    const names = entries.map( e => e[0] );
     const size = ( b : Box ) : [number, number, number] => [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
-    // (Object.values is in the order of the keys, as names)
-    const largest = Math.max( 1, ...Object.values( boxes ).map( b => Math.max( ...size( b ) ) ) );
+    const largest = Math.max( 1, ...entries.map( e => Math.max( ...size( e[1] ) ) ) );
     const gap = Math.max( minGap, GAP * largest );
     let rows : Array<{ key : string, label : string, note? : string }>, columns : Array<{ key : string, label : string }>;
-    // (the records are read by key, so a read may find nothing)
-    const at : { [output : string] : [number, number] | undefined } = {};
+    // (by name, in a Map: a name such as "__proto__" is a key like any other)
+    const at = new Map<string, [number, number]>();
     if (spec != null) {
         rows = spec.rows.slice(); columns = spec.columns.slice();
         const place : { [output : string] : [string, string] | undefined } = spec.place, extra : Array<string> = [];
         for (const n of names) {
-            const p = place[n];
+            // (own keys only: "constructor" or "__proto__" must not find Object.prototype's)
+            const p = Object.prototype.hasOwnProperty.call( place, n ) ? place[n] : undefined;
             const r = p == null ? -1 : rows.findIndex( x => x.key == p[0] ), c = p == null ? -1 : columns.findIndex( x => x.key == p[1] );
-            if (r < 0 || c < 0) extra.push( n ); else at[n] = [r, c];
+            if (r < 0 || c < 0) extra.push( n ); else at.set( n, [r, c] );
         }
         if (extra.length > 0) {
             rows.push( { key : "", label : "" } );
             extra.forEach( ( n, i ) => {
                 while (columns.length <= i) columns.push( { key : "", label : "" } );
-                at[n] = [rows.length - 1, i];
+                at.set( n, [rows.length - 1, i] );
             } );
         }
     } else {
         const k = Math.max( 1, Math.ceil( Math.sqrt( names.length ) ) );
         rows = Array.from( { length : Math.ceil( names.length / k ) }, () => ({ key : "", label : "" }) );
         columns = Array.from( { length : Math.min( k, names.length ) }, () => ({ key : "", label : "" }) );
-        names.forEach( ( n, i ) => { at[n] = [Math.floor( i / k ), i % k]; } );
+        names.forEach( ( n, i ) => { at.set( n, [Math.floor( i / k ), i % k] ); } );
     }
     // every piece has its cell: [row, column, box], in the order of names
     const cells : Array<[string, number, number, Box]> = [];
-    for (const [n, b] of Object.entries( boxes )) {
-        const p = at[n];
+    for (const [n, b] of entries) {
+        const p = at.get( n );
         if (p == null) throw new Error( `Shelf.layout: "${n}" was given no place` );
         cells.push( [n, p[0], p[1], b] );
     }
@@ -100,7 +106,7 @@ export function layout( boxes : { [output : string] : Box }, spec : ShelfSpec | 
     const move : ShelfLayout["move"] = {};
     for (const [n, r, c, b] of cells) {
         const cx = of( xs, c ) + (of( width, c ) || largest * 0.3) / 2;
-        move[n] = [cx - (b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, of( zs, r ) - b.min[2]];
+        define( move, n, [cx - (b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, of( zs, r ) - b.min[2]] );
     }
     return {
         move,
@@ -108,6 +114,11 @@ export function layout( boxes : { [output : string] : Box }, spec : ShelfSpec | 
         columns : columns.map( ( c, i ) => ({ label : c.label, x : of( xs, i ), width : of( width, i ) || largest * 0.3 }) ),
         size : [x - gap, -(z + gap)],
     };
+}
+
+// sets a record's own key, even "__proto__" (an assignment would set the record's prototype instead)
+function define<T>( record : { [key : string] : T }, key : string, value : T ) : void {
+    Object.defineProperty( record, key, { value, enumerable : true, writable : true, configurable : true } );
 }
 
 // the scene's own key in a glTF object's extras (as in Scene.ts)
@@ -121,21 +132,25 @@ const isFaces = ( p : GltfPrimitive ) => {
 /**
  * Each part's box in a scene, as the shelf lays it out (#194, SCN-03): its `bounds` as `Scenes.parts` gives it (the
  * POSITION accessor's min and max, the box of the drawn vertices), read without reading the part's arrays, by its
- * node's name, in the scene's order; a part with no triangles has none and is listed in `empty`. `Shelf.layout` on
- * these boxes is the layout `arrange` writes, so a view that receives its parts one at a time can read each part's box
+ * node's name (each an own key, "__proto__" included), and `order`, their names in the scene's order (a record lists integer-like
+ * names first); a part with no triangles has none and is listed in `empty`. `Shelf.layout` on these boxes, as a `Map`
+ * in `order`, is the layout `arrange` writes, so a view that receives its parts one at a time can read each part's box
  * once, when it arrives, and lay them all out again without merging their scenes (the editor's shelf, whose merge of
  * every part on every arrival grew with the square of their number). Refuses a part node with a `matrix`, a `rotation`
  * or a `scale` (its box in the model frame would not be its bounds), and two parts of one name.
  *
  * @param scene a scene with parts (one part's scene from the engine, or several merged)
  */
-function boxes( scene : Scene ) : { boxes : { [output : string] : Box }, empty : Array<string> } {
+function boxes( scene : Scene ) : { boxes : { [output : string] : Box }, order : Array<string>, empty : Array<string> } {
     const { boxes : b, empty } = partBoxes( scene, scene.gltf );
-    return { boxes : b, empty };
+    const record : { [output : string] : Box } = {};
+    for (const [n, box] of b) define( record, n, box );
+    return { boxes : record, order : [...b.keys()], empty };
 }
 
 // the part nodes of a glTF (this scene's, or the copy arrange writes into), each with its box, in the scene's order
-function partBoxes( scene : Scene, gltf : Scene["gltf"] ) : { boxes : { [output : string] : Box }, at : Map<string, GltfNode>, empty : Array<string> } {
+// (a Map, not a record: it keeps that order for names such as "10" and "2", and takes "__proto__" as any name)
+function partBoxes( scene : Scene, gltf : Scene["gltf"] ) : { boxes : Map<string, Box>, at : Map<string, GltfNode>, empty : Array<string> } {
     // (a node's index comes from the file, so it may name no node)
     const nodes : ReadonlyArray<GltfNode | undefined> = gltf.nodes ?? [];
     const found : Array<number> = [], seen = new Set<number>();
@@ -147,7 +162,7 @@ function partBoxes( scene : Scene, gltf : Scene["gltf"] ) : { boxes : { [output 
         for (const c of node.children ?? []) walk( c );
     };
     for (const n of gltf.scenes?.[gltf.scene ?? 0]?.nodes ?? []) walk( n );
-    const boxes : { [output : string] : Box } = {}, at = new Map<string, GltfNode>(), empty : Array<string> = [];
+    const boxes = new Map<string, Box>(), at = new Map<string, GltfNode>(), empty : Array<string> = [];
     for (const i of found) {
         const node = nodes[i];
         if (node == null) continue; // (found holds only nodes that exist)
@@ -169,7 +184,7 @@ function partBoxes( scene : Scene, gltf : Scene["gltf"] ) : { boxes : { [output 
             for (const [k, x] of p.entries()) { const c = (k % 3) as 0 | 1 | 2; if (x < min[c]) min[c] = x; if (x > max[c]) max[c] = x; }
             box = { min, max };
         }
-        boxes[name] = box; at.set( name, node );
+        boxes.set( name, box ); at.set( name, node );
     }
     return { boxes, at, empty };
 }
@@ -192,9 +207,8 @@ function partBoxes( scene : Scene, gltf : Scene["gltf"] ) : { boxes : { [output 
 export function arrange( scene : Scene, spec : ShelfSpec | null ) : { scene : Scene, layout : ShelfLayout, empty : Array<string> } {
     const gltf = structuredClone( scene.gltf ), { boxes, at, empty } = partBoxes( scene, gltf );
     const L = layout( boxes, spec );
-    const move : { [output : string] : [number, number, number] | undefined } = L.move;
     for (const [name, node] of at) {
-        const m = move[name];
+        const m = Object.prototype.hasOwnProperty.call( L.move, name ) ? L.move[name] : undefined;
         if (m != null) node.translation = [m[0], m[1], m[2]];
     }
     return { scene : { gltf, buffers : scene.buffers.slice() }, layout : L, empty };

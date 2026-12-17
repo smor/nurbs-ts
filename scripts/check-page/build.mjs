@@ -561,7 +561,10 @@ export function openingData(file) {
 export function timesData(file) {
 	const record = JSON.parse(readFileSync(file, 'utf8'));
 	const ordered = record.order ?? 'alternating';
-	if (record.rows.some(r => !r.refused)) {
+	// a record of no row at all says nothing ("All 0 rows are within" would read as a pass); one of refused rows only
+	// lists them. A self-test that is there is checked either way (#353): a failed one is never shown under the band.
+	if (!Array.isArray(record.rows) || record.rows.length === 0) throw new Error('refused: times.json has no row: nothing was timed');
+	if (record.rows.some(r => !r.refused) || record.selfTest != null) {
 		const why = selfTestRefusal(record.selfTest, 'times.json', orderOf(ordered));
 		if (why !== null) throw new Error(`refused: ${why}`);
 	}
