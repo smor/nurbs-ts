@@ -173,7 +173,8 @@ holds the packed patches' point, normal and curvatures to the kernel's on every 
 In the editor, the view scene of the shown part carries the exact part (the quality profile's `meshes.brep`, which the
 editor's view turns on) and the solid is shaded from it once the view mesh arrives; a menu over the 3D view picks
 Studio, Zebra or Curvature (`testEditorShading.cjs`). The analysis mesh drawn before the view mesh has no exact data:
-the zebra then follows its mesh normals and the curvature shows every face as flat (grey) until the view mesh arrives.
+the zebra then follows its mesh normals, and a chosen curvature is drawn lit until the view mesh arrives (a part with no
+exact surfaces at all, a lattice or an open result, stays lit, with a note saying its curvature is not measured).
 The shelf's pieces stay lit by their mesh normals (no menu there), and the GPU preview draws in its own way (#497).
 
 Known limits: WebGL 2 only (no WebGPU,

@@ -652,6 +652,10 @@ const shelfSpec = () : ShelfSpec | null => {
 const plainLook = () => ({ color : getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf", roughness : 0.45, metalness : 0.15 });
 // the shading menu's entries (#256): Drawing.shading's modes for people; the data pictures are for tests
 const SHADINGS : ReadonlyArray<[DrawShading, string]> = [["studio", "Studio"], ["zebra", "Zebra"], ["curvature", "Curvature"]];
+// what the view draws for the menu's choice: a part with no exact surfaces (a lattice, an open result, the quick mesh before the
+// view mesh) has no curvature to show, and is drawn lit rather than all flat, which would pass for a measure
+const shownShading = ( chosen : DrawShading, result : Result | null ) : DrawShading =>
+    chosen == "curvature" && (result?.scenePart == null || drawPartOf( result.scenePart ).exact == null) ? "studio" : chosen;
 // the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from
 interface Three { draw : Drawing, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
 function Viewport( { result, parts, shelfMode, shading, onHover } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean, shading : DrawShading,
@@ -1213,11 +1217,13 @@ function App() {
             <DragCard drag={drag} />
             <aside className={"side" + (tab == "params" ? " customizing" : "")}>
                 <div className="view3d">
-                    <Viewport result={result} parts={parts} shelfMode={shelfMode} shading={shading} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
+                    <Viewport result={result} parts={parts} shelfMode={shelfMode} shading={shownShading( shading, result )} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
                     {!shelfMode && <select className="shading" aria-label="Shading" value={shading} onChange={e => setShading( e.target.value as DrawShading )}
                         title="How the part is shaded: lit (Studio), reflection lines that show how smoothly faces meet (Zebra), or the mean curvature, red where it bulges and blue where it is hollow (Curvature)">
                         {SHADINGS.map( ( [v, label] ) => <option key={v} value={v}>{label}</option> )}
                     </select>}
+                    {!shelfMode && shading == "curvature" && result?.ok === true && result.refine === true && result.scenePart != null && drawPartOf( result.scenePart ).exact == null &&
+                        <div className="shading-note" role="status">No exact surfaces for this part: its curvature is not measured, it is drawn lit</div>}
                     {gpuShown && <div className="gpu-badge" role="status" title="Drawn by the GPU from the part's operands, before the part is computed: it has no volume, no verdict and nothing to export">Preview</div>}
                     {hovered && (hovered.kind == "piece" ? <PieceCard name={hovered.name} x={hovered.x} y={hovered.y} />
                         : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />

@@ -16,6 +16,9 @@ var ROOT = path.join(__dirname, '..');
 var BRACKET = 'wall-bracket-with-options-switches-a-component';
 var PAGE = '#ffffff';
 
+// a pixel is the part's when its channels spread over CLASS_SPREAD levels (the solid is tinted blue; the page, the grid and
+// the ink lines are neutral grey), else an ink line under CLASS_DARK, else the page
+var CLASS_SPREAD = 6, CLASS_DARK = 128;
 // the names of a drawn part's curved faces: those whose vertex normals are not all one (a flat face's are, to 1e-6)
 var FLAT_NORMALS = 1e-6;
 var curvedFaces = function (spec) {
@@ -80,6 +83,14 @@ describe('the editor draws as main\'s editor drew (#195)', function () {
 			var rp = await p.send('Page.captureScreenshot', { format : 'png', clip : { x : 0, y : 0, width : CW, height : CH, scale : 1 } });
 			var paint = png.decode(Buffer.from(rp.data, 'base64')), masked = 0, on = new Uint8Array(CW * CH);
 			for (var k = 0; k < CW * CH; k++) if (paint.rgba[4 * k] != frozen.rgba[4 * k] || paint.rgba[4 * k + 1] != frozen.rgba[4 * k + 1] || paint.rgba[4 * k + 2] != frozen.rgba[4 * k + 2]) on[k] = 1;
+			// what each pixel shows, read from the real pictures before any is left out: the part (tinted), an ink line or the
+			// page (neutral, dark or light). Inside the curved faces the editor must show what main showed (only the shade of
+			// the part changes there), so a hole drawn at another place or size, or a line lost, still fails
+			var classOf = function (P, k) { var r = P[4 * k], g = P[4 * k + 1], b = P[4 * k + 2], hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+				return hi - lo > CLASS_SPREAD ? 'part' : hi < CLASS_DARK ? 'line' : 'page'; };
+			var coverage = 0;
+			for (var t = 0; t < CW * CH; t++) if (on[t] === 1 && classOf(editor.rgba, t) != classOf(frozen.rgba, t)) coverage++;
+			coverage.should.equal(0, 'pixels of the curved faces that show the part, a line or the page where main showed another');
 			for (var y = 0; y < CH; y++) for (var x = 0; x < CW; x++) {
 				var near = false;
 				for (var dy = -1; dy <= 1 && !near; dy++) for (var dx = -1; dx <= 1 && !near; dx++) { var X = x + dx, Y = y + dy; near = X >= 0 && Y >= 0 && X < CW && Y < CH && on[Y * CW + X] === 1; }

@@ -386,7 +386,8 @@ export class Engine {
     // the view mesh's scene of a result and its deviation, or null when the exact shell cannot be meshed; with `brep`, the
     // scene carries the exact part (#254: the B-rep, each triangle's face, each corner's (u, v)) for exact shading (#256)
     private viewOf( id : string, r : GraphResult, lines : () => PartLines | { error : string }, tolerance : MeshTolerance, brep : boolean ) : ( SentScene | { sceneError : string, deviation : number | null } ) | null {
-        const v = Meshes.view( this.graph, r, brep ? { ...REUSE, uv : true } : REUSE, tolerance );
+        // (a lattice's mesh has no faces to give (u, v) on: none is asked for it)
+        const v = Meshes.view( this.graph, r, brep && r.lattice == null ? { ...REUSE, uv : true } : REUSE, tolerance );
         if (v == null) return null;
         // (a mesh that is not the exact shell's, as an open result's or a lattice's, has no deviation: no exact part is sent
         // with it, and it is shaded by its mesh normals as before)
