@@ -269,8 +269,10 @@ export async function nightly(o, deps = {}) {
 		if (r.refused) { log(`no verdict on ${job.title}: ${r.refused}`); results.push({ ...job, verdict: null, why: r.refused }); continue; }
 		const data = r.data, row = data.samples.find(s => s.title === job.title);
 		const selfTest = data.selfTest?.rows?.find(t => t.title === job.title) ?? null;
-		if (!row || row.edit === null || selfTest === null || !selfTest.ok) {
-			const w = !row ? 'no row' : row.edit === null ? row.reason : 'no passing self-test on this sample';
+		const drawn = row?.beforeDraws ?? null;
+		if (!row || row.edit === null || selfTest === null || !selfTest.ok || (drawn !== null && !drawn.ok)) {
+			const w = !row ? 'no row' : row.edit === null ? row.reason : selfTest === null || !selfTest.ok ? 'no passing self-test on this sample'
+				: `the before build ${job.before.slice(0, 8)} does not draw this sample: ${drawn.why}`;
 			log(`no verdict on ${job.title}: ${w}`);
 			results.push({ ...job, verdict: null, why: w });
 			continue;
