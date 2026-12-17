@@ -494,6 +494,10 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		r.selfTest = Sp.selfTestSummary([ Object.assign({}, t, { before: { all: before }, after: { all: after }, orders: o, added: b.added }, Sp.selfTestVerdict(o)) ]);
 		fs.writeFileSync(file, JSON.stringify(r));
 		(function () { B.timesData(file); }).should.throw(/times.json's self-test failed/);
+		// a failed self-test leaves no row (screens.mjs stops there): its reason is the one given
+		r.rows = [];
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/times.json's self-test failed/);
 		// no row at all: refused, never "All 0 rows are within"
 		r.selfTest = good; r.rows = [];
 		fs.writeFileSync(file, JSON.stringify(r));

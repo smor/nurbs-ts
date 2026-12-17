@@ -745,10 +745,15 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         // scene again on each arrival cost time that grew with the square of the number of parts (135 ms an edit of the
         // pottery shelf, #194)
         const drawnNames = t.draw.pieces();
-        const boxes : { [name : string] : ShelfBox } = {};
-        for (const name of drawnNames) { const b = boxOf( t.pieces.get( name )! ); if (b != null) boxes[name] = b; }
+        // (a Map in the drawn order, as arrange's: a record would put names such as "10" and "2" first in numeric order, and
+        // take a piece named "__proto__" for its prototype, #353)
+        const boxes = new Map<string, ShelfBox>();
+        for (const name of drawnNames) { const b = boxOf( t.pieces.get( name )! ); if (b != null) boxes.set( name, b ); }
         const L : ShelfLayout = Shelf.layout( boxes, shelfSpec() );
-        for (const name of drawnNames) { const m = L.move[name]; if (m != null && boxes[name] != null) t.draw.placePiece( name, [m[0], m[1], m[2]] ); }
+        for (const name of drawnNames) {
+            const m = Object.prototype.hasOwnProperty.call( L.move, name ) ? L.move[name] : undefined;
+            if (m != null && boxes.has( name )) t.draw.placePiece( name, [m[0], m[1], m[2]] );
+        }
         // labels: periods on the left of their rows, forms above their columns; a row's label ends at its anchor, left of
         // the first column, so it covers no piece
         const labels : Array<DrawLabel> = [];
