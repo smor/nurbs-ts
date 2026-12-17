@@ -391,8 +391,11 @@ export class Engine {
         if (v == null) return null;
         // (a mesh that is not the exact shell's, as an open result's or a lattice's, has no deviation: no exact part is sent
         // with it, and it is shaded by its mesh normals as before)
+        // (and its (u, v), asked for before the deviation was known, are dropped with it: a scene carries corner parameters
+        // only beside the exact part they refer to)
         const exact = brep && v.deviation != null ? { shell : this.graph.shellOf( r ) } : null;
-        return { ...builtOf( id, r, v, lines(), exact ), deviation : v.deviation };
+        const sent = exact == null && v.uv != null ? Meshes.withoutUV( v ) : v;
+        return { ...builtOf( id, r, sent, lines(), exact ), deviation : v.deviation };
     }
 
     // a print file of one output, apart from the evaluations: it neither starts nor stops one, and reads no `latest`

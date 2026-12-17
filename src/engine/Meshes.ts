@@ -168,6 +168,18 @@ export class Meshes {
     }
 
     /**
+     * The packed mesh without its corner parameters (`uv`) and their faces (`source`): what is sent when no exact part goes
+     * with it (#256).
+     *
+     * @param m a packed mesh
+     */
+    public static withoutUV<M extends PackedMesh>( m : M ) : M {
+        const { uv, source, ...rest } = m;
+        const dropped = new Set<ArrayBuffer>( [uv?.buffer, source?.buffer].filter( ( b ) : b is ArrayBuffer => b instanceof ArrayBuffer ) );
+        return { ...rest, transfer : m.transfer.filter( b => !dropped.has( b ) ) } as M;
+    }
+
+    /**
      * The view mesh of a result: its exact shell tessellated within the display tolerance (`Meshes.DISPLAY`), with far
      * fewer triangles than the analysis mesh, or null when the exact shell cannot be meshed (the analysis mesh then
      * stays). Its vertices lie on the exact faces: each is projected on its face's surface, from the last one's

@@ -437,7 +437,8 @@ page holds the view scene that still stands at the profile's tolerance (then it 
 refine part) is sent. With `meshes.brep` true (off in every default profile; the editor's view turns it on, #256) the
 view scene of one shown output carries its exact part (KHR_brep, each triangle's B-rep face and each corner's (u, v),
 [scene.md](scene.md), "Exact NURBS data"), so that the page shades it from its surfaces; a shelf's parts never carry it, and
-the analysis scene never does. The scene grows 2.5 to 5 times (wall bracket 19 to 98 KB, vine column 224 to 564 KB). A
+the analysis scene never does, nor an output with no exact shell (a lattice, an open result), whose view scene then has no
+corner (u, v) either. The scene grows 2.5 to 5 times (wall bracket 19 to 98 KB, vine column 224 to 564 KB). A
 view mesh kept for a view (`KeptScenes`) is taken again only at the same tolerance, and with the same `meshes.brep`. One case is
 left: a page that holds a view scene and asks with a profile that sends the analysis scene but no view mesh (`moving`,
 `analysis`) is told its view scene still stands when the analysis bytes are the same (`KeptScenes.viewFor`, the early
