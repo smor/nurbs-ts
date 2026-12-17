@@ -2591,12 +2591,22 @@ export class BrepBoolean {
     // How deep the tree of a face's kept triangles is cut into parts (see `ActiveFace`).
     private static readonly PART_DEPTH = 2;
 
+    // How many times both operands' margins two triangles may be apart and still count as near. A margin is twice
+    // the largest sag at a triangle's centroid; on a twisted face the sag peaks elsewhere, up to 2.25 times the
+    // centroid's (z = xy: h^2/4 at a long side's middle against h^2/9), so a mesh may stand 1.125 margins off its
+    // face. Twice the margins covers that with room (#535 review). The boxes are grown by one margin each, so their
+    // tests here add the rest.
+    private static readonly TRIANGLE_GAP = 2;
+
     // Whether some part of one list comes near some part of the other: their boxes meet, and two of their triangles
-    // come within `gap` of each other.
-    private static partsOverlap( a : ReadonlyArray<Part>, b : ReadonlyArray<Part>, gap : number ) : boolean {
-        return a.some( x => b.some( y => BrepBoolean.boxesOverlap( x, y )
-            && x.tris.some( s => BrepBoolean.boxesOverlap( { min : s.lo, max : s.hi }, y ) && y.tris.some( t => BrepBoolean.boxesOverlap( { min : s.lo, max : s.hi }, { min : t.lo, max : t.hi } )
-                && BrepBoolean.trianglesNear( s.P, t.P, gap ) ) ) ) );
+    // come within TRIANGLE_GAP times both margins of each other.
+    private static partsOverlap( a : ReadonlyArray<Part>, b : ReadonlyArray<Part>, margins : number ) : boolean {
+        const gap = BrepBoolean.TRIANGLE_GAP * margins, more = gap - margins;
+        return a.some( x => b.some( y => BrepBoolean.boxesOverlap( x, y, more ) && x.tris.some( s => {
+            const sb = { min : s.lo, max : s.hi };
+            return BrepBoolean.boxesOverlap( sb, y, more )
+                && y.tris.some( t => BrepBoolean.boxesOverlap( sb, { min : t.lo, max : t.hi }, more ) && BrepBoolean.trianglesNear( s.P, t.P, gap ) );
+        } ) ) );
     }
 
     // Whether triangles s and t may come within `gap` of each other: false only when some axis separates them by
@@ -2617,7 +2627,7 @@ export class BrepBoolean {
         for (const p of es) for (const q of et) axes.push( cross( p, q ) );
         for (const n of axes) {
             const len = Math.sqrt( dot( n, n ) );
-            if (len < 1e-300) continue;
+            if (len == 0) continue; // (any other direction is a valid axis: rounding only turns it)
             const a = dot( n, s0 ) / len, b = dot( n, s1 ) / len, c = dot( n, s2 ) / len;
             const d = dot( n, t0 ) / len, e = dot( n, t1 ) / len, f = dot( n, t2 ) / len;
             if (Math.min( a, b, c ) - Math.max( d, e, f ) > gap || Math.min( d, e, f ) - Math.max( a, b, c ) > gap) return false;

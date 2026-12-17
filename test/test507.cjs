@@ -91,6 +91,8 @@ describe("507 regressions (test/fixtures/507)", function () {
 		var r = new Graph().evaluate(disc(6), { output : 'x' });
 		made(r.verdict, 'c5');
 		r.result.report.manifold.closedManifold.should.be.true();
+		// the mesh volume recorded in test/fixtures/boolean-baseline.json for one-by-one-6 (the same mesh)
+		r.result.report.volume.should.be.approximately(12103.562334160237, 1e-9 * 12103.6);
 		r.result.report.facePairs.intersected.should.be.belowOrEqual(9 * 6);
 		var between = r.result.curves.filter(function (c) {
 			var a = c.solids[0], b = c.solids[1];
