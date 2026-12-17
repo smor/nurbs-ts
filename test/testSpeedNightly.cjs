@@ -251,6 +251,43 @@ describe('the nightly speed table (#371)', function () {
 			S.beforeDraws([ [ 'p:1', 'p:2' ], [ 'p:3', 'p:2' ] ], [ 'p:2', 'p:2' ]).should.eql({ ok : false, why : 'two timed edits gave the same mesh' });
 		});
 
+		it('the before build drew the sample only with the same parts as the after build at every edit (#467)', function () {
+			S.sameParts([ { before : [ 'A', 'B' ], after : [ 'A', 'B' ] }, { before : [ '' ], after : [ '' ] } ]).should.eql({ ok : true, why : null });
+			S.sameParts([ { before : [ 'A', 'B' ], after : [ 'A', 'B' ] }, { before : [ 'A' ], after : [ 'A', 'B' ] } ])
+				.should.eql({ ok : false, why : 'at edit 2 of 2, it does not draw "B", which the after build draws' });
+			S.sameParts([ { before : [ '', 'C' ], after : [ 'A' ] } ])
+				.should.eql({ ok : false, why : 'at edit 1 of 1, it does not draw "A", which the after build draws, and it draws the result, "C", which the after build does not' });
+			// meshes all there and all distinct, but one part fewer: no verdict, naming the part
+			S.beforeDraws([ [ 'A:1,B:1', 'A:2,B:1' ] ], [ 'A:2,B:1' ], [ { before : [ 'A' ], after : [ 'A', 'B' ] } ])
+				.should.eql({ ok : false, why : 'at edit 1 of 1, it does not draw "B", which the after build draws' });
+		});
+
+		it('a shelf whose before build cannot build one part gives no verdict, naming the part, on the engine\'s real replies (#467) @slow', async function () {
+			this.timeout(budget(60000));
+			var lib = require('../dist/index.js');
+			// the before build as an older one would be: the same engine, but output "B" uses a node type it does not know
+			var blind = Object.assign({}, lib, { Engine : { serve : function (port) {
+				var e = new lib.Engine(), graph = e.graph, evaluate = graph.evaluate.bind(graph);
+				graph.evaluate = function (doc, o) {
+					if (o && o.output === 'B') throw new Error('Graph: unknown node type "primitive/new" in "b"');
+					return evaluate(doc, o);
+				};
+				return lib.Engine.serve(port, e);
+			} } });
+			var doc = { version : 2, view : { shelf : {} },
+				nodes : { a : { type : 'primitive/box', in : { width : 30, depth : 20, height : 10 } }, b : { type : 'primitive/cylinder', in : { radius : 12, height : 25 } } },
+				outputs : { A : '@a', B : '@b' } };
+			var edit = { keys : [ 'nodes', 'a', 'in', 'width' ], path : 'nodes.a.in.width', base : 30 };
+			var r = await S.measureSample({ title : 'two parts', group : 'test', doc : doc }, { before : blind, after : lib }, { runs : 2, warmups : 0, edit : edit, pause : 0 });
+			// the before build's meshes are there and distinct (#461 alone would pass it), but it drew A without B
+			r.distinct.should.be.true();
+			r.beforeDraws.ok.should.be.false();
+			r.beforeDraws.why.should.match(/^at edit 1 of \d+, it does not draw "B", which the after build draws$/);
+			// the same engine on both sides draws the same parts
+			var same = await S.measureSample({ title : 'two parts', group : 'test', doc : doc }, { before : lib, after : lib }, { runs : 2, warmups : 0, edit : edit, pause : 0 });
+			same.beforeDraws.should.eql({ ok : true, why : null });
+		});
+
 		it('finds the pull requests merged since the last timed night, merged or squashed', function () {
 			var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-prs-'));
 			try {

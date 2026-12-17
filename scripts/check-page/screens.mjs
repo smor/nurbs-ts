@@ -36,7 +36,7 @@ import { build } from 'esbuild';
 import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
 import { commitOf, stateOf } from './data.mjs';
 import { compareRule, decode, diff, encode, maskOf } from './png.mjs';
-import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, orderLine, orderOf, runsRefusal, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
+import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, orderLine, orderOf, runsRefusal, sameParts, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
 
 /**
  * The browser of the pictures and timings, by default, is Chrome Headless Shell (#317): Google's test-only build of
@@ -280,6 +280,9 @@ export function watcher(storage = {}, { linesAlone = false } = {}) {
 		const o = {};
 		for (const k of [ 'kind', 'type', 'view', 'seq', 'id', 'ok', 'superseded', 'example', 'model', 'fine', 'make', 'machine', 'error', 'message' ]) if (m[k] !== undefined) o[k] = typeof m[k] === 'object' ? String(m[k]) : m[k];
 		if (m.doc && typeof m.doc === 'object' && m.doc.nodes) o.nodes = Object.keys(m.doc.nodes).sort().join(',');
+		// a first answer that draws (speed.mjs drawnParts, #467): its part's name ("" for a result), when it carries a mesh
+		// or the fingerprint of one the page holds, and its scene was built
+		if ((m.kind === 'result' || m.kind === 'part') && !m.refine && m.sceneError === undefined && (m.scene != null || m.pos != null || typeof m.fingerprint === 'string')) o.drew = typeof m.part === 'string' ? m.part : '';
 		return o;
 	};
 	const W = window.Worker;
@@ -300,6 +303,8 @@ export function watcher(storage = {}, { linesAlone = false } = {}) {
 					: (b.kind === T.redraw || b.kind === 'refused') && s.posted.some(p => p.kind === 'evaluate' && p.t >= T.start && p.view === b.view && p.seq === b.seq);
 				if (!mine) return;
 				T.reply = b.t;
+				// the request this reply answers: an earlier one may have been superseded (a live edit while typing)
+				T.answered = { seq: b.seq, view: b.view };
 				// a refusal, a single result that failed and a viewer answer that failed draw no new picture: the run stops
 				// there. A shelf whose some outputs failed is drawn with the others, as before the change, so it is timed,
 				// and its failure is kept as a note (the pottery shelf in the browser, #312)
@@ -858,20 +863,28 @@ async function timeSample(app, shots, { samples, speed, runs, record }, { chrome
 		}
 		for (const side of [ 'before', 'after' ]) await lifecycle(pages[side], 'asleep', record);
 		const got = { before: [], after: [] }, reply = { before: [], after: [] }, page = { before: [], after: [] }, raw = { before: [], after: [] }, wait = { before: [], after: [] };
+		// the parts each build drew at each edit, warm-ups included (speed.mjs sameParts, #467)
+		const drew = [];
 		const total = TIME_WARMUPS + runs, notes = new Set();
 		for (let j = 0; j < total; j++) {
 			const timed = j >= TIME_WARMUPS, sequence = timed ? orderOf(BROWSER_ORDER)(runs)[j - TIME_WARMUPS] : [ 'before', 'after' ];
+			const sides = {};
 			for (const side of sequence) {
 				const r = await timeOne(app, shots[side], pages[side], plan, { doc, redraw, k: j + 1, timeout, record });
+				sides[side] = r.drew;
 				if (r.note) notes.add(`${side}: ${r.note}`);
 				if (timed) { got[side].push(r.ms); reply[side].push(r.reply); page[side].push(r.page); raw[side].push(r.raw); wait[side].push(r.wait); }
 				log(`${app} "${s.title}" ${side} ${timed ? 'run ' + (j - TIME_WARMUPS + 1) + '/' + runs : 'warm-up ' + (j + 1)}: ${r.ms.toFixed(1)} ms (reply ${r.reply.toFixed(1)}, page ${r.page.toFixed(1)}, frame wait ${r.wait.toFixed(1)} left out)`);
 			}
+			if (sides.before !== null && sides.after !== null) drew.push(sides);
 		}
 		const row = timeRow({ before: got.before, after: got.after, sceneMs: nodeSceneTime(speed, app, s, plan.how) });
+		// a before build that draws other parts than the after build times another shelf: the row gives no verdict (#467)
+		const beforeDraws = sameParts(drew);
+		if (!beforeDraws.ok) log(`${app} "${s.title}": no verdict: the before build does not draw this sample: ${beforeDraws.why}`);
 		const edit = { how: plan.how, control: plan.control, path: plan.path === null ? null : plan.path.join('.'), given: plan.given, ...(plan.missing ? { missing: true } : {}) };
 		log(`${app} "${s.title}": before ${row.before.median.toFixed(1)} ms, after ${row.after.median.toFixed(1)} ms, added ${(100 * row.added).toFixed(2)}% balanced (${orderLine(row.orders)}), share ${row.share === null ? 'none' : (100 * row.share).toFixed(2) + '%'}, ${row.ok ? 'ok' : row.why.join('; ')}`);
-		return { app, id: s.id, title: s.title, edit, ...row, notes: [ ...notes ], reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },
+		return { app, id: s.id, title: s.title, edit, ...row, beforeDraws, notes: [ ...notes ], reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },
 			raw: { before: { ...spread(raw.before), all: raw.before }, after: { ...spread(raw.after), all: raw.after } }, wait: { before: spread(wait.before), after: spread(wait.after) } };
 	} finally {
 		for (const p of Object.values(pages)) await p.b.close();
@@ -938,9 +951,12 @@ async function timeOne(app, shot, p, plan, { doc, redraw, k, timeout, record }) 
 	if (plan.how === 'field' && T.value !== want) throw new Error(`the page sent ${JSON.stringify(T.value)} for ${plan.path.join('.')}, not the ${JSON.stringify(want)} typed`);
 	if (app === 'viewer' && T.ask.example !== shot.id) throw new Error(`the page asked for ${T.ask.example}, not ${shot.id}`);
 	await settled(app, shot, p.value, Date.now() + timeout, [], timeout);
+	// the parts this edit drew (#467), from the replies to the request that redrew (not a superseded one): what the before
+	// build is held to; the viewer's answers carry no parts, so its rows are not held to it
+	const drew = app === 'editor' ? JSON.parse(await p.value(`JSON.stringify(window.__shots.replies.filter(b => b.seq === ${JSON.stringify(T.answered.seq)} && b.view === ${JSON.stringify(T.answered.view)} && b.drew !== undefined).map(b => b.drew).sort())`)) : null;
 	await p.value('(window.__shots.timing = null, true)');
 	await lifecycle(p, 'asleep', record);
-	return { ...timeOf(T), ...(T.note ? { note: T.note } : {}) };
+	return { ...timeOf(T), ...(T.note ? { note: T.note } : {}), drew };
 }
 
 /**
