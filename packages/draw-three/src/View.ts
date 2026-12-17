@@ -10,6 +10,7 @@ import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRe
 import { dress } from "./Looks.js";
 import { buildPreviews, dispose as disposePreviews, light as lightPreview, pickPreview, scaleMarks, setResolution, setTanHalfFov } from "./Overlay.js";
 import { geometryOf, light, partData } from "./Parts.js";
+import { fitSpans } from "./Curves.js";
 import type { DrawCamera, DrawImage, DrawingOptions, DrawLabel, DrawLook, DrawMaterial, DrawPart, DrawPick, DrawSphere, DrawTokens, DrawValue, DrawVec } from "./Types.js";
 
 /** The editor's 3D view, drawn by three.js: what `createDrawing` returns. Every argument and result is plain data. */
@@ -97,9 +98,13 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     grid.rotation.x = Math.PI / 2;
     const gm = grid.material as THREE.Material; gm.opacity = 0.18; gm.transparent = true;
     scene.add( grid );
+    const drawingBuffer = new THREE.Vector2();
     const render = () => {
         grid.visible = mesh.visible;
         scaleMarks( previewGroup, camera, el.clientHeight );
+        // the exact curves' segments, planned for this camera so no chord sags a quarter of a pixel (#255)
+        const size = renderer.getDrawingBufferSize( drawingBuffer );
+        fitSpans( previewGroup, camera, size.x, size.y, renderer.getPixelRatio() );
         renderer.render( scene, camera );
         css.render( scene, camera );
     };

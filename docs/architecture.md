@@ -127,6 +127,21 @@ material, lines and points, a light that follows the camera or a sun with soft s
 frame). Both were moved from the apps as they were: the apps' pictures are main's to the pixel
 (`test/testAppsDraw.cjs` holds each app's real build to a frozen copy of main's drawing).
 
+**Exact curves (#255).** A previewed curve whose value has an exact form (`WireValues.exact`: degree, knots, points,
+weights) is no longer drawn from its polyline. The adapter cuts it into rational Bézier spans
+(`packages/draw-three/src/Spans.ts`, knot insertion after Piegl and Tiller), puts their homogeneous control points in a
+float texture, and draws each segment as an instance of three's wide-line quad whose two ends the vertex shader
+evaluates on the span (`Curves.ts`, de Casteljau); width, caps, colour and the hidden copy stay three's `LineMaterial`.
+Before each render the segments are planned again for the camera: a span's pieces off the screen are left out, and
+each piece takes the number of steps that Zheng and Sederberg's bound (ACM TOG 19(1), 2000) proves within a quarter of
+a device pixel of the projected curve, so a circle stays round at any zoom (`testDrawCurves.cjs`: 1x to 1,000x). The
+pick reads the planned segments, evaluated in double precision. Limits: a function curve, a curve of degree over 11,
+or one whose knots are not clamped is drawn by its polyline as before; the solid's own edges, the viewer's and the
+playground's lines (`createStage`) still draw polylines; WebGL 2 only (no WebGPU path yet). The GPU evaluates in
+single precision about the centre of the curve's control points: past about 10,000x on a curve tens of millimetres
+long, the segments' ends can wander by a fraction of a pixel (the pixel test stops at 1,000x). A piece still too big
+after 24 halvings (in practice one crossing the eye's plane) takes 256 segments and is not held to the quarter pixel.
+
 What each app keeps: its framing (`editor/fit.ts`, `viewer/frame.ts`, `playground/frame.ts`: the camera's numbers are
 the app's choice, computed to the bit as before), the meaning of a hover or a pick (the viewer maps a picked triangle to
 its item), the colours of a field (the viewer's colour ramps, handed over as per-vertex colours), and its files (the
