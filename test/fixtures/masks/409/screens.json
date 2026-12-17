@@ -1,0 +1,168 @@
+{
+ "note": "PR #409 (#302, lines into poles): the pairs that differ, shot by scripts/check-page/screens.mjs --mask lines on 2026-12-14T19:08:16.968Z, each picture cropped to the box of its differing and mask pixels with a 12-pixel margin (crop)",
+ "chrome": "HeadlessChrome/159.0.8154.59 (Chrome Headless Shell)",
+ "flags": [
+  "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader"
+ ],
+ "window": {
+  "width": 1024,
+  "height": 768
+ },
+ "made": "2026-12-14T19:08:16.968Z",
+ "before": {
+  "commit": {
+   "sha": "6f03e00b8b55c790b0a40f260ef14cbc6d7cb94b",
+   "short": "6f03e00",
+   "branch": "HEAD",
+   "date": "2026-12-14T15:28:48+01:00"
+  }
+ },
+ "after": {
+  "commit": {
+   "sha": "0bfefbc1c08adaa900cbeb32623dd2a69861e72b",
+   "short": "0bfefbc",
+   "branch": "HEAD",
+   "date": "2026-12-14T15:59:30+01:00"
+  }
+ },
+ "apps": [
+  {
+   "app": "viewer",
+   "samples": [
+    {
+     "id": "mug",
+     "title": "Mug with filleted handle",
+     "before": "viewer/mug.before.png",
+     "after": "viewer/mug.after.png",
+     "width": 25,
+     "height": 26,
+     "differing": 2,
+     "sizes": null,
+     "diff": null,
+     "rule": {
+      "differing": 2,
+      "over": 2,
+      "offEdge": 0,
+      "wide": 0,
+      "faint": 0,
+      "pass": false,
+      "failing": 2
+     },
+     "mask": {
+      "kind": "lines",
+      "before": "viewer/mug.before.lines.png",
+      "after": "viewer/mug.after.lines.png",
+      "pixels": 2
+     },
+     "crop": {
+      "x": 490,
+      "y": 505,
+      "width": 25,
+      "height": 26,
+      "of": "684 by 693"
+     }
+    },
+    {
+     "id": "boss1",
+     "title": "Boss, circular fillet (G1)",
+     "before": "viewer/boss1.before.png",
+     "after": "viewer/boss1.after.png",
+     "width": 71,
+     "height": 36,
+     "differing": 84,
+     "sizes": null,
+     "diff": null,
+     "rule": {
+      "differing": 84,
+      "over": 84,
+      "offEdge": 0,
+      "wide": 74,
+      "faint": 0,
+      "pass": false,
+      "failing": 84
+     },
+     "mask": {
+      "kind": "lines",
+      "before": "viewer/boss1.before.lines.png",
+      "after": "viewer/boss1.after.lines.png",
+      "pixels": 84
+     },
+     "crop": {
+      "x": 330,
+      "y": 221,
+      "width": 71,
+      "height": 36,
+      "of": "684 by 693"
+     }
+    },
+    {
+     "id": "boss2",
+     "title": "Boss, G2 fillet",
+     "before": "viewer/boss2.before.png",
+     "after": "viewer/boss2.after.png",
+     "width": 71,
+     "height": 36,
+     "differing": 84,
+     "sizes": null,
+     "diff": null,
+     "rule": {
+      "differing": 84,
+      "over": 84,
+      "offEdge": 0,
+      "wide": 74,
+      "faint": 0,
+      "pass": false,
+      "failing": 84
+     },
+     "mask": {
+      "kind": "lines",
+      "before": "viewer/boss2.before.lines.png",
+      "after": "viewer/boss2.after.lines.png",
+      "pixels": 84
+     },
+     "crop": {
+      "x": 330,
+      "y": 221,
+      "width": 71,
+      "height": 36,
+      "of": "684 by 693"
+     }
+    },
+    {
+     "id": "cup",
+     "title": "Measuring cup",
+     "before": "viewer/cup.before.png",
+     "after": "viewer/cup.after.png",
+     "width": 25,
+     "height": 25,
+     "differing": 1,
+     "sizes": null,
+     "diff": null,
+     "rule": {
+      "differing": 1,
+      "over": 1,
+      "offEdge": 0,
+      "wide": 0,
+      "faint": 0,
+      "pass": false,
+      "failing": 1
+     },
+     "mask": {
+      "kind": "lines",
+      "before": "viewer/cup.before.lines.png",
+      "after": "viewer/cup.after.lines.png",
+      "pixels": 1
+     },
+     "crop": {
+      "x": 478,
+      "y": 469,
+      "width": 25,
+      "height": 25,
+      "of": "684 by 693"
+     }
+    }
+   ]
+  }
+ ]
+}

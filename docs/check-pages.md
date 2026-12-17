@@ -47,6 +47,7 @@ see. The owner approves it on the issue. The check page is then built to show ex
      "gate": "What else ran and what did not, for example: gate:full was not run.",
      "howToTry": { "intro": "On your Mac, from the repository:", "commands": "git pull\nnpm run editor", "then": "Open … and you should see …" },
      "labels": { "tube": "Tube on the shared curve" },
+     "links": [ { "text": "#409's pictures, rebuilt with masks", "href": "409.html" } ],
      "pr": 486,
      "issues": [ 485 ]
    }
@@ -54,6 +55,9 @@ see. The owner approves it on the issue. The check page is then built to show ex
 
    `"pr"` and `"issues"` give the page's header links (below); `--pr <n>` and `--issue <n>` (repeatable) on the command
    line win over them.
+
+   `links` (optional, #413) lists other pages published beside this one, in the same artifact: each `href` must be a
+   file name ending in `.html` (with an optional `#name`); any other is shown as its text alone, never as a link.
 
 5. Build the page, from the root of the worktree:
 
@@ -1046,7 +1050,8 @@ build fails, one line per pair, while a pair with a differing pixel, or a pair m
 explanation (or one without a cause or a trace), or an explanation names a pair with none (a stale entry). When nothing
 differs, the file is `{}`.
 
-An explanation never makes a failing pair pass. A pair fails rule (a), and so fails the page (the approved check: "any pixel
+An explanation never makes a failing pair pass (an approved difference declared with its mask is judged by its mask
+instead: see the next section, #413). A pair fails rule (a), and so fails the page (the approved check: "any pixel
 past that, or any difference wider than a 1-pixel edge, fails the page"), when its verdict fails, when its pictures differ in
 size, or when it could not be shot (`ruleFailures` in build.mjs). With `--require-explained` the build refuses while one is
 left, explained or not; without it the script warns, one line per pair, and the pictures band opens with the page's verdict:
@@ -1070,6 +1075,74 @@ levels that never fills a 2 by 2 square passes, however much of the face it cove
 4 levels added to every other pixel in a checkerboard gives 2048 differing pixels and a pass (`test/testScreens.cjs`, "its
 known limit"). The 0-pixel target covers it: such a pair still differs, so `--require-explained` asks its cause and trace.
 Changing the definition (for example, counting the differing pixels per face) is the owner's decision.
+
+### An approved difference, inside its mask (#413): `--mask lines`, `"expected"`, `--mask-demo`
+
+A change whose purpose is to change what is drawn (a line added into a pole, #302; edge lines that follow the edge more
+closely, #303) always fails rule (a), even when every differing pixel is one the owner asked for. Such a difference may
+pass as **expected**, under one rule, in plain words:
+
+- **The owner's approved check must name it.** The "How you'll check it" section the owner approved before the work
+  started says which pictures change and how ("the mug, the cup and the two bosses now show the line into the pole").
+  A difference that check does not name is not expected, whatever is written afterwards.
+- **Its mask is computed from the change itself, never drawn by hand.** For a change of the drawn lines, `screens.mjs
+  --before <root> --mask lines` shoots each pair that differs a second time on both builds, with the lines alone: every
+  triangle is drawn into the depth buffer only (its colour writes off), so the faces are not seen but still hide what
+  lies behind them, and every WebGL line and point is drawn as usual. The mask is every pixel where the two lines-alone
+  pictures differ: the lines the change added, removed or moved. They are written beside the pair
+  (`<app>/<id>.before.lines.png`, `.after.lines.png`, shot `--repeat` times like the pictures) and the record gets
+  `mask: { kind, before, after, pixels }`. The page computes the mask again from those two pictures (png.mjs `maskOf`),
+  reads them only under those names, refuses lines pictures that are the pair's own pictures, and refuses a record whose
+  count disagrees. There is no mask file to read, so a mask cannot be painted; what remains is the trust the page already
+  puts in the pictures themselves (a picture altered by hand is not detected).
+- **Every differing pixel must lie inside the mask.** One differing pixel outside it, of any level, fails the pair,
+  even one that rule (a) alone would call faint on an edge, and the page names it by its position. The page shows,
+  beside each such pair, its mask (the lines alone, in orange; a pixel outside in red, circled), how many differing
+  pixels lie inside and outside, the verdict "Expected, 0 pixels outside the mask" or the pixels that fail, and the
+  approved check quoted.
+- **Without a declaration, nothing changes.** A pair that is not declared expected is judged by rule (a) exactly as
+  before, with or without a mask, and a written explanation alone (a cause and a trace) never makes a pair pass.
+
+How to declare one: in the explanations file (`--explain`), the pair's entry adds `"expected"`, quoting the line of the
+approved check that names it:
+
+```json
+{ "viewer:boss1": { "cause": "the seam of the fillet now runs into the pole",
+                    "trace": "PR #409, src/solid/FaceEdges.ts",
+                    "expected": { "check": "Its 4 differing pictures (the mug, the cup and the two bosses) now read \"expected\"",
+                                  "mask": "lines" } } }
+```
+
+`--require-explained` then refuses to build while a declaration has no check or names another mask than `lines`, while a
+declared pair's mask was not shot, and while a declared pair has a differing pixel outside its mask (`expectedVerdict`
+and `ruleFailures` in build.mjs); without it, the script warns, one line per pair. A declaration on a pair that does not
+differ is a stale entry, as an explanation is. `--mask-demo` adds the band "An approved difference, inside its mask": the
+rule in words and two hand-made pairs (png.mjs `maskDemo()`: a dark diagonal line added to the grey square, every
+differing pixel inside its mask, which passes; the same with one pixel 1 level off at (4, 27), outside it, which fails and
+is named), judged by the same functions as the apps' pairs.
+
+Seen on 2026-12-14, both shot again with `--mask lines` (test/fixtures/masks/ keeps the pictures, cropped, and
+test/testScreens.cjs reads them):
+
+- #409 (#302, lines into poles): the mug, the two bosses and the cup differ in 2, 84, 84 and 1 pixels, and their masks
+  hold exactly those pixels: all four pass as expected, 0 pixels outside.
+- #426 (#303, edge lines to the tolerance): none of its 8 differing viewer pictures passes. Most of each difference lies
+  in the masks, but 1 (the G2 boss) to 1884 (the G2 corners) differing pixels per picture lie outside them, mostly 1 to 4
+  levels and spread over the faces far from any line (the capped pipe: 1072 outside, 878 of them more than 5 pixels
+  from the mask). The viewer frames its view on the bounding box of everything drawn, lines included
+  (`frame()` in viewer/main.ts), so lines sampled differently can move the camera slightly and shade every face a little
+  differently; this is the likely cause, not yet confirmed. Those pixels are changes the lines alone do not account for,
+  so the mask fails them, as it should.
+
+Known limits: `--mask lines` works on the viewer only, and is refused for the editor and the playground: the viewer
+draws its lines as WebGL lines and points (`THREE.LineSegments`, `THREE.Points`), but the editor draws its lines as
+triangles (three's `LineSegments2`, editor/previews.ts), which the lines-alone picture hides like a face; it is refused
+with `--before-chrome` too, since two browsers would put every line in the mask. WebGL 1's `ANGLE_instanced_arrays`
+and `WEBGL_multi_draw` calls are not wrapped (three.js on WebGL 2 does not use them): triangles drawn through them would
+widen the mask. A line hidden by a face that the app draws after it is seen in the lines-alone picture (the face fills the
+depth buffer only after the line is drawn), so the mask can be larger than the line's visible part, never smaller; the
+pixels a mask allows are the changed lines' own pixels, not their neighbours, so a change that also moves the shading of a
+face (a new tessellation) is not covered by a `lines` mask and still fails; `lines` is the only mask so far.
 
 ### The time of an edit in the browser: `--time`
 

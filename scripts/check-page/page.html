@@ -98,6 +98,7 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
   <p class="ask" id="coderabbit" hidden></p>
   <nav class="toc" id="toc" aria-label="Contents"><ol id="toc-list"></ol></nav>
   <p class="lead" id="finding"></p>
+  <ul id="links" hidden></ul>
   <p class="meta" id="meta"></p>
   <p class="warn" id="warn" hidden></p>
   <div class="figs" id="figs"></div>
@@ -277,6 +278,9 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
 #screens-verdict.fails{color:var(--bad)}
 .pair .why{margin:6px 0 0;font-size:14px;border-left:3px solid var(--rule);padding-left:8px}
 .pair .px{font-size:12px;color:var(--mute);margin:4px 0 0;word-break:break-word}
+.pair .expected{margin:6px 0 0;font-size:15px;font-weight:600;color:var(--ok)}
+.pair .expected.fails{color:var(--bad)}
+.pair .approved{margin:4px 0 0;font-size:14px;color:var(--mute)}
 </style>
 <section class="band" id="screens-band" data-toc="Pictures">
   <h2>Pictures: before and after</h2>
@@ -294,6 +298,13 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
   <div class="app-pairs" id="rule-pairs"></div>
 </section>
 <!--/rule-demo-->
+<!--mask-demo-->
+<section class="band" id="mask-band">
+  <h2>An approved difference, inside its mask</h2>
+  <p id="mask-words"></p>
+  <div class="app-pairs" id="mask-pairs"></div>
+</section>
+<!--/mask-demo-->
 <!--same-twice-->
 <section class="band" id="same-band" data-toc="Same build twice">
   <h2>#169: the same build pictured twice</h2>
@@ -348,6 +359,11 @@ const label = (doc, o) => ((X.labels || {})[o.out]) || (doc.name + ' · ' + o.ou
 document.title = X.title || 'Check page';
 $('title').textContent = X.title || '';
 $('finding').textContent = X.finding || '';
+// the texts' links (#413): only to a page published beside this one (a file name ending in .html, with an optional
+// #name), so a text can never send the reader to another site or run a script; any other is shown as text alone
+const sibling = /^[A-Za-z0-9][A-Za-z0-9_.-]*\.html(#[A-Za-z0-9-]+)?$/;
+for (const l of Array.isArray(X.links) ? X.links : []) $('links').append(el('li', {}, sibling.test(String(l.href)) ? el('a', { href: String(l.href), textContent: String(l.text) }) : el('span', { textContent: String(l.text) })));
+$('links').hidden = !(Array.isArray(X.links) && X.links.length);
 $('meta').textContent = 'Built from commit ' + D.commit.short + ' of ' + D.commit.branch + ' (' + D.commit.date.slice(0, 10) + ')' +
   (D.before ? ', compared with ' + D.before.short + (D.before.branch !== 'HEAD' ? ' of ' + D.before.branch : '') : '') +
   '. Every number below was computed from those builds by scripts/check-page, not typed in.';
@@ -793,9 +809,13 @@ const NAMES = { editor: [ 'The editor', 'sample', 'samples' ], viewer: [ 'The vi
 const LV = S.levels;
 const ruleLine = r => r.differing === 0 ? 'Rule (a): passes; the pictures are identical.' : 'Rule (a): ' + (r.pass ? 'passes' : 'fails') + ': ' + r.over + ' over ' + LV + ' levels, ' + r.offEdge + ' off an edge, ' + r.wide + ' in a patch wider than 1 pixel, ' + r.faint + ' faint on a 1-pixel edge; ' + r.failing + ' failing.';
 const all = S.apps.flatMap(a => a.samples), changed = all.filter(s => s.missing || s.refused || s.differing !== 0);
-// the page's verdict on rule (a): one failing pair, a pair whose pictures differ in size, or one not shot fails the page
-const failing = all.filter(s => s.refused || (!s.missing && (s.sizes || (s.rule && !s.rule.pass))));
-$('screens-verdict').textContent = failing.length === 0 ? '\u2713 Rule (a) passes on every pair compared.' : '\u2717 Rule (a) fails the page: ' + failing.length + ' of ' + all.length + ' pairs fail (' + failing.map(s => s.title).join('; ') + ').';
+// the page's verdict on rule (a): one failing pair, a pair whose pictures differ in size, or one not shot fails the page;
+// a pair declared expected (#413) is judged by its mask instead: it fails when one differing pixel lies outside it
+const failing = all.filter(s => s.refused || (!s.missing && (s.sizes || (s.expected ? !s.expected.pass : (s.rule && !s.rule.pass)))));
+const expected = all.filter(s => s.expected && s.expected.pass && !s.refused && !s.missing && !s.sizes);
+$('screens-verdict').textContent = failing.length > 0 ? '\u2717 Rule (a) fails the page: ' + failing.length + ' of ' + all.length + ' pairs fail (' + failing.map(s => s.title).join('; ') + ').'
+  : expected.length === 0 ? '\u2713 Rule (a) passes on every pair compared.'
+  : '\u2713 Every pair compared passes: ' + expected.length + (expected.length === 1 ? ' differs' : ' differ') + ' as expected, with 0 pixels outside ' + (expected.length === 1 ? 'its mask' : 'their masks') + ', and rule (a) passes on the ' + (all.filter(s => !s.missing).length - expected.length) + ' others compared.';
 $('screens-verdict').className = 'verdict' + (failing.length === 0 ? '' : ' fails');
 $('screens-lead').textContent = all.length + ' pairs of pictures, ' + (changed.length === 0 ? 'and in every pair 0 pixels differ.' : changed.length + ' of them not identical (marked below).') +
   (S.beforeChrome ? ' Before is the build ' + S.before.commit.short + ' shot in ' + S.beforeChrome + ', after is the build ' + S.after.commit.short + ' shot in ' + S.chrome + (S.before.commit.sha === S.after.commit.sha ? ': the same pages in two browsers' : '') + '. Each picture is the 3D view only (not the panels), shot' : ' Before is the build of main at ' + S.before.commit.short + ', after is ' + S.after.commit.short + '. Each picture is the 3D view only (not the panels), shot in ' + S.chrome) + ', headless, with WebGL drawn by SwiftShader (' + S.flags.join(' ') + '), in a ' + S.window.width + ' by ' + S.window.height + ' window at device scale 1, once the app had answered and drawn. ' + (S.repeat > 1 ? 'Each build was shot ' + S.repeat + ' times, each time in a new browser, and its ' + S.repeat + ' shots were identical before the pair was compared. ' : 'Each build was shot once for this page; how far the same build gives the same picture is checked by shooting it several times (docs/check-pages.md). ') + 'The count is of pixels whose colour differs in any channel, with no tolerance.';
@@ -814,12 +834,22 @@ for (const a of S.apps) {
     if (s.rule) fig.append(el('p', { className: 'rule' + (s.rule.pass ? '' : ' fails'), textContent: ruleLine(s.rule) }));
     if (s.rulePng) fig.append(el('figure', { className: 'diffpic' }, el('img', { src: png(s.rulePng), alt: 'rule (a) on ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: 'rule (a): failing pixels in red, circled; faint edge pixels in blue' })));
     if (s.pixels) fig.append(el('p', { className: 'px', textContent: 'Differing pixels (x, y: levels' + (s.pixels.length < s.differing ? ', the first ' + s.pixels.length + ' of ' + s.differing : '') + '): ' + s.pixels.map(p => p.x + ', ' + p.y + ': ' + p.d + (p.edge && !p.wide && p.d <= LV ? ' faint' : '')).join('; ') }));
+    if (s.mask && s.mask.refused) fig.append(el('p', { className: 'rule fails', textContent: 'Its mask could not be shot: ' + s.mask.refused }));
+    else if (s.mask) {
+      fig.append(el('figure', { className: 'diffpic' }, el('img', { src: png(s.mask.png), alt: 'the mask of ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: 'its mask: the lines added or removed, drawn alone, in orange (' + s.mask.pixels + ' pixels)' + (s.mask.outside > 0 ? '; differing pixels outside it in red, circled' : '') })));
+      fig.append(el('p', { className: 'rule', textContent: 'Mask: ' + s.mask.inside + ' of the differing pixels inside it, ' + s.mask.outside + ' outside.' }));
+    }
+    if (s.expected) {
+      fig.append(el('p', { className: 'expected' + (s.expected.pass ? '' : ' fails'), textContent: s.expected.pass ? '\u2713 Expected, 0 pixels outside the mask.' : '\u2717 Declared expected, but ' + s.expected.why + '.' }));
+      fig.append(el('p', { className: 'approved', textContent: 'The approved check that names it: ' + s.expected.check }));
+    }
     if (s.explain) fig.append(el('p', { className: 'why', textContent: 'Why it differs: ' + s.explain.cause + ' Shown by: ' + s.explain.trace }));
     box.append(fig);
   }
   $('screens-apps').append(el('h3', { textContent: n[0] + ': ' + a.samples.length + ' ' + (a.samples.length === 1 ? n[1] : n[2]) }), box);
 }
 if (D.explained) $('screens-lead').textContent += ' The target is 0 differing pixels; every pair that differs carries its written cause and trace, from ' + D.explained.file + (D.explained.required ? ' (the page refuses to build while one has none, and while any pair fails rule (a): an explanation never makes a failing pair pass).' : '.');
+if (all.some(s => s.expected)) $('screens-lead').textContent += ' A pair marked "expected" is a difference the owner\'s approved check names: it passes only when every differing pixel lies inside its mask, the lines the change added or removed, drawn alone in each build; one pixel outside fails it.';
 $('screens-limits').textContent = 'Limits: one machine and one Chrome version; SwiftShader draws on the CPU, not on your GPU, so a difference only a GPU shows is not seen; the 3D view only, not the panels around it; the web fonts are not loaded (the network is off for the shots), so any text inside the view is in the fallback font on both sides.';
 }
 </script>
@@ -842,6 +872,24 @@ for (const p of R.pairs) {
 }
 </script>
 <!--/rule-demo-->
+<!--mask-demo-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const M = D.maskDemo, png = b64 => 'data:image/png;base64,' + b64;
+$('mask-words').textContent = 'The rule (#413): a difference the owner\'s approved check names may pass as expected, but only inside its mask: the pixels the change itself may alter, computed from both builds (for a change of the drawn lines, the lines drawn alone in each build, the faces hiding what lies behind them, and the pixels where those two pictures differ), never drawn by hand. Every differing pixel must lie inside the mask; one pixel outside, of any level, fails the pair, and a written explanation alone never makes a pair pass. Below, two hand-made pictures (the grey square, 32 by 32, enlarged, with an added dark line), judged by the same code as the apps\' pictures.';
+for (const p of M.pairs) {
+  const v = p.verdict, pic = (b64, label) => el('figure', {}, el('img', { src: png(b64), alt: label + ': ' + p.title, width: p.width, height: p.height, style: 'image-rendering:pixelated' }), el('figcaption', { textContent: label }));
+  $('mask-pairs').append(el('div', { className: 'pair' }, el('h4', { textContent: p.title }),
+    el('div', { className: 'two-up' }, pic(p.beforePng, 'before'), pic(p.afterPng, 'after')),
+    el('div', { className: 'two-up' }, pic(p.linesPng, 'after, its lines alone'), pic(p.maskPng, 'the mask in orange; outside it, red')),
+    el('p', { className: 'count' + (v.pass ? '' : ' changed'), textContent: (v.pass ? '\u2713 expected: ' : '\u2717 fails: ') + p.differing + ' differ, ' + v.inside + ' inside the mask of ' + p.mask + ', ' + v.outside + ' outside' + (v.pass ? '.' : ': ' + v.outsidePixels.map(q => '(' + q.x + ', ' + q.y + ')').join(', ') + '.') })));
+}
+}
+</script>
+<!--/mask-demo-->
 <!--opening-->
 <script>
 {
