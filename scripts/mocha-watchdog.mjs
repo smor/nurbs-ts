@@ -113,11 +113,12 @@ export async function runWatched({ label, cmd, argv, files, rerun, env = {}, idl
 		console.log(`\n${label}: STOPPED: nothing printed and no test finished for ${Math.round(r.quietMs / 1000)} s (the run hung, test/README.md "When a run hangs").`);
 		for (const f of failed) console.log(`${label}: failed before it stopped: ${path.relative(process.cwd(), f.failed)}: ${f.title}\n    ${f.message.split('\n').join('\n    ')}`);
 		console.log(`${label}: ${unfinished.length} spec file(s) had not finished: ${unfinished.map(f => path.relative(process.cwd(), f)).join(' ') || 'none'}`);
-		for (const f of unfinished) {
+		for (const [ i, f ] of unfinished.entries()) {
 			const rel = path.relative(process.cwd(), f);
 			console.log(`${label}: running ${rel} on its own, without --parallel`);
 			const [ c, a ] = rerun(f);
-			const one = await watch(c, a, { env, idleMs, startMs, progress : path.join(dir, 'rerun.jsonl') });
+			// each rerun has its own progress file: the lines of an earlier rerun would read as this one's sign of life
+			const one = await watch(c, a, { env, idleMs, startMs, progress : path.join(dir, `rerun-${i}.jsonl`) });
 			console.log(`${label}: ${rel} ${one.hung ? `HUNG on its own too (nothing for ${Math.round(one.quietMs / 1000)} s): stopped` : one.code === 0 ? 'passed on its own' : 'FAILED on its own (above)'}`);
 		}
 		return { ok : false, hung : true, code : null, unfinished };

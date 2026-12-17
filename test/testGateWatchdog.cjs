@@ -78,7 +78,7 @@ describe('the gates end red, never hang, when a test fails (#272)', function () 
 		r.out.should.not.match(/running test\/fixtures\/gate\/(fail-should|pass)\.cjs on its own/);
 	});
 
-	it('does not take a start-up quieter than the quiet limit for a hang: a spec file that loads in 2.5 s passes under a 1.5 s limit @slow', function () {
+	it('does not count a silent start-up longer than the quiet limit as a hang: a spec file that loads in 2.5 s passes under a 1.5 s limit @slow', function () {
 		// the parallel run and a serial rerun print nothing until the file is loaded, as mocha on a busy machine (#309)
 		var r = drive('hooks', 1500, [ 'slow-start' ]);
 		r.code.should.equal(0, r.out);
@@ -95,6 +95,15 @@ describe('the gates end red, never hang, when a test fails (#272)', function () 
 		r.s.should.be.below(30);
 		r.out.should.match(/fixture: STOPPED: nothing printed and no test finished for 3 s/);
 		r.out.should.match(/had not finished: test\/fixtures\/gate\/hang-load\.cjs$/m);
+		r.out.should.match(/fixture: test\/fixtures\/gate\/hang-load\.cjs HUNG on its own too \(nothing for 3 s\)/);
+	});
+
+	it('gives each rerun the start-up limit, whatever the reruns before it finished @slow', function () {
+		// the first rerun finishes a test and then hangs; the second never loads, and must still wait 3 s, not 1.5
+		var r = drive('hooks', 1500, [ 'pass-then-hang', 'hang-load' ], 3000);
+		r.code.should.equal(3, r.out);
+		r.s.should.be.below(30);
+		r.out.should.match(/fixture: test\/fixtures\/gate\/pass-then-hang\.cjs HUNG on its own too \(nothing for 2 s\)/);
 		r.out.should.match(/fixture: test\/fixtures\/gate\/hang-load\.cjs HUNG on its own too \(nothing for 3 s\)/);
 	});
 

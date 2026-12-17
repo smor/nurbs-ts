@@ -212,5 +212,5 @@ A gate ends red with the failure; it never hangs (#272). Two things hold that:
   1.5 s quiet limit, which a busy machine's mocha start-up went past (#309).
 
 `test/testGateWatchdog.cjs` runs the fixture specs of `test/fixtures/gate/` (a should.js failure, one on a large
-Float32Array, one that leaves a MessagePort open, a test that never ends, a file that loads slowly and one that never
-loads) under the watchdog.
+Float32Array, one that leaves a MessagePort open, a test that never ends, one that passes a test then never ends, a file that
+loads slowly and one that never loads) under the watchdog.
