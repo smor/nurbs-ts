@@ -1,8 +1,22 @@
 // Which part the editor's one-solid view draws (#194; the drawing itself is packages/draw-three's since #195, which makes the
 // geometry of a scene part as this file did).
 import type { DrawPart } from "@nurbs-ts/draw-three";
-import type { ScenePart } from "../src/index.js";
+import type { GraphDocument, ScenePart } from "../src/index.js";
 import type { Mesh } from "./replies.js";
+import { ref } from "./wires.js";
+
+/**
+ * The solid node the one-solid view shows: the node asked for with Show (`view.show`), else the node of the document's
+ * first output, or "" when there is neither. A sample whose first output is an intermediate step names its finished part
+ * in `view.show` (editor/samples.ts), so that it opens on that part.
+ *
+ * @param doc the graph on the canvas
+ */
+export function shownNode( doc : GraphDocument ) : string {
+    const s = doc.view?.show;
+    if (typeof s == "string" && doc.nodes[s] != null) return s;
+    return ref( Object.values( doc.outputs ?? {} )[0] )?.[0] ?? "";
+}
 
 /**
  * What the one-solid view draws once `result` is on display, or null to leave the view as it is. A result whose scene part

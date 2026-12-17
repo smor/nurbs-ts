@@ -84,6 +84,23 @@ describe("507 regressions (test/fixtures/507)", function () {
 		});
 	});
 
+	it('D: the sectors of two different windows are not paired, and six windows intersect at most 9 pairs a window (#535) @slow', function () {
+		// solid 0 is the disc, then a sector (odd) and its hub (even) for each window. Two neighbouring sectors' flat
+		// sides are slanted planes whose boxes meet, but whose triangles stay a window's gap apart: their pairs
+		// (4 on six windows after #531, 60 before) gave only curves on the z axis, outside both faces
+		var r = new Graph().evaluate(disc(6), { output : 'x' });
+		made(r.verdict, 'c5');
+		r.result.report.manifold.closedManifold.should.be.true();
+		// the mesh volume recorded in test/fixtures/boolean-baseline.json for one-by-one-6 (the same mesh)
+		r.result.report.volume.should.be.approximately(12103.562334160237, 1e-9 * 12103.6);
+		r.result.report.facePairs.intersected.should.be.belowOrEqual(9 * 6);
+		var between = r.result.curves.filter(function (c) {
+			var a = c.solids[0], b = c.solids[1];
+			return a % 2 == 1 && b % 2 == 1 && a != b;
+		});
+		between.length.should.equal(0);
+	});
+
 	it('D: six windows cost no more than six times one, within a quarter (#531) @slow', function () {
 		// the criterion restated on #531 (c_N <= 1.25 N c_1): each c_N is one Boolean of 1 + 2N solids, so the
 		// difference of two of them is not one cut. Medians of three runs of a fresh graph, after one to warm up.

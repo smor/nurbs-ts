@@ -23,7 +23,7 @@ import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, measuredValue, sketchPicture } from "./sketch.js";
 import { PRESETS } from "./looks.js";
-import { drawPartOf, solidPart } from "./geometry.js";
+import { drawPartOf, solidPart, shownNode as shownOf } from "./geometry.js";
 import { FOV, TAN_HALF_FOV, fitCamera } from "./fit.js";
 import { arrived, haveOf, kept, refined, shelfChanges, shelfErrors } from "./replies.js";
 import type { Mesh, Part } from "./replies.js";
@@ -62,11 +62,7 @@ const solidRef = ( id : string ) => {
 // what the worker builds: the document, or the component being edited with the document's library
 const evalDoc = () : GraphDocument => G() === DOC ? DOC : { ...G(), components : LIB() };
 // the solid node the 3D view shows: the one asked for with Show, else the document's first output
-const shownNode = () : string => {
-    const s = G().view?.show;
-    if (typeof s == "string" && G().nodes[s] != null) return s;
-    return ref( Object.values( G().outputs ?? {} )[0] )?.[0] ?? "";
-};
+const shownNode = () : string => shownOf( G() );
 // the name of the output that exports a node, if any; adding one names it after the node, removing the last is refused
 const outputOf = ( id : string ) : string | null => Object.entries( G().outputs ?? {} ).find( ([, v]) => ref( v )?.[0] == id )?.[0] ?? null;
 const toggleOutput = ( id : string ) => {
