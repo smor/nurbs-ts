@@ -106,12 +106,16 @@ constrained when `requireFull` asks, is refused with the reason.
   * pieces of one face split by a Boolean: `#1`, `#2`, ... ordered first by where each piece sits among the other
     faces, then by decreasing area, then by centroid (#554). Where it sits is read from the faces' adjacency by colour
     refinement: a piece's class starts as its name before `#k` and takes in its neighbours' classes, round after
-    round, until the pieces of every split face are told apart. It depends on names and adjacency only, so an edit
-    that keeps the faces and who touches whom keeps every `#k`, even when two pieces' areas or positions trade places
+    round, until the pieces of every split face are told apart. Classes are compared as numbers, own class first,
+    so a round never reorders classes it has told apart and faces added elsewhere in the part do not reorder these
+    pieces. It depends on names and adjacency only, so an edit that keeps the faces and who touches whom keeps every
+    `#k`, even when two pieces' areas or positions trade places
     (a spoke turned a few degrees, two equal pieces whose areas differ in their last bits). Area and centroid only
     order pieces that sit alike (mirror images); areas, or centroids along an axis, within 1e-3 of each other (the
     centroid relative to the face's size) count as equal. An edit that adds or removes a piece can renumber the
-    pieces of that face: `#k` is a position in an order, not an identity. This follows Capoyleas et al. §3.2 (the
+    pieces of that face: `#k` is a position in an order, not an identity. The tolerance makes the area and centroid
+    comparison non-transitive, so a chain of three or more nearly equal mirror pieces may be ordered by the faces'
+    order in the result; in the samples, distinct pieces differ by 10 % or more. This follows Capoyleas et al. §3.2 (the
     reduced topological context first) and Marcheix 2006 §5.2.1 (the neighbours' ancestor faces); not done yet (#359):
     a reference that needs one piece among pieces no topology tells apart (Capoyleas §3.3) is not reported as
     ambiguous, and the document carries no naming-scheme version.

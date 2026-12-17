@@ -141,4 +141,29 @@ describe("Pieces of a split face keep their #k across small edits (#554)", funct
 			wrong.should.eql([]);
 		});
 	});
+
+	// A part added far away leaves the pieces' names alone: the classes are compared as numbers, so the places the new
+	// faces take among the names shift every class without reordering them (a review finding on #554: compared as text,
+	// "10:..." sorted before "9:..." and 44 of the flywheel's 50 pieces were renamed by one box far away).
+	it('the 507 flywheel with boxes added far away: every piece keeps its #k @slow', function(){
+		var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test/fixtures/507/A-pin-overhanging-window.graph.json'), 'utf8'));
+		var g = new Graph(), before = pieces(g.evaluate(doc, { output : 'wheel' }));
+		[1, 3].forEach(function(count){
+			var d = JSON.parse(JSON.stringify(doc)), last = '@wheel';
+			for (var i = 0; i < count; i++) {
+				d.nodes['far' + i + 'S'] = { type : 'primitive/box', in : { width : 4, depth : 4, height : 4 } };
+				d.nodes['far' + i] = { type : 'transform/move', in : { of : '@far' + i + 'S', x : 100 + 10 * i, y : 0, z : 0 } };
+				d.nodes['with' + i] = { type : 'boolean/union', in : { a : '@far' + i, b : last } };
+				last = '@with' + i;
+			}
+			d.outputs = { far : last };
+			var after = pieces(g.evaluate(d, { output : 'far' }));
+			var split = Object.keys(before).filter(function(n){ return /#[0-9]+$/.test(n); });
+			split.length.should.be.aboveOrEqual(50);
+			split.forEach(function(n){
+				should.exist(after[n], n);
+				dist(after[n].at, before[n].at).should.be.below(1e-6, count + ' boxes: ' + n);
+			});
+		});
+	});
 });

@@ -1446,18 +1446,26 @@ export class Model {
         // every split face are told apart or the classes stop splitting. The classes come from names and adjacency
         // only, so an edit that keeps the faces and their neighbours keeps the order, where areas or positions can
         // trade places (a spoke turned a few degrees, two equal pieces whose areas differ in their last bits).
-        const rank = (xs : Array<string>) : Map<number, number> => {
-            const order = new Map<string, number>();
-            Array.from( new Set( xs ) ).sort().forEach( (x, i) => order.set( x, i ) );
+        // Classes are compared as numbers, never as text: a class's number is its place among all the classes, and
+        // a face added elsewhere shifts those places without changing their order, so it does not reorder these pieces.
+        const order = <T>(xs : Array<T>, less : (a : T, b : T) => number) : Map<number, number> => {
+            const sorted = xs.map( (x, k) => ({ x : x, k : k }) ).sort( (a, b) => less( a.x, b.x ) );
             const out = new Map<number, number>();
-            xs.forEach( (x, k) => out.set( k, order.get( x ) ?? 0 ) );
+            let c = -1, prev : { x : T } | null = null;
+            sorted.forEach( e => { if (prev == null || less( prev.x, e.x ) != 0) c++; out.set( e.k, c ); prev = e; } );
             return out;
         };
-        let cls = rank( base );
+        const byText = (a : string, b : string) : number => a < b ? -1 : a > b ? 1 : 0;
+        const byNumbers = (a : Array<number>, b : Array<number>) : number => {
+            for (let i = 0; i < Math.min( a.length, b.length ); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d != 0) return d; }
+            return a.length - b.length;
+        };
+        let cls = order( base, byText );
         const classOf = (k : number) : number => cls.get( k ) ?? 0;
         const apart = () => split.every( ([, g]) => new Set( g.map( classOf ) ).size == g.length );
         for (let count = new Set( cls.values() ).size; !apart(); ) {
-            cls = rank( adjacent.map( (around, k) => String( classOf( k ) ) + ":" + Array.from( around, classOf ).sort( (a, b) => a - b ).join( "," ) ) );
+            // its own class first, so a round only splits classes and never reorders two it has told apart
+            cls = order( adjacent.map( (around, k) => [classOf( k ), ...Array.from( around, classOf ).sort( (a, b) => a - b )] ), byNumbers );
             const next = new Set( cls.values() ).size;
             if (next == count) break;
             count = next;
