@@ -4,6 +4,8 @@ export { createDrawing } from "./View.js";
 export type { Drawing } from "./View.js";
 export { createStage, linearColor } from "./Stage.js";
 export type { Stage, StageBox, StageCamera, StageHit, StageLayer, StageLight, StageLines, StageMesh, StageOptions, StageShading, StageShadows, StageSurface } from "./Stage.js";
+export type { DrawExact, DrawShading } from "./ExactSurface.js";
+export type { PatchSurface } from "./Patches.js";
 export type { DrawCamera, DrawImage, DrawingOptions, DrawLabel, DrawLook, DrawMaterial, DrawPart, DrawPick, DrawSphere, DrawTokens, DrawValue, DrawVec } from "./Types.js";
 export { createPreview } from "./Preview.js";
 export type { Preview, PreviewCamera, PreviewData, PreviewLeaf, PreviewMesh, PreviewOptions, PreviewOutput } from "./Preview.js";
