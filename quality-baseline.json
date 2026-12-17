@@ -37,7 +37,7 @@
       "src/experimental/IGA.ts": 129,
       "src/io/Step.ts": 13,
       "src/model/Graph.ts": 217,
-      "src/model/Model.ts": 240,
+      "src/model/Model.ts": 237,
       "src/model/Wall.ts": 30,
       "src/model/WireValues.ts": 184,
       "src/recipes/Appliance.ts": 24,

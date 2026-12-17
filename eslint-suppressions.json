@@ -439,14 +439,11 @@
     "@typescript-eslint/no-unnecessary-type-conversion": {
       "count": 2
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
     "@typescript-eslint/restrict-plus-operands": {
-      "count": 17
+      "count": 16
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 38
