@@ -20,13 +20,14 @@ describe("Mesh decisions: the functions that still decide with a mesh, a list th
 	});
 	afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
 
-	it('passes on this repository, with each listed function named by one file of one line', function(){
+	it('passes on this repository, with each listed function named by one file of one line @slow', function(){
 		var r = run(null);
 		r.status.should.equal(0, r.out);
 		var n = 0;
 		(function walk(d){ fs.readdirSync(d).forEach(function(e){
 			var p = path.join(d, e);
 			if (fs.statSync(p).isDirectory()) return walk(p);
+			if (!/\.txt$/.test(e)) return;
 			n++;
 			var text = fs.readFileSync(p, 'utf8').trim();
 			text.should.not.equal('');
@@ -36,12 +37,12 @@ describe("Mesh decisions: the functions that still decide with a mesh, a list th
 		r.out.should.containEql(n + ' functions still decide with a mesh');
 	});
 
-	it('passes on the scratch copy as it is', function(){
+	it('passes on the scratch copy as it is @slow', function(){
 		var r = run(dir);
 		r.status.should.equal(0, r.out);
 	});
 
-	it('fails on a new function that classifies with MeshBVH, and names it', function(){
+	it('fails on a new function that classifies with MeshBVH, and names it @slow', function(){
 		var f = path.join(dir, 'src', 'solid', 'Clearance.ts');
 		fs.appendFileSync(f, '\nexport function insideByMesh( bvh : MeshBVH, p : Point ) : boolean { return bvh.contains( p ); }\n');
 		var r = run(dir);
@@ -50,7 +51,7 @@ describe("Mesh decisions: the functions that still decide with a mesh, a list th
 		r.out.should.not.containEql('Clearance.inside uses');
 	});
 
-	it('fails on a method added to a class, named Class.method', function(){
+	it('fails on a method added to a class, named Class.method @slow', function(){
 		var f = path.join(dir, 'src', 'model', 'Wall.ts');
 		var text = fs.readFileSync(f, 'utf8');
 		var at = text.indexOf('public static thinnest');
@@ -61,7 +62,7 @@ describe("Mesh decisions: the functions that still decide with a mesh, a list th
 		r.out.should.containEql('src/model/Wall.ts: Wall.crossesByMesh uses a mesh and is not listed');
 	});
 
-	it('fails on a listed function that no longer uses a mesh: its file is stale', function(){
+	it('fails on a listed function that no longer uses a mesh: its file is stale @slow', function(){
 		var f = path.join(dir, 'src', 'model', 'Wall.ts');
 		// the function keeps its body, but no longer names the mesh type: it is not a mesh decision any more
 		fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/TriMesh/g, 'Soup').replace(/^/, 'type Soup = { points : Array<Point>, triangles : Array<Array<number>> };\n'));
@@ -70,7 +71,7 @@ describe("Mesh decisions: the functions that still decide with a mesh, a list th
 		r.out.should.containEql('scripts/mesh-decisions/src/model/Wall.ts/Wall.thinnest.txt is stale');
 	});
 
-	it('fails on a listed function that was deleted or renamed', function(){
+	it('fails on a listed function that was deleted or renamed @slow', function(){
 		var f = path.join(dir, 'src', 'solid', 'Brep.ts');
 		fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('public orient()', 'public orientFaces()'));
 		var r = run(dir);
@@ -79,7 +80,16 @@ describe("Mesh decisions: the functions that still decide with a mesh, a list th
 		r.out.should.containEql('src/solid/Brep.ts: BrepSolid.orientFaces uses a mesh and is not listed');
 	});
 
-	it('ignores the words in comments and strings', function(){
+	it('fails on a function that reaches a mesh only through a property, read by its type @slow', function(){
+		var f = path.join(dir, 'src', 'solid', 'Clearance.ts');
+		// no mesh type is named in the function: only the type checker sees that r.mesh is a TriMesh
+		fs.appendFileSync(f, '\nexport function insideOf( r : { mesh : Parameters<typeof Clearance.deepest>[0] }, p : Point ) : boolean { return r.mesh.containsPoint( p ); }\n');
+		var r = run(dir);
+		r.status.should.equal(1, r.out);
+		r.out.should.containEql('src/solid/Clearance.ts: insideOf uses a mesh and is not listed');
+	});
+
+	it('ignores the words in comments and strings @slow', function(){
 		var f = path.join(dir, 'src', 'solid', 'Clearance.ts');
 		fs.appendFileSync(f, '\n// a TriMesh or a MeshBVH would tessellate this\nexport function described() : string { return "TriMesh MeshBVH tessellate"; }\n');
 		var r = run(dir);

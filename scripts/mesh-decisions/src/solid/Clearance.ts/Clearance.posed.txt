@@ -1,0 +1,1 @@
+Decides that two bodies overlap when triangles of their search meshes cross; exactly: intersect the exact faces (surface-surface intersection), or point-in-solid on the exact B-rep.

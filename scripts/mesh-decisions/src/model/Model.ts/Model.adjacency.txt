@@ -1,0 +1,1 @@
+Finds each face's neighbours through shared mesh edges; exactly: through the shell's exact edges (BrepShell topology).

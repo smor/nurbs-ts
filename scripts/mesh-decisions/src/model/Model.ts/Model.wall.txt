@@ -1,0 +1,1 @@
+Measures a shell's thinnest wall on the result mesh (Wall.thinnest); exactly: the least distance between the exact inner and outer faces.

@@ -1,0 +1,1 @@
+Builds the exact shell's vertices and edges from the result mesh's welded vertices and directed edges; exactly: from the trimmed faces' boundary curves and the intersection curves, shared by their two faces.
