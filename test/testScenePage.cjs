@@ -332,15 +332,17 @@ describe('the check page: the scene band and the scene table (#194)', function (
 	});
 
 	it('a page built without --scenes and --scene-file is the page main\'s scripts build from the same data @slow', async function () {
-		// main as it was when this branch was made: its build.mjs, data.mjs and page.html in a temporary folder
-		var base = '8f7c34a', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-page-main-'));
+		// main's check-page scripts at the last commit that changed them on purpose, in a temporary folder. The reference was
+		// 8f7c34a, phase 2's base; #427 (flat face colours, the part picker) and #364 (docs-only pages) changed the page since,
+		// so it moved to e179697, main after #434, and #485 (the PR number in the title, the issues below it, a contents for
+		// phones) to ff6e4c6, main after #485. Move it again, in its own commit that names the change, whenever a pull
+		// request changes the page on purpose. scripts/, test/support/, the fixtures and the samples come whole: build.mjs now imports its neighbours and reads them.
+		var base = 'ff6e4c6', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-page-main-'));
 		try {
-			['build.mjs', 'data.mjs', 'page.html'].forEach(function (f) {
-				fs.writeFileSync(path.join(dir, f), cp.execFileSync('git', [ 'show', base + ':scripts/check-page/' + f ], { cwd : root, env : D.gitEnv(), maxBuffer : 1 << 26 }));
-			});
+			var tar = cp.execFileSync('git', [ 'archive', '--format=tar', base, 'scripts', 'test/support', 'test/fixtures', 'editor/samples', 'package.json' ], { cwd : root, env : D.gitEnv(), maxBuffer : 1 << 28 });
+			cp.execFileSync('tar', [ '-x', '-C', dir ], { input : tar });
 			fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'));
-			fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n');
-			var Main = await import(url.pathToFileURL(path.join(dir, 'build.mjs')).href);
+			var Main = await import(url.pathToFileURL(path.join(dir, 'scripts', 'check-page', 'build.mjs')).href);
 			var fixture = 'test/fixtures/wires/curve-shared.graph.json';
 			var data = D.collect(await D.load(root), [ { file : fixture, doc : read(fixture) } ]);
 			var texts = { title : 'A title', finding : 'Nothing changes.', labels : { tube : 'Tube' } };

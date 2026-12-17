@@ -21,7 +21,8 @@
     "paths": {
       "nurbs-ts/sketch": ["../packages/sketch/src/index.ts"],
       "nurbs-ts/constraints": ["../packages/constraints/src/index.ts"],
-      "@nurbs-ts/constraints": ["../packages/constraints/src/index.ts"]
+      "@nurbs-ts/constraints": ["../packages/constraints/src/index.ts"],
+      "@nurbs-ts/draw-three": ["../packages/draw-three/src/index.ts"]
     }
   },
   "include": [

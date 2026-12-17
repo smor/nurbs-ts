@@ -45,16 +45,23 @@ see. The owner approves it on the issue. The check page is then built to show ex
      "verdict": "The reviewer agent's verdict: pass, or the blocking findings and how they were fixed.",
      "gate": "What else ran and what did not, for example: gate:full was not run.",
      "howToTry": { "intro": "On your Mac, from the repository:", "commands": "git pull\nnpm run editor", "then": "Open … and you should see …" },
-     "labels": { "tube": "Tube on the shared curve" }
+     "labels": { "tube": "Tube on the shared curve" },
+     "pr": 486,
+     "issues": [ 485 ]
    }
    ```
+
+   `"pr"` and `"issues"` give the page's header links (below); `--pr <n>` and `--issue <n>` (repeatable) on the command
+   line win over them.
 
 5. Build the page, from the root of the worktree:
 
    ```
-   npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
+   npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log --pr 486 --issue 485 \
      test/fixtures/wires/curve-shared.graph.json editor/samples/wall-bracket.graph.json
    ```
+
+   `--pr` names the pull request, so open it first (as a draft if need be); see "The header" below.
 
    Each document (inside the repository; a path outside it is refused) is evaluated with `new Graph().evaluate()`
    for all its outputs, or for the outputs named after a colon (`doc.graph.json:tube,groove`). Per output the page
@@ -72,6 +79,33 @@ see. The owner approves it on the issue. The check page is then built to show ex
 
    `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
    and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.
+
+## The header: pull request, issues and contents (#485)
+
+The owner reads a page on a phone and must see at once which pull request and which issue it is about, and reach any
+band in one tap.
+
+- **The title ends with "(#N)"**, N the pull request's number, linked to the pull request on GitHub; the browser tab's
+  title ends the same way.
+- **Just below**, one line per issue: "Fixes #M: <the issue's title>", `#M` linked to the issue.
+- **The contents**, right under that line: one chip per band the page shows, in page order (a band dropped by an
+  option, or hidden because it has nothing to show, is not listed). Each chip carries the band's `<h2>`, or a shorter
+  name where that title is long (the band's `data-toc` in `page.html`), and the full title as its tooltip. A tap scrolls the band's
+  title to the top of the screen.
+- **Back up**: each band has "↑ Contents" beside its title, so any band is two taps from any other.
+
+The numbers and titles are read from GitHub with `gh api`, in the repository of the checkout's `origin` remote
+(`--repo owner/name` names another), when the page is built; they are never typed. A number GitHub does not know there,
+or an issue number that is a pull request, is refused. The links are made from the repository's name and the numbers,
+never from a text. Without a pull request the title says "(no pull request yet)": fine for a try, not for the page a
+pull request links.
+
+So the order is: push the branch and open the pull request (as a draft if the page is not ready), build the page with
+`--pr <n> --issue <m>`, publish it, then put its link on the pull request's first line.
+
+A check page is built with `npm run check-page`. When a change needs a band the template lacks, add the band to
+`page.html` behind an option (a `<!--name-->` block, with a `data-toc` name) rather than writing a one-off page script:
+a one-off page has no header links, no contents and none of the checks the builder makes.
 
 ## The parts viewer (#427)
 
@@ -176,6 +210,49 @@ Limits: the evaluation takes in the browser what it takes in Node (the batten br
 both builds at once): the band does not make the kernel faster, and on a phone it takes several times longer. A phone was
 not tested. The 3D view shows the analysis mesh, not the view mesh. Documents with components (`use`) are not supported
 by the band: their components are not bundled, so they are refused like any failed evaluation.
+
+## The GPU preview (#497): `--preview-pictures` and `--preview-live`
+
+Two options add the band "The GPU preview: the part drawn before it is computed" (see [scene.md](scene.md), "The GPU
+preview"). Either may be given alone.
+
+```
+PREVIEW_SPEC_OUT=/tmp/preview npx mocha --no-config --timeout 600000 test/testPreviewDraw.cjs -g "5 settings"
+npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
+  --preview-pictures /tmp/preview --preview-live test/fixtures/check-pages/411/batten-bracket.graph.json \
+  test/fixtures/batten-bracket-holes.graph.json:t2,t5,t8,rw2,L60
+```
+
+- **`--preview-pictures <dir>`**: the pictures `test/testPreviewDraw.cjs` writes when `PREVIEW_SPEC_OUT` names a folder:
+  at each of its settings of the batten bracket fixture, the preview as the owner sees it (dimmed) beside the exact
+  part's view mesh from the same camera, with the pixels that differ in red on the exact part, and the counts (the
+  part's pixels, those that differ and why, those further than 2 px from an edge). The page shows both pictures cropped
+  to the part, with a red ring drawn round each red pixel so that one pixel can be seen on a phone. The counts are the spec's, and the
+  page script counts the red pixels again (where `<output>.diff.png` is not `<output>.exact.png`): a folder whose count
+  disagrees with its pictures, or whose reasons do not add up, is refused (`previewBand` in build.mjs).
+- **`--preview-live <doc.graph.json[:output]>`** (a document inside the repository, its first output when none is
+  named): a panel that draws the document's preview in the reader's browser with `createPreview` (WebGL 2), under the
+  word "Preview", with one slider per number input (the same inputs and ranges as the configurator's). Each change
+  runs `Graph.previewTree` and `PreviewPlans.plan` in the page and hands the plan to the drawing: no solid is built,
+  no Boolean is run, and the exact part is never built by this band. Below the picture the panel says what the last
+  change sent (numbers alone, an outline's display mesh, or the shader), what it took on the reader's device (the
+  operands, the plan, the hand-over to the GPU), and how far apart the frames were while a slider was dragged. The
+  picture turns by dragging it. Values the exact part would be refused at show the refusal and keep the last picture.
+  This build's library and the drawing adapter (with three.js) are bundled into the band's script (preview-page.mjs),
+  so the panel needs no network; the band's data is the document as it is in the repository, and no mesh. A document
+  whose tree has no GPU preview is refused when the page is built, with the tree's reason.
+
+`test/testCheckPagePreview.cjs` builds the band on hand-made pictures (a right count accepted, a wrong one and reasons
+that do not add up refused) and opens a page with the live panel in headless Chrome with no network: the bracket is
+drawn, the hole's slider sends numbers alone and the picture uncovers pixels, the length's slider sends an outline and
+the part covers more.
+
+Limits: the time the panel shows is the page's own (computing and submitting a frame, and the gap between frames); it
+does not wait for the GPU to finish a frame, so on a device whose GPU is the slow part the gap between frames is the
+number to read. The pictures are drawn by headless Chrome on SwiftShader, a CPU: they show what is drawn, not how fast.
+The panel has one build (no
+before side: main has no preview). Documents with a part that has no formula (a round, a shell, a sweep) cannot be
+shown live.
 
 ## The scene (#194): `--scenes` and `--scene-file`
 
@@ -586,9 +663,9 @@ after first (22 runs, 6d16eb1, `02-08-trace13/lid-aa-tm.log`), although its two 
 # Node, one sample per invocation: each runs its own self-test (the build against itself) and then its table row,
 # 42 runs over 21 pairs of processes, each timed edit after a settling one (about 5 hours for the 12 samples)
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Box less a cone, rounded" --out speed-box.json
-# the pottery shelf has no number to edit: name one, and use 3 pairs of processes
+# the pottery shelf: name its edit (its first vessel's height, as scripts/speed/select.mjs does), and use 3 pairs of processes
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Pottery of ancient Italy, by period and form" \
-  --edit nodes.EBA_cup.in.outer --processes 3 --out speed-pottery.json
+  --edit nodes.EBA_cup_section.sketch.params.H --processes 3 --out speed-pottery.json
 # the viewer's scene times (a few minutes)
 node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json
 # The browser, in the Thue-Morse order: its self-test on the quickest editor sample, then every sample of both apps
@@ -1052,7 +1129,11 @@ page shows the same numbers before and after.
 
 ## When something must run locally
 
-It is one command, or a short block to copy, in `howToTry`, with what the owner should see.
+It is one command, or a short block to copy, in `howToTry`, with what the owner should see. For anything the editor
+shows, that command is `npm run try-pr <n>` (with a sample's name when the page is about one: `npm run try-pr 523
+pottery`): it checks the pull request out in its own worktree, `~/worktrees/nurbs-ts-<n>`, builds it and opens the
+editor on a storage of its own, so the owner's checkout and the documents autosaved by other builds are left alone.
+Like any build, it runs the pull request's own scripts with the owner's permissions.
 
 ## Questions to the owner
 

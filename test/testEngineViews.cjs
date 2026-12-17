@@ -217,19 +217,21 @@ describe("engine views (src/engine)", function () {
 		doneOf(old).superseded.should.equal(true);
 	});
 
-	it("known limit (#220): with the shared cache, a second view of wall-bracket gets an analysis mesh unlike the baseline's", async function () {
-		// Graph.evaluate gives the same result on a cache hit, and the first view's view mesh changed what its analysis mesh
-		// packs to. This pins the limit written in docs/engine.md: when #220 is fixed, the second digest equals the baseline's
-		// and this test must be turned around.
-		var file = 'editor/samples/wall-bracket.graph.json', key = file + '#bracket', client = own(lib.EngineClient.local());
-		var a = await client.view("a").run({ doc : doc(file), output : 'bracket' });
-		var b = await client.view("b").run({ doc : doc(file), output : 'bracket' });
-		hash.digest(a[0]).should.equal(baseline[key].analysis);
-		hash.digest(a[1]).should.equal(baseline[key].view);
-		hash.digest(b[0]).should.not.equal(baseline[key].analysis);
-		// from the cache, and the view meshes agree
-		count(b[0].nodes, "built").should.equal(0);
-		hash.digest(b[1]).should.equal(baseline[key].view);
+	it("with the shared cache, a second view of wall-bracket and of N-stacked-rings gets the baseline's analysis mesh, as the first did (#220)", async function () {
+		// Graph.evaluate gives the same result on a cache hit, after the first view's view mesh built its exact shell. Until
+		// #220 the shell wrote its edges' ends into the result's surfaces, and the second view's analysis mesh was another;
+		// the shell now works on copies, so both views get the baseline's bytes (the limit is gone from docs/engine.md)
+		for (var file of ['editor/samples/wall-bracket.graph.json', 'test/fixtures/export-open/N-stacked-rings.graph.json']) {
+			var output = file.indexOf('wall-bracket') >= 0 ? 'bracket' : 'solid', key = file + '#' + output, client = own(lib.EngineClient.local());
+			var a = await client.view("a").run({ doc : doc(file), output : output });
+			var b = await client.view("b").run({ doc : doc(file), output : output });
+			hash.digest(a[0]).should.equal(baseline[key].analysis, key + ': first view, analysis');
+			hash.digest(a[1]).should.equal(baseline[key].view, key + ': first view, view');
+			// from the cache: 0 nodes built, and the same analysis and view meshes as the first view's
+			count(b[0].nodes, "built").should.equal(0, key);
+			hash.digest(b[0]).should.equal(baseline[key].analysis, key + ': second view, analysis');
+			hash.digest(b[1]).should.equal(baseline[key].view, key + ': second view, view');
+		}
 	});
 
 	it("a failure after the result ends the request with a done that carries the error, never a refusal (one output and a shelf)", async function () {

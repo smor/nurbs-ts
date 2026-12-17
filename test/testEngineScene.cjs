@@ -22,6 +22,62 @@ var SIX = 'test/fixtures/507/D-six-windows.graph.json';
 var ITALY = 'editor/samples/ceramics/italy-by-period.graph.json';
 var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
 
+// The checks of "the scenes of every fixture", run in this thread and in worker threads (SCENE_WORKER): they use only the
+// names the worker defines the same way (should, lib, hash, checks, sceneValidate, doc, baseline).
+var sceneValidate = async function (glb, label) {
+	var report = await require('gltf-validator').validateBytes(new Uint8Array(glb), { maxIssues : 0, writeTimestamp : false, format : 'glb' });
+	if (report.issues.numErrors != 0) {
+		var first = report.issues.messages.find(function (m) { return m.severity === 0; });
+		throw new Error(label + ": the Khronos validator found " + report.issues.numErrors + " errors, the first " + first.code + " at " + first.pointer + ": " + first.message);
+	}
+};
+// a reply's scene: the recorded digest, then, against the packed mesh built here (when given), every check of the part
+var sceneVerify = async function (reply, digest, label, want, mesh) {
+	if (digest != null) hash.digest(reply).should.equal(digest, label + ': the scene is not the recorded one');
+	reply.scene.should.be.an.Object();
+	['pos', 'idx', 'face', 'names', 'normal'].forEach(function (k) { reply.should.not.have.property(k, label); });
+	var info = mesh == null ? await sceneValidate(lib.Scenes.toGlb(reply.scene), label)
+		: await checks.checkPart(lib, reply.scene, mesh, label, { validate : function (glb) { return sceneValidate(glb, label); } });
+	lib.Scenes.parts(reply.scene)[0].id.should.equal(want, label + ': the part is not named for its output');
+	return info;
+};
+// one single-output request per key, on an engine of its own: the result's scene (analysis) and the refine reply's (view),
+// each checked in full; resolves the number of scenes checked
+var checkKeys = async function (keys) {
+	var baseline = require(path.join(ROOT, 'test', 'fixtures', 'engine-meshes.json')), view = lib.EngineClient.local().view(), checked = 0;
+	for (var i = 0; i < keys.length; i++) {
+		var at = keys[i].indexOf('#'), file = keys[i].slice(0, at), output = keys[i].slice(at + 1), rec = baseline[keys[i]];
+		var replies = await view.run({ doc : doc(file), output : output });
+		var result = replies.find(function (r) { return r.kind == 'result'; }), refine = replies.find(function (r) { return r.kind == 'refine'; });
+		result.ok.should.equal(true, keys[i]);
+		var p = hash.packed(lib, doc(file), output);
+		await sceneVerify(result, rec.analysis, keys[i] + ' (result)', output, hash.flatOf(lib, result, p));
+		checked++;
+		if (rec.view == null) should(refine).equal(undefined, keys[i]);
+		else { await sceneVerify(refine, rec.view, keys[i] + ' (refine)', output, hash.flatOf(lib, refine, p)); checked++; }
+	}
+	return checked;
+};
+// how many worker threads share the keys: fixed, so the split is the same on every machine
+var SCENE_ENGINES = 4;
+// a worker thread running checkKeys on its share of the keys, with the same names defined from the same files
+var SCENE_WORKER = [
+	"var wt = require('worker_threads'), path = require('path'), fs = require('fs'), ROOT = wt.workerData.root;",
+	"var should = require(require.resolve('should', { paths : [ROOT] }));",
+	"var lib = require(path.join(ROOT, 'dist', 'index.js'));",
+	"var hash = require(path.join(ROOT, 'test', 'support', 'engineHash.cjs')), checks = require(path.join(ROOT, 'test', 'support', 'sceneChecks.cjs'));",
+	"var require0 = require; require = function (m) { return require0(m == 'gltf-validator' ? require0.resolve(m, { paths : [ROOT] }) : m); };",
+	"var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };",
+	"var sceneValidate = " + sceneValidate.toString() + ";",
+	"var sceneVerify = " + sceneVerify.toString() + ";",
+	"var checkKeys = " + checkKeys.toString() + ";",
+	"checkKeys(wt.workerData.keys).then(function (n) { wt.parentPort.postMessage({ checked : n }); },",
+	"	function (e) { wt.parentPort.postMessage({ error : (e && e.stack) || String(e) }); });",
+].join('\n');
+// the scene workers still running: all stopped when one fails or the suite ends
+var sceneWorkers = [];
+var stopSceneWorkers = function () { sceneWorkers.splice(0).forEach(function (w) { w.terminate(); }); };
+
 describe("the engine's scenes (src/engine)", function () {
 	this.timeout(budget(240000));
 
@@ -233,54 +289,50 @@ describe("the engine's scenes (src/engine)", function () {
 	});
 	describe("the scenes of every fixture", function () {
 		this.timeout(budget(600000));
-
-		var validator = require('gltf-validator');
-		var validate = async function (glb, label) {
-			var report = await validator.validateBytes(new Uint8Array(glb), { maxIssues : 0, writeTimestamp : false, format : 'glb' });
-			if (report.issues.numErrors != 0) {
-				var first = report.issues.messages.find(function (m) { return m.severity === 0; });
-				throw new Error(label + ": the Khronos validator found " + report.issues.numErrors + " errors, the first " + first.code + " at " + first.pointer + ": " + first.message);
-			}
-		};
+		after(stopSceneWorkers);
 
 		it("carry the editor's bytes and every corner's exact normal, and are valid glTF, for every key of the recorded meshes @slow", async function () {
-			var baseline = require('./fixtures/engine-meshes.json'), client = lib.EngineClient.local(), view = client.view(), checked = 0, started = Date.now();
-			// a reply's scene: the recorded digest, then, against the packed mesh built here (when given), every check of the part
-			var verify = async function (reply, digest, label, want, mesh) {
-				if (digest != null) hash.digest(reply).should.equal(digest, label + ': the scene is not the recorded one');
-				reply.scene.should.be.an.Object();
-				['pos', 'idx', 'face', 'names', 'normal'].forEach(function (k) { reply.should.not.have.property(k, label); });
-				var info = mesh == null ? await validate(lib.Scenes.toGlb(reply.scene), label)
-					: await checks.checkPart(lib, reply.scene, mesh, label, { validate : function (glb) { return validate(glb, label); } });
-				lib.Scenes.parts(reply.scene)[0].id.should.equal(want, label + ': the part is not named for its output');
-				checked++;
-				return info;
-			};
+			var baseline = require('./fixtures/engine-meshes.json'), started = Date.now();
 			var keys = hash.KEYS.filter(function (k) { return baseline[k].error == null; });
 			keys.length.should.be.above(20);
-			// one single-output request per key: the result's scene (analysis) and the refine reply's (view)
-			for (var i = 0; i < keys.length; i++) {
-				var at = keys[i].indexOf('#'), file = keys[i].slice(0, at), output = keys[i].slice(at + 1), rec = baseline[keys[i]];
-				var replies = await view.run({ doc : doc(file), output : output });
-				var result = replies.find(function (r) { return r.kind == 'result'; }), refine = replies.find(function (r) { return r.kind == 'refine'; });
-				result.ok.should.equal(true, keys[i]);
-				var p = hash.packed(lib, doc(file), output);
-				await verify(result, rec.analysis, keys[i] + ' (result)', output, hash.flatOf(lib, result, p));
-				if (rec.view == null) should(refine).equal(undefined, keys[i]);
-				else await verify(refine, rec.view, keys[i] + ' (refine)', output, hash.flatOf(lib, refine, p));
-			}
+			// The keys and the shelf documents took 495 and 571 s of the 600 s limit in two gate:fast runs in a 4-core cloud
+			// container, and 600 s in a third (2026-12-15, #442): the single-output requests are shared between SCENE_ENGINES
+			// worker threads, each with its own engine, running checkKeys on its share, while this thread asks the shelf
+			// requests. Every key and every shelf part is checked as before.
+			var shares = Array.from({ length : SCENE_ENGINES }, function () { return []; });
+			keys.forEach(function (k, i) { shares[i % SCENE_ENGINES].push(k); });
+			var counts = shares.map(function (share) {
+				return new Promise(function (resolve, reject) {
+					var w = new wt.Worker(SCENE_WORKER, { eval : true, workerData : { root : ROOT, keys : share } });
+					sceneWorkers.push(w);
+					var settled = false;
+					w.on('message', function (m) {
+						settled = true;
+						if (m.error != null) { stopSceneWorkers(); reject(new Error(m.error)); } else resolve(m.checked);
+					});
+					w.on('error', function (e) { if (!settled) { settled = true; stopSceneWorkers(); reject(e); } });
+					w.on('exit', function (code) { if (!settled) { settled = true; reject(new Error('a scene worker stopped (exit ' + code + ') before its report')); } });
+				});
+			});
 			// the shelf documents again, as one shelf request each: every part reply carries its own scene, the recorded one
-			// (its digest is the single-output request's, whose part was checked in full above), valid glTF
-			var shelves = await hash.collectShelf(lib);
-			var files = Object.keys(shelves);
-			files.length.should.be.above(0);
-			for (var f = 0; f < files.length; f++) {
-				var parts = shelves[files[f]].replies.filter(function (r) { return r.kind == 'part'; });
-				for (var p = 0; p < parts.length; p++) {
-					var key = files[f] + '#' + parts[p].part, label = key + (parts[p].refine ? ' (shelf refine part)' : ' (shelf part)');
-					await verify(parts[p], parts[p].refine ? baseline[key].view : baseline[key].analysis, label, parts[p].part);
+			// (its digest is the single-output request's, whose part was checked in full by checkKeys), valid glTF
+			var checked = 0;
+			var shelf = (async function () {
+				var shelves = await hash.collectShelf(lib);
+				var files = Object.keys(shelves);
+				files.length.should.be.above(0);
+				for (var f = 0; f < files.length; f++) {
+					var parts = shelves[files[f]].replies.filter(function (r) { return r.kind == 'part'; });
+					for (var p = 0; p < parts.length; p++) {
+						var key = files[f] + '#' + parts[p].part, label = key + (parts[p].refine ? ' (shelf refine part)' : ' (shelf part)');
+						await sceneVerify(parts[p], parts[p].refine ? baseline[key].view : baseline[key].analysis, label, parts[p].part);
+						checked++;
+					}
 				}
-			}
+			})();
+			var fromKeys = await Promise.all(counts.concat([shelf]));
+			fromKeys.slice(0, SCENE_ENGINES).forEach(function (n, j) { n.should.equal(shares[j].reduce(function (s, k) { return s + (baseline[k].view == null ? 1 : 2); }, 0), 'the scenes of share ' + j); });
+			checked += fromKeys.slice(0, SCENE_ENGINES).reduce(function (s, n) { return s + n; }, 0);
 			console.log("      " + checked + " scenes checked in " + Math.round((Date.now() - started) / 1000) + " s");
 		});
 	});

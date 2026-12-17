@@ -53,6 +53,16 @@ export class Catalog {
     // The primitive `name` with the given values (missing ones take their defaults; integers are rounded, angles are
     // in degrees). Values outside a parameter's range are refused.
     public static build( name : string, values : { [name : string] : number } = {} ) : BrepSolid {
+        return Catalog.entry( name ).build( Catalog.values( name, values ) );
+    }
+
+    /**
+     * The values the primitive `name` is built from, as `build` reads them: every parameter by name, a missing one at
+     * its default, an integer rounded, an angle turned from degrees to radians. Refuses a name the primitive does not
+     * take and a value outside its parameter's range. For a caller that needs the numbers and not the solid (a
+     * preview's formula, `Model.previewTree`).
+     */
+    public static values( name : string, values : { [name : string] : number } = {} ) : { [name : string] : number } {
         const e = Catalog.entry( name );
         for (const k of Object.keys( values )) if (!e.parameters.some( p => p.name == k )) throw new Error( `Catalog: "${name}" has no parameter "${k}"` );
         const v : { [name : string] : number } = {};
@@ -62,7 +72,7 @@ export class Catalog {
             if (!(x >= p.min && x <= p.max)) throw new Error( `Catalog: "${name}" takes ${p.name} from ${p.min} to ${p.max}, not ${x}` );
             v[p.name] = p.degrees ? x * RAD : x;
         }
-        return e.build( v );
+        return v;
     }
 
     private static entries() : Array<CatalogEntry> {

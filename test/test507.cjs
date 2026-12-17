@@ -4,6 +4,7 @@ var fs = require('fs');
 var path = require('path');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
+var perf = require('./support/perf.cjs');
 var Graph = lib.Graph;
 
 // Graph documents from the 507 project (Brown's 507 Mechanical Movements) that once failed: each output builds into a
@@ -57,16 +58,64 @@ describe("507 regressions (test/fixtures/507)", function () {
 	});
 
 	it('D: windows cut one after another skip the pairs of faces that cannot meet on the result (#66) @slow', function () {
-		// pairs of faces from two different windows are skipped, unless their faces coincide (all the hubs lie on one
-		// cylinder): the pairs intersected no longer grow with the square of the windows (61, 238, 531 before)
+		// pairs of faces from two different windows are skipped, even where their faces coincide (all the hubs lie on
+		// one cylinder: a later window's hub lies on the first one's, which keeps the regions there, #531): the pairs
+		// intersected grow with the windows, not with their square (61, 238, 531 before #66; 37, 110, 219 before #531)
 		var pairs = [2, 4, 6].map(function (n) {
 			var r = builds('D', 'one-by-one-' + n, PI * 35 * 35 * 6 - n * win);
 			return r.result.report.facePairs;
 		});
 		pairs.map(function (p) { return p.intersected + p.skipped; }).should.eql([61, 238, 531]);
 		var step1 = pairs[1].intersected - pairs[0].intersected, step2 = pairs[2].intersected - pairs[1].intersected;
-		step2.should.be.belowOrEqual(1.6 * step1);
+		step2.should.be.belowOrEqual(1.1 * step1);
 		pairs[2].skipped.should.be.above(pairs[2].intersected);
+	});
+
+	// the disc after N windows (c0 .. c5 are 1 .. 6 windows), alone as the document's only output
+	var disc = function (n) { var d = read('D'); d.outputs = { x : '@c' + (n - 1) }; return d; };
+
+	it('D: the pairs of faces intersected grow linearly with the windows, at most 15 per window (#537) @slow', function () {
+		// a count, not a time: the same on every machine (14, 37, 69, 110, 160, 219 before #531)
+		[1, 2, 3, 4, 5, 6].forEach(function (n) {
+			var r = new Graph().evaluate(disc(n), { output : 'x' });
+			made(r.verdict, 'c' + (n - 1));
+			r.result.report.manifold.closedManifold.should.be.true();
+			r.result.report.facePairs.intersected.should.be.belowOrEqual(15 * n, n + ' windows');
+		});
+	});
+
+	it('D: the sectors of two different windows are not paired, and six windows intersect at most 9 pairs a window (#535) @slow', function () {
+		// solid 0 is the disc, then a sector (odd) and its hub (even) for each window. Two neighbouring sectors' flat
+		// sides are slanted planes whose boxes meet, but whose triangles stay a window's gap apart: their pairs
+		// (4 on six windows after #531, 60 before) gave only curves on the z axis, outside both faces
+		var r = new Graph().evaluate(disc(6), { output : 'x' });
+		made(r.verdict, 'c5');
+		r.result.report.manifold.closedManifold.should.be.true();
+		// the mesh volume recorded in test/fixtures/boolean-baseline.json for one-by-one-6 (the same mesh)
+		r.result.report.volume.should.be.approximately(12103.562334160237, 1e-9 * 12103.6);
+		r.result.report.facePairs.intersected.should.be.belowOrEqual(9 * 6);
+		var between = r.result.curves.filter(function (c) {
+			var a = c.solids[0], b = c.solids[1];
+			return a % 2 == 1 && b % 2 == 1 && a != b;
+		});
+		between.length.should.equal(0);
+	});
+
+	it('D: six windows cost no more than six times one, within a quarter (#531) @slow', function () {
+		// the criterion restated on #531 (c_N <= 1.25 N c_1): each c_N is one Boolean of 1 + 2N solids, so the
+		// difference of two of them is not one cut. Medians of three runs of a fresh graph, after one to warm up.
+		// c_6 was 10 times c_1 before #531 (8.5 s against 0.8 s)
+		var time = function (n) {
+			var t = process.hrtime.bigint(), r = new Graph().evaluate(disc(n), { output : 'x' });
+			made(r.verdict, 'c' + (n - 1));
+			return Number(process.hrtime.bigint() - t) / 1e6;
+		};
+		var median = function (n) { var a = [time(n), time(n), time(n)].sort(function (x, y) { return x - y; }); return a[1]; };
+		time(1);
+		// (a wall-clock comparison: it binds in the nightly run, on a quiet machine, support/perf.cjs; the everyday
+		// gate still builds and checks every run)
+		var one = median(1), six = median(6);
+		six.should.be.belowOrEqual(perf(1.25 * 6 * one), 'one window: ' + one.toFixed(0) + ' ms, six: ' + six.toFixed(0) + ' ms');
 	});
 
 	it('F: unions of solids flush at a side as well as a plane: a T, an L, a rim on a disc (#94)', function () {

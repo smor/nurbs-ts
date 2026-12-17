@@ -287,13 +287,17 @@ describe('the nightly speed table (#371)', function () {
 			return Object.assign({ title : title, edit : 'nodes.h.in.value', runs : 10, orders : orders, added : b.added }, S.selfTestVerdict(orders));
 		};
 
-		// a build of `dir` whose dist/ is this checkout's, with a busy loop of 80 ms in every request the engine handles,
-		// in the table's own processes only (speed-child.mjs: the test's process loads the same library)
+		// a build of `dir` whose dist/ is this checkout's, with a busy loop of SLOW_MS in every request the engine handles,
+		// in the table's own processes only (speed-child.mjs: the test's process loads the same library). 80 ms was too
+		// little on a busy machine: in a 4-core cloud container running gate:fast's other tests, the box's edit took about
+		// 590 ms and one order of 4 runs read it not slower (balanced +13.63%, 2026-12-15, #442), so night 1 opened no
+		// issue. 500 ms is close to the whole edit, which the noise between two runs of one order does not reach.
+		var SLOW_MS = 500;
 		var built = function (d, slow) {
 			var real = JSON.stringify(url.pathToFileURL(path.join(root, 'dist', 'index.js')).href);
 			fs.mkdirSync(path.join(d, 'dist'), { recursive : true });
 			fs.writeFileSync(path.join(d, 'dist', 'index.js'), slow
-				? 'import * as L from ' + real + ';\nif (process.argv[1] && process.argv[1].endsWith("speed-child.mjs")) {\n\tconst handle = L.Engine.prototype.handle;\n\tL.Engine.prototype.handle = function (...a) { const t = performance.now(); while (performance.now() - t < 80); return handle.apply(this, a); };\n}\nexport * from ' + real + ';\n'
+				? 'import * as L from ' + real + ';\nif (process.argv[1] && process.argv[1].endsWith("speed-child.mjs")) {\n\tconst handle = L.Engine.prototype.handle;\n\tL.Engine.prototype.handle = function (...a) { const t = performance.now(); while (performance.now() - t < ' + SLOW_MS + '); return handle.apply(this, a); };\n}\nexport * from ' + real + ';\n'
 				: 'export * from ' + real + ';\n');
 			if (!fs.existsSync(path.join(d, 'node_modules'))) fs.symlinkSync(path.join(root, 'node_modules'), path.join(d, 'node_modules'));
 			var t = Date.now() / 1000 - 100;

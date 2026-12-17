@@ -2,7 +2,7 @@
 // row echelon form that turns a basis into directions a person can read. Sketches rarely pass a few hundred unknowns
 // (docs/research/sketches-proposal.md §3.3), so dense storage is enough.
 
-import { MAX_SWEEPS } from "./Tolerances.js";
+import { MAX_SWEEPS, orthogonalEnough } from "./Tolerances.js";
 
 /** The singular values and right singular vectors of a matrix. */
 export interface Svd {
@@ -25,15 +25,59 @@ export interface Svd {
  */
 export function svd( matrix : readonly ArrayLike<number>[], cols : number ) : Svd {
     const rows = matrix.length;
-    // the columns of the matrix, rotated in place, and the accumulated rotations
-    const u = Array.from( { length : cols }, ( _, j ) => Float64Array.from( matrix, r => at( r, j ) ) );
-    const v = Array.from( { length : cols }, ( _, j ) => { const e = new Float64Array( cols ); e[j] = 1; return e; } );
     // a column whose squared norm is at most (ε ‖A‖_F)² is zero to the working precision: rotating two such columns only
     // stirs rounding errors, whose inner products never test orthogonal, so such pairs are left alone (the kernel
     // needs some orthonormal basis of their span, not a particular one)
     let frob = 0;
-    for (const col of u) for (const x of col) frob += x * x;
+    for (let j = 0; j < cols; j++) for (let i = 0; i < rows; i++) { const x = at( el( matrix, i ), j ); frob += x * x; }
     const negligible = Number.EPSILON * Number.EPSILON * frob;
+    const orthogonal = orthogonalEnough( rows );
+    // The matrix taken apart into its blocks (#416): columns that share no row with a nonzero entry, directly or through
+    // other columns, are orthogonal and stay so, since a rotation only mixes two columns of one block. Each block is
+    // decomposed alone, on its own rows, and its columns and rotations are put back in place. The arithmetic is the
+    // whole matrix's to the bit: the entries left out are exact zeros, which add +0 to an inner product and stay +0
+    // under a rotation, the pairs of one block are visited in the same order, a pair across blocks is never rotated
+    // (its inner product is exactly 0), and the thresholds are the whole matrix's. A sketch's Jacobian falls into small
+    // blocks (a pot's section: a block per point or two), where the whole matrix costs cols³ per sweep.
+    const root = Array.from( { length : cols }, ( _, j ) => j );
+    const find = ( j : number ) : number => { let r = j; while (at( root, r ) !== r) r = at( root, r ); return r; };
+    for (const r of matrix) {
+        let first = -1;
+        for (let j = 0; j < cols; j++) {
+            if (at( r, j ) === 0) continue;
+            if (first < 0) { first = find( j ); continue; }
+            const a = find( j );
+            if (a !== first) { const lo = Math.min( a, first ), hi = Math.max( a, first ); root[hi] = lo; first = lo; }
+        }
+    }
+    const blocks = new Map<number, number[]>();
+    for (let j = 0; j < cols; j++) { const b = find( j ), list = blocks.get( b ); if (list == null) blocks.set( b, [j] ); else list.push( j ); }
+    const norms = new Float64Array( cols );
+    const vectors : Float64Array[] = Array.from( { length : cols }, () => new Float64Array( cols ) );
+    for (const block of blocks.values()) {
+        const own = matrix.filter( r => block.some( j => at( r, j ) !== 0 ) );
+        const k = block.length;
+        // the block's columns on its rows, rotated in place, and its accumulated rotations
+        const u = block.map( j => Float64Array.from( own, r => at( r, j ) ) );
+        const v = block.map( ( _, a ) => { const e = new Float64Array( k ); e[a] = 1; return e; } );
+        jacobi( u, v, own.length, negligible, orthogonal );
+        block.forEach( ( j, a ) => {
+            const col = el( u, a ), rot = el( v, a ), out = el( vectors, j );
+            let sq = 0;
+            for (const x of col) sq += x * x;
+            norms[j] = Math.sqrt( sq );
+            block.forEach( ( i, b ) => { out[i] = at( rot, b ); } );
+        } );
+    }
+    // decreasing values; equal values keep their column order, so the order is deterministic
+    const order = Array.from( norms, ( _, j ) => j ).sort( ( p, q ) => at( norms, q ) - at( norms, p ) || p - q );
+    return { values : Float64Array.from( order, j => at( norms, j ) ), vectors : order.map( j => el( vectors, j ) ) };
+}
+
+// One-sided Jacobi sweeps over the columns `u` (each `rows` long) until every pair is orthogonal to the working precision,
+// the rotations accumulated in `v`; throws past MAX_SWEEPS sweeps
+function jacobi( u : Float64Array[], v : Float64Array[], rows : number, negligible : number, orthogonal : number ) : void {
+    const cols = u.length;
     let sweeps = 0;
     for (let rotated = true; rotated;) {
         if (sweeps++ >= MAX_SWEEPS) throw new Error( `svd: no convergence in ${String( MAX_SWEEPS )} sweeps` );
@@ -46,8 +90,8 @@ export function svd( matrix : readonly ArrayLike<number>[], cols : number ) : Sv
                     const a = at( up, i ), b = at( uq, i );
                     alpha += a * a; beta += b * b; gamma += a * b;
                 }
-                // already orthogonal to the working precision: no rotation (this is the convergence test)
-                if (gamma === 0 || alpha <= negligible || beta <= negligible || Math.abs( gamma ) <= Number.EPSILON * Math.sqrt( alpha * beta )) continue;
+                // already orthogonal to the working precision (orthogonalEnough): no rotation (this is the convergence test)
+                if (gamma === 0 || alpha <= negligible || beta <= negligible || Math.abs( gamma ) <= orthogonal * Math.sqrt( alpha * beta )) continue;
                 const zeta = ( beta - alpha ) / ( 2 * gamma );
                 const t = ( zeta >= 0 ? 1 : -1 ) / ( Math.abs( zeta ) + Math.sqrt( 1 + zeta * zeta ) );
                 if (t === 0) continue; // ζ so large that its square overflows: the pair is orthogonal to the precision
@@ -58,10 +102,6 @@ export function svd( matrix : readonly ArrayLike<number>[], cols : number ) : Sv
             }
         }
     }
-    const norms = u.map( col => { let s = 0; for (const x of col) s += x * x; return Math.sqrt( s ); } );
-    // decreasing values; equal values keep their column order, so the order is deterministic
-    const order = norms.map( ( _, j ) => j ).sort( ( p, q ) => at( norms, q ) - at( norms, p ) || p - q );
-    return { values : Float64Array.from( order, j => at( norms, j ) ), vectors : order.map( j => el( v, j ) ) };
 }
 
 /**

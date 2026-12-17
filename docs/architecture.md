@@ -7,7 +7,8 @@ through it, which invariants hold everywhere, and where to start reading for eac
 
 ```
                  ┌───────────────────────────────────────────────┐
-   apps          │ viewer/ playground/ editor/ (three.js)         │
+   apps          │ viewer/ playground/ editor/                    │
+                 │   draw through packages/draw-three (three.js) │
                  └───────────────────────▲───────────────────────┘
                  ┌───────────────────────┴───────────────────────┐
    engine        │ Engine, EngineClient: documents → typed       │
@@ -48,8 +49,8 @@ scene layer (`src/scene`, [scene.md](scene.md)) holds what is shown as plain glT
 parts (`Shelf`, `src/scene/Shelf.ts`), written into the scene as each part node's `translation`. It imports no package and no
 library file but `core/Fdlibm`, so it sits under the engine and the apps and any glTF viewer can read what it writes;
 the same check refuses any package in `src/` that is not a runtime dependency. The engine writes the scene of every
-mesh it sends, and the editor draws from it; the viewer draws from scenes its own worker writes (`ViewScene`), until the
-drawing adapter (#195).
+mesh it sends, and the editor draws from it; the viewer draws from scenes its own worker writes (`ViewScene`). All three apps draw
+through the drawing adapter (#195, below).
 
 ## Data model
 
@@ -105,8 +106,83 @@ drawing adapter (#195).
   or more folds). Parts of a sweep far apart along the rail can also come back near each other (strands of a knot,
   turns of a coil). `noFold` narrows the section smoothly where, and only where, either would happen, and the swept
   recipes turn it on.
-* **No rendering in the library.** `view/Inspect` returns plain arrays. three.js lives only in `viewer/` and
-  `playground/`.
+* **No rendering in the library.** `view/Inspect` returns plain arrays. three.js lives only in the drawing adapter,
+  `packages/draw-three` (below).
+
+## The drawing adapter (#195)
+
+`@nurbs-ts/draw-three` (`packages/draw-three`) is the only module that imports three.js. Two files outside it keep their
+own three.js import for good, with their reasons in `scripts/three-imports.json`: the check page's stand-alone glTF
+viewer (`scripts/check-page/scene-viewer.mjs`, which proves that a scene needs no nurbs-ts code) and phase 2's test
+oracle (`test/support/editorSplit.cjs`, never shipped). `npm run layers` refuses any other.
+
+Its interface is plain data, both ways: parts as typed arrays (positions, normals, triangles, face names, per-vertex
+colours), looks and materials as values, lines and points, labels, previewed values, a camera as numbers; it answers
+with plain data too (a pick as a face name, a piece, a previewed value or a triangle and a point; a sphere or a box; a
+picture as RGBA bytes). No three.js object crosses it (`packages/draw-three/test/testDrawNode.cjs` checks the exported
+types), so that another drawing adapter could take the same values. It has two entry points: `createDrawing`, the
+editor's view (the solid with its looks, the shelf, the previews, labels, a render on change), and `createStage`, the
+viewer's and the playground's (surfaces with the viewer's studio, zebra and isophote shadings or a clear-coated
+material, lines and points, a light that follows the camera or a sun with soft shadows on a floor, a frame drawn every
+frame). Both were moved from the apps as they were: the apps' pictures are main's to the pixel
+(`test/testAppsDraw.cjs` holds each app's real build to a frozen copy of main's drawing).
+
+**Exact curves (#255).** A previewed curve whose value has an exact form (`WireValues.exact`: degree, knots, points,
+weights) is no longer drawn from its polyline. The adapter cuts it into rational Bézier spans
+(`packages/draw-three/src/Spans.ts`, knot insertion after Piegl and Tiller), puts their homogeneous control points in a
+float texture, and draws each segment as an instance of three's wide-line quad whose two ends the vertex shader
+evaluates on the span (`Curves.ts`, de Casteljau); width, caps, colour and the hidden copy stay three's `LineMaterial`.
+Before each render the segments are planned again for the camera: a span's pieces off the screen are left out, and
+each piece takes the number of steps that Zheng and Sederberg's bound (ACM TOG 19(1), 2000) proves within a quarter of
+a device pixel of the projected curve, so a circle stays round at any zoom (`testDrawCurves.cjs`: 1x to 1,000x). The
+pick reads the planned segments, evaluated in double precision. Limits: a function curve, a curve of degree over 11,
+or one whose knots are not clamped is drawn by its polyline as before; the solid's own edges, the viewer's and the
+playground's lines (`createStage`) still draw polylines; WebGL 2 only (no WebGPU path yet). The GPU evaluates in
+single precision about the centre of the curve's control points: past about 10,000x on a curve tens of millimetres
+long, the segments' ends can wander by a fraction of a pixel (the pixel test stops at 1,000x). A piece still too big
+after 24 halvings (in practice one crossing the eye's plane) takes 256 segments and is not held to the quarter pixel.
+
+What each app keeps: its framing (`editor/fit.ts`, `viewer/frame.ts`, `playground/frame.ts`: the camera's numbers are
+the app's choice, computed to the bit as before), the meaning of a hover or a pick (the viewer maps a picked triangle to
+its item), the colours of a field (the viewer's colour ramps, handed over as per-vertex colours), and its files (the
+playground's STL, `playground/stl.ts`).
+
+Known limits, written down: one draw call per part (no batching); drawing in world coordinates, so precision falls far
+from the origin; picking by a ray against the drawn triangles, on the main thread; WebGL 2 only; no sections yet (the
+owner's decision of 2026-12-15 on #195: they come after a UI/UX pass on how an app offers them). What moved to #389
+(milestone 5, the exact view): the WebGPU renderer, TSL shaders, batching, eye-relative drawing, and GPU-id or BVH
+picking. Add-ons will plug into this plain-data interface, per #390.
+
+**Exact shading (#256).** A part handed to `createDrawing` with its exact data (#254: each corner's (u, v), each
+triangle's B-rep face and the faces' NURBS surfaces, `DrawPart.exact`) is shaded with its exact normal at every pixel.
+`Patches.ts` cuts each face's surface into rational Bézier patches (knot insertion to full multiplicity, Piegl and
+Tiller A5.1) and packs them into three float textures (control points about the part's centre, faces, knots); the
+fragment shader (`ExactSurface.ts`) finds the patch under the pixel's interpolated (u, v), evaluates it with its first
+and second derivatives, and takes the unit normal of S_u x S_v, turned to the eye, and the mean curvature. The lit
+materials get it after three.js's own normal (and after a look's own change of the shader); the view keeps its exact
+uniforms, its analysis material and the plain material's exact copy for its whole life, so a new part changes only
+the uniforms' values there (a part's looks still get new materials, compiled again, as before #256); `Drawing.shading` also offers reflection lines (`zebra`), the mean
+curvature (`curvature`: red where the part bulges, blue where it is hollow) and three data pictures for tests
+(`normals`, `parameters`, `faces`, read with `toImage`). `testDrawExact.cjs` holds the drawn normal of every pixel inside
+a face to the kernel's within 0.1 degree at 1x and 50x (measured: 0.008 degree, against 8.9 degrees for the mesh normals
+on the G2 fillets), the zebra to the kernel's stripes and the curvature colour to the kernel's sign; it also holds the lit
+picture, with and without a painted band, to the same part meshed far finer (at 1x, 31 pixels off by more than 8
+levels on the G2 box against 368 with the mesh normals); `testPatches.cjs`
+holds the packed patches' point, normal and curvatures to the kernel's on every face.
+
+Known limits: the editor does not send the exact data yet (the engine writes it only on request, #254), so the editor's
+solid is still shaded by its mesh normals until a follow-up wires it and offers the shadings; WebGL 2 only (no WebGPU,
+#389); single-precision control points, so the curvature is good to about 0.002 per mm (the curvature view's full colour
+is 0.1 per mm) and the normal to a hundredth of a degree; a face of degree above 7 in either direction, with unclamped
+or decreasing knots or a weight not above 0, keeps its mesh normals (`PATCH_MAX_DEGREE`); so do the pixels at a pole or
+within a thousandth of a collapsed edge, and a patch a thousand times longer than it is wide (`EXACT_POLE_SINE2`,
+`EXACT_POLE_RATIO2` in `Tolerances.ts`); the surface is evaluated at the (u, v) interpolated across the mesh's
+triangle, not where the pixel's ray meets it, so the normal drawn is that of a point a little off the pixel (measured
+by `testDrawExact.cjs`: up to 3.7 px at 1x on the tulip lamp's stem, where the interpolation runs along the stem, and
+11 px at 50x on the G2 box, mostly the mesh's own chordal gap), and its rate of change can step at triangle edges (the exact way:
+a few Newton steps of the ray against the patch from the interpolated (u, v)); the silhouette is
+still the mesh's (a pixel or two along it can show the surface from behind, where the normal is turned to the eye); a
+crack of the display mesh narrower than a pixel still shows through the antialiasing, as before.
 
 ## Where to start reading
 
@@ -124,6 +200,8 @@ drawing adapter (#195).
 | Vertex blends | `src/solid/FilletCorner.ts` |
 | Meshes, fabrication checks | `src/solid/TriMesh.ts`, `src/solid/Makeable.ts` |
 | Mass properties, clearance, mechanism measurements | `src/solid/MassProperties.ts`, `src/solid/Clearance.ts`, [mechanics.md](mechanics.md) |
+| Proven grid density of a rational Bézier patch, half a pixel in object space (#251) | `src/eval/GridDensity.ts`, [research/exact-view.md](research/exact-view.md#grid-density-251) |
+| Point in a face's trims (exact, flat arrays for the GPU) | `src/solid/PointInFace.ts`, [booleans.md](booleans.md#point-in-face) |
 | Display data | `src/view/Inspect.ts` |
 | Evaluating documents for an app, a worker or a Node script | `src/engine/`, [engine.md](engine.md) |
 | STEP export | `src/io/Step.ts`, [step.md](step.md) |

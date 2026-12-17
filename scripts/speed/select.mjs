@@ -20,12 +20,14 @@ export const BUILD_SETTINGS = /^(?:package\.json|package-lock\.json|tsconfig[^/]
 export const isSource = f => f.startsWith('src/') || /^packages\/[^/]+\/src\//.test(f);
 
 /**
- * The settings a sample needs in the table, besides the defaults (docs/check-pages.md, "How to run it"): the pottery shelf
- * has no number to edit, so its edit is named, and each new process first evaluates the whole shelf (about 2 minutes),
- * so it runs over 3 pairs of processes, as in #194's final table.
+ * The settings a sample needs in the table, besides the defaults (docs/check-pages.md, "How to run it"): the pottery
+ * shelf's edit is named, its first vessel's height H (since #416 a parameter of the vessel's section; before, the first
+ * number of the text of its outer profile, a path that no longer exists, so the first night after #416 has no before for
+ * it), and each new process first evaluates the whole shelf (about 2 minutes), so it runs over 3 pairs of processes, as
+ * in #194's final table.
  */
 export const SAMPLE_SETTINGS = Object.freeze({
-	'Pottery of ancient Italy, by period and form': Object.freeze({ edit: 'nodes.EBA_cup.in.outer', processes: 3 }),
+	'Pottery of ancient Italy, by period and form': Object.freeze({ edit: 'nodes.EBA_cup_section.sketch.params.H', processes: 3 }),
 });
 
 /** Why a map cannot be used for a commit, or null: missing, of another format, or made at another commit. */
