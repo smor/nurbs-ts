@@ -13,8 +13,8 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 | Level | Command | When | What runs |
 |---|---|---|---|
-| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, the tests not tagged `@slow` of the spec files the change can reach (below), and the `@slow` tests of the spec files the change touches |
-| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | the build first (#463), then typecheck, layers, lint, ratchets, `audit:tools`, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
+| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, the editor's type check when a file under `editor/` changes (below), the tests not tagged `@slow` of the spec files the change can reach (below), and the `@slow` tests of the spec files the change touches |
+| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | the build first (#463), then typecheck, the editor's typecheck (`typecheck:editor`), layers, lint, ratchets, `audit:tools`, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
 
@@ -59,7 +59,13 @@ only commits you would run: your own or your agents' work, not an unread branch 
 
 ### What the fast level runs
 
-The quick steps (layers, lint, ratchets, `audit:tools`, the build) always run. The untagged tests are chosen by what
+The quick steps (layers, lint, ratchets, `audit:tools`, the build) always run. A change that names a file under
+`editor/` (changed, added or deleted) also runs the editor's type check, `npm run typecheck:editor` (`tsc --noEmit -p
+editor`, about 3 s), before the tests, and an error fails the gate (#604; the owner's decision of 2026-12-18): esbuild
+builds the editor without checking its types, and `npm run typecheck` reads `src/` only, so three type errors in
+`editor/main.tsx` once passed `gate:fast` and were found by a review (#602). The gate prints `editor type check: yes (n
+files under editor/)` or `no (…)`, and its `wb-summary` line ends with `editor types` when it ran. A change to `src/` alone
+can break the editor's types too (a renamed export): the nightly `gate:full`, which runs the check every night, finds it. The untagged tests are chosen by what
 changed since the merge base with `origin/main` (#337), each changed file by its case:
 
 | The file | The specs that run |
