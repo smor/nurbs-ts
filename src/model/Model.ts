@@ -13,6 +13,7 @@ import { Extrusion, ProfilePoint, ProfileSegmentSpec, ProfileSpec } from "../sol
 import { Lathe } from "../solid/Lathe.js";
 import { ProfileSweep, ProfileSweepOptions, SweepFrame } from "../solid/ProfileSweep.js";
 import { Catalog } from "../solid/primitives/Catalog.js";
+import { Profiles } from "../solid/primitives/Profiles.js";
 import { FilletShape } from "../solid/Fillet.js";
 import { Implicit, LatticePattern } from "../solid/Implicit.js";
 import { Machine, Makeable, MakeableReport } from "../solid/Makeable.js";
@@ -397,6 +398,20 @@ export class Model {
                             { curve : line( [r1, h], [i1, h] ), name : "top" },
                             { curve : line( [i1, h], [i0, 0] ), name : "inner" },
                         ] } );
+                    }
+                    if (f.shape == "cylinder sector") {
+                        // the exact view's experiment: the prism `Primitives.prism` makes of `Profiles.sector`, as an extrusion
+                        // of the same profile's smooth pieces, named as the prism names its sides ("side.k") and caps
+                        const sv = Catalog.values( "cylinder sector", Model.primitiveValues( f.values, num ) );
+                        const get = (name : string) : number => {
+                            const x = own( sv, name );
+                            if (x == null) throw new Error( `Catalog: "cylinder sector" has no parameter "${name}"` );
+                            return x;
+                        };
+                        const h = get( "height" );
+                        if (!(h > 0) || !isFinite( h )) throw new Error( "Primitives: the height must be positive" );
+                        const pieces = Profiles.sector( get( "radius" ), get( "angle" ) ).pieces();
+                        return leaf( { kind : "extrusion", pieces : pieces.map( (q, k) => ({ curve : q.curve, name : pieces.length == 1 ? "side" : "side." + k }) ), z0 : 0, z1 : h } );
                     }
                     if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
                     // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
