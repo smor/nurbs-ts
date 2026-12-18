@@ -100,6 +100,19 @@ describe('the starter kit of materials on the Material node (#196)', function ()
 		Materials.filled({ color : '#123456' }).should.eql({ color : '#123456' });
 	});
 
+	it('a field left null or undefined is unset: the editor shows the entry\'s value there, as the evaluator draws it, and "custom" keeps it', function () {
+		var brass = Materials.named('brass').values, ports = Object.keys(brass);
+		var given = { material : 'brass' };
+		given[ports[0]] = null; given[ports[1]] = undefined;
+		var shown = Materials.filled(given);
+		ports.forEach(function (k) { shown[k].should.equal(brass[k], k); });
+		var drawn = lookOf(boxIn(given));
+		ports.forEach(function (k) { drawn[k].should.equal(brass[k], 'evaluated ' + k); });
+		var custom = Materials.choose(given, 'custom');
+		custom.material.should.equal('custom');
+		ports.forEach(function (k) { custom[k].should.equal(brass[k], 'custom ' + k); });
+	});
+
 	it('a document saved before the menu evaluates to the same looks, the ports\' own defaults filling what it leaves out', function () {
 		var old = boxIn({ color : '#15110e', roughness : 0.35, clearcoat : 0.4 });
 		var port = Graph.REGISTRY['look/material'].inputs;

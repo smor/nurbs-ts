@@ -62,11 +62,15 @@ function named( name : string ) : MaterialEntry | null {
 /**
  * A Material node's inputs as it wears them: each of the five values the node does not set is its entry's, when it names
  * one (a document written by code may give `{ material : "brass" }` only), as the evaluator reads them (`Graph`). The
- * editor shows these. Inputs naming no entry, or "custom", are returned as they are.
+ * editor shows these. Inputs naming no entry, or "custom", are returned as they are. A field left null or undefined is
+ * unset, as the evaluator reads it, and left out.
  */
-function filled( inputs : Readonly<{ [k : string] : ModelValue }> | undefined ) : { [k : string] : ModelValue } {
-    const e = typeof inputs?.["material"] == "string" ? named( inputs["material"] ) : null;
-    return e == null ? { ...inputs } : { ...e.values, ...inputs };
+function filled( inputs : Readonly<{ [k : string] : ModelValue | null | undefined }> | undefined ) : { [k : string] : ModelValue } {
+    // a field left null or undefined (an untyped caller, a document the schema refuses) is unset for the evaluator, so
+    // it is left out: the entry's value shows there, and "custom" writes that value down
+    const given = Object.fromEntries( Object.entries( inputs ?? {} ).filter( ( e ) : e is [string, ModelValue] => e[1] != null ) );
+    const e = typeof given["material"] == "string" ? named( given["material"] ) : null;
+    return e == null ? given : { ...e.values, ...given };
 }
 
 /**

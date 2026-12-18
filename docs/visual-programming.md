@@ -489,7 +489,10 @@ Graph.compile( doc );         // the version 1 model document it runs
     (`Materials.filled`). "custom" writes down the values the node wears, so the look stays. "custom", the default, is a document saved before the menu: it opens and
     evaluates as it did. The node keeps its id and title until #518 replaces it. Limits: PETG is drawn opaque (no
     transmission in the 3D view yet), brushed steel's brushing is only its roughness (no anisotropy), light wood is a
-    plain colour (no grain texture); no densities or weights (#599). The node also offers the pottery presets as
+    plain colour (no grain texture); no densities or weights (#599). A document that holds the **material** port
+    (written by the menu, and by the pottery buttons, which set "terracotta" or "custom") needs a reader that knows it: an editor or
+    evaluator from before #196 refuses the whole graph as having an unknown port, while documents without it open
+    everywhere as before. The node also offers the pottery presets as
     buttons: terracotta, impasto, black gloss, red slip, white slip, glaze, bronze.
   * **Painted band** and **Painted motif**: paint between two heights given as fractions of the solid's own height (0
     the foot, 1 the top), round its vertical axis. A motif is a meander, waves, a zigzag, dots, rays or a chequer,
