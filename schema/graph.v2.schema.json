@@ -6611,7 +6611,7 @@
     },
     "look.material": {
       "title": "Material",
-      "description": "What the solid looks made of: a base colour, how rough (0 polished to 1 matt) and how metallic it is, a clear glossy coat over it (a glaze), and grain (the speckle of a coarse clay). Changes nothing that is built",
+      "description": "What the solid looks made of: a material of the starter kit (white PLA, brushed steel, terracotta...) or custom, then a base colour, how rough (0 polished to 1 matt) and how metallic it is, a clear glossy coat over it (a glaze), and grain (the speckle of a coarse clay). Choosing a material sets the five values; each can still be changed (a red PLA is white PLA given another colour). Changes nothing that is built",
       "type": "object",
       "required": [
         "type"
@@ -6632,6 +6632,21 @@
               "type": "string",
               "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
               "description": "solid: a solid, \"@node\""
+            },
+            "material": {
+              "enum": [
+                "custom",
+                "white PLA",
+                "translucent PETG",
+                "brushed steel",
+                "aluminium",
+                "brass",
+                "terracotta",
+                "glazed stoneware",
+                "light wood"
+              ],
+              "description": "material",
+              "default": "custom"
             },
             "color": {
               "type": "string",

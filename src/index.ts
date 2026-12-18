@@ -149,6 +149,8 @@ export type { ModelPreview, ModelPreviewLeaf } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
 import { Expr } from "./core/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
+import { Materials, MATERIAL_KIT, CUSTOM_MATERIAL } from "./model/Materials.js";
+export type { MaterialEntry, MaterialValues } from "./model/Materials.js";
 import { Wires } from "./model/Wires.js";
 import { WireValues } from "./model/WireValues.js";
 export type { WireCurve } from "./model/WireValues.js";
@@ -322,6 +324,9 @@ export {
     PreviewPlans,
     Graph,
     GraphError,
+    Materials,
+    MATERIAL_KIT,
+    CUSTOM_MATERIAL,
     Wires,
     WireValues,
     ModelError,
