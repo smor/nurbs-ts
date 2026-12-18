@@ -97,8 +97,29 @@ export class Welder {
     }
 }
 
+/**
+ * How a primitive made a solid, when it is a solid of revolution or a straight prism (the exact view's experiment): the
+ * exact pieces of its generatrix or profile, named as its faces are, and an affine map that places it. The GPU
+ * preview draws the solid from this, with no formula of its own for the primitive (`Model.previewTree`).
+ * - `revolve`: the generatrix in the (r, z) half-plane (x the radius, y the height), turned about the z axis;
+ * - `prism`: the profile in the plane z = 0, swept straight to z = height; its caps are "bottom" and "top";
+ * - `box`: the box from `min` to `max` (no pieces), its faces named as `BrepSolid.box` names them.
+ */
+export interface BrepOrigin {
+    kind : "revolve" | "prism" | "box";
+    min : Point;
+    max : Point;
+    pieces : Array<{ curve : NurbsCurveData, name : string }>;
+    height : number;
+    // row-major 4 x 4, applied after the shape (null: none)
+    matrix : Array<Array<number>> | null;
+}
+
 // A closed solid bounded by NURBS faces.
 export class BrepSolid {
+
+    // set only by `Primitives.revolve` and `Primitives.prism` while `Primitives.describing` (no other operation keeps it)
+    public origin? : BrepOrigin;
 
     // A solid of trimmed faces (`ShellBuilder.solid`) also has the edges between them, and its boundary as a mesh,
     // which stands for it when points are tested against it (its faces' surfaces carry on past their trims).

@@ -1,4 +1,4 @@
-import { BrepSolid } from "../Brep.js";
+import { BrepOrigin, BrepSolid } from "../Brep.js";
 import { Make } from "../../eval/Make.js";
 import { Nodes } from "./Nodes.js";
 import { Primitives } from "./Primitives.js";
@@ -55,6 +55,29 @@ export class Catalog {
     public static build( name : string, values : { [name : string] : number } = {} ) : BrepSolid {
         return Catalog.entry( name ).build( Catalog.values( name, values ) );
     }
+
+    /**
+     * How the primitive `name` with these values is made, when it is a solid of revolution or a straight prism (the
+     * exact view's experiment): its builder runs with `Primitives.describing` set, so `Primitives.revolve` and
+     * `Primitives.prism` check the values as when building and hand back the exact generatrix or profile, named as the
+     * faces are, with nothing meshed. Null for a primitive made otherwise (a box, a pyramid, a polyhedron, a loft, a
+     * pipe), and for a prism with a twist or a top scale. A value the primitive refuses throws, as `build` does.
+     *
+     * A primitive whose builder reaches neither is found the first time and not run again: its builder would build the
+     * whole solid for nothing at every value of a drag.
+     */
+    public static describe( name : string, values : { [name : string] : number } = {} ) : BrepOrigin | null {
+        if (Catalog.undescribed.has( name )) return null;
+        const e = Catalog.entry( name ), v = Catalog.values( name, values );
+        Primitives.describing = true;
+        Primitives.described = 0;
+        try {
+            const s = e.build( v );
+            if (Primitives.described == 0) { Catalog.undescribed.add( name ); return null; }
+            return s.origin ?? null;
+        } finally { Primitives.describing = false; }
+    }
+    private static undescribed = new Set<string>();
 
     /**
      * The values the primitive `name` is built from, as `build` reads them: every parameter by name, a missing one at

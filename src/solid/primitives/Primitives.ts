@@ -3,7 +3,7 @@ import { Vec } from "../../core/Vec.js";
 import { Eval } from "../../eval/Eval.js";
 import { Make } from "../../eval/Make.js";
 import { Modify } from "../../eval/Modify.js";
-import { BrepFace, BrepSolid } from "../Brep.js";
+import { BrepFace, BrepOrigin, BrepSolid } from "../Brep.js";
 import { BrepEdges, SolidEdge } from "../BrepEdges.js";
 import { PolyhedronData, Polyhedra } from "./Polyhedra.js";
 import { Profile, ProfileSegment } from "./Profile.js";
@@ -44,6 +44,23 @@ const DEFAULT_LINE = 4;
 // lets `BrepEdges` find each of their edges (a whole side of the earlier face lies along a side of the later one).
 export class Primitives {
 
+    /**
+     * The exact view's experiment: while set, `revolve` and `prism` check their input as when building, then return a
+     * solid with no faces that carries its `origin` (the exact generatrix or profile, named as the faces would be),
+     * without meshing anything (building orients the faces on a mesh: 2 to 10 ms a primitive, too slow at every value
+     * of a drag). Set only by `Catalog.describe`.
+     */
+    public static describing = false;
+    /** How many solids `revolve` and `prism` described since `Catalog.describe` last reset it. */
+    public static described = 0;
+
+    private static describe( origin : BrepOrigin | null ) : BrepSolid {
+        Primitives.described++;
+        const s = new BrepSolid( [] );
+        if (origin != null) s.origin = origin;
+        return s;
+    }
+
     // ---- builders ----
 
     // A prism over a profile: the profile at z = 0, its image under the top map (`PrismOptions`) at z = height, one
@@ -65,6 +82,13 @@ export class Primitives {
             [0, 0, 1, height],
             [0, 0, 0, 1],
         ];
+        if (Primitives.describing) {
+            // a straight prism of a profile with one cap loop: its sides named as `loft` names them, its caps "bottom", "top"
+            const straight = twist == 0 && sc[0] == 1 && sc[1] == 1 && shear[0] == 0 && shear[1] == 0 && profile.capLoops().length == 1;
+            const pieces = profile.pieces();
+            return Primitives.describe( straight ? { kind : "prism", height : height, matrix : null, min : [0, 0, 0], max : [0, 0, 0],
+                pieces : pieces.map( (pc, k) => ({ curve : pc.curve, name : pieces.length == 1 ? "side" : "side." + k }) ) } : null );
+        }
         if (sc[0] == 0) return Primitives.pyramid( profile, [c[0] + shear[0], c[1] + shear[1], height], vd );
         return Primitives.loft( profile, profile.map( m ), vd );
     }
@@ -130,8 +154,11 @@ export class Primitives {
             } );
             pieces.push( { curve : Profile.join( run ), divs : run.reduce( (a, x) => a + x.divs, 0 ), closed : false } );
         }
-        const faces = pieces.map( (pc, k) => BrepSolid.face( Make.revolvedSurface( pc.curve, [0, 0, 0], [0, 0, 1], TAU ), [true, pc.closed], [turn, pc.divs],
-            names != null && names[k] != null ? names[k] : pieces.length == 1 ? "surface" : "face." + k ) );
+        const name = (k : number) => names != null && names[k] != null ? names[k] : pieces.length == 1 ? "surface" : "face." + k;
+        // (the pieces back in the (r, z) half-plane: x the radius, y the height)
+        if (Primitives.describing) return Primitives.describe( { kind : "revolve", height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0],
+            pieces : pieces.map( (pc, k) => ({ curve : Profile.mapCurve( pc.curve, [[1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 1]] ), name : name( k ) }) ) } );
+        const faces = pieces.map( (pc, k) => BrepSolid.face( Make.revolvedSurface( pc.curve, [0, 0, 0], [0, 0, 1], TAU ), [true, pc.closed], [turn, pc.divs], name( k ) ) );
         return new BrepSolid( faces ).orient();
     }
 
@@ -171,6 +198,8 @@ export class Primitives {
     // A box w by d by h standing on z = 0, centred on the z axis (or with a corner at the origin).
     public static box( w : number, d : number, h : number, centered : boolean = true, divs : number = 8 ) : BrepSolid {
         Primitives.positive( w, "width" ); Primitives.positive( d, "depth" ); Primitives.positive( h, "height" );
+        if (Primitives.describing) return Primitives.describe( { kind : "box", height : h, matrix : null, pieces : [],
+            min : centered ? [-w / 2, -d / 2, 0] : [0, 0, 0], max : centered ? [w / 2, d / 2, h] : [w, d, h] } );
         return centered ? BrepSolid.box( [-w / 2, -d / 2, 0], [w / 2, d / 2, h], divs ) : BrepSolid.box( [0, 0, 0], [w, d, h], divs );
     }
 
@@ -506,6 +535,14 @@ export class Primitives {
 
     // The solid mapped by a 4x4 affine matrix (the faces' control points; exact for rational faces too).
     public static transformed( s : BrepSolid, m : Matrix ) : BrepSolid {
+        // (a described solid keeps its origin, with the map after the one it had)
+        if (Primitives.describing) {
+            const o = s.origin;
+            if (o == null) return Primitives.describe( null );
+            const prev = o.matrix ?? [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+            const mm = [0, 1, 2, 3].map( i => [0, 1, 2, 3].map( j => [0, 1, 2, 3].reduce( (a, k) => a + m[i][k] * prev[k][j], 0 ) ) );
+            return Primitives.describe( { ...o, matrix : mm } );
+        }
         return new BrepSolid( s.faces.map( f => BrepSolid.face( Modify.rationalSurfaceTransform( f.surface, m ), f.periodic, f.divs, f.name ) ) ).orient();
     }
 

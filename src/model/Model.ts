@@ -13,7 +13,6 @@ import { Extrusion, ProfilePoint, ProfileSegmentSpec, ProfileSpec } from "../sol
 import { Lathe } from "../solid/Lathe.js";
 import { ProfileSweep, ProfileSweepOptions, SweepFrame } from "../solid/ProfileSweep.js";
 import { Catalog } from "../solid/primitives/Catalog.js";
-import { Profiles } from "../solid/primitives/Profiles.js";
 import { FilletShape } from "../solid/Fillet.js";
 import { Implicit, LatticePattern } from "../solid/Implicit.js";
 import { Machine, Makeable, MakeableReport } from "../solid/Makeable.js";
@@ -377,51 +376,15 @@ export class Model {
                     return leaf( { kind : "prism", outline : prism.outline, height : prism.height } );
                 }
                 case "primitive": {
-                    if (f.shape == "tube" || f.shape == "conical tube") {
-                        // the exact view's experiment: the hollow frustum `Primitives.conicalTube` turns, its meridian's four
-                        // lines in the (r, z) half-plane with its faces' names, from the values as the catalogue reads them
-                        const tv = Catalog.values( f.shape, Model.primitiveValues( f.values, num ) );
-                        const get = (name : string) : number => {
-                            const x = own( tv, name );
-                            if (x == null) throw new Error( `Catalog: "${f.shape}" has no parameter "${name}"` );
-                            return x;
-                        };
-                        const tube = f.shape == "tube";
-                        const r0 = get( tube ? "outer" : "outer bottom" ), i0 = get( tube ? "inner" : "inner bottom" );
-                        const r1 = tube ? r0 : get( "outer top" ), i1 = tube ? i0 : get( "inner top" ), h = get( "height" );
-                        if (!(h > 0) || !isFinite( h )) throw new Error( "Primitives: the height must be positive" );
-                        if (!(i0 > 0 && i1 > 0 && r0 > i0 && r1 > i1)) throw new Error( "Primitives: a tube's inner radii are positive and less than its outer radii" );
-                        const line = (a : [number, number], b : [number, number]) => new NurbsCurveData( 1, [0, 0, 1, 1], [[a[0], a[1], 0, 1], [b[0], b[1], 0, 1]] );
-                        return leaf( { kind : "revolution", pieces : [
-                            { curve : line( [i0, 0], [r0, 0] ), name : "bottom" },
-                            { curve : line( [r0, 0], [r1, h] ), name : "outer" },
-                            { curve : line( [r1, h], [i1, h] ), name : "top" },
-                            { curve : line( [i1, h], [i0, 0] ), name : "inner" },
-                        ] } );
-                    }
-                    if (f.shape == "cylinder sector") {
-                        // the exact view's experiment: the prism `Primitives.prism` makes of `Profiles.sector`, as an extrusion
-                        // of the same profile's smooth pieces, named as the prism names its sides ("side.k") and caps
-                        const sv = Catalog.values( "cylinder sector", Model.primitiveValues( f.values, num ) );
-                        const get = (name : string) : number => {
-                            const x = own( sv, name );
-                            if (x == null) throw new Error( `Catalog: "cylinder sector" has no parameter "${name}"` );
-                            return x;
-                        };
-                        const h = get( "height" );
-                        if (!(h > 0) || !isFinite( h )) throw new Error( "Primitives: the height must be positive" );
-                        const pieces = Profiles.sector( get( "radius" ), get( "angle" ) ).pieces();
-                        return leaf( { kind : "extrusion", pieces : pieces.map( (q, k) => ({ curve : q.curve, name : pieces.length == 1 ? "side" : "side." + k }) ), z0 : 0, z1 : h } );
-                    }
-                    if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
-                    // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
-                    const v = Catalog.values( "cone", Model.primitiveValues( f.values, num ) );
-                    const value = (name : string) : number => {
-                        const x = own( v, name );
-                        if (x == null) throw new Error( `Catalog: "cone" has no parameter "${name}"` );
-                        return x;
-                    };
-                    return leaf( { kind : "cone", radius : value( "radius" ), top : value( "top radius" ), height : value( "height" ) } );
+                    // the exact view's experiment: a primitive made by Primitives.box, Primitives.revolve or a straight
+                    // Primitives.prism declares its box, or its exact generatrix or profile named as its faces are
+                    // (Catalog.describe), and is drawn from that, placed by the map it declares: no formula per primitive
+                    const o = Catalog.describe( f.shape, Model.primitiveValues( f.values, num ) );
+                    if (o == null) throw new Unsupported( `the primitive "${f.shape}" is neither a box, nor turned, nor a straight prism: no formula for a preview yet`, id );
+                    if (o.pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( `the primitive "${f.shape}" has a curve of degree above 3: no formula for a preview yet`, id );
+                    const placed = o.matrix == null ? matrix : Canonical.compose( matrix, Canonical.affine( o.matrix.slice( 0, 3 ) ) );
+                    if (o.kind == "box") return leaf( { kind : "box", min : Canonical.triple( o.min ), max : Canonical.triple( o.max ) }, placed );
+                    return leaf( o.kind == "revolve" ? { kind : "revolution", pieces : o.pieces } : { kind : "extrusion", pieces : o.pieces, z0 : 0, z1 : o.height }, placed );
                 }
                 case "transform": {
                     const M = Canonical.affine( Model.matrix( f, num, point ) );
