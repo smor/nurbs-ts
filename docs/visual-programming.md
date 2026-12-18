@@ -485,7 +485,8 @@ Graph.compile( doc );         // the version 1 model document it runs
     glazed stoneware, light wood (`MATERIAL_KIT` and `Materials` in `src/model/Materials.ts`, plain data usable from
     code). Choosing one writes its five values on the node, and each can still be changed (a red PLA is white PLA
     given another colour); a value the node sets wins over the entry's, so a document written by code may name the
-    entry only (`{ material : "brass" }`). "custom", the default, is a document saved before the menu: it opens and
+    entry only (`{ material : "brass" }`), and the editor then shows the entry's values in the node's fields
+    (`Materials.filled`). "custom" writes down the values the node wears, so the look stays. "custom", the default, is a document saved before the menu: it opens and
     evaluates as it did. The node keeps its id and title until #518 replaces it. Limits: PETG is drawn opaque (no
     transmission in the 3D view yet), brushed steel's brushing is only its roughness (no anisotropy), light wood is a
     plain colour (no grain texture); no densities or weights (#599). The node also offers the pottery presets as

@@ -271,7 +271,9 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
     const isParam = G().nodes[id].type == "number";
     const inst = instanceMeta( id, k );
     const meta = isParam ? metaOf( id ) : inst ?? {};
-    const raw = G().nodes[id].in?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
+    // a Material node naming an entry of the kit wears the entry's values where it sets none (#196)
+    const own = G().nodes[id].type == "look/material" ? Materials.filled( G().nodes[id].in ) : G().nodes[id].in;
+    const raw = own?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
     const value : number | string = typeof raw == "number" || typeof raw == "string" ? raw : port.value;
     // an expression's value now: a number node's own parameter, or an instance's (named under its id); a sketch's input
     // has none to show (its id__name parameters are its published points, not its inputs)
@@ -437,7 +439,8 @@ function GeometryInput( { id, row } : { id : string, row : InputRow } ) {
 
 function TextInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "text" | "choice" | "function" | "points" }> } ) {
     const { changed } = useContext( Ctx );
-    const v = String( G().nodes[id].in?.[k] ?? port.value );
+    const shown = G().nodes[id].type == "look/material" ? Materials.filled( G().nodes[id].in ) : G().nodes[id].in;
+    const v = String( shown?.[k] ?? port.value );
     const [text, setText] = useState( v );
     useEffect( () => setText( v ), [v] );
     // a material of the kit, chosen on a Material node, writes its five values there, each still to change (#196)
@@ -546,7 +549,7 @@ function GraphNodeView( { id } : NodeProps ) {
         </div>
         <div className="gn-type">{nd.type == "component" ? "Component" : t.title} · <code>{id}</code></div>
         {nd.type == "look/material" && <div className="row gn-presets">{PRESETS.map( pr => <button key={pr.name} className="nodrag show" title={`${pr.name}: ${pr.values.color}, roughness ${pr.values.roughness}`}
-            style={{ borderLeft : `10px solid ${pr.values.color}` }} onClick={() => { nd.in = { ...nd.in, ...pr.values, material : "custom" }; changed(); }}>{pr.name}</button> )}</div>}
+            style={{ borderLeft : `10px solid ${pr.values.color}` }} onClick={() => { nd.in = { ...nd.in, ...pr.values, material : Materials.named( pr.name.toLowerCase() )?.name ?? "custom" }; changed(); }}>{pr.name}</button> )}</div>}
         {nd.type == "component" && comp && <div className="row gn-comp">
             <button className="nodrag show" onClick={() => comp.open( id )} title="Open the component to edit it: every instance of it changes">Edit component</button>
             <button className="nodrag show" onClick={() => comp.unpack( id )} title="Put the component's nodes in place of this instance">Unpack</button></div>}

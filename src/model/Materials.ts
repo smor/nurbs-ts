@@ -26,6 +26,7 @@ export interface MaterialValues {
 
 /** An entry of the kit: its name, as the Material node's menu shows it, its values, and what it cannot show yet. */
 export interface MaterialEntry {
+    /** the name the Material node's menu shows, and that a document gives as its "material" */
     name : string;
     values : Readonly<MaterialValues>;
     /** a limit of the look today, in plain words */
@@ -59,16 +60,30 @@ function named( name : string ) : MaterialEntry | null {
 }
 
 /**
+ * A Material node's inputs as it wears them: each of the five values the node does not set is its entry's, when it names
+ * one (a document written by code may give `{ material : "brass" }` only), as the evaluator reads them (`Graph`). The
+ * editor shows these. Inputs naming no entry, or "custom", are returned as they are.
+ */
+function filled( inputs : Readonly<{ [k : string] : ModelValue }> | undefined ) : { [k : string] : ModelValue } {
+    const e = typeof inputs?.["material"] == "string" ? named( inputs["material"] ) : null;
+    return e == null ? { ...inputs } : { ...e.values, ...inputs };
+}
+
+/**
  * A Material node's inputs once `name` is chosen in its menu: the entry's five values written over the node's own, and
  * the name kept, so each value can still be changed afterwards (a red PLA is white PLA given another colour). "custom"
  * keeps the values as they are. Refuses a name that is neither "custom" nor in the kit.
  */
 function choose( inputs : Readonly<{ [k : string] : ModelValue }> | undefined, name : string ) : { [k : string] : ModelValue } {
-    if (name == CUSTOM_MATERIAL) return { ...inputs, material : name };
+    // "custom" writes down what the node wore, the values a named entry gave included, so the look stays as it was
+    if (name == CUSTOM_MATERIAL) return { ...filled( inputs ), material : name };
     const e = named( name );
     if (e == null) throw new Error( `Materials.choose: "${name}" is not "${CUSTOM_MATERIAL}" or one of ${MATERIAL_KIT.map( k => k.name ).join( ", " )}` );
     return { ...inputs, material : name, ...e.values };
 }
 
-/** The starter kit of materials: finding an entry by name (`named`), and choosing one on a Material node (`choose`). */
-export const Materials = Object.freeze( { named, choose } );
+/**
+ * The starter kit of materials: finding an entry by name (`named`), choosing one on a Material node (`choose`), and the
+ * values a node wears (`filled`).
+ */
+export const Materials = Object.freeze( { named, choose, filled } );

@@ -84,6 +84,22 @@ describe('the starter kit of materials on the Material node (#196)', function ()
 		lookOf(boxIn(custom)).should.eql(Object.assign({}, Materials.named('terracotta').values));
 	});
 
+	it('a node that names an entry only wears its values, in the editor as in the evaluator, and "custom" then keeps them', function () {
+		var e = Materials.named('brass');
+		var named = { of : '@b', material : 'brass', roughness : 0.6 };
+		var worn = lookOf(boxIn(named));
+		// what the editor shows: the entry's values where the node sets none, its own where it does
+		var shown = Materials.filled(named);
+		shown.should.eql(Object.assign({ of : '@b', material : 'brass' }, e.values, { roughness : 0.6 }));
+		['color', 'roughness', 'metalness', 'clearcoat', 'grain'].forEach(function (k) { shown[k].should.equal(worn[k], k); });
+		// "custom" writes those values down: the look does not change
+		var custom = Materials.choose(named, 'custom');
+		custom.material.should.equal('custom');
+		lookOf(boxIn(custom)).should.eql(worn);
+		// a node naming no entry is shown as it is
+		Materials.filled({ color : '#123456' }).should.eql({ color : '#123456' });
+	});
+
 	it('a document saved before the menu evaluates to the same looks, the ports\' own defaults filling what it leaves out', function () {
 		var old = boxIn({ color : '#15110e', roughness : 0.35, clearcoat : 0.4 });
 		var port = Graph.REGISTRY['look/material'].inputs;
