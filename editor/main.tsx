@@ -272,8 +272,8 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
     const inst = instanceMeta( id, k );
     const meta = isParam ? metaOf( id ) : inst ?? {};
     // a Material node naming an entry of the kit wears the entry's values where it sets none (#196)
-    const own = G().nodes[id].type == "look/material" ? Materials.filled( G().nodes[id].in ) : G().nodes[id].in;
-    const raw = own?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
+    const shown = G().nodes[id].type == "look/material" ? Materials.filled( G().nodes[id].in ) : G().nodes[id].in;
+    const raw = shown?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
     const value : number | string = typeof raw == "number" || typeof raw == "string" ? raw : port.value;
     // an expression's value now: a number node's own parameter, or an instance's (named under its id); a sketch's input
     // has none to show (its id__name parameters are its published points, not its inputs)
