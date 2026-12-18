@@ -33,7 +33,12 @@ export type CanonicalShape =
      * its holes, curves of degree 3 at most), swept straight from z0 to z1. Its faces are "bottom", "top", then the
      * pieces' names, as `Extrusion.solid` names them.
      */
-    | { kind : "extrusion", pieces : Array<{ curve : NurbsCurveData, name : string }>, z0 : number, z1 : number };
+    | { kind : "extrusion", pieces : Array<{ curve : NurbsCurveData, name : string }>, z0 : number, z1 : number }
+    /**
+     * `polyhedron` (the exact view's experiment): a closed solid of flat faces, each a planar polygon (its corners
+     * counter-clockwise seen from outside) with the name of the face it lies on. Convex or not.
+     */
+    | { kind : "polyhedron", faces : Array<{ points : Array<Triple>, name : string }> };
 
 /** A point or a direction: x, y, z. */
 export type Triple = [number, number, number];
@@ -183,6 +188,86 @@ function packRevolution( s : Extract<CanonicalShape, { kind : "revolution" }> ) 
  */
 function packExtrusion( s : Extract<CanonicalShape, { kind : "extrusion" }> ) : Array<number> {
     return packPieces( s.pieces, "extrusion", [s.z0, s.z1] );
+}
+
+/**
+ * A polyhedron's numbers: [n, convex, 0, 0], then per face its plane [nx, ny, nz, d] (the unit outward normal, the
+ * inside where n . p <= d), [corners, the axis dropped, 0, 0], and its corners projected along that axis (the normal's
+ * largest coordinate, so the projection keeps the polygon's shape well), two to a vec4. Convex (1) when every corner
+ * lies on or inside every face's plane, to a part in 1e9 of the size: its inside test is then the planes alone, and a
+ * ray's hits the two ends of its span inside them (no polygon test, so no ray slips through between two faces).
+ */
+function packPolyhedron( s : Extract<CanonicalShape, { kind : "polyhedron" }> ) : Array<number> {
+    const planes = s.faces.map( f => {
+        // Newell's normal: the polygon's area vector, well defined for any planar polygon, convex or not
+        const n = [0, 0, 0], c = [0, 0, 0], m = f.points.length;
+        f.points.forEach( (p, i) => {
+            const q = at( f.points, (i + 1) % m );
+            n[0] += (p[1] - q[1]) * (p[2] + q[2]); n[1] += (p[2] - q[2]) * (p[0] + q[0]); n[2] += (p[0] - q[0]) * (p[1] + q[1]);
+            c[0] += p[0] / m; c[1] += p[1] / m; c[2] += p[2] / m;
+        } );
+        const l = Fdlibm.hypot( n[0], n[1], n[2] );
+        if (!(l > 0)) throw new Error( "Canonical: a polyhedron's face has no area" );
+        const u : Triple = [n[0] / l, n[1] / l, n[2] / l];
+        return { n : u, d : u[0] * c[0] + u[1] * c[1] + u[2] * c[2] };
+    } );
+    const all = s.faces.flatMap( f => f.points );
+    const size = Math.max( ...[0, 1, 2].map( k => Math.max( ...all.map( p => p[k] ) ) - Math.min( ...all.map( p => p[k] ) ) ) );
+    const convex = planes.every( pl => all.every( p => pl.n[0] * p[0] + pl.n[1] * p[1] + pl.n[2] * p[2] - pl.d <= 1e-9 * size ) );
+    const out = [s.faces.length, convex ? 1 : 0, 0, 0];
+    s.faces.forEach( (f, i) => {
+        const pl = at( planes, i ), a = pl.n.map( Math.abs ), drop = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2;
+        out.push( pl.n[0], pl.n[1], pl.n[2], pl.d, f.points.length, drop, 0, 0 );
+        const flat = f.points.flatMap( p => dropAxis( p, drop ) );
+        if (flat.length % 4 != 0) flat.push( 0, 0 );
+        out.push( ...flat );
+    } );
+    return out;
+}
+
+// a point seen along an axis: the other two coordinates, in the order that keeps the polygon's turn (y z, z x, x y)
+function dropAxis( p : Triple, drop : number ) : [number, number] {
+    return drop == 0 ? [p[1], p[2]] : drop == 1 ? [p[2], p[0]] : [p[0], p[1]];
+}
+
+// the direction a non-convex polyhedron's inside test casts its ray along: leaning on every axis by unrelated amounts,
+// so that it does not run along a face or an edge of the solids people make (axis-aligned, regular)
+const POLY_RAY : Triple = [0.5773, 0.3141, 0.7541];
+
+// whether the point p, on the plane of the face whose numbers start at o, is inside its polygon (crossings of the ray
+// along +u in the projection, the half-open rule: a corner on the ray counts once)
+function polygonInside( v : ArrayLike<number>, o : number, p : Triple ) : boolean {
+    const n = at( v, o + 4 ), q = dropAxis( p, at( v, o + 5 ) );
+    let inside = false;
+    for (let i = 0; i < n; i++) {
+        const i1 = i + 1 == n ? 0 : i + 1;
+        const ax = at( v, o + 8 + 2 * i ), ay = at( v, o + 9 + 2 * i ), bx = at( v, o + 8 + 2 * i1 ), by = at( v, o + 9 + 2 * i1 );
+        if ((ay > q[1]) != (by > q[1]) && q[0] < ax + (bx - ax) * (q[1] - ay) / (by - ay)) inside = !inside;
+    }
+    return inside;
+}
+
+// where the next face's numbers start after the face at o
+function polygonNext( v : ArrayLike<number>, o : number ) : number {
+    return o + 8 + 4 * Math.floor( (at( v, o + 4 ) + 1) / 2 );
+}
+
+function polyhedronInside( v : ArrayLike<number>, start : number, q : Triple ) : boolean {
+    const nf = at( v, start ), convex = at( v, start + 1 ) > 0.5;
+    let inside = convex, o = start + 4;
+    for (let f = 0; f < nf; f++) {
+        const e = at( v, o ) * q[0] + at( v, o + 1 ) * q[1] + at( v, o + 2 ) * q[2] - at( v, o + 3 );
+        if (convex) { if (e > 0) return false; }
+        else {
+            const den = at( v, o ) * POLY_RAY[0] + at( v, o + 1 ) * POLY_RAY[1] + at( v, o + 2 ) * POLY_RAY[2];
+            if (den != 0) {
+                const t = -e / den;
+                if (t > 0 && polygonInside( v, o, [q[0] + t * POLY_RAY[0], q[1] + t * POLY_RAY[1], q[2] + t * POLY_RAY[2]] )) inside = !inside;
+            }
+        }
+        o = polygonNext( v, o );
+    }
+    return inside;
 }
 
 function packPieces( pieces : Array<{ curve : NurbsCurveData, name : string }>, what : string, head : [number, number] ) : Array<number> {
@@ -347,6 +432,7 @@ function pack( s : CanonicalShape ) : CanonicalPacked {
         case "revolution": return { kind : "revolution", frame : IDENTITY, values : packRevolution( s ) };
         case "tube": return { kind : "tube", frame : IDENTITY, values : packTube( s ) };
         case "extrusion": return { kind : "extrusion", frame : IDENTITY, values : packExtrusion( s ) };
+        case "polyhedron": return { kind : "polyhedron", frame : IDENTITY, values : packPolyhedron( s ) };
         case "prism": {
             const c = corners( s.outline ), n = c.length, values = [s.height, n, 0, 0];
             c.forEach( (corner, i) => {
@@ -388,6 +474,7 @@ function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, sta
         case "tube": return tubeDistance( v, start, q ) <= 0;
         case "revolution": return regionInside( v, start, Fdlibm.hypot( q[0], q[1] ), q[2] );
         case "extrusion": return q[2] >= g( 1 ) && q[2] <= g( 2 ) && regionInside( v, start, q[0], q[1] );
+        case "polyhedron": return polyhedronInside( v, start, q );
         case "prism": {
             if (!(q[2] >= 0 && q[2] <= g( 0 ))) return false;
             const n = g( 1 );
@@ -444,7 +531,7 @@ function placement( s : CanonicalShape ) : CanonicalPlacement {
         case "cylinder": { const k = pack( s ); return { mesh : "round", frame : k.frame, scale : [1, 1, at( k.values, 1 )], taper : [s.radius, s.radius] }; }
         case "cone": return { mesh : "round", frame : IDENTITY, scale : [1, 1, s.height], taper : [s.radius, s.top] };
         case "prism": return { mesh : "prism " + JSON.stringify( s.outline ), frame : IDENTITY, scale : [1, 1, s.height], taper : [1, 1] };
-        case "revolution": case "tube": case "extrusion": throw new Error( `Canonical: a ${s.kind} has no display mesh: only the ray caster draws it` );
+        case "revolution": case "tube": case "extrusion": case "polyhedron": throw new Error( `Canonical: a ${s.kind} has no display mesh: only the ray caster draws it` );
     }
 }
 
@@ -527,7 +614,7 @@ function tooFine( radius : number, tolerance : number ) : string {
  * MAX_ARC_CHORDS chords), or null when it can be made: checked before `mesh` allocates anything.
  */
 function meshRefusal( s : CanonicalShape, tolerance : number ) : string | null {
-    if (s.kind == "revolution" || s.kind == "tube" || s.kind == "extrusion") return `a ${s.kind} has no display mesh (only the ray caster draws it)`;
+    if (s.kind == "revolution" || s.kind == "tube" || s.kind == "extrusion" || s.kind == "polyhedron") return `a ${s.kind} has no display mesh (only the ray caster draws it)`;
     if (s.kind != "prism") return null;
     for (const c of corners( s.outline )) if (c.radius > 0 && chords( c.radius, arcOf( c ).turn, tolerance ) > MAX_ARC_CHORDS) return tooFine( c.radius, tolerance );
     return null;

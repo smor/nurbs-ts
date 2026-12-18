@@ -376,13 +376,14 @@ export class Model {
                     return leaf( { kind : "prism", outline : prism.outline, height : prism.height } );
                 }
                 case "primitive": {
-                    // the exact view's experiment: a primitive made by Primitives.box, Primitives.revolve or a straight
+                    // the exact view's experiment: a primitive made by Primitives.box, a flat-faced builder, Primitives.revolve or a straight
                     // Primitives.prism declares its box, or its exact generatrix or profile named as its faces are
                     // (Catalog.describe), and is drawn from that, placed by the map it declares: no formula per primitive
                     const o = Catalog.describe( f.shape, Model.primitiveValues( f.values, num ) );
-                    if (o == null) throw new Unsupported( `the primitive "${f.shape}" is neither a box, nor turned, nor a straight prism: no formula for a preview yet`, id );
+                    if (o == null) throw new Unsupported( `the primitive "${f.shape}" is neither flat-faced, nor turned, nor a straight prism: no formula for a preview yet`, id );
                     if (o.pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( `the primitive "${f.shape}" has a curve of degree above 3: no formula for a preview yet`, id );
                     const placed = o.matrix == null ? matrix : Canonical.compose( matrix, Canonical.affine( o.matrix.slice( 0, 3 ) ) );
+                    if (o.kind == "polyhedron") return leaf( { kind : "polyhedron", faces : o.polygons.map( q => ({ name : q.name, points : q.points.map( Canonical.triple ) }) ) }, placed );
                     if (o.kind == "box") return leaf( { kind : "box", min : Canonical.triple( o.min ), max : Canonical.triple( o.max ) }, placed );
                     return leaf( o.kind == "revolve" ? { kind : "revolution", pieces : o.pieces } : { kind : "extrusion", pieces : o.pieces, z0 : 0, z1 : o.height }, placed );
                 }

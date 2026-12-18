@@ -103,10 +103,13 @@ export class Welder {
  * preview draws the solid from this, with no formula of its own for the primitive (`Model.previewTree`).
  * - `revolve`: the generatrix in the (r, z) half-plane (x the radius, y the height), turned about the z axis;
  * - `prism`: the profile in the plane z = 0, swept straight to z = height; its caps are "bottom" and "top";
- * - `box`: the box from `min` to `max` (no pieces), its faces named as `BrepSolid.box` names them.
+ * - `box`: the box from `min` to `max` (no pieces), its faces named as `BrepSolid.box` names them;
+ * - `polyhedron`: flat faces only, each a polygon (`polygons`, its corners counter-clockwise seen from outside) with the
+ *   name of the face it lies on (one face may span several polygons).
  */
 export interface BrepOrigin {
-    kind : "revolve" | "prism" | "box";
+    kind : "revolve" | "prism" | "box" | "polyhedron";
+    polygons : Array<{ points : Array<Point>, name : string }>;
     min : Point;
     max : Point;
     pieces : Array<{ curve : NurbsCurveData, name : string }>;

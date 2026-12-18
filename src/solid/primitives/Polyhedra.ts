@@ -115,6 +115,15 @@ export class Polyhedra {
     // A named Platonic or Archimedean solid, or the Catalan dual of one ("dual:cuboctahedron" is the rhombic
     // dodecahedron).
     public static named( name : string ) : PolyhedronData {
+        // a solid depends on its name alone: made once (the hull behind a Catalan dual tries every triple of points, 350 ms
+        // for the disdyakis triacontahedron's 62), then handed out as a copy, so that no caller can change the kept one
+        let p = Polyhedra.made.get( name );
+        if (p == null) { p = Polyhedra.make( name ); Polyhedra.made.set( name, p ); }
+        return { vertices : p.vertices.map( q => [...q] ), faces : p.faces.map( f => [...f] ) };
+    }
+    private static made = new Map<string, PolyhedronData>();
+
+    private static make( name : string ) : PolyhedronData {
         if (name.startsWith( "dual:" )) return Polyhedra.dual( Polyhedra.named( name.slice( 5 ) ) );
         const table : { [k : string] : () => PolyhedronData } = {
             tetrahedron : Polyhedra.tetrahedron, cube : Polyhedra.cube, octahedron : Polyhedra.octahedron,

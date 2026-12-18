@@ -58,8 +58,8 @@ function need<T>( x : T | undefined ) : T {
 // an array's entry that must be there
 function at( a : ArrayLike<number>, i : number ) : number { return need( a[i] ); }
 
-const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism", revolution : "previewRevolution", tube : "previewTube", extrusion : "previewExtrusion" };
-const HIT : { [kind in CanonicalShape["kind"]] : string } = { box : "previewHitBox", cylinder : "previewHitCylinder", cone : "previewHitCone", prism : "previewHitPrism", revolution : "previewHitRevolution", tube : "previewHitTube", extrusion : "previewHitExtrusion" };
+const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism", revolution : "previewRevolution", tube : "previewTube", extrusion : "previewExtrusion", polyhedron : "previewPolyhedron" };
+const HIT : { [kind in CanonicalShape["kind"]] : string } = { box : "previewHitBox", cylinder : "previewHitCylinder", cone : "previewHitCone", prism : "previewHitPrism", revolution : "previewHitRevolution", tube : "previewHitTube", extrusion : "previewHitExtrusion", polyhedron : "previewHitPolyhedron" };
 
 /**
  * The ray's hits on each kind of shape, in GLSL ES 3.00 (the exact view's experiment): a ray o + t d (the model's
@@ -326,6 +326,34 @@ return (p.x - p.z * lo.x) * ld.y - (p.y - p.z * lo.y) * ld.x;
     float t = dot( p.xy / p.z - lo.xy, ld.xy ) / A, z = lo.z + t * ld.z; \
     if (z >= hd.y && z <= hd.z) { vec3 p0 = previewRevPoint( b, max( s - 1e-3, 0.0 ) ), p1 = previewRevPoint( b, min( s + 1e-3, 1.0 ) ); \
         vec2 tg = p1.xy / p1.z - p0.xy / p0.z; previewConsider( j, f, t, vec3( tg.y, -tg.x, 0.0 ), o, d ); } }
+// a polyhedron's hits. Convex: the ray clipped by every face's half-space (Cyrus and Beck, "Generalized two- and
+// three-dimensional clipping", Computers & Graphics 3(1), 1978): it enters at the last plane it crosses inwards and
+// leaves at the first it crosses outwards, faces found with no polygon test, so no ray slips between two faces. Not
+// convex: each face's plane, kept where the point is inside its polygon.
+void previewHitPolyhedron( int j, int at, vec3 o, vec3 d ) {
+vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
+vec4 hd = uPreviewValues[at];
+int nf = int( hd.x );
+bool convex = hd.y > 0.5;
+float tin = -1e30, tout = 1e30;
+int fin = -1, fout = -1;
+vec3 nin = vec3( 0.0 ), nout = vec3( 0.0 );
+int o4 = at + 1;
+for (int f = 0; f < nf; f++) {
+    vec4 pl = uPreviewValues[o4];
+    float den = dot( pl.xyz, ld ), num = pl.w - dot( pl.xyz, lo );
+    if (convex) {
+        if (den < 0.0) { float t = num / den; if (t > tin) { tin = t; fin = f; nin = pl.xyz; } }
+        else if (den > 0.0) { float t = num / den; if (t < tout) { tout = t; fout = f; nout = pl.xyz; } }
+        else if (num < 0.0) return;
+    } else if (den != 0.0) {
+        float t = num / den;
+        if (previewPolygon( o4, lo + t * ld )) previewConsider( j, f, t, pl.xyz, o, d );
+    }
+    o4 = previewPolyNext( o4 );
+}
+if (convex && fin >= 0 && fout >= 0 && tin < tout) { previewConsider( j, fin, tin, nin, o, d ); previewConsider( j, fout, tout, nout, o, d ); }
+}
 // an extrusion's hits: its bottom and top where the ray meets their planes inside the region (faces 0 and 1), and its
 // sides where the ray crosses the region's curves between the heights (face 2 + the curve's piece)
 void previewHitExtrusion( int j, int at, vec3 o, vec3 d ) {
@@ -479,6 +507,44 @@ for (int i = 0; i < n; i++) {
 return inside;
 }
 bool previewRevolution( vec3 q, int at ) { return previewRegion( at, length( q.xy ), q.z ); }
+// a polyhedron's face at o4 (its plane, [corners, the axis dropped, 0, 0], its corners two to a vec4): whether p, on its
+// plane, is inside its polygon (Canonical.polygonInside)
+vec2 previewDrop( vec3 p, int k ) { return k == 0 ? p.yz : k == 1 ? p.zx : p.xy; }
+vec2 previewCorner( int o4, int i ) { vec4 v = uPreviewValues[o4 + 2 + i / 2]; return i % 2 == 0 ? v.xy : v.zw; }
+bool previewPolygon( int o4, vec3 p ) {
+vec4 h = uPreviewValues[o4 + 1];
+int n = int( h.x );
+vec2 q = previewDrop( p, int( h.y ) );
+bool inside = false;
+vec2 a = previewCorner( o4, n - 1 );
+for (int i = 0; i < n; i++) {
+    vec2 b = previewCorner( o4, i );
+    if ((a.y > q.y) != (b.y > q.y) && q.x < a.x + (b.x - a.x) * (q.y - a.y) / (b.y - a.y)) inside = !inside;
+    a = b;
+}
+return inside;
+}
+int previewPolyNext( int o4 ) { return o4 + 2 + (int( uPreviewValues[o4 + 1].x ) + 1) / 2; }
+// whether q is inside a polyhedron (Canonical.polyhedronInside): inside every face's plane when it is convex, else the
+// parity of the faces crossed by a ray along a leaning direction
+bool previewPolyhedron( vec3 q, int at ) {
+vec4 hd = uPreviewValues[at];
+int nf = int( hd.x );
+bool convex = hd.y > 0.5, inside = convex;
+vec3 D = vec3( 0.5773, 0.3141, 0.7541 );
+int o4 = at + 1;
+for (int f = 0; f < nf; f++) {
+    vec4 pl = uPreviewValues[o4];
+    float e = dot( pl.xyz, q ) - pl.w;
+    if (convex) { if (e > 0.0) return false; }
+    else {
+        float den = dot( pl.xyz, D );
+        if (den != 0.0) { float t = -e / den; if (t > 0.0 && previewPolygon( o4, q + t * D )) inside = !inside; }
+    }
+    o4 = previewPolyNext( o4 );
+}
+return inside;
+}
 bool previewExtrusion( vec3 q, int at ) {
 vec4 h = uPreviewValues[at];
 return q.z >= h.y && q.z <= h.z && previewRegion( at, q.x, q.y );
@@ -626,7 +692,7 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
         hits.push( `    ${HIT[k.kind]}( ${String( j )}, ${String( at )}, o, d );` );
         offsets.push( at );
-        kinds.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind == "revolution" || k.kind == "tube" || k.kind == "extrusion" ? `${k.kind}${String( k.values[0] ?? 0 )}` : k.kind );
+        kinds.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind == "revolution" || k.kind == "tube" || k.kind == "extrusion" ? `${k.kind}${String( k.values[0] ?? 0 )}` : k.kind == "polyhedron" ? `polyhedron${String( k.values.length / 4 )}` : k.kind );
     } );
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
     if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
@@ -746,6 +812,7 @@ function faceName( tree : ModelPreview, leaf : number, face : number ) : string 
     else if (s.kind == "revolution") f = s.pieces[face]?.name ?? null;
     else if (s.kind == "tube") f = ["tube", "start cap", "end cap"][face] ?? null;
     else if (s.kind == "extrusion") f = face == 0 ? "bottom" : face == 1 ? "top" : s.pieces[face - 2]?.name ?? null;
+    else if (s.kind == "polyhedron") f = s.faces[face]?.name ?? null;
     else if (face < 2) f = face == 0 ? "bottom" : "top";
     else {
         const v = Canonical.pack( s ).values, n = s.outline.length, rank = new Map<number, number>();

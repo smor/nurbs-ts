@@ -44,6 +44,11 @@ const shapeBox = ( s : CanonicalShape ) : Box => {
             const r = Math.max( ...pts.map( p => Math.abs( p[0]! ) ) );
             return { min : [-r, -r, Math.min( ...pts.map( p => p[1]! ) )], max : [r, r, Math.max( ...pts.map( p => p[1]! ) )] };
         }
+        case "polyhedron": {
+            const pts = s.faces.flatMap( f => f.points );
+            return { min : [0, 1, 2].map( k => Math.min( ...pts.map( p => p[k]! ) ) ) as [number, number, number],
+                     max : [0, 1, 2].map( k => Math.max( ...pts.map( p => p[k]! ) ) ) as [number, number, number] };
+        }
     }
 };
 /**

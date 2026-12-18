@@ -54,6 +54,38 @@ export class Primitives {
     /** How many solids `revolve` and `prism` described since `Catalog.describe` last reset it. */
     public static described = 0;
 
+    private static describePolygons( polygons : Array<{ points : Array<Point>, name : string }> ) : BrepSolid {
+        return Primitives.describe( { kind : "polyhedron", height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], pieces : [], polygons : polygons } );
+    }
+
+    // The corners of a loop of segments that are all straight (each segment's first point, coincident ones once), with
+    // the index of the piece (`Profile.pieces`) each side from that corner belongs to; null when a segment is curved.
+    private static straightLoop( segments : Array<ProfileSegment> ) : { points : Array<[number, number]>, piece : Array<number> } | null {
+        const n = segments.length, first = segments.findIndex( sg => sg.corner );
+        const points : Array<[number, number]> = [], piece : Array<number> = [];
+        let k = 0;
+        for (let i = 0; i < n; i++) {
+            const sg = segments[first < 0 ? i : (first + i) % n];
+            if (first >= 0 && i > 0 && sg.corner) k++;
+            const cp = sg.curve.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3]] as [number, number] );
+            const a = cp[0], b = cp[cp.length - 1], len = Math.hypot( b[0] - a[0], b[1] - a[1] );
+            // straight: every control point on the chord's line (to a part in 1e9 of the chord)
+            if (cp.some( q => Math.abs( (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) ) > 1e-9 * len * len )) return null;
+            const last = points[points.length - 1];
+            if (last != null && Math.hypot( a[0] - last[0], a[1] - last[1] ) <= 1e-12 * (1 + len)) { piece[piece.length - 1] = k; continue; }
+            points.push( a ); piece.push( k );
+        }
+        return points.length >= 3 ? { points, piece } : null;
+    }
+
+    // A planar polygon of 2D corners at height z, turned so that its normal points along +z (up) or -z.
+    private static flat( points : Array<[number, number]>, z : number, up : boolean ) : Array<Point> {
+        let a = 0;
+        points.forEach( (p, i) => { const q = points[(i + 1) % points.length]; a += p[0] * q[1] - q[0] * p[1]; } );
+        const pts : Array<Point> = points.map( p => [p[0], p[1], z] );
+        return (a > 0) == up ? pts : pts.reverse();
+    }
+
     private static describe( origin : BrepOrigin | null ) : BrepSolid {
         Primitives.described++;
         const s = new BrepSolid( [] );
@@ -83,10 +115,32 @@ export class Primitives {
             [0, 0, 0, 1],
         ];
         if (Primitives.describing) {
+            if (sc[0] == 0) return Primitives.pyramid( profile, [c[0] + shear[0], c[1] + shear[1], height], vd );
+            // a profile of straight sides under a top map that keeps them parallel (no twist, the same scale both ways):
+            // flat faces, named as `loft` names them ("side.k", "bottom", "top", "bottom.k" when the caps are split)
+            const loop = Primitives.straightLoop( profile.segments ), caps = profile.capLoops().map( l => Primitives.straightLoop( l.segments ) );
+            if (loop != null && twist == 0 && sc[0] == sc[1] && caps.every( q => q != null )) {
+                const top = (p : [number, number]) : [number, number] => [m[0][0] * p[0] + m[0][1] * p[1] + m[0][3], m[1][0] * p[0] + m[1][1] * p[1] + m[1][3]];
+                const np = profile.pieces().length, n = loop.points.length;
+                let a = 0;
+                loop.points.forEach( (p, i) => { const q = loop.points[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } );
+                const polygons = loop.points.map( (p, i) => {
+                    const q = loop.points[(i + 1) % n], tp = top( p ), tq = top( q );
+                    const quad : Array<Point> = [[p[0], p[1], 0], [q[0], q[1], 0], [tq[0], tq[1], height], [tp[0], tp[1], height]];
+                    return { points : a > 0 ? quad : quad.reverse(), name : np == 1 ? "side" : "side." + String( loop.piece[i] ) };
+                } );
+                caps.forEach( (cl, k) => {
+                    if (cl == null) return;
+                    const tag = caps.length == 1 ? "" : "." + String( k );
+                    polygons.push( { points : Primitives.flat( cl.points, 0, false ), name : "bottom" + tag } );
+                    polygons.push( { points : Primitives.flat( cl.points.map( top ), height, true ), name : "top" + tag } );
+                } );
+                return Primitives.describePolygons( polygons );
+            }
             // a straight prism of a profile with one cap loop: its sides named as `loft` names them, its caps "bottom", "top"
             const straight = twist == 0 && sc[0] == 1 && sc[1] == 1 && shear[0] == 0 && shear[1] == 0 && profile.capLoops().length == 1;
             const pieces = profile.pieces();
-            return Primitives.describe( straight ? { kind : "prism", height : height, matrix : null, min : [0, 0, 0], max : [0, 0, 0],
+            return Primitives.describe( straight ? { kind : "prism", height : height, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [],
                 pieces : pieces.map( (pc, k) => ({ curve : pc.curve, name : pieces.length == 1 ? "side" : "side." + k }) ) } : null );
         }
         if (sc[0] == 0) return Primitives.pyramid( profile, [c[0] + shear[0], c[1] + shear[1], height], vd );
@@ -96,6 +150,20 @@ export class Primitives {
     // A pyramid (or cone) from a profile at z = 0 to an apex: one side face per smooth piece and the base cap.
     public static pyramid( profile : Profile, apex : Point, divs : number = DEFAULT_LINE ) : BrepSolid {
         if (Math.abs( apex[2] ) < 1e-12) throw new Error( "Primitives: a pyramid's apex is off the base plane" );
+        if (Primitives.describing) {
+            // straight sides: flat triangles to the apex, named as below, and the base's cap loops
+            const loop = Primitives.straightLoop( profile.segments ), caps = profile.capLoops().map( l => Primitives.straightLoop( l.segments ) );
+            if (loop == null || caps.some( q => q == null )) return Primitives.describe( null );
+            const np = profile.pieces().length, n = loop.points.length, up = apex[2] > 0;
+            let a = 0;
+            loop.points.forEach( (p, i) => { const q = loop.points[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } );
+            const polygons = loop.points.map( (p, i) => {
+                const q = loop.points[(i + 1) % n], tri : Array<Point> = [[p[0], p[1], 0], [q[0], q[1], 0], apex];
+                return { points : (a > 0) == up ? tri : tri.reverse(), name : np == 1 ? "side" : "side." + String( loop.piece[i] ) };
+            } );
+            caps.forEach( (cl, k) => { if (cl != null) polygons.push( { points : Primitives.flat( cl.points, 0, !up ), name : caps.length == 1 ? "bottom" : "bottom." + String( k ) } ); } );
+            return Primitives.describePolygons( polygons );
+        }
         const faces : Array<BrepFace> = [];
         const pieces = profile.pieces();
         pieces.forEach( (pc, k) => faces.push( BrepSolid.face( BrepSolid.cone( apex, pc.curve ), [pc.closed, false], [pc.divs, divs], pieces.length == 1 ? "side" : "side." + k ) ) );
@@ -156,7 +224,7 @@ export class Primitives {
         }
         const name = (k : number) => names != null && names[k] != null ? names[k] : pieces.length == 1 ? "surface" : "face." + k;
         // (the pieces back in the (r, z) half-plane: x the radius, y the height)
-        if (Primitives.describing) return Primitives.describe( { kind : "revolve", height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0],
+        if (Primitives.describing) return Primitives.describe( { kind : "revolve", height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [],
             pieces : pieces.map( (pc, k) => ({ curve : Profile.mapCurve( pc.curve, [[1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 1]] ), name : name( k ) }) ) } );
         const faces = pieces.map( (pc, k) => BrepSolid.face( Make.revolvedSurface( pc.curve, [0, 0, 0], [0, 0, 1], TAU ), [true, pc.closed], [turn, pc.divs], name( k ) ) );
         return new BrepSolid( faces ).orient();
@@ -170,6 +238,19 @@ export class Primitives {
     public static polyhedron( p : PolyhedronData, divs : number = DEFAULT_LINE ) : BrepSolid {
         const faces : Array<{ face : BrepFace, sides : number }> = [];
         const mid = Polyhedra.center( p.vertices );
+        if (Primitives.describing) {
+            // each face as a polygon turned outward by the same rule as below (its centre seen from the solid's)
+            const polygons : Array<{ points : Array<Point>, name : string }> = [];
+            p.faces.forEach( (f, k) => {
+                const pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > 1e-12 );
+                if (pts.length < 3) return;
+                let nw = [0, 0, 0];
+                for (let i = 0; i < pts.length; i++) nw = Vec.add( nw, Vec.cross( pts[i], pts[(i + 1) % pts.length] ) );
+                const outward = Vec.dot( nw, Vec.sub( Polyhedra.center( pts ), mid ) ) > 0;
+                polygons.push( { points : outward ? pts : pts.slice().reverse(), name : "face." + String( k ) } );
+            } );
+            return Primitives.describePolygons( polygons );
+        }
         p.faces.forEach( (f, k) => {
             let pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > 1e-12 );
             const name = "face." + k;
@@ -198,7 +279,7 @@ export class Primitives {
     // A box w by d by h standing on z = 0, centred on the z axis (or with a corner at the origin).
     public static box( w : number, d : number, h : number, centered : boolean = true, divs : number = 8 ) : BrepSolid {
         Primitives.positive( w, "width" ); Primitives.positive( d, "depth" ); Primitives.positive( h, "height" );
-        if (Primitives.describing) return Primitives.describe( { kind : "box", height : h, matrix : null, pieces : [],
+        if (Primitives.describing) return Primitives.describe( { kind : "box", height : h, matrix : null, pieces : [], polygons : [],
             min : centered ? [-w / 2, -d / 2, 0] : [0, 0, 0], max : centered ? [w / 2, d / 2, h] : [w, d, h] } );
         return centered ? BrepSolid.box( [-w / 2, -d / 2, 0], [w / 2, d / 2, h], divs ) : BrepSolid.box( [0, 0, 0], [w, d, h], divs );
     }
