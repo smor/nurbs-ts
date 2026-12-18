@@ -87,12 +87,13 @@ void main() {
         float edge = fwidth( key ) + step( 0.02, fwidth( depth ) / max( depth, 1e-3 ) );
         if (edge > 0.0) {
             vec3 sum = col;
-            for (int s = 0; s < 4; s++) {
-                vec2 off = s == 0 ? vec2( 0.125, 0.375 ) : s == 1 ? vec2( -0.375, 0.125 ) : s == 2 ? vec2( -0.125, -0.375 ) : vec2( 0.375, -0.125 );
-                rayAt( gl_FragCoord.xy + off, o, d );
-                previewTrace( o, d );
-                sum += shadeHit( d );
-            }
+            // written out, not as a loop of 4: on Apple's GPU through ANGLE and Metal, the loop gave pure yellow pixels
+            // (blue lost) along the outlines of parts with a pipe, never on SwiftShader, and any line of instrumentation
+            // made them go (a compiler's fault, seen 2026-12-18 on an M5). Keep it unrolled, or check the vase again
+            rayAt( gl_FragCoord.xy + vec2( 0.125, 0.375 ), o, d ); previewTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( -0.375, 0.125 ), o, d ); previewTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( -0.125, -0.375 ), o, d ); previewTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( 0.375, -0.125 ), o, d ); previewTrace( o, d ); sum += shadeHit( d );
             col = sum / 5.0;
         }
         outColor = vec4( col, 1.0 );
