@@ -409,12 +409,12 @@ Known limits:
 * **Uniforms bound the tree.** The operands' numbers are uniforms: WebGL 2 promises a fragment shader 224 vectors, and a
   plan takes 3 per operand plus its values (the batten bracket, 19 operands: 122). A tree that needs more than
   `maxVectors` gives no plan, with the count. A data texture would lift the bound.
-* **In the editor, a canvas over the view.** The editor draws the preview during a slow gesture
-  ([visual-programming.md](visual-programming.md), "Slow rebuilds: the GPU preview") on a canvas of its own, laid
+* **In the editor, a canvas over the view.** The editor draws the preview during every slider gesture
+  ([visual-programming.md](visual-programming.md), "Dragging: the GPU preview") on a canvas of its own, laid
   over the drawing's and drawn from the drawing's camera (`Drawing.currentCamera`), with its own WebGL 2 context.
   That keeps `@nurbs-ts/draw-three` taking plain data (the editor computes the tree and the plan; the package never
   imports the kernel) and reuses `createPreview` as the check page uses it; the cost is a second context, made on the
-  first slow gesture. Drawing the preview inside the drawing's own renderer would save it, and is not done yet.
+  first gesture. Drawing the preview inside the drawing's own renderer would save it, and is not done yet.
 
 Measured (`test/testPreviewDraw.cjs`, headless Chrome on SwiftShader, 800 by 600): at 5 settings of the batten bracket
 fixture, the preview and the exact part's view mesh, drawn from the same camera, differ on 0.09 % to 0.18 % of the part's

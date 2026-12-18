@@ -1,7 +1,8 @@
-// The GPU preview in the editor (#497): while a slider is dragged and rebuilds wait for its release (they are slow), the
+// The GPU preview in the editor (#497): while a slider is dragged (every gesture: rebuilds wait for its release), the
 // 3D view shows the part as the GPU resolves it from its operands, at every frame, dimmed, with the word "Preview" on the
-// view; the exact build runs on release, as before, and replaces the preview when it arrives (docs/scene.md, "The GPU
-// preview"; docs/visual-programming.md, "Slow rebuilds: the GPU preview").
+// view. The exact build runs on release, as before, but the preview stays the view: it is drawn again at each later change
+// of the document, and comes off only when the editor cancels it (another document, the shelf, a failed build) or when it
+// cannot draw the part (docs/scene.md, "The GPU preview"; docs/visual-programming.md, "Dragging: the GPU preview").
 //
 // How it is drawn: a second canvas (`createPreview` of @nurbs-ts/draw-three, its own WebGL 2 context) laid over the
 // drawing's, the same size and pixel ratio, drawn from the drawing's camera as it is at each frame (`currentCamera`), so the
@@ -9,16 +10,79 @@
 // takes no pointer events, so the view still turns under it. Each change computes the tree and the plan on this thread
 // (`Graph.previewTree`, `PreviewPlans.plan`: no solid is built and no Boolean is run; the worker's model and its cache are
 // not touched), and hands the plan to the preview, which sets uniforms alone while the tree keeps its shape.
-import { createPreview } from "@nurbs-ts/draw-three";
+import { createRayPreview } from "@nurbs-ts/draw-three";
 import type { Drawing, Preview } from "@nurbs-ts/draw-three";
 import { Graph, PreviewPlans } from "../src/index.js";
-import type { GraphDocument, PreviewPlan } from "../src/index.js";
-import { FOV } from "./fit.js";
+import type { GraphDocument, PreviewPlan, ModelPreview, CanonicalForm, CanonicalShape } from "../src/index.js";
+import { FOV, fitCamera } from "./fit.js";
+
+type Box = { min : [number, number, number], max : [number, number, number] } | null;
+// a shape's box in its own frame (a cylinder's from its ends and radius, a prism's from its outline's points)
+const shapeBox = ( s : CanonicalShape ) : Box => {
+    switch (s.kind) {
+        case "box": return { min : [...s.min], max : [...s.max] };
+        case "cylinder": return { min : [0, 1, 2].map( i => Math.min( s.from[i]!, s.to[i]! ) - s.radius ) as [number, number, number],
+                                  max : [0, 1, 2].map( i => Math.max( s.from[i]!, s.to[i]! ) + s.radius ) as [number, number, number] };
+        case "cone": { const r = Math.max( s.radius, s.top ); return { min : [-r, -r, 0], max : [r, r, s.height] }; }
+        case "prism": return { min : [Math.min( ...s.outline.map( p => p[0] ) ), Math.min( ...s.outline.map( p => p[1] ) ), 0],
+                               max : [Math.max( ...s.outline.map( p => p[0] ) ), Math.max( ...s.outline.map( p => p[1] ) ), s.height] };
+        case "tube": {
+            const pts = s.spine.controlPoints.map( hp => [hp[0]! / hp[3]!, hp[1]! / hp[3]!, hp[2]! / hp[3]!] );
+            const k = [0, 1, 2] as const;
+            return { min : k.map( i => Math.min( ...pts.map( p => p[i]! ) ) - s.radius ) as [number, number, number],
+                     max : k.map( i => Math.max( ...pts.map( p => p[i]! ) ) + s.radius ) as [number, number, number] };
+        }
+        case "revolution": {
+            // the control points bound a curve with positive weights: the largest radius, the lowest and highest heights
+            const pts = s.pieces.flatMap( p => p.curve.controlPoints.map( hp => [hp[0]! / hp[3]!, hp[1]! / hp[3]!] ) );
+            const r = Math.max( ...pts.map( p => Math.abs( p[0]! ) ) );
+            return { min : [-r, -r, Math.min( ...pts.map( p => p[1]! ) )], max : [r, r, Math.max( ...pts.map( p => p[1]! ) )] };
+        }
+    }
+};
+/**
+ * A box that holds the part, from its preview tree alone (no mesh, no solid): each leaf's box placed by its matrix
+ * (its eight corners), then combined as the expression combines the leaves: a union's boxes joined, an intersection's
+ * crossed, a difference's first box kept (a cut only removes). It may be larger than the part, never smaller.
+ */
+const treeBox = ( tree : ModelPreview ) : Box => {
+    if (tree.unsupported != null) return null;
+    const leafBox = ( j : number ) : Box => {
+        const l = tree.leaves[j], b = l == null ? null : shapeBox( l.shape );
+        if (l == null || b == null) return null;
+        const m = l.matrix, min : [number, number, number] = [Infinity, Infinity, Infinity], max : [number, number, number] = [-Infinity, -Infinity, -Infinity];
+        for (let c = 0; c < 8; c++) {
+            const p = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]];
+            for (let i = 0; i < 3; i++) {
+                const r = m[i]!, v = r[0] * p[0]! + r[1] * p[1]! + r[2] * p[2]! + r[3];
+                min[i] = Math.min( min[i]!, v ); max[i] = Math.max( max[i]!, v );
+            }
+        }
+        return { min, max };
+    };
+    const of = ( f : CanonicalForm ) : Box => {
+        if (typeof f == "number") return leafBox( f );
+        const bs = f.op == "difference" ? [of( f.of[0]! )] : f.of.map( of );
+        if (bs.some( b => b == null )) return f.op == "union" ? null : bs[0] ?? null;
+        const ok = bs as Array<NonNullable<Box>>;
+        const pick = f.op == "intersection" ? [Math.max, Math.min] : [Math.min, Math.max];
+        const min = [0, 1, 2].map( i => pick[0]!( ...ok.map( b => b.min[i]! ) ) ) as [number, number, number];
+        const max = [0, 1, 2].map( i => pick[1]!( ...ok.map( b => b.max[i]! ) ) ) as [number, number, number];
+        return min.every( (v, i) => v <= max[i]! ) ? { min, max } : null;
+    };
+    return of( tree.form );
+};
 
 /** How far a prism's display mesh may be from its arcs, in mm: the check page's preview draws at the same tolerance. */
 const PREVIEW_TOLERANCE = 0.01;
 /** How much of the part's colour the preview keeps (`PreviewOptions.dim`): dimmed, so that it is not taken for the exact part. */
-const PREVIEW_DIM = 0.6;
+const PREVIEW_DIM = 1;
+/**
+ * The volume's grid: N x N rays across the part's box, jittered in their cells. While a slider is dragged, 160 (25,600
+ * rays: the picture still follows the slider within one frame, about 15 ms on the batten bracket); otherwise 480
+ * (230,400 rays, once per change: the bracket's volume within 0.12 % of the exact one, a plate with a bore within 0.01 %).
+ */
+const VOLUME_GRID_MOVING = 160, VOLUME_GRID = 480;
 /** The uniform vectors the preview's own shader takes besides a plan's (`Preview.uniformVectors`). */
 const OWN_VECTORS = 24;
 
@@ -28,17 +92,30 @@ export interface GpuPreview {
     begin() : void;
     /** A value changed during the gesture: the next frame draws the document again. */
     change() : void;
-    /** The gesture ended: the preview stays until `exact`. */
+    /** The preview is drawn on the view without a gesture (a document opened, an edit), with the document as it is now. */
+    show() : void;
+    /** The gesture ended: a preview on the view stays there, and later changes (`change`) draw it again. */
     release() : void;
-    /** The exact result arrived: the preview is taken off. */
-    exact() : void;
     /**
-     * The document changed outside the gesture (an undo, a redo, another document): the preview is taken off at once,
-     * whatever state it is in, so that it never covers a part that is no longer the one being dragged.
+     * Whether the exact part of the values drawn is built: the preview is then drawn in the part's whole colour, and
+     * dimmed again while a change waits for its build.
      */
+    built( yes : boolean ) : void;
+    /** The preview is taken off at once, whatever state it is in (another document, the shelf, a failed build). */
     cancel() : void;
     /** Whether a gesture is drawing the preview now (begun and not yet released): its values go to the preview. */
     dragging() : boolean;
+    /**
+     * The persistent name of the face under the pointer (client coordinates), found by one ray against the part as the
+     * preview draws it, with no mesh; the face is lit up on the preview. Null off the part (and nothing is lit).
+     */
+    pick( clientX : number, clientY : number ) : string | null;
+    /** Whether the preview can draw the document as it is now (asked before a build: such a build needs no mesh). */
+    drawable() : boolean;
+    /** Frames the drawing's camera on the part from its preview tree (no mesh); false when there is none. */
+    fit() : boolean;
+    /** Nothing is lit up on the preview any more. */
+    unlight() : void;
     /** Whether the preview is on the view now. */
     shown() : boolean;
     dispose() : void;
@@ -55,6 +132,8 @@ export interface GpuPreviewHost {
     onShown( shown : boolean ) : void;
     /** Why no preview can be drawn now (an unsupported tree, values the exact part would refuse, no WebGL 2). */
     onRefused( reason : string ) : void;
+    /** The part's volume in mm³, measured by rays from the plan just drawn (null when it cannot be measured). */
+    onMeasure?( volume : number | null ) : void;
 }
 
 // the colour behind the view: the first ancestor's background that is not transparent (the preview's canvas is opaque)
@@ -68,12 +147,13 @@ const backgroundOf = ( el : HTMLElement ) : string => {
 
 /**
  * Makes the editor's GPU preview over a drawing. The preview's canvas and WebGL context are made on the first gesture,
- * not before, so an editor whose rebuilds stay quick never makes them.
+ * not before.
  */
 export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
     const graph = new Graph();
     let canvas : HTMLCanvasElement | null = null, view : Preview | null = null, failed = false;
-    let state : "off" | "drag" | "wait" = "off", on = false, dirty = false, frame = 0, plan : PreviewPlan | null = null, camera = "", lost = false;
+    let dim = PREVIEW_DIM;
+    let state : "off" | "drag" | "stay" = "off", on = false, dirty = false, frame = 0, plan : PreviewPlan | null = null, camera = "", lost = false, measures = 0;
 
     const show = ( v : boolean ) => {
         if (v == on) return;
@@ -93,7 +173,7 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         c.addEventListener( "webglcontextlost", e => { e.preventDefault(); lost = true; camera = ""; show( false ); } );
         c.addEventListener( "webglcontextrestored", () => { lost = false; dirty = true; camera = ""; loop(); } );
         try {
-            view = createPreview( c, { maxPixelRatio : 2, fov : FOV, color : h.color(), background : backgroundOf( h.host ), dim : PREVIEW_DIM } );
+            view = createRayPreview( c, { maxPixelRatio : 2, fov : FOV, color : h.color(), background : backgroundOf( h.host ), dim } );
             canvas = c;
         } catch (e) {
             c.remove();
@@ -103,12 +183,15 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         return view;
     };
     // the plan of the document as it is now, or why there is none
+    // the tree of the plan drawn: it names the faces a ray finds
+    let drawnTree : ReturnType<Graph["previewTree"]> | null = null, planned : ReturnType<Graph["previewTree"]> | null = null, lit = "";
     const planNow = ( v : Preview ) : PreviewPlan | string => {
         let tree;
         try { tree = graph.previewTree( h.doc(), { output : h.output() } ); }
         catch (e) { return `the exact part would be refused at these values: ${e instanceof Error ? e.message : String( e )}`; }
-        const next = PreviewPlans.plan( tree, { tolerance : PREVIEW_TOLERANCE, previous : plan ?? undefined, maxVectors : v.uniformVectors() - OWN_VECTORS } );
+        const next = PreviewPlans.plan( tree, { tolerance : PREVIEW_TOLERANCE, previous : plan ?? undefined, maxVectors : v.uniformVectors() - OWN_VECTORS, trace : true } );
         if (next.unsupported != null) return next.feature != null ? `${next.unsupported} (${next.feature})` : next.unsupported;
+        planned = tree;
         return next;
     };
     // one frame: a new plan when a value changed, and the drawing's camera when it moved (the pointer turns the view under the preview)
@@ -123,12 +206,20 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
             dirty = false;
             const p = planNow( v );
             if (typeof p == "string") { show( false ); h.onRefused( p ); }
-            else { v.update( p ); plan = p; draw = true; }
+            else {
+                v.update( p ); plan = p; drawnTree = planned; draw = true;
+                const b = drawnTree == null ? null : treeBox( drawnTree );
+                const asked = ++measures;
+                if (b == null || v.volume == null) h.onMeasure?.( null );
+                else void v.volume( b.min, b.max, state == "drag" ? VOLUME_GRID_MOVING : VOLUME_GRID ).then( x => { if (asked == measures) h.onMeasure?.( x ); }, () => { if (asked == measures) h.onMeasure?.( null ); } );
+            }
         }
         const c = h.draw.currentCamera(), key = JSON.stringify( c ), w = h.host.clientWidth, ht = h.host.clientHeight;
-        const size = `${String( w )}x${String( ht )}`;
+        // while a value moves, one pixel per CSS pixel (a quarter of the rays on a 2x screen); at rest, the screen's own
+        const ratio = state == "drag" ? Math.min( 1, devicePixelRatio ) : devicePixelRatio;
+        const size = `${String( w )}x${String( ht )}@${String( ratio )}`;
         if (plan != null && (draw || key + size != camera)) {
-            v.size( w, ht );
+            v.size( w, ht, ratio );
             v.camera( c );
             v.render();
             camera = key + size;
@@ -141,14 +232,49 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
     return {
         begin() { state = "drag"; dirty = true; loop(); },
         change() { if (state == "off") return; dirty = true; loop(); },
-        release() { if (state == "drag") state = on ? "wait" : "off"; },
-        exact() {
-            if (state == "drag") return;
-            state = "off";
-            show( false );
+        show() { if (state == "off") state = "stay"; dirty = true; loop(); },
+        release() { if (state == "drag") state = on ? "stay" : "off"; },
+        built( yes : boolean ) {
+            const d = yes ? 1 : PREVIEW_DIM;
+            if (d == dim) return;
+            dim = d;
+            view?.dim( d );
+            // (drawn again at the next frame: the camera key is forgotten, and the loop runs while the preview is on)
+            camera = "";
+            if (on) loop();
         },
-        cancel() { state = "off"; dirty = false; show( false ); },
+        cancel() { state = "off"; dirty = false; show( false ); this.built( false ); },
         dragging() { return state == "drag"; },
+        pick( x : number, y : number ) {
+            if (!on || view?.pick == null || drawnTree == null || canvas == null) return null;
+            const r = canvas.getBoundingClientRect();
+            const hit = view.pick( x - r.left, y - r.top );
+            const key = hit == null ? "" : `${String( hit.leaf )}:${String( hit.face )}`;
+            if (key != lit) { lit = key; view.highlight?.( hit?.leaf ?? -1, hit?.face ?? -1 ); camera = ""; loop(); }
+            return hit == null ? null : PreviewPlans.faceName( drawnTree, hit.leaf, hit.face );
+        },
+        drawable() {
+            if (failed) return false;
+            try {
+                const tree = graph.previewTree( h.doc(), { output : h.output() } );
+                if (tree.unsupported != null) return false;
+                const p = PreviewPlans.plan( tree, { tolerance : PREVIEW_TOLERANCE, trace : true, maxVectors : view != null ? view.uniformVectors() - OWN_VECTORS : undefined } );
+                return p.unsupported == null;
+            } catch { return false; }
+        },
+        fit() {
+            let b : Box = null;
+            try { b = treeBox( graph.previewTree( h.doc(), { output : h.output() } ) ); } catch { return false; }
+            if (b == null || h.host.clientWidth == 0) return false;
+            const c : [number, number, number] = [0, 1, 2].map( i => (b.min[i]! + b.max[i]!) / 2 ) as [number, number, number];
+            const radius = Math.hypot( b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2] ) / 2;
+            if (!(radius > 0)) return false;
+            h.draw.camera( fitCamera( { center : c, radius }, h.draw.aspect(), false ) );
+            camera = "";
+            if (on) loop();
+            return true;
+        },
+        unlight() { if (lit == "") return; lit = ""; view?.highlight?.( -1, -1 ); camera = ""; if (on) loop(); },
         shown() { return on; },
         dispose() { if (frame != 0) cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); },
     };

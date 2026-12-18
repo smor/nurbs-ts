@@ -40,6 +40,11 @@ export async function decode( text : string ) : Promise<unknown> {
 }
 
 /** The document in a URL's fragment (`#g=...`), or null when it has none. */
+/** Whether the link holds a document (`fromLink` would decode one): the page then builds that one, not the autosaved one. */
+export function hasLink( hash : string ) : boolean {
+    return new RegExp( `[#&]${LINK_KEY}=[A-Za-z0-9_-]+` ).test( hash );
+}
+
 export async function fromLink( hash : string ) : Promise<unknown> {
     const m = new RegExp( `[#&]${LINK_KEY}=([A-Za-z0-9_-]+)` ).exec( hash );
     return m == null ? null : decode( m[1] );

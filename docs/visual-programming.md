@@ -416,16 +416,20 @@ Graph.compile( doc );         // the version 1 model document it runs
   built). In a node, a number is a compact row: drag the label to scrub, with a bar behind the value showing where it
   sits in its range. The **Customize** tab lists every number node by group with full controls (−, slider, +,
   presets), and opens first when the graph has any. Without a range, a value gets one at its own scale (a 3 mm wall
-  0–10 by 0.1). Ranges are soft and fixed for the session. Every gesture is one undo step. Previews rebuild live
-  while rebuilds take under 120 ms (the median of the last three) and only on release above 250 ms. A commit that
+  0–10 by 0.1). Ranges are soft and fixed for the session. Every gesture is one undo step. A slider gesture
+  rebuilds on release, with the GPU preview drawn while it lasts (below), however quick the rebuilds; on the shelf,
+  which has no preview, previews rebuild live while rebuilds take under 120 ms (the median of the last three) and only
+  on release above 250 ms. A commit that
   leaves the part visual offers "Back to the last buildable values" (the last values that were buildable or
   unproven).
-* **Slow rebuilds: the GPU preview** (#497, `editor/gpuPreview.ts`; how it is drawn: [scene.md](scene.md), "The GPU
-  preview"). While a gesture lasts and rebuilds wait for its release, the 3D view shows the part as the GPU resolves it
+* **Dragging: the GPU preview** (#497, `editor/gpuPreview.ts`; how it is drawn: [scene.md](scene.md), "The GPU
+  preview"). While a gesture lasts (every slider gesture, quick part or slow), the 3D view shows the part as the GPU resolves it
   from its operands, at every frame: dimmed, with the word **Preview** on the view, the last exact part's verdict and
   volume dimmed under "Preview: the volume, the verdict and the STL wait for the exact part", and **STL** disabled.
-  No evaluation is sent while it lasts. On release the exact build runs as before, and its result takes the preview
-  off when it arrives (a result of older values, with a newer request still to come, leaves it on). The preview is a
+  No evaluation is sent while it lasts. On release the exact build runs as before, and the preview stays over the
+  view until the build is done, so the view goes from the preview straight to the view mesh: the analysis mesh is
+  never shown on its own (a failure takes the preview off at once; a result of older values, with a newer request
+  still to come, leaves it on). The preview is a
   second canvas laid over the drawing, drawn from the drawing's camera at each frame, so it sits where the part is,
   and the view still turns under it. When the shown output has no GPU preview (an operand with no formula, a round, a
   shell, a lattice, values the exact part would refuse, no WebGL 2), the view keeps the last exact part as before,

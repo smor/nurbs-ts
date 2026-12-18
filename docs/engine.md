@@ -442,7 +442,8 @@ differs, as after a superseded view answer on main.
 
 `Pacing` (`src/engine/Pacing.ts`) is the editor's live or on-release rule (#154) as a class: `note( ms )` after each build,
 `live` at the start of a gesture, `typical()` for "about N s". The editor sends `task : "moving"` for the builds it makes
-while a slider is held (only when builds are live) and `"editing"` on release.
+while a slider is held (only when builds are live: on the shelf, as the 3D view's editor draws the GPU preview during
+every gesture) and `"editing"` on release.
 
 ## Fields the protocol does not know
 

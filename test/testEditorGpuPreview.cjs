@@ -40,7 +40,8 @@ var PART_SPREAD = 6;
 var POLL_MS = 100;
 
 // records, before the page's own scripts, each evaluation posted to the worker (its seq and the dragged node's value) and
-// each reply's digest: the scene's fingerprint (a digest of its bytes, src/engine/Engine.ts), the volume, the faces and the verdict
+// each reply's digest: the scene's fingerprint (a digest of its bytes, src/engine/Engine.ts), the volume, the faces, the verdict,
+// the build's time, and whether the GPU preview stood over the view when the reply arrived (before the page reads it)
 var watcher = function (node) {
 	return '(() => {\n' +
 		'try { localStorage.clear(); } catch (e) {}\n' +
@@ -50,7 +51,8 @@ var watcher = function (node) {
 		'window.Worker = class extends W {\n' +
 		'  constructor(...a) { super(...a); this.addEventListener("message", e => { const m = e.data || {};\n' +
 		'    s.replies.push({ kind : m.kind, seq : m.seq, ok : m.ok, refine : m.refine === true, fingerprint : m.fingerprint === undefined ? null : m.fingerprint,\n' +
-		'      volume : m.volume === undefined ? null : m.volume, faces : m.faces === undefined ? null : m.faces, verdict : m.verdict ? m.verdict.kind : null, error : m.error || null }); }); }\n' +
+		'      volume : m.volume === undefined ? null : m.volume, faces : m.faces === undefined ? null : m.faces, verdict : m.verdict ? m.verdict.kind : null, error : m.error || null,\n' +
+		'      ms : typeof m.ms === "number" ? m.ms : null, preview : (() => { const c = document.querySelector(".view3d canvas.gpu-preview"); return c ? getComputedStyle(c).display : null; })() }); }); }\n' +
 		'  postMessage(m, t) { if (m && m.kind === "evaluate") { let v = null; try { v = m.doc.nodes[' + JSON.stringify(node) + '].in.value; } catch (e) {}\n' +
 		'    s.posted.push({ seq : m.seq, value : v }); } return super.postMessage(m, t); }\n' +
 		'};\n' +
@@ -99,7 +101,7 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		var refine = s.replies.filter(function (r) { return r.kind === 'refine' && r.seq === last.seq; })[0];
 		if (result === undefined || (result.ok && refine === undefined)) return null;
 		return { seq : last.seq, ok : result.ok, error : result.error, fingerprint : result.fingerprint, volume : result.volume, faces : result.faces, verdict : result.verdict,
-			view : refine === undefined ? null : refine.fingerprint };
+			ms : result.ms, view : refine === undefined ? null : refine.fingerprint, previewAtRefine : refine === undefined ? null : refine.preview };
 	};
 	var waitFor = async function (p, test, what) {
 		var until = Date.now() + budget(240000);
@@ -210,6 +212,8 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true }))');
 		var exact = await p.exact(DRAG[DRAG.length - 1], first);
 		exact.ok.should.be.true(String(exact.error));
+		// the analysis mesh is never shown on its own: the preview still stood over the view when the view mesh arrived
+		should(exact.previewAtRefine).equal('block', 'the preview stays on until the view mesh');
 		// (React draws the result's state in the frames after the reply)
 		await p.value('new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
 		var after = await looks(p);
@@ -240,5 +244,32 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		should.exist(exact.view);
 		({ fingerprint : exact.fingerprint, view : exact.view, volume : exact.volume, faces : exact.faces, verdict : exact.verdict })
 			.should.eql({ fingerprint : plain.fingerprint, view : plain.view, volume : plain.volume, faces : plain.faces, verdict : plain.verdict });
+	});
+
+	it('draws the preview on a part that rebuilds quickly too, and goes from it straight to the view mesh on release @slow', async function () {
+		// a plate whose length is L: it rebuilds in far under the 120 ms that once made a drag rebuild live
+		var doc = { version : 2, meta : { name : 'plate' }, nodes : { L : { type : 'number', in : { value : 40 }, label : 'Length' },
+			plate : { type : 'freeform/prism', in : { height : 5, outline : '0, 0; L, 0; L, 20; 0, 20' } } }, outputs : { plate : '@plate' }, view : { show : 'plate' } };
+		var p = await open(doc, 40);
+		var before = await p.state(), first = before.posted[before.posted.length - 1].seq;
+		exactOf(before, 40, 0).ms.should.be.below(120, 'the plate rebuilds quickly');
+		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))');
+		(await set(p, 44)).should.equal('44');
+		(await set(p, 48)).should.equal('48');
+		var l = await looks(p);
+		should(l.badge).equal('Preview', 'the word on the view while the quick slider moves');
+		should(l.canvas).equal('block', 'the preview is drawn over the view');
+		should(l.hint).match(/^Release to rebuild/);
+		(await p.state()).posted.length.should.equal(before.posted.length, 'no evaluation was sent while the slider moved');
+		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true }))');
+		var exact = await p.exact(48, first);
+		exact.ok.should.be.true(String(exact.error));
+		should(exact.previewAtRefine).equal('block', 'the analysis mesh is never shown on its own');
+		await p.value('new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+		var after = await looks(p);
+		should(after.badge).equal(null, '"Preview" is gone');
+		should(after.canvas).equal('none', 'the preview is off the view');
+		(await covered(p)).drawn.should.be.above(MIN_COVERED / 4, 'the exact plate is drawn');
+		await p.close();
 	});
 });
