@@ -55,7 +55,15 @@ interface KeptOutput {
     lattice : object | null;
     analysis? : Kept;
     view? : Kept;
+    // the view scene with the exact part (#256): a slot of its own, so that a shelf (which never asks for it) and the one
+    // solid (which does) do not throw each other's view scene away on every switch between them
+    brepView? : Kept;
 }
+
+// the slot of an output's entry that a kind of scene, with or without the exact part, is kept in
+// a pair's key: the analysis scene's fingerprint, marked when the view scene paired with it carries the exact part
+const pairKey = ( analysis : string, brep : boolean ) : string => brep ? "brep:" + analysis : analysis;
+const slotOf = ( kind : KeptKind, brep : boolean ) : "analysis" | "view" | "brepView" => kind == "view" && brep ? "brepView" : kind;
 
 type Faces = GraphResult["result"]["faces"];
 
@@ -84,8 +92,9 @@ const sameNumbers = ( a : Float64Array, b : Float64Array ) : boolean => a.length
 // verifying traces of Mokhov, Mitchell and Peyton Jones, "Build Systems a la Carte", ICFP 2018. An output is kept under
 // its name, and a name now given to another node finds another result object, so a renamed or swapped output never takes
 // the old entry's scenes.
-const traceOf = ( kind : KeptKind, name : string, r : GraphResult, tolerance : MeshTolerance | null ) : string =>
-    JSON.stringify( [kind, kind == "view" ? [tolerance ?? Meshes.DISPLAY, Meshes.ON_FACE] : null, name, r.faceNames, Parts.looks( r ) ?? null] );
+// A view scene with the exact part (`brep`, #256) is another scene than one without: the flag is in the trace.
+const traceOf = ( kind : KeptKind, name : string, r : GraphResult, tolerance : MeshTolerance | null, brep : boolean ) : string =>
+    JSON.stringify( [kind, kind == "view" ? [tolerance ?? Meshes.DISPLAY, Meshes.ON_FACE, brep] : null, name, r.faceNames, Parts.looks( r ) ?? null] );
 
 /**
  * The scenes of the outputs an engine has sent, per view, so that an edit does not build again the scene of an output it
@@ -144,7 +153,7 @@ export class KeptScenes {
     /** The number of outputs that have a kept scene, and the bytes of their buffers. */
     public size() : { outputs : number, bytes : number } {
         let bytes = 0;
-        for (const o of this.outputs.values()) for (const k of [o.analysis, o.view]) if (k != null) for (const b of k.scene.buffers) bytes += b.byteLength;
+        for (const o of this.outputs.values()) for (const k of [o.analysis, o.view, o.brepView]) if (k != null) for (const b of k.scene.buffers) bytes += b.byteLength;
         return { outputs : this.outputs.size, bytes };
     }
 
@@ -167,12 +176,13 @@ export class KeptScenes {
      * @param name the output's name
      * @param r the output's result
      * @param tolerance the view mesh's tolerance, as `sceneOf` takes it (#476)
+     * @param brep whether the view scene carries the exact part, as `sceneOf` takes it (#256)
      */
-    public fingerprintOf( kind : KeptKind, name : string, r : GraphResult, tolerance : MeshTolerance | null = null ) : string | null {
+    public fingerprintOf( kind : KeptKind, name : string, r : GraphResult, tolerance : MeshTolerance | null = null, brep = false ) : string | null {
         const o = this.outputs.get( name );
         if (o == null || o.result !== r.result || o.lattice !== (r.lattice ?? null)) return null;
-        const k = o[kind];
-        return k != null && k.trace == traceOf( kind, name, r, tolerance ) && sameNumbers( k.surfaces, KeptScenes.surfaces( r.result.faces ) ) ? k.fingerprint : null;
+        const k = o[slotOf( kind, brep )];
+        return k != null && k.trace == traceOf( kind, name, r, tolerance, brep ) && sameNumbers( k.surfaces, KeptScenes.surfaces( r.result.faces ) ) ? k.fingerprint : null;
     }
 
     /**
@@ -181,12 +191,14 @@ export class KeptScenes {
      * @param name the output's name
      * @param analysis the analysis scene's fingerprint
      * @param view the view scene's fingerprint
+     * @param brep whether the view scene carries the exact part (#256): its pairs are its own
      */
-    public pair( name : string, analysis : string, view : string ) : void {
+    public pair( name : string, analysis : string, view : string, brep = false ) : void {
         let m = this.pairs.get( name );
         if (m == null) { m = new Map<string, string>(); this.pairs.set( name, m ); }
-        m.delete( analysis );
-        m.set( analysis, view );
+        const key = pairKey( analysis, brep );
+        m.delete( key );
+        m.set( key, view );
         for (const k of m.keys()) { if (m.size <= KeptScenes.PAIRS) break; m.delete( k ); }
     }
 
@@ -196,9 +208,10 @@ export class KeptScenes {
      *
      * @param name the output's name
      * @param analysis the analysis scene's fingerprint
+     * @param brep whether the view scene asked for carries the exact part (#256)
      */
-    public viewFor( name : string, analysis : string ) : string | null {
-        return this.pairs.get( name )?.get( analysis ) ?? null;
+    public viewFor( name : string, analysis : string, brep = false ) : string | null {
+        return this.pairs.get( name )?.get( pairKey( analysis, brep ) ) ?? null;
     }
 
     /**
@@ -218,15 +231,17 @@ export class KeptScenes {
      * @param held whether the page holds the scene of a fingerprint (default: never)
      * @param tolerance the view mesh's tolerance, when not the display preset (a quality profile's, #476): a scene kept at
      * another tolerance is not taken
+     * @param brep whether the view scene carries the exact part (a quality profile's `meshes.brep`, #256): a scene kept
+     * with it is not taken for one without, nor the other way round
      */
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene, held? : ( fingerprint : string ) => boolean, tolerance? : MeshTolerance | null ) : PrintedScene | HeldScene | NoScene;
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held? : ( fingerprint : string ) => boolean, tolerance? : MeshTolerance | null ) : PrintedScene | HeldScene | NoScene | null;
-    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held : ( fingerprint : string ) => boolean = () => false, tolerance : MeshTolerance | null = null ) : PrintedScene | HeldScene | NoScene | null {
-        const trace = traceOf( kind, name, r, tolerance );
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene, held? : ( fingerprint : string ) => boolean, tolerance? : MeshTolerance | null, brep? : boolean ) : PrintedScene | HeldScene | NoScene;
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held? : ( fingerprint : string ) => boolean, tolerance? : MeshTolerance | null, brep? : boolean ) : PrintedScene | HeldScene | NoScene | null;
+    public sceneOf( kind : KeptKind, name : string, r : GraphResult, build : () => SentScene | NoScene | null, held : ( fingerprint : string ) => boolean = () => false, tolerance : MeshTolerance | null = null, brep = false ) : PrintedScene | HeldScene | NoScene | null {
+        const trace = traceOf( kind, name, r, tolerance, brep );
         let o = this.outputs.get( name );
         const lattice = r.lattice ?? null;
         if (o == null || o.result !== r.result || o.lattice !== lattice) { o = { result : r.result, lattice }; this.outputs.set( name, o ); }
-        const k = o[kind], surfaces = KeptScenes.surfaces( r.result.faces );
+        const slot = slotOf( kind, brep ), k = o[slot], surfaces = KeptScenes.surfaces( r.result.faces );
         const deviationOf = ( x : { deviation? : number | null } ) => "deviation" in x ? { deviation : x.deviation } : {};
         if (k != null && k.trace == trace && sameNumbers( k.surfaces, surfaces )) {
             if (held( k.fingerprint )) return { held : true, fingerprint : k.fingerprint, ...deviationOf( k ) };
@@ -235,13 +250,13 @@ export class KeptScenes {
         }
         const built = build();
         if (built == null || "sceneError" in built) {
-            if (kind == "analysis") delete o.analysis; else delete o.view;
+            if (slot == "analysis") delete o.analysis; else if (slot == "view") delete o.view; else delete o.brepView;
             return built;
         }
         // kept with the surfaces as they were before it was built: the edges and seams it holds may have been computed then
         // (a scene the page holds is not sent, so the one built is kept as it is, not copied)
         const fingerprint = Fingerprint.of( built.scene ), page = held( fingerprint );
-        o[kind] = { trace, surfaces, scene : page ? built.scene : KeptScenes.copy( built.scene ), ...deviationOf( built ), fingerprint };
+        o[slot] = { trace, surfaces, scene : page ? built.scene : KeptScenes.copy( built.scene ), ...deviationOf( built ), fingerprint };
         if (page) return { held : true, fingerprint, ...deviationOf( built ) };
         return { ...built, fingerprint };
     }
