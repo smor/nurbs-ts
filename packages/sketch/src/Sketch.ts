@@ -180,6 +180,12 @@ export interface SketchResult {
 export interface SolveSketchOptions {
     /** Values of the parameters, over the document's defaults. */
     readonly params? : Readonly<Record<string, number>>;
+    /**
+     * The diagnosis of an earlier solve of the same drawing (the same entities and constraints, other parameter values),
+     * reused as it is instead of diagnosing again: for a preview while a value moves, which the full solve then checks.
+     * Its free directions are those of the earlier solved point.
+     */
+    readonly diagnosis? : Diagnosis;
 }
 
 // ---- reading the document -------------------------------------------------------------------------------------------
@@ -255,7 +261,7 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
     const r = read( doc, { ...params( doc.params, "the document's params" ), ...params( options.params, "the params given" ) } );
     const sol = solve( r.system );
     const x = sol.values;
-    const diag = diagnose( r.system, x, { motions : motions( r, x ) } );
+    const diag = options.diagnosis ?? diagnose( r.system, x, { motions : motions( r, x ) } );
 
     // how each document constraint holds
     const bySystem = new Map( sol.constraints.map( c => [c.name, c] ) );
@@ -314,7 +320,8 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
     const flips = signs.filter( s => s.state === "flipped" );
 
     const m = merges( r, new Set( sol.register.map( e => e.constraint ) ) );
-    const checks = [...lengthChecks( r, x, m ), ...crossingChecks( r, x ), ...chanceChecks( r, x, diag, m )];
+    // a reused diagnosis is a preview's: the chance checks (quadratic in the entities) wait for the full solve
+    const checks = [...lengthChecks( r, x, m ), ...crossingChecks( r, x ), ...(options.diagnosis != null ? [] : chanceChecks( r, x, diag, m ))];
     const flexions = diag.flexions.map( f => freeDirection( r, x, f.lead, f.vector ) );
     const missing = missingDimensions( r, x, diag, diag.flexions.length );
 

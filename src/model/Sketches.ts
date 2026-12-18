@@ -75,7 +75,7 @@ export interface ModelSketchReport {
  * parameters). Throws for a document that cannot be read, a value for a parameter the sketch does not have, or a
  * plane given in a document.
  */
-function solve( id : string, s : ModelSketch, value : (v : ModelValue, what : string) => number ) : SolvedSketch {
+function solve( id : string, s : ModelSketch, value : (v : ModelValue, what : string) => number, diagnosis? : SketchResult["diagnosis"] ) : SolvedSketch {
     // a document read from JSON is checked, though its type says it is there
     const given : unknown = s, inner : unknown = typeof given == "object" && given != null ? (given as { document? : unknown }).document : undefined;
     if (typeof inner != "object" || inner == null)
@@ -91,7 +91,7 @@ function solve( id : string, s : ModelSketch, value : (v : ModelValue, what : st
     const doc = s.requireFull === true ? { ...s.document, requireFull : true } : s.document;
     let result : SketchResult, regions : SketchRegions;
     try {
-        result = solveSketch( doc, { params : values } );
+        result = solveSketch( doc, diagnosis != null ? { params : values, diagnosis : diagnosis } : { params : values } );
         regions = sketchRegions( doc, result );
     } catch (e) {
         if (e instanceof SketchError || (e instanceof Error && e.name == "SketchError"))

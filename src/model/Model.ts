@@ -286,6 +286,9 @@ export class Model {
 
     // A document made ready to build: its parameters' values, its switches resolved, its sketches' profiles and its
     // offsets written out, a round as the output lifted over its transforms; and how a value and a point are read.
+    // whether the sketches being solved are for a preview (`previewTree`), which reuses their last diagnosis
+    private static previewing = false;
+
     private prepared( given : ModelDocument ) {
         if (given.version !== 1) throw new Error( "Model: unknown document version " + String( given.version ) );
         if (given.features?.[given.output] == null) throw new Error( `Model: the output "${given.output}" is not a feature` );
@@ -321,7 +324,10 @@ export class Model {
      * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
      */
     public previewTree( given : ModelDocument ) : ModelPreview {
-        const { doc, params, num, point } = this.prepared( given );
+        let prepared : ReturnType<Model["prepared"]>;
+        Model.previewing = true;
+        try { prepared = this.prepared( given ); } finally { Model.previewing = false; }
+        const { doc, params, num, point } = prepared;
         const features = doc.features;
         const leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
         class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
@@ -1006,8 +1012,13 @@ export class Model {
         const key = "sketch:" + Model.hash( Model.canonical( { document : s.document, values : values, requireFull : s.requireFull === true } ) );
         let r = memo?.get( key ) as SolvedSketch | undefined;
         if (r == null || r.id != id) {
-            r = Sketches.solve( id, { ...s, params : values }, (v : ModelValue) => typeof v == "number" ? v : NaN );
-            memo?.set( key, r );
+            // a preview reuses the diagnosis of the drawing's last full solve (the exact view's experiment: the diagnosis is
+            // three quarters of a sketch's solve, and moving a value leaves the constraints as they were); such a solve is
+            // not kept, so `evaluate` solves and diagnoses again
+            const shape = "sketch-diagnosis:" + id + ":" + Model.hash( Model.canonical( { document : { ...s.document, params : {} }, requireFull : s.requireFull === true } ) );
+            const earlier = Model.previewing ? memo?.get( shape ) as SolvedSketch["result"]["diagnosis"] | undefined : undefined;
+            r = Sketches.solve( id, { ...s, params : values }, (v : ModelValue) => typeof v == "number" ? v : NaN, earlier );
+            if (earlier == null) { memo?.set( key, r ); memo?.set( shape, r.result.diagnosis ); }
         }
         solved.set( id, r );
         return r;
