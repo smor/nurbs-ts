@@ -348,9 +348,9 @@ export class Model {
             // (each leaf gets its own copy of the placement, so that a caller who changes one changes no other leaf and no
             // later preview; and the operands are counted as they come, so that a graph that reuses a subgraph many
             // times is refused before its expansion grows, not after)
-            const leaf = (shape : CanonicalShape) : number => {
+            const leaf = (shape : CanonicalShape, placed : Affine = matrix) : number => {
                 if (leaves.length >= Model.PREVIEW_LEAVES) throw new Unsupported( `the part has more than ${String( Model.PREVIEW_LEAVES )} operands, too many for a preview on the GPU`, id );
-                return leaves.push( { name : id, shape : shape, matrix : Canonical.affine( matrix ) } ) - 1;
+                return leaves.push( { name : id, shape : shape, matrix : Canonical.affine( placed ) } ) - 1;
             };
             switch (f.type) {
                 case "box": {
@@ -430,6 +430,19 @@ export class Model {
                     const rail = Model.rail( pts );
                     if (rail.controlPoints.some( hp => Math.abs( hp[3] - 1 ) > 1e-12 )) throw new Unsupported( "a pipe on a rational rail has no formula for a preview yet", id );
                     return leaf( { kind : "tube", spine : rail, radius : r } );
+                }
+                case "extrude": {
+                    // the exact view's experiment: the profile's region (its outer loop and holes, as `Extrusion.solid`
+                    // reads and refuses them), swept straight between its two heights, then placed on its plane
+                    const h = num( f.height, "height" ), z = f.z == null ? 0 : num( f.z, "z" );
+                    const twist = f.twist == null ? 0 : num( f.twist, "twist" ), scaleTop = f.scaleTop == null ? 1 : num( f.scaleTop, "scaleTop" );
+                    if (twist != 0 || scaleTop != 1) throw new Unsupported( "a twisted or tapered extrusion has no formula for a preview yet", id );
+                    if (!(h > 0) || !isFinite( h )) throw new Error( "Extrusion: the height is a positive number" );
+                    const loops = Extrusion.loops( Model.spec( f.profile ) );
+                    const pieces = loops.flatMap( l => l.pieces.map( q => ({ curve : q.curve, name : q.name }) ) );
+                    if (pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( "a profile curve of degree above 3 has no formula for a preview yet", id );
+                    const placed = f.plane == null ? matrix : Canonical.compose( matrix, Canonical.affine( Model.matrix( { type : "transform", of : "", frame : f.plane }, num, point ) ) );
+                    return leaf( { kind : "extrusion", pieces : pieces, z0 : z, z1 : z + h }, placed );
                 }
                 case "lathe": {
                     // the profile's pieces as `Lathe.solid` reads them, its runs along the axis left out (they turn into no face)

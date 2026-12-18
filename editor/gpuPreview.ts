@@ -32,6 +32,12 @@ const shapeBox = ( s : CanonicalShape ) : Box => {
             return { min : k.map( i => Math.min( ...pts.map( p => p[i]! ) ) - s.radius ) as [number, number, number],
                      max : k.map( i => Math.max( ...pts.map( p => p[i]! ) ) + s.radius ) as [number, number, number] };
         }
+        case "extrusion": {
+            // the control points bound the region's curves (positive weights), between the two heights
+            const pts = s.pieces.flatMap( p => p.curve.controlPoints.map( hp => [hp[0]! / hp[3]!, hp[1]! / hp[3]!] ) );
+            return { min : [Math.min( ...pts.map( p => p[0]! ) ), Math.min( ...pts.map( p => p[1]! ) ), s.z0],
+                     max : [Math.max( ...pts.map( p => p[0]! ) ), Math.max( ...pts.map( p => p[1]! ) ), s.z1] };
+        }
         case "revolution": {
             // the control points bound a curve with positive weights: the largest radius, the lowest and highest heights
             const pts = s.pieces.flatMap( p => p.curve.controlPoints.map( hp => [hp[0]! / hp[3]!, hp[1]! / hp[3]!] ) );

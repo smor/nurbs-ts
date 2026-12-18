@@ -27,7 +27,13 @@ export type CanonicalShape =
      * `tube` (the exact view's experiment): the disks of `radius` square to a polynomial `spine` (homogeneous control
      * points, every weight 1) at each of its points, a pipe with flat ends; its faces "tube", "start cap", "end cap".
      */
-    | { kind : "tube", spine : NurbsCurveData, radius : number };
+    | { kind : "tube", spine : NurbsCurveData, radius : number }
+    /**
+     * `extrusion` (the exact view's experiment): the region bounded by `pieces` in the plane z = 0 (its outer loop and
+     * its holes, curves of degree 3 at most), swept straight from z0 to z1. Its faces are "bottom", "top", then the
+     * pieces' names, as `Extrusion.solid` names them.
+     */
+    | { kind : "extrusion", pieces : Array<{ curve : NurbsCurveData, name : string }>, z0 : number, z1 : number };
 
 /** A point or a direction: x, y, z. */
 export type Triple = [number, number, number];
@@ -168,10 +174,22 @@ const REVOLUTION_BISECTIONS = 24;
  * points, which a curve with positive weights stays within) and its four control points (X, Y, W), packed by threes.
  */
 function packRevolution( s : Extract<CanonicalShape, { kind : "revolution" }> ) : Array<number> {
+    return packPieces( s.pieces, "revolution", [0, 0] );
+}
+
+/**
+ * An extrusion's numbers: [n, z0, z1, 0], then its region's segments as a revolution packs its meridian's (x and y in
+ * the plane in place of the radius and the height): the same region, swept straight instead of turned.
+ */
+function packExtrusion( s : Extract<CanonicalShape, { kind : "extrusion" }> ) : Array<number> {
+    return packPieces( s.pieces, "extrusion", [s.z0, s.z1] );
+}
+
+function packPieces( pieces : Array<{ curve : NurbsCurveData, name : string }>, what : string, head : [number, number] ) : Array<number> {
     const segments : Array<number> = [];
     let n = 0;
-    s.pieces.forEach( (p, face) => {
-        if (p.curve.degree > 3) throw new Error( `Canonical: a revolution's piece of degree ${String( p.curve.degree )} has no formula yet (3 at most)` );
+    pieces.forEach( (p, face) => {
+        if (p.curve.degree > 3) throw new Error( `Canonical: a ${what}'s piece of degree ${String( p.curve.degree )} has no formula yet (3 at most)` );
         for (const b of Modify.decomposeCurveIntoBeziers( p.curve )) {
             const c = b.degree < 3 ? Modify.curveElevateDegree( b, 3 ) : b;
             const pts = c.controlPoints.map( hp => [at( hp, 0 ), at( hp, 1 ), at( hp, 3 )] as Triple );
@@ -184,7 +202,7 @@ function packRevolution( s : Extract<CanonicalShape, { kind : "revolution" }> ) 
             n++;
         }
     } );
-    return [n, 0, 0, 0, ...segments];
+    return [n, head[0], head[1], 0, ...segments];
 }
 
 // a revolution's segment at s: (X, Y, W), its control points from index b of v (Bernstein form)
@@ -193,6 +211,33 @@ function revolutionPoint( v : ArrayLike<number>, b : number, s : number ) : Trip
     const out : Triple = [0, 0, 0];
     for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) out[k] += at( w, i ) * at( v, b + 3 * i + k );
     return out;
+}
+
+// whether the point (rho, z) is in the region a revolution's or an extrusion's segments bound (packed from index start):
+// the crossings of the line at height z from rho outward with the boundary; each segment that spans the height is
+// searched for where its height passes z (sign changes of Y - z W, the half-open rule at a sample), each root closed in
+// by bisection and counted when it lies beyond rho
+function regionInside( v : ArrayLike<number>, start : number, rho : number, z : number ) : boolean {
+    const n = at( v, start );
+    let inside = false;
+    for (let i = 0; i < n; i++) {
+        const o = start + 4 + 20 * i;
+        if (z < at( v, o + 3 ) || z > at( v, o + 16 ) || at( v, o + 2 ) <= rho) continue;
+        const f = ( s : number ) => { const p = revolutionPoint( v, o + 4, s ); return p[1] - z * p[2]; };
+        let fa = f( 0 );
+        for (let k = 1; k <= REVOLUTION_SAMPLES; k++) {
+            const sb = k / REVOLUTION_SAMPLES, fb = f( sb );
+            if ((fa > 0) != (fb > 0)) {
+                let lo = sb - 1 / REVOLUTION_SAMPLES, hi = sb;
+                const up = fa > 0;
+                for (let it = 0; it < REVOLUTION_BISECTIONS; it++) { const m = 0.5 * (lo + hi); if ((f( m ) > 0) == up) lo = m; else hi = m; }
+                const p = revolutionPoint( v, o + 4, 0.5 * (lo + hi) );
+                if (p[0] / p[2] > rho) inside = !inside;
+            }
+            fa = fb;
+        }
+    }
+    return inside;
 }
 
 /**
@@ -301,6 +346,7 @@ function pack( s : CanonicalShape ) : CanonicalPacked {
         case "cone": return { kind : "cone", frame : IDENTITY, values : [s.radius, s.top, s.height, 0] };
         case "revolution": return { kind : "revolution", frame : IDENTITY, values : packRevolution( s ) };
         case "tube": return { kind : "tube", frame : IDENTITY, values : packTube( s ) };
+        case "extrusion": return { kind : "extrusion", frame : IDENTITY, values : packExtrusion( s ) };
         case "prism": {
             const c = corners( s.outline ), n = c.length, values = [s.height, n, 0, 0];
             c.forEach( (corner, i) => {
@@ -340,31 +386,8 @@ function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, sta
             return q[0] * q[0] + q[1] * q[1] <= r * r;
         }
         case "tube": return tubeDistance( v, start, q ) <= 0;
-        case "revolution": {
-            // the crossings, in the half-plane, of the line at q's height from q's radius outward with the boundary:
-            // each segment that spans the height is searched for where its height passes q's (sign changes of Y - z W,
-            // the half-open rule at a sample), each root closed in by bisection and counted when its radius is beyond q's
-            const n = g( 0 ), rho = Fdlibm.hypot( q[0], q[1] ), z = q[2];
-            let inside = false;
-            for (let i = 0; i < n; i++) {
-                const o = start + 4 + 20 * i;
-                if (z < at( v, o + 3 ) || z > at( v, o + 16 ) || at( v, o + 2 ) <= rho) continue;
-                const f = ( s : number ) => { const p = revolutionPoint( v, o + 4, s ); return p[1] - z * p[2]; };
-                let fa = f( 0 );
-                for (let k = 1; k <= REVOLUTION_SAMPLES; k++) {
-                    const sb = k / REVOLUTION_SAMPLES, fb = f( sb );
-                    if ((fa > 0) != (fb > 0)) {
-                        let lo = sb - 1 / REVOLUTION_SAMPLES, hi = sb;
-                        const up = fa > 0;
-                        for (let it = 0; it < REVOLUTION_BISECTIONS; it++) { const m = 0.5 * (lo + hi); if ((f( m ) > 0) == up) lo = m; else hi = m; }
-                        const p = revolutionPoint( v, o + 4, 0.5 * (lo + hi) );
-                        if (p[0] / p[2] > rho) inside = !inside;
-                    }
-                    fa = fb;
-                }
-            }
-            return inside;
-        }
+        case "revolution": return regionInside( v, start, Fdlibm.hypot( q[0], q[1] ), q[2] );
+        case "extrusion": return q[2] >= g( 1 ) && q[2] <= g( 2 ) && regionInside( v, start, q[0], q[1] );
         case "prism": {
             if (!(q[2] >= 0 && q[2] <= g( 0 ))) return false;
             const n = g( 1 );
@@ -421,7 +444,7 @@ function placement( s : CanonicalShape ) : CanonicalPlacement {
         case "cylinder": { const k = pack( s ); return { mesh : "round", frame : k.frame, scale : [1, 1, at( k.values, 1 )], taper : [s.radius, s.radius] }; }
         case "cone": return { mesh : "round", frame : IDENTITY, scale : [1, 1, s.height], taper : [s.radius, s.top] };
         case "prism": return { mesh : "prism " + JSON.stringify( s.outline ), frame : IDENTITY, scale : [1, 1, s.height], taper : [1, 1] };
-        case "revolution": case "tube": throw new Error( `Canonical: a ${s.kind} has no display mesh: only the ray caster draws it` );
+        case "revolution": case "tube": case "extrusion": throw new Error( `Canonical: a ${s.kind} has no display mesh: only the ray caster draws it` );
     }
 }
 
@@ -504,7 +527,7 @@ function tooFine( radius : number, tolerance : number ) : string {
  * MAX_ARC_CHORDS chords), or null when it can be made: checked before `mesh` allocates anything.
  */
 function meshRefusal( s : CanonicalShape, tolerance : number ) : string | null {
-    if (s.kind == "revolution" || s.kind == "tube") return `a ${s.kind} has no display mesh (only the ray caster draws it)`;
+    if (s.kind == "revolution" || s.kind == "tube" || s.kind == "extrusion") return `a ${s.kind} has no display mesh (only the ray caster draws it)`;
     if (s.kind != "prism") return null;
     for (const c of corners( s.outline )) if (c.radius > 0 && chords( c.radius, arcOf( c ).turn, tolerance ) > MAX_ARC_CHORDS) return tooFine( c.radius, tolerance );
     return null;

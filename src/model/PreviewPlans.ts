@@ -58,8 +58,8 @@ function need<T>( x : T | undefined ) : T {
 // an array's entry that must be there
 function at( a : ArrayLike<number>, i : number ) : number { return need( a[i] ); }
 
-const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism", revolution : "previewRevolution", tube : "previewTube" };
-const HIT : { [kind in CanonicalShape["kind"]] : string } = { box : "previewHitBox", cylinder : "previewHitCylinder", cone : "previewHitCone", prism : "previewHitPrism", revolution : "previewHitRevolution", tube : "previewHitTube" };
+const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism", revolution : "previewRevolution", tube : "previewTube", extrusion : "previewExtrusion" };
+const HIT : { [kind in CanonicalShape["kind"]] : string } = { box : "previewHitBox", cylinder : "previewHitCylinder", cone : "previewHitCone", prism : "previewHitPrism", revolution : "previewHitRevolution", tube : "previewHitTube", extrusion : "previewHitExtrusion" };
 
 /**
  * The ray's hits on each kind of shape, in GLSL ES 3.00 (the exact view's experiment): a ray o + t d (the model's
@@ -332,6 +332,44 @@ for (int i = 0; i < n; i++) {
     }
 }
 }
+// an extrusion's side: where the ray, seen from above, crosses the segment's curve (the cross product of the curve's
+// point less the ray's foot with the ray's direction, both in the plane, times the weight: a cubic in s, no division)
+float previewExtG( int b, float s, vec3 lo, vec3 ld ) {
+vec3 p = previewRevPoint( b, s );
+return (p.x - p.z * lo.x) * ld.y - (p.y - p.z * lo.y) * ld.x;
+}
+#define PREVIEW_EXT_G(s) previewExtG( b, s, lo, ld )
+// a side hit: t from the point's place along the ray in the plane, kept between the two heights; the normal is square
+// to the curve's tangent (by difference, as a revolution's)
+#define PREVIEW_EMIT_X(s) if (s >= 0.0 && s < 1.0) { vec3 p = previewRevPoint( b, s ); \
+    float t = dot( p.xy / p.z - lo.xy, ld.xy ) / A, z = lo.z + t * ld.z; \
+    if (z >= hd.y && z <= hd.z) { vec3 p0 = previewRevPoint( b, max( s - 1e-3, 0.0 ) ), p1 = previewRevPoint( b, min( s + 1e-3, 1.0 ) ); \
+        vec2 tg = p1.xy / p1.z - p0.xy / p0.z; previewConsider( j, f, t, vec3( tg.y, -tg.x, 0.0 ), o, d ); } }
+// an extrusion's hits: its bottom and top where the ray meets their planes inside the region (faces 0 and 1), and its
+// sides where the ray crosses the region's curves between the heights (face 2 + the curve's piece)
+void previewHitExtrusion( int j, int at, vec3 o, vec3 d ) {
+vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
+vec4 hd = uPreviewValues[at];
+int n = int( hd.x );
+if (ld.z != 0.0) for (int c = 0; c < 2; c++) {
+    float t = ((c == 0 ? hd.y : hd.z) - lo.z) / ld.z;
+    vec2 q = lo.xy + t * ld.xy;
+    if (previewRegion( at, q.x, q.y )) previewConsider( j, c, t, vec3( 0.0, 0.0, c == 0 ? -1.0 : 1.0 ), o, d );
+}
+float A = dot( ld.xy, ld.xy );
+if (A < 1e-20) return;
+for (int i = 0; i < n; i++) {
+    int o4 = at + 1 + 5 * i, b = o4 + 1;
+    vec4 h = uPreviewValues[o4];
+    float ytop = uPreviewValues[o4 + 4].x;
+    // the segment's box all on one side of the ray's line in the plane: no crossing
+    float c0 = (h.y - lo.x) * ld.y - (h.w - lo.y) * ld.x, c1 = (h.z - lo.x) * ld.y - (h.w - lo.y) * ld.x;
+    float c2 = (h.y - lo.x) * ld.y - (ytop - lo.y) * ld.x, c3 = (h.z - lo.x) * ld.y - (ytop - lo.y) * ld.x;
+    if (min( min( c0, c1 ), min( c2, c3 ) ) > 0.0 || max( max( c0, c1 ), max( c2, c3 ) ) < 0.0) continue;
+    int f = 2 + int( h.x );
+    PREVIEW_SCAN( PREVIEW_EXT_G, PREVIEW_ILLINOIS, PREVIEW_EMIT_X )
+}
+}
 // a tube's hits: from where the ray enters the spheres round its segments (grown by the radius) to where it leaves
 // them, steps of the distance to the surface (they cannot pass it), each change of side closed in by bisection
 void previewHitTube( int j, int at, vec3 o, vec3 d ) {
@@ -433,9 +471,9 @@ vec4 c0 = uPreviewValues[b], c1 = uPreviewValues[b + 1], c2 = uPreviewValues[b +
 float u = 1.0 - s;
 return u * u * u * c0.xyz + 3.0 * s * u * u * vec3( c0.w, c1.x, c1.y ) + 3.0 * s * s * u * vec3( c1.z, c1.w, c2.x ) + s * s * s * c2.yzw;
 }
-bool previewRevolution( vec3 q, int at ) {
+// whether (rho, z) is in the region a revolution's or an extrusion's segments bound (Canonical.regionInside)
+bool previewRegion( int at, float rho, float z ) {
 int n = int( uPreviewValues[at].x );
-float rho = length( q.xy ), z = q.z;
 bool inside = false;
 for (int i = 0; i < n; i++) {
     int o = at + 1 + 5 * i;
@@ -458,6 +496,11 @@ for (int i = 0; i < n; i++) {
     }
 }
 return inside;
+}
+bool previewRevolution( vec3 q, int at ) { return previewRegion( at, length( q.xy ), q.z ); }
+bool previewExtrusion( vec3 q, int at ) {
+vec4 h = uPreviewValues[at];
+return q.z >= h.y && q.z <= h.z && previewRegion( at, q.x, q.y );
 }
 // a tube's segment b (its 4 control points on 3 vec4): point, first and second derivatives at s
 void previewTubeSeg( int b, float s, out vec3 c, out vec3 d, out vec3 e ) {
@@ -602,7 +645,7 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
         hits.push( `    ${HIT[k.kind]}( ${String( j )}, ${String( at )}, o, d );` );
         offsets.push( at );
-        kinds.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind == "revolution" || k.kind == "tube" ? `${k.kind}${String( k.values[0] ?? 0 )}` : k.kind );
+        kinds.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind == "revolution" || k.kind == "tube" || k.kind == "extrusion" ? `${k.kind}${String( k.values[0] ?? 0 )}` : k.kind );
     } );
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
     if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
@@ -721,6 +764,7 @@ function faceName( tree : ModelPreview, leaf : number, face : number ) : string 
     else if (s.kind == "cone") f = ["side", "bottom", "top"][face] ?? null;
     else if (s.kind == "revolution") f = s.pieces[face]?.name ?? null;
     else if (s.kind == "tube") f = ["tube", "start cap", "end cap"][face] ?? null;
+    else if (s.kind == "extrusion") f = face == 0 ? "bottom" : face == 1 ? "top" : s.pieces[face - 2]?.name ?? null;
     else if (face < 2) f = face == 0 ? "bottom" : "top";
     else {
         const v = Canonical.pack( s ).values, n = s.outline.length, rank = new Map<number, number>();
