@@ -392,6 +392,52 @@ export class Model {
                     if (ids.length == 0) throw new Error( `Model: "${id}" has no operands` );
                     return { op : f.type, of : ids.map( k => walk( k, matrix, seen.concat( id ) ) ) };
                 }
+                case "revolve": {
+                    // the exact view's experiment: the wall is the loft `evaluate` builds through circles of the profile's
+                    // radii at its heights; the loft interpolates each column of the circles' control points with one linear
+                    // map, so its first column (the circles' points at angle 0, weight 1) is the meridian exactly
+                    if (f.profile.length < 2) throw new Error( "Model: a revolve's profile has two points or more" );
+                    const prof = f.profile.map( (p, k) => [num( p[0], `profile[${k}]` ), num( p[1], `profile[${k}]` )] as [number, number] );
+                    prof.forEach( (p, k) => {
+                        if (!(p[0] > 0)) throw new Error( "Model: a revolve's radii must be positive" );
+                        if (k > 0 && !(p[1] > prof[k - 1][1])) throw new Error( "Model: a revolve's heights must increase" );
+                    } );
+                    if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
+                    const circles = prof.map( p => Make.arc( [0, 0, p[1]], [1, 0, 0], [0, 1, 0], p[0], 0, 2 * Math.PI ) );
+                    const loft = Make.loftedSurface( circles, Math.min( 3, circles.length - 1 ) );
+                    const meridian = new NurbsCurveData( loft.degreeV, loft.knotsV.slice(), loft.controlPoints[0].map( hp => [hp[0], hp[2], 0, hp[3]] ) );
+                    const first = prof[0], last = prof[prof.length - 1];
+                    const line = (a : [number, number], b : [number, number]) => new NurbsCurveData( 1, [0, 0, 1, 1], [[a[0], a[1], 0, 1], [b[0], b[1], 0, 1]] );
+                    return leaf( { kind : "revolution", pieces : [
+                        { curve : line( [0, first[1]], [first[0], first[1]] ), name : "bottom" },
+                        { curve : meridian, name : "wall" },
+                        { curve : line( [last[0], last[1]], [0, last[1]] ), name : "top" },
+                    ] } );
+                }
+                case "pipe": {
+                    // the exact view's experiment: the rail `evaluate` sweeps its circle along, and the radius; the ray caster
+                    // draws the ideal pipe (the disks square to the rail), which the swept surface fits
+                    if (f.through.length < 2) throw new Error( "Model: a pipe runs through two points or more" );
+                    const pts = f.through.map( (p, k) => point( p, "through[" + k + "]" ) );
+                    const r = positive( num( f.radius, "radius" ), "a pipe's radius" );
+                    if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
+                    const rail = Model.rail( pts );
+                    if (rail.controlPoints.some( hp => Math.abs( hp[3] - 1 ) > 1e-12 )) throw new Unsupported( "a pipe on a rational rail has no formula for a preview yet", id );
+                    return leaf( { kind : "tube", spine : rail, radius : r } );
+                }
+                case "lathe": {
+                    // the profile's pieces as `Lathe.solid` reads them, its runs along the axis left out (they turn into no face)
+                    const degrees = f.degrees == null ? 360 : num( f.degrees, "degrees" );
+                    if (degrees != 360) throw new Unsupported( "a part turn has no formula for a preview yet", id );
+                    const profile = Model.spec( f.profile );
+                    if ((profile.holes ?? []).length > 0) throw new Error( "Lathe: a revolved profile has no holes yet (revolve each hole and subtract it)" );
+                    const pieces = Extrusion.pieces( profile.outer, "outer" );
+                    let size = 0;
+                    for (const q of pieces) for (const hp of q.curve.controlPoints) size = Math.max( size, Math.abs( hp[0] / hp[3] ), Math.abs( hp[1] / hp[3] ) );
+                    const onAxis = (q : { curve : NurbsCurveData }) => q.curve.controlPoints.every( hp => Math.abs( hp[0] / hp[3] ) <= 1e-9 * (1 + size) );
+                    if (pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( "a revolved curve of degree above 3 has no formula for a preview yet", id );
+                    return leaf( { kind : "revolution", pieces : pieces.filter( q => !onAxis( q ) ).map( q => ({ curve : q.curve, name : q.name }) ) } );
+                }
                 case "round": case "shell": case "lattice":
                     throw new Unsupported( `a ${f.type} is not drawn by a preview: it waits for the exact part`, id );
                 default:

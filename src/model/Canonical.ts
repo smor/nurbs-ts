@@ -1,4 +1,6 @@
 import { Fdlibm } from "../core/Fdlibm.js";
+import { NurbsCurveData } from "../core/Data.js";
+import { Modify } from "../eval/Modify.js";
 
 /**
  * The solids a GPU preview can decide by formula (#497): the model's box, cylinder and prism features and the
@@ -14,7 +16,18 @@ export type CanonicalShape =
     | { kind : "box", min : Triple, max : Triple }
     | { kind : "cylinder", from : Triple, to : Triple, radius : number }
     | { kind : "cone", radius : number, top : number, height : number }
-    | { kind : "prism", outline : Array<Triple>, height : number };
+    | { kind : "prism", outline : Array<Triple>, height : number }
+    /**
+     * `revolution` (the exact view's experiment): the region bounded by `pieces` in the half-plane x >= 0 (x the radius,
+     * y the height; homogeneous control points [w x, w y, 0, w]), turned a full turn about the z axis. The pieces are
+     * the boundary less its runs along the axis, each with the name of the face it turns into.
+     */
+    | { kind : "revolution", pieces : Array<{ curve : NurbsCurveData, name : string }> }
+    /**
+     * `tube` (the exact view's experiment): the disks of `radius` square to a polynomial `spine` (homogeneous control
+     * points, every weight 1) at each of its points, a pipe with flat ends; its faces "tube", "start cap", "end cap".
+     */
+    | { kind : "tube", spine : NurbsCurveData, radius : number };
 
 /** A point or a direction: x, y, z. */
 export type Triple = [number, number, number];
@@ -144,6 +157,131 @@ function corners( outline : Array<Triple> ) : Array<Corner> {
     } );
 }
 
+/** How many pieces a revolution's Bezier segment is searched in, before bisection (its curve crosses a line at most this often per piece, or is missed there). */
+const REVOLUTION_SAMPLES = 16;
+/** The bisection steps that close in on a root once a piece brackets it: 2^-24 of the segment's parameter, under a float's precision. */
+const REVOLUTION_BISECTIONS = 24;
+
+/**
+ * A revolution's numbers: [n, 0, 0, 0], then for each of its n rational cubic Bezier segments (its pieces cut at their
+ * knots, raised to degree 3) a box [face, rmax, ymin, ymax] (the piece it comes from, and bounds from its control
+ * points, which a curve with positive weights stays within) and its four control points (X, Y, W), packed by threes.
+ */
+function packRevolution( s : Extract<CanonicalShape, { kind : "revolution" }> ) : Array<number> {
+    const segments : Array<number> = [];
+    let n = 0;
+    s.pieces.forEach( (p, face) => {
+        if (p.curve.degree > 3) throw new Error( `Canonical: a revolution's piece of degree ${String( p.curve.degree )} has no formula yet (3 at most)` );
+        for (const b of Modify.decomposeCurveIntoBeziers( p.curve )) {
+            const c = b.degree < 3 ? Modify.curveElevateDegree( b, 3 ) : b;
+            const pts = c.controlPoints.map( hp => [at( hp, 0 ), at( hp, 1 ), at( hp, 3 )] as Triple );
+            const xs = pts.map( q => q[0] / q[2] ), ys = pts.map( q => q[1] / q[2] );
+            // 20 numbers: the face and the box of the control points (which holds the segment: positive weights), the
+            // control points (X, Y, W) on whole vec4, the top of the box
+            segments.push( face, Math.min( ...xs ), Math.max( ...xs ), Math.min( ...ys ) );
+            for (const q of pts) segments.push( q[0], q[1], q[2] );
+            segments.push( Math.max( ...ys ), 0, 0, 0 );
+            n++;
+        }
+    } );
+    return [n, 0, 0, 0, ...segments];
+}
+
+// a revolution's segment at s: (X, Y, W), its control points from index b of v (Bernstein form)
+function revolutionPoint( v : ArrayLike<number>, b : number, s : number ) : Triple {
+    const u = 1 - s, w = [u * u * u, 3 * s * u * u, 3 * s * s * u, s * s * s];
+    const out : Triple = [0, 0, 0];
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) out[k] += at( w, i ) * at( v, b + 3 * i + k );
+    return out;
+}
+
+/**
+ * A tube's numbers: [n, radius, 0, 0], then for each of the spine's n cubic Bezier segments 16 numbers: a sphere that
+ * holds the segment (the centre of its control points and the farthest of them), then its 4 control points (x, y, z).
+ */
+function packTube( s : Extract<CanonicalShape, { kind : "tube" }> ) : Array<number> {
+    if (s.spine.degree > 3) throw new Error( `Canonical: a tube's spine of degree ${String( s.spine.degree )} has no formula yet (3 at most)` );
+    if (s.spine.controlPoints.some( hp => Math.abs( at( hp, 3 ) - 1 ) > 1e-12 )) throw new Error( "Canonical: a tube's spine is polynomial (every weight 1)" );
+    const out : Array<number> = [];
+    let n = 0;
+    for (const b of Modify.decomposeCurveIntoBeziers( s.spine )) {
+        const c = b.degree < 3 ? Modify.curveElevateDegree( b, 3 ) : b;
+        const pts = c.controlPoints.map( hp => [at( hp, 0 ), at( hp, 1 ), at( hp, 2 )] as Triple );
+        const m : Triple = [0, 1, 2].map( k => pts.reduce( (a, q) => a + at( q, k ), 0 ) / 4 ) as Triple;
+        const R = Math.max( ...pts.map( q => Fdlibm.hypot( q[0] - m[0], q[1] - m[1], q[2] - m[2] ) ) );
+        out.push( m[0], m[1], m[2], R );
+        for (const q of pts) out.push( q[0], q[1], q[2] );
+        n++;
+    }
+    return [n, s.radius, 0, 0, ...out];
+}
+
+/** How many points of a tube's segment seed the search for the point nearest a point, before Newton's steps. */
+const TUBE_SEEDS = 5;
+/** Newton's steps on (C(s) - p) . C'(s) = 0 from the best seed (quadratic convergence from a seed within a fifth). */
+const TUBE_NEWTON = 4;
+
+// a cubic Bezier's point, first and second derivatives at s, its control points at index b of v (x, y, z each)
+function bezier3( v : ArrayLike<number>, b : number, s : number ) : [Triple, Triple, Triple] {
+    const P = (i : number) : Triple => [at( v, b + 3 * i ), at( v, b + 3 * i + 1 ), at( v, b + 3 * i + 2 )];
+    const p0 = P( 0 ), p1 = P( 1 ), p2 = P( 2 ), p3 = P( 3 ), u = 1 - s;
+    const c : Triple = [0, 0, 0], d : Triple = [0, 0, 0], e : Triple = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+        c[k] = u * u * u * p0[k] + 3 * s * u * u * p1[k] + 3 * s * s * u * p2[k] + s * s * s * p3[k];
+        d[k] = 3 * (u * u * (p1[k] - p0[k]) + 2 * s * u * (p2[k] - p1[k]) + s * s * (p3[k] - p2[k]));
+        e[k] = 6 * (u * (p2[k] - 2 * p1[k] + p0[k]) + s * (p3[k] - 2 * p2[k] + p1[k]));
+    }
+    return [c, d, e];
+}
+
+/**
+ * The signed distance from q to a tube (negative inside), packed from `start` in v: the spine's nearest point (each
+ * segment whose sphere could hold a nearer one searched: seeds, then Newton), the disk's rim there, or a flat end
+ * when q is past it. The shader's `previewTubeAt` is this, line for line. Exact outside and inside away from the ends;
+ * near an end, inside, the least of the distances to the wall and to the ends' planes (a lower bound).
+ */
+function tubeDistance( v : ArrayLike<number>, start : number, q : Triple ) : number {
+    const n = at( v, start ), r = at( v, start + 1 );
+    let best = Infinity, first = false, last = false;
+    for (let i = 0; i < n; i++) {
+        const o = start + 4 + 16 * i;
+        const lb = Fdlibm.hypot( q[0] - at( v, o ), q[1] - at( v, o + 1 ), q[2] - at( v, o + 2 ) ) - at( v, o + 3 );
+        if (lb > 0 && lb * lb > best) continue;
+        let s = 0, d2 = Infinity;
+        for (let k = 0; k < TUBE_SEEDS; k++) {
+            const c = bezier3( v, o + 4, k / (TUBE_SEEDS - 1) )[0];
+            const e = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2;
+            if (e < d2) { d2 = e; s = k / (TUBE_SEEDS - 1); }
+        }
+        for (let k = 0; k < TUBE_NEWTON; k++) {
+            const [c, d, e] = bezier3( v, o + 4, s );
+            const w : Triple = [c[0] - q[0], c[1] - q[1], c[2] - q[2]];
+            const g = w[0] * d[0] + w[1] * d[1] + w[2] * d[2], h = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + w[0] * e[0] + w[1] * e[1] + w[2] * e[2];
+            if (h > 0) s = Math.min( 1, Math.max( 0, s - g / h ) );
+        }
+        const c = bezier3( v, o + 4, s )[0];
+        d2 = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2;
+        if (d2 < best) { best = d2; first = i == 0 && s == 0; last = i == n - 1 && s == 1; }
+    }
+    const o0 = start + 4, oe = start + 4 + 16 * (n - 1);
+    const unit = (a : Triple) : Triple => { const l = Fdlibm.hypot( a[0], a[1], a[2] ); return [a[0] / l, a[1] / l, a[2] / l]; };
+    const p0 : Triple = [at( v, o0 + 4 ), at( v, o0 + 5 ), at( v, o0 + 6 )], p3 : Triple = [at( v, oe + 13 ), at( v, oe + 14 ), at( v, oe + 15 )];
+    const t0 = unit( bezier3( v, o0 + 4, 0 )[1] ), t1 = unit( bezier3( v, oe + 4, 1 )[1] );
+    const a0 = (q[0] - p0[0]) * t0[0] + (q[1] - p0[1]) * t0[1] + (q[2] - p0[2]) * t0[2];
+    const a1 = (p3[0] - q[0]) * t1[0] + (p3[1] - q[1]) * t1[1] + (p3[2] - q[2]) * t1[2];
+    const past = (a : number, p : Triple, t : Triple) => {
+        const w : Triple = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], along = w[0] * t[0] + w[1] * t[1] + w[2] * t[2];
+        const radial = Fdlibm.hypot( w[0] - along * t[0], w[1] - along * t[1], w[2] - along * t[2] );
+        return radial <= r ? -a : Fdlibm.hypot( radial - r, a );
+    };
+    // past an end only where the spine's nearest point is that end: elsewhere a bent spine passes behind the end's plane
+    if (first && a0 < 0) return past( a0, p0, t0 );
+    if (last && a1 < 0) return past( a1, p3, t1 );
+    const d = Math.sqrt( best ) - r;
+    // inside, the ends' planes bound the distance to the caps from below (the plane is no nearer than its disk)
+    return d < 0 ? Math.max( d, -Math.abs( a0 ), -Math.abs( a1 ) ) : d;
+}
+
 /** A shape as the numbers its formula reads (`CanonicalPacked`). */
 function pack( s : CanonicalShape ) : CanonicalPacked {
     switch (s.kind) {
@@ -161,6 +299,8 @@ function pack( s : CanonicalShape ) : CanonicalPacked {
             return { kind : "cylinder", frame : [[x[0], y[0], z[0], s.from[0]], [x[1], y[1], z[1], s.from[1]], [x[2], y[2], z[2], s.from[2]]], values : [s.radius, len, 0, 0] };
         }
         case "cone": return { kind : "cone", frame : IDENTITY, values : [s.radius, s.top, s.height, 0] };
+        case "revolution": return { kind : "revolution", frame : IDENTITY, values : packRevolution( s ) };
+        case "tube": return { kind : "tube", frame : IDENTITY, values : packTube( s ) };
         case "prism": {
             const c = corners( s.outline ), n = c.length, values = [s.height, n, 0, 0];
             c.forEach( (corner, i) => {
@@ -198,6 +338,32 @@ function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, sta
             if (!(q[2] >= 0 && q[2] <= g( 2 ))) return false;
             const r = g( 0 ) + (g( 1 ) - g( 0 )) * (q[2] / g( 2 ));
             return q[0] * q[0] + q[1] * q[1] <= r * r;
+        }
+        case "tube": return tubeDistance( v, start, q ) <= 0;
+        case "revolution": {
+            // the crossings, in the half-plane, of the line at q's height from q's radius outward with the boundary:
+            // each segment that spans the height is searched for where its height passes q's (sign changes of Y - z W,
+            // the half-open rule at a sample), each root closed in by bisection and counted when its radius is beyond q's
+            const n = g( 0 ), rho = Fdlibm.hypot( q[0], q[1] ), z = q[2];
+            let inside = false;
+            for (let i = 0; i < n; i++) {
+                const o = start + 4 + 20 * i;
+                if (z < at( v, o + 3 ) || z > at( v, o + 16 ) || at( v, o + 2 ) <= rho) continue;
+                const f = ( s : number ) => { const p = revolutionPoint( v, o + 4, s ); return p[1] - z * p[2]; };
+                let fa = f( 0 );
+                for (let k = 1; k <= REVOLUTION_SAMPLES; k++) {
+                    const sb = k / REVOLUTION_SAMPLES, fb = f( sb );
+                    if ((fa > 0) != (fb > 0)) {
+                        let lo = sb - 1 / REVOLUTION_SAMPLES, hi = sb;
+                        const up = fa > 0;
+                        for (let it = 0; it < REVOLUTION_BISECTIONS; it++) { const m = 0.5 * (lo + hi); if ((f( m ) > 0) == up) lo = m; else hi = m; }
+                        const p = revolutionPoint( v, o + 4, 0.5 * (lo + hi) );
+                        if (p[0] / p[2] > rho) inside = !inside;
+                    }
+                    fa = fb;
+                }
+            }
+            return inside;
         }
         case "prism": {
             if (!(q[2] >= 0 && q[2] <= g( 0 ))) return false;
@@ -255,6 +421,7 @@ function placement( s : CanonicalShape ) : CanonicalPlacement {
         case "cylinder": { const k = pack( s ); return { mesh : "round", frame : k.frame, scale : [1, 1, at( k.values, 1 )], taper : [s.radius, s.radius] }; }
         case "cone": return { mesh : "round", frame : IDENTITY, scale : [1, 1, s.height], taper : [s.radius, s.top] };
         case "prism": return { mesh : "prism " + JSON.stringify( s.outline ), frame : IDENTITY, scale : [1, 1, s.height], taper : [1, 1] };
+        case "revolution": case "tube": throw new Error( `Canonical: a ${s.kind} has no display mesh: only the ray caster draws it` );
     }
 }
 
@@ -296,6 +463,7 @@ function mesh( s : CanonicalShape, tolerance : number ) : CanonicalMesh {
             rim.forEach( (v, i) => { const w = at( rim, (i + 1) % ROUND_SIDES ); if (top == 1) idx.push( c, v, w ); else idx.push( c, w, v ); } );
         }
     } else {
+        if (s.kind != "prism") throw new Error( "Canonical: a revolution has no display mesh: only the ray caster draws it" );
         const ring = outlineRing( s.outline, tolerance );
         wall( ring );
         const tris = ears( ring.map( r => r.p ) );
@@ -336,6 +504,7 @@ function tooFine( radius : number, tolerance : number ) : string {
  * MAX_ARC_CHORDS chords), or null when it can be made: checked before `mesh` allocates anything.
  */
 function meshRefusal( s : CanonicalShape, tolerance : number ) : string | null {
+    if (s.kind == "revolution" || s.kind == "tube") return `a ${s.kind} has no display mesh (only the ray caster draws it)`;
     if (s.kind != "prism") return null;
     for (const c of corners( s.outline )) if (c.radius > 0 && chords( c.radius, arcOf( c ).turn, tolerance ) > MAX_ARC_CHORDS) return tooFine( c.radius, tolerance );
     return null;

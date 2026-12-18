@@ -31,7 +31,9 @@ export interface PreviewLeaf { name : string; meshKey : string; mesh : PreviewMe
  * `values` fill) and `int previewKept( int own, vec3 p )`: 0 to drop the fragment of leaf `own` at p, 1 to keep it, -1 to
  * keep it with its normal turned over.
  */
-export interface PreviewData { key : string; glsl : string; rows : Float32Array; values : Float32Array; leaves : Array<PreviewLeaf> }
+export interface PreviewData { key : string; glsl : string; rows : Float32Array; values : Float32Array; leaves : Array<PreviewLeaf>;
+    /** The ray caster's GLSL (`createRayPreview`): `previewTrace`, after `glsl`. */
+    trace? : string }
 
 /** How a preview is made. */
 export interface PreviewOptions {
@@ -67,10 +69,21 @@ export interface Preview {
      */
     update( data : PreviewData ) : "uniforms" | "meshes" | "program";
     camera( c : PreviewCamera ) : void;
-    /** Sets the picture's size in CSS pixels (the canvas's own size when left to itself). */
-    size( width : number, height : number ) : void;
+    /** Sets the picture's size in CSS pixels (the canvas's own size when left to itself), and the device pixels per CSS pixel when given (the device's, capped at `maxPixelRatio`, when not). */
+    size( width : number, height : number, pixelRatio? : number ) : void;
     /** Draws the dimmed part on the canvas. */
     render() : void;
+    /** Sets how much of the part's colour the next pictures keep (`PreviewOptions.dim`; 1 is the whole colour). */
+    dim( value : number ) : void;
+    /** The leaf and its surface under the point (x, y) of the canvas, in CSS pixels from its top left (the ray caster's only). */
+    pick?( x : number, y : number ) : { leaf : number, face : number } | null;
+    /**
+     * The part's volume in mm³, from an n x n grid of rays across the box [min, max] that holds it (each ray's length
+     * inside, times its cell's area); null when the device cannot read floats back (the ray caster's only).
+     */
+    volume?( min : [number, number, number], max : [number, number, number], n : number ) : Promise<number | null>;
+    /** Lights up one surface of one leaf in the next pictures (-1, -1 for none; the ray caster's only). */
+    highlight?( leaf : number, face : number ) : void;
     /** A picture of the given kind, at the canvas's size in device pixels, rows from the top. */
     image( output : PreviewOutput ) : DrawImage;
     /** How many vec4 of uniforms a fragment shader may take on this device (a plan's `maxVectors`, less the drawing's own 24). */
@@ -263,6 +276,7 @@ export function createPreview( canvas : HTMLCanvasElement, options : PreviewOpti
             cam.updateProjectionMatrix();
         },
         render() { draw( "shaded", null ); },
+        dim( value : number ) { shared.uDim.value = value; },
         image( output ) {
             const size = renderer.getDrawingBufferSize( new THREE.Vector2() ), w = size.x, h = size.y;
             if (target == null || target.width != w || target.height != h) {

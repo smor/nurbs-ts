@@ -1,3 +1,4 @@
+import { Fdlibm } from "../core/Fdlibm.js";
 import { Canonical, type Affine, type CanonicalForm, type CanonicalMesh, type CanonicalShape } from "./Canonical.js";
 import type { ModelPreview } from "./Model.js";
 
@@ -22,7 +23,13 @@ export interface PreviewPlanLeaf { name : string, meshKey : string, mesh : Canon
  * * `rows`: for each leaf, the three rows of the map from the model's frame to its formula's frame;
  * * `values`: the leaves' packed values, one after the other (`CanonicalPacked`).
  */
-export interface PreviewPlan { key : string, glsl : string, rows : Float32Array, values : Float32Array, leaves : Array<PreviewPlanLeaf>, unsupported? : undefined }
+export interface PreviewPlan { key : string, glsl : string, rows : Float32Array, values : Float32Array, leaves : Array<PreviewPlanLeaf>, unsupported? : undefined,
+    /**
+     * With `trace` (the exact view's experiment): GLSL that follows `glsl`, with `void previewTrace( vec3 o, vec3 d )`,
+     * which leaves in the globals `gT`, `gN` and `gLeaf` the nearest point of the part on the ray o + t d (t, the
+     * normal in the model's frame, unnormalised and of either sign, and the leaf; gT 1e30 when the ray misses).
+     */
+    trace? : string }
 
 /** What a plan is made with. */
 export interface PreviewPlanOptions {
@@ -35,6 +42,8 @@ export interface PreviewPlanOptions {
      * drawing's own take a few). A tree that needs more gives no plan, and says so.
      */
     maxVectors? : number;
+    /** Cast rays instead of drawing display meshes: the plan carries `trace`, and no leaf has a mesh made (`leaves` is empty). */
+    trace? : boolean;
 }
 
 // the uniform vectors a plan may take when the caller names no limit: WebGL 2's least MAX_FRAGMENT_UNIFORM_VECTORS
@@ -49,7 +58,334 @@ function need<T>( x : T | undefined ) : T {
 // an array's entry that must be there
 function at( a : ArrayLike<number>, i : number ) : number { return need( a[i] ); }
 
-const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism" };
+const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism", revolution : "previewRevolution", tube : "previewTube" };
+const HIT : { [kind in CanonicalShape["kind"]] : string } = { box : "previewHitBox", cylinder : "previewHitCylinder", cone : "previewHitCone", prism : "previewHitPrism", revolution : "previewHitRevolution", tube : "previewHitTube" };
+
+/**
+ * The ray's hits on each kind of shape, in GLSL ES 3.00 (the exact view's experiment): a ray o + t d (the model's
+ * frame, d of unit length) is taken into the leaf's formula frame, every point where it crosses the shape's boundary is
+ * found by formula (planes, the quadric of a cylinder or a cone, a prism's sides and arcs), and each one is offered to
+ * `previewConsider`, which keeps the nearest that the part's Boolean keeps (`previewKept`, the rasterised preview's own
+ * rule). No mesh: the surfaces are the formulas'. (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and
+ * Image Processing 18(2), 1982.)
+ */
+const PREVIEW_LENGTH = `
+float previewLength( vec3 o, vec3 d ) {
+previewGather( o, d );
+float total = 0.0, prev = 0.0;
+bool started = false;
+for (int k = 0; k < PREVIEW_HITS; k++) {
+    if (k >= hCount) break;
+    int best = -1;
+    float bt = 1e30;
+    for (int i = 0; i < PREVIEW_HITS; i++) { if (i >= hCount) break; if (hT[i] < bt) { bt = hT[i]; best = i; } }
+    if (best < 0) break;
+    hT[best] = 1e30;
+    if (started && bt > prev && previewInside( o + 0.5 * (prev + bt) * d )) total += bt - prev;
+    prev = bt;
+    started = true;
+}
+return total;
+}
+`;
+const TRACE_GLSL = `
+float gT;
+vec3 gN;
+int gLeaf;
+int gFace;
+// the ray's hits, gathered before any is judged, so that previewKept is called from one place (a shader inlines each
+// call: judged at each hit site, the program grew with the leaves squared and took seconds to compile)
+const int PREVIEW_HITS = 64;
+float hT[PREVIEW_HITS];
+vec3 hN[PREVIEW_HITS];
+int hJ[PREVIEW_HITS];
+int hF[PREVIEW_HITS];
+int hCount;
+vec3 previewLocalDir( int j, vec3 d ) {
+return vec3( dot( uPreviewRows[3 * j].xyz, d ), dot( uPreviewRows[3 * j + 1].xyz, d ), dot( uPreviewRows[3 * j + 2].xyz, d ) );
+}
+void previewConsider( int j, int f, float t, vec3 n, vec3 o, vec3 d ) {
+if (!(t > 0.0) || hCount >= PREVIEW_HITS) return;
+hT[hCount] = t; hN[hCount] = n; hJ[hCount] = j; hF[hCount] = f;
+hCount++;
+}
+bool previewInside( vec3 p );
+// the nearest hit where the ray enters the part (Roth, "Ray casting for modeling solids", CGIP 1982): the hits sorted,
+// those within a hair of each other taken as one (faces of two operands that coincide), and the part's membership read
+// in the middle of each span between them, never on a hit: on a face shared by two operands, a point on it is on
+// either side by rounding alone, and judging there speckled the face (the wall bracket's plate and base)
+void previewResolve( vec3 o, vec3 d ) {
+for (int i = 1; i < PREVIEW_HITS; i++) {
+    if (i >= hCount) break;
+    float t = hT[i]; vec3 n = hN[i]; int j = hJ[i], f = hF[i];
+    int k = i - 1;
+    for (int m = 0; m < PREVIEW_HITS; m++) {
+        if (k < 0 || hT[k] <= t) break;
+        hT[k + 1] = hT[k]; hN[k + 1] = hN[k]; hJ[k + 1] = hJ[k]; hF[k + 1] = hF[k];
+        k--;
+    }
+    hT[k + 1] = t; hN[k + 1] = n; hJ[k + 1] = j; hF[k + 1] = f;
+}
+if (hCount == 0) return;
+bool was = previewInside( o + 0.5 * hT[0] * d );
+int i = 0;
+for (int g = 0; g < PREVIEW_HITS; g++) {
+    if (i >= hCount) return;
+    // the group: hits within a hair (relative to the distance, as floats round) of its first
+    float hair = 1e-4 + 2e-5 * hT[i];
+    int e = i + 1;
+    for (int m = 0; m < PREVIEW_HITS; m++) { if (e >= hCount || hT[e] - hT[i] > hair) break; e++; }
+    bool now = e < hCount && previewInside( o + 0.5 * (hT[e - 1] + hT[e]) * d );
+    if (!was && now) {
+        // of the group's hits, one facing the ray (coinciding faces look alike; any one names the face)
+        int best = i;
+        for (int m = 0; m < PREVIEW_HITS; m++) {
+            int q = i + m;
+            if (q >= e) break;
+            int jq = hJ[q];
+            vec3 nq = hN[q].x * uPreviewRows[3 * jq].xyz + hN[q].y * uPreviewRows[3 * jq + 1].xyz + hN[q].z * uPreviewRows[3 * jq + 2].xyz;
+            if (dot( nq, d ) < 0.0) { best = q; break; }
+        }
+        int j = hJ[best];
+        vec3 n = hN[best];
+        gT = hT[best]; gLeaf = j; gFace = hF[best];
+        gN = n.x * uPreviewRows[3 * j].xyz + n.y * uPreviewRows[3 * j + 1].xyz + n.z * uPreviewRows[3 * j + 2].xyz;
+        return;
+    }
+    was = now;
+    i = e;
+}
+}
+void previewHitBox( int j, int at, vec3 o, vec3 d ) {
+vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
+ld = mix( ld, vec3( 1e-20 ), lessThan( abs( ld ), vec3( 1e-20 ) ) );
+vec3 t0 = (uPreviewValues[at].xyz - lo) / ld, t1 = (uPreviewValues[at + 1].xyz - lo) / ld;
+vec3 tn = min( t0, t1 ), tf = max( t0, t1 );
+float a = max( max( tn.x, tn.y ), tn.z ), b = min( min( tf.x, tf.y ), tf.z );
+if (a > b) return;
+// a face's index: 2 · axis, plus 1 on the max side ("-x", "+x", "-y", "+y", "-z", "+z")
+int ia = a == tn.x ? 0 : a == tn.y ? 1 : 2, ib = b == tf.x ? 0 : b == tf.y ? 1 : 2;
+previewConsider( j, 2 * ia + (t0[ia] == a ? 0 : 1), a, ia == 0 ? vec3( 1, 0, 0 ) : ia == 1 ? vec3( 0, 1, 0 ) : vec3( 0, 0, 1 ), o, d );
+previewConsider( j, 2 * ib + (t0[ib] == b ? 0 : 1), b, ib == 0 ? vec3( 1, 0, 0 ) : ib == 1 ? vec3( 0, 1, 0 ) : vec3( 0, 0, 1 ), o, d );
+}
+void previewHitRound( int j, vec3 o, vec3 d, float r0, float r1, float h ) {
+vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
+float k = (r1 - r0) / h, w = r0 + k * lo.z;
+float a = dot( ld.xy, ld.xy ) - k * k * ld.z * ld.z, b = dot( lo.xy, ld.xy ) - k * w * ld.z, c = dot( lo.xy, lo.xy ) - w * w;
+for (int s = 0; s < 2; s++) {
+    float t;
+    if (abs( a ) > 1e-12) { float disc = b * b - a * c; if (disc < 0.0) break; t = (-b + (s == 0 ? -1.0 : 1.0) * sqrt( disc )) / a; }
+    else { if (s == 1 || abs( b ) < 1e-20) break; t = -c / (2.0 * b); }
+    vec3 q = lo + t * ld;
+    float rz = r0 + k * q.z;
+    if (q.z >= 0.0 && q.z <= h && rz >= 0.0) previewConsider( j, 0, t, vec3( q.xy, -k * rz ), o, d );
+}
+if (abs( ld.z ) > 1e-20) for (int s = 0; s < 2; s++) {
+    float z = s == 0 ? 0.0 : h, r = s == 0 ? r0 : r1, t = (z - lo.z) / ld.z;
+    vec2 q = lo.xy + t * ld.xy;
+    if (dot( q, q ) <= r * r) previewConsider( j, 1 + s, t, vec3( 0, 0, 1 ), o, d );
+}
+}
+void previewHitCylinder( int j, int at, vec3 o, vec3 d ) { vec4 v = uPreviewValues[at]; previewHitRound( j, o, d, v.x, v.x, v.y ); }
+void previewHitCone( int j, int at, vec3 o, vec3 d ) { vec4 v = uPreviewValues[at]; previewHitRound( j, o, d, v.x, v.y, v.z ); }
+void previewHitPrism( int j, int at, vec3 o, vec3 d ) {
+vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
+vec4 head = uPreviewValues[at];
+float h = head.x;
+int n = int( head.y );
+if (abs( ld.z ) > 1e-20) for (int s = 0; s < 2; s++) {
+    float t = ((s == 0 ? 0.0 : h) - lo.z) / ld.z;
+    vec3 q = lo + t * ld;
+    if (previewPrism( vec3( q.xy, 0.5 * h ), at )) previewConsider( j, s, t, vec3( 0, 0, 1 ), o, d );
+}
+for (int i = 0; i < n; i++) {
+    int ofs = at + 1 + 3 * i;
+    vec4 side = uPreviewValues[ofs];
+    vec2 e = side.zw - side.xy, w = side.xy - lo.xy;
+    float den = ld.x * e.y - ld.y * e.x;
+    if (abs( den ) > 1e-20) {
+        float t = (w.x * e.y - w.y * e.x) / den, u = (w.x * ld.y - w.y * ld.x) / den, z = lo.z + t * ld.z;
+        if (u >= 0.0 && u <= 1.0 && z >= 0.0 && z <= h) previewConsider( j, 2 + 2 * i, t, vec3( e.y, -e.x, 0.0 ), o, d );
+    }
+    vec4 ch = uPreviewValues[ofs + 1], c = uPreviewValues[ofs + 2];
+    if (c.z > 0.0) {
+        vec2 oc = lo.xy - c.xy;
+        float a = dot( ld.xy, ld.xy ), b = dot( oc, ld.xy ), disc = b * b - a * (dot( oc, oc ) - c.z * c.z);
+        if (a > 1e-20 && disc >= 0.0) for (int s = 0; s < 2; s++) {
+            float t = (-b + (s == 0 ? -1.0 : 1.0) * sqrt( disc )) / a;
+            vec2 q = lo.xy + t * ld.xy;
+            float z = lo.z + t * ld.z;
+            float sq = (ch.z - ch.x) * (q.y - ch.y) - (ch.w - ch.y) * (q.x - ch.x), sc = (ch.z - ch.x) * (c.y - ch.y) - (ch.w - ch.y) * (c.x - ch.x);
+            if (z >= 0.0 && z <= h && sq * sc < 0.0) previewConsider( j, 3 + 2 * i, t, vec3( q - c.xy, 0.0 ), o, d );
+        }
+    }
+}
+}
+// a revolution's hit at the segment's parameter s, t along the ray: its normal from the meridian's tangent there
+void previewRevHit( int j, int f, int b, float s, float t, vec3 lo, vec3 ld, vec3 o, vec3 d ) {
+vec3 p0 = previewRevPoint( b, max( s - 1e-3, 0.0 ) ), p1 = previewRevPoint( b, min( s + 1e-3, 1.0 ) );
+vec2 tg = p1.xy / p1.z - p0.xy / p0.z;
+vec2 q = lo.xy + t * ld.xy;
+vec2 radial = dot( q, q ) > 1e-18 ? normalize( q ) : vec2( 1.0, 0.0 );
+previewConsider( j, f, t, vec3( tg.y * radial, -tg.x ), o, d );
+}
+// where the ray, at the height the segment has at s, is off the circle the segment turns there (its distance to the axis
+// squared less the segment's radius squared), times ld.z squared: zero where the ray meets the surface. Scaled so, it
+// never divides by ld.z (t = dy / ld.z): a ray near level, whose t grows without bound, keeps the float's precision, and
+// the function tends to the level ray's A dy^2 (roots where the segment is at the ray's height)
+float previewRevF( int b, float s, vec3 lo, vec3 ld, float A, float B, float C ) {
+vec3 p = previewRevPoint( b, s );
+float x = p.x / p.z, dy = p.y / p.z - lo.z;
+return A * dy * dy + 2.0 * B * dy * ld.z + (C - x * x) * ld.z * ld.z;
+}
+// a leaning ray's two hits on the circles of a segment, apart: with u = dy + ld.z B / A (the height off the ray's point
+// nearest the axis) and rmin2 = C - B^2 / A (that distance squared), the ray meets the circle of radius x where
+// A u^2 = ld.z^2 (x^2 - rmin2), so on one of the branches u = sigma |ld.z| sqrt( (x^2 - rmin2) / A ), sigma = -1 or 1.
+// The front and back hits of a ray near level are on either side of the height and close together in s, where samples
+// of the product miss them both; each branch holds one of them, and gives t without dividing by ld.z
+float previewRevG( int b, float s, vec3 lo, vec3 ld, float A, float B, float rmin2, float sigma ) {
+vec3 p = previewRevPoint( b, s );
+float x = p.x / p.z, u = p.y / p.z - lo.z + ld.z * B / A;
+return u - sigma * abs( ld.z ) * sqrt( max( x * x - rmin2, 0.0 ) / A );
+}
+#define PREVIEW_ILLINOIS(G, a0, b0, ga0, gb0, out) { float a_ = a0, b_ = b0, ga_ = ga0, gb_ = gb0; int side_ = 0; \
+    for (int it_ = 0; it_ < 10; it_++) { float m_ = (a_ * gb_ - b_ * ga_) / (gb_ - ga_), gm_ = G( m_ ); \
+        if ((gm_ > 0.0) == (ga_ > 0.0)) { a_ = m_; ga_ = gm_; if (side_ == -1) gb_ *= 0.5; side_ = -1; } \
+        else { b_ = m_; gb_ = gm_; if (side_ == 1) ga_ *= 0.5; side_ = 1; } } \
+    out = (a_ * gb_ - b_ * ga_) / (gb_ - ga_); }
+#define PREVIEW_REV_F(s) previewRevF( b, s, lo, ld, A, B, C )
+#define PREVIEW_REV_G(s) previewRevG( b, s, lo, ld, A, B, rmin2, sigma )
+#define PREVIEW_REV_Y(s) previewRevY( b, s, lo.z )
+float previewRevY( int b, float s, float z ) { vec3 p = previewRevPoint( b, s ); return p.y - z * p.z; }
+// a segment is searched a little past its ends (its polynomial goes on) and keeps the roots in [0, 1): a ray through the
+// joint of two segments has its root at the end of one and the start of the next, which samples on [0, 1] each missed
+// (the joint's value counted on neither side), and then the hit was lost and the part's inside read the wrong way
+#define PREVIEW_S0 -0.01
+#define PREVIEW_DS (1.02 / 8.0)
+// the step of a slope by difference, in the segment's parameter
+#define PREVIEW_DSLOPE 2e-4
+// the roots of G on the samples of a segment, ROOT closing in on each change of sign and EMIT taking it. A ray that grazes
+// the surface meets it twice close together, both between two samples, where G does not change sign: the ray was lost and
+// its pixel left white (the outline of the vase, the middle of a floor seen from above). So where G keeps its sign but its
+// slopes at the two samples say it turns back towards zero between them, the turn is found (bisection on the slope's
+// sign) and, if G crosses zero there, each half is closed in on as a change of sign
+#define PREVIEW_SCAN(G, ROOT, EMIT) { float sa_ = PREVIEW_S0, fa_ = G( sa_ ), da_ = G( sa_ + PREVIEW_DSLOPE ) - fa_; \
+    for (int k_ = 1; k_ <= 8; k_++) { \
+        float sb_ = PREVIEW_S0 + PREVIEW_DS * float( k_ ), fb_ = G( sb_ ), db_ = G( sb_ + PREVIEW_DSLOPE ) - fb_; \
+        if ((fa_ > 0.0) != (fb_ > 0.0)) { float s; ROOT( G, sa_, sb_, fa_, fb_, s ) EMIT( s ) } \
+        else if ((da_ > 0.0) != (fa_ > 0.0) && (db_ > 0.0) == (fb_ > 0.0)) { \
+            float l_ = sa_, r_ = sb_; bool up_ = da_ > 0.0; \
+            for (int it_ = 0; it_ < 16; it_++) { float m_ = 0.5 * (l_ + r_); if ((G( m_ + PREVIEW_DSLOPE ) - G( m_ ) > 0.0) == up_) l_ = m_; else r_ = m_; } \
+            float sm_ = 0.5 * (l_ + r_), fm_ = G( sm_ ); \
+            if ((fm_ > 0.0) != (fa_ > 0.0)) { float s; ROOT( G, sa_, sm_, fa_, fm_, s ) EMIT( s ) ROOT( G, sm_, sb_, fm_, fb_, s ) EMIT( s ) } \
+        } \
+        sa_ = sb_; fa_ = fb_; da_ = db_; \
+    } }
+// bisection, not false position, for a leaning ray's branch: it is flat (u) where the circle is nearer the axis than the
+// ray comes and leaves that with an infinite slope (a square root), a kink false position closes in on slowly
+#define PREVIEW_BISECT(G, a0, b0, ga0, gb0, out) { float l_ = a0, r_ = b0; bool up_ = ga0 > 0.0; \
+    for (int it_ = 0; it_ < 22; it_++) { float m_ = 0.5 * (l_ + r_); if ((G( m_ ) > 0.0) == up_) l_ = m_; else r_ = m_; } \
+    out = 0.5 * (l_ + r_); }
+// a ray at one height: where the segment is at that height, then where the ray meets that circle
+#define PREVIEW_EMIT_Y(s) if (s >= 0.0 && s < 1.0) { vec3 p = previewRevPoint( b, s ); \
+    float x = p.x / p.z, disc = B * B - A * (C - x * x); \
+    if (disc >= 0.0) for (int e = 0; e < 2; e++) previewRevHit( j, f, b, s, (-B + (e == 0 ? -1.0 : 1.0) * sqrt( disc )) / A, lo, ld, o, d ); }
+// a steep ray: t from the height (well conditioned there)
+#define PREVIEW_EMIT_F(s) if (s >= 0.0 && s < 1.0) { vec3 p = previewRevPoint( b, s ); previewRevHit( j, f, b, s, (p.y / p.z - lo.z) / ld.z, lo, ld, o, d ); }
+// a leaning ray: a root where the circle is nearer the axis than the ray ever comes is the clamp's, not a hit; at the kink
+// itself (a ray whose nearest point to the axis is on the surface) it is one, within the bisection's precision
+#define PREVIEW_EMIT_G(s) if (s >= 0.0 && s < 1.0) { vec3 p = previewRevPoint( b, s ); \
+    float x = p.x / p.z, rmin = sqrt( max( rmin2, 0.0 ) ), w = A * (x * x - rmin2); \
+    if (x >= rmin * (1.0 - 1e-4) - 1e-5) previewRevHit( j, f, b, s, (-B + sigma * sign( ld.z ) * sqrt( max( w, 0.0 ) )) / A, lo, ld, o, d ); }
+void previewHitRevolution( int j, int at, vec3 o, vec3 d ) {
+vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
+int n = int( uPreviewValues[at].x );
+float A = dot( ld.xy, ld.xy ), B = dot( lo.xy, ld.xy ), C = dot( lo.xy, lo.xy );
+bool level = ld.z == 0.0;
+for (int i = 0; i < n; i++) {
+    int o4 = at + 1 + 5 * i, b = o4 + 1;
+    vec4 h = uPreviewValues[o4];
+    float ytop = uPreviewValues[o4 + 4].x;
+    int f = int( h.x );
+    if (level) {
+        if (lo.z < h.w || lo.z > ytop || A < 1e-20) continue;
+        float rmin2 = C - B * B / A;
+        if (rmin2 > h.z * h.z) continue;
+        PREVIEW_SCAN( PREVIEW_REV_Y, PREVIEW_ILLINOIS, PREVIEW_EMIT_Y )
+        continue;
+    }
+    // the part of the ray at the segment's heights; skipped when its distance to the axis there stays outside the
+    // segment's radii (the distance squared is convex in t: its least at the foot or an end, its most at an end)
+    float t1 = (h.w - lo.z) / ld.z, t2 = (ytop - lo.z) / ld.z, ta = min( t1, t2 ), tb = max( t1, t2 );
+    if (tb < 0.0) continue;
+    float tm = A > 0.0 ? clamp( -B / A, ta, tb ) : ta;
+    float qa = A * ta * ta + 2.0 * B * ta + C, qb = A * tb * tb + 2.0 * B * tb + C;
+    if (A * tm * tm + 2.0 * B * tm + C > h.z * h.z || max( qa, qb ) < h.y * h.y) continue;
+    if (ld.z * ld.z > 0.5 * dot( ld, ld )) {
+        PREVIEW_SCAN( PREVIEW_REV_F, PREVIEW_ILLINOIS, PREVIEW_EMIT_F )
+        continue;
+    }
+    float rmin2 = C - B * B / A;
+    for (int e = 0; e < 2; e++) {
+        float sigma = e == 0 ? -1.0 : 1.0;
+        PREVIEW_SCAN( PREVIEW_REV_G, PREVIEW_BISECT, PREVIEW_EMIT_G )
+    }
+}
+}
+// a tube's hits: from where the ray enters the spheres round its segments (grown by the radius) to where it leaves
+// them, steps of the distance to the surface (they cannot pass it), each change of side closed in by bisection
+void previewHitTube( int j, int at, vec3 o, vec3 d ) {
+vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
+int n = int( uPreviewValues[at].x );
+float r = uPreviewValues[at].y, L = length( ld ), ta = 1e30, tb = -1e30;
+int k_ = 0;
+for (int i = 0; i < n; i++) {
+    vec4 sph = uPreviewValues[at + 1 + 4 * i];
+    vec3 w = lo - sph.xyz;
+    float A = dot( ld, ld ), B = dot( w, ld ), R = sph.w + r, disc = B * B - A * (dot( w, w ) - R * R);
+    if (disc < 0.0) continue;
+    float sq = sqrt( disc ), a = (-B - sq) / A, b = (-B + sq) / A;
+    if (b <= 0.0) continue;
+    ta = min( ta, a ); tb = max( tb, b );
+    if (k_ < PREVIEW_TUBE_LIST) { gTubeI[k_] = i; gTubeTA[k_] = a; gTubeTB[k_] = b; gTubeS[k_] = -1.0; }
+    k_++;
+}
+if (tb <= 0.0 || ta > tb) return;
+// the segments met listed, unless more than the list holds: then every segment is searched at each step
+gTubeK = k_ <= PREVIEW_TUBE_LIST ? k_ : -1;
+gTubeL = L;
+{ vec3 c, dd, e; int oe = at + 1 + 4 * (n - 1);
+  previewTubeSeg( at + 2, 0.0, c, dd, e ); gTubeT0 = normalize( dd ); previewTubeSeg( oe + 1, 1.0, c, dd, e ); gTubeT1 = normalize( dd ); }
+float t = max( ta, 0.0 ), floor_ = 0.01 * r / L;
+gTubeT = t;
+float f = previewTubeAt( lo + t * ld, at );
+for (int k = 0; k < 2048; k++) {
+    if (t > tb) break;
+    float tn = t + max( abs( f ) / L, floor_ );
+    gTubeT = tn;
+    float fn = previewTubeAt( lo + tn * ld, at );
+    if ((fn > 0.0) != (f > 0.0)) {
+        // false position, Illinois (the distance is near linear along the ray by the surface): 6 steps against 16 halvings
+        float a = t, b = tn, ga = f, gb = fn;
+        int side = 0;
+        for (int it = 0; it < 6; it++) {
+            float m = (a * gb - b * ga) / (gb - ga);
+            gTubeT = m;
+            float gm = previewTubeAt( lo + m * ld, at );
+            if ((gm > 0.0) == (ga > 0.0)) { a = m; ga = gm; if (side == -1) gb *= 0.5; side = -1; }
+            else { b = m; gb = gm; if (side == 1) ga *= 0.5; side = 1; }
+        }
+        float th = (a * gb - b * ga) / (gb - ga);
+        gTubeT = th;
+        previewTubeAt( lo + th * ld, at );
+        previewConsider( j, gTubeF, th, gTubeN, o, d );
+    }
+    t = tn; f = fn;
+}
+gTubeK = -1;
+}
+`;
+
 
 /**
  * The membership functions in GLSL ES 3.00, `Canonical.insidePacked` line for line: `q` is the point in the
@@ -92,6 +428,147 @@ for (int i = 0; i < n; i++) {
 }
 return inside;
 }
+vec3 previewRevPoint( int b, float s ) {
+vec4 c0 = uPreviewValues[b], c1 = uPreviewValues[b + 1], c2 = uPreviewValues[b + 2];
+float u = 1.0 - s;
+return u * u * u * c0.xyz + 3.0 * s * u * u * vec3( c0.w, c1.x, c1.y ) + 3.0 * s * s * u * vec3( c1.z, c1.w, c2.x ) + s * s * s * c2.yzw;
+}
+bool previewRevolution( vec3 q, int at ) {
+int n = int( uPreviewValues[at].x );
+float rho = length( q.xy ), z = q.z;
+bool inside = false;
+for (int i = 0; i < n; i++) {
+    int o = at + 1 + 5 * i;
+    vec4 h = uPreviewValues[o];
+    if (z < h.w || z > uPreviewValues[o + 4].x || h.z <= rho) continue;
+    vec3 pa = previewRevPoint( o + 1, 0.0 );
+    float fa = pa.y - z * pa.z;
+    for (int k = 1; k <= 8; k++) {
+        float sb = float( k ) / 8.0;
+        vec3 pb = previewRevPoint( o + 1, sb );
+        float fb = pb.y - z * pb.z;
+        if ((fa > 0.0) != (fb > 0.0)) {
+            float lo = sb - 0.125, hi = sb;
+            bool up = fa > 0.0;
+            for (int it = 0; it < 20; it++) { float m = 0.5 * (lo + hi); vec3 pm = previewRevPoint( o + 1, m ); if ((pm.y - z * pm.z > 0.0) == up) lo = m; else hi = m; }
+            vec3 r = previewRevPoint( o + 1, 0.5 * (lo + hi) );
+            if (r.x / r.z > rho) inside = !inside;
+        }
+        fa = fb;
+    }
+}
+return inside;
+}
+// a tube's segment b (its 4 control points on 3 vec4): point, first and second derivatives at s
+void previewTubeSeg( int b, float s, out vec3 c, out vec3 d, out vec3 e ) {
+vec4 c0 = uPreviewValues[b], c1 = uPreviewValues[b + 1], c2 = uPreviewValues[b + 2];
+vec3 p0 = c0.xyz, p1 = vec3( c0.w, c1.xy ), p2 = vec3( c1.zw, c2.x ), p3 = c2.yzw;
+float u = 1.0 - s;
+c = u * u * u * p0 + 3.0 * s * u * u * p1 + 3.0 * s * s * u * p2 + s * s * s * p3;
+d = 3.0 * (u * u * (p1 - p0) + 2.0 * s * u * (p2 - p1) + s * s * (p3 - p2));
+e = 6.0 * (u * (p2 - 2.0 * p1 + p0) + s * (p3 - 2.0 * p2 + p1));
+}
+// the signed distance from q to the tube at "at" (Canonical.tubeDistance), its outward normal and face in gTubeN, gTubeF
+vec3 gTubeN;
+int gTubeF;
+// the segments a ray's march may meet (gTubeK of them, -1 when not listed: every segment, bounded by its sphere): their
+// indices and the ray's interval in their spheres grown by the radius, and the ray's parameter at the point judged
+#define PREVIEW_TUBE_LIST 32
+int gTubeK = -1;
+int gTubeI[PREVIEW_TUBE_LIST];
+float gTubeTA[PREVIEW_TUBE_LIST], gTubeTB[PREVIEW_TUBE_LIST];
+float gTubeT, gTubeL;
+float gTubeS[PREVIEW_TUBE_LIST];
+vec3 gTubeT0, gTubeT1;
+float previewTubeAt( vec3 q, int at ) {
+int n = int( uPreviewValues[at].x );
+float r = uPreviewValues[at].y, best = 1e30;
+bool first = false, last = false;
+vec3 foot = q;
+vec3 c, d, e;
+float ub = 1e30, ahead = 1e30;
+bool listed = gTubeK >= 0;
+if (listed) {
+    // on the march: only the segments whose grown sphere holds the point can be within the radius of it (the others are
+    // farther, so a point in none is outside), and no other segment's tube is met before the ray's next sphere (ahead)
+    bool any = false;
+    for (int m = 0; m < PREVIEW_TUBE_LIST; m++) {
+        if (m >= gTubeK) break;
+        if (gTubeT < gTubeTA[m]) ahead = min( ahead, gTubeTA[m] - gTubeT );
+        else if (gTubeT <= gTubeTB[m]) any = true;
+    }
+    if (!any) { gTubeF = 0; gTubeN = vec3( 0.0, 0.0, 1.0 ); return ahead >= 1e30 ? 1e30 : ahead * gTubeL; }
+} else {
+    // bounds from the segments' spheres alone: the spine is at least lbm and at most ub from q. Far from the tube (lbm
+    // past the radius), lbm - r is the distance's lower bound, all a side needs (positive: outside); near it, ub skips
+    // at once every segment whose sphere is farther than the nearest one could be, before any segment is searched
+    float lbm = 1e30;
+    for (int i = 0; i < n; i++) {
+        vec4 sph = uPreviewValues[at + 1 + 4 * i];
+        float l = length( q - sph.xyz );
+        lbm = min( lbm, l - sph.w ); ub = min( ub, l + sph.w );
+    }
+    if (lbm > r) { gTubeF = 0; gTubeN = vec3( 0.0, 0.0, 1.0 ); return lbm - r; }
+}
+for (int m = 0; m < 1024; m++) {
+    if (m >= (listed ? gTubeK : n)) break;
+    int i = listed ? gTubeI[m] : m;
+    if (listed && (gTubeT < gTubeTA[m] || gTubeT > gTubeTB[m])) continue;
+    int o = at + 1 + 4 * i;
+    vec4 sph = uPreviewValues[o];
+    float lb = length( q - sph.xyz ) - sph.w;
+    if (!listed && lb > 0.0 && lb > min( sqrt( best ), ub )) continue;
+    float s = 0.0, d2 = 1e30;
+    // on the march, the foot at the last point judged on this segment seeds Newton's steps (the ray moves little between
+    // two): two steps from there, against five seeds and four steps from nothing
+    bool warm = listed && gTubeS[m] >= 0.0;
+    if (warm) s = gTubeS[m];
+    else for (int k = 0; k < 5; k++) {
+        previewTubeSeg( o + 1, float( k ) * 0.25, c, d, e );
+        float m2 = dot( c - q, c - q );
+        if (m2 < d2) { d2 = m2; s = float( k ) * 0.25; }
+    }
+    for (int k = 0; k < 4; k++) {
+        if (warm && k >= 2) break;
+        previewTubeSeg( o + 1, s, c, d, e );
+        vec3 w = c - q;
+        float g = dot( w, d ), h = dot( d, d ) + dot( w, e );
+        if (h > 0.0) s = clamp( s - g / h, 0.0, 1.0 );
+    }
+    previewTubeSeg( o + 1, s, c, d, e );
+    d2 = dot( c - q, c - q );
+    if (listed) gTubeS[m] = s;
+    if (d2 < best) { best = d2; foot = c; first = i == 0 && s == 0.0; last = i == n - 1 && s == 1.0; }
+}
+int oe = at + 1 + 4 * (n - 1);
+vec3 p0 = uPreviewValues[at + 2].xyz, p3 = uPreviewValues[oe + 3].yzw, t0 = gTubeT0, t1 = gTubeT1;
+// the spine's tangents at its ends: on the march, found once for the ray
+if (!listed) { previewTubeSeg( at + 2, 0.0, c, d, e ); t0 = normalize( d ); previewTubeSeg( oe + 1, 1.0, c, d, e ); t1 = normalize( d ); }
+float a0 = dot( q - p0, t0 ), a1 = dot( p3 - q, t1 );
+for (int k = 0; k < 2; k++) {
+    float a = k == 0 ? a0 : a1;
+    if (a >= 0.0 || !(k == 0 ? first : last)) continue;
+    vec3 p = k == 0 ? p0 : p3, t = k == 0 ? -t0 : t1;
+    vec3 w = q - p;
+    float along = dot( w, t );
+    vec3 rad = w - along * t;
+    float radial = length( rad );
+    if (radial <= r) { gTubeN = t; gTubeF = 1 + k; return -a; }
+    gTubeF = 0; gTubeN = normalize( (radial - r) * rad / radial + along * t );
+    float dc = sqrt( (radial - r) * (radial - r) + a * a );
+    return listed ? min( dc, ahead * gTubeL ) : dc;
+}
+float rho = sqrt( best ), dist = rho - r;
+vec3 out_ = rho > 1e-20 ? (q - foot) / rho : t0;
+gTubeF = 0; gTubeN = out_;
+if (dist > 0.0 && listed) return min( dist, ahead * gTubeL );
+if (dist < 0.0) {
+    if (-abs( a0 ) > dist) { dist = -abs( a0 ); gTubeF = 1; gTubeN = -t0; }
+    if (-abs( a1 ) > dist) { dist = -abs( a1 ); gTubeF = 2; gTubeN = t1; }
+}
+return dist;
+}
+bool previewTube( vec3 q, int at ) { return previewTubeAt( q, at ) <= 0.0; }
 `;
 
 /** A form as a GLSL expression over the array `x` of the leaves' bits. */
@@ -115,7 +592,7 @@ function columns( m : Affine ) : Float32Array {
 function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan | { unsupported : string, feature? : string } {
     if (tree.unsupported != null) return tree;
     if (!(options.tolerance > 0)) throw new Error( "PreviewPlans: the tolerance must be positive" );
-    const rows : Array<number> = [], values : Array<number> = [], lines : Array<string> = [], kinds : Array<string> = [];
+    const rows : Array<number> = [], values : Array<number> = [], lines : Array<string> = [], kinds : Array<string> = [], hits : Array<string> = [], offsets : Array<number> = [];
     const before = new Map( (options.previous?.leaves ?? []).map( l => [l.meshKey, l.mesh] ) ), made = new Map<string, CanonicalMesh>();
     // the uniforms first, which are cheap, so that a plan past the limit is refused before any display mesh is made
     tree.leaves.forEach( (l, j) => {
@@ -123,10 +600,27 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         for (const row of Canonical.inverse( Canonical.compose( l.matrix, k.frame ) )) rows.push( row[0], row[1], row[2], row[3] );
         values.push( ...k.values );
         lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
-        kinds.push( k.kind == "prism" ? `prism${String( l.shape.kind == "prism" ? l.shape.outline.length : 0 )}` : k.kind );
+        hits.push( `    ${HIT[k.kind]}( ${String( j )}, ${String( at )}, o, d );` );
+        offsets.push( at );
+        kinds.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind == "revolution" || k.kind == "tube" ? `${k.kind}${String( k.values[0] ?? 0 )}` : k.kind );
     } );
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
     if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
+    if (options.trace === true) {
+        const expr = expression( tree.form ), n = tree.leaves.length;
+        const glsl = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n${GLSL}`
+            + `int previewKept( int own, vec3 p ) {\n    bool x[${String( n )}];\n${lines.join( "\n" )}\n    x[own] = true;\n    bool on = ${expr};\n    x[own] = false;\n    bool off = ${expr};\n`
+            + "    return on == off ? 0 : on ? 1 : -1;\n}\n";
+        // previewGather: every hit of the ray (none judged); previewTrace: the nearest kept one; previewInside: whether a
+        // point is in the part (every leaf's membership, the whole expression); previewLength: how much of the ray, from
+        // its origin on, lies in the part (its hits in order, each span kept when its middle is inside: the volume's rays)
+        const all = tree.leaves.map( (l, j) => `    x[${String( j )}] = ${FUNCTION[Canonical.pack( l.shape ).kind]}( previewLocal( ${String( j )}, p ), ${String( offsets[j] ?? 0 )} );` );
+        const trace = `${TRACE_GLSL}void previewGather( vec3 o, vec3 d ) {\n    hCount = 0;\n${hits.join( "\n" )}\n}\n`
+            + `void previewTrace( vec3 o, vec3 d ) {\n    gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );\n    previewGather( o, d );\n    previewResolve( o, d );\n}\n`
+            + `bool previewInside( vec3 p ) {\n    bool x[${String( n )}];\n${all.join( "\n" )}\n    return ${expr};\n}\n`
+            + PREVIEW_LENGTH;
+        return { key : "trace " + kinds.join( "," ) + " " + expr, glsl, trace, rows : new Float32Array( rows ), values : new Float32Array( values ), leaves : [] };
+    }
     for (const l of tree.leaves) {
         const why = Canonical.meshRefusal( l.shape, options.tolerance );
         if (why != null) return { unsupported : `${why}, too fine for a preview on the GPU`, feature : l.name };
@@ -210,8 +704,41 @@ function kept( tree : ModelPreview, plan : PreviewPlan, own : number, p : ArrayL
 }
 
 /**
+ * The persistent name of the face of leaf `leaf` that the ray caster reports as surface `face` (`gFace`), as the exact
+ * part names it ("<leaf>.<face>", `Model`): a box's "-x" ... "+z", a cylinder's "tube", "start cap" (at `to`) and "end
+ * cap", a cone's "side", "bottom" and "top", a prism's "bottom", "top" and "outer.<rank>" (the profile's segments from the
+ * first corner's arc on, an arc counted after the side that reaches it, a side of no length not counted). A face the
+ * exact part splits in pieces ("#1", "#2") is named without its piece.
+ */
+function faceName( tree : ModelPreview, leaf : number, face : number ) : string | null {
+    if (tree.unsupported != null) return null;
+    const l = tree.leaves[leaf];
+    if (l == null || face < 0) return null;
+    const s = l.shape;
+    let f : string | null = null;
+    if (s.kind == "box") f = ["-x", "+x", "-y", "+y", "-z", "+z"][face] ?? null;
+    else if (s.kind == "cylinder") f = ["tube", "end cap", "start cap"][face] ?? null;
+    else if (s.kind == "cone") f = ["side", "bottom", "top"][face] ?? null;
+    else if (s.kind == "revolution") f = s.pieces[face]?.name ?? null;
+    else if (s.kind == "tube") f = ["tube", "start cap", "end cap"][face] ?? null;
+    else if (face < 2) f = face == 0 ? "bottom" : "top";
+    else {
+        const v = Canonical.pack( s ).values, n = s.outline.length, rank = new Map<number, number>();
+        let r = 0;
+        for (let k = 1; k <= n; k++) {
+            const side = k - 1, o = 4 + 12 * side, c = k % n;
+            if (Fdlibm.hypot( at( v, o + 2 ) - at( v, o ), at( v, o + 3 ) - at( v, o + 1 ) ) >= 1e-12) rank.set( 2 + 2 * side, r++ );
+            if (at( v, 4 + 12 * c + 10 ) > 0) rank.set( 3 + 2 * c, r++ );
+        }
+        const k = rank.get( face );
+        f = k == null ? null : `outer.${String( k )}`;
+    }
+    return f == null ? null : `${l.name}.${f}`;
+}
+
+/**
  * Turns a preview tree (`Model.previewTree`) into what a drawing adapter draws (#497): the display meshes, their
  * placements, and the fragment shader's membership functions and expression, generated from the same packed numbers
  * `Canonical.insidePacked` reads, so that the shader and the TypeScript formulas cannot drift apart.
  */
-export const PreviewPlans = Object.freeze( { GLSL, expression, plan, ofMesh, vertices, kept } );
+export const PreviewPlans = Object.freeze( { GLSL, expression, plan, ofMesh, vertices, kept, faceName } );
