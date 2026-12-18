@@ -238,23 +238,12 @@ vec3 p = previewRevPoint( b, s );
 float x = p.x / p.z, dy = p.y / p.z - lo.z;
 return A * dy * dy + 2.0 * B * dy * ld.z + (C - x * x) * ld.z * ld.z;
 }
-// a leaning ray's two hits on the circles of a segment, apart: with u = dy + ld.z B / A (the height off the ray's point
-// nearest the axis) and rmin2 = C - B^2 / A (that distance squared), the ray meets the circle of radius x where
-// A u^2 = ld.z^2 (x^2 - rmin2), so on one of the branches u = sigma |ld.z| sqrt( (x^2 - rmin2) / A ), sigma = -1 or 1.
-// The front and back hits of a ray near level are on either side of the height and close together in s, where samples
-// of the product miss them both; each branch holds one of them, and gives t without dividing by ld.z
-float previewRevG( int b, float s, vec3 lo, vec3 ld, float A, float B, float rmin2, float sigma ) {
-vec3 p = previewRevPoint( b, s );
-float x = p.x / p.z, u = p.y / p.z - lo.z + ld.z * B / A;
-return u - sigma * abs( ld.z ) * sqrt( max( x * x - rmin2, 0.0 ) / A );
-}
 #define PREVIEW_ILLINOIS(G, a0, b0, ga0, gb0, out) { float a_ = a0, b_ = b0, ga_ = ga0, gb_ = gb0; int side_ = 0; \
     for (int it_ = 0; it_ < 10; it_++) { float m_ = (a_ * gb_ - b_ * ga_) / (gb_ - ga_), gm_ = G( m_ ); \
         if ((gm_ > 0.0) == (ga_ > 0.0)) { a_ = m_; ga_ = gm_; if (side_ == -1) gb_ *= 0.5; side_ = -1; } \
         else { b_ = m_; gb_ = gm_; if (side_ == 1) ga_ *= 0.5; side_ = 1; } } \
     out = (a_ * gb_ - b_ * ga_) / (gb_ - ga_); }
 #define PREVIEW_REV_F(s) previewRevF( b, s, lo, ld, A, B, C )
-#define PREVIEW_REV_G(s) previewRevG( b, s, lo, ld, A, B, rmin2, sigma )
 #define PREVIEW_REV_Y(s) previewRevY( b, s, lo.z )
 float previewRevY( int b, float s, float z ) { vec3 p = previewRevPoint( b, s ); return p.y - z * p.z; }
 // a segment is searched a little past its ends (its polynomial goes on) and keeps the roots in [0, 1): a ray through the
@@ -281,22 +270,18 @@ float previewRevY( int b, float s, float z ) { vec3 p = previewRevPoint( b, s );
         } \
         sa_ = sb_; fa_ = fb_; da_ = db_; \
     } }
-// bisection, not false position, for a leaning ray's branch: it is flat (u) where the circle is nearer the axis than the
-// ray comes and leaves that with an infinite slope (a square root), a kink false position closes in on slowly
-#define PREVIEW_BISECT(G, a0, b0, ga0, gb0, out) { float l_ = a0, r_ = b0; bool up_ = ga0 > 0.0; \
-    for (int it_ = 0; it_ < 22; it_++) { float m_ = 0.5 * (l_ + r_); if ((G( m_ ) > 0.0) == up_) l_ = m_; else r_ = m_; } \
-    out = 0.5 * (l_ + r_); }
 // a ray at one height: where the segment is at that height, then where the ray meets that circle
 #define PREVIEW_EMIT_Y(s) if (s >= 0.0 && s < 1.0) { vec3 p = previewRevPoint( b, s ); \
     float x = p.x / p.z, disc = B * B - A * (C - x * x); \
     if (disc >= 0.0) for (int e = 0; e < 2; e++) previewRevHit( j, f, b, s, (-B + (e == 0 ? -1.0 : 1.0) * sqrt( disc )) / A, lo, ld, o, d ); }
 // a steep ray: t from the height (well conditioned there)
 #define PREVIEW_EMIT_F(s) if (s >= 0.0 && s < 1.0) { vec3 p = previewRevPoint( b, s ); previewRevHit( j, f, b, s, (p.y / p.z - lo.z) / ld.z, lo, ld, o, d ); }
-// a leaning ray: a root where the circle is nearer the axis than the ray ever comes is the clamp's, not a hit; at the kink
-// itself (a ray whose nearest point to the axis is on the surface) it is one, within the bisection's precision
-#define PREVIEW_EMIT_G(s) if (s >= 0.0 && s < 1.0) { vec3 p = previewRevPoint( b, s ); \
-    float x = p.x / p.z, rmin = sqrt( max( rmin2, 0.0 ) ), w = A * (x * x - rmin2); \
-    if (x >= rmin * (1.0 - 1e-4) - 1e-5) previewRevHit( j, f, b, s, (-B + sigma * sign( ld.z ) * sqrt( max( w, 0.0 ) )) / A, lo, ld, o, d ); }
+// a leaning ray: the same roots as a steep one's, but t from the circle's quadratic in the plane, A t^2 + 2 B t + C = x^2,
+// not from the height (dy / ld.z grows without bound as the ray levels): of its two roots, the one on the side of the
+// ray's point nearest the axis where the height is (u = dy + ld.z B / A, the height off that point, times ld.z's sign)
+#define PREVIEW_EMIT_L(s) if (s >= 0.0 && s < 1.0) { vec3 p = previewRevPoint( b, s ); \
+    float x = p.x / p.z, u = p.y / p.z - lo.z + ld.z * B / A, w = B * B - A * (C - x * x); \
+    previewRevHit( j, f, b, s, (-B + sign( u ) * sign( ld.z ) * sqrt( max( w, 0.0 ) )) / A, lo, ld, o, d ); }
 void previewHitRevolution( int j, int at, vec3 o, vec3 d ) {
 vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
 int n = int( uPreviewValues[at].x );
@@ -325,11 +310,7 @@ for (int i = 0; i < n; i++) {
         PREVIEW_SCAN( PREVIEW_REV_F, PREVIEW_ILLINOIS, PREVIEW_EMIT_F )
         continue;
     }
-    float rmin2 = C - B * B / A;
-    for (int e = 0; e < 2; e++) {
-        float sigma = e == 0 ? -1.0 : 1.0;
-        PREVIEW_SCAN( PREVIEW_REV_G, PREVIEW_BISECT, PREVIEW_EMIT_G )
-    }
+    PREVIEW_SCAN( PREVIEW_REV_F, PREVIEW_ILLINOIS, PREVIEW_EMIT_L )
 }
 }
 // an extrusion's side: where the ray, seen from above, crosses the segment's curve (the cross product of the curve's
