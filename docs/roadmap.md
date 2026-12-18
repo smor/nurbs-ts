@@ -126,8 +126,8 @@ The test that closes each milestone:
 | 6 Materials | #196 | not started; the only phase left on the closing test's path (looks, not weights) |
 | 7 Boolean speed | #66 | done (#66 closed on 14 December) |
 
-Also in milestone 1: #356 (Booleans decide by majority vote, against the owner's rule), blocked on #357 since 18
-December 2026. The slowdowns #391 to #393 left it that day (`where:local`). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
+On 18 December 2026, #356 (Booleans decide by majority vote) left milestone 1, blocked on #357, and so did the
+slowdowns #391 to #393 (`where:local`). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
 (`.planning/phases/07-boolean-speed/`), until they land with its PRs.
 
 ### The order of milestone 5 (17 December 2026)
@@ -194,4 +194,4 @@ Taken later:
   the first slice of exact faces (profiles).
 * 18 December 2026 (#196, workshop #591): milestone 1 closes on looks, not weights: a part takes a material from a
   small library in one gesture and is drawn with it; weights per part come later. Seeds (#177) leave milestone 1
-  for the milestone that builds #174.
+  for the milestone that builds #174, and #356 leaves it, blocked on #357.
