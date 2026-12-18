@@ -6,7 +6,6 @@ import fern from "./samples/fern-sprout.graph.json";
 import tulip from "./samples/tulip-lamp.graph.json";
 import italy from "./samples/ceramics/italy-by-period.graph.json";
 import bracket from "./samples/wall-bracket.graph.json";
-import materialKit from "./samples/material-kit.graph.json";
 import helix from "./samples/helix-frames.graph.json";
 import plate from "./samples/sketched-plate.graph.json";
 import chamfered from "./samples/sketched-plate-chamfer.graph.json";
@@ -34,7 +33,6 @@ export const SAMPLES : Array<Sample> = [
     { group : "Sketches", title : "Sketched plate with one more segment: the other faces keep their names", doc : g( chamfered ) },
     { group : "Collections", title : "Pottery of ancient Italy, by period and form", doc : g( italy ) },
     { group : "Printable parts", title : "Wall bracket, with options (switches, a component)", doc : g( bracket ) },
-    { group : "Looks", title : "Starter kit of materials", doc : g( materialKit ) },
     { group : "Mechanisms", title : "Box less a cone, rounded", doc : SAMPLE },
     { group : "Mechanisms", title : "Crank and connecting rod", doc : g( crank ) },
     { group : "Mechanisms", title : "507: flywheel with a pin", doc : g( flywheel ) },
