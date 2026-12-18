@@ -381,8 +381,7 @@ The script that measured this is kept with the reading notes (#617).
    mesh, the inside of each leaf counted by facing over depth peels, and the expression evaluated on a word of leaf states.
    It works for any feature that yields a closed B-rep, with no formula. Measure it against the spike on the krater, the
    vine column and the wall bracket: time from slider to picture, and pixels that differ from the built part. This is
-   #618. It is not marked `ready-for-agent` yet, because its costs are estimates and its "How you'll check it" waits
-   for the owner's approval.
+   #618, whose "How you'll check it" the owner approved on 19 December 2026.
 2. **Keep the spike's closed forms as a fast path**, used when every leaf of the tree has one.
 3. **After #259:** draw the leaves from their patch grids, and refine the surviving crossings to the exact surfaces.
 4. **WebGPU, as a speed-up:** per-pixel lists walked by the spike's resolution.
