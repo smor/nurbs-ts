@@ -102,7 +102,7 @@ describe("Gates: the two test levels", function(){
 		var slowOf = function(){
 			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
 			r.status.should.equal(0, r.stderr);
-			r.stdout.split('\n').filter(Boolean).length.should.equal(3, r.stdout);
+			r.stdout.split('\n').filter(Boolean).length.should.equal(4, r.stdout);
 			var m = /@slow tests of \d+ spec files: (.*)$/m.exec(r.stdout);
 			return m[1] === 'none' ? [] : m[1].split(' ');
 		};
@@ -132,6 +132,76 @@ describe("Gates: the two test levels", function(){
 		it('a Markdown file under docs/ brings no drawing spec', function(){
 			write(dir, 'docs/viewer.md', '# The viewer, changed\n');
 			slowOf().should.eql([]);
+		});
+	});
+
+	// #604: the editor is built by esbuild, which does not check types, so gate:fast runs `npm run typecheck:editor`
+	// (tsc -p editor) when a file under editor/ changes, and only then; here the script is a stand-in whose exit code
+	// is chosen, so the test reads what the gate does with it, not TypeScript
+	describe('gate-fast runs the editor\'s type check when a file under editor/ changes', function(){
+		var dir;
+		var scripts = function(code){
+			write(dir, 'package.json', JSON.stringify({ name : 't', scripts : { 'typecheck:editor' : 'node -e "console.log(\'types checked\'); process.exit(' + code + ')"' } }) + '\n');
+		};
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			scripts(0);
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, 'editor/main.tsx', 'export const e = 1;\n');
+			write(dir, 'editor/notes.md', '# notes\n');
+			write(dir, 'viewer/main.ts', 'export const v = 1;\n');
+			write(dir, 'docs/x.md', '# x\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var choice = function(){
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			var m = /^gate:fast: editor type check: (yes|no) \((.*)\)$/m.exec(r.stdout);
+			should.exist(m, r.stdout);
+			r.stdout.should.not.containEql('types checked');
+			return m[1] + ' (' + m[2] + ')';
+		};
+
+		it('a changed, a new or a deleted file under editor/ brings it; it is counted', function(){
+			write(dir, 'editor/main.tsx', 'export const e = 2;\n');
+			choice().should.equal('yes (1 file under editor/)');
+			write(dir, 'editor/controls/New.tsx', 'export const n = 1;\n');
+			choice().should.equal('yes (2 files under editor/)');
+			git(dir, 'checkout', '-q', '--', 'editor/main.tsx');
+			fs.rmSync(path.join(dir, 'editor', 'controls'), { recursive : true });
+			fs.rmSync(path.join(dir, 'editor', 'main.tsx'));
+			choice().should.equal('yes (1 file under editor/)');
+		});
+
+		it('a change elsewhere does not: another app, a doc, a spec, a file whose name only starts like it', function(){
+			choice().should.equal('no (nothing under editor/ changed)');
+			write(dir, 'viewer/main.ts', 'export const v = 2;\n');
+			write(dir, 'docs/x.md', '# x, changed\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors, changed');\n");
+			write(dir, 'editors.md', '# not the editor\n');
+			choice().should.equal('no (nothing under editor/ changed)');
+		});
+
+		it('runs the check, fails the gate when it fails and passes when it passes, and names it in the wb-summary line', function(){
+			// a Markdown file under editor/: no spec to run, so the gate's verdict is the check's alone
+			write(dir, 'editor/notes.md', '# notes, changed\n');
+			git(dir, 'commit', '-q', '-am', 'notes');
+			scripts(2);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.stdout.should.containEql('types checked');
+			r.stdout.should.match(/^gate:fast: editor type check FAILED in \d+ s$/m);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			scripts(0);
+			r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.stdout.should.match(/^gate:fast: editor type check passed in \d+ s$/m);
+			r.stdout.should.match(/^wb-summary: gate:fast \(.*, editor types\)$/m);
+			r.status.should.equal(0, r.stdout + r.stderr);
 		});
 	});
 
