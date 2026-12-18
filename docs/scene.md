@@ -362,10 +362,13 @@ a prism with rounded corners) in its own frame, and the transforms it went throu
 that into plain data for a drawing: a display mesh per operand, its placement, and GLSL generated from the same packed
 numbers that `Canonical.insidePacked` reads in TypeScript (one source for the formulas, so the shader and the kernel
 cannot drift apart). `createPreview` of `@nurbs-ts/draw-three` draws each operand once, both sides; for each fragment the
-shader asks, by formula, which other operands hold the fragment's point, evaluates the expression with the operand's own
-bit on and off, drops the fragment when the two agree and turns its normal over when the part is on the operand's outside
-(a subtracted tool). The depth buffer keeps the nearest fragment left. It is rasterised: no ray is cast. (Hable and
-Rossignac, "Blister", ACM Transactions on Graphics 24(3), 2005; Rossignac, Fudos and Vasilakis, "Direct rendering of
+shader asks, by formula, which other operands hold the point a step inside the fragment (against its operand's outward
+normal) and the point a step outside it, evaluates the expression on the inside with the operand's own bit on and on
+the outside with it off, drops the fragment when the two agree and turns its normal over when the part is on the
+operand's outside (a subtracted tool). The step is the view's tolerance (0.01 mm in the editor, the plan's `step`): it
+takes the question off a face that two operands share, where each operand's closed test would call the other's face
+inside and a union would drop both (#557: the wall bracket lost the front of its base and lip, and its bottom). The
+depth buffer keeps the nearest fragment left. It is rasterised: no ray is cast. (Hable and Rossignac, "Blister", ACM Transactions on Graphics 24(3), 2005; Rossignac, Fudos and Vasilakis, "Direct rendering of
 Boolean combinations of self-trimmed surfaces", Computer-Aided Design 45(2), 2013.)
 
 What it refuses. A document `evaluate` refuses is refused by `previewTree` too, with the same error (a `ModelError`
@@ -394,10 +397,12 @@ Known limits:
 * **The operands are drawn from display meshes**, not from their exact surfaces, until #259 and #260: a bore is a
   96-sided prism on the screen (0.002 mm off at a radius of 4 mm), a rounded corner is chords within the view's
   tolerance. Membership of the other operands is exact, by formula.
-* **Coincident faces are decided to half a pixel.** Where two operands share a face (a tool that ends flush with the part
-  instead of passing through it), the fragments of one lie on the boundary of the other and the formula's rounding
-  decides each pixel: the face can show speckles. The exact part has no such limit. Tools that pass through (the
-  bracket's `over`) avoid it.
+* **Faces closer than the step are taken as one.** Two operands' faces that coincide are decided a step (the view's
+  tolerance) to either side of them, so they are drawn as the exact part has them: two faces of a union flush on the
+  same side both drawn (they cover the same pixels), two back to back dropped, a face a tool ends on opened where the tool
+  is. Faces that are apart by less than the step, but not coincident, are decided as if they were, and an edge where an
+  operand's face meets another's at a grazing angle may move by the step over the sine of that angle. The step is
+  well over single precision's rounding near the origin (below), but not 1 km out.
 * **Single precision on the GPU.** The plan's `rows` and `values` and the leaves' placements are `Float32Array`s, and
   the shader's point (`vWorld`) is a 32-bit float as well: a float32 carries about 7 digits, so a coordinate is known
   to its size times 6e-8 (0.000006 mm at 100 mm from the origin, 0.00006 mm at 1 m, 0.06 mm at 1 km). Membership on
@@ -420,3 +425,7 @@ Measured (`test/testPreviewDraw.cjs`, headless Chrome on SwiftShader, 800 by 600
 fixture, the preview and the exact part's view mesh, drawn from the same camera, differ on 0.09 % to 0.18 % of the part's
 pixels (33 to 81 pixels of 33,000 to 45,000), all within 2 px of an edge. Frame times are not measured there: SwiftShader
 is a CPU.
+`test/testPreviewSliders.cjs` (#557) drags every slider of each editor sample that has a preview (today the wall
+bracket's six) to its two ends and its middle: the preview reached plan after plan draws the same depth and normal
+pictures as a fresh preview at that value, pixel for pixel, and both differ from the exact part on 0.02 % to 0.08 % of its
+pixels, all within 2 px of an edge (an edge there also where the depth jumps, a face hiding a parallel one).
