@@ -89,15 +89,16 @@ milestone 5's issues.
 | track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
 |---|---|---|---|---|
 | platform | engine package (#193); scene format (#194); three.js adapter on today's WebGL renderer, the only code that imports three.js (#195); headless render check (#169) | document extensions | the engine carries what 507 reads (#227), then 507 builds through it; add-ons for the adapter in plain data (#390); npm packages and a documentation site, when needed | stable APIs for other projects |
-| library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182); exact rails on wired curves (#217); text reaching a port (#219) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
+| library and wires | wire types (#175) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182); exact rails on wired curves (#217); text reaching a port (#219) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
 | kernel | BVH classification for Booleans (#66) | exact p-curves (#32); sketch constraints and their solver (#197) | Booleans of results (exact-booleans plan) | Boolean limits closed; certification by default |
 | view and embedding | editor, viewer and playground on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps; the editor draws every wire the compiler accepts (#222) | `nurbs-customizer` with typed inputs from outside (#218); picking to nodes, measurement (#179) | exploded views played in the view |
-| product data | materials schema, first entries, weights per part (#196) | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
+| product data | materials schema and a small library a part takes in one gesture (#196); weights per part later | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
 
 The test that closes each milestone:
 
 1. **One engine, one view.** The engine package passes nurbs-ts's own tests; the editor and the viewer draw
-   through the adapter with no visible change; a part's weight comes from its material. (507 building its parts
+   through the adapter with no visible change; a part takes, in one gesture, a material from a small library
+   (plastic, metal, clay) and is drawn with it. (Weights per part left this test on 18 December 2026, #196.) (507 building its parts
    through the engine moved out on 3 December 2026 and into milestone 3 on 10 December, #227.)
 2. **Curves on wires.** A document wires one curve into a pipe and a sweep and matches the inline form to 1e-12; a
    profile drawn as a sketch with constraints solves, says whether it is fully constrained, and solves again when a
@@ -113,20 +114,20 @@ The test that closes each milestone:
    [research/exact-view.md](research/exact-view.md) defines it), and no background shows through a closed solid,
    seams included.
 
-### Where milestone 1 stands (13 December 2026)
+### Where milestone 1 stands (18 December 2026)
 
 | phase | issue | state |
 |---|---|---|
 | 1 Engine package | #193 | done (#221) |
 | 2 Scene format | #194 | done, as glTF 2.0 (#295, #301, #308, #349) |
-| 3 Drawing adapter | #195, #169 | not started; the only phase left on the closing test's path |
+| 3 Drawing adapter | #195, #169 | done (#195 closed on 15 December) |
 | 4 Wire types | #175 | done (#228, #288) |
-| 5 Seeds | #177 | not started |
-| 6 Materials | #196 | not started; on the closing test (weights) |
-| 7 Boolean speed | #66 | plans 07-01 and 07-02 in PR #276; 07-03 to 07-05 planned, the owner's questions answered on 13 December |
+| 5 Seeds | #177 | moved out on 18 December 2026, with #174 (the foundation library); its work is kept as patches |
+| 6 Materials | #196 | not started; the only phase left on the closing test's path (looks, not weights) |
+| 7 Boolean speed | #66 | done (#66 closed on 14 December) |
 
-Also in milestone 1: #356 (Booleans decide by majority vote, against the owner's rule) and the follow-ups of #194
-(#315, #317, #352, #353). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
+On 18 December 2026, #356 (Booleans decide by majority vote) left milestone 1, blocked on #357, and so did the
+slowdowns #391 to #393 (`where:local`). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
 (`.planning/phases/07-boolean-speed/`), until they land with its PRs.
 
 ### The order of milestone 5 (17 December 2026)
@@ -191,3 +192,6 @@ Taken later:
 * 17 December 2026 (#564): milestone 5 starts after milestone 1 closes and runs in the order of "The order of
   milestone 5" above; #543 joins milestone 5 as
   the first slice of exact faces (profiles).
+* 18 December 2026 (#196, workshop #591): milestone 1 closes on looks, not weights: a part takes a material from a
+  small library in one gesture and is drawn with it; weights per part come later. Seeds (#177) leave milestone 1
+  for the milestone that builds #174, and #356 leaves it, blocked on #357.
