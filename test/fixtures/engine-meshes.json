@@ -10,6 +10,17 @@
   "looks": null,
   "stl": "b1a11dbad4ec898b"
  },
+ "editor/samples/batten-bracket.graph.json#bracket": {
+  "analysis": "b428c886be585e94",
+  "view": "85d124216a829fd3",
+  "volume": 15871.785979243512,
+  "verdict": "unproven",
+  "reasons": [
+   "the intersections of the 19 operands are not proven complete (evaluate with certify to prove them)"
+  ],
+  "looks": null,
+  "stl": "9a2762e4ee795f4a"
+ },
  "editor/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
   "analysis": "b07e3f4c03e14810",
   "view": "d725f4f49033db79",
