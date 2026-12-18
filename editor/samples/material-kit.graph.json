@@ -1,0 +1,473 @@
+{
+ "version": 2,
+ "meta": {
+  "name": "Starter kit of materials",
+  "description": "The starter kit of materials (#196): nine capsules, each with a Material node whose \"material\" menu picks an entry of the kit: white PLA, translucent PETG, brushed steel, aluminium, brass, terracotta, glazed stoneware, light wood, and white PLA given a red colour (red PLA). Choose another entry in any Material node, or change its colour."
+ },
+ "nodes": {
+  "c_white_pla": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_white_pla": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_white_pla",
+    "x": 0,
+    "y": 0,
+    "z": 0
+   }
+  },
+  "white_pla": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_white_pla",
+    "material": "white PLA",
+    "color": "#f2f0ea",
+    "roughness": 0.45,
+    "metalness": 0,
+    "clearcoat": 0,
+    "grain": 0
+   },
+   "label": "white PLA"
+  },
+  "c_translucent_petg": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_translucent_petg": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_translucent_petg",
+    "x": 30,
+    "y": 0,
+    "z": 0
+   }
+  },
+  "translucent_petg": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_translucent_petg",
+    "material": "translucent PETG",
+    "color": "#d6e6e8",
+    "roughness": 0.12,
+    "metalness": 0,
+    "clearcoat": 0.6,
+    "grain": 0
+   },
+   "label": "translucent PETG"
+  },
+  "u1": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@white_pla",
+    "b": "@translucent_petg"
+   }
+  },
+  "c_brushed_steel": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_brushed_steel": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_brushed_steel",
+    "x": 60,
+    "y": 0,
+    "z": 0
+   }
+  },
+  "brushed_steel": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_brushed_steel",
+    "material": "brushed steel",
+    "color": "#c6c6c8",
+    "roughness": 0.38,
+    "metalness": 1,
+    "clearcoat": 0,
+    "grain": 0
+   },
+   "label": "brushed steel"
+  },
+  "u2": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@u1",
+    "b": "@brushed_steel"
+   }
+  },
+  "c_aluminium": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_aluminium": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_aluminium",
+    "x": 0,
+    "y": -30,
+    "z": 0
+   }
+  },
+  "aluminium": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_aluminium",
+    "material": "aluminium",
+    "color": "#f5f6f6",
+    "roughness": 0.3,
+    "metalness": 1,
+    "clearcoat": 0,
+    "grain": 0
+   },
+   "label": "aluminium"
+  },
+  "u3": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@u2",
+    "b": "@aluminium"
+   }
+  },
+  "c_brass": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_brass": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_brass",
+    "x": 30,
+    "y": -30,
+    "z": 0
+   }
+  },
+  "brass": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_brass",
+    "material": "brass",
+    "color": "#f5e4ae",
+    "roughness": 0.25,
+    "metalness": 1,
+    "clearcoat": 0,
+    "grain": 0
+   },
+   "label": "brass"
+  },
+  "u4": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@u3",
+    "b": "@brass"
+   }
+  },
+  "c_terracotta": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_terracotta": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_terracotta",
+    "x": 60,
+    "y": -30,
+    "z": 0
+   }
+  },
+  "terracotta": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_terracotta",
+    "material": "terracotta",
+    "color": "#b5653a",
+    "roughness": 0.88,
+    "metalness": 0,
+    "clearcoat": 0,
+    "grain": 0.35
+   },
+   "label": "terracotta"
+  },
+  "u5": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@u4",
+    "b": "@terracotta"
+   }
+  },
+  "c_glazed_stoneware": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_glazed_stoneware": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_glazed_stoneware",
+    "x": 0,
+    "y": -60,
+    "z": 0
+   }
+  },
+  "glazed_stoneware": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_glazed_stoneware",
+    "material": "glazed stoneware",
+    "color": "#cdc6b4",
+    "roughness": 0.3,
+    "metalness": 0,
+    "clearcoat": 0.85,
+    "grain": 0.1
+   },
+   "label": "glazed stoneware"
+  },
+  "u6": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@u5",
+    "b": "@glazed_stoneware"
+   }
+  },
+  "c_light_wood": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_light_wood": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_light_wood",
+    "x": 30,
+    "y": -60,
+    "z": 0
+   }
+  },
+  "light_wood": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_light_wood",
+    "material": "light wood",
+    "color": "#d2ab7c",
+    "roughness": 0.65,
+    "metalness": 0,
+    "clearcoat": 0,
+    "grain": 0.15
+   },
+   "label": "light wood"
+  },
+  "u7": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@u6",
+    "b": "@light_wood"
+   }
+  },
+  "c_red_pla": {
+   "type": "primitive/capsule",
+   "in": {
+    "radius": 9,
+    "length": 20
+   }
+  },
+  "mv_red_pla": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c_red_pla",
+    "x": 60,
+    "y": -60,
+    "z": 0
+   }
+  },
+  "red_pla": {
+   "type": "look/material",
+   "in": {
+    "of": "@mv_red_pla",
+    "material": "white PLA",
+    "color": "#c62a22",
+    "roughness": 0.45,
+    "metalness": 0,
+    "clearcoat": 0,
+    "grain": 0
+   },
+   "label": "red PLA"
+  },
+  "u8": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@u7",
+    "b": "@red_pla"
+   }
+  }
+ },
+ "outputs": {
+  "kit": "@u8"
+ },
+ "view": {
+  "nodes": {
+   "c_white_pla": {
+    "x": 0,
+    "y": 0
+   },
+   "mv_white_pla": {
+    "x": 300,
+    "y": 0
+   },
+   "white_pla": {
+    "x": 600,
+    "y": 0
+   },
+   "c_translucent_petg": {
+    "x": 0,
+    "y": 170
+   },
+   "mv_translucent_petg": {
+    "x": 300,
+    "y": 170
+   },
+   "translucent_petg": {
+    "x": 600,
+    "y": 170
+   },
+   "u1": {
+    "x": 960,
+    "y": 170
+   },
+   "c_brushed_steel": {
+    "x": 0,
+    "y": 340
+   },
+   "mv_brushed_steel": {
+    "x": 300,
+    "y": 340
+   },
+   "brushed_steel": {
+    "x": 600,
+    "y": 340
+   },
+   "u2": {
+    "x": 1020,
+    "y": 340
+   },
+   "c_aluminium": {
+    "x": 0,
+    "y": 510
+   },
+   "mv_aluminium": {
+    "x": 300,
+    "y": 510
+   },
+   "aluminium": {
+    "x": 600,
+    "y": 510
+   },
+   "u3": {
+    "x": 1080,
+    "y": 510
+   },
+   "c_brass": {
+    "x": 0,
+    "y": 680
+   },
+   "mv_brass": {
+    "x": 300,
+    "y": 680
+   },
+   "brass": {
+    "x": 600,
+    "y": 680
+   },
+   "u4": {
+    "x": 1140,
+    "y": 680
+   },
+   "c_terracotta": {
+    "x": 0,
+    "y": 850
+   },
+   "mv_terracotta": {
+    "x": 300,
+    "y": 850
+   },
+   "terracotta": {
+    "x": 600,
+    "y": 850
+   },
+   "u5": {
+    "x": 1200,
+    "y": 850
+   },
+   "c_glazed_stoneware": {
+    "x": 0,
+    "y": 1020
+   },
+   "mv_glazed_stoneware": {
+    "x": 300,
+    "y": 1020
+   },
+   "glazed_stoneware": {
+    "x": 600,
+    "y": 1020
+   },
+   "u6": {
+    "x": 1260,
+    "y": 1020
+   },
+   "c_light_wood": {
+    "x": 0,
+    "y": 1190
+   },
+   "mv_light_wood": {
+    "x": 300,
+    "y": 1190
+   },
+   "light_wood": {
+    "x": 600,
+    "y": 1190
+   },
+   "u7": {
+    "x": 1320,
+    "y": 1190
+   },
+   "c_red_pla": {
+    "x": 0,
+    "y": 1360
+   },
+   "mv_red_pla": {
+    "x": 300,
+    "y": 1360
+   },
+   "red_pla": {
+    "x": 600,
+    "y": 1360
+   },
+   "u8": {
+    "x": 1380,
+    "y": 1360
+   }
+  }
+ }
+}

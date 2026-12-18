@@ -28,6 +28,7 @@ import { Modify } from "../eval/Modify.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { Sketches } from "./Sketches.js";
+import { CUSTOM_MATERIAL, MATERIAL_KIT, Materials } from "./Materials.js";
 import type { ModelMeasure, ModelSketch, ModelSketchProfile, SolvedSketch } from "./Sketches.js";
 import type { SketchDocument } from "nurbs-ts/sketch";
 
@@ -1620,9 +1621,13 @@ export class Graph {
             if (n.type.startsWith( "look/" )) {
                 // a look: no feature; the solid it is given passes through it (`wire`), and it covers that solid's faces
                 const values : { [k : string] : ModelValue } = {};
+                // a material of the kit (#196) gives each value the node does not set itself; "custom" (and a document
+                // saved before the menu) gives the ports' own. The menu's name is no value of the look
+                const kit = n.type == "look/material" ? Materials.named( String( at( "material" ) ) ) : null;
+                const fromKit = ( k : string ) : ModelValue | undefined => kit == null || n.in?.[k] != null ? undefined : (kit.values as { [k : string] : ModelValue })[k];
                 for (const [k, p] of Object.entries( t.inputs )) {
-                    if (p.kind == "solid") continue;
-                    const v = at( k );
+                    if (p.kind == "solid" || (n.type == "look/material" && k == "material")) continue;
+                    const v = fromKit( k ) ?? at( k );
                     if (k == "color" && !/^#[0-9a-fA-F]{6}$/.test( String( v ) )) throw new Error( `Graph: "${id}.color" must be a colour "#rrggbb", not "${String( v )}"` );
                     values[k] = v;
                 }
@@ -2550,8 +2555,9 @@ export class Graph {
         const frac = ( label : string, value : number ) : GraphPort => ({ kind : "number", label : label, value : value, min : 0, max : 1, step : 0.01 });
         const colour = ( value : string ) : GraphPort => ({ kind : "text", label : "colour", value : value });
         r["look/material"] = { title : "Material", category : "look",
-            help : "What the solid looks made of: a base colour, how rough (0 polished to 1 matt) and how metallic it is, a clear glossy coat over it (a glaze), and grain (the speckle of a coarse clay). Changes nothing that is built",
-            inputs : { of : { kind : "solid", label : "solid" }, color : colour( "#b5653a" ), roughness : frac( "roughness", 0.85 ), metalness : frac( "metalness", 0 ),
+            help : "What the solid looks made of: a material of the starter kit (white PLA, brushed steel, terracotta...) or custom, then a base colour, how rough (0 polished to 1 matt) and how metallic it is, a clear glossy coat over it (a glaze), and grain (the speckle of a coarse clay). Choosing a material sets the five values; each can still be changed (a red PLA is white PLA given another colour). Changes nothing that is built",
+            inputs : { of : { kind : "solid", label : "solid" },
+                material : { kind : "choice", label : "material", value : CUSTOM_MATERIAL, options : [CUSTOM_MATERIAL, ...MATERIAL_KIT.map( e => e.name )] }, color : colour( "#b5653a" ), roughness : frac( "roughness", 0.85 ), metalness : frac( "metalness", 0 ),
                 clearcoat : frac( "glaze", 0 ), grain : frac( "grain", 0.3 ) }, outputs : { solid : "solid" } };
         r["look/band"] = { title : "Painted band", category : "look",
             help : "A band of paint round the solid, between two heights given as fractions of its own height (0 the foot, 1 the top)",
