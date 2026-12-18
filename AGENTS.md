@@ -205,6 +205,9 @@ and explain why.
 - Work for another repository (507's requests) arrives as a `request` issue and is built here, in this
   checkout's own sessions, by PR. A session of another repository never edits this checkout.
 - Commit messages say what changed and why, in the imperative.
+- **Spike branches** (#607, from the workshop #606): the owner prototypes on a `spike/<subject>` branch. Its commits
+  cite the spike's issue like any commit, but `pre-commit` and the push gate skip it, so it is cheap to commit and
+  push. A spike is never merged: Claude harvests it (#609), and its work reaches main by ordinary gated pull requests.
 - Run one spec while iterating: `npm run build && npx mocha --no-config --timeout 60000 test/testFillet.cjs -g "box"`.
   `.mocharc.cjs` otherwise runs every spec.
 - The tests run at two levels (`test/README.md`): `npm run gate:fast` in under two minutes before a push, and
