@@ -335,9 +335,10 @@ describe('the check page: the scene band and the scene table (#194)', function (
 		// main's check-page scripts at the last commit that changed them on purpose, in a temporary folder. The reference was
 		// 8f7c34a, phase 2's base; #427 (flat face colours, the part picker) and #364 (docs-only pages) changed the page since,
 		// so it moved to e179697, main after #434, and #485 (the PR number in the title, the issues below it, a contents for
-		// phones) to ff6e4c6, main after #485. Move it again, in its own commit that names the change, whenever a pull
+		// phones) to ff6e4c6, main after #485, and #413 (the texts' links) and #296 (CodeRabbit suggested at the top) to
+		// 8272a0f, main after #580. Move it again, in its own commit that names the change, whenever a pull
 		// request changes the page on purpose. scripts/, test/support/, the fixtures and the samples come whole: build.mjs now imports its neighbours and reads them.
-		var base = 'ff6e4c6', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-page-main-'));
+		var base = '8272a0f', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-page-main-'));
 		try {
 			var tar = cp.execFileSync('git', [ 'archive', '--format=tar', base, 'scripts', 'test/support', 'test/fixtures', 'editor/samples', 'package.json' ], { cwd : root, env : D.gitEnv(), maxBuffer : 1 << 28 });
 			cp.execFileSync('tar', [ '-x', '-C', dir ], { input : tar });

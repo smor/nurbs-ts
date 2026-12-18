@@ -105,12 +105,14 @@ describe("Pieces of a split face keep their #k across small edits (#554)", funct
 	var dist = function(p, q){ return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 
 	// [file, output, pieces at least, edits keeping the faces at least, the nodes edited (all when absent)]; the six
-	// windows take 7 s an edit, so only the inputs that moved a "#k" on main are edited there
+	// windows take 7 s an edit, so only the inputs that moved a "#k" on main are edited there. The pieces are the counts
+	// since #573 joined the pieces of a split face (#556): 2, 2, 15 and 12, where #554 found 11, 12, 50 on the wheel and 4
+	// on rim-spoke, which now has none and is replaced by the flywheel (the owner's decision of 2026-12-18 on #590)
 	[
-		['editor/samples/wall-bracket.graph.json', 'bracket', 11, 10],
-		['test/fixtures/507/D-six-windows.graph.json', 'one-by-one-2', 12, 3, ['hubS', 'w0']],
-		['test/fixtures/507/E-flush-union.graph.json', 'rim-spoke', 4, 4],
-		['test/fixtures/507/A-pin-overhanging-window.graph.json', 'wheel', 50, 22],
+		['editor/samples/wall-bracket.graph.json', 'bracket', 2, 10],
+		['test/fixtures/507/D-six-windows.graph.json', 'one-by-one-2', 2, 3, ['hubS', 'w0']],
+		['test/fixtures/507/A-pin-overhanging-window.graph.json', 'flywheel', 15, 21],
+		['test/fixtures/507/A-pin-overhanging-window.graph.json', 'wheel', 12, 22],
 	].forEach(function(c){
 		var file = c[0], output = c[1];
 		it(file.split('/').pop() + ', "' + output + '": every piece keeps its #k when one input changes by 5 % @slow', function(){
@@ -144,7 +146,8 @@ describe("Pieces of a split face keep their #k across small edits (#554)", funct
 
 	// A part added far away leaves the pieces' names alone: the classes are compared as numbers, so the places the new
 	// faces take among the names shift every class without reordering them (a review finding on #554: compared as text,
-	// "10:..." sorted before "9:..." and 44 of the flywheel's 50 pieces were renamed by one box far away).
+	// "10:..." sorted before "9:..." and 44 of the flywheel's 50 pieces were renamed by one box far away). Since #573
+	// (#556) the wheel has 12 pieces, all of which must keep their names.
 	it('the 507 flywheel with boxes added far away: every piece keeps its #k @slow', function(){
 		var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test/fixtures/507/A-pin-overhanging-window.graph.json'), 'utf8'));
 		var g = new Graph(), before = pieces(g.evaluate(doc, { output : 'wheel' }));
@@ -159,7 +162,7 @@ describe("Pieces of a split face keep their #k across small edits (#554)", funct
 			d.outputs = { far : last };
 			var after = pieces(g.evaluate(d, { output : 'far' }));
 			var split = Object.keys(before).filter(function(n){ return /#[0-9]+$/.test(n); });
-			split.length.should.be.aboveOrEqual(50);
+			split.length.should.be.aboveOrEqual(12);
 			split.forEach(function(n){
 				should.exist(after[n], n);
 				dist(after[n].at, before[n].at).should.be.below(1e-6, count + ' boxes: ' + n);
