@@ -408,7 +408,7 @@ export class Model {
                     // radii at its heights; the loft interpolates each column of the circles' control points with one linear
                     // map, so its first column (the circles' points at angle 0, weight 1) is the meridian exactly
                     if (f.profile.length < 2) throw new Error( "Model: a revolve's profile has two points or more" );
-                    const prof = f.profile.map( (p, k) => [num( p[0], `profile[${k}]` ), num( p[1], `profile[${k}]` )] as [number, number] );
+                    const prof = f.profile.map( (p, k) => [num( p[0], `profile[${String( k )}]` ), num( p[1], `profile[${String( k )}]` )] as [number, number] );
                     prof.forEach( (p, k) => {
                         if (!(p[0] > 0)) throw new Error( "Model: a revolve's radii must be positive" );
                         if (k > 0 && !(p[1] > prof[k - 1][1])) throw new Error( "Model: a revolve's heights must increase" );
@@ -429,7 +429,7 @@ export class Model {
                     // the exact view's experiment: the rail `evaluate` sweeps its circle along, and the radius; the ray caster
                     // draws the ideal pipe (the disks square to the rail), which the swept surface fits
                     if (f.through.length < 2) throw new Error( "Model: a pipe runs through two points or more" );
-                    const pts = f.through.map( (p, k) => point( p, "through[" + k + "]" ) );
+                    const pts = f.through.map( (p, k) => point( p, "through[" + String( k ) + "]" ) );
                     const r = positive( num( f.radius, "radius" ), "a pipe's radius" );
                     if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
                     const rail = Model.rail( pts );

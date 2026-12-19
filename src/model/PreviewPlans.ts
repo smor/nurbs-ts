@@ -60,7 +60,7 @@ function at( a : ArrayLike<number>, i : number ) : number { return need( a[i] );
 
 const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism", revolution : "previewRevolution", tube : "previewTube", extrusion : "previewExtrusion", polyhedron : "previewPolyhedron" };
 // a packed shape's membership and hit functions: a tube on a rational spine has its own (TUBE_AT, TUBE_HIT)
-const rationalTube = (k : { kind : string, values : ArrayLike<number> }) : boolean => k.kind == "tube" && (k.values[3] ?? 0) > 0.5;
+const rationalTube = (k : { kind : string, values : ArrayLike<number> }) : boolean => k.kind == "tube" && k.values.length > 3 && k.values[3] > 0.5;
 const functionOf = (k : { kind : CanonicalShape["kind"], values : ArrayLike<number> }) : string => FUNCTION[k.kind] + (rationalTube( k ) ? "R" : "");
 const hitOf = (k : { kind : CanonicalShape["kind"], values : ArrayLike<number> }) : string => HIT[k.kind] + (rationalTube( k ) ? "R" : "");
 const HIT : { [kind in CanonicalShape["kind"]] : string } = { box : "previewHitBox", cylinder : "previewHitCylinder", cone : "previewHitCone", prism : "previewHitPrism", revolution : "previewHitRevolution", tube : "previewHitTube", extrusion : "previewHitExtrusion", polyhedron : "previewHitPolyhedron" };
@@ -229,7 +229,7 @@ bool previewTube${x}( vec3 q, int at ) { return previewTubeAt${x}( q, at ) <= 0.
 `;
 };
 const TUBE_HIT = (x : string, rational : boolean) : string => {
-    const rat = rational ? "true" : "false", st = rational ? "5" : "4";
+    const st = rational ? "5" : "4";
     return `
 // a tube's hits: from where the ray enters the spheres round its segments (grown by the radius) to where it leaves
 // them, steps of the distance to the surface (they cannot pass it), each change of side closed in by bisection
@@ -865,10 +865,10 @@ function kept( tree : ModelPreview, plan : PreviewPlan, own : number, p : ArrayL
  */
 function faceName( tree : ModelPreview, leaf : number, face : number ) : string | null {
     if (tree.unsupported != null) return null;
+    if (leaf < 0 || leaf >= tree.leaves.length || face < 0) return null;
     const l = tree.leaves[leaf];
-    if (l == null || face < 0) return null;
     const s = l.shape;
-    let f : string | null = null;
+    let f : string | null;
     if (s.kind == "box") f = ["-x", "+x", "-y", "+y", "-z", "+z"][face] ?? null;
     else if (s.kind == "cylinder") f = ["tube", "end cap", "start cap"][face] ?? null;
     else if (s.kind == "cone") f = ["side", "bottom", "top"][face] ?? null;

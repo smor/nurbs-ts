@@ -845,11 +845,8 @@
     "@typescript-eslint/no-extraneous-class": {
       "count": 1
     },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
     "@typescript-eslint/restrict-plus-operands": {
-      "count": 5
+      "count": 4
     }
   },
   "src/solid/primitives/Profiles.ts": {

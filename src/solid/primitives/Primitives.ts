@@ -68,11 +68,13 @@ export class Primitives {
             const sg = segments[first < 0 ? i : (first + i) % n];
             if (first >= 0 && i > 0 && sg.corner) k++;
             const cp = sg.curve.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3]] as [number, number] );
-            const a = cp[0], b = cp[cp.length - 1], len = Math.hypot( b[0] - a[0], b[1] - a[1] );
+            const a = cp[0], b = cp[cp.length - 1], len = Fdlibm.hypot( b[0] - a[0], b[1] - a[1] );
             // straight: every control point on the chord's line (to a part in 1e9 of the chord)
             if (cp.some( q => Math.abs( (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) ) > 1e-9 * len * len )) return null;
-            const last = points[points.length - 1];
-            if (last != null && Math.hypot( a[0] - last[0], a[1] - last[1] ) <= 1e-12 * (1 + len)) { piece[piece.length - 1] = k; continue; }
+            if (points.length > 0) {
+                const last = points[points.length - 1];
+                if (Fdlibm.hypot( a[0] - last[0], a[1] - last[1] ) <= 1e-12 * (1 + len)) { piece[piece.length - 1] = k; continue; }
+            }
             points.push( a ); piece.push( k );
         }
         return points.length >= 3 ? { points, piece } : null;
@@ -131,7 +133,6 @@ export class Primitives {
                     return { points : a > 0 ? quad : quad.reverse(), name : np == 1 ? "side" : "side." + String( loop.piece[i] ) };
                 } );
                 caps.forEach( (cl, k) => {
-                    if (cl == null) return;
                     const tag = caps.length == 1 ? "" : "." + String( k );
                     polygons.push( { points : Primitives.flat( cl.points, 0, false ), name : "bottom" + tag } );
                     polygons.push( { points : Primitives.flat( cl.points.map( top ), height, true ), name : "top" + tag } );
@@ -142,7 +143,7 @@ export class Primitives {
             const straight = twist == 0 && sc[0] == 1 && sc[1] == 1 && shear[0] == 0 && shear[1] == 0 && profile.capLoops().length == 1;
             const pieces = profile.pieces();
             return Primitives.describe( straight ? { kind : "prism", height : height, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [],
-                pieces : pieces.map( (pc, k) => ({ curve : pc.curve, name : pieces.length == 1 ? "side" : "side." + k }) ) } : null );
+                pieces : pieces.map( (pc, k) => ({ curve : pc.curve, name : pieces.length == 1 ? "side" : "side." + String( k ) }) ) } : null );
         }
         if (sc[0] == 0) return Primitives.pyramid( profile, [c[0] + shear[0], c[1] + shear[1], height], vd );
         return Primitives.loft( profile, profile.map( m ), vd );
@@ -223,7 +224,7 @@ export class Primitives {
             } );
             pieces.push( { curve : Profile.join( run ), divs : run.reduce( (a, x) => a + x.divs, 0 ), closed : false } );
         }
-        const name = (k : number) => names != null && names[k] != null ? names[k] : pieces.length == 1 ? "surface" : "face." + k;
+        const name = (k : number) => names != null && k < names.length ? names[k] : pieces.length == 1 ? "surface" : "face." + String( k );
         // (the pieces back in the (r, z) half-plane: x the radius, y the height)
         if (Primitives.describing) return Primitives.describe( { kind : "revolve", height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [],
             pieces : pieces.map( (pc, k) => ({ curve : Profile.mapCurve( pc.curve, [[1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 1]] ), name : name( k ) }) ) } );

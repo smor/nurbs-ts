@@ -399,7 +399,7 @@ function tubeDistance( v : ArrayLike<number>, start : number, q : Triple ) : num
         let s = 0, d2 = Infinity;
         for (let k = 0; k < TUBE_SEEDS; k++) {
             const c = bezier3( v, o + 4, k / (TUBE_SEEDS - 1), rational )[0];
-            const e = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2;
+            const e = (c[0] - q[0]) * (c[0] - q[0]) + (c[1] - q[1]) * (c[1] - q[1]) + (c[2] - q[2]) * (c[2] - q[2]);
             if (e < d2) { d2 = e; s = k / (TUBE_SEEDS - 1); }
         }
         for (let k = 0; k < TUBE_NEWTON; k++) {
@@ -409,7 +409,7 @@ function tubeDistance( v : ArrayLike<number>, start : number, q : Triple ) : num
             if (h > 0) s = Math.min( 1, Math.max( 0, s - g / h ) );
         }
         const c = bezier3( v, o + 4, s, rational )[0];
-        d2 = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2;
+        d2 = (c[0] - q[0]) * (c[0] - q[0]) + (c[1] - q[1]) * (c[1] - q[1]) + (c[2] - q[2]) * (c[2] - q[2]);
         if (d2 < best) { best = d2; first = i == 0 && s == 0; last = i == n - 1 && s == 1; }
     }
     if (ends != 0) return Math.sqrt( best ) - r;

@@ -1,3 +1,4 @@
+import { Fdlibm } from "../../core/Fdlibm.js";
 import { NurbsCurveData, NurbsSurfaceData, Point } from "../../core/Data.js";
 import { Vec } from "../../core/Vec.js";
 import { Analyze } from "../../eval/Analyze.js";
@@ -212,20 +213,20 @@ export class Nodes {
     private static loftRevolution( curves : Array<NurbsCurveData>, s : NurbsSurfaceData ) : BrepOrigin | null {
         const cs = Modify.unifyCurveKnotVectors( curves.map( c => Nodes.normalized( c ) ) );
         const base = cs[0].controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3]] );
-        const rho0 = Math.max( ...base.map( p => Math.hypot( p[0], p[1] ) ) );
+        const rho0 = Math.max( ...base.map( p => Fdlibm.hypot( p[0], p[1] ) ) );
         if (!(rho0 > 0)) return null;
         for (const c of cs) {
             if (c.controlPoints.length != base.length) return null;
             const p = c.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3], hp[2] / hp[3]] );
-            const k = Math.max( ...p.map( q => Math.hypot( q[0], q[1] ) ) ) / rho0, tol = 1e-9 * (1 + k * rho0);
-            if (p.some( (q, i) => Math.abs( q[2] - p[0][2] ) > tol || Math.hypot( q[0] - k * base[i][0], q[1] - k * base[i][1] ) > tol
+            const k = Math.max( ...p.map( q => Fdlibm.hypot( q[0], q[1] ) ) ) / rho0, tol = 1e-9 * (1 + k * rho0);
+            if (p.some( (q, i) => Math.abs( q[2] - p[0][2] ) > tol || Fdlibm.hypot( q[0] - k * base[i][0], q[1] - k * base[i][1] ) > tol
                 || Math.abs( c.controlPoints[i][3] - cs[0].controlPoints[i][3] ) > 1e-12 * Math.abs( cs[0].controlPoints[i][3] ) )) return null;
         }
         // the first section a circle about the axis: its points at one distance from it
-        const r = cs[0].knots, radii = Array.from( { length : 32 }, (_, i) => { const q = Eval.rationalCurvePoint( cs[0], r[0] + (r[r.length - 1] - r[0]) * i / 32 ); return Math.hypot( q[0], q[1] ); } );
+        const r = cs[0].knots, radii = Array.from( { length : 32 }, (_, i) => { const q = Eval.rationalCurvePoint( cs[0], r[0] + (r[r.length - 1] - r[0]) * i / 32 ); return Fdlibm.hypot( q[0], q[1] ); } );
         if (Math.max( ...radii ) - Math.min( ...radii ) > 1e-9 * rho0) return null;
         const m = Make.surfaceIsocurve( s, s.knotsU[0], false );
-        const p0 = m.controlPoints[0], l = Math.hypot( p0[0], p0[1] ), dx = p0[0] / l, dy = p0[1] / l;
+        const p0 = m.controlPoints[0], l = Fdlibm.hypot( p0[0], p0[1] ), dx = p0[0] / l, dy = p0[1] / l;
         // the meridian in the (r, z) half-plane: r along the first point's direction (every point of it lies on that ray)
         const meridian = new NurbsCurveData( m.degree, m.knots.slice(), m.controlPoints.map( hp => [hp[0] * dx + hp[1] * dy, hp[2], 0, hp[3]] ) );
         const a = Eval.rationalCurvePoint( meridian, meridian.knots[0] ), b = Eval.rationalCurvePoint( meridian, meridian.knots[meridian.knots.length - 1] );

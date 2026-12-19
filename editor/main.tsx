@@ -167,11 +167,8 @@ const pacing = new Pacing();
 // release, until the exact result of the released values arrives. Made by the view; told of the gesture by the edits, and of
 // the exact result by the engine's listener. `gpuShownListener` keeps the page's "Preview" and its waiting readouts in step,
 // `gpuRefusedListener` says once why no preview can be drawn
-// `awaitingExact`: a change is not yet built (its readouts wait), so the solid under the preview is not the one it shows
-let awaitingExact = false;
 let gpuMeasureListener : ( volume : number | null ) => void = () => {};
 let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
-const typicalMs = () => pacing.typical();
 // what each evaluation was of, to offer the last buildable state back
 const sent = new Map<number, string>();
 let lastGood : string | null = null;
@@ -914,14 +911,14 @@ function App() {
     const [, setTick] = useState( 0 );
     const [result, setResult] = useState<Result | null>( null );
     const [tab, setTab] = useState<"params" | "graph" | "model">( Object.values( G().nodes ).some( n => n.type == "number" ) ? "params" : "graph" );
-    const [holding, setHolding] = useState( false );
+    const [, setHolding] = useState( false );
     // the GPU preview is on the view: "Preview" shows on it, and the readouts wait for the exact part
     const [gpuShown, setGpuShown] = useState( false );
     // a change is not yet built: the readouts and the STL wait for its exact part (the view stays the preview, when one is on)
     const [awaiting, setAwaitingState] = useState( false );
     // the volume the rays measured on the part drawn (mm³), at once, before the exact build
     const [rayVolume, setRayVolume] = useState<number | null>( null );
-    const setAwaiting = ( on : boolean ) => { awaitingExact = on; setAwaitingState( on ); gpu?.built( !on ); };
+    const setAwaiting = ( on : boolean ) => { setAwaitingState( on ); gpu?.built( !on ); };
     // the reasons already said for drawing no GPU preview, once each per document opened
     const gpuTold = useRef( new Set<string>() );
     const [menuAt, setMenuAt] = useState<{ id : string, x : number, y : number } | null>( null );
