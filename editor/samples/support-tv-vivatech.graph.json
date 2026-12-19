@@ -1,0 +1,5656 @@
+{
+ "version": 2,
+ "meta": {
+  "name": "Support TV Vivatech",
+  "description": "Un support de TV imprimé, refait d'après le modèle SolidCraft du même nom : le Support (une plaque avec un peigne à câbles, un patin, un montant et l'Attache, le clip qui glisse dans la rainure) et la Façade (une coque avec un voile, une rainure en T, une fenêtre et un logo). L'Attache est aussi une sortie à elle seule, pour les essais d'impression et d'ajustement. La sortie « assemblage » montre la Façade et le Support ensemble, le Support tiré hors de la rainure de l'écart choisi, en vue éclatée (de 15 mm, où l'Attache vient de sortir de la rainure, à 80 mm : en dessous, elle toucherait le fond de la rainure et l'union fondrait les deux pièces en une). Chaque pièce est faite d'esquisses extrudées et combinées par des booléens. Chaque dépendance est un fil : une cote calculée ne lit que les paramètres de son esquisse, eux-mêmes câblés. Aux valeurs par défaut, volumes et boîtes sont ceux de SolidCraft ; la fenêtre est creusée à 3,01 mm et non 3 mm, car à 3 mm son fond est tangent au congé du voile, ce que le noyau ne sait pas encore construire."
+ },
+ "nodes": {
+  "marge_impression": {
+   "type": "number",
+   "label": "Jeu d'impression",
+   "in": {
+    "value": 0.17
+   }
+  },
+  "largeur_rail": {
+   "type": "number",
+   "label": "Largeur du rail",
+   "in": {
+    "value": 24
+   }
+  },
+  "epaulement": {
+   "type": "number",
+   "label": "Épaulement du rail",
+   "in": {
+    "value": 1.5
+   }
+  },
+  "epaisseur_plaque": {
+   "type": "number",
+   "label": "Épaisseur de la plaque",
+   "in": {
+    "value": 3
+   }
+  },
+  "hauteur_montant": {
+   "type": "number",
+   "label": "Hauteur du montant",
+   "in": {
+    "value": 17.1
+   }
+  },
+  "diametre_vis": {
+   "type": "number",
+   "label": "Trou de vis du patin",
+   "in": {
+    "value": 3
+   }
+  },
+  "diametre_vis_montant": {
+   "type": "number",
+   "label": "Trou de vis du montant",
+   "in": {
+    "value": 3.9
+   }
+  },
+  "support_dessous": {
+   "type": "sketch",
+   "label": "Esquisse « Dessous » : la plaque",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "A0",
+      "kind": "point",
+      "at": [
+       -120.8,
+       -1.3
+      ]
+     },
+     {
+      "id": "A1",
+      "kind": "point",
+      "at": [
+       -27.2776654,
+       -1.3
+      ]
+     },
+     {
+      "id": "A2",
+      "kind": "point",
+      "at": [
+       -24,
+       0
+      ]
+     },
+     {
+      "id": "A3",
+      "kind": "point",
+      "at": [
+       -19,
+       2
+      ]
+     },
+     {
+      "id": "A4",
+      "kind": "point",
+      "at": [
+       0,
+       2
+      ]
+     },
+     {
+      "id": "A5",
+      "kind": "point",
+      "at": [
+       0,
+       30
+      ]
+     },
+     {
+      "id": "A6",
+      "kind": "point",
+      "at": [
+       -5,
+       35
+      ]
+     },
+     {
+      "id": "A7",
+      "kind": "point",
+      "at": [
+       -90.6,
+       35
+      ]
+     },
+     {
+      "id": "A8",
+      "kind": "point",
+      "at": [
+       -90.6,
+       48.219615269
+      ]
+     },
+     {
+      "id": "A9",
+      "kind": "point",
+      "at": [
+       -95.6,
+       53.219615269
+      ]
+     },
+     {
+      "id": "A10",
+      "kind": "point",
+      "at": [
+       -109.016608762,
+       53.219615269
+      ]
+     },
+     {
+      "id": "A11",
+      "kind": "point",
+      "at": [
+       -109.516608762,
+       51.733639574
+      ]
+     },
+     {
+      "id": "A12",
+      "kind": "point",
+      "at": [
+       -109.207498892,
+       50.134472806
+      ]
+     },
+     {
+      "id": "A13",
+      "kind": "point",
+      "at": [
+       -109.186208762,
+       48.214110835
+      ]
+     },
+     {
+      "id": "A14",
+      "kind": "point",
+      "at": [
+       -109.186208762,
+       44.579710835
+      ]
+     },
+     {
+      "id": "A15",
+      "kind": "point",
+      "at": [
+       -109.186208762,
+       42.714110835
+      ]
+     },
+     {
+      "id": "A16",
+      "kind": "point",
+      "at": [
+       -109.186208762,
+       39.079710834
+      ]
+     },
+     {
+      "id": "A17",
+      "kind": "point",
+      "at": [
+       -114.147008762,
+       39.079710834
+      ]
+     },
+     {
+      "id": "A18",
+      "kind": "point",
+      "at": [
+       -114.147008762,
+       42.714110835
+      ]
+     },
+     {
+      "id": "A19",
+      "kind": "point",
+      "at": [
+       -114.147008762,
+       44.579710834
+      ]
+     },
+     {
+      "id": "A20",
+      "kind": "point",
+      "at": [
+       -114.147008762,
+       48.214110835
+      ]
+     },
+     {
+      "id": "A21",
+      "kind": "point",
+      "at": [
+       -114.021845289,
+       50.361555186
+      ]
+     },
+     {
+      "id": "A22",
+      "kind": "point",
+      "at": [
+       -113.816608762,
+       51.207282054
+      ]
+     },
+     {
+      "id": "A23",
+      "kind": "point",
+      "at": [
+       -114.316604088,
+       53.219615269
+      ]
+     },
+     {
+      "id": "A24",
+      "kind": "point",
+      "at": [
+       -115.799993648,
+       53.219615269
+      ]
+     },
+     {
+      "id": "A25",
+      "kind": "point",
+      "at": [
+       -120.8,
+       48.219615269
+      ]
+     },
+     {
+      "id": "Ac5",
+      "kind": "point",
+      "at": [
+       -5,
+       30
+      ]
+     },
+     {
+      "id": "Ac8",
+      "kind": "point",
+      "at": [
+       -95.6,
+       48.219615269
+      ]
+     },
+     {
+      "id": "Ac10",
+      "kind": "point",
+      "at": [
+       -107.058484997,
+       51.733639574
+      ]
+     },
+     {
+      "id": "Ac11",
+      "kind": "point",
+      "at": [
+       -105.225443188,
+       51.733639574
+      ]
+     },
+     {
+      "id": "Ac12",
+      "kind": "point",
+      "at": [
+       -111.666608762,
+       49.146910835
+      ]
+     },
+     {
+      "id": "Ac13",
+      "kind": "point",
+      "at": [
+       -104.354108762,
+       46.396910835
+      ]
+     },
+     {
+      "id": "Ac14",
+      "kind": "point",
+      "at": [
+       -111.666608762,
+       43.646910835
+      ]
+     },
+     {
+      "id": "Ac15",
+      "kind": "point",
+      "at": [
+       -104.354108762,
+       40.896910835
+      ]
+     },
+     {
+      "id": "Ac16",
+      "kind": "point",
+      "at": [
+       -111.666608762,
+       38.146910834
+      ]
+     },
+     {
+      "id": "Ac17",
+      "kind": "point",
+      "at": [
+       -118.979108762,
+       40.896910834
+      ]
+     },
+     {
+      "id": "Ac18",
+      "kind": "point",
+      "at": [
+       -111.666608762,
+       43.646910835
+      ]
+     },
+     {
+      "id": "Ac19",
+      "kind": "point",
+      "at": [
+       -118.979108762,
+       46.396910835
+      ]
+     },
+     {
+      "id": "Ac20",
+      "kind": "point",
+      "at": [
+       -111.666608762,
+       49.146910835
+      ]
+     },
+     {
+      "id": "Ac21",
+      "kind": "point",
+      "at": [
+       -115.661738325,
+       51.207282054
+      ]
+     },
+     {
+      "id": "Ac22",
+      "kind": "point",
+      "at": [
+       -118.116129245,
+       51.207282054
+      ]
+     },
+     {
+      "id": "Ac24",
+      "kind": "point",
+      "at": [
+       -115.8,
+       48.219615269
+      ]
+     },
+     {
+      "id": "H",
+      "kind": "point",
+      "at": [
+       -7.575051627500879,
+       27.7423620184894
+      ]
+     },
+     {
+      "id": "V",
+      "kind": "point",
+      "at": [
+       -97.3,
+       18
+      ]
+     },
+     {
+      "id": "As0",
+      "kind": "segment",
+      "from": "A0",
+      "to": "A1"
+     },
+     {
+      "id": "As1",
+      "kind": "segment",
+      "from": "A1",
+      "to": "A2"
+     },
+     {
+      "id": "As2",
+      "kind": "segment",
+      "from": "A2",
+      "to": "A3"
+     },
+     {
+      "id": "As3",
+      "kind": "segment",
+      "from": "A3",
+      "to": "A4"
+     },
+     {
+      "id": "As4",
+      "kind": "segment",
+      "from": "A4",
+      "to": "A5"
+     },
+     {
+      "id": "As6",
+      "kind": "segment",
+      "from": "A6",
+      "to": "A7"
+     },
+     {
+      "id": "As7",
+      "kind": "segment",
+      "from": "A7",
+      "to": "A8"
+     },
+     {
+      "id": "As9",
+      "kind": "segment",
+      "from": "A9",
+      "to": "A10"
+     },
+     {
+      "id": "As23",
+      "kind": "segment",
+      "from": "A23",
+      "to": "A24"
+     },
+     {
+      "id": "As25",
+      "kind": "segment",
+      "from": "A25",
+      "to": "A0"
+     },
+     {
+      "id": "Aa5",
+      "kind": "arc",
+      "centre": "Ac5",
+      "from": "A5",
+      "to": "A6"
+     },
+     {
+      "id": "Aa8",
+      "kind": "arc",
+      "centre": "Ac8",
+      "from": "A8",
+      "to": "A9"
+     },
+     {
+      "id": "Aa10",
+      "kind": "arc",
+      "centre": "Ac10",
+      "from": "A10",
+      "to": "A11"
+     },
+     {
+      "id": "Aa11",
+      "kind": "arc",
+      "centre": "Ac11",
+      "from": "A11",
+      "to": "A12"
+     },
+     {
+      "id": "Aa12",
+      "kind": "arc",
+      "centre": "Ac12",
+      "from": "A13",
+      "to": "A12"
+     },
+     {
+      "id": "Aa13",
+      "kind": "arc",
+      "centre": "Ac13",
+      "from": "A13",
+      "to": "A14"
+     },
+     {
+      "id": "Aa14",
+      "kind": "arc",
+      "centre": "Ac14",
+      "from": "A15",
+      "to": "A14"
+     },
+     {
+      "id": "Aa15",
+      "kind": "arc",
+      "centre": "Ac15",
+      "from": "A15",
+      "to": "A16"
+     },
+     {
+      "id": "Aa16",
+      "kind": "arc",
+      "centre": "Ac16",
+      "from": "A17",
+      "to": "A16"
+     },
+     {
+      "id": "Aa17",
+      "kind": "arc",
+      "centre": "Ac17",
+      "from": "A17",
+      "to": "A18"
+     },
+     {
+      "id": "Aa18",
+      "kind": "arc",
+      "centre": "Ac18",
+      "from": "A19",
+      "to": "A18"
+     },
+     {
+      "id": "Aa19",
+      "kind": "arc",
+      "centre": "Ac19",
+      "from": "A19",
+      "to": "A20"
+     },
+     {
+      "id": "Aa20",
+      "kind": "arc",
+      "centre": "Ac20",
+      "from": "A21",
+      "to": "A20"
+     },
+     {
+      "id": "Aa21",
+      "kind": "arc",
+      "centre": "Ac21",
+      "from": "A21",
+      "to": "A22"
+     },
+     {
+      "id": "Aa22",
+      "kind": "arc",
+      "centre": "Ac22",
+      "from": "A22",
+      "to": "A23"
+     },
+     {
+      "id": "Aa24",
+      "kind": "arc",
+      "centre": "Ac24",
+      "from": "A24",
+      "to": "A25"
+     },
+     {
+      "id": "trou",
+      "kind": "circle",
+      "centre": "H",
+      "radius": 2.5
+     },
+     {
+      "id": "vis",
+      "kind": "circle",
+      "centre": "V",
+      "radius": 1.5
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "A0"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A1"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A2"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A3"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A4"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A5"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A6"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A7"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A8"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A9"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A10"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A11"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A12"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A13"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A14"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A15"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A16"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A17"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A18"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A19"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A20"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A21"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A22"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A23"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A24"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "A25"
+      ]
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa5"
+      ],
+      "value": 5,
+      "id": "radius_Aa5"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa8"
+      ],
+      "value": 5,
+      "id": "radius_Aa8"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa10"
+      ],
+      "value": 2.458123765,
+      "id": "radius_Aa10"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa11"
+      ],
+      "value": 4.291165574,
+      "id": "radius_Aa11"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa12"
+      ],
+      "value": 2.65,
+      "id": "radius_Aa12"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa13"
+      ],
+      "value": 5.1625,
+      "id": "radius_Aa13"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa14"
+      ],
+      "value": 2.65,
+      "id": "radius_Aa14"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa15"
+      ],
+      "value": 5.1625,
+      "id": "radius_Aa15"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa16"
+      ],
+      "value": 2.65,
+      "id": "radius_Aa16"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa17"
+      ],
+      "value": 5.1625,
+      "id": "radius_Aa17"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa18"
+      ],
+      "value": 2.65,
+      "id": "radius_Aa18"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa19"
+      ],
+      "value": 5.1625,
+      "id": "radius_Aa19"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa20"
+      ],
+      "value": 2.65,
+      "id": "radius_Aa20"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa21"
+      ],
+      "value": 1.845129563,
+      "id": "radius_Aa21"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa22"
+      ],
+      "value": 4.299520483,
+      "id": "radius_Aa22"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Aa24"
+      ],
+      "value": 5,
+      "id": "radius_Aa24"
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "H"
+      ]
+     },
+     {
+      "kind": "diameter",
+      "of": [
+       "trou"
+      ],
+      "value": 5,
+      "id": "diameter_trou"
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V"
+      ]
+     },
+     {
+      "kind": "diameter",
+      "of": [
+       "vis"
+      ],
+      "value": "d",
+      "id": "diameter_vis"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "d": 3
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      0,
+      0,
+      -5.7
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      1,
+      0
+     ]
+    },
+    "d": "@diametre_vis"
+   }
+  },
+  "support_plaque": {
+   "type": "profile/extrude",
+   "label": "Plaque",
+   "in": {
+    "region": "@support_dessous.regions",
+    "height": "@epaisseur_plaque"
+   }
+  },
+  "support_patin_esquisse": {
+   "type": "sketch",
+   "label": "Esquisse du patin",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "R0",
+      "kind": "point",
+      "at": [
+       -102.8,
+       -1.3
+      ]
+     },
+     {
+      "id": "R1",
+      "kind": "point",
+      "at": [
+       -90.6,
+       -1.3
+      ]
+     },
+     {
+      "id": "R2",
+      "kind": "point",
+      "at": [
+       -90.6,
+       24.88
+      ]
+     },
+     {
+      "id": "R3",
+      "kind": "point",
+      "at": [
+       -95.6,
+       29.88
+      ]
+     },
+     {
+      "id": "R4",
+      "kind": "point",
+      "at": [
+       -97.8,
+       29.88
+      ]
+     },
+     {
+      "id": "R5",
+      "kind": "point",
+      "at": [
+       -102.8,
+       24.88
+      ]
+     },
+     {
+      "id": "Rc2",
+      "kind": "point",
+      "at": [
+       -95.6,
+       24.88
+      ]
+     },
+     {
+      "id": "Rc4",
+      "kind": "point",
+      "at": [
+       -97.8,
+       24.88
+      ]
+     },
+     {
+      "id": "V",
+      "kind": "point",
+      "at": [
+       -97.3,
+       18
+      ]
+     },
+     {
+      "id": "Rs0",
+      "kind": "segment",
+      "from": "R0",
+      "to": "R1"
+     },
+     {
+      "id": "Rs1",
+      "kind": "segment",
+      "from": "R1",
+      "to": "R2"
+     },
+     {
+      "id": "Rs3",
+      "kind": "segment",
+      "from": "R3",
+      "to": "R4"
+     },
+     {
+      "id": "Rs5",
+      "kind": "segment",
+      "from": "R5",
+      "to": "R0"
+     },
+     {
+      "id": "Ra2",
+      "kind": "arc",
+      "centre": "Rc2",
+      "from": "R2",
+      "to": "R3"
+     },
+     {
+      "id": "Ra4",
+      "kind": "arc",
+      "centre": "Rc4",
+      "from": "R4",
+      "to": "R5"
+     },
+     {
+      "id": "vis",
+      "kind": "circle",
+      "centre": "V",
+      "radius": 1.5
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "R0"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "R1"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "R2"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "R3"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "R4"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "R5"
+      ]
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Ra2"
+      ],
+      "value": 5,
+      "id": "radius_Ra2"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Ra4"
+      ],
+      "value": 5,
+      "id": "radius_Ra4"
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V"
+      ]
+     },
+     {
+      "kind": "diameter",
+      "of": [
+       "vis"
+      ],
+      "value": "d",
+      "id": "diameter_vis"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "d": 3
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      0,
+      0,
+      -5.7
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      1,
+      0
+     ]
+    },
+    "d": "@diametre_vis"
+   }
+  },
+  "support_patin": {
+   "type": "profile/extrude",
+   "label": "Patin, posé sur la plaque",
+   "in": {
+    "region": "@support_patin_esquisse.regions",
+    "height": 2.1,
+    "z": "@epaisseur_plaque"
+   }
+  },
+  "support_montant_esquisse": {
+   "type": "sketch",
+   "label": "Esquisse « Montant »",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "M0",
+      "kind": "point",
+      "at": [
+       0,
+       0
+      ]
+     },
+     {
+      "id": "M1",
+      "kind": "point",
+      "at": [
+       19,
+       0
+      ]
+     },
+     {
+      "id": "M2",
+      "kind": "point",
+      "at": [
+       19,
+       17.1
+      ]
+     },
+     {
+      "id": "M3",
+      "kind": "point",
+      "at": [
+       2,
+       17.1
+      ]
+     },
+     {
+      "id": "M4",
+      "kind": "point",
+      "at": [
+       0,
+       15.1
+      ]
+     },
+     {
+      "id": "C",
+      "kind": "point",
+      "at": [
+       5.05,
+       12.05
+      ]
+     },
+     {
+      "id": "Ms0",
+      "kind": "segment",
+      "from": "M0",
+      "to": "M1"
+     },
+     {
+      "id": "Ms1",
+      "kind": "segment",
+      "from": "M1",
+      "to": "M2"
+     },
+     {
+      "id": "Ms2",
+      "kind": "segment",
+      "from": "M2",
+      "to": "M3"
+     },
+     {
+      "id": "Ms3",
+      "kind": "segment",
+      "from": "M3",
+      "to": "M4"
+     },
+     {
+      "id": "Ms4",
+      "kind": "segment",
+      "from": "M4",
+      "to": "M0"
+     },
+     {
+      "id": "vis",
+      "kind": "circle",
+      "centre": "C",
+      "radius": 1.95
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "M0"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Ms0"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ms0"
+      ],
+      "value": 19,
+      "id": "length_Ms0"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Ms1"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ms1"
+      ],
+      "value": "h",
+      "id": "length_Ms1"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Ms2"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ms2"
+      ],
+      "value": 17,
+      "id": "length_Ms2"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ms3"
+      ],
+      "value": 2.8284271247461903,
+      "id": "length_Ms3"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Ms4"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "C",
+       "Ms4"
+      ],
+      "value": 5.05,
+      "id": "trou_bord"
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "C",
+       "Ms2"
+      ],
+      "value": 5.05,
+      "id": "trou_haut"
+     },
+     {
+      "kind": "diameter",
+      "of": [
+       "vis"
+      ],
+      "value": "dm",
+      "id": "diameter_vis"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "h": 17.1,
+     "dm": 3.9
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      0,
+      2,
+      -5.7
+     ],
+     "x": [
+      -1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      0,
+      1
+     ]
+    },
+    "h": "@hauteur_montant",
+    "dm": "@diametre_vis_montant"
+   }
+  },
+  "support_montant": {
+   "type": "profile/extrude",
+   "label": "Montant",
+   "in": {
+    "region": "@support_montant_esquisse.regions",
+    "height": 3
+   }
+  },
+  "support_plaque_patin": {
+   "type": "boolean/union",
+   "label": "Plaque + patin",
+   "in": {
+    "a": "@support_plaque",
+    "b": "@support_patin"
+   }
+  },
+  "support_brut": {
+   "type": "boolean/union",
+   "label": "+ montant",
+   "in": {
+    "a": "@support_plaque_patin",
+    "b": "@support_montant"
+   }
+  },
+  "support_lamage_cyl": {
+   "type": "primitive/cylinder",
+   "label": "Lamage Ø6",
+   "in": {
+    "radius": 3,
+    "height": 3.2
+   }
+  },
+  "support_lamage": {
+   "type": "transform/move",
+   "label": "Sous le patin",
+   "in": {
+    "of": "@support_lamage_cyl",
+    "x": -97.3,
+    "y": 18,
+    "z": -6.7
+   }
+  },
+  "support_lame": {
+   "type": "boolean/difference",
+   "label": "− lamage du patin",
+   "in": {
+    "from": "@support_brut",
+    "minus": "@support_lamage"
+   }
+  },
+  "support_lamage_montant_esquisse": {
+   "type": "sketch",
+   "label": "Esquisse du lamage du montant",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "O",
+      "kind": "point",
+      "at": [
+       0,
+       0
+      ]
+     },
+     {
+      "id": "T",
+      "kind": "point",
+      "at": [
+       0,
+       17.1
+      ]
+     },
+     {
+      "id": "B",
+      "kind": "point",
+      "at": [
+       5.05,
+       17.1
+      ]
+     },
+     {
+      "id": "C",
+      "kind": "point",
+      "at": [
+       5.05,
+       12.05
+      ]
+     },
+     {
+      "id": "lamage",
+      "kind": "circle",
+      "centre": "C",
+      "radius": 3.5
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "O"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O",
+       "T"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O",
+       "T"
+      ],
+      "value": "h",
+      "id": "haut"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "T",
+       "B"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "T",
+       "B"
+      ],
+      "value": 5.05,
+      "id": "bord"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "B",
+       "C"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "B",
+       "C"
+      ],
+      "value": 5.05,
+      "id": "sous_haut"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "lamage"
+      ],
+      "value": 3.5,
+      "id": "radius_lamage"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "h": 17.1
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      0,
+      2,
+      -5.7
+     ],
+     "x": [
+      -1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      0,
+      1
+     ]
+    },
+    "h": "@hauteur_montant"
+   }
+  },
+  "support_lamage_montant": {
+   "type": "profile/extrude",
+   "label": "Lamage Ø7",
+   "in": {
+    "region": "@support_lamage_montant_esquisse.regions",
+    "height": 3,
+    "z": 1
+   }
+  },
+  "support": {
+   "type": "boolean/difference",
+   "label": "Support",
+   "in": {
+    "from": "@support_lame",
+    "minus": "@support_lamage_montant"
+   }
+  },
+  "largeur_facade": {
+   "type": "number",
+   "label": "Largeur de la façade",
+   "in": {
+    "value": 112
+   }
+  },
+  "hauteur_haute": {
+   "type": "number",
+   "label": "Hauteur au-dessus du rail",
+   "in": {
+    "value": 30
+   }
+  },
+  "epaisseur_paroi": {
+   "type": "number",
+   "label": "Épaisseur des parois",
+   "in": {
+    "value": 3
+   }
+  },
+  "facade_cote": {
+   "type": "sketch",
+   "label": "Esquisse « Façade (côté) »",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "F0",
+      "kind": "point",
+      "at": [
+       -64.511629116,
+       -32.2
+      ]
+     },
+     {
+      "id": "F1",
+      "kind": "point",
+      "at": [
+       -63.011629115999995,
+       -33.7
+      ]
+     },
+     {
+      "id": "F2",
+      "kind": "point",
+      "at": [
+       -17.511629116,
+       -33.7
+      ]
+     },
+     {
+      "id": "F3",
+      "kind": "point",
+      "at": [
+       -17.511629116,
+       -2.7
+      ]
+     },
+     {
+      "id": "F4",
+      "kind": "point",
+      "at": [
+       -41.511629116,
+       -2.7
+      ]
+     },
+     {
+      "id": "F5",
+      "kind": "point",
+      "at": [
+       -41.511629116,
+       27.3
+      ]
+     },
+     {
+      "id": "F6",
+      "kind": "point",
+      "at": [
+       -63.011629115999995,
+       27.3
+      ]
+     },
+     {
+      "id": "F7",
+      "kind": "point",
+      "at": [
+       -64.511629116,
+       25.8
+      ]
+     },
+     {
+      "id": "Fs0",
+      "kind": "segment",
+      "from": "F0",
+      "to": "F1"
+     },
+     {
+      "id": "Fs1",
+      "kind": "segment",
+      "from": "F1",
+      "to": "F2"
+     },
+     {
+      "id": "Fs2",
+      "kind": "segment",
+      "from": "F2",
+      "to": "F3"
+     },
+     {
+      "id": "Fs3",
+      "kind": "segment",
+      "from": "F3",
+      "to": "F4"
+     },
+     {
+      "id": "Fs4",
+      "kind": "segment",
+      "from": "F4",
+      "to": "F5"
+     },
+     {
+      "id": "Fs5",
+      "kind": "segment",
+      "from": "F5",
+      "to": "F6"
+     },
+     {
+      "id": "Fs6",
+      "kind": "segment",
+      "from": "F6",
+      "to": "F7"
+     },
+     {
+      "id": "Fs7",
+      "kind": "segment",
+      "from": "F7",
+      "to": "F0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "F2"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Fs1"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Fs1"
+      ],
+      "value": 45.5,
+      "id": "length_Fs1"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Fs2"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Fs2"
+      ],
+      "value": 31,
+      "id": "length_Fs2"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Fs3"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Fs3"
+      ],
+      "value": 24,
+      "id": "length_Fs3"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Fs4"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Fs4"
+      ],
+      "value": "hh",
+      "id": "length_Fs4"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Fs5"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Fs5"
+      ],
+      "value": 21.5,
+      "id": "length_Fs5"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Fs6"
+      ],
+      "value": 2.121320343559643,
+      "id": "length_Fs6"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Fs7"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Fs7"
+      ],
+      "value": "hh + 28",
+      "id": "length_Fs7"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Fs0"
+      ],
+      "value": 2.121320343559643,
+      "id": "length_Fs0"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "hh": 30
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      -200,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      1,
+      0
+     ],
+     "y": [
+      0,
+      0,
+      1
+     ]
+    },
+    "hh": "@hauteur_haute"
+   }
+  },
+  "facade_cote_prisme": {
+   "type": "profile/extrude",
+   "label": "Profil de côté, tiré en largeur",
+   "in": {
+    "region": "@facade_cote.regions",
+    "height": 250
+   }
+  },
+  "facade_dessus": {
+   "type": "sketch",
+   "label": "Esquisse « Façade (dessus) »",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "O",
+      "kind": "point",
+      "at": [
+       0,
+       -65.511629116
+      ]
+     },
+     {
+      "id": "K0",
+      "kind": "point",
+      "at": [
+       -53.5,
+       -65.511629116
+      ]
+     },
+     {
+      "id": "K1",
+      "kind": "point",
+      "at": [
+       53.5,
+       -65.511629116
+      ]
+     },
+     {
+      "id": "K2",
+      "kind": "point",
+      "at": [
+       56,
+       -63.011629115999995
+      ]
+     },
+     {
+      "id": "K3",
+      "kind": "point",
+      "at": [
+       56,
+       -16.511629116
+      ]
+     },
+     {
+      "id": "K4",
+      "kind": "point",
+      "at": [
+       -56,
+       -16.511629116
+      ]
+     },
+     {
+      "id": "K5",
+      "kind": "point",
+      "at": [
+       -56,
+       -63.011629115999995
+      ]
+     },
+     {
+      "id": "Ks0",
+      "kind": "segment",
+      "from": "K0",
+      "to": "K1"
+     },
+     {
+      "id": "Ks1",
+      "kind": "segment",
+      "from": "K1",
+      "to": "K2"
+     },
+     {
+      "id": "Ks2",
+      "kind": "segment",
+      "from": "K2",
+      "to": "K3"
+     },
+     {
+      "id": "Ks3",
+      "kind": "segment",
+      "from": "K3",
+      "to": "K4"
+     },
+     {
+      "id": "Ks4",
+      "kind": "segment",
+      "from": "K4",
+      "to": "K5"
+     },
+     {
+      "id": "Ks5",
+      "kind": "segment",
+      "from": "K5",
+      "to": "K0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "O"
+      ]
+     },
+     {
+      "kind": "midpoint",
+      "of": [
+       "O",
+       "Ks0"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Ks0"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ks0"
+      ],
+      "value": "w - 5",
+      "id": "length_Ks0"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ks1"
+      ],
+      "value": 3.5355339059327378,
+      "id": "length_Ks1"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ks5"
+      ],
+      "value": 3.5355339059327378,
+      "id": "length_Ks5"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Ks2"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Ks4"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ks2"
+      ],
+      "value": 46.5,
+      "id": "length_Ks2"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ks4"
+      ],
+      "value": 46.5,
+      "id": "length_Ks4"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Ks3"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ks3"
+      ],
+      "value": "w",
+      "id": "length_Ks3"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "w": 112
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      -70.1,
+      0,
+      -40
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      1,
+      0
+     ]
+    },
+    "w": "@largeur_facade"
+   }
+  },
+  "facade_dessus_prisme": {
+   "type": "profile/extrude",
+   "label": "Plan, tiré en hauteur",
+   "in": {
+    "region": "@facade_dessus.regions",
+    "height": 100
+   }
+  },
+  "facade_bloc": {
+   "type": "boolean/intersection",
+   "label": "Volume plein",
+   "in": {
+    "a": "@facade_cote_prisme",
+    "b": "@facade_dessus_prisme"
+   }
+  },
+  "facade_creux_cote": {
+   "type": "sketch",
+   "label": "Esquisse du creux, de côté",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "O",
+      "kind": "point",
+      "at": [
+       -16.511629116,
+       -33.7
+      ]
+     },
+     {
+      "id": "R0",
+      "kind": "point",
+      "at": [
+       -61.511629115999995,
+       -30.7
+      ]
+     },
+     {
+      "id": "R1",
+      "kind": "point",
+      "at": [
+       -16.511629116,
+       -30.7
+      ]
+     },
+     {
+      "id": "R2",
+      "kind": "point",
+      "at": [
+       -16.511629116,
+       24.3
+      ]
+     },
+     {
+      "id": "R3",
+      "kind": "point",
+      "at": [
+       -61.511629115999995,
+       24.3
+      ]
+     },
+     {
+      "id": "Rs0",
+      "kind": "segment",
+      "from": "R0",
+      "to": "R1"
+     },
+     {
+      "id": "Rs1",
+      "kind": "segment",
+      "from": "R1",
+      "to": "R2"
+     },
+     {
+      "id": "Rs2",
+      "kind": "segment",
+      "from": "R2",
+      "to": "R3"
+     },
+     {
+      "id": "Rs3",
+      "kind": "segment",
+      "from": "R3",
+      "to": "R0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "O"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O",
+       "R1"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O",
+       "R1"
+      ],
+      "value": "t",
+      "id": "plancher"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Rs0"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Rs0"
+      ],
+      "value": "48 - t",
+      "id": "length_Rs0"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Rs1"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Rs1"
+      ],
+      "value": "hh + 31 - 2*t",
+      "id": "length_Rs1"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Rs2"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Rs3"
+      ]
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "t": 3,
+     "hh": 30
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      -200,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      1,
+      0
+     ],
+     "y": [
+      0,
+      0,
+      1
+     ]
+    },
+    "t": "@epaisseur_paroi",
+    "hh": "@hauteur_haute"
+   }
+  },
+  "facade_creux_cote_prisme": {
+   "type": "profile/extrude",
+   "label": "Creux de côté, tiré en largeur",
+   "in": {
+    "region": "@facade_creux_cote.regions",
+    "height": 250
+   }
+  },
+  "facade_creux_dessus": {
+   "type": "sketch",
+   "label": "Esquisse du creux, en plan",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "O",
+      "kind": "point",
+      "at": [
+       0,
+       -16.511629116
+      ]
+     },
+     {
+      "id": "Q0",
+      "kind": "point",
+      "at": [
+       -53,
+       -61.511629115999995
+      ]
+     },
+     {
+      "id": "Q1",
+      "kind": "point",
+      "at": [
+       53,
+       -61.511629115999995
+      ]
+     },
+     {
+      "id": "Q2",
+      "kind": "point",
+      "at": [
+       53,
+       -16.511629116
+      ]
+     },
+     {
+      "id": "Q3",
+      "kind": "point",
+      "at": [
+       -53,
+       -16.511629116
+      ]
+     },
+     {
+      "id": "Qs0",
+      "kind": "segment",
+      "from": "Q0",
+      "to": "Q1"
+     },
+     {
+      "id": "Qs1",
+      "kind": "segment",
+      "from": "Q1",
+      "to": "Q2"
+     },
+     {
+      "id": "Qs2",
+      "kind": "segment",
+      "from": "Q2",
+      "to": "Q3"
+     },
+     {
+      "id": "Qs3",
+      "kind": "segment",
+      "from": "Q3",
+      "to": "Q0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "O"
+      ]
+     },
+     {
+      "kind": "midpoint",
+      "of": [
+       "O",
+       "Qs2"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Qs2"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Qs2"
+      ],
+      "value": "w - 2*t",
+      "id": "length_Qs2"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Qs1"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Qs1"
+      ],
+      "value": "48 - t",
+      "id": "length_Qs1"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Qs0"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Qs3"
+      ]
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "w": 112,
+     "t": 3
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      -70.1,
+      0,
+      -40
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      1,
+      0
+     ]
+    },
+    "w": "@largeur_facade",
+    "t": "@epaisseur_paroi"
+   }
+  },
+  "facade_creux_dessus_prisme": {
+   "type": "profile/extrude",
+   "label": "Creux en plan, tiré en hauteur",
+   "in": {
+    "region": "@facade_creux_dessus.regions",
+    "height": 100
+   }
+  },
+  "facade_creux": {
+   "type": "boolean/intersection",
+   "label": "Creux",
+   "in": {
+    "a": "@facade_creux_cote_prisme",
+    "b": "@facade_creux_dessus_prisme"
+   }
+  },
+  "facade_coque": {
+   "type": "boolean/difference",
+   "label": "Coque",
+   "in": {
+    "from": "@facade_bloc",
+    "minus": "@facade_creux"
+   }
+  },
+  "facade_rail_esquisse": {
+   "type": "sketch",
+   "label": "Esquisse du rail et de sa rainure en T",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "O",
+      "kind": "point",
+      "at": [
+       -70.1,
+       -5.7
+      ]
+     },
+     {
+      "id": "B0",
+      "kind": "point",
+      "at": [
+       -83.6,
+       -7.2
+      ]
+     },
+     {
+      "id": "B1",
+      "kind": "point",
+      "at": [
+       -56.6,
+       -7.2
+      ]
+     },
+     {
+      "id": "B2",
+      "kind": "point",
+      "at": [
+       -56.6,
+       -2.7
+      ]
+     },
+     {
+      "id": "N7",
+      "kind": "point",
+      "at": [
+       -59.6,
+       -2.7
+      ]
+     },
+     {
+      "id": "N6",
+      "kind": "point",
+      "at": [
+       -59.6,
+       -4.2
+      ]
+     },
+     {
+      "id": "N5",
+      "kind": "point",
+      "at": [
+       -58.1,
+       -4.2
+      ]
+     },
+     {
+      "id": "N4",
+      "kind": "point",
+      "at": [
+       -58.1,
+       -5.7
+      ]
+     },
+     {
+      "id": "N3",
+      "kind": "point",
+      "at": [
+       -82.1,
+       -5.7
+      ]
+     },
+     {
+      "id": "N2",
+      "kind": "point",
+      "at": [
+       -82.1,
+       -4.2
+      ]
+     },
+     {
+      "id": "N1",
+      "kind": "point",
+      "at": [
+       -80.6,
+       -4.2
+      ]
+     },
+     {
+      "id": "N0",
+      "kind": "point",
+      "at": [
+       -80.6,
+       -2.7
+      ]
+     },
+     {
+      "id": "B11",
+      "kind": "point",
+      "at": [
+       -83.6,
+       -2.7
+      ]
+     },
+     {
+      "id": "Bs0",
+      "kind": "segment",
+      "from": "B0",
+      "to": "B1"
+     },
+     {
+      "id": "Bs1",
+      "kind": "segment",
+      "from": "B1",
+      "to": "B2"
+     },
+     {
+      "id": "Bs2",
+      "kind": "segment",
+      "from": "B2",
+      "to": "N7"
+     },
+     {
+      "id": "Bs3",
+      "kind": "segment",
+      "from": "N7",
+      "to": "N6"
+     },
+     {
+      "id": "Bs4",
+      "kind": "segment",
+      "from": "N6",
+      "to": "N5"
+     },
+     {
+      "id": "Bs5",
+      "kind": "segment",
+      "from": "N5",
+      "to": "N4"
+     },
+     {
+      "id": "Bs6",
+      "kind": "segment",
+      "from": "N4",
+      "to": "N3"
+     },
+     {
+      "id": "Bs7",
+      "kind": "segment",
+      "from": "N3",
+      "to": "N2"
+     },
+     {
+      "id": "Bs8",
+      "kind": "segment",
+      "from": "N2",
+      "to": "N1"
+     },
+     {
+      "id": "Bs9",
+      "kind": "segment",
+      "from": "N1",
+      "to": "N0"
+     },
+     {
+      "id": "Bs10",
+      "kind": "segment",
+      "from": "N0",
+      "to": "B11"
+     },
+     {
+      "id": "Bs11",
+      "kind": "segment",
+      "from": "B11",
+      "to": "B0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "O"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "B0"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "B1"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "B2"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "B11"
+      ]
+     },
+     {
+      "kind": "midpoint",
+      "of": [
+       "O",
+       "Bs6"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Bs6"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Bs6"
+      ],
+      "value": "r",
+      "id": "length_Bs6"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Bs5"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Bs5"
+      ],
+      "value": 1.5,
+      "id": "length_Bs5"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Bs7"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Bs7"
+      ],
+      "value": 1.5,
+      "id": "length_Bs7"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Bs4"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Bs4"
+      ],
+      "value": "ep",
+      "id": "length_Bs4"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Bs8"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Bs8"
+      ],
+      "value": "ep",
+      "id": "length_Bs8"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Bs3"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Bs9"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Bs2"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Bs10"
+      ]
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "r": 24,
+     "ep": 1.5
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      0,
+      -21.511629116,
+      0
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      0,
+      1
+     ]
+    },
+    "r": "@largeur_rail",
+    "ep": "@epaulement"
+   }
+  },
+  "facade_rail": {
+   "type": "profile/extrude",
+   "label": "Rail, jusque dans la paroi avant",
+   "in": {
+    "region": "@facade_rail_esquisse.regions",
+    "height": 42.5
+   }
+  },
+  "facade_voile_longueur": {
+   "type": "math/sub",
+   "label": "Jusqu’à la paroi avant",
+   "in": {
+    "a": 43,
+    "b": "@epaisseur_paroi"
+   }
+  },
+  "facade_voile_esquisse": {
+   "type": "sketch",
+   "label": "Esquisse du voile sous le rail",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "W0",
+      "kind": "point",
+      "at": [
+       -56.620020607,
+       -7.2
+      ]
+     },
+     {
+      "id": "W1",
+      "kind": "point",
+      "at": [
+       -56.676257886,
+       -7.383916079
+      ]
+     },
+     {
+      "id": "W2",
+      "kind": "point",
+      "at": [
+       -65.023742114,
+       -27.516083921
+      ]
+     },
+     {
+      "id": "W3",
+      "kind": "point",
+      "at": [
+       -65.1,
+       -27.899098944
+      ]
+     },
+     {
+      "id": "W4",
+      "kind": "point",
+      "at": [
+       -65.1,
+       -33.2
+      ]
+     },
+     {
+      "id": "W5",
+      "kind": "point",
+      "at": [
+       -75.1,
+       -33.2
+      ]
+     },
+     {
+      "id": "W6",
+      "kind": "point",
+      "at": [
+       -75.1,
+       -27.899098944
+      ]
+     },
+     {
+      "id": "W7",
+      "kind": "point",
+      "at": [
+       -75.176257886,
+       -27.516083921
+      ]
+     },
+     {
+      "id": "W8",
+      "kind": "point",
+      "at": [
+       -83.523742114,
+       -7.383916079
+      ]
+     },
+     {
+      "id": "W9",
+      "kind": "point",
+      "at": [
+       -83.579979393,
+       -7.2
+      ]
+     },
+     {
+      "id": "Wc0",
+      "kind": "point",
+      "at": [
+       -57.6,
+       -7.000901056
+      ]
+     },
+     {
+      "id": "Wc2",
+      "kind": "point",
+      "at": [
+       -64.1,
+       -27.899098944
+      ]
+     },
+     {
+      "id": "Wc6",
+      "kind": "point",
+      "at": [
+       -76.1,
+       -27.899098944
+      ]
+     },
+     {
+      "id": "Wc8",
+      "kind": "point",
+      "at": [
+       -82.6,
+       -7.000901056
+      ]
+     },
+     {
+      "id": "V0",
+      "kind": "point",
+      "at": [
+       -76.114063166,
+       -10.2
+      ]
+     },
+     {
+      "id": "V1",
+      "kind": "point",
+      "at": [
+       -64.085936834,
+       -10.2
+      ]
+     },
+     {
+      "id": "V2",
+      "kind": "point",
+      "at": [
+       -62.238452607,
+       -12.966030045
+      ]
+     },
+     {
+      "id": "V3",
+      "kind": "point",
+      "at": [
+       -66.592111144,
+       -23.466030045
+      ]
+     },
+     {
+      "id": "V4",
+      "kind": "point",
+      "at": [
+       -68.439595371,
+       -24.7
+      ]
+     },
+     {
+      "id": "V5",
+      "kind": "point",
+      "at": [
+       -71.760404629,
+       -24.7
+      ]
+     },
+     {
+      "id": "V6",
+      "kind": "point",
+      "at": [
+       -73.607888856,
+       -23.466030045
+      ]
+     },
+     {
+      "id": "V7",
+      "kind": "point",
+      "at": [
+       -77.961547393,
+       -12.966030045
+      ]
+     },
+     {
+      "id": "Vc1",
+      "kind": "point",
+      "at": [
+       -64.085936834,
+       -12.2
+      ]
+     },
+     {
+      "id": "Vc3",
+      "kind": "point",
+      "at": [
+       -68.439595371,
+       -22.7
+      ]
+     },
+     {
+      "id": "Vc5",
+      "kind": "point",
+      "at": [
+       -71.760404629,
+       -22.7
+      ]
+     },
+     {
+      "id": "Vc7",
+      "kind": "point",
+      "at": [
+       -76.114063166,
+       -12.2
+      ]
+     },
+     {
+      "id": "Ws1",
+      "kind": "segment",
+      "from": "W1",
+      "to": "W2"
+     },
+     {
+      "id": "Ws3",
+      "kind": "segment",
+      "from": "W3",
+      "to": "W4"
+     },
+     {
+      "id": "Ws4",
+      "kind": "segment",
+      "from": "W4",
+      "to": "W5"
+     },
+     {
+      "id": "Ws5",
+      "kind": "segment",
+      "from": "W5",
+      "to": "W6"
+     },
+     {
+      "id": "Ws7",
+      "kind": "segment",
+      "from": "W7",
+      "to": "W8"
+     },
+     {
+      "id": "Ws9",
+      "kind": "segment",
+      "from": "W9",
+      "to": "W0"
+     },
+     {
+      "id": "Vs0",
+      "kind": "segment",
+      "from": "V0",
+      "to": "V1"
+     },
+     {
+      "id": "Vs2",
+      "kind": "segment",
+      "from": "V2",
+      "to": "V3"
+     },
+     {
+      "id": "Vs4",
+      "kind": "segment",
+      "from": "V4",
+      "to": "V5"
+     },
+     {
+      "id": "Vs6",
+      "kind": "segment",
+      "from": "V6",
+      "to": "V7"
+     },
+     {
+      "id": "Wa0",
+      "kind": "arc",
+      "centre": "Wc0",
+      "from": "W1",
+      "to": "W0"
+     },
+     {
+      "id": "Wa2",
+      "kind": "arc",
+      "centre": "Wc2",
+      "from": "W2",
+      "to": "W3"
+     },
+     {
+      "id": "Wa6",
+      "kind": "arc",
+      "centre": "Wc6",
+      "from": "W6",
+      "to": "W7"
+     },
+     {
+      "id": "Wa8",
+      "kind": "arc",
+      "centre": "Wc8",
+      "from": "W9",
+      "to": "W8"
+     },
+     {
+      "id": "Va1",
+      "kind": "arc",
+      "centre": "Vc1",
+      "from": "V2",
+      "to": "V1"
+     },
+     {
+      "id": "Va3",
+      "kind": "arc",
+      "centre": "Vc3",
+      "from": "V4",
+      "to": "V3"
+     },
+     {
+      "id": "Va5",
+      "kind": "arc",
+      "centre": "Vc5",
+      "from": "V6",
+      "to": "V5"
+     },
+     {
+      "id": "Va7",
+      "kind": "arc",
+      "centre": "Vc7",
+      "from": "V0",
+      "to": "V7"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "W0"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W1"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W2"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W3"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W4"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W5"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W6"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W7"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W8"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "W9"
+      ]
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Wa0"
+      ],
+      "value": 1,
+      "id": "radius_Wa0"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Wa2"
+      ],
+      "value": 1,
+      "id": "radius_Wa2"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Wa6"
+      ],
+      "value": 1,
+      "id": "radius_Wa6"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Wa8"
+      ],
+      "value": 1,
+      "id": "radius_Wa8"
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V0"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V1"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V2"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V3"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V4"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V5"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V6"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "V7"
+      ]
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Va1"
+      ],
+      "value": 2,
+      "id": "radius_Va1"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Va3"
+      ],
+      "value": 2,
+      "id": "radius_Va3"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Va5"
+      ],
+      "value": 2,
+      "id": "radius_Va5"
+     },
+     {
+      "kind": "radius",
+      "of": [
+       "Va7"
+      ],
+      "value": 2,
+      "id": "radius_Va7"
+     }
+    ],
+    "requireFull": true
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      0,
+      -21.511629116,
+      0
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  "facade_voile": {
+   "type": "profile/extrude",
+   "label": "Voile, jusqu’à la paroi avant",
+   "in": {
+    "region": "@facade_voile_esquisse.regions",
+    "height": "@facade_voile_longueur"
+   }
+  },
+  "facade_avec_rail": {
+   "type": "boolean/union",
+   "label": "Coque + rail",
+   "in": {
+    "a": "@facade_coque",
+    "b": "@facade_rail"
+   }
+  },
+  "facade_avec_voile": {
+   "type": "boolean/union",
+   "label": "+ voile",
+   "in": {
+    "a": "@facade_avec_rail",
+    "b": "@facade_voile"
+   }
+  },
+  "facade_entree_esquisse": {
+   "type": "sketch",
+   "label": "Esquisse de l’entrée et des chanfreins à 40°",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "O",
+      "kind": "point",
+      "at": [
+       0,
+       4
+      ]
+     },
+     {
+      "id": "E0",
+      "kind": "point",
+      "at": [
+       -13.5,
+       4
+      ]
+     },
+     {
+      "id": "E1",
+      "kind": "point",
+      "at": [
+       13.5,
+       4
+      ]
+     },
+     {
+      "id": "E2",
+      "kind": "point",
+      "at": [
+       13.5,
+       0
+      ]
+     },
+     {
+      "id": "E3",
+      "kind": "point",
+      "at": [
+       12,
+       0
+      ]
+     },
+     {
+      "id": "E4",
+      "kind": "point",
+      "at": [
+       10.5,
+       -1.78763
+      ]
+     },
+     {
+      "id": "E5",
+      "kind": "point",
+      "at": [
+       -10.5,
+       -1.78763
+      ]
+     },
+     {
+      "id": "E6",
+      "kind": "point",
+      "at": [
+       -12,
+       0
+      ]
+     },
+     {
+      "id": "E7",
+      "kind": "point",
+      "at": [
+       -13.5,
+       0
+      ]
+     },
+     {
+      "id": "Es0",
+      "kind": "segment",
+      "from": "E0",
+      "to": "E1"
+     },
+     {
+      "id": "Es1",
+      "kind": "segment",
+      "from": "E1",
+      "to": "E2"
+     },
+     {
+      "id": "Es2",
+      "kind": "segment",
+      "from": "E2",
+      "to": "E3"
+     },
+     {
+      "id": "Es3",
+      "kind": "segment",
+      "from": "E3",
+      "to": "E4"
+     },
+     {
+      "id": "Es4",
+      "kind": "segment",
+      "from": "E4",
+      "to": "E5"
+     },
+     {
+      "id": "Es5",
+      "kind": "segment",
+      "from": "E5",
+      "to": "E6"
+     },
+     {
+      "id": "Es6",
+      "kind": "segment",
+      "from": "E6",
+      "to": "E7"
+     },
+     {
+      "id": "Es7",
+      "kind": "segment",
+      "from": "E7",
+      "to": "E0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "O"
+      ]
+     },
+     {
+      "kind": "midpoint",
+      "of": [
+       "O",
+       "Es0"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Es0"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Es0"
+      ],
+      "value": 27,
+      "id": "length_Es0"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Es1"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Es1"
+      ],
+      "value": 4,
+      "id": "length_Es1"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Es7"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Es7"
+      ],
+      "value": 4,
+      "id": "length_Es7"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Es2"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Es2"
+      ],
+      "value": "13.5 - r/2",
+      "id": "length_Es2"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Es6"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Es6"
+      ],
+      "value": "13.5 - r/2",
+      "id": "length_Es6"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Es4"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Es4"
+      ],
+      "value": "r - 2*ep",
+      "id": "length_Es4"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Es3"
+      ],
+      "value": "ep / sin(40 * pi / 180)",
+      "id": "length_Es3"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Es5"
+      ],
+      "value": "ep / sin(40 * pi / 180)",
+      "id": "length_Es5"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "r": 24,
+     "ep": 1.5
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      -70.1,
+      -24.511629116,
+      -5.7
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      1,
+      0
+     ]
+    },
+    "r": "@largeur_rail",
+    "ep": "@epaulement"
+   }
+  },
+  "facade_entree": {
+   "type": "profile/extrude",
+   "label": "Entrée",
+   "in": {
+    "region": "@facade_entree_esquisse.regions",
+    "height": 4
+   }
+  },
+  "facade_entree_coupe": {
+   "type": "boolean/difference",
+   "label": "− entrée",
+   "in": {
+    "from": "@facade_avec_voile",
+    "minus": "@facade_entree"
+   }
+  },
+  "facade_fenetre_esquisse": {
+   "type": "sketch",
+   "label": "Esquisse4 : la fenêtre",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "X0",
+      "kind": "point",
+      "at": [
+       27.128813001,
+       10.095958755804398
+      ]
+     },
+     {
+      "id": "X1",
+      "kind": "point",
+      "at": [
+       27.128813001,
+       13.025321256789718
+      ]
+     },
+     {
+      "id": "X2",
+      "kind": "point",
+      "at": [
+       30.664131751,
+       16.56064000642725
+      ]
+     },
+     {
+      "id": "X3",
+      "kind": "point",
+      "at": [
+       37.128813001,
+       16.56064000642725
+      ]
+     },
+     {
+      "id": "X4",
+      "kind": "point",
+      "at": [
+       37.128813001,
+       6.560640005783849
+      ]
+     },
+     {
+      "id": "X5",
+      "kind": "point",
+      "at": [
+       30.664131751,
+       6.560640005783849
+      ]
+     },
+     {
+      "id": "Xs0",
+      "kind": "segment",
+      "from": "X0",
+      "to": "X1"
+     },
+     {
+      "id": "Xs1",
+      "kind": "segment",
+      "from": "X1",
+      "to": "X2"
+     },
+     {
+      "id": "Xs2",
+      "kind": "segment",
+      "from": "X2",
+      "to": "X3"
+     },
+     {
+      "id": "Xs3",
+      "kind": "segment",
+      "from": "X3",
+      "to": "X4"
+     },
+     {
+      "id": "Xs4",
+      "kind": "segment",
+      "from": "X4",
+      "to": "X5"
+     },
+     {
+      "id": "Xs5",
+      "kind": "segment",
+      "from": "X5",
+      "to": "X0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "X0"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "X1"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "X2"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "X3"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "X4"
+      ]
+     },
+     {
+      "kind": "fixed",
+      "of": [
+       "X5"
+      ]
+     }
+    ],
+    "requireFull": true
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      -64.10000000044182,
+      0,
+      -27.899098943732902
+     ],
+     "x": [
+      0,
+      -1,
+      0
+     ],
+     "y": [
+      0.38301502273290106,
+      0,
+      0.9237421135581703
+     ]
+    }
+   }
+  },
+  "facade_fenetre": {
+   "type": "profile/extrude",
+   "label": "Fenêtre, 3,01 de profondeur",
+   "in": {
+    "region": "@facade_fenetre_esquisse.regions",
+    "height": 4.01
+   }
+  },
+  "facade_fenetre_coupe": {
+   "type": "boolean/difference",
+   "label": "− fenêtre",
+   "in": {
+    "from": "@facade_entree_coupe",
+    "minus": "@facade_fenetre"
+   }
+  },
+  "facade_logo_esquisse": {
+   "type": "sketch",
+   "label": "Esquisse du logo makers’ lab",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "Z",
+      "kind": "point",
+      "at": [
+       -100,
+       0
+      ]
+     },
+     {
+      "id": "A",
+      "kind": "point",
+      "at": [
+       10,
+       0
+      ]
+     },
+     {
+      "id": "O0",
+      "kind": "point",
+      "at": [
+       29.94473425,
+       -23.403920454
+      ]
+     },
+     {
+      "id": "O0h",
+      "kind": "point",
+      "at": [
+       29.94473425,
+       0
+      ]
+     },
+     {
+      "id": "O1",
+      "kind": "point",
+      "at": [
+       29.94473425,
+       -10.884844888
+      ]
+     },
+     {
+      "id": "O1h",
+      "kind": "point",
+      "at": [
+       29.94473425,
+       0
+      ]
+     },
+     {
+      "id": "O2",
+      "kind": "point",
+      "at": [
+       25.772126842,
+       -13.617714724
+      ]
+     },
+     {
+      "id": "O2h",
+      "kind": "point",
+      "at": [
+       25.772126842,
+       0
+      ]
+     },
+     {
+      "id": "O3",
+      "kind": "point",
+      "at": [
+       25.772126842,
+       -10.884844888
+      ]
+     },
+     {
+      "id": "O3h",
+      "kind": "point",
+      "at": [
+       25.772126842,
+       0
+      ]
+     },
+     {
+      "id": "O4",
+      "kind": "point",
+      "at": [
+       21.597848516,
+       -13.617714724
+      ]
+     },
+     {
+      "id": "O4h",
+      "kind": "point",
+      "at": [
+       21.597848516,
+       0
+      ]
+     },
+     {
+      "id": "O5",
+      "kind": "point",
+      "at": [
+       21.597848516,
+       -10.884844888
+      ]
+     },
+     {
+      "id": "O5h",
+      "kind": "point",
+      "at": [
+       21.597848516,
+       0
+      ]
+     },
+     {
+      "id": "O6",
+      "kind": "point",
+      "at": [
+       17.427747229,
+       -13.617714724
+      ]
+     },
+     {
+      "id": "O6h",
+      "kind": "point",
+      "at": [
+       17.427747229,
+       0
+      ]
+     },
+     {
+      "id": "O7",
+      "kind": "point",
+      "at": [
+       17.427747229,
+       -23.403920454
+      ]
+     },
+     {
+      "id": "O7h",
+      "kind": "point",
+      "at": [
+       17.427747229,
+       0
+      ]
+     },
+     {
+      "id": "I0",
+      "kind": "point",
+      "at": [
+       29.44473425,
+       -11.810019182
+      ]
+     },
+     {
+      "id": "I0h",
+      "kind": "point",
+      "at": [
+       29.44473425,
+       0
+      ]
+     },
+     {
+      "id": "I1",
+      "kind": "point",
+      "at": [
+       29.44473425,
+       -22.903920454
+      ]
+     },
+     {
+      "id": "I1h",
+      "kind": "point",
+      "at": [
+       29.44473425,
+       0
+      ]
+     },
+     {
+      "id": "I2",
+      "kind": "point",
+      "at": [
+       17.927747229,
+       -22.903920454
+      ]
+     },
+     {
+      "id": "I2h",
+      "kind": "point",
+      "at": [
+       17.927747229,
+       0
+      ]
+     },
+     {
+      "id": "I3",
+      "kind": "point",
+      "at": [
+       17.927747229,
+       -13.887845125
+      ]
+     },
+     {
+      "id": "I3h",
+      "kind": "point",
+      "at": [
+       17.927747229,
+       0
+      ]
+     },
+     {
+      "id": "I4",
+      "kind": "point",
+      "at": [
+       21.097848516,
+       -11.81032384
+      ]
+     },
+     {
+      "id": "I4h",
+      "kind": "point",
+      "at": [
+       21.097848516,
+       0
+      ]
+     },
+     {
+      "id": "I5",
+      "kind": "point",
+      "at": [
+       21.097848516,
+       -14.542686121
+      ]
+     },
+     {
+      "id": "I5h",
+      "kind": "point",
+      "at": [
+       21.097848516,
+       0
+      ]
+     },
+     {
+      "id": "I6",
+      "kind": "point",
+      "at": [
+       25.272126842,
+       -11.809816285
+      ]
+     },
+     {
+      "id": "I6h",
+      "kind": "point",
+      "at": [
+       25.272126842,
+       0
+      ]
+     },
+     {
+      "id": "I7",
+      "kind": "point",
+      "at": [
+       25.272126842,
+       -14.542889018
+      ]
+     },
+     {
+      "id": "I7h",
+      "kind": "point",
+      "at": [
+       25.272126842,
+       0
+      ]
+     },
+     {
+      "id": "Os0",
+      "kind": "segment",
+      "from": "O0",
+      "to": "O1"
+     },
+     {
+      "id": "Os1",
+      "kind": "segment",
+      "from": "O1",
+      "to": "O2"
+     },
+     {
+      "id": "Os2",
+      "kind": "segment",
+      "from": "O2",
+      "to": "O3"
+     },
+     {
+      "id": "Os3",
+      "kind": "segment",
+      "from": "O3",
+      "to": "O4"
+     },
+     {
+      "id": "Os4",
+      "kind": "segment",
+      "from": "O4",
+      "to": "O5"
+     },
+     {
+      "id": "Os5",
+      "kind": "segment",
+      "from": "O5",
+      "to": "O6"
+     },
+     {
+      "id": "Os6",
+      "kind": "segment",
+      "from": "O6",
+      "to": "O7"
+     },
+     {
+      "id": "Os7",
+      "kind": "segment",
+      "from": "O7",
+      "to": "O0"
+     },
+     {
+      "id": "Is0",
+      "kind": "segment",
+      "from": "I0",
+      "to": "I1"
+     },
+     {
+      "id": "Is1",
+      "kind": "segment",
+      "from": "I1",
+      "to": "I2"
+     },
+     {
+      "id": "Is2",
+      "kind": "segment",
+      "from": "I2",
+      "to": "I3"
+     },
+     {
+      "id": "Is3",
+      "kind": "segment",
+      "from": "I3",
+      "to": "I4"
+     },
+     {
+      "id": "Is4",
+      "kind": "segment",
+      "from": "I4",
+      "to": "I5"
+     },
+     {
+      "id": "Is5",
+      "kind": "segment",
+      "from": "I5",
+      "to": "I6"
+     },
+     {
+      "id": "Is6",
+      "kind": "segment",
+      "from": "I6",
+      "to": "I7"
+     },
+     {
+      "id": "Is7",
+      "kind": "segment",
+      "from": "I7",
+      "to": "I0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "Z"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Z",
+       "A"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "Z",
+       "A"
+      ],
+      "value": "166 - w/2",
+      "id": "ancre"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "O0h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "O0h"
+      ],
+      "value": 19.94473425,
+      "id": "O0_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O0h",
+       "O0"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O0h",
+       "O0"
+      ],
+      "value": 23.403920454,
+      "id": "O0_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "O1h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "O1h"
+      ],
+      "value": 19.94473425,
+      "id": "O1_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O1h",
+       "O1"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O1h",
+       "O1"
+      ],
+      "value": 10.884844888,
+      "id": "O1_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "O2h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "O2h"
+      ],
+      "value": 15.772126841999999,
+      "id": "O2_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O2h",
+       "O2"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O2h",
+       "O2"
+      ],
+      "value": 13.617714724,
+      "id": "O2_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "O3h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "O3h"
+      ],
+      "value": 15.772126841999999,
+      "id": "O3_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O3h",
+       "O3"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O3h",
+       "O3"
+      ],
+      "value": 10.884844888,
+      "id": "O3_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "O4h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "O4h"
+      ],
+      "value": 11.597848515999999,
+      "id": "O4_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O4h",
+       "O4"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O4h",
+       "O4"
+      ],
+      "value": 13.617714724,
+      "id": "O4_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "O5h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "O5h"
+      ],
+      "value": 11.597848515999999,
+      "id": "O5_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O5h",
+       "O5"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O5h",
+       "O5"
+      ],
+      "value": 10.884844888,
+      "id": "O5_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "O6h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "O6h"
+      ],
+      "value": 7.427747229000001,
+      "id": "O6_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O6h",
+       "O6"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O6h",
+       "O6"
+      ],
+      "value": 13.617714724,
+      "id": "O6_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "O7h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "O7h"
+      ],
+      "value": 7.427747229000001,
+      "id": "O7_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "O7h",
+       "O7"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "O7h",
+       "O7"
+      ],
+      "value": 23.403920454,
+      "id": "O7_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "I0h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "I0h"
+      ],
+      "value": 19.44473425,
+      "id": "I0_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "I0h",
+       "I0"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "I0h",
+       "I0"
+      ],
+      "value": 11.810019182,
+      "id": "I0_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "I1h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "I1h"
+      ],
+      "value": 19.44473425,
+      "id": "I1_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "I1h",
+       "I1"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "I1h",
+       "I1"
+      ],
+      "value": 22.903920454,
+      "id": "I1_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "I2h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "I2h"
+      ],
+      "value": 7.927747229000001,
+      "id": "I2_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "I2h",
+       "I2"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "I2h",
+       "I2"
+      ],
+      "value": 22.903920454,
+      "id": "I2_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "I3h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "I3h"
+      ],
+      "value": 7.927747229000001,
+      "id": "I3_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "I3h",
+       "I3"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "I3h",
+       "I3"
+      ],
+      "value": 13.887845125,
+      "id": "I3_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "I4h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "I4h"
+      ],
+      "value": 11.097848515999999,
+      "id": "I4_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "I4h",
+       "I4"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "I4h",
+       "I4"
+      ],
+      "value": 11.81032384,
+      "id": "I4_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "I5h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "I5h"
+      ],
+      "value": 11.097848515999999,
+      "id": "I5_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "I5h",
+       "I5"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "I5h",
+       "I5"
+      ],
+      "value": 14.542686121,
+      "id": "I5_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "I6h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "I6h"
+      ],
+      "value": 15.272126841999999,
+      "id": "I6_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "I6h",
+       "I6"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "I6h",
+       "I6"
+      ],
+      "value": 11.809816285,
+      "id": "I6_dv"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "A",
+       "I7h"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "A",
+       "I7h"
+      ],
+      "value": 15.272126841999999,
+      "id": "I7_du"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "I7h",
+       "I7"
+      ]
+     },
+     {
+      "kind": "distance",
+      "of": [
+       "I7h",
+       "I7"
+      ],
+      "value": 14.542889018,
+      "id": "I7_dv"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "w": 112
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      0,
+      -65.511629116,
+      0
+     ],
+     "x": [
+      -1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      0,
+      1
+     ]
+    },
+    "w": "@largeur_facade"
+   }
+  },
+  "facade_logo": {
+   "type": "profile/extrude",
+   "label": "Rainure du logo",
+   "in": {
+    "region": "@facade_logo_esquisse.regions",
+    "height": 1.5
+   }
+  },
+  "facade": {
+   "type": "boolean/difference",
+   "label": "Façade",
+   "in": {
+    "from": "@facade_fenetre_coupe",
+    "minus": "@facade_logo"
+   }
+  },
+  "longueur_attache": {
+   "type": "number",
+   "label": "Longueur de l'attache",
+   "in": {
+    "value": 28.5
+   }
+  },
+  "attache_section": {
+   "type": "sketch",
+   "label": "Esquisse « Attache mâle » : la section",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "O",
+      "kind": "point",
+      "at": [
+       0,
+       0
+      ]
+     },
+     {
+      "id": "P0",
+      "kind": "point",
+      "at": [
+       -11.83,
+       0
+      ]
+     },
+     {
+      "id": "P1",
+      "kind": "point",
+      "at": [
+       11.83,
+       0
+      ]
+     },
+     {
+      "id": "P2",
+      "kind": "point",
+      "at": [
+       11.83,
+       1.33
+      ]
+     },
+     {
+      "id": "P3",
+      "kind": "point",
+      "at": [
+       10.33,
+       1.33
+      ]
+     },
+     {
+      "id": "P4",
+      "kind": "point",
+      "at": [
+       10.33,
+       3
+      ]
+     },
+     {
+      "id": "P5",
+      "kind": "point",
+      "at": [
+       -10.33,
+       3
+      ]
+     },
+     {
+      "id": "P6",
+      "kind": "point",
+      "at": [
+       -10.33,
+       1.33
+      ]
+     },
+     {
+      "id": "P7",
+      "kind": "point",
+      "at": [
+       -11.83,
+       1.33
+      ]
+     },
+     {
+      "id": "Ps0",
+      "kind": "segment",
+      "from": "P0",
+      "to": "P1"
+     },
+     {
+      "id": "Ps1",
+      "kind": "segment",
+      "from": "P1",
+      "to": "P2"
+     },
+     {
+      "id": "Ps2",
+      "kind": "segment",
+      "from": "P2",
+      "to": "P3"
+     },
+     {
+      "id": "Ps3",
+      "kind": "segment",
+      "from": "P3",
+      "to": "P4"
+     },
+     {
+      "id": "Ps4",
+      "kind": "segment",
+      "from": "P4",
+      "to": "P5"
+     },
+     {
+      "id": "Ps5",
+      "kind": "segment",
+      "from": "P5",
+      "to": "P6"
+     },
+     {
+      "id": "Ps6",
+      "kind": "segment",
+      "from": "P6",
+      "to": "P7"
+     },
+     {
+      "id": "Ps7",
+      "kind": "segment",
+      "from": "P7",
+      "to": "P0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "O"
+      ]
+     },
+     {
+      "kind": "midpoint",
+      "of": [
+       "O",
+       "Ps0"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Ps0"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ps0"
+      ],
+      "value": "r - 2*m",
+      "id": "length_Ps0"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Ps2"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Ps4"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Ps6"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Ps1"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Ps3"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Ps5"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Ps7"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ps1"
+      ],
+      "value": "1.5 - m",
+      "id": "length_Ps1"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ps7"
+      ],
+      "value": "1.5 - m",
+      "id": "length_Ps7"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ps2"
+      ],
+      "value": "ep",
+      "id": "length_Ps2"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ps6"
+      ],
+      "value": "ep",
+      "id": "length_Ps6"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Ps3"
+      ],
+      "value": "1.5 + m",
+      "id": "length_Ps3"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "r": 24,
+     "m": 0.17,
+     "ep": 1.5
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      -70.1,
+      -1.3,
+      -5.7
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      0,
+      1
+     ]
+    },
+    "r": "@largeur_rail",
+    "m": "@marge_impression",
+    "ep": "@epaulement"
+   }
+  },
+  "attache_rail": {
+   "type": "profile/extrude",
+   "label": "Section tirée sur la longueur",
+   "in": {
+    "region": "@attache_section.regions",
+    "height": "@longueur_attache"
+   }
+  },
+  "attache_plan": {
+   "type": "sketch",
+   "label": "Esquisse « pointe » : le bout en plan",
+   "sketch": {
+    "sketch": 1,
+    "entities": [
+     {
+      "id": "O",
+      "kind": "point",
+      "at": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": "Q0",
+      "kind": "point",
+      "at": [
+       -12.83,
+       1
+      ]
+     },
+     {
+      "id": "Q1",
+      "kind": "point",
+      "at": [
+       12.83,
+       1
+      ]
+     },
+     {
+      "id": "Q2",
+      "kind": "point",
+      "at": [
+       12.83,
+       -22.5
+      ]
+     },
+     {
+      "id": "Q3",
+      "kind": "point",
+      "at": [
+       5.83,
+       -29.5
+      ]
+     },
+     {
+      "id": "Q4",
+      "kind": "point",
+      "at": [
+       -5.83,
+       -29.5
+      ]
+     },
+     {
+      "id": "Q5",
+      "kind": "point",
+      "at": [
+       -12.83,
+       -22.5
+      ]
+     },
+     {
+      "id": "Qs0",
+      "kind": "segment",
+      "from": "Q0",
+      "to": "Q1"
+     },
+     {
+      "id": "Qs1",
+      "kind": "segment",
+      "from": "Q1",
+      "to": "Q2"
+     },
+     {
+      "id": "Qs2",
+      "kind": "segment",
+      "from": "Q2",
+      "to": "Q3"
+     },
+     {
+      "id": "Qs3",
+      "kind": "segment",
+      "from": "Q3",
+      "to": "Q4"
+     },
+     {
+      "id": "Qs4",
+      "kind": "segment",
+      "from": "Q4",
+      "to": "Q5"
+     },
+     {
+      "id": "Qs5",
+      "kind": "segment",
+      "from": "Q5",
+      "to": "Q0"
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "O"
+      ]
+     },
+     {
+      "kind": "midpoint",
+      "of": [
+       "O",
+       "Qs0"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Qs0"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Qs0"
+      ],
+      "value": "r - 2*m + 2",
+      "id": "length_Qs0"
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Qs1"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "Qs5"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Qs1"
+      ],
+      "value": "L - 5",
+      "id": "length_Qs1"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Qs5"
+      ],
+      "value": "L - 5",
+      "id": "length_Qs5"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Qs2"
+      ],
+      "value": 9.899494936611665,
+      "id": "length_Qs2"
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Qs4"
+      ],
+      "value": 9.899494936611665,
+      "id": "length_Qs4"
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "Qs3"
+      ]
+     },
+     {
+      "kind": "length",
+      "of": [
+       "Qs3"
+      ],
+      "value": "r - 2*m - 12",
+      "id": "length_Qs3"
+     }
+    ],
+    "requireFull": true,
+    "params": {
+     "r": 24,
+     "m": 0.17,
+     "L": 28.5
+    }
+   },
+   "in": {
+    "plane": {
+     "origin": [
+      -70.1,
+      -1.3,
+      -6.7
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ],
+     "y": [
+      0,
+      1,
+      0
+     ]
+    },
+    "r": "@largeur_rail",
+    "m": "@marge_impression",
+    "L": "@longueur_attache"
+   }
+  },
+  "attache_pointe": {
+   "type": "profile/extrude",
+   "label": "Pointe tirée en hauteur",
+   "in": {
+    "region": "@attache_plan.regions",
+    "height": 5
+   }
+  },
+  "attache": {
+   "type": "boolean/intersection",
+   "label": "Attache",
+   "in": {
+    "a": "@attache_rail",
+    "b": "@attache_pointe"
+   }
+  },
+  "support_complet": {
+   "type": "boolean/union",
+   "label": "Support avec son attache",
+   "in": {
+    "a": "@support",
+    "b": "@attache"
+   }
+  },
+  "separation": {
+   "type": "number",
+   "label": "Écart du support (vue éclatée)",
+   "in": {
+    "value": 25
+   }
+  },
+  "assemblage_support": {
+   "type": "transform/move",
+   "label": "Support, tiré hors du rail",
+   "in": {
+    "of": "@support_complet",
+    "y": "@separation"
+   }
+  },
+  "assemblage": {
+   "type": "boolean/union",
+   "label": "Façade et support, assemblés",
+   "in": {
+    "a": "@facade",
+    "b": "@assemblage_support"
+   }
+  }
+ },
+ "outputs": {
+  "assemblage": "@assemblage",
+  "support": "@support_complet",
+  "facade": "@facade",
+  "attache": "@attache"
+ },
+ "view": {
+  "show": "assemblage",
+  "groups": [
+   "Rail",
+   "Attache",
+   "Façade",
+   "Support",
+   "Assemblage"
+  ],
+  "params": {
+   "marge_impression": {
+    "min": 0,
+    "max": 0.5,
+    "step": 0.01,
+    "unit": "mm",
+    "group": "Rail"
+   },
+   "largeur_rail": {
+    "min": 18,
+    "max": 26,
+    "step": 0.5,
+    "unit": "mm",
+    "group": "Rail"
+   },
+   "epaulement": {
+    "min": 0.8,
+    "max": 3,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Rail"
+   },
+   "epaisseur_plaque": {
+    "min": 2,
+    "max": 5,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Support"
+   },
+   "hauteur_montant": {
+    "min": 14,
+    "max": 25,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Support"
+   },
+   "diametre_vis": {
+    "min": 2,
+    "max": 4,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Support"
+   },
+   "diametre_vis_montant": {
+    "min": 2.5,
+    "max": 5,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Support"
+   },
+   "largeur_facade": {
+    "min": 90,
+    "max": 140,
+    "step": 1,
+    "unit": "mm",
+    "group": "Façade"
+   },
+   "hauteur_haute": {
+    "min": 20,
+    "max": 45,
+    "step": 0.5,
+    "unit": "mm",
+    "group": "Façade"
+   },
+   "epaisseur_paroi": {
+    "min": 1.5,
+    "max": 4,
+    "step": 0.1,
+    "unit": "mm",
+    "group": "Façade"
+   },
+   "longueur_attache": {
+    "min": 15,
+    "max": 35,
+    "step": 0.5,
+    "unit": "mm",
+    "group": "Attache"
+   },
+   "separation": {
+    "min": 15,
+    "max": 80,
+    "step": 1,
+    "unit": "mm",
+    "group": "Assemblage"
+   }
+  },
+  "nodes": {
+   "epaisseur_plaque": {
+    "x": 0,
+    "y": 0
+   },
+   "hauteur_montant": {
+    "x": 0,
+    "y": 163
+   },
+   "diametre_vis": {
+    "x": 0,
+    "y": 326
+   },
+   "diametre_vis_montant": {
+    "x": 0,
+    "y": 489
+   },
+   "support_dessous": {
+    "x": 302,
+    "y": 240
+   },
+   "support_plaque": {
+    "x": 673,
+    "y": 240
+   },
+   "support_patin_esquisse": {
+    "x": 302,
+    "y": 961
+   },
+   "support_patin": {
+    "x": 673,
+    "y": 961
+   },
+   "support_plaque_patin": {
+    "x": 673,
+    "y": 0
+   },
+   "support_montant_esquisse": {
+    "x": 1136,
+    "y": 240
+   },
+   "support_montant": {
+    "x": 1507,
+    "y": 240
+   },
+   "support_brut": {
+    "x": 1507,
+    "y": 0
+   },
+   "support_lamage_cyl": {
+    "x": 1927,
+    "y": 240
+   },
+   "support_lamage": {
+    "x": 2328,
+    "y": 240
+   },
+   "support_lame": {
+    "x": 2328,
+    "y": 0
+   },
+   "support_lamage_montant_esquisse": {
+    "x": 2699,
+    "y": 240
+   },
+   "support_lamage_montant": {
+    "x": 3206,
+    "y": 240
+   },
+   "support": {
+    "x": 3206,
+    "y": 0
+   },
+   "largeur_facade": {
+    "x": 0,
+    "y": 1785
+   },
+   "hauteur_haute": {
+    "x": 0,
+    "y": 1948
+   },
+   "epaisseur_paroi": {
+    "x": 0,
+    "y": 2111
+   },
+   "facade_cote": {
+    "x": 302,
+    "y": 2025
+   },
+   "facade_cote_prisme": {
+    "x": 673,
+    "y": 2025
+   },
+   "facade_dessus": {
+    "x": 302,
+    "y": 2839
+   },
+   "facade_dessus_prisme": {
+    "x": 673,
+    "y": 2839
+   },
+   "facade_bloc": {
+    "x": 673,
+    "y": 1785
+   },
+   "facade_creux_cote": {
+    "x": 1136,
+    "y": 2025
+   },
+   "facade_creux_dessus": {
+    "x": 1136,
+    "y": 2667
+   },
+   "facade_creux_cote_prisme": {
+    "x": 1507,
+    "y": 2025
+   },
+   "facade_creux_dessus_prisme": {
+    "x": 1507,
+    "y": 2335
+   },
+   "facade_creux": {
+    "x": 1927,
+    "y": 2025
+   },
+   "facade_coque": {
+    "x": 1927,
+    "y": 1785
+   },
+   "facade_rail_esquisse": {
+    "x": 2328,
+    "y": 2025
+   },
+   "facade_rail": {
+    "x": 2699,
+    "y": 2025
+   },
+   "facade_avec_rail": {
+    "x": 2699,
+    "y": 1785
+   },
+   "facade_voile_longueur": {
+    "x": 3206,
+    "y": 2025
+   },
+   "facade_voile_esquisse": {
+    "x": 3206,
+    "y": 2216
+   },
+   "facade_voile": {
+    "x": 3648,
+    "y": 2025
+   },
+   "facade_avec_voile": {
+    "x": 3648,
+    "y": 1785
+   },
+   "facade_entree_esquisse": {
+    "x": 4097,
+    "y": 2025
+   },
+   "facade_entree": {
+    "x": 4484,
+    "y": 2025
+   },
+   "facade_entree_coupe": {
+    "x": 4484,
+    "y": 1785
+   },
+   "facade_fenetre_esquisse": {
+    "x": 5034,
+    "y": 2025
+   },
+   "facade_fenetre": {
+    "x": 5405,
+    "y": 2025
+   },
+   "facade_fenetre_coupe": {
+    "x": 5405,
+    "y": 1785
+   },
+   "facade_logo_esquisse": {
+    "x": 5796,
+    "y": 2025
+   },
+   "facade_logo": {
+    "x": 6167,
+    "y": 2025
+   },
+   "facade": {
+    "x": 6167,
+    "y": 1785
+   },
+   "marge_impression": {
+    "x": 1927,
+    "y": 3627
+   },
+   "largeur_rail": {
+    "x": 1927,
+    "y": 3790
+   },
+   "epaulement": {
+    "x": 1927,
+    "y": 3953
+   },
+   "longueur_attache": {
+    "x": 1927,
+    "y": 4116
+   },
+   "attache_section": {
+    "x": 2328,
+    "y": 3867
+   },
+   "attache_rail": {
+    "x": 2699,
+    "y": 3867
+   },
+   "attache_plan": {
+    "x": 2328,
+    "y": 4482
+   },
+   "attache_pointe": {
+    "x": 2699,
+    "y": 4482
+   },
+   "attache": {
+    "x": 2699,
+    "y": 3627
+   },
+   "support_complet": {
+    "x": 6601,
+    "y": 0
+   },
+   "separation": {
+    "x": 6601,
+    "y": 810
+   },
+   "assemblage_support": {
+    "x": 7111,
+    "y": 0
+   },
+   "assemblage": {
+    "x": 7621,
+    "y": 1785
+   }
+  }
+ }
+}
