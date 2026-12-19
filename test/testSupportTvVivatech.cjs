@@ -29,6 +29,13 @@ var TOLERANCE = 1e-4, VOLUME_TOL = 1e-3;
 var BOX_TOL = 1e-6;
 // the clip's plate is 3 mm thick (z from -5.7 to -2.7), and its centre line is x = -70.1, the rail's
 var CLIP_THICKNESS = 3, RAIL_X = -70.1;
+// the window is cut WINDOW_HEIGHT - 1 = 3.01 mm deep, not 3: at 3 its floor is tangent to the web's 2 mm fillet, which the
+// kernel cannot yet build (docs/samples/support-tv-vivatech.md). Its volume at 3 is extrapolated from 3.01, 3.02 and 3.03
+// by a parabola; near the tangency the cut grows like a power 3/2 of the depth, so the parabola misses by 0.0033 mm³
+// (a cubic through 3.04 too, by 0.0022): EXTRAPOLATION_TOL bounds that residue, far below what a wrong cut would remove.
+// The margin is narrow: each volume is measured to about 2e-4 mm³ at TOLERANCE, and the formula weighs the three by up to
+// 7, so a change in how the kernel measures volumes may need this bound looked at again, never widened to pass
+var WINDOW_HEIGHT = 4.01, EXTRAPOLATION_TOL = 5e-3;
 
 var exactVolume = function (r) { return lib.ShellBuilder.volume(lib.ShellBuilder.fromResult(r.result, { tolerance : TOLERANCE }), 12); };
 // one evaluation: the exact volume, the mesh's box, its bodies, and the kernel's verdict on closedness and genus
@@ -93,7 +100,12 @@ function hiddenLinks(doc) {
 			});
 		});
 	});
-	var outputs = new Set(Object.values(doc.outputs).map(function (v) { return v.slice(1).split('.')[0]; }));
+	var outputs = new Set();
+	Object.keys(doc.outputs).forEach(function (o) {
+		var m = REF.exec(doc.outputs[o]);
+		if (m == null || doc.nodes[m[1]] == null) out.push('the output "' + o + '" is "' + doc.outputs[o] + '", not a wire to a node');
+		else outputs.add(m[1]);
+	});
 	Object.keys(doc.nodes).forEach(function (id) { if (!used.has(id) && !outputs.has(id)) out.push(id + ' feeds no node and is no output'); });
 	return out;
 }
@@ -128,9 +140,21 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			doc = read();
 			doc.nodes.orphan = { type : 'number', in : { value : 1 } };
 			hiddenLinks(doc).should.eql(['orphan feeds no node and is no output']);
+
+			// an expression node holds its formula as text: the link it makes to largeur_rail is no wire
+			doc = read();
+			doc.nodes.demi_rail = { type : 'expression', in : { expr : 'largeur_rail / 2' } };
+			doc.nodes.attache_rail.in.height = '@demi_rail';
+			hiddenLinks(doc).should.eql(['demi_rail.expr holds "largeur_rail / 2", not a wire']);
+
+			doc = read();
+			doc.outputs.facade = 'facade';
+			hiddenLinks(doc).should.eql(['the output "facade" is "facade", not a wire to a node']);
 		});
 	});
 
+	// The tests below take well under 3 s each, but their before hook builds every part (about 25 s). They keep the @slow
+	// tag, so that the fast level, which skips them, never runs the hook (test/README.md, "@slow").
 	describe('at the defaults, against SolidCraft', function () {
 		var doc, parts = {};
 		before(function () {
@@ -139,6 +163,11 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			// the stand without its clip is not an output: read it from its node, as SolidCraft has it
 			doc.outputs.support_seul = '@support';
 			['support_seul', 'attache', 'facade', 'support'].forEach(function (o) { parts[o] = measure(doc, o); });
+			// the façade with its window cut 3.02 and 3.03 mm deep, for the extrapolation to 3
+			parts.deeper = [WINDOW_HEIGHT + 0.01, WINDOW_HEIGHT + 0.02].map(function (h) {
+				var d = read(); d.nodes.facade_fenetre.in.height = h;
+				return measure(d, 'facade').volume;
+			});
 		});
 
 		it('the stand without its clip has SolidCraft\'s exact volume and box: one closed body of genus 3 @slow', function () {
@@ -157,14 +186,13 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			closedFor(p, 0, 'the clip');
 		});
 
-		it('the façade has SolidCraft\'s box, and its volume is SolidCraft\'s less at most 0.01 mm of the window\'s floor: one closed body of genus 1 @slow', function () {
-			// the window is cut 3.01 mm deep, not 3: at 3 its floor is tangent to the web's 2 mm fillet, which the kernel
-			// cannot yet build (docs/samples/support-tv-vivatech.md). The extra 0.01 mm removes between nothing and the
-			// window's area times 0.01; the window's area is its extrusion's volume over its height, 4.01
-			var w = read(); w.outputs.w = '@facade_fenetre';
-			var area = measure(w, 'w').volume / 4.01, p = parts.facade;
+		it('the façade has SolidCraft\'s box, and its volume, extrapolated to a window 3 mm deep, is SolidCraft\'s: one closed body of genus 1 @slow', function () {
+			doc.nodes.facade_fenetre.in.height.should.equal(WINDOW_HEIGHT);
+			var p = parts.facade, v = [p.volume, parts.deeper[0], parts.deeper[1]];
+			// the parabola through depths 3.01, 3.02, 3.03 (steps of 0.01), at 3.00: Newton's backward step, 3 v0 - 3 v1 + v2
+			near(3 * v[0] - 3 * v[1] + v[2], SOLIDCRAFT.facade.volume, EXTRAPOLATION_TOL, 'volume extrapolated to a window 3 mm deep');
+			// and each extra 0.01 mm of depth removes some material, so the façade as built is below SolidCraft's
 			p.volume.should.be.below(SOLIDCRAFT.facade.volume);
-			p.volume.should.be.above(SOLIDCRAFT.facade.volume - 0.01 * area);
 			nearBox(p, SOLIDCRAFT.facade, 'façade');
 			p.bodies.should.equal(1);
 			closedFor(p, 1, 'the façade');
@@ -188,6 +216,8 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			// the façade keeps its place (the lowest y), the stand moves by the gap (the highest y)
 			near(a.min[1], SOLIDCRAFT.facade.min[1], BOX_TOL, 'gap ' + gap + ' min y');
 			near(a.max[1], SOLIDCRAFT.support.max[1] + gap, BOX_TOL, 'gap ' + gap + ' max y');
+			// two bodies: the kernel's genus is the Euler figure of the whole, 1 - n + the sum of the bodies' genera,
+			// here 1 - 2 + (1 + 3) = 3 for the façade (genus 1) and the stand (genus 3)
 			closedFor(a, 3, 'the assembly at gap ' + gap);
 		});
 	});
@@ -209,7 +239,7 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			near(wider.volume - p.volume, 2 * CLIP_THICKNESS * L, VOLUME_TOL, 'two more millimetres of rail');
 		});
 
-		it('the façade: its box follows its width about its centre and rises with its height above the rail; its volume is linear in its width @slow', function () {
+		it('the façade: its box follows its width about its centre and rises with its height above the rail; its volume is linear in its width and in its height @slow', function () {
 			var doc = read(), W = 96, hh = 40;
 			var p = measure(doc, 'facade', { largeur_facade : W, hauteur_haute : hh, epaisseur_paroi : 2 });
 			var cx = (SOLIDCRAFT.facade.min[0] + SOLIDCRAFT.facade.max[0]) / 2;
@@ -219,6 +249,9 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			// a wider façade is the same section, extruded further: three widths, one straight line
 			var v = [90, 112, 140].map(function (w) { return measure(doc, 'facade', { largeur_facade : w }).volume; });
 			near((v[1] - v[0]) / 22, (v[2] - v[1]) / 28, VOLUME_TOL / 22, 'the slope of the volume in the width');
+			// raising the top adds the same ring of walls per millimetre: at this width and wall, three heights, one line
+			var h = [20, 30].map(function (x) { return measure(doc, 'facade', { largeur_facade : W, hauteur_haute : x, epaisseur_paroi : 2 }).volume; });
+			near((h[1] - h[0]) / 10, (p.volume - h[1]) / 10, VOLUME_TOL / 10, 'the slope of the volume in the height');
 		});
 	});
 
@@ -227,7 +260,8 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 		var GENUS = { facade : 1, attache : 0, support : 3, assemblage : 3 };
 		var RAIL = ['facade', 'attache', 'support'];
 		var CHANGES = {
-			marge_impression : RAIL, largeur_rail : RAIL, epaulement : RAIL,
+			// the print clearance narrows the clip only: the façade's groove reads the rail's width and shoulder
+			marge_impression : ['attache', 'support'], largeur_rail : RAIL, epaulement : RAIL,
 			epaisseur_plaque : ['support'], hauteur_montant : ['support'], diametre_vis : ['support'], diametre_vis_montant : ['support'],
 			largeur_facade : ['facade'], hauteur_haute : ['facade'], epaisseur_paroi : ['facade'],
 			longueur_attache : ['attache', 'support'], separation : ['assemblage']
@@ -238,6 +272,7 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 		});
 		Object.keys(CHANGES).forEach(function (slider) {
 			it(slider + ': ' + CHANGES[slider].join(', ') + ' @slow', function () {
+				this.timeout(budget(120000));
 				var doc = read(), range = doc.view.params[slider];
 				[range.min, range.max].forEach(function (value) {
 					CHANGES[slider].forEach(function (part) {

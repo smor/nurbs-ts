@@ -9,19 +9,21 @@ was built, how close it comes to the original, and the limits it met.
 The owner's requirement: every node of the graph is linked by a visible wire, and no link hides in a formula. No
 expression names another node or parameter.
 
-Sketch dimensions may still be computed, for example a clip's width as `r - 2*m`, under two conditions:
+Sketch dimensions may still be computed, for example a clip's width as `r - 2*m`, under two conditions (the builder's
+reading of the rule, written on #620 for the owner to confirm):
 - the expression reads only the sketch's own parameters;
 - each of those parameters is wired to a slider or to a math node.
 
-So every dependency is a wire into the sketch, and the computation stays inside it. A check over the file finds no
-name in an expression that is not a wired input of its own sketch.
+So every dependency is a wire into the sketch, and the computation stays inside it. The spec checks it on the file:
+every input is a wire, every name in a dimension is a wired parameter of its own sketch, and every node feeds another or
+is an output.
 
 ## Building order
 
 Fusion's history is frozen in SolidCraft's STEP snapshots, so the order of features is not in the source. The graph's
 order is inferred from the final faces. Each body is read as one or two profiles (a side view, a top view) extruded and
 intersected, then joined, hollowed and cut. The sketches are drawn again with their own named parameters, faithful to
-SolidCraft at the defaults (the owner's choice, 2026-12-18).
+SolidCraft at the defaults (the owner's decision on #620, 2026-12-19).
 
 ## The parts
 
@@ -39,7 +41,8 @@ The sliders (12) are:
 - **Attache:** the clip's length;
 - **Assemblage:** the gap of the exploded view.
 
-The rail's sliders feed both the clip and the façade's groove, so the two always fit.
+The rail's width and shoulder feed both the clip and the façade's groove, so the two always fit; the print clearance
+narrows the clip only.
 
 ## From 99 nodes to 61
 
@@ -92,7 +95,8 @@ Other settings were tried, and every part stayed closed:
 - **A cut tangent to a fillet.** At 3 mm deep, the window's floor is tangent to the web's 2 mm fillet, and at 3.002 mm
   the cut fails too. It is cut 3.01 mm deep.
 - **Flat contact in a union.** Two parts resting on each other fuse into one body, or the union fails. So the exploded
-  view starts at 15 mm, where the clip has just left the groove. The clip and the stand, which touch along a face, are
+  view starts at 15 mm: at the default length the clip has just left the groove there, and a longer clip, still partly
+  inside it, does not touch it. The clip and the stand, which touch along a face, are
   meant to be one part, and their union is exact.
 - **A web overlapping both the front wall and the floor** lost 1.25 mm³, so the web stands on the wall's inner face.
 
@@ -102,9 +106,11 @@ Other settings were tried, and every part stayed closed:
 test fixture, #623). It checks:
 - the wire rule, and that the check fails on an expression in an input, on a dimension reading a name its sketch does
   not wire, on an unwired parameter and on a node that feeds nothing;
-- SolidCraft's volume, box and body count at the defaults, and the window's bound;
+- SolidCraft's volume, box and body count at the defaults; the façade's volume, extrapolated from windows 3.01, 3.02
+  and 3.03 mm deep to 3 mm, within 0.005 mm³ of SolidCraft's;
 - the assembly at both ends of the gap;
 - a second setting against values worked out by hand: the clip's box, its volume growing by 3 mm × L per millimetre of
-  rail and by its section's area per millimetre of length, and the façade's box, its volume linear in its width;
+  rail and by its section's area per millimetre of length, and the façade's box, its volume linear in its width and in
+  its height;
 - every slider at both ends of its range: each part it changes stays one closed body of the same genus, for the kernel
   and for manifold-3d.
