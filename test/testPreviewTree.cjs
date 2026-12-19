@@ -247,8 +247,8 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 			tree.leaves[1].matrix.map(function (row) { return row[3]; }).should.eql([30, 15, 10]);
 		});
 
-		it('the expression over the placed leaves classifies points as the built part does', function () {
-			var m = new lib.Model(), tree = m.previewTree(part(6), { build : true }), whole = bvh(new lib.Model().evaluate(part(6)).result.mesh);
+		var classify = function (doc, box) {
+			var m = new lib.Model(), tree = m.previewTree(doc, { build : true }), whole = bvh(new lib.Model().evaluate(doc).result.mesh);
 			var exact = { containsPoint : function (p) { return whole.contains(p); } };
 			// NEAR, in mm: more than the meshes' chords stray from the exact faces (the radius-2 round's chords stray about
 			// 0.02), so that a point counted is on the same side of every mesh
@@ -259,7 +259,7 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 			var wrong = [], counted = 0, inside = 0, skipped = 0, N = 24;
 			for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) for (var k = 0; k < N; k++) {
 				// a grid over the part's box, its steps not multiples of any of its sizes (no point on a face)
-				var p = [-1 + 45 * (i + 0.37) / N, -1 + 33 * (j + 0.41) / N, -6 + 23 * (k + 0.43) / N];
+				var p = [0, 1, 2].map(function (a) { return box[0][a] + (box[1][a] - box[0][a]) * ([i, j, k][a] + [0.37, 0.41, 0.43][a]) / N; });
 				var b = exact.containsPoint(p);
 				// both sides are meshes, each within its chords of the exact faces: a point whose side changes within NEAR
 				// of it along an axis is too near the boundary to tell, and is not counted
@@ -270,9 +270,27 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 				if (a != b) wrong.push(p);
 			}
 			console.log('      ' + counted + ' points (' + skipped + ' within ' + NEAR + ' mm of the boundary left out), ' + inside + ' inside the built part, ' + wrong.length + ' classified differently');
-			inside.should.be.above(2000);
 			skipped.should.be.below(counted / 10);
 			wrong.should.eql([]);
+			return inside;
+		};
+		it('the expression over the placed leaves classifies points as the built part does @slow', function () {
+			classify(part(6), [[-1, -1, -6], [44, 32, 17]]).should.be.above(2000);
+		});
+		it('an output that is a moved round (lifted over its transform when prepared) is the whole part, where the built part is', function () {
+			var doc = { version : 1, output : 't', features : {
+				block : { type : 'box', min : [0, 0, 0], max : [12, 8, 20] },
+				r : { type : 'round', of : 'block', rules : [ { edges : '*', radius : 2 } ] },
+				t : { type : 'transform', of : 'r', translate : [100, 0, 0] } } };
+			var tree = new lib.Model().previewTree(doc, { build : true });
+			tree.leaves.length.should.equal(1);
+			classify(doc, [[99, -1, -1], [113, 9, 21]]).should.be.above(1000);
+		});
+		it('a lattice is still refused: its result is the solid it fills, not the lattice', function () {
+			var doc = { version : 1, output : 'l', features : { b : { type : 'box', min : [0, 0, 0], max : [20, 20, 20] },
+				l : { type : 'lattice', of : 'b', pattern : 'gyroid', cell : 10, wall : 1 } } };
+			var tree = new lib.Model().previewTree(doc, { build : true });
+			tree.feature.should.equal('l'); tree.unsupported.should.match(/lattice/);
 		});
 
 		it('a leaf that only moves gets a new matrix and is not rebuilt @slow', function () {

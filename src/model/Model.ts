@@ -140,6 +140,7 @@ export type ModelPreview =
  * A leaf of a preview tree that has no formula (#618): the feature's own result, built alone through the model's cache
  * (as `evaluate` builds it as the output, with no machine and no certificate), and the map from its frame to the
  * model's (the transforms above it, composed). Moving it changes `matrix` alone: its result comes from the cache.
+ * `name` is the leaf's name behind its transforms ("T/r"), as a formula leaf's; `feature` is the feature built ("r").
  */
 export interface ModelBuiltLeaf { name : string, feature : string, built : ModelResult, matrix : Affine }
 
@@ -335,12 +336,13 @@ export class Model {
      * feature: a leaf that is not a box, a cylinder, a prism or the catalogue's cone; a round, a shell or a lattice.
      * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
      *
-     * With `build` (#618), a leaf with no formula (a round, a shell, a lattice, a sweep, any primitive but the cone) is
+     * With `build` (#618), a leaf with no formula (a round, a shell, a sweep, any primitive but the cone) is
      * that feature's own result instead, built alone as `evaluate` would build it as the output, but with no machine
      * and no certificate (a preview checks nothing), through the same cache: a leaf whose values do not change is not
      * rebuilt, and a leaf that only moves gets a new matrix. The exact result is still the same with and without a
      * preview (the cache keys a result by its content). A feature that `evaluate` makes up on the way (no feature of
-     * the document has its name) still refuses the tree.
+     * the document has its name) still refuses the tree, and so does a lattice (its result is the solid it fills).
+     * When that leaf is the output itself, it is the document's whole part, built as `evaluate` builds it.
      */
     public previewTree( given : ModelDocument ) : ModelPreview;
     public previewTree( given : ModelDocument, options : ModelPreviewOptions ) : ModelBuiltPreview;
@@ -375,10 +377,14 @@ export class Model {
             };
             // a leaf with no formula: refused, or, with `build`, the feature built alone (`ModelBuiltLeaf`)
             const noFormula = (reason : string) : number => {
-                if (options.build !== true || own( given.features, id ) == null) throw new Unsupported( reason, id );
+                // (a lattice is refused still: its result is the solid it fills, not the lattice, and it is the whole
+                // part anyway; a feature the preparation made up has no definition of its own to build)
+                if (options.build !== true || f.type == "lattice" || own( given.features, id ) == null) throw new Unsupported( reason, id );
                 room();
                 const { machine : _machine, certify : _certify, ...plain } = given;
-                const built = this.evaluate( { ...plain, output : id } );
+                // the output is built as the document's own output: the preparation may have redefined it (a round lifted
+                // over its transforms, `Model.liftRound`), and built alone under its id it would be the round unmoved
+                const built = this.evaluate( id == doc.output ? plain : { ...plain, output : id } );
                 return leaves.push( { name : id, feature : id, built : built, matrix : Canonical.affine( matrix ) } ) - 1;
             };
             switch (f.type) {

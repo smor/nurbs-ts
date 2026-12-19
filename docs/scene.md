@@ -393,7 +393,7 @@ Known limits:
   offset that grows a box or a cylinder is written out as a round, so it gives none either.
   `previewTree( doc, { build : true } )` (#618, phase 1 of 5) lifts this in the kernel: such a leaf is the feature's own
   result, built alone through the model's cache with no machine and no certificate, placed by the transforms above it,
-  so a leaf that only moves is not rebuilt. Nothing draws these leaves yet (the counting passes of #618 come next), so
+  so a leaf that only moves is not rebuilt (a leaf that is the output is the whole part; a lattice is still refused). Nothing draws these leaves yet (the counting passes of #618 come next), so
   the editor does not ask for it.
 * **The operands are drawn from display meshes**, not from their exact surfaces, until #259 and #260: a bore is a
   96-sided prism on the screen (0.002 mm off at a radius of 4 mm), a rounded corner is chords within the view's
