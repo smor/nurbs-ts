@@ -148,17 +148,17 @@ describe('editor dev server (editor/dev.mjs)', function () {
 		});
 
 		it('a package saved while the package command runs makes it run again', async function () {
-			// the command counts its runs and, on its first run, waits for a file "go" before it ends
-			var count = path.join(dir, 'runs'), go = path.join(dir, 'go');
+			// the command counts its runs and, on its first run after the test asks (a file "hold"), waits for a file "go"
+			var count = path.join(dir, 'runs'), go = path.join(dir, 'go'), hold = path.join(dir, 'hold');
 			var script = path.join(dir, 'pkgcmd.js');
 			fs.writeFileSync(script, 'const fs = require("fs"); const n = (fs.existsSync(' + JSON.stringify(count) + ') ? +fs.readFileSync(' + JSON.stringify(count) + ', "utf8") : 0) + 1; fs.writeFileSync(' + JSON.stringify(count) + ', String(n));' +
-				'const t = Date.now(); while (n == 1 && !fs.existsSync(' + JSON.stringify(go) + ') && Date.now() - t < 20000) { const s = Date.now(); while (Date.now() - s < 20); }');
+				'const t = Date.now(); while (n == 1 && fs.existsSync(' + JSON.stringify(hold) + ') && !fs.existsSync(' + JSON.stringify(go) + ') && Date.now() - t < 20000) { const s = Date.now(); while (Date.now() - s < 20); }');
 			var slow = await (await dev()).start({ port : 0, types : false, log : quiet, watch : [], template : path.join(dir, 'index.html'), entries : { main : path.join(dir, 'main.ts'), worker : path.join(dir, 'worker.ts') },
 				packages : { dirs : [path.join(dir, 'pkg')], command : JSON.stringify(process.execPath) + ' ' + JSON.stringify(script) } });
 			var sev = events(slow.url);
 			try {
 				await sev.ready; await sleep(300);
-				fs.rmSync(count, { force : true }); sev.drain();
+				fs.rmSync(count, { force : true }); fs.writeFileSync(hold, '1'); sev.drain();
 				fs.writeFileSync(path.join(dir, 'pkg', 'a.ts'), 'export const a = 1;\n');
 				for (var k = 0; k < 200 && !fs.existsSync(count); k++) await sleep(50);
 				fs.readFileSync(count, 'utf8').should.equal('1');
