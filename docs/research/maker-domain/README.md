@@ -32,8 +32,8 @@ which vary by a few percent from run to run:
 - **Pieces.** One pair has y-slices in two pieces (the upright, h × dm, on 8 rows of 41). The others are in one piece.
 - **Nearest value.** In 10 pairs of 11, when moving x breaks the sketch with y held, no value of y repairs it: x
   itself has left its range.
-- **One real dependency.** The side recess, t × hh. When x breaks y, 14 of the 17 moves have a valid y, and the jump to the nearest valid y is 21 on a range
-  of 120 (median), 36 at most.
+- **One real dependency.** The side recess, t × hh. When x breaks y, 14 of the 17 moves have a valid y, and the
+  jump to the nearest valid y is 21 on a range of 120 (median), 36 at most.
 - **Safe box.** The largest box of independent ranges around the default covers 16 % to 96 % of the valid 2D domain
   (its valid cells), 61 % median. The box is grown greedily, so it is not always the largest.
 
