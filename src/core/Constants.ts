@@ -63,3 +63,18 @@ export const TRIM_RANGE_PAD = 1e-14;
  * in area (the mesh, the last bits of a sum); distinct pieces by 10 % or more (measured 2026-12-17).
  */
 export const PIECE_TIE = 1e-3;
+
+/**
+ * The exact view's shape descriptions (#614): the fraction of a part's size within which a primitive's profile is read
+ * as an exact shape the GPU preview draws by formula — control points on a chord's line (straight), sections in
+ * proportion about the axis (a revolution), a polyhedron's corners behind every face plane (convex), a meridian on the
+ * axis. Far below a model's tolerance (1e-3 mm on a 100 mm part is 1e-5), far above round-off (1e-16): a shape that
+ * passes is that shape to the last digits a part keeps.
+ */
+export const DESCRIBE_RELATIVE_TOL = 1e-9;
+/**
+ * The exact view's zero (#614): a length, or a weight's departure from 1, below this fraction of the part's size (or
+ * absolute, on unit weights) counts as none — two profile points that coincide, a polygon side of no length, a
+ * polynomial spine written as a rational one with unit weights.
+ */
+export const DESCRIBE_ZERO = 1e-12;

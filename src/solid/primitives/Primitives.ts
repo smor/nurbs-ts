@@ -1,3 +1,4 @@
+import { DESCRIBE_RELATIVE_TOL, DESCRIBE_ZERO } from "../../core/Constants.js";
 import { Matrix, NurbsCurveData, Point } from "../../core/Data.js";
 import { Vec } from "../../core/Vec.js";
 import { Eval } from "../../eval/Eval.js";
@@ -70,10 +71,10 @@ export class Primitives {
             const cp = sg.curve.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3]] as [number, number] );
             const a = cp[0], b = cp[cp.length - 1], len = Fdlibm.hypot( b[0] - a[0], b[1] - a[1] );
             // straight: every control point on the chord's line (to a part in 1e9 of the chord)
-            if (cp.some( q => Math.abs( (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) ) > 1e-9 * len * len )) return null;
+            if (cp.some( q => Math.abs( (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) ) > DESCRIBE_RELATIVE_TOL * len * len )) return null;
             if (points.length > 0) {
                 const last = points[points.length - 1];
-                if (Fdlibm.hypot( a[0] - last[0], a[1] - last[1] ) <= 1e-12 * (1 + len)) { piece[piece.length - 1] = k; continue; }
+                if (Fdlibm.hypot( a[0] - last[0], a[1] - last[1] ) <= DESCRIBE_ZERO * (1 + len)) { piece[piece.length - 1] = k; continue; }
             }
             points.push( a ); piece.push( k );
         }
@@ -244,7 +245,7 @@ export class Primitives {
             // each face as a polygon turned outward by the same rule as below (its centre seen from the solid's)
             const polygons : Array<{ points : Array<Point>, name : string }> = [];
             p.faces.forEach( (f, k) => {
-                const pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > 1e-12 );
+                const pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > DESCRIBE_ZERO );
                 if (pts.length < 3) return;
                 let nw = [0, 0, 0];
                 for (let i = 0; i < pts.length; i++) nw = Vec.add( nw, Vec.cross( pts[i], pts[(i + 1) % pts.length] ) );
@@ -254,7 +255,7 @@ export class Primitives {
             return Primitives.describePolygons( polygons );
         }
         p.faces.forEach( (f, k) => {
-            let pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > 1e-12 );
+            let pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > DESCRIBE_ZERO );
             const name = "face." + k;
             if (pts.length < 3) return;
             // every face's own normal outward, as the prism builder makes them: a patch's normal turns with its

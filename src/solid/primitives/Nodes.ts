@@ -1,3 +1,4 @@
+import { DESCRIBE_RELATIVE_TOL, DESCRIBE_ZERO } from "../../core/Constants.js";
 import { Fdlibm } from "../../core/Fdlibm.js";
 import { NurbsCurveData, NurbsSurfaceData, Point } from "../../core/Data.js";
 import { Vec } from "../../core/Vec.js";
@@ -195,7 +196,7 @@ export class Nodes {
             // them to the sweep's tolerance); a ring when the curve closes, else flat or round ends
             if (rr[0] != rr[1]) return Primitives.describe( null );
             const a = Eval.rationalCurvePoint( curve, curve.knots[0] ), b = Eval.rationalCurvePoint( curve, curve.knots[curve.knots.length - 1] );
-            const closed = Vec.dist( a, b ) <= 1e-9 * (1 + Vec.norm( a ));
+            const closed = Vec.dist( a, b ) <= DESCRIBE_RELATIVE_TOL * (1 + Vec.norm( a ));
             return Primitives.describe( { kind : "tube", spine : curve, radius : rr[0], ends : closed ? "closed" : caps,
                 pieces : [], height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [] } );
         }
@@ -218,13 +219,13 @@ export class Nodes {
         for (const c of cs) {
             if (c.controlPoints.length != base.length) return null;
             const p = c.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3], hp[2] / hp[3]] );
-            const k = Math.max( ...p.map( q => Fdlibm.hypot( q[0], q[1] ) ) ) / rho0, tol = 1e-9 * (1 + k * rho0);
+            const k = Math.max( ...p.map( q => Fdlibm.hypot( q[0], q[1] ) ) ) / rho0, tol = DESCRIBE_RELATIVE_TOL * (1 + k * rho0);
             if (p.some( (q, i) => Math.abs( q[2] - p[0][2] ) > tol || Fdlibm.hypot( q[0] - k * base[i][0], q[1] - k * base[i][1] ) > tol
-                || Math.abs( c.controlPoints[i][3] - cs[0].controlPoints[i][3] ) > 1e-12 * Math.abs( cs[0].controlPoints[i][3] ) )) return null;
+                || Math.abs( c.controlPoints[i][3] - cs[0].controlPoints[i][3] ) > DESCRIBE_ZERO * Math.abs( cs[0].controlPoints[i][3] ) )) return null;
         }
         // the first section a circle about the axis: its points at one distance from it
         const r = cs[0].knots, radii = Array.from( { length : 32 }, (_, i) => { const q = Eval.rationalCurvePoint( cs[0], r[0] + (r[r.length - 1] - r[0]) * i / 32 ); return Fdlibm.hypot( q[0], q[1] ); } );
-        if (Math.max( ...radii ) - Math.min( ...radii ) > 1e-9 * rho0) return null;
+        if (Math.max( ...radii ) - Math.min( ...radii ) > DESCRIBE_RELATIVE_TOL * rho0) return null;
         const m = Make.surfaceIsocurve( s, s.knotsU[0], false );
         const p0 = m.controlPoints[0], l = Fdlibm.hypot( p0[0], p0[1] ), dx = p0[0] / l, dy = p0[1] / l;
         // the meridian in the (r, z) half-plane: r along the first point's direction (every point of it lies on that ray)

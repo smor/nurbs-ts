@@ -1,3 +1,4 @@
+import { DESCRIBE_RELATIVE_TOL, DESCRIBE_ZERO } from "../core/Constants.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { NurbsCurveData } from "../core/Data.js";
 import { Modify } from "../eval/Modify.js";
@@ -215,7 +216,7 @@ function packPolyhedron( s : Extract<CanonicalShape, { kind : "polyhedron" }> ) 
     } );
     const all = s.faces.flatMap( f => f.points );
     const size = Math.max( ...[0, 1, 2].map( k => Math.max( ...all.map( p => p[k] ) ) - Math.min( ...all.map( p => p[k] ) ) ) );
-    const convex = planes.every( pl => all.every( p => pl.n[0] * p[0] + pl.n[1] * p[1] + pl.n[2] * p[2] - pl.d <= 1e-9 * size ) );
+    const convex = planes.every( pl => all.every( p => pl.n[0] * p[0] + pl.n[1] * p[1] + pl.n[2] * p[2] - pl.d <= DESCRIBE_RELATIVE_TOL * size ) );
     const out = [s.faces.length, convex ? 1 : 0, 0, 0];
     s.faces.forEach( (f, i) => {
         const pl = at( planes, i ), a = pl.n.map( Math.abs ), drop = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2;
@@ -335,7 +336,7 @@ function packTube( s : Extract<CanonicalShape, { kind : "tube" }> ) : Array<numb
     if (s.spine.degree > 3) throw new Error( `Canonical: a tube's spine of degree ${String( s.spine.degree )} has no formula yet (3 at most)` );
     if (s.spine.controlPoints.some( hp => !(at( hp, 3 ) > 0) )) throw new Error( "Canonical: a tube's spine has positive weights" );
     // a polynomial spine's segments keep x y z (12 numbers), a rational one's the homogeneous points (16)
-    const rational = s.spine.controlPoints.some( hp => Math.abs( at( hp, 3 ) - 1 ) > 1e-12 );
+    const rational = s.spine.controlPoints.some( hp => Math.abs( at( hp, 3 ) - 1 ) > DESCRIBE_ZERO );
     const out : Array<number> = [];
     let n = 0;
     for (const b of Modify.decomposeCurveIntoBeziers( s.spine )) {

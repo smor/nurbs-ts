@@ -1,6 +1,6 @@
 import { NurbsCurveData, NurbsSurfaceData, Point } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
-import { PIECE_TIE } from "../core/Constants.js";
+import { DESCRIBE_RELATIVE_TOL, PIECE_TIE } from "../core/Constants.js";
 import { Analyze } from "../eval/Analyze.js";
 import { Divide } from "../eval/Divide.js";
 import { Make } from "../eval/Make.js";
@@ -458,7 +458,7 @@ export class Model {
                     const pieces = Extrusion.pieces( profile.outer, "outer" );
                     let size = 0;
                     for (const q of pieces) for (const hp of q.curve.controlPoints) size = Math.max( size, Math.abs( hp[0] / hp[3] ), Math.abs( hp[1] / hp[3] ) );
-                    const onAxis = (q : { curve : NurbsCurveData }) => q.curve.controlPoints.every( hp => Math.abs( hp[0] / hp[3] ) <= 1e-9 * (1 + size) );
+                    const onAxis = (q : { curve : NurbsCurveData }) => q.curve.controlPoints.every( hp => Math.abs( hp[0] / hp[3] ) <= DESCRIBE_RELATIVE_TOL * (1 + size) );
                     if (pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( "a revolved curve of degree above 3 has no formula for a preview yet", id );
                     return leaf( { kind : "revolution", pieces : pieces.filter( q => !onAxis( q ) ).map( q => ({ curve : q.curve, name : q.name }) ) } );
                 }

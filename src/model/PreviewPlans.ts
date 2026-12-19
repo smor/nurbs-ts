@@ -1,3 +1,4 @@
+import { DESCRIBE_ZERO } from "../core/Constants.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { Canonical, type Affine, type CanonicalForm, type CanonicalMesh, type CanonicalShape } from "./Canonical.js";
 import type { ModelPreview } from "./Model.js";
@@ -882,7 +883,7 @@ function faceName( tree : ModelPreview, leaf : number, face : number ) : string 
         let r = 0;
         for (let k = 1; k <= n; k++) {
             const side = k - 1, o = 4 + 12 * side, c = k % n;
-            if (Fdlibm.hypot( at( v, o + 2 ) - at( v, o ), at( v, o + 3 ) - at( v, o + 1 ) ) >= 1e-12) rank.set( 2 + 2 * side, r++ );
+            if (Fdlibm.hypot( at( v, o + 2 ) - at( v, o ), at( v, o + 3 ) - at( v, o + 1 ) ) >= DESCRIBE_ZERO) rank.set( 2 + 2 * side, r++ );
             if (at( v, 4 + 12 * c + 10 ) > 0) rank.set( 3 + 2 * c, r++ );
         }
         const k = rank.get( face );
