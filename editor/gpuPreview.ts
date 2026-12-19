@@ -21,8 +21,13 @@ type Box = { min : [number, number, number], max : [number, number, number] } | 
 const shapeBox = ( s : CanonicalShape ) : Box => {
     switch (s.kind) {
         case "box": return { min : [...s.min], max : [...s.max] };
-        case "cylinder": return { min : [0, 1, 2].map( i => Math.min( s.from[i]!, s.to[i]! ) - s.radius ) as [number, number, number],
-                                  max : [0, 1, 2].map( i => Math.max( s.from[i]!, s.to[i]! ) + s.radius ) as [number, number, number] };
+        case "cylinder": {
+            // a cap's circle reaches r sqrt(1 - a_i^2) along axis i, a the axis's direction (none along the axis itself)
+            const d = [0, 1, 2].map( i => s.to[i]! - s.from[i]! ), len = Math.hypot( d[0]!, d[1]!, d[2]! ) || 1;
+            const e = d.map( v => s.radius * Math.sqrt( Math.max( 0, 1 - (v / len) * (v / len) ) ) );
+            return { min : [0, 1, 2].map( i => Math.min( s.from[i]!, s.to[i]! ) - e[i]! ) as [number, number, number],
+                     max : [0, 1, 2].map( i => Math.max( s.from[i]!, s.to[i]! ) + e[i]! ) as [number, number, number] };
+        }
         case "cone": { const r = Math.max( s.radius, s.top ); return { min : [-r, -r, 0], max : [r, r, s.height] }; }
         case "prism": return { min : [Math.min( ...s.outline.map( p => p[0] ) ), Math.min( ...s.outline.map( p => p[1] ) ), 0],
                                max : [Math.max( ...s.outline.map( p => p[0] ) ), Math.max( ...s.outline.map( p => p[1] ) ), s.height] };

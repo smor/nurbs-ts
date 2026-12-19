@@ -541,7 +541,8 @@ export class Graph {
         }
         // an integer node's value is whole (an expression may give a number that is not): checked once the parameters are known
         Graph.wholeIntegers( doc, r.parameters );
-        const looked = looks.length == 0 ? {} : { looks : Graph.looksOf( looks, model, r.faceNames, r.parameters ) };
+        const reached = Graph.looksReached( doc, looks, options.output, r.parameters );
+        const looked = reached.length == 0 ? {} : { looks : Graph.looksOf( reached, model, r.faceNames, r.parameters ) };
         return this.withMesh( { ...r, model : model, output : options.output ?? Object.keys( doc.outputs )[0], nodes : nodes, ...looked }, options );
     }
 
@@ -556,7 +557,7 @@ export class Graph {
         // an integer node's value is whole, as `evaluate` checks it: a preview is never drawn at values the exact part refuses
         if (tree.unsupported == null) {
             Graph.wholeIntegers( doc, tree.parameters );
-            Graph.lookLeaves( tree.leaves, looks, model, tree.parameters );
+            Graph.lookLeaves( tree.leaves, Graph.looksReached( doc, looks, options.output, tree.parameters ), model, tree.parameters );
         }
         return tree;
     }
@@ -565,7 +566,7 @@ export class Graph {
     // `looksOf` and the exact view's `dress`, they apply innermost first: the last material over a leaf is its material,
     // and every paint over it is a layer, in that order.
     private static lookLeaves( leaves : Array<ModelPreviewLeaf>, looks : Array<GraphLook>, model : ModelDocument, params : { [name : string] : number } ) : void {
-        const upstream = Graph.upstreamIn( model ), reach = upstream( model.output );
+        const upstream = Graph.upstreamIn( model, params ), reach = upstream( model.output );
         const ordered = looks.filter( l => reach.has( l.of ) ).map( l => ({ l, up : upstream( l.of ) }) ).sort( (a, b) => a.up.size - b.up.size || a.l.depth - b.l.depth );
         const num = ( v : ModelValue | undefined, d : number ) : number => { if (v == null) return d; const x = typeof v == "number" ? v : Expr.evaluate( v, params ); return Number.isFinite( x ) ? x : d; };
         const colour = ( v : ModelValue | undefined, d : string ) : string => typeof v == "string" && /^#[0-9a-fA-F]{6}$/.test( v ) ? v.toLowerCase() : d;
@@ -585,11 +586,47 @@ export class Graph {
         }
     }
 
-    // The features upstream of a feature of a model, itself included (memoized per model).
-    private static upstreamIn( model : ModelDocument ) : ( id : string ) => Set<string> {
+    // The looks on the wires the output really follows. A look passes its solid through, so the compiled model cannot tell
+    // which wire a look is on: a switch whose two sides wear two looks of one solid would wear both. The graph's own wires
+    // are walked from the output instead, through the side each switch chooses at the parameters' values (both sides when
+    // its value cannot be read from them).
+    private static looksReached( doc : GraphDocument, looks : Array<GraphLook>, output : string | undefined, params : { [name : string] : number } ) : Array<GraphLook> {
+        if (looks.length == 0) return looks;
+        const refs = ( v : unknown ) : Array<string> => typeof v == "string" ? [...v.matchAll( /@([A-Za-z_][A-Za-z0-9_]*)/g )].map( m => m[1] ?? "" ) : [];
+        const start = doc.outputs[output ?? Object.keys( doc.outputs )[0] ?? ""] ?? output ?? "";
+        const seen = new Set<string>(), todo = refs( start.startsWith( "@" ) ? start : "@" + start );
+        for (let id = todo.pop(); id != null; id = todo.pop()) {
+            const n = doc.nodes[id];
+            if (n == null || seen.has( id )) continue;
+            seen.add( id );
+            const inputs = n.in ?? {};
+            if (n.type == "logic/switch") {
+                const on = inputs.on;
+                let value : number | undefined;
+                try { value = typeof on == "number" ? on : Expr.evaluate( String( on ).replace( /@/g, "" ), params ); } catch { value = undefined; }
+                if (value != null && !Number.isFinite( value )) value = undefined;
+                if (value == null) todo.push( ...refs( inputs.on_solid ), ...refs( inputs.off_solid ) );
+                else todo.push( ...refs( value != 0 ? inputs.on_solid : inputs.off_solid ) );
+                todo.push( ...refs( on ) );
+                continue;
+            }
+            for (const v of Object.values( inputs )) todo.push( ...refs( v ) );
+        }
+        // (a look inside an instance, "plate/glaze", is reached when its instance is)
+        return looks.filter( l => seen.has( l.id.split( "/" )[0] ?? l.id ) );
+    }
+
+    // The features upstream of a feature of a model, itself included (memoized per model). A switch leads only to the side
+    // it chooses at the parameters' values: the looks of the side not chosen reach nothing built.
+    private static upstreamIn( model : ModelDocument, params : { [name : string] : number } ) : ( id : string ) => Set<string> {
         const inputs = ( f : ModelFeature ) : Array<string> => {
-            const x = f as { of? : string | Array<string>, from? : string, minus? : Array<string>, then? : string, else? : string };
-            return ([] as Array<string | undefined>).concat( x.of ?? [], x.from ?? [], x.minus ?? [], x.then, x.else ).filter( (v) : v is string => typeof v == "string" );
+            if (f.type == "choose") {
+                const on = typeof f.when == "number" ? f.when : Expr.evaluate( f.when, params );
+                const side = on != 0 ? f.then : f.else;
+                return side == null ? [] : [side];
+            }
+            const x = f as { of? : string | Array<string>, from? : string, minus? : Array<string> };
+            return ([] as Array<string | undefined>).concat( x.of ?? [], x.from ?? [], x.minus ?? [] ).filter( (v) : v is string => typeof v == "string" );
         };
         const memo = new Map<string, Set<string>>();
         const upstream = ( id : string ) : Set<string> => {
@@ -821,7 +858,7 @@ export class Graph {
      * applied later in the graph covers an earlier one.
      */
     private static looksOf( looks : Array<GraphLook>, model : ModelDocument, faceNames : Array<string>, params : { [name : string] : number } ) : Array<GraphLookResult> {
-        const upstream = Graph.upstreamIn( model );
+        const upstream = Graph.upstreamIn( model, params );
         const reach = upstream( model.output );
         // each face's path: the feature ids before its name's first "." (inside "round(" and the like, the first name)
         const paths = faceNames.map( n => { const m = /[A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*(?=\.)/.exec( n ); return m ? m[0] : ""; } );
@@ -2597,8 +2634,8 @@ export class Graph {
             help : "A band of paint round the solid, between two heights given as fractions of its own height (0 the foot, 1 the top)",
             inputs : { of : { kind : "solid", label : "solid" }, color : colour( "#1c1613" ), from : frac( "from", 0.45 ), to : frac( "to", 0.5 ) }, outputs : { solid : "solid" } };
         r["look/motif"] = { title : "Painted motif", category : "look",
-            help : "A frieze painted round the solid between two heights (fractions of its height): a meander, waves, a zigzag, dots, rays or a chequer, repeated `count` times round",
-            inputs : { of : { kind : "solid", label : "solid" }, motif : { kind : "choice", label : "motif", value : "meander", options : ["meander", "wave", "zigzag", "dots", "rays", "checker"] },
+            help : "A frieze painted round the solid between two heights (fractions of its height): a meander, waves, a zigzag, dots, rays, a chequer, or, organic, a vine, flowers, peacock feathers or whiplash scrolls, repeated `count` times round",
+            inputs : { of : { kind : "solid", label : "solid" }, motif : { kind : "choice", label : "motif", value : "meander", options : ["meander", "wave", "zigzag", "dots", "rays", "checker", "vine", "flower", "feather", "spiral"] },
                 color : colour( "#1c1613" ), from : frac( "from", 0.55 ), to : frac( "to", 0.65 ), count : { kind : "number", label : "repeats", value : 12, min : 1, max : 60, step : 1, integer : true } },
             outputs : { solid : "solid" } };
         r["finish/round"] = { title : "Round edges", category : "finish", help : "Fillets or chamfers on the edges named by patterns, comma separated: box.*|box.*",

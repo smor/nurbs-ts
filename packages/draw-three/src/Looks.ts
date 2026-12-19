@@ -6,7 +6,8 @@ import * as THREE from "three";
 import { partData } from "./Parts.js";
 import type { DrawLook, DrawMaterial } from "./Types.js";
 
-const MOTIFS = ["band", "meander", "wave", "zigzag", "dots", "rays", "checker"];
+/** The motifs a frieze draws, by their number in the shaders (0 is a plain band). */
+export const MOTIFS = ["band", "meander", "wave", "zigzag", "dots", "rays", "checker", "vine", "flower", "feather", "spiral"];
 const MAX_LAYERS = 8;
 // the number of layers as the shader's source writes it
 const LAYERS = String( MAX_LAYERS );
@@ -14,14 +15,13 @@ const LAYERS = String( MAX_LAYERS );
 // what one face wears: its material (null: the view's own) and the paint over it, bottom layer first
 interface Style { material : DrawLook["values"] | null; paint : Array<DrawLook> }
 
-const GLSL_COMMON = /* glsl */`
-varying vec3 vObj;
-uniform int uLayers;
-uniform int uKind[${LAYERS}];
-uniform vec3 uPaint[${LAYERS}];
-uniform vec3 uSpan[${LAYERS}];
-uniform vec4 uBox;
-uniform float uGrain;
+/**
+ * The looks' shader functions, shared by the exact view and the ray caster (RayPreview): a hash and a value noise for the
+ * grain, and the motifs, each the share of a repeat it covers at (u, v), u across one repeat and v across the band, both
+ * 0 to 1. The organic motifs (vine, flower, feather, spiral) are drawn from distances to simple shapes, their edges
+ * softened over a few hundredths of the repeat.
+ */
+export const LOOK_FUNCTIONS = /* glsl */`
 float lookHash( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }
 float lookNoise( vec3 p ) {
     vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
@@ -34,7 +34,47 @@ float lookMeander( float u, float v ) {
     int rows[5] = int[5]( 63, 33, 45, 41, 47 );
     return float( ( rows[clamp( y, 0, 4 )] >> ( 5 - clamp( x, 0, 5 ) ) ) & 1 );
 }
-// how much of a motif covers (u, v): u across one repeat, v across the band, both 0 to 1
+// how much of a filled shape covers a point at signed distance d from its edge (negative inside)
+float lookFill( float d ) { return 1.0 - smoothstep( -0.01, 0.01, d ); }
+// a leaf: a lens of half-length l and half-width w, its axis at angle a, from c
+float lookLeaf( vec2 p, vec2 c, float a, float l, float w ) {
+    vec2 q = p - c, r = vec2( cos( a ) * q.x + sin( a ) * q.y, -sin( a ) * q.x + cos( a ) * q.y );
+    float t = clamp( r.x / l, -1.0, 1.0 );
+    // (outside its length, nothing: the step lifts the distance past the edge)
+    return lookFill( abs( r.y ) - w * ( 1.0 - t * t ) + step( l, abs( r.x ) ) );
+}
+// a vine: a stem waving once across the repeat, a leaf above it and one below
+float lookVine( float u, float v ) {
+    float stem = 1.0 - smoothstep( 0.03, 0.05, abs( v - 0.5 - 0.22 * sin( 6.2831853 * u ) ) );
+    float up = lookLeaf( vec2( u, v ), vec2( 0.3, 0.86 ), 0.5, 0.17, 0.08 ), down = lookLeaf( vec2( u, v ), vec2( 0.8, 0.14 ), 0.5, 0.17, 0.08 );
+    return max( stem, max( up, down ) );
+}
+// a flower on its stem: five petals round a heart, two leaves on the stem
+float lookFlower( float u, float v ) {
+    vec2 q = vec2( u - 0.5, v - 0.66 );
+    float r = length( q ), a = atan( q.y, q.x );
+    float petals = lookFill( r - 0.26 * ( 0.55 + 0.45 * abs( cos( 2.5 * a ) ) ) ), heart = lookFill( r - 0.06 );
+    float stem = ( 1.0 - smoothstep( 0.02, 0.035, abs( u - 0.5 ) ) ) * step( v, 0.5 );
+    float leaves = max( lookLeaf( vec2( u, v ), vec2( 0.62, 0.22 ), 0.7, 0.13, 0.05 ), lookLeaf( vec2( u, v ), vec2( 0.38, 0.3 ), -0.7, 0.13, 0.05 ) );
+    return max( max( petals * ( 1.0 - heart ) + heart, stem ), leaves );
+}
+// a peacock feather's eye: a full eye, a ring round it and an outline, over a shaft
+float lookFeather( float u, float v ) {
+    float d = length( vec2( ( u - 0.5 ) / 0.36, ( v - 0.58 ) / 0.42 ) );
+    float eye = lookFill( d - 0.3 ), ring = lookFill( abs( d - 0.58 ) - 0.08 ), outline = lookFill( abs( d - 0.9 ) - 0.04 );
+    float shaft = ( 1.0 - smoothstep( 0.015, 0.03, abs( u - 0.5 ) ) ) * step( v, 0.2 );
+    return max( max( eye, ring ), max( outline, shaft ) );
+}
+// a whiplash scroll: a logarithmic spiral curling in from the band's foot, its tail running on to the next repeat
+// (a logarithmic spiral r = 0.04 e^(0.2 theta), as the curves of art nouveau's whiplash ornaments)
+float lookSpiral( float u, float v ) {
+    vec2 q = vec2( u - 0.5, v - 0.55 );
+    float r = max( length( q ), 1e-4 ), a = atan( q.y, q.x );
+    float s = ( log( r / 0.04 ) / 0.2 - a ) / 6.2831853;
+    float curl = ( 1.0 - smoothstep( 0.07, 0.12, abs( fract( s ) - 0.5 ) ) ) * step( r, 0.4 ) * step( 0.03, r );
+    float tail = 1.0 - smoothstep( 0.025, 0.045, abs( v - 0.15 - 0.1 * sin( 6.2831853 * ( u + 0.25 ) ) ) );
+    return max( curl, tail );
+}
 float lookMotif( int kind, float u, float v ) {
     if (kind == 0) return 1.0;
     if (kind == 1) return lookMeander( u, v );
@@ -43,8 +83,23 @@ float lookMotif( int kind, float u, float v ) {
     if (kind == 4) return 1.0 - smoothstep( 0.28, 0.32, length( vec2( u - 0.5, v - 0.5 ) ) );
     if (kind == 5) return step( v, 1.0 - abs( 2.0 * u - 1.0 ) );
     if (kind == 6) return mod( floor( u * 2.0 ) + floor( v * 2.0 ), 2.0 );
+    if (kind == 7) return lookVine( u, v );
+    if (kind == 8) return lookFlower( u, v );
+    if (kind == 9) return lookFeather( u, v );
+    if (kind == 10) return lookSpiral( u, v );
     return 0.0;
 }
+`;
+
+const GLSL_COMMON = /* glsl */`
+varying vec3 vObj;
+uniform int uLayers;
+uniform int uKind[${LAYERS}];
+uniform vec3 uPaint[${LAYERS}];
+uniform vec3 uSpan[${LAYERS}];
+uniform vec4 uBox;
+uniform float uGrain;
+${LOOK_FUNCTIONS}
 vec3 lookPaint( vec3 base ) {
     float h = ( vObj.z - uBox.z ) / max( uBox.w - uBox.z, 1e-6 );
     float a = atan( vObj.y - uBox.y, vObj.x - uBox.x ) / 6.2831853 + 0.5;

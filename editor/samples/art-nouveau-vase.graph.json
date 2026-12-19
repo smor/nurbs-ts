@@ -1,8 +1,8 @@
 {
   "version": 2,
   "meta": {
-    "name": "Art nouveau vase",
-    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall. A peacock lustre glaze with gilt stems and sage tendrils with gilt berries rising from a dark root, a cream and a gilt whiplash entwined round the shoulder, a gilt lip, patinated bronze handles and an inside of raw, grainy stoneware"
+    "name": "Vase, art nouveau or Greek",
+    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall. One switch dresses it two ways. Art nouveau: a peacock lustre glaze with a gilt vine, lilac irises and gilt whiplash scrolls, a gilt lip and patinated bronze handles. Greek: black figure on terracotta, with rays at the foot, running waves round the belly and a Greek key at the shoulder. Inside, raw grainy stoneware"
   },
   "nodes": {
     "h": {
@@ -152,6 +152,13 @@
         "grain": 0.9
       }
     },
+    "style": {
+      "type": "number",
+      "label": "Art nouveau (1) or Greek (0)",
+      "in": {
+        "value": 1
+      }
+    },
     "root": {
       "type": "look/band",
       "label": "Dark root",
@@ -162,79 +169,158 @@
         "to": 0.04
       }
     },
-    "stems": {
+    "vine": {
       "type": "look/motif",
-      "label": "Gilt stems",
+      "label": "Gilt vine",
       "in": {
         "of": "@root",
-        "motif": "wave",
+        "motif": "vine",
         "color": "#c2a35a",
-        "from": 0.05,
+        "from": 0.06,
         "to": 0.3,
-        "count": 3
-      }
-    },
-    "tendrils": {
-      "type": "look/motif",
-      "label": "Sage tendrils",
-      "in": {
-        "of": "@stems",
-        "motif": "wave",
-        "color": "#8fa877",
-        "from": 0.22,
-        "to": 0.44,
         "count": 5
       }
     },
-    "whiplash": {
+    "irises": {
       "type": "look/motif",
-      "label": "Whiplash",
+      "label": "Lilac irises",
       "in": {
-        "of": "@berries",
-        "motif": "wave",
-        "color": "#e3d3a8",
-        "from": 0.6,
-        "to": 0.74,
-        "count": 2
+        "of": "@vine",
+        "motif": "flower",
+        "color": "#c9b3d9",
+        "from": 0.36,
+        "to": 0.56,
+        "count": 7
+      }
+    },
+    "scrolls": {
+      "type": "look/motif",
+      "label": "Whiplash scrolls",
+      "in": {
+        "of": "@irises",
+        "motif": "spiral",
+        "color": "#c2a35a",
+        "from": 0.64,
+        "to": 0.8,
+        "count": 6
       }
     },
     "lip": {
       "type": "look/band",
       "label": "Gilt lip",
       "in": {
-        "of": "@lash2",
+        "of": "@scrolls",
         "color": "#b8913a",
         "from": 0.96,
         "to": 1
       }
     },
-    "berries": {
-      "type": "look/motif",
-      "label": "Gilt berries",
+    "plain": {
+      "type": "boolean/union",
+      "label": "Body and handles",
       "in": {
-        "of": "@tendrils",
-        "motif": "dots",
-        "color": "#c2a35a",
-        "from": 0.44,
-        "to": 0.54,
-        "count": 14
+        "a": "@body",
+        "b": "@handles"
       }
     },
-    "lash2": {
-      "type": "look/motif",
-      "label": "Gilt whiplash",
+    "clay": {
+      "type": "look/material",
+      "label": "Terracotta",
       "in": {
-        "of": "@whiplash",
+        "of": "@plain",
+        "color": "#c4703f",
+        "roughness": 0.72,
+        "metalness": 0,
+        "clearcoat": 0.1,
+        "grain": 0.35
+      }
+    },
+    "g_foot": {
+      "type": "look/band",
+      "label": "Black foot",
+      "in": {
+        "of": "@clay",
+        "color": "#17110d",
+        "from": 0,
+        "to": 0.05
+      }
+    },
+    "g_rays": {
+      "type": "look/motif",
+      "label": "Rays",
+      "in": {
+        "of": "@g_foot",
+        "motif": "rays",
+        "color": "#17110d",
+        "from": 0.05,
+        "to": 0.2,
+        "count": 20
+      }
+    },
+    "g_line": {
+      "type": "look/band",
+      "label": "Line",
+      "in": {
+        "of": "@g_rays",
+        "color": "#17110d",
+        "from": 0.22,
+        "to": 0.235
+      }
+    },
+    "g_waves": {
+      "type": "look/motif",
+      "label": "Running waves",
+      "in": {
+        "of": "@g_line",
         "motif": "wave",
-        "color": "#c2a35a",
-        "from": 0.64,
-        "to": 0.8,
-        "count": 3
+        "color": "#17110d",
+        "from": 0.42,
+        "to": 0.5,
+        "count": 9
+      }
+    },
+    "g_key": {
+      "type": "look/motif",
+      "label": "Greek key",
+      "in": {
+        "of": "@g_waves",
+        "motif": "meander",
+        "color": "#17110d",
+        "from": 0.72,
+        "to": 0.82,
+        "count": 12
+      }
+    },
+    "g_lip": {
+      "type": "look/band",
+      "label": "Black lip",
+      "in": {
+        "of": "@g_key",
+        "color": "#17110d",
+        "from": 0.93,
+        "to": 1
+      }
+    },
+    "greek": {
+      "type": "boolean/difference",
+      "label": "Greek vase",
+      "in": {
+        "from": "@g_lip",
+        "minus": "@cavity"
+      }
+    },
+    "pick": {
+      "type": "logic/switch",
+      "label": "Style",
+      "in": {
+        "on": "style",
+        "on_solid": "@vase",
+        "off_solid": "@greek"
       }
     }
   },
   "outputs": {
-    "vase": "@vase"
+    "vase": "@pick"
   },
   "view": {
     "nodes": {
@@ -306,19 +392,23 @@
         "x": 600,
         "y": 230
       },
+      "style": {
+        "x": 0,
+        "y": 1380
+      },
       "root": {
         "x": 900,
         "y": 0
       },
-      "stems": {
+      "vine": {
         "x": 1200,
         "y": 0
       },
-      "tendrils": {
+      "irises": {
         "x": 1500,
         "y": 0
       },
-      "whiplash": {
+      "scrolls": {
         "x": 1800,
         "y": 0
       },
@@ -326,14 +416,47 @@
         "x": 2100,
         "y": 0
       },
-      "berries": {
-        "x": 1500,
-        "y": 230
+      "plain": {
+        "x": 900,
+        "y": 920
       },
-      "lash2": {
+      "clay": {
+        "x": 1200,
+        "y": 920
+      },
+      "g_foot": {
+        "x": 1500,
+        "y": 920
+      },
+      "g_rays": {
         "x": 1800,
-        "y": 230
+        "y": 920
+      },
+      "g_line": {
+        "x": 2100,
+        "y": 920
+      },
+      "g_waves": {
+        "x": 2400,
+        "y": 920
+      },
+      "g_key": {
+        "x": 2700,
+        "y": 920
+      },
+      "g_lip": {
+        "x": 3000,
+        "y": 920
+      },
+      "greek": {
+        "x": 3300,
+        "y": 920
+      },
+      "pick": {
+        "x": 3600,
+        "y": 460
       }
-    }
+    },
+    "show": "pick"
   }
 }

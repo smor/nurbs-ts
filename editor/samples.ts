@@ -25,7 +25,7 @@ const g = ( d : unknown ) => d as GraphDocument;
 // the document opening on node `id`: the fixture file itself is left as it is, for the tests that read it
 const show = ( d : unknown, id : string ) : GraphDocument => ({ ...g( d ), view : { ...g( d ).view, show : id } });
 export const SAMPLES : Array<Sample> = [
-    { group : "Freeform", title : "Art nouveau vase", doc : g( vase ) },
+    { group : "Freeform", title : "Vase, art nouveau or Greek", doc : g( vase ) },
     { group : "Freeform", title : "Vine column", doc : g( column ) },
     { group : "Freeform", title : "Fern sprout", doc : g( fern ) },
     { group : "Freeform", title : "Tulip lamp", doc : g( tulip ) },

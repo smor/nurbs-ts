@@ -5,6 +5,7 @@
 // is made or uploaded, and the surfaces drawn are the exact ones (a bore is a circle, not a polygon).
 // (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)
 import * as THREE from "three";
+import { LOOK_FUNCTIONS, MOTIFS } from "./Looks.js";
 import type { Preview, PreviewCamera, PreviewData, PreviewLook, PreviewOptions, PreviewOutput } from "./Preview.js";
 
 const OUTPUTS : Array<PreviewOutput> = ["shaded", "depth", "normal", "leaf"];
@@ -17,7 +18,6 @@ const GRID_SIZE = 200, GRID_CELL = 10, GRID_GREY = "0.533", GRID_OPACITY = "0.18
 
 // the paint layers a leaf may wear (as the exact view's `Looks.MAX_LAYERS`), and the motifs by number (`Looks.MOTIFS`)
 const LOOK_LAYERS = 8;
-const MOTIFS = ["band", "meander", "wave", "zigzag", "dots", "rays", "checker"];
 // the texture of the leaves' looks: a column per leaf; row 0 its material's colour (sRGB, alpha 1 when it has a material),
 // row 1 its roughness, metalness, clear coat and grain, row 2 its number of paint layers, then two rows per layer: its
 // colour and motif, and its span (from, to, repeats)
@@ -55,27 +55,7 @@ bool lookHas( int leaf ) {
     if (leaf < 0 || leaf >= uLookCount) return false;
     return lookRow( leaf, 0 ).a > 0.5 || lookRow( leaf, 2 ).x > 0.5;
 }
-float lookHash( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }
-float lookNoise( vec3 p ) {
-    vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
-    return mix( mix( mix( lookHash( i ), lookHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( lookHash( i + vec3( 0, 1, 0 ) ), lookHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
-                mix( mix( lookHash( i + vec3( 0, 0, 1 ) ), lookHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( lookHash( i + vec3( 0, 1, 1 ) ), lookHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
-}
-float lookMeander( float u, float v ) {
-    int x = int( floor( u * 6.0 ) ), y = int( floor( v * 5.0 ) );
-    int rows[5] = int[5]( 63, 33, 45, 41, 47 );
-    return float( ( rows[clamp( y, 0, 4 )] >> ( 5 - clamp( x, 0, 5 ) ) ) & 1 );
-}
-float lookMotif( int kind, float u, float v ) {
-    if (kind == 0) return 1.0;
-    if (kind == 1) return lookMeander( u, v );
-    if (kind == 2) return 1.0 - smoothstep( 0.08, 0.12, abs( v - 0.5 - 0.3 * sin( 6.2831853 * u ) ) );
-    if (kind == 3) return 1.0 - smoothstep( 0.08, 0.12, abs( v - 0.15 - 0.7 * abs( 2.0 * u - 1.0 ) ) );
-    if (kind == 4) return 1.0 - smoothstep( 0.28, 0.32, length( vec2( u - 0.5, v - 0.5 ) ) );
-    if (kind == 5) return step( v, 1.0 - abs( 2.0 * u - 1.0 ) );
-    if (kind == 6) return mod( floor( u * 2.0 ) + floor( v * 2.0 ), 2.0 );
-    return 0.0;
-}
+${LOOK_FUNCTIONS}
 // the surroundings seen along r (linear): a bright sky, a soft horizon and a darker floor, blurred towards their mean
 vec3 lookSky( vec3 r, float rough ) {
     float z = r.z;
