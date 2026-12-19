@@ -6,6 +6,8 @@
 // * a change under packages/sketch/src/ or packages/constraints/src/ first rebuilds those packages' bundled copies
 //   (build/lib, what the bundle takes for nurbs-ts/sketch and nurbs-ts/constraints: scripts/bundle-alias.cjs), then
 //   the bundle;
+// * a change to the editor's style alone (the <style> of editor/index.html) is put into the open pages without a
+//   reload, so the camera, the selection and the open panels stay; any other change to the page reloads it;
 // * a failed build leaves the last good page served, and shows its error over the page until a build succeeds;
 // * TypeScript checks the editor in the background (esbuild only strips the types); its errors show in the terminal
 //   and in a bar at the top of the page, and never stop a reload. `--no-types` turns it off.
@@ -39,6 +41,7 @@ const CLIENT = `<script>(() => {
   const es = new EventSource("/events");
   const panel = (id, css) => { let d = document.getElementById(id); if (d == null) { d = document.createElement("pre"); d.id = id; d.style.cssText = "position:fixed;left:0;right:0;max-height:40vh;overflow:auto;margin:0;padding:8px 12px;font:12px/1.4 ui-monospace,monospace;z-index:99999;white-space:pre-wrap;" + css; document.body.appendChild(d); } return d; };
   es.addEventListener("reload", () => { if (/[#&]g=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); location.reload(); });
+  es.addEventListener("style", e => { const s = document.querySelector("style"); if (s) s.textContent = JSON.parse(e.data); document.getElementById("dev-error")?.remove(); });
   es.addEventListener("failed", e => { panel("dev-error", "bottom:0;background:#300;color:#fdd").textContent = "editor:dev: the build failed, the page is the last good one\\n\\n" + JSON.parse(e.data); });
   es.addEventListener("types", e => {
     const text = JSON.parse(e.data);
@@ -54,7 +57,8 @@ const CLIENT = `<script>(() => {
  * Starts the dev server.
  * @param opts all optional: `port` (0 for any free one), `open`, `types` (false: no TypeScript check), `log`
  *   (console.log by default), and for the tests `watch` (folders that rebuild the bundle), `packages`
- *   (`{ dirs, command }`: folders that run `command` before the bundle), `entries` (`{ main, worker }`), `tsconfig`
+ *   (`{ dirs, command }`: folders that run `command` before the bundle), `entries` (`{ main, worker }`), `template`
+ *   (the page, with its style and a <!--BUNDLE--> mark), `tsconfig`
  * @returns `{ port, url, page(), close() }` once the first build is done and the server listens
  */
 export async function start( opts = {} ) {
@@ -62,7 +66,7 @@ export async function start( opts = {} ) {
     const watchDirs = opts.watch ?? ["editor", "src", "packages/draw-three/src"].map( d => path.join( root, d ) );
     const packages = opts.packages ?? { dirs : ["packages/sketch/src", "packages/constraints/src"].map( d => path.join( root, d ) ), command : PACKAGES_COMMAND };
     const entries = opts.entries ?? { main : path.join( here, "main.tsx" ), worker : path.join( here, "worker.ts" ) };
-    const html0 = readFileSync( path.join( here, "index.html" ), "utf8" );
+    const template = opts.template ?? path.join( here, "index.html" );
 
     // the bundled packages are made by `npm run build`; a fresh checkout has none yet
     if (opts.packages == null && !existsSync( PACKAGE_ALIAS["nurbs-ts/sketch"] )) {
@@ -125,11 +129,14 @@ export async function start( opts = {} ) {
                 maps.set( "/main.js.map", out( m, ".js.map" ) ); maps.set( "/worker.js.map", out( w, ".js.map" ) );
                 const workerJs = out( w, ".js" ).replace( /\/\/# sourceMappingURL=worker\.js\.map\s*$/, `//# sourceMappingURL=${address}worker.js.map` );
                 const js = out( m, ".js" ).split( JSON.stringify( WORKER_MARK ) ).join( JSON.stringify( workerJs ) ).replace( /<\/script/gi, "<\\/script" );
-                const page = html0.replace( "<!--BUNDLE-->", () => "<script>" + js + "</script>" + CLIENT );
-                const first = html === "";
+                // the page is read at each build: the editor's style is in it
+                const page = readFileSync( template, "utf8" ).replace( "<!--BUNDLE-->", () => "<script>" + js + "</script>" + CLIENT );
+                const first = html === "", before = html;
                 html = page; failed = "";
                 log( `editor:dev: built in ${Math.round( performance.now() - t )} ms (${(page.length / 1024).toFixed( 0 )} KB)` );
-                if (!first) send( "reload", "" );
+                // a change to the style alone is put into the open pages as they are, keeping the camera and the selection
+                if (!first && page != before && withoutStyle( page ) == withoutStyle( before )) send( "style", styleOf( page ) );
+                else if (!first) send( "reload", "" );
             } catch (e) {
                 if (closing) return;
                 failed = (e.errors ?? []).map( x => `${x.location ? `${x.location.file}:${x.location.line}:${x.location.column}: ` : ""}${x.text}` ).join( "\n" ) || String( e );
@@ -211,6 +218,11 @@ export async function start( opts = {} ) {
         },
     };
 }
+
+const STYLE = /<style>([\s\S]*?)<\/style>/;
+/** The page's first <style> block (the editor's style sheet, in editor/index.html), and the page without it. */
+const styleOf = ( page ) => STYLE.exec( page )?.[1] ?? "";
+const withoutStyle = ( page ) => page.replace( STYLE, "<style></style>" );
 
 /** Listens on `port`, or on the next free one of PORT_TRIES (0: any free port); resolves with the port taken. */
 function listen( server, port, log ) {

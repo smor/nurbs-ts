@@ -72,7 +72,8 @@ describe('editor dev server (editor/dev.mjs)', function () {
 			fs.writeFileSync(path.join(dir, 'main.ts'), 'declare const WORKER_SOURCE : string; export const answer : string = "answer-42"; console.log(answer, WORKER_SOURCE.length);\n');
 			fs.writeFileSync(path.join(dir, 'worker.ts'), 'console.log("worker");\n');
 			fs.mkdirSync(path.join(dir, 'pkg'));
-			server = await (await dev()).start({ port : 0, types : false, log : quiet, watch : [dir], entries : { main : path.join(dir, 'main.ts'), worker : path.join(dir, 'worker.ts') },
+			fs.writeFileSync(path.join(dir, 'index.html'), '<!DOCTYPE html><html><head><style>body{color:red}</style></head><body><!--BUNDLE--></body></html>');
+			server = await (await dev()).start({ port : 0, types : false, log : quiet, watch : [dir], template : path.join(dir, 'index.html'), entries : { main : path.join(dir, 'main.ts'), worker : path.join(dir, 'worker.ts') },
 				packages : { dirs : [path.join(dir, 'pkg')], command : 'node -e "require(\'fs\').writeFileSync(' + JSON.stringify(path.join(dir, 'packages-built')).replace(/"/g, '\\"') + ', String(Date.now()))"' } });
 			ev = events(server.url);
 			await ev.ready;
@@ -99,6 +100,16 @@ describe('editor dev server (editor/dev.mjs)', function () {
 			fs.writeFileSync(path.join(dir, 'main.ts'), 'declare const WORKER_SOURCE : string; export const answer : string = "answer-43"; console.log(answer, WORKER_SOURCE.length);\n');
 			await ev.next('reload');
 			server.page().should.containEql('answer-43');
+		});
+
+		it('a change to the style alone goes into the open pages without a reload; any other change to the page reloads', async function () {
+			fs.writeFileSync(path.join(dir, 'index.html'), '<!DOCTYPE html><html><head><style>body{color:blue}</style></head><body><!--BUNDLE--></body></html>');
+			(await ev.next('style')).should.equal('body{color:blue}');
+			server.page().should.containEql('body{color:blue}');
+			ev.drain();
+			fs.writeFileSync(path.join(dir, 'index.html'), '<!DOCTYPE html><html><head><title>t</title><style>body{color:blue}</style></head><body><!--BUNDLE--></body></html>');
+			await ev.next('reload');
+			server.page().should.containEql('<title>t</title>');
 		});
 
 		it('a failed build keeps the last good page, tells the open pages and a page opened later, and the fix clears it', async function () {
@@ -137,7 +148,10 @@ describe('editor dev server (editor/dev.mjs)', function () {
 		});
 
 		it('a change under a package folder runs the package command before the bundle', async function () {
-			fs.existsSync(path.join(dir, 'packages-built')).should.be.false();
+			// a watcher may report the setup's folder late and run the command once already: start from no trace
+			await sleep(300);
+			fs.rmSync(path.join(dir, 'packages-built'), { force : true });
+			ev.drain();
 			fs.writeFileSync(path.join(dir, 'pkg', 'index.ts'), 'export const x = 1;\n');
 			await ev.next('reload');
 			fs.existsSync(path.join(dir, 'packages-built')).should.be.true();
