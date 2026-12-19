@@ -743,17 +743,27 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
     if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
     if (options.trace === true) {
-        const expr = expression( tree.form ), n = tree.leaves.length;
-        const glsl = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n${GLSL}`
-            + `int previewKept( int own, vec3 p ) {\n    bool x[${String( n )}];\n${lines.join( "\n" )}\n    x[own] = true;\n    bool on = ${expr};\n    x[own] = false;\n    bool off = ${expr};\n`
+        const expr = expression( tree.form ), n = tree.leaves.length, N = String( n );
+        // one loop over the leaves, each leaf's kind chosen by a switch: every kind's functions are written once in the
+        // program, called from one place (a call per leaf had the compiler copy a kind's whole code at each: the 13
+        // operands of "six windows", 6 extrusions of them, took seconds to compile on Metal at their first draw)
+        const packs = tree.leaves.map( l => Canonical.pack( l.shape ) ), names = packs.map( k => functionOf( k ) );
+        const used = [...new Set( names )], hitName = new Map( packs.map( k => [functionOf( k ), hitOf( k )] ) );
+        const table = `const int PREVIEW_KIND[${N}] = int[${N}]( ${names.map( f => String( used.indexOf( f ) ) ).join( ", " )} );\n`
+            + `const int PREVIEW_AT[${N}] = int[${N}]( ${offsets.map( String ).join( ", " )} );\n`;
+        const member = `bool previewMember( int j, vec3 p ) {\n    vec3 q = previewLocal( j, p );\n    int k = PREVIEW_KIND[j], at = PREVIEW_AT[j];\n`
+            + used.map( (f, i) => `    if (k == ${String( i )}) return ${f}( q, at );` ).join( "\n" ) + "\n    return false;\n}\n";
+        const hit = `void previewHit( int j, vec3 o, vec3 d ) {\n    int k = PREVIEW_KIND[j], at = PREVIEW_AT[j];\n`
+            + used.map( (f, i) => `    if (k == ${String( i )}) { ${hitName.get( f ) ?? ""}( j, at, o, d ); return; }` ).join( "\n" ) + "\n}\n";
+        const glsl = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n${GLSL}${table}${member}`
+            + `int previewKept( int own, vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = own != j && previewMember( j, p );\n    x[own] = true;\n    bool on = ${expr};\n    x[own] = false;\n    bool off = ${expr};\n`
             + "    return on == off ? 0 : on ? 1 : -1;\n}\n";
         // previewGather: every hit of the ray (none judged); previewTrace: the nearest kept one; previewInside: whether a
         // point is in the part (every leaf's membership, the whole expression); previewLength: how much of the ray, from
         // its origin on, lies in the part (its hits in order, each span kept when its middle is inside: the volume's rays)
-        const all = tree.leaves.map( (l, j) => `    x[${String( j )}] = ${functionOf( Canonical.pack( l.shape ) )}( previewLocal( ${String( j )}, p ), ${String( offsets[j] ?? 0 )} );` );
-        const trace = `${TRACE_GLSL}void previewGather( vec3 o, vec3 d ) {\n    hCount = 0;\n${hits.join( "\n" )}\n}\n`
+        const trace = `${TRACE_GLSL}${hit}void previewGather( vec3 o, vec3 d ) {\n    hCount = 0;\n    for (int j = 0; j < ${N}; j++) previewHit( j, o, d );\n}\n`
             + `void previewTrace( vec3 o, vec3 d ) {\n    gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );\n    previewGather( o, d );\n    previewResolve( o, d );\n}\n`
-            + `bool previewInside( vec3 p ) {\n    bool x[${String( n )}];\n${all.join( "\n" )}\n    return ${expr};\n}\n`
+            + `bool previewInside( vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = previewMember( j, p );\n    return ${expr};\n}\n`
             + PREVIEW_LENGTH;
         return { key : "trace " + kinds.join( "," ) + " " + expr, glsl, trace, rows : new Float32Array( rows ), values : new Float32Array( values ), leaves : [] };
     }
