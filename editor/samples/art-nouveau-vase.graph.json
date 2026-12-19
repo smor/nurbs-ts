@@ -207,15 +207,15 @@
       "type": "boolean/union",
       "label": "Body and handles",
       "in": {
-        "a": "@body",
-        "b": "@handles"
+        "a": "@g_lip",
+        "b": "@g_handles"
       }
     },
     "clay": {
       "type": "look/material",
       "label": "Terracotta",
       "in": {
-        "of": "@plain",
+        "of": "@body",
         "color": "#c4703f",
         "roughness": 0.72,
         "metalness": 0,
@@ -293,7 +293,7 @@
       "type": "boolean/difference",
       "label": "Greek vase",
       "in": {
-        "from": "@g_lip",
+        "from": "@plain",
         "minus": "@cavity"
       }
     },
@@ -317,6 +317,18 @@
         "from": 0.34,
         "to": 0.58,
         "count": 6
+      }
+    },
+    "g_handles": {
+      "type": "look/material",
+      "label": "Terracotta handles",
+      "in": {
+        "of": "@handles",
+        "color": "#c4703f",
+        "roughness": 0.72,
+        "metalness": 0,
+        "clearcoat": 0.1,
+        "grain": 0.35
       }
     }
   },
@@ -414,7 +426,7 @@
         "y": 0
       },
       "plain": {
-        "x": 900,
+        "x": 3150,
         "y": 920
       },
       "clay": {
@@ -456,6 +468,10 @@
       "dragonflies": {
         "x": 1500,
         "y": 0
+      },
+      "g_handles": {
+        "x": 900,
+        "y": 1150
       }
     },
     "show": "pick"
