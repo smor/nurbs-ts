@@ -18,7 +18,7 @@ import type { MeshTolerance } from "../solid/ShellMesher.js";
 import type { TriMesh } from "../solid/TriMesh.js";
 import type { ProfileSegmentSpec, ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
-import type { ModelDocument, ModelFeature, ModelPoint, ModelPreview, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
+import type { ModelDocument, ModelFeature, ModelPoint, ModelPreview, ModelPreviewLeaf, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
 import { Wires } from "./Wires.js";
 import { WireValues } from "./WireValues.js";
 import type { WireCurve, WirePlaneDefinition, WireSurface } from "./WireValues.js";
@@ -551,10 +551,44 @@ export class Graph {
      */
     public previewTree( doc : GraphDocument | ModelDocument, options : GraphOptions = {} ) : ModelPreview {
         if (doc.version === 1) return this.model.previewTree( doc );
-        const tree = this.model.previewTree( Graph.compileTyped( doc, options ).model );
+        const { model, looks } = Graph.compileTyped( doc, options );
+        const tree = this.model.previewTree( model );
         // an integer node's value is whole, as `evaluate` checks it: a preview is never drawn at values the exact part refuses
-        if (tree.unsupported == null) Graph.wholeIntegers( doc, tree.parameters );
+        if (tree.unsupported == null) {
+            Graph.wholeIntegers( doc, tree.parameters );
+            Graph.colorLeaves( tree.leaves, looks, model );
+        }
         return tree;
+    }
+
+    // Gives each leaf of a preview the base colour of the material that covers it: a material covers the features upstream
+    // of the solid it is applied to, and, as in `looksOf`, the one nearer the output covers the one before it.
+    private static colorLeaves( leaves : Array<ModelPreviewLeaf>, looks : Array<GraphLook>, model : ModelDocument ) : void {
+        const upstream = Graph.upstreamIn( model ), reach = upstream( model.output );
+        const materials = looks.filter( l => l.kind == "material" && reach.has( l.of ) && typeof l.values.color == "string" && /^#[0-9a-fA-F]{6}$/.test( l.values.color ) )
+            .map( l => ({ l, up : upstream( l.of ) }) ).sort( (a, b) => a.up.size - b.up.size || a.l.depth - b.l.depth );
+        // (a leaf's name is its path through the features that move it, "handle2/handle": matched as `looksOf` matches a face's)
+        for (const leaf of leaves)
+            for (const { l, up } of materials) for (const u of up) if (leaf.name == u || leaf.name.endsWith( "/" + u )) { leaf.color = (l.values.color as string).toLowerCase(); break; }
+    }
+
+    // The features upstream of a feature of a model, itself included (memoized per model).
+    private static upstreamIn( model : ModelDocument ) : ( id : string ) => Set<string> {
+        const inputs = ( f : ModelFeature ) : Array<string> => {
+            const x = f as { of? : string | Array<string>, from? : string, minus? : Array<string>, then? : string, else? : string };
+            return ([] as Array<string | undefined>).concat( x.of ?? [], x.from ?? [], x.minus ?? [], x.then, x.else ).filter( (v) : v is string => typeof v == "string" );
+        };
+        const memo = new Map<string, Set<string>>();
+        const upstream = ( id : string ) : Set<string> => {
+            const known = memo.get( id );
+            if (known != null) return known;
+            const out = new Set<string>( [id] );
+            memo.set( id, out );
+            const f = model.features[id];
+            if (f != null) for (const i of inputs( f )) for (const u of upstream( i )) out.add( u );
+            return out;
+        };
+        return upstream;
     }
 
     // Refuses an integer node whose value, once the parameters are known, is not whole (an expression may give one).
@@ -774,20 +808,7 @@ export class Graph {
      * applied later in the graph covers an earlier one.
      */
     private static looksOf( looks : Array<GraphLook>, model : ModelDocument, faceNames : Array<string>, params : { [name : string] : number } ) : Array<GraphLookResult> {
-        const inputs = ( f : ModelFeature ) : Array<string> => {
-            const x = f as { of? : string | Array<string>, from? : string, minus? : Array<string>, then? : string, else? : string };
-            return ([] as Array<string | undefined>).concat( x.of ?? [], x.from ?? [], x.minus ?? [], x.then, x.else ).filter( (v) : v is string => typeof v == "string" );
-        };
-        const memo = new Map<string, Set<string>>();
-        const upstream = ( id : string ) : Set<string> => {
-            const known = memo.get( id );
-            if (known != null) return known;
-            const out = new Set<string>( [id] );
-            memo.set( id, out );
-            const f = model.features[id];
-            if (f != null) for (const i of inputs( f )) for (const u of upstream( i )) out.add( u );
-            return out;
-        };
+        const upstream = Graph.upstreamIn( model );
         const reach = upstream( model.output );
         // each face's path: the feature ids before its name's first "." (inside "round(" and the like, the first name)
         const paths = faceNames.map( n => { const m = /[A-Za-z_][A-Za-z0-9_]*(?:\/[A-Za-z_][A-Za-z0-9_]*)*(?=\.)/.exec( n ); return m ? m[0] : ""; } );

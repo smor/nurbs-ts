@@ -37,6 +37,10 @@ var PART_SPREAD = 6;
 /** The most the volume the rays measure through the drawn part may be off the exact part's, in percent (the readout's "rays … % off"). */
 var MAX_RAYS_OFF = 1;
 
+/** The fewest neutral grey pixels off the background round the part: the view's ground grid, seen through the preview where no ray meets the part. */
+var MIN_GRID = 2000;
+/** How much redder than blue, at least, a red plate's part pixels are, on average, in levels of 255 (the part's own colour is blue-grey). */
+var MIN_RED = 60;
 /** How often the page is read while waiting for it, in ms. */
 var POLL_MS = 100;
 
@@ -189,6 +193,10 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		Math.abs(still.rays).should.be.below(MAX_RAYS_OFF);
 		var settled = await covered(p);
 		settled.drawn.should.be.above(MIN_COVERED);
+		// the ground grid shows round the part: the preview is clear where no ray meets it
+		var grid = 0;
+		for (var g = 0; g < settled.mask.length; g++) if (settled.mask[g] && !settled.part[g]) grid++;
+		grid.should.be.above(MIN_GRID, 'the ground grid is seen round the part');
 
 		var range = await p.value('(() => { const r = ' + slider + '; return { min : +r.min, max : +r.max }; })()');
 		DRAG.forEach(function (v) { v.should.be.within(range.min, range.max); });
@@ -247,14 +255,19 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		({ volume : exact.volume, faces : exact.faces, verdict : exact.verdict }).should.eql({ volume : plain.volume, faces : plain.faces, verdict : plain.verdict });
 	});
 
-	it('draws the preview on a part that rebuilds quickly too, and asks for no view mesh on release @slow', async function () {
-		// a plate whose length is L: it rebuilds in far under the 120 ms that once made a drag rebuild live
+	it('draws the preview on a part that rebuilds quickly too, in its material\'s colour, and asks for no view mesh on release @slow', async function () {
+		// a plate whose length is L, in red PLA: it rebuilds in far under the 120 ms that once made a drag rebuild live
 		var doc = { version : 2, meta : { name : 'plate' }, nodes : { L : { type : 'number', in : { value : 40 }, label : 'Length' },
-			plate : { type : 'freeform/prism', in : { height : 5, outline : '0, 0; L, 0; L, 20; 0, 20' } } }, outputs : { plate : '@plate' }, view : { show : 'plate' } };
+			plate : { type : 'freeform/prism', in : { height : 5, outline : '0, 0; L, 0; L, 20; 0, 20' } },
+			red : { type : 'look/material', in : { of : '@plate', color : '#c0392b', roughness : 0.45, metalness : 0, clearcoat : 0, grain : 0 } } },
+			outputs : { plate : '@red' }, view : { show : 'red' } };
 		var p = await open(doc, 40);
 		var before = await p.state(), first = before.posted[before.posted.length - 1].seq;
 		exactOf(before, 40, 0).ms.should.be.below(120, 'the plate rebuilds quickly');
-		var settled = await covered(p);
+		var settled = await covered(p), red = 0, n = 0;
+		for (var k = 0; k < settled.part.length; k++) if (settled.part[k]) { red += settled.rgba[4 * k] - settled.rgba[4 * k + 2]; n++; }
+		n.should.be.above(MIN_COVERED / 4);
+		(red / n).should.be.above(MIN_RED, 'the plate is drawn in its material\'s red');
 		await down(p);
 		(await set(p, 44)).should.equal('44');
 		(await set(p, 48)).should.equal('48');

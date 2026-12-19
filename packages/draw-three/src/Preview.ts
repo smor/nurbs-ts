@@ -89,6 +89,11 @@ export interface Preview {
     render() : void;
     /** Sets how much of the part's colour the next pictures keep (`PreviewOptions.dim`; 1 is the whole colour). */
     dim( value : number ) : void;
+    /**
+     * Sets each leaf's colour, in the plan's order: "#rrggbb" (sRGB, its material's base colour) or null for the part's
+     * colour (the ray caster's only).
+     */
+    colors?( list : ReadonlyArray<string | null> ) : void;
     /** The leaf and its surface under the point (x, y) of the canvas, in CSS pixels from its top left (the ray caster's only). */
     pick?( x : number, y : number ) : { leaf : number, face : number } | null;
     /**

@@ -126,7 +126,11 @@ export interface ModelDocument {
 }
 
 /** A leaf of a preview tree: the feature's name behind its transforms ("T/box"), its shape in its own frame, and the map from that frame to the model's. */
-export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine }
+/**
+ * One operand of a preview: its feature, its shape's formula and where it is placed; `color`, the base colour ("#rrggbb",
+ * sRGB) of the material that covers it, when a graph's `look/material` reaches it (`Graph.previewTree`).
+ */
+export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine, color? : string }
 
 /**
  * A feature's solid as what a preview draws without computing it (#497): its operands, and the Boolean expression over

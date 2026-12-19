@@ -12,6 +12,14 @@ const OUTPUTS : Array<PreviewOutput> = ["shaded", "depth", "normal", "leaf"];
 const AMBIENT = 0.35;
 const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
 
+// the leaves' colours as a row of texels, read exactly (no filtering, no mipmaps, no colour conversion: the bytes are sRGB)
+const leafTexture = ( bytes : Uint8Array, n : number ) : THREE.DataTexture => {
+    const t = new THREE.DataTexture( bytes, n, 1, THREE.RGBAFormat, THREE.UnsignedByteType );
+    t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+};
+
 const VERTEX = `
 in vec3 position;
 void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }
@@ -37,6 +45,10 @@ uniform int uHiFace;
 uniform vec3 uVolMin;
 uniform vec3 uVolMax;
 uniform float uVolN;
+// each leaf's colour (sRGB, alpha 1), or alpha 0 for the part's colour: a texture, so that it takes none of the uniforms
+// a tree's numbers need
+uniform sampler2D uLeafColors;
+uniform int uLeafCount;
 ${glsl}
 ${trace}
 // the camera's ray through a point of the canvas, in device pixels
@@ -46,15 +58,22 @@ void rayAt( vec2 px, out vec3 o, out vec3 d ) {
     o = a.xyz / a.w;
     d = normalize( b.xyz / b.w - o );
 }
-// the colour of the last trace's hit (the background when it missed): a light at the eye, the face under the pointer lit up
-vec3 shadeHit( vec3 d ) {
-    if (gT >= 1e29) return uBackground;
+// the colour of a leaf: its material's when it has one, the part's otherwise
+vec3 leafColor( int leaf ) {
+    if (leaf < 0 || leaf >= uLeafCount) return uColor;
+    vec4 t = texelFetch( uLeafColors, ivec2( leaf, 0 ), 0 );
+    return t.a > 0.5 ? t.rgb : uColor;
+}
+// the colour of the last trace's hit, premultiplied: a light at the eye, the face under the pointer lit up; nothing (alpha
+// 0) when it missed, so that what the view draws behind (its ground grid) shows round the part
+vec4 shadeHit( vec3 d ) {
+    if (gT >= 1e29) return vec4( 0.0 );
     vec3 n = normalize( gN );
     if (dot( n, d ) > 0.0) n = -n;
     float lit = ${AMBIENT.toFixed( 2 )} + ${(1 - AMBIENT).toFixed( 2 )} * max( -dot( n, d ), 0.0 );
-    vec3 c = uColor;
+    vec3 c = leafColor( gLeaf );
     if (gLeaf == uHiLeaf && gFace == uHiFace) c = mix( c, vec3( 0.31, 0.55, 1.0 ), 0.45 );
-    return mix( uBackground, c * lit, uDim );
+    return vec4( mix( uBackground, c * lit, uDim ), 1.0 );
 }
 void main() {
     if (uOutput == 4) {
@@ -83,10 +102,10 @@ void main() {
         previewTrace( o, d );
         bool miss = gT >= 1e29;
         float key = miss ? -1.0 : float( gLeaf * 256 + gFace ), depth = miss ? 1e6 : gT;
-        vec3 col = shadeHit( d );
+        vec4 col = shadeHit( d );
         float edge = fwidth( key ) + step( 0.02, fwidth( depth ) / max( depth, 1e-3 ) );
         if (edge > 0.0) {
-            vec3 sum = col;
+            vec4 sum = col;
             // written out, not as a loop of 4: on Apple's GPU through ANGLE and Metal, the loop gave pure yellow pixels
             // (blue lost) along the outlines of parts with a pipe, never on SwiftShader, and any line of instrumentation
             // made them go (a compiler's fault, seen 2026-12-18 on an M5). Keep it unrolled, or check the vase again
@@ -96,7 +115,7 @@ void main() {
             rayAt( gl_FragCoord.xy + vec2( 0.375, -0.125 ), o, d ); previewTrace( o, d ); sum += shadeHit( d );
             col = sum / 5.0;
         }
-        outColor = vec4( col, 1.0 );
+        outColor = col;
         return;
     }
     vec2 ndc = uPick == 1 ? uPickNdc : gl_FragCoord.xy / uViewport * 2.0 - 1.0;
@@ -104,7 +123,7 @@ void main() {
     vec3 o = a.xyz / a.w, d = normalize( b.xyz / b.w - o );
     previewTrace( o, d );
     if (gT >= 1e29) {
-        if (uOutput == 0) outColor = vec4( uBackground, 1.0 ); else outColor = vec4( 0.0 );
+        outColor = vec4( 0.0 );
         return;
     }
     vec3 p = o + gT * d, n = normalize( gN );
@@ -120,7 +139,7 @@ void main() {
         outColor = vec4( float( gLeaf + 1 ) / 255.0, float( gFace + 1 ) / 255.0, 0.0, 1.0 );
     } else {
         float lit = ${AMBIENT.toFixed( 2 )} + ${(1 - AMBIENT).toFixed( 2 )} * max( -dot( n, d ), 0.0 );
-        vec3 c = uColor;
+        vec3 c = leafColor( gLeaf );
         // the face under the pointer, lit up
         if (gLeaf == uHiLeaf && gFace == uHiFace) c = mix( c, vec3( 0.31, 0.55, 1.0 ), 0.45 );
         outColor = vec4( mix( uBackground, c * lit, uDim ), 1.0 );
@@ -136,7 +155,8 @@ void main() {
  * @param options the colours, the field of view and how dim the part is drawn
  */
 export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewOptions ) : Preview {
-    const renderer = new THREE.WebGLRenderer( { canvas : canvas, antialias : false, alpha : false } );
+    // (alpha: where no ray meets the part, the canvas is clear and the view behind it shows, its ground grid with it)
+    const renderer = new THREE.WebGLRenderer( { canvas : canvas, antialias : false, alpha : true, premultipliedAlpha : true } );
     renderer.setPixelRatio( Math.min( devicePixelRatio, options.maxPixelRatio ) );
     const background = new THREE.Color( options.background ).convertLinearToSRGB(), color = new THREE.Color( options.color ).convertLinearToSRGB();
     const scene = new THREE.Scene();
@@ -149,7 +169,9 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
         uUnproject : { value : new THREE.Matrix4() }, uPick : { value : 0 }, uPickNdc : { value : new THREE.Vector2() },
         uHiLeaf : { value : -1 }, uHiFace : { value : -1 },
         uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 },
+        uLeafColors : { value : leafTexture( new Uint8Array( 4 ), 1 ) }, uLeafCount : { value : 0 },
     };
+    let leafColors = "";
     // the volume's grid: N x N rays, lengths read back as floats (WebGL 2 with EXT_color_buffer_float)
     let volumeTarget : THREE.WebGLRenderTarget | null = null;
     const pickTarget = new THREE.WebGLRenderTarget( 1, 1, { depthBuffer : false } );
@@ -178,7 +200,7 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
         const size = renderer.getDrawingBufferSize( new THREE.Vector2() );
         uniforms.uViewport.value.set( to?.width ?? size.x, to?.height ?? size.y );
         renderer.setRenderTarget( to );
-        if (output == "shaded") renderer.setClearColor( background, 1 ); else renderer.setClearColor( 0x000000, 0 );
+        renderer.setClearColor( 0x000000, 0 );
         renderer.clear();
         if (mesh != null) renderer.render( scene, cam );
         renderer.setRenderTarget( null );
@@ -236,6 +258,20 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
         },
         render() { draw( "shaded", null ); },
         dim( value : number ) { uniforms.uDim.value = value; },
+        colors( list : ReadonlyArray<string | null> ) {
+            const k = list.join( "," );
+            if (k == leafColors) return;
+            leafColors = k;
+            const n = Math.max( 1, list.length ), bytes = new Uint8Array( 4 * n );
+            list.forEach( ( c, i ) => {
+                if (c == null || !/^#[0-9a-fA-F]{6}$/.test( c )) return;
+                const v = parseInt( c.slice( 1 ), 16 );
+                bytes.set( [v >> 16, (v >> 8) & 255, v & 255, 255], 4 * i );
+            } );
+            uniforms.uLeafColors.value.dispose();
+            uniforms.uLeafColors.value = leafTexture( bytes, n );
+            uniforms.uLeafCount.value = list.length;
+        },
         pick( x : number, y : number ) {
             if (mesh == null) return null;
             const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -305,6 +341,15 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
             const raw = new Uint8Array( 4 * w * h ), data = new Uint8Array( 4 * w * h );
             renderer.readRenderTargetPixels( target, 0, 0, w, h, raw );
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
+            // a shaded picture is the part over the background, opaque (the canvas leaves the background to the view behind)
+            if (output == "shaded") {
+                const bg = [background.r * 255, background.g * 255, background.b * 255];
+                for (let i = 0; i < data.length; i += 4) {
+                    const t = 1 - (data[i + 3] ?? 255) / 255;
+                    for (let k = 0; k < 3; k++) data[i + k] = Math.round( (data[i + k] ?? 0) + (bg[k] ?? 0) * t );
+                    data[i + 3] = 255;
+                }
+            }
             return { width : w, height : h, data };
         },
         uniformVectors() {

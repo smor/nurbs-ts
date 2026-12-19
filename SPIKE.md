@@ -3,10 +3,12 @@
 1. **What I want to see:** an edit that is instant. A slider moves and the part redraws at once, from its operands' exact formulas, with no mesh, even if some models are not covered.
 2. **What I liked:** _(the owner's to write)_
 3. **What I cheated on:**
-   - no gates, and no test (`test/testEditorGpuPreview.cjs` is stale);
+   - the gates were skipped while it was built; since 2026-12-19 `gate:fast` passes, its tests aligned with the spike
+     (a revolution's membership is checked to its bisection's 1.2e-7 mm, not 1e-9: a written waiver in `testPreviewTree`);
    - shared code changed in `packages/sketch` (`diagnosis`), and a static `Model.previewing` flag;
    - the debug hook `window.__pickBoth` is still in;
-   - the material colour is not applied to the preview.
+   - a material gives an operand its base colour only (no roughness, metalness, glaze or paint), and a shelf of several
+     outputs is not drawn by rays (the pottery shows its meshes, 74 s to build).
 4. **What is still unclear:**
    - how to land it in safe pieces;
    - what still needs a mesh (STL export, the verdict);

@@ -546,6 +546,29 @@ var bvhOf = function (vertices, indices) {
 	return new lib.MeshBVH(m);
 };
 
+describe('a preview draws each operand in its material\'s colour (#614)', function () {
+	it('gives each leaf the colour the exact part\'s looks give the faces that leaf makes: copper handles, a glazed body, a cavity left plain @slow', function () {
+		var doc = fixture('editor/samples/art-nouveau-vase.graph.json');
+		doc.nodes.copper = { type : 'look/material', in : { of : '@handles', color : '#B87333', roughness : 0.3, metalness : 1, clearcoat : 0, grain : 0 } };
+		doc.nodes.glaze = { type : 'look/material', in : { of : '@body', color : '#2e7d6b', roughness : 0.2, metalness : 0, clearcoat : 0.8, grain : 0 } };
+		doc.nodes.withHandles.in = { a : '@glaze', b : '@copper' };
+		var g = new lib.Graph(), tree = g.previewTree(doc), r = g.evaluate(doc);
+		should(tree.unsupported).equal(undefined);
+		// each exact face's colour: the last look over it (a later one covers an earlier one), none when no material does
+		var colour = r.faceNames.map(function () { return null; });
+		r.looks.filter(function (l) { return l.kind == 'material'; }).forEach(function (l) { l.faces.forEach(function (f) { colour[f] = String(l.values.color).toLowerCase(); }); });
+		// the faces a leaf makes: those whose name starts with the leaf's path
+		var seen = {};
+		tree.leaves.forEach(function (leaf) {
+			var mine = r.faceNames.map(function (n, i) { return n.indexOf(leaf.name + '.') == 0 ? i : -1; }).filter(function (i) { return i >= 0; });
+			mine.length.should.be.above(0, leaf.name + ' makes faces of the part');
+			mine.forEach(function (f) { should(leaf.color === undefined ? null : leaf.color).equal(colour[f], leaf.name + ': ' + r.faceNames[f]); });
+			seen[leaf.name] = leaf.color || null;
+		});
+		seen.should.eql({ body : '#2e7d6b', handle : '#b87333', 'handle2/handle' : '#b87333', 'cavity/cavityShape' : null });
+	});
+});
+
 describe('the crossings a preview keeps are the part\'s boundary (#497)', function () {
 	this.timeout(budget(600000));
 

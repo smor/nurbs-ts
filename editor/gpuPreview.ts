@@ -224,6 +224,8 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
                 // another tree: the volume measured for the tree before is not this one's (said again once measured)
                 if (v.update( p ) == "program") h.onMeasure?.( null );
                 plan = p; drawnTree = planned; draw = true;
+                // each operand in its material's colour (a look/material wired to it or downstream of it), else the part's
+                v.colors?.( drawnTree?.unsupported == null ? drawnTree?.leaves.map( l => l.color ?? null ) ?? [] : [] );
                 const wait = v.ready?.() ?? null;
                 if (wait != null) {
                     show( false );
