@@ -9,4 +9,4 @@ export type { PatchSurface } from "./Patches.js";
 export type { DrawCamera, DrawImage, DrawingOptions, DrawLabel, DrawLook, DrawMaterial, DrawPart, DrawPick, DrawSphere, DrawTokens, DrawValue, DrawVec } from "./Types.js";
 export { createPreview } from "./Preview.js";
 export { createRayPreview } from "./RayPreview.js";
-export type { Preview, PreviewCamera, PreviewData, PreviewLeaf, PreviewMesh, PreviewOptions, PreviewOutput } from "./Preview.js";
+export type { Preview, PreviewCamera, PreviewData, PreviewLeaf, PreviewLook, PreviewMesh, PreviewOptions, PreviewOutput } from "./Preview.js";

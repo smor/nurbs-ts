@@ -562,8 +562,9 @@ describe('a preview draws each operand in its material\'s colour (#614)', functi
 		tree.leaves.forEach(function (leaf) {
 			var mine = r.faceNames.map(function (n, i) { return n.indexOf(leaf.name + '.') == 0 ? i : -1; }).filter(function (i) { return i >= 0; });
 			mine.length.should.be.above(0, leaf.name + ' makes faces of the part');
-			mine.forEach(function (f) { should(leaf.color === undefined ? null : leaf.color).equal(colour[f], leaf.name + ': ' + r.faceNames[f]); });
-			seen[leaf.name] = leaf.color || null;
+			var own = leaf.look && leaf.look.material ? leaf.look.material.color : null;
+			mine.forEach(function (f) { should(own).equal(colour[f], leaf.name + ': ' + r.faceNames[f]); });
+			seen[leaf.name] = own;
 		});
 		seen.should.eql({ body : '#2e7d6b', handle : '#b87333', 'handle2/handle' : '#b87333', 'cavity/cavityShape' : null });
 	});

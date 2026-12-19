@@ -7,8 +7,9 @@
      (a revolution's membership is checked to its bisection's 1.2e-7 mm, not 1e-9: a written waiver in `testPreviewTree`);
    - shared code changed in `packages/sketch` (`diagnosis`), and a static `Model.previewing` flag;
    - the debug hook `window.__pickBoth` is still in;
-   - a material gives an operand its base colour only (no roughness, metalness, glaze or paint), and a shelf of several
-     outputs is not drawn by rays (the pottery shows its meshes, 74 s to build).
+   - looks are drawn by rays (materials, grain, bands and friezes, as `Looks.ts` places them), but lit by an analytic
+     sky, not the exact view's room environment, and placed in the operands' box, not the built part's; a shelf of
+     several outputs is not drawn by rays (the pottery shows its meshes, 74 s to build).
 4. **What is still unclear:**
    - how to land it in safe pieces;
    - what still needs a mesh (STL export, the verdict);

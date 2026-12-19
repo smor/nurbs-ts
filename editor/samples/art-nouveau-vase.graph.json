@@ -2,7 +2,7 @@
   "version": 2,
   "meta": {
     "name": "Art nouveau vase",
-    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall"
+    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall. Glazed celadon with a gilt lip, a frieze of gilt leaves at the foot, a cream whiplash wave a row of pearls round the belly and a Greek key at the shoulder, patinated bronze handles and an inside of raw, grainy stoneware"
   },
   "nodes": {
     "h": {
@@ -68,7 +68,7 @@
     "cavity": {
       "type": "transform/move",
       "in": {
-        "of": "@cavityShape",
+        "of": "@inside",
         "z": "@base"
       },
       "label": "Lift the cavity"
@@ -103,8 +103,8 @@
     "withHandles": {
       "type": "boolean/union",
       "in": {
-        "a": "@body",
-        "b": "@handles"
+        "a": "@lip",
+        "b": "@bronze"
       },
       "label": "Body and handles"
     },
@@ -115,6 +115,110 @@
         "minus": "@cavity"
       },
       "label": "Hollowed"
+    },
+    "glaze": {
+      "type": "look/material",
+      "label": "Celadon glaze",
+      "in": {
+        "of": "@body",
+        "color": "#1f6f6b",
+        "roughness": 0.16,
+        "metalness": 0,
+        "clearcoat": 0.9,
+        "grain": 0.3
+      }
+    },
+    "foot": {
+      "type": "look/band",
+      "label": "Foot",
+      "in": {
+        "of": "@glaze",
+        "color": "#123b38",
+        "from": 0,
+        "to": 0.05
+      }
+    },
+    "leaves": {
+      "type": "look/motif",
+      "label": "Leaves",
+      "in": {
+        "of": "@foot",
+        "motif": "rays",
+        "color": "#c9a544",
+        "from": 0.05,
+        "to": 0.2,
+        "count": 18
+      }
+    },
+    "whiplash": {
+      "type": "look/motif",
+      "label": "Whiplash",
+      "in": {
+        "of": "@leaves",
+        "motif": "wave",
+        "color": "#eadfc4",
+        "from": 0.4,
+        "to": 0.52,
+        "count": 6
+      }
+    },
+    "pearls": {
+      "type": "look/motif",
+      "label": "Pearls",
+      "in": {
+        "of": "@whiplash",
+        "motif": "dots",
+        "color": "#c9a544",
+        "from": 0.56,
+        "to": 0.6,
+        "count": 30
+      }
+    },
+    "lip": {
+      "type": "look/band",
+      "label": "Gilt lip",
+      "in": {
+        "of": "@key",
+        "color": "#b8913a",
+        "from": 0.94,
+        "to": 1
+      }
+    },
+    "bronze": {
+      "type": "look/material",
+      "label": "Patinated bronze",
+      "in": {
+        "of": "@handles",
+        "color": "#8c6a3c",
+        "roughness": 0.32,
+        "metalness": 1,
+        "clearcoat": 0,
+        "grain": 0.05
+      }
+    },
+    "inside": {
+      "type": "look/material",
+      "label": "Raw stoneware inside",
+      "in": {
+        "of": "@cavityShape",
+        "color": "#9c7b62",
+        "roughness": 0.92,
+        "metalness": 0,
+        "clearcoat": 0,
+        "grain": 0.9
+      }
+    },
+    "key": {
+      "type": "look/motif",
+      "label": "Greek key",
+      "in": {
+        "of": "@pearls",
+        "motif": "meander",
+        "color": "#c9a544",
+        "from": 0.8,
+        "to": 0.86,
+        "count": 14
+      }
     }
   },
   "outputs": {
@@ -177,6 +281,42 @@
       "vase": {
         "x": 1200,
         "y": 0
+      },
+      "glaze": {
+        "x": 600,
+        "y": 0
+      },
+      "foot": {
+        "x": 900,
+        "y": 0
+      },
+      "leaves": {
+        "x": 1200,
+        "y": 0
+      },
+      "whiplash": {
+        "x": 1500,
+        "y": 0
+      },
+      "pearls": {
+        "x": 1800,
+        "y": 0
+      },
+      "lip": {
+        "x": 2100,
+        "y": 0
+      },
+      "bronze": {
+        "x": 900,
+        "y": 460
+      },
+      "inside": {
+        "x": 600,
+        "y": 230
+      },
+      "key": {
+        "x": 2100,
+        "y": 230
       }
     }
   }

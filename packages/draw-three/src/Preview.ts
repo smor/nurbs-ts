@@ -49,6 +49,8 @@ export interface PreviewOptions {
      * drawn dimmed, so that it is not taken for the exact part. The word "Preview" beside it is the app's to write.
      */
     dim : number;
+    /** Whether the ground grid is drawn round the part, as the exact view draws it (the ray caster's only, false when left out). */
+    grid? : boolean;
     /**
      * Whether a new shader (another tree) is compiled in the background (the ray caster's only, false when left out):
      * `update` then returns at once, the pictures keep the shader drawn before until the new one is ready, and `ready`
@@ -69,6 +71,15 @@ export interface PreviewCamera { position : DrawVec; target : DrawVec; up? : Dra
 export type PreviewOutput = "shaded" | "depth" | "normal" | "leaf";
 
 /** A preview drawn on a canvas: what `createPreview` returns. Every argument and result is plain data. */
+/**
+ * How one operand looks (nurbs-ts `ModelPreviewLook`): its material (glTF's metallic-roughness, colours "#rrggbb" sRGB;
+ * null for the part's own) and the paint over it, bottom layer first, as the exact view's `Looks` draws them.
+ */
+export interface PreviewLook {
+    material : { color : string, roughness : number, metalness : number, clearcoat : number, grain : number } | null;
+    paint : ReadonlyArray<{ kind : "band" | "motif", color : string, from : number, to : number, count : number, motif : string }>;
+}
+
 export interface Preview {
     /**
      * Takes a plan. Says what it cost: `uniforms` when only numbers changed (a slider moved), `meshes` when a display
@@ -90,10 +101,11 @@ export interface Preview {
     /** Sets how much of the part's colour the next pictures keep (`PreviewOptions.dim`; 1 is the whole colour). */
     dim( value : number ) : void;
     /**
-     * Sets each leaf's colour, in the plan's order: "#rrggbb" (sRGB, its material's base colour) or null for the part's
-     * colour (the ray caster's only).
+     * Sets each leaf's look, in the plan's order (null: the part's colour), and the part's box that paint is placed in: its
+     * centre round which an angle turns, and the heights its foot and its top are at (the ray caster's only). Given before
+     * `update`: a tree with a look is drawn by a program that has the looks' shading, one with none by one that has not.
      */
-    colors?( list : ReadonlyArray<string | null> ) : void;
+    looks?( list : ReadonlyArray<PreviewLook | null>, box : { center : [number, number], from : number, to : number } ) : void;
     /** The leaf and its surface under the point (x, y) of the canvas, in CSS pixels from its top left (the ray caster's only). */
     pick?( x : number, y : number ) : { leaf : number, face : number } | null;
     /**

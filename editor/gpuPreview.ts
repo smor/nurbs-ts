@@ -187,7 +187,7 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         c.addEventListener( "webglcontextlost", e => { e.preventDefault(); lost = true; camera = ""; show( false ); } );
         c.addEventListener( "webglcontextrestored", () => { lost = false; dirty = true; camera = ""; loop(); } );
         try {
-            view = createRayPreview( c, { maxPixelRatio : 2, fov : FOV, color : h.color(), background : backgroundOf( h.host ), dim, compileInBackground : true } );
+            view = createRayPreview( c, { maxPixelRatio : 2, fov : FOV, color : h.color(), background : backgroundOf( h.host ), dim, grid : true, compileInBackground : true } );
             canvas = c;
         } catch (e) {
             c.remove();
@@ -222,10 +222,14 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
             if (typeof p == "string") { show( false ); h.onRefused( p ); }
             else {
                 // another tree: the volume measured for the tree before is not this one's (said again once measured)
+                // each operand in its looks (the material and paint wired to it or downstream of it), placed in the part's
+                // box; before the update, which compiles the looks' shading only for a tree that has a look
+                if (planned != null && planned.unsupported == null) {
+                    const b = treeBox( planned );
+                    if (b != null) v.looks?.( planned.leaves.map( l => l.look ?? null ), { center : [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2], from : b.min[2], to : b.max[2] } );
+                }
                 if (v.update( p ) == "program") h.onMeasure?.( null );
                 plan = p; drawnTree = planned; draw = true;
-                // each operand in its material's colour (a look/material wired to it or downstream of it), else the part's
-                v.colors?.( drawnTree?.unsupported == null ? drawnTree?.leaves.map( l => l.color ?? null ) ?? [] : [] );
                 const wait = v.ready?.() ?? null;
                 if (wait != null) {
                     show( false );

@@ -18,7 +18,7 @@ import type { MeshTolerance } from "../solid/ShellMesher.js";
 import type { TriMesh } from "../solid/TriMesh.js";
 import type { ProfileSegmentSpec, ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
-import type { ModelDocument, ModelFeature, ModelPoint, ModelPreview, ModelPreviewLeaf, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
+import type { ModelDocument, ModelFeature, ModelPoint, ModelPreview, ModelPreviewLeaf, ModelPreviewLook, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
 import { Wires } from "./Wires.js";
 import { WireValues } from "./WireValues.js";
 import type { WireCurve, WirePlaneDefinition, WireSurface } from "./WireValues.js";
@@ -556,20 +556,33 @@ export class Graph {
         // an integer node's value is whole, as `evaluate` checks it: a preview is never drawn at values the exact part refuses
         if (tree.unsupported == null) {
             Graph.wholeIntegers( doc, tree.parameters );
-            Graph.colorLeaves( tree.leaves, looks, model );
+            Graph.lookLeaves( tree.leaves, looks, model, tree.parameters );
         }
         return tree;
     }
 
-    // Gives each leaf of a preview the base colour of the material that covers it: a material covers the features upstream
-    // of the solid it is applied to, and, as in `looksOf`, the one nearer the output covers the one before it.
-    private static colorLeaves( leaves : Array<ModelPreviewLeaf>, looks : Array<GraphLook>, model : ModelDocument ) : void {
+    // Gives each leaf of a preview its look: a look covers the features upstream of the solid it is applied to, and, as in
+    // `looksOf` and the exact view's `dress`, they apply innermost first: the last material over a leaf is its material,
+    // and every paint over it is a layer, in that order.
+    private static lookLeaves( leaves : Array<ModelPreviewLeaf>, looks : Array<GraphLook>, model : ModelDocument, params : { [name : string] : number } ) : void {
         const upstream = Graph.upstreamIn( model ), reach = upstream( model.output );
-        const materials = looks.filter( l => l.kind == "material" && reach.has( l.of ) && typeof l.values.color == "string" && /^#[0-9a-fA-F]{6}$/.test( l.values.color ) )
-            .map( l => ({ l, up : upstream( l.of ) }) ).sort( (a, b) => a.up.size - b.up.size || a.l.depth - b.l.depth );
+        const ordered = looks.filter( l => reach.has( l.of ) ).map( l => ({ l, up : upstream( l.of ) }) ).sort( (a, b) => a.up.size - b.up.size || a.l.depth - b.l.depth );
+        const num = ( v : ModelValue | undefined, d : number ) : number => { if (v == null) return d; const x = typeof v == "number" ? v : Expr.evaluate( v, params ); return Number.isFinite( x ) ? x : d; };
+        const colour = ( v : ModelValue | undefined, d : string ) : string => typeof v == "string" && /^#[0-9a-fA-F]{6}$/.test( v ) ? v.toLowerCase() : d;
         // (a leaf's name is its path through the features that move it, "handle2/handle": matched as `looksOf` matches a face's)
-        for (const leaf of leaves)
-            for (const { l, up } of materials) for (const u of up) if (leaf.name == u || leaf.name.endsWith( "/" + u )) { leaf.color = (l.values.color as string).toLowerCase(); break; }
+        for (const leaf of leaves) {
+            let look : ModelPreviewLook | null = null;
+            for (const { l, up } of ordered) {
+                if (![...up].some( u => leaf.name == u || leaf.name.endsWith( "/" + u ) )) continue;
+                look = look ?? { material : null, paint : [] };
+                const v = l.values;
+                if (l.kind == "material")
+                    look.material = { color : colour( v.color, "#8fa7bf" ), roughness : num( v.roughness, 0.45 ), metalness : num( v.metalness, 0 ), clearcoat : num( v.clearcoat, 0 ), grain : num( v.grain, 0 ) };
+                else
+                    look.paint.push( { kind : l.kind, color : colour( v.color, "#000000" ), from : num( v.from, 0 ), to : num( v.to, 0 ), count : Math.max( 1, Math.round( num( v.count, 1 ) ) ), motif : typeof v.motif == "string" ? v.motif : "band" } );
+            }
+            if (look != null) leaf.look = look;
+        }
     }
 
     // The features upstream of a feature of a model, itself included (memoized per model).

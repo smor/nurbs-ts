@@ -127,10 +127,18 @@ export interface ModelDocument {
 
 /** A leaf of a preview tree: the feature's name behind its transforms ("T/box"), its shape in its own frame, and the map from that frame to the model's. */
 /**
- * One operand of a preview: its feature, its shape's formula and where it is placed; `color`, the base colour ("#rrggbb",
- * sRGB) of the material that covers it, when a graph's `look/material` reaches it (`Graph.previewTree`).
+ * How a preview's operand looks, from a graph's `look/*` nodes (`Graph.previewTree`): the material that covers it (glTF's
+ * metallic-roughness, colours "#rrggbb" in sRGB; null for the part's own) and the paint over it, bottom layer first, at
+ * the parameters' values. Bands and friezes are placed as the exact view places them: round the part's vertical axis,
+ * between heights given as fractions of the part's height.
  */
-export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine, color? : string }
+export interface ModelPreviewLook {
+    material : { color : string, roughness : number, metalness : number, clearcoat : number, grain : number } | null;
+    paint : Array<{ kind : "band" | "motif", color : string, from : number, to : number, count : number, motif : string }>;
+}
+
+/** One operand of a preview: its feature, its shape's formula, where it is placed, and how it looks when a look reaches it. */
+export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine, look? : ModelPreviewLook }
 
 /**
  * A feature's solid as what a preview draws without computing it (#497): its operands, and the Boolean expression over
