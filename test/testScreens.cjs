@@ -437,6 +437,69 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		doc.byId['times-lead'].textContent.should.containEql('the self-test timed the after build against itself, two browsers of it, as two builds are timed, on "Box", 8 runs: it read +0.33% in the runs where the first browser ran first and -0.33% in the others, within 3.00% of 0% in both orders');
 	});
 
+	it('gives no verdict on a row whose before build drew other parts than the after build, naming them (#467)', function () {
+		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
+		r.rows[1].beforeDraws = Sp.sameParts([ { before: [ 'A' ], after: [ 'A', 'B' ] } ]);
+		r.rows[0].beforeDraws = Sp.sameParts([ { before: [ 'A', 'B' ], after: [ 'A', 'B' ] } ]);
+		fs.writeFileSync(file, JSON.stringify(r));
+		var html = B.page({ commit: { sha: 'abc1234', short: 'abc1234', branch: 'b', date: '2026-12-11' }, before: null, sameCommit: false, gate: null, docs: [], times: B.timesData(file) }, { title: 'x' });
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var band = html.match(/<script>[\s\S]*?<\/script>/g).filter(function (x) { return x.indexOf('D.times') >= 0; });
+		var doc = fakeDocument(json);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc });
+		var rows = walk(doc.byId['times-table'], []).filter(function (n) { return n && n.tagName === 'TR'; }).slice(1);
+		var texts = function (n) { return walk(n, []).map(function (x) { return typeof x === 'string' ? x : x.textContent; }); };
+		var why = 'no verdict: the before build 8f7c34a does not draw this sample (at edit 1 of 1, it does not draw "B", which the after build draws)';
+		// the torus's +6% is not read as a slowdown: no cross, no percentage, the reason instead
+		var second = texts(rows[1]);
+		second.should.containEql(why);
+		second.should.not.containEql('+6.00% ');
+		second.should.not.containEql('\u2717');
+		texts(rows[0]).should.containEql('\u2713');
+		var lead = doc.byId['times-lead'].textContent;
+		lead.should.not.containEql('rows are not within');
+		lead.should.containEql('Not timed: Torus (' + why + ')');
+	});
+
+	it('the page reads which parts each reply drew, from the engine\'s real replies (#467)', async function () {
+		this.timeout(60000);
+		var lib = require('../dist/index.js');
+		// the watcher, run on a page whose Worker is the engine on a MessageChannel: what it records of each reply
+		var window = { requestAnimationFrame: function () { return 0; }, addEventListener: function () {} };
+		class Channel {
+			constructor() {
+				var ch = this.ch = new MessageChannel(), listeners = this.listeners = [];
+				lib.Engine.serve(ch.port1);
+				ch.port2.onmessage = function (e) { listeners.slice().forEach(function (l) { l(e); }); };
+			}
+			postMessage(m) { this.ch.port2.postMessage(m); }
+			addEventListener(k, l) { if (k === 'message') this.listeners.push(l); }
+			close() { this.ch.port1.close(); this.ch.port2.close(); }
+		}
+		var ctx = { window: window, Worker: Channel, performance: performance, localStorage: { setItem: function () {} }, queueMicrotask: queueMicrotask, addEventListener: function () {}, JSON: JSON, Object: Object, String: String, Event: function () {} };
+		window.Worker = Channel;
+		vm.runInNewContext(S.watcher(), Object.assign(ctx, { window: window }));
+		var w = new window.Worker();
+		var doc = { version: 2, nodes: { a: { type: 'primitive/box', in: { width: 30, depth: 20, height: 10 } }, b: { type: 'primitive/cylinder', in: { radius: 12, height: 25 } } }, outputs: { A: '@a', B: '@b' } };
+		var done = function (seq) { return new Promise(function (resolve, reject) { var n = 0, t = setInterval(function () { if (window.__shots.replies.some(function (b) { return b.seq === seq && b.kind === 'done'; })) { clearInterval(t); resolve(); } else if (++n > 3000) { clearInterval(t); reject(new Error('no done reply to ' + seq + ': ' + JSON.stringify(window.__shots))); } }, 10); }); };
+		w.postMessage({ kind: 'evaluate', view: 'v', seq: 1, doc: doc, shelf: true });
+		await done(1);
+		var drew = function (seq) { return JSON.parse(JSON.stringify(window.__shots.replies.filter(function (b) { return b.seq === seq && b.drew !== undefined; }).map(function (b) { return b.drew; }).sort())); };
+		// both parts, once each: the refined view meshes that follow are not first answers
+		drew(1).should.eql([ 'A', 'B' ]);
+		// a shelf where B fails (a cylinder of no radius): A alone is drawn
+		var bad = JSON.parse(JSON.stringify(doc));
+		bad.nodes.b.in.radius = -1;
+		w.postMessage({ kind: 'evaluate', view: 'v', seq: 2, doc: bad, shelf: true });
+		await done(2);
+		drew(2).should.eql([ 'A' ]);
+		// one output: its result is drawn, named ""
+		w.postMessage({ kind: 'evaluate', view: 'w', seq: 3, doc: doc, output: 'A' });
+		await done(3);
+		drew(3).should.eql([ '' ]);
+		w.close();
+	});
+
 	it('refuses a times.json with no self-test or a failing one, and runs the self-test on the sample whose edit is the quickest in Node (#194)', function () {
 		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
 		var t = r.selfTest.rows[0];
@@ -813,6 +876,272 @@ describe('the 0-pixel target: every differing pair is explained (#195, D-31)', f
 		var warned = build([ '--explain', explained ]);
 		warned.status.should.equal(0);
 		warned.stderr.should.match(/warning: editor:band fails rule \(a\)/);
+	});
+});
+
+describe('an approved difference passes as expected only inside its mask (#413)', function () {
+	var B, P, S, dir;
+	var fs = require('fs'), os = require('os'), vm = require('vm'), cp = require('child_process');
+	before(async function () { B = await mod('build.mjs'); P = await mod('png.mjs'); S = await mod('screens.mjs'); });
+	beforeEach(function () { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-mask-')); });
+	afterEach(function () { fs.rmSync(dir, { recursive: true, force: true }); });
+
+	// a screens.json of png.mjs maskDemo()'s pairs 'inside' and 'outside', each with its lines-alone pictures and its mask
+	// count as screens.mjs --mask lines writes them; `extra` adds pairs as [ id, before, after, linesBefore, linesAfter ]
+	var write = function (alter, extra) {
+		var demo = P.maskDemo().map(function (d) { return [ d.id, d.before, d.after, d.linesBefore, d.linesAfter ]; }).concat(extra || []);
+		fs.mkdirSync(path.join(dir, 'viewer'), { recursive: true });
+		var samples = demo.map(function (d) {
+			var id = d[0], put = function (name, pic) { fs.writeFileSync(path.join(dir, 'viewer', id + '.' + name + '.png'), P.encode(pic)); return 'viewer/' + id + '.' + name + '.png'; };
+			var r = P.compareRule(d[1], d[2]);
+			var row = { id: id, title: id, before: put('before', d[1]), after: put('after', d[2]), width: 32, height: 32, differing: r.differing, sizes: null, diff: null, rule: S.ruleCounts(r) };
+			if (d[3]) row.mask = { kind: 'lines', before: put('before.lines', d[3]), after: put('after.lines', d[4]), pixels: P.maskOf(d[3], d[4]).pixels };
+			return row;
+		});
+		if (alter) alter(samples);
+		var record = { chrome: 'Chrome/159', flags: [], window: { width: 1024, height: 768 }, made: '2026-12-14T00:00:00Z', before: { commit: { sha: 'a', short: 'a' } }, after: { commit: { sha: 'b', short: 'b' } }, apps: [ { app: 'viewer', samples: samples } ] };
+		fs.writeFileSync(path.join(dir, 'screens.json'), JSON.stringify(record));
+		return path.join(dir, 'screens.json');
+	};
+	var CHECK = 'Its 4 differing pictures now read "expected, 0 pixels outside the mask"';
+	var expect = function (keys) {
+		var out = {};
+		keys.forEach(function (k) { out[k] = { cause: 'the change draws a new line', trace: 'commit abc1234', expected: { check: CHECK, mask: 'lines' } }; });
+		return out;
+	};
+	var at = function (band, id) { return band.apps[0].samples.filter(function (s) { return s.id === id; })[0]; };
+
+	it('computes the mask from the lines pictures alone: the added diagonal\'s 16 pixels, all 16 differing pixels inside it, and the one extra pixel outside it', function () {
+		var band = B.screensData(write());
+		var inside = at(band, 'inside').mask, outside = at(band, 'outside').mask;
+		[ inside.pixels, inside.inside, inside.outside ].should.eql([ 16, 16, 0 ]);
+		[ outside.pixels, outside.inside, outside.outside ].should.eql([ 16, 16, 1 ]);
+		outside.outsidePixels.should.eql([ { x: 4, y: 27, d: 1 } ]);
+		// the mask's picture: the line in orange on white, the pixel outside in red
+		var pic = P.decode(Buffer.from(outside.png, 'base64')), px = function (x, y) { return Array.from(pic.rgba.subarray((y * 32 + x) * 4, (y * 32 + x) * 4 + 3)); };
+		px(8, 23).should.eql(P.MASK_RGB); px(23, 8).should.eql(P.MASK_RGB); px(15, 16).should.eql(P.MASK_RGB);
+		px(4, 27).should.eql([ 220, 0, 0 ]);
+		px(30, 1).should.eql([ 255, 255, 255 ]);
+	});
+
+	it('passes the pair whose every difference lies inside its mask as expected, and fails the same pair with one extra pixel outside, naming that pixel', function () {
+		var band = B.screensData(write());
+		B.applyExplanations([ band ], expect([ 'viewer:inside', 'viewer:outside' ]), 'explain.json').should.eql([]);
+		at(band, 'inside').expected.should.eql({ check: CHECK, mask: 'lines', pass: true, inside: 16, outside: 0, outsidePixels: [], why: null });
+		at(band, 'outside').expected.pass.should.be.false();
+		B.ruleFailures([ band ]).should.eql([ 'viewer:outside was declared expected, but 1 differing pixel lies outside its mask: (4, 27)' ]);
+	});
+
+	it('keeps rule (a) as strict as before for a pair not declared expected, mask or not, and for one explained but not declared', function () {
+		var band = B.screensData(write());
+		// the added line is 98 levels dark: rule (a) fails both pairs, and a cause and a trace change nothing
+		B.applyExplanations([ band ], { 'viewer:inside': { cause: 'c', trace: 't' }, 'viewer:outside': { cause: 'c', trace: 't' } }, 'explain.json').should.eql([]);
+		B.ruleFailures([ band ]).should.eql([
+			'viewer:inside fails rule (a): 16 failing pixels (16 over 4 levels, 0 off an edge, 0 wider than 1 pixel)',
+			'viewer:outside fails rule (a): 17 failing pixels (16 over 4 levels, 1 off an edge, 0 wider than 1 pixel)' ]);
+		// with no explanations file at all, the same
+		B.ruleFailures([ B.screensData(write()) ]).length.should.equal(2);
+	});
+
+	it('fails a pixel outside the mask that rule (a) alone would pass as faint on an edge, and a declared pair whose mask was not shot', function () {
+		// the square's right silhouette (column 23) 2 levels lighter at row 12, beside the added line: a faint edge pixel
+		var d = P.maskDemo()[0], after = { width: 32, height: 32, rgba: new Uint8Array(d.after.rgba) };
+		after.rgba.fill(130, (12 * 32 + 23) * 4, (12 * 32 + 23) * 4 + 3);
+		P.compareRule(d.before, { width: 32, height: 32, rgba: (function () { var a = new Uint8Array(d.before.rgba); a.fill(130, (12 * 32 + 23) * 4, (12 * 32 + 23) * 4 + 3); return a; })() }).pass.should.be.true();
+		var band = B.screensData(write(function (s) { delete s[1].mask; }, [ [ 'faint', d.before, after, d.linesBefore, d.linesAfter ] ]));
+		B.applyExplanations([ band ], expect([ 'viewer:inside', 'viewer:outside', 'viewer:faint' ]), 'explain.json').should.eql([]);
+		B.ruleFailures([ band ]).should.eql([
+			'viewer:outside was declared expected, but its mask was not shot (screens.mjs --mask lines)',
+			'viewer:faint was declared expected, but 1 differing pixel lies outside its mask: (23, 12)' ]);
+	});
+
+	it('names a declaration with no approved check, another mask, or on a pair that does not differ, and refuses a record whose mask count disagrees with its lines pictures', function () {
+		var same = P.maskDemo()[0];
+		var band = B.screensData(write(null, [ [ 'same', same.before, same.before ] ]));
+		var bad = expect([ 'viewer:inside', 'viewer:outside', 'viewer:same' ]);
+		bad['viewer:inside'].expected = { check: ' ', mask: 'lines' };
+		bad['viewer:outside'].expected = { check: CHECK, mask: 'drawn by hand' };
+		B.applyExplanations([ band ], bad, 'explain.json').should.eql([
+			'explain.json expects viewer:inside to differ without quoting the owner\'s approved check that names it ("check")',
+			'explain.json expects viewer:outside to differ inside the mask "drawn by hand"; the only mask is "lines"',
+			'explain.json explains viewer:same, which does not differ' ]);
+		// an invalid declaration leaves rule (a) to judge, and the pair that does not differ passes it
+		B.ruleFailures([ band ]).should.eql([
+			'viewer:inside fails rule (a): 16 failing pixels (16 over 4 levels, 0 off an edge, 0 wider than 1 pixel)',
+			'viewer:outside fails rule (a): 17 failing pixels (16 over 4 levels, 1 off an edge, 0 wider than 1 pixel)' ]);
+		(function () { B.screensData(write(function (s) { s[0].mask.pixels = 400; })); }).should.throw(/the mask of viewer "inside" holds 400 pixels, but its lines pictures differ in 16/);
+	});
+
+	it('refuses a mask made of the pair\'s own pictures, or read from another name, so that a mask cannot be supplied by hand', function () {
+		// the pair's own pictures as its lines pictures would make the mask the differing pixels themselves
+		(function () { B.screensData(write(function (s) { s[1].mask.before = s[1].before; s[1].mask.after = s[1].after; s[1].mask.pixels = s[1].differing; })); })
+			.should.throw(/names "viewer\/outside.before.png" as the before lines picture of viewer "outside", not viewer\/outside.before.lines.png/);
+		(function () { B.screensData(write(function (s) {
+			fs.copyFileSync(path.join(dir, s[1].before), path.join(dir, s[1].mask.before)); fs.copyFileSync(path.join(dir, s[1].after), path.join(dir, s[1].mask.after)); s[1].mask.pixels = s[1].differing;
+		})); }).should.throw(/a lines picture of viewer "outside" is its own picture, not its lines alone/);
+	});
+
+	it('names a declaration on a pair missing from one build, which nothing can judge', function () {
+		var band = B.screensData(write(function (s) { s.push({ id: 'gone', title: 'gone', missing: 'before' }); }));
+		var all = expect([ 'viewer:inside', 'viewer:gone' ]);
+		B.applyExplanations([ band ], Object.assign(all, { 'viewer:outside': { cause: 'c', trace: 't' } }), 'explain.json').should.eql([ 'explain.json expects viewer:gone to differ, but it is not in the before build, so nothing was compared' ]);
+	});
+
+	var page = function (band, extra) {
+		var html = B.page(Object.assign({ commit: { sha: 'b', short: 'b', branch: 'x', date: '2026-12-14' }, before: null, sameCommit: false, gate: null, docs: [], screens: band, explained: { file: 'explain.json', required: true } }, extra || {}), { title: 'x' });
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var scripts = html.match(/<script>[\s\S]*?<\/script>/g);
+		return function (key, rootId) {
+			var doc = fakeDocument(json);
+			vm.runInNewContext(scripts.filter(function (x) { return x.indexOf(key) >= 0; })[0].slice(8, -9), { document: doc });
+			return { doc: doc, texts: walk(doc.byId[rootId], []).map(function (n) { return typeof n === 'string' ? n : n.textContent; }) };
+		};
+	};
+
+	it('shows "Expected, 0 pixels outside the mask" with the mask\'s picture and the approved check, and the failing pair naming its pixel', function () {
+		var band = B.screensData(write());
+		B.applyExplanations([ band ], expect([ 'viewer:inside', 'viewer:outside' ]), 'explain.json');
+		var run = page(band), r = run('D.screens', 'screens-apps');
+		r.texts.should.containEql('✓ Expected, 0 pixels outside the mask.');
+		r.texts.should.containEql('✗ Declared expected, but 1 differing pixel lies outside its mask: (4, 27).');
+		r.texts.should.containEql('Mask: 16 of the differing pixels inside it, 0 outside.');
+		r.texts.should.containEql('The approved check that names it: ' + CHECK);
+		r.texts.should.containEql('its mask: the lines added or removed, drawn alone, in orange (16 pixels)');
+		run('D.screens', 'screens-verdict').doc.byId['screens-verdict'].textContent.should.equal('✗ Rule (a) fails the page: 1 of 2 pairs fail (outside).');
+		var good = B.screensData(write(function (s) { s.splice(1, 1); }, [ [ 'same', P.maskDemo()[0].before, P.maskDemo()[0].before ] ]));
+		B.applyExplanations([ good ], expect([ 'viewer:inside' ]), 'explain.json').should.eql([]);
+		page(good)('D.screens', 'screens-verdict').doc.byId['screens-verdict'].textContent.should.equal('✓ Every pair compared passes: 1 differs as expected, with 0 pixels outside its mask, and rule (a) passes on the 1 others compared.');
+	});
+
+	it('shows the hand-made pair inside its mask passing and the one with an extra pixel failing, in the band --mask-demo adds', function () {
+		var run = page(B.screensData(write()), { maskDemo: B.maskDemoData() });
+		var texts = run('D.maskDemo', 'mask-pairs').texts;
+		texts.should.containEql('✓ expected: 16 differ, 16 inside the mask of 16, 0 outside.');
+		texts.should.containEql('✗ fails: 17 differ, 16 inside the mask of 16, 1 outside: (4, 27).');
+		run('D.maskDemo', 'mask-words').doc.byId['mask-words'].textContent.should.match(/never drawn by hand/);
+	});
+
+	it('builds the page with --require-explained when every difference lies inside its mask, and refuses it, naming the pixel, with one outside', function () {
+		this.timeout(20000);
+		var head = cp.execFileSync('git', [ 'rev-parse', 'HEAD' ], { cwd: root, encoding: 'utf8' }).trim();
+		var put = function (name, v) { fs.writeFileSync(path.join(dir, name), JSON.stringify(v)); return path.join(dir, name); };
+		var data = put('data.json', { commit: { sha: head, short: head.slice(0, 7), branch: 'x', date: '2026-12-14' }, before: null, sameCommit: false, gate: null, docs: [] });
+		var texts = put('texts.json', { title: 'x' });
+		var build = function (screens, explain) {
+			return cp.spawnSync(process.execPath, [ 'scripts/check-page/build.mjs', '--texts', texts, '--out', path.join(dir, 'page.html'), '--data', data, '--screens', screens, '--explain', put('explain.json', explain), '--require-explained', '--mask-demo' ], { cwd: root, encoding: 'utf8' });
+		};
+		var refused = build(write(), expect([ 'viewer:inside', 'viewer:outside' ]));
+		refused.status.should.equal(1);
+		refused.stderr.should.match(/refused \(--require-explained\):\nviewer:outside was declared expected, but 1 differing pixel lies outside its mask: \(4, 27\)/);
+		fs.existsSync(path.join(dir, 'page.html')).should.be.false();
+		var built = build(write(function (s) { s.splice(1, 1); }), expect([ 'viewer:inside' ]));
+		built.stderr.should.not.match(/warning/);
+		built.status.should.equal(0);
+		fs.readFileSync(path.join(dir, 'page.html'), 'utf8').should.match(/An approved difference, inside its mask/);
+	});
+
+	// the real pictures of PR #409 (#302: the lines into a cone's tip and a sphere's poles), shot with their masks on
+	// 2026-12-14 and cropped around their differences (test/fixtures/masks/409/screens.json says how)
+	it("passes #409's four differing viewer pictures (the mug, the cup and the two bosses) as expected, every differing pixel inside its line mask", function () {
+		var band = B.screensData(path.join(root, 'test/fixtures/masks/409/screens.json'));
+		band.apps[0].samples.map(function (s) { return [ s.id, s.differing, s.mask.pixels, s.mask.inside, s.mask.outside ]; })
+			.should.eql([ [ 'mug', 2, 2, 2, 0 ], [ 'boss1', 84, 84, 84, 0 ], [ 'boss2', 84, 84, 84, 0 ], [ 'cup', 1, 1, 1, 0 ] ]);
+		// rule (a) alone fails all four (each added line is far more than 4 levels from the face under it)
+		B.ruleFailures([ band ]).map(function (l) { return l.split(' ')[0]; }).should.eql([ 'viewer:mug', 'viewer:boss1', 'viewer:boss2', 'viewer:cup' ]);
+		var all = {}; band.apps[0].samples.forEach(function (s) { all['viewer:' + s.id] = { cause: 'the seam into the pole is drawn', trace: 'PR #409', expected: { check: 'a line into a pole', mask: 'lines' } }; });
+		B.applyExplanations([ band ], all, 'explain.json').should.eql([]);
+		B.ruleFailures([ band ]).should.eql([]);
+		band.apps[0].samples.every(function (s) { return s.expected.pass; }).should.be.true();
+	});
+
+	// the real pictures of PR #426 (#303: edge lines refined to the tolerance), its G2 boss: 1135 pixels differ, 1134 of them
+	// inside the line mask, and one, 9 levels off, beside a line on the face; cropped to the 41-pixel square around it
+	it("fails #426's G2 boss even when declared expected: one differing pixel, 9 levels off, lies outside its line mask, and is named", function () {
+		var band = B.screensData(path.join(root, 'test/fixtures/masks/426/screens.json'));
+		var s = band.apps[0].samples[0];
+		[ s.id, s.differing, s.mask.pixels, s.mask.inside, s.mask.outside ].should.eql([ 'boss2', 29, 28, 28, 1 ]);
+		s.mask.outsidePixels.should.eql([ { x: 20, y: 20, d: 9 } ]);
+		B.applyExplanations([ band ], { 'viewer:boss2': { cause: 'the edge lines follow the edge', trace: 'PR #426', expected: { check: 'an edge line refined', mask: 'lines' } } }, 'explain.json').should.eql([]);
+		B.ruleFailures([ band ]).should.eql([ 'viewer:boss2 was declared expected, but 1 differing pixel lies outside its mask: (20, 20)' ]);
+	});
+
+	it('links the pages published beside the check page, and shows any other link (another site, a script) as its text alone', function () {
+		var html = B.page({ commit: { sha: 'b', short: 'b', branch: 'x', date: '2026-12-14' }, before: null, sameCommit: false, gate: null, docs: [] },
+			{ title: 'x', links: [ { text: '#409 rebuilt', href: '409.html' }, { text: 'the masks', href: '426.html#screens-band' }, { text: 'away', href: 'https://example.com/a.html' }, { text: 'run', href: 'javascript:alert(1)//.html' } ] });
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var doc = fakeDocument(json);
+		var main = html.match(/<script>[\s\S]*?<\/script>/g).filter(function (x) { return x.indexOf("$('finding')") >= 0; })[0].slice(8, -9);
+		try { vm.runInNewContext(main, { document: doc, URL: URL, Blob: function () {}, setTimeout: setTimeout, console: console }); } catch (e) { /* the rest of the main script needs a real page; the links come first */ }
+		var items = doc.byId.links.children.map(function (li) { return li.children[0]; });
+		items.map(function (a) { return [ a.tagName, a.href || null, a.textContent ]; }).should.eql([ [ 'A', '409.html', '#409 rebuilt' ], [ 'A', '426.html#screens-band', 'the masks' ], [ 'SPAN', null, 'away' ], [ 'SPAN', null, 'run' ] ]);
+		doc.byId.links.hidden.should.be.false();
+	});
+
+	it('refuses --mask with another kind, without --before, with --before-chrome, or for the editor, before starting any browser', async function () {
+		var base = [ '--app', 'viewer', '--chrome', process.execPath, '--out', dir ];
+		await S.run(base.concat([ '--before', root, '--mask', 'hand' ])).should.be.rejectedWith(/--mask hand: the masks are lines/);
+		await S.run(base.concat([ '--mask', 'lines' ])).should.be.rejectedWith(/--mask shoots the masks of the pairs that differ: give it with --before/);
+		await S.run(base.concat([ '--before', root, '--before-chrome', process.execPath, '--mask', 'lines' ])).should.be.rejectedWith(/without --time, --diagnose or --before-chrome/);
+		await S.run([ '--app', 'editor,viewer', '--chrome', process.execPath, '--out', dir, '--before', root, '--mask', 'lines' ]).should.be.rejectedWith(/--mask lines works on the viewer only.*the editor draws lines as triangles/);
+	});
+
+	// the real browser: a page that draws with WebGL a red triangle in front (z = -0.5 in clip space), a green line across
+	// it and beyond, and a blue line in front of the triangle; with its lines alone the triangle is not seen but still
+	// hides the green line behind it, and both lines are drawn where nothing hides them
+	it('draws the lines alone in Chrome: no triangle is seen, the triangle still hides the line behind it, and the lines in front and beside it are drawn @slow', async function () {
+		this.timeout(60000);
+		var html = '<!doctype html><body style="margin:0;background:#fff"><canvas id="c" width="64" height="64"></canvas><script>' +
+			'const gl = document.getElementById("c").getContext("webgl", { antialias: false, preserveDrawingBuffer: true });' +
+			'const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };' +
+			'const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec3 p; void main(){ gl_Position = vec4(p, 1.0); }")); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float; uniform vec3 c; void main(){ gl_FragColor = vec4(c, 1.0); }")); gl.linkProgram(pr); gl.useProgram(pr);' +
+			'const loc = gl.getAttribLocation(pr, "p"), col = gl.getUniformLocation(pr, "c"); gl.enableVertexAttribArray(loc); gl.enable(gl.DEPTH_TEST);' +
+			'gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);' +
+			'const draw = (mode, pts, c) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); gl.uniform3fv(col, c); gl.drawArrays(mode, 0, pts.length / 3); };' +
+			'draw(gl.TRIANGLES, [ -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, -0.5, -0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, -0.5 ], [ 1, 0, 0 ]);' +
+			'draw(gl.LINES, [ -0.9, 0.01, 0.5, 0.9, 0.01, 0.5 ], [ 0, 1, 0 ]);' +
+			'draw(gl.LINES, [ 0.01, -0.9, -0.9, 0.01, 0.9, -0.9 ], [ 0, 0, 1 ]);' +
+			'document.title = "drawn";</script></body>';
+		var file = path.join(dir, 'gl.html');
+		fs.writeFileSync(file, html);
+		var shotOf = async function (linesAlone) {
+			var b = await S.launch(S.findChrome({ env: {} }).chrome);
+			try {
+				var targets = (await b.cdp.send('Target.getTargets')).targetInfos;
+				var sessionId = (await b.cdp.send('Target.attachToTarget', { targetId: targets.filter(function (t) { return t.type === 'page'; })[0].targetId, flatten: true })).sessionId;
+				var send = function (m, p) { return b.cdp.send(m, p, sessionId); };
+				await send('Page.enable');
+				await send('Page.addScriptToEvaluateOnNewDocument', { source: S.watcher({}, { linesAlone: linesAlone }) });
+				await send('Page.navigate', { url: url.pathToFileURL(file).href });
+				for (var k = 0; k < 100; k++) {
+					var t = (await send('Runtime.evaluate', { expression: 'document.title', returnByValue: true })).result.value;
+					if (t === 'drawn') break;
+					await new Promise(function (r) { setTimeout(r, 50); });
+				}
+				var shot = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 64, height: 64, scale: 1 } });
+				return P.decode(Buffer.from(shot.data, 'base64'));
+			} finally { await b.close(); }
+		};
+		var count = function (pic) {
+			var n = { red: 0, green: 0, blue: 0, greenInside: 0 };
+			for (var y = 0; y < 64; y++) for (var x = 0; x < 64; x++) {
+				var i = (y * 64 + x) * 4, r = pic.rgba[i], g = pic.rgba[i + 1], bl = pic.rgba[i + 2];
+				if (r > 200 && g < 60 && bl < 60) n.red++;
+				if (g > 200 && r < 60 && bl < 60) { n.green++; if (x > 17 && x < 47) n.greenInside++; }
+				if (bl > 200 && r < 60 && g < 60) n.blue++;
+			}
+			return n;
+		};
+		var full = count(await shotOf(false)), alone = count(await shotOf(true));
+		// as drawn: the triangle's 32 by 32 square, the green line beside it only, the blue line all across
+		full.red.should.be.above(900);
+		full.greenInside.should.equal(0);
+		full.green.should.be.above(20);
+		full.blue.should.be.above(50);
+		// lines alone: no red at all, the green line still hidden where the triangle is, both lines drawn as before
+		alone.red.should.equal(0);
+		alone.greenInside.should.equal(0);
+		alone.green.should.equal(full.green);
+		alone.blue.should.equal(full.blue);
 	});
 });
 

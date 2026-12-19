@@ -163,7 +163,7 @@ describe("engine (src/engine)", function () {
 		// one exports that mesh as it is, #162) before it meshes the exact shell
 		var g = new lib.Graph(), calls = 0, real = lib.TriMesh.prototype.checkClosedManifold;
 		var a = g.evaluate(doc('test/fixtures/export-open/N-stacked-rings.graph.json'), { output : 'solid' });
-		var b = g.evaluate(doc('editor/samples/wall-bracket.graph.json'), { output : 'bracket' });
+		var b = g.evaluate(doc('test/fixtures/samples/wall-bracket.graph.json'), { output : 'bracket' });
 		(a.shell == null && b.shell == null).should.be.true('no exact shell of their own');
 		lib.TriMesh.prototype.checkClosedManifold = function () { calls++; return real.call(this); };
 		try {

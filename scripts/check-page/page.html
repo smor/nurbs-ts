@@ -64,6 +64,7 @@ th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8p
 td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.chg{background:var(--chg);color:var(--bad);font-weight:600}
+.ask{border:2px solid #e8590c;border-radius:8px;padding:10px 14px;font-weight:600;max-width:62ch}
 .warn{border-left:3px solid var(--bad);padding:6px 0 6px 12px;color:var(--bad);font-weight:600}
 .diff{display:block;font-size:13px;font-weight:400}
 .yes{color:var(--ok);font-weight:600;white-space:nowrap}
@@ -94,8 +95,10 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
 <header class="band">
   <h1 id="title"></h1>
   <p class="issues" id="issues"></p>
+  <p class="ask" id="coderabbit" hidden></p>
   <nav class="toc" id="toc" aria-label="Contents"><ol id="toc-list"></ol></nav>
   <p class="lead" id="finding"></p>
+  <ul id="links" hidden></ul>
   <p class="meta" id="meta"></p>
   <p class="warn" id="warn" hidden></p>
   <div class="figs" id="figs"></div>
@@ -241,6 +244,14 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
   <p class="meta" id="speed-meaning"></p>
 </section>
 <!--/speed-->
+<!--opening-->
+<section class="band" id="opening-band" data-toc="Opening">
+  <h2>Opening a sample, end to end</h2>
+  <p id="opening-lead"></p>
+  <div class="scroll"><table class="stack" id="opening-table"><thead><tr><th>Sample</th><th>Moment</th><th class="n">Before</th><th class="n">After</th><th class="n">Change</th></tr></thead><tbody id="opening-body"></tbody></table></div>
+  <p class="meta" id="opening-meaning"></p>
+</section>
+<!--/opening-->
 <!--times-->
 <section class="band" id="times-band" data-toc="Speed in the browser">
   <h2>Speed in the browser: from an edit to the redrawn picture</h2>
@@ -267,6 +278,9 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
 #screens-verdict.fails{color:var(--bad)}
 .pair .why{margin:6px 0 0;font-size:14px;border-left:3px solid var(--rule);padding-left:8px}
 .pair .px{font-size:12px;color:var(--mute);margin:4px 0 0;word-break:break-word}
+.pair .expected{margin:6px 0 0;font-size:15px;font-weight:600;color:var(--ok)}
+.pair .expected.fails{color:var(--bad)}
+.pair .approved{margin:4px 0 0;font-size:14px;color:var(--mute)}
 </style>
 <section class="band" id="screens-band" data-toc="Pictures">
   <h2>Pictures: before and after</h2>
@@ -284,6 +298,13 @@ h1 .pr.none{color:var(--mute);font-size:.5em;font-weight:400;letter-spacing:0}
   <div class="app-pairs" id="rule-pairs"></div>
 </section>
 <!--/rule-demo-->
+<!--mask-demo-->
+<section class="band" id="mask-band">
+  <h2>An approved difference, inside its mask</h2>
+  <p id="mask-words"></p>
+  <div class="app-pairs" id="mask-pairs"></div>
+</section>
+<!--/mask-demo-->
 <!--same-twice-->
 <section class="band" id="same-band" data-toc="Same build twice">
   <h2>#169: the same build pictured twice</h2>
@@ -338,6 +359,11 @@ const label = (doc, o) => ((X.labels || {})[o.out]) || (doc.name + ' · ' + o.ou
 document.title = X.title || 'Check page';
 $('title').textContent = X.title || '';
 $('finding').textContent = X.finding || '';
+// the texts' links (#413): only to a page published beside this one (a file name ending in .html, with an optional
+// #name), so a text can never send the reader to another site or run a script; any other is shown as text alone
+const sibling = /^[A-Za-z0-9][A-Za-z0-9_.-]*\.html(#[A-Za-z0-9-]+)?$/;
+for (const l of Array.isArray(X.links) ? X.links : []) $('links').append(el('li', {}, sibling.test(String(l.href)) ? el('a', { href: String(l.href), textContent: String(l.text) }) : el('span', { textContent: String(l.text) })));
+$('links').hidden = !(Array.isArray(X.links) && X.links.length);
 $('meta').textContent = 'Built from commit ' + D.commit.short + ' of ' + D.commit.branch + ' (' + D.commit.date.slice(0, 10) + ')' +
   (D.before ? ', compared with ' + D.before.short + (D.before.branch !== 'HEAD' ? ' of ' + D.before.branch : '') : '') +
   '. Every number below was computed from those builds by scripts/check-page, not typed in.';
@@ -657,11 +683,13 @@ const sp = x => ms(x.median) + ' (' + ms(x.p25) + ' to ' + ms(x.p75) + ')';
 const kb = n => n < 1024 ? n.toFixed(0) + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(2) + ' MB';
 const tick = (ok, why) => ok ? el('span', { className: 'yes', textContent: '\u2713' }) : el('span', {}, el('span', { className: 'no', textContent: '\u2717' }), why ? el('span', { className: 'diff', textContent: why }) : '');
 const orders = o => [ [ 'before first', o.beforeFirst ], [ 'after first', o.afterFirst ] ].map(([ n, x ]) => el('span', { className: 'diff', textContent: n + ' (' + x.runs + ' runs): ' + ms(x.before) + ' \u2192 ' + ms(x.after) + ' ms, ' + (x.added >= 0 ? '+' : '') + pct(x.added) }));
-const timed = rows.filter(r => r.edit !== null), over = timed.filter(r => !r.addedOk), notTimed = rows.filter(r => r.edit === null);
+// a row whose before build drew nothing has no verdict (#461): its before time is an empty answer, not work
+const blind = r => r.beforeDraws != null && !r.beforeDraws.ok, whyBlind = r => 'no verdict: the before build ' + S.before.short + ' does not draw this sample (' + r.beforeDraws.why + ')';
+const timed = rows.filter(r => r.edit !== null && !blind(r)), over = timed.filter(r => !r.addedOk), notTimed = rows.filter(r => r.edit === null || blind(r));
 const sign = x => (x >= 0 ? '+' : '') + pct(x), T = S.selfTest;
 const selfTest = T ? 'Before any verdict, the self-test timed the after build against itself, as two builds are timed, on each sample whose edit takes under a second; each order must read within ' + pct(T.tol) + ' of 0% for the table to give verdicts. It read: ' + T.rows.map(t => '"' + t.title + '" ' + sign(t.beforeFirst) + ' with the first copy first, ' + sign(t.afterFirst) + ' with the second first (' + t.runs + ' runs)').join('; ') + '.' : '';
 $('speed-lead').textContent = 'Measured in Node, on ' + S.machine.cpu + ' (' + S.machine.cores + ' cores, Node ' + S.machine.node + '), the engine as the editor drives it: one engine per sample and build, each build in a Node process of its own, kept across edits, from sending an edited document to receiving the reply that redraws the picture (the result, or the shelf for a document with a shelf view). Each row is the median of ' + S.runs + ' runs (after ' + S.warmups + ' discarded), with the 25th to 75th percentile in brackets; each run edits the document to a value never evaluated before, and the builds take turns, before then after and after then before, each first in half of the runs, so that drift falls on both. Before is ' + S.before.short + ' (main before the scene), after is ' + S.commit.short + '. The verdict is what the after build adds to the edit, balanced over the order the builds ran in: the median of the paired differences (after minus before, run by run) of the runs where the before build ran first, and the same of the runs where the after build ran first, averaged, over the before median, at most ' + pct(S.limit) + '. Each order\'s own medians are shown under the verdict: they should agree, and when they do not, the order the builds ran in moved the times. Both builds\' processes run ' + (S.gc === 'v8' ? 'V8\'s own garbage collection schedule' : 'V8\'s predictable garbage collection schedule' + (S.gc === 'single' ? ', on one thread' : '') + ', which follows the allocations and not the clock') + '; the tool pauses ' + S.pause + ' ms before each edit of either build, and splits each sample\'s runs over ' + S.processes + ' pair' + (S.processes === 1 ? '' : 's') + ' of new processes, since two processes of one build can differ in speed for their whole life (see docs/check-pages.md, How speed is measured). ' + selfTest + ' Beside it, for information, the scene\'s share is measured inside each run: the time spent building the glTF scene (the edges, the split per face and its normals, the corners whose exact normal is not their vertex\'s, the glTF JSON and its buffer), over the rest of that same run\'s time, balanced the same way (the mean of the two orders\' medians), with the 25th to 75th percentile of all runs in brackets. ' +
-  (over.length ? over.length + ' of ' + timed.length + ' samples are over ' + pct(S.limit) + ': ' + over.map(r => r.title).join('; ') + '.' : 'All ' + timed.length + ' timed samples are at most ' + pct(S.limit) + '.') + (notTimed.length ? ' Not timed: ' + notTimed.map(r => r.title + ' (' + r.reason + ')').join('; ') + '.' : '');
+  (over.length ? over.length + ' of ' + timed.length + ' samples are over ' + pct(S.limit) + ': ' + over.map(r => r.title).join('; ') + '.' : 'All ' + timed.length + ' timed samples are at most ' + pct(S.limit) + '.') + (notTimed.length ? ' Not timed: ' + notTimed.map(r => r.title + ' (' + (blind(r) ? whyBlind(r) : r.reason) + ')').join('; ') + '.' : '');
 const heads = [ 'Sample', 'Before, ms', 'After, ms', 'After minus before, ms', 'Added to the edit', 'The scene\'s own share', 'Bytes handed over, before', 'Bytes handed over, after', 'Handed over, not cloned' ];
 $('speed-table').querySelector('thead tr').append(...heads.map((h, i) => el('th', { className: i && i < 8 ? 'n' : '', textContent: h })));
 const body = $('speed-table').querySelector('tbody');
@@ -669,7 +697,7 @@ const cell = (l, cls, ...kids) => { const td = el('td', { className: cls }, ...k
 rows.forEach(r => {
   const tr = el('tr');
   tr.append(cell(heads[0], '', r.title, r.edit === null ? '' : el('span', { className: 'diff', textContent: 'edits ' + r.edit.path + (r.edit.given ? ' (named by hand, ' + (typeof r.edit.base === 'string' ? 'its first number' : 'a number') + ')' : '') })));
-  if (r.edit === null) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: r.reason })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
+  if (r.edit === null || blind(r)) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: r.edit === null ? r.reason : whyBlind(r) })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
   tr.append(cell(heads[1], 'n', sp(r.before)), cell(heads[2], 'n', sp(r.after)),
     cell(heads[3], 'n', ms(r.diff) + ' (' + (r.diff >= 0 ? '+' : '') + pct(r.diff / r.before.median) + ')', el('span', { className: 'diff', textContent: 'pairs: ' + sp(r.pairDiff) })),
     cell(heads[4], r.addedOk ? '' : 'chg', el('span', {}, (r.added >= 0 ? '+' : '') + pct(r.added) + ' '), tick(r.addedOk, r.addedOk ? '' : 'over ' + pct(S.limit)), ...orders(r.orders)),
@@ -697,12 +725,14 @@ const sp = x => ms(x.median) + ' (' + ms(x.p25) + ' to ' + ms(x.p75) + ')';
 const tick = (ok, why) => ok ? el('span', { className: 'yes', textContent: '\u2713' }) : el('span', {}, el('span', { className: 'no', textContent: '\u2717' }), why ? el('span', { className: 'diff', textContent: why }) : '');
 const orders = o => [ [ 'before first', o.beforeFirst ], [ 'after first', o.afterFirst ] ].map(([ n, x ]) => el('span', { className: 'diff', textContent: n + ' (' + x.runs + ' runs): ' + ms(x.before) + ' \u2192 ' + ms(x.after) + ' ms, ' + (x.added >= 0 ? '+' : '') + pct(x.added) }));
 const APP = { editor: 'The editor', viewer: 'The viewer' };
-const timed = rows.filter(r => !r.refused), bad = timed.filter(r => !r.ok), refused = rows.filter(r => r.refused);
+// a row whose before build drew other parts than the after build has no verdict (#467): it timed another shelf
+const blind = r => r.beforeDraws != null && !r.beforeDraws.ok, whyBlind = r => 'no verdict: the before build ' + S.before.commit.short + ' does not draw this sample (' + r.beforeDraws.why + ')';
+const timed = rows.filter(r => !r.refused && !blind(r)), bad = timed.filter(r => !r.ok), refused = rows.filter(r => r.refused || blind(r));
 const T = S.selfTest, sign = x => (x >= 0 ? '+' : '') + pct(x);
 const selfTest = T ? ' Before any row, the self-test timed the after build against itself, two browsers of it, as two builds are timed, on ' + T.rows.map(t => '"' + t.title + '", ' + t.runs + ' runs: it read ' + sign(t.beforeFirst) + ' in the runs where the first browser ran first and ' + sign(t.afterFirst) + ' in the others').join('; ') + ', within ' + pct(T.tol) + ' of 0% in both orders, as it must be for the band to give verdicts.' : '';
 const sceneAt = [ S.sceneTimes.commit ? 'the editor\'s at ' + S.sceneTimes.commit.short : null, S.sceneTimes.viewer ? 'the viewer\'s at ' + S.sceneTimes.viewer.short : null ].filter(x => x).join(', ');
 $('times-lead').textContent = 'Measured in ' + S.chrome + ', headless, with WebGL drawn by SwiftShader (' + S.flags.join(' ') + '), in a ' + S.window.width + ' by ' + S.window.height + ' window, on ' + S.machine.cpu + ' (' + S.machine.cores + ' cores). For each sample, one browser per build, each on a fresh profile, opened the sample; then ' + S.warmups + ' edits per build were discarded and ' + S.runs + ' were timed, the builds taking turns (before then after, then after then before, each first in half of the runs), the other build\'s page set aside meanwhile (its window minimized, so that it draws nothing). Each edit is made from outside, through the app\'s own control: in the editor, the field that shows the number (or text) the Node table edits is focused, its text replaced with the value of that run (times 1 + k/1000, as in Node) and committed with the Enter key, and the page must send exactly that value; in the viewer, the example is chosen again in its menu. The time runs from the app\'s request to its worker to the end of the first drawing after the reply that redraws (the editor\'s result, or shelf; the viewer\'s answer), the drawing waited for with WebGL\'s finish(), less the time the page only waited for the animation frame it drew in. Before is ' + S.before.commit.short + ' (main before the scene), after is ' + S.after.commit.short + '. The verdict is what the after build adds to the edit, balanced over the order the builds ran in: the mean of the median paired difference of the runs where the before build ran first and of those where the after build ran first, over the before median, at most ' + pct(S.limit) + '; each order\'s own medians are shown under it. The scene\'s share is its own time measured in Node for the same edit (' + S.sceneTimes.file + ': ' + sceneAt + '; for the editor, the mean of the two orders\' medians) over the browser\'s after time, balanced the same way (the mean of the two orders\' after medians), minus it, also at most ' + pct(S.limit) + '.' + selfTest + ' ' +
-  (bad.length || refused.length ? (bad.length ? bad.length + ' of ' + timed.length + ' rows are not within ' + pct(S.limit) + ': ' + bad.map(r => r.title + ' (' + r.why.join('; ') + ')').join('; ') + '. ' : '') + (refused.length ? 'Not timed: ' + refused.map(r => r.title + ' (' + r.refused + ')').join('; ') + '.' : '') : 'All ' + timed.length + ' rows are within ' + pct(S.limit) + ', on both counts.');
+  (bad.length || refused.length ? (bad.length ? bad.length + ' of ' + timed.length + ' rows are not within ' + pct(S.limit) + ': ' + bad.map(r => r.title + ' (' + r.why.join('; ') + ')').join('; ') + '. ' : '') + (refused.length ? 'Not timed: ' + refused.map(r => r.title + ' (' + (r.refused || whyBlind(r)) + ')').join('; ') + '.' : '') : 'All ' + timed.length + ' rows are within ' + pct(S.limit) + ', on both counts.');
 const heads = [ 'Sample', 'Before, ms', 'After, ms', 'After minus before, ms', 'Added to the edit', 'The scene, in Node, ms', 'The scene\'s share', 'From the reply to the drawn picture, ms: before \u2192 after' ];
 const table = $('times-table'), body = el('tbody');
 table.append(el('thead', {}, el('tr', {}, ...heads.map((h, i) => el('th', { className: i && i < 7 ? 'n' : '', textContent: h })))), body);
@@ -713,7 +743,7 @@ rows.forEach(r => {
   // a note the replies carried (a shelf whose some outputs failed is drawn with the others, and timed), once when both builds gave it
   const notes = (r.notes || []).map(n => n.replace(/^(before|after): /, '')), said = [ ...new Set(notes) ].map(n => (notes.filter(x => x === n).length > 1 ? 'on both builds: ' : '') + n);
   tr.append(cell(heads[0], '', (APP[r.app] || r.app) + ': ' + r.title, el('span', { className: 'diff', textContent: r.refused ? '' : how(r) }), ...said.map(n => el('span', { className: 'diff', textContent: 'Note: ' + n }))));
-  if (r.refused) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: 'Not timed: ' + r.refused })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
+  if (r.refused || blind(r)) { const td = cell('Result', 'chg', el('span', { className: 'no', textContent: r.refused ? 'Not timed: ' + r.refused : whyBlind(r) })); td.colSpan = heads.length - 1; tr.append(td); body.append(tr); return; }
   const addOk = r.added <= S.limit, shareOk = r.share !== null && r.share <= S.limit;
   tr.append(cell(heads[1], 'n', sp(r.before)), cell(heads[2], 'n', sp(r.after)),
     cell(heads[3], 'n', ms(r.diff) + ' (' + (r.diff >= 0 ? '+' : '') + pct(r.diff / r.before.median) + ')', el('span', { className: 'diff', textContent: 'pairs: ' + sp(r.pairDiff) })),
@@ -781,9 +811,13 @@ const NAMES = { editor: [ 'The editor', 'sample', 'samples' ], viewer: [ 'The vi
 const LV = S.levels;
 const ruleLine = r => r.differing === 0 ? 'Rule (a): passes; the pictures are identical.' : 'Rule (a): ' + (r.pass ? 'passes' : 'fails') + ': ' + r.over + ' over ' + LV + ' levels, ' + r.offEdge + ' off an edge, ' + r.wide + ' in a patch wider than 1 pixel, ' + r.faint + ' faint on a 1-pixel edge; ' + r.failing + ' failing.';
 const all = S.apps.flatMap(a => a.samples), changed = all.filter(s => s.missing || s.refused || s.differing !== 0);
-// the page's verdict on rule (a): one failing pair, a pair whose pictures differ in size, or one not shot fails the page
-const failing = all.filter(s => s.refused || (!s.missing && (s.sizes || (s.rule && !s.rule.pass))));
-$('screens-verdict').textContent = failing.length === 0 ? '\u2713 Rule (a) passes on every pair compared.' : '\u2717 Rule (a) fails the page: ' + failing.length + ' of ' + all.length + ' pairs fail (' + failing.map(s => s.title).join('; ') + ').';
+// the page's verdict on rule (a): one failing pair, a pair whose pictures differ in size, or one not shot fails the page;
+// a pair declared expected (#413) is judged by its mask instead: it fails when one differing pixel lies outside it
+const failing = all.filter(s => s.refused || (!s.missing && (s.sizes || (s.expected ? !s.expected.pass : (s.rule && !s.rule.pass)))));
+const expected = all.filter(s => s.expected && s.expected.pass && !s.refused && !s.missing && !s.sizes);
+$('screens-verdict').textContent = failing.length > 0 ? '\u2717 Rule (a) fails the page: ' + failing.length + ' of ' + all.length + ' pairs fail (' + failing.map(s => s.title).join('; ') + ').'
+  : expected.length === 0 ? '\u2713 Rule (a) passes on every pair compared.'
+  : '\u2713 Every pair compared passes: ' + expected.length + (expected.length === 1 ? ' differs' : ' differ') + ' as expected, with 0 pixels outside ' + (expected.length === 1 ? 'its mask' : 'their masks') + ', and rule (a) passes on the ' + (all.filter(s => !s.missing).length - expected.length) + ' others compared.';
 $('screens-verdict').className = 'verdict' + (failing.length === 0 ? '' : ' fails');
 $('screens-lead').textContent = all.length + ' pairs of pictures, ' + (changed.length === 0 ? 'and in every pair 0 pixels differ.' : changed.length + ' of them not identical (marked below).') +
   (S.beforeChrome ? ' Before is the build ' + S.before.commit.short + ' shot in ' + S.beforeChrome + ', after is the build ' + S.after.commit.short + ' shot in ' + S.chrome + (S.before.commit.sha === S.after.commit.sha ? ': the same pages in two browsers' : '') + '. Each picture is the 3D view only (not the panels), shot' : ' Before is the build of main at ' + S.before.commit.short + ', after is ' + S.after.commit.short + '. Each picture is the 3D view only (not the panels), shot in ' + S.chrome) + ', headless, with WebGL drawn by SwiftShader (' + S.flags.join(' ') + '), in a ' + S.window.width + ' by ' + S.window.height + ' window at device scale 1, once the app had answered and drawn. ' + (S.repeat > 1 ? 'Each build was shot ' + S.repeat + ' times, each time in a new browser, and its ' + S.repeat + ' shots were identical before the pair was compared. ' : 'Each build was shot once for this page; how far the same build gives the same picture is checked by shooting it several times (docs/check-pages.md). ') + 'The count is of pixels whose colour differs in any channel, with no tolerance.';
@@ -802,12 +836,22 @@ for (const a of S.apps) {
     if (s.rule) fig.append(el('p', { className: 'rule' + (s.rule.pass ? '' : ' fails'), textContent: ruleLine(s.rule) }));
     if (s.rulePng) fig.append(el('figure', { className: 'diffpic' }, el('img', { src: png(s.rulePng), alt: 'rule (a) on ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: 'rule (a): failing pixels in red, circled; faint edge pixels in blue' })));
     if (s.pixels) fig.append(el('p', { className: 'px', textContent: 'Differing pixels (x, y: levels' + (s.pixels.length < s.differing ? ', the first ' + s.pixels.length + ' of ' + s.differing : '') + '): ' + s.pixels.map(p => p.x + ', ' + p.y + ': ' + p.d + (p.edge && !p.wide && p.d <= LV ? ' faint' : '')).join('; ') }));
+    if (s.mask && s.mask.refused) fig.append(el('p', { className: 'rule fails', textContent: 'Its mask could not be shot: ' + s.mask.refused }));
+    else if (s.mask) {
+      fig.append(el('figure', { className: 'diffpic' }, el('img', { src: png(s.mask.png), alt: 'the mask of ' + s.title, width: s.width, height: s.height, loading: 'lazy' }), el('figcaption', { textContent: 'its mask: the lines added or removed, drawn alone, in orange (' + s.mask.pixels + ' pixels)' + (s.mask.outside > 0 ? '; differing pixels outside it in red, circled' : '') })));
+      fig.append(el('p', { className: 'rule', textContent: 'Mask: ' + s.mask.inside + ' of the differing pixels inside it, ' + s.mask.outside + ' outside.' }));
+    }
+    if (s.expected) {
+      fig.append(el('p', { className: 'expected' + (s.expected.pass ? '' : ' fails'), textContent: s.expected.pass ? '\u2713 Expected, 0 pixels outside the mask.' : '\u2717 Declared expected, but ' + s.expected.why + '.' }));
+      fig.append(el('p', { className: 'approved', textContent: 'The approved check that names it: ' + s.expected.check }));
+    }
     if (s.explain) fig.append(el('p', { className: 'why', textContent: 'Why it differs: ' + s.explain.cause + ' Shown by: ' + s.explain.trace }));
     box.append(fig);
   }
   $('screens-apps').append(el('h3', { textContent: n[0] + ': ' + a.samples.length + ' ' + (a.samples.length === 1 ? n[1] : n[2]) }), box);
 }
 if (D.explained) $('screens-lead').textContent += ' The target is 0 differing pixels; every pair that differs carries its written cause and trace, from ' + D.explained.file + (D.explained.required ? ' (the page refuses to build while one has none, and while any pair fails rule (a): an explanation never makes a failing pair pass).' : '.');
+if (all.some(s => s.expected)) $('screens-lead').textContent += ' A pair marked "expected" is a difference the owner\'s approved check names: it passes only when every differing pixel lies inside its mask, the lines the change added or removed, drawn alone in each build; one pixel outside fails it.';
 $('screens-limits').textContent = 'Limits: one machine and one Chrome version; SwiftShader draws on the CPU, not on your GPU, so a difference only a GPU shows is not seen; the 3D view only, not the panels around it; the web fonts are not loaded (the network is off for the shots), so any text inside the view is in the fallback font on both sides.';
 }
 </script>
@@ -830,6 +874,50 @@ for (const p of R.pairs) {
 }
 </script>
 <!--/rule-demo-->
+<!--mask-demo-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const M = D.maskDemo, png = b64 => 'data:image/png;base64,' + b64;
+$('mask-words').textContent = 'The rule (#413): a difference the owner\'s approved check names may pass as expected, but only inside its mask: the pixels the change itself may alter, computed from both builds (for a change of the drawn lines, the lines drawn alone in each build, the faces hiding what lies behind them, and the pixels where those two pictures differ), never drawn by hand. Every differing pixel must lie inside the mask; one pixel outside, of any level, fails the pair, and a written explanation alone never makes a pair pass. Below, two hand-made pictures (the grey square, 32 by 32, enlarged, with an added dark line), judged by the same code as the apps\' pictures.';
+for (const p of M.pairs) {
+  const v = p.verdict, pic = (b64, label) => el('figure', {}, el('img', { src: png(b64), alt: label + ': ' + p.title, width: p.width, height: p.height, style: 'image-rendering:pixelated' }), el('figcaption', { textContent: label }));
+  $('mask-pairs').append(el('div', { className: 'pair' }, el('h4', { textContent: p.title }),
+    el('div', { className: 'two-up' }, pic(p.beforePng, 'before'), pic(p.afterPng, 'after')),
+    el('div', { className: 'two-up' }, pic(p.linesPng, 'after, its lines alone'), pic(p.maskPng, 'the mask in orange; outside it, red')),
+    el('p', { className: 'count' + (v.pass ? '' : ' changed'), textContent: (v.pass ? '\u2713 expected: ' : '\u2717 fails: ') + p.differing + ' differ, ' + v.inside + ' inside the mask of ' + p.mask + ', ' + v.outside + ' outside' + (v.pass ? '.' : ': ' + v.outsidePixels.map(q => '(' + q.x + ', ' + q.y + ')').join(', ') + '.') })));
+}
+}
+</script>
+<!--/mask-demo-->
+<!--opening-->
+<script>
+{
+const { data: D } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); Object.assign(e, props || {}); kids.forEach(k => e.append(k)); return e; };
+const O = D.opening, words = { first: 'first piece', built: 'all built', firstSharp: 'first piece sharp', sharp: 'all sharp' };
+const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
+const runs = n => n + ' fresh process' + (n === 1 ? '' : 'es');
+$('opening-lead').textContent = 'Each sample opened by the editor\'s engine, every output asked at once, in fresh processes: the build ' + O.after.short + (O.before ? ' against ' + O.before.short + ', the order alternating' : '') + '. The times run from the request to each reply.';
+$('opening-meaning').textContent = 'First piece: the first output on screen (its analysis mesh). All built: every output built. First piece sharp: the first view mesh, which the engine sends only once all are built. All sharp: every view mesh. These are read, not judged: no verdict comes from them; a change in red is slower after.';
+const body = $('opening-body');
+const td = (l, cls, t) => { const c = el('td', { className: cls, textContent: t }); c.dataset.l = l; return c; };
+for (const r of O.rows) {
+  if (r.refused) { const tr = el('tr'); tr.append(td('Sample', '', r.title), td('Moment', '', 'no reading: ' + r.refused), td('Before', 'n', '\u2014'), td('After', 'n', '\u2014'), td('Change', 'n', '\u2014')); body.append(tr); continue; }
+  for (const k of Object.keys(words)) {
+    const a = r.after.median[k], b = r.before ? r.before.median[k] : null, ch = b === null ? null : (a - b) / b;
+    const tr = el('tr');
+    tr.append(td('Sample', '', k === 'first' ? r.title + ' (' + r.after.outputs + ' outputs' + (r.after.failed.length ? ', ' + r.after.failed.length + ' failed' : '') + '; ' + runs(r.after.runs) + ')' : ''), td('Moment', '', words[k]),
+      td('Before', 'n', b === null ? '\u2014' : sec(b)), td('After', 'n', sec(a)), td('Change', 'n' + (ch !== null && ch > 0 ? ' chg' : ''), ch === null ? '\u2014' : (ch >= 0 ? '+' : '') + (100 * ch).toFixed(1) + '%'));
+    body.append(tr);
+  }
+}
+}
+</script>
+<!--/opening-->
 <!--same-twice-->
 <script>
 {
@@ -866,6 +954,13 @@ if (pr) {
   $('title').append(' ', el('a', { className: 'pr', href: 'https://github.com/' + repo + '/pull/' + pr.number, textContent: '(#' + pr.number + ')', title: 'Pull request #' + pr.number + ': ' + (pr.title || '') }));
   document.title = (X.title || 'Check page') + ' (#' + pr.number + ')';
 } else $('title').append(' ', el('span', { className: 'pr none', textContent: '(no pull request yet)' }));
+// CodeRabbit is kept for the pull requests that matter (the owner's decision, 2026-12-17): when the builder suggests it,
+// the reason is shown at the top, with what to do; the owner decides by adding the label
+if (X.coderabbit) {
+  $('coderabbit').hidden = false;
+  $('coderabbit').append('\u{1F407} CodeRabbit suggested: ' + X.coderabbit + ' To ask for its review, add the label "coderabbit" to the pull request' + (pr ? ' ' : '.'));
+  if (pr) $('coderabbit').append(el('a', { href: 'https://github.com/' + repo + '/pull/' + pr.number, textContent: '#' + pr.number }), '.');
+}
 const issues = repo && Array.isArray(L.issues) ? L.issues.filter(i => num(i.number)) : [];
 if (issues.length === 0) $('issues').hidden = true;
 issues.forEach((i, k) => {

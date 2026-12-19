@@ -1,7 +1,7 @@
 // Builds a pull request's check page (#278): one self-contained HTML file from the measured data and a small JSON
 // of hand-written texts. See docs/check-pages.md.
 //
-//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--times times.json] [--screens screens.json] doc.graph.json[:outs] ...
+//   npm run check-page -- --texts texts.json --out page.html [--before <root>] [--gate-log gate.log] [--data-out data.json] [--scenes] [--scene-file doc.graph.json] [--speed speed.json] [--opening opening.json] [--times times.json] [--screens screens.json] doc.graph.json[:outs] ...
 //   npm run check-page -- --texts texts.json --out page.html --data data.json [--gate-log gate.log]
 //
 // `--configurator <doc.graph.json[:output]>` (repeatable, #411) adds the band in which each such document is built live in
@@ -23,8 +23,10 @@
 //
 // With either form: `--explain <explain.json> [--require-explained]` puts each pair's written cause and trace under it
 // and, with --require-explained, refuses to build while a pair with a differing pixel has none or an explanation names a
-// pair with none (#195, D-31); `--rule-demo` adds the band that shows the owner's pixel rule (a) computed on four
-// hand-made pairs; `--same-twice <screens.json>` adds the table of a run that pictured one build against itself (#169).
+// pair with none (#195, D-31); an explanation may also declare its pair's difference expected inside a mask (#413:
+// `"expected": { "check", "mask": "lines" }`, `applyExplanations`); `--rule-demo` adds the band that shows the owner's
+// pixel rule (a) computed on four hand-made pairs, and `--mask-demo` the band that shows a mask at work on two;
+// `--same-twice <screens.json>` adds the table of a run that pictured one build against itself (#169).
 //
 // The first form measures the documents with data.mjs (refusing a dirty tree or a stale build); the second reuses
 // data that data.mjs wrote, only when it was measured at HEAD. `--gate-log` reads the test counts from the log of a
@@ -46,9 +48,10 @@ import { build } from 'esbuild';
 import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
 import { changeOf, gateOf } from './change.mjs';
 import { commitOf, inside, parseDocArg, run } from './data.mjs';
-import { EDGE_STEP, LEVELS, compareRule, decode, diff, encode, ruleDemo } from './png.mjs';
+import { EDGE_STEP, LEVELS, compareRule, decode, diff, encode, maskCompare, maskDemo, maskOf, ruleDemo } from './png.mjs';
 import { ruleCounts, timeRow } from './screens.mjs';
-import { SELF_TEST_TOL, balanced, order, orderOf, selfTestVerdict } from './speed.mjs';
+import { SELF_TEST_TOL, balanced, median, order, orderOf, selfTestVerdict } from './speed.mjs';
+import { MOMENTS } from '../speed/opening.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -322,7 +325,7 @@ export function page(data, texts, template = readFileSync(path.join(here, 'page.
 	if (data && data.sceneFile && viewer === null) throw new Error('the data has a scene file: give the bundled viewer (bundleSceneViewer())');
 	if (data && data.preview && preview === null) throw new Error('the data has a preview band: give its script (previewBand())');
 	if (data && data.configurator && configured === null) throw new Error('the data has a configurator: give its libraries and script (configurator())');
-	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'preview', !!(data && data.preview) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
+	for (const [ name, on ] of [ [ 'change', !!(data && data.change) ], [ 'parts', !(data && data.change && !data.change.parts) ], [ 'configurator', !!(data && data.configurator) ], [ 'preview', !!(data && data.preview) ], [ 'scene-file', !!(data && data.sceneFile) ], [ 'scenes', !!(data && data.scenes) ], [ 'speed', !!(data && data.speed) ], [ 'opening', !!(data && data.opening) ], [ 'times', !!(data && data.times) ], [ 'screens', !!(data && data.screens) ], [ 'rule-demo', !!(data && data.ruleDemo) ], [ 'mask-demo', !!(data && data.maskDemo) ], [ 'same-twice', !!(data && data.sameTwice) ] ]) template = template.replace(on ? KEEP(name) : BLOCK(name), '');
 	// one pass over the template, with a replacer function: a value that holds `__DATA__`, `__TITLE__` or `$&` is put
 	// in as it is and never read again
 	const put = {
@@ -348,6 +351,10 @@ export function page(data, texts, template = readFileSync(path.join(here, 'page.
  * is refused, naming the sample; a pair that differs gets its difference picture (`diffPng`). The owner's rule (a) is
  * computed again too (png.mjs `compareRule`), and a record whose rule counts disagree is refused, naming the sample; a pair
  * with a differing pixel gets the rule's picture (`rulePng`, failing pixels circled) and its differing pixels (`pixels`).
+ * A pair shot with its mask (#413, `screens.mjs --mask lines`) gets `mask`: the mask is computed again here from the two
+ * lines-alone pictures the record names (png.mjs `maskOf`), a record whose mask count disagrees is refused, and the
+ * pair's differing pixels are counted inside and outside it (`maskCompare`: `inside`, `outside`, the first 200 outside
+ * pixels, and the mask's picture, `png`). No mask file is read: a mask is always the difference of the lines pictures.
  * @param file the path of screens.json
  */
 export function screensData(file) {
@@ -369,7 +376,22 @@ export function screensData(file) {
 		if (differing !== s.differing) throw new Error(`refused: screens.json says ${s.differing} pixels differ for ${a.app} "${s.title}", but its pictures differ in ${differing}`);
 		const r = sized ? compareRule(pics.before, pics.after) : null, rule = r === null ? null : ruleCounts(r);
 		if (JSON.stringify(rule) !== JSON.stringify(s.rule ?? null)) throw new Error(`refused: screens.json gives the rule's counts ${JSON.stringify(s.rule ?? null)} for ${a.app} "${s.title}", but its pictures give ${JSON.stringify(rule)}`);
-		return { id: s.id, title: s.title, rule, pixels: r !== null && r.differing > 0 ? r.pixels.slice(0, MAX_LISTED) : null, rulePng: r !== null && r.differing > 0 ? encode(r.image).toString('base64') : null, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
+		let mask = null;
+		if (s.mask && s.mask.refused) mask = { kind: s.mask.kind, refused: String(s.mask.refused) };
+		else if (s.mask) {
+			if (!sized) throw new Error(`refused: screens.json gives a mask for ${a.app} "${s.title}", whose pictures differ in size`);
+			// the lines pictures are read only from the names screens.mjs gives them, and never from the pair's own pictures
+			for (const side of [ 'before', 'after' ]) if (s.mask[side] !== `${a.app}/${s.id}.${side}.lines.png`) throw new Error(`refused: screens.json names ${JSON.stringify(s.mask[side])} as the ${side} lines picture of ${a.app} "${s.title}", not ${a.app}/${s.id}.${side}.lines.png`);
+			const lineBytes = { before: read(s.mask.before), after: read(s.mask.after) };
+			if (lineBytes.before.equals(bytes.before) || lineBytes.after.equals(bytes.after)) throw new Error(`refused: a lines picture of ${a.app} "${s.title}" is its own picture, not its lines alone`);
+			const lines = { before: decode(lineBytes.before), after: decode(lineBytes.after) };
+			for (const side of [ 'before', 'after' ]) if (lines[side].width !== pics.after.width || lines[side].height !== pics.after.height) throw new Error(`refused: the ${side} lines picture of ${a.app} "${s.title}" is ${lines[side].width} by ${lines[side].height}, its pictures ${pics.after.width} by ${pics.after.height}`);
+			const m = maskOf(lines.before, lines.after);
+			if (m.pixels !== s.mask.pixels) throw new Error(`refused: screens.json says the mask of ${a.app} "${s.title}" holds ${s.mask.pixels} pixels, but its lines pictures differ in ${m.pixels}`);
+			const c = maskCompare(pics.before, pics.after, m.mask);
+			mask = { kind: s.mask.kind, pixels: m.pixels, inside: c.inside, outside: c.outside, outsidePixels: c.outsidePixels.slice(0, MAX_LISTED), png: encode(c.image).toString('base64') };
+		}
+		return { id: s.id, title: s.title, rule, mask, pixels: r !== null && r.differing > 0 ? r.pixels.slice(0, MAX_LISTED) : null, rulePng: r !== null && r.differing > 0 ? encode(r.image).toString('base64') : null, width: pics.after.width, height: pics.after.height, differing, sizes: sized ? null : `${pics.before.width} by ${pics.before.height} before, ${pics.after.width} by ${pics.after.height} after`,
 			beforePng: bytes.before.toString('base64'), afterPng: bytes.after.toString('base64'), diffPng: d !== null && d.count > 0 ? encode(d.image).toString('base64') : null };
 	}) }));
 	return { chrome: record.chrome, beforeChrome: record.beforeChrome ?? null, flags: record.flags, window: record.window, repeat: record.repeat ?? 1, made: record.made, before: record.before, after: record.after, levels: LEVELS, apps };
@@ -383,6 +405,11 @@ const MAX_LISTED = 200;
  * text. Each is put under its pair in the pictures bands (`explain` on the sample). Returns the offending lines that
  * `--require-explained` refuses on: a pair with a differing pixel and no explanation, an explanation with no cause or no
  * trace, and an explanation naming a pair that has none (a stale entry). Refuses a file that is not such a map.
+ *
+ * An explanation may also declare its pair's difference approved (#413): `"expected": { "check": <the owner's approved
+ * check that names this difference, quoted>, "mask": "lines" }`. The pair then gets `expected` (`expectedVerdict`): it
+ * passes as expected only when its mask was shot and every differing pixel lies inside it. A declaration with no check,
+ * another mask, or a mask other than the one shot is an offending line; a failing verdict is `ruleFailures`'s.
  * @param bands the pictures bands' data (`screensData`'s), each with its apps and samples
  * @param explain the parsed explanations file
  * @param name the file's name, for the lines
@@ -398,6 +425,15 @@ export function applyExplanations(bands, explain, name) {
 		if (n !== null && n !== 0) differs.add(key);
 		const e = explain[key];
 		if (e !== undefined) s.explain = { cause: String(e.cause ?? ''), trace: String(e.trace ?? '') };
+		if (e !== undefined && e.expected !== undefined) {
+			const x = e.expected;
+			if (x === null || typeof x !== 'object' || typeof x.check !== 'string' || !x.check.trim()) bad.push(`${name} expects ${key} to differ without quoting the owner's approved check that names it ("check")`);
+			else if (x.mask !== 'lines') bad.push(`${name} expects ${key} to differ inside the mask ${JSON.stringify(x.mask)}; the only mask is "lines"`);
+			else if (s.mask && s.mask.kind !== x.mask) bad.push(`${name} expects ${key} inside the mask "${x.mask}", but its mask was shot as "${s.mask.kind}"`);
+			// a pair missing from one build cannot be judged; one that does not differ is named as a stale entry below
+			else if (n !== null && n < 0) bad.push(`${name} expects ${key} to differ, but it is not in the ${s.missing} build, so nothing was compared`);
+			else if (n !== null && n !== 0) s.expected = { check: x.check, mask: x.mask, ...expectedVerdict(s) };
+		}
 		if (n !== null && n !== 0) {
 			if (e === undefined) bad.push(n < 0 ? `${key} is not in the ${s.missing} build, so nothing was compared, and has no explanation in ${name}` : `${key} differs by ${n} pixels and has no explanation in ${name}`);
 			else if (!s.explain.cause.trim() || !s.explain.trace.trim()) bad.push(`${name} explains ${key} without both a cause and a trace`);
@@ -408,11 +444,32 @@ export function applyExplanations(bands, explain, name) {
 }
 
 /**
+ * The verdict of a pair declared expected (#413): `{ pass, inside, outside, outsidePixels, why }`. It passes only when the
+ * pair was compared (shot on both builds, at one size), its mask was shot, and not one differing pixel lies outside the
+ * mask. Outside the mask nothing is forgiven: one pixel of 1 level fails it, even one that rule (a) would call faint.
+ * @param s a sample of `screensData`
+ */
+export function expectedVerdict(s) {
+	const no = why => ({ pass: false, inside: 0, outside: null, outsidePixels: [], why });
+	if (s.refused) return no('it could not be shot');
+	if (s.missing) return no(`it is not in the ${s.missing} build`);
+	if (s.sizes) return no(`its pictures differ in size (${s.sizes})`);
+	if (!s.mask) return no('its mask was not shot (screens.mjs --mask lines)');
+	if (s.mask.refused) return no(`its mask could not be shot: ${s.mask.refused}`);
+	const where = s.mask.outsidePixels.map(p => `(${p.x}, ${p.y})`).join(', ') + (s.mask.outside > s.mask.outsidePixels.length ? `, and ${s.mask.outside - s.mask.outsidePixels.length} more` : '');
+	return { pass: s.mask.outside === 0, inside: s.mask.inside, outside: s.mask.outside, outsidePixels: s.mask.outsidePixels,
+		why: s.mask.outside === 0 ? null : `${s.mask.outside === 1 ? '1 differing pixel lies' : s.mask.outside + ' differing pixels lie'} outside its mask: ${where}` };
+}
+
+/**
  * The pairs that fail the owner's rule (a) and so fail the page (#195, issuecomment-7679926338: "any pixel past that, or
  * any difference wider than a 1-pixel edge, fails the page"), one line each: a pair whose rule verdict fails, a pair whose
  * pictures differ in size (the rule cannot be computed, and the pictures are not the same), and a pair that could not be
  * shot. An explanation never makes such a pair pass: `--require-explained` refuses to build while one is left, and without
- * it the page shows the failing verdict at the top of its pictures band.
+ * it the page shows the failing verdict at the top of its pictures band. A pair declared expected (#413, `expected` set by
+ * `applyExplanations`) is judged by its mask instead of rule (a): it is left out when every differing pixel lies inside
+ * the mask, and fails, naming the pixels outside, when one does not. A pair that is not declared expected is judged by
+ * rule (a) as before, whatever mask it has.
  * @param bands the pictures bands' data (`screensData`'s), each with its apps and samples
  */
 export function ruleFailures(bands) {
@@ -422,6 +479,7 @@ export function ruleFailures(bands) {
 		if (s.refused) out.push(`${key} could not be shot, so rule (a) was not computed: ${s.refused}`);
 		else if (s.missing) continue;
 		else if (s.sizes) out.push(`${key} fails rule (a): the pictures differ in size (${s.sizes})`);
+		else if (s.expected) { if (!s.expected.pass) out.push(`${key} was declared expected, but ${s.expected.why}`); }
 		else if (s.rule && !s.rule.pass) out.push(`${key} fails rule (a): ${s.rule.failing} failing pixels (${s.rule.over} over ${band.levels ?? LEVELS} levels, ${s.rule.offEdge} off an edge, ${s.rule.wide} wider than 1 pixel)`);
 	}
 	return out;
@@ -439,6 +497,20 @@ export function ruleDemoData() {
 }
 
 /**
+ * The band "An approved difference, inside its mask" (`--mask-demo`, #413): png.mjs `maskDemo()`'s two hand-made pairs,
+ * each judged by the same code as the apps' pairs (`maskOf`, `maskCompare`, `expectedVerdict`), with its pictures, the
+ * lines-alone picture after, and the mask's picture.
+ */
+export function maskDemoData() {
+	return { pairs: maskDemo().map(p => {
+		const m = maskOf(p.linesBefore, p.linesAfter), c = maskCompare(p.before, p.after, m.mask);
+		const v = expectedVerdict({ mask: { kind: 'lines', pixels: m.pixels, inside: c.inside, outside: c.outside, outsidePixels: c.outsidePixels } });
+		return { id: p.id, title: p.title, width: p.after.width, height: p.after.height, differing: c.differing, mask: m.pixels, verdict: v,
+			beforePng: encode(p.before).toString('base64'), afterPng: encode(p.after).toString('base64'), linesPng: encode(p.linesAfter).toString('base64'), maskPng: encode(c.image).toString('base64') };
+	}) };
+}
+
+/**
  * The table of a run that pictured one build against itself (`--same-twice`, #169's determinism): per sample its counts,
  * read through `screensData` (so recounted and refused as the pictures band is), without the pictures themselves, and the
  * times of its pictures from the record (`ms`: every shot's, from starting its browser to the settled picture, in ms).
@@ -450,6 +522,33 @@ export function sameTwiceData(file) {
 	if (d.beforeChrome !== null) throw new Error(`refused: ${path.basename(file)} pictures its before side in ${d.beforeChrome} and its after side in ${d.chrome}: it is not one build in one browser; give it with --screens`);
 	const ms = new Map(record.apps.flatMap(a => a.samples.map(s => [ `${a.app}:${s.id}`, s.shotMs ? [ ...s.shotMs.before, ...s.shotMs.after ] : null ])));
 	return { chrome: d.chrome, flags: d.flags, repeat: d.repeat, made: d.made, commit: d.after.commit, apps: d.apps.map(a => ({ app: a.app, samples: a.samples.map(s => ({ id: s.id, title: s.title, missing: s.missing, refused: s.refused, differing: s.differing, sizes: s.sizes, rule: s.rule, ms: ms.get(`${a.app}:${s.id}`) ?? null })) })) };
+}
+
+/**
+ * The opening band's data (#541): the record `scripts/speed/opening.mjs --out` wrote. Each side's medians are computed
+ * again from its runs, and a record whose medians differ from its runs, whose moments are not in the engine's order
+ * (first piece <= all built <= first piece sharp <= all sharp) or not positive, is refused, naming the sample.
+ * @param file the path of opening.json
+ * @returns `{ after, before, rows: [{ title, refused } | { title, after, before }] }` (`before` null when the record has none)
+ */
+export function openingData(file) {
+	const record = JSON.parse(readFileSync(file, 'utf8')), name = path.basename(file);
+	if (!record.after || !Array.isArray(record.rows)) throw new Error(`refused: ${name} is not a record of scripts/speed/opening.mjs (no after commit or rows)`);
+	const side = (row, k) => {
+		const s = row[k];
+		if (s === null || s === undefined) return null;
+		if (!Array.isArray(s.runs) || s.runs.length === 0) throw new Error(`refused: ${name} gives no runs for "${row.title}" (${k})`);
+		for (const m of s.runs) {
+			const xs = MOMENTS.map(x => m[x]);
+			if (!xs.every(x => typeof x === 'number' && Number.isFinite(x) && x > 0)) throw new Error(`refused: ${name} gives a moment that is not a positive time for "${row.title}" (${k})`);
+			if (xs.some((x, i) => i > 0 && x < xs[i - 1])) throw new Error(`refused: ${name} gives moments out of the engine's order for "${row.title}" (${k}): ${MOMENTS.join(' <= ')}`);
+		}
+		const again = Object.fromEntries(MOMENTS.map(x => [ x, median(s.runs.map(m => m[x])) ]));
+		for (const x of MOMENTS) if (again[x] !== s.median?.[x]) throw new Error(`refused: ${name} gives ${x} ${s.median?.[x]} for "${row.title}" (${k}), but its runs give ${again[x]}`);
+		return { outputs: s.outputs, failed: s.failed ?? [], runs: s.runs.length, median: again };
+	};
+	const rows = record.rows.map(r => r.refused ? { title: r.title, refused: r.refused } : { title: r.title, after: side(r, 'after'), before: record.before ? side(r, 'before') : null });
+	return { after: record.after, before: record.before ?? null, rows };
 }
 
 /**
@@ -529,9 +628,9 @@ export function reuseRefusal(data, head) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 	try {
 		const argv = process.argv.slice(2), rest = [];
-		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, times: null, screens: null, explain: null, 'same-twice': null, 'preview-pictures': null, 'preview-live': null, pr: null, repo: null };
+		const opt = { texts: null, out: null, onto: null, data: null, 'data-out': null, 'gate-log': null, speed: null, opening: null, times: null, screens: null, explain: null, 'same-twice': null, 'preview-pictures': null, 'preview-live': null, pr: null, repo: null };
 		const configured = [], issues = [];
-		const flags = { 'require-explained': false, 'rule-demo': false, parts: false };
+		const flags = { 'require-explained': false, 'rule-demo': false, 'mask-demo': false, parts: false };
 		for (let i = 0; i < argv.length; i++) {
 			const k = argv[i].slice(2);
 			if (argv[i] === '--configurator') configured.push(argv[++i]);
@@ -584,10 +683,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 			if (g.docsOnly) data.change.gate = g; else data.gate = g;
 		}
 		if (opt.speed) data.speed = speedData(opt.speed);
+		if (opt.opening) data.opening = openingData(opt.opening);
 		if (opt.times) data.times = timesData(opt.times);
 		if (opt.screens) data.screens = screensData(opt.screens);
 		if (opt['same-twice']) data.sameTwice = sameTwiceData(opt['same-twice']);
 		if (flags['rule-demo']) data.ruleDemo = ruleDemoData();
+		if (flags['mask-demo']) data.maskDemo = maskDemoData();
 		if (flags['require-explained'] && !opt.explain) throw new Error('refused: --require-explained needs --explain <explain.json> (an empty {} when nothing differs)');
 		if (opt.explain) {
 			const bands = [ data.screens, data.sameTwice ].filter(b => b);

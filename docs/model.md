@@ -118,7 +118,8 @@ constrained when `requireFull` asks, is refused with the reason.
     order in the result; in the samples, distinct pieces differ by 10 % or more. This follows Capoyleas et al. §3.2 (the
     reduced topological context first) and Marcheix 2006 §5.2.1 (the neighbours' ancestor faces); not done yet (#359):
     a reference that needs one piece among pieces no topology tells apart (Capoyleas §3.3) is not reported as
-    ambiguous, and the document carries no naming-scheme version.
+    ambiguous, and the document carries no naming-scheme version. Pieces that meet along a cut, facing the same way,
+    are one face, with no `#k` (#556): only pieces apart are numbered.
   Edges are named by their two faces, sorted: `block.+z|peg.tube`. Rules select edges by glob patterns over those
   names, so the same rules keep selecting the same edges as parameters change. A pattern `A|B` matches an edge either
   way round, so `b.*x|b.*y` is every edge between an x face and a y face of `b`, whichever name sorts first (#79).

@@ -756,4 +756,32 @@ describe('check pages: the header\'s links and contents (#485)', function () {
 			p.logs.should.eql([]);
 		} finally { await p.close(); }
 	});
+
+	// the owner's decision, 2026-12-17: CodeRabbit runs only on a pull request labelled `coderabbit`; a suggestion from
+	// the builder is shown at the top, framed, above the contents and on the first screen of a phone
+	it('shows a CodeRabbit suggestion just below the issue line, on the first screen, linked to the pull request, and nothing without one @slow', async function () {
+		this.timeout(60000);
+		var links = B.linksOf({ repo : 'o/r', pr : 12, issues : [ 7 ] }, get);
+		var why = 'The change moves a tolerance in the Boolean\'s seam test.';
+		var ASK = '(() => { const a = document.getElementById("coderabbit"), r = a.getBoundingClientRect(); return { hidden: a.hidden, text: a.textContent,'
+			+ ' links: [...a.querySelectorAll("a")].map(x => x.getAttribute("href")), top: r.top, bottom: r.bottom,'
+			+ ' issuesBottom: document.getElementById("issues").getBoundingClientRect().bottom, tocTop: document.getElementById("toc").getBoundingClientRect().top }; })()';
+		var p = await open(Object.assign({}, measured, { links : links }), { title : 'A suggestion', coderabbit : why });
+		try {
+			var r = await p.value(ASK);
+			r.hidden.should.be.false();
+			r.text.should.equal('\u{1F407} CodeRabbit suggested: ' + why + ' To ask for its review, add the label "coderabbit" to the pull request #12.');
+			r.links.should.eql([ 'https://github.com/o/r/pull/12' ]);
+			r.top.should.be.aboveOrEqual(r.issuesBottom);
+			r.bottom.should.be.belowOrEqual(r.tocTop);
+			r.bottom.should.be.belowOrEqual(844);
+			p.logs.should.eql([]);
+		} finally { await p.close(); }
+		var q = await open(Object.assign({}, measured, { links : links }), { title : 'No suggestion' });
+		try {
+			var none = await q.value(ASK);
+			none.hidden.should.be.true();
+			none.text.should.equal('');
+		} finally { await q.close(); }
+	});
 });

@@ -16,7 +16,7 @@ var Graph = lib.Graph, GraphError = lib.GraphError, Model = lib.Model;
 var root = path.join(__dirname, '..');
 var read = function (f) { return JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); };
 var clone = function (x) { return JSON.parse(JSON.stringify(x)); };
-var PLATE = 'editor/samples/sketched-plate.graph.json', CHAMFER = 'editor/samples/sketched-plate-chamfer.graph.json';
+var PLATE = 'test/fixtures/samples/sketched-plate.graph.json', CHAMFER = 'test/fixtures/samples/sketched-plate-chamfer.graph.json';
 
 // a rectangle w by h, corner A fixed at the origin, drawn a little off (the solve moves it), fully constrained
 var rect = function (extra) {

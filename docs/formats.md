@@ -517,7 +517,8 @@ colours, selects and reports parts by these names, so they are tested on every f
   faces of a result share a name.
 * **What.** The grammar is [docs/model.md, "Persistent names"](model.md): `<feature>.<face>` for a primitive's face,
   behind transforms `<transform>/.../<feature>.<face>`, `round(<face>|<face>)` for a fillet,
-  `corner(<face>|<face>|<face>)` for a corner, and `#1`, `#2`, ... for the pieces of one face a Boolean split.
+  `corner(<face>|<face>|<face>)` for a corner, and `#1`, `#2`, ... for the pieces of one face a Boolean split
+  apart (pieces that meet along a cut are one face, #556).
 * **Through components.** Every feature id of an instance carries the instance's id first ([Components](#components)):
   the connecting rod's bar in `crank2`, moved by `rod2`, is `rod2/crank2/bar/crank2/barShape.+x`. Two instances of one
   component never share a name.

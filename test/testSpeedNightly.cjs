@@ -242,6 +242,52 @@ describe('the nightly speed table (#371)', function () {
 			R.verdict(row(-0.1, -0.1, -0.1), st).slower.should.be.false();
 		});
 
+		it('the before build drew the sample only with a mesh at every edit, a different one at each (#461)', function () {
+			S.beforeDraws([ [ 'p:1', 'p:2' ], [ 'p:3', 'p:4' ] ], [ 'p:2', 'p:4' ]).should.eql({ ok : true, why : null });
+			// no mesh: the answer of a build older than the sample's node type
+			S.beforeDraws([ [ '', '' ], [ 'p:3', '' ] ], [ '', '' ]).should.eql({ ok : false, why : '3 of its 4 edits gave no mesh' });
+			// the same mesh for two values: the edit did not reach what it draws
+			S.beforeDraws([ [ 'p:1', 'p:1' ] ], [ 'p:1' ]).should.eql({ ok : false, why : 'two edits of pair 1 gave the same mesh' });
+			S.beforeDraws([ [ 'p:1', 'p:2' ], [ 'p:3', 'p:2' ] ], [ 'p:2', 'p:2' ]).should.eql({ ok : false, why : 'two timed edits gave the same mesh' });
+		});
+
+		it('the before build drew the sample only with the same parts as the after build at every edit (#467)', function () {
+			S.sameParts([ { before : [ 'A', 'B' ], after : [ 'A', 'B' ] }, { before : [ '' ], after : [ '' ] } ]).should.eql({ ok : true, why : null });
+			S.sameParts([ { before : [ 'A', 'B' ], after : [ 'A', 'B' ] }, { before : [ 'A' ], after : [ 'A', 'B' ] } ])
+				.should.eql({ ok : false, why : 'at edit 2 of 2, it does not draw "B", which the after build draws' });
+			S.sameParts([ { before : [ '', 'C' ], after : [ 'A' ] } ])
+				.should.eql({ ok : false, why : 'at edit 1 of 1, it does not draw "A", which the after build draws, and it draws the result, "C", which the after build does not' });
+			// meshes all there and all distinct, but one part fewer: no verdict, naming the part
+			S.beforeDraws([ [ 'A:1,B:1', 'A:2,B:1' ] ], [ 'A:2,B:1' ], [ { before : [ 'A' ], after : [ 'A', 'B' ] } ])
+				.should.eql({ ok : false, why : 'at edit 1 of 1, it does not draw "B", which the after build draws' });
+		});
+
+		it('a shelf whose before build cannot build one part gives no verdict, naming the part, on the engine\'s real replies (#467) @slow', async function () {
+			this.timeout(budget(60000));
+			var lib = require('../dist/index.js');
+			// the before build as an older one would be: the same engine, but output "B" uses a node type it does not know
+			var blind = Object.assign({}, lib, { Engine : { serve : function (port) {
+				var e = new lib.Engine(), graph = e.graph, evaluate = graph.evaluate.bind(graph);
+				graph.evaluate = function (doc, o) {
+					if (o && o.output === 'B') throw new Error('Graph: unknown node type "primitive/new" in "b"');
+					return evaluate(doc, o);
+				};
+				return lib.Engine.serve(port, e);
+			} } });
+			var doc = { version : 2, view : { shelf : {} },
+				nodes : { a : { type : 'primitive/box', in : { width : 30, depth : 20, height : 10 } }, b : { type : 'primitive/cylinder', in : { radius : 12, height : 25 } } },
+				outputs : { A : '@a', B : '@b' } };
+			var edit = { keys : [ 'nodes', 'a', 'in', 'width' ], path : 'nodes.a.in.width', base : 30 };
+			var r = await S.measureSample({ title : 'two parts', group : 'test', doc : doc }, { before : blind, after : lib }, { runs : 2, warmups : 0, edit : edit, pause : 0 });
+			// the before build's meshes are there and distinct (#461 alone would pass it), but it drew A without B
+			r.distinct.should.be.true();
+			r.beforeDraws.ok.should.be.false();
+			r.beforeDraws.why.should.match(/^at edit 1 of \d+, it does not draw "B", which the after build draws$/);
+			// the same engine on both sides draws the same parts
+			var same = await S.measureSample({ title : 'two parts', group : 'test', doc : doc }, { before : lib, after : lib }, { runs : 2, warmups : 0, edit : edit, pause : 0 });
+			same.beforeDraws.should.eql({ ok : true, why : null });
+		});
+
 		it('finds the pull requests merged since the last timed night, merged or squashed', function () {
 			var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-prs-'));
 			try {
@@ -292,13 +338,18 @@ describe('the nightly speed table (#371)', function () {
 		// little on a busy machine: in a 4-core cloud container running gate:fast's other tests, the box's edit took about
 		// 590 ms and one order of 4 runs read it not slower (balanced +13.63%, 2026-12-15, #442), so night 1 opened no
 		// issue. 500 ms is close to the whole edit, which the noise between two runs of one order does not reach.
+		// `blind` instead answers every request at once with no mesh, as a build older than a sample's node type does
+		// (#461: beb3f043 and the sketch node)
 		var SLOW_MS = 500;
-		var built = function (d, slow) {
+		var built = function (d, slow, blind) {
 			var real = JSON.stringify(url.pathToFileURL(path.join(root, 'dist', 'index.js')).href);
 			fs.mkdirSync(path.join(d, 'dist'), { recursive : true });
+			var wrap = function (body) { return 'import * as L from ' + real + ';\nif (process.argv[1] && process.argv[1].endsWith("speed-child.mjs")) {\n\tconst handle = L.Engine.prototype.handle;\n\t' + body + '\n}\nexport * from ' + real + ';\n'; };
 			fs.writeFileSync(path.join(d, 'dist', 'index.js'), slow
-				? 'import * as L from ' + real + ';\nif (process.argv[1] && process.argv[1].endsWith("speed-child.mjs")) {\n\tconst handle = L.Engine.prototype.handle;\n\tL.Engine.prototype.handle = function (...a) { const t = performance.now(); while (performance.now() - t < ' + SLOW_MS + '); return handle.apply(this, a); };\n}\nexport * from ' + real + ';\n'
-				: 'export * from ' + real + ';\n');
+				? wrap('L.Engine.prototype.handle = function (...a) { const t = performance.now(); while (performance.now() - t < ' + SLOW_MS + '); return handle.apply(this, a); };')
+				: blind
+					? wrap('L.Engine.prototype.handle = function (req, send) { return handle.call(this, req, (r, ...t) => send(r && (r.kind === "result" || r.kind === "part") ? { ...r, scene: undefined, pos: undefined } : r, ...t)); };')
+					: 'export * from ' + real + ';\n');
 			if (!fs.existsSync(path.join(d, 'node_modules'))) fs.symlinkSync(path.join(root, 'node_modules'), path.join(d, 'node_modules'));
 			var t = Date.now() / 1000 - 100;
 			[ 'src/a.ts', 'src/geom/Fillet.ts', 'tsconfig.json' ].forEach(function (f) { fs.utimesSync(path.join(d, f), t, t); });
@@ -344,12 +395,20 @@ describe('the nightly speed table (#371)', function () {
 
 		after(function () { if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
 
-		var night = async function (extra) {
+		var openings = [];
+		var night = async function (extra, openWith) {
 			var logged = [];
 			var code = await N.nightly(Object.assign({ cwd : repo, ref : 'HEAD', repo : 'o/r', state : state, work : path.join(dir, 'work'), runs : 8, processes : 4, wait : 0, poll : 1, plan : false,
 				rootOf : [ [ A, repo ], [ B, beforeDir ] ], env : Object.assign({}, env, { PATH : bin + path.delimiter + env.PATH, FAKE_GH_DIR : dir }), log : function (m) { logged.push(m); } }, extra || {}), {
 				quiet : function () { return []; },
 				makeMap : function () { throw new Error('the maps are given'); },
+				// opening (#541): a stand-in that answers at once, the night's k-th opening k seconds a moment
+				opening : async function (o) {
+					if (openWith) return openWith(o);
+					openings.push(o);
+					var k = openings.length * 1000;
+					return { title : o.title, after : { outputs : 5, failed : [], runs : [ {} ], median : { first : k, built : 2 * k, firstSharp : 3 * k, sharp : 4 * k } }, before : null };
+				},
 				speed : async function (argv) {
 					try {
 						return { data : (await S.run(argv, function () {}, { selfTest : async function (sample) { return fakeSelfTest(sample.title); } })).data };
@@ -387,6 +446,11 @@ describe('the nightly speed table (#371)', function () {
 			issues[0].body.should.match(/8 runs over 4 pairs of processes, --predictable-gc-schedule/);
 			R.readMarker(issues[0].body).should.eql({ title : BOX, before : B });
 			JSON.parse(fs.readFileSync(path.join(state, 'state.json'), 'utf8')).lastTimed.should.equal(A);
+			// opening (#541): the pottery shelf and six windows on tonight's main, after the timed samples, and in the record
+			openings.map(function (o) { return [ o.title, o.root, o.runs ]; }).should.eql([ [ 'Pottery of ancient Italy, by period and form', repo, 1 ], [ '507: six windows', repo, 3 ] ]);
+			text.should.match(/^speed:nightly: opening Pottery of ancient Italy, by period and form \(5 outputs, 1 run\): first piece 1\.00 s, all built 2\.00 s, first piece sharp 3\.00 s, all sharp 4\.00 s$/m);
+			var history = fs.readFileSync(path.join(state, 'history.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+			history[history.length - 1].opening.map(function (r) { return r.title; }).should.eql([ 'Pottery of ancient Italy, by period and form', '507: six windows' ]);
 
 			// night 2: nothing merged, the issue is open: the box again against its baseline, on the same issue
 			var n2 = await night();
@@ -399,6 +463,38 @@ describe('the nightly speed table (#371)', function () {
 			issues[0].comments.length.should.equal(1);
 			issues[0].comments[0].should.match(/^\*\*Still slower\*\* the night of \d{4}-\d{2}-\d{2}: main [0-9a-f]{8} against [0-9a-f]{8}/);
 			calls(dir).filter(function (c) { return c.args[1] === 'create'; }).length.should.equal(1);
+			// night 2's openings beside night 1's: the third opening reads 3 s, night 1's first read 1 s
+			n2.log.join('\n').should.match(/^speed:nightly: opening Pottery of ancient Italy, by period and form \(5 outputs, 1 run\): first piece 3\.00 s \(was 1\.00 s\), all built 6\.00 s \(was 2\.00 s\)/m);
+			N.lastOpenings(path.join(state, 'history.jsonl'))[1].after.median.first.should.equal(4000);
+			// night 3: the shelf's opening fails and six windows is refused: the night still ends and records its verdicts,
+			// and the last reading of each stays night 2's
+			var failing = await night({}, function (o) {
+				if (o.title === '507: six windows') return { title : o.title, refused : 'it was superseded' };
+				throw new Error('out of memory');
+			});
+			failing.code.should.equal(0, failing.log.join('\n'));
+			failing.log.join('\n').should.match(/^speed:nightly: opening Pottery of ancient Italy, by period and form: no reading: it failed: out of memory$/m);
+			failing.log.join('\n').should.match(/^speed:nightly: opening 507: six windows: no reading: it was superseded$/m);
+			failing.log.join('\n').should.match(/issue #900: still slower, said so/);
+			N.lastOpenings(path.join(state, 'history.jsonl')).map(function (r) { return r.after.median.first; }).should.eql([ 3000, 4000 ]);
+		});
+
+		it('gives no verdict, and opens no issue, when the before build draws nothing for the sample (#461) @slow', async function () {
+			// B again, built blind: it answers the box's edits at once with no mesh, as beb3f043 answered the sketched plate
+			var blindDir = path.join(dir, 'blind'), blindState = path.join(dir, 'blind-state');
+			git(repo, 'worktree', 'add', '-q', '--detach', blindDir, B);
+			built(blindDir, false, true);
+			fs.mkdirSync(blindState);
+			[ A, B ].forEach(function (c) { fs.copyFileSync(path.join(state, 'map-' + c + '.json'), path.join(blindState, 'map-' + c + '.json')); });
+			var created = calls(dir).filter(function (c) { return c.args[1] === 'create'; }).length;
+			var n = await night({ before : B, state : blindState, rootOf : [ [ A, repo ], [ B, blindDir ] ] });
+			n.code.should.equal(0, n.log.join('\n'));
+			var text = n.log.join('\n');
+			// the after build is SLOW_MS slower per edit and the blind before takes no time: a slowdown it would have read
+			text.should.match(new RegExp('no verdict on ' + BOX + ': the before build ' + B.slice(0, 8) + ' does not draw this sample: \\d+ of its \\d+ edits gave no mesh'));
+			text.should.not.match(new RegExp(BOX + ': SLOWER'));
+			text.should.match(/some samples got no verdict/);
+			calls(dir).filter(function (c) { return c.args[1] === 'create'; }).length.should.equal(created);
 		});
 	});
 });

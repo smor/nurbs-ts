@@ -12,7 +12,7 @@ var crypto = require('crypto');
 var fs = require('fs'), path = require('path');
 
 var ROOT = path.join(__dirname, '..', '..');
-var FOLDERS = ['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'editor/samples', 'editor/samples/ceramics'];
+var FOLDERS = ['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'test/fixtures/samples', 'test/fixtures/samples/ceramics'];
 // a document with more outputs than this is recorded for its first output only (the others take minutes)
 var MANY = 5;
 

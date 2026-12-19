@@ -4,6 +4,23 @@ import { Constants } from "../core/Constants.js";
 import { KnotArray, NurbsCurveData, NurbsSurfaceData, Pair, Point, VolumeData } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
 
+// Work arrays of the point and derivative evaluators below, reused from one call to the next and grown when a degree
+// needs more room. None of those evaluators calls out while it holds them, so one set serves every call: JavaScript
+// runs one call at a time. They spare the evaluators their temporary arrays (the basis functions, the knot
+// differences, the table of the derivatives' recurrence), which were most of the garbage of a Boolean on curved faces
+// (the pottery sample: a third of everything allocated, the collector 38% of the build).
+const work = {
+    bu : new Float64Array( 8 ), bv : new Float64Array( 8 ), left : new Float64Array( 8 ), right : new Float64Array( 8 ),
+    hom : new Float64Array( 8 ), temp : new Float64Array( 8 ), ndu : new Float64Array( 64 ), a : new Float64Array( 16 ),
+    du : new Float64Array( 32 ), dv : new Float64Array( 32 ), rows : new Float64Array( 32 ),
+};
+
+type Work = Float64Array<ArrayBuffer>;
+
+function room( a : Work, n : number ) : Work {
+    return a.length >= n ? a : new Float64Array( Math.max( n, 2 * a.length ) );
+}
+
 // `Eval` provides all of the core algorithms for evaluating points and derivatives on NURBS curves and surfaces. Most of the
 // time, it makes more sense to use the tools in verb.geom for this, but in some cases this will make more sense.
 //
@@ -65,9 +82,11 @@ export class Eval {
                                                         v : number,
                                                         numDerivs? : number) : Array<Array<Array<number>>> { if (numDerivs == null) numDerivs = 1;
 
+        // the weights read first, then each derivative cut to its first dim entries in place: `ders` is this call's
+        // own, so the copies rational2d made are not needed
         const ders = Eval.surfaceDerivatives( surface, u, v, numDerivs)
-        , Aders = Eval.rational2d(ders)
         , wders = Eval.weight2d(ders)
+        , Aders = Eval.truncate2d(ders)
         , SKL = new Array<Array<Array<number>>>()
         , dim = Aders[0][0].length;
 
@@ -118,8 +137,26 @@ export class Eval {
     //
     //* a point represented by an array of length (dim)
 
+    /**
+     * The point of `surface` at (u, v), written into `out` (resized to the surface's dimension) and returned: the same
+     * values as `rationalSurfacePoint`, for a caller that tries many points and keeps few, without a new array each.
+     */
+    public static rationalSurfacePointInto( surface : NurbsSurfaceData, u : number, v : number, out : Point ) : Point {
+        const n = surface.knotsU.length - surface.degreeU - 2, m = surface.knotsV.length - surface.degreeV - 2;
+        const dim = Eval.homogeneousSurfacePoint( n, m, surface, u, v ), h = work.hom, l = dim - 1, wt = h[l] ?? NaN;
+        out.length = l;
+        for (let i = 0; i < l; i++) out[i] = (h[i] ?? NaN) / wt;
+        return out;
+    }
+
     public static rationalSurfacePoint( surface : NurbsSurfaceData, u : number, v : number ) : Point {
-        return Eval.dehomogenize( Eval.surfacePoint( surface, u, v ) );
+        // the homogeneous point in a work array, then divided by its weight: the sums and the division of
+        // dehomogenize(surfacePoint), in the same order, so the same bits
+        const n = surface.knotsU.length - surface.degreeU - 2, m = surface.knotsV.length - surface.degreeV - 2;
+        const dim = Eval.homogeneousSurfacePoint( n, m, surface, u, v ), h = work.hom, l = dim - 1, wt = h[l] ?? NaN;
+        const point = new Array<number>( l );
+        for (let i = 0; i < l; i++) point[i] = (h[i] ?? NaN) / wt;
+        return point;
     }
 
     //Determine the derivatives of a NURBS curve at a given parameter
@@ -238,23 +275,26 @@ export class Eval {
         const knotSpan_index_v = Eval.knotSpanGivenN( m, degreeV, v, knotsV );
         // only the derivatives used (at most the degree: higher ones vanish). Asking for n of them, as upstream verb
         // did, made every evaluation cost in proportion to the number of control points
-        const uders = Eval.derivativeBasisFunctionsGivenNI( knotSpan_index_u, u, degreeU, du, knotsU );
-        const vders = Eval.derivativeBasisFunctionsGivenNI( knotSpan_index_v, v, degreeV, dv, knotsV );
-        const temp = Vec.zeros2d( degreeV+1, dim );
+        const wu = degreeU + 1, wv = degreeV + 1;
+        const uders = work.du = room( work.du, (du + 1) * wu ), vders = work.dv = room( work.dv, (dv + 1) * wv );
+        Eval.derivativeBasisInto( uders, knotSpan_index_u, u, degreeU, du, knotsU );
+        Eval.derivativeBasisInto( vders, knotSpan_index_v, v, degreeV, dv, knotsV );
+        // temp[s][i] at s * dim + i
+        const temp = work.rows = room( work.rows, wv * dim );
         const iu = knotSpan_index_u - degreeU, iv = knotSpan_index_v - degreeV;
         let dd = 0;
 
         // the sums of Vec.addMulMutate, in the same order, without the allocations: this runs for every Newton step
         // of every projection and intersection
         for (let k = 0; k < du+1; k++) {
-            const uk = uders[k];
+            const uk = k * wu;
             for (let s = 0; s < degreeV+1; s++) {
-                const ts = temp[s];
-                for (let i = 0; i < dim; i++) ts[i] = 0.0;
+                const ts = s * dim;
+                for (let i = 0; i < dim; i++) temp[ts + i] = 0.0;
 
                 for (let r = 0; r < degreeU+1; r++) {
-                    const c = uk[r], P = controlPoints[iu+r][iv+s];
-                    for (let i = 0; i < dim; i++) ts[i] = ts[i] + c * P[i];
+                    const c = uders[uk + r], P = controlPoints[iu+r][iv+s];
+                    for (let i = 0; i < dim; i++) temp[ts + i] = (temp[ts + i]) + c * P[i];
                 }
             }
 
@@ -262,11 +302,11 @@ export class Eval {
             dd = nk < dv ? nk : dv;
 
             for (let l = 0; l < dd+1; l++) {
-                const out = SKL[k][l], vl = vders[l];
+                const out = SKL[k][l], vl = l * wv;
 
                 for (let s = 0; s < degreeV+1; s++) {
-                    const c = vl[s], ts = temp[s];
-                    for (let i = 0; i < dim; i++) out[i] = out[i] + c * ts[i];
+                    const c = vders[vl + s], ts = s * dim;
+                    for (let i = 0; i < dim; i++) out[i] = out[i] + c * (temp[ts + i]);
                 }
             }
         }
@@ -311,6 +351,14 @@ export class Eval {
     //* a point represented by an array of length (dim)
 
     public static surfacePointGivenNM( n : number, m : number, surface : NurbsSurfaceData, u : number, v : number ) : Point {
+        const dim = Eval.homogeneousSurfacePoint( n, m, surface, u, v ), h = work.hom, position = new Array<number>( dim );
+        for (let i = 0; i < dim; i++) position[i] = h[i] ?? NaN;
+        return position;
+    }
+
+    // surfacePointGivenNM's point, written into work.hom (its first `dim` entries); returns dim. The basis functions
+    // and the u isoline's point are kept in work arrays, the sums run in the order of algorithm 3.5.
+    private static homogeneousSurfacePoint( n : number, m : number, surface : NurbsSurfaceData, u : number, v : number ) : number {
 
         const degreeU = surface.degreeU
         , degreeV = surface.degreeV
@@ -327,11 +375,13 @@ export class Eval {
         const dim = controlPoints[0][0].length;
         const knotSpan_index_u = Eval.knotSpanGivenN( n, degreeU, u, knotsU );
         const knotSpan_index_v = Eval.knotSpanGivenN( m, degreeV, v, knotsV );
-        const u_basis_vals = Eval.basisFunctionsGivenKnotSpanIndex( knotSpan_index_u, u, degreeU, knotsU );
-        const v_basis_vals = Eval.basisFunctionsGivenKnotSpanIndex( knotSpan_index_v, v, degreeV, knotsV );
+        const u_basis_vals = work.bu = room( work.bu, degreeU + 1 ), v_basis_vals = work.bv = room( work.bv, degreeV + 1 );
+        Eval.basisInto( u_basis_vals, knotSpan_index_u, u, degreeU, knotsU );
+        Eval.basisInto( v_basis_vals, knotSpan_index_v, v, degreeV, knotsV );
         const uind = knotSpan_index_u - degreeU;
-        const position = Vec.zeros1d( dim );
-        const temp = Vec.zeros1d( dim );
+        const position = work.hom = room( work.hom, dim );
+        const temp = work.temp = room( work.temp, dim );
+        for (let i = 0; i < dim; i++) position[i] = 0.0;
 
         for (let l = 0; l < degreeV + 1; l++) {
 
@@ -341,15 +391,15 @@ export class Eval {
             //sample u isoline
             for (let k = 0; k < degreeU + 1; k++) {
                 const c = u_basis_vals[k], P = controlPoints[uind+k][vind];
-                for (let i = 0; i < dim; i++) temp[i] = temp[i] + c * P[i];
+                for (let i = 0; i < dim; i++) temp[i] = (temp[i]) + c * P[i];
             }
 
             //add point from u isoline
             const c = v_basis_vals[l];
-            for (let i = 0; i < dim; i++) position[i] = position[i] + c * temp[i];
+            for (let i = 0; i < dim; i++) position[i] = (position[i]) + c * (temp[i]);
         }
 
-        return position;
+        return dim;
     }
 
     public static curveRegularSamplePoints( crv : NurbsCurveData, divs : number ){
@@ -970,13 +1020,28 @@ export class Eval {
     public static derivativeBasisFunctionsGivenNI( knotIndex : number, u : number, p : number,
                                                             n : number, knots : KnotArray ) : Array<Array<number>>
     {
-        const ndu = Vec.zeros2d( p+1, p+1 );
-        const left = Vec.zeros1d( p + 1 );
-        const right = Vec.zeros1d( p + 1 );
+        const flat = new Float64Array( (n + 1) * (p + 1) );
+        Eval.derivativeBasisInto( flat, knotIndex, u, p, n, knots );
+        const ders = Vec.zeros2d( n + 1, p + 1 );
+        for (let k = 0; k < n + 1; k++) for (let j = 0; j < p + 1; j++) ders[k][j] = flat[k * (p + 1) + j];
+        return ders;
+    }
+
+    // derivativeBasisFunctionsGivenNI's table, written row by row into `ders` (entry [k][j] at k * (p + 1) + j), with
+    // the recurrence's tables (ndu, a, left, right) in work arrays, indexed as ndu[j][r] -> ndu[j * (p + 1) + r]; every
+    // sum and quotient is the one of algorithm 2.3 (The NURBS Book, Piegl & Tiller, 2nd edition, 1997), in its order.
+    private static derivativeBasisInto( ders : Work, knotIndex : number, u : number, p : number, n : number, knots : KnotArray ) : void
+    {
+        const w = p + 1;
+        const ndu = work.ndu = room( work.ndu, w * w );
+        const left = work.left = room( work.left, w );
+        const right = work.right = room( work.right, w );
+        const a = work.a = room( work.a, 2 * w );
         let saved = 0.0;
         let temp = 0.0;
 
-        ndu[0][0] = 1.0;
+        ndu.fill( 0.0, 0, w * w );
+        ndu[0] = 1.0;
 
         for (let j = 1; j < p+1; j++) {
             left[j] = u - knots[knotIndex+1-j];
@@ -984,18 +1049,19 @@ export class Eval {
             saved = 0.0;
 
             for (let r = 0; r < j; r++) {
-                ndu[j][r] = right[r+1] + left[j-r];
-                temp = ndu[r][j-1] / ndu[j][r];
+                const sum = (right[r+1]) + (left[j-r]);
+                ndu[j * w + r] = sum;
+                temp = (ndu[r * w + j - 1]) / sum;
 
-                ndu[r][j] = saved + right[r+1]*temp;
-                saved = left[j-r]*temp;
+                ndu[r * w + j] = saved + (right[r+1])*temp;
+                saved = (left[j-r])*temp;
 
             }
-            ndu[j][j] = saved;
+            ndu[j * w + j] = saved;
         }
 
-        const ders = Vec.zeros2d(n+1, p+1);
-        const a = Vec.zeros2d(2, p+1);
+        ders.fill( 0.0, 0, (n + 1) * w );
+        a.fill( 0.0, 0, 2 * w );
         let s1 : number = 0;
         let s2 : number = 1;
         let d : number = 0.0;
@@ -1005,23 +1071,24 @@ export class Eval {
         let j2 : number = 0;
 
         for (let j = 0; j < p+1; j++) {
-            ders[0][j] = ndu[j][p];
+            ders[j] = ndu[j * w + p];
         }
 
         for (let r = 0; r < p+1; r++) {
             s1 = 0;
             s2 = 1;
-            a[0][0] = 1.0;
+            a[0] = 1.0;
 
-            for (let k = 1; k < n+1; k++) 
+            for (let k = 1; k < n+1; k++)
             {
                 d = 0.0;
                 rk = r - k;
                 pk = p - k;
+                const A1 = s1 * w, A2 = s2 * w;
 
                 if (r >= k) {
-                    a[s2][0] = a[s1][0] / ndu[pk+1][rk];
-                    d = a[s2][0] * ndu[rk][pk];
+                    a[A2] = (a[A1]) / (ndu[(pk+1) * w + rk]);
+                    d = (a[A2]) * (ndu[rk * w + pk]);
                 }
 
                 if (rk >= -1) {
@@ -1037,16 +1104,16 @@ export class Eval {
                 }
 
                 for (let j = j1; j < j2+1; j++) {
-                    a[s2][j] = ( a[s1][j] - a[s1][ j - 1 ] ) / ndu[ pk + 1 ][ rk + j ];
-                    d += a[s2][j]*ndu[rk+j][pk];
+                    a[A2 + j] = ( (a[A1 + j]) - (a[A1 + j - 1]) ) / (ndu[(pk + 1) * w + rk + j]);
+                    d += (a[A2 + j])*(ndu[(rk+j) * w + pk]);
                 }
 
                 if (r <= pk){
-                    a[s2][k] = -a[s1][k-1]/ndu[pk+1][r];
-                    d += a[s2][k] * ndu[r][pk];
+                    a[A2 + k] = -(a[A1 + k - 1])/(ndu[(pk+1) * w + r]);
+                    d += (a[A2 + k]) * (ndu[r * w + pk]);
                 }
 
-                ders[k][r] = d;
+                ders[k * w + r] = d;
 
                 const temp = s1;
                 s1 = s2;
@@ -1057,12 +1124,10 @@ export class Eval {
         let acc = p;
         for (let k = 1; k < n+1; k++) {
             for (let j = 0; j < p+1; j++) {
-                ders[k][j] *= acc;
+                ders[k * w + j] = (ders[k * w + j]) * acc;
             }
             acc *= (p-k);
         }
-
-        return ders;
     }
 
 
@@ -1105,9 +1170,16 @@ export class Eval {
                                                                   degree : number,
                                                                   knots : KnotArray ) : Array<number>
     {
-        const basisFunctions = Vec.zeros1d( degree + 1 );
-        const left = Vec.zeros1d( degree + 1 );
-        const right = Vec.zeros1d( degree + 1 );
+        const basisFunctions = Vec.zeros1d( degree + 1 ), b = work.bu = room( work.bu, degree + 1 );
+        Eval.basisInto( b, knotSpan_index, u, degree, knots );
+        for (let j = 0; j < degree + 1; j++) basisFunctions[j] = b[j];
+        return basisFunctions;
+    }
+
+    // basisFunctionsGivenKnotSpanIndex's values, written into the first degree + 1 entries of `basisFunctions`, with the
+    // knot differences in work arrays (algorithm 2.2 of The NURBS Book, Piegl & Tiller, 2nd edition, 1997)
+    private static basisInto( basisFunctions : Work, knotSpan_index : number, u : number, degree : number, knots : KnotArray ) : void {
+        const left = work.left = room( work.left, degree + 1 ), right = work.right = room( work.right, degree + 1 );
         let saved : number = 0;
         let temp : number = 0;
 
@@ -1119,15 +1191,14 @@ export class Eval {
             saved = 0.0;
 
             for (let r = 0; r < j; r++) {
-                temp = basisFunctions[r] / ( right[r+1] + left[j-r] );
-                basisFunctions[r] = saved + right[r+1]*temp;
-                saved = left[j-r]*temp;
+                const rr = right[r+1], lr = left[j-r];
+                temp = (basisFunctions[r]) / ( rr + lr );
+                basisFunctions[r] = saved + rr*temp;
+                saved = lr*temp;
             }
 
             basisFunctions[j] = saved;
         }
-
-        return basisFunctions;
     }
 
     //Find the span on the knot Array without supplying n
@@ -1276,6 +1347,13 @@ export class Eval {
     //**returns**
     //
     //*  array of arrays of points, each represented by an array pi with length (dim)
+
+    // rational2d without the copies: each point loses its last entry in place
+    private static truncate2d( homoPoints : Array<Array<Point>> ) : Array<Array<Point>> {
+        const dim = homoPoints[0][0].length - 1;
+        for (const row of homoPoints) for (const x of row) x.length = dim;
+        return homoPoints;
+    }
 
     public static weight2d( homoPoints : Array<Array<Point>> ) : Array<Array<number>> {
         return homoPoints.map(Eval.weight1d);
