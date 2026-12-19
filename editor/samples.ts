@@ -9,6 +9,7 @@ import bracket from "./samples/wall-bracket.graph.json";
 import helix from "./samples/helix-frames.graph.json";
 import plate from "./samples/sketched-plate.graph.json";
 import chamfered from "./samples/sketched-plate-chamfer.graph.json";
+import supportTv from "./samples/support-tv-vivatech.graph.json";
 import crank from "../test/fixtures/formats/crank.graph.json";
 import flywheel from "../test/fixtures/507/A-pin-overhanging-window.graph.json";
 import windows from "../test/fixtures/507/D-six-windows.graph.json";
@@ -33,6 +34,7 @@ export const SAMPLES : Array<Sample> = [
     { group : "Sketches", title : "Sketched plate with one more segment: the other faces keep their names", doc : g( chamfered ) },
     { group : "Collections", title : "Pottery of ancient Italy, by period and form", doc : g( italy ) },
     { group : "Printable parts", title : "Wall bracket, with options (switches, a component)", doc : g( bracket ) },
+    { group : "Printable parts", title : "TV stand Vivatech: façade and stand with its clip, exploded (sketches, every link a wire)", doc : g( supportTv ) },
     { group : "Mechanisms", title : "Box less a cone, rounded", doc : SAMPLE },
     { group : "Mechanisms", title : "Crank and connecting rod", doc : g( crank ) },
     { group : "Mechanisms", title : "507: flywheel with a pin", doc : g( flywheel ) },
