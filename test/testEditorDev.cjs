@@ -54,6 +54,8 @@ var events = function (address) {
 				deliver();
 			});
 		},
+		// forgets the events seen so far (a watcher may report the files written just before it started)
+		drain : function () { seen.length = 0; },
 		close : function () { req.destroy(); },
 	};
 };
@@ -67,46 +69,71 @@ describe('editor dev server (editor/dev.mjs)', function () {
 		var dir, server, ev;
 		beforeEach(async function () {
 			dir = tmp();
-			fs.writeFileSync(path.join(dir, 'main.ts'), 'export const answer : number = 42; console.log(answer);\n');
+			fs.writeFileSync(path.join(dir, 'main.ts'), 'declare const WORKER_SOURCE : string; export const answer : string = "answer-42"; console.log(answer, WORKER_SOURCE.length);\n');
 			fs.writeFileSync(path.join(dir, 'worker.ts'), 'console.log("worker");\n');
 			fs.mkdirSync(path.join(dir, 'pkg'));
 			server = await (await dev()).start({ port : 0, types : false, log : quiet, watch : [dir], entries : { main : path.join(dir, 'main.ts'), worker : path.join(dir, 'worker.ts') },
 				packages : { dirs : [path.join(dir, 'pkg')], command : 'node -e "require(\'fs\').writeFileSync(' + JSON.stringify(path.join(dir, 'packages-built')).replace(/"/g, '\\"') + ', String(Date.now()))"' } });
 			ev = events(server.url);
 			await ev.ready;
+			await sleep(300);
+			ev.drain();
 		});
 		afterEach(async function () { ev.close(); await server.close(); fs.rmSync(dir, { recursive : true, force : true }); });
 
-		it('serves the page with the live-reload client and an inline source map naming the TypeScript source', async function () {
+		it('serves the page with the live-reload client, and source maps beside it naming the TypeScript sources', async function () {
+			server.url.should.match(/^http:\/\/127\.0\.0\.1:\d+\/$/);
 			var r = await get(server.url);
 			r.status.should.equal(200);
 			r.body.should.containEql('new EventSource("/events")');
-			var map = /sourceMappingURL=data:application\/json;base64,([A-Za-z0-9+/=]+)/.exec(r.body);
-			should(map).not.be.null();
-			var sources = JSON.parse(Buffer.from(map[1], 'base64').toString()).sources;
-			sources.some(function (s) { return /main\.ts$/.test(s); }).should.be.true();
+			r.body.should.not.containEql('sourceMappingURL=data:');
+			r.body.should.containEql('//# sourceMappingURL=main.js.map');
+			// the worker runs from a string, so its map's address is absolute
+			r.body.should.containEql('sourceMappingURL=' + server.url + 'worker.js.map');
+			JSON.parse((await get(server.url + 'main.js.map')).body).sources.some(function (s) { return /main\.ts$/.test(s); }).should.be.true();
+			JSON.parse((await get(server.url + 'worker.js.map')).body).sources.some(function (s) { return /worker\.ts$/.test(s); }).should.be.true();
 			(await get(server.url + 'nothing-here')).status.should.equal(404);
 		});
 
 		it('a change under a watched folder rebuilds the bundle and tells the pages to reload', async function () {
-			fs.writeFileSync(path.join(dir, 'main.ts'), 'export const answer : number = 43; console.log(answer);\n');
+			fs.writeFileSync(path.join(dir, 'main.ts'), 'declare const WORKER_SOURCE : string; export const answer : string = "answer-43"; console.log(answer, WORKER_SOURCE.length);\n');
 			await ev.next('reload');
-			server.page().should.containEql('43');
+			server.page().should.containEql('answer-43');
 		});
 
 		it('a failed build keeps the last good page, tells the open pages and a page opened later, and the fix clears it', async function () {
 			var good = server.page();
 			fs.writeFileSync(path.join(dir, 'main.ts'), 'export const answer = ;\n');
 			var error = await ev.next('failed');
+			ev.drain();
 			error.should.match(/main\.ts:1:\d+: /);
 			server.page().should.equal(good);
 			// a page opened while the build is broken gets the error at once
 			var late = events(server.url); await late.ready;
 			(await late.next('failed', 5000)).should.equal(error);
 			late.close();
-			fs.writeFileSync(path.join(dir, 'main.ts'), 'export const answer : number = 44; console.log(answer);\n');
+			fs.writeFileSync(path.join(dir, 'main.ts'), 'declare const WORKER_SOURCE : string; export const answer : string = "answer-44"; console.log(answer, WORKER_SOURCE.length);\n');
 			await ev.next('reload');
-			server.page().should.containEql('44');
+			server.page().should.containEql('answer-44');
+		});
+
+		it('a failed package build stays failed until the packages build: a save elsewhere does not clear it', async function () {
+			var bad = await (await dev()).start({ port : 0, types : false, log : quiet, watch : [dir], entries : { main : path.join(dir, 'main.ts'), worker : path.join(dir, 'worker.ts') },
+				packages : { dirs : [path.join(dir, 'pkg')], command : 'node -e "process.exit(require(\'fs\').existsSync(' + JSON.stringify(path.join(dir, 'pkg', 'broken')).replace(/"/g, '\\"') + ') ? 1 : 0)"' } });
+			var bev = events(bad.url);
+			try {
+				await bev.ready; await sleep(300); bev.drain();
+				fs.writeFileSync(path.join(dir, 'pkg', 'broken'), '1');
+				(await bev.next('failed')).should.match(/the packages did not build/);
+				bev.drain();
+				fs.writeFileSync(path.join(dir, 'main.ts'), 'declare const WORKER_SOURCE : string; export const answer : string = "answer-45"; console.log(answer, WORKER_SOURCE.length);\n');
+				(await bev.next('failed')).should.match(/the packages did not build/);
+				bad.page().should.not.containEql('answer-45');
+				bev.drain();
+				fs.rmSync(path.join(dir, 'pkg', 'broken'));
+				await bev.next('reload');
+				bad.page().should.containEql('answer-45');
+			} finally { bev.close(); await bad.close(); }
 		});
 
 		it('a change under a package folder runs the package command before the bundle', async function () {
@@ -138,6 +165,24 @@ describe('editor dev server (editor/dev.mjs)', function () {
 				(await tev.next('types', 30000)).should.equal('');
 			} finally { tev.close(); await typed.close(); }
 		});
+	});
+
+	it('stopped by SIGTERM, the server takes its TypeScript check down with it', async function () {
+		var spawn = require('child_process').spawn, exec = require('child_process').execSync;
+		var child = spawn(process.execPath, [path.join(ROOT, 'editor', 'dev.mjs')], { cwd : ROOT, env : Object.assign({}, process.env, { PORT : '0' }), stdio : ['ignore', 'pipe', 'pipe'] });
+		var out = '';
+		child.stdout.on('data', function (d) { out += d; });
+		for (var k = 0; k < 600 && !/TypeScript in the background/.test(out); k++) await sleep(50);
+		out.should.match(/TypeScript in the background/);
+		var tscs = function () { try { return exec('pgrep -P ' + child.pid + ' -f "typescript/bin/tsc"', { encoding : 'utf8' }).trim().split('\n').filter(Boolean); } catch (e) { return []; } };
+		var mine = tscs();
+		mine.length.should.equal(1);
+		child.kill('SIGTERM');
+		await new Promise(function (r) { child.on('exit', r); });
+		await sleep(500);
+		var alive = true;
+		try { process.kill(+mine[0], 0); } catch (e) { alive = false; }
+		alive.should.be.false();
 	});
 
 	describe('on the editor itself', function () {

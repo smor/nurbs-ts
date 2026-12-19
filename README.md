@@ -142,7 +142,7 @@ a.assembly;                                                 // all four, for dis
 
 ```
 npm run editor       # writes editor/dist/index.html, a single self-contained file
-npm run editor:dev   # serves it on http://localhost:5173 and reloads it as you change the code
+npm run editor:dev   # serves it on http://127.0.0.1:5173 and reloads it as you change the code
 ```
 
 A visual programming editor on React Flow: number, math, primitive, transform, Boolean, round and shell nodes, wired
