@@ -25,16 +25,17 @@ node docs/research/maker-domain/grid.mjs . facade_creux_cote t hh 61
 ```
 
 **`probe2d.mjs`** covers the 11 pairs of slider parameters that share a sketch, each on a 41 × 41 grid over today's
-guessed ranges. Results, measured again on main at 88fa7c9c and identical to the workshop's:
+guessed ranges. Results, measured again on main at 88fa7c9c, identical to the workshop's apart from the timings,
+which vary by a few percent from run to run:
 
 - **Cost.** One pair takes 43 to 493 ms, and all 11 take 2.3 s.
 - **Pieces.** One pair has y-slices in two pieces (the upright, h × dm, on 8 rows of 41). The others are in one piece.
 - **Nearest value.** In 10 pairs of 11, when moving x breaks the sketch with y held, no value of y repairs it: x
   itself has left its range.
-- **One real dependency.** The side recess, t × hh. When x breaks y, the jump to the nearest valid y is 21 on a range
+- **One real dependency.** The side recess, t × hh. When x breaks y, 14 of the 17 moves have a valid y, and the jump to the nearest valid y is 21 on a range
   of 120 (median), 36 at most.
-- **Safe box.** The largest box of independent ranges around the default covers 16 % to 96 % of the 2D domain, 61 %
-  median. The box is grown greedily, so it is not always the largest.
+- **Safe box.** The largest box of independent ranges around the default covers 16 % to 96 % of the valid 2D domain
+  (its valid cells), 61 % median. The box is grown greedily, so it is not always the largest.
 
 **`grid.mjs`** prints one pair's grid as rows of 0 and 1. `domain-t-hh.svg` was drawn from its output for the side
 recess, at 61 × 61.

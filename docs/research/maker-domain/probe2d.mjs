@@ -1,6 +1,6 @@
 // Workshop probe (#638): for each sketch of the TV stand fed by two or more sliders, and each pair of its slider
-// parameters, the 2D domain on an N x N grid over today's guessed ranges, timed; how many pieces the y-slice has at
-// each x; what "the nearest valid y" does when x moves with y held; and the largest box of independent ranges around
+// parameters, the 2D domain on an N x N grid over today's guessed ranges, timed (a sketch that does not solve at its
+// defaults is skipped); the most pieces a y-slice has, and how many x have a y-slice in two pieces or more; what "the nearest valid y" does when x moves with y held; and the largest box of independent ranges around
 // the default (grown greedily, so not always the largest). Prints JSON.
 // node probe2d.mjs <root> [N]   (<root>: the repository, built; N defaults to 61, the workshop used 41)
 import { readFileSync } from 'node:fs'; import { resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
