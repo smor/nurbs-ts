@@ -59,6 +59,17 @@ var events = function (address) {
 		close : function () { req.destroy(); },
 	};
 };
+// a process's state letter (R, S, Z…), or null when there is no such process: /proc on Linux, ps elsewhere
+var processState = function (pid) {
+	if (process.platform === 'linux') {
+		// /proc/<pid>/stat is "pid (name) state …"; the name may hold spaces and parentheses, so read after the last ")"
+		try { var stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3); } catch (e) { return null; }
+	}
+	try { return require('child_process').execSync('ps -o stat= -p ' + pid, { encoding : 'utf8' }).trim().charAt(0) || null; } catch (e) { return null; }
+};
+// running: it exists and is not a zombie (a zombie has exited and only waits for its parent to read its status)
+var alive = function (pid) { var s = processState(pid); return s !== null && s !== 'Z'; };
+var zombie = function (pid) { return processState(pid) === 'Z'; };
 var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 var tmp = function () { return fs.mkdtempSync(path.join(os.tmpdir(), 'editor-dev-')); };
 
@@ -218,9 +229,9 @@ describe('editor dev server (editor/dev.mjs)', function () {
 			child.kill('SIGTERM');
 			await new Promise(function (r) { child.on('exit', r); });
 			await sleep(500);
-			var alive = true;
-			try { process.kill(+mine[0], 0); } catch (e) { alive = false; }
-			alive.should.be.false();
+			alive(+mine[0]).should.be.false();
+			// the server reaped its check itself: no zombie of it is left for the machine's init to reap
+			zombie(+mine[0]).should.be.false();
 		} finally {
 			// a failed assertion must not leave a server and its check running
 			if (child.exitCode === null) child.kill('SIGKILL');
