@@ -96,8 +96,15 @@ Other settings were tried, and every part stayed closed:
   meant to be one part, and their union is exact.
 - **A web overlapping both the front wall and the floor** lost 1.25 mm³, so the web stands on the wall's inner face.
 
-## Still to do (#620)
+## Tests
 
-- Tests: SolidCraft's volume, bounding box and body count, at the defaults and at another setting; manifoldness at the
-  ends of each slider; a test that fails on a dependency that is not a wire.
-- A check page and the pull request.
+`test/testSupportTvVivatech.cjs` reads its own frozen copy of the graph, `test/fixtures/support-tv/` (the gallery is no
+test fixture, #623). It checks:
+- the wire rule, and that the check fails on an expression in an input, on a dimension reading a name its sketch does
+  not wire, on an unwired parameter and on a node that feeds nothing;
+- SolidCraft's volume, box and body count at the defaults, and the window's bound;
+- the assembly at both ends of the gap;
+- a second setting against values worked out by hand: the clip's box, its volume growing by 3 mm × L per millimetre of
+  rail and by its section's area per millimetre of length, and the façade's box, its volume linear in its width;
+- every slider at both ends of its range: each part it changes stays one closed body of the same genus, for the kernel
+  and for manifold-3d.
