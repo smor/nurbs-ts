@@ -262,6 +262,59 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 			v.slice(n + 1, 2 * n + 1).forEach(function (r, i) { hash.digest(r).should.equal(baseline[CRANK + '#' + fixture.outputs[i]].view); });
 		});
 
+		it("meshes.brep puts the exact part in the view scene of one output (#256): its B-rep, each triangle's face and each corner's (u, v) on its surface; never in the analysis scene or on a shelf @slow", async function () {
+			var key = WALL + '#' + WALL_OUTPUT, b = baseline[key];
+			// off by default: the view scene has no exact part (the recorded bytes, checked above)
+			lib.Quality.TASKS.forEach(function (t) { lib.Quality.PROFILES[t].meshes.brep.should.equal(false, t); });
+			var client = own(lib.EngineClient.local()), v = client.view("v", { quality : { editing : { meshes : { brep : true } } } });
+			var replies = await v.run({ doc : doc(WALL), output : WALL_OUTPUT, have : {} });
+			kindsOf(replies).should.eql(["result", "refine", "done"]);
+			// the analysis scene is the recorded one, with no exact part
+			hash.digest(replies[0]).should.equal(b.analysis);
+			should(lib.Scenes.parts(replies[0].scene)[0].brep).be.null();
+			// the view scene carries it, its faces the result's exact shell's
+			var part = lib.Scenes.parts(replies[1].scene)[0], g = new lib.Graph(), r = g.evaluate(doc(WALL), { output : WALL_OUTPUT }), shell = g.shellOf(r);
+			part.brep.faces.length.should.equal(shell.faces.length);
+			var nTri = part.index.length / 3;
+			part.brepFace.length.should.equal(nTri);
+			part.cornerUV.length.should.equal(2 * part.index.length);
+			// every triangle's corners, evaluated on its face's surface at their (u, v), land on the corner's vertex (float32 positions
+			// and parameters: within ON_SURFACE mm)
+			var ON_SURFACE = 1e-3, surfaces = part.brep.faces.map(function (f) { return lib.Parts.toSurface(f.surface); }), worst = 0, onFace = 0;
+			for (var t = 0; t < nTri; t++) {
+				var f = part.brepFace[t];
+				if (f === 0xFFFFFFFF) continue;
+				f.should.be.below(surfaces.length);
+				onFace++;
+				for (var k = 0; k < 3; k++) {
+					var c = 3 * t + k, vi = part.index[c], P = lib.Eval.rationalSurfacePoint(surfaces[f], part.cornerUV[2 * c], part.cornerUV[2 * c + 1]);
+					var dx = P[0] - part.vertices.position[3 * vi], dy = P[1] - part.vertices.position[3 * vi + 1], dz = P[2] - part.vertices.position[3 * vi + 2];
+					worst = Math.max(worst, Math.sqrt(dx * dx + dy * dy + dz * dz));
+				}
+			}
+			onFace.should.equal(nTri, 'every triangle lies on a face of the B-rep');
+			worst.should.be.below(ON_SURFACE);
+			// taken again when the page holds it; a request without it gets a scene without it, never the kept one
+			var again = await v.run({ doc : doc(WALL), output : WALL_OUTPUT, have : { [WALL_OUTPUT] : replies[1].fingerprint } });
+			again[1].fingerprint.should.equal(replies[1].fingerprint);
+			should(again[1].scene).be.undefined();
+			var plain = await v.run({ doc : doc(WALL), output : WALL_OUTPUT, have : { [WALL_OUTPUT] : replies[1].fingerprint }, quality : { meshes : { brep : false } } });
+			hash.digest(plain[1]).should.equal(b.view);
+			should(lib.Scenes.parts(plain[1].scene)[0].brep).be.null();
+			// a shelf's parts never carry it
+			var shelf = await v.run({ doc : doc(WALL), shelf : true });
+			shelf.filter(function (x) { return x.kind == "part" && x.scene != null; }).forEach(function (x) { should(lib.Scenes.parts(x.scene)[0].brep).be.null(); });
+			// and the shelf does not throw the one solid's view scene away: back on the solid, the page's scene still stands,
+			// and nothing is built or sent again (#315)
+			var back = await v.run({ doc : doc(WALL), output : WALL_OUTPUT, have : { [WALL_OUTPUT] : replies[1].fingerprint } });
+			kindsOf(back).should.eql(["result", "refine", "done"]);
+			should(back[0].scene).be.undefined();
+			back[1].fingerprint.should.equal(replies[1].fingerprint);
+			should(back[1].scene).be.undefined();
+			// and a profile change that is not true or false is refused
+			(function () { lib.Quality.resolve("editing", { meshes : { brep : 1 } }); }).should.throw(/meshes.brep is true or false/);
+		});
+
 		it("refuses a task it does not know and a profile change it cannot read, before any work", async function () {
 			var view = own(lib.EngineClient.local()).view("v"), d = doc(WALL);
 			var bad = async function (extra, pattern) {

@@ -308,8 +308,8 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 
 A part can carry its exact solid beside its mesh (#254): `Parts.of( id, r, mesh, lines, { shell : graph.shellOf( r ) } )`,
 with a mesh packed with `{ uv : true }` (`Meshes.view` or `Meshes.analysis`). Nothing else changes: a part made without it
-writes no KHR_brep, no (u, v) and no new extras, and the engine does not send it yet (the exact curves and shading of #255 and
-#256 will read it). It follows Khronos's draft **KHR_brep** as it stands (the owner's decision of 2026-12-16 on #293;
+writes no KHR_brep, no (u, v) and no new extras. The engine sends it with the view mesh of the shown output when its quality
+profile asks (`meshes.brep`, [engine.md](engine.md)), which the editor's view does: its solid is shaded from the exact surfaces (#256). It follows Khronos's draft **KHR_brep** as it stands (the owner's decision of 2026-12-16 on #293;
 [KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), draft of 2026-12-08, with
 `KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`), written by `src/scene/Brep.ts`:
 
