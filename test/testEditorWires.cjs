@@ -1120,7 +1120,7 @@ describe('conversions, types and failures on the wire, and the Port types legend
 				W.edgesOf(d, registryTypes(d)).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; }).should.eql([], f);
 			});
 			var found = 0;
-			['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'editor/samples', 'editor/samples/ceramics'].forEach(function (dir) {
+			['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'test/fixtures/samples', 'test/fixtures/samples/ceramics'].forEach(function (dir) {
 				fs.readdirSync(path.join(root, dir)).filter(function (f) { return f.endsWith('.graph.json'); }).forEach(function (f) {
 					var d = read(dir + '/' + f), t = function (id) { var n = d.nodes[id]; return n == null ? null : Graph.REGISTRY[n.type] || null; };
 					var bad = W.edgesOf(d, t).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; });

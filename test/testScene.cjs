@@ -11,7 +11,7 @@ var checks = require('./support/sceneChecks.cjs');
 // (test/fixtures/engine-meshes.json): their digests are compared first, then the scene's corners with the meshes.
 
 var ROOT = path.join(__dirname, '..');
-var VASE = 'editor/samples/art-nouveau-vase.graph.json';
+var VASE = 'test/fixtures/samples/art-nouveau-vase.graph.json';
 var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
 var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
 var bits = function (a) { return new Uint32Array(a.buffer, a.byteOffset, a.length); };
@@ -725,7 +725,7 @@ describe("the scene (src/scene): edges sampled to the chordal tolerance, from th
 	};
 
 	it("chordal: the lines of the vase, every output of six windows and the wall bracket lie within 0.1 mm of every boundary they draw, at 64 points per segment of a loop @slow", function () {
-		[VASE, 'test/fixtures/507/D-six-windows.graph.json', 'editor/samples/wall-bracket.graph.json'].forEach(function (file) {
+		[VASE, 'test/fixtures/507/D-six-windows.graph.json', 'test/fixtures/samples/wall-bracket.graph.json'].forEach(function (file) {
 			var d = doc(file), graph = new lib.Graph();
 			Object.keys(d.outputs).forEach(function (out) {
 				var Rr = graph.evaluate(d, { output : out }).result;

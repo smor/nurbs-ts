@@ -140,7 +140,7 @@ describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN
 	});
 
 	it('the pottery sample: every part\'s bounds are three\'s box of the geometry the editor draws, and the moves are main\'s layout on them @slow', async function () {
-		var d = JSON.parse(fs.readFileSync(path.join(root, 'editor/samples/ceramics/italy-by-period.graph.json'), 'utf8'));
+		var d = JSON.parse(fs.readFileSync(path.join(root, 'test/fixtures/samples/ceramics/italy-by-period.graph.json'), 'utf8'));
 		var spec = d.view.shelf, names = Object.keys(d.outputs);
 		var sets = { analysis : { scenes : {}, boxes : {} }, view : { scenes : {}, boxes : {} } }, checked = { analysis : 0, view : 0 };
 		var arrangeSet = function (which) {

@@ -244,7 +244,7 @@ describe('exact shading (#256)', function () {
 		return m;
 	};
 
-	[ { name : 'tulip lamp', file : 'editor/samples/tulip-lamp.graph.json', g2 : false }, { name : 'G2 fillets', file : 'test/fixtures/formats/cone-cut.graph.json', g2 : true } ].forEach(function (c) {
+	[ { name : 'tulip lamp', file : 'test/fixtures/samples/tulip-lamp.graph.json', g2 : false }, { name : 'G2 fillets', file : 'test/fixtures/formats/cone-cut.graph.json', g2 : true } ].forEach(function (c) {
 		it('shades the ' + c.name + ' with the exact normal at every pixel, within 0.1 degree, and its zebra and curvature from it, at 1x and 50x @slow', async function () {
 			var b = build(c.file, c.g2);
 			b.raw.exact.faces.length.should.be.above(3);
@@ -260,7 +260,7 @@ describe('exact shading (#256)', function () {
 		});
 	});
 
-	[ { name : 'tulip lamp', file : 'editor/samples/tulip-lamp.graph.json', g2 : false }, { name : 'G2 fillets', file : 'test/fixtures/formats/cone-cut.graph.json', g2 : true } ].forEach(function (c) {
+	[ { name : 'tulip lamp', file : 'test/fixtures/samples/tulip-lamp.graph.json', g2 : false }, { name : 'G2 fillets', file : 'test/fixtures/formats/cone-cut.graph.json', g2 : true } ].forEach(function (c) {
 		it('lights the ' + c.name + ' with the exact normal as a far finer mesh is lit, with and without a band painted on, at 1x and 50x @slow', async function () {
 			var b = build(c.file, c.g2), fine = build(c.file, c.g2, FINE);
 			fine.raw.index.length.should.be.above(4 * b.raw.index.length, 'the finer mesh');

@@ -20,8 +20,8 @@ var dist = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - 
 var stream = function (seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; };
 // every editor sample and check-page fixture that has an exact shell: the issue's "every fixture"
 var FIXTURES = [].concat(
-	fs.readdirSync(path.join(ROOT, 'editor/samples')).filter(function (f) { return f.endsWith('.graph.json'); }).map(function (f) { return 'editor/samples/' + f; }),
-	['editor/samples/ceramics/italy-by-period.graph.json', 'test/fixtures/check-pages/411/batten-bracket.graph.json', 'test/fixtures/check-pages/configurator.graph.json']);
+	fs.readdirSync(path.join(ROOT, 'test/fixtures/samples')).filter(function (f) { return f.endsWith('.graph.json'); }).map(function (f) { return 'test/fixtures/samples/' + f; }),
+	['test/fixtures/samples/ceramics/italy-by-period.graph.json', 'test/fixtures/check-pages/411/batten-bracket.graph.json', 'test/fixtures/check-pages/configurator.graph.json']);
 
 var REL = 1e-9;
 
@@ -164,7 +164,7 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 	this.timeout(budget(60000));
 
 	it("writes the sketched plate's B-rep as KHR_brep with doubles, reads it back, and its surfaces, patches, edges and corners' (u, v) match the kernel's", function () {
-		var x = build('editor/samples/sketched-plate.graph.json'), g = x.scene.gltf;
+		var x = build('test/fixtures/samples/sketched-plate.graph.json'), g = x.scene.gltf;
 		g.extensionsUsed.should.containDeep(['KHR_brep', 'KHR_brep_surface_nurbs', 'KHR_brep_curve_nurbs', 'KHR_accessor_float64']);
 		should(g.extensionsRequired).be.undefined(); // the mesh stays the fallback
 		var arrays = g.extensions.KHR_brep.brepArrays;
@@ -198,7 +198,7 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 	});
 
 	it("writes each face-use's orientation and each edge-use's radial entry as the geometry has them: the mesh's outward triangles and the side a turn round the edge enters from", function () {
-		var x = build('editor/samples/sketched-plate.graph.json'), o = x.scene.gltf.extensions.KHR_brep.brepArrays[0], b = x.part.brep;
+		var x = build('test/fixtures/samples/sketched-plate.graph.json'), o = x.scene.gltf.extensions.KHR_brep.brepArrays[0], b = x.part.brep;
 		var arr = function (k) { return lib.Scenes.array(x.scene, k); };
 		var orient = arr(o.faceuseOrientation), entry = arr(o.edgeuseRadialEntryType), n = b.faces.length;
 		var part = x.part, pos = part.vertices.position, idx = part.index, bf = part.brepFace, cuv = part.cornerUV;
@@ -252,7 +252,7 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 	});
 
 	it("keeps each part's B-rep, (u, v) and B-rep faces through Scenes.merge, every accessor index offset", function () {
-		var a = build('editor/samples/sketched-plate.graph.json'), c = build('test/fixtures/check-pages/configurator.graph.json');
+		var a = build('test/fixtures/samples/sketched-plate.graph.json'), c = build('test/fixtures/check-pages/configurator.graph.json');
 		var parts = lib.Scenes.parts(lib.Scenes.fromGlb(lib.Scenes.toGlb(lib.Scenes.merge([a.scene, c.scene]))));
 		parts.length.should.equal(2);
 		[a, c].forEach(function (x, i) {
@@ -264,7 +264,7 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 	});
 
 	it("leaves a scene made without exact data as it was: no KHR_brep, no (u, v)", function () {
-		var d = doc('editor/samples/sketched-plate.graph.json'), g = new lib.Graph(), out = Object.keys(d.outputs)[0];
+		var d = doc('test/fixtures/samples/sketched-plate.graph.json'), g = new lib.Graph(), out = Object.keys(d.outputs)[0];
 		var r = g.evaluate(d, { output : out }), view = lib.Meshes.view(g, r);
 		should(view.uv).be.undefined(); should(view.source).be.undefined();
 		var scene = lib.Parts.of(out, r, view).scene, part = lib.Scenes.parts(scene)[0];
@@ -274,7 +274,7 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 	});
 
 	it("refuses a B-rep that is not a closed shell, rather than writing it", function () {
-		var x = build('editor/samples/sketched-plate.graph.json'), brep = lib.Parts.brep(x.shell, x.r.faceNames);
+		var x = build('test/fixtures/samples/sketched-plate.graph.json'), brep = lib.Parts.brep(x.shell, x.r.faceNames);
 		brep.faces[0].loops[0].pop();
 		(function () { lib.Scenes.part({ id : 'p', mesh : x.view, edges : { pos : new Float32Array(0), idx : new Uint32Array(0) }, seams : { pos : new Float32Array(0), idx : new Uint32Array(0) }, looks : [], brep : brep }); })
 			.should.throw(/a closed shell uses it once each way/);
@@ -321,14 +321,14 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 	});
 
 	it("refuses face-uses that are not two per face", function () {
-		var x = build('editor/samples/sketched-plate.graph.json'), scene = lib.Scenes.fromGlb(x.glb);
+		var x = build('test/fixtures/samples/sketched-plate.graph.json'), scene = lib.Scenes.fromGlb(x.glb);
 		var o = scene.gltf.extensions.KHR_brep.brepArrays[0];
 		scene.gltf.accessors[o.faceuseOrientation].count = x.shell.faces.length;
 		(function () { lib.Scenes.parts(scene); }).should.throw(/not two per face/);
 	});
 
 	it("refuses a triangle naming a B-rep face the part does not have, and a merge input naming an accessor it does not hold", function () {
-		var x = build('editor/samples/sketched-plate.graph.json'), c = build('test/fixtures/check-pages/configurator.graph.json');
+		var x = build('test/fixtures/samples/sketched-plate.graph.json'), c = build('test/fixtures/check-pages/configurator.graph.json');
 		var scene = lib.Scenes.fromGlb(x.glb), m = scene.gltf.meshes.find(function (q) { return q.extras && q.extras['nurbs-ts'] && q.extras['nurbs-ts'].brepFaces != null; });
 		lib.Scenes.array(scene, m.extras['nurbs-ts'].brepFaces)[0] = x.shell.faces.length;
 		(function () { lib.Scenes.parts(scene); }).should.throw(/names B-rep face/);
@@ -338,7 +338,7 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 	});
 
 	it("reads each triangle's B-rep face back with or without (u, v)", function () {
-		var x = build('editor/samples/sketched-plate.graph.json'), mesh = Object.assign({}, x.view);
+		var x = build('test/fixtures/samples/sketched-plate.graph.json'), mesh = Object.assign({}, x.view);
 		delete mesh.uv;
 		var s = lib.Parts.of('plate', x.r, mesh, lib.Parts.lines(x.r), { shell : x.shell }).scene, p = lib.Scenes.parts(lib.Scenes.fromGlb(lib.Scenes.toGlb(s)))[0];
 		should(p.uv).be.null();
@@ -346,14 +346,14 @@ describe("the exact data in the scene (KHR_brep, #254)", function () {
 	});
 
 	it("refuses a B-rep whose counts do not add up to its arrays, before building anything from them", function () {
-		var x = build('editor/samples/sketched-plate.graph.json'), scene = lib.Scenes.fromGlb(x.glb);
+		var x = build('test/fixtures/samples/sketched-plate.graph.json'), scene = lib.Scenes.fromGlb(x.glb);
 		var o = scene.gltf.extensions.KHR_brep.brepArrays[0], counts = lib.Scenes.array(scene, o.faceLoopCount);
 		counts[0] = 4294967295;
 		(function () { lib.Scenes.parts(scene); }).should.throw(/loop counts do not add up/);
 	});
 
 	it("refuses to merge a scene whose node names a B-rep it does not hold", function () {
-		var a = build('editor/samples/sketched-plate.graph.json'), c = build('test/fixtures/check-pages/configurator.graph.json');
+		var a = build('test/fixtures/samples/sketched-plate.graph.json'), c = build('test/fixtures/check-pages/configurator.graph.json');
 		var bad = lib.Scenes.fromGlb(a.glb);
 		bad.gltf.nodes.forEach(function (n) { if (n.extensions && n.extensions.KHR_brep) n.extensions.KHR_brep.brepArray = 1; });
 		(function () { lib.Scenes.merge([bad, c.scene]); }).should.throw(/names brepArray 1, which it does not hold/);

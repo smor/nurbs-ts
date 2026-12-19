@@ -15,7 +15,7 @@ var baseline = require('./fixtures/engine-meshes.json');
 var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', file), 'utf8')); };
 var kindsOf = function (replies) { return replies.map(function (r) { return r.kind; }); };
 
-var WALL = 'editor/samples/wall-bracket.graph.json', WALL_OUTPUT = 'bracket';
+var WALL = 'test/fixtures/samples/wall-bracket.graph.json', WALL_OUTPUT = 'bracket';
 var RINGS = 'test/fixtures/export-open/N-stacked-rings.graph.json', RINGS_OUTPUT = 'solid';
 var CRANK = 'test/fixtures/formats/crank.graph.json';
 var BATTEN = 'test/fixtures/check-pages/411/batten-bracket.graph.json';

@@ -1,0 +1,220 @@
+{
+ "version": 2,
+ "meta": {
+  "name": "Sketched plate",
+  "description": "A plate drawn as a constrained sketch, extruded. The sketch's parameters w, h and d are inputs of the sketch node; the slider Length is wired to w. The side faces are named after the sketch's curves (plate.sk.bottom, plate.sk.right, ...). The sketch publishes the measured length of its bottom side (diagonal) and the hole's centre E."
+ },
+ "nodes": {
+  "length": {
+   "type": "number",
+   "in": {
+    "value": 60
+   },
+   "label": "Length"
+  },
+  "sk": {
+   "type": "sketch",
+   "label": "Plate sketch",
+   "sketch": {
+    "sketch": 1,
+    "params": {
+     "w": 60,
+     "h": 30,
+     "d": 10
+    },
+    "entities": [
+     {
+      "id": "A",
+      "kind": "point",
+      "at": [
+       0,
+       0
+      ]
+     },
+     {
+      "id": "B",
+      "kind": "point",
+      "at": [
+       60,
+       0
+      ]
+     },
+     {
+      "id": "C",
+      "kind": "point",
+      "at": [
+       60,
+       30
+      ]
+     },
+     {
+      "id": "D",
+      "kind": "point",
+      "at": [
+       0,
+       30
+      ]
+     },
+     {
+      "id": "E",
+      "kind": "point",
+      "at": [
+       15,
+       15
+      ]
+     },
+     {
+      "id": "bottom",
+      "kind": "segment",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "id": "right",
+      "kind": "segment",
+      "from": "B",
+      "to": "C"
+     },
+     {
+      "id": "top",
+      "kind": "segment",
+      "from": "C",
+      "to": "D"
+     },
+     {
+      "id": "left",
+      "kind": "segment",
+      "from": "D",
+      "to": "A"
+     },
+     {
+      "id": "hole",
+      "kind": "circle",
+      "centre": "E",
+      "radius": 5
+     }
+    ],
+    "constraints": [
+     {
+      "kind": "fixed",
+      "of": [
+       "A"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "bottom"
+      ]
+     },
+     {
+      "kind": "horizontal",
+      "of": [
+       "top"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "right"
+      ]
+     },
+     {
+      "kind": "vertical",
+      "of": [
+       "left"
+      ]
+     },
+     {
+      "id": "width",
+      "kind": "length",
+      "of": [
+       "bottom"
+      ],
+      "value": "w"
+     },
+     {
+      "id": "height",
+      "kind": "length",
+      "of": [
+       "left"
+      ],
+      "value": "h"
+     },
+     {
+      "id": "hole_u",
+      "kind": "distance",
+      "of": [
+       "E",
+       "left"
+      ],
+      "value": "w / 4"
+     },
+     {
+      "id": "hole_v",
+      "kind": "distance",
+      "of": [
+       "E",
+       "bottom"
+      ],
+      "value": "h / 2"
+     },
+     {
+      "id": "hole_d",
+      "kind": "diameter",
+      "of": [
+       "hole"
+      ],
+      "value": "d"
+     },
+     {
+      "id": "diagonal",
+      "kind": "distance",
+      "of": [
+       "A",
+       "B"
+      ],
+      "value": 0,
+      "drives": false
+     }
+    ],
+    "requireFull": true,
+    "publish": [
+     "diagonal",
+     "E"
+    ]
+   },
+   "in": {
+    "w": "@length"
+   }
+  },
+  "plate": {
+   "type": "profile/extrude",
+   "label": "Plate",
+   "in": {
+    "region": "@sk.regions",
+    "height": 8
+   }
+  }
+ },
+ "outputs": {
+  "plate": "@plate"
+ },
+ "view": {
+  "show": "plate",
+  "nodes": {
+   "length": {
+    "x": 0,
+    "y": 0
+   },
+   "sk": {
+    "x": 260,
+    "y": 0
+   },
+   "plate": {
+    "x": 560,
+    "y": 0
+   }
+  }
+ }
+}

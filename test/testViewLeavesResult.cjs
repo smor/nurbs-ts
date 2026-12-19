@@ -28,7 +28,7 @@ var around = function (key) {
 };
 
 // the three keys of #220, whose analysis mesh changed when the view was built first
-var ISSUE = ['editor/samples/wall-bracket.graph.json#bracket', 'test/fixtures/export-open/N-stacked-rings.graph.json#solid',
+var ISSUE = ['test/fixtures/samples/wall-bracket.graph.json#bracket', 'test/fixtures/export-open/N-stacked-rings.graph.json#solid',
 	'test/fixtures/export-open/O-flush-walls.graph.json#solid'];
 
 describe("a view mesh leaves its result as it was (#220)", function () {

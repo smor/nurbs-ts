@@ -165,7 +165,7 @@ describe("verb.eval.GridDensity", function () {
 		var round = shell.faces.filter(function (f) { return f.surface.degreeU > 1 || f.surface.degreeV > 1; });
 		round.length.should.be.above(0);
 		round.forEach(function (f, i) { checkSurface('rounded box face ' + i, f.surface, 0.05, report); });
-		var lamp = JSON.parse(fs.readFileSync(path.join(__dirname, '../editor/samples/tulip-lamp.graph.json'), 'utf8'));
+		var lamp = JSON.parse(fs.readFileSync(path.join(__dirname, '../test/fixtures/samples/tulip-lamp.graph.json'), 'utf8'));
 		var ls = ShellBuilder.fromResult(new Graph().evaluate(lamp).result);
 		ls.faces.forEach(function (f, i) { checkSurface('tulip lamp face ' + i, f.surface, 0.5, report); });
 		console.log('      ' + report.join('\n      '));

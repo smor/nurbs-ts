@@ -69,7 +69,7 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 	};
 
 	it('draws the wall bracket within rule (a) of main\'s drawing, picks the same face at every pixel of a grid, and gives toImage the picture on the screen @slow', async function () {
-		var spec = await specOf('editor/samples/wall-bracket.graph.json');
+		var spec = await specOf('test/fixtures/samples/wall-bracket.graph.json');
 		var p = await pair(spec);
 		try {
 			var r = rule('wall bracket', p.legacy, p.adapter);
@@ -101,7 +101,7 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 
 	it('draws a solid in its looks within rule (a) of main\'s drawing @slow', async function () {
 		// a vessel of the pottery sample: a material and the bands painted over it
-		var spec = await specOf('editor/samples/ceramics/italy-by-period.graph.json', false, 'RBA_footed_cup');
+		var spec = await specOf('test/fixtures/samples/ceramics/italy-by-period.graph.json', false, 'RBA_footed_cup');
 		var kinds = spec.looks.map(function (l) { return l.kind; });
 		kinds.should.containEql('material'); kinds.should.containEql('band');
 		var p = await pair(spec);
@@ -129,8 +129,8 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 	});
 
 	it('draws a shelf of pieces with its row and column labels within rule (a) of main\'s drawing, and picks the same pieces @slow', async function () {
-		var spec = await pages.shelfOf([ { name : 'bracket', file : 'editor/samples/wall-bracket.graph.json' }, { name : 'plate', file : 'editor/samples/sketched-plate.graph.json' },
-			{ name : 'cup', file : 'editor/samples/ceramics/italy-by-period.graph.json', output : 'RBA_footed_cup' } ],
+		var spec = await pages.shelfOf([ { name : 'bracket', file : 'test/fixtures/samples/wall-bracket.graph.json' }, { name : 'plate', file : 'test/fixtures/samples/sketched-plate.graph.json' },
+			{ name : 'cup', file : 'test/fixtures/samples/ceramics/italy-by-period.graph.json', output : 'RBA_footed_cup' } ],
 			{ rows : [ { key : 'r1', label : 'Workshop', note : 'steel' }, { key : 'r2', label : 'Kiln' } ], columns : [ { key : 'c1', label : 'Brackets' }, { key : 'c2', label : 'Plates' } ],
 				place : { bracket : [ 'r1', 'c1' ], plate : [ 'r1', 'c2' ], cup : [ 'r2', 'c1' ] } });
 		spec.layout.rows.filter(function (r) { return r.label; }).length.should.equal(2);
@@ -164,7 +164,7 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 		// turn about z. A lit material that honours the normal attribute changes nearly every pixel of the solid; one
 		// compiled with flat shading (#468: the program three.js made for a first geometry with no normal attribute) uses
 		// the triangles' own normals and draws the same picture twice.
-		var spec = await specOf('editor/samples/art-nouveau-vase.graph.json');
+		var spec = await specOf('test/fixtures/samples/art-nouveau-vase.graph.json');
 		var turned = JSON.parse(JSON.stringify(spec)), n = turned.part.normal;
 		for (var v = 0; v < n.length; v += 3) { var x = n[v]; n[v] = -n[v + 1]; n[v + 1] = x; }
 		var a = await open('adapter', spec), b = await open('adapter', turned);
@@ -187,7 +187,7 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 	});
 
 	it('draws the same picture twice @slow', async function () {
-		var spec = await specOf('editor/samples/wall-bracket.graph.json');
+		var spec = await specOf('test/fixtures/samples/wall-bracket.graph.json');
 		var a = await open(process.env.TWICE || 'adapter', spec), b = await open(process.env.TWICE || 'adapter', spec);
 		try { png.compareRule(await shot(a), await shot(b)).differing.should.equal(0); } finally { await a.close(); await b.close(); }
 	});

@@ -28,7 +28,7 @@ var fs = require('fs');
 var path = require('path');
 
 var ROOT = path.join(__dirname, '..', '..');
-var DIRS = ['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'editor/samples', 'editor/samples/ceramics'];
+var DIRS = ['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'test/fixtures/samples', 'test/fixtures/samples/ceramics'];
 
 // the one hashing helper: the first 16 hex characters of the SHA-256 of the given byte chunks
 function sha(chunks) {

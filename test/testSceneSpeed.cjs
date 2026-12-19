@@ -14,7 +14,7 @@ var hash = require('./support/engineHash.cjs');
 // for the scene's share, the bytes handed over and that every array's buffer is handed over and none is cloned.
 
 var root = path.join(__dirname, '..');
-var VASE = 'editor/samples/art-nouveau-vase.graph.json';
+var VASE = 'test/fixtures/samples/art-nouveau-vase.graph.json';
 var mod = function (f) { return import(url.pathToFileURL(path.join(root, 'scripts/check-page', f)).href); };
 var read = function (p) { return JSON.parse(fs.readFileSync(path.join(root, p), 'utf8')); };
 
