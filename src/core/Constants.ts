@@ -20,6 +20,13 @@ export const FACE_SIDE_TOLERANCE = 1e-9;
 /** FaceEdges: a domain side collapses to a point (a pole) when its samples all lie within this fraction of (1 + the
  * first sample's distance from the origin), in mm, of the first. */
 export const FACE_POLE_TOLERANCE = 1e-9;
+/** Analyze.rationalSurfaceClosestParam: a boundary row of control points is a pole (the surface collapses to one point
+ * there) when every point of the row lies within this fraction of (1 + the row's first point's distance from the
+ * origin), in mm, of that first point (#633). */
+export const CLOSEST_POLE_TOLERANCE = 1e-9;
+/** Analyze.rationalSurfaceClosestParam: the Newton system is singular, and each parameter is stepped on its own, when
+ * |det J| is at most this fraction of |J00 J11| + |J01 J10| (dimensionless; at a pole one row of J is zero) (#633). */
+export const CLOSEST_SINGULAR_JACOBIAN = 1e-12;
 /** FaceEdges: a sampled piece of a domain side shorter than this (mm) is no edge: it is nothing at a pole. */
 export const FACE_EDGE_ZERO_LENGTH = 1e-12;
 /** FaceEdges: two pieces of one kind join into one polyline when the second starts within this fraction of (1 + its
