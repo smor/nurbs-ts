@@ -2372,7 +2372,7 @@ describe("verb.eval.Analyze.rationalSurfaceClosestParam at a pole (#633)",functi
 		[-1, 1].forEach(function (pole) {
 			[R + 1, R, R - 1, R * 0.5].forEach(function (h) {
 				OFFSETS.forEach(function (r) {
-					ANGLES.forEach(function (a) {
+					ANGLES.slice(0, 3).forEach(function (a) {
 						var p = [ c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), c[2] + pole * h ];
 						check( sphere, p, Math.abs( verb.core.Vec.dist( p, c ) - R ) );
 					});

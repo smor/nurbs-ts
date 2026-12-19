@@ -1,7 +1,7 @@
 // Gauss-Legendre abscissae and weights below are tabulated to more digits than a double holds, on purpose.
 /* eslint-disable no-loss-of-precision */
 import { ArrayExtensions } from "../core/ArrayExtensions.js";
-import { CLOSEST_POLE_TOLERANCE, CLOSEST_SINGULAR_JACOBIAN, Constants } from "../core/Constants.js";
+import { CLOSEST_POLE_TOLERANCE, CLOSEST_SINGULAR_DIAGONAL, CLOSEST_SINGULAR_JACOBIAN, Constants } from "../core/Constants.js";
 import { KnotArray, NurbsCurveData, NurbsSurfaceData, Point, UV } from "../core/Data.js";
 import { Mat } from "../core/Mat.js";
 import { Trig } from "../core/Trig.js";
@@ -222,12 +222,15 @@ export class Analyze {
             //		     Su*Sv   +  Svu * r      |Sv|^2  +  Svv * r
             //
 
-            //at a pole one row of J is zero: the system is singular, and LU would divide by zero; step each parameter on its
-            //own then, the one that does not move the point not at all
+            //on a pole, with p on the surface (r = 0), Su and Suu are zero and so is a row of J: the system is singular, and
+            //LU would divide by zero; step each parameter on its own then, by its own diagonal term where that is a
+            //positive part of J's scale, and not at all otherwise (the one that does not move the point)
             const det = J00 * J11 - J01 * J10;
             if (!(Math.abs( det ) > CLOSEST_SINGULAR_JACOBIAN * ( Math.abs( J00 * J11 ) + Math.abs( J01 * J10 ) ))) {
-                const big = CLOSEST_SINGULAR_JACOBIAN * Math.max( Math.abs( J00 ), Math.abs( J11 ) );
-                return Vec.add( [ J00 > big ? k[0] / J00 : 0, J11 > big ? k[1] / J11 : 0 ], uv );
+                const scale = Math.max( Math.abs( J00 ), Math.abs( J11 ) );
+                const du = J00 > CLOSEST_SINGULAR_DIAGONAL * scale ? -f / J00 : 0;
+                const dv = J11 > CLOSEST_SINGULAR_DIAGONAL * scale ? -g / J11 : 0;
+                return Vec.add( [ du, dv ], uv );
             }
 
             const d = Mat.solve( J, k );
@@ -332,9 +335,11 @@ export class Analyze {
             return cuv;
         }
 
-        const inside = (uv : UV) : UV => [ Math.min( maxu, Math.max( minu, uv[0] ) ), Math.min( maxv, Math.max( minv, uv[1] ) ) ];
+        const u0 = surface.knotsU[0] ?? 0, v0 = surface.knotsV[0] ?? 0;
+        const inside = (uv : UV) : UV => [ Math.min( maxu, Math.max( u0, uv[0] ?? u0 ) ), Math.min( maxv, Math.max( v0, uv[1] ?? v0 ) ) ];
+        const at = (uv : UV) : Point => Eval.rationalSurfacePoint( surface, uv[0] ?? u0, uv[1] ?? v0 );
         const far = (uv : UV) : number => {
-            const d = Vec.dist( Eval.rationalSurfacePoint( surface, uv[0], uv[1] ), p );
+            const d = Vec.dist( at( uv ), p );
             return Number.isFinite( d ) ? d : Infinity;
         };
         const found = search( seed, maxits, false );
@@ -343,15 +348,16 @@ export class Analyze {
 
         //poles: leave each one along the direction its other parameter gives that points most towards p, and search from
         //there (Newton started at the pole itself cannot choose that parameter, since it does not move the point)
-        for (const pole of Analyze.surfacePoles( surface, CLOSEST_POLE_TOLERANCE )) {
+        const poles = Analyze.surfacePoles( surface, CLOSEST_POLE_TOLERANCE );
+        for (const pole of poles) {
             const fixed = pole.uDir ? 0 : 1, free = 1 - fixed;
-            const lo = fixed == 0 ? minu : minv;
+            const lo = fixed == 0 ? u0 : v0;
             const into = pole.at == lo ? 1 : -1;
             const q = Vec.sub( p, pole.point );
             //a pole matters only when it is nearer p than the point found, or the point found is no farther from it than p
             //is: elsewhere the first search stands (and costs nothing more)
             const nearPole = Vec.norm( q ) < bestD ||
-                Vec.dist( Eval.rationalSurfacePoint( surface, best[0], best[1] ), pole.point ) <= Vec.norm( q );
+                Vec.dist( at( best ), pole.point ) <= Vec.norm( q );
             if (!nearPole) continue;
             const knots = free == 0 ? surface.knotsU : surface.knotsV;
             const breaks = Analyze.knotMultiplicities( knots ).map( (m) => m.knot );
@@ -359,9 +365,10 @@ export class Analyze {
             for (let k = 0; k + 1 < breaks.length; k++) {
                 for (let j = 0; j < POLE_SAMPLES; j++) {
                     const s = ( breaks[k] ?? 0 ) + ( ( breaks[k + 1] ?? 0 ) - ( breaks[k] ?? 0 ) ) * ( j + 0.5 ) / POLE_SAMPLES;
-                    const at : UV = fixed == 0 ? [ pole.at, s ] : [ s, pole.at ];
-                    const g = Eval.rationalSurfaceDerivatives( surface, at[0], at[1], 1 );
-                    const dir = Vec.mul( into, fixed == 0 ? g[1][0] : g[0][1] );
+                    const g = fixed == 0 ? Eval.rationalSurfaceDerivatives( surface, pole.at, s, 1 ) : Eval.rationalSurfaceDerivatives( surface, s, pole.at, 1 );
+                    const row = g[fixed == 0 ? 1 : 0] ?? [];
+                    const along = row[fixed == 0 ? 0 : 1] ?? [ 0, 0, 0 ];
+                    const dir = Vec.mul( into, along );
                     const len2 = Vec.dot( dir, dir ), t = len2 > 0 ? Vec.dot( dir, q ) / len2 : 0;
                     if (!( t > 0 )) continue;
                     const c : UV = fixed == 0 ? [ pole.at + into * t, s ] : [ s, pole.at + into * t ];
@@ -371,9 +378,9 @@ export class Analyze {
             }
             if (start == null) {
                 //p is the pole, or lies behind it: the pole itself is the closest point of its neighbourhood
-                const at : UV = fixed == 0 ? [ pole.at, minv ] : [ minu, pole.at ];
-                const d = far( at );
-                if (d <= bestD) { best = at; bestD = d; }
+                const onPole : UV = fixed == 0 ? [ pole.at, v0 ] : [ u0, pole.at ];
+                const d = far( onPole );
+                if (d <= bestD) { best = onPole; bestD = d; }
                 continue;
             }
             const r = search( start, POLE_ITERATIONS, true );
@@ -382,10 +389,13 @@ export class Analyze {
             if (d < bestD) { best = c; bestD = d; }
         }
 
-        //a result on a pole: the parameter that does not move the point is set to the start of its range
-        for (const pole of Analyze.surfacePoles( surface, CLOSEST_POLE_TOLERANCE )) {
-            if (pole.uDir && best[0] == pole.at) best = [ pole.at, minv ];
-            else if (!pole.uDir && best[1] == pole.at) best = [ minu, pole.at ];
+        //a result on a pole (or held just inside it, as an open direction's edge is, when the pole is no farther from p):
+        //the parameter that does not move the point is set to the start of its range
+        const bu = best[0] ?? u0, bv = best[1] ?? v0;
+        for (const pole of poles) {
+            const off = Math.abs( ( pole.uDir ? bu : bv ) - pole.at );
+            const onPole : UV = pole.uDir ? [ pole.at, v0 ] : [ u0, pole.at ];
+            if (off == 0 || ( off <= Constants.EPSILON && far( onPole ) <= bestD )) best = onPole;
         }
 
         return best;
