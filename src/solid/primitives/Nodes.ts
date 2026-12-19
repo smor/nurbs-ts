@@ -5,7 +5,8 @@ import { Eval } from "../../eval/Eval.js";
 import { Make } from "../../eval/Make.js";
 import { Modify } from "../../eval/Modify.js";
 import { RotationMinimizingFrames, Sweep, SweepOptions } from "../../eval/Sweep.js";
-import { BrepFace, BrepSolid } from "../Brep.js";
+import { BrepFace, BrepOrigin, BrepSolid } from "../Brep.js";
+import { Primitives } from "./Primitives.js";
 
 // How a loft passes through its sections (Rhino's and Grasshopper's loft styles).
 //   normal   - a cubic (or lower, with fewer sections) that interpolates every section
@@ -166,6 +167,7 @@ export class Nodes {
     public static loftSolid( curves : Array<NurbsCurveData>, options : LoftOptions = {}, density : NodeDensity = {} ) : BrepSolid {
         curves.forEach( c => Nodes.requireClosed( c, "a capped loft's section" ) );
         const s = Nodes.loft( curves, options );
+        if (Primitives.describing) return Primitives.describe( Nodes.loftRevolution( curves, s ) );
         const along = density.along != null ? density.along : 64, across = density.across != null ? density.across : 8 * (curves.length - 1);
         const first = Nodes.isocurve( s, false ), last = Nodes.isocurve( s, true );
         return new BrepSolid( [
@@ -187,11 +189,51 @@ export class Nodes {
     public static pipeSolid( curve : NurbsCurveData, radius : number | [number, number], caps : PipeCaps = "flat", options : SweepOptions = {}, density : NodeDensity = {} ) : BrepSolid {
         const rr = Nodes.radii( radius );
         if (caps != "flat" && caps != "round") throw new Error( `Nodes: a pipe's caps are flat or round, not "${String( caps )}"` );
+        if (Primitives.describing) {
+            // the exact view's experiment: a pipe of one radius is the disks square to its curve (the swept surface fits
+            // them to the sweep's tolerance); a ring when the curve closes, else flat or round ends
+            if (rr[0] != rr[1]) return Primitives.describe( null );
+            const a = Eval.rationalCurvePoint( curve, curve.knots[0] ), b = Eval.rationalCurvePoint( curve, curve.knots[curve.knots.length - 1] );
+            const closed = Vec.dist( a, b ) <= 1e-9 * (1 + Vec.norm( a ));
+            return Primitives.describe( { kind : "tube", spine : curve, radius : rr[0], ends : closed ? "closed" : caps,
+                pieces : [], height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [] } );
+        }
         const r = Sweep.pipe( curve, radius, options );
         return Nodes.tubeSolid( r.surface, r.closedU, density, caps == "round" ? { rail : curve, radii : rr } : null );
     }
 
     // ---- helpers ----
+
+    // A capped loft as a solid of revolution about the z axis, when it is one (the exact view's experiment): every
+    // section a circle about the axis in a plane z = const, all of them the first scaled about the axis (the same
+    // weights, the control points' xy in one ratio). Then each column of the lofted net is one point of the circle
+    // times the meridian's radius, and the loft is the meridian (its isocurve along v) turned: exactly, whatever the
+    // loft's kind. Null otherwise.
+    private static loftRevolution( curves : Array<NurbsCurveData>, s : NurbsSurfaceData ) : BrepOrigin | null {
+        const cs = Modify.unifyCurveKnotVectors( curves.map( c => Nodes.normalized( c ) ) );
+        const base = cs[0].controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3]] );
+        const rho0 = Math.max( ...base.map( p => Math.hypot( p[0], p[1] ) ) );
+        if (!(rho0 > 0)) return null;
+        for (const c of cs) {
+            if (c.controlPoints.length != base.length) return null;
+            const p = c.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3], hp[2] / hp[3]] );
+            const k = Math.max( ...p.map( q => Math.hypot( q[0], q[1] ) ) ) / rho0, tol = 1e-9 * (1 + k * rho0);
+            if (p.some( (q, i) => Math.abs( q[2] - p[0][2] ) > tol || Math.hypot( q[0] - k * base[i][0], q[1] - k * base[i][1] ) > tol
+                || Math.abs( c.controlPoints[i][3] - cs[0].controlPoints[i][3] ) > 1e-12 * Math.abs( cs[0].controlPoints[i][3] ) )) return null;
+        }
+        // the first section a circle about the axis: its points at one distance from it
+        const r = cs[0].knots, radii = Array.from( { length : 32 }, (_, i) => { const q = Eval.rationalCurvePoint( cs[0], r[0] + (r[r.length - 1] - r[0]) * i / 32 ); return Math.hypot( q[0], q[1] ); } );
+        if (Math.max( ...radii ) - Math.min( ...radii ) > 1e-9 * rho0) return null;
+        const m = Make.surfaceIsocurve( s, s.knotsU[0], false );
+        const p0 = m.controlPoints[0], l = Math.hypot( p0[0], p0[1] ), dx = p0[0] / l, dy = p0[1] / l;
+        // the meridian in the (r, z) half-plane: r along the first point's direction (every point of it lies on that ray)
+        const meridian = new NurbsCurveData( m.degree, m.knots.slice(), m.controlPoints.map( hp => [hp[0] * dx + hp[1] * dy, hp[2], 0, hp[3]] ) );
+        const a = Eval.rationalCurvePoint( meridian, meridian.knots[0] ), b = Eval.rationalCurvePoint( meridian, meridian.knots[meridian.knots.length - 1] );
+        const line = (u : Array<number>, v : Array<number>) => new NurbsCurveData( 1, [0, 0, 1, 1], [[u[0], u[1], 0, 1], [v[0], v[1], 0, 1]] );
+        return { kind : "revolve", height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [], pieces : [
+            { curve : line( [0, a[1]], [a[0], a[1]] ), name : "bottom" }, { curve : meridian, name : "side" }, { curve : line( [b[0], b[1]], [0, b[1]] ), name : "top" },
+        ] };
+    }
 
     private static sweep1Result( rail : NurbsCurveData, section : NurbsCurveData, options : SweepOptions ) {
         // the section in the frame at the start of the rail: x along the frame's normal, y along its binormal

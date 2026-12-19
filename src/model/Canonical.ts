@@ -24,10 +24,12 @@ export type CanonicalShape =
      */
     | { kind : "revolution", pieces : Array<{ curve : NurbsCurveData, name : string }> }
     /**
-     * `tube` (the exact view's experiment): the disks of `radius` square to a polynomial `spine` (homogeneous control
-     * points, every weight 1) at each of its points, a pipe with flat ends; its faces "tube", "start cap", "end cap".
+     * `tube` (the exact view's experiment): the disks of `radius` square to a `spine` (a NURBS curve of degree 3 at
+     * most, rational or not) at each of its points; its faces "tube", "start cap", "end cap". `ends`: "flat" (the
+     * default) ends on the disks there, "round" on half-spheres (the balls of `radius` along the spine), "closed" for a
+     * spine that closes (a ring, no caps).
      */
-    | { kind : "tube", spine : NurbsCurveData, radius : number }
+    | { kind : "tube", spine : NurbsCurveData, radius : number, ends? : "flat" | "round" | "closed" }
     /**
      * `extrusion` (the exact view's experiment): the region bounded by `pieces` in the plane z = 0 (its outer loop and
      * its holes, curves of degree 3 at most), swept straight from z0 to z1. Its faces are "bottom", "top", then the
@@ -331,19 +333,25 @@ function regionInside( v : ArrayLike<number>, start : number, rho : number, z : 
  */
 function packTube( s : Extract<CanonicalShape, { kind : "tube" }> ) : Array<number> {
     if (s.spine.degree > 3) throw new Error( `Canonical: a tube's spine of degree ${String( s.spine.degree )} has no formula yet (3 at most)` );
-    if (s.spine.controlPoints.some( hp => Math.abs( at( hp, 3 ) - 1 ) > 1e-12 )) throw new Error( "Canonical: a tube's spine is polynomial (every weight 1)" );
+    if (s.spine.controlPoints.some( hp => !(at( hp, 3 ) > 0) )) throw new Error( "Canonical: a tube's spine has positive weights" );
+    // a polynomial spine's segments keep x y z (12 numbers), a rational one's the homogeneous points (16)
+    const rational = s.spine.controlPoints.some( hp => Math.abs( at( hp, 3 ) - 1 ) > 1e-12 );
     const out : Array<number> = [];
     let n = 0;
     for (const b of Modify.decomposeCurveIntoBeziers( s.spine )) {
         const c = b.degree < 3 ? Modify.curveElevateDegree( b, 3 ) : b;
-        const pts = c.controlPoints.map( hp => [at( hp, 0 ), at( hp, 1 ), at( hp, 2 )] as Triple );
+        // the sphere round the control points holds the segment (positive weights: the convex hull property)
+        const pts = c.controlPoints.map( hp => [at( hp, 0 ) / at( hp, 3 ), at( hp, 1 ) / at( hp, 3 ), at( hp, 2 ) / at( hp, 3 )] as Triple );
         const m : Triple = [0, 1, 2].map( k => pts.reduce( (a, q) => a + at( q, k ), 0 ) / 4 ) as Triple;
         const R = Math.max( ...pts.map( q => Fdlibm.hypot( q[0] - m[0], q[1] - m[1], q[2] - m[2] ) ) );
         out.push( m[0], m[1], m[2], R );
-        for (const q of pts) out.push( q[0], q[1], q[2] );
+        for (const hp of c.controlPoints) {
+            if (rational) out.push( at( hp, 0 ), at( hp, 1 ), at( hp, 2 ), at( hp, 3 ) );
+            else out.push( at( hp, 0 ) / at( hp, 3 ), at( hp, 1 ) / at( hp, 3 ), at( hp, 2 ) / at( hp, 3 ) );
+        }
         n++;
     }
-    return [n, s.radius, 0, 0, ...out];
+    return [n, s.radius, s.ends == "round" ? 1 : s.ends == "closed" ? 2 : 0, rational ? 1 : 0, ...out];
 }
 
 /** How many points of a tube's segment seed the search for the point nearest a point, before Newton's steps. */
@@ -351,15 +359,25 @@ const TUBE_SEEDS = 5;
 /** Newton's steps on (C(s) - p) . C'(s) = 0 from the best seed (quadratic convergence from a seed within a fifth). */
 const TUBE_NEWTON = 4;
 
-// a cubic Bezier's point, first and second derivatives at s, its control points at index b of v (x, y, z each)
-function bezier3( v : ArrayLike<number>, b : number, s : number ) : [Triple, Triple, Triple] {
-    const P = (i : number) : Triple => [at( v, b + 3 * i ), at( v, b + 3 * i + 1 ), at( v, b + 3 * i + 2 )];
+// a cubic Bezier's point, first and second derivatives at s, its control points at index b of v: x, y, z each, or
+// rational, wx, wy, wz, w each. Rational: the numerator A and the weight w and their derivatives, then c = A / w,
+// c' = (A' - c w') / w, c'' = (A'' - 2 c' w' - c w'') / w (the quotient's rule; w > 0 on the segment, positive weights)
+function bezier3( v : ArrayLike<number>, b : number, s : number, rational : boolean ) : [Triple, Triple, Triple] {
+    const k4 = rational ? 4 : 3;
+    const P = (i : number) : [number, number, number, number] => [at( v, b + k4 * i ), at( v, b + k4 * i + 1 ), at( v, b + k4 * i + 2 ), rational ? at( v, b + k4 * i + 3 ) : 1];
     const p0 = P( 0 ), p1 = P( 1 ), p2 = P( 2 ), p3 = P( 3 ), u = 1 - s;
+    const A = [0, 0, 0, 0], D = [0, 0, 0, 0], E = [0, 0, 0, 0];
+    for (let k = 0; k < 4; k++) {
+        A[k] = u * u * u * p0[k] + 3 * s * u * u * p1[k] + 3 * s * s * u * p2[k] + s * s * s * p3[k];
+        D[k] = 3 * (u * u * (p1[k] - p0[k]) + 2 * s * u * (p2[k] - p1[k]) + s * s * (p3[k] - p2[k]));
+        E[k] = 6 * (u * (p2[k] - 2 * p1[k] + p0[k]) + s * (p3[k] - 2 * p2[k] + p1[k]));
+    }
+    const w = at( A, 3 ), w1 = at( D, 3 ), w2 = at( E, 3 );
     const c : Triple = [0, 0, 0], d : Triple = [0, 0, 0], e : Triple = [0, 0, 0];
     for (let k = 0; k < 3; k++) {
-        c[k] = u * u * u * p0[k] + 3 * s * u * u * p1[k] + 3 * s * s * u * p2[k] + s * s * s * p3[k];
-        d[k] = 3 * (u * u * (p1[k] - p0[k]) + 2 * s * u * (p2[k] - p1[k]) + s * s * (p3[k] - p2[k]));
-        e[k] = 6 * (u * (p2[k] - 2 * p1[k] + p0[k]) + s * (p3[k] - 2 * p2[k] + p1[k]));
+        c[k] = at( A, k ) / w;
+        d[k] = (at( D, k ) - c[k] * w1) / w;
+        e[k] = (at( E, k ) - 2 * d[k] * w1 - c[k] * w2) / w;
     }
     return [c, d, e];
 }
@@ -368,35 +386,37 @@ function bezier3( v : ArrayLike<number>, b : number, s : number ) : [Triple, Tri
  * The signed distance from q to a tube (negative inside), packed from `start` in v: the spine's nearest point (each
  * segment whose sphere could hold a nearer one searched: seeds, then Newton), the disk's rim there, or a flat end
  * when q is past it. The shader's `previewTubeAt` is this, line for line. Exact outside and inside away from the ends;
- * near an end, inside, the least of the distances to the wall and to the ends' planes (a lower bound).
+ * near an end, inside, the least of the distances to the wall and to the ends' planes (a lower bound). Round ends and
+ * a ring: the distance to the spine less the radius, nothing more (the union of the balls along the spine).
  */
 function tubeDistance( v : ArrayLike<number>, start : number, q : Triple ) : number {
-    const n = at( v, start ), r = at( v, start + 1 );
+    const n = at( v, start ), r = at( v, start + 1 ), ends = at( v, start + 2 ), rational = at( v, start + 3 ) > 0.5, st = rational ? 20 : 16;
     let best = Infinity, first = false, last = false;
     for (let i = 0; i < n; i++) {
-        const o = start + 4 + 16 * i;
+        const o = start + 4 + st * i;
         const lb = Fdlibm.hypot( q[0] - at( v, o ), q[1] - at( v, o + 1 ), q[2] - at( v, o + 2 ) ) - at( v, o + 3 );
         if (lb > 0 && lb * lb > best) continue;
         let s = 0, d2 = Infinity;
         for (let k = 0; k < TUBE_SEEDS; k++) {
-            const c = bezier3( v, o + 4, k / (TUBE_SEEDS - 1) )[0];
+            const c = bezier3( v, o + 4, k / (TUBE_SEEDS - 1), rational )[0];
             const e = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2;
             if (e < d2) { d2 = e; s = k / (TUBE_SEEDS - 1); }
         }
         for (let k = 0; k < TUBE_NEWTON; k++) {
-            const [c, d, e] = bezier3( v, o + 4, s );
+            const [c, d, e] = bezier3( v, o + 4, s, rational );
             const w : Triple = [c[0] - q[0], c[1] - q[1], c[2] - q[2]];
             const g = w[0] * d[0] + w[1] * d[1] + w[2] * d[2], h = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + w[0] * e[0] + w[1] * e[1] + w[2] * e[2];
             if (h > 0) s = Math.min( 1, Math.max( 0, s - g / h ) );
         }
-        const c = bezier3( v, o + 4, s )[0];
+        const c = bezier3( v, o + 4, s, rational )[0];
         d2 = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2 + (c[2] - q[2]) ** 2;
         if (d2 < best) { best = d2; first = i == 0 && s == 0; last = i == n - 1 && s == 1; }
     }
-    const o0 = start + 4, oe = start + 4 + 16 * (n - 1);
+    if (ends != 0) return Math.sqrt( best ) - r;
+    const o0 = start + 4, oe = start + 4 + st * (n - 1);
     const unit = (a : Triple) : Triple => { const l = Fdlibm.hypot( a[0], a[1], a[2] ); return [a[0] / l, a[1] / l, a[2] / l]; };
-    const p0 : Triple = [at( v, o0 + 4 ), at( v, o0 + 5 ), at( v, o0 + 6 )], p3 : Triple = [at( v, oe + 13 ), at( v, oe + 14 ), at( v, oe + 15 )];
-    const t0 = unit( bezier3( v, o0 + 4, 0 )[1] ), t1 = unit( bezier3( v, oe + 4, 1 )[1] );
+    const p0 = bezier3( v, o0 + 4, 0, rational )[0], p3 = bezier3( v, oe + 4, 1, rational )[0];
+    const t0 = unit( bezier3( v, o0 + 4, 0, rational )[1] ), t1 = unit( bezier3( v, oe + 4, 1, rational )[1] );
     const a0 = (q[0] - p0[0]) * t0[0] + (q[1] - p0[1]) * t0[1] + (q[2] - p0[2]) * t0[2];
     const a1 = (p3[0] - q[0]) * t1[0] + (p3[1] - q[1]) * t1[1] + (p3[2] - q[2]) * t1[2];
     const past = (a : number, p : Triple, t : Triple) => {

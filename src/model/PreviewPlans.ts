@@ -59,6 +59,10 @@ function need<T>( x : T | undefined ) : T {
 function at( a : ArrayLike<number>, i : number ) : number { return need( a[i] ); }
 
 const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism", revolution : "previewRevolution", tube : "previewTube", extrusion : "previewExtrusion", polyhedron : "previewPolyhedron" };
+// a packed shape's membership and hit functions: a tube on a rational spine has its own (TUBE_AT, TUBE_HIT)
+const rationalTube = (k : { kind : string, values : ArrayLike<number> }) : boolean => k.kind == "tube" && (k.values[3] ?? 0) > 0.5;
+const functionOf = (k : { kind : CanonicalShape["kind"], values : ArrayLike<number> }) : string => FUNCTION[k.kind] + (rationalTube( k ) ? "R" : "");
+const hitOf = (k : { kind : CanonicalShape["kind"], values : ArrayLike<number> }) : string => HIT[k.kind] + (rationalTube( k ) ? "R" : "");
 const HIT : { [kind in CanonicalShape["kind"]] : string } = { box : "previewHitBox", cylinder : "previewHitCylinder", cone : "previewHitCone", prism : "previewHitPrism", revolution : "previewHitRevolution", tube : "previewHitTube", extrusion : "previewHitExtrusion", polyhedron : "previewHitPolyhedron" };
 
 /**
@@ -88,6 +92,196 @@ for (int k = 0; k < PREVIEW_HITS; k++) {
 return total;
 }
 `;
+// A tube's functions, written once and made twice (the exact view's experiment): x "" for a polynomial spine (each
+// segment 4 vec4: its sphere, then its 4 control points' x y z on 3), x "R" for a rational one (5 vec4: the sphere, then
+// the 4 homogeneous points one to a vec4). Each with its layout as constants, so that a part with no rational spine
+// compiles none of the rational code: the branch, even never taken, made the vine column's shader 15 % slower.
+const TUBE_AT = (x : string, rational : boolean) : string => {
+    const rat = rational ? "true" : "false", st = rational ? "5" : "4";
+    return `
+// a tube's segment b (its control points): point, first and second derivatives at s; rational, by the quotient's rule
+// (Canonical's bezier3)
+void previewTubeSeg${x}( int b, float s, out vec3 c, out vec3 d, out vec3 e ) {
+float u = 1.0 - s;
+if (!${rat}) {
+    vec4 c0 = uPreviewValues[b], c1 = uPreviewValues[b + 1], c2 = uPreviewValues[b + 2];
+    vec3 q0 = c0.xyz, q1 = vec3( c0.w, c1.xy ), q2 = vec3( c1.zw, c2.x ), q3 = c2.yzw;
+    c = u * u * u * q0 + 3.0 * s * u * u * q1 + 3.0 * s * s * u * q2 + s * s * s * q3;
+    d = 3.0 * (u * u * (q1 - q0) + 2.0 * s * u * (q2 - q1) + s * s * (q3 - q2));
+    e = 6.0 * (u * (q2 - 2.0 * q1 + q0) + s * (q3 - 2.0 * q2 + q1));
+    return;
+}
+vec4 p0 = uPreviewValues[b], p1 = uPreviewValues[b + 1], p2 = uPreviewValues[b + 2], p3 = uPreviewValues[b + 3];
+vec4 A = u * u * u * p0 + 3.0 * s * u * u * p1 + 3.0 * s * s * u * p2 + s * s * s * p3;
+vec4 D = 3.0 * (u * u * (p1 - p0) + 2.0 * s * u * (p2 - p1) + s * s * (p3 - p2));
+vec4 E = 6.0 * (u * (p2 - 2.0 * p1 + p0) + s * (p3 - 2.0 * p2 + p1));
+c = A.xyz / A.w;
+d = (D.xyz - c * D.w) / A.w;
+e = (E.xyz - 2.0 * d * D.w - c * E.w) / A.w;
+}
+float previewTubeAt${x}( vec3 q, int at ) {
+int n = int( uPreviewValues[at].x );
+float r = uPreviewValues[at].y, best = 1e30;
+bool first = false, last = false;
+vec3 foot = q;
+vec3 c, d, e;
+float ub = 1e30, ahead = 1e30;
+bool listed = gTubeK >= 0;
+if (listed) {
+    // on the march: only the segments whose grown sphere holds the point can be within the radius of it (the others are
+    // farther, so a point in none is outside), and no other segment's tube is met before the ray's next sphere (ahead)
+    bool any = false;
+    for (int m = 0; m < PREVIEW_TUBE_LIST; m++) {
+        if (m >= gTubeK) break;
+        if (gTubeT < gTubeTA[m]) ahead = min( ahead, gTubeTA[m] - gTubeT );
+        else if (gTubeT <= gTubeTB[m]) any = true;
+    }
+    if (!any) { gTubeF = 0; gTubeN = vec3( 0.0, 0.0, 1.0 ); return ahead >= 1e30 ? 1e30 : ahead * gTubeL; }
+} else {
+    // bounds from the segments' spheres alone: the spine is at least lbm and at most ub from q. Far from the tube (lbm
+    // past the radius), lbm - r is the distance's lower bound, all a side needs (positive: outside); near it, ub skips
+    // at once every segment whose sphere is farther than the nearest one could be, before any segment is searched
+    float lbm = 1e30;
+    for (int i = 0; i < n; i++) {
+        vec4 sph = uPreviewValues[at + 1 + ${st} * i];
+        float l = length( q - sph.xyz );
+        lbm = min( lbm, l - sph.w ); ub = min( ub, l + sph.w );
+    }
+    if (lbm > r) { gTubeF = 0; gTubeN = vec3( 0.0, 0.0, 1.0 ); return lbm - r; }
+}
+for (int m = 0; m < 1024; m++) {
+    if (m >= (listed ? gTubeK : n)) break;
+    int i = listed ? gTubeI[m] : m;
+    if (listed && (gTubeT < gTubeTA[m] || gTubeT > gTubeTB[m])) continue;
+    int o = at + 1 + ${st} * i;
+    vec4 sph = uPreviewValues[o];
+    float lb = length( q - sph.xyz ) - sph.w;
+    if (!listed && lb > 0.0 && lb > min( sqrt( best ), ub )) continue;
+    float s = 0.0, d2 = 1e30;
+    // on the march, the foot at the last point judged on this segment seeds Newton's steps (the ray moves little between
+    // two): two steps from there, against five seeds and four steps from nothing
+    // (not on a rational spine: its speed along s is uneven, and from a foot far behind the two steps can settle on a
+    // point that is not the nearest, which reads too long a distance, so too long a step: the bent pipe lost 15 % of its
+    // volume so. A rational spine's foot is sought afresh at each point.)
+    bool warm = listed && gTubeS[m] >= 0.0 && !${rat};
+    if (warm) s = gTubeS[m];
+    else for (int k = 0; k < 5; k++) {
+        previewTubeSeg${x}( o + 1, float( k ) * 0.25, c, d, e );
+        float m2 = dot( c - q, c - q );
+        if (m2 < d2) { d2 = m2; s = float( k ) * 0.25; }
+    }
+    for (int k = 0; k < 4; k++) {
+        if (warm && k >= 2) break;
+        previewTubeSeg${x}( o + 1, s, c, d, e );
+        vec3 w = c - q;
+        float g = dot( w, d ), h = dot( d, d ) + dot( w, e );
+        if (h > 0.0) s = clamp( s - g / h, 0.0, 1.0 );
+    }
+    previewTubeSeg${x}( o + 1, s, c, d, e );
+    d2 = dot( c - q, c - q );
+    if (listed) gTubeS[m] = s;
+    if (d2 < best) { best = d2; foot = c; first = i == 0 && s == 0.0; last = i == n - 1 && s == 1.0; }
+}
+// round ends and a ring: the distance to the spine less the radius (the balls along it); a hit with its foot at an end
+// is on a round end's half-sphere
+int ends = int( uPreviewValues[at].z );
+if (ends != 0) {
+    float rho = sqrt( best );
+    gTubeF = ends == 1 && first ? 1 : ends == 1 && last ? 2 : 0;
+    gTubeN = rho > 1e-20 ? (q - foot) / rho : vec3( 0.0, 0.0, 1.0 );
+    float dist = rho - r;
+    return dist > 0.0 && listed ? min( dist, ahead * gTubeL ) : dist;
+}
+int oe = at + 1 + ${st} * (n - 1);
+vec3 p0, p3, t0 = gTubeT0, t1 = gTubeT1;
+if (${rat}) { vec4 h0 = uPreviewValues[at + 2], h3 = uPreviewValues[oe + 4]; p0 = h0.xyz / h0.w; p3 = h3.xyz / h3.w; }
+else { p0 = uPreviewValues[at + 2].xyz; p3 = uPreviewValues[oe + 3].yzw; }
+// the spine's tangents at its ends: on the march, found once for the ray
+if (!listed) { previewTubeSeg${x}( at + 2, 0.0, c, d, e ); t0 = normalize( d ); previewTubeSeg${x}( oe + 1, 1.0, c, d, e ); t1 = normalize( d ); }
+float a0 = dot( q - p0, t0 ), a1 = dot( p3 - q, t1 );
+for (int k = 0; k < 2; k++) {
+    float a = k == 0 ? a0 : a1;
+    if (a >= 0.0 || !(k == 0 ? first : last)) continue;
+    vec3 p = k == 0 ? p0 : p3, t = k == 0 ? -t0 : t1;
+    vec3 w = q - p;
+    float along = dot( w, t );
+    vec3 rad = w - along * t;
+    float radial = length( rad );
+    if (radial <= r) { gTubeN = t; gTubeF = 1 + k; return -a; }
+    gTubeF = 0; gTubeN = normalize( (radial - r) * rad / radial + along * t );
+    float dc = sqrt( (radial - r) * (radial - r) + a * a );
+    return listed ? min( dc, ahead * gTubeL ) : dc;
+}
+float rho = sqrt( best ), dist = rho - r;
+vec3 out_ = rho > 1e-20 ? (q - foot) / rho : t0;
+gTubeF = 0; gTubeN = out_;
+if (dist > 0.0 && listed) return min( dist, ahead * gTubeL );
+if (dist < 0.0) {
+    if (-abs( a0 ) > dist) { dist = -abs( a0 ); gTubeF = 1; gTubeN = -t0; }
+    if (-abs( a1 ) > dist) { dist = -abs( a1 ); gTubeF = 2; gTubeN = t1; }
+}
+return dist;
+}
+bool previewTube${x}( vec3 q, int at ) { return previewTubeAt${x}( q, at ) <= 0.0; }
+`;
+};
+const TUBE_HIT = (x : string, rational : boolean) : string => {
+    const rat = rational ? "true" : "false", st = rational ? "5" : "4";
+    return `
+// a tube's hits: from where the ray enters the spheres round its segments (grown by the radius) to where it leaves
+// them, steps of the distance to the surface (they cannot pass it), each change of side closed in by bisection
+void previewHitTube${x}( int j, int at, vec3 o, vec3 d ) {
+vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
+int n = int( uPreviewValues[at].x );
+float r = uPreviewValues[at].y, L = length( ld ), ta = 1e30, tb = -1e30;
+int k_ = 0;
+for (int i = 0; i < n; i++) {
+    vec4 sph = uPreviewValues[at + 1 + ${st} * i];
+    vec3 w = lo - sph.xyz;
+    float A = dot( ld, ld ), B = dot( w, ld ), R = sph.w + r, disc = B * B - A * (dot( w, w ) - R * R);
+    if (disc < 0.0) continue;
+    float sq = sqrt( disc ), a = (-B - sq) / A, b = (-B + sq) / A;
+    if (b <= 0.0) continue;
+    ta = min( ta, a ); tb = max( tb, b );
+    if (k_ < PREVIEW_TUBE_LIST) { gTubeI[k_] = i; gTubeTA[k_] = a; gTubeTB[k_] = b; gTubeS[k_] = -1.0; }
+    k_++;
+}
+if (tb <= 0.0 || ta > tb) return;
+// the segments met listed, unless more than the list holds: then every segment is searched at each step
+gTubeK = k_ <= PREVIEW_TUBE_LIST ? k_ : -1;
+gTubeL = L;
+{ vec3 c, dd, e; int oe = at + 1 + ${st} * (n - 1);
+  previewTubeSeg${x}( at + 2, 0.0, c, dd, e ); gTubeT0 = normalize( dd ); previewTubeSeg${x}( oe + 1, 1.0, c, dd, e ); gTubeT1 = normalize( dd ); }
+float t = max( ta, 0.0 ), floor_ = 0.01 * r / L;
+gTubeT = t;
+float f = previewTubeAt${x}( lo + t * ld, at );
+for (int k = 0; k < 2048; k++) {
+    if (t > tb) break;
+    float tn = t + max( abs( f ) / L, floor_ );
+    gTubeT = tn;
+    float fn = previewTubeAt${x}( lo + tn * ld, at );
+    if ((fn > 0.0) != (f > 0.0)) {
+        // false position, Illinois (the distance is near linear along the ray by the surface): 6 steps against 16 halvings
+        float a = t, b = tn, ga = f, gb = fn;
+        int side = 0;
+        for (int it = 0; it < 6; it++) {
+            float m = (a * gb - b * ga) / (gb - ga);
+            gTubeT = m;
+            float gm = previewTubeAt${x}( lo + m * ld, at );
+            if ((gm > 0.0) == (ga > 0.0)) { a = m; ga = gm; if (side == -1) gb *= 0.5; side = -1; }
+            else { b = m; gb = gm; if (side == 1) ga *= 0.5; side = 1; }
+        }
+        float th = (a * gb - b * ga) / (gb - ga);
+        gTubeT = th;
+        previewTubeAt${x}( lo + th * ld, at );
+        previewConsider( j, gTubeF, th, gTubeN, o, d );
+    }
+    t = tn; f = fn;
+}
+gTubeK = -1;
+}
+`;
+};
 const TRACE_GLSL = `
 float gT;
 vec3 gN;
@@ -379,58 +573,7 @@ for (int i = 0; i < n; i++) {
     PREVIEW_SCAN( PREVIEW_EXT_G, PREVIEW_ILLINOIS, PREVIEW_EMIT_X )
 }
 }
-// a tube's hits: from where the ray enters the spheres round its segments (grown by the radius) to where it leaves
-// them, steps of the distance to the surface (they cannot pass it), each change of side closed in by bisection
-void previewHitTube( int j, int at, vec3 o, vec3 d ) {
-vec3 lo = previewLocal( j, o ), ld = previewLocalDir( j, d );
-int n = int( uPreviewValues[at].x );
-float r = uPreviewValues[at].y, L = length( ld ), ta = 1e30, tb = -1e30;
-int k_ = 0;
-for (int i = 0; i < n; i++) {
-    vec4 sph = uPreviewValues[at + 1 + 4 * i];
-    vec3 w = lo - sph.xyz;
-    float A = dot( ld, ld ), B = dot( w, ld ), R = sph.w + r, disc = B * B - A * (dot( w, w ) - R * R);
-    if (disc < 0.0) continue;
-    float sq = sqrt( disc ), a = (-B - sq) / A, b = (-B + sq) / A;
-    if (b <= 0.0) continue;
-    ta = min( ta, a ); tb = max( tb, b );
-    if (k_ < PREVIEW_TUBE_LIST) { gTubeI[k_] = i; gTubeTA[k_] = a; gTubeTB[k_] = b; gTubeS[k_] = -1.0; }
-    k_++;
-}
-if (tb <= 0.0 || ta > tb) return;
-// the segments met listed, unless more than the list holds: then every segment is searched at each step
-gTubeK = k_ <= PREVIEW_TUBE_LIST ? k_ : -1;
-gTubeL = L;
-{ vec3 c, dd, e; int oe = at + 1 + 4 * (n - 1);
-  previewTubeSeg( at + 2, 0.0, c, dd, e ); gTubeT0 = normalize( dd ); previewTubeSeg( oe + 1, 1.0, c, dd, e ); gTubeT1 = normalize( dd ); }
-float t = max( ta, 0.0 ), floor_ = 0.01 * r / L;
-gTubeT = t;
-float f = previewTubeAt( lo + t * ld, at );
-for (int k = 0; k < 2048; k++) {
-    if (t > tb) break;
-    float tn = t + max( abs( f ) / L, floor_ );
-    gTubeT = tn;
-    float fn = previewTubeAt( lo + tn * ld, at );
-    if ((fn > 0.0) != (f > 0.0)) {
-        // false position, Illinois (the distance is near linear along the ray by the surface): 6 steps against 16 halvings
-        float a = t, b = tn, ga = f, gb = fn;
-        int side = 0;
-        for (int it = 0; it < 6; it++) {
-            float m = (a * gb - b * ga) / (gb - ga);
-            gTubeT = m;
-            float gm = previewTubeAt( lo + m * ld, at );
-            if ((gm > 0.0) == (ga > 0.0)) { a = m; ga = gm; if (side == -1) gb *= 0.5; side = -1; }
-            else { b = m; gb = gm; if (side == 1) ga *= 0.5; side = 1; }
-        }
-        float th = (a * gb - b * ga) / (gb - ga);
-        gTubeT = th;
-        previewTubeAt( lo + th * ld, at );
-        previewConsider( j, gTubeF, th, gTubeN, o, d );
-    }
-    t = tn; f = fn;
-}
-gTubeK = -1;
-}
+${TUBE_HIT( "", false )}${TUBE_HIT( "R", true )}
 `;
 
 
@@ -549,15 +692,6 @@ bool previewExtrusion( vec3 q, int at ) {
 vec4 h = uPreviewValues[at];
 return q.z >= h.y && q.z <= h.z && previewRegion( at, q.x, q.y );
 }
-// a tube's segment b (its 4 control points on 3 vec4): point, first and second derivatives at s
-void previewTubeSeg( int b, float s, out vec3 c, out vec3 d, out vec3 e ) {
-vec4 c0 = uPreviewValues[b], c1 = uPreviewValues[b + 1], c2 = uPreviewValues[b + 2];
-vec3 p0 = c0.xyz, p1 = vec3( c0.w, c1.xy ), p2 = vec3( c1.zw, c2.x ), p3 = c2.yzw;
-float u = 1.0 - s;
-c = u * u * u * p0 + 3.0 * s * u * u * p1 + 3.0 * s * s * u * p2 + s * s * s * p3;
-d = 3.0 * (u * u * (p1 - p0) + 2.0 * s * u * (p2 - p1) + s * s * (p3 - p2));
-e = 6.0 * (u * (p2 - 2.0 * p1 + p0) + s * (p3 - 2.0 * p2 + p1));
-}
 // the signed distance from q to the tube at "at" (Canonical.tubeDistance), its outward normal and face in gTubeN, gTubeF
 vec3 gTubeN;
 int gTubeF;
@@ -570,95 +704,7 @@ float gTubeTA[PREVIEW_TUBE_LIST], gTubeTB[PREVIEW_TUBE_LIST];
 float gTubeT, gTubeL;
 float gTubeS[PREVIEW_TUBE_LIST];
 vec3 gTubeT0, gTubeT1;
-float previewTubeAt( vec3 q, int at ) {
-int n = int( uPreviewValues[at].x );
-float r = uPreviewValues[at].y, best = 1e30;
-bool first = false, last = false;
-vec3 foot = q;
-vec3 c, d, e;
-float ub = 1e30, ahead = 1e30;
-bool listed = gTubeK >= 0;
-if (listed) {
-    // on the march: only the segments whose grown sphere holds the point can be within the radius of it (the others are
-    // farther, so a point in none is outside), and no other segment's tube is met before the ray's next sphere (ahead)
-    bool any = false;
-    for (int m = 0; m < PREVIEW_TUBE_LIST; m++) {
-        if (m >= gTubeK) break;
-        if (gTubeT < gTubeTA[m]) ahead = min( ahead, gTubeTA[m] - gTubeT );
-        else if (gTubeT <= gTubeTB[m]) any = true;
-    }
-    if (!any) { gTubeF = 0; gTubeN = vec3( 0.0, 0.0, 1.0 ); return ahead >= 1e30 ? 1e30 : ahead * gTubeL; }
-} else {
-    // bounds from the segments' spheres alone: the spine is at least lbm and at most ub from q. Far from the tube (lbm
-    // past the radius), lbm - r is the distance's lower bound, all a side needs (positive: outside); near it, ub skips
-    // at once every segment whose sphere is farther than the nearest one could be, before any segment is searched
-    float lbm = 1e30;
-    for (int i = 0; i < n; i++) {
-        vec4 sph = uPreviewValues[at + 1 + 4 * i];
-        float l = length( q - sph.xyz );
-        lbm = min( lbm, l - sph.w ); ub = min( ub, l + sph.w );
-    }
-    if (lbm > r) { gTubeF = 0; gTubeN = vec3( 0.0, 0.0, 1.0 ); return lbm - r; }
-}
-for (int m = 0; m < 1024; m++) {
-    if (m >= (listed ? gTubeK : n)) break;
-    int i = listed ? gTubeI[m] : m;
-    if (listed && (gTubeT < gTubeTA[m] || gTubeT > gTubeTB[m])) continue;
-    int o = at + 1 + 4 * i;
-    vec4 sph = uPreviewValues[o];
-    float lb = length( q - sph.xyz ) - sph.w;
-    if (!listed && lb > 0.0 && lb > min( sqrt( best ), ub )) continue;
-    float s = 0.0, d2 = 1e30;
-    // on the march, the foot at the last point judged on this segment seeds Newton's steps (the ray moves little between
-    // two): two steps from there, against five seeds and four steps from nothing
-    bool warm = listed && gTubeS[m] >= 0.0;
-    if (warm) s = gTubeS[m];
-    else for (int k = 0; k < 5; k++) {
-        previewTubeSeg( o + 1, float( k ) * 0.25, c, d, e );
-        float m2 = dot( c - q, c - q );
-        if (m2 < d2) { d2 = m2; s = float( k ) * 0.25; }
-    }
-    for (int k = 0; k < 4; k++) {
-        if (warm && k >= 2) break;
-        previewTubeSeg( o + 1, s, c, d, e );
-        vec3 w = c - q;
-        float g = dot( w, d ), h = dot( d, d ) + dot( w, e );
-        if (h > 0.0) s = clamp( s - g / h, 0.0, 1.0 );
-    }
-    previewTubeSeg( o + 1, s, c, d, e );
-    d2 = dot( c - q, c - q );
-    if (listed) gTubeS[m] = s;
-    if (d2 < best) { best = d2; foot = c; first = i == 0 && s == 0.0; last = i == n - 1 && s == 1.0; }
-}
-int oe = at + 1 + 4 * (n - 1);
-vec3 p0 = uPreviewValues[at + 2].xyz, p3 = uPreviewValues[oe + 3].yzw, t0 = gTubeT0, t1 = gTubeT1;
-// the spine's tangents at its ends: on the march, found once for the ray
-if (!listed) { previewTubeSeg( at + 2, 0.0, c, d, e ); t0 = normalize( d ); previewTubeSeg( oe + 1, 1.0, c, d, e ); t1 = normalize( d ); }
-float a0 = dot( q - p0, t0 ), a1 = dot( p3 - q, t1 );
-for (int k = 0; k < 2; k++) {
-    float a = k == 0 ? a0 : a1;
-    if (a >= 0.0 || !(k == 0 ? first : last)) continue;
-    vec3 p = k == 0 ? p0 : p3, t = k == 0 ? -t0 : t1;
-    vec3 w = q - p;
-    float along = dot( w, t );
-    vec3 rad = w - along * t;
-    float radial = length( rad );
-    if (radial <= r) { gTubeN = t; gTubeF = 1 + k; return -a; }
-    gTubeF = 0; gTubeN = normalize( (radial - r) * rad / radial + along * t );
-    float dc = sqrt( (radial - r) * (radial - r) + a * a );
-    return listed ? min( dc, ahead * gTubeL ) : dc;
-}
-float rho = sqrt( best ), dist = rho - r;
-vec3 out_ = rho > 1e-20 ? (q - foot) / rho : t0;
-gTubeF = 0; gTubeN = out_;
-if (dist > 0.0 && listed) return min( dist, ahead * gTubeL );
-if (dist < 0.0) {
-    if (-abs( a0 ) > dist) { dist = -abs( a0 ); gTubeF = 1; gTubeN = -t0; }
-    if (-abs( a1 ) > dist) { dist = -abs( a1 ); gTubeF = 2; gTubeN = t1; }
-}
-return dist;
-}
-bool previewTube( vec3 q, int at ) { return previewTubeAt( q, at ) <= 0.0; }
+${TUBE_AT( "", false )}${TUBE_AT( "R", true )}
 `;
 
 /** A form as a GLSL expression over the array `x` of the leaves' bits. */
@@ -689,10 +735,10 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         const k = Canonical.pack( l.shape ), at = values.length / 4;
         for (const row of Canonical.inverse( Canonical.compose( l.matrix, k.frame ) )) rows.push( row[0], row[1], row[2], row[3] );
         values.push( ...k.values );
-        lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
-        hits.push( `    ${HIT[k.kind]}( ${String( j )}, ${String( at )}, o, d );` );
+        lines.push( `    x[${String( j )}] = own != ${String( j )} && ${functionOf( k )}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
+        hits.push( `    ${hitOf( k )}( ${String( j )}, ${String( at )}, o, d );` );
         offsets.push( at );
-        kinds.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind == "revolution" || k.kind == "tube" || k.kind == "extrusion" ? `${k.kind}${String( k.values[0] ?? 0 )}` : k.kind == "polyhedron" ? `polyhedron${String( k.values.length / 4 )}` : k.kind );
+        kinds.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind == "revolution" || k.kind == "tube" || k.kind == "extrusion" ? `${k.kind}${rationalTube( k ) ? "R" : ""}${String( k.values[0] ?? 0 )}` : k.kind == "polyhedron" ? `polyhedron${String( k.values.length / 4 )}` : k.kind );
     } );
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
     if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
@@ -704,7 +750,7 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         // previewGather: every hit of the ray (none judged); previewTrace: the nearest kept one; previewInside: whether a
         // point is in the part (every leaf's membership, the whole expression); previewLength: how much of the ray, from
         // its origin on, lies in the part (its hits in order, each span kept when its middle is inside: the volume's rays)
-        const all = tree.leaves.map( (l, j) => `    x[${String( j )}] = ${FUNCTION[Canonical.pack( l.shape ).kind]}( previewLocal( ${String( j )}, p ), ${String( offsets[j] ?? 0 )} );` );
+        const all = tree.leaves.map( (l, j) => `    x[${String( j )}] = ${functionOf( Canonical.pack( l.shape ) )}( previewLocal( ${String( j )}, p ), ${String( offsets[j] ?? 0 )} );` );
         const trace = `${TRACE_GLSL}void previewGather( vec3 o, vec3 d ) {\n    hCount = 0;\n${hits.join( "\n" )}\n}\n`
             + `void previewTrace( vec3 o, vec3 d ) {\n    gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );\n    previewGather( o, d );\n    previewResolve( o, d );\n}\n`
             + `bool previewInside( vec3 p ) {\n    bool x[${String( n )}];\n${all.join( "\n" )}\n    return ${expr};\n}\n`

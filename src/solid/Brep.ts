@@ -104,11 +104,16 @@ export class Welder {
  * - `revolve`: the generatrix in the (r, z) half-plane (x the radius, y the height), turned about the z axis;
  * - `prism`: the profile in the plane z = 0, swept straight to z = height; its caps are "bottom" and "top";
  * - `box`: the box from `min` to `max` (no pieces), its faces named as `BrepSolid.box` names them;
+ * - `tube`: the disks of `radius` square to `spine` (any NURBS curve) at each of its points, its faces "tube",
+ *   "start cap", "end cap": `ends` "flat" (disks), "round" (half-spheres) or "closed" (a ring, no caps);
  * - `polyhedron`: flat faces only, each a polygon (`polygons`, its corners counter-clockwise seen from outside) with the
  *   name of the face it lies on (one face may span several polygons).
  */
 export interface BrepOrigin {
-    kind : "revolve" | "prism" | "box" | "polyhedron";
+    kind : "revolve" | "prism" | "box" | "polyhedron" | "tube";
+    spine? : NurbsCurveData;
+    radius? : number;
+    ends? : "flat" | "round" | "closed";
     polygons : Array<{ points : Array<Point>, name : string }>;
     min : Point;
     max : Point;

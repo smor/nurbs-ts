@@ -383,6 +383,10 @@ export class Model {
                     if (o == null) throw new Unsupported( `the primitive "${f.shape}" is neither flat-faced, nor turned, nor a straight prism: no formula for a preview yet`, id );
                     if (o.pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( `the primitive "${f.shape}" has a curve of degree above 3: no formula for a preview yet`, id );
                     const placed = o.matrix == null ? matrix : Canonical.compose( matrix, Canonical.affine( o.matrix.slice( 0, 3 ) ) );
+                    if (o.kind == "tube") {
+                        if (o.spine == null || o.radius == null || o.spine.degree > 3) throw new Unsupported( `the primitive "${f.shape}" is a pipe on a curve of degree above 3: no formula for a preview yet`, id );
+                        return leaf( { kind : "tube", spine : o.spine, radius : o.radius, ends : o.ends ?? "flat" }, placed );
+                    }
                     if (o.kind == "polyhedron") return leaf( { kind : "polyhedron", faces : o.polygons.map( q => ({ name : q.name, points : q.points.map( Canonical.triple ) }) ) }, placed );
                     if (o.kind == "box") return leaf( { kind : "box", min : Canonical.triple( o.min ), max : Canonical.triple( o.max ) }, placed );
                     return leaf( o.kind == "revolve" ? { kind : "revolution", pieces : o.pieces } : { kind : "extrusion", pieces : o.pieces, z0 : 0, z1 : o.height }, placed );
@@ -429,7 +433,7 @@ export class Model {
                     const r = positive( num( f.radius, "radius" ), "a pipe's radius" );
                     if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
                     const rail = Model.rail( pts );
-                    if (rail.controlPoints.some( hp => Math.abs( hp[3] - 1 ) > 1e-12 )) throw new Unsupported( "a pipe on a rational rail has no formula for a preview yet", id );
+                    if (rail.degree > 3) throw new Unsupported( `a pipe on a rail of degree ${String( rail.degree )} has no formula for a preview yet`, id );
                     return leaf( { kind : "tube", spine : rail, radius : r } );
                 }
                 case "extrude": {

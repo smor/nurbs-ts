@@ -86,7 +86,8 @@ export class Primitives {
         return (a > 0) == up ? pts : pts.reverse();
     }
 
-    private static describe( origin : BrepOrigin | null ) : BrepSolid {
+    /** A described solid (only while `describing`): one with no faces that carries `origin`. */
+    public static describe( origin : BrepOrigin | null ) : BrepSolid {
         Primitives.described++;
         const s = new BrepSolid( [] );
         if (origin != null) s.origin = origin;
