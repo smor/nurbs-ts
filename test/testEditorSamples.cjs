@@ -2,6 +2,8 @@ var should = require('should');
 var path = require('path');
 var esbuild = require('esbuild');
 var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
+var fs = require('fs');
+var Ajv2020 = require('ajv/dist/2020').default;
 
 // The samples the editor offers to open (editor/samples.ts) and the node its 3D view draws for each (editor/geometry.ts
 // shownNode). A sample opens on its finished part: the node drawn feeds no other node of the graph. "507: six windows"
@@ -29,6 +31,16 @@ var consumed = function (doc) {
 };
 
 describe('editor samples', function () {
+
+	// The gallery is no test fixture (#623): the specs read frozen copies in test/fixtures/samples. This check keeps the
+	// gallery itself honest without freezing anything: every sample it offers is a valid graph document.
+	it('every sample is a valid graph document (schema/graph.v2.schema.json)', function () {
+		var ajv = new Ajv2020({ allErrors : true, strict : true, allowUnionTypes : true });
+		var validate = ajv.compile(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'schema', 'graph.v2.schema.json'), 'utf8')));
+		E.SAMPLES.forEach(function (s) {
+			validate(s.doc).should.be.true(s.title + ': ' + ajv.errorsText(validate.errors));
+		});
+	});
 
 	it('every sample opens on its finished part: the node the 3D view draws exists and feeds no other node', function () {
 		E.SAMPLES.length.should.be.above(10);

@@ -6,4 +6,4 @@ purpose, with its baselines regenerated and the reason given in the commit (`tes
 
 `ceramics/italy-by-period.graph.json` comes from AIPPD, the Ancient Italy Pottery Profiles Dataset, v0.1, by Lorenzo
 Cardarelli (doi:10.5281/zenodo.24249544), under the Apache License 2.0 (`ceramics/AIPPD-LICENSE`). Its sources and the
-changes made to them are described in `editor/samples/ceramics/README.md`.
+changes made to them are described beside it, in `ceramics/README.md`, a copy of the gallery's.
