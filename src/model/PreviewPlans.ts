@@ -30,7 +30,12 @@ export interface PreviewPlan { key : string, glsl : string, rows : Float32Array,
      * which leaves in the globals `gT`, `gN` and `gLeaf` the nearest point of the part on the ray o + t d (t, the
      * normal in the model's frame, unnormalised and of either sign, and the leaf; gT 1e30 when the ray misses).
      */
-    trace? : string }
+    trace? : string,
+    /**
+     * With `dataTexture`, when the numbers pass `maxVectors`: `glsl` reads `rows` then `values` from the RGBA float
+     * texture `uPreviewData` (`PREVIEW_DATA_WIDTH` texels a row) instead of the two uniform arrays.
+     */
+    texture? : true }
 
 /** What a plan is made with. */
 export interface PreviewPlanOptions {
@@ -45,6 +50,66 @@ export interface PreviewPlanOptions {
     maxVectors? : number;
     /** Cast rays instead of drawing display meshes: the plan carries `trace`, and no leaf has a mesh made (`leaves` is empty). */
     trace? : boolean;
+    /**
+     * With `trace`: the drawing can read the numbers from a texture, so a plan past `maxVectors` is made all the same,
+     * with `texture` set (a shelf of many parts).
+     */
+    dataTexture? : boolean;
+}
+
+/** The width of the texture a plan's numbers are read from (`PreviewPlan.texture`), in texels. */
+export const PREVIEW_DATA_WIDTH = 1024;
+// how much an operand's box is grown before rays and points are tested against it, as a share of its diagonal, and at
+// least BOX_PAD_MIN mm: a point on the shape's own boundary is never culled by rounding
+const BOX_PAD = 1e-4, BOX_PAD_MIN = 1e-3;
+
+// The plan's GLSL with its numbers read from a texture: each read of the two uniform arrays, `uPreviewRows[i]` and
+// `uPreviewValues[i]`, becomes a texel fetch (the brackets matched, so an index may itself index an array)
+function textured( glsl : string, rowVectors : number ) : string {
+    let out = glsl.replace( /uniform vec4 uPreviewRows\[\d+\];\nuniform vec4 uPreviewValues\[\d+\];\n/,
+        `uniform highp sampler2D uPreviewData;\nvec4 previewDatum( int i ) { return texelFetch( uPreviewData, ivec2( i % ${String( PREVIEW_DATA_WIDTH )}, i / ${String( PREVIEW_DATA_WIDTH )} ), 0 ); }\n` );
+    for (const [name, add] of [["uPreviewRows", ""], ["uPreviewValues", ` + ${String( rowVectors )}`]] as const) {
+        let at = out.indexOf( name + "[" );
+        while (at >= 0) {
+            let depth = 0, end = at + name.length;
+            for (; end < out.length; end++) {
+                if (out[end] == "[") depth++;
+                else if (out[end] == "]" && --depth == 0) break;
+            }
+            out = `${out.slice( 0, at )}previewDatum( (${out.slice( at + name.length + 1, end )})${add} )${out.slice( end + 1 )}`;
+            at = out.indexOf( name + "[", at );
+        }
+    }
+    return out;
+}
+
+// Each leaf's box in the model's frame (its shape's box placed by its matrix), grown by BOX_PAD; and the islands of a
+// union: its operands, those whose boxes meet merged, each with its leaves and the box round them. A ray meets an
+// island's solid only inside its box, and a point of an island's box is in no other island's leaves.
+function boxesAndIslands( tree : Extract<ModelPreview, { leaves : unknown }> ) : { boxes : Array<{ min : [number, number, number], max : [number, number, number] }>, islands : Array<Array<number>> } {
+    const boxes = tree.leaves.map( l => {
+        const b = Canonical.placedBox( l.matrix, Canonical.box( l.shape ) );
+        if (![...b.min, ...b.max].every( Number.isFinite )) return { min : [-1e30, -1e30, -1e30] as [number, number, number], max : [1e30, 1e30, 1e30] as [number, number, number] };
+        const pad = Math.max( BOX_PAD_MIN, BOX_PAD * Math.hypot( b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2] ) );
+        return { min : b.min.map( v => v - pad ) as [number, number, number], max : b.max.map( v => v + pad ) as [number, number, number] };
+    } );
+    const leavesOf = ( f : CanonicalForm ) : Array<number> => typeof f == "number" ? [f] : f.of.flatMap( leavesOf );
+    const operands = ( f : CanonicalForm ) : Array<CanonicalForm> => typeof f != "number" && f.op == "union" ? f.of.flatMap( operands ) : [f];
+    const groups = operands( tree.form ).map( leavesOf );
+    const around = ( ls : Array<number> ) => ({ min : [0, 1, 2].map( i => Math.min( ...ls.map( j => boxes[j]?.min[i] ?? -1e30 ) ) ), max : [0, 1, 2].map( i => Math.max( ...ls.map( j => boxes[j]?.max[i] ?? 1e30 ) ) ) });
+    const meet = ( a : ReturnType<typeof around>, b : ReturnType<typeof around> ) => [0, 1, 2].every( i => (a.min[i] ?? 0) <= (b.max[i] ?? 0) && (b.min[i] ?? 0) <= (a.max[i] ?? 0) );
+    // merged until no two islands' boxes meet (a merge grows a box, which may then meet another)
+    let islands = groups;
+    for (let merged = true; merged && islands.length > 1;) {
+        merged = false;
+        const next : Array<Array<number>> = [];
+        for (const g of islands) {
+            const k = next.findIndex( h => meet( around( h ), around( g ) ) );
+            if (k >= 0) { next[k] = [...(next[k] ?? []), ...g]; merged = true; } else next.push( g );
+        }
+        islands = next;
+    }
+    return { boxes, islands };
 }
 
 // the uniform vectors a plan may take when the caller names no limit: WebGL 2's least MAX_FRAGMENT_UNIFORM_VECTORS
@@ -749,19 +814,30 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         kinds.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind == "revolution" || k.kind == "tube" || k.kind == "extrusion" ? `${k.kind}${rationalTube( k ) ? "R" : ""}${String( k.values[0] ?? 0 )}` : k.kind == "polyhedron" ? `polyhedron${String( k.values.length / 4 )}` : k.kind );
     } );
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
-    if (vectors > max) return { unsupported : `the part has too many operands for a preview on the GPU (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
+    if (vectors > max && !(options.trace === true && options.dataTexture === true)) return { unsupported : `the part has too many operands for a preview on the GPU (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
     if (options.trace === true) {
         const expr = expression( tree.form ), n = tree.leaves.length, N = String( n );
+        // each leaf's box, then each island's, after the leaves' values: a ray or a point outside a leaf's box skips it
+        const { boxes, islands } = boxesAndIslands( tree ), boxAt = values.length / 4;
+        const islandBoxes = islands.map( g => ({ min : [0, 1, 2].map( i => Math.min( ...g.map( j => boxes[j]?.min[i] ?? 0 ) ) ), max : [0, 1, 2].map( i => Math.max( ...g.map( j => boxes[j]?.max[i] ?? 0 ) ) ) }) );
+        for (const b of [...boxes, ...islandBoxes]) values.push( b.min[0] ?? 0, b.min[1] ?? 0, b.min[2] ?? 0, 0, b.max[0] ?? 0, b.max[1] ?? 0, b.max[2] ?? 0, 0 );
         // one loop over the leaves, each leaf's kind chosen by a switch: every kind's functions are written once in the
         // program, called from one place (a call per leaf had the compiler copy a kind's whole code at each: the 13
         // operands of "six windows", 6 extrusions of them, took seconds to compile on Metal at their first draw)
         const packs = tree.leaves.map( l => Canonical.pack( l.shape ) ), names = packs.map( k => functionOf( k ) );
         const used = [...new Set( names )], hitName = new Map( packs.map( k => [functionOf( k ), hitOf( k )] ) );
         const table = `const int PREVIEW_KIND[${N}] = int[${N}]( ${names.map( f => String( used.indexOf( f ) ) ).join( ", " )} );\n`
-            + `const int PREVIEW_AT[${N}] = int[${N}]( ${offsets.map( String ).join( ", " )} );\n`;
-        const member = `bool previewMember( int j, vec3 p ) {\n    vec3 q = previewLocal( j, p );\n    int k = PREVIEW_KIND[j], at = PREVIEW_AT[j];\n`
+            + `const int PREVIEW_AT[${N}] = int[${N}]( ${offsets.map( String ).join( ", " )} );\n`
+            + `const int PREVIEW_BOX_AT = ${String( boxAt )};\n`
+            + "bool previewInBox( int b, vec3 p ) {\n    return all( greaterThanEqual( p, uPreviewValues[PREVIEW_BOX_AT + 2 * b].xyz ) ) && all( lessThanEqual( p, uPreviewValues[PREVIEW_BOX_AT + 2 * b + 1].xyz ) );\n}\n"
+            // where the ray o + t d (t >= 0) enters box b, 1e30 when it misses it
+            + "float previewBoxEnter( int b, vec3 o, vec3 d ) {\n    vec3 dd = mix( d, vec3( 1e-20 ), lessThan( abs( d ), vec3( 1e-20 ) ) );\n"
+            + "    vec3 t0 = (uPreviewValues[PREVIEW_BOX_AT + 2 * b].xyz - o) / dd, t1 = (uPreviewValues[PREVIEW_BOX_AT + 2 * b + 1].xyz - o) / dd;\n"
+            + "    vec3 tn = min( t0, t1 ), tf = max( t0, t1 );\n    float a = max( max( tn.x, tn.y ), tn.z ), e = min( min( tf.x, tf.y ), tf.z );\n"
+            + "    return a > e || e < 0.0 ? 1e30 : max( a, 0.0 );\n}\n";
+        const member = `bool previewMember( int j, vec3 p ) {\n    if (!previewInBox( j, p )) return false;\n    vec3 q = previewLocal( j, p );\n    int k = PREVIEW_KIND[j], at = PREVIEW_AT[j];\n`
             + used.map( (f, i) => `    if (k == ${String( i )}) return ${f}( q, at );` ).join( "\n" ) + "\n    return false;\n}\n";
-        const hit = `void previewHit( int j, vec3 o, vec3 d ) {\n    int k = PREVIEW_KIND[j], at = PREVIEW_AT[j];\n`
+        const hit = `void previewHit( int j, vec3 o, vec3 d ) {\n    if (previewBoxEnter( j, o, d ) > 1e29) return;\n    int k = PREVIEW_KIND[j], at = PREVIEW_AT[j];\n`
             + used.map( (f, i) => `    if (k == ${String( i )}) { ${hitName.get( f ) ?? ""}( j, at, o, d ); return; }` ).join( "\n" ) + "\n}\n";
         const glsl = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n${GLSL}${table}${member}`
             + `int previewKept( int own, vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = own != j && previewMember( j, p );\n    x[own] = true;\n    bool on = ${expr};\n    x[own] = false;\n    bool off = ${expr};\n`
@@ -770,10 +846,24 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         // point is in the part (every leaf's membership, the whole expression); previewLength: how much of the ray, from
         // its origin on, lies in the part (its hits in order, each span kept when its middle is inside: the volume's rays)
         const trace = `${TRACE_GLSL}${hit}void previewGather( vec3 o, vec3 d ) {\n    hCount = 0;\n    for (int j = 0; j < ${N}; j++) previewHit( j, o, d );\n}\n`
-            + `void previewTrace( vec3 o, vec3 d ) {\n    gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );\n    previewGather( o, d );\n    previewResolve( o, d );\n}\n`
+            + (islands.length < 2
+                ? `void previewTrace( vec3 o, vec3 d ) {\n    gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );\n    previewGather( o, d );\n    previewResolve( o, d );\n}\n`
+                // islands apart: each one's hits gathered and resolved alone, skipped when its box is entered past the
+                // nearest hit found so far; the nearest wins (a ray through many parts never fills the hits' list)
+                : `const int PREVIEW_ISLANDS = ${String( islands.length )};\n`
+                + `const int PREVIEW_ISLAND_START[${String( islands.length + 1 )}] = int[${String( islands.length + 1 )}]( ${islands.reduce( (a, g) => [...a, (a[a.length - 1] ?? 0) + g.length], [0] ).join( ", " )} );\n`
+                + `const int PREVIEW_ISLAND_LEAF[${N}] = int[${N}]( ${islands.flat().join( ", " )} );\n`
+                + `void previewTrace( vec3 o, vec3 d ) {\n    gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );\n`
+                + `    for (int i = 0; i < PREVIEW_ISLANDS; i++) {\n        if (previewBoxEnter( ${N} + i, o, d ) >= gT) continue;\n        hCount = 0;\n`
+                + "        for (int k = PREVIEW_ISLAND_START[i]; k < PREVIEW_ISLAND_START[i + 1]; k++) previewHit( PREVIEW_ISLAND_LEAF[k], o, d );\n"
+                + "        float bt = gT; int bl = gLeaf, bf = gFace; vec3 bn = gN;\n        gT = 1e30;\n        previewResolve( o, d );\n"
+                + "        if (gT > bt) { gT = bt; gLeaf = bl; gFace = bf; gN = bn; }\n    }\n}\n")
             + `bool previewInside( vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = previewMember( j, p );\n    return ${expr};\n}\n`
             + PREVIEW_LENGTH;
-        return { key : "trace " + kinds.join( "," ) + " " + expr, glsl, trace, rows : new Float32Array( rows ), values : new Float32Array( values ), leaves : [] };
+        const all = (rows.length + values.length) / 4;
+        if (all > max) return { key : "trace texture " + kinds.join( "," ) + " " + expr + " " + islands.map( g => g.join( "," ) ).join( ";" ), glsl : textured( glsl, rows.length / 4 ), trace : textured( trace, rows.length / 4 ),
+            rows : new Float32Array( rows ), values : new Float32Array( values ), leaves : [], texture : true };
+        return { key : "trace " + kinds.join( "," ) + " " + expr + " " + islands.map( g => g.join( "," ) ).join( ";" ), glsl, trace, rows : new Float32Array( rows ), values : new Float32Array( values ), leaves : [] };
     }
     for (const l of tree.leaves) {
         const why = Canonical.meshRefusal( l.shape, options.tolerance );

@@ -33,7 +33,15 @@ export interface PreviewLeaf { name : string; meshKey : string; mesh : PreviewMe
  */
 export interface PreviewData { key : string; glsl : string; rows : Float32Array; values : Float32Array; leaves : Array<PreviewLeaf>;
     /** The ray caster's GLSL (`createRayPreview`): `previewTrace`, after `glsl`. */
-    trace? : string }
+    trace? : string;
+    /**
+     * Set when `glsl` reads `rows` then `values` from the float texture `uPreviewData`, `PREVIEW_DATA_WIDTH` texels a
+     * row (nurbs-ts `PreviewPlans`, a plan past the uniforms the device has: a shelf of many parts).
+     */
+    texture? : true }
+
+/** The width of the texture a plan's numbers are read from (`PreviewData.texture`), in texels (nurbs-ts's own). */
+export const PREVIEW_DATA_WIDTH = 1024;
 
 /** How a preview is made. */
 export interface PreviewOptions {
@@ -78,6 +86,8 @@ export type PreviewOutput = "shaded" | "depth" | "normal" | "leaf";
 export interface PreviewLook {
     material : { color : string, roughness : number, metalness : number, clearcoat : number, grain : number } | null;
     paint : ReadonlyArray<{ kind : "band" | "motif", color : string, from : number, to : number, count : number, motif : string, svg? : string }>;
+    /** The box the paint's heights and turns are taken in (its axis's centre, its bottom and top), when not the part's (a piece of a shelf). */
+    box? : { center : [number, number], from : number, to : number };
 }
 
 export interface Preview {

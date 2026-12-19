@@ -587,6 +587,31 @@ export class Graph {
         }
     }
 
+    /**
+     * The preview trees of every output of a graph document at once (the shelf's, #194 and #497), the graph compiled
+     * once: each output's tree as `previewTree` gives it, or why it has none.
+     */
+    public previewTrees( doc : GraphDocument ) : { [output : string] : ModelPreview } {
+        const out : { [output : string] : ModelPreview } = {};
+        const c = Graph.compileAll( doc, {}, [], doc.components ?? {} );
+        const names = Object.keys( doc.outputs ).filter( n => { const f = c.outputs[n]; return f != null && c.features[f] != null; } );
+        for (const n of Object.keys( doc.outputs )) if (!names.includes( n )) out[n] = { unsupported : `the output "${n}" is not a solid`, feature : n };
+        const first = names[0];
+        if (first == null) return out;
+        const model : ModelDocument = { version : 1, parameters : c.parameters, ...(Object.keys( c.sketches ).length > 0 ? { sketches : c.sketches } : {}), features : c.features, output : c.outputs[first] ?? "" };
+        const trees = this.model.previewTrees( model, names.map( n => c.outputs[n] ?? "" ) );
+        names.forEach( ( name, i ) => {
+            const tree = trees[i];
+            if (tree == null) return;
+            if (tree.unsupported == null) {
+                Graph.wholeIntegers( doc, tree.parameters );
+                Graph.lookLeaves( tree.leaves, Graph.looksReached( doc, c.looks, name, tree.parameters ), { ...model, output : c.outputs[name] ?? "" }, tree.parameters );
+            }
+            out[name] = tree;
+        } );
+        return out;
+    }
+
     // The looks on the wires the output really follows. A look passes its solid through, so the compiled model cannot tell
     // which wire a look is on: a switch whose two sides wear two looks of one solid would wear both. The graph's own wires
     // are walked from the output instead, through the side each switch chooses at the parameters' values (both sides when

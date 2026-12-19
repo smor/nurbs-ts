@@ -135,6 +135,8 @@ export interface ModelDocument {
 export interface ModelPreviewLook {
     material : { color : string, roughness : number, metalness : number, clearcoat : number, grain : number } | null;
     paint : Array<{ kind : "band" | "motif", color : string, from : number, to : number, count : number, motif : string, svg? : string }>;
+    /** The box the paint is taken in, when not the part's own (a piece moved onto a shelf): its axis's centre, its bottom and top. */
+    box? : { center : [number, number], from : number, to : number };
 }
 
 /** One operand of a preview: its feature, its shape's formula, where it is placed, and how it looks when a look reaches it. */
@@ -343,12 +345,34 @@ export class Model {
      * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
      */
     public previewTree( given : ModelDocument ) : ModelPreview {
-        let prepared : ReturnType<Model["prepared"]>;
-        Model.previewing = true;
-        try { prepared = this.prepared( given ); } finally { Model.previewing = false; }
-        const { doc, params, num, point } = prepared;
-        const features = doc.features;
-        const leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
+        return this.previewTrees( given, [given.output] )[0] ?? { unsupported : "no output", feature : given.output };
+    }
+
+    /**
+     * The preview trees of several features of one document (a shelf's outputs), the document read once: each as
+     * `previewTree` gives it for that feature as the output.
+     */
+    public previewTrees( given : ModelDocument, outputs : ReadonlyArray<string> ) : Array<ModelPreview> {
+        const prepare = ( d : ModelDocument ) => {
+            Model.previewing = true;
+            try { return this.prepared( d ); } finally { Model.previewing = false; }
+        };
+        // several outputs: the document prepared once, for a union of them all (every sketch solved once, every feature
+        // they reach kept), and each output resolved through its switches alone (`choose` from that output, which only
+        // walks what it reaches); an output that resolves to a feature the preparation renamed is prepared on its own
+        let union = "outputs";
+        while (given.features[union] != null) union += "_";
+        const merged = outputs.length > 1 ? prepare( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union } ) : null;
+        let { doc, params, num, point } = merged ?? prepare( { ...given, output : outputs[0] ?? given.output } );
+        let features = doc.features;
+        const resolved = ( asked : string ) : string => {
+            if (merged == null) return doc.output;
+            const to = Model.choose( { ...given, output : asked }, merged.params ).output;
+            if (merged.doc.features[to] != null) { ({ doc, params, num, point } = merged); features = doc.features; return to; }
+            ({ doc, params, num, point } = prepare( { ...given, output : asked } )); features = doc.features;
+            return doc.output;
+        };
+        let leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
         class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
         const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
         // a feature's form; what refuses it is reported as `evaluate` reports it (`Model.failure`)
@@ -487,17 +511,23 @@ export class Model {
                     throw new Unsupported( `a ${f.type} has no formula for a preview yet`, id );
             }
         };
-        try {
-            const whole = walk( doc.output, Canonical.IDENTITY, [] );
-            for (const l of leaves) {
-                if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${doc.output}"; place a copy with a transform` );
-                names.add( l.name );
+        return outputs.map( (asked, i) : ModelPreview => {
+            leaves = []; names = new Set<string>();
+            try {
+                const output = i == 0 && merged == null ? doc.output : resolved( asked );
+                const whole = walk( output, Canonical.IDENTITY, [] );
+                for (const l of leaves) {
+                    if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${asked}"; place a copy with a transform` );
+                    names.add( l.name );
+                }
+                return { leaves : leaves, form : whole, parameters : { ...params } };
+            } catch (e) {
+                if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
+                // (of several outputs, one that cannot be read, or is switched off, is said for that output alone)
+                if (merged != null) return { unsupported : e instanceof Error ? e.message : String( e ), feature : asked };
+                throw e;
             }
-            return { leaves : leaves, form : whole, parameters : { ...params } };
-        } catch (e) {
-            if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
-            throw e;
-        }
+        } );
     }
 
     // Regenerates a document. The model keeps what it built, so evaluating an edited document rebuilds only what

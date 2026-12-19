@@ -187,9 +187,10 @@ function evaluate( task : QualityTask = "editing" ) {
     // (the scenes the page holds: the engine attaches only the ones whose fingerprint differs, #315)
     // The 3D view asks for no view mesh: the GPU preview is what it draws, and the analysis mesh under it is enough to
     // pick faces by (and to draw a part the preview cannot). The shelf, which has no preview, keeps its view meshes.
-    const meshless = !SHELF && gpu?.drawable() === true;
+    // (the shelf too, the exact view's experiment: drawn by rays, its outputs need no mesh either)
+    const meshless = gpu?.drawable() === true;
     shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF,
-        have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ), task, ...(SHELF ? {} : { quality : meshless ? NO_MESH : NO_VIEW_MESH }) } );
+        have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ), task, ...(meshless ? { quality : NO_MESH } : SHELF ? {} : { quality : NO_VIEW_MESH }) } );
     sent.set( seq, JSON.stringify( DOC ) );
     for (const k of sent.keys()) if (k < seq - 20) sent.delete( k );
     // (a part with no mesh is framed from its preview tree at once; one drawn from its mesh, when the mesh arrives)
@@ -661,6 +662,15 @@ const shelfSpec = () : ShelfSpec | null => {
     const s = DOC.view?.shelf as ShelfSpec | undefined;
     return s != null && Array.isArray( s.rows ) && Array.isArray( s.columns ) && typeof s.place == "object" ? s : null;
 };
+// the shelf's labels: periods on the left of their rows, forms above their columns; a row's label ends at its anchor,
+// left of the first column, so it covers no piece
+const shelfLabels = ( L : ShelfLayout ) : Array<DrawLabel> => {
+    const labels : Array<DrawLabel> = [];
+    const pad = Math.max( 10, 0.04 * L.size[0] );
+    for (const r of L.rows) if (r.label) labels.push( { text : r.label, ...(r.note ? { note : r.note } : {}), className : "shelf-label row", at : [-pad, 0, r.z + r.height / 2], anchor : "end" } );
+    for (const c of L.columns) if (c.label) labels.push( { text : c.label, className : "shelf-label col", at : [c.x + c.width / 2, 0, pad * 0.6], anchor : "center" } );
+    return labels;
+};
 // what a face without a material wears: the view's own colour
 const plainLook = () => ({ color : getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf", roughness : 0.45, metalness : 0.15 });
 // the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from
@@ -689,7 +699,11 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
             if (e.buttons != 0) return;
             // while the GPU preview is the view, the face under the pointer is found by one ray against the part it draws,
             // with no mesh: always the part shown, built or not
-            if (gpu?.shown() === true) { hover.current( gpu.pick( e.clientX, e.clientY ), e.clientX, e.clientY, "face" ); return; }
+            if (gpu?.shown() === true) {
+                if (onShelf.current) hover.current( gpu.piece( e.clientX, e.clientY ), e.clientX, e.clientY, "piece" );
+                else hover.current( gpu.pick( e.clientX, e.clientY ), e.clientX, e.clientY, "face" );
+                return;
+            }
             const h = draw.pick( e.clientX, e.clientY );
             const value = h?.kind == "preview" ? h.value as GraphValue : undefined;
             hover.current( h == null ? null : h.kind == "preview" ? value!.name : h.name, e.clientX, e.clientY, h?.kind ?? (onShelf.current ? "piece" : "face"), value );
@@ -715,7 +729,8 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         three.current = { draw, pieces : new Map(), setPreviews };
         // the GPU preview, laid over this drawing and drawn from its camera (made on the first slow gesture)
         gpu = createGpuPreview( { draw, host : el, doc : evalDoc, output : () => { const s = shownNode(); return s == "" ? undefined : solidRef( s ); },
-            color : () => plainLook().color, onShown : v => gpuShownListener( v ), onRefused : r => gpuRefusedListener( r ), onMeasure : v => gpuMeasureListener( v ) } );
+            color : () => plainLook().color, onShown : v => gpuShownListener( v ), onRefused : r => gpuRefusedListener( r ), onMeasure : v => gpuMeasureListener( v ),
+            shelf : () => SHELF ? { spec : shelfSpec() } : null, onShelfLayout : L => { draw.labels( shelfLabels( L ) ); draw.render(); } } );
         return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; draw.dispose(); };
     }, [] );
     // frames the solid (from the front right and above) or the shelf (from the front)
@@ -771,13 +786,8 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         for (const name of drawnNames) { const b = boxOf( t.pieces.get( name )! ); if (b != null) boxes[name] = b; }
         const L : ShelfLayout = Shelf.layout( boxes, shelfSpec() );
         for (const name of drawnNames) { const m = L.move[name]; if (m != null && boxes[name] != null) t.draw.placePiece( name, [m[0], m[1], m[2]] ); }
-        // labels: periods on the left of their rows, forms above their columns; a row's label ends at its anchor, left of
-        // the first column, so it covers no piece
-        const labels : Array<DrawLabel> = [];
-        const pad = Math.max( 10, 0.04 * L.size[0] );
-        for (const r of L.rows) if (r.label) labels.push( { text : r.label, ...(r.note ? { note : r.note } : {}), className : "shelf-label row", at : [-pad, 0, r.z + r.height / 2], anchor : "end" } );
-        for (const c of L.columns) if (c.label) labels.push( { text : c.label, className : "shelf-label col", at : [c.x + c.width / 2, 0, pad * 0.6], anchor : "center" } );
-        t.draw.labels( labels );
+        // (drawn by rays, the shelf's labels follow the preview's layout: editor/gpuPreview.ts onShelfLayout)
+        if (drawnNames.length > 0) t.draw.labels( shelfLabels( L ) );
         if (fitAt > 0 && (result?.seq ?? 0) >= fitAt && result?.shelf) { fitAt = 0; fit( t.draw, "shelf" ); }
         else if (drawnNames.length == 1 && fitAt > 0) fit( t.draw, "shelf" );
         t.draw.render();
@@ -939,13 +949,14 @@ function App() {
     const dragRef = useRef<End | null>( null );
     const [hovered, setHovered] = useState<{ name : string, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue } | null>( null );
     // the shelf is on for a document that lays one out, and can be turned on for any document with outputs
-    const setShelf = ( on : boolean ) => { SHELF = on; busy = false; setShelfMode( on ); if (on) gpu?.cancel(); else { gpu?.show(); setHovered( null ); } };
+    // (the shelf is drawn by rays too, the exact view's experiment: the preview starts again, for the shelf or the solid)
+    const setShelf = ( on : boolean ) => { SHELF = on; busy = false; setShelfMode( on ); gpu?.cancel(); gpu?.show(); setHovered( null ); };
     const flow = useReactFlow();
     const file = useRef<HTMLInputElement>( null );
     // every edit of the document goes through changed (or reload, for a whole new document), which records an undo step
     // (a preview that stays on the view after a drag is drawn again at the new values, and the readouts wait for their build)
     const changed = ( key? : string ) => { setTick( x => x + 1 ); setEdges( toEdges() ); setNodes( ns => ns.map( n => ({ ...n, data : {} }) ) ); record( key ?? null ); afterChange(); evaluate(); };
-    const afterChange = () => { if (SHELF) return; gpu?.show(); setAwaiting( true ); };
+    const afterChange = () => { gpu?.show(); setAwaiting( true ); };
     const reload = ( fit = true ) => {
         // the preview is drawn from the new document (another one, or an undo or a redo), and the readouts wait for its build
         if (fit) gpu?.cancel(); setHolding( false );
@@ -1138,15 +1149,14 @@ function App() {
         // (the gesture's own mode decides, not `pacing.live` now: a quick result arriving mid-gesture must not freeze the preview)
         preview : ( id, k, v ) => { setValue( id, k, v ); if (gpu?.dragging() === true) gpu.change(); else if (pacing.live) evaluate( "moving" ); },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
-        // a gesture whose rebuild waits for its release: the GPU preview is drawn while it lasts (not on the shelf, which
-        // shows every output). Once released, the commit's evaluation replaces it; a gesture that changed nothing sends
+        // a gesture whose rebuild waits for its release: the GPU preview is drawn while it lasts (on the shelf too, every
+        // output by rays). Once released, the commit's evaluation replaces it; a gesture that changed nothing sends
         // none, and takes it off at once
         holding : on => {
             setHolding( on );
-            if (on) { if (!SHELF) { gpu?.begin(); setAwaiting( true ); } return; }
-            // released on every end, also once the shelf opened mid-gesture, so the preview never stays in its drag state
+            if (on) { gpu?.begin(); setAwaiting( true ); return; }
+            // released on every end, so the preview never stays in its drag state
             gpu?.release();
-            if (SHELF) { gpu?.cancel(); return; }
             // a gesture that changed nothing sends no build: nothing to wait for
             queueMicrotask( () => { if (!busy && !pending) setAwaiting( false ); } );
         },

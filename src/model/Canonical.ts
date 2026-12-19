@@ -707,6 +707,59 @@ function ears( p : Array<Pair> ) : Array<Triple> {
 }
 
 /**
+ * A box that holds a shape, in its own frame (before its leaf's matrix): a cylinder's from its ends and radius, a
+ * prism's, an extrusion's and a revolution's from their outline's points (a curve with positive weights stays in its
+ * control points' hull), a tube's from its spine's points and its radius. It may be larger than the shape, never smaller.
+ */
+function box( s : CanonicalShape ) : { min : Triple, max : Triple } {
+    const xyz = [0, 1, 2] as const;
+    switch (s.kind) {
+        case "box": return { min : [s.min[0], s.min[1], s.min[2]], max : [s.max[0], s.max[1], s.max[2]] };
+        case "cylinder": {
+            // a cap's circle reaches r sqrt(1 - a_i^2) along axis i, a the axis's direction (none along the axis itself)
+            const d = xyz.map( i => s.to[i] - s.from[i] ), len = Math.hypot( d[0] ?? 0, d[1] ?? 0, d[2] ?? 0 ) || 1;
+            const e = d.map( v => s.radius * Math.sqrt( Math.max( 0, 1 - (v / len) * (v / len) ) ) );
+            return { min : xyz.map( i => Math.min( s.from[i], s.to[i] ) - (e[i] ?? 0) ) as Triple, max : xyz.map( i => Math.max( s.from[i], s.to[i] ) + (e[i] ?? 0) ) as Triple };
+        }
+        case "cone": { const r = Math.max( s.radius, s.top ); return { min : [-r, -r, 0], max : [r, r, s.height] }; }
+        case "prism": {
+            const xs = s.outline.map( p => p[0] ), ys = s.outline.map( p => p[1] );
+            return { min : [Math.min( ...xs ), Math.min( ...ys ), 0], max : [Math.max( ...xs ), Math.max( ...ys ), s.height] };
+        }
+        case "tube": {
+            const pts = s.spine.controlPoints.map( hp => xyz.map( i => (hp[i] ?? 0) / (hp[3] ?? 1) ) );
+            return { min : xyz.map( i => Math.min( ...pts.map( p => p[i] ?? 0 ) ) - s.radius ) as Triple, max : xyz.map( i => Math.max( ...pts.map( p => p[i] ?? 0 ) ) + s.radius ) as Triple };
+        }
+        case "extrusion": {
+            const pts = s.pieces.flatMap( p => p.curve.controlPoints.map( hp => [(hp[0] ?? 0) / (hp[3] ?? 1), (hp[1] ?? 0) / (hp[3] ?? 1)] ) );
+            return { min : [Math.min( ...pts.map( p => p[0] ?? 0 ) ), Math.min( ...pts.map( p => p[1] ?? 0 ) ), s.z0], max : [Math.max( ...pts.map( p => p[0] ?? 0 ) ), Math.max( ...pts.map( p => p[1] ?? 0 ) ), s.z1] };
+        }
+        case "revolution": {
+            const pts = s.pieces.flatMap( p => p.curve.controlPoints.map( hp => [(hp[0] ?? 0) / (hp[3] ?? 1), (hp[1] ?? 0) / (hp[3] ?? 1)] ) );
+            const r = Math.max( ...pts.map( p => Math.abs( p[0] ?? 0 ) ) );
+            return { min : [-r, -r, Math.min( ...pts.map( p => p[1] ?? 0 ) )], max : [r, r, Math.max( ...pts.map( p => p[1] ?? 0 ) )] };
+        }
+        case "polyhedron": {
+            const pts = s.faces.flatMap( f => f.points );
+            return { min : xyz.map( k => Math.min( ...pts.map( p => p[k] ) ) ) as Triple, max : xyz.map( k => Math.max( ...pts.map( p => p[k] ) ) ) as Triple };
+        }
+    }
+}
+
+/** The box that holds a box placed by an affine map (its eight corners mapped). */
+function placedBox( m : Affine, b : { min : Triple, max : Triple } ) : { min : Triple, max : Triple } {
+    const min : Triple = [Infinity, Infinity, Infinity], max : Triple = [-Infinity, -Infinity, -Infinity];
+    for (let c = 0; c < 8; c++) {
+        const p = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]] as const;
+        for (let i = 0; i < 3; i++) {
+            const r = m[i as 0 | 1 | 2], v = r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3];
+            min[i] = Math.min( min[i] ?? v, v ); max[i] = Math.max( max[i] ?? v, v );
+        }
+    }
+    return { min, max };
+}
+
+/**
  * Membership of the canonical solids by formula, and the rule a preview keeps a fragment by (#497). A fragment of
  * operand i at a point p is on the result's boundary when the Boolean expression changes as i's own bit flips, the
  * other bits being "p is inside operand j" (the classification of `BrepBoolean`, per point instead of per region).
@@ -714,4 +767,4 @@ function ears( p : Array<Pair> ) : Array<Triple> {
  * shapes", ACM Transactions on Graphics 24(3), 2005; J. Rossignac, I. Fudos, A. Vasilakis, "Direct rendering of
  * Boolean combinations of self-trimmed surfaces", Computer-Aided Design 45(2), 2013.
  */
-export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh, meshRefusal } );
+export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh, meshRefusal, box, placedBox } );

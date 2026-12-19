@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { LOOK_FUNCTIONS, motifKind } from "./Looks.js";
 import { svgAtlasTexture } from "./SvgMotifs.js";
+import { PREVIEW_DATA_WIDTH } from "./Preview.js";
 import type { Preview, PreviewCamera, PreviewData, PreviewLook, PreviewOptions, PreviewOutput } from "./Preview.js";
 
 const OUTPUTS : Array<PreviewOutput> = ["shaded", "depth", "normal", "leaf"];
@@ -20,9 +21,10 @@ const GRID_SIZE = 200, GRID_CELL = 10, GRID_GREY = "0.533", GRID_OPACITY = "0.18
 // the paint layers a leaf may wear (as the exact view's `Looks.MAX_LAYERS`), and the motifs by number (`Looks.MOTIFS`)
 const LOOK_LAYERS = 8;
 // the texture of the leaves' looks: a column per leaf; row 0 its material's colour (sRGB, alpha 1 when it has a material),
-// row 1 its roughness, metalness, clear coat and grain, row 2 its number of paint layers, then two rows per layer: its
-// colour and motif, and its span (from, to, repeats)
-const LOOK_ROWS = 3 + 2 * LOOK_LAYERS;
+// row 1 its roughness, metalness, clear coat and grain, row 2 its number of paint layers, row 3 the box its paint is
+// taken in (its axis's centre x y, its bottom and top), then two rows per layer: its colour and motif, and its span
+// (from, to, repeats)
+const LOOK_ROWS = 4 + 2 * LOOK_LAYERS;
 // read exactly: floats, no filtering, no mipmaps, no colour conversion
 const lookTexture = ( data : Float32Array, n : number ) : THREE.DataTexture => {
     const t = new THREE.DataTexture( data, n, LOOK_ROWS, THREE.RGBAFormat, THREE.FloatType );
@@ -50,7 +52,6 @@ vec3 lookShade( int leaf, vec3 p, vec3 n, vec3 v ) { return uColor; }
 const GLSL_LOOKS = `
 uniform sampler2D uLooks;
 uniform int uLookCount;
-uniform vec4 uLookBox;
 vec4 lookRow( int leaf, int row ) { return texelFetch( uLooks, ivec2( leaf, row ), 0 ); }
 bool lookHas( int leaf ) {
     if (leaf < 0 || leaf >= uLookCount) return false;
@@ -83,8 +84,9 @@ vec3 lookShade( int leaf, vec3 p, vec3 n, vec3 v ) {
     bool own = m.a > 0.5;
     vec3 base = own ? m.rgb : uColor;
     float rough = own ? q.x : 0.45, metal = own ? q.y : 0.15, coat = own ? q.z : 0.0, grain = own ? q.w : 0.0;
-    float h = ( p.z - uLookBox.z ) / max( uLookBox.w - uLookBox.z, 1e-6 );
-    float a = atan( p.y - uLookBox.y, p.x - uLookBox.x ) / 6.2831853 + 0.5;
+    vec4 box = lookRow( leaf, 3 );
+    float h = ( p.z - box.z ) / max( box.w - box.z, 1e-6 );
+    float a = atan( p.y - box.y, p.x - box.x ) / 6.2831853 + 0.5;
     if (grain > 0.0) {
         float g = lookNoise( p * 1.7 ) * 0.6 + lookNoise( p * 6.0 ) * 0.4;
         base *= 1.0 - grain * 0.35 * ( g - 0.5 ) - grain * 0.25 * step( 0.92, lookHash( floor( p * 3.0 ) ) );
@@ -93,7 +95,7 @@ vec3 lookShade( int leaf, vec3 p, vec3 n, vec3 v ) {
     int layers = int( lookRow( leaf, 2 ).x + 0.5 );
     for (int i = 0; i < ${String( LOOK_LAYERS )}; i++) {
         if (i >= layers) break;
-        vec4 c = lookRow( leaf, 3 + 2 * i ), s = lookRow( leaf, 4 + 2 * i );
+        vec4 c = lookRow( leaf, 4 + 2 * i ), s = lookRow( leaf, 5 + 2 * i );
         float f = s.x <= 0.001 ? -1.0 : s.x, t = s.y >= 0.999 ? 2.0 : s.y;
         if (h < f || h > t) continue;
         float cover = lookCover( int( c.a + 0.5 ), fract( a * s.z ), clamp( ( h - s.x ) / max( s.y - s.x, 1e-6 ), 0.0, 1.0 ) );
@@ -311,7 +313,7 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
         uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 },
         uGrid : { value : options.grid === true ? 1 : 0 },
         uSvgMotifs : { value : svgAtlas.texture },
-        uLooks : { value : lookTexture( new Float32Array( 4 * LOOK_ROWS ), 1 ) }, uLookCount : { value : 0 }, uLookBox : { value : new THREE.Vector4( 0, 0, 0, 1 ) },
+        uLooks : { value : lookTexture( new Float32Array( 4 * LOOK_ROWS ), 1 ) }, uLookCount : { value : 0 },
     };
     // whether any leaf has a look: only then is the looks' shading in the program (a program without it compiles sooner)
     let lookKey = "", looked = false, redraw : (() => void) | null = null;
@@ -324,7 +326,23 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
     let mesh : THREE.Mesh | null = null, material : THREE.RawShaderMaterial | null = null, key : string | null = null;
     // each shader has its own plan numbers (the others' uniforms are shared): the one drawn keeps its plan while the next
     // compiles (`PreviewOptions.compileInBackground`), and they never read each other's layout
-    type Own = { uPreviewRows : { value : Float32Array }, uPreviewValues : { value : Float32Array } };
+    type Own = { uPreviewRows : { value : Float32Array }, uPreviewValues : { value : Float32Array }, uPreviewData : { value : THREE.DataTexture | null } };
+    // a plan's numbers as a texture (`PreviewData.texture`): rows then values, PREVIEW_DATA_WIDTH texels a row, read exactly
+    const dataTexture = ( data : PreviewData ) : THREE.DataTexture | null => {
+        if (data.texture !== true) return null;
+        const n = (data.rows.length + data.values.length) / 4, h = Math.max( 1, Math.ceil( n / PREVIEW_DATA_WIDTH ) );
+        const all = new Float32Array( 4 * PREVIEW_DATA_WIDTH * h );
+        all.set( data.rows, 0 ); all.set( data.values, data.rows.length );
+        const t = new THREE.DataTexture( all, PREVIEW_DATA_WIDTH, h, THREE.RGBAFormat, THREE.FloatType );
+        t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
+        t.needsUpdate = true;
+        return t;
+    };
+    const setOwn = ( o : Own, data : PreviewData ) => {
+        o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values;
+        o.uPreviewData.value?.dispose();
+        o.uPreviewData.value = dataTexture( data );
+    };
     let own : Own | null = null;
     let pending : { key : string, mesh : THREE.Mesh, material : THREE.RawShaderMaterial, own : Own, done : Promise<void> } | null = null;
     const swap = ( m : THREE.Mesh, mat : THREE.RawShaderMaterial, o : Own, k : string ) => {
@@ -356,15 +374,15 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
             const dataKey = data.key + (looked ? "+looks" : "");
             if (dataKey == key && own != null) {
                 if (pending != null) { pending.material.dispose(); pending = null; }
-                own.uPreviewRows.value = data.rows; own.uPreviewValues.value = data.values;
+                setOwn( own, data );
                 return "uniforms";
             }
             // the tree whose shader is compiling: its numbers, for when it is ready
             if (pending != null && dataKey == pending.key) {
-                pending.own.uPreviewRows.value = data.rows; pending.own.uPreviewValues.value = data.values;
+                setOwn( pending.own, data );
                 return "program";
             }
-            const o : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
+            const o : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values }, uPreviewData : { value : dataTexture( data ) } };
             const mat = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : fragment( data.glsl, data.trace, looked ), uniforms : { ...uniforms, ...o }, depthTest : false, depthWrite : false } );
             const m = new THREE.Mesh( geometry, mat );
             m.frustumCulled = false;
@@ -404,8 +422,7 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
         dim( value : number ) { uniforms.uDim.value = value; },
         looks( list : ReadonlyArray<PreviewLook | null>, box : { center : [number, number], from : number, to : number }, changed? : () => void ) {
             redraw = changed ?? null;
-            uniforms.uLookBox.value.set( box.center[0], box.center[1], box.from, box.to );
-            const k = JSON.stringify( list );
+            const k = JSON.stringify( [list, box] );
             if (k == lookKey) return;
             lookKey = k;
             looked = list.some( l => l != null );
@@ -417,9 +434,11 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
                 if (m != null) { put( i, 0, [...rgbOf( m.color ), 1] ); put( i, 1, [m.roughness, m.metalness, m.clearcoat, m.grain] ); }
                 const layers = look.paint.slice( -LOOK_LAYERS );
                 put( i, 2, [layers.length, 0, 0, 0] );
+                const b = look.box ?? box;
+                put( i, 3, [b.center[0], b.center[1], b.from, b.to] );
                 layers.forEach( ( l, j ) => {
-                    put( i, 3 + 2 * j, [...rgbOf( l.color ), l.kind == "band" ? 0 : motifKind( l.motif, l.svg )] );
-                    put( i, 4 + 2 * j, [l.from, l.to, Math.max( 1, Math.round( l.count ) ), 0] );
+                    put( i, 4 + 2 * j, [...rgbOf( l.color ), l.kind == "band" ? 0 : motifKind( l.motif, l.svg )] );
+                    put( i, 5 + 2 * j, [l.from, l.to, Math.max( 1, Math.round( l.count ) ), 0] );
                 } );
             } );
             uniforms.uLooks.value.dispose();

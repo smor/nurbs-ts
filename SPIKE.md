@@ -9,8 +9,13 @@
    - the debug hook `window.__pickBoth` is still in;
    - looks are drawn by rays (materials, grain, bands and friezes, as `Looks.ts` places them), but lit by an analytic
      sky, not the exact view's room environment, and placed in the operands' box, not the built part's; an SVG motif
-     (8 at most) is drawn by the browser into an atlas, and the exact view shows one at its next picture; a shelf of
-     several outputs is not drawn by rays (the pottery shows its meshes, 74 s to build).
+     (8 at most) is drawn by the browser into an atlas, and the exact view shows one at its next picture;
+   - a shelf is drawn by rays as one tree: every output in the place `Shelf.layout` gives it from its preview tree's box
+     (a box from the control points, so a column may be a little wider than the meshes' layout made it), its numbers
+     read from a float texture once they pass the uniforms (the pottery: 73 revolutions, about 23,000 vec4), each ray
+     tracing only the islands its path enters; the pottery's first picture comes 3.5 to 4.5 s after it is opened, of
+     which about 3 s solve its 73 sketches on the page's thread (a later edit's trees take 16 ms); no volume is measured
+     on the shelf.
 4. **What is still unclear:**
    - how to land it in safe pieces;
    - what still needs a mesh (STL export, the verdict);

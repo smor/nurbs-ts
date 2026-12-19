@@ -12,8 +12,9 @@
 // not touched), and hands the plan to the preview, which sets uniforms alone while the tree keeps its shape.
 import { createRayPreview } from "@nurbs-ts/draw-three";
 import type { Drawing, Preview } from "@nurbs-ts/draw-three";
-import { Graph, PreviewPlans } from "../src/index.js";
+import { Graph, PreviewPlans, Shelf } from "../src/index.js";
 import type { GraphDocument, PreviewPlan, ModelPreview, CanonicalForm, CanonicalShape } from "../src/index.js";
+import type { ShelfSpec, ShelfLayout } from "./shelf.js";
 import { FOV, fitCamera } from "./fit.js";
 
 type Box = { min : [number, number, number], max : [number, number, number] } | null;
@@ -130,6 +131,8 @@ export interface GpuPreview {
     drawable() : boolean;
     /** Frames the drawing's camera on the part from its preview tree (no mesh); false when there is none. */
     fit() : boolean;
+    /** On the shelf, the output whose piece is under the pointer (client coordinates), found by one ray; null off every piece. */
+    piece( clientX : number, clientY : number ) : string | null;
     /** Nothing is lit up on the preview any more. */
     unlight() : void;
     /** Whether the preview is on the view now. */
@@ -150,6 +153,43 @@ export interface GpuPreviewHost {
     onRefused( reason : string ) : void;
     /** The part's volume in mm³, measured by rays from the plan just drawn (null when it cannot be measured). */
     onMeasure?( volume : number | null ) : void;
+    /** On the shelf: where the document puts its outputs (null for a grid); null when one solid is shown. */
+    shelf?() : { spec : ShelfSpec | null } | null;
+    /** On the shelf, where its pieces and labels are, laid out from the pieces' preview trees (each new plan's). */
+    onShelfLayout?( layout : ShelfLayout ) : void;
+}
+
+/**
+ * The shelf as one preview tree (#194, #497): every output's tree, moved where the shelf puts it (`Shelf.layout`, from
+ * each tree's box), its leaves one after the other and their forms under one union; each leaf's paint taken in its own
+ * piece's box. With, for each leaf, the output it is a piece of.
+ */
+function shelfTree( trees : { [output : string] : ModelPreview }, spec : ShelfSpec | null ) : { tree : ModelPreview, outputs : Array<string>, layout? : ShelfLayout } {
+    const boxes : { [output : string] : NonNullable<Box> } = {};
+    for (const [name, t] of Object.entries( trees )) {
+        if (t.unsupported != null) return { tree : { unsupported : `${name}: ${t.unsupported}`, feature : t.feature }, outputs : [] };
+        const b = treeBox( t );
+        if (b != null) boxes[name] = b;
+    }
+    const L = Shelf.layout( boxes, spec );
+    const leaves : Extract<ModelPreview, { leaves : unknown }>["leaves"] = [], forms : Array<CanonicalForm> = [], outputs : Array<string> = [];
+    let parameters : { [name : string] : number } = {};
+    const shift = ( f : CanonicalForm, by : number ) : CanonicalForm => typeof f == "number" ? f + by : { op : f.op, of : f.of.map( g => shift( g, by ) ) };
+    for (const name of Object.keys( boxes )) {
+        const t = trees[name], m = L.move[name], b = boxes[name];
+        if (t == null || t.unsupported != null || m == null || b == null) continue;
+        const at = leaves.length;
+        for (const l of t.leaves) {
+            const matrix = l.matrix.map( (r, i) => [r[0], r[1], r[2], r[3] + m[i]!] ) as typeof l.matrix;
+            const box = { center : [(b.min[0] + b.max[0]) / 2 + m[0], (b.min[1] + b.max[1]) / 2 + m[1]] as [number, number], from : b.min[2] + m[2], to : b.max[2] + m[2] };
+            leaves.push( { ...l, matrix, ...(l.look != null ? { look : { ...l.look, box } } : {}) } );
+            outputs.push( name );
+        }
+        forms.push( shift( t.form, at ) );
+        parameters = { ...parameters, ...t.parameters };
+    }
+    if (forms.length == 0) return { tree : { unsupported : "the shelf has no piece to draw", feature : "" }, outputs };
+    return { tree : { leaves, form : forms.length == 1 ? forms[0]! : { op : "union", of : forms }, parameters }, outputs, layout : L };
 }
 
 // the colour behind the view: the first ancestor's background that is not transparent (the preview's canvas is opaque)
@@ -186,7 +226,9 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         const c = document.createElement( "canvas" );
         c.className = "gpu-preview";
         c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none";
-        h.host.appendChild( c );
+        // just over the drawing's own canvas, under what the drawing lays over it (the shelf's labels) and the view's buttons
+        const under = h.host.querySelector( "canvas" );
+        if (under != null) under.after( c ); else h.host.appendChild( c );
         // a lost context draws nothing: the overlay comes off at once and the exact view shows; once restored, the
         // current plan is drawn again before the overlay comes back (tick shows it after a fresh draw)
         c.addEventListener( "webglcontextlost", e => { e.preventDefault(); lost = true; camera = ""; show( false ); } );
@@ -204,13 +246,22 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
     // the plan of the document as it is now, or why there is none
     // the tree of the plan drawn: it names the faces a ray finds
     let drawnTree : ReturnType<Graph["previewTree"]> | null = null, planned : ReturnType<Graph["previewTree"]> | null = null, lit = "";
+    // on the shelf, the output each leaf of the tree drawn is a piece of
+    let drawnOutputs : Array<string> = [], plannedOutputs : Array<string> = [];
+    // the tree of the document as it is now: its output's, or on the shelf every output's in its place
+    const treeNow = () : { tree : ModelPreview, outputs : Array<string>, layout? : ShelfLayout } => {
+        const shelf = h.shelf?.() ?? null;
+        if (shelf == null) return { tree : graph.previewTree( h.doc(), { output : h.output() } ), outputs : [] };
+        return shelfTree( graph.previewTrees( h.doc() ), shelf.spec );
+    };
     const planNow = ( v : Preview ) : PreviewPlan | string => {
-        let tree;
-        try { tree = graph.previewTree( h.doc(), { output : h.output() } ); }
+        let tree, outputs : Array<string>, layout : ShelfLayout | undefined;
+        try { ({ tree, outputs, layout } = treeNow()); }
         catch (e) { return `the exact part would be refused at these values: ${e instanceof Error ? e.message : String( e )}`; }
-        const next = PreviewPlans.plan( tree, { tolerance : PREVIEW_TOLERANCE, previous : plan ?? undefined, maxVectors : v.uniformVectors() - OWN_VECTORS, trace : true } );
+        const next = PreviewPlans.plan( tree, { tolerance : PREVIEW_TOLERANCE, previous : plan ?? undefined, maxVectors : v.uniformVectors() - OWN_VECTORS, trace : true, dataTexture : true } );
         if (next.unsupported != null) return next.feature != null ? `${next.unsupported} (${next.feature})` : next.unsupported;
-        planned = tree;
+        planned = tree; plannedOutputs = outputs;
+        if (layout != null) h.onShelfLayout?.( layout );
         return next;
     };
     // one frame: a new plan when a value changed, and the drawing's camera when it moved (the pointer turns the view under the preview)
@@ -235,7 +286,7 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
                         () => { camera = ""; loop(); } );
                 }
                 if (v.update( p ) == "program") h.onMeasure?.( null );
-                plan = p; drawnTree = planned; draw = true;
+                plan = p; drawnTree = planned; drawnOutputs = plannedOutputs; draw = true;
                 const wait = v.ready?.() ?? null;
                 if (wait != null) {
                     show( false );
@@ -243,7 +294,7 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
                 }
                 const b = drawnTree == null ? null : treeBox( drawnTree );
                 const asked = ++measures;
-                if (b == null || v.volume == null) h.onMeasure?.( null );
+                if (b == null || v.volume == null || drawnOutputs.length > 0) h.onMeasure?.( null );
                 else void v.volume( b.min, b.max, state == "drag" ? VOLUME_GRID_MOVING : VOLUME_GRID ).then( x => { if (asked == measures) h.onMeasure?.( x ); }, () => { if (asked == measures) h.onMeasure?.( null ); } );
             }
         }
@@ -297,23 +348,29 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         drawable() {
             if (failed) return false;
             try {
-                const tree = graph.previewTree( h.doc(), { output : h.output() } );
+                const { tree } = treeNow();
                 if (tree.unsupported != null) return false;
-                const p = PreviewPlans.plan( tree, { tolerance : PREVIEW_TOLERANCE, trace : true, maxVectors : view != null ? view.uniformVectors() - OWN_VECTORS : undefined } );
+                const p = PreviewPlans.plan( tree, { tolerance : PREVIEW_TOLERANCE, trace : true, dataTexture : true, maxVectors : view != null ? view.uniformVectors() - OWN_VECTORS : undefined } );
                 return p.unsupported == null;
             } catch { return false; }
         },
         fit() {
             let b : Box = null;
-            try { b = treeBox( graph.previewTree( h.doc(), { output : h.output() } ) ); } catch { return false; }
+            const onShelf = h.shelf?.() != null;
+            try { b = treeBox( treeNow().tree ); } catch { return false; }
             if (b == null || h.host.clientWidth == 0) return false;
             const c : [number, number, number] = [0, 1, 2].map( i => (b.min[i]! + b.max[i]!) / 2 ) as [number, number, number];
             const radius = Math.hypot( b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2] ) / 2;
             if (!(radius > 0)) return false;
-            h.draw.camera( fitCamera( { center : c, radius }, h.draw.aspect(), false ) );
+            h.draw.camera( fitCamera( { center : c, radius }, h.draw.aspect(), onShelf ) );
             camera = "";
             if (on) loop();
             return true;
+        },
+        piece( x : number, y : number ) {
+            if (!on || view?.pick == null || canvas == null || drawnOutputs.length == 0) return null;
+            const r = canvas.getBoundingClientRect(), hit = view.pick( x - r.left, y - r.top );
+            return hit == null ? null : drawnOutputs[hit.leaf] ?? null;
         },
         unlight() { if (lit == "") return; lit = ""; view?.highlight?.( -1, -1 ); camera = ""; if (on) loop(); },
         shown() { return on; },
