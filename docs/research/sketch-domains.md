@@ -12,12 +12,13 @@ here is built yet.
    Meiden's "intended solution", Hidalgo and Joan-Arinyo's "domain for a fixed index" and Hoffmann and Kim's "reached
    by continuous change". A value outside it is a named error that says which limit was crossed. It is never clamped.
 2. **One gap must be closed first.** Today the solver does not record every branch. In the owner's own example, a
-   triangle drawn with its far corner close (the obtuse case) lands on the other solution without any error at 128 of
-   3,649 sampled settings (section 5.1). The sign that tells the two apart, whether the angle at C is acute, is not
-   among the signs the sketch records. Every source names it.
+   triangle drawn with C near B (the angle at C obtuse) lands on the other solution without any error at 128 of 3,649
+   sampled settings (section 5.1). The sign that tells the two apart is not among the signs the sketch records. Van der
+   Meiden names it (whether the angle at C is acute), and so do Hidalgo and Joan-Arinyo (the sign of the step).
 3. **A slider's range is a 1D slice, and it is cheap.** Done by stepping out from the current value and bisecting on the
-   solver's answer, it finds the owner's 45° to 1e-9 in 40 solves (5 ms). It gives every slider of the TV stand its
-   range, with the reason for each end, in 1,515 solves and about 2 s (section 5.2). The exact form, from the
+   solver's answer, it finds the owner's 45° to 1e-9 in 40 solves (7 to 15 ms). It gives every slider of the TV stand
+   its range, with the reason for each end, in 1,515 solves and 1 to 2.3 s (section 5.2). This replaces the
+   continuation #350 asked for, for a reason given in 6.2. The exact form, from the
    constructive layer (#326), comes later and replaces the bisection where it applies.
 4. **Three kinds of limits stay apart.** The sketch's own domain is computed. Declared inequalities between parameters
    are written by the author and checked at each solve. The kernel's present limits are named, found by probing the
@@ -25,6 +26,8 @@ here is built yet.
 5. **The full multi-dimensional boundary is not worth building.** In general it is doubly exponential, and even
    deciding whether a 1D domain is empty is NP-hard. A 2D picture of two parameters, like the one in section 5.1, is
    affordable for a check page or on request.
+6. **One source asked for was not read:** the Handbook's chapter 10 (Cayley configuration spaces), which is paywalled.
+   The papers by Sitharam and her coauthors that it is built on were read in its place (section 10).
 
 ## 1. What exists today
 
@@ -32,10 +35,13 @@ here is built yet.
   0.5 (`Graph.sketchType`, src/model/Graph.ts; a component's inputs get the same guess). The comment there says so: a
   guess from the value, and nothing is ever clamped to it.
   Parameter metadata (type, range, step, unit) is #174.
-* **The solver says when a solve fails, after the fact** (docs/sketch.md). A value can end in one of four ways:
-  * `flipped`: a recorded orientation sign turned the other way (decision D1: never jump branch);
-  * `not-converged` (state `conflict`): no solution near the drawing;
-  * a named check: `zero-length`, `zero-radius`, `crossing`, `not-checked` (a curve too short to test);
+* **The solver says when a solve fails, after the fact** (docs/sketch.md). A value can end in one of these ways:
+  * the status `flipped`: a recorded orientation sign turned the other way (decision D1: never jump branch);
+  * the status `not-converged` (state `conflict`): no solution near the drawing;
+  * the status `conflict`: the constraints contradict each other, whatever the values;
+  * the status `not-fully-constrained`, when the document asks for a fully constrained sketch;
+  * a named check: `zero-length`, `zero-radius`, `negative-radius`, `crossing`, `not-checked` (a curve too short to
+    test), `coincident-by-chance`, `aligned-by-chance`;
   * a refusal before solving, `bad-value`: for example a negative diameter.
 
   None of them says which limit was crossed or where the limit lies.
@@ -165,7 +171,7 @@ space**. Fixing the orientation of each construction step gives the **oriented**
   sign changes at a time, and only at an end (Gao and Sitharam 2008; Sitharam, Wang, Sims and Gao, arXiv 1112.6008).
 * With only the signs of the construction steps fixed, which is all we record, the 1D domain can already have 2^(k−1)
   intervals after k steps. Deciding whether it is empty is NP-hard. With more signs recorded (the "reverse" ones), it is
-  one interval, computed in O(n²).
+  one interval, computed in O(n²), for the class they call "low Cayley complexity".
 * For several distance parameters at once, the joint domain is a **convex polytope**, the triangle inequalities, if and
   only if each parameter's component is a partial 2-tree (Sitharam and Gao 2010). A four-bar loop or an angle breaks
   this.
@@ -204,7 +210,8 @@ ignores the branch.
 For a sketch S with parameters p, recorded positions and recorded signs σ:
 
 * **S solves on its branch at p** when the solve converges, every recorded sign keeps its value, and no check fails (no
-  zero length, no zero radius, no crossing, no curve too short to check).
+  zero length, no zero or negative radius, no crossing, no curve too short to check, no coincidence or alignment by
+  chance).
 * **The valid domain D(S)** is the connected part, containing the sketch's own values, of the set of p where S solves on
   its branch.
 * **A slider's range** for one parameter is the 1D slice of D(S) through the current values of the others. It is one
@@ -246,14 +253,18 @@ solved at 3,649 settings of (x, a) on a grid: x from 10 to 30 by 0.5, a from 1°
 One more point in each row is the tangent point itself (x = 20, a = 45°), where the two solutions are one.
 
 * **The far drawing is exact.** The solver's answer matches the closed form at every point. Bisection on its answer finds
-  the limit at x = 20 to be 45° within 1e-9, in 40 solves. One solve of this sketch takes 0.12 ms, so the limit costs
-  5 ms.
+  the limit at x = 20 to be 45° within 1e-9, in 40 solves. `ssa.mjs` times them. One solve away from the limit takes
+  0.1 ms, and the 40 solves of the bisection take 7 to 10 ms, because Newton needs more steps near the fold. The
+  reviewer's runs measured 0.2 to 0.3 ms and 15 ms: the times vary with the machine's load.
 * **The near drawing jumps without an error** at 128 settings (red in the picture). For x < b the near solution does not
   exist: C would lie behind B. Below about 76° Newton lands on the mirror figure, under AB, and the solver refuses it
   because its angle, corners and triangle all flip (orange). Above it, Newton lands on the far solution, and the solver
-  returns it as solved. The two solutions have the same triangle orientation and the same
-  corner turns: nothing the sketch records tells them apart. Van der Meiden tells them apart by whether the angle at C is acute.
-  Hidalgo and Joan-Arinyo do it by the sign of the circle-and-line step.
+  returns it as solved. The two solutions have the same triangle orientation and the same corner turns: nothing the
+  sketch records tells them apart. Van der Meiden tells them apart by whether the angle at C is acute. Hidalgo and
+  Joan-Arinyo do it by the sign of the circle-and-line step.
+* **Two of the jumps are inside the domain** (x = 14.5, a = 76° and 77°). There the near solution still exists, and the
+  solver returns the far one anyway, because Newton starts from the drawing and converges to the far one. These are the
+  worst case: a value the drawing allows, answered with another figure.
 * **Out of the domain, the answer is "not converged".** It is right, but it does not say that the angle passed 45°, nor
   why.
 
@@ -262,7 +273,8 @@ One more point in each row is the tangent point itself (x = 20, a = 45°), where
 For each of the 12 sliders of the TV stand sample (#620), each sketch it feeds was solved with the slider moved away
 from its default, the other sliders at their defaults. The program steps out from the default by growing steps, then
 bisects to 1e-7 of the value. A slider that feeds several sketches gets the intersection of their slices. The run took
-1,515 solves and 1 to 2.3 s (two runs), about 1.5 ms a solve.
+1,515 solves and 1.0 to 2.3 s over four runs, about 1 to 1.5 ms a solve. The run grows each step by 1.6 with no cap,
+so it does not follow the rule of 6.2 that caps the step: a thin bad interval could have been missed.
 
 ![For each slider of the TV stand, its guessed range and the range where every sketch it feeds still solves](sketch-domains/tv-slices.svg)
 
@@ -286,7 +298,9 @@ What the picture shows:
   Only the built parts can say their limits. The gap's limit of 15 mm, found by hand on #620, is a kernel limit (the
   union fuses the parts).
 * **This is a slice, not a box.** Each range holds with the other sliders at their defaults. Moving two sliders at once
-  can fail inside both ranges (section 7).
+  can fail inside both ranges. The cross in the picture of 5.1 shows it on the triangle: (x, a) = (25, 40°) does not
+  solve, although a = 40° is inside the angle's slice at x = 20 (up to 45°) and x = 25 is inside the side's slice at
+  a = 30° (up to 28.3).
 
 ## 6. How to compute it
 
@@ -298,12 +312,14 @@ Two ways, which are not exclusive.
   finitely many roots (two circles, a circle and a line), and records which root, as Hidalgo's index. This is the exact
   form. It covers what the layer can construct.
 * **(b) Now, in the numeric solver: record the turning sign of the solution.** At a fully constrained solution, the
-  square Jacobian of the remaining equations has a determinant. Two solutions that merge as a parameter moves (a fold,
-  like the tangent point of section 5.1) have determinants of opposite signs on either side.
+  square Jacobian of the remaining equations has a determinant. The two branches that meet at a fold (like the tangent
+  point of section 5.1) have determinants of opposite signs.
 
-  In the triangle of section 5.1, C is the unknown, and the equations are |AC|² = b² and "C on the ray from B". The
-  determinant is −2 (C·u), with u the ray's direction. Its value is +√(b² − x² sin² a) at one solution and minus that at
-  the other: the two signs are opposite.
+  The triangle of section 5.1, reduced to its essential part: C is the unknown, and the equations are |AC|² = b² and
+  "C on the ray from B". The determinant is −2 (C·u), with u the ray's direction, that is ∓2√(b² − x² sin² a): one
+  sign at each solution. The solver's own system has more unknowns (B's position) and residuals scaled to millimetres.
+  It is block triangular, with B fixed by the equations that do not involve C, so its determinant is the one above
+  times factors that do not change sign.
 
   Recording the sign of the determinant at the drawing, and refusing a solve where it changes, turns every jump through
   a fold into a named flip, whatever the constraints. It costs one determinant per solve, of a matrix the solver already
@@ -317,6 +333,22 @@ Two ways, which are not exclusive.
 The test that proves it: the near drawing of section 5.1 gives 0 settings solved on the other solution, out of 3,649.
 
 ### 6.2 The 1D slice of one parameter
+
+#350 asked for continuation on the numeric part. Continuation follows the branch: each step starts Newton from the
+previous step's solution, so the solver cannot jump to a solution that is closer to the drawing. `solveSketch` always
+starts from the recorded drawing instead (docs/sketch.md: "the result depends only on the document and the
+parameters"), and that is why section 5.1 jumps. This note proposes stepping and bisection on `solveSketch` as it is,
+for two reasons:
+
+* the range must agree with what the sketch will answer for each value of the slider, and the sketch answers from the
+  drawing, not from the previous value;
+* with the branch fully recorded (6.1), a solve that lands elsewhere is refused, so stepping from the drawing and
+  following the branch give the same set.
+
+Real continuation, warm started along the branch with a step control near folds, would add two things: it finds an end
+without depending on 6.1 being complete, and it gives the solution all along, which a drag can use. It costs a second
+way of solving, whose answers could then differ from the sketch's own. It belongs with dragging, not with the range of
+a slider.
 
 * **Now, numeric: step out and bisect.** From the current value, step out by growing steps until the sketch stops
   solving on its branch, then bisect between the last good value and the first bad one. The reason for the bad answer
@@ -382,14 +414,15 @@ beyond it.
   that case, and the TV stand's sketches are full of angles.
 * **Worth.** Low for editing. A designer moves one slider at a time, and its slice is recomputed after each move, in
   milliseconds (Hoffmann and Kim do the same). Two things are worth having on request.
-  * **A 2D picture of two parameters**, like section 5.1. It costs a grid of solves (3,649 solves, about half a second,
-    for that picture), or tracing the boundary curve by continuation along the end's condition.
+  * **A 2D picture of two parameters**, like section 5.1. It costs a grid of solves (3,649 solves for one drawing,
+    half a second to a second, for that picture), or tracing the boundary curve by continuation along the end's condition.
   * **The complete range of Tang et al.** (how far a parameter can go if the others may move too), for one parameter at
     a time.
 
 ## 8. Proposal: decisions for the owner
 
-Each decision comes with options and a recommendation. The pictures of section 5 are the concrete cases.
+Each decision comes with options, a recommendation, and the concrete case it is judged on, with its picture. The
+first picture is the triangle of section 5.1, the owner's example. The second is the TV stand of section 5.2.
 
 **D1. A value outside the domain.**
 * (a) The named error `out-of-domain`, which names the parameter, the limit (its value) and the cause (the sign, the
@@ -397,33 +430,47 @@ Each decision comes with options and a recommendation. The pictures of section 5
   there. **Recommended**: no hidden error, as the owner decided on 2026-12-13.
 * (b) The editor stops the slider at the limit. Rejected: a value typed or wired from elsewhere would still need the
   error, and stopping the slider hides where the limit lies.
+* **The case:** the triangle at x = 20, the circle on the first picture. Past 45° the solver answers today
+  `not-converged`. With (a) it would answer "a is past its limit of 45°: the ray no longer meets the circle of radius
+  |AC|".
 
 **D2. The branch that is not recorded (section 5.1).**
 * (a) Record the sign of the Jacobian's determinant now, in the numeric solver (6.1 b), and the construction steps'
   signs with #326 (6.1 a). **Recommended**: it closes the 128 silent jumps of section 5.1 at once, for every sketch, at
   the cost of one determinant per solve.
 * (b) Wait for #326. The jumps stay until then, and the domain stays ill defined for these sketches.
+* **The case:** the triangle drawn with C near B, the right half of the first picture. With (a) the red area becomes
+  refused, and the two red points inside the domain (x = 14.5, a = 76° and 77°) give the near solution or a named flip.
 
 **D3. How a slider's range is computed before #326.**
 * (a) Step out and bisect on the solver's answer, then locate each end exactly with Newton (6.2). **Recommended**: it
   works on every sketch the solver solves, today, and costs milliseconds per slider.
 * (b) Nothing until the exact method of #326. The sliders keep their guessed ranges until then.
+* **The case:** the TV stand, the second picture. With (a) each blue bar is the slider's range, and each end has its
+  reason. With (b) the sliders keep the grey ranges, of which the rail's width is 85 % invalid.
 
 **D4. Declared inequalities.**
 * (a) A `limits` field in the sketch document and in the graph, checked at each solve, its error named (6.3).
   **Recommended.**
 * (b) Only on the graph. Simpler, but a sketch kept in a library would lose its own limits, and the owner wants sketches
   reusable across projects.
+* **The case:** the print clearance, the first row of the second picture. The sketches solve from −1.5 to 1.5 mm, but a
+  negative clearance makes no part. The limit `m >= 0` in the clip's sketch cuts the bar at 0 and names the error.
 
 **D5. The kernel's present limits.**
 * (a) Found by the sample probe (#285), named on the sample's page, each with an issue to fix the kernel. They are never
   folded into a slider's range. **Recommended.**
 * (b) Folded into the ranges as if they were geometry. Rejected: it would hide the kernel's bugs.
+* **The case:** the exploded view's gap, the last row of the second picture. It feeds no sketch, so no bar can be drawn
+  for it. Its limit of 15 mm was found by hand on #620. **There is no picture of a kernel limit yet:** it needs #285's
+  probe run on the TV stand, which is follow-up 6.
 
 **D6. More than one parameter at once.**
 * (a) 1D slices only, recomputed after each change. A 2D picture is drawn for check pages and on request. The complete
   range of Tang et al. may come later, on request. **Recommended.**
 * (b) The full boundary. Rejected for its cost (section 7).
+* **The case:** the cross on the first picture, (x, a) = (25, 40°). Each value lies inside its own slice, but the pair
+  is outside the domain. With (a) the slider of a is recomputed once x moves to 25, and shows its new limit, 34.4°.
 
 ## 9. Follow-up issues (once the decisions are taken)
 

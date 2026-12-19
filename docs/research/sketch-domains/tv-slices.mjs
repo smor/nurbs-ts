@@ -3,10 +3,11 @@
 // and their intersection. Prints JSON; draws the picture.
 // node tv-slices.mjs <root> [picture.svg]   (<root>: the repository, built)
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 const [root, out] = process.argv.slice(2);
-const { solveSketch } = await import(join(root, 'packages/sketch/dist/index.js'));
-const g = JSON.parse(readFileSync(join(root, 'editor/samples/support-tv-vivatech.graph.json'), 'utf8'));
+const { solveSketch } = await import(pathToFileURL(resolve(root, 'packages/sketch/dist/index.js')).href);
+const g = JSON.parse(readFileSync(resolve(root, 'editor/samples/support-tv-vivatech.graph.json'), 'utf8'));
 // null when the sketch solves on its recorded signs with no check; otherwise why not
 const why = (doc, p) => { let r; try { r = solveSketch(doc, { params: p }); } catch (e) { return 'refused: ' + (e.reason ?? e.message); }
   return r.status === 'solved' && r.checks.length === 0 ? null : r.status !== 'solved' ? r.status : r.checks[0].kind; };
