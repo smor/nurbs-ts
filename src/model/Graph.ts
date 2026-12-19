@@ -453,6 +453,8 @@ const ID = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // a record's own entry, or undefined for a key it does not have ("constructor" included); its type says so, which an
 // index (typed as always there) does not
 const own = <T,>( rec : { readonly [key : string] : T }, key : string ) : T | undefined => Object.prototype.hasOwnProperty.call( rec, key ) ? rec[key] : undefined;
+// an array's item, or undefined past its end; its type says so, as `own`'s
+const item = <T,>( a : ReadonlyArray<T>, i : number ) : T | undefined => a[i];
 // an object read from JSON that is a record (not null, not an array)
 const isRecord = ( v : unknown ) : v is Record<string, unknown> => typeof v == "object" && v != null && !Array.isArray( v );
 // an output's name: an id that may also hold "-" (a part's name, "axle-washer"); never used in expressions
@@ -594,18 +596,18 @@ export class Graph {
     public previewTrees( doc : GraphDocument ) : { [output : string] : ModelPreview } {
         const out : { [output : string] : ModelPreview } = {};
         const c = Graph.compileAll( doc, {}, [], doc.components ?? {} );
-        const names = Object.keys( doc.outputs ).filter( n => { const f = c.outputs[n]; return f != null && c.features[f] != null; } );
+        const names = Object.keys( doc.outputs ).filter( n => { const f = own( c.outputs, n ); return f != null && own( c.features, f ) != null; } );
         for (const n of Object.keys( doc.outputs )) if (!names.includes( n )) out[n] = { unsupported : `the output "${n}" is not a solid`, feature : n };
-        const first = names[0];
+        const first = item( names, 0 );
         if (first == null) return out;
-        const model : ModelDocument = { version : 1, parameters : c.parameters, ...(Object.keys( c.sketches ).length > 0 ? { sketches : c.sketches } : {}), features : c.features, output : c.outputs[first] ?? "" };
-        const trees = this.model.previewTrees( model, names.map( n => c.outputs[n] ?? "" ) );
+        const model : ModelDocument = { version : 1, parameters : c.parameters, ...(Object.keys( c.sketches ).length > 0 ? { sketches : c.sketches } : {}), features : c.features, output : own( c.outputs, first ) ?? "" };
+        const trees = this.model.previewTrees( model, names.map( n => own( c.outputs, n ) ?? "" ) );
         names.forEach( ( name, i ) => {
-            const tree = trees[i];
+            const tree = item( trees, i );
             if (tree == null) return;
             if (tree.unsupported == null) {
                 Graph.wholeIntegers( doc, tree.parameters );
-                Graph.lookLeaves( tree.leaves, Graph.looksReached( doc, c.looks, name, tree.parameters ), { ...model, output : c.outputs[name] ?? "" }, tree.parameters );
+                Graph.lookLeaves( tree.leaves, Graph.looksReached( doc, c.looks, name, tree.parameters ), { ...model, output : own( c.outputs, name ) ?? "" }, tree.parameters );
             }
             out[name] = tree;
         } );
@@ -618,18 +620,24 @@ export class Graph {
     // its value cannot be read from them).
     private static looksReached( doc : GraphDocument, looks : Array<GraphLook>, output : string | undefined, params : { [name : string] : number } ) : Array<GraphLook> {
         if (looks.length == 0) return looks;
-        const refs = ( v : unknown ) : Array<string> => typeof v == "string" ? [...v.matchAll( /@([A-Za-z_][A-Za-z0-9_]*)/g )].map( m => m[1] ?? "" ) : [];
-        const start = doc.outputs[output ?? Object.keys( doc.outputs )[0] ?? ""] ?? output ?? "";
+        const refs = ( v : unknown ) : Array<string> => typeof v == "string" ? [...v.matchAll( /@([A-Za-z_][A-Za-z0-9_]*)/g )].map( m => item( m, 1 ) ?? "" ) : [];
+        const key = output ?? item( Object.keys( doc.outputs ), 0 );
+        const to = key == null ? undefined : own( doc.outputs, key );
+        const start = to ?? output ?? "";
         const seen = new Set<string>(), todo = refs( start.startsWith( "@" ) ? start : "@" + start );
         for (let id = todo.pop(); id != null; id = todo.pop()) {
-            const n = doc.nodes[id];
+            const n = own( doc.nodes, id );
             if (n == null || seen.has( id )) continue;
             seen.add( id );
             const inputs = n.in ?? {};
             if (n.type == "logic/switch") {
                 const on = inputs.on;
                 let value : number | undefined;
-                try { value = typeof on == "number" ? on : Expr.evaluate( String( on ).replace( /@/g, "" ), params ); } catch { value = undefined; }
+                // (read only when every name it uses has a value: the expression itself compiled with the graph, and Model.choose
+                // has evaluated it the same way)
+                const text = typeof on == "string" ? on.replace( /@/g, "" ) : null;
+                if (typeof on == "number") value = on;
+                else if (text != null && Expr.names( text ).every( k => k in params )) value = Expr.evaluate( text, params );
                 if (value != null && !Number.isFinite( value )) value = undefined;
                 if (value == null) todo.push( ...refs( inputs.on_solid ), ...refs( inputs.off_solid ) );
                 else todo.push( ...refs( value != 0 ? inputs.on_solid : inputs.off_solid ) );
@@ -660,7 +668,7 @@ export class Graph {
             if (known != null) return known;
             const out = new Set<string>( [id] );
             memo.set( id, out );
-            const f = model.features[id];
+            const f = own( model.features, id );
             if (f != null) for (const i of inputs( f )) for (const u of upstream( i )) out.add( u );
             return out;
         };

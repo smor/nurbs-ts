@@ -414,7 +414,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 56
+      "count": 55
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2

@@ -361,14 +361,14 @@ export class Model {
         // they reach kept), and each output resolved through its switches alone (`choose` from that output, which only
         // walks what it reaches); an output that resolves to a feature the preparation renamed is prepared on its own
         let union = "outputs";
-        while (given.features[union] != null) union += "_";
+        while (own( given.features, union ) != null) union += "_";
         const merged = outputs.length > 1 ? prepare( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union } ) : null;
         let { doc, params, num, point } = merged ?? prepare( { ...given, output : outputs[0] ?? given.output } );
         let features = doc.features;
         const resolved = ( asked : string ) : string => {
             if (merged == null) return doc.output;
             const to = Model.choose( { ...given, output : asked }, merged.params ).output;
-            if (merged.doc.features[to] != null) { ({ doc, params, num, point } = merged); features = doc.features; return to; }
+            if (own( merged.doc.features, to ) != null) { ({ doc, params, num, point } = merged); features = doc.features; return to; }
             ({ doc, params, num, point } = prepare( { ...given, output : asked } )); features = doc.features;
             return doc.output;
         };

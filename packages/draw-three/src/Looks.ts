@@ -8,7 +8,7 @@ import { SVG_BASE, SVG_GLSL, svgAtlasTexture, svgMotif } from "./SvgMotifs.js";
 import type { DrawLook, DrawMaterial } from "./Types.js";
 
 /** The motifs a frieze draws, by their number in the shaders (0 is a plain band). */
-export const MOTIFS = ["band", "meander", "wave", "zigzag", "dots", "rays", "checker", "vine", "flower", "feather", "spiral"];
+const MOTIFS = ["band", "meander", "wave", "zigzag", "dots", "rays", "checker", "vine", "flower", "feather", "spiral"];
 
 /** A frieze's motif number in the shaders: a built-in motif's, or, for "svg", its SVG's cell in the atlas (SvgMotifs). */
 export function motifKind( motif : string, svg? : string ) : number {
@@ -131,8 +131,8 @@ vec3 lookPaint( vec3 base ) {
 
 // the atlas of SVG motifs for the exact view's renderer: one texture, shared by its materials (a cell drawn later shows
 // at the view's next picture)
-let exactTexture : THREE.CanvasTexture | null = null;
-const exactAtlas = () : THREE.CanvasTexture => exactTexture ?? (exactTexture = svgAtlasTexture( () => {} ).texture);
+let exactTexture : THREE.Texture | null = null;
+const exactAtlas = () : THREE.Texture => exactTexture ?? (exactTexture = svgAtlasTexture( () => {} ).texture);
 
 // a material for one style: physical, with the paint and the grain in its shader
 function material( style : Style, box : THREE.Box3, fallback : DrawMaterial ) : THREE.MeshPhysicalMaterial {

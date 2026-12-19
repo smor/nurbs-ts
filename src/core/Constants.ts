@@ -78,3 +78,9 @@ export const DESCRIBE_RELATIVE_TOL = 1e-9;
  * polynomial spine written as a rational one with unit weights.
  */
 export const DESCRIBE_ZERO = 1e-12;
+
+/** PreviewPlans: how much an operand's box is grown before rays and points are tested against it, as a share of the box's
+ * diagonal (with at least PREVIEW_BOX_PAD_MIN), so that a point on the shape's own boundary is never culled by rounding. */
+export const PREVIEW_BOX_PAD = 1e-4;
+/** PreviewPlans: the least an operand's box is grown (PREVIEW_BOX_PAD), in mm. */
+export const PREVIEW_BOX_PAD_MIN = 1e-3;

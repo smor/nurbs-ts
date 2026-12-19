@@ -64,10 +64,19 @@ var watcher = function (node) {
 		'})();';
 };
 
+/**
+ * How long a wait on the page may last, in ms. A waiver of the exact view spike (#614), the owner's choice of 2026-12-19:
+ * the part is drawn by rays, and headless Chrome draws them by software, about a minute a picture on the page's thread,
+ * longer under the gate's load (48 slow spec files at once); the page answers nothing meanwhile. Alone, this spec passed
+ * within the 240 s it had. The harvest replaces this with a fallback to the mesh on a software GPU.
+ */
+var SOFTWARE_RAYS_WAIT = 900000;
+/** The longest a test of this spec may take, in ms (SOFTWARE_RAYS_WAIT, several times). */
+var SOFTWARE_RAYS_TEST = 1800000;
 var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
 describe('the editor shows the GPU preview while a slow slider is dragged (#497)', function () {
-	this.timeout(budget(600000));
+	this.timeout(budget(SOFTWARE_RAYS_TEST));
 	var dir, page, browser, png, encode, key;
 
 	before(async function () {
@@ -96,7 +105,7 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		p.state = function () { return p.value('JSON.parse(JSON.stringify(window.__gpu || null))'); };
 		p.exact = async function (v, after) { return waitFor(p, function (s) { return exactOf(s, v, after); }, 'the exact result at ' + NODE + ' = ' + v); };
 		p.rest = async function () {
-			var until = Date.now() + budget(240000);
+			var until = Date.now() + budget(SOFTWARE_RAYS_WAIT);
 			// at rest once the readout is not busy and the preview's shader, compiled in the background, has drawn
 			for (var l = await looks(p); l.busy !== 'false' || l.canvas !== 'block'; l = await looks(p)) {
 				if (Date.now() > until) throw new Error('timed out waiting for the page to rest: ' + JSON.stringify(l) + ' ' + await p.value('document.querySelector(".readout").innerText'));
@@ -121,7 +130,7 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 	// the view meshes asked for and received: none, the view is drawn by rays
 	var refines = function (s) { return s.replies.filter(function (r) { return r.kind === 'refine'; }).length; };
 	var waitFor = async function (p, test, what) {
-		var until = Date.now() + budget(240000);
+		var until = Date.now() + budget(SOFTWARE_RAYS_WAIT);
 		for (;;) {
 			var s = await p.state();
 			if (s !== null && s.errors.length > 0) throw new Error('the editor reported ' + s.errors.join('; '));

@@ -717,7 +717,7 @@ function box( s : CanonicalShape ) : { min : Triple, max : Triple } {
         case "box": return { min : [s.min[0], s.min[1], s.min[2]], max : [s.max[0], s.max[1], s.max[2]] };
         case "cylinder": {
             // a cap's circle reaches r sqrt(1 - a_i^2) along axis i, a the axis's direction (none along the axis itself)
-            const d = xyz.map( i => s.to[i] - s.from[i] ), len = Math.hypot( d[0] ?? 0, d[1] ?? 0, d[2] ?? 0 ) || 1;
+            const d = xyz.map( i => s.to[i] - s.from[i] ), len = Fdlibm.hypot( d[0] ?? 0, d[1] ?? 0, d[2] ?? 0 ) || 1;
             const e = d.map( v => s.radius * Math.sqrt( Math.max( 0, 1 - (v / len) * (v / len) ) ) );
             return { min : xyz.map( i => Math.min( s.from[i], s.to[i] ) - (e[i] ?? 0) ) as Triple, max : xyz.map( i => Math.max( s.from[i], s.to[i] ) + (e[i] ?? 0) ) as Triple };
         }

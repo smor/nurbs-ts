@@ -547,7 +547,7 @@ var bvhOf = function (vertices, indices) {
 };
 
 describe('a preview draws each operand in its material\'s colour (#614)', function () {
-	it('gives each leaf the colour the exact part\'s looks give the faces that leaf makes: copper handles, a glazed body, a cavity left plain @slow', function () {
+	it('gives each leaf the colour the exact part\'s looks give the faces that leaf makes: copper handles, a glazed body, a cavity in the sample\'s raw stoneware @slow', function () {
 		var doc = fixture('editor/samples/art-nouveau-vase.graph.json');
 		doc.nodes.copper = { type : 'look/material', in : { of : '@handles', color : '#B87333', roughness : 0.3, metalness : 1, clearcoat : 0, grain : 0 } };
 		doc.nodes.glaze = { type : 'look/material', in : { of : '@body', color : '#2e7d6b', roughness : 0.2, metalness : 0, clearcoat : 0.8, grain : 0 } };
@@ -566,7 +566,8 @@ describe('a preview draws each operand in its material\'s colour (#614)', functi
 			mine.forEach(function (f) { should(own).equal(colour[f], leaf.name + ': ' + r.faceNames[f]); });
 			seen[leaf.name] = own;
 		});
-		seen.should.eql({ body : '#2e7d6b', handle : '#b87333', 'handle2/handle' : '#b87333', 'cavity/cavityShape' : null });
+		// the cavity keeps the sample's own stoneware (its look "inside", read from the document, not retyped)
+		seen.should.eql({ body : '#2e7d6b', handle : '#b87333', 'handle2/handle' : '#b87333', 'cavity/cavityShape' : doc.nodes.inside.in.color.toLowerCase() });
 	});
 });
 

@@ -427,7 +427,7 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
             lookKey = k;
             looked = list.some( l => l != null );
             const n = Math.max( 1, list.length ), data = new Float32Array( 4 * n * LOOK_ROWS );
-            const put = ( leaf : number, row : number, v : [number, number, number, number] ) => data.set( v, 4 * (row * n + leaf) );
+            const put = ( leaf : number, row : number, v : [number, number, number, number] ) => { data.set( v, 4 * (row * n + leaf) ); };
             list.forEach( ( look, i ) => {
                 if (look == null) return;
                 const m = look.material;

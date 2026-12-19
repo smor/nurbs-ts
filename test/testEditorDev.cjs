@@ -255,6 +255,11 @@ describe('editor dev server (editor/dev.mjs)', function () {
 			var s = (await b.cdp.send('Target.attachToTarget', { targetId : t.targetId, flatten : true })).sessionId;
 			var ev = async function (e) { var r = await b.cdp.send('Runtime.evaluate', { expression : e, returnByValue : true, awaitPromise : true }, s); return r.result.value; };
 			await b.cdp.send('Page.enable', {}, s);
+			// no WebGL 2 for the exact view spike's ray canvas (#614): headless Chrome draws by software, where one picture by
+			// rays takes close to a minute of the page's thread, and the page answers nothing meanwhile. The editor then draws
+			// its mesh, as with no GPU; what is checked here is the reload
+			await b.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source : '(() => { const g = HTMLCanvasElement.prototype.getContext;\n' +
+				'HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return this.className == "gpu-preview" ? null : g.call(this, kind, ...a); }; })();' }, s);
 			// the link's document, encoded as editor/storage.ts does (deflate-raw, base64url)
 			var doc = JSON.parse(fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'samples', 'art-nouveau-vase.graph.json'), 'utf8'));
 			doc.meta.name = 'From the link';

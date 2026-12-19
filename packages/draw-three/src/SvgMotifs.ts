@@ -5,13 +5,13 @@
 import * as THREE from "three";
 
 /** How many different SVG motifs the atlas holds; past that, an SVG motif covers nothing. */
-export const SVG_SLOTS = 8;
+const SVG_SLOTS = 8;
 /** The side of a cell, in pixels. */
 const CELL = 256;
 /** The motif number of the atlas's first cell: SVG motifs are SVG_BASE + their cell (the built-in motifs are below it). */
 export const SVG_BASE = 100;
 /** The motif number that covers nothing: an SVG past the atlas's cells, or one the browser could not draw. */
-export const SVG_NONE = 99;
+const SVG_NONE = 99;
 
 const slots = new Map<string, number>();
 const listeners = new Set<() => void>();
@@ -38,7 +38,8 @@ const documentOf = ( svg : string ) : string => {
  */
 export function svgMotif( svg : string ) : number {
     const s = svg.trim();
-    if (s == "") return SVG_NONE;
+    // (no browser, as in a test's Node: nothing draws the SVG, and it covers nothing)
+    if (s == "" || typeof Image == "undefined") return SVG_NONE;
     const known = slots.get( s );
     if (known != null) return known < 0 ? SVG_NONE : SVG_BASE + known;
     if (slots.size >= SVG_SLOTS) return SVG_NONE;
@@ -59,9 +60,15 @@ export function svgMotif( svg : string ) : number {
 
 /**
  * A texture of the atlas for one renderer, kept up to date: `changed` is called after a cell is drawn (draw again then).
- * Returns the texture and a function that stops the updates.
+ * Returns the texture and a function that stops the updates. With no browser document (a test's Node), the texture is
+ * one clear texel: no SVG motif is drawn there (`svgMotif` gives SVG_NONE).
  */
-export function svgAtlasTexture( changed : () => void ) : { texture : THREE.CanvasTexture, stop : () => void } {
+export function svgAtlasTexture( changed : () => void ) : { texture : THREE.Texture, stop : () => void } {
+    if (typeof document == "undefined") {
+        const clear = new THREE.DataTexture( new Uint8Array( 4 ), 1, 1 );
+        clear.needsUpdate = true;
+        return { texture : clear, stop : () => {} };
+    }
     const texture = new THREE.CanvasTexture( atlas() );
     texture.minFilter = THREE.LinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = false;
     texture.colorSpace = THREE.NoColorSpace;

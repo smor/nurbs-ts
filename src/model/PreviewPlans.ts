@@ -1,4 +1,4 @@
-import { DESCRIBE_ZERO } from "../core/Constants.js";
+import { DESCRIBE_ZERO, PREVIEW_BOX_PAD, PREVIEW_BOX_PAD_MIN } from "../core/Constants.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { Canonical, type Affine, type CanonicalForm, type CanonicalMesh, type CanonicalShape } from "./Canonical.js";
 import type { ModelPreview } from "./Model.js";
@@ -58,10 +58,7 @@ export interface PreviewPlanOptions {
 }
 
 /** The width of the texture a plan's numbers are read from (`PreviewPlan.texture`), in texels. */
-export const PREVIEW_DATA_WIDTH = 1024;
-// how much an operand's box is grown before rays and points are tested against it, as a share of its diagonal, and at
-// least BOX_PAD_MIN mm: a point on the shape's own boundary is never culled by rounding
-const BOX_PAD = 1e-4, BOX_PAD_MIN = 1e-3;
+const PREVIEW_DATA_WIDTH = 1024;
 
 // The plan's GLSL with its numbers read from a texture: each read of the two uniform arrays, `uPreviewRows[i]` and
 // `uPreviewValues[i]`, becomes a texel fetch (the brackets matched, so an index may itself index an array)
@@ -83,14 +80,14 @@ function textured( glsl : string, rowVectors : number ) : string {
     return out;
 }
 
-// Each leaf's box in the model's frame (its shape's box placed by its matrix), grown by BOX_PAD; and the islands of a
+// Each leaf's box in the model's frame (its shape's box placed by its matrix), grown by PREVIEW_BOX_PAD; and the islands of a
 // union: its operands, those whose boxes meet merged, each with its leaves and the box round them. A ray meets an
 // island's solid only inside its box, and a point of an island's box is in no other island's leaves.
 function boxesAndIslands( tree : Extract<ModelPreview, { leaves : unknown }> ) : { boxes : Array<{ min : [number, number, number], max : [number, number, number] }>, islands : Array<Array<number>> } {
     const boxes = tree.leaves.map( l => {
         const b = Canonical.placedBox( l.matrix, Canonical.box( l.shape ) );
         if (![...b.min, ...b.max].every( Number.isFinite )) return { min : [-1e30, -1e30, -1e30] as [number, number, number], max : [1e30, 1e30, 1e30] as [number, number, number] };
-        const pad = Math.max( BOX_PAD_MIN, BOX_PAD * Math.hypot( b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2] ) );
+        const pad = Math.max( PREVIEW_BOX_PAD_MIN, PREVIEW_BOX_PAD * Fdlibm.hypot( b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2] ) );
         return { min : b.min.map( v => v - pad ) as [number, number, number], max : b.max.map( v => v + pad ) as [number, number, number] };
     } );
     const leavesOf = ( f : CanonicalForm ) : Array<number> => typeof f == "number" ? [f] : f.of.flatMap( leavesOf );

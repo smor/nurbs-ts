@@ -75,7 +75,7 @@ describe("a view mesh leaves its result as it was (#220)", function () {
 	it("for every key of the engine's mesh baseline, the analysis mesh is the same before and after the view mesh, on the same result, and both are the baseline's @slow", function () {
 		this.timeout(budget(300000));
 		var keys = Object.keys(baseline).filter(function (k) { return baseline[k].error == null; }), differ = [];
-		keys.length.should.equal(32);
+		keys.length.should.equal(33); // the batten bracket joined the baseline with #281
 		keys.forEach(function (key) {
 			var a = around(key);
 			a.before.should.equal(baseline[key].analysis, key + ': before the view');

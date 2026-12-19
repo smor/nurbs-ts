@@ -6,6 +6,12 @@
    - the gates were skipped while it was built; since 2026-12-19 `gate:fast` passes, its tests aligned with the spike
      (a revolution's membership is checked to its bisection's 1.2e-7 mm, not 1e-9: a written waiver in `testPreviewTree`);
    - shared code changed in `packages/sketch` (`diagnosis`), and a static `Model.previewing` flag;
+   - with no GPU (a software WebGL, as headless Chrome's), a picture by rays takes about a minute of the page's thread
+     and the page freezes meanwhile: the two editor specs that need the rays wait up to 15 min (a written waiver in
+     `testEditorGpuPreview` and `testEditorShading`), and the dev server's reload spec gives the ray canvas no WebGL;
+     the fix is a fallback to the mesh on a software GPU;
+   - main's shading menu (#256: Studio, Zebra, Curvature from the view mesh) is hidden while rays draw the part, as the
+     spike asks for no view mesh;
    - the debug hook `window.__pickBoth` is still in;
    - looks are drawn by rays (materials, grain, bands and friezes, as `Looks.ts` places them), but lit by an analytic
      sky, not the exact view's room environment, and placed in the operands' box, not the built part's; an SVG motif
