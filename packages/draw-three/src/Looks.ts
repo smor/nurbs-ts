@@ -4,10 +4,17 @@
 // clay's grain is a speckle in colour and roughness. Nothing here changes what is built (docs/visual-programming.md, "Looks").
 import * as THREE from "three";
 import { partData } from "./Parts.js";
+import { SVG_BASE, SVG_GLSL, svgAtlasTexture, svgMotif } from "./SvgMotifs.js";
 import type { DrawLook, DrawMaterial } from "./Types.js";
 
 /** The motifs a frieze draws, by their number in the shaders (0 is a plain band). */
 export const MOTIFS = ["band", "meander", "wave", "zigzag", "dots", "rays", "checker", "vine", "flower", "feather", "spiral"];
+
+/** A frieze's motif number in the shaders: a built-in motif's, or, for "svg", its SVG's cell in the atlas (SvgMotifs). */
+export function motifKind( motif : string, svg? : string ) : number {
+    if (motif == "svg") return svgMotif( svg ?? "" );
+    return Math.max( 1, MOTIFS.indexOf( motif ) );
+}
 const MAX_LAYERS = 8;
 // the number of layers as the shader's source writes it
 const LAYERS = String( MAX_LAYERS );
@@ -89,6 +96,9 @@ float lookMotif( int kind, float u, float v ) {
     if (kind == 10) return lookSpiral( u, v );
     return 0.0;
 }
+${SVG_GLSL}
+// the share of a repeat a motif covers: a built-in motif's, or an SVG's, read from the atlas
+float lookCover( int kind, float u, float v ) { return kind >= ${String( SVG_BASE )} ? lookSvg( kind, u, v ) : lookMotif( kind, u, v ); }
 `;
 
 const GLSL_COMMON = /* glsl */`
@@ -112,12 +122,17 @@ vec3 lookPaint( vec3 base ) {
         // a band that reaches the foot or the top takes in the flat face there (no flicker at exactly 0 or 1)
         float f = uSpan[i].x <= 0.001 ? -1.0 : uSpan[i].x, t = uSpan[i].y >= 0.999 ? 2.0 : uSpan[i].y;
         if (h < f || h > t) continue;
-        float m = lookMotif( uKind[i], fract( a * uSpan[i].z ), clamp( ( h - uSpan[i].x ) / max( uSpan[i].y - uSpan[i].x, 1e-6 ), 0.0, 1.0 ) );
+        float m = lookCover( uKind[i], fract( a * uSpan[i].z ), clamp( ( h - uSpan[i].x ) / max( uSpan[i].y - uSpan[i].x, 1e-6 ), 0.0, 1.0 ) );
         base = mix( base, uPaint[i], m );
     }
     return base;
 }
 `;
+
+// the atlas of SVG motifs for the exact view's renderer: one texture, shared by its materials (a cell drawn later shows
+// at the view's next picture)
+let exactTexture : THREE.CanvasTexture | null = null;
+const exactAtlas = () : THREE.CanvasTexture => exactTexture ?? (exactTexture = svgAtlasTexture( () => {} ).texture);
 
 // a material for one style: physical, with the paint and the grain in its shader
 function material( style : Style, box : THREE.Box3, fallback : DrawMaterial ) : THREE.MeshPhysicalMaterial {
@@ -132,11 +147,12 @@ function material( style : Style, box : THREE.Box3, fallback : DrawMaterial ) : 
     box.getCenter( c ); box.getSize( s );
     const uniforms = {
         uLayers : { value : layers.length },
-        uKind : { value : Array.from( { length : MAX_LAYERS }, ( _, i ) => layers[i] == null ? 0 : layers[i].kind == "band" ? 0 : Math.max( 1, MOTIFS.indexOf( String( layers[i].values.motif ) ) ) ) },
+        uKind : { value : Array.from( { length : MAX_LAYERS }, ( _, i ) => layers[i] == null ? 0 : layers[i].kind == "band" ? 0 : motifKind( String( layers[i].values.motif ), typeof layers[i].values.svg == "string" ? layers[i].values.svg : "" ) ) },
         uPaint : { value : Array.from( { length : MAX_LAYERS }, ( _, i ) => { const col = new THREE.Color( String( layers[i]?.values.color ?? "#000000" ) ); return new THREE.Vector3( col.r, col.g, col.b ); } ) },
         uSpan : { value : Array.from( { length : MAX_LAYERS }, ( _, i ) => new THREE.Vector3( Number( layers[i]?.values.from ?? 0 ), Number( layers[i]?.values.to ?? 0 ), Math.max( 1, Math.round( Number( layers[i]?.values.count ?? 1 ) ) ) ) ) },
         uBox : { value : new THREE.Vector4( c.x, c.y, box.min.z, box.max.z ) },
         uGrain : { value : Number( v?.grain ?? 0 ) },
+        uSvgMotifs : { value : exactAtlas() },
     };
     m.onBeforeCompile = shader => {
         Object.assign( shader.uniforms, uniforms );

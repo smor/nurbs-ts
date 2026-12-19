@@ -2,7 +2,7 @@
   "version": 2,
   "meta": {
     "name": "Vase, art nouveau or Greek",
-    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall. One switch dresses it two ways. Art nouveau: a peacock lustre glaze with a gilt vine, lilac irises and gilt whiplash scrolls, a gilt lip and patinated bronze handles. Greek: black figure on terracotta, with rays at the foot, running waves round the belly and a Greek key at the shoulder. Inside, raw grainy stoneware"
+    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall. One switch dresses it two ways. Art nouveau: a peacock lustre glaze with a gilt vine, lilac dragonflies (an SVG motif) and gilt whiplash scrolls, a gilt lip and patinated bronze handles. Greek: black figure on terracotta, with rays at the foot, running waves round the belly and a Greek key at the shoulder. Inside, raw grainy stoneware"
   },
   "nodes": {
     "h": {
@@ -181,23 +181,11 @@
         "count": 5
       }
     },
-    "irises": {
-      "type": "look/motif",
-      "label": "Lilac irises",
-      "in": {
-        "of": "@vine",
-        "motif": "flower",
-        "color": "#c9b3d9",
-        "from": 0.36,
-        "to": 0.56,
-        "count": 7
-      }
-    },
     "scrolls": {
       "type": "look/motif",
       "label": "Whiplash scrolls",
       "in": {
-        "of": "@irises",
+        "of": "@dragonflies",
         "motif": "spiral",
         "color": "#c2a35a",
         "from": 0.64,
@@ -317,6 +305,19 @@
         "on_solid": "@vase",
         "off_solid": "@greek"
       }
+    },
+    "dragonflies": {
+      "type": "look/motif",
+      "label": "Dragonflies (SVG)",
+      "in": {
+        "of": "@vine",
+        "motif": "svg",
+        "svg": "<svg viewBox=\"0 0 100 100\"><ellipse cx=\"50\" cy=\"58\" rx=\"3\" ry=\"30\"/><circle cx=\"50\" cy=\"24\" r=\"5\"/><ellipse cx=\"29\" cy=\"36\" rx=\"21\" ry=\"6\" transform=\"rotate(-14 29 36)\"/><ellipse cx=\"71\" cy=\"36\" rx=\"21\" ry=\"6\" transform=\"rotate(14 71 36)\"/><ellipse cx=\"32\" cy=\"48\" rx=\"18\" ry=\"5\" transform=\"rotate(12 32 48)\"/><ellipse cx=\"68\" cy=\"48\" rx=\"18\" ry=\"5\" transform=\"rotate(-12 68 48)\"/></svg>",
+        "color": "#d8c7e6",
+        "from": 0.34,
+        "to": 0.58,
+        "count": 6
+      }
     }
   },
   "outputs": {
@@ -404,10 +405,6 @@
         "x": 1200,
         "y": 0
       },
-      "irises": {
-        "x": 1500,
-        "y": 0
-      },
       "scrolls": {
         "x": 1800,
         "y": 0
@@ -455,6 +452,10 @@
       "pick": {
         "x": 3600,
         "y": 460
+      },
+      "dragonflies": {
+        "x": 1500,
+        "y": 0
       }
     },
     "show": "pick"

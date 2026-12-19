@@ -231,7 +231,8 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
                 // box; before the update, which compiles the looks' shading only for a tree that has a look
                 if (planned != null && planned.unsupported == null) {
                     const b = treeBox( planned );
-                    if (b != null) v.looks?.( planned.leaves.map( l => l.look ?? null ), { center : [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2], from : b.min[2], to : b.max[2] } );
+                    if (b != null) v.looks?.( planned.leaves.map( l => l.look ?? null ), { center : [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2], from : b.min[2], to : b.max[2] },
+                        () => { camera = ""; loop(); } );
                 }
                 if (v.update( p ) == "program") h.onMeasure?.( null );
                 plan = p; drawnTree = planned; draw = true;

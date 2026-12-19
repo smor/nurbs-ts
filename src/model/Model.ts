@@ -134,7 +134,7 @@ export interface ModelDocument {
  */
 export interface ModelPreviewLook {
     material : { color : string, roughness : number, metalness : number, clearcoat : number, grain : number } | null;
-    paint : Array<{ kind : "band" | "motif", color : string, from : number, to : number, count : number, motif : string }>;
+    paint : Array<{ kind : "band" | "motif", color : string, from : number, to : number, count : number, motif : string, svg? : string }>;
 }
 
 /** One operand of a preview: its feature, its shape's formula, where it is placed, and how it looks when a look reaches it. */

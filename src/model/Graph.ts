@@ -580,7 +580,8 @@ export class Graph {
                 if (l.kind == "material")
                     look.material = { color : colour( v.color, "#8fa7bf" ), roughness : num( v.roughness, 0.45 ), metalness : num( v.metalness, 0 ), clearcoat : num( v.clearcoat, 0 ), grain : num( v.grain, 0 ) };
                 else
-                    look.paint.push( { kind : l.kind, color : colour( v.color, "#000000" ), from : num( v.from, 0 ), to : num( v.to, 0 ), count : Math.max( 1, Math.round( num( v.count, 1 ) ) ), motif : typeof v.motif == "string" ? v.motif : "band" } );
+                    look.paint.push( { kind : l.kind, color : colour( v.color, "#000000" ), from : num( v.from, 0 ), to : num( v.to, 0 ), count : Math.max( 1, Math.round( num( v.count, 1 ) ) ), motif : typeof v.motif == "string" ? v.motif : "band",
+                        ...(typeof v.svg == "string" && v.svg.trim() != "" ? { svg : v.svg } : {}) } );
             }
             if (look != null) leaf.look = look;
         }
@@ -867,7 +868,8 @@ export class Graph {
             const faces : Array<number> = [];
             paths.forEach( ( p, i ) => { for (const u of up) if (p == u || p.endsWith( "/" + u )) { faces.push( i ); return; } } );
             const values : { [k : string] : number | string } = {};
-            for (const [k, v] of Object.entries( l.values )) values[k] = typeof v == "string" && (/^#/.test( v ) || /^[a-z]+$/.test( v ) && l.kind == "motif" && k == "motif") ? v : num( v );
+            // (a motif's SVG is text, kept as it is)
+            for (const [k, v] of Object.entries( l.values )) values[k] = typeof v == "string" && (/^#/.test( v ) || /^[a-z]+$/.test( v ) && l.kind == "motif" && k == "motif" || k == "svg") ? v : num( v );
             return { id : l.id, kind : l.kind, values : values, faces : faces };
         } );
     }
@@ -2634,8 +2636,9 @@ export class Graph {
             help : "A band of paint round the solid, between two heights given as fractions of its own height (0 the foot, 1 the top)",
             inputs : { of : { kind : "solid", label : "solid" }, color : colour( "#1c1613" ), from : frac( "from", 0.45 ), to : frac( "to", 0.5 ) }, outputs : { solid : "solid" } };
         r["look/motif"] = { title : "Painted motif", category : "look",
-            help : "A frieze painted round the solid between two heights (fractions of its height): a meander, waves, a zigzag, dots, rays, a chequer, or, organic, a vine, flowers, peacock feathers or whiplash scrolls, repeated `count` times round",
-            inputs : { of : { kind : "solid", label : "solid" }, motif : { kind : "choice", label : "motif", value : "meander", options : ["meander", "wave", "zigzag", "dots", "rays", "checker", "vine", "flower", "feather", "spiral"] },
+            help : "A frieze painted round the solid between two heights (fractions of its height): a meander, waves, a zigzag, dots, rays, a chequer, or, organic, a vine, flowers, peacock feathers or whiplash scrolls; or svg, any SVG given in `svg`, whole (<svg ...>) or one path's data (M 10 90 C ..., in a 100 x 100 box), stretched over one repeat and painted in the colour; repeated `count` times round",
+            inputs : { of : { kind : "solid", label : "solid" }, motif : { kind : "choice", label : "motif", value : "meander", options : ["meander", "wave", "zigzag", "dots", "rays", "checker", "vine", "flower", "feather", "spiral", "svg"] },
+                svg : { kind : "text", label : "SVG", value : "" },
                 color : colour( "#1c1613" ), from : frac( "from", 0.55 ), to : frac( "to", 0.65 ), count : { kind : "number", label : "repeats", value : 12, min : 1, max : 60, step : 1, integer : true } },
             outputs : { solid : "solid" } };
         r["finish/round"] = { title : "Round edges", category : "finish", help : "Fillets or chamfers on the edges named by patterns, comma separated: box.*|box.*",

@@ -5,7 +5,8 @@
 // is made or uploaded, and the surfaces drawn are the exact ones (a bore is a circle, not a polygon).
 // (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)
 import * as THREE from "three";
-import { LOOK_FUNCTIONS, MOTIFS } from "./Looks.js";
+import { LOOK_FUNCTIONS, motifKind } from "./Looks.js";
+import { svgAtlasTexture } from "./SvgMotifs.js";
 import type { Preview, PreviewCamera, PreviewData, PreviewLook, PreviewOptions, PreviewOutput } from "./Preview.js";
 
 const OUTPUTS : Array<PreviewOutput> = ["shaded", "depth", "normal", "leaf"];
@@ -95,7 +96,7 @@ vec3 lookShade( int leaf, vec3 p, vec3 n, vec3 v ) {
         vec4 c = lookRow( leaf, 3 + 2 * i ), s = lookRow( leaf, 4 + 2 * i );
         float f = s.x <= 0.001 ? -1.0 : s.x, t = s.y >= 0.999 ? 2.0 : s.y;
         if (h < f || h > t) continue;
-        float cover = lookMotif( int( c.a + 0.5 ), fract( a * s.z ), clamp( ( h - s.x ) / max( s.y - s.x, 1e-6 ), 0.0, 1.0 ) );
+        float cover = lookCover( int( c.a + 0.5 ), fract( a * s.z ), clamp( ( h - s.x ) / max( s.y - s.x, 1e-6 ), 0.0, 1.0 ) );
         base = mix( base, c.rgb, cover );
     }
     rough = clamp( rough, 0.04, 1.0 );
@@ -299,6 +300,8 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera( options.fov, canvas.clientWidth / Math.max( 1, canvas.clientHeight ), DEFAULT_NEAR, DEFAULT_FAR );
     cam.up.set( 0, 0, 1 );
+    // the SVG motifs' atlas: drawn again when a motif's cell is ready (`looks`'s `changed`)
+    const svgAtlas = svgAtlasTexture( () => { redraw?.(); } );
     const uniforms = {
         uPreviewRows : { value : new Float32Array( 4 ) as Float32Array }, uPreviewValues : { value : new Float32Array( 4 ) as Float32Array }, uOutput : { value : 0 },
         uColor : { value : color }, uBackground : { value : background }, uDim : { value : options.dim }, uEye : { value : new THREE.Vector3() },
@@ -307,10 +310,11 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
         uHiLeaf : { value : -1 }, uHiFace : { value : -1 },
         uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 },
         uGrid : { value : options.grid === true ? 1 : 0 },
+        uSvgMotifs : { value : svgAtlas.texture },
         uLooks : { value : lookTexture( new Float32Array( 4 * LOOK_ROWS ), 1 ) }, uLookCount : { value : 0 }, uLookBox : { value : new THREE.Vector4( 0, 0, 0, 1 ) },
     };
     // whether any leaf has a look: only then is the looks' shading in the program (a program without it compiles sooner)
-    let lookKey = "", looked = false;
+    let lookKey = "", looked = false, redraw : (() => void) | null = null;
     // the volume's grid: N x N rays, lengths read back as floats (WebGL 2 with EXT_color_buffer_float)
     let volumeTarget : THREE.WebGLRenderTarget | null = null;
     const pickTarget = new THREE.WebGLRenderTarget( 1, 1, { depthBuffer : false } );
@@ -398,7 +402,8 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
         },
         render() { draw( "shaded", null ); },
         dim( value : number ) { uniforms.uDim.value = value; },
-        looks( list : ReadonlyArray<PreviewLook | null>, box : { center : [number, number], from : number, to : number } ) {
+        looks( list : ReadonlyArray<PreviewLook | null>, box : { center : [number, number], from : number, to : number }, changed? : () => void ) {
+            redraw = changed ?? null;
             uniforms.uLookBox.value.set( box.center[0], box.center[1], box.from, box.to );
             const k = JSON.stringify( list );
             if (k == lookKey) return;
@@ -413,7 +418,7 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
                 const layers = look.paint.slice( -LOOK_LAYERS );
                 put( i, 2, [layers.length, 0, 0, 0] );
                 layers.forEach( ( l, j ) => {
-                    put( i, 3 + 2 * j, [...rgbOf( l.color ), l.kind == "band" ? 0 : Math.max( 1, MOTIFS.indexOf( l.motif ) )] );
+                    put( i, 3 + 2 * j, [...rgbOf( l.color ), l.kind == "band" ? 0 : motifKind( l.motif, l.svg )] );
                     put( i, 4 + 2 * j, [l.from, l.to, Math.max( 1, Math.round( l.count ) ), 0] );
                 } );
             } );
@@ -503,6 +508,8 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
             pending = null;
             geometry.dispose();
             target?.dispose();
+            svgAtlas.stop();
+            svgAtlas.texture.dispose();
             pickTarget.dispose();
             volumeTarget?.dispose();
             renderer.dispose();

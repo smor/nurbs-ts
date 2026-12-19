@@ -77,7 +77,7 @@ export type PreviewOutput = "shaded" | "depth" | "normal" | "leaf";
  */
 export interface PreviewLook {
     material : { color : string, roughness : number, metalness : number, clearcoat : number, grain : number } | null;
-    paint : ReadonlyArray<{ kind : "band" | "motif", color : string, from : number, to : number, count : number, motif : string }>;
+    paint : ReadonlyArray<{ kind : "band" | "motif", color : string, from : number, to : number, count : number, motif : string, svg? : string }>;
 }
 
 export interface Preview {
@@ -104,8 +104,9 @@ export interface Preview {
      * Sets each leaf's look, in the plan's order (null: the part's colour), and the part's box that paint is placed in: its
      * centre round which an angle turns, and the heights its foot and its top are at (the ray caster's only). Given before
      * `update`: a tree with a look is drawn by a program that has the looks' shading, one with none by one that has not.
+     * `changed` is called when an SVG motif has been read, later: draw again then.
      */
-    looks?( list : ReadonlyArray<PreviewLook | null>, box : { center : [number, number], from : number, to : number } ) : void;
+    looks?( list : ReadonlyArray<PreviewLook | null>, box : { center : [number, number], from : number, to : number }, changed? : () => void ) : void;
     /** The leaf and its surface under the point (x, y) of the canvas, in CSS pixels from its top left (the ray caster's only). */
     pick?( x : number, y : number ) : { leaf : number, face : number } | null;
     /**

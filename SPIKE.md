@@ -8,7 +8,8 @@
    - shared code changed in `packages/sketch` (`diagnosis`), and a static `Model.previewing` flag;
    - the debug hook `window.__pickBoth` is still in;
    - looks are drawn by rays (materials, grain, bands and friezes, as `Looks.ts` places them), but lit by an analytic
-     sky, not the exact view's room environment, and placed in the operands' box, not the built part's; a shelf of
+     sky, not the exact view's room environment, and placed in the operands' box, not the built part's; an SVG motif
+     (8 at most) is drawn by the browser into an atlas, and the exact view shows one at its next picture; a shelf of
      several outputs is not drawn by rays (the pottery shows its meshes, 74 s to build).
 4. **What is still unclear:**
    - how to land it in safe pieces;
