@@ -2322,7 +2322,11 @@ describe("verb.eval.Analyze.rationalSurfaceClosestParam at a pole (#633)",functi
 	// the parameters must stay finite and inside the domain, and the point they give must be the true closest point
 	var OFFSETS = [0, 1e-9, 1e-6, 1e-3, 0.05];
 	var ANGLES = [0, 0.4, 2.2, 3.9, 5.5];
-	function check(surface, p, distance) {
+	// `point`: the true closest point where it is unique (the point found must be it, to 1e-9), or null where it is not.
+	// Points 1e-9 off the axis are checked by their distance only (`posed`): a millimetre or more from the surface, moving
+	// the answer by 1e-9 changes the distance by under 1e-18 mm, below what a double tells apart, so no position is defined
+	function posed(r, point) { return r > 0 && r < 1e-6 ? null : point; }
+	function check(surface, p, distance, point) {
 		var uv = verb.eval.Analyze.rationalSurfaceClosestParam( surface, p );
 		var ku = surface.knotsU, kv = surface.knotsV;
 		uv.forEach(function (x) { Number.isFinite(x).should.be.true(JSON.stringify(p)); });
@@ -2330,6 +2334,7 @@ describe("verb.eval.Analyze.rationalSurfaceClosestParam at a pole (#633)",functi
 		uv[1].should.be.within( kv[0], kv[kv.length - 1] );
 		var q = verb.eval.Eval.rationalSurfacePoint( surface, uv[0], uv[1] );
 		verb.core.Vec.dist( p, q ).should.be.approximately( distance, 1e-9, JSON.stringify(p) + " -> " + JSON.stringify(uv) );
+		if (point) verb.core.Vec.dist( q, point ).should.be.below( 1e-9, JSON.stringify(p) + " -> " + JSON.stringify(q) );
 		return uv;
 	}
 
@@ -2341,7 +2346,7 @@ describe("verb.eval.Analyze.rationalSurfaceClosestParam at a pole (#633)",functi
 			OFFSETS.forEach(function (r) {
 				ANGLES.forEach(function (a) {
 					var p = [ r * Math.cos(a), r * Math.sin(a), z ];
-					var uv = check( disk, p, Math.abs(z) );
+					var uv = check( disk, p, Math.abs(z), posed( r, [ p[0], p[1], 0 ] ) );
 					// the point's own radius is the parameter v of a radial line of the disk
 					uv[1].should.be.approximately( r, 1e-9 );
 					if (r == 0) uv[0].should.equal( 0 );
@@ -2354,16 +2359,39 @@ describe("verb.eval.Analyze.rationalSurfaceClosestParam at a pole (#633)",functi
 		var R = 2, H = 3, cone = verb.eval.Make.conicalSurface( [0,0,1], [1,0,0], [0,0,0], H, R );
 		// the profile runs from the apex (0, H) to (R, 0) in the (radius, height) half plane
 		var L = Math.hypot(R, H), tr = R / L, tz = -H / L;
-		function dist(r, z) {
-			var t = Math.min( L, Math.max( 0, r * tr + ( z - H ) * tz ) );
-			return Math.hypot( r - t * tr, z - H - t * tz );
+		// the closest point of the profile segment to (r, z), and the point of the cone it gives at angle a (unique unless
+		// the point is on the axis and the closest point is not the apex: then a whole circle is closest)
+		function closest(r, z, a) {
+			var t = Math.min( L, Math.max( 0, r * tr + ( z - H ) * tz ) ), cr = t * tr, cz = H + t * tz;
+			return { d : Math.hypot( r - cr, z - cz ), q : r == 0 && t > 0 ? null : [ cr * Math.cos(a), cr * Math.sin(a), cz ] };
 		}
 		[H + 1, H + 1e-3, H, H - 0.5].forEach(function (z) {
 			OFFSETS.forEach(function (r) {
 				ANGLES.forEach(function (a) {
-					check( cone, [ r * Math.cos(a), r * Math.sin(a), z ], dist(r, z) );
+					var c = closest(r, z, a);
+					check( cone, [ r * Math.cos(a), r * Math.sin(a), z ], c.d, posed( r, c.q ) );
 				});
 			});
+		});
+	});
+
+	it('keeps the exact projection on a thin patch far from the origin: a short edge there is no pole', function(){
+		// S(u, v) = (1e6 + u, 1e-3 v, 0): its edges of constant u are 1e-3 long, a million mm from the origin
+		var X = 1e6, patch = new verb.core.NurbsSurfaceData( 1, 1, [0,0,1,1], [0,0,1,1],
+			[ [ [X, 0, 0, 1], [X, 1e-3, 0, 1] ], [ [X + 1, 0, 0, 1], [X + 1, 1e-3, 0, 1] ] ] );
+		[ [X, 5e-4, 0], [X, 5e-4, 2], [X + 0.25, 2e-4, -1] ].forEach(function (p) {
+			check( patch, p, Math.abs(p[2]), [ p[0], p[1], 0 ] );
+		});
+	});
+
+	it('leaves a pole where the surface starts quadratically (its first derivative is zero there too)', function(){
+		// S(u, v) = (v^2, u v^2, 0) on [0, 1]^2: the control row v = 0 is repeated, so Sv = 0 at the pole too
+		var quad = new verb.core.NurbsSurfaceData( 1, 2, [0,0,1,1], [0,0,0,1,1,1],
+			[ [ [0,0,0,1], [0,0,0,1], [1,0,0,1] ], [ [0,0,0,1], [0,0,0,1], [1,1,0,1] ] ] );
+		[ [1e-3, 5e-4, 0], [1e-3, 5e-4, 1], [0.04, 0.01, -0.5] ].forEach(function (p) {
+			var uv = check( quad, p, Math.abs(p[2]), [ p[0], p[1], 0 ] );
+			uv[1].should.be.approximately( Math.sqrt(p[0]), 1e-6 );
+			uv[0].should.be.approximately( p[1] / p[0], 1e-6 );
 		});
 	});
 
@@ -2374,7 +2402,8 @@ describe("verb.eval.Analyze.rationalSurfaceClosestParam at a pole (#633)",functi
 				OFFSETS.forEach(function (r) {
 					ANGLES.slice(0, 3).forEach(function (a) {
 						var p = [ c[0] + r * Math.cos(a), c[1] + r * Math.sin(a), c[2] + pole * h ];
-						check( sphere, p, Math.abs( verb.core.Vec.dist( p, c ) - R ) );
+						var d = verb.core.Vec.dist( p, c ), q = c.map(function (x, i) { return x + ( p[i] - x ) * R / d; });
+						check( sphere, p, Math.abs( d - R ), posed( r, q ) );
 					});
 				});
 			});

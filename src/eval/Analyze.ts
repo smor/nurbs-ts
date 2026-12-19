@@ -365,15 +365,18 @@ export class Analyze {
             for (let k = 0; k + 1 < breaks.length; k++) {
                 for (let j = 0; j < POLE_SAMPLES; j++) {
                     const s = ( breaks[k] ?? 0 ) + ( ( breaks[k + 1] ?? 0 ) - ( breaks[k] ?? 0 ) ) * ( j + 0.5 ) / POLE_SAMPLES;
-                    const g = fixed == 0 ? Eval.rationalSurfaceDerivatives( surface, pole.at, s, 1 ) : Eval.rationalSurfaceDerivatives( surface, s, pole.at, 1 );
-                    const row = g[fixed == 0 ? 1 : 0] ?? [];
-                    const along = row[fixed == 0 ? 0 : 1] ?? [ 0, 0, 0 ];
-                    const dir = Vec.mul( into, along );
-                    const len2 = Vec.dot( dir, dir ), t = len2 > 0 ? Vec.dot( dir, q ) / len2 : 0;
+                    const g = fixed == 0 ? Eval.rationalSurfaceDerivatives( surface, pole.at, s, 2 ) : Eval.rationalSurfaceDerivatives( surface, s, pole.at, 2 );
+                    const row1 = g[fixed == 0 ? 1 : 0] ?? [], row2 = g[fixed == 0 ? 2 : 0] ?? [];
+                    const d1 = row1[fixed == 0 ? 0 : 1] ?? [ 0, 0, 0 ], d2 = row2[fixed == 0 ? 0 : 2] ?? [ 0, 0, 0 ];
+                    //first order: S(pole + t) ~ P0 + t S', so t = S'.q / |S'|^2. Where S' is zero too (a control row repeated at
+                    //the pole, so the surface leaves it quadratically), the first order says nothing: second order then,
+                    //S ~ P0 + t^2 S''/2, so t^2 / 2 = S''.q / |S''|^2
+                    const len1 = Vec.dot( d1, d1 ), len2 = Vec.dot( d2, d2 ), h = len2 > 0 ? Vec.dot( d2, q ) / len2 : 0;
+                    const t = len1 > 0 ? into * Vec.dot( d1, q ) / len1 : h > 0 ? Math.sqrt( 2 * h ) : 0;
                     if (!( t > 0 )) continue;
-                    const c : UV = fixed == 0 ? [ pole.at + into * t, s ] : [ s, pole.at + into * t ];
-                    const d = far( inside( c ) );
-                    if (d < startD) { start = inside( c ); startD = d; }
+                    const c = inside( fixed == 0 ? [ pole.at + into * t, s ] : [ s, pole.at + into * t ] );
+                    const d = far( c );
+                    if (d < startD) { start = c; startD = d; }
                 }
             }
             if (start == null) {
@@ -389,13 +392,14 @@ export class Analyze {
             if (d < bestD) { best = c; bestD = d; }
         }
 
-        //a result on a pole (or held just inside it, as an open direction's edge is, when the pole is no farther from p):
-        //the parameter that does not move the point is set to the start of its range
+        //a result on a pole (or held just inside it, as an open direction's edge is): the parameter that does not move the
+        //point is set to the start of its range, only when that point is no farther from p (it is the same point on a true
+        //pole, so this never moves a result)
         const bu = best[0] ?? u0, bv = best[1] ?? v0;
         for (const pole of poles) {
             const off = Math.abs( ( pole.uDir ? bu : bv ) - pole.at );
             const onPole : UV = pole.uDir ? [ pole.at, v0 ] : [ u0, pole.at ];
-            if (off == 0 || ( off <= Constants.EPSILON && far( onPole ) <= bestD )) best = onPole;
+            if (off <= Constants.EPSILON && far( onPole ) <= bestD) best = onPole;
         }
 
         return best;
@@ -403,20 +407,26 @@ export class Analyze {
     }
 
     /**
-     * The poles of a NURBS surface: the boundary rows of control points that are one point, within `tol` times (1 + that
-     * point's distance from the origin). `uDir` says the pole is at u = `at` (a row of constant u), otherwise at v = `at`.
+     * The poles of a NURBS surface: the boundary rows of control points that are one point, within `tol` times the
+     * diagonal of the control net's bounding box. `uDir` says the pole is at u = `at` (a row of constant u), otherwise at
+     * v = `at`.
      *
      * @param surface the NURBS surface
-     * @param tol the relative distance under which two control points of a row count as one
+     * @param tol the fraction of the control net's size under which two control points of a row count as one
      * @returns the poles, with their parameter and their point
      */
     private static surfacePoles( surface : NurbsSurfaceData, tol : number ) : Array<{ uDir : boolean, at : number, point : Point }> {
         const pts = Eval.dehomogenize2d( surface.controlPoints );
         const out : Array<{ uDir : boolean, at : number, point : Point }> = [];
+        //the net's size, the diagonal of its bounding box: a row is a pole when it is small against the whole surface, which
+        //neither a translation nor a scale of the surface changes
+        const all = pts.flat();
+        const lo = all.reduce( (m, x) => m.map( (c, i) => Math.min( c, x[i] ?? c ) ), ArrayExtensions.first( all ) );
+        const hi = all.reduce( (m, x) => m.map( (c, i) => Math.max( c, x[i] ?? c ) ), ArrayExtensions.first( all ) );
+        const lim = tol * Vec.dist( lo, hi );
         const one = (row : Array<Point>) : Point | null => {
             if (row.length == 0) return null;
             const first = ArrayExtensions.first( row );
-            const lim = tol * ( 1 + Vec.norm( first ) );
             return row.every( (x) => Vec.dist( x, first ) <= lim ) ? first : null;
         };
         const lastU = pts.length - 1, lastV = ( pts[0]?.length ?? 1 ) - 1;

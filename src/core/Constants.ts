@@ -21,8 +21,8 @@ export const FACE_SIDE_TOLERANCE = 1e-9;
  * first sample's distance from the origin), in mm, of the first. */
 export const FACE_POLE_TOLERANCE = 1e-9;
 /** Analyze.rationalSurfaceClosestParam: a boundary row of control points is a pole (the surface collapses to one point
- * there) when every point of the row lies within this fraction of (1 + the row's first point's distance from the
- * origin), in mm, of that first point (#633). */
+ * there) when every point of the row lies within this fraction of the control net's size (the diagonal of its bounding
+ * box) of the row's first point; dimensionless, so neither moving nor scaling the surface changes it (#633). */
 export const CLOSEST_POLE_TOLERANCE = 1e-9;
 /** Analyze.rationalSurfaceClosestParam: the Newton system is singular, and each parameter is stepped on its own, when
  * |det J| is at most this fraction of |J00 J11| + |J01 J10| (dimensionless; on a pole, for a point on the surface, a row
