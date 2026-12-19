@@ -104,7 +104,7 @@ describe('exact surfaces packed for the GPU (#256)', function () {
 		});
 	});
 
-	[ { name : 'tulip lamp', file : 'editor/samples/tulip-lamp.graph.json', g2 : false }, { name : 'box with G2 fillets', file : 'test/fixtures/formats/cone-cut.graph.json', g2 : true } ].forEach(function (c) {
+	[ { name : 'tulip lamp', file : 'test/fixtures/samples/tulip-lamp.graph.json', g2 : false }, { name : 'box with G2 fillets', file : 'test/fixtures/formats/cone-cut.graph.json', g2 : true } ].forEach(function (c) {
 		it('packs every face of the ' + c.name + ' as the kernel evaluates it, curvatures included @slow', function () {
 			var surfaces = partOf(c.file, c.g2), r = compare(surfaces);
 			console.log('      ' + c.name + ': ' + r.pack.packed + ' of ' + surfaces.length + ' faces packed, ' + r.worst.n + ' points; worst point ' + r.worst.point.toExponential(2) + ' of the size, normal ' + r.worst.normal.toExponential(2) + ' deg, mean ' + r.worst.mean.toExponential(2) + ', Gauss ' + r.worst.gauss.toExponential(2) + ' (per mm, per mm squared); left to the mesh normal: ' + r.worst.poles);

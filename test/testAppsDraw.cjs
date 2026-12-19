@@ -58,7 +58,7 @@ describe('the editor draws the part main\'s editor drew (#195, #614)', function 
 		CW.should.equal(W); CH.should.be.within(H - 1, H);
 		(W * H).should.be.above(100 * 100, 'the 3D view has a size');
 
-		var spec = await pages.specOf('editor/samples/wall-bracket.graph.json');
+		var spec = await pages.specOf('test/fixtures/samples/wall-bracket.graph.json');
 		var legacy = pages.bundle('legacy/main.ts', dir, 'legacy', { width : CW, height : CH, background : PAGE });
 		var browser = await chrome.chrome();
 		try {

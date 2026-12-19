@@ -7,7 +7,7 @@ import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState
 import flowCss from "@xyflow/react/dist/style.css";
 import { createDrawing } from "@nurbs-ts/draw-three";
 import type { Drawing, DrawLabel } from "@nurbs-ts/draw-three";
-import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality } from "../src/index.js";
+import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality, Materials } from "../src/index.js";
 import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType, QualityTask } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
@@ -282,7 +282,9 @@ function ParamControl( { id, k, port, full } : { id : string, k : string, port :
     const isParam = G().nodes[id].type == "number";
     const inst = instanceMeta( id, k );
     const meta = isParam ? metaOf( id ) : inst ?? {};
-    const raw = G().nodes[id].in?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
+    // a Material node naming an entry of the kit wears the entry's values where it sets none (#196)
+    const shown = G().nodes[id].type == "look/material" ? Materials.filled( materialInputs( G().nodes[id].in ) ) : G().nodes[id].in;
+    const raw = shown?.[k] ?? (inst != null ? instanceDefault( id, k ) : undefined);
     const value : number | string = typeof raw == "number" || typeof raw == "string" ? raw : port.value;
     // an expression's value now: a number node's own parameter, or an instance's (named under its id); a sketch's input
     // has none to show (its id__name parameters are its published points, not its inputs)
@@ -446,12 +448,19 @@ function GeometryInput( { id, row } : { id : string, row : InputRow } ) {
     </div>;
 }
 
+// a Material node's inputs as the kit reads them: its ports hold numbers and texts only, never a profile (an input of an
+// outline node, which the inputs' shared type allows), so anything else is left out rather than passed on (#196)
+const materialInputs = ( inputs : GraphDocument["nodes"][string]["in"] ) : { [k : string] : ModelValue } =>
+    Object.fromEntries( Object.entries( inputs ?? {} ).filter( ( e ) : e is [string, ModelValue] => typeof e[1] == "number" || typeof e[1] == "string" ) );
+
 function TextInput( { id, k, port } : { id : string, k : string, port : Extract<GraphPort, { kind : "text" | "choice" | "function" | "points" }> } ) {
     const { changed } = useContext( Ctx );
-    const v = String( G().nodes[id].in?.[k] ?? port.value );
+    const shown = G().nodes[id].type == "look/material" ? Materials.filled( materialInputs( G().nodes[id].in ) ) : G().nodes[id].in;
+    const v = String( shown?.[k] ?? port.value );
     const [text, setText] = useState( v );
     useEffect( () => setText( v ), [v] );
-    const set = ( x : string ) => { const n = G().nodes[id]; n.in = { ...n.in, [k] : x }; changed(); };
+    // a material of the kit, chosen on a Material node, writes its five values there, each still to change (#196)
+    const set = ( x : string ) => { const n = G().nodes[id]; n.in = n.type == "look/material" && k == "material" ? Materials.choose( materialInputs( n.in ), x ) : { ...n.in, [k] : x }; changed(); };
     return <div className="row">
         <span className="lbl">{port.label}</span>
         {port.kind == "function" && <span className="expr-tag" title={`An expression of ${port.variable}, from 0 to 1, and number nodes`}>ƒ({port.variable})</span>}
@@ -556,7 +565,7 @@ function GraphNodeView( { id } : NodeProps ) {
         </div>
         <div className="gn-type">{nd.type == "component" ? "Component" : t.title} · <code>{id}</code></div>
         {nd.type == "look/material" && <div className="row gn-presets">{PRESETS.map( pr => <button key={pr.name} className="nodrag show" title={`${pr.name}: ${pr.values.color}, roughness ${pr.values.roughness}`}
-            style={{ borderLeft : `10px solid ${pr.values.color}` }} onClick={() => { nd.in = { ...nd.in, ...pr.values }; changed(); }}>{pr.name}</button> )}</div>}
+            style={{ borderLeft : `10px solid ${pr.values.color}` }} onClick={() => { nd.in = { ...nd.in, ...pr.values, material : Materials.named( pr.name.toLowerCase() )?.name ?? "custom" }; changed(); }}>{pr.name}</button> )}</div>}
         {nd.type == "component" && comp && <div className="row gn-comp">
             <button className="nodrag show" onClick={() => comp.open( id )} title="Open the component to edit it: every instance of it changes">Edit component</button>
             <button className="nodrag show" onClick={() => comp.unpack( id )} title="Put the component's nodes in place of this instance">Unpack</button></div>}

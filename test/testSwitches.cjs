@@ -77,8 +77,8 @@ describe('switches: a part included or not (Model.choose, logic/switch)', functi
 		again.nodes.d.should.equal('cached');
 	});
 
-	it('builds the wall bracket sample (editor/samples) with every option on or off @slow', function () {
-		var d = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'editor', 'samples', 'wall-bracket.graph.json'), 'utf8'));
+	it('builds the wall bracket sample (test/fixtures/samples) with every option on or off @slow', function () {
+		var d = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'test', 'fixtures', 'samples', 'wall-bracket.graph.json'), 'utf8'));
 		var g = new Graph(), vols = {};
 		[[1, 1, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1], [0, 1, 1, 0]].forEach(function (o) {
 			d.nodes.lip_on.in.value = o[0]; d.nodes.base_holes_on.in.value = o[1]; d.nodes.wall_holes_on.in.value = o[2]; d.nodes.notch_on.in.value = o[3];

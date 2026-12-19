@@ -16,10 +16,10 @@ var url = require('node:url');
 // packed mesh it was made from build that mesh here (engineHash.packed) after checking it is the one (engineHash.flatOf).
 
 var ROOT = path.join(__dirname, '..');
-var VASE = 'editor/samples/art-nouveau-vase.graph.json';
+var VASE = 'test/fixtures/samples/art-nouveau-vase.graph.json';
 var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
 var SIX = 'test/fixtures/507/D-six-windows.graph.json';
-var ITALY = 'editor/samples/ceramics/italy-by-period.graph.json';
+var ITALY = 'test/fixtures/samples/ceramics/italy-by-period.graph.json';
 var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
 
 // The checks of "the scenes of every fixture", run in this thread and in worker threads (SCENE_WORKER): they use only the

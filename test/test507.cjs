@@ -472,7 +472,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 	});
 
 	// every output the editor's baseline holds (test/fixtures/engine-meshes.json, test/support/engineHash.cjs): each
-	// sample of editor/samples and its ceramics, the parts of test/fixtures/507, formats and export-open, whose faces this
+	// sample copied to test/fixtures/samples and its ceramics, the parts of test/fixtures/507, formats and export-open, whose faces this
 	// change renamed
 	it('no two pieces of one face meet along a seam, in any sample or fixture (#556) @slow', function () {
 		var root = path.join(__dirname, '..');
@@ -484,7 +484,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 			piecesMeet(r).should.eql([], key);
 		});
 		// the sketched plate's hole is #122's two halves: two faces of one name that meet, not pieces of one face
-		var plate = new Graph().evaluate(JSON.parse(fs.readFileSync(path.join(root, 'editor/samples/sketched-plate.graph.json'), 'utf8')), { output : 'plate' });
+		var plate = new Graph().evaluate(JSON.parse(fs.readFileSync(path.join(root, 'test/fixtures/samples/sketched-plate.graph.json'), 'utf8')), { output : 'plate' });
 		var halves = plate.faceNames.map(function (n, f) { return n == 'plate.sk.hole' ? f : -1; }).filter(function (f) { return f >= 0; });
 		halves.length.should.equal(2);
 		plate.result.faces[halves[0]].face.should.not.equal(plate.result.faces[halves[1]].face);

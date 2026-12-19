@@ -1,7 +1,7 @@
 // The nightly gate (`npm run gate:full`): every check and every test, on a quiet machine. See test/README.md,
 // "Two levels". Its exit code is the verdict; each step runs even after one fails, so a night reports them all.
 //
-//   1. the build first, then typecheck, layers, lint, ratchets and audit:tools (the counts of the standard tools against
+//   1. the build first, then typecheck, the editor's typecheck (#604: esbuild builds it without types), layers, lint, ratchets and audit:tools (the counts of the standard tools against
 //      their baseline). The build comes first because a package's kernel import (`../../../dist/core/…`, #351) reads
 //      dist/ when it exists: in a checkout that keeps last night's dist/ (the nightly's worktree), typecheck and
 //      audit:tools would read the old kernel's declarations (#463: Fit.throughPoints, the night of 2026-12-14). A red
@@ -42,6 +42,7 @@ const watched = { 'every test' : IDLE_LIMIT_MS, coverage : IDLE_LIMIT_MS * COVER
 const steps = [
 	[ 'build', npm, [ 'run', '--silent', 'build' ] ],
 	[ 'typecheck', npm, [ 'run', '--silent', 'typecheck' ] ],
+	[ 'typecheck:editor', npm, [ 'run', '--silent', 'typecheck:editor' ] ],
 	[ 'layers', npm, [ 'run', '--silent', 'layers' ] ],
 	[ 'lint', npm, [ 'run', '--silent', 'lint' ] ],
 	[ 'ratchets', npm, [ 'run', '--silent', 'ratchets' ] ],
