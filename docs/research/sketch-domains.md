@@ -254,8 +254,8 @@ One more point in each row is the tangent point itself (x = 20, a = 45°), where
 
 * **The far drawing is exact.** The solver's answer matches the closed form at every point. Bisection on its answer finds
   the limit at x = 20 to be 45° within 1e-9, in 40 solves. `ssa.mjs` times them. One solve away from the limit takes
-  0.1 ms, and the 40 solves of the bisection take 7 to 10 ms, because Newton needs more steps near the fold. The
-  reviewer's runs measured 0.2 to 0.3 ms and 15 ms: the times vary with the machine's load.
+  0.1 ms, and the 40 solves of the bisection take 7 to 10 ms, because Newton needs more steps near the fold. Other
+  runs measured 0.2 to 0.3 ms and 15 ms: the times vary with the machine's load.
 * **The near drawing jumps without an error** at 128 settings (red in the picture). For x < b the near solution does not
   exist: C would lie behind B. Below about 76° Newton lands on the mirror figure, under AB, and the solver refuses it
   because its angle, corners and triangle all flip (orange). Above it, Newton lands on the far solution, and the solver
