@@ -9,14 +9,19 @@ was built, how close it comes to the original, and the limits it met.
 The owner's requirement: every node of the graph is linked by a visible wire, and no link hides in a formula. No
 expression names another node or parameter.
 
-Sketch dimensions may still be computed, for example a clip's width as `r - 2*m`, under two conditions (the builder's
-reading of the rule, written on #620 for the owner to confirm):
+Sketch dimensions may still be computed, for example a clip's width as `r - 2*m`, under two conditions (the reading of
+the rule confirmed by the owner on #620):
 - the expression reads only the sketch's own parameters;
 - each of those parameters is wired to a slider or to a math node.
 
 So every dependency is a wire into the sketch, and the computation stays inside it. The spec checks it on the file:
-every input is a wire, every name in a dimension is a wired parameter of its own sketch, and every node feeds another or
-is an output.
+every input is a wire, every name in a dimension is a wired parameter of its own sketch, and every output is a wire to a
+node. The owner confirmed this reading on 2026-12-19 (#620), "for now": a formula, in an Expression node or a formula
+field, may later replace chains of math nodes, as long as its links stay wires.
+
+A node that feeds nothing is no hidden link: a work in progress may set nodes aside (the owner's decision, 2026-12-19).
+The spec checks separately that this finished sample sets none aside, as one purpose among those a future graph checker
+will offer (#627).
 
 ## Building order
 
@@ -104,8 +109,9 @@ Other settings were tried, and every part stayed closed:
 
 `test/testSupportTvVivatech.cjs` reads its own frozen copy of the graph, `test/fixtures/support-tv/` (the gallery is no
 test fixture, #623). It checks:
-- the wire rule, and that the check fails on an expression in an input, on a dimension reading a name its sketch does
-  not wire, on an unwired parameter and on a node that feeds nothing;
+- the wire rule, and that the check fails on an expression in an input, on an expression node, on a dimension reading
+  a name its sketch does not wire, on an unwired parameter and on an output that is no wire;
+- that the sample, finished, sets no node aside (a check for that purpose, #627);
 - SolidCraft's volume, box and body count at the defaults; the façade's volume, extrapolated from windows 3.01, 3.02
   and 3.03 mm deep to 3 mm, within 0.005 mm³ of SolidCraft's;
 - the assembly at both ends of the gap;
