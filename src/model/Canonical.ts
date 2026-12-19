@@ -234,17 +234,26 @@ function evaluate( form : CanonicalForm, bits : ArrayLike<boolean> ) : boolean {
 }
 
 /**
- * What becomes of a point of leaf i's boundary, `bits[j]` saying whether it is inside each other leaf (entry i
- * is not read): 0 when the form has the same value with i's bit on and off (the point is not on the result's
- * boundary), 1 when the result is there on i's inside (i's outward normal is the result's), -1 when it is on i's
- * outside (a subtracted tool: the result's outward normal is i's turned over).
+ * What becomes of a point of leaf i's boundary, read from the other leaves a little way to either side of it:
+ * `inner[j]` says whether the point a step inside leaf i (against its outward normal) is inside leaf j, `outer[j]`
+ * whether the point a step outside it is (entry i of either is not read). 0 when the form has the same value just
+ * inside with i's bit on and just outside with it off (the point is not on the result's boundary), 1 when the result
+ * is there on i's inside (i's outward normal is the result's), -1 when it is on i's outside (a subtracted tool: the
+ * result's outward normal is i's turned over).
+ *
+ * Why two points and not the point itself (#557): where another leaf shares i's face (two boxes of a union flush
+ * along a side, a tool that ends on a face), the point is on that leaf's boundary too, and its closed test calls it
+ * inside. Asked at the point, a union then drops both coincident faces, and the side of the part they make is not
+ * drawn. A step to either side leaves the shared plane, so each leaf is asked where it is plainly in or out: two faces
+ * of a union flush on the same side are both kept (they draw the same pixels), two faces back to back are both
+ * dropped (the union's inside), and a face a tool ends on is dropped where the tool opens it.
  */
-function kept( form : CanonicalForm, bits : ArrayLike<boolean>, i : number ) : -1 | 0 | 1 {
-    const own = Array.from( bits );
-    own[i] = true;
-    const on = evaluate( form, own );
-    own[i] = false;
-    return on == evaluate( form, own ) ? 0 : on ? 1 : -1;
+function kept( form : CanonicalForm, inner : ArrayLike<boolean>, outer : ArrayLike<boolean>, i : number ) : -1 | 0 | 1 {
+    const a = Array.from( inner ), b = Array.from( outer );
+    a[i] = true;
+    b[i] = false;
+    const on = evaluate( form, a );
+    return on == evaluate( form, b ) ? 0 : on ? 1 : -1;
 }
 
 /** How a shape's display mesh is placed in the shape's own frame (`CanonicalPlacement`). */

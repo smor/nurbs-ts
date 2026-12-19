@@ -458,6 +458,25 @@ var bvhOf = function (vertices, indices) {
 	return new lib.MeshBVH(m);
 };
 
+// The outward normal the shader gives a fragment where a ray crosses a leaf's display mesh at t: the leaf's normals
+// (PreviewPlans.normals, the vertex shader's) interpolated over the triangle the ray crosses there (Moller and Trumbore,
+// "Fast, minimum storage ray-triangle intersection", Journal of Graphics Tools 2(1), 1997), the one whose crossing is
+// nearest t.
+var shaderNormal = function (leaf, from, d, t) {
+	var p = leaf.positions, n = leaf.normals, idx = leaf.indices, best = Infinity, out = null;
+	var v = function (a, k) { return [a[3 * k], a[3 * k + 1], a[3 * k + 2]]; };
+	for (var i = 0; i < idx.length; i += 3) {
+		var a = v(p, idx[i]), e1 = V.sub(v(p, idx[i + 1]), a), e2 = V.sub(v(p, idx[i + 2]), a), h = V.cross(d, e2), det = V.dot(e1, h);
+		if (Math.abs(det) < 1e-14) continue;
+		var s = V.sub(from, a), bu = V.dot(s, h) / det, q = V.cross(s, e1), bv = V.dot(d, q) / det, tt = V.dot(e2, q) / det;
+		// (a crossing on an edge or a vertex of the triangle, to rounding)
+		if (bu < -1e-9 || bv < -1e-9 || bu + bv > 1 + 1e-9 || Math.abs(tt - t) >= best) continue;
+		best = Math.abs(tt - t);
+		out = V.add(V.add(V.mul(1 - bu - bv, v(n, idx[i])), V.mul(bu, v(n, idx[i + 1]))), V.mul(bv, v(n, idx[i + 2])));
+	}
+	return out;
+};
+
 describe('the fragments a preview keeps are the part\'s boundary (#497)', function () {
 	this.timeout(budget(600000));
 
@@ -471,14 +490,24 @@ describe('the fragments a preview keeps are the part\'s boundary (#497)', functi
 	// the same triangle again (a crossing's distance is known to about 1e-13 at these sizes), and far less than the
 	// thinnest thing the ray can cross twice (a display mesh's chord error, 0.001 mm).
 	var STEP = 1e-9;
-	var SETTINGS = ['t2', 't5', 't8', 'rw2', 'L60'];
+	// How near two crossings of a ray must be, in mm, to be of faces that coincide (two operands of a union flush along a
+	// side): the same plane crossed through two meshes, whose distances differ by rounding alone (about 1e-13 here). Either
+	// operand names such a face rightly.
+	var SAME = 1e-9;
+	// the batten bracket fixture at 5 settings, and the editor's wall bracket, whose base, wall and lip are boxes of a
+	// union that share faces (the front, the back, the bottom): #557
+	var WALL = 'editor/samples/wall-bracket.graph.json';
+	var SETTINGS = ['t2', 't5', 't8', 'rw2', 'L60'].map(function (o) { return { name : o, file : HOLES, output : o, set : {} }; }).concat([
+		{ name : 'the wall bracket at t = 6.5', file : WALL, output : 'bracket', set : { t : 6.5 } },
+		{ name : 'the wall bracket at t = 2', file : WALL, output : 'bracket', set : { t : 2 } }]);
 
-	SETTINGS.forEach(function (output, si) {
+	SETTINGS.forEach(function (setting, si) {
+		var output = setting.name;
 		it('at ' + output + ', the first kept fragment along each of 2,000 rays is the exact part\'s first crossing, on the same operand @slow', function () {
-			var g = new lib.Graph(), doc = fixture(HOLES);
-			var tree = g.previewTree(doc, { output : output }), plan = lib.PreviewPlans.plan(tree, { tolerance : 0.01 });
+			var g = new lib.Graph(), doc = fixture(setting.file);
+			var tree = g.previewTree(doc, { output : setting.output, set : setting.set }), plan = lib.PreviewPlans.plan(tree, { tolerance : 0.01 });
 			should(plan.unsupported).equal(undefined);
-			var r = g.evaluate(doc, { output : output });
+			var r = g.evaluate(doc, { output : setting.output, set : setting.set });
 			r.verdict.kind.should.not.equal('visual');
 			// the exact part's boundary, by the operand each triangle comes from
 			var res = r.result, by = tree.leaves.map(function () { return []; });
@@ -486,7 +515,8 @@ describe('the fragments a preview keeps are the part\'s boundary (#497)', functi
 			var flat = [];
 			res.mesh.vertices.forEach(function (p) { flat.push(p[0], p[1], p[2]); });
 			var exactOf = by.map(function (idx) { return idx.length == 0 ? null : bvhOf(flat, idx); });
-			var leaves = plan.leaves.map(function (l) { return bvhOf(lib.PreviewPlans.vertices(l), l.mesh.indices); });
+			var placed = plan.leaves.map(function (l) { return { positions : lib.PreviewPlans.vertices(l), normals : lib.PreviewPlans.normals(l), indices : l.mesh.indices }; });
+			var leaves = placed.map(function (l) { return bvhOf(l.positions, l.indices); });
 			var bb = res.mesh.boundingBox(), c = V.mul(0.5, V.add(bb.min, bb.max)), R = V.dist(bb.min, bb.max);
 			var rays = 2000, both = 0, agree = 0, operand = 0, missed = 0, far = [], worst = 0;
 			for (var k = 0; k < rays; k++) {
@@ -497,16 +527,18 @@ describe('the fragments a preview keeps are the part\'s boundary (#497)', functi
 				var te = Infinity, oe = -1;
 				exactOf.forEach(function (b, j) { if (b == null) return; var t = b.raycast(from, d); if (t < te) { te = t; oe = j; } });
 				// the preview's: every crossing of every operand's display mesh, the nearest one the rule keeps
-				var tp = Infinity, op = -1;
+				// (each operand's first kept crossing, to name every operand of a face that several share)
+				var tp = Infinity, hits = [];
 				leaves.forEach(function (b, j) {
-					for (var t = b.raycast(from, d); t < tp; t = b.raycast(from, d, t + STEP)) {
-						if (lib.PreviewPlans.kept(tree, plan, j, V.add(from, V.mul(t, d))) != 0) { tp = t; op = j; }
+					for (var t = b.raycast(from, d); t < Infinity && t <= tp + SAME; t = b.raycast(from, d, t + STEP)) {
+						if (lib.PreviewPlans.kept(tree, plan, j, V.add(from, V.mul(t, d)), shaderNormal(placed[j], from, d, t)) != 0) { hits.push({ t : t, j : j }); tp = Math.min(tp, t); break; }
 					}
 				});
+				var ops = hits.filter(function (h) { return h.t <= tp + SAME; }).map(function (h) { return h.j; });
 				if (te == Infinity && tp == Infinity) { missed++; continue; }
 				both++;
 				var gap = Math.abs(te - tp);
-				if (gap <= TOL) { agree++; worst = Math.max(worst, gap); if (oe == op) operand++; } else far.push(gap);
+				if (gap <= TOL) { agree++; worst = Math.max(worst, gap); if (ops.indexOf(oe) >= 0) operand++; } else far.push(gap);
 			}
 			console.log('      ' + output + ': ' + rays + ' rays, ' + missed + ' miss both, ' + agree + ' of ' + both + ' first crossings within ' + TOL + ' mm (largest ' + worst.toFixed(5) + '), '
 				+ operand + ' of them on the same operand, ' + far.length + ' further apart');
