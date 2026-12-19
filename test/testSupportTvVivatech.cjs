@@ -83,7 +83,6 @@ function hiddenLinks(doc) {
 			var m = REF.exec(v);
 			if (m == null) out.push(id + '.' + where + ' holds "' + v + '", not a wire');
 			else if (doc.nodes[m[1]] == null) out.push(id + '.' + where + ' names "' + m[1] + '", which is no node');
-			
 		} else if (Array.isArray(v)) v.forEach(function (x, i) { walk(id, where + '[' + i + ']', x); });
 		else if (v != null && typeof v == 'object') Object.keys(v).forEach(function (k) { walk(id, where + '.' + k, v[k]); });
 	};

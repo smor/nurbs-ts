@@ -16,8 +16,8 @@ the rule confirmed by the owner on #620):
 
 So every dependency is a wire into the sketch, and the computation stays inside it. The spec checks it on the file:
 every input is a wire, every name in a dimension is a wired parameter of its own sketch, and every output is a wire to a
-node. The owner confirmed this reading on 2026-12-19 (#620), "for now": a formula, in an Expression node or a formula
-field, may later replace chains of math nodes, as long as its links stay wires.
+node. The owner confirmed this reading on 2026-12-19 (#620), "for now", noting that math nodes can be tedious to use and that
+a formula, in an Expression node or a formula field, can replace them.
 
 A node that feeds nothing is no hidden link: a work in progress may set nodes aside (the owner's decision, 2026-12-19).
 The spec checks separately that this finished sample sets none aside, as one purpose among those a future graph checker
