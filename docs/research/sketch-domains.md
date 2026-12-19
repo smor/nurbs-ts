@@ -26,8 +26,10 @@ here is built yet.
 5. **The full multi-dimensional boundary is not worth building.** In general it is doubly exponential, and even
    deciding whether a 1D domain is empty is NP-hard. A 2D picture of two parameters, like the one in section 5.1, is
    affordable for a check page or on request.
-6. **One source asked for was not read:** the Handbook's chapter 10 (Cayley configuration spaces), which is paywalled.
-   The papers by Sitharam and her coauthors that it is built on were read in its place (section 10).
+6. **The theory guides, the solver decides.** The results on Cayley configuration spaces (section 3) say where a
+   range ends and when it is one interval, but they assume "generic" values: no two bars of the same length, no zero
+   length, at most one pair of adjacent bars aligned. Real sketches have equal sides, right angles and aligned edges,
+   so the computed slice (6.2) stays the reference, and the theory says where to look for its ends.
 
 ## 1. What exists today
 
@@ -176,12 +178,27 @@ space**. Fixing the orientation of each construction step gives the **oriented**
   only if each parameter's component is a partial 2-tree (Sitharam and Gao 2010). A four-bar loop or an angle breaks
   this.
 * The ends of a constructive sketch's range are not always constructive themselves. Then a numeric solve finds them.
+* Whether a range is one interval or several depends on the graph **and** on the values. For a partial 2-tree it is one
+  interval whatever the lengths. Outside that class, the same sketch can have one interval for some lengths and two for
+  others: it cannot be decided from the graph alone (Sitharam, Wang and Gao, arXiv 1112.6009).
+* Their theorems assume **generic** values: no zero length, all bars of different lengths, and at most one pair of
+  adjacent bars aligned in any position (Sitharam, Wang, Sims and Gao). A rectangle, an equal-sided bracket or a
+  horizontal edge is not generic.
+* Finding every end exactly, by building every extreme linkage, works, but takes time exponential in the size of the
+  sketch and in the number of pieces (Gao and Sitharam). Only for low Cayley complexity does each piece cost time linear
+  in its number of ends, and then there are at most two paths of continuous motion between two positions.
+* Their theorems also hold when the bars are given as length intervals instead of lengths (Sitharam and Gao 2010), which
+  is the form a declared limit (6.3) takes.
+* A non-constructive sketch can be made constructive by dropping a constraint and adding an easier one, then scanning
+  the easier one's range for the value where the dropped constraint holds again ("optimal Cayley modification", Baker,
+  Sitharam, Wang and Willoughby 2015). It is a way to solve, not to bound, and is not taken now.
 
 **We take:**
 
 * the confirmation that our branch is their oriented space, with its ends where one sign is zero;
 * the warning that recording only the construction steps' signs can split a range into many pieces;
-* the polytope as the one cheap case of a joint domain.
+* the polytope as the one cheap case of a joint domain;
+* the genericity condition, as the reason the numeric slice stays the reference: our sketches are rarely generic.
 
 ### Tang, Zou and Gao 2022: the range if the others may move too
 
@@ -529,10 +546,9 @@ Read in part:
 
 Not read:
 
-* M. Sitharam, A. St. John, J. Sidman (eds.), *Handbook of Geometric Constraint Systems Principles*, CRC, 2018,
-  chapter 10, "Cayley configuration spaces", which #350 asked for. The papers by Sitharam and her coauthors above were
-  read in its place. The earlier research for the sketch plan read its sections 10.4, 10.6 and 10.7
-  ([sketches.md](sketches.md)).
+* T. Baker, M. Sitharam, M. Wang, J. Willoughby, "Optimal decomposition and recombination of isostatic geometric
+  constraint systems for designing layered materials", *Computer Aided Geometric Design* 40, 1–25, 2015: cited for the
+  idea of optimal Cayley modification only.
 * E. L. Allgower, K. Georg, *Numerical Continuation Methods: An Introduction*, Springer, 1990: cited from memory for the
   sign of the Jacobian at a turning point.
 
