@@ -157,6 +157,16 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute( "position", new THREE.BufferAttribute( new Float32Array( [-1, -1, 0, 3, -1, 0, -1, 3, 0] ), 3 ) );
     let mesh : THREE.Mesh | null = null, material : THREE.RawShaderMaterial | null = null, key : string | null = null;
+    // each shader has its own plan numbers (the others' uniforms are shared): the one drawn keeps its plan while the next
+    // compiles (`PreviewOptions.compileInBackground`), and they never read each other's layout
+    type Own = { uPreviewRows : { value : Float32Array }, uPreviewValues : { value : Float32Array } };
+    let own : Own | null = null;
+    let pending : { key : string, mesh : THREE.Mesh, material : THREE.RawShaderMaterial, own : Own, done : Promise<void> } | null = null;
+    const swap = ( m : THREE.Mesh, mat : THREE.RawShaderMaterial, o : Own, k : string ) => {
+        if (mesh != null) { scene.remove( mesh ); material?.dispose(); }
+        mesh = m; material = mat; own = o; key = k;
+        scene.add( m );
+    };
     let target : THREE.WebGLRenderTarget | null = null;
 
     const draw = ( output : PreviewOutput, to : THREE.WebGLRenderTarget | null ) => {
@@ -177,15 +187,35 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
     return {
         update( data : PreviewData ) {
             if (data.trace == null) throw new Error( "createRayPreview: the plan has no trace (make it with PreviewPlans.plan( tree, { trace : true } ))" );
-            uniforms.uPreviewRows.value = data.rows;
-            uniforms.uPreviewValues.value = data.values;
-            if (data.key == key) return "uniforms";
-            if (mesh != null) { scene.remove( mesh ); material?.dispose(); }
-            material = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : fragment( data.glsl, data.trace ), uniforms, depthTest : false, depthWrite : false } );
-            mesh = new THREE.Mesh( geometry, material );
-            mesh.frustumCulled = false;
-            scene.add( mesh );
-            key = data.key;
+            // the tree drawn: its numbers only (and a shader compiling for another tree is not wanted any more)
+            if (data.key == key && own != null) {
+                if (pending != null) { pending.material.dispose(); pending = null; }
+                own.uPreviewRows.value = data.rows; own.uPreviewValues.value = data.values;
+                return "uniforms";
+            }
+            // the tree whose shader is compiling: its numbers, for when it is ready
+            if (pending != null && data.key == pending.key) {
+                pending.own.uPreviewRows.value = data.rows; pending.own.uPreviewValues.value = data.values;
+                return "program";
+            }
+            const o : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
+            const mat = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : fragment( data.glsl, data.trace ), uniforms : { ...uniforms, ...o }, depthTest : false, depthWrite : false } );
+            const m = new THREE.Mesh( geometry, mat );
+            m.frustumCulled = false;
+            if (options.compileInBackground !== true) { swap( m, mat, o, data.key ); return "program"; }
+            // compiled in the background (KHR_parallel_shader_compile, through three's compileAsync, which polls the
+            // driver without waiting on it): the shader drawn stays until this one is ready
+            if (pending != null) pending.material.dispose();
+            const k = data.key, alone = new THREE.Scene();
+            alone.add( m );
+            const p : NonNullable<typeof pending> = { key : k, mesh : m, material : mat, own : o, done : Promise.resolve() };
+            p.done = renderer.compileAsync( alone, cam ).then( () => {
+                alone.remove( m );
+                if (pending !== p) return;
+                pending = null;
+                swap( m, mat, o, k );
+            } );
+            pending = p;
             return "program";
         },
         camera( c : PreviewCamera ) {
@@ -219,7 +249,30 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
             const leaf = (px[0] ?? 0) - 1, face = (px[1] ?? 0) - 1;
             return leaf < 0 ? null : { leaf, face };
         },
+        ready() { return pending?.done ?? null; },
+        finished() {
+            // a fence after the commands sent so far, polled without waiting on it (a driver may build a new shader's
+            // pipeline at its first draw, seconds for one it never compiled: the picture is only ready then)
+            const gl = renderer.getContext() as WebGL2RenderingContext, sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
+            gl.flush();
+            return new Promise<void>( resolve => {
+                const poll = () => {
+                    if (sync == null) { resolve(); return; }
+                    const r = gl.clientWaitSync( sync, 0, 0 );
+                    if (r == gl.TIMEOUT_EXPIRED) { setTimeout( poll, 8 ); return; }
+                    gl.deleteSync( sync );
+                    resolve();
+                };
+                poll();
+            } );
+        },
         async volume( min : [number, number, number], max : [number, number, number], n : number ) {
+            // the volume of the plan given last: once its shader, if it is compiling, is ready
+            // the volume of the plan given last: once its shader, if it is compiling, is ready; none (null) when another
+            // tree's shader replaced it meanwhile (its box is not that tree's)
+            const want = pending?.key ?? key;
+            for (let p = pending; p != null; p = pending) await p.done;
+            if (key != want) return null;
             if (mesh == null || renderer.extensions.get( "EXT_color_buffer_float" ) == null) return null;
             if (volumeTarget == null || volumeTarget.width != n) {
                 volumeTarget?.dispose();
@@ -261,6 +314,8 @@ export function createRayPreview( canvas : HTMLCanvasElement, options : PreviewO
         dispose() {
             if (mesh != null) scene.remove( mesh );
             material?.dispose();
+            pending?.material.dispose();
+            pending = null;
             geometry.dispose();
             target?.dispose();
             pickTarget.dispose();

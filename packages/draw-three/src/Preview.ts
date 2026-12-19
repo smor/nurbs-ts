@@ -49,6 +49,13 @@ export interface PreviewOptions {
      * drawn dimmed, so that it is not taken for the exact part. The word "Preview" beside it is the app's to write.
      */
     dim : number;
+    /**
+     * Whether a new shader (another tree) is compiled in the background (the ray caster's only, false when left out):
+     * `update` then returns at once, the pictures keep the shader drawn before until the new one is ready, and `ready`
+     * says when it is. Without it, the first picture of a new tree waits for its shader, the page frozen meanwhile
+     * (seconds for a shape never compiled on the machine before; the driver keeps the shaders it compiled).
+     */
+    compileInBackground? : boolean;
 }
 
 /** Where the camera is, the point it looks at, which way is up (z when left out), and its near and far planes, in mm. */
@@ -68,6 +75,13 @@ export interface Preview {
      * mesh was uploaded too (a prism's outline changed), `program` when the shader was built again (another tree).
      */
     update( data : PreviewData ) : "uniforms" | "meshes" | "program";
+    /**
+     * While a new shader compiles in the background (`PreviewOptions.compileInBackground`), a promise that resolves
+     * once the pictures draw the last plan given; null when they already do (the ray caster's only).
+     */
+    ready?() : Promise<void> | null;
+    /** A promise that resolves once the GPU has done every picture asked so far (the ray caster's only). */
+    finished?() : Promise<void>;
     camera( c : PreviewCamera ) : void;
     /** Sets the picture's size in CSS pixels (the canvas's own size when left to itself), and the device pixels per CSS pixel when given (the device's, capped at `maxPixelRatio`, when not). */
     size( width : number, height : number, pixelRatio? : number ) : void;

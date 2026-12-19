@@ -165,6 +165,9 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
     let canvas : HTMLCanvasElement | null = null, view : Preview | null = null, failed = false;
     let dim = PREVIEW_DIM;
     let state : "off" | "drag" | "stay" = "off", on = false, dirty = false, frame = 0, plan : PreviewPlan | null = null, camera = "", lost = false, measures = 0;
+    // a new tree's shader compiles in the background: the preview is off the view meanwhile (the exact view shows, and
+    // the page never freezes), and it comes back drawn once the shader is ready (compiled: a fresh picture to show)
+    let compiled = false, showing = 0;
 
     const show = ( v : boolean ) => {
         if (v == on) return;
@@ -184,7 +187,7 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         c.addEventListener( "webglcontextlost", e => { e.preventDefault(); lost = true; camera = ""; show( false ); } );
         c.addEventListener( "webglcontextrestored", () => { lost = false; dirty = true; camera = ""; loop(); } );
         try {
-            view = createRayPreview( c, { maxPixelRatio : 2, fov : FOV, color : h.color(), background : backgroundOf( h.host ), dim } );
+            view = createRayPreview( c, { maxPixelRatio : 2, fov : FOV, color : h.color(), background : backgroundOf( h.host ), dim, compileInBackground : true } );
             canvas = c;
         } catch (e) {
             c.remove();
@@ -218,7 +221,14 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
             const p = planNow( v );
             if (typeof p == "string") { show( false ); h.onRefused( p ); }
             else {
-                v.update( p ); plan = p; drawnTree = planned; draw = true;
+                // another tree: the volume measured for the tree before is not this one's (said again once measured)
+                if (v.update( p ) == "program") h.onMeasure?.( null );
+                plan = p; drawnTree = planned; draw = true;
+                const wait = v.ready?.() ?? null;
+                if (wait != null) {
+                    show( false );
+                    void wait.then( () => { if (v.ready?.() == null) { compiled = true; camera = ""; loop(); } } );
+                }
                 const b = drawnTree == null ? null : treeBox( drawnTree );
                 const asked = ++measures;
                 if (b == null || v.volume == null) h.onMeasure?.( null );
@@ -229,12 +239,20 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         // while a value moves, one pixel per CSS pixel (a quarter of the rays on a 2x screen); at rest, the screen's own
         const ratio = state == "drag" ? Math.min( 1, devicePixelRatio ) : devicePixelRatio;
         const size = `${String( w )}x${String( ht )}@${String( ratio )}`;
-        if (plan != null && (draw || key + size != camera)) {
+        // (nothing drawn while a shader compiles: the picture would be the tree before)
+        if (compiled) { draw = true; compiled = false; }
+        if (plan != null && (draw || key + size != camera) && v.ready?.() == null) {
             v.size( w, ht, ratio );
             v.camera( c );
             v.render();
             camera = key + size;
-            if (!on && draw) show( true );
+            // on the view once the GPU has done the picture (a new shader's first one can take seconds), so that the
+            // canvas never shows the picture it held before
+            if (!on && draw) {
+                const mine = ++showing;
+                if (v.finished == null) show( true );
+                else void v.finished().then( () => { if (mine == showing && state != "off" && v.ready?.() == null) { show( true ); loop(); } } );
+            }
         }
         if (state == "drag" || on) frame = requestAnimationFrame( tick );
     };
@@ -254,7 +272,7 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
             camera = "";
             if (on) loop();
         },
-        cancel() { state = "off"; dirty = false; show( false ); this.built( false ); },
+        cancel() { state = "off"; dirty = false; showing++; show( false ); this.built( false ); },
         dragging() { return state == "drag"; },
         pick( x : number, y : number ) {
             if (!on || view?.pick == null || drawnTree == null || canvas == null) return null;
