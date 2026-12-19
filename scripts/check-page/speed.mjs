@@ -542,15 +542,33 @@ export const WARMUP_DOC = Object.freeze({
 	outputs: { A: '@a', B: '@b' },
 });
 
-// one untimed request of the warm-up on its own view, until done: its replies counted, nothing timed or counted as scene
+/**
+ * Why a reply of the warm-up says it failed, or null (#353): a refusal, a result or shelf with `ok` false, a reply with
+ * an `error` or a `sceneError` (a part whose scene could not be built), or a `done` that was superseded. A warm-up that failed did not warm the scene path up, so the session
+ * refuses it rather than report it complete and time runs on an engine that never built a part.
+ *
+ * @param r one reply of the engine, on the warm-up's view
+ */
+export function warmupFailure(r) {
+	if (r.kind === 'refused') return `the warm-up was refused: ${r.error}`;
+	if (typeof r.error === 'string') return `the warm-up's ${r.kind} reply failed: ${r.error}`;
+	if (typeof r.sceneError === 'string') return `the warm-up's ${r.kind} reply has no scene: ${r.sceneError}`;
+	if ((r.kind === 'result' || r.kind === 'shelf') && r.ok === false) return `the warm-up's ${r.kind} reply is not ok`;
+	if (r.kind === 'done' && r.superseded === true) return 'the warm-up was superseded before it finished';
+	return null;
+}
+
+// one untimed request of the warm-up on its own view, until done: its replies counted, nothing timed or counted as scene;
+// refused when a reply says it failed (warmupFailure)
 function warmOnce(client, view, seq, shelf) {
 	return new Promise((resolve, reject) => {
-		let replies = 0;
+		let replies = 0, failed = null;
 		const stop = view.listen(r => {
 			if (r.seq !== seq) return;
 			replies++;
-			if (r.kind === 'refused') { stop(); reject(new Error(`the warm-up was refused: ${r.error}`)); }
-			if (r.kind === 'done') { stop(); resolve(replies); }
+			failed ??= warmupFailure(r);
+			if (r.kind === 'refused') { stop(); reject(new Error(failed ?? 'the warm-up was refused')); }
+			if (r.kind === 'done') { stop(); if (failed !== null) reject(new Error(failed)); else resolve(replies); }
 		});
 		view.evaluate({ doc: structuredClone(WARMUP_DOC), seq, shelf, ...(shelf ? {} : { output: 'A' }) });
 	});
@@ -942,7 +960,9 @@ export async function run(argv, log = () => {}, hooks = {}) {
 	if (opt.pause.trim() === '' || !(Number.isFinite(pause) && pause >= 0)) throw new Error(`refused: --pause ${opt.pause}; give a number of ms, 0 or more`);
 	if (!Object.hasOwn(GC_FLAGS, opt.gc)) throw new Error(`refused: --gc ${opt.gc}; give ${Object.keys(GC_FLAGS).join(' or ')}`);
 	const processes = Number(opt.processes);
-	const split = processesRefusal(runs, processes);
+	// the pairs of processes split the editor's runs only: the viewer's examples are timed on one build, in this process
+	// (viewerSceneTimes), so a viewer-only run does not check them (#353)
+	const split = editor ? processesRefusal(runs, processes) : null;
 	if (split !== null) throw new Error(`refused: --processes ${opt.processes}; ${split}`);
 	if (opt.settle !== 'on' && opt.settle !== 'off') throw new Error(`refused: --settle ${opt.settle}; give on or off`);
 	const settings = { pause, gc: opt.gc, processes, settle: opt.settle === 'on' };
