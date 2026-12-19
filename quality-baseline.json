@@ -19,7 +19,7 @@
       "src/engine/Client.ts": 1,
       "src/engine/Meshes.ts": 72,
       "src/engine/Parts.ts": 1,
-      "src/eval/Analyze.ts": 109,
+      "src/eval/Analyze.ts": 104,
       "src/eval/Cdt.ts": 44,
       "src/eval/Check.ts": 5,
       "src/eval/Divide.ts": 4,
