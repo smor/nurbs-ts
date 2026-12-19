@@ -109,7 +109,7 @@ describe("Pieces of a split face keep their #k across small edits (#554)", funct
 	// since #573 joined the pieces of a split face (#556): 2, 2, 15 and 12, where #554 found 11, 12, 50 on the wheel and 4
 	// on rim-spoke, which now has none and is replaced by the flywheel (the owner's decision of 2026-12-18 on #590)
 	[
-		['editor/samples/wall-bracket.graph.json', 'bracket', 2, 10],
+		['test/fixtures/samples/wall-bracket.graph.json', 'bracket', 2, 10],
 		['test/fixtures/507/D-six-windows.graph.json', 'one-by-one-2', 2, 3, ['hubS', 'w0']],
 		['test/fixtures/507/A-pin-overhanging-window.graph.json', 'flywheel', 15, 21],
 		['test/fixtures/507/A-pin-overhanging-window.graph.json', 'wheel', 12, 22],

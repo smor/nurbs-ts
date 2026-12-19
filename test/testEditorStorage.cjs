@@ -18,7 +18,7 @@ before(function () {
 describe('editor links (editor/storage.ts)', function () {
 
 	it('a document comes back from its link the same, and the link uses only URL-safe characters', async function () {
-		var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'editor', 'samples', 'art-nouveau-vase.graph.json'), 'utf8'));
+		var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'samples', 'art-nouveau-vase.graph.json'), 'utf8'));
 		doc.meta.note = 'accents, quotes and symbols: Façade « » ' + "'" + ' " & # % ? = / + ±';
 		var text = await S.encode(doc);
 		text.should.match(/^[A-Za-z0-9_-]+$/);
@@ -28,7 +28,7 @@ describe('editor links (editor/storage.ts)', function () {
 	});
 
 	it('the link is compressed: a large collection fits in a few kilobytes per hundred nodes', async function () {
-		var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'editor', 'samples', 'ceramics', 'italy-by-period.graph.json'), 'utf8'));
+		var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'samples', 'ceramics', 'italy-by-period.graph.json'), 'utf8'));
 		var json = JSON.stringify(doc), text = await S.encode(doc);
 		(text.length).should.be.below(json.length / 2);
 		(await S.decode(text)).should.eql(doc);

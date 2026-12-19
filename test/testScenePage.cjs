@@ -14,9 +14,9 @@ var checks = require('./support/sceneChecks.cjs');
 // byte for byte; and the table's five results are computed from the built dist, each failing when its property fails.
 
 var root = path.join(__dirname, '..');
-var VASE = 'editor/samples/art-nouveau-vase.graph.json';
+var VASE = 'test/fixtures/samples/art-nouveau-vase.graph.json';
 var SIX = 'test/fixtures/507/D-six-windows.graph.json';
-var VINE = 'editor/samples/vine-column.graph.json';
+var VINE = 'test/fixtures/samples/vine-column.graph.json';
 var read = function (p) { return JSON.parse(fs.readFileSync(path.join(root, p), 'utf8')); };
 var mod = function (f) { return import(url.pathToFileURL(path.join(root, 'scripts/check-page', f)).href); };
 var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };

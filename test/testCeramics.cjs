@@ -12,7 +12,7 @@ var Graph = lib.Graph;
 
 // Vessels from drawn sections: a vessel is a sketch of its half-section turned by "Revolve profile" (#416,
 // scripts/vessel-sketch.mjs, scripts/convert-vessels.mjs); the AIPPD profile reader (scripts/aippd-profile.mjs), the
-// editor's shelf layout (editor/shelf.ts), and the pottery collection (editor/samples/ceramics), whose every vessel must
+// editor's shelf layout (editor/shelf.ts), and the pottery collection (its copy in test/fixtures/samples/ceramics), whose every vessel must
 // hold the capacity its source documents.
 
 var PI = Math.PI;
@@ -375,9 +375,9 @@ describe('editor shelf layout (editor/shelf.ts)', function () {
 	});
 });
 
-describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
+describe('pottery of ancient Italy (test/fixtures/samples/ceramics)', function () {
 	this.timeout(budget(600000));
-	var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'editor', 'samples', 'ceramics', 'italy-by-period.graph.json'), 'utf8'));
+	var doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'samples', 'ceramics', 'italy-by-period.graph.json'), 'utf8'));
 
 	it('is a valid graph whose every output is documented and placed on the shelf', function () {
 		var Ajv2020 = require('ajv/dist/2020').default;
@@ -430,7 +430,7 @@ describe('pottery of ancient Italy (editor/samples/ceramics)', function () {
 		var names = ['EBA_necked_jar', 'FBA_necked_jar', 'FBA_amphora', 'EIA2_jar', 'OP_necked_jar', 'AP_necked_jar', 'AP_krater'];
 		var child = function (root, names) {
 			var lib = require(root + '/dist/index.js'), fs = require('fs');
-			var doc = JSON.parse(fs.readFileSync(root + '/editor/samples/ceramics/italy-by-period.graph.json', 'utf8'));
+			var doc = JSON.parse(fs.readFileSync(root + '/test/fixtures/samples/ceramics/italy-by-period.graph.json', 'utf8'));
 			var g = new lib.Graph(), out = {};
 			names.forEach(function (n) {
 				try {
