@@ -441,6 +441,23 @@ Graph.compile( doc );         // the version 1 model document it runs
   for one project's team; a link or an autosave still comes first. In the claude.ai artifact viewer, where a page
   cannot download files itself and links keep no fragment, saves go through the viewer's downloads capability (the
   viewer confirms), STL comes as one zip of every part's STL (the viewer saves no .stl), and Share link is hidden.
+* **The dev server** (`npm run editor:dev`, `editor/dev.mjs`, #629) serves the editor on `http://localhost:5173` while
+  you change it. If 5173 is taken, it uses the next free port and says so.
+  - **What it watches:**
+    - A change under `editor/`, `src/` or `packages/draw-three/src/` rebuilds the bundle, and the open pages reload.
+      The bundle is unminified, uses React's development build, and has source maps inline.
+    - A change under `packages/sketch/src/` or `packages/constraints/src/` first rebuilds `build/lib`, then the bundle.
+      `build/lib` is the bundled copy of those packages that every bundle takes (`scripts/bundle-alias.cjs`). When it is
+      missing at start, it is built once.
+  - **When something is wrong:**
+    - A failed build keeps the last good page and shows the error over it, also to a page opened later.
+    - `tsc --watch` checks `editor/tsconfig.json` in the background, because esbuild only strips the types. Its errors
+      show in the terminal and in a bar at the top of the page; clicking the bar hides it. They never stop a reload.
+  - **The document:** a reload drops a `#g=` link from the address. Otherwise the link's graph would replace the
+    document being edited, which is in the autosave by then.
+  - **Options:** `--open` opens the page in the browser; `--no-types` turns off the check; `EDITOR_START` works as it
+    does for `npm run editor`.
+  - **Not kept across a reload:** the camera, the selection and the open panels.
 * **The 3D view draws the exact faces** (`src/engine/Meshes.ts`, served to the editor by the engine, [engine.md](engine.md)). Each solid comes twice: the Booleans' analysis mesh at
   once, then the "view" export mesh (within 0.1 mm of the exact shell, about a tenth of the triangles), unless an edit
   came in between. Every triangle carries its face's persistent name, and every corner the exact normal of its face's
