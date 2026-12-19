@@ -2,6 +2,7 @@
 // (docs/samples/support-tv-vivatech.md). The spec reads its frozen copy in test/fixtures/support-tv, never the editor's
 // gallery (#623). It checks:
 // - the owner's rule: every dependency is a visible wire (no expression names another node or parameter);
+// - that this finished sample sets no node aside (a check for this purpose only: a graph may set nodes aside, #627);
 // - at the defaults, each part's exact volume, bounding box and body count against SolidCraft;
 // - the assembly: two bodies, its volume their sum, the gap moving only the stand;
 // - a second setting against values worked out by hand;
@@ -71,17 +72,17 @@ var closedFor = function (m, genus, what) {
  * - an input that holds any other text is an expression, a hidden link;
  * - a sketch dimension may be an expression, but only over its own sketch's parameters, and each of those parameters
  *   must be wired;
- * - every node but an output feeds another node, so no node stands apart.
+ * - an output is a wire to a node.
+ * A node that feeds nothing is no hidden link: a graph may set things aside (the owner's decision of 2026-12-19, #627).
  */
 function hiddenLinks(doc) {
-	var out = [], used = new Set();
+	var out = [];
 	var REF = /^@([A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_ -]*)?$/;
 	var walk = function (id, where, v) {
 		if (typeof v == 'string') {
 			var m = REF.exec(v);
 			if (m == null) out.push(id + '.' + where + ' holds "' + v + '", not a wire');
 			else if (doc.nodes[m[1]] == null) out.push(id + '.' + where + ' names "' + m[1] + '", which is no node');
-			else used.add(m[1]);
 		} else if (Array.isArray(v)) v.forEach(function (x, i) { walk(id, where + '[' + i + ']', x); });
 		else if (v != null && typeof v == 'object') Object.keys(v).forEach(function (k) { walk(id, where + '.' + k, v[k]); });
 	};
@@ -100,21 +101,35 @@ function hiddenLinks(doc) {
 			});
 		});
 	});
-	var outputs = new Set();
 	Object.keys(doc.outputs).forEach(function (o) {
 		var m = REF.exec(doc.outputs[o]);
 		if (m == null || doc.nodes[m[1]] == null) out.push('the output "' + o + '" is "' + doc.outputs[o] + '", not a wire to a node');
-		else outputs.add(m[1]);
 	});
-	Object.keys(doc.nodes).forEach(function (id) { if (!used.has(id) && !outputs.has(id)) out.push(id + ' feeds no node and is no output'); });
 	return out;
+}
+
+/**
+ * The nodes that feed no other node and are no output, as messages. This is no rule of graphs: a work in progress may
+ * set nodes aside, and that is the user's right (the owner's decision of 2026-12-19). It is a check for one purpose,
+ * "finished", which a future graph checker offers as an option (#627); this sample is finished, so it applies here.
+ */
+function setAside(doc) {
+	var used = new Set(), REF = /^@([A-Za-z_][A-Za-z0-9_]*)/;
+	var walk = function (v) {
+		if (typeof v == 'string') { var m = REF.exec(v); if (m != null) used.add(m[1]); }
+		else if (Array.isArray(v)) v.forEach(walk);
+		else if (v != null && typeof v == 'object') Object.keys(v).forEach(function (k) { walk(v[k]); });
+	};
+	Object.keys(doc.nodes).forEach(function (id) { walk(doc.nodes[id].in || {}); });
+	Object.keys(doc.outputs).forEach(function (o) { walk(doc.outputs[o]); });
+	return Object.keys(doc.nodes).filter(function (id) { return !used.has(id); }).map(function (id) { return id + ' feeds no node and is no output'; });
 }
 
 describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 	this.timeout(budget(240000));
 
 	describe('every dependency is a visible wire', function () {
-		it('the graph holds no hidden link: every input is a wire, every computed dimension reads only its sketch\'s wired parameters, and every node feeds another or is an output', function () {
+		it('the graph holds no hidden link: every input is a wire, every computed dimension reads only its sketch\'s wired parameters, and every output is a wire to a node', function () {
 			var doc = read();
 			Object.keys(doc.nodes).length.should.equal(61);
 			hiddenLinks(doc).should.eql([]);
@@ -123,7 +138,7 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			widths.length.should.equal(1);
 		});
 
-		it('fails on a link written as an expression, on a dimension that reads a name its sketch does not wire, and on a node that feeds nothing', function () {
+		it('fails on a link written as an expression, on a dimension that reads a name its sketch does not wire, on an unwired parameter, on an expression node and on an output that is no wire', function () {
 			var doc = read();
 			doc.nodes.attache_rail.in.height = 'longueur_attache + 1';
 			hiddenLinks(doc).should.eql(['attache_rail.height holds "longueur_attache + 1", not a wire']);
@@ -137,9 +152,10 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			delete doc.nodes.attache_section.in.ep;
 			hiddenLinks(doc).should.eql(['attache_section: the parameter "ep" is not wired']);
 
+			// a node set aside is no hidden link
 			doc = read();
 			doc.nodes.orphan = { type : 'number', in : { value : 1 } };
-			hiddenLinks(doc).should.eql(['orphan feeds no node and is no output']);
+			hiddenLinks(doc).should.eql([]);
 
 			// an expression node holds its formula as text: the link it makes to largeur_rail is no wire
 			doc = read();
@@ -150,6 +166,18 @@ describe('TV stand Vivatech, rebuilt from SolidCraft (#620)', function () {
 			doc = read();
 			doc.outputs.facade = 'facade';
 			hiddenLinks(doc).should.eql(['the output "facade" is "facade", not a wire to a node']);
+		});
+	});
+
+	describe('the sample is finished: it sets no node aside (a check for this purpose, not a rule of graphs, #627)', function () {
+		it('every node feeds another or is an output', function () {
+			setAside(read()).should.eql([]);
+		});
+
+		it('points out a node set aside, which a work in progress may hold', function () {
+			var doc = read();
+			doc.nodes.orphan = { type : 'number', in : { value : 1 } };
+			setAside(doc).should.eql(['orphan feeds no node and is no output']);
 		});
 	});
 
