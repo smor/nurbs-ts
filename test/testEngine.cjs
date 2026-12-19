@@ -141,6 +141,23 @@ describe("engine (src/engine)", function () {
 		Array.from(q.normal).should.eql([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 	});
 
+	it("drops a packed mesh's corner (u, v) and their faces, and only their buffers from the transfer list, when no exact part goes with it (#256)", function () {
+		// a quad of two triangles packed by hand, each corner given (u, v) and each triangle a face
+		var q = new lib.TriMesh();
+		[[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]].forEach(function (p) { q.addVertex(p); });
+		q.addTriangle(0, 1, 2); q.addTriangle(0, 2, 3);
+		var m = lib.Meshes.pack(q, ['a', 'b'], function () { return [0, 0, 1]; }, { uv : true }, function (t, k) { return [t, k]; }, function (t) { return t; });
+		(m.uv != null && m.source != null).should.be.true('the packing asked for them has them');
+		m.transfer.should.containEql(m.uv.buffer);
+		m.transfer.should.containEql(m.source.buffer);
+		var bare = lib.Meshes.withoutUV(m);
+		should(bare.uv).be.undefined();
+		should(bare.source).be.undefined();
+		bare.transfer.should.eql(m.transfer.filter(function (b) { return b !== m.uv.buffer && b !== m.source.buffer; }));
+		bare.transfer.length.should.equal(m.transfer.length - 2);
+		['pos', 'idx', 'face', 'normal', 'names'].forEach(function (k) { bare[k].should.equal(m[k], k); });
+	});
+
 	it("checks once per result whether its mesh is closed: a cached result's export mesh is the same, and its mesh's edges are not sorted again (#194)", function () {
 		// two results with no exact shell of their own: Graph.exportMesh asks whether the result's mesh is closed (an open
 		// one exports that mesh as it is, #162) before it meshes the exact shell

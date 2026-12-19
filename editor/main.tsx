@@ -6,7 +6,7 @@ import { ReactFlow, ReactFlowProvider, Handle, Position, BaseEdge, EdgeLabelRend
 import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState } from "@xyflow/react";
 import flowCss from "@xyflow/react/dist/style.css";
 import { createDrawing } from "@nurbs-ts/draw-three";
-import type { Drawing, DrawLabel } from "@nurbs-ts/draw-three";
+import type { Drawing, DrawLabel, DrawShading } from "@nurbs-ts/draw-three";
 import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality, Materials } from "../src/index.js";
 import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType, QualityTask } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
@@ -23,7 +23,7 @@ import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, measuredValue, sketchPicture } from "./sketch.js";
 import { PRESETS } from "./looks.js";
-import { solidPart, shownNode as shownOf } from "./geometry.js";
+import { drawPartOf, solidPart, shownNode as shownOf } from "./geometry.js";
 import { FOV, TAN_HALF_FOV, fitCamera } from "./fit.js";
 import { arrived, haveOf, kept, refined, shelfChanges, shelfErrors } from "./replies.js";
 import type { Mesh, Part } from "./replies.js";
@@ -110,7 +110,10 @@ const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WOR
 // drag sends nothing, and the GPU preview draws each value instead (#497). They keep the editing profile's view mesh, so
 // that a live drag draws what it drew before: a pause in it still shows the exact faces, and a drag that ends where it
 // began (no commit) still ends on them
-const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view } } } } );
+// The view mesh's scene carries the exact part (`meshes.brep`, #256): the solid is shaded from its exact surfaces, and the
+// shading menu's zebra and curvature read them (the shelf's parts never carry it)
+const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view, brep : true } },
+    editing : { meshes : { brep : true } }, viewing : { meshes : { brep : true } } } } );
 // the camera frames the solid of the first evaluation sent after a document is opened (fitAt), not a stale one
 let fitWanted = true, fitAt = 0;
 // SHELF: every output at once. A shelf request is sent at once, even while one is running: the worker drops a shelf
@@ -652,9 +655,16 @@ const shelfSpec = () : ShelfSpec | null => {
 };
 // what a face without a material wears: the view's own colour
 const plainLook = () => ({ color : getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf", roughness : 0.45, metalness : 0.15 });
+// the shading menu's entries (#256): Drawing.shading's modes for people; the data pictures are for tests
+const SHADINGS : ReadonlyArray<[DrawShading, string]> = [["studio", "Studio"], ["zebra", "Zebra"], ["curvature", "Curvature"]];
+// what the view draws for the menu's choice on the solid drawn (which a failed evaluation leaves in place): a part with no exact
+// surfaces (a lattice, an open result, the quick mesh before the view mesh) has no curvature to show, and is drawn lit rather
+// than all flat, which would pass for a measure
+const shownShading = ( chosen : DrawShading, part : ScenePart | null | undefined ) : DrawShading =>
+    chosen == "curvature" && (part == null || drawPartOf( part ).exact == null) ? "studio" : chosen;
 // the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from
 interface Three { draw : Drawing, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
-function Viewport( { result, parts, shelfMode, onHover } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean,
+function Viewport( { result, parts, shelfMode, shading, onHover } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean, shading : DrawShading,
     onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void } ) {
     const host = useRef<HTMLDivElement>( null );
     const three = useRef<Three | null>( null );
@@ -718,10 +728,22 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         if (!t || shown == null || result == null) return;
         // a result that keeps the scene part drawn (a scene the page held, #315) keeps its geometry: nothing is made,
         // uploaded or disposed again
-        if (drawnSolid.current === undefined || shown.part !== drawnSolid.current) { t.draw.solid( shown.part, result.scenePart?.looks, plainLook() ); drawnSolid.current = shown.part; }
+        if (drawnSolid.current === undefined || shown.part !== drawnSolid.current) { t.draw.solid( shown.part == null ? null : drawPartOf( shown.part ), result.scenePart?.looks, plainLook() ); drawnSolid.current = shown.part; }
         if (fitAt > 0 && result.seq >= fitAt && result.scenePart != null) { fitAt = 0; fit( t.draw, "solid" ); }
         t.draw.render();
     }, [result, shelfMode] );
+    // how the one solid is shaded (the shading menu, #256): lit, reflection lines or mean curvature, judged on the solid drawn
+    // (the effect above has just drawn it); the shelf's pieces stay lit
+    const drawnShading = useRef<DrawShading | null>( null );
+    useEffect( () => {
+        const t = three.current;
+        if (!t) return;
+        const s = shownShading( shading, drawnSolid.current );
+        if (s == drawnShading.current) return;
+        drawnShading.current = s;
+        t.draw.shading( s );
+        t.draw.render();
+    }, [shading, result, shelfMode] );
     // the previewed values of the latest result: the previews are replaced only when a result with values arrives (never cleared when an
     // evaluation starts, so a dragged number never blanks them); the shelf summary's values are not drawn
     useEffect( () => {
@@ -916,6 +938,8 @@ function App() {
     const [parts, setParts] = useState<Map<string, Part>>( new Map() );
     const [shelfMode, setShelfMode] = useState( false );
     const [big, setBig] = useState( false );
+    // the shading menu's choice (#256): the view's, not the document's (it changes nothing that is built or saved)
+    const [shading, setShading] = useState<DrawShading>( "studio" );
     // the end of the wire being dragged (a ref too: React Flow keeps the handlers of the moment the drag began)
     const [drag, setDrag] = useState<End | null>( null );
     const dragRef = useRef<End | null>( null );
@@ -1204,7 +1228,13 @@ function App() {
             <DragCard drag={drag} />
             <aside className={"side" + (tab == "params" ? " customizing" : "")}>
                 <div className="view3d">
-                    <Viewport result={result} parts={parts} shelfMode={shelfMode} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
+                    <Viewport result={result} parts={parts} shelfMode={shelfMode} shading={shading} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
+                    {!shelfMode && <select className="shading" aria-label="Shading" value={shading} onChange={e => setShading( e.target.value as DrawShading )}
+                        title="How the part is shaded: lit (Studio), reflection lines that show how smoothly faces meet (Zebra), or the mean curvature, red where it bulges and blue where it is hollow (Curvature)">
+                        {SHADINGS.map( ( [v, label] ) => <option key={v} value={v}>{label}</option> )}
+                    </select>}
+                    {!shelfMode && shading == "curvature" && result?.ok === true && result.refine === true && result.scenePart != null && drawPartOf( result.scenePart ).exact == null &&
+                        <div className="shading-note" role="status">No exact surfaces for this part: its curvature is not measured, it is drawn lit</div>}
                     {gpuShown && <div className="gpu-badge" role="status" title="Drawn by the GPU from the part's operands, before the part is computed: it has no volume, no verdict and nothing to export">Preview</div>}
                     {hovered && (hovered.kind == "piece" ? <PieceCard name={hovered.name} x={hovered.x} y={hovered.y} />
                         : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />
