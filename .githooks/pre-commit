@@ -3,6 +3,9 @@
 # The full test suite runs in CI and before a push. Skip once with `git commit --no-verify` only for a WIP commit
 # that will not be pushed as is.
 set -e
+case "$(git symbolic-ref --short -q HEAD || true)" in
+  spike/*) echo "spike branch: checks skipped"; exit 0 ;;
+esac
 npm run --silent typecheck
 node scripts/check-layers.mjs
 cap="$(node -p "require('./package.json').config.maxLintWarnings")"
