@@ -48,6 +48,8 @@ body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .viewport canvas{display:block}
 .view3d{position:relative;min-height:0;display:grid}
 .view3d .viewport{min-height:0}
+/* the side column decides the width: never the 3D canvas, which keeps the size it was drawn at, nor the summary, whose lines do not wrap */
+.view3d,.view3d .viewport,.readout{min-width:0}
 .viewport .labels{position:absolute;inset:0;pointer-events:none}
 .shelf-label{font:600 11.5px var(--sans);color:var(--ink);background:color-mix(in srgb,var(--panel) 82%,transparent);padding:1px 5px;border-radius:3px;white-space:nowrap}
 .shelf-label small{display:block;font:400 10.5px var(--mono);color:var(--muted)}
