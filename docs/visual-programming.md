@@ -449,7 +449,9 @@ Graph.compile( doc );         // the version 1 model document it runs
       inline, the kernel's sources made every reload about 32 MB.
     - A change under `packages/sketch/src/` or `packages/constraints/src/` first rebuilds `build/lib`, then the bundle.
       `build/lib` is the bundled copy of those packages that every bundle takes (`scripts/bundle-alias.cjs`). When it is
-      missing at start, it is built once.
+      missing at start, it is built once. A package saved while that rebuild runs makes it run again.
+    - `editor/index.html` is read at each build. A change to its `<style>` alone goes into the open pages without a
+      reload, so the camera, the selection and the open panels stay. Any other change to the page reloads it.
   - **When something is wrong:**
     - A failed build keeps the last good page and shows the error over it, also to a page opened later.
     - A failed package build stays failed until the packages build: a save elsewhere does not clear it.
@@ -461,7 +463,8 @@ Graph.compile( doc );         // the version 1 model document it runs
     does for `npm run editor`.
   - **Not kept across a reload:** the camera, the selection and the open panels. With two tabs open, both come back to
     the last document autosaved, as the autosave is one per browser.
-  - **Stopping it:** Ctrl-C, or a SIGTERM (a task's stop), also stops its TypeScript check.
+  - **Stopping it:** Ctrl-C, or a SIGTERM (a task's stop), also stops its TypeScript check. A `kill -9` leaves the
+    check running.
 * **The 3D view draws the exact faces** (`src/engine/Meshes.ts`, served to the editor by the engine, [engine.md](engine.md)). Each solid comes twice: the Booleans' analysis mesh at
   once, then the "view" export mesh (within 0.1 mm of the exact shell, about a tenth of the triangles), unless an edit
   came in between. Every triangle carries its face's persistent name, and every corner the exact normal of its face's

@@ -119,10 +119,12 @@ export async function start( opts = {} ) {
             const t = performance.now();
             try {
                 if (packagesDue) {
-                    // still due until the command succeeds: a later save elsewhere must not bundle the stale build/lib
-                    const r = await run( packages.command );
-                    if (r.code != 0) throw { errors : [{ text : "the packages did not build (" + packages.command + "):\n" + r.out }] };
+                    // cleared before the command, so a package saved while it runs makes it due again (the command may
+                    // have read the file before the save); due again when it fails, so a save elsewhere does not bundle
+                    // the stale build/lib
                     packagesDue = false;
+                    const r = await run( packages.command );
+                    if (r.code != 0) { packagesDue = true; throw { errors : [{ text : "the packages did not build (" + packages.command + "):\n" + r.out }] }; }
                 }
                 const [w, m] = await Promise.all( [worker.rebuild(), main.rebuild()] );
                 const out = ( r, ext ) => r.outputFiles.find( f => f.path.endsWith( ext ) ).text;
@@ -152,6 +154,7 @@ export async function start( opts = {} ) {
     await rebuild();
     if (html === "") {
         await Promise.all( [worker.dispose(), main.dispose()] );
+        for (const c of clients) c.end();
         await new Promise( r => server.close( r ) );
         throw new Error( "editor:dev: the first build failed\n" + failed );
     }
@@ -182,7 +185,7 @@ export async function start( opts = {} ) {
                 // a diagnostic is its "file(line,col): error TS…" line and the indented lines under it; the time stamps go
                 const lines = buf.slice( 0, m.index ).split( /\r?\n/ ), block = [];
                 for (const l of lines) {
-                    if (/error TS\d+/.test( l )) block.push( l.replace( /^.*?(\S+\(\d+,\d+\): error)/, "$1" ).replace( /^(\/[^(]+)/, f => path.relative( root, f ) ) );
+                    if (/error TS\d+/.test( l )) block.push( l.replace( /^.*?(\S+\(\d+,\d+\): error)/, "$1" ).replace( /^((?:[A-Za-z]:)?[\\/][^(]+)/, f => path.relative( root, f ) ) );
                     else if (/^\s+\S/.test( l ) && block.length) block.push( l );
                 }
                 buf = buf.slice( m.index + m[0].length );

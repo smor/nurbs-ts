@@ -147,6 +147,29 @@ describe('editor dev server (editor/dev.mjs)', function () {
 			} finally { bev.close(); await bad.close(); }
 		});
 
+		it('a package saved while the package command runs makes it run again', async function () {
+			// the command counts its runs and, on its first run, waits for a file "go" before it ends
+			var count = path.join(dir, 'runs'), go = path.join(dir, 'go');
+			var script = path.join(dir, 'pkgcmd.js');
+			fs.writeFileSync(script, 'const fs = require("fs"); const n = (fs.existsSync(' + JSON.stringify(count) + ') ? +fs.readFileSync(' + JSON.stringify(count) + ', "utf8") : 0) + 1; fs.writeFileSync(' + JSON.stringify(count) + ', String(n));' +
+				'const t = Date.now(); while (n == 1 && !fs.existsSync(' + JSON.stringify(go) + ') && Date.now() - t < 20000) { const s = Date.now(); while (Date.now() - s < 20); }');
+			var slow = await (await dev()).start({ port : 0, types : false, log : quiet, watch : [], template : path.join(dir, 'index.html'), entries : { main : path.join(dir, 'main.ts'), worker : path.join(dir, 'worker.ts') },
+				packages : { dirs : [path.join(dir, 'pkg')], command : JSON.stringify(process.execPath) + ' ' + JSON.stringify(script) } });
+			var sev = events(slow.url);
+			try {
+				await sev.ready; await sleep(300);
+				fs.rmSync(count, { force : true }); sev.drain();
+				fs.writeFileSync(path.join(dir, 'pkg', 'a.ts'), 'export const a = 1;\n');
+				for (var k = 0; k < 200 && !fs.existsSync(count); k++) await sleep(50);
+				fs.readFileSync(count, 'utf8').should.equal('1');
+				fs.writeFileSync(path.join(dir, 'pkg', 'b.ts'), 'export const b = 1;\n');
+				await sleep(300);
+				fs.writeFileSync(go, '1');
+				for (k = 0; k < 200 && fs.readFileSync(count, 'utf8') != '2'; k++) await sleep(50);
+				fs.readFileSync(count, 'utf8').should.equal('2');
+			} finally { sev.close(); await slow.close(); }
+		});
+
 		it('a change under a package folder runs the package command before the bundle', async function () {
 			// a watcher may report the setup's folder late and run the command once already: start from no trace
 			await sleep(300);
@@ -190,20 +213,28 @@ describe('editor dev server (editor/dev.mjs)', function () {
 		out.should.match(/TypeScript in the background/);
 		var tscs = function () { try { return exec('pgrep -P ' + child.pid + ' -f "typescript/bin/tsc"', { encoding : 'utf8' }).trim().split('\n').filter(Boolean); } catch (e) { return []; } };
 		var mine = tscs();
-		mine.length.should.equal(1);
-		child.kill('SIGTERM');
-		await new Promise(function (r) { child.on('exit', r); });
-		await sleep(500);
-		var alive = true;
-		try { process.kill(+mine[0], 0); } catch (e) { alive = false; }
-		alive.should.be.false();
+		try {
+			mine.length.should.equal(1);
+			child.kill('SIGTERM');
+			await new Promise(function (r) { child.on('exit', r); });
+			await sleep(500);
+			var alive = true;
+			try { process.kill(+mine[0], 0); } catch (e) { alive = false; }
+			alive.should.be.false();
+		} finally {
+			// a failed assertion must not leave a server and its check running
+			if (child.exitCode === null) child.kill('SIGKILL');
+			mine.forEach(function (pid) { try { process.kill(+pid, 'SIGKILL'); } catch (e) { /* gone already */ } });
+		}
 	});
 
 	describe('on the editor itself', function () {
 		var dir, server, b;
 		before(async function () {
 			dir = tmp();
-			server = await (await dev()).start({ port : 0, types : false, log : quiet, watch : [dir], packages : { dirs : [], command : 'true' } });
+			// the editor's own page, copied so the test can change its style
+			fs.copyFileSync(path.join(ROOT, 'editor', 'index.html'), path.join(dir, 'index.html'));
+			server = await (await dev()).start({ port : 0, types : false, log : quiet, watch : [dir], template : path.join(dir, 'index.html'), packages : { dirs : [], command : 'true' } });
 			b = await chrome.chrome();
 		});
 		after(async function () { if (b) await chrome.close(b); if (server) await server.close(); fs.rmSync(dir, { recursive : true, force : true }); });
@@ -229,6 +260,13 @@ describe('editor dev server (editor/dev.mjs)', function () {
 			await sleep(1500);
 			(await ev('location.hash')).should.equal('');
 			(await ev('JSON.parse(localStorage.getItem(' + KEY + ')).meta.name')).should.equal('Edited since');
+
+			// then a change to the style alone: the page takes the new sheet and is not reloaded
+			(await ev('window.__stillHere = 1')).should.equal(1);
+			var html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+			fs.writeFileSync(path.join(dir, 'index.html'), html.replace('</style>', 'body{outline:3px solid rgb(1, 2, 3)}\n</style>'));
+			await until('getComputedStyle(document.body).outlineColor == "rgb(1, 2, 3)"');
+			(await ev('window.__stillHere')).should.equal(1);
 		});
 	});
 });

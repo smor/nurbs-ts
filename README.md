@@ -152,6 +152,7 @@ rebuilt. It opens with a box that has a truncated cone taken out of it and its e
 
 While you change the editor, `npm run editor:dev` keeps the page in step with the code:
 - a save rebuilds the page and reloads it, with source maps;
+- a change to the style alone is applied without a reload;
 - a failed build keeps the last good page and shows the error over it;
 - TypeScript's errors show in a bar at the top;
 - the workspace packages are rebuilt when their sources change;
