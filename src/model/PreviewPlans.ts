@@ -165,20 +165,20 @@ for (int m = 0; m < 1024; m++) {
     // volume so. A rational spine's foot is sought afresh at each point.)
     bool warm = listed && gTubeS[m] >= 0.0 && !${rat};
     if (warm) s = gTubeS[m];
-    else for (int k = 0; k < 5; k++) {
-        previewTubeSeg${x}( o + 1, float( k ) * 0.25, c, d, e );
-        float m2 = dot( c - q, c - q );
-        if (m2 < d2) { d2 = m2; s = float( k ) * 0.25; }
-    }
-    for (int k = 0; k < 4; k++) {
-        if (warm && k >= 2) break;
-        previewTubeSeg${x}( o + 1, s, c, d, e );
+    // the seeds (5 from nothing), Newton's steps (4, or 2 warm) and the foot, one evaluation each from one call: the
+    // segment's evaluation is then written once in the program, not at each of three loops (the compile's time)
+    int steps = warm ? 3 : 10;
+    for (int k = 0; k < 10; k++) {
+        if (k >= steps) break;
+        bool seed = !warm && k < 5;
+        float sk = seed ? float( k ) * 0.25 : s;
+        previewTubeSeg${x}( o + 1, sk, c, d, e );
         vec3 w = c - q;
+        if (seed) { float m2 = dot( w, w ); if (m2 < d2) { d2 = m2; s = sk; } continue; }
+        if (k == steps - 1) { d2 = dot( w, w ); break; }
         float g = dot( w, d ), h = dot( d, d ) + dot( w, e );
         if (h > 0.0) s = clamp( s - g / h, 0.0, 1.0 );
     }
-    previewTubeSeg${x}( o + 1, s, c, d, e );
-    d2 = dot( c - q, c - q );
     if (listed) gTubeS[m] = s;
     if (d2 < best) { best = d2; foot = c; first = i == 0 && s == 0.0; last = i == n - 1 && s == 1.0; }
 }
@@ -197,7 +197,10 @@ vec3 p0, p3, t0 = gTubeT0, t1 = gTubeT1;
 if (${rat}) { vec4 h0 = uPreviewValues[at + 2], h3 = uPreviewValues[oe + 4]; p0 = h0.xyz / h0.w; p3 = h3.xyz / h3.w; }
 else { p0 = uPreviewValues[at + 2].xyz; p3 = uPreviewValues[oe + 3].yzw; }
 // the spine's tangents at its ends: on the march, found once for the ray
-if (!listed) { previewTubeSeg${x}( at + 2, 0.0, c, d, e ); t0 = normalize( d ); previewTubeSeg${x}( oe + 1, 1.0, c, d, e ); t1 = normalize( d ); }
+if (!listed) for (int k = 0; k < 2; k++) {
+    previewTubeSeg${x}( k == 0 ? at + 2 : oe + 1, float( k ), c, d, e );
+    if (k == 0) t0 = normalize( d ); else t1 = normalize( d );
+}
 float a0 = dot( q - p0, t0 ), a1 = dot( p3 - q, t1 );
 for (int k = 0; k < 2; k++) {
     float a = k == 0 ? a0 : a1;
@@ -251,32 +254,36 @@ if (tb <= 0.0 || ta > tb) return;
 gTubeK = k_ <= PREVIEW_TUBE_LIST ? k_ : -1;
 gTubeL = L;
 { vec3 c, dd, e; int oe = at + 1 + ${st} * (n - 1);
-  previewTubeSeg${x}( at + 2, 0.0, c, dd, e ); gTubeT0 = normalize( dd ); previewTubeSeg${x}( oe + 1, 1.0, c, dd, e ); gTubeT1 = normalize( dd ); }
-float t = max( ta, 0.0 ), floor_ = 0.01 * r / L;
-gTubeT = t;
-float f = previewTubeAt${x}( lo + t * ld, at );
-for (int k = 0; k < 2048; k++) {
-    if (t > tb) break;
-    float tn = t + max( abs( f ) / L, floor_ );
-    gTubeT = tn;
-    float fn = previewTubeAt${x}( lo + tn * ld, at );
-    if ((fn > 0.0) != (f > 0.0)) {
-        // false position, Illinois (the distance is near linear along the ray by the surface): 6 steps against 16 halvings
-        float a = t, b = tn, ga = f, gb = fn;
-        int side = 0;
-        for (int it = 0; it < 6; it++) {
-            float m = (a * gb - b * ga) / (gb - ga);
-            gTubeT = m;
-            float gm = previewTubeAt${x}( lo + m * ld, at );
-            if ((gm > 0.0) == (ga > 0.0)) { a = m; ga = gm; if (side == -1) gb *= 0.5; side = -1; }
-            else { b = m; gb = gm; if (side == 1) ga *= 0.5; side = 1; }
-        }
-        float th = (a * gb - b * ga) / (gb - ga);
-        gTubeT = th;
-        previewTubeAt${x}( lo + th * ld, at );
-        previewConsider( j, gTubeF, th, gTubeN, o, d );
+  for (int k = 0; k < 2; k++) {
+      previewTubeSeg${x}( k == 0 ? at + 2 : oe + 1, float( k ), c, dd, e );
+      if (k == 0) gTubeT0 = normalize( dd ); else gTubeT1 = normalize( dd );
+  } }
+// the march, its closing in and the hit, every distance from one call: the distance's code, the tube's largest, is then
+// written once in the program, not four times (it took the helix's shader seconds to compile). phase -1 the first point,
+// 0 the march (steps of the distance, which cannot pass the surface), 1 a change of side closed in by false position
+// (Illinois: the distance is near linear along the ray by the surface, 6 steps against 16 halvings), 2 the hit
+float t = max( ta, 0.0 ), floor_ = 0.01 * r / L, f = 0.0, fn = 0.0, tn = t, a = 0.0, b = 0.0, ga = 0.0, gb = 0.0, x = t;
+int phase = -1, side = 0, it = 0, steps = 0;
+for (int k = 0; k < 65536; k++) {
+    gTubeT = x;
+    float g = previewTubeAt${x}( lo + x * ld, at );
+    if (phase == 1) {
+        if ((g > 0.0) == (ga > 0.0)) { a = x; ga = g; if (side == -1) gb *= 0.5; side = -1; }
+        else { b = x; gb = g; if (side == 1) ga *= 0.5; side = 1; }
+        x = (a * gb - b * ga) / (gb - ga);
+        if (++it == 6) phase = 2;
+        continue;
     }
-    t = tn; f = fn;
+    if (phase == 2) { previewConsider( j, gTubeF, x, gTubeN, o, d ); t = tn; f = fn; phase = 0; }
+    else if (phase == -1) { f = g; phase = 0; }
+    else {
+        fn = g;
+        if ((fn > 0.0) != (f > 0.0)) { a = t; b = tn; ga = f; gb = fn; side = 0; it = 0; phase = 1; x = (a * gb - b * ga) / (gb - ga); continue; }
+        t = tn; f = fn;
+    }
+    if (t > tb || ++steps > 2048) break;
+    tn = t + max( abs( f ) / L, floor_ );
+    x = tn;
 }
 gTubeK = -1;
 }
