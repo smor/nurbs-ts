@@ -2,7 +2,7 @@
   "version": 2,
   "meta": {
     "name": "Art nouveau vase",
-    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall. Glazed celadon with a gilt lip, a frieze of gilt leaves at the foot, a cream whiplash wave a row of pearls round the belly and a Greek key at the shoulder, patinated bronze handles and an inside of raw, grainy stoneware"
+    "description": "A revolved body with a full belly and a flared lip and two whiplash handles, hollowed after the handles are added by a revolve that follows it at the wall thickness, so the cavity cuts the handle ends flush with the inner wall. A peacock lustre glaze with gilt stems and sage tendrils with gilt berries rising from a dark root, a cream and a gilt whiplash entwined round the shoulder, a gilt lip, patinated bronze handles and an inside of raw, grainy stoneware"
   },
   "nodes": {
     "h": {
@@ -118,70 +118,14 @@
     },
     "glaze": {
       "type": "look/material",
-      "label": "Celadon glaze",
+      "label": "Peacock lustre glaze",
       "in": {
         "of": "@body",
-        "color": "#1f6f6b",
-        "roughness": 0.16,
-        "metalness": 0,
-        "clearcoat": 0.9,
-        "grain": 0.3
-      }
-    },
-    "foot": {
-      "type": "look/band",
-      "label": "Foot",
-      "in": {
-        "of": "@glaze",
-        "color": "#123b38",
-        "from": 0,
-        "to": 0.05
-      }
-    },
-    "leaves": {
-      "type": "look/motif",
-      "label": "Leaves",
-      "in": {
-        "of": "@foot",
-        "motif": "rays",
-        "color": "#c9a544",
-        "from": 0.05,
-        "to": 0.2,
-        "count": 18
-      }
-    },
-    "whiplash": {
-      "type": "look/motif",
-      "label": "Whiplash",
-      "in": {
-        "of": "@leaves",
-        "motif": "wave",
-        "color": "#eadfc4",
-        "from": 0.4,
-        "to": 0.52,
-        "count": 6
-      }
-    },
-    "pearls": {
-      "type": "look/motif",
-      "label": "Pearls",
-      "in": {
-        "of": "@whiplash",
-        "motif": "dots",
-        "color": "#c9a544",
-        "from": 0.56,
-        "to": 0.6,
-        "count": 30
-      }
-    },
-    "lip": {
-      "type": "look/band",
-      "label": "Gilt lip",
-      "in": {
-        "of": "@key",
-        "color": "#b8913a",
-        "from": 0.94,
-        "to": 1
+        "color": "#1d4e5f",
+        "roughness": 0.1,
+        "metalness": 0.3,
+        "clearcoat": 1,
+        "grain": 0.06
       }
     },
     "bronze": {
@@ -208,16 +152,84 @@
         "grain": 0.9
       }
     },
-    "key": {
-      "type": "look/motif",
-      "label": "Greek key",
+    "root": {
+      "type": "look/band",
+      "label": "Dark root",
       "in": {
-        "of": "@pearls",
-        "motif": "meander",
-        "color": "#c9a544",
-        "from": 0.8,
-        "to": 0.86,
+        "of": "@glaze",
+        "color": "#22302a",
+        "from": 0,
+        "to": 0.04
+      }
+    },
+    "stems": {
+      "type": "look/motif",
+      "label": "Gilt stems",
+      "in": {
+        "of": "@root",
+        "motif": "wave",
+        "color": "#c2a35a",
+        "from": 0.05,
+        "to": 0.3,
+        "count": 3
+      }
+    },
+    "tendrils": {
+      "type": "look/motif",
+      "label": "Sage tendrils",
+      "in": {
+        "of": "@stems",
+        "motif": "wave",
+        "color": "#8fa877",
+        "from": 0.22,
+        "to": 0.44,
+        "count": 5
+      }
+    },
+    "whiplash": {
+      "type": "look/motif",
+      "label": "Whiplash",
+      "in": {
+        "of": "@berries",
+        "motif": "wave",
+        "color": "#e3d3a8",
+        "from": 0.6,
+        "to": 0.74,
+        "count": 2
+      }
+    },
+    "lip": {
+      "type": "look/band",
+      "label": "Gilt lip",
+      "in": {
+        "of": "@lash2",
+        "color": "#b8913a",
+        "from": 0.96,
+        "to": 1
+      }
+    },
+    "berries": {
+      "type": "look/motif",
+      "label": "Gilt berries",
+      "in": {
+        "of": "@tendrils",
+        "motif": "dots",
+        "color": "#c2a35a",
+        "from": 0.44,
+        "to": 0.54,
         "count": 14
+      }
+    },
+    "lash2": {
+      "type": "look/motif",
+      "label": "Gilt whiplash",
+      "in": {
+        "of": "@whiplash",
+        "motif": "wave",
+        "color": "#c2a35a",
+        "from": 0.64,
+        "to": 0.8,
+        "count": 3
       }
     }
   },
@@ -286,26 +298,6 @@
         "x": 600,
         "y": 0
       },
-      "foot": {
-        "x": 900,
-        "y": 0
-      },
-      "leaves": {
-        "x": 1200,
-        "y": 0
-      },
-      "whiplash": {
-        "x": 1500,
-        "y": 0
-      },
-      "pearls": {
-        "x": 1800,
-        "y": 0
-      },
-      "lip": {
-        "x": 2100,
-        "y": 0
-      },
       "bronze": {
         "x": 900,
         "y": 460
@@ -314,8 +306,32 @@
         "x": 600,
         "y": 230
       },
-      "key": {
+      "root": {
+        "x": 900,
+        "y": 0
+      },
+      "stems": {
+        "x": 1200,
+        "y": 0
+      },
+      "tendrils": {
+        "x": 1500,
+        "y": 0
+      },
+      "whiplash": {
+        "x": 1800,
+        "y": 0
+      },
+      "lip": {
         "x": 2100,
+        "y": 0
+      },
+      "berries": {
+        "x": 1500,
+        "y": 230
+      },
+      "lash2": {
+        "x": 1800,
         "y": 230
       }
     }
