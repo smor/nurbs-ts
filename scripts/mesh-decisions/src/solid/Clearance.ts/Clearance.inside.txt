@@ -1,0 +1,1 @@
+Decides that two solids overlap when a vertex of one mesh is inside the other mesh; exactly: point-in-solid on the exact B-rep, from a point of the exact face.

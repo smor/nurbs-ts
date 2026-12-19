@@ -1,0 +1,1 @@
+Chooses a face's orientation by a vote of its triangles' normals; exactly: compare the exact surface normal with the outward direction at one interior point of the trimmed face.

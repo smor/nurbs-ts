@@ -1,0 +1,1 @@
+Decides which faces still take part in the result by testing box midpoints against the other solids' meshes (MeshBVH.contains); exactly: point-in-solid against the exact B-reps (the boxes themselves stay a search aid).

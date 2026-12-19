@@ -1,0 +1,1 @@
+Decides whether a region reaches a side of the face's domain from its triangles' vertices; exactly: from the region's boundary loop in the domain.

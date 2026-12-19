@@ -1,0 +1,1 @@
+Names a Boolean result's faces by matching triangle areas and centroids to the operands' faces; exactly: carry each face's name through the Boolean with the trimmed face it comes from.

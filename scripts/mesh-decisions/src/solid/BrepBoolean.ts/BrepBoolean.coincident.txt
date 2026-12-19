@@ -1,0 +1,1 @@
+Decides whether a region lies on another solid's face at the centres of its largest triangles; exactly: compare the two surfaces along the region's exact boundary and an interior point of the exact region.

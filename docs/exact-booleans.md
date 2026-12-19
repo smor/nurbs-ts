@@ -39,6 +39,11 @@ is narrower:
 | Classification | exact at seams, ray parity against the other operand's mesh elsewhere | the same (any closed mesh works) |
 | Edges of an operand that branches cross | domain sides only (`BrepEdges`) | any edge: a triple point of the branch with the edge's two faces (step 2 of the pipeline already solves F = G = H) |
 
+The functions that still decide with a mesh, here and elsewhere in `src/`, are listed one file each in
+`scripts/mesh-decisions/`, each with the exact way to decide instead (#570). That list is the exact-geometry work left to
+do; `npm run ratchets` fails on a function that decides with a mesh and is not on it, and on an entry that no longer
+does, and the list only shrinks.
+
 ## Route A, step by step
 
 Each step is a pull request with its own tests, and leaves the library working.
