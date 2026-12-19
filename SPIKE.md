@@ -13,3 +13,7 @@
    - an "Analysis mesh" the owner saw once and that was never reproduced;
    - two kernel issues (#612 and #613).
 5. **How to run it:** `npm run build && npm run editor && open editor/dist/index.html`
+6. **How it was measured:** `tools/exact-view/README.md`. It covers:
+   - the tools: first compile, frame time to a fraction of a millisecond, alternating before and after, the preview's
+     volume against the exact one;
+   - the lessons learned while measuring.

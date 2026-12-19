@@ -1,0 +1,77 @@
+{
+ "version": 2,
+ "meta": {
+  "name": "Tubes",
+  "description": "probe"
+ },
+ "nodes": {
+  "outer": {
+   "type": "number",
+   "in": {
+    "value": 15
+   },
+   "label": "Outer"
+  },
+  "t": {
+   "type": "primitive/tube",
+   "in": {
+    "outer": "@outer",
+    "inner": 12,
+    "height": 30
+   }
+  },
+  "c0": {
+   "type": "primitive/conical-tube",
+   "in": {
+    "outer_bottom": 15,
+    "inner_bottom": 12,
+    "outer_top": 9,
+    "inner_top": 6,
+    "height": 20
+   }
+  },
+  "c": {
+   "type": "transform/move",
+   "in": {
+    "of": "@c0",
+    "x": 40,
+    "y": 0,
+    "z": 0
+   }
+  },
+  "u": {
+   "type": "boolean/union",
+   "in": {
+    "a": "@t",
+    "b": "@c"
+   }
+  },
+  "cut": {
+   "type": "primitive/box",
+   "in": {
+    "width": 40,
+    "depth": 20,
+    "height": 50
+   }
+  },
+  "out": {
+   "type": "boolean/difference",
+   "in": {
+    "from": "@u",
+    "minus": "@cutm"
+   }
+  },
+  "cutm": {
+   "type": "transform/move",
+   "in": {
+    "of": "@cut",
+    "x": -20,
+    "y": -20,
+    "z": 15
+   }
+  }
+ },
+ "outputs": {
+  "out": "@out"
+ }
+}

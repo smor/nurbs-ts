@@ -1,0 +1,28 @@
+{
+ "version": 2,
+ "meta": {
+  "name": "pipe",
+  "description": "probe"
+ },
+ "nodes": {
+  "h": {
+   "type": "number",
+   "in": {
+    "value": 30
+   },
+   "label": "Size"
+  },
+  "p": {
+   "type": "primitive/bent-pipe",
+   "in": {
+    "bend_radius": "@h",
+    "round_caps": 1,
+    "angle": 300,
+    "radius": 8
+   }
+  }
+ },
+ "outputs": {
+  "out": "@p"
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "version": 2,
+ "meta": {
+  "name": "Tight coil",
+  "description": "probe"
+ },
+ "nodes": {
+  "r": {
+   "type": "number",
+   "in": {
+    "value": 2.4
+   },
+   "label": "Radius"
+  },
+  "coil": {
+   "type": "freeform/pipe",
+   "label": "Coil",
+   "in": {
+    "x": "7 * cos(2 * pi * 4 * t) + 0.8 * sin(2 * pi * 9 * t)",
+    "y": "7 * sin(2 * pi * 4 * t)",
+    "z": "30 * t",
+    "radius": "@r",
+    "samples": 64
+   }
+  }
+ },
+ "outputs": {
+  "coil": "@coil"
+ }
+}

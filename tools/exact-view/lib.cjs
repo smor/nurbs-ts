@@ -1,0 +1,120 @@
+// What the exact view's measuring tools share (#614): open the editor in a real Chrome with the GPU on, find a document
+// or a sample, time the GPU preview's draws, force shaders never compiled before. See README.md.
+var path = require('path'), fs = require('fs'), zlib = require('zlib');
+
+var ROOT = path.join(__dirname, '..', '..');
+/** The editor's address: a server with live reload by default, or EDITOR_URL (the built page: file://…/editor/dist/index.html). */
+var BASE = process.env.EDITOR_URL || 'http://localhost:5173/';
+
+/**
+ * The address of a document: a URL, a file holding one, a graph document (.json, encoded as the editor's #g=), or
+ * `sample:<part of a title>`, opened from the editor's samples menu once the page is up.
+ */
+function address(arg) {
+  if (/^sample:/.test(arg)) return { url : BASE, sample : arg.slice(7) };
+  if (/^(https?|file):/.test(arg)) return { url : arg };
+  var text = fs.readFileSync(arg, 'utf8').trim();
+  if (/\.json$/.test(arg)) return { url : BASE.replace(/#.*$/, '') + '#g=' + zlib.deflateRawSync(Buffer.from(JSON.stringify(JSON.parse(text)))).toString('base64url') };
+  return { url : text };
+}
+
+// Installed in the page before its scripts. Every draw of the GPU preview's canvas is counted and kept (window.__last,
+// to be drawn again by redraw.cjs). With window.__timeDraws, each draw is closed by a one-pixel read and timed: a read
+// waits for the GPU, where finish() returned at once (0 ms) in Chrome. With fresh, each fragment shader of that canvas
+// gets a test on a number never used before: the driver keeps compiled programs across Chrome profiles and runs, so
+// without it a "first compile" is often the cache's 0.1 s. The test is never true and only costs a compare.
+function hook(fresh) {
+  return '(() => {' +
+    'window.__draws = 0; window.__gpu = [];' +
+    'const preview = (gl) => gl.canvas && gl.canvas.classList && gl.canvas.classList.contains("gpu-preview");' +
+    'const draw = WebGL2RenderingContext.prototype.drawArrays;' +
+    'WebGL2RenderingContext.prototype.drawArrays = function (...a) {' +
+    '  if (!preview(this)) return draw.apply(this, a);' +
+    '  window.__last = { gl : this, a, prog : this.getParameter(this.CURRENT_PROGRAM) }; window.__draws++;' +
+    '  if (!window.__timeDraws) return draw.apply(this, a);' +
+    '  const t = performance.now(); draw.apply(this, a); this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, new Uint8Array(4)); window.__gpu.push(performance.now() - t);' +
+    '};' +
+    (fresh ?
+    'let nonce = ' + (Date.now() % 1e9) + ';' +
+    'const source = WebGL2RenderingContext.prototype.shaderSource;' +
+    'WebGL2RenderingContext.prototype.shaderSource = function (sh, src) {' +
+    '  if (preview(this) && this.getShaderParameter(sh, this.SHADER_TYPE) == this.FRAGMENT_SHADER) src = src.replace(/void\\s+main\\s*\\(\\s*\\)\\s*\\{/, (m) => m + " if (gl_FragCoord.x < -" + (nonce++) + ".5) discard;");' +
+    '  return source.call(this, sh, src);' +
+    '};' : '') +
+    '})();';
+}
+
+/**
+ * Opens `arg` (see address) in a headless Chrome drawing on the GPU, at 1280 × 800 and device scale 2 (a retina screen).
+ * @param opts `{ fresh, timeDraws, console }`: fresh shaders (hook), every draw timed, the page's warnings printed
+ * @returns `{ ev, send, browser, close }`: ev(expression) its value, promises awaited
+ */
+async function open(arg, opts) {
+  opts = opts || {};
+  var chrome = require(path.join(ROOT, 'test/support/chrome.cjs'));
+  var b = await chrome.chrome(['--enable-gpu']);
+  var t = await b.cdp.send('Target.createTarget', { url : 'about:blank' });
+  var s = (await b.cdp.send('Target.attachToTarget', { targetId : t.targetId, flatten : true })).sessionId;
+  var send = function (m, p) { return b.cdp.send(m, p || {}, s); };
+  var ev = async function (e) {
+    var r = await send('Runtime.evaluate', { expression : e, returnByValue : true, awaitPromise : true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception ? r.exceptionDetails.exception.description : r.exceptionDetails.text);
+    return r.result.value;
+  };
+  await send('Page.enable'); await send('Runtime.enable');
+  if (opts.console !== false) b.cdp.on(function (m) { if (m.sessionId === s && m.method === 'Runtime.consoleAPICalled' && /warn|error/.test(m.params.type)) console.log('  console', m.params.args.map(function (a) { return a.value || a.description; }).join(' ').slice(0, 300)); });
+  await send('Emulation.setDeviceMetricsOverride', { width : 1280, height : 800, deviceScaleFactor : 2, mobile : false });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source : hook(!!opts.fresh) + (opts.timeDraws ? 'window.__timeDraws = true;' : '') });
+  var a = address(arg);
+  await send('Page.navigate', { url : a.url });
+  await until(ev, 'document.querySelector(".readout") != null', 30000);
+  if (a.sample != null) await pick(ev, a.sample);
+  return { ev : ev, send : send, browser : b, close : function () { return chrome.close(b); } };
+}
+
+/** Resolves once `expression` is true in the page, polled every 50 ms; rejects after `ms`. */
+async function until(ev, expression, ms) {
+  var t0 = Date.now();
+  while (!(await ev('!!(' + expression + ')'))) {
+    if (Date.now() - t0 > ms) throw new Error('timed out waiting for ' + expression);
+    await sleep(50);
+  }
+}
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+/** The samples menu's entries, `index:title`. */
+function samples(ev) { return ev('[...document.querySelector(\'select[aria-label="Open a sample"]\').options].map(o => o.value + ":" + o.textContent)'); }
+
+/** Opens the first sample whose title holds `part` (or whose index is `part`) from the menu, as a person would. */
+async function pick(ev, part) {
+  var list = (await samples(ev)).filter(function (x) { return !/^:/.test(x); });
+  var hit = list.find(function (x) { return x.split(':')[0] === part; }) || list.find(function (x) { return x.toLowerCase().indexOf(part.toLowerCase()) >= 0; });
+  if (hit == null) throw new Error('no sample "' + part + '" in ' + list.join(', '));
+  await ev('(() => { const el = document.querySelector(\'select[aria-label="Open a sample"]\'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, ' + JSON.stringify(hit.split(':')[0]) + '); el.dispatchEvent(new Event("change", { bubbles : true })); })()');
+  return hit;
+}
+
+/** The readout's text: the verdict, the volume and the view line ("rays 0.04 % off the exact volume"). */
+function readout(ev) { return ev('(document.querySelector(".readout") || {}).innerText || ""'); }
+/** The preview's volume off the exact one, in percent, from the readout; null while the GPU preview is not drawn. */
+function rays(text) { var m = /rays (-?[0-9.]+) %/.exec(text); return m ? +m[1] : null; }
+
+/** A node's slider in the node panel, by the number node's id, as an expression. */
+function slider(id) { return 'document.getElementById("p-' + id + '-value-panel").closest(".nf.full").querySelector("input[type=range]")'; }
+function press(ev, id) { return ev('(' + slider(id) + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))'); }
+function release(ev, id) { return ev('(() => { const r = ' + slider(id) + '; r.dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true })); r.dispatchEvent(new Event("change", { bubbles : true })); })()'); }
+/** Sets the slider as a drag does (an input event), and resolves with the ms until the GPU preview has drawn again. */
+function drag(ev, id, v) {
+  return ev('(async () => { const r = ' + slider(id) + ', n = window.__draws, t = performance.now(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(r, "' + v + '"); r.dispatchEvent(new Event("input", { bubbles : true }));' +
+    'for (let k = 0; k < 300 && window.__draws == n; k++) await new Promise(ok => requestAnimationFrame(ok)); return performance.now() - t; })()');
+}
+
+/** n, median, first quartile, minimum and mean of a list of times. */
+function stats(xs) {
+  var a = xs.slice().sort(function (x, y) { return x - y; });
+  if (a.length === 0) return { n : 0 };
+  return { n : a.length, median : a[a.length >> 1], p25 : a[a.length >> 2], min : a[0], mean : a.reduce(function (x, y) { return x + y; }, 0) / a.length };
+}
+function show(st, digits) { var d = digits == null ? 2 : digits; return st.n === 0 ? 'n 0' : 'n ' + st.n + ' median ' + st.median.toFixed(d) + ' p25 ' + st.p25.toFixed(d) + ' min ' + st.min.toFixed(d) + ' mean ' + st.mean.toFixed(d); }
+
+module.exports = { ROOT : ROOT, BASE : BASE, address : address, open : open, until : until, sleep : sleep, samples : samples, pick : pick, readout : readout, rays : rays, slider : slider, press : press, release : release, drag : drag, stats : stats, show : show };
