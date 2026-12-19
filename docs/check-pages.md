@@ -43,18 +43,30 @@ see. The owner approves it on the issue. The check page is then built to show ex
      "finding": "What was seen, in two or three plain sentences.",
      "notChecked": [ "Each thing that was not checked, one per item." ],
      "verdict": "The reviewer agent's verdict: pass, or the blocking findings and how they were fixed.",
+     "coderabbit": "Optional: why this change deserves CodeRabbit's review, when the builder suggests it.",
      "gate": "What else ran and what did not, for example: gate:full was not run.",
      "howToTry": { "intro": "On your Mac, from the repository:", "commands": "git pull\nnpm run editor", "then": "Open … and you should see …" },
-     "labels": { "tube": "Tube on the shared curve" }
+     "labels": { "tube": "Tube on the shared curve" },
+     "links": [ { "text": "#409's pictures, rebuilt with masks", "href": "409.html" } ],
+     "pr": 486,
+     "issues": [ 485 ]
    }
    ```
+
+   `"pr"` and `"issues"` give the page's header links (below); `--pr <n>` and `--issue <n>` (repeatable) on the command
+   line win over them.
+
+   `links` (optional, #413) lists other pages published beside this one, in the same artifact: each `href` must be a
+   file name ending in `.html` (with an optional `#name`); any other is shown as its text alone, never as a link.
 
 5. Build the page, from the root of the worktree:
 
    ```
-   npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
+   npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log --pr 486 --issue 485 \
      test/fixtures/wires/curve-shared.graph.json editor/samples/wall-bracket.graph.json
    ```
+
+   `--pr` names the pull request, so open it first (as a draft if need be); see "The header" below.
 
    Each document (inside the repository; a path outside it is refused) is evaluated with `new Graph().evaluate()`
    for all its outputs, or for the outputs named after a colon (`doc.graph.json:tube,groove`). Per output the page
@@ -72,6 +84,42 @@ see. The owner approves it on the issue. The check page is then built to show ex
 
    `--data-out data.json` also keeps the measured data; `--data data.json` builds a page from data measured earlier,
    and refuses it unless it was measured at the current HEAD. `node scripts/check-page/data.mjs` measures alone.
+
+## The header: pull request, issues and contents (#485)
+
+The owner reads a page on a phone and must see at once which pull request and which issue it is about, and reach any
+band in one tap.
+
+- **The title ends with "(#N)"**, N the pull request's number, linked to the pull request on GitHub; the browser tab's
+  title ends the same way.
+- **Just below**, one line per issue: "Fixes #M: <the issue's title>", `#M` linked to the issue.
+- **The contents**, right under that line: one chip per band the page shows, in page order (a band dropped by an
+  option, or hidden because it has nothing to show, is not listed). Each chip carries the band's `<h2>`, or a shorter
+  name where that title is long (the band's `data-toc` in `page.html`), and the full title as its tooltip. A tap scrolls the band's
+  title to the top of the screen.
+- **Back up**: each band has "↑ Contents" beside its title, so any band is two taps from any other.
+
+The numbers and titles are read from GitHub with `gh api`, in the repository of the checkout's `origin` remote
+(`--repo owner/name` names another), when the page is built; they are never typed. A number GitHub does not know there,
+or an issue number that is a pull request, is refused. The links are made from the repository's name and the numbers,
+never from a text. Without a pull request the title says "(no pull request yet)": fine for a try, not for the page a
+pull request links.
+
+So the order is: push the branch and open the pull request (as a draft if the page is not ready), build the page with
+`--pr <n> --issue <m>`, publish it, then put its link on the pull request's first line.
+
+A check page is built with `npm run check-page`. When a change needs a band the template lacks, add the band to
+`page.html` behind an option (a `<!--name-->` block, with a `data-toc` name) rather than writing a one-off page script:
+a one-off page has no header links, no contents and none of the checks the builder makes.
+
+### CodeRabbit, suggested at the top
+
+CodeRabbit reviews only a pull request labelled `coderabbit` (`.coderabbit.yaml`; the owner's decision, 2026-12-17). The
+owner sets the label; the builder suggests it when the change deserves a second opinion from another model: kernel
+numerics, an intersection, a Boolean or a fillet, a tolerance, a gate, or a change it is unsure of. A suggestion is
+given twice, at the top of both places the owner reads: the pull request's second line (the template's 🐇 line), and the
+texts' `"coderabbit"` value, which the page shows just below its issue line, framed, with a link to the pull request.
+Without a suggestion, the template's line is deleted and the page shows nothing.
 
 ## The parts viewer (#427)
 
@@ -176,6 +224,49 @@ Limits: the evaluation takes in the browser what it takes in Node (the batten br
 both builds at once): the band does not make the kernel faster, and on a phone it takes several times longer. A phone was
 not tested. The 3D view shows the analysis mesh, not the view mesh. Documents with components (`use`) are not supported
 by the band: their components are not bundled, so they are refused like any failed evaluation.
+
+## The GPU preview (#497): `--preview-pictures` and `--preview-live`
+
+Two options add the band "The GPU preview: the part drawn before it is computed" (see [scene.md](scene.md), "The GPU
+preview"). Either may be given alone.
+
+```
+PREVIEW_SPEC_OUT=/tmp/preview npx mocha --no-config --timeout 600000 test/testPreviewDraw.cjs -g "5 settings"
+npm run check-page -- --texts texts.json --out index.html --before "$BEFORE" --gate-log gate.log \
+  --preview-pictures /tmp/preview --preview-live test/fixtures/check-pages/411/batten-bracket.graph.json \
+  test/fixtures/batten-bracket-holes.graph.json:t2,t5,t8,rw2,L60
+```
+
+- **`--preview-pictures <dir>`**: the pictures `test/testPreviewDraw.cjs` writes when `PREVIEW_SPEC_OUT` names a folder:
+  at each of its settings of the batten bracket fixture, the preview as the owner sees it (dimmed) beside the exact
+  part's view mesh from the same camera, with the pixels that differ in red on the exact part, and the counts (the
+  part's pixels, those that differ and why, those further than 2 px from an edge). The page shows both pictures cropped
+  to the part, with a red ring drawn round each red pixel so that one pixel can be seen on a phone. The counts are the spec's, and the
+  page script counts the red pixels again (where `<output>.diff.png` is not `<output>.exact.png`): a folder whose count
+  disagrees with its pictures, or whose reasons do not add up, is refused (`previewBand` in build.mjs).
+- **`--preview-live <doc.graph.json[:output]>`** (a document inside the repository, its first output when none is
+  named): a panel that draws the document's preview in the reader's browser with `createPreview` (WebGL 2), under the
+  word "Preview", with one slider per number input (the same inputs and ranges as the configurator's). Each change
+  runs `Graph.previewTree` and `PreviewPlans.plan` in the page and hands the plan to the drawing: no solid is built,
+  no Boolean is run, and the exact part is never built by this band. Below the picture the panel says what the last
+  change sent (numbers alone, an outline's display mesh, or the shader), what it took on the reader's device (the
+  operands, the plan, the hand-over to the GPU), and how far apart the frames were while a slider was dragged. The
+  picture turns by dragging it. Values the exact part would be refused at show the refusal and keep the last picture.
+  This build's library and the drawing adapter (with three.js) are bundled into the band's script (preview-page.mjs),
+  so the panel needs no network; the band's data is the document as it is in the repository, and no mesh. A document
+  whose tree has no GPU preview is refused when the page is built, with the tree's reason.
+
+`test/testCheckPagePreview.cjs` builds the band on hand-made pictures (a right count accepted, a wrong one and reasons
+that do not add up refused) and opens a page with the live panel in headless Chrome with no network: the bracket is
+drawn, the hole's slider sends numbers alone and the picture uncovers pixels, the length's slider sends an outline and
+the part covers more.
+
+Limits: the time the panel shows is the page's own (computing and submitting a frame, and the gap between frames); it
+does not wait for the GPU to finish a frame, so on a device whose GPU is the slow part the gap between frames is the
+number to read. The pictures are drawn by headless Chrome on SwiftShader, a CPU: they show what is drawn, not how fast.
+The panel has one build (no
+before side: main has no preview). Documents with a part that has no formula (a round, a shell, a sweep) cannot be
+shown live.
 
 ## The scene (#194): `--scenes` and `--scene-file`
 
@@ -586,9 +677,9 @@ after first (22 runs, 6d16eb1, `02-08-trace13/lid-aa-tm.log`), although its two 
 # Node, one sample per invocation: each runs its own self-test (the build against itself) and then its table row,
 # 42 runs over 21 pairs of processes, each timed edit after a settling one (about 5 hours for the 12 samples)
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Box less a cone, rounded" --out speed-box.json
-# the pottery shelf has no number to edit: name one, and use 3 pairs of processes
+# the pottery shelf: name its edit (its first vessel's height, as scripts/speed/select.mjs does), and use 3 pairs of processes
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Pottery of ancient Italy, by period and form" \
-  --edit nodes.EBA_cup.in.outer --processes 3 --out speed-pottery.json
+  --edit nodes.EBA_cup_section.sketch.params.H --processes 3 --out speed-pottery.json
 # the viewer's scene times (a few minutes)
 node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json
 # The browser, in the Thue-Morse order: its self-test on the quickest editor sample, then every sample of both apps
@@ -649,6 +740,38 @@ browser and the editor, and record the load and the swap with the run (`sysctl -
 - Node's `process.cpuUsage()` and `process.resourceUsage()` (minor page faults, context switches), which `pot-cpu.mjs`
   reads around each timed edit.
 
+## Opening a sample end to end (#541): `opening.mjs` and `--opening`
+
+The table times edits; opening is timed apart, from the engine's own replies. Each run is a fresh Node process
+(`--predictable-gc-schedule`) that loads a build's `dist/` and sends its `Engine` one evaluate request for every output
+(`shelf: true`, what the editor asks for a shelf). Four moments are read, in the order the engine sends its replies
+(`src/engine/Engine.ts`, `shelf`: every analysis mesh, the summary, then every view mesh):
+
+| Moment | Reply | What it means |
+|---|---|---|
+| first piece | the first `part` | the first output on screen (its analysis mesh) |
+| all built | `shelf` | every output built, each with its analysis mesh |
+| first piece sharp | the first `part` with `refine` | the first view mesh: the engine sends none before every output is built |
+| all sharp | `done` | every view mesh |
+
+On the owner's Mac on 2026-12-17 (main 8d381ba, one run): the pottery shelf 4.31 s, 103.0 s, 104.0 s, 205.3 s; 507: six
+windows (median of 3) 3.38 s, 11.1 s, 11.9 s, 15.2 s.
+
+```
+# tonight's two samples (the pottery shelf once, about 3.5 minutes; six windows three times, about 45 s), before and after
+node scripts/speed/opening.mjs --root . --before "$BEFORE" --out opening.json
+# one sample, a given number of runs on each build
+node scripts/speed/opening.mjs --root . --before "$BEFORE" --only "Pottery of ancient Italy, by period and form" --runs 3 --out opening.json
+npm run check-page -- --texts texts.json --out index.html --opening opening.json ...
+```
+
+With `--before`, each run opens the sample on both builds, the order alternating from run to run. `--opening` puts the
+band "Opening a sample, end to end" on a check page: per sample, the four moments before and after and the change, a
+slower one in red. The page computes each median again from the record's runs, and refuses a record whose medians differ
+from its runs, or whose moments are not positive or not in the order above. Every track of #540 puts this band on its
+check page. The band shows numbers, not a verdict: one run of a sample is one reading, without the self-test or the
+balanced estimate of the speed table.
+
 ## Speed is proven every night (#371): `npm run speed:nightly`
 
 **The owner's decision, 2026-12-14** (#371): the rule "no change may make an edit slower" stays, and no slowdown is
@@ -685,6 +808,17 @@ never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/night
    measured", unchanged: its own self-test before the verdict, 42 runs over 21 pairs of fresh processes, the balanced
    estimate, `--predictable-gc-schedule`, a settling edit before each timed one (the pottery shelf with its named edit
    and 3 pairs of processes, as in "How to run it"). A sample whose self-test fails gets no verdict that night.
+   Nor does a sample the before build does not draw (#461): every edit of the before build, as of the after, must give a
+   mesh, a different one for each value. A build older than a sample's node type answers its edits at once with no mesh
+   (beb3f043 and the sketched plate, the night of 2026-12-14: 0.2 ms against 55 ms, read as +24967%); the row then says
+   "the before build … does not draw this sample", opens no issue, and the next night times it again. `speed:quick`
+   skips such a sample the same way. The before build must also draw the same parts as the after build at every edit
+   (#467): a shelf whose before build cannot build one part (a node type newer than it) still gives distinct meshes, as
+   its other parts change, and would time a smaller shelf; the row then names the part ("at edit 1 of 44, it does not
+   draw "B", which the after build draws"). The browser's band on the check page holds its editor rows to the same, from
+   the parts the replies to the request that redrew carried, and shows such a row as "no verdict" with the same reason;
+   its viewer rows are not held to it (the viewer's answers name no parts). A limit: a quality profile whose first answers
+   carry no mesh (`viewing`, `export`) would draw no part; the editor and the table use `editing` and `moving`.
 5. **Judges each row** (`scripts/speed/report.mjs`, `verdict`). A row is **slower** when both orders read slower and
    the balanced value is past its self-test's spread (how far from 0% the build timed against itself read, in either
    order), at any size: there is no 5% allowance at night.
@@ -694,12 +828,20 @@ never beside it, `npm run speed:nightly` in the nightly worktree (`.claude/night
    (`<!-- speed-nightly sample="…" before=<sha> -->`), by which the next nights find it: while it is open, its sample is
    timed every night against the marker's baseline, and a row still slower is reported again on the same issue; a row
    no longer slower says so and closes it. The fix is a follow-up pull request, or a revert.
-7. **Records the night** in the main checkout's `.cache/speed-nightly/`: `latest.md` (the log), one line in
-   `history.jsonl`, each sample's speed.json under `nights/`, and `state.json` (the last timed commit). The last timed
-   commit moves to tonight's main only when every chosen sample got a verdict.
+7. **Opens two samples end to end** (`scripts/speed/opening.mjs`, #541; "Opening a sample end to end" above): the
+   pottery shelf (1 fresh process) and 507: six windows (3), on tonight's main, after a quiet wait. The log gives four
+   times for each, beside that sample's last reading: `opening Pottery of ancient Italy, by period and form (73
+   outputs, 1 run): first piece 4.31 s (was …), all built 103.0 s (was …), first piece sharp 104.0 s (was …), all sharp
+   205.3 s (was …)`. They are read, not judged: no verdict, no issue. A heavy job still running when an opening ends voids
+   that reading ("no reading: a heavy job was running when it ended"); one that fails, or takes over 30 minutes, is that
+   sample's "no reading", and the night goes on.
+8. **Records the night** in the main checkout's `.cache/speed-nightly/`: `latest.md` (the log), one line in
+   `history.jsonl` (with the openings, `opening`), each sample's speed.json under `nights/`, and `state.json` (the last
+   timed commit). The last timed commit moves to tonight's main only when every chosen sample got a verdict.
 
 On the first night (no `state.json`), the baseline is `--before`, or main as it was 24 hours earlier on its
-first-parent line. To see what a night would time without timing it: `npm run speed:nightly -- --plan`.
+first-parent line. To see what a night would time without timing it: `npm run speed:nightly -- --plan`. A night with
+nothing merged and no slowdown open times nothing, openings included: its numbers would be the last night's.
 
 ### The quick reading at push time
 
@@ -914,7 +1056,8 @@ build fails, one line per pair, while a pair with a differing pixel, or a pair m
 explanation (or one without a cause or a trace), or an explanation names a pair with none (a stale entry). When nothing
 differs, the file is `{}`.
 
-An explanation never makes a failing pair pass. A pair fails rule (a), and so fails the page (the approved check: "any pixel
+An explanation never makes a failing pair pass (an approved difference declared with its mask is judged by its mask
+instead: see the next section, #413). A pair fails rule (a), and so fails the page (the approved check: "any pixel
 past that, or any difference wider than a 1-pixel edge, fails the page"), when its verdict fails, when its pictures differ in
 size, or when it could not be shot (`ruleFailures` in build.mjs). With `--require-explained` the build refuses while one is
 left, explained or not; without it the script warns, one line per pair, and the pictures band opens with the page's verdict:
@@ -938,6 +1081,74 @@ levels that never fills a 2 by 2 square passes, however much of the face it cove
 4 levels added to every other pixel in a checkerboard gives 2048 differing pixels and a pass (`test/testScreens.cjs`, "its
 known limit"). The 0-pixel target covers it: such a pair still differs, so `--require-explained` asks its cause and trace.
 Changing the definition (for example, counting the differing pixels per face) is the owner's decision.
+
+### An approved difference, inside its mask (#413): `--mask lines`, `"expected"`, `--mask-demo`
+
+A change whose purpose is to change what is drawn (a line added into a pole, #302; edge lines that follow the edge more
+closely, #303) always fails rule (a), even when every differing pixel is one the owner asked for. Such a difference may
+pass as **expected**, under one rule, in plain words:
+
+- **The owner's approved check must name it.** The "How you'll check it" section the owner approved before the work
+  started says which pictures change and how ("the mug, the cup and the two bosses now show the line into the pole").
+  A difference that check does not name is not expected, whatever is written afterwards.
+- **Its mask is computed from the change itself, never drawn by hand.** For a change of the drawn lines, `screens.mjs
+  --before <root> --mask lines` shoots each pair that differs a second time on both builds, with the lines alone: every
+  triangle is drawn into the depth buffer only (its colour writes off), so the faces are not seen but still hide what
+  lies behind them, and every WebGL line and point is drawn as usual. The mask is every pixel where the two lines-alone
+  pictures differ: the lines the change added, removed or moved. They are written beside the pair
+  (`<app>/<id>.before.lines.png`, `.after.lines.png`, shot `--repeat` times like the pictures) and the record gets
+  `mask: { kind, before, after, pixels }`. The page computes the mask again from those two pictures (png.mjs `maskOf`),
+  reads them only under those names, refuses lines pictures that are the pair's own pictures, and refuses a record whose
+  count disagrees. There is no mask file to read, so a mask cannot be painted; what remains is the trust the page already
+  puts in the pictures themselves (a picture altered by hand is not detected).
+- **Every differing pixel must lie inside the mask.** One differing pixel outside it, of any level, fails the pair,
+  even one that rule (a) alone would call faint on an edge, and the page names it by its position. The page shows,
+  beside each such pair, its mask (the lines alone, in orange; a pixel outside in red, circled), how many differing
+  pixels lie inside and outside, the verdict "Expected, 0 pixels outside the mask" or the pixels that fail, and the
+  approved check quoted.
+- **Without a declaration, nothing changes.** A pair that is not declared expected is judged by rule (a) exactly as
+  before, with or without a mask, and a written explanation alone (a cause and a trace) never makes a pair pass.
+
+How to declare one: in the explanations file (`--explain`), the pair's entry adds `"expected"`, quoting the line of the
+approved check that names it:
+
+```json
+{ "viewer:boss1": { "cause": "the seam of the fillet now runs into the pole",
+                    "trace": "PR #409, src/solid/FaceEdges.ts",
+                    "expected": { "check": "Its 4 differing pictures (the mug, the cup and the two bosses) now read \"expected\"",
+                                  "mask": "lines" } } }
+```
+
+`--require-explained` then refuses to build while a declaration has no check or names another mask than `lines`, while a
+declared pair's mask was not shot, and while a declared pair has a differing pixel outside its mask (`expectedVerdict`
+and `ruleFailures` in build.mjs); without it, the script warns, one line per pair. A declaration on a pair that does not
+differ is a stale entry, as an explanation is. `--mask-demo` adds the band "An approved difference, inside its mask": the
+rule in words and two hand-made pairs (png.mjs `maskDemo()`: a dark diagonal line added to the grey square, every
+differing pixel inside its mask, which passes; the same with one pixel 1 level off at (4, 27), outside it, which fails and
+is named), judged by the same functions as the apps' pairs.
+
+Seen on 2026-12-14, both shot again with `--mask lines` (test/fixtures/masks/ keeps the pictures, cropped, and
+test/testScreens.cjs reads them):
+
+- #409 (#302, lines into poles): the mug, the two bosses and the cup differ in 2, 84, 84 and 1 pixels, and their masks
+  hold exactly those pixels: all four pass as expected, 0 pixels outside.
+- #426 (#303, edge lines to the tolerance): none of its 8 differing viewer pictures passes. Most of each difference lies
+  in the masks, but 1 (the G2 boss) to 1884 (the G2 corners) differing pixels per picture lie outside them, mostly 1 to 4
+  levels and spread over the faces far from any line (the capped pipe: 1072 outside, 878 of them more than 5 pixels
+  from the mask). The viewer frames its view on the bounding box of everything drawn, lines included
+  (`frame()` in viewer/main.ts), so lines sampled differently can move the camera slightly and shade every face a little
+  differently; this is the likely cause, not yet confirmed. Those pixels are changes the lines alone do not account for,
+  so the mask fails them, as it should.
+
+Known limits: `--mask lines` works on the viewer only, and is refused for the editor and the playground: the viewer
+draws its lines as WebGL lines and points (`THREE.LineSegments`, `THREE.Points`), but the editor draws its lines as
+triangles (three's `LineSegments2`, editor/previews.ts), which the lines-alone picture hides like a face; it is refused
+with `--before-chrome` too, since two browsers would put every line in the mask. WebGL 1's `ANGLE_instanced_arrays`
+and `WEBGL_multi_draw` calls are not wrapped (three.js on WebGL 2 does not use them): triangles drawn through them would
+widen the mask. A line hidden by a face that the app draws after it is seen in the lines-alone picture (the face fills the
+depth buffer only after the line is drawn), so the mask can be larger than the line's visible part, never smaller; the
+pixels a mask allows are the changed lines' own pixels, not their neighbours, so a change that also moves the shading of a
+face (a new tessellation) is not covered by a `lines` mask and still fails; `lines` is the only mask so far.
 
 ### The time of an edit in the browser: `--time`
 
@@ -1052,7 +1263,11 @@ page shows the same numbers before and after.
 
 ## When something must run locally
 
-It is one command, or a short block to copy, in `howToTry`, with what the owner should see.
+It is one command, or a short block to copy, in `howToTry`, with what the owner should see. For anything the editor
+shows, that command is `npm run try-pr <n>` (with a sample's name when the page is about one: `npm run try-pr 523
+pottery`): it checks the pull request out in its own worktree, `~/worktrees/nurbs-ts-<n>`, builds it and opens the
+editor on a storage of its own, so the owner's checkout and the documents autosaved by other builds are left alone.
+Like any build, it runs the pull request's own scripts with the owner's permissions.
 
 ## Questions to the owner
 

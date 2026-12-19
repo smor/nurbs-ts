@@ -221,7 +221,7 @@ describe("engine views (src/engine)", function () {
 		// Graph.evaluate gives the same result on a cache hit, after the first view's view mesh built its exact shell. Until
 		// #220 the shell wrote its edges' ends into the result's surfaces, and the second view's analysis mesh was another;
 		// the shell now works on copies, so both views get the baseline's bytes (the limit is gone from docs/engine.md)
-		for (var file of ['editor/samples/wall-bracket.graph.json', 'test/fixtures/export-open/N-stacked-rings.graph.json']) {
+		for (var file of ['test/fixtures/samples/wall-bracket.graph.json', 'test/fixtures/export-open/N-stacked-rings.graph.json']) {
 			var output = file.indexOf('wall-bracket') >= 0 ? 'bracket' : 'solid', key = file + '#' + output, client = own(lib.EngineClient.local());
 			var a = await client.view("a").run({ doc : doc(file), output : output });
 			var b = await client.view("b").run({ doc : doc(file), output : output });

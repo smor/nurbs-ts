@@ -986,10 +986,19 @@ export class SurfaceIntersect {
             const slot = <T>( a : readonly T[], i : number ) : T | undefined => a[i];
             const here = slot( c.points, k ), q = slot( c.points, k == 0 ? 1 : c.points.length - 2 );
             const out = here != null && q != null && c.points.length > 1 ? Vec.sub( here, q ) : null;
+            // whether the branch runs across the side of S (`axis` 0: u = value) at this end rather than along it: the
+            // point before the end is off the side, by more than `tol` (a branch that is the side itself, where the side
+            // lies on the other face, ends where the side does)
+            const across = (S : NurbsSurfaceData, axis : number, value : number, uv : Array<UV>) : boolean => {
+                const w = slot( uv, k == 0 ? 1 : c.points.length - 2 ), x = q;
+                const wu = w != null ? slot( w, 0 ) : undefined, wv = w != null ? slot( w, 1 ) : undefined;
+                if (wu == null || wv == null || x == null) return false;
+                return Vec.dist( axis == 0 ? Eval.rationalSurfacePoint( S, value, wv ) : Eval.rationalSurfacePoint( S, wu, value ), x ) > tol;
+            };
             let best : { point : Point, uvA : UV, uvB : UV, d : number } | null = null;
             for (let side = 0; side < 2; side++) {
                 const S = side == 0 ? A : B, O = side == 0 ? B : A;
-                const uvS = side == 0 ? c.uvA[k] : c.uvB[k], uvO = side == 0 ? c.uvB[k] : c.uvA[k];
+                const uvO = side == 0 ? c.uvB[k] : c.uvA[k];
                 const per = S.periodic != null ? S.periodic : [false, false];
                 const d = SurfaceIntersect.domain( S.surface );
                 for (let a = 0; a < 2; a++) {
@@ -1000,19 +1009,31 @@ export class SurfaceIntersect {
                         // the branch ends there when the point is on the other face (a cap's edge through the pole of
                         // a cone's flat tip, #163), keeping its own parameter along the side
                         const pole = SurfaceIntersect.pole( S.surface, a, value );
-                        const r = pole == null ? SurfaceIntersect.isocurveSurface( S.surface, a == 0, value, uvS[1 - a], O.surface, uvO, tol )
-                            : SurfaceIntersect.onPole( O.surface, pole, uvO, uvS[1 - a], reach );
-                        if (r == null) continue;
-                        const dist = Vec.dist( r.point, p );
-                        if (dist > reach || (best != null && dist >= best.d)) continue;
-                        if (dist >= reach * 0.02 && out != null && here != null && Vec.dot( Vec.sub( r.point, here ), out ) < 0) continue; // behind the end
-                        const onS : UV = a == 0 ? [value, r.t] : [r.t, value];
-                        const onO = SurfaceIntersect.toDomain( O, r.uvB );
-                        const od = SurfaceIntersect.domain( O.surface );
-                        const op = O.periodic != null ? O.periodic : [false, false];
-                        const off = [0, 1].some( q => !op[q] && (r.uvB[q] < od[2 * q] - 1e-9 || r.uvB[q] > od[2 * q + 1] + 1e-9) );
-                        if (off) continue; // the crossing is off the other face
-                        best = { point : r.point, uvA : side == 0 ? onS : onO, uvB : side == 0 ? onO : onS, d : dist };
+                        // a side that lies on the other face, where the two faces touch along it, is a crossing at every
+                        // point, and Newton's system along it is singular (to rounding, on most surfaces, where it can
+                        // "converge" anywhere along the side). Decided by the geometry first, for a branch that runs
+                        // across the side: its crossings are where the faces stop touching along it and the side's
+                        // ends, where it stops lying on the other face (`leavesSide`; a groove's side face along a cone
+                        // placed at its end, #446). A branch along the side itself keeps Newton's answer.
+                        // (the end's parameter along the side)
+                        const own = slot( side == 0 ? c.uvA : c.uvB, k ), t0 = own != null ? slot( own, 1 - a ) : undefined;
+                        if (t0 == null) continue;
+                        const lying = pole == null && across( S.surface, a, value, side == 0 ? c.uvA : c.uvB )
+                            ? SurfaceIntersect.leavesSide( S.surface, a == 0, value, t0, O.surface, uvO, tol ) : null;
+                        const one = lying != null ? null : pole != null ? SurfaceIntersect.onPole( O.surface, pole, uvO, t0, reach )
+                            : SurfaceIntersect.isocurveSurface( S.surface, a == 0, value, t0, O.surface, uvO, tol );
+                        for (const r of lying ?? (one != null ? [one] : [])) {
+                            const dist = Vec.dist( r.point, p );
+                            if (dist > reach || (best != null && dist >= best.d)) continue;
+                            if (dist >= reach * 0.02 && out != null && here != null && Vec.dot( Vec.sub( r.point, here ), out ) < 0) continue; // behind the end
+                            const onS : UV = a == 0 ? [value, r.t] : [r.t, value];
+                            const onO = SurfaceIntersect.toDomain( O, r.uvB );
+                            const od = SurfaceIntersect.domain( O.surface );
+                            const op = O.periodic != null ? O.periodic : [false, false];
+                            const off = [0, 1].some( q => !op[q] && (r.uvB[q] < od[2 * q] - 1e-9 || r.uvB[q] > od[2 * q + 1] + 1e-9) );
+                            if (off) continue; // the crossing is off the other face
+                            best = { point : r.point, uvA : side == 0 ? onS : onO, uvB : side == 0 ? onO : onS, d : dist };
+                        }
                     }
                 }
             }
@@ -1031,6 +1052,96 @@ export class SurfaceIntersect {
         }
         return { points : pts, uvA : ua, uvB : ub, seamA : pts.map( _ => 0 ), seamB : pts.map( _ => 0 ), closed : false };
     }
+
+    // Where a branch that runs across a side of surface a, which lies on surface b, meets that side. Along such a side
+    // the two surfaces meet, so its points are all crossings and `isocurveSurface` has nothing to converge to (its
+    // system is singular). Next to the side, at distance w across it, a moves off b by w g(t) to first order, where
+    // g(t) = (da/dw) . n_b is the component of a's derivative across the side along b's normal (both unit): a crosses
+    // b next to the side where g changes sign, and the branch meets the side there, where the two surfaces are
+    // tangent; the side itself, from there on, is the intersection that the branch along it traces. The root is found
+    // by bisection on a bracket of g, read from samples along the side outward from `t0` (the end's parameter along
+    // it), as far as the side stays on b within `tol` and within `SIDE_SAMPLES` samples: g is continuous, so bisection
+    // converges whatever its slope, and needs no derivative of b's normal. The groove's side face, whose start edge is
+    // a generator of the cone placed at the groove's start: the branch across the side face, inside the cone, meets
+    // the start edge where the face leaves the cone (#446).
+    // Where g keeps its sign along the whole side, the side's ends on b are the crossings instead: the side stops
+    // lying on b there, a vertex of the intersection (the caller keeps the nearest one ahead of the branch). Where the
+    // side leaves b before its end and g keeps its sign, there is no crossing (an empty list, and no Newton).
+    // Null where the side does not lie on b at `t0` and at a sample next to it (a side that only crosses b at `t0`,
+    // where the branch's end was refined onto it, is Newton's case); otherwise the crossings found.
+    // Null too where g is within rounding at t0 and at the samples next to it: in practice coplanar faces, where no
+    // branch runs across the side (curved faces tangent along it carry a larger projection error than this). Limits: two sign changes within one sample are not seen, and faces tangent along part of
+    // the side beyond the samples next to t0 give a root wherever rounding puts a sign change there.
+    public static leavesSide( a : NurbsSurfaceData, fixU : boolean, value : number, t0 : number, b : NurbsSurfaceData, uvB0 : UV, tol : number )
+        : Array<{ t : number, uvB : UV, point : Point }> | null {
+        const slot = <T>( x : readonly T[], i : number ) : T | undefined => x[i];
+        const d = SurfaceIntersect.domain( a );
+        const lo = slot( d, fixU ? 2 : 0 ), hi = slot( d, fixU ? 3 : 1 );
+        if (lo == null || hi == null) return null;
+        // the side's point at t, its parameters on b and g there; null where it is off b, or where b's normal or a's
+        // way across the side is undefined (a pole)
+        const at = (t : number, seed : UV) : { t : number, uvB : UV, point : Point, g : number } | null => {
+            const D = fixU ? Eval.rationalSurfaceDerivatives( a, value, t, 1 ) : Eval.rationalSurfaceDerivatives( a, t, value, 1 );
+            const row0 = slot( D, 0 ), p = row0 != null ? slot( row0, 0 ) : undefined;
+            const across = fixU ? slot( slot( D, 1 ) ?? [], 0 ) : row0 != null ? slot( row0, 1 ) : undefined;
+            if (p == null || across == null) return null;
+            const uv = SurfaceIntersect.project( b, p, 12, seed ), s = slot( uv, 0 ), r = slot( uv, 1 );
+            if (s == null || r == null || Vec.dist( Eval.rationalSurfacePoint( b, s, r ), p ) > tol) return null;
+            const n = Eval.rationalSurfaceNormal( b, s, r ), nn = Vec.norm( n ), an = Vec.norm( across );
+            if (!(nn > 0) || !(an > 0)) return null;
+            return { t : t, uvB : uv, point : p, g : Vec.dot( across, n ) / (nn * an) };
+        };
+        const start = at( Math.min( hi, Math.max( lo, t0 ) ), uvB0 );
+        if (start == null) return null;
+        const h = (hi - lo) / SurfaceIntersect.SIDE_SAMPLES;
+        const step = (from : typeof start, dir : number, i : number) => {
+            const t = Math.min( hi, Math.max( lo, start.t + dir * i * h ) );
+            return t == from.t ? null : at( t, from.uvB );
+        };
+        // the side lies on b here, not only crosses it at t0
+        const before = step( start, -1, 1 ), after = step( start, 1, 1 );
+        if (before == null && after == null) return null;
+        // and the faces are not tangent along it (two coplanar faces, a box's face on another's: g is nothing but
+        // rounding at t0 and next to it), where no branch runs across the side: Newton's case, as for any other side
+        const flat = (x : typeof start | null) => x == null || Math.abs( x.g ) <= SurfaceIntersect.ROUNDING_COSINE;
+        if (flat( start ) && flat( before ) && flat( after )) return null;
+        // outward from t0 each way, to the first change of sign, or to the end of the side where it still lies on b
+        let root : { t : number, uvB : UV, point : Point } | null = null;
+        const ends : Array<{ t : number, uvB : UV, point : Point }> = [];
+        for (const dir of [-1, 1]) {
+            let prev = start;
+            for (let i = 1; i <= SurfaceIntersect.SIDE_SAMPLES + 1; i++) {
+                const next = step( prev, dir, i );
+                if (next == null) {
+                    if (prev.t == (dir < 0 ? lo : hi)) ends.push( { t : prev.t, uvB : prev.uvB, point : prev.point } );
+                    break;
+                }
+                if (next.g == 0 || (next.g > 0) != (prev.g > 0)) {
+                    let x = prev, y = next;
+                    for (let k = 0; k < SurfaceIntersect.BISECTIONS && x.g != 0 && y.g != 0; k++) {
+                        const m = at( 0.5 * (x.t + y.t), x.uvB );
+                        if (m == null) break;
+                        if ((m.g > 0) == (x.g > 0)) x = m; else y = m;
+                    }
+                    const r = Math.abs( x.g ) <= Math.abs( y.g ) ? x : y;
+                    if (root == null || Math.abs( r.t - start.t ) < Math.abs( root.t - start.t )) root = { t : r.t, uvB : r.uvB, point : r.point };
+                    break;
+                }
+                prev = next;
+            }
+        }
+        // (once there is a root, the side's ends are not where this branch meets it: from the root to each end a stays
+        // on one side of b, which it meets only along the side itself)
+        return root != null ? [root] : ends;
+    }
+
+    // samples along a side, for a bracket of the function whose root `leavesSide` finds: one per 1/64 of the side
+    private static readonly SIDE_SAMPLES = 64;
+    // halvings of a bracket: 60 take one sample's width (1/64 of the domain) below a double's resolution
+    private static readonly BISECTIONS = 60;
+    // the largest cosine that rounding alone leaves between two unit vectors meant to be square to each other (a
+    // thousand units in the last place): faces whose g stays within it are tangent, not crossing
+    private static readonly ROUNDING_COSINE = 1e3 * Number.EPSILON;
 
     // The point that a side of a surface's domain is (`axis` 0: the side u = value), or null if the side is a curve.
     private static pole( s : NurbsSurfaceData, axis : number, value : number ) : Point | null {

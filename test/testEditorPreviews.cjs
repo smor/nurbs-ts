@@ -4,15 +4,15 @@ var esbuild = require('esbuild');
 var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var budget = require('./support/budget.cjs');
 
-// The 3D drawings of previewed values (editor/previews.ts, #175, D-10): the objects built per type, read from the built three.js
+// The 3D drawings of previewed values (packages/draw-three/src/Overlay.ts since #195; editor/previews.ts before, #175, D-10): the objects built per type, read from the built three.js
 // objects (kinds, counts, colours, widths, no dashes, the occluded copies, 10,000 points in one batch). three.js builds them
-// without a renderer, so the test bundles previews.ts with esbuild as test/testEditorValues.cjs bundles values.ts. The sizes and
+// without a renderer, so the test bundles Overlay.ts (and editor/previews.ts's colours) with esbuild as test/testEditorValues.cjs bundles values.ts. The sizes and
 // colours are the UI spec's (04-UI-SPEC.md, "3D preview per type").
 
 var root = path.join(__dirname, '..');
 var P, THREE;
 before(function () {
-	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "./previews.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "../packages/draw-three/src/Overlay.ts"; export { tokens, viewLabel } from "./previews.ts"; export { TAN_HALF_FOV } from "./fit.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
 		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
@@ -252,7 +252,7 @@ describe('the 3D drawings of previewed values (#175, D-10)', function () {
 		});
 
 		it('scales a mark from its distance to the camera, so it keeps its size in pixels (10 px of the 600 px view)', function () {
-			var cam = new THREE.PerspectiveCamera(35, 1, 1, 5000);
+			var cam = new THREE.PerspectiveCamera(35, 1, 1, 5000); P.setTanHalfFov(cam, P.TAN_HALF_FOV);
 			cam.position.set(0, -100, 0); cam.up.set(0, 0, 1); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
 			var g = build([value('vector', [0, 0, 0])]);
 			var d = marks(g)[0];
@@ -354,7 +354,7 @@ describe('the 3D drawings of previewed values (#175, D-10)', function () {
 
 	describe('picking', function () {
 		var cam = function () {
-			var c = new THREE.PerspectiveCamera(35, 4 / 3, 1, 5000);
+			var c = new THREE.PerspectiveCamera(35, 4 / 3, 1, 5000); P.setTanHalfFov(c, P.TAN_HALF_FOV);
 			c.position.set(0, -30, 0); c.up.set(0, 0, 1); c.lookAt(0, 0, 0); c.updateMatrixWorld(); c.updateProjectionMatrix();
 			return c;
 		};
@@ -390,7 +390,7 @@ describe('the 3D drawings of previewed values (#175, D-10)', function () {
 			P.pickPreview(g, ray(camera, new THREE.Vector3(4, 0, 3))).should.equal(v);
 			var many = [];
 			for (var i = 0; i < 10000; i++) many.push(point(i % 100, Math.floor(i / 100), 0, 'p' + i));
-			var cloud = build(many), far = new THREE.PerspectiveCamera(35, 4 / 3, 1, 5000);
+			var cloud = build(many), far = new THREE.PerspectiveCamera(35, 4 / 3, 1, 5000); P.setTanHalfFov(far, P.TAN_HALF_FOV);
 			far.position.set(50, 50, 150); far.up.set(0, 1, 0); far.lookAt(50, 50, 0); far.updateMatrixWorld(); far.updateProjectionMatrix();
 			P.pickPreview(cloud, ray(far, new THREE.Vector3(37, 61, 0))).should.equal(many[61 * 100 + 37]);
 			P.pickPreview(cloud, ray(far, new THREE.Vector3(80.5, 20, 0))).should.be.ok();

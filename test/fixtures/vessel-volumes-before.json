@@ -1,0 +1,370 @@
+{
+ "about": "Each pottery vessel as freeform/vessel built it before #416, on main 47eebdd (2026-12-16): the solid's mesh volume (mm\u00b3) and the old cavity's volume (litres, running 3 mm above the rim), built by the Graph on that commit before the node was removed. test/testCeramics.cjs compares the sketch-and-revolve vessels with them.",
+ "vessels": {
+  "EBA_cup": {
+   "old_volume_mm3": 167888,
+   "old_cavity_l": 0.2409,
+   "capacity_l": 0.24
+  },
+  "EBA_bowl": {
+   "old_volume_mm3": 337514.4,
+   "old_cavity_l": 1.244,
+   "capacity_l": 1.166
+  },
+  "EBA_mug": {
+   "old_volume_mm3": 238838.9,
+   "old_cavity_l": 0.5269,
+   "capacity_l": 0.537
+  },
+  "EBA_jug": {
+   "old_volume_mm3": 594328.6,
+   "old_cavity_l": 2.4144,
+   "capacity_l": 2.444
+  },
+  "EBA_jar": {
+   "old_volume_mm3": 660969.8,
+   "old_cavity_l": 1.6514,
+   "capacity_l": 1.657
+  },
+  "EBA_necked_jar": {
+   "old_volume_mm3": 1529467.4,
+   "old_cavity_l": 4.8683,
+   "capacity_l": 4.896
+  },
+  "EBA_amphora": {
+   "old_volume_mm3": 1426494.8,
+   "old_cavity_l": 3.3227,
+   "capacity_l": 3.375
+  },
+  "MBA_cup": {
+   "old_volume_mm3": 265961.5,
+   "old_cavity_l": 0.5065,
+   "capacity_l": 0.472
+  },
+  "MBA_bowl": {
+   "old_volume_mm3": 398321.2,
+   "old_cavity_l": 1.2475,
+   "capacity_l": 1.126
+  },
+  "MBA_mug": {
+   "old_volume_mm3": 268459.8,
+   "old_cavity_l": 0.5053,
+   "capacity_l": 0.492
+  },
+  "MBA_jug": {
+   "old_volume_mm3": 969549.1,
+   "old_cavity_l": 3.0962,
+   "capacity_l": 3.086
+  },
+  "MBA_jar": {
+   "old_volume_mm3": 579399.4,
+   "old_cavity_l": 1.5302,
+   "capacity_l": 1.546
+  },
+  "MBA_necked_jar": {
+   "old_volume_mm3": 1055660.8,
+   "old_cavity_l": 4.5016,
+   "capacity_l": 4.635
+  },
+  "MBA_amphora": {
+   "old_volume_mm3": 1217889.5,
+   "old_cavity_l": 3.1193,
+   "capacity_l": 3.184
+  },
+  "MBA_lid": {
+   "old_volume_mm3": 406904.1,
+   "old_cavity_l": 0.6577,
+   "capacity_l": 0.531
+  },
+  "RBA_cup": {
+   "old_volume_mm3": 405936.8,
+   "old_cavity_l": 1.1304,
+   "capacity_l": 1.038
+  },
+  "RBA_bowl": {
+   "old_volume_mm3": 430109.4,
+   "old_cavity_l": 1.341,
+   "capacity_l": 1.21
+  },
+  "RBA_footed_cup": {
+   "old_volume_mm3": 294909.8,
+   "old_cavity_l": 1.5548,
+   "capacity_l": 1.508
+  },
+  "RBA_mug": {
+   "old_volume_mm3": 186947.8,
+   "old_cavity_l": 0.3723,
+   "capacity_l": 0.38
+  },
+  "RBA_jug": {
+   "old_volume_mm3": 502162.1,
+   "old_cavity_l": 1.5188,
+   "capacity_l": 1.593
+  },
+  "RBA_jar": {
+   "old_volume_mm3": 1246322.5,
+   "old_cavity_l": 4.9519,
+   "capacity_l": 4.987
+  },
+  "RBA_necked_jar": {
+   "old_volume_mm3": 1317986.4,
+   "old_cavity_l": 4.7846,
+   "capacity_l": 4.864
+  },
+  "RBA_amphora": {
+   "old_volume_mm3": 452314.7,
+   "old_cavity_l": 1.9961,
+   "capacity_l": 2.077
+  },
+  "FBA_cup": {
+   "old_volume_mm3": 449359.7,
+   "old_cavity_l": 1.5352,
+   "capacity_l": 1.436
+  },
+  "FBA_bowl": {
+   "old_volume_mm3": 488843.1,
+   "old_cavity_l": 1.6712,
+   "capacity_l": 1.573
+  },
+  "FBA_mug": {
+   "old_volume_mm3": 262381.7,
+   "old_cavity_l": 0.6074,
+   "capacity_l": 0.598
+  },
+  "FBA_jug": {
+   "old_volume_mm3": 619329.1,
+   "old_cavity_l": 2.7125,
+   "capacity_l": 2.772
+  },
+  "FBA_jar": {
+   "old_volume_mm3": 1253771,
+   "old_cavity_l": 4.1751,
+   "capacity_l": 4.237
+  },
+  "FBA_necked_jar": {
+   "old_volume_mm3": 2083401.7,
+   "old_cavity_l": 6.7116,
+   "capacity_l": 6.725
+  },
+  "FBA_amphora": {
+   "old_volume_mm3": 1665186.1,
+   "old_cavity_l": 5.8303,
+   "capacity_l": 5.812
+  },
+  "FBA_lid": {
+   "old_volume_mm3": 274165.6,
+   "old_cavity_l": 0.5345,
+   "capacity_l": 0.479
+  },
+  "EIA1_cup": {
+   "old_volume_mm3": 61092.7,
+   "old_cavity_l": 0.2175,
+   "capacity_l": 0.207
+  },
+  "EIA1_bowl": {
+   "old_volume_mm3": 357517.8,
+   "old_cavity_l": 1.5267,
+   "capacity_l": 1.383
+  },
+  "EIA1_footed_cup": {
+   "old_volume_mm3": 173527.2,
+   "old_cavity_l": 0.6272,
+   "capacity_l": 0.589
+  },
+  "EIA1_mug": {
+   "old_volume_mm3": 115654.3,
+   "old_cavity_l": 0.2858,
+   "capacity_l": 0.298
+  },
+  "EIA1_jug": {
+   "old_volume_mm3": 452954.8,
+   "old_cavity_l": 0.8192,
+   "capacity_l": 0.856
+  },
+  "EIA1_jar": {
+   "old_volume_mm3": 358377.5,
+   "old_cavity_l": 0.8364,
+   "capacity_l": 0.867
+  },
+  "EIA1_necked_jar": {
+   "old_volume_mm3": 2048786,
+   "old_cavity_l": 7.5874,
+   "capacity_l": 7.881
+  },
+  "EIA1_amphora": {
+   "old_volume_mm3": 421201.6,
+   "old_cavity_l": 0.8614,
+   "capacity_l": 0.909
+  },
+  "EIA1_lid": {
+   "old_volume_mm3": 1159013.2,
+   "old_cavity_l": 4.2501,
+   "capacity_l": 4.101
+  },
+  "EIA2_cup": {
+   "old_volume_mm3": 119464.3,
+   "old_cavity_l": 0.3104,
+   "capacity_l": 0.281
+  },
+  "EIA2_bowl": {
+   "old_volume_mm3": 620764.5,
+   "old_cavity_l": 1.3663,
+   "capacity_l": 1.27
+  },
+  "EIA2_footed_cup": {
+   "old_volume_mm3": 123061.6,
+   "old_cavity_l": 0.523,
+   "capacity_l": 0.489
+  },
+  "EIA2_mug": {
+   "old_volume_mm3": 163690.2,
+   "old_cavity_l": 0.3686,
+   "capacity_l": 0.372
+  },
+  "EIA2_jug": {
+   "old_volume_mm3": 292404.7,
+   "old_cavity_l": 0.6326,
+   "capacity_l": 0.673
+  },
+  "EIA2_jar": {
+   "old_volume_mm3": 1492547,
+   "old_cavity_l": 8.8628,
+   "capacity_l": 8.835
+  },
+  "EIA2_necked_jar": {
+   "old_volume_mm3": 1756745.9,
+   "old_cavity_l": 8.3814,
+   "capacity_l": 8.588
+  },
+  "EIA2_amphora": {
+   "old_volume_mm3": 241024.3,
+   "old_cavity_l": 0.6156,
+   "capacity_l": 0.637
+  },
+  "EIA2_krater": {
+   "old_volume_mm3": 871554.8,
+   "old_cavity_l": 4.8611,
+   "capacity_l": 4.832
+  },
+  "EIA2_kothon": {
+   "old_volume_mm3": 292836.7,
+   "old_cavity_l": 0.6674,
+   "capacity_l": 0.654
+  },
+  "EIA2_lid": {
+   "old_volume_mm3": 738225.2,
+   "old_cavity_l": 3.1349,
+   "capacity_l": 3.024
+  },
+  "OP_cup": {
+   "old_volume_mm3": 72621,
+   "old_cavity_l": 0.2788,
+   "capacity_l": 0.278
+  },
+  "OP_bowl": {
+   "old_volume_mm3": 595203.9,
+   "old_cavity_l": 1.9901,
+   "capacity_l": 1.84
+  },
+  "OP_footed_cup": {
+   "old_volume_mm3": 372151.5,
+   "old_cavity_l": 1.1563,
+   "capacity_l": 1.058
+  },
+  "OP_mug": {
+   "old_volume_mm3": 201146.5,
+   "old_cavity_l": 0.3873,
+   "capacity_l": 0.4
+  },
+  "OP_jug": {
+   "old_volume_mm3": 172863.7,
+   "old_cavity_l": 0.3992,
+   "capacity_l": 0.439
+  },
+  "OP_jar": {
+   "old_volume_mm3": 1208681.9,
+   "old_cavity_l": 3.6273,
+   "capacity_l": 3.618
+  },
+  "OP_necked_jar": {
+   "old_volume_mm3": 1060833.5,
+   "old_cavity_l": 5.0984,
+   "capacity_l": 5.249
+  },
+  "OP_amphora": {
+   "old_volume_mm3": 217553.8,
+   "old_cavity_l": 0.5391,
+   "capacity_l": 0.574
+  },
+  "OP_krater": {
+   "old_volume_mm3": 3123247.2,
+   "old_cavity_l": 13.7097,
+   "capacity_l": 13.69
+  },
+  "OP_kothon": {
+   "old_volume_mm3": 302978.8,
+   "old_cavity_l": 0.8945,
+   "capacity_l": 0.856
+  },
+  "OP_lid": {
+   "old_volume_mm3": 339715.5,
+   "old_cavity_l": 1.1636,
+   "capacity_l": 1.057
+  },
+  "AP_cup": {
+   "old_volume_mm3": 128204.1,
+   "old_cavity_l": 0.4129,
+   "capacity_l": 0.416
+  },
+  "AP_bowl": {
+   "old_volume_mm3": 126111.5,
+   "old_cavity_l": 0.2145,
+   "capacity_l": 0.204
+  },
+  "AP_footed_cup": {
+   "old_volume_mm3": 124063,
+   "old_cavity_l": 0.1691,
+   "capacity_l": 0.174
+  },
+  "AP_mug": {
+   "old_volume_mm3": 223051.6,
+   "old_cavity_l": 0.5163,
+   "capacity_l": 0.534
+  },
+  "AP_jug": {
+   "old_volume_mm3": 217082,
+   "old_cavity_l": 0.4971,
+   "capacity_l": 0.538
+  },
+  "AP_jar": {
+   "old_volume_mm3": 573783,
+   "old_cavity_l": 1.6102,
+   "capacity_l": 1.648
+  },
+  "AP_necked_jar": {
+   "old_volume_mm3": 1237519.1,
+   "old_cavity_l": 5.8067,
+   "capacity_l": 6.018
+  },
+  "AP_amphora": {
+   "old_volume_mm3": 389802.5,
+   "old_cavity_l": 0.8271,
+   "capacity_l": 0.868
+  },
+  "AP_krater": {
+   "old_volume_mm3": 2074194,
+   "old_cavity_l": 8.9626,
+   "capacity_l": 9.095
+  },
+  "AP_kothon": {
+   "old_volume_mm3": 137373,
+   "old_cavity_l": 0.3525,
+   "capacity_l": 0.349
+  },
+  "AP_lid": {
+   "old_volume_mm3": 282698.5,
+   "old_cavity_l": 0.9267,
+   "capacity_l": 0.849
+  }
+ }
+}

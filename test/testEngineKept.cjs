@@ -100,7 +100,7 @@ describe("the engine's kept scenes (src/engine/KeptScenes.ts)", function () {
 	});
 
 	it("keeps wall-bracket's scenes from its first request: its view mesh leaves the result as it was, so its analysis mesh is the same after it (#220), as from scratch", async function () {
-		var file = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'editor/samples/wall-bracket.graph.json'), 'utf8'));
+		var file = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test/fixtures/samples/wall-bracket.graph.json'), 'utf8'));
 		var t = rig(), want = scratch(file, 'bracket');
 		// until #220 the exact shell moved this result's surfaces, and the analysis mesh after the view mesh was another
 		same(want.after, want.first, 'the analysis mesh after the view mesh');

@@ -22,8 +22,16 @@
 // Which @slow tests a change pulls in is read from the files, so it stays repeatable and needs no table to maintain:
 //   - a changed spec file brings its own @slow tests;
 //   - a changed source file src/**/X.ts brings the @slow tests of every spec file that names X as a word; a package's
-//     packages/<p>/src/**/X.ts, those of the specs that name X and are the package's own or name "@nurbs-ts/<p>".
+//     packages/<p>/src/**/X.ts, those of the specs that name X and are the package's own or name "@nurbs-ts/<p>";
+//   - a spec that draws names the paths that reach its drawing on a line `// gate:fast draws: <prefix> <prefix> …`
+//     (root-relative, space-separated; any number of such lines): a changed file that starts with one of them brings
+//     that spec's @slow tests (#195). So a change to an app, the check page's tools or the drawing adapter cannot skip
+//     the drawing tests, which a word search would miss (an app's file name is no word the spec writes).
 // `--list` prints both choices and runs nothing. Expects a fresh build in dist/ (the npm script builds first).
+//
+// A change under editor/ also gets the editor's type check (`npm run typecheck:editor`, tsc -p editor, about 3 s, #604):
+// the editor is built by esbuild, which does not check types, and `npm run typecheck` reads src/ only. It runs before
+// the tests and fails the gate on an error; the nightly gate:full runs it on every night.
 //
 // After green tests, a change under src/ or packages/ gets the quick speed reading (scripts/speed/quick.mjs, #371): a
 // short timing of the editor samples it touches against the merge base, printed, never failing the gate, and stopped
@@ -32,7 +40,7 @@
 // Each mocha run is watched (scripts/mocha-watchdog.mjs, #272): a run that prints nothing and finishes no test for
 // `IDLE_LIMIT_MS` is stopped, its failures so far are printed, the spec files it had not finished are run again one at a
 // time without --parallel, and the gate fails.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -70,7 +78,7 @@ const manifest = p => {
 	const f = path.join('packages', p, 'package.json');
 	return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
 };
-const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
+const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const codeFiles = dir => existsSync(dir) ? readdirSync(dir, { recursive : true, withFileTypes : true })
 	.filter(e => e.isFile() && CODE.test(e.name)).map(e => path.join(e.parentPath ?? e.path, e.name)) : [];
 // the packages a folder's code may import: every "@nurbs-ts/<name>" its text names, in any form (from "…", import(`…`),
@@ -130,6 +138,11 @@ const untagged = `${caseName}: ${count(picked.length)}`;
 
 // --- the @slow tests: of the touched spec files and of the specs that name a touched source file ---
 
+// the prefixes a spec's `// gate:fast draws:` lines name
+const DRAWS = /^\s*\/\/\s*gate:fast draws:(.*)$/gm;
+const drawsFrom = spec => [ ...source.get(spec).matchAll(DRAWS) ].flatMap(m => m[1].trim().split(/\s+/).filter(Boolean));
+const draws = new Map(specs.filter(hasSlow).map(s => [ s, drawsFrom(s) ]).filter(e => e[1].length > 0));
+
 const slow = new Set();
 for (const f of changed) {
 	if (source.has(f) && hasSlow(f)) slow.add(f);
@@ -140,12 +153,19 @@ for (const f of changed) {
 	const reaches = s => m[1] === undefined || s.startsWith(path.join('packages', m[1], 'test')) || source.get(s).includes(`@nurbs-ts/${m[1]}`);
 	for (const s of specs) if (hasSlow(s) && reaches(s) && word.test(source.get(s))) slow.add(s);
 }
+// a drawing path deleted or renamed counts too, by both names
+for (const f of named) for (const [ s, prefixes ] of draws) if (prefixes.some(p => f.startsWith(p))) slow.add(s);
 const slowSpecs = [ ...slow ].sort();
+
+// --- the editor's type check: when a file under editor/ changes (#604), deleted ones included ---
+const editorFiles = named.filter(f => f.startsWith('editor/'));
+const editorTypes = editorFiles.length > 0;
 
 const names = list => list.map(f => path.basename(f)).join(' ') || 'none';
 console.log(`gate:fast: ${named.length} files changed since ${onto} (${base.slice(0, 8)})`);
 console.log(`gate:fast: untagged tests, ${untagged}${everything !== null ? '' : `: ${names(picked)}`}`);
 console.log(`gate:fast: @slow tests of ${slowSpecs.length} spec files: ${names(slowSpecs)}`);
+console.log(`gate:fast: editor type check: ${editorTypes ? `yes (${editorFiles.length} file${editorFiles.length === 1 ? '' : 's'} under editor/)` : 'no (nothing under editor/ changed)'}`);
 if (listOnly) process.exit(0);
 
 const mocha = path.join('node_modules', '.bin', 'mocha');
@@ -164,9 +184,15 @@ async function run(label, grep, argv, files) {
 
 const notSlow = [ '--grep', '@slow', '--invert' ];
 let ok = true;
+if (editorTypes) {
+	const t0 = Date.now();
+	const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+	ok = spawnSync(npm, [ 'run', '--silent', 'typecheck:editor' ], { stdio : 'inherit' }).status === 0;
+	console.log(`gate:fast: editor type check ${ok ? 'passed' : 'FAILED'} in ${Math.round((Date.now() - t0) / 1000)} s`);
+}
 // every spec: the config's own list (mocha would add files named here to it); some: named, with the config's settings
-if (everything !== null) ok = await run('untagged tests', notSlow, [], specs);
-else if (picked.length > 0) ok = await run(`untagged tests (${untagged})`, notSlow, [ ...own, '--parallel', ...picked ], picked);
+if (everything !== null) ok = await run('untagged tests', notSlow, [], specs) && ok;
+else if (picked.length > 0) ok = await run(`untagged tests (${untagged})`, notSlow, [ ...own, '--parallel', ...picked ], picked) && ok;
 else console.log(`gate:fast: untagged tests: none to run (${untagged})`);
 if (slowSpecs.length > 0) ok = await run('@slow tests of the touched spec files', [ '--grep', '@slow' ], [ ...own, '--parallel', ...slowSpecs ], slowSpecs) && ok;
 
@@ -182,5 +208,5 @@ if (ok && named.some(f => f.startsWith('src/') || f.startsWith('packages/'))) {
 }
 
 // workbench reads this line into the commit's Tested-Affected trailer
-console.log(`wb-summary: gate:fast (untagged tests of ${untagged}, @slow of ${slowSpecs.map(f => path.basename(f, '.cjs')).join(', ') || 'none'})`);
+console.log(`wb-summary: gate:fast (untagged tests of ${untagged}, @slow of ${slowSpecs.map(f => path.basename(f, '.cjs')).join(', ') || 'none'}${editorTypes ? ', editor types' : ''})`);
 process.exit(ok ? 0 : 1);

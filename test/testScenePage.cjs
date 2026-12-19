@@ -14,9 +14,9 @@ var checks = require('./support/sceneChecks.cjs');
 // byte for byte; and the table's five results are computed from the built dist, each failing when its property fails.
 
 var root = path.join(__dirname, '..');
-var VASE = 'editor/samples/art-nouveau-vase.graph.json';
+var VASE = 'test/fixtures/samples/art-nouveau-vase.graph.json';
 var SIX = 'test/fixtures/507/D-six-windows.graph.json';
-var VINE = 'editor/samples/vine-column.graph.json';
+var VINE = 'test/fixtures/samples/vine-column.graph.json';
 var read = function (p) { return JSON.parse(fs.readFileSync(path.join(root, p), 'utf8')); };
 var mod = function (f) { return import(url.pathToFileURL(path.join(root, 'scripts/check-page', f)).href); };
 var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
@@ -334,9 +334,11 @@ describe('the check page: the scene band and the scene table (#194)', function (
 	it('a page built without --scenes and --scene-file is the page main\'s scripts build from the same data @slow', async function () {
 		// main's check-page scripts at the last commit that changed them on purpose, in a temporary folder. The reference was
 		// 8f7c34a, phase 2's base; #427 (flat face colours, the part picker) and #364 (docs-only pages) changed the page since,
-		// so it moves to e179697, main after #434. Move it again, in its own commit that names the change, whenever a pull
+		// so it moved to e179697, main after #434, and #485 (the PR number in the title, the issues below it, a contents for
+		// phones) to ff6e4c6, main after #485, and #413 (the texts' links) and #296 (CodeRabbit suggested at the top) to
+		// 8272a0f, main after #580. Move it again, in its own commit that names the change, whenever a pull
 		// request changes the page on purpose. scripts/, test/support/, the fixtures and the samples come whole: build.mjs now imports its neighbours and reads them.
-		var base = 'e179697', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-page-main-'));
+		var base = '8272a0f', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scene-page-main-'));
 		try {
 			var tar = cp.execFileSync('git', [ 'archive', '--format=tar', base, 'scripts', 'test/support', 'test/fixtures', 'editor/samples', 'package.json' ], { cwd : root, env : D.gitEnv(), maxBuffer : 1 << 28 });
 			cp.execFileSync('tar', [ '-x', '-C', dir ], { input : tar });

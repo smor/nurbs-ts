@@ -4,7 +4,7 @@
 // docs/check-pages.md, "Pictures of the apps".
 //
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] [--only <sample>] [--repeat N] --out <dir>
-//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--before-chrome <path>] [--only <sample>] [--repeat N] --out <dir>
+//   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> [--before-chrome <path>] [--only <sample>] [--repeat N] [--mask lines] --out <dir>
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --only <sample> --diagnose [--flags "<flags>"]
 //   node scripts/check-page/screens.mjs --app <apps> [--root <root>] --before <root> --time N --scene-times <speed.json> [--only <sample>] --out <dir>
 //
@@ -35,8 +35,8 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { PACKAGE_ALIAS } from '../bundle-alias.mjs';
 import { commitOf, stateOf } from './data.mjs';
-import { compareRule, decode, diff, encode } from './png.mjs';
-import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, orderLine, orderOf, runsRefusal, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
+import { compareRule, decode, diff, encode, maskOf } from './png.mjs';
+import { SHARE_LIMIT, balanced, editedDocument, loadSamples, machine, orderLine, orderOf, runsRefusal, sameParts, sceneMsOf, selfTestLine, selfTestSummary, selfTestVerdict, spread } from './speed.mjs';
 
 /**
  * The browser of the pictures and timings, by default, is Chrome Headless Shell (#317): Google's test-only build of
@@ -260,10 +260,17 @@ export async function launch(chrome, flags = GPU_FLAGS) {
  * in its animation loop), `frame` is that frame's time: from `handled` to `frame` the page had nothing to do but wait for
  * the frame. The page's own listeners are called after this one, so every draw counted comes after the reply has been
  * seen. The draw calls of both WebGL versions and `requestAnimationFrame` are wrapped; they still do as before.
+ *
+ * With `linesAlone` (#413, `--mask lines`), every draw call of triangles (modes TRIANGLES, TRIANGLE_STRIP and
+ * TRIANGLE_FAN, 4 to 6) is made with the colour writes turned off (`colorMask`, restored after the call): the faces still
+ * fill the depth buffer and hide what lies behind them, but only what is drawn as WebGL lines and points is seen, on the
+ * cleared background (the viewer's lines; the editor's are triangles, three's LineSegments2, so `--mask` refuses it).
+ * The page's code is not changed. A face drawn after a line hides it in the depth buffer only, so a line hidden by a face
+ * drawn later is seen in such a picture: the mask is then larger than the line's visible part, never smaller.
  */
-export function watcher(storage = {}) {
+export function watcher(storage = {}, { linesAlone = false } = {}) {
 	return `(() => {
-	const storage = ${JSON.stringify(storage)};
+	const storage = ${JSON.stringify(storage)}, linesAlone = ${linesAlone === true};
 	const s = window.__shots = { posted: [], replies: [], errors: [], draws: 0, timing: null, frame: null };
 	try { for (const k of Object.keys(storage)) localStorage.setItem(k, storage[k]); } catch (e) { s.errors.push('localStorage: ' + e.message); }
 	const brief = m => {
@@ -271,6 +278,9 @@ export function watcher(storage = {}) {
 		const o = {};
 		for (const k of [ 'kind', 'type', 'view', 'seq', 'id', 'ok', 'superseded', 'example', 'model', 'fine', 'make', 'machine', 'error', 'message' ]) if (m[k] !== undefined) o[k] = typeof m[k] === 'object' ? String(m[k]) : m[k];
 		if (m.doc && typeof m.doc === 'object' && m.doc.nodes) o.nodes = Object.keys(m.doc.nodes).sort().join(',');
+		// a first answer that draws (speed.mjs drawnParts, #467): its part's name ("" for a result), when it carries a mesh
+		// or the fingerprint of one the page holds, and its scene was built
+		if ((m.kind === 'result' || m.kind === 'part') && !m.refine && m.sceneError === undefined && (m.scene != null || m.pos != null || typeof m.fingerprint === 'string')) o.drew = typeof m.part === 'string' ? m.part : '';
 		return o;
 	};
 	const W = window.Worker;
@@ -291,6 +301,8 @@ export function watcher(storage = {}) {
 					: (b.kind === T.redraw || b.kind === 'refused') && s.posted.some(p => p.kind === 'evaluate' && p.t >= T.start && p.view === b.view && p.seq === b.seq);
 				if (!mine) return;
 				T.reply = b.t;
+				// the request this reply answers: an earlier one may have been superseded (a live edit while typing)
+				T.answered = { seq: b.seq, view: b.view };
 				// a refusal, a single result that failed and a viewer answer that failed draw no new picture: the run stops
 				// there. A shelf whose some outputs failed is drawn with the others, as before the change, so it is timed,
 				// and its failure is kept as a note (the pottery shelf in the browser, #312)
@@ -316,12 +328,18 @@ export function watcher(storage = {}) {
 	window.requestAnimationFrame = cb => raf(ts => { s.frame = ts; try { return cb(ts); } finally { s.frame = null; } });
 	for (const C of [ window.WebGL2RenderingContext, window.WebGLRenderingContext ]) {
 		if (!C) continue;
+		// (WebGL 1's ANGLE_instanced_arrays and WEBGL_multi_draw calls are not wrapped; three.js on WebGL 2 does not use them)
 		for (const k of [ 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements' ]) {
 			const f = C.prototype[k];
 			if (typeof f !== 'function') continue;
 			C.prototype[k] = function (...a) {
 				s.draws++;
-				const r = f.apply(this, a);
+				let r;
+				if (linesAlone && a[0] >= 4 && a[0] <= 6) {
+					const m = this.getParameter(this.COLOR_WRITEMASK);
+					this.colorMask(false, false, false, false);
+					try { r = f.apply(this, a); } finally { this.colorMask(m[0], m[1], m[2], m[3]); }
+				} else r = f.apply(this, a);
 				const T = s.timing;
 				if (T !== null && T.reply !== undefined && T.drawn === undefined) {
 					T.drawn = performance.now();
@@ -509,7 +527,7 @@ const frames = 'new Promise(r => requestAnimationFrame(() => requestAnimationFra
  * `{ b, send, value, product, blocked, logs, t0 }` (`b` the browser, closed by the caller with `b.close()`), or throws a
  * refusal naming the sample (an error, a time-out); the browser is then closed.
  */
-export async function openApp(app, shot, { chrome = findChrome().chrome, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
+export async function openApp(app, shot, { chrome = findChrome().chrome, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT, linesAlone = false } = {}) {
 	const t0 = Date.now();
 	const b = await launch(chrome, flags);
 	const blocked = [], logs = [];
@@ -534,7 +552,7 @@ export async function openApp(app, shot, { chrome = findChrome().chrome, flags =
 		await send('Fetch.enable', { patterns: [ { urlPattern: 'http://*' }, { urlPattern: 'https://*' } ] });
 		await send('Emulation.setDeviceMetricsOverride', { width: WINDOW.width, height: WINDOW.height, deviceScaleFactor: 1, mobile: false });
 		await send('Emulation.setEmulatedMedia', { features: [ { name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' } ] });
-		await send('Page.addScriptToEvaluateOnNewDocument', { source: watcher(shot.storage) });
+		await send('Page.addScriptToEvaluateOnNewDocument', { source: watcher(shot.storage, { linesAlone }) });
 		await send('Page.navigate', { url: shot.url });
 		const value = async expr => {
 			const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
@@ -567,11 +585,11 @@ async function settled(app, shot, value, until, logs = [], timeout = DEFAULT_TIM
 }
 
 /**
- * Opens one sample in a fresh Chrome and shoots its 3D view. Returns `{ png, width, height, ms, reshots, blocked, chrome, notes, markup, window, hidden }` (`window`: the whole window, for tracing a difference; `hidden`: what `hideOverlaps` hid),
+ * Opens one sample in a fresh Chrome and shoots its 3D view (with `linesAlone`, its lines alone: see `watcher`). Returns `{ png, width, height, ms, reshots, blocked, chrome, notes, markup, window, hidden }` (`window`: the whole window, for tracing a difference; `hidden`: what `hideOverlaps` hid),
  * or throws a refusal naming the sample (still "Building", an error, a time-out, a picture that keeps changing).
  */
-export async function shoot(app, shot, { chrome = findChrome().chrome, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT } = {}) {
-	const { b, send, value, product, blocked, t0 } = await openApp(app, shot, { chrome, flags, timeout });
+export async function shoot(app, shot, { chrome = findChrome().chrome, flags = GPU_FLAGS, timeout = DEFAULT_TIMEOUT, linesAlone = false } = {}) {
+	const { b, send, value, product, blocked, t0 } = await openApp(app, shot, { chrome, flags, timeout, linesAlone });
 	try {
 		await value(frames);
 		const { view, status } = APPS[app];
@@ -836,20 +854,28 @@ async function timeSample(app, shots, { samples, speed, runs, record }, { chrome
 		}
 		for (const side of [ 'before', 'after' ]) await lifecycle(pages[side], 'asleep', record);
 		const got = { before: [], after: [] }, reply = { before: [], after: [] }, page = { before: [], after: [] }, raw = { before: [], after: [] }, wait = { before: [], after: [] };
+		// the parts each build drew at each edit, warm-ups included (speed.mjs sameParts, #467)
+		const drew = [];
 		const total = TIME_WARMUPS + runs, notes = new Set();
 		for (let j = 0; j < total; j++) {
 			const timed = j >= TIME_WARMUPS, sequence = timed ? orderOf(BROWSER_ORDER)(runs)[j - TIME_WARMUPS] : [ 'before', 'after' ];
+			const sides = {};
 			for (const side of sequence) {
 				const r = await timeOne(app, shots[side], pages[side], plan, { doc, redraw, k: j + 1, timeout, record });
+				sides[side] = r.drew;
 				if (r.note) notes.add(`${side}: ${r.note}`);
 				if (timed) { got[side].push(r.ms); reply[side].push(r.reply); page[side].push(r.page); raw[side].push(r.raw); wait[side].push(r.wait); }
 				log(`${app} "${s.title}" ${side} ${timed ? 'run ' + (j - TIME_WARMUPS + 1) + '/' + runs : 'warm-up ' + (j + 1)}: ${r.ms.toFixed(1)} ms (reply ${r.reply.toFixed(1)}, page ${r.page.toFixed(1)}, frame wait ${r.wait.toFixed(1)} left out)`);
 			}
+			if (sides.before !== null && sides.after !== null) drew.push(sides);
 		}
 		const row = timeRow({ before: got.before, after: got.after, sceneMs: nodeSceneTime(speed, app, s) });
+		// a before build that draws other parts than the after build times another shelf: the row gives no verdict (#467)
+		const beforeDraws = sameParts(drew);
+		if (!beforeDraws.ok) log(`${app} "${s.title}": no verdict: the before build does not draw this sample: ${beforeDraws.why}`);
 		const edit = { how: plan.how, control: plan.control, path: plan.path === null ? null : plan.path.join('.'), given: plan.given, ...(plan.missing ? { missing: true } : {}) };
 		log(`${app} "${s.title}": before ${row.before.median.toFixed(1)} ms, after ${row.after.median.toFixed(1)} ms, added ${(100 * row.added).toFixed(2)}% balanced (${orderLine(row.orders)}), share ${row.share === null ? 'none' : (100 * row.share).toFixed(2) + '%'}, ${row.ok ? 'ok' : row.why.join('; ')}`);
-		return { app, id: s.id, title: s.title, edit, ...row, notes: [ ...notes ], reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },
+		return { app, id: s.id, title: s.title, edit, ...row, beforeDraws, notes: [ ...notes ], reply: { before: spread(reply.before), after: spread(reply.after) }, page: { before: spread(page.before), after: spread(page.after) },
 			raw: { before: { ...spread(raw.before), all: raw.before }, after: { ...spread(raw.after), all: raw.after } }, wait: { before: spread(wait.before), after: spread(wait.after) } };
 	} finally {
 		for (const p of Object.values(pages)) await p.b.close();
@@ -916,9 +942,12 @@ async function timeOne(app, shot, p, plan, { doc, redraw, k, timeout, record }) 
 	if (plan.how === 'field' && T.value !== want) throw new Error(`the page sent ${JSON.stringify(T.value)} for ${plan.path.join('.')}, not the ${JSON.stringify(want)} typed`);
 	if (app === 'viewer' && T.ask.example !== shot.id) throw new Error(`the page asked for ${T.ask.example}, not ${shot.id}`);
 	await settled(app, shot, p.value, Date.now() + timeout, [], timeout);
+	// the parts this edit drew (#467), from the replies to the request that redrew (not a superseded one): what the before
+	// build is held to; the viewer's answers carry no parts, so its rows are not held to it
+	const drew = app === 'editor' ? JSON.parse(await p.value(`JSON.stringify(window.__shots.replies.filter(b => b.seq === ${JSON.stringify(T.answered.seq)} && b.view === ${JSON.stringify(T.answered.view)} && b.drew !== undefined).map(b => b.drew).sort())`)) : null;
 	await p.value('(window.__shots.timing = null, true)');
 	await lifecycle(p, 'asleep', record);
-	return { ...timeOf(T), ...(T.note ? { note: T.note } : {}) };
+	return { ...timeOf(T), ...(T.note ? { note: T.note } : {}), drew };
 }
 
 /**
@@ -963,7 +992,7 @@ export function staleApp(app, root) {
 // ------------------------------------------------------------------------------------------------ the command
 
 function options(argv) {
-	const opt = { app: null, root: '.', before: null, only: null, repeat: '1', out: null, chrome: null, 'before-chrome': null, timeout: String(DEFAULT_TIMEOUT / 1000), diagnose: false, flags: null, seconds: '30', time: null, 'scene-times': null };
+	const opt = { app: null, root: '.', before: null, only: null, repeat: '1', out: null, chrome: null, 'before-chrome': null, timeout: String(DEFAULT_TIMEOUT / 1000), diagnose: false, flags: null, seconds: '30', time: null, 'scene-times': null, mask: null };
 	for (let i = 0; i < argv.length; i++) {
 		const k = argv[i].replace(/^--/, '');
 		if (!argv[i].startsWith('--') || !(k in opt)) throw new Error(`unknown argument ${argv[i]}`);
@@ -974,6 +1003,12 @@ function options(argv) {
 	opt.apps = opt.app.split(',');
 	for (const a of opt.apps) if (!(a in APPS)) throw new Error(`no app "${a}": give --app with editor, viewer or playground, or several joined by commas`);
 	if (opt['before-chrome'] !== null && (opt.before === null || opt.time !== null || opt.diagnose)) throw new Error('refused: --before-chrome shoots the before side of the pictures in another browser: give it with --before <root>, without --time or --diagnose');
+	if (opt.mask !== null) {
+		if (!MASK_KINDS.includes(opt.mask)) throw new Error(`refused: --mask ${opt.mask}: the masks are ${MASK_KINDS.join(', ')}`);
+		if (opt.before === null || opt.time !== null || opt.diagnose || opt['before-chrome'] !== null) throw new Error('refused: --mask shoots the masks of the pairs that differ: give it with --before <root>, without --time, --diagnose or --before-chrome (two browsers would put every line in the mask)');
+		const fat = opt.apps.filter(a => a !== 'viewer');
+		if (fat.length > 0) throw new Error(`refused: --mask lines works on the viewer only, whose lines are WebGL lines; the ${fat.join(' and ')} draw${fat.length === 1 ? 's' : ''} lines as triangles (three's LineSegments2), which the lines-alone picture hides`);
+	}
 	if (opt.time !== null) {
 		const n = Number(opt.time);
 		const why = runsRefusal(n);
@@ -983,6 +1018,12 @@ function options(argv) {
 	}
 	return opt;
 }
+
+/**
+ * The masks `--mask` can shoot (#413): `lines`, each build's view drawn with its lines alone (`watcher`'s `linesAlone`),
+ * whose differing pixels are the mask (png.mjs `maskOf`).
+ */
+export const MASK_KINDS = [ 'lines' ];
 
 /** The counts of a `compareRule` result that a pair's record keeps (its pixel list and picture go in files). */
 export const ruleCounts = r => ({ differing: r.differing, over: r.over, offEdge: r.offEdge, wide: r.wide, faint: r.faint, pass: r.pass, failing: r.failing });
@@ -997,7 +1038,10 @@ export const differWords = n => n === 1 ? '1 pixel differs' : `${n} pixels diffe
  * differ, and `<out>/screens.json`: the browser (with `--before-chrome`, the before side's too, as `beforeChrome`), the flags, both roots' commits, and per app and sample the two
  * pictures' paths (relative to screens.json), their size and the count of differing pixels. A sample missing from one
  * root is recorded with `missing` naming the root; one that could not be shot with `refused` and its reason, and the run
- * then fails once every sample has been tried.
+ * then fails once every sample has been tried. With `--mask lines` (#413), each pair whose pictures differ is shot again
+ * on both builds with its lines alone (`<id>.before.lines.png`, `<id>.after.lines.png`, each in its side's browser), and
+ * its row gets `mask: { kind, before, after, pixels }` (`pixels`: the mask's count, png.mjs `maskOf`), or
+ * `mask: { kind, refused }` when those could not be shot.
  */
 async function pairs(opt, root, before, { chrome, beforeChrome = chrome, flags, timeout }, log) {
 	const out = path.resolve(opt.out);
@@ -1049,6 +1093,27 @@ async function pairs(opt, root, before, { chrome, beforeChrome = chrome, flags, 
 				row.rulePixels = `${app}/${s.id}.rule.json`;
 				writeFileSync(path.join(out, row.rulePixels), JSON.stringify(r.pixels) + '\n');
 				if (r.differing > 0) { row.rulePng = `${app}/${s.id}.rule.png`; writeFileSync(path.join(out, row.rulePng), encode(r.image)); }
+				if (r.differing > 0 && opt.mask !== null) {
+					try {
+						const lines = {}, pics = {};
+						for (const side of [ 'before', 'after' ]) {
+							// shot --repeat times, like the pictures: a lines picture that changes between shots would widen the mask
+							const xs = [];
+							for (let k = 0; k < repeat; k++) xs.push(await shoot(app, side === 'before' ? other : s, { chrome: browsers[side], flags, timeout, linesAlone: true }));
+							pics[side] = decode(xs[0].png);
+							const counts = xs.slice(1).map(x => diff(pics[side], decode(x.png)).count);
+							if (counts.some(c => c > 0)) throw new Error(`its ${repeat} lines-alone shots of the ${side} build differ, by ${counts.join(', ')} pixels against the first`);
+							lines[side] = `${app}/${s.id}.${side}.lines.png`;
+							writeFileSync(path.join(out, lines[side]), xs[0].png);
+						}
+						const m = maskOf(pics.before, pics.after);
+						row.mask = { kind: opt.mask, before: lines.before, after: lines.after, pixels: m.pixels };
+						log(`${app} "${s.title}": its mask (${opt.mask} alone) holds ${m.pixels} pixels`);
+					} catch (e) {
+						row.mask = { kind: opt.mask, refused: e.message };
+						log(`${app} "${s.title}": its mask could not be shot: ${e.message}`);
+					}
+				}
 			}
 			if (d !== null && d.count > 0) {
 				row.diff = `${app}/${s.id}.diff.png`;

@@ -32,6 +32,13 @@
     "packages/*": {
       "entry": [ "test/**/*.cjs" ],
       "project": [ "src/**/*.ts", "test/**/*.cjs" ]
+    },
+    // the drawing adapter (#195): test/testEditorPreviews.cjs bundles Overlay.ts with esbuild and reads its sizes and
+    // colours, and test/testPatches.cjs imports dist/Patches.js for its CPU twin of the exact shading (#256), which knip
+    // cannot follow
+    "packages/draw-three": {
+      "entry": [ "test/**/*.cjs", "src/Overlay.ts", "src/Patches.ts" ],
+      "project": [ "src/**/*.ts", "test/**/*.cjs" ]
     }
   },
   "ignoreExportsUsedInFile": { "interface": true, "type": true }

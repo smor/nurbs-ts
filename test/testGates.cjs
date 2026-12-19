@@ -80,6 +80,131 @@ describe("Gates: the two test levels", function(){
 		});
 	});
 
+	// #195: a spec that draws names the paths that reach its drawing, and a change under one of them brings its @slow tests
+	describe('gate-fast runs a drawing spec\'s @slow tests when a path it draws from changes', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'viewer/main.ts', 'export const v = 1;\n');
+			write(dir, 'editor/main.tsx', 'export const e = 1;\n');
+			write(dir, 'scripts/check-page/png.mjs', 'export const p = 1;\n');
+			write(dir, 'docs/viewer.md', '# The viewer\n');
+			write(dir, 'test/testViewerPictures.cjs', "// gate:fast draws: viewer/ scripts/check-page/\nit('pictures every example @slow');\n");
+			write(dir, 'test/testTwoLines.cjs', "// gate:fast draws: editor/\n// gate:fast draws: playground/main.ts\nit('pictures the editor @slow');\n");
+			write(dir, 'test/testNoLine.cjs', "it('draws the viewer, says so only in words @slow');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var slowOf = function(){
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			r.stdout.split('\n').filter(Boolean).length.should.equal(4, r.stdout);
+			var m = /@slow tests of \d+ spec files: (.*)$/m.exec(r.stdout);
+			return m[1] === 'none' ? [] : m[1].split(' ');
+		};
+
+		it('an app file under a named prefix brings the spec, and a spec without the line is unchanged', function(){
+			write(dir, 'viewer/main.ts', 'export const v = 2;\n');
+			slowOf().should.eql([ 'testViewerPictures.cjs' ]);
+		});
+
+		it('either of two prefixes on one line counts: a check page tool brings the spec', function(){
+			write(dir, 'scripts/check-page/png.mjs', 'export const p = 2;\n');
+			slowOf().should.eql([ 'testViewerPictures.cjs' ]);
+		});
+
+		it('two lines in one spec both count, a file prefix included', function(){
+			write(dir, 'playground/main.ts', 'export const g = 1;\n');
+			slowOf().should.eql([ 'testTwoLines.cjs' ]);
+			write(dir, 'editor/main.tsx', 'export const e = 2;\n');
+			slowOf().should.eql([ 'testTwoLines.cjs' ]);
+		});
+
+		it('a deleted drawing file counts too', function(){
+			fs.rmSync(path.join(dir, 'viewer', 'main.ts'));
+			slowOf().should.eql([ 'testViewerPictures.cjs' ]);
+		});
+
+		it('a Markdown file under docs/ brings no drawing spec', function(){
+			write(dir, 'docs/viewer.md', '# The viewer, changed\n');
+			slowOf().should.eql([]);
+		});
+	});
+
+	// #604: the editor is built by esbuild, which does not check types, so gate:fast runs `npm run typecheck:editor`
+	// (tsc -p editor) when a file under editor/ changes, and only then; here the script is a stand-in whose exit code
+	// is chosen, so the test reads what the gate does with it, not TypeScript
+	describe('gate-fast runs the editor\'s type check when a file under editor/ changes', function(){
+		var dir;
+		var scripts = function(code){
+			write(dir, 'package.json', JSON.stringify({ name : 't', scripts : { 'typecheck:editor' : 'node -e "console.log(\'types checked\'); process.exit(' + code + ')"' } }) + '\n');
+		};
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			scripts(0);
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, 'editor/main.tsx', 'export const e = 1;\n');
+			write(dir, 'editor/notes.md', '# notes\n');
+			write(dir, 'viewer/main.ts', 'export const v = 1;\n');
+			write(dir, 'docs/x.md', '# x\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var choice = function(){
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			var m = /^gate:fast: editor type check: (yes|no) \((.*)\)$/m.exec(r.stdout);
+			should.exist(m, r.stdout);
+			r.stdout.should.not.containEql('types checked');
+			return m[1] + ' (' + m[2] + ')';
+		};
+
+		it('a changed, a new or a deleted file under editor/ brings it; it is counted', function(){
+			write(dir, 'editor/main.tsx', 'export const e = 2;\n');
+			choice().should.equal('yes (1 file under editor/)');
+			write(dir, 'editor/controls/New.tsx', 'export const n = 1;\n');
+			choice().should.equal('yes (2 files under editor/)');
+			git(dir, 'checkout', '-q', '--', 'editor/main.tsx');
+			fs.rmSync(path.join(dir, 'editor', 'controls'), { recursive : true });
+			fs.rmSync(path.join(dir, 'editor', 'main.tsx'));
+			choice().should.equal('yes (1 file under editor/)');
+		});
+
+		it('a change elsewhere does not: another app, a doc, a spec, a file whose name only starts like it', function(){
+			choice().should.equal('no (nothing under editor/ changed)');
+			write(dir, 'viewer/main.ts', 'export const v = 2;\n');
+			write(dir, 'docs/x.md', '# x, changed\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors, changed');\n");
+			write(dir, 'editors.md', '# not the editor\n');
+			choice().should.equal('no (nothing under editor/ changed)');
+		});
+
+		it('runs the check, fails the gate when it fails and passes when it passes, and names it in the wb-summary line', function(){
+			// a Markdown file under editor/: no spec to run, so the gate's verdict is the check's alone
+			write(dir, 'editor/notes.md', '# notes, changed\n');
+			git(dir, 'commit', '-q', '-am', 'notes');
+			scripts(2);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.stdout.should.containEql('types checked');
+			r.stdout.should.match(/^gate:fast: editor type check FAILED in \d+ s$/m);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			scripts(0);
+			r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.stdout.should.match(/^gate:fast: editor type check passed in \d+ s$/m);
+			r.stdout.should.match(/^wb-summary: gate:fast \(.*, editor types\)$/m);
+			r.status.should.equal(0, r.stdout + r.stderr);
+		});
+	});
+
 	// #337: the untagged specs are chosen by the case of each changed file; anything not known runs every spec
 	describe('gate-fast picks the untagged specs by what changed', function(){
 		var dir;
@@ -533,6 +658,71 @@ describe("Gates: the two test levels", function(){
 			r = node(dir, 'check-ratchets.mjs', [ 'main' ]);
 			r.stderr.should.not.match(/noUncheckedIndexedAccess was dropped/);
 			r.stderr.should.match(/exactOptionalPropertyTypes was dropped/);
+		});
+	});
+
+	// #195: the files outside the drawing adapter that may import three.js only get fewer: an app not yet moved is never
+	// added back, and a file allowed for good needs its reason in docs/packages.md
+	describe('check-ratchets holds the three.js list: the apps not yet moved only shrink', function(){
+		var dir;
+		this.timeout(60000);
+		var list = function(allowed, notYetMoved){ write(dir, 'scripts/three-imports.json', JSON.stringify({ allowed : allowed, notYetMoved : notYetMoved })); };
+		var check = function(){ return node(dir, 'check-ratchets.mjs', [ 'main' ]); };
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 } }));
+			write(dir, 'tsconfig.json', JSON.stringify({ compilerOptions : { strict : true } }));
+			write(dir, 'docs/packages.md', 'The viewer of the check page, `scripts/check-page/scene-viewer.mjs`, may import three.js.\n');
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.' }, { 'editor/main.tsx' : '03-03', 'viewer/main.ts' : '03-04' });
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		it('refuses a file added to the apps not yet moved, naming it', function(){
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.' }, { 'editor/main.tsx' : '03-03', 'viewer/main.ts' : '03-04', 'editor/extra.ts' : '03-03' });
+			var r = check();
+			r.status.should.equal(1, r.stdout);
+			r.stderr.should.containEql('editor/extra.ts was added to the apps not yet moved to the drawing adapter (scripts/three-imports.json): the list may only shrink');
+		});
+
+		it('passes a file taken off the apps not yet moved', function(){
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.' }, { 'viewer/main.ts' : '03-04' });
+			var r = check();
+			r.status.should.equal(0, r.stderr);
+			r.stdout.should.containEql('no gate loosened');
+		});
+
+		it('refuses a newly allowed file that docs/packages.md does not name, and passes it once the page names it', function(){
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.', 'test/support/oracle.cjs' : 'A test oracle.' }, { 'editor/main.tsx' : '03-03', 'viewer/main.ts' : '03-04' });
+			var r = check();
+			r.status.should.equal(1, r.stdout);
+			r.stderr.should.containEql('test/support/oracle.cjs was allowed to import three.js with no note in docs/packages.md');
+			// a mention that is not the path in backticks, or a longer path that contains it, is no note
+			write(dir, 'docs/packages.md', '`scripts/check-page/scene-viewer.mjs` may; test/support/oracle.cjs is a test oracle; `test/support/oracle.cjs.bak` is old.\n');
+			check().status.should.equal(1);
+			write(dir, 'docs/packages.md', '`scripts/check-page/scene-viewer.mjs`, and `test/support/oracle.cjs`, a test oracle, may import three.js.\n');
+			r = check();
+			r.status.should.equal(0, r.stderr);
+		});
+
+		it('refuses the list removed', function(){
+			fs.rmSync(path.join(dir, 'scripts', 'three-imports.json'));
+			var r = check();
+			r.status.should.equal(1, r.stdout);
+			r.stderr.should.containEql('the list of files that may import three.js (scripts/three-imports.json) was removed');
+		});
+
+		it('compares nothing when the base has no list (the pull request that adds it)', function(){
+			git(dir, 'checkout', '-q', 'main');
+			git(dir, 'rm', '-q', 'scripts/three-imports.json');
+			git(dir, 'commit', '-q', '-m', 'no list');
+			git(dir, 'checkout', '-q', '-b', 'adds');
+			list({ 'scripts/check-page/scene-viewer.mjs' : 'A reason.' }, { 'editor/main.tsx' : '03-03', 'playground/main.ts' : '03-04' });
+			var r = check();
+			r.status.should.equal(0, r.stderr);
 		});
 	});
 

@@ -10,10 +10,13 @@ var gateHooks = require('./support/gateHooks.cjs');
 
 var ROOT = path.join(__dirname, '..');
 var fixture = function (n) { return path.join('test', 'fixtures', 'gate', n + '.cjs'); };
+// the quiet time the driven runs allow while mocha starts: a busy machine's start-up of mocha took more than the tests'
+// 1.5 s quiet limit (#309, at a load average of 24), and is not a hang
+var START_MS = 20000;
 // runs the driver: its exit code, everything it printed, and how long it took
-var drive = function (hooks, idleMs, specs) {
+var drive = function (hooks, idleMs, specs, startMs) {
 	var t0 = Date.now();
-	var r = child.spawnSync(process.execPath, [ path.join('test', 'fixtures', 'gate', 'drive.mjs'), hooks, String(idleMs) ].concat(specs.map(fixture)),
+	var r = child.spawnSync(process.execPath, [ path.join('test', 'fixtures', 'gate', 'drive.mjs'), hooks, String(idleMs), String(startMs || START_MS) ].concat(specs.map(fixture)),
 		{ cwd : ROOT, encoding : 'utf8', maxBuffer : 256 * 1024 * 1024, env : Object.assign({}, process.env, { GATE_PROGRESS : '' }) });
 	return { code : r.status, out : r.stdout + r.stderr, s : (Date.now() - t0) / 1000 };
 };
@@ -75,6 +78,35 @@ describe('the gates end red, never hang, when a test fails (#272)', function () 
 		r.out.should.not.match(/running test\/fixtures\/gate\/(fail-should|pass)\.cjs on its own/);
 	});
 
+	it('does not count a silent start-up longer than the quiet limit as a hang: a spec file that loads in 2.5 s passes under a 1.5 s limit @slow', function () {
+		// the parallel run and a serial rerun print nothing until the file is loaded, as mocha on a busy machine (#309)
+		var r = drive('hooks', 1500, [ 'slow-start' ]);
+		r.code.should.equal(0, r.out);
+		r.s.should.be.above(2.5);
+		r.out.should.match(/1 passing/);
+		r.out.should.not.match(/STOPPED|on its own/);
+	});
+
+	it('still stops a run that never starts, at the start-up limit, and names the file as hanging on its own too @slow', function () {
+		var r = drive('hooks', 1500, [ 'hang-load' ], 3000);
+		r.code.should.equal(3, r.out);
+		// the parallel run and the rerun each waited the start-up limit, not the quiet one
+		r.s.should.be.above(6);
+		r.s.should.be.below(30);
+		r.out.should.match(/fixture: STOPPED: nothing printed and no test finished for 3 s/);
+		r.out.should.match(/had not finished: test\/fixtures\/gate\/hang-load\.cjs$/m);
+		r.out.should.match(/fixture: test\/fixtures\/gate\/hang-load\.cjs HUNG on its own too \(nothing for 3 s\)/);
+	});
+
+	it('gives each rerun the start-up limit, whatever the reruns before it finished @slow', function () {
+		// the first rerun finishes a test and then hangs; the second never loads, and must still wait 3 s, not 1.5
+		var r = drive('hooks', 1500, [ 'pass-then-hang', 'hang-load' ], 3000);
+		r.code.should.equal(3, r.out);
+		r.s.should.be.below(30);
+		r.out.should.match(/fixture: test\/fixtures\/gate\/pass-then-hang\.cjs HUNG on its own too \(nothing for 2 s\)/);
+		r.out.should.match(/fixture: test\/fixtures\/gate\/hang-load\.cjs HUNG on its own too \(nothing for 3 s\)/);
+	});
+
 	// the processes whose process group is `pgid`, from ps
 	var inGroup = function (pgid) {
 		return child.execFileSync('ps', [ '-A', '-o', 'pid=,pgid=' ], { encoding : 'utf8' }).split('\n')
@@ -93,7 +125,7 @@ describe('the gates end red, never hang, when a test fails (#272)', function () 
 	[ 'SIGTERM', 'SIGINT', 'SIGHUP' ].forEach(function (sig) {
 		it('leaves no mocha behind when the gate is ended by ' + sig + ' during a run that hangs', async function () {
 			var spec = fixture('hang');
-			var d = child.spawn(process.execPath, [ path.join('test', 'fixtures', 'gate', 'drive.mjs'), 'hooks', '30000', spec ],
+			var d = child.spawn(process.execPath, [ path.join('test', 'fixtures', 'gate', 'drive.mjs'), 'hooks', '30000', '30000', spec ],
 				{ cwd : ROOT, stdio : 'ignore', env : Object.assign({}, process.env, { GATE_PROGRESS : '' }) });
 			var ended = new Promise(function (res) { d.on('exit', function (code, signal) { res({ code : code, signal : signal }); }); });
 			var pgid = await groupOf(spec);

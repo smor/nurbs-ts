@@ -39,3 +39,27 @@ export const VIEW_NORMAL_LENGTH_TOL = 5e-4;
  * circles and arcs are solved in closed form and do not use it.
  */
 export const CROSSING_FLATNESS = 0.125;
+/**
+ * PointInFace (#253): a parameter interval this narrow, of a Bézier piece's [0, 1], holds one root of its derivative's
+ * numerator (an extremum of u(t) or v(t)) to float64's resolution, and a piece's sub-interval this narrow is not halved
+ * further when the grid's cells are marked.
+ */
+export const TRIM_ROOT_RESOLUTION = 1e-15;
+/**
+ * PointInFace (#253): the derivative's numerator of a Bézier piece is taken as identically zero (the piece constant in u
+ * or in v) when all its Bernstein coefficients are within this fraction of the largest product summed into them
+ * (f·|X'_i W_j| + f·|X_j W'_i|): a few units in the last place of those products, the round-off of their cancellation.
+ */
+export const TRIM_ZERO_DERIVATIVE = 1e-13;
+/**
+ * PointInFace (#253): the pieces' u-ranges in each v-interval, and their boxes on the grid, are padded by this fraction of
+ * the face's box: their ends, solved by bisection to float64's resolution, are rounded by a few units in the last place.
+ */
+export const TRIM_RANGE_PAD = 1e-14;
+/**
+ * Model face names (#554): two pieces of one split face whose areas differ by less than this fraction (of the larger),
+ * or whose centroids differ along an axis by less than this fraction of the face's size (the square root of its area),
+ * are tied for their "#k" order and fall to the next key. Mirror-image pieces of the samples differ by less than 1e-4
+ * in area (the mesh, the last bits of a sum); distinct pieces by 10 % or more (measured 2026-12-17).
+ */
+export const PIECE_TIE = 1e-3;

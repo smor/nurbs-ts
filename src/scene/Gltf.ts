@@ -179,6 +179,8 @@ export interface Gltf extends GltfObject {
 export const GLTF = {
     /** Component types. */
     BYTE : 5120, UNSIGNED_BYTE : 5121, SHORT : 5122, UNSIGNED_SHORT : 5123, UNSIGNED_INT : 5125, FLOAT : 5126,
+    /** The 64-bit float of `KHR_accessor_float64`, which the exact B-rep's numbers use (`KHR_brep`, #254). */
+    DOUBLE : 5130,
     /** Primitive modes. */
     POINTS : 0, LINES : 1, TRIANGLES : 4,
     /** Buffer view targets: vertex data and indices. */
@@ -186,5 +188,5 @@ export const GLTF = {
     /** The components of each accessor type. */
     COMPONENTS : { SCALAR : 1, VEC2 : 2, VEC3 : 3, VEC4 : 4, MAT2 : 4, MAT3 : 9, MAT4 : 16 } as { [type : string] : number },
     /** The bytes of each component type. */
-    BYTES : { 5120 : 1, 5121 : 1, 5122 : 2, 5123 : 2, 5125 : 4, 5126 : 4 } as { [componentType : number] : number }
+    BYTES : { 5120 : 1, 5121 : 1, 5122 : 2, 5123 : 2, 5125 : 4, 5126 : 4, 5130 : 8 } as { [componentType : number] : number }
 } as const;

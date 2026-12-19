@@ -9,7 +9,7 @@ var budget = require('./support/budget.cjs');
 var Graph = lib.Graph;
 
 // The freeform nodes (freeform/revolve, freeform/pipe) and their function ports: expressions of t, 0 to 1, sampled
-// into the model's revolve profile and pipe rail. And the editor's freeform samples (editor/samples), which must build.
+// into the model's revolve profile and pipe rail. And the editor's freeform samples (their copies in test/fixtures/samples), which must build.
 
 var PI = Math.PI;
 var doc = function (nodes, out) { return { version : 2, nodes : nodes, outputs : { solid : '@' + out } }; };
@@ -80,9 +80,9 @@ describe('freeform nodes', function () {
 	});
 });
 
-describe('editor freeform samples (editor/samples)', function () {
+describe('editor freeform samples (test/fixtures/samples)', function () {
 	this.timeout(budget(120000));
-	var dir = path.join(__dirname, '..', 'editor', 'samples');
+	var dir = path.join(__dirname, '..', 'test', 'fixtures', 'samples');
 	var ajv = new Ajv2020({ allErrors : true, strict : true, allowUnionTypes : true });
 	var validate = ajv.compile(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'schema', 'graph.v2.schema.json'), 'utf8')));
 	// the genus of each: the vase's two handles, the column's three free vines

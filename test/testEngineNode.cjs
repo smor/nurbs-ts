@@ -56,7 +56,7 @@ describe("Node script (examples/engine.mjs)", function () {
 	});
 
 	it("gives the wall bracket (one output) the editor's digests too", async function () {
-		var file = 'editor/samples/wall-bracket.graph.json';
+		var file = 'test/fixtures/samples/wall-bracket.graph.json';
 		var got = await records([file]);
 		Object.keys(got).should.eql(['bracket']);
 		sameAsEditor(file, got);

@@ -352,12 +352,12 @@ g.evaluate( doc ).nodes;      // box, cut and round "built"; coneShape and cone 
 Graph.compile( doc );         // the version 1 model document it runs
 ```
 
-* **Node types** (`Graph.REGISTRY`, 111 of them): `number` and `expression`; the math nodes `math/add`, `sub`, `mul`,
+* **Node types** (`Graph.REGISTRY`, 126 of them): `number` and `expression`; the math nodes `math/add`, `sub`, `mul`,
   `div`, `min`, `max`, `pow`, `sqrt`, `abs`, `sin`, `cos`, `rad`, `mix`, `clamp`; one `primitive/<shape>` per catalogue
   entry (`Catalog.ENTRIES`), with the catalogue's parameters as ports (`top radius` becomes the port `top_radius`);
   `transform/move`, `rotate`, `scale`, `place`; `boolean/union`, `intersection`, `difference`; `finish/round` (edge patterns,
-  comma separated; circular, curvature or chamfer), `finish/shell` and `finish/offset` (docs/mechanics.md); the freeform nodes `freeform/revolve`,
-  `freeform/pipe` and `freeform/vessel`; `profile/extrude`, `profile/revolve`, `profile/sweep` and `profile/sweep2`.
+  comma separated; circular, curvature or chamfer), `finish/shell` and `finish/offset` (docs/mechanics.md); the freeform nodes `freeform/revolve`
+  and `freeform/pipe`; `profile/extrude`, `profile/revolve`, `profile/sweep` and `profile/sweep2`.
 * **Profiles** (`profile/extrude`, `profile/revolve`) take an *outline* port: a planar region as JSON (507's
   profiles: lines, three-point arcs, cubic Béziers and circles, with holes; docs/formats.md, Profiles), extruded
   exactly from `z` up by `height` (the top turned by `twist` degrees and scaled by `scaleTop`: a worm, a tapered
@@ -384,12 +384,14 @@ Graph.compile( doc );         // the version 1 model document it runs
   trimmed by the outline, so any simple polygon will do. (Its caps were fans from a centre while the outline was
   star-shaped, and Booleans then failed or held depending on where that centre fell, #99. The `center` port is still
   accepted, and no longer read.) For holes, Bézier curves and 507's profile JSON, `profile/extrude`.
-* **Vessels** (`freeform/vessel`) take *profile* ports: a half-section as an archaeologist draws it, points
-  `"r z; r z; ..."` in millimetres from the base up. The outer profile is turned about z (the model's `revolve`), less
-  the cavity (from its floor to above the rim, so the mouth is open) and the hollow under a foot, each a revolve of its
-  own under the node's id (`v/body`, `v/cavity`, `v/foot`). `scripts/aippd.mjs` makes such vessels from AIPPD, the
+* **Vessels** are a sketch of the half-section as an archaeologist draws it (#416): one closed region in the (r, z)
+  plane, its outer wall, cavity wall and hollow foot splines through the drawing's points, joined by the rim, the floor,
+  the base and the segment along the axis, turned by `profile/revolve`, exact and with no Boolean. The sketch's two
+  parameters, `H` (height) and `D` (widest diameter), hold every point as a fraction of one of them, so a number wired
+  into either resizes the pot and keeps its section's shape. `scripts/aippd.mjs` makes such vessels from AIPPD, the
   Ancient Italy Pottery Profiles Dataset (Cardarelli 2024), and wrote the editor's pottery collection
-  (`editor/samples/ceramics`, with its sources).
+  (`editor/samples/ceramics`, with its sources). The node `freeform/vessel`, which turned three point lists and
+  subtracted the cavity, was removed (#416, #229); `scripts/convert-vessels.mjs` converts a document that has it.
 * **How it compiles.** Number and math nodes become model parameters named by their ids, so an expression may name
   them (`"h + 10"`) and a wire to one (`"@h"`) is just its name. Solid nodes become features with the same ids, so
   persistent face names are the node ids (`box.+z`, `round(box.-x|box.-y)`, `cone/coneShape.side`).
@@ -418,6 +420,18 @@ Graph.compile( doc );         // the version 1 model document it runs
   while rebuilds take under 120 ms (the median of the last three) and only on release above 250 ms. A commit that
   leaves the part visual offers "Back to the last buildable values" (the last values that were buildable or
   unproven).
+* **Slow rebuilds: the GPU preview** (#497, `editor/gpuPreview.ts`; how it is drawn: [scene.md](scene.md), "The GPU
+  preview"). While a gesture lasts and rebuilds wait for its release, the 3D view shows the part as the GPU resolves it
+  from its operands, at every frame: dimmed, with the word **Preview** on the view, the last exact part's verdict and
+  volume dimmed under "Preview: the volume, the verdict and the STL wait for the exact part", and **STL** disabled.
+  No evaluation is sent while it lasts. On release the exact build runs as before, and its result takes the preview
+  off when it arrives (a result of older values, with a newer request still to come, leaves it on). The preview is a
+  second canvas laid over the drawing, drawn from the drawing's camera at each frame, so it sits where the part is,
+  and the view still turns under it. When the shown output has no GPU preview (an operand with no formula, a round, a
+  shell, a lattice, values the exact part would refuse, no WebGL 2), the view keeps the last exact part as before,
+  and the reason is said once in the toolbar's note ("No GPU preview while dragging: …"), once per reason for each
+  document opened. Limits: not on the shelf; the drawing's grid and the previews of values are hidden under the
+  preview while it shows; the preview has no antialiasing, so its outline is stepped where the exact part's is smooth.
 * **Keeping and sharing** (`editor/storage.ts`). The document is autosaved in the browser (localStorage) with each
   undo step and reopened on the next visit. **Share link** copies a link holding the whole document, deflated, in its
   fragment (`#g=...`, never sent to a server): whoever opens it gets this graph with its parameters. **Save** and
@@ -427,6 +441,30 @@ Graph.compile( doc );         // the version 1 model document it runs
   for one project's team; a link or an autosave still comes first. In the claude.ai artifact viewer, where a page
   cannot download files itself and links keep no fragment, saves go through the viewer's downloads capability (the
   viewer confirms), STL comes as one zip of every part's STL (the viewer saves no .stl), and Share link is hidden.
+* **The dev server** (`npm run editor:dev`, `editor/dev.mjs`, #629) serves the editor on `http://127.0.0.1:5173` while
+  you change it. If 5173 is taken, it uses the next free port and says so.
+  - **What it watches:**
+    - A change under `editor/`, `src/` or `packages/draw-three/src/` rebuilds the bundle, and the open pages reload.
+      The bundle is unminified and uses React's development build. Its source maps are served beside the page, not inlined:
+      inline, the kernel's sources made every reload about 32 MB.
+    - A change under `packages/sketch/src/` or `packages/constraints/src/` first rebuilds `build/lib`, then the bundle.
+      `build/lib` is the bundled copy of those packages that every bundle takes (`scripts/bundle-alias.cjs`). When it is
+      missing at start, it is built once. A package saved while that rebuild runs makes it run again.
+    - `editor/index.html` is read at each build. A change to its `<style>` alone goes into the open pages without a
+      reload, so the camera, the selection and the open panels stay. Any other change to the page reloads it.
+  - **When something is wrong:**
+    - A failed build keeps the last good page and shows the error over it, also to a page opened later.
+    - A failed package build stays failed until the packages build: a save elsewhere does not clear it.
+    - `tsc --watch` checks `editor/tsconfig.json` in the background, because esbuild only strips the types. Its errors
+      show in the terminal and in a bar at the top of the page; clicking the bar hides it. They never stop a reload.
+  - **The document:** a reload drops a `#g=` link from the address. Otherwise the link's graph would replace the
+    document being edited, which is in the autosave by then.
+  - **Options:** `--open` opens the page in the browser; `--no-types` turns off the check; `EDITOR_START` works as it
+    does for `npm run editor`.
+  - **Not kept across a reload:** the camera, the selection and the open panels. With two tabs open, both come back to
+    the last document autosaved, as the autosave is one per browser.
+  - **Stopping it:** Ctrl-C, or a SIGTERM (a task's stop), also stops its TypeScript check. A `kill -9` leaves the
+    check running.
 * **The 3D view draws the exact faces** (`src/engine/Meshes.ts`, served to the editor by the engine, [engine.md](engine.md)). Each solid comes twice: the Booleans' analysis mesh at
   once, then the "view" export mesh (within 0.1 mm of the exact shell, about a tenth of the triangles), unless an edit
   came in between. Every triangle carries its face's persistent name, and every corner the exact normal of its face's
@@ -466,12 +504,24 @@ Graph.compile( doc );         // the version 1 model document it runs
   first, so a look applied later covers an earlier one, and on one wire a band comes after the material it is
   painted over.
   * **Material**: a base colour (`"#rrggbb"`), roughness (0 polished to 1 matt), metalness, a clear glossy coat (a
-    glaze) and grain (a coarse clay's speckle, in colour and roughness). The node offers presets: terracotta,
-    impasto, black gloss, red slip, white slip, glaze, bronze.
+    glaze) and grain (a coarse clay's speckle, in colour and roughness). Its **material** menu (#196) picks an entry
+    of the starter kit in one gesture: white PLA, translucent PETG, brushed steel, aluminium, brass, terracotta,
+    glazed stoneware, light wood (`MATERIAL_KIT` and `Materials` in `src/model/Materials.ts`, plain data usable from
+    code). Choosing one writes its five values on the node, and each can still be changed (a red PLA is white PLA
+    given another colour); a value the node sets wins over the entry's, so a document written by code may name the
+    entry only (`{ material : "brass" }`), and the editor then shows the entry's values in the node's fields
+    (`Materials.filled`). "custom" writes down the values the node wears, so the look stays. "custom", the default, is a document saved before the menu: it opens and
+    evaluates as it did. The node keeps its id and title until #518 replaces it. Limits: PETG is drawn opaque (no
+    transmission in the 3D view yet), brushed steel's brushing is only its roughness (no anisotropy), light wood is a
+    plain colour (no grain texture); no densities or weights (#599). A document that holds the **material** port
+    (written by the menu, and by the pottery buttons, which set "terracotta" or "custom") needs a reader that knows it: an editor or
+    evaluator from before #196 refuses the whole graph as having an unknown port, while documents without it open
+    everywhere as before. The node also offers the pottery presets as
+    buttons: terracotta, impasto, black gloss, red slip, white slip, glaze, bronze.
   * **Painted band** and **Painted motif**: paint between two heights given as fractions of the solid's own height (0
     the foot, 1 the top), round its vertical axis. A motif is a meander, waves, a zigzag, dots, rays or a chequer,
     repeated `count` times round.
-  * The 3D view (`editor/looks.ts`) groups each mesh's triangles by what they wear, gives each group a physical
+  * The 3D view (`packages/draw-three/src/Looks.ts` since #195; `editor/looks.ts` keeps the presets) groups each mesh's triangles by what they wear, gives each group a physical
     material, and draws paint and grain in its shader, in the solid's own coordinates (its angle round the axis, its
     height). The view is tone-mapped (ACES filmic). The pottery collection is dressed by
     `scripts/ceramic-looks.mjs`: a material for each vessel's ware as AIPPD records it (impasto, fine clay,

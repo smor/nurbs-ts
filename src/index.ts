@@ -52,6 +52,8 @@ export type { OffsetOptions, OffsetResult } from "./eval/Offset.js";
 import { RotationMinimizingFrames, Sweep } from "./eval/Sweep.js";
 export type { Frame, FrameOptions, SweepOptions, SweepResult } from "./eval/Sweep.js";
 import { Tess, AdaptiveRefinementOptions, AdaptiveRefinementNode } from "./eval/Tess.js";
+import { GridDensity } from "./eval/GridDensity.js";
+export type { BezierPatch, PatchBounds, GridSpacing, CameraBox, PixelView } from "./eval/GridDensity.js";
 import { Arc } from "./geom/Arc.js";
 import { BezierCurve } from "./geom/BezierCurve.js";
 import { Circle } from "./geom/Circle.js";
@@ -76,6 +78,8 @@ import { RegionGraph } from "./solid/BooleanRegions.js";
 export type { RegionNode, RegionLink, RegionFace, RegionConflict } from "./solid/BooleanRegions.js";
 export type { TrimmedFace, BooleanOptions, BooleanResult } from "./solid/BrepBoolean.js";
 import { ShellBuilder } from "./solid/BrepShell.js";
+import { PointInFace, CELL_OUTSIDE, CELL_INSIDE, CELL_MIXED } from "./solid/PointInFace.js";
+export type { FaceTrimIndex, PointInFaceOptions, PointInFaceStats } from "./solid/PointInFace.js";
 import { MassPropertiesOf } from "./solid/MassProperties.js";
 export type { MassProperties } from "./solid/MassProperties.js";
 import { Clearance } from "./solid/Clearance.js";
@@ -137,9 +141,16 @@ export type { ViewSceneField, ViewSceneLayer, ViewSceneItem, ViewSceneRead } fro
 export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOptions } from "./view/Inspect.js";
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
+import { Canonical } from "./model/Canonical.js";
+export type { Affine, CanonicalForm, CanonicalMesh, CanonicalPacked, CanonicalPlacement, CanonicalShape } from "./model/Canonical.js";
+import { PreviewPlans } from "./model/PreviewPlans.js";
+export type { PreviewPlan, PreviewPlanLeaf, PreviewPlanOptions } from "./model/PreviewPlans.js";
+export type { ModelPreview, ModelPreviewLeaf } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
 import { Expr } from "./core/Expr.js";
 import { Graph, GraphError } from "./model/Graph.js";
+import { Materials, MATERIAL_KIT, CUSTOM_MATERIAL } from "./model/Materials.js";
+export type { MaterialEntry, MaterialValues } from "./model/Materials.js";
 import { Wires } from "./model/Wires.js";
 import { WireValues } from "./model/WireValues.js";
 export type { WireCurve } from "./model/WireValues.js";
@@ -160,20 +171,25 @@ export type { WirePreview } from "./model/Graph.js";
 export type { GraphResolved } from "./model/Graph.js";
 import { Scenes, SCENE_VERSION, MODEL_FRAME, NO_NORMAL } from "./scene/Scene.js";
 export type { Scene, SceneLook, SceneLines, ScenePartInput, ScenePart, SceneArray } from "./scene/Scene.js";
+export type { SceneBrep, SceneCurve, SceneSurface, SceneEdgeUse } from "./scene/Brep.js";
 import { GLTF } from "./scene/Gltf.js";
 import { Shelf } from "./scene/Shelf.js";
+import { Fingerprint } from "./scene/Fingerprint.js";
 export type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./scene/Shelf.js";
 export type { Gltf, GltfObject, GltfAsset, GltfScene, GltfNode, GltfMesh, GltfPrimitive, GltfMaterial, GltfAccessor, GltfBufferView, GltfBuffer, GltfExtras, MeshFeatures, StructuralMetadata } from "./scene/Gltf.js";
 import { Meshes } from "./engine/Meshes.js";
 import { Parts } from "./engine/Parts.js";
 import { FaceEdges } from "./solid/FaceEdges.js";
 export type { EdgeLines, FaceEdgeLines } from "./solid/FaceEdges.js";
-export type { CornerNormal, PackedMesh, PackOptions } from "./engine/Meshes.js";
+export type { CornerNormal, CornerUV, PackedMesh, PackOptions } from "./engine/Meshes.js";
 import { Engine } from "./engine/Engine.js";
 export type { EngineSend, EngineOptions } from "./engine/Engine.js";
 import { EngineClient, EngineView } from "./engine/Client.js";
-export type { EngineListener } from "./engine/Client.js";
+export type { EngineListener, ViewOptions } from "./engine/Client.js";
 import { ENGINE_PROTOCOL, PROTOCOL_FIELDS } from "./engine/Protocol.js";
+import { Quality } from "./engine/Quality.js";
+export type { QualityTask, QualityProfile, QualityOverride, QualityOverrides } from "./engine/Quality.js";
+import { Pacing } from "./engine/Pacing.js";
 export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
@@ -242,6 +258,7 @@ export {
     RotationMinimizingFrames,
     Sweep,
     Tess,
+    GridDensity,
     AdaptiveRefinementOptions,
     AdaptiveRefinementNode,
     Arc,
@@ -265,6 +282,10 @@ export {
     BrepBoolean,
     RegionGraph,
     ShellBuilder,
+    PointInFace,
+    CELL_OUTSIDE,
+    CELL_INSIDE,
+    CELL_MIXED,
     MassPropertiesOf,
     Clearance,
     ProfileOffset,
@@ -299,14 +320,20 @@ export {
     VIEW_NORMAL_LENGTH_TOL,
     Step,
     Model,
+    Canonical,
+    PreviewPlans,
     Graph,
     GraphError,
+    Materials,
+    MATERIAL_KIT,
+    CUSTOM_MATERIAL,
     Wires,
     WireValues,
     ModelError,
     Expr,
     Scenes,
     Shelf,
+    Fingerprint,
     SCENE_VERSION,
     MODEL_FRAME,
     NO_NORMAL,
@@ -319,6 +346,8 @@ export {
     EngineView,
     ENGINE_PROTOCOL,
     PROTOCOL_FIELDS,
+    Quality,
+    Pacing,
     registerSerializable,
 };
 
@@ -387,6 +416,7 @@ export const eval_ = {
     RotationMinimizingFrames,
     Sweep,
     Tess,
+    GridDensity,
     AdaptiveRefinementOptions,
     AdaptiveRefinementNode,
 };
@@ -414,6 +444,7 @@ export const solid = {
     BrepBoolean,
     RegionGraph,
     ShellBuilder,
+    PointInFace,
     MassPropertiesOf,
     Clearance,
     ProfileOffset,
@@ -455,6 +486,8 @@ export const io = {
 
 export const model = {
     Model,
+    Canonical,
+    PreviewPlans,
     Graph,
     GraphError,
     ModelError,

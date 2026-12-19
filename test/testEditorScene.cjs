@@ -8,19 +8,20 @@ var budget = require('./support/budget.cjs');
 var editorSplit = require('./support/editorSplit.cjs');
 var hash = require('./support/engineHash.cjs');
 
-// The editor draws from the engine's glTF scene (#194, D-17, D-19, D-20): editor/geometry.ts `geometryOf` makes the
+// The editor draws from the engine's glTF scene (#194, D-17, D-19, D-20): the drawing adapter's `geometryOf`
+// (packages/draw-three/src/Parts.ts since #195; editor/geometry.ts before) makes the
 // three.js geometry straight from a scene part, with no split of its own. What it gives is checked against the editor's
 // own split of the flat arrays as main drew them (test/support/editorSplit.cjs, the loop of editor/main.tsx at 8f7c34a;
 // since ENGINE_PROTOCOL 2 the replies carry no flat arrays, so they are the packed mesh the scene was made from, built here
 // and checked to be that mesh by test/support/engineHash.cjs `flatOf`):
 // the same vertices, normals and per-vertex faces bit for bit, the same triangles with the same faces, the same box, and
-// after editor/looks.ts `dress` the same index and the same groups. The editor files are bundled with esbuild against the
-// built library, three from node_modules, as test/testEditorPreviews.cjs bundles previews.ts.
+// after `dress` (packages/draw-three/src/Looks.ts) the same index and the same groups. The files are bundled with esbuild
+// against the built library, three from node_modules, as test/testEditorPreviews.cjs bundles the previews.
 
 var root = path.join(__dirname, '..');
 var E, THREE;
 before(function () {
-	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "./geometry.ts"; export { dress } from "./looks.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
+	var out = esbuild.buildSync({ alias : PACKAGE_ALIAS, stdin : { contents : 'export * from "../packages/draw-three/src/Parts.ts"; export { dress } from "../packages/draw-three/src/Looks.ts"; export { solidPart } from "./geometry.ts"; export * as THREE from "three";', resolveDir : path.join(root, 'editor'), loader : 'ts' },
 		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error', external : ['../src/index.js'] });
 	var m = { exports : {} };
 	var req = function (p) { return p == '../src/index.js' ? lib : require(p); };
@@ -99,7 +100,7 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 	this.timeout(budget(120000));
 
 	it('the vase: geometryOf gives the editor\'s split, bit for bit, and dress the same groups @slow', async function () {
-		var got = await each(doc('editor/samples/art-nouveau-vase.graph.json'), undefined, 'vase');
+		var got = await each(doc('test/fixtures/samples/art-nouveau-vase.graph.json'), undefined, 'vase');
 		got[1].triangles.should.be.above(1000);
 	});
 
@@ -112,7 +113,7 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 	});
 
 	it('a vessel of the pottery sample with a material and painted bands: the same index and groups after dress @slow', async function () {
-		var d = doc('editor/samples/ceramics/italy-by-period.graph.json');
+		var d = doc('test/fixtures/samples/ceramics/italy-by-period.graph.json');
 		var got = await each(d, 'RBA_footed_cup', 'RBA_footed_cup');
 		// dressed: one group per style (a material and the bands painted over it), on both sides
 		got[0].groups.should.be.above(0);
@@ -255,7 +256,9 @@ describe('the editor\'s result after its view mesh: what the readout says matche
 		var first = await oneOutput(), got = await oneOutput();
 		// what main.tsx's one-solid effect does with each result on display: draws the geometry given, or leaves the view
 		var mesh = new THREE.Mesh(new THREE.BufferGeometry());
-		var show = function (r) { var g = E.solidGeometry(r, false); if (g != null) mesh.geometry = g; return g; };
+		// editor/geometry.ts solidPart chooses the part, and the drawing (packages/draw-three, #195) makes its geometry
+		var solidGeometry = function (r, shelf) { var s = E.solidPart(r, shelf); return s == null ? null : E.geometryOf(s.part); };
+		var show = function (r) { var g = solidGeometry(r, false); if (g != null) mesh.geometry = g; return g; };
 		show(first.result);
 		mesh.geometry.getIndex().count.should.be.above(0, 'the first edit is drawn');
 		// a newer evaluation that succeeded, but whose scene could not be built or read
@@ -270,9 +273,9 @@ describe('the editor\'s result after its view mesh: what the readout says matche
 		show(R.refined(failed, refine));
 		mesh.geometry.getIndex().count.should.equal(got.refine.scenePart.index.length, 'the view mesh is drawn');
 		// an evaluation that failed, or the shelf, leaves the view as it is
-		should(E.solidGeometry({ seq : 9, ok : false, ms : 0, error : 'x' }, false)).be.null();
-		should(E.solidGeometry(got.result, true)).be.null();
-		should(E.solidGeometry(null, false)).be.null();
+		should(solidGeometry({ seq : 9, ok : false, ms : 0, error : 'x' }, false)).be.null();
+		should(solidGeometry(got.result, true)).be.null();
+		should(solidGeometry(null, false)).be.null();
 	});
 
 	it('a view mesh that could not be drawn keeps the analysis mesh and says why', async function () {

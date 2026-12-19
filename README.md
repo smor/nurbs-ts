@@ -142,12 +142,36 @@ a.assembly;                                                 // all four, for dis
 
 ```
 npm run editor       # writes editor/dist/index.html, a single self-contained file
+npm run editor:dev   # serves it on http://127.0.0.1:5173 and reloads it as you change the code
 ```
 
 A visual programming editor on React Flow: number, math, primitive, transform, Boolean, round and shell nodes, wired
 into a graph that is saved as JSON and built by `Graph` in a web worker. Only the nodes downstream of an edit are
 rebuilt. It opens with a box that has a truncated cone taken out of it and its edges rounded. See
 [docs/visual-programming.md](docs/visual-programming.md).
+
+While you change the editor, `npm run editor:dev` keeps the page in step with the code:
+- a save rebuilds the page and reloads it, with source maps;
+- a change to the style alone is applied without a reload;
+- a failed build keeps the last good page and shows the error over it;
+- TypeScript's errors show in a bar at the top;
+- the workspace packages are rebuilt when their sources change;
+- a reload keeps the document being edited.
+
+Options: `--open` opens the page in the browser, and `--no-types` turns off the type check
+([docs/visual-programming.md](docs/visual-programming.md), "The dev server").
+
+To try a pull request in the editor without touching your checkout:
+
+```
+npm run try-pr 523            # PR 523 in ~/worktrees/nurbs-ts-523: npm ci when needed, build, editor in the browser
+npm run try-pr 523 pottery    # the same, opening on the sample whose file or name contains "pottery"
+npm --prefix ~/dev/nurbs-ts run try-pr 523   # from any folder
+```
+
+Run it again to follow the PR's new commits. The editor is served on a port of the PR's own, so what is autosaved for
+one PR (or for main's file) never opens in another; `fresh` starts with an empty storage. It runs the PR's own install
+and build scripts with your permissions, like building it by hand: use it for PRs you trust. See `scripts/try-pr.mjs`.
 
 ## Playground
 

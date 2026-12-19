@@ -186,6 +186,8 @@ describe("verb.model.Model lattices", function(){
 			output : 'lat', machine : 'sla' };
 	}
 
+	// one test until 2026-12-15, split in three with the same assertions (the owner's decision on #464): alone it took 12 s,
+	// and in the nightly's parallel step 57 s, then 100 s on a busy night, past its 90 s limit
 	it("a lattice output: the rounded solid filled, judged on its mesh, and rebuilt only when its own values change @slow", function(){
 		this.timeout(budget(90000));
 		var model = new Model();
@@ -203,11 +205,21 @@ describe("verb.model.Model lattices", function(){
 		g.features.lat.built.should.be.true();
 		g.lattice.wall.should.eql([1.5, 2.4]);
 		g.lattice.volume.should.be.above(r.lattice.volume);
+	});
+
+	it("a lattice output whose walls are thinner than the machine holds is visual, saying why @slow", function(){
+		this.timeout(budget(90000));
+		var model = new Model();
 		// walls thinner than the machine holds: visual
 		var thin = model.evaluate(doc({ wall : 0.3 }));
 		thin.verdict.kind.should.be.equal('visual');
 		thin.verdict.reasons.join(' ').should.match(/lattice's walls are 0.3/);
 		thin.verdict.reasons.join(' ').should.match(/too coarse for walls of 0.3/);
+	});
+
+	it("a lattice output in a closed skin seals 2 voids: visual on a resin printer, draining on a filament one @slow", function(){
+		this.timeout(budget(90000));
+		var model = new Model();
 		// a closed skin seals the gyroid's labyrinths in: fine on a filament printer, not on a resin one
 		var sealed = model.evaluate(doc({ open : [] }));
 		sealed.lattice.voids.should.be.equal(2);

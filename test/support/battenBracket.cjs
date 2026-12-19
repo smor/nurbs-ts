@@ -3,7 +3,7 @@
 var should = require('should');
 var fs = require('fs'), path = require('path');
 
-var FILE = path.join(__dirname, '..', '..', 'editor', 'samples', 'batten-bracket.graph.json');
+var FILE = path.join(__dirname, '..', '..', 'test', 'fixtures', 'samples', 'batten-bracket.graph.json');
 function doc(values) {
 	var d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 	Object.keys(values).forEach(function (k) { d.nodes[k].in.value = values[k]; });

@@ -861,10 +861,14 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 		});
 
 		it('renders texts as text', function () {
-			main.should.not.match(/dangerouslySetInnerHTML/);
-			(main.match(/innerHTML/g) || []).length.should.equal(1);
-			main.should.containEql('el.innerHTML = ""');
+			main.should.not.match(/innerHTML|dangerouslySetInnerHTML/);
 			wires.should.not.match(/innerHTML|dangerouslySetInnerHTML/);
+			// the 3D view's one use, to empty its host when it goes, lives in the drawing adapter since #195; its labels are
+			// text (textContent)
+			var view = fs.readFileSync(path.join(root, 'packages', 'draw-three', 'src', 'View.ts'), 'utf8');
+			(view.match(/innerHTML/g) || []).length.should.equal(1);
+			view.should.containEql('el.innerHTML = ""');
+			view.should.containEql('div.textContent = l.text');
 		});
 
 		it('writes no conversion note and no converter title of its own', function () {
@@ -1119,7 +1123,7 @@ describe('conversions, types and failures on the wire, and the Port types legend
 				W.edgesOf(d, registryTypes(d)).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; }).should.eql([], f);
 			});
 			var found = 0;
-			['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'editor/samples', 'editor/samples/ceramics'].forEach(function (dir) {
+			['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'test/fixtures/samples', 'test/fixtures/samples/ceramics'].forEach(function (dir) {
 				fs.readdirSync(path.join(root, dir)).filter(function (f) { return f.endsWith('.graph.json'); }).forEach(function (f) {
 					var d = read(dir + '/' + f), t = function (id) { var n = d.nodes[id]; return n == null ? null : Graph.REGISTRY[n.type] || null; };
 					var bad = W.edgesOf(d, t).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; });
