@@ -329,7 +329,7 @@ all n operands):
 So in WebGL 2 the gain over Blister is not the number of drawings: it is that no formula is needed and that the tree is
 not normalized. The WebGPU lists are where the drawings fall to one per leaf.
 
-**What it costs against the spike.** Measured on 19 December 2026, on an Apple M5 with Node 24, on main (2695fbc3).
+**What it costs against the spike.** Measured on 19 December 2026, in Node, on main (2695fbc3).
 Each editor sample was built with an empty cache, and the fastest of 3 runs was kept; every figure in a row comes from
 that one run. The verdict's time is left out. "Operands" counts the distinct operand features (a moved copy of one is not
 counted again). A leaf's time is its own build (`evaluate`'s `tree` stage), without the one-operand Boolean that
