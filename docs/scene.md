@@ -391,6 +391,10 @@ Known limits:
   profile, a sweep, a lathe, any other catalogue primitive), and a tree with a round, a shell or a lattice, give no
   preview: `previewTree` answers `unsupported` with the reason and the feature, and the app keeps what it showed. An
   offset that grows a box or a cylinder is written out as a round, so it gives none either.
+  `previewTree( doc, { build : true } )` (#618, phase 1 of 5) lifts this in the kernel: such a leaf is the feature's own
+  result, built alone through the model's cache with no machine and no certificate, placed by the transforms above it,
+  so a leaf that only moves is not rebuilt. Nothing draws these leaves yet (the counting passes of #618 come next), so
+  the editor does not ask for it.
 * **The operands are drawn from display meshes**, not from their exact surfaces, until #259 and #260: a bore is a
   96-sided prism on the screen (0.002 mm off at a radius of 4 mm), a rounded corner is chords within the view's
   tolerance. Membership of the other operands is exact, by formula.

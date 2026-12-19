@@ -18,7 +18,7 @@ import type { MeshTolerance } from "../solid/ShellMesher.js";
 import type { TriMesh } from "../solid/TriMesh.js";
 import type { ProfileSegmentSpec, ProfileSpec } from "../solid/Extrusion.js";
 import type { SweepFrame } from "../solid/ProfileSweep.js";
-import type { ModelDocument, ModelFeature, ModelPoint, ModelPreview, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
+import type { ModelDocument, ModelFeature, ModelPoint, ModelBuiltPreview, ModelPreview, ModelPreviewOptions, ModelResult, ModelValue, ModelVerdict } from "./Model.js";
 import { Wires } from "./Wires.js";
 import { WireValues } from "./WireValues.js";
 import type { WireCurve, WirePlaneDefinition, WireSurface } from "./WireValues.js";
@@ -547,11 +547,14 @@ export class Graph {
 
     /**
      * The preview tree of a graph document's output (`Model.previewTree`, #497): its operands and the Boolean expression
-     * over them, or why a preview cannot be drawn by formula. Nothing is built and no Boolean is run.
+     * over them, or why a preview cannot be drawn by formula. Nothing is built and no Boolean is run, unless `preview`
+     * asks to `build` the leaves with no formula (#618, `ModelPreviewOptions`).
      */
-    public previewTree( doc : GraphDocument | ModelDocument, options : GraphOptions = {} ) : ModelPreview {
-        if (doc.version === 1) return this.model.previewTree( doc );
-        const tree = this.model.previewTree( Graph.compileTyped( doc, options ).model );
+    public previewTree( doc : GraphDocument | ModelDocument, options? : GraphOptions ) : ModelPreview;
+    public previewTree( doc : GraphDocument | ModelDocument, options : GraphOptions, preview : ModelPreviewOptions ) : ModelBuiltPreview;
+    public previewTree( doc : GraphDocument | ModelDocument, options : GraphOptions = {}, preview : ModelPreviewOptions = {} ) : ModelBuiltPreview {
+        if (doc.version === 1) return this.model.previewTree( doc, preview );
+        const tree = this.model.previewTree( Graph.compileTyped( doc, options ).model, preview );
         // an integer node's value is whole, as `evaluate` checks it: a preview is never drawn at values the exact part refuses
         if (tree.unsupported == null) Graph.wholeIntegers( doc, tree.parameters );
         return tree;

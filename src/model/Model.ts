@@ -136,6 +136,21 @@ export type ModelPreview =
     | { leaves : Array<ModelPreviewLeaf>, form : CanonicalForm, parameters : { [name : string] : number }, unsupported? : undefined }
     | { unsupported : string, feature : string };
 
+/**
+ * A leaf of a preview tree that has no formula (#618): the feature's own result, built alone through the model's cache
+ * (as `evaluate` builds it as the output, with no machine and no certificate), and the map from its frame to the
+ * model's (the transforms above it, composed). Moving it changes `matrix` alone: its result comes from the cache.
+ */
+export interface ModelBuiltLeaf { name : string, feature : string, built : ModelResult, matrix : Affine }
+
+/** What `Model.previewTree` is asked for: `build`, a leaf with no formula is built alone (`ModelBuiltLeaf`) instead of refusing the tree. */
+export interface ModelPreviewOptions { build? : boolean }
+
+/** A preview tree whose leaves with no formula are built (`ModelPreviewOptions.build`), or why it cannot be drawn. */
+export type ModelBuiltPreview =
+    | { leaves : Array<ModelPreviewLeaf | ModelBuiltLeaf>, form : CanonicalForm, parameters : { [name : string] : number }, unsupported? : undefined }
+    | { unsupported : string, feature : string };
+
 // What a model regenerates to: the solid, its faces' persistent names, the verdict, and what was rebuilt.
 export interface ModelResult {
     result : BooleanResult;
@@ -319,11 +334,20 @@ export class Model {
      * A tree a GPU preview cannot decide by formula gives `unsupported`, with the reason in plain words and the
      * feature: a leaf that is not a box, a cylinder, a prism or the catalogue's cone; a round, a shell or a lattice.
      * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
+     *
+     * With `build` (#618), a leaf with no formula (a round, a shell, a lattice, a sweep, any primitive but the cone) is
+     * that feature's own result instead, built alone as `evaluate` would build it as the output, but with no machine
+     * and no certificate (a preview checks nothing), through the same cache: a leaf whose values do not change is not
+     * rebuilt, and a leaf that only moves gets a new matrix. The exact result is still the same with and without a
+     * preview (the cache keys a result by its content). A feature that `evaluate` makes up on the way (no feature of
+     * the document has its name) still refuses the tree.
      */
-    public previewTree( given : ModelDocument ) : ModelPreview {
+    public previewTree( given : ModelDocument ) : ModelPreview;
+    public previewTree( given : ModelDocument, options : ModelPreviewOptions ) : ModelBuiltPreview;
+    public previewTree( given : ModelDocument, options : ModelPreviewOptions = {} ) : ModelBuiltPreview {
         const { doc, params, num, point } = this.prepared( given );
         const features = doc.features;
-        const leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
+        const leaves : Array<ModelPreviewLeaf | ModelBuiltLeaf> = [], names = new Set<string>();
         class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
         const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
         // a feature's form; what refuses it is reported as `evaluate` reports it (`Model.failure`)
@@ -342,9 +366,20 @@ export class Model {
             // (each leaf gets its own copy of the placement, so that a caller who changes one changes no other leaf and no
             // later preview; and the operands are counted as they come, so that a graph that reuses a subgraph many
             // times is refused before its expansion grows, not after)
-            const leaf = (shape : CanonicalShape) : number => {
+            const room = () => {
                 if (leaves.length >= Model.PREVIEW_LEAVES) throw new Unsupported( `the part has more than ${String( Model.PREVIEW_LEAVES )} operands, too many for a preview on the GPU`, id );
+            };
+            const leaf = (shape : CanonicalShape) : number => {
+                room();
                 return leaves.push( { name : id, shape : shape, matrix : Canonical.affine( matrix ) } ) - 1;
+            };
+            // a leaf with no formula: refused, or, with `build`, the feature built alone (`ModelBuiltLeaf`)
+            const noFormula = (reason : string) : number => {
+                if (options.build !== true || own( given.features, id ) == null) throw new Unsupported( reason, id );
+                room();
+                const { machine : _machine, certify : _certify, ...plain } = given;
+                const built = this.evaluate( { ...plain, output : id } );
+                return leaves.push( { name : id, feature : id, built : built, matrix : Canonical.affine( matrix ) } ) - 1;
             };
             switch (f.type) {
                 case "box": {
@@ -370,7 +405,7 @@ export class Model {
                     return leaf( { kind : "prism", outline : prism.outline, height : prism.height } );
                 }
                 case "primitive": {
-                    if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
+                    if (f.shape != "cone") return noFormula( `the primitive "${f.shape}" has no formula for a preview yet` );
                     // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
                     const v = Catalog.values( "cone", Model.primitiveValues( f.values, num ) );
                     const value = (name : string) : number => {
@@ -393,9 +428,9 @@ export class Model {
                     return { op : f.type, of : ids.map( k => walk( k, matrix, seen.concat( id ) ) ) };
                 }
                 case "round": case "shell": case "lattice":
-                    throw new Unsupported( `a ${f.type} is not drawn by a preview: it waits for the exact part`, id );
+                    return noFormula( `a ${f.type} is not drawn by a preview: it waits for the exact part` );
                 default:
-                    throw new Unsupported( `a ${f.type} has no formula for a preview yet`, id );
+                    return noFormula( `a ${f.type} has no formula for a preview yet` );
             }
         };
         try {
