@@ -33,6 +33,14 @@ const TAU = 2 * Math.PI;
 const DEFAULT_TURN = 64;
 const DEFAULT_LINE = 4;
 
+// a list's entry that must be there (a corner, a control point, a coordinate): a missing one is a fault of the data,
+// and is said
+function entry<T>( a : ArrayLike<T>, i : number ) : T {
+    const x : T | undefined = a[i];
+    if (x === undefined) throw new Error( "Primitives: an index past the end of a list" );
+    return x;
+}
+
 // Parameterised primitive solids, each a closed B-rep (`BrepSolid`) that Booleans, fillets of its own edges, shells
 // and STEP export take as they are. Every solid stands on z = 0 with its axis along +z through the origin (the
 // polyhedra are centred on the origin); place it with `transform`. The catalogue, with what each family takes and
@@ -66,14 +74,14 @@ export class Primitives {
         const points : Array<[number, number]> = [], piece : Array<number> = [];
         let k = 0;
         for (let i = 0; i < n; i++) {
-            const sg = segments[first < 0 ? i : (first + i) % n];
+            const sg = entry( segments, first < 0 ? i : (first + i) % n );
             if (first >= 0 && i > 0 && sg.corner) k++;
-            const cp = sg.curve.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3]] as [number, number] );
-            const a = cp[0], b = cp[cp.length - 1], len = Fdlibm.hypot( b[0] - a[0], b[1] - a[1] );
+            const cp = sg.curve.controlPoints.map( (hp) : [number, number] => [entry( hp, 0 ) / entry( hp, 3 ), entry( hp, 1 ) / entry( hp, 3 )] );
+            const a = entry( cp, 0 ), b = entry( cp, cp.length - 1 ), len = Fdlibm.hypot( b[0] - a[0], b[1] - a[1] );
             // straight: every control point on the chord's line (to a part in 1e9 of the chord)
             if (cp.some( q => Math.abs( (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) ) > DESCRIBE_RELATIVE_TOL * len * len )) return null;
             if (points.length > 0) {
-                const last = points[points.length - 1];
+                const last = entry( points, points.length - 1 );
                 if (Fdlibm.hypot( a[0] - last[0], a[1] - last[1] ) <= DESCRIBE_ZERO * (1 + len)) { piece[piece.length - 1] = k; continue; }
             }
             points.push( a ); piece.push( k );
@@ -84,7 +92,7 @@ export class Primitives {
     // A planar polygon of 2D corners at height z, turned so that its normal points along +z (up) or -z.
     private static flat( points : Array<[number, number]>, z : number, up : boolean ) : Array<Point> {
         let a = 0;
-        points.forEach( (p, i) => { const q = points[(i + 1) % points.length]; a += p[0] * q[1] - q[0] * p[1]; } );
+        points.forEach( (p, i) => { const q = entry( points, (i + 1) % points.length ); a += p[0] * q[1] - q[0] * p[1]; } );
         const pts : Array<Point> = points.map( p => [p[0], p[1], z] );
         return (a > 0) == up ? pts : pts.reverse();
     }
@@ -112,9 +120,11 @@ export class Primitives {
         const c = profile.center;
         const cos = Fdlibm.cos( twist ), sin = Fdlibm.sin( twist );
         // p -> R(twist) S(scale) (p - c) + c + (shear, height)
+        const row0 : [number, number, number, number] = [cos * sc[0], -sin * sc[1], 0, c[0] + shear[0] - (cos * sc[0] * c[0] - sin * sc[1] * c[1])];
+        const row1 : [number, number, number, number] = [sin * sc[0], cos * sc[1], 0, c[1] + shear[1] - (sin * sc[0] * c[0] + cos * sc[1] * c[1])];
         const m : Matrix = [
-            [cos * sc[0], -sin * sc[1], 0, c[0] + shear[0] - (cos * sc[0] * c[0] - sin * sc[1] * c[1])],
-            [sin * sc[0], cos * sc[1], 0, c[1] + shear[1] - (sin * sc[0] * c[0] + cos * sc[1] * c[1])],
+            row0,
+            row1,
             [0, 0, 1, height],
             [0, 0, 0, 1],
         ];
@@ -124,14 +134,14 @@ export class Primitives {
             // flat faces, named as `loft` names them ("side.k", "bottom", "top", "bottom.k" when the caps are split)
             const loop = Primitives.straightLoop( profile.segments ), caps = profile.capLoops().map( l => Primitives.straightLoop( l.segments ) );
             if (loop != null && twist == 0 && sc[0] == sc[1] && caps.every( q => q != null )) {
-                const top = (p : [number, number]) : [number, number] => [m[0][0] * p[0] + m[0][1] * p[1] + m[0][3], m[1][0] * p[0] + m[1][1] * p[1] + m[1][3]];
+                const top = (p : [number, number]) : [number, number] => [row0[0] * p[0] + row0[1] * p[1] + row0[3], row1[0] * p[0] + row1[1] * p[1] + row1[3]];
                 const np = profile.pieces().length, n = loop.points.length;
                 let a = 0;
-                loop.points.forEach( (p, i) => { const q = loop.points[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } );
+                loop.points.forEach( (p, i) => { const q = entry( loop.points, (i + 1) % n ); a += p[0] * q[1] - q[0] * p[1]; } );
                 const polygons = loop.points.map( (p, i) => {
-                    const q = loop.points[(i + 1) % n], tp = top( p ), tq = top( q );
+                    const q = entry( loop.points, (i + 1) % n ), tp = top( p ), tq = top( q );
                     const quad : Array<Point> = [[p[0], p[1], 0], [q[0], q[1], 0], [tq[0], tq[1], height], [tp[0], tp[1], height]];
-                    return { points : a > 0 ? quad : quad.reverse(), name : np == 1 ? "side" : "side." + String( loop.piece[i] ) };
+                    return { points : a > 0 ? quad : quad.reverse(), name : np == 1 ? "side" : "side." + String( entry( loop.piece, i ) ) };
                 } );
                 caps.forEach( (cl, k) => {
                     const tag = caps.length == 1 ? "" : "." + String( k );
@@ -157,12 +167,12 @@ export class Primitives {
             // straight sides: flat triangles to the apex, named as below, and the base's cap loops
             const loop = Primitives.straightLoop( profile.segments ), caps = profile.capLoops().map( l => Primitives.straightLoop( l.segments ) );
             if (loop == null || caps.some( q => q == null )) return Primitives.describe( null );
-            const np = profile.pieces().length, n = loop.points.length, up = apex[2] > 0;
+            const np = profile.pieces().length, n = loop.points.length, up = entry( apex, 2 ) > 0;
             let a = 0;
-            loop.points.forEach( (p, i) => { const q = loop.points[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } );
+            loop.points.forEach( (p, i) => { const q = entry( loop.points, (i + 1) % n ); a += p[0] * q[1] - q[0] * p[1]; } );
             const polygons = loop.points.map( (p, i) => {
-                const q = loop.points[(i + 1) % n], tri : Array<Point> = [[p[0], p[1], 0], [q[0], q[1], 0], apex];
-                return { points : (a > 0) == up ? tri : tri.reverse(), name : np == 1 ? "side" : "side." + String( loop.piece[i] ) };
+                const q = entry( loop.points, (i + 1) % n ), tri : Array<Point> = [[p[0], p[1], 0], [q[0], q[1], 0], apex];
+                return { points : (a > 0) == up ? tri : tri.reverse(), name : np == 1 ? "side" : "side." + String( entry( loop.piece, i ) ) };
             } );
             caps.forEach( (cl, k) => { if (cl != null) polygons.push( { points : Primitives.flat( cl.points, 0, !up ), name : caps.length == 1 ? "bottom" : "bottom." + String( k ) } ); } );
             return Primitives.describePolygons( polygons );
@@ -225,7 +235,7 @@ export class Primitives {
             } );
             pieces.push( { curve : Profile.join( run ), divs : run.reduce( (a, x) => a + x.divs, 0 ), closed : false } );
         }
-        const name = (k : number) => names != null && k < names.length ? names[k] : pieces.length == 1 ? "surface" : "face." + String( k );
+        const name = (k : number) => names != null && k < names.length ? entry( names, k ) : pieces.length == 1 ? "surface" : "face." + String( k );
         // (the pieces back in the (r, z) half-plane: x the radius, y the height)
         if (Primitives.describing) return Primitives.describe( { kind : "revolve", height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [],
             pieces : pieces.map( (pc, k) => ({ curve : Profile.mapCurve( pc.curve, [[1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0], [0, 0, 0, 1]] ), name : name( k ) }) ) } );
@@ -245,24 +255,24 @@ export class Primitives {
             // each face as a polygon turned outward by the same rule as below (its centre seen from the solid's)
             const polygons : Array<{ points : Array<Point>, name : string }> = [];
             p.faces.forEach( (f, k) => {
-                const pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > DESCRIBE_ZERO );
+                const pts = f.map( i => entry( p.vertices, i ) ).filter( (q, i, a) => Vec.dist( q, entry( a, (i + 1) % a.length ) ) > DESCRIBE_ZERO );
                 if (pts.length < 3) return;
                 let nw = [0, 0, 0];
-                for (let i = 0; i < pts.length; i++) nw = Vec.add( nw, Vec.cross( pts[i], pts[(i + 1) % pts.length] ) );
+                for (let i = 0; i < pts.length; i++) nw = Vec.add( nw, Vec.cross( entry( pts, i ), entry( pts, (i + 1) % pts.length ) ) );
                 const outward = Vec.dot( nw, Vec.sub( Polyhedra.center( pts ), mid ) ) > 0;
                 polygons.push( { points : outward ? pts : pts.slice().reverse(), name : "face." + String( k ) } );
             } );
             return Primitives.describePolygons( polygons );
         }
         p.faces.forEach( (f, k) => {
-            let pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > DESCRIBE_ZERO );
+            let pts = f.map( i => entry( p.vertices, i ) ).filter( (q, i, a) => Vec.dist( q, entry( a, (i + 1) % a.length ) ) > DESCRIBE_ZERO );
             const name = "face." + k;
             if (pts.length < 3) return;
             // every face's own normal outward, as the prism builder makes them: a patch's normal turns with its
             // corners (counter-clockwise seen from outside), a cone's against its ring (clockwise seen from outside).
             // The fillet corners are built from the faces' parameterisations and expect them to agree like this.
             let nw = [0, 0, 0];
-            for (let i = 0; i < pts.length; i++) nw = Vec.add( nw, Vec.cross( pts[i], pts[(i + 1) % pts.length] ) );
+            for (let i = 0; i < pts.length; i++) nw = Vec.add( nw, Vec.cross( entry( pts, i ), entry( pts, (i + 1) % pts.length ) ) );
             const outward = Vec.dot( nw, Vec.sub( Polyhedra.center( pts ), mid ) ) > 0;
             if (outward != (pts.length <= 4)) pts = pts.slice().reverse();
             if (pts.length == 3) faces.push( { face : BrepSolid.face( Make.fourPointSurface( pts[0], pts[1], pts[2], pts[2], 1 ), [false, false], [divs, divs], name ), sides : 3 } );
@@ -624,7 +634,7 @@ export class Primitives {
             const o = s.origin;
             if (o == null) return Primitives.describe( null );
             const prev = o.matrix ?? [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
-            const mm = [0, 1, 2, 3].map( i => [0, 1, 2, 3].map( j => [0, 1, 2, 3].reduce( (a, k) => a + m[i][k] * prev[k][j], 0 ) ) );
+            const mm = [0, 1, 2, 3].map( i => [0, 1, 2, 3].map( j => [0, 1, 2, 3].reduce( (a, k) => a + entry( entry( m, i ), k ) * entry( entry( prev, k ), j ), 0 ) ) );
             return Primitives.describe( { ...o, matrix : mm } );
         }
         return new BrepSolid( s.faces.map( f => BrepSolid.face( Modify.rationalSurfaceTransform( f.surface, m ), f.periodic, f.divs, f.name ) ) ).orient();

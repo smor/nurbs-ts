@@ -30,6 +30,18 @@ export interface NodeDensity {
 // How a pipe ends: flat (a planar cap) or round (a half-sphere).
 export type PipeCaps = "flat" | "round";
 
+// a list's entry that must be there (a knot, a control point, a coordinate): a missing one is a fault of the data, and
+// is said
+function entry<T>( a : ArrayLike<T>, i : number ) : T {
+    const x : T | undefined = a[i];
+    if (x === undefined) throw new Error( "Nodes: an index past the end of a list" );
+    return x;
+}
+// a point's first two coordinates
+function xy( p : ArrayLike<number> ) : [number, number] { return [entry( p, 0 ), entry( p, 1 )]; }
+// a homogeneous control point's four numbers: wx, wy, wz, w
+function homogeneous( hp : ArrayLike<number> ) : [number, number, number, number] { return [entry( hp, 0 ), entry( hp, 1 ), entry( hp, 2 ), entry( hp, 3 )]; }
+
 export interface Sweep2Options {
     // sections placed along the rails before lofting (default 24)
     stations? : number;
@@ -195,7 +207,7 @@ export class Nodes {
             // the exact view's experiment: a pipe of one radius is the disks square to its curve (the swept surface fits
             // them to the sweep's tolerance); a ring when the curve closes, else flat or round ends
             if (rr[0] != rr[1]) return Primitives.describe( null );
-            const a = Eval.rationalCurvePoint( curve, curve.knots[0] ), b = Eval.rationalCurvePoint( curve, curve.knots[curve.knots.length - 1] );
+            const a = Eval.rationalCurvePoint( curve, entry( curve.knots, 0 ) ), b = Eval.rationalCurvePoint( curve, entry( curve.knots, curve.knots.length - 1 ) );
             const closed = Vec.dist( a, b ) <= DESCRIBE_RELATIVE_TOL * (1 + Vec.norm( a ));
             return Primitives.describe( { kind : "tube", spine : curve, radius : rr[0], ends : closed ? "closed" : caps,
                 pieces : [], height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [] } );
@@ -212,26 +224,28 @@ export class Nodes {
     // times the meridian's radius, and the loft is the meridian (its isocurve along v) turned: exactly, whatever the
     // loft's kind. Null otherwise.
     private static loftRevolution( curves : Array<NurbsCurveData>, s : NurbsSurfaceData ) : BrepOrigin | null {
-        const cs = Modify.unifyCurveKnotVectors( curves.map( c => Nodes.normalized( c ) ) );
-        const base = cs[0].controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3]] );
+        const cs = Modify.unifyCurveKnotVectors( curves.map( c => Nodes.normalized( c ) ) ), c0 = entry( cs, 0 );
+        const base = c0.controlPoints.map( (hp) : [number, number] => { const [x, y, , w] = homogeneous( hp ); return [x / w, y / w]; } );
         const rho0 = Math.max( ...base.map( p => Fdlibm.hypot( p[0], p[1] ) ) );
         if (!(rho0 > 0)) return null;
         for (const c of cs) {
             if (c.controlPoints.length != base.length) return null;
-            const p = c.controlPoints.map( hp => [hp[0] / hp[3], hp[1] / hp[3], hp[2] / hp[3]] );
-            const k = Math.max( ...p.map( q => Fdlibm.hypot( q[0], q[1] ) ) ) / rho0, tol = DESCRIBE_RELATIVE_TOL * (1 + k * rho0);
-            if (p.some( (q, i) => Math.abs( q[2] - p[0][2] ) > tol || Fdlibm.hypot( q[0] - k * base[i][0], q[1] - k * base[i][1] ) > tol
-                || Math.abs( c.controlPoints[i][3] - cs[0].controlPoints[i][3] ) > DESCRIBE_ZERO * Math.abs( cs[0].controlPoints[i][3] ) )) return null;
+            const p = c.controlPoints.map( (hp) : [number, number, number] => { const [x, y, z, w] = homogeneous( hp ); return [x / w, y / w, z / w]; } );
+            const k = Math.max( ...p.map( q => Fdlibm.hypot( q[0], q[1] ) ) ) / rho0, tol = DESCRIBE_RELATIVE_TOL * (1 + k * rho0), z0 = entry( p, 0 )[2];
+            const weight = (d : NurbsCurveData, i : number) : number => homogeneous( entry( d.controlPoints, i ) )[3];
+            if (p.some( (q, i) => Math.abs( q[2] - z0 ) > tol || Fdlibm.hypot( q[0] - k * entry( base, i )[0], q[1] - k * entry( base, i )[1] ) > tol
+                || Math.abs( weight( c, i ) - weight( c0, i ) ) > DESCRIBE_ZERO * Math.abs( weight( c0, i ) ) )) return null;
         }
         // the first section a circle about the axis: its points at one distance from it
-        const r = cs[0].knots, radii = Array.from( { length : 32 }, (_, i) => { const q = Eval.rationalCurvePoint( cs[0], r[0] + (r[r.length - 1] - r[0]) * i / 32 ); return Fdlibm.hypot( q[0], q[1] ); } );
+        const r = c0.knots, r0 = entry( r, 0 ), r1 = entry( r, r.length - 1 );
+        const radii = Array.from( { length : 32 }, (_, i) => { const [qx, qy] = xy( Eval.rationalCurvePoint( c0, r0 + (r1 - r0) * i / 32 ) ); return Fdlibm.hypot( qx, qy ); } );
         if (Math.max( ...radii ) - Math.min( ...radii ) > DESCRIBE_RELATIVE_TOL * rho0) return null;
-        const m = Make.surfaceIsocurve( s, s.knotsU[0], false );
-        const p0 = m.controlPoints[0], l = Fdlibm.hypot( p0[0], p0[1] ), dx = p0[0] / l, dy = p0[1] / l;
+        const m = Make.surfaceIsocurve( s, entry( s.knotsU, 0 ), false );
+        const [p0x, p0y] = xy( entry( m.controlPoints, 0 ) ), l = Fdlibm.hypot( p0x, p0y ), dx = p0x / l, dy = p0y / l;
         // the meridian in the (r, z) half-plane: r along the first point's direction (every point of it lies on that ray)
-        const meridian = new NurbsCurveData( m.degree, m.knots.slice(), m.controlPoints.map( hp => [hp[0] * dx + hp[1] * dy, hp[2], 0, hp[3]] ) );
-        const a = Eval.rationalCurvePoint( meridian, meridian.knots[0] ), b = Eval.rationalCurvePoint( meridian, meridian.knots[meridian.knots.length - 1] );
-        const line = (u : Array<number>, v : Array<number>) => new NurbsCurveData( 1, [0, 0, 1, 1], [[u[0], u[1], 0, 1], [v[0], v[1], 0, 1]] );
+        const meridian = new NurbsCurveData( m.degree, m.knots.slice(), m.controlPoints.map( hp => { const [x, y, z, w] = homogeneous( hp ); return [x * dx + y * dy, z, 0, w]; } ) );
+        const a = xy( Eval.rationalCurvePoint( meridian, entry( meridian.knots, 0 ) ) ), b = xy( Eval.rationalCurvePoint( meridian, entry( meridian.knots, meridian.knots.length - 1 ) ) );
+        const line = (u : [number, number], v : [number, number]) => new NurbsCurveData( 1, [0, 0, 1, 1], [[u[0], u[1], 0, 1], [v[0], v[1], 0, 1]] );
         return { kind : "revolve", height : 0, matrix : null, min : [0, 0, 0], max : [0, 0, 0], polygons : [], pieces : [
             { curve : line( [0, a[1]], [a[0], a[1]] ), name : "bottom" }, { curve : meridian, name : "side" }, { curve : line( [b[0], b[1]], [0, b[1]] ), name : "top" },
         ] };

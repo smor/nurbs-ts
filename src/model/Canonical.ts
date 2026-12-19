@@ -203,7 +203,7 @@ function packExtrusion( s : Extract<CanonicalShape, { kind : "extrusion" }> ) : 
 function packPolyhedron( s : Extract<CanonicalShape, { kind : "polyhedron" }> ) : Array<number> {
     const planes = s.faces.map( f => {
         // Newell's normal: the polygon's area vector, well defined for any planar polygon, convex or not
-        const n = [0, 0, 0], c = [0, 0, 0], m = f.points.length;
+        const n : Triple = [0, 0, 0], c : Triple = [0, 0, 0], m = f.points.length;
         f.points.forEach( (p, i) => {
             const q = at( f.points, (i + 1) % m );
             n[0] += (p[1] - q[1]) * (p[2] + q[2]); n[1] += (p[2] - q[2]) * (p[0] + q[0]); n[2] += (p[0] - q[0]) * (p[1] + q[1]);
@@ -215,11 +215,11 @@ function packPolyhedron( s : Extract<CanonicalShape, { kind : "polyhedron" }> ) 
         return { n : u, d : u[0] * c[0] + u[1] * c[1] + u[2] * c[2] };
     } );
     const all = s.faces.flatMap( f => f.points );
-    const size = Math.max( ...[0, 1, 2].map( k => Math.max( ...all.map( p => p[k] ) ) - Math.min( ...all.map( p => p[k] ) ) ) );
+    const size = Math.max( ...[0, 1, 2].map( k => Math.max( ...all.map( p => at( p, k ) ) ) - Math.min( ...all.map( p => at( p, k ) ) ) ) );
     const convex = planes.every( pl => all.every( p => pl.n[0] * p[0] + pl.n[1] * p[1] + pl.n[2] * p[2] - pl.d <= DESCRIBE_RELATIVE_TOL * size ) );
     const out = [s.faces.length, convex ? 1 : 0, 0, 0];
     s.faces.forEach( (f, i) => {
-        const pl = at( planes, i ), a = pl.n.map( Math.abs ), drop = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2;
+        const pl = at( planes, i ), a : Triple = [Math.abs( pl.n[0] ), Math.abs( pl.n[1] ), Math.abs( pl.n[2] )], drop = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2;
         out.push( pl.n[0], pl.n[1], pl.n[2], pl.d, f.points.length, drop, 0, 0 );
         const flat = f.points.flatMap( p => dropAxis( p, drop ) );
         if (flat.length % 4 != 0) flat.push( 0, 0 );
@@ -297,7 +297,11 @@ function packPieces( pieces : Array<{ curve : NurbsCurveData, name : string }>, 
 function revolutionPoint( v : ArrayLike<number>, b : number, s : number ) : Triple {
     const u = 1 - s, w = [u * u * u, 3 * s * u * u, 3 * s * s * u, s * s * s];
     const out : Triple = [0, 0, 0];
-    for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) out[k] += at( w, i ) * at( v, b + 3 * i + k );
+    for (let i = 0; i < 4; i++) {
+        out[0] += at( w, i ) * at( v, b + 3 * i );
+        out[1] += at( w, i ) * at( v, b + 3 * i + 1 );
+        out[2] += at( w, i ) * at( v, b + 3 * i + 2 );
+    }
     return out;
 }
 
@@ -369,16 +373,18 @@ function bezier3( v : ArrayLike<number>, b : number, s : number, rational : bool
     const p0 = P( 0 ), p1 = P( 1 ), p2 = P( 2 ), p3 = P( 3 ), u = 1 - s;
     const A = [0, 0, 0, 0], D = [0, 0, 0, 0], E = [0, 0, 0, 0];
     for (let k = 0; k < 4; k++) {
-        A[k] = u * u * u * p0[k] + 3 * s * u * u * p1[k] + 3 * s * s * u * p2[k] + s * s * s * p3[k];
-        D[k] = 3 * (u * u * (p1[k] - p0[k]) + 2 * s * u * (p2[k] - p1[k]) + s * s * (p3[k] - p2[k]));
-        E[k] = 6 * (u * (p2[k] - 2 * p1[k] + p0[k]) + s * (p3[k] - 2 * p2[k] + p1[k]));
+        const q0 = at( p0, k ), q1 = at( p1, k ), q2 = at( p2, k ), q3 = at( p3, k );
+        A[k] = u * u * u * q0 + 3 * s * u * u * q1 + 3 * s * s * u * q2 + s * s * s * q3;
+        D[k] = 3 * (u * u * (q1 - q0) + 2 * s * u * (q2 - q1) + s * s * (q3 - q2));
+        E[k] = 6 * (u * (q2 - 2 * q1 + q0) + s * (q3 - 2 * q2 + q1));
     }
     const w = at( A, 3 ), w1 = at( D, 3 ), w2 = at( E, 3 );
     const c : Triple = [0, 0, 0], d : Triple = [0, 0, 0], e : Triple = [0, 0, 0];
     for (let k = 0; k < 3; k++) {
-        c[k] = at( A, k ) / w;
-        d[k] = (at( D, k ) - c[k] * w1) / w;
-        e[k] = (at( E, k ) - 2 * d[k] * w1 - c[k] * w2) / w;
+        const ck = at( A, k ) / w, dk = (at( D, k ) - ck * w1) / w;
+        c[k] = ck;
+        d[k] = dk;
+        e[k] = (at( E, k ) - 2 * dk * w1 - ck * w2) / w;
     }
     return [c, d, e];
 }

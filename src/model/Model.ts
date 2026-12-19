@@ -257,6 +257,13 @@ export interface ModelVerdict {
 // a record's own entry, or undefined for a key it does not have ("constructor" included); its type says so, which an
 // index (typed as always there) does not
 const own = <T,>( rec : { readonly [key : string] : T }, key : string ) : T | undefined => Object.prototype.hasOwnProperty.call( rec, key ) ? rec[key] : undefined;
+// a list's entry that must be there (a control point's coordinate, a profile's point): a missing one is a fault of the
+// data, and is said
+function entry<T>( a : ArrayLike<T>, i : number ) : T {
+    const x : T | undefined = a[i];
+    if (x === undefined) throw new Error( "Model: an index past the end of a list" );
+    return x;
+}
 
 /**
  * Why a model could not be built, and where: the feature at fault (its id, `crank1/disc` inside a component instance)
@@ -411,13 +418,13 @@ export class Model {
                     const prof = f.profile.map( (p, k) => [num( p[0], `profile[${String( k )}]` ), num( p[1], `profile[${String( k )}]` )] as [number, number] );
                     prof.forEach( (p, k) => {
                         if (!(p[0] > 0)) throw new Error( "Model: a revolve's radii must be positive" );
-                        if (k > 0 && !(p[1] > prof[k - 1][1])) throw new Error( "Model: a revolve's heights must increase" );
+                        if (k > 0 && !(p[1] > entry( prof, k - 1 )[1])) throw new Error( "Model: a revolve's heights must increase" );
                     } );
                     if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
                     const circles = prof.map( p => Make.arc( [0, 0, p[1]], [1, 0, 0], [0, 1, 0], p[0], 0, 2 * Math.PI ) );
                     const loft = Make.loftedSurface( circles, Math.min( 3, circles.length - 1 ) );
-                    const meridian = new NurbsCurveData( loft.degreeV, loft.knotsV.slice(), loft.controlPoints[0].map( hp => [hp[0], hp[2], 0, hp[3]] ) );
-                    const first = prof[0], last = prof[prof.length - 1];
+                    const meridian = new NurbsCurveData( loft.degreeV, loft.knotsV.slice(), entry( loft.controlPoints, 0 ).map( hp => [entry( hp, 0 ), entry( hp, 2 ), 0, entry( hp, 3 )] ) );
+                    const first = entry( prof, 0 ), last = entry( prof, prof.length - 1 );
                     const line = (a : [number, number], b : [number, number]) => new NurbsCurveData( 1, [0, 0, 1, 1], [[a[0], a[1], 0, 1], [b[0], b[1], 0, 1]] );
                     return leaf( { kind : "revolution", pieces : [
                         { curve : line( [0, first[1]], [first[0], first[1]] ), name : "bottom" },
@@ -457,8 +464,8 @@ export class Model {
                     if ((profile.holes ?? []).length > 0) throw new Error( "Lathe: a revolved profile has no holes yet (revolve each hole and subtract it)" );
                     const pieces = Extrusion.pieces( profile.outer, "outer" );
                     let size = 0;
-                    for (const q of pieces) for (const hp of q.curve.controlPoints) size = Math.max( size, Math.abs( hp[0] / hp[3] ), Math.abs( hp[1] / hp[3] ) );
-                    const onAxis = (q : { curve : NurbsCurveData }) => q.curve.controlPoints.every( hp => Math.abs( hp[0] / hp[3] ) <= DESCRIBE_RELATIVE_TOL * (1 + size) );
+                    for (const q of pieces) for (const hp of q.curve.controlPoints) size = Math.max( size, Math.abs( entry( hp, 0 ) / entry( hp, 3 ) ), Math.abs( entry( hp, 1 ) / entry( hp, 3 ) ) );
+                    const onAxis = (q : { curve : NurbsCurveData }) => q.curve.controlPoints.every( hp => Math.abs( entry( hp, 0 ) / entry( hp, 3 ) ) <= DESCRIBE_RELATIVE_TOL * (1 + size) );
                     if (pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( "a revolved curve of degree above 3 has no formula for a preview yet", id );
                     return leaf( { kind : "revolution", pieces : pieces.filter( q => !onAxis( q ) ).map( q => ({ curve : q.curve, name : q.name }) ) } );
                 }
