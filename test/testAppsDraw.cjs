@@ -6,17 +6,30 @@ var chrome = require('./support/chrome.cjs');
 var budget = require('./support/budget.cjs');
 var pages = require('../packages/draw-three/test/support/pages.cjs');
 
-// The editor's real build draws as main's editor drew (#195, D-13): the editor is built from this tree (editor/build.mjs,
+// The editor's real build draws the part main's editor drew (#195, D-13): the editor is built from this tree (editor/build.mjs,
 // into a temporary folder), opened on the wall bracket and pictured as the check page pictures it
 // (scripts/check-page/screens.mjs `shoot`: a 1024 by 768 window, the 3D view alone); the frozen copy of main's drawing
 // (packages/draw-three/test/legacy/main.ts) draws the same output at the size of the editor's canvas, on the white the editor's view shows
-// behind its drawing. The pair must pass the owner's pixel rule (a), its differing count printed against the target of 0. The check
-// page compares every sample with main's real build; this spec keeps one of them in the gate.
+// behind its drawing. On main the pair passed the owner's pixel rule (a). The exact view spike (#614) draws the part by
+// casting rays into its operands' exact formulas instead of drawing its mesh: its colours and shading differ by design, and
+// its edges are not antialiased. What must hold is the part itself: the pixels it covers are main's, but for its outline (main's grid, which the
+// spike does not draw yet, is not the part).
 var ROOT = path.join(__dirname, '..');
 var BRACKET = 'wall-bracket-with-options-switches-a-component';
 var PAGE = '#ffffff';
 
-describe('the editor draws as main\'s editor drew (#195)', function () {
+/** The largest share of the part's pixels (on either picture) that may be covered by one picture only: the outline. */
+var MAX_OUTLINE_SHARE = 0.01;
+/** How much bluer than red a pixel is, at least, to be the part's (the part is drawn blue-grey; the white background and main's grey grid are not), in levels of 255. */
+var PART_TINT = 10;
+// the pixels a picture's part covers
+var coverage = function (im) {
+	var mask = new Uint8Array(im.width * im.height);
+	for (var j = 0; j < im.rgba.length; j += 4) if (im.rgba[j + 2] - im.rgba[j] >= PART_TINT) mask[j / 4] = 1;
+	return mask;
+};
+
+describe('the editor draws the part main\'s editor drew (#195, #614)', function () {
 	this.timeout(budget(600000));
 	var dir, png, screens;
 
@@ -28,7 +41,7 @@ describe('the editor draws as main\'s editor drew (#195)', function () {
 	});
 	after(function () { if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
 
-	it('draws the wall bracket within rule (a) of the frozen copy of main\'s drawing @slow', async function () {
+	it('draws the wall bracket over the pixels of the frozen copy of main\'s drawing, but for its outline @slow', async function () {
 		var shot = (await screens.shotsOf('editor', ROOT)).find(function (s) { return s.id == BRACKET; });
 		should.exist(shot, 'the editor\'s samples have the wall bracket');
 		// the same link, on this tree's build
@@ -55,15 +68,17 @@ describe('the editor draws as main\'s editor drew (#195)', function () {
 			var r = await p.send('Page.captureScreenshot', { format : 'png', clip : { x : 0, y : 0, width : CW, height : CH, scale : 1 } });
 			var frozen = png.decode(Buffer.from(r.data, 'base64'));
 			var whole = png.decode(app.png), editor = { width : CW, height : CH, rgba : whole.rgba.subarray(0, 4 * CW * CH) };
-			var rule = png.compareRule(frozen, editor);
+			var a = coverage(frozen), b = coverage(editor), both = 0, onlyMain = 0, onlyEditor = 0;
+			for (var k = 0; k < a.length; k++) { if (a[k] && b[k]) both++; else if (a[k]) onlyMain++; else if (b[k]) onlyEditor++; }
+			var share = (onlyMain + onlyEditor) / (both + onlyMain + onlyEditor);
 			if (process.env.DRAW_SPEC_OUT) {
 				fs.mkdirSync(process.env.DRAW_SPEC_OUT, { recursive : true });
 				fs.writeFileSync(path.join(process.env.DRAW_SPEC_OUT, 'editor-bracket.legacy.png'), png.encode(frozen));
 				fs.writeFileSync(path.join(process.env.DRAW_SPEC_OUT, 'editor-bracket.editor.png'), png.encode(editor));
-				fs.writeFileSync(path.join(process.env.DRAW_SPEC_OUT, 'editor-bracket.diff.png'), png.encode(rule.image));
 			}
-			console.log('      the editor\'s bracket: ' + rule.differing + ' differing pixels (target 0), rule (a) ' + (rule.pass ? 'passes' : 'fails: ' + rule.failing + ' failing'));
-			rule.pass.should.be.true();
+			console.log('      the editor\'s bracket: ' + both + ' pixels on both, ' + onlyMain + ' on main\'s only, ' + onlyEditor + ' on the editor\'s only (' + (100 * share).toFixed(2) + ' %, at most ' + 100 * MAX_OUTLINE_SHARE + ' %)');
+			(both + onlyMain).should.be.above(10000, 'main draws the bracket');
+			share.should.be.below(MAX_OUTLINE_SHARE);
 			await p.close();
 		} finally { await chrome.close(browser); }
 	});

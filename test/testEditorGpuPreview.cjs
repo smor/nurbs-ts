@@ -5,11 +5,11 @@ var childProcess = require('child_process');
 var chrome = require('./support/chrome.cjs');
 var budget = require('./support/budget.cjs');
 
-// The editor's GPU preview (#497, editor/gpuPreview.ts): the batten bracket rebuilds in seconds, so its sliders rebuild on
-// release. While a slider is dragged, the 3D view shows the part as the GPU resolves it from its operands, dimmed, with the
-// word "Preview" on the view and the readouts waiting, and no evaluation is sent; on release the exact build runs and
-// takes the preview off when its result arrives. The exact result is the same as the one an editor opened on the released
-// values builds, which never drew a preview. The editor is the one `npm run editor` builds, opened in headless Chrome
+// The editor's GPU preview (#497, editor/gpuPreview.ts), as the exact view spike (#614) draws it: the 3D view is always the
+// part as the GPU resolves it from its operands' exact formulas, settled or not, and never a mesh, in full colour (the spike
+// sets editor/gpuPreview.ts PREVIEW_DIM to 1). While a slider is dragged the preview follows it, the readout is busy and the
+// STL waits; on release the exact build runs, the readout rests when it is done, and no view mesh is asked for. The exact result is the same as the one an editor
+// opened on the released values builds. The editor is the one `npm run editor` builds, opened in headless Chrome
 // (SwiftShader) with no network; the pictures are the page's own, read with DevTools' screenshot.
 
 var ROOT = path.join(__dirname, '..');
@@ -25,17 +25,18 @@ var BACKGROUND_LEVELS = 8;
 /** The fewest pixels the part covers in the view, at the editor's framing of the bracket. */
 var MIN_COVERED = 2000;
 /**
- * The largest share of the preview's pixels that may fall off the exact part's, both at the same values and camera: the
- * pixels of the outline, where the exact part is drawn antialiased and the preview is not (docs/scene.md, "No antialiasing").
+ * The largest share of one picture's part pixels that may fall off another's, both at the same values and camera (a
+ * preview drawn after a drag against one drawn by a fresh editor): the pixels of the outline, where a ray grazes an edge.
  */
 var MAX_OFF_PART = 0.02;
 /**
  * The least spread between a pixel's largest and smallest channel for it to be the part's: the part is drawn tinted
- * (blue, and grey-blue when dimmed as a preview), while the ground grid and the background are neutral grey (spread 0).
- * The grid shows under the exact part but not under the preview, which covers the view, so the camera match reads the
- * part's tinted pixels only.
+ * (blue), while the background is neutral grey (spread 0).
  */
 var PART_SPREAD = 6;
+/** The most the volume the rays measure through the drawn part may be off the exact part's, in percent (the readout's "rays … % off"). */
+var MAX_RAYS_OFF = 1;
+
 /** How often the page is read while waiting for it, in ms. */
 var POLL_MS = 100;
 
@@ -80,7 +81,8 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		if (dir) fs.rmSync(dir, { recursive : true, force : true });
 	});
 
-	// the editor opened on a document, with the watcher; resolves once its first exact result of `value` has arrived
+	// the editor opened on a document, with the watcher; resolves once its first exact result of `value` has arrived and the
+	// page is at rest (the readout no longer busy)
 	var open = async function (doc, value) {
 		var p = await chrome.page(browser, 'about:blank');
 		await p.send('Emulation.setDeviceMetricsOverride', { width : WIDTH, height : HEIGHT, deviceScaleFactor : 1, mobile : false });
@@ -89,20 +91,31 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		await p.send('Page.navigate', { url : url.pathToFileURL(page).href + '#' + key + '=' + await encode(doc) });
 		p.state = function () { return p.value('JSON.parse(JSON.stringify(window.__gpu || null))'); };
 		p.exact = async function (v, after) { return waitFor(p, function (s) { return exactOf(s, v, after); }, 'the exact result at ' + NODE + ' = ' + v); };
+		p.rest = async function () {
+			var until = Date.now() + budget(240000);
+			// at rest once the readout is not busy and the preview's shader, compiled in the background, has drawn
+			for (var l = await looks(p); l.busy !== 'false' || l.canvas !== 'block'; l = await looks(p)) {
+				if (Date.now() > until) throw new Error('timed out waiting for the page to rest: ' + JSON.stringify(l) + ' ' + await p.value('document.querySelector(".readout").innerText'));
+				await sleep(POLL_MS);
+			}
+			// (the preview's full-colour picture is drawn in the frames after)
+			await p.value('new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+		};
 		await p.exact(value, 0);
+		await p.rest();
 		return p;
 	};
-	// the last result of an evaluation of `value` sent after seq `after`, once it is the newest request's and its view mesh arrived
+	// the result of the newest evaluation, once it is of `value` and sent after seq `after`
 	var exactOf = function (s, value, after) {
 		if (s === null || s.posted.length === 0) return null;
 		var last = s.posted[s.posted.length - 1];
 		if (last.value !== value || last.seq <= after) return null;
 		var result = s.replies.filter(function (r) { return r.kind === 'result' && r.seq === last.seq; })[0];
-		var refine = s.replies.filter(function (r) { return r.kind === 'refine' && r.seq === last.seq; })[0];
-		if (result === undefined || (result.ok && refine === undefined)) return null;
-		return { seq : last.seq, ok : result.ok, error : result.error, fingerprint : result.fingerprint, volume : result.volume, faces : result.faces, verdict : result.verdict,
-			ms : result.ms, view : refine === undefined ? null : refine.fingerprint, previewAtRefine : refine === undefined ? null : refine.preview };
+		if (result === undefined) return null;
+		return { seq : last.seq, ok : result.ok, error : result.error, fingerprint : result.fingerprint, volume : result.volume, faces : result.faces, verdict : result.verdict, ms : result.ms };
 	};
+	// the view meshes asked for and received: none, the view is drawn by rays
+	var refines = function (s) { return s.replies.filter(function (r) { return r.kind === 'refine'; }).length; };
 	var waitFor = async function (p, test, what) {
 		var until = Date.now() + budget(240000);
 		for (;;) {
@@ -132,12 +145,12 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		}
 		return { drawn : drawn, mask : mask, part : part, rgba : im.rgba, width : im.width, height : im.height };
 	};
-	// what the page shows round the view: the word on it, the readouts, the hint and the preview's canvas
+	// what the page shows round the view: a word on it, the preview's canvas, the readout and the STL button
 	var looks = function (p) {
 		return p.value('(() => { const badge = document.querySelector(".view3d .gpu-badge"), c = document.querySelector(".view3d canvas.gpu-preview"), ro = document.querySelector(".readout");\n' +
-			'return { badge : badge ? badge.textContent : null, canvas : c ? getComputedStyle(c).display : null, waiting : ro.classList.contains("waiting"), busy : ro.getAttribute("aria-busy"),\n' +
-			'  wait : (document.querySelector(".gpu-wait") || {}).textContent || null, hint : (document.querySelector(".hold-hint") || {}).textContent || null,\n' +
-			'  verdict : !!document.querySelector(".readout .verdict-line"), opacity : document.querySelector(".readout .verdict-line") ? getComputedStyle(document.querySelector(".readout .verdict-line")).opacity : null,\n' +
+			'const rays = /rays (-?[0-9.]+) % off the exact volume/.exec(ro.innerText);\n' +
+			'return { badge : badge ? badge.textContent : null, canvas : c ? getComputedStyle(c).display : null, busy : ro.getAttribute("aria-busy"),\n' +
+			'  verdict : !!document.querySelector(".readout .verdict-line"), rays : rays ? Number(rays[1]) : null,\n' +
 			'  stl : [...document.querySelectorAll(".toolbar button")].find(b => b.textContent === "STL").disabled }; })()');
 	};
 	// the slider of the dragged node in the Customize panel, driven as a pointer drives it: down, values, up; a value set
@@ -148,128 +161,118 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 			'r.dispatchEvent(new Event("input", { bubbles : true })); return new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(document.getElementById("p-' + NODE + '-value-panel").value)))); })()');
 	};
 
-	it('draws the preview dimmed with "Preview" and waiting readouts while the slider moves, sends no evaluation, and the exact result replaces it on release, the same as one built with no preview @slow', async function () {
-		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, DOC), 'utf8'));
-		var p = await open(doc, doc.nodes[NODE].in.value);
-		var before = await p.state(), first = before.posted[before.posted.length - 1].seq;
-		var still = await looks(p);
-		should(still.badge).equal(null, 'no "Preview" before the drag');
-		still.waiting.should.be.false();
-		var exactPicture = await covered(p);
+	// a picture's part pixels against another's, both ways: on both, on the first only, on the second only; `share` is the
+	// pixels on one only over the union of the two
+	var match = function (a, b) {
+		var on = 0, off = 0, missed = 0;
+		for (var k = 0; k < a.part.length; k++) {
+			if (a.part[k]) { if (b.part[k]) on++; else off++; }
+			else if (b.part[k]) missed++;
+		}
+		return { on : on, off : off, missed : missed, share : (off + missed) / (on + off + missed), says : off + ' pixels on the first only and ' + missed + ' on the second only, of ' + (on + off + missed) };
+	};
+	var down = function (p) { return p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))'); };
+	var up = function (p) { return p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true }))'); };
 
-		// the drag: rebuilds wait for the release (the bracket's first build took far over the 250 ms of live rebuilds)
+	it('always draws the part by rays, busy while the slider moves and its build runs, and once built its exact result the same as one built with no drag @slow', async function () {
+		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, DOC), 'utf8')), from = doc.nodes[NODE].in.value, to = DRAG[DRAG.length - 1];
+		var p = await open(doc, from);
+		var before = await p.state(), first = before.posted[before.posted.length - 1].seq;
+		// at rest: the preview is the view, in full colour, with no word on it, and its rays measure the exact volume
+		var still = await looks(p);
+		should(still.badge).equal(null, 'no word on the view');
+		should(still.canvas).equal('block', 'the preview is the view at rest too');
+		still.busy.should.equal('false');
+		still.stl.should.be.false();
+		still.verdict.should.be.true();
+		should.exist(still.rays, 'the readout compares the rays\' volume with the exact one');
+		Math.abs(still.rays).should.be.below(MAX_RAYS_OFF);
+		var settled = await covered(p);
+		settled.drawn.should.be.above(MIN_COVERED);
+
 		var range = await p.value('(() => { const r = ' + slider + '; return { min : +r.min, max : +r.max }; })()');
 		DRAG.forEach(function (v) { v.should.be.within(range.min, range.max); });
-		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))');
-		// at the value the exact part was built at, the preview lands on the part's own pixels: the camera is the view's
-		// (the part's tinted pixels, PART_SPREAD: the grid shows round the exact part, not round the preview)
-		(await set(p, doc.nodes[NODE].in.value)).should.equal(String(doc.nodes[NODE].in.value));
-		var same = await covered(p);
-		// (the word "Preview" lies over the view: its box is left out)
-		var word = await p.value('(() => { const v = document.querySelector(".view3d .viewport").getBoundingClientRect(), b = document.querySelector(".view3d .gpu-badge").getBoundingClientRect();\n' +
-			'return { x0 : Math.floor(b.left - v.left), y0 : Math.floor(b.top - v.top), x1 : Math.ceil(b.right - v.left), y1 : Math.ceil(b.bottom - v.top) }; })()');
-		// a preview's part pixels against an exact picture's, both ways: on both, on the preview only, on the exact part only;
-		// `share` is the preview's off and missed pixels over the union of the two
-		var match = function (preview, exactOne) {
-			var on = 0, off = 0, missed = 0;
-			for (var k = 0; k < preview.part.length; k++) {
-				var x = k % preview.width, y = Math.floor(k / preview.width);
-				if (x >= word.x0 && x < word.x1 && y >= word.y0 && y < word.y1) continue;
-				if (preview.part[k]) { if (exactOne.part[k]) on++; else off++; }
-				else if (exactOne.part[k]) missed++;
-			}
-			return { on : on, off : off, missed : missed, share : (off + missed) / (on + off + missed), says : off + ' preview pixels off the exact part and ' + missed + ' exact-part pixels not covered, of ' + (on + off + missed) };
-		};
-		var at80 = match(same, exactPicture);
-		(at80.on + at80.off).should.be.above(MIN_COVERED);
-		at80.share.should.be.below(MAX_OFF_PART, at80.says);
+		await down(p);
+		// at the value the part was built at, nothing waits for a build: the preview is the settled one
+		(await set(p, from)).should.equal(String(from));
+		var same = await covered(p), at = match(same, settled);
+		at.share.should.be.below(MAX_OFF_PART, at.says);
 		var seen = [];
 		for (var i = 0; i < DRAG.length; i++) {
 			(await set(p, DRAG[i])).should.equal(String(DRAG[i]));
-			var l = await looks(p), pic = await covered(p);
-			seen.push({ looks : l, drawn : pic.drawn });
+			seen.push({ looks : await looks(p), drawn : (await covered(p)).drawn });
 		}
 		var during = await p.state();
 		during.posted.length.should.equal(before.posted.length, 'no evaluation was sent while the slider moved');
 		seen.forEach(function (s, k) {
 			var at = NODE + ' = ' + DRAG[k];
-			should(s.looks.hint).match(/^Release to rebuild/, at + ': rebuilds wait for the release');
-			should(s.looks.badge).equal('Preview', at + ': the word on the view');
-			should(s.looks.canvas).equal('block', at + ': the preview is drawn over the view');
-			s.looks.waiting.should.be.true(at + ': the readouts wait');
-			s.looks.busy.should.equal('true');
-			Number(s.looks.opacity).should.be.below(0.5, at + ': the last exact part\'s verdict and volume are dimmed');
-			should(s.looks.wait).match(/wait for the exact part/);
-			s.looks.stl.should.be.true(at + ': no STL of a preview');
+			should(s.looks.badge).equal(null, at + ': no word on the view');
+			should(s.looks.canvas).equal('block', at + ': the preview is drawn');
+			s.looks.busy.should.equal('true', at + ': the readout is busy');
+			s.looks.stl.should.be.true(at + ': no STL of a part not built');
 			s.drawn.should.be.above(MIN_COVERED, at + ': the part covers pixels of the view');
 		});
-		// the preview follows the slider: the picture at 90 mm is not the exact part's picture at 80 mm
-		var last = await covered(p), differ = 0;
-		for (var j = 0; j < last.rgba.length; j += 4) if (last.rgba[j] !== exactPicture.rgba[j] || last.rgba[j + 1] !== exactPicture.rgba[j + 1] || last.rgba[j + 2] !== exactPicture.rgba[j + 2]) differ++;
-		differ.should.be.above(MIN_COVERED, 'the preview at ' + DRAG[DRAG.length - 1] + ' mm differs from the exact part at ' + doc.nodes[NODE].in.value + ' mm');
+		// the preview follows the slider: its part at 90 mm is plainly off the part at 80 mm
+		var last = await covered(p), moved = match(last, settled);
+		moved.share.should.be.above(MAX_OFF_PART, 'the preview at ' + to + ' mm against the part at ' + from + ' mm: ' + moved.says);
 
-		// the release: the exact build of the last value runs, and its result takes the preview off
-		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true }))');
-		var exact = await p.exact(DRAG[DRAG.length - 1], first);
+		// the release: the exact build of the last value runs; once done, the readout rests and the preview is in full colour
+		await up(p);
+		var exact = await p.exact(to, first);
 		exact.ok.should.be.true(String(exact.error));
-		// the analysis mesh is never shown on its own: the preview still stood over the view when the view mesh arrived
-		should(exact.previewAtRefine).equal('block', 'the preview stays on until the view mesh');
-		// (React draws the result's state in the frames after the reply)
-		await p.value('new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+		await p.rest();
 		var after = await looks(p);
-		should(after.badge).equal(null, '"Preview" is gone');
-		should(after.canvas).equal('none', 'the preview is off the view');
-		after.waiting.should.be.false('the readouts are back');
-		should(after.wait).equal(null);
+		should(after.badge).equal(null);
+		should(after.canvas).equal('block', 'the preview stays the view');
 		after.verdict.should.be.true();
-		Number(after.opacity).should.equal(1);
 		after.stl.should.be.false();
-		should(after.hint).equal(null);
+		should.exist(after.rays);
+		Math.abs(after.rays).should.be.below(MAX_RAYS_OFF, 'the rays measure the exact part built at ' + to + ' mm');
 		var shown = await covered(p);
-		shown.drawn.should.be.above(MIN_COVERED, 'the exact part is drawn');
-		// the preview drew the dragged dimension: at the last value it lies on the exact part built at that value, both
-		// ways, and plainly off the exact part at the value the drag began from (the shapes, not the dimming, differ)
-		var at90 = match(last, shown), from80 = match(last, exactPicture);
-		at90.share.should.be.below(MAX_OFF_PART, 'the preview at ' + DRAG[DRAG.length - 1] + ' mm against the exact part at that value: ' + at90.says);
-		from80.share.should.be.above(MAX_OFF_PART, 'the preview at ' + DRAG[DRAG.length - 1] + ' mm against the exact part at ' + doc.nodes[NODE].in.value + ' mm: ' + from80.says);
+		match(shown, last).share.should.be.below(MAX_OFF_PART, 'the part built is the part the preview drew while dragged');
+		refines(await p.state()).should.equal(0, 'no view mesh asked for');
 		await p.close();
 
-		// the same values built by an editor that never drew a preview
+		// the same values opened by an editor that never saw the drag: the same exact result (not the same picture: a document
+		// opened is framed to its part, while a drag keeps the camera where it was)
 		var released = JSON.parse(JSON.stringify(doc));
-		released.nodes[NODE].in.value = DRAG[DRAG.length - 1];
-		var q = await open(released, DRAG[DRAG.length - 1]);
-		var plain = exactOf(await q.state(), DRAG[DRAG.length - 1], 0);
+		released.nodes[NODE].in.value = to;
+		var q = await open(released, to);
+		var plain = exactOf(await q.state(), to, 0);
+		refines(await q.state()).should.equal(0);
 		await q.close();
-		should.exist(exact.fingerprint);
-		should.exist(exact.view);
-		({ fingerprint : exact.fingerprint, view : exact.view, volume : exact.volume, faces : exact.faces, verdict : exact.verdict })
-			.should.eql({ fingerprint : plain.fingerprint, view : plain.view, volume : plain.volume, faces : plain.faces, verdict : plain.verdict });
+		// (no scene's fingerprint: the fingerprint names a scene's mesh, which the spike's builds no longer send)
+		should(exact.fingerprint).equal(null);
+		should.exist(exact.volume);
+		({ volume : exact.volume, faces : exact.faces, verdict : exact.verdict }).should.eql({ volume : plain.volume, faces : plain.faces, verdict : plain.verdict });
 	});
 
-	it('draws the preview on a part that rebuilds quickly too, and goes from it straight to the view mesh on release @slow', async function () {
+	it('draws the preview on a part that rebuilds quickly too, and asks for no view mesh on release @slow', async function () {
 		// a plate whose length is L: it rebuilds in far under the 120 ms that once made a drag rebuild live
 		var doc = { version : 2, meta : { name : 'plate' }, nodes : { L : { type : 'number', in : { value : 40 }, label : 'Length' },
 			plate : { type : 'freeform/prism', in : { height : 5, outline : '0, 0; L, 0; L, 20; 0, 20' } } }, outputs : { plate : '@plate' }, view : { show : 'plate' } };
 		var p = await open(doc, 40);
 		var before = await p.state(), first = before.posted[before.posted.length - 1].seq;
 		exactOf(before, 40, 0).ms.should.be.below(120, 'the plate rebuilds quickly');
-		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))');
+		var settled = await covered(p);
+		await down(p);
 		(await set(p, 44)).should.equal('44');
 		(await set(p, 48)).should.equal('48');
 		var l = await looks(p);
-		should(l.badge).equal('Preview', 'the word on the view while the quick slider moves');
-		should(l.canvas).equal('block', 'the preview is drawn over the view');
-		should(l.hint).match(/^Release to rebuild/);
-		(await p.state()).posted.length.should.equal(before.posted.length, 'no evaluation was sent while the slider moved');
-		await p.value('(' + slider + ').dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true }))');
+		should(l.badge).equal(null);
+		should(l.canvas).equal('block', 'the preview is drawn while the quick slider moves');
+		l.busy.should.equal('true');
+		var moved = await covered(p);
+		match(moved, settled).share.should.be.above(MAX_OFF_PART, 'the plate grew');
+		await up(p);
 		var exact = await p.exact(48, first);
 		exact.ok.should.be.true(String(exact.error));
-		should(exact.previewAtRefine).equal('block', 'the analysis mesh is never shown on its own');
-		await p.value('new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+		await p.rest();
 		var after = await looks(p);
-		should(after.badge).equal(null, '"Preview" is gone');
-		should(after.canvas).equal('none', 'the preview is off the view');
-		(await covered(p)).drawn.should.be.above(MIN_COVERED / 4, 'the exact plate is drawn');
+		should(after.canvas).equal('block');
+		Math.abs(after.rays).should.be.below(MAX_RAYS_OFF, 'the rays measure the exact plate');
+		(await covered(p)).drawn.should.be.above(MIN_COVERED / 4, 'the plate is drawn');
+		refines(await p.state()).should.equal(0, 'no view mesh asked for');
 		await p.close();
 	});
 });

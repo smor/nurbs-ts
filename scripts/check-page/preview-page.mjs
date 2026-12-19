@@ -3,19 +3,19 @@
 // Two parts, either of which may be absent:
 //   * the pictures: for each setting, the preview and the exact part drawn from the same camera by
 //     test/testPreviewDraw.cjs (PREVIEW_SPEC_OUT), with the pixels that differ in red on the exact part, and their counts;
-//   * the live panel: a document's part drawn by `createPreview` (WebGL 2) from the plan of its preview tree, with one
-//     slider per number input. A change computes the tree and the plan (`Graph.previewTree`, `PreviewPlans.plan`: no
-//     solid is built and no Boolean is run) and hands the plan to the drawing; nothing else is rebuilt, and the exact part
-//     is never built on this page. The panel shows what each change cost and how far apart the frames are.
+//   * the live panel: a document's part drawn by `createRayPreview` (WebGL 2, the editor's ray caster: each operand from
+//     its formula, with no mesh) from the plan of its preview tree, with one slider per number input. A change computes
+//     the tree and the plan (`Graph.previewTree`, `PreviewPlans.plan` with `trace`: no solid is built and no Boolean is
+//     run) and hands the plan to the drawing; nothing else is rebuilt, and the exact part is never built on this page.
+//     The panel shows what each change cost and how far apart the frames are.
 //
-// The band's data holds the document as it is in the repository and no mesh: the operands' display meshes are made in the
-// browser. Every value from the document is set as text.
+// The band's data holds the document as it is in the repository and no mesh. Every value from the document is set as text.
 import { Graph, PreviewPlans } from '../../dist/index.js';
-import { createPreview } from '../../packages/draw-three/src/Preview.ts';
+import { createRayPreview } from '../../packages/draw-three/src/RayPreview.ts';
 import { inputsOf, withValues } from './configurator-page.mjs';
 import { format, snap } from '../../editor/controls/math.ts';
 
-/** How far a prism's display mesh may be from its arcs, in mm: the tolerance the pictures' spec draws at. */
+/** The plan's tolerance, in mm, as the pictures' spec makes its plans (the ray caster draws the arcs themselves). */
 const TOLERANCE = 0.01;
 /** How much of the part's colour the preview keeps (`PreviewOptions.dim`): dimmed, so that it is not taken for the exact part. */
 const DIM = 0.6;
@@ -39,12 +39,39 @@ export function bodyLeaves(form) {
 	return form.of.flatMap(bodyLeaves);
 }
 
-/** The centre and the radius of the box round a plan's body operands as they are placed (`bodyLeaves` of the tree's form). */
-export function frameOf(plan, form) {
+/**
+ * The points whose box holds a shape, in its own frame (no mesh: a ray caster's plan has none): a box's corners, a
+ * cylinder's ends grown by its radius, a prism's outline at its two heights, and for the shapes made of NURBS curves their
+ * control points (a curve with positive weights stays within them), turned or swept as the shape is.
+ */
+function hullOf(s) {
+	const corners = (lo, hi) => { const out = []; for (let c = 0; c < 8; c++) out.push([ c & 1 ? hi[0] : lo[0], c & 2 ? hi[1] : lo[1], c & 4 ? hi[2] : lo[2] ]); return out; };
+	const xy = pieces => pieces.flatMap(q => q.curve.controlPoints.map(h => [ h[0] / h[3], h[1] / h[3] ]));
+	switch (s.kind) {
+		case 'box': return corners(s.min, s.max);
+		case 'cylinder': return corners([ 0, 1, 2 ].map(i => Math.min(s.from[i], s.to[i]) - s.radius), [ 0, 1, 2 ].map(i => Math.max(s.from[i], s.to[i]) + s.radius));
+		case 'cone': { const r = Math.max(s.radius, s.top); return corners([ -r, -r, 0 ], [ r, r, s.height ]); }
+		case 'prism': return s.outline.flatMap(p => [ [ p[0], p[1], 0 ], [ p[0], p[1], s.height ] ]);
+		case 'revolution': { const m = xy(s.pieces), r = Math.max(...m.map(p => Math.abs(p[0]))); return corners([ -r, -r, Math.min(...m.map(p => p[1])) ], [ r, r, Math.max(...m.map(p => p[1])) ]); }
+		case 'extrusion': return xy(s.pieces).flatMap(p => [ [ p[0], p[1], s.z0 ], [ p[0], p[1], s.z1 ] ]);
+		case 'tube': {
+			const pts = s.spine.controlPoints.map(h => [ h[0] / h[3], h[1] / h[3], h[2] / h[3] ]);
+			return corners([ 0, 1, 2 ].map(i => Math.min(...pts.map(p => p[i])) - s.radius), [ 0, 1, 2 ].map(i => Math.max(...pts.map(p => p[i])) + s.radius));
+		}
+		case 'polyhedron': return s.faces.flatMap(f => f.points);
+		default: throw new Error('the check page knows no box for a ' + s.kind);
+	}
+}
+
+/** The centre and the radius of the box round a preview tree's body operands as they are placed (`bodyLeaves` of its form). */
+export function frameOf(tree) {
 	const lo = [ Infinity, Infinity, Infinity ], hi = [ -Infinity, -Infinity, -Infinity ];
-	for (const j of bodyLeaves(form)) {
-		const v = PreviewPlans.vertices(plan.leaves[j]);
-		for (let i = 0; i < v.length; i++) { lo[i % 3] = Math.min(lo[i % 3], v[i]); hi[i % 3] = Math.max(hi[i % 3], v[i]); }
+	for (const j of bodyLeaves(tree.form)) {
+		const m = tree.leaves[j].matrix;
+		for (const p of hullOf(tree.leaves[j].shape)) for (let i = 0; i < 3; i++) {
+			const v = m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3];
+			lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v);
+		}
 	}
 	return { center: [ 0, 1, 2 ].map(k => (lo[k] + hi[k]) / 2), radius: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 };
 }
@@ -117,14 +144,14 @@ export function start(P) {
 	const L = P.live;
 	if (!L) { $('pv-live-block').hidden = true; return null; }
 	const status = $('pv-status'), read = $('pv-read'), panel = $('pv-inputs'), box = $('pv-view'), canvas = el('canvas');
-	$('pv-live-lead').textContent = 'Drag a slider: the picture below is drawn by your device\'s GPU from the part\'s operands (' + L.name + ', output "' + L.output + '", ' + L.file + ' at ' + L.commit.short
+	$('pv-live-lead').textContent = 'Drag a slider: the picture below is drawn by your device\'s GPU from the part\'s operands, one ray per pixel against their exact formulas (' + L.name + ', output "' + L.output + '", ' + L.file + ' at ' + L.commit.short
 		+ '). Each change computes the operands\' places and sizes and nothing else: no solid is built, no Boolean is run, and the exact part is not built on this page. Drag the picture to turn it.';
 	box.prepend(canvas);
 	const graph = new Graph(), inputs = inputsOf(L.doc), values = {};
 	for (const i of inputs) values[i.id] = i.value;
 	let view;
 	try {
-		view = createPreview(canvas, { maxPixelRatio: 2, fov: FOV, color: '#8fa7bf', background: '#ffffff', dim: DIM });
+		view = createRayPreview(canvas, { maxPixelRatio: 2, fov: FOV, color: '#8fa7bf', background: '#ffffff', dim: DIM });
 	} catch (e) {
 		// the sliders are still shown, greyed, so that the reader sees what the panel would do, and why it cannot here
 		status.textContent = 'This browser gave no WebGL 2 context, so the live preview cannot draw here (' + (e && e.message ? e.message : e) + '). Open this page in a browser that has WebGL 2 (Chrome, Safari or Firefox opened directly, outside an app). The pictures above still hold.';
@@ -136,7 +163,7 @@ export function start(P) {
 		return null;
 	}
 	const cam = { yaw: -2.4, pitch: 0.6, center: [ 0, 0, 0 ], radius: 50 };
-	let plan = null, dirty = true, fitted = false, lastFrame = null, dragging = false, changes = 0;
+	let plan = null, operands = 0, dirty = true, fitted = false, lastFrame = null, dragging = false, changes = 0;
 	const last = { cost: null, tree: 0, plan: 0, draw: 0, error: null };
 	const intervals = [], totals = [];
 
@@ -157,12 +184,13 @@ export function start(P) {
 			return;
 		}
 		const t1 = performance.now();
-		const next = PreviewPlans.plan(tree, { tolerance: TOLERANCE, previous: plan === null ? undefined : plan, maxVectors: view.uniformVectors() - 24 });
+		const next = PreviewPlans.plan(tree, { tolerance: TOLERANCE, previous: plan === null ? undefined : plan, maxVectors: view.uniformVectors() - 24, trace: true });
 		if (next.unsupported != null) { last.error = 'No preview at these values: ' + next.unsupported; return; }
 		const t2 = performance.now();
 		last.cost = view.update(next);
 		plan = next;
-		if (!fitted) { const f = frameOf(plan, tree.form); cam.center = f.center; cam.radius = f.radius; fitted = true; }
+		operands = tree.leaves.length;
+		if (!fitted) { const f = frameOf(tree); cam.center = f.center; cam.radius = f.radius; fitted = true; }
 		place();
 		view.render();
 		const t3 = performance.now();
@@ -181,7 +209,7 @@ export function start(P) {
 		row('It took', ms(last.tree + last.plan + last.draw) + ' on this device: ' + ms(last.tree) + ' for the operands, ' + ms(last.plan) + ' for the plan, ' + ms(last.draw) + ' to hand it to the GPU');
 		row('Median of the last ' + totals.length + ' changes', ms(median(totals)));
 		row('Frames while dragging', intervals.length < 2 ? 'drag a slider to measure' : ms(median(intervals)) + ' apart (median of ' + intervals.length + '; ' + (1000 / median(intervals)).toFixed(0) + ' frames a second)');
-		row('Operands', String(plan.leaves.length) + ', decided per pixel by formula');
+		row('Operands', String(operands) + ', each ray crossed with their formulas');
 	};
 	const frame = now => {
 		if (dirty) {
@@ -228,7 +256,7 @@ export function start(P) {
 		/** The inputs, as the sliders have them. */
 		inputs: () => inputs.map(i => ({ id: i.id, value: values[i.id], min: i.range.min, max: i.range.max, step: i.range.step })),
 		/** How many changes were drawn, what the last one cost, its error if it had one, and the frame intervals measured. */
-		state: () => ({ changes, cost: last.cost, error: last.error, ms: last.tree + last.plan + last.draw, intervals: intervals.length, operands: plan === null ? 0 : plan.leaves.length, pending: dirty }),
+		state: () => ({ changes, cost: last.cost, error: last.error, ms: last.tree + last.plan + last.draw, intervals: intervals.length, operands, pending: dirty }),
 		/** A data picture of the preview as it stands (`Preview.image`): its size and how many pixels the part covers. */
 		covered: () => { const im = view.image('leaf'); let n = 0; for (let k = 3; k < im.data.length; k += 4) if (im.data[k] > 0) n++; return { width: im.width, height: im.height, covered: n }; },
 	};

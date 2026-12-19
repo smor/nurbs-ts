@@ -7,9 +7,9 @@ var hash = require('./support/meshHash.cjs');
 
 // The GPU preview's data (#497): Model.previewTree gives a part's operands and its Boolean expression as a structure,
 // Canonical decides membership of each operand by formula, and PreviewPlans writes what a drawing needs. Here, in Node:
-// the formulas against the exact operands, the kept fragments against the exact part (the software reference of the
-// shader's rule, cast along rays), and that asking for a preview leaves the exact result as it was. The drawing itself
-// is tested in Chrome by test/testPreviewDraw.cjs.
+// the formulas against the exact operands, the crossings the ray caster keeps against the exact part (the software
+// reference of its rule, cast along rays), and that asking for a preview leaves the exact result as it was. The drawing
+// itself is tested in Chrome by test/testPreviewDraw.cjs.
 
 var ROOT = path.join(__dirname, '..');
 var V = lib.Vec;
@@ -26,6 +26,24 @@ var num = function (v) { return v; }, point = function (p) { return p; };
 // each other's distance are taken as equally near (the closest point is on the edge they share, found from either face
 // to Newton's precision), and the rule of the edges above decides.
 var BOUNDARY = 1e-9, TIE = 1e-9;
+// The band a shape's formula is exact outside of, in mm: BOUNDARY for the shapes decided in closed form (a box, a
+// cylinder, a prism). A revolution (the catalogue's cone, since the exact view's experiment) is decided by bisection
+// (`Canonical`'s regionInside: each generatrix segment searched in 16 pieces, then 24 halvings, the float32 shader's own
+// precision, which the software reference keeps): its crossing is known to 2^-28 of the segment's parameter, which moves
+// the point along the segment by at most |C'| 2^-28, and |C'| <= 3 times the longest leg of its control polygon <= 3
+// times the polygon's length. Waived with that reason: a point within that band of the exact boundary is not counted,
+// and the points near the boundary are drawn from 100 times the band outward, as they are from 100 times BOUNDARY.
+// (Seen 2026-12-19: points 2e-9 to 6e-9 from the pointed cone's flank were classified from the wrong side.)
+var bandOf = function (shape) {
+	if (shape.kind != 'revolution') return BOUNDARY;
+	var longest = 0;
+	shape.pieces.forEach(function (q) {
+		var pts = q.curve.controlPoints.map(function (h) { return [h[0] / h[3], h[1] / h[3]]; }), length = 0;
+		for (var i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+		longest = Math.max(longest, length);
+	});
+	return Math.max(BOUNDARY, 3 * longest * Math.pow(2, -28));
+};
 var normalAt = function (f, uv) {
 	var d = lib.Eval.rationalSurfaceDerivatives(f.surface, uv[0], uv[1], 1);
 	var n = V.cross(d[1][0], d[0][1]);
@@ -88,7 +106,8 @@ var closest = function (f, p) {
 	}
 	var k = lib.Analyze.rationalSurfaceClosestParam(f.surface, p);
 	var qa = lib.Eval.rationalSurfacePoint(f.surface, uv[0], uv[1]), qb = lib.Eval.rationalSurfacePoint(f.surface, k[0], k[1]);
-	return V.dist(p, qa) <= V.dist(p, qb) ? { uv : uv, q : qa } : { uv : k, q : qb };
+	// (the kernel's search can also give no number at all, near the pole of a cap's patch: the test's own is kept then)
+	return !(V.dist(p, qb) < V.dist(p, qa)) ? { uv : uv, q : qa } : { uv : k, q : qb };
 };
 var nearest = function (faces, p) {
 	var all = faces.map(function (f) {
@@ -115,35 +134,81 @@ var exact = function (solid, shape) {
 	};
 };
 
-// 10,000 points for a shape: half spread through its box grown by a fifth, half near its boundary (a point of its display
-// mesh moved along a drawn direction by a distance drawn between 1e-7 and 0.1 mm, on a logarithmic scale, either way)
-var pointsFor = function (shape, seed) {
-	var plan = lib.PreviewPlans.plan({ leaves : [ { name : 'a', shape : shape, matrix : lib.Canonical.IDENTITY } ], form : 0 }, { tolerance : 0.001 });
-	var leaf = plan.leaves[0], v = lib.PreviewPlans.vertices(leaf), idx = leaf.mesh.indices;
+// Points on or near an operand's boundary, placed by `matrix` (its leaf's map to the model's frame): `lo` and `hi`, the
+// box of its drawn boundary, and `at(seed, k)`, a point of that boundary drawn from (seed, k). Where the operand has a
+// display mesh (a box, a cylinder, a prism), a point of that mesh as the preview draws it; where it has none (a
+// revolution, a tube, an extrusion, a polyhedron: only the ray caster draws them, `Canonical.meshRefusal`), a point of the
+// exact solid's own faces: a triangle of a face's tessellation, a point of it in the face's parameters, and the face's
+// NURBS surface evaluated there (on the exact boundary, not on a chord of it).
+var boundaryOf = function (shape, matrix, solid, tolerance) {
 	var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-	for (var i = 0; i < v.length; i++) { lo[i % 3] = Math.min(lo[i % 3], v[i]); hi[i % 3] = Math.max(hi[i % 3], v[i]); }
+	var grow = function (q) { for (var c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], q[c]); hi[c] = Math.max(hi[c], q[c]); } };
+	if (lib.Canonical.meshRefusal(shape, tolerance) == null) {
+		var plan = lib.PreviewPlans.plan({ leaves : [ { name : 'a', shape : shape, matrix : matrix } ], form : 0 }, { tolerance : tolerance });
+		var leaf = plan.leaves[0], v = lib.PreviewPlans.vertices(leaf), idx = leaf.mesh.indices;
+		for (var i = 0; i < v.length; i += 3) grow([v[i], v[i + 1], v[i + 2]]);
+		return { lo : lo, hi : hi, mesh : true, at : function (seed, k) {
+			var t = Math.floor(jitter(seed, k, 10) * idx.length / 3), a = jitter(seed, k, 11), b = jitter(seed, k, 12);
+			if (a + b > 1) { a = 1 - a; b = 1 - b; }
+			return [0, 1, 2].map(function (c) {
+				var A = v[3 * idx[3 * t] + c], B = v[3 * idx[3 * t + 1] + c], C = v[3 * idx[3 * t + 2] + c];
+				return A + a * (B - A) + b * (C - A);
+			});
+		} };
+	}
+	// the faces' own tessellations (a welder given, so that every face is meshed), for their parameters
+	var faces = solid.tessellation(new lib.Welder(solid.weldTolerance())).faces, tris = [];
+	faces.forEach(function (t, f) {
+		(solid.faces[f].trims == null).should.be.true('an untrimmed face: every point of its surface is on the solid');
+		t.triangles.forEach(function (tri) { tris.push({ f : f, uv : tri.map(function (i) { return t.uv[i]; }) }); });
+	});
+	var place = function (q) { return lib.Canonical.apply(matrix, q); };
+	solid.tessellate().vertices.forEach(function (q) { grow(place(q)); });
+	return { lo : lo, hi : hi, mesh : false, at : function (seed, k) {
+		var x = tris[Math.floor(jitter(seed, k, 10) * tris.length)], a = jitter(seed, k, 11), b = jitter(seed, k, 12);
+		if (a + b > 1) { a = 1 - a; b = 1 - b; }
+		var uv = [0, 1].map(function (c) { return x.uv[0][c] + a * (x.uv[1][c] - x.uv[0][c]) + b * (x.uv[2][c] - x.uv[0][c]); });
+		return place(lib.Eval.rationalSurfacePoint(solid.faces[x.f].surface, uv[0], uv[1]));
+	} };
+};
+
+// 10,000 points for a shape: half spread through its box grown by a fifth, half near its boundary (a point of its
+// boundary, `boundaryOf`, moved along a drawn direction by a distance drawn between 100 times its band, `bandOf`: 1e-7 for
+// a shape in closed form, and 0.1 mm, on a logarithmic scale, either way)
+var pointsFor = function (shape, solid, seed) {
+	var low = Math.log10(100 * bandOf(shape));
+	var B = boundaryOf(shape, lib.Canonical.IDENTITY, solid, 0.001), lo = B.lo, hi = B.hi;
 	var pts = [];
 	for (var k = 0; k < 5000; k++) pts.push([0, 1, 2].map(function (c) { var w = hi[c] - lo[c]; return lo[c] - 0.2 * w + 1.4 * w * jitter(seed, k, c); }));
 	for (k = 0; k < 5000; k++) {
-		var t = Math.floor(jitter(seed, k, 10) * idx.length / 3), a = jitter(seed, k, 11), b = jitter(seed, k, 12);
-		if (a + b > 1) { a = 1 - a; b = 1 - b; }
 		var dir = V.normalized([jitter(seed, k, 13) - 0.5, jitter(seed, k, 14) - 0.5, jitter(seed, k, 15) - 0.5]);
-		var step = Math.pow(10, -7 + 6 * jitter(seed, k, 16)) * (jitter(seed, k, 17) < 0.5 ? -1 : 1);
-		pts.push([0, 1, 2].map(function (c) {
-			var A = v[3 * idx[3 * t] + c], B = v[3 * idx[3 * t + 1] + c], C = v[3 * idx[3 * t + 2] + c];
-			return A + a * (B - A) + b * (C - A) + step * dir[c];
-		}));
+		var step = Math.pow(10, low + (-1 - low) * jitter(seed, k, 16)) * (jitter(seed, k, 17) < 0.5 ? -1 : 1);
+		var q = B.at(seed, k);
+		pts.push([0, 1, 2].map(function (c) { return q[c] + step * dir[c]; }));
 	}
 	return pts;
 };
 
+// A leaf's membership read from a plan's own numbers, as the shader reads its uniforms: the plan's rows bring the point
+// to the leaf's formula frame and its packed values decide (in float32, as uniforms are).
+var memberOf = function (tree, plan) {
+	var starts = [], next = 0;
+	tree.leaves.forEach(function (x) { starts.push(next); next += lib.Canonical.pack(x.shape).values.length; });
+	return function (j, p) {
+		var row = function (i) { return plan.rows[12 * j + 4 * i] * p[0] + plan.rows[12 * j + 4 * i + 1] * p[1] + plan.rows[12 * j + 4 * i + 2] * p[2] + plan.rows[12 * j + 4 * i + 3]; };
+		return lib.Canonical.insidePacked(tree.leaves[j].shape.kind, plan.values, starts[j], [row(0), row(1), row(2)]);
+	};
+};
+
+// (`kind`: the shape the tree describes the operand as; the catalogue's cone is a revolution of its generatrix, which only
+// the ray caster draws, and its boundary points are then the exact solid's)
 var CASES = [
-	{ name : 'a box', feature : { type : 'box', min : [-3, 1, 2], max : [9, 6.5, 4] } },
-	{ name : 'a cylinder along a slanted axis', feature : { type : 'cylinder', from : [1, 2, 3], to : [7, -4, 9], radius : 2.25 } },
-	{ name : 'a cone with a flat top (a countersink)', feature : { type : 'primitive', shape : 'cone', values : { radius : 1.125, height : 3.075, 'top radius' : 4.2 } } },
-	{ name : 'a pointed cone', feature : { type : 'primitive', shape : 'cone', values : { radius : 6, height : 9 } } },
-	{ name : 'a prism with sharp, rounded, convex and reflex corners (the bracket\'s profile at its defaults)', feature : null },
-	{ name : 'a prism drawn clockwise with every corner rounded (an L)', feature : { type : 'prism', outline : [[0, 0, 1], [0, 20, 2], [8, 20, 3], [8, 8, 1.5], [20, 8, 2], [20, 0, 0.5]], height : 5 } },
+	{ name : 'a box', kind : 'box', feature : { type : 'box', min : [-3, 1, 2], max : [9, 6.5, 4] } },
+	{ name : 'a cylinder along a slanted axis', kind : 'cylinder', feature : { type : 'cylinder', from : [1, 2, 3], to : [7, -4, 9], radius : 2.25 } },
+	{ name : 'a cone with a flat top (a countersink)', kind : 'revolution', feature : { type : 'primitive', shape : 'cone', values : { radius : 1.125, height : 3.075, 'top radius' : 4.2 } } },
+	{ name : 'a pointed cone', kind : 'revolution', feature : { type : 'primitive', shape : 'cone', values : { radius : 6, height : 9 } } },
+	{ name : 'a prism with sharp, rounded, convex and reflex corners (the bracket\'s profile at its defaults)', kind : 'prism', feature : null },
+	{ name : 'a prism drawn clockwise with every corner rounded (an L)', kind : 'prism', feature : { type : 'prism', outline : [[0, 0, 1], [0, 20, 2], [8, 20, 3], [8, 8, 1.5], [20, 8, 2], [20, 0, 0.5]], height : 5 } },
 ];
 
 var fixture = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
@@ -153,7 +218,8 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 	this.timeout(budget(120000));
 
 	CASES.forEach(function (c, ci) {
-		it('the formula classifies 10,000 points like the exact faces of ' + c.name + ', outside 1e-9 of its boundary @slow', function () {
+		// (a revolution's band, `bandOf`: 1.2e-7 for the pointed cone, 4.9e-8 for the countersink)
+		it('the formula classifies 10,000 points like the exact faces of ' + c.name + ', outside ' + (c.kind == 'revolution' ? 'the bisection\'s 2^-28 of a generatrix segment (about 1e-7 mm)' : '1e-9') + ' of its boundary @slow', function () {
 			var tree, solid;
 			if (c.feature == null) {
 				// the profile prism of the batten bracket, as the fixture's graph compiles it
@@ -170,18 +236,21 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 			} else tree = new lib.Model().previewTree({ version : 1, features : { a : c.feature }, output : 'a' });
 			should(tree.unsupported).equal(undefined);
 			var shape = tree.leaves[0].shape;
+			shape.kind.should.equal(c.kind);
+			// (the operand's formula frame is the feature's: its leaf is not moved)
+			tree.leaves[0].matrix.should.eql(lib.Canonical.IDENTITY);
 			// the exact operand: the solid Model builds for the feature (its private builder, called as `evaluate` calls it)
 			if (c.feature != null) solid = lib.Model.primitive(c.feature, num, point);
-			var reference = exact(solid, shape);
+			var reference = exact(solid, shape), band = bandOf(shape);
 			var counted = 0, inside = 0, wrong = [];
-			pointsFor(shape, 100 + ci).forEach(function (p) {
+			pointsFor(shape, solid, 100 + ci).forEach(function (p) {
 				var e = reference(p);
-				if (e.distance < BOUNDARY) return;
+				if (e.distance < band) return;
 				counted++;
 				if (e.inside) inside++;
 				if (lib.Canonical.inside(shape, p) != e.inside) wrong.push({ p : p, exact : e });
 			});
-			console.log('      ' + c.name + ': ' + counted + ' points counted (' + inside + ' inside), ' + wrong.length + ' classified differently');
+			console.log('      ' + c.name + ': ' + counted + ' points counted outside ' + band.toPrecision(2) + ' mm of the boundary (' + inside + ' inside), ' + wrong.length + ' classified differently');
 			counted.should.be.above(9900);
 			inside.should.be.above(1000);
 			(counted - inside).should.be.above(1000);
@@ -196,8 +265,15 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 		round.feature.should.equal('r'); round.unsupported.should.match(/round/);
 		var shell = m.previewTree(doc({ b : box, s : { type : 'shell', of : 'b', thickness : 1 }, c : { type : 'cylinder', from : [5, 5, -1], to : [5, 5, 11], radius : 2 }, d : { type : 'difference', from : 's', minus : ['c'] } }, 'd'));
 		shell.feature.should.equal('s'); shell.unsupported.should.match(/shell/);
+		// a leaf with no formula: an extrusion whose top is turned
+		var twisted = m.previewTree(doc({ b : box, x : { type : 'extrude', profile : { outer : { kind : 'circle', center : [5, 0], r : 8 } }, height : 12, twist : 90 }, u : { type : 'union', of : ['b', 'x'] } }, 'u'));
+		twisted.feature.should.equal('x'); twisted.unsupported.should.match(/twisted or tapered extrusion has no formula/);
+		// (the catalogue's sphere has one now: the revolution of its half circle, which only the ray caster draws)
 		var sphere = m.previewTree(doc({ b : box, s : { type : 'primitive', shape : 'sphere' }, u : { type : 'union', of : ['b', 's'] } }, 'u'));
-		sphere.feature.should.equal('s'); sphere.unsupported.should.match(/sphere/);
+		should(sphere.unsupported).equal(undefined);
+		sphere.leaves.map(function (l) { return l.shape.kind; }).should.eql(['box', 'revolution']);
+		lib.PreviewPlans.plan(sphere, { tolerance : 0.01 }).unsupported.should.match(/a revolution has no display mesh \(only the ray caster draws it\)/);
+		should(lib.PreviewPlans.plan(sphere, { tolerance : 0.01, trace : true }).unsupported).equal(undefined);
 		// too many operands for the uniforms a drawing has: no plan, with the count
 		var tree = m.previewTree(doc({ b : box, c : { type : 'cylinder', from : [5, 5, -1], to : [5, 5, 11], radius : 2 }, d : { type : 'difference', from : 'b', minus : ['c'] } }, 'd'));
 		lib.PreviewPlans.plan(tree, { tolerance : 0.01, maxVectors : 8 }).unsupported.should.match(/2 operands need 9 uniform vectors, the limit is 8/);
@@ -330,9 +406,12 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 			out : { type : 'transform', of : 'd', scale : [1, -1, 1.3], rotate : { axis : [0, 1, 1], degrees : 50, about : [1, 2, 3] } },
 		};
 		var doc = { version : 1, features : features, output : 'out' };
-		var tree = new lib.Model().previewTree(doc), plan = lib.PreviewPlans.plan(tree, { tolerance : 0.001 });
+		// (the plan the ray caster draws from: the cone is a revolution, which has no display mesh)
+		var tree = new lib.Model().previewTree(doc), plan = lib.PreviewPlans.plan(tree, { tolerance : 0.001, trace : true });
 		should(tree.unsupported).equal(undefined);
+		should(plan.unsupported).equal(undefined);
 		tree.leaves.map(function (x) { return x.name; }).should.eql(['out/b', 'out/tc/c', 'out/tk/k', 'out/tl/l']);
+		tree.leaves.map(function (x) { return x.shape.kind; }).should.eql(['box', 'cylinder', 'revolution', 'prism']);
 		// The exact side, from the document alone: a transform's own matrix (the one `evaluate` moves the solid by) is
 		// inverted here, by Cramer's rule, to bring the point to the operand's frame, where the operand's own NURBS faces
 		// decide; a Boolean combines its operands' answers. Each leaf's answer is kept, with its distance.
@@ -358,7 +437,7 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 				return out > 0 ? { inside : false, distance : out } : reference(q);
 			};
 		};
-		var back = {}, refs = {}, dets = [];
+		var back = {}, refs = {}, solids = {}, dets = [];
 		Object.keys(features).forEach(function (id) {
 			var f = features[id];
 			if (f.type == 'transform') {
@@ -367,7 +446,8 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 				back[id] = invert(M);
 			} else if (f.type != 'difference') {
 				var leaf = tree.leaves.filter(function (x) { return x.name.split('/').pop() == id; })[0];
-				refs[id] = boxed(lib.Model.primitive(f, num, point), exact(lib.Model.primitive(f, num, point), leaf.shape));
+				solids[id] = lib.Model.primitive(f, num, point);
+				refs[id] = boxed(solids[id], exact(lib.Model.primitive(f, num, point), leaf.shape));
 			}
 		});
 		// (the case is what it says: two of the four transforms mirror, and none scales alike along its axes)
@@ -383,32 +463,22 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 			seen.push(e);
 			return e.inside;
 		};
-		// The formula's side, from the numbers the shader is given: the plan's rows bring the point to each formula's frame
-		// and its packed values decide (in float32, as uniforms are).
-		var starts = [], next = 0;
-		tree.leaves.forEach(function (x) { starts.push(next); next += lib.Canonical.pack(x.shape).values.length; });
-		var bits = function (p) {
-			return tree.leaves.map(function (x, j) {
-				var row = function (i) { return plan.rows[12 * j + 4 * i] * p[0] + plan.rows[12 * j + 4 * i + 1] * p[1] + plan.rows[12 * j + 4 * i + 2] * p[2] + plan.rows[12 * j + 4 * i + 3]; };
-				return lib.Canonical.insidePacked(x.shape.kind, plan.values, starts[j], [row(0), row(1), row(2)]);
-			});
-		};
-		// The points: 300 near each operand's placed display mesh (moved off it by 1e-4 to 0.1 mm either way: the plan's
-		// numbers are float32, about 1e-6 mm at these sizes, and the display mesh is within 0.001 of the surface), and
-		// 1,200 through the part's box grown by a fifth.
+		// The formula's side, from the numbers the shader is given (`memberOf`: the plan's rows and packed values, float32).
+		var member0 = memberOf(tree, plan);
+		var bits = function (p) { return tree.leaves.map(function (x, j) { return member0(j, p); }); };
+		// The points: 300 near each operand's placed boundary (`boundaryOf`: its display mesh, or for the cone, which has
+		// none, its exact faces; moved off it by 1e-4 to 0.1 mm either way: the plan's numbers are float32, about 1e-6 mm at
+		// these sizes, and a display mesh is within 0.001 of the surface), and 1,200 through the part's box grown by a fifth.
 		var NEAR = 300, SPREAD = 1200, pts = [], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-		plan.leaves.forEach(function (leaf, j) {
-			var v = lib.PreviewPlans.vertices(leaf), idx = leaf.mesh.indices;
-			for (var i = 0; i < v.length; i++) { lo[i % 3] = Math.min(lo[i % 3], v[i]); hi[i % 3] = Math.max(hi[i % 3], v[i]); }
+		tree.leaves.forEach(function (leaf, j) {
+			var B = boundaryOf(leaf.shape, leaf.matrix, solids[leaf.name.split('/').pop()], 0.001);
+			B.mesh.should.equal(leaf.shape.kind != 'revolution');
+			for (var c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], B.lo[c]); hi[c] = Math.max(hi[c], B.hi[c]); }
 			for (var k = 0; k < NEAR; k++) {
-				var t = Math.floor(jitter(700 + j, k, 10) * idx.length / 3), a = jitter(700 + j, k, 11), b = jitter(700 + j, k, 12);
-				if (a + b > 1) { a = 1 - a; b = 1 - b; }
 				var dir = V.normalized([jitter(700 + j, k, 13) - 0.5, jitter(700 + j, k, 14) - 0.5, jitter(700 + j, k, 15) - 0.5]);
 				var step = Math.pow(10, -4 + 3 * jitter(700 + j, k, 16)) * (jitter(700 + j, k, 17) < 0.5 ? -1 : 1);
-				pts.push([0, 1, 2].map(function (c) {
-					var A = v[3 * idx[3 * t] + c], B = v[3 * idx[3 * t + 1] + c], C = v[3 * idx[3 * t + 2] + c];
-					return A + a * (B - A) + b * (C - A) + step * dir[c];
-				}));
+				var q = B.at(700 + j, k);
+				pts.push([0, 1, 2].map(function (c) { return q[c] + step * dir[c]; }));
 			}
 		});
 		for (var k = 0; k < SPREAD; k++) pts.push([0, 1, 2].map(function (c) { var w = hi[c] - lo[c]; return lo[c] - 0.2 * w + 1.4 * w * jitter(699, k, c); }));
@@ -436,11 +506,29 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 		wrongWhole.should.eql([]);
 	});
 
-	it('a change of sizes keeps the plan\'s key and its unit meshes, and only a prism whose outline changed gets a new mesh', function () {
+	it('a change of sizes keeps the ray caster\'s key and program, and, drawn from display meshes, the unit meshes: only a prism whose outline changed gets a new mesh', function () {
 		var g = new lib.Graph(), doc = fixture(HOLES);
-		var a = lib.PreviewPlans.plan(g.previewTree(doc, { output : 't4' }), { tolerance : 0.01 });
 		// t = 5: the profile's outline, the bores' lengths and the cones' places change; the window's outline does not
-		var b = lib.PreviewPlans.plan(g.previewTree(doc, { output : 't5' }), { tolerance : 0.01, previous : a });
+		var t4 = g.previewTree(doc, { output : 't4' }), t5 = g.previewTree(doc, { output : 't5' });
+		// the plan the ray caster draws (the editor's): new numbers only, under the same key and the same GLSL
+		var ra = lib.PreviewPlans.plan(t4, { tolerance : 0.01, trace : true }), rb = lib.PreviewPlans.plan(t5, { tolerance : 0.01, trace : true, previous : ra });
+		should(rb.unsupported).equal(undefined);
+		rb.key.should.equal(ra.key);
+		rb.glsl.should.equal(ra.glsl);
+		rb.trace.should.equal(ra.trace);
+		rb.leaves.should.eql([]);
+		Array.from(rb.values).should.not.eql(Array.from(ra.values));
+		// The display meshes, on the operands that have one: the countersinks' cones are revolutions, which have none
+		// (the mesh plan of the whole part is refused, and says so), so the part less its cones: the profile less the window
+		// and the bores.
+		lib.PreviewPlans.plan(t4, { tolerance : 0.01 }).unsupported.should.match(/a revolution has no display mesh/);
+		var meshed = function (tree) {
+			var leaves = tree.leaves.filter(function (l) { return l.shape.kind != 'revolution'; });
+			leaves.map(function (l) { return l.shape.kind; }).should.eql(['prism', 'prism', 'cylinder', 'cylinder', 'cylinder', 'cylinder']);
+			return { leaves : leaves, form : { op : 'difference', of : [0, { op : 'union', of : leaves.slice(1).map(function (_, i) { return i + 1; }) }] } };
+		};
+		var a = lib.PreviewPlans.plan(meshed(t4), { tolerance : 0.01 });
+		var b = lib.PreviewPlans.plan(meshed(t5), { tolerance : 0.01, previous : a });
 		b.key.should.equal(a.key);
 		b.glsl.should.equal(a.glsl);
 		var same = b.leaves.map(function (l, i) { return l.mesh === a.leaves[i].mesh; });
@@ -450,7 +538,7 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 	});
 });
 
-// ---- test (b): the software reference of the shader's rule, along rays ----
+// ---- test (b): the software reference of the ray caster's rule, along rays ----
 var bvhOf = function (vertices, indices) {
 	var m = new lib.TriMesh();
 	for (var i = 0; i < vertices.length; i += 3) m.addVertex([vertices[i], vertices[i + 1], vertices[i + 2]]);
@@ -458,26 +546,41 @@ var bvhOf = function (vertices, indices) {
 	return new lib.MeshBVH(m);
 };
 
-describe('the fragments a preview keeps are the part\'s boundary (#497)', function () {
+describe('the crossings a preview keeps are the part\'s boundary (#497)', function () {
 	this.timeout(budget(600000));
 
-	// How far apart the two first crossings may be along a ray, in mm. Both sides are meshes: the preview's operands are
-	// display meshes (96 sides round a bore of radius 2.25 to 4.2: a sagitta of 0.0012 to 0.0023; arcs within 0.01), and
-	// the exact part is read through the Boolean result's own mesh, whose chords are as fine. Two surfaces 0.01 apart are
-	// crossed 0.01 / cos(a) apart by a ray at the angle a from their normal: 0.05 allows rays up to 78 degrees off the
-	// normal, and the rays that graze more are counted and bounded apart.
+	// The software reference of the ray caster (`PreviewPlans.plan` with `trace`, the editor's preview): along a ray, every
+	// crossing of every operand's surface, and the nearest one the part's rule keeps (`PreviewPlans.kept`, read from the
+	// plan's own numbers, as the shader's `previewKept`). An operand's crossings are found where its formula's membership
+	// changes along the ray (`memberOf`, the plan's rows and packed values): each crossing of the operand's exact solid,
+	// placed as the tree places it, read through the solid's own tessellation, seeds a bisection of the formula's
+	// membership in a bracket round it, which ends on the formula's surface.
+	//
+	// How far apart the two first crossings may be along a ray, in mm. The preview's side is the formulas' surfaces; the
+	// exact part is read through the Boolean result's own mesh (96 sides round a bore of radius 2.25 to 4.2: a sagitta of
+	// 0.0012 to 0.0023; arcs within 0.01). Two surfaces 0.01 apart are crossed 0.01 / cos(a) apart by a ray at the angle a
+	// from their normal: 0.05 allows rays up to 78 degrees off the normal, and the rays that graze more are counted and
+	// bounded apart.
 	var TOL = 0.05;
 	// How far past a crossing the search for the ray's next crossing of the same mesh starts, in mm: far enough not to find
 	// the same triangle again (a crossing's distance is known to about 1e-13 at these sizes), and far less than the
-	// thinnest thing the ray can cross twice (a display mesh's chord error, 0.001 mm).
+	// thinnest thing the ray can cross twice (an operand's tessellation, coarser than a display mesh, is still no thinner
+	// than 0.001 mm anywhere).
 	var STEP = 1e-9;
+	// The brackets tried round a seed, in mm along the ray, smallest first: the operand's tessellation is within about 0.02
+	// of its surface (24 sides round a bore: a sagitta of 0.019 at radius 2.25), crossed up to 25 times as far along a ray
+	// that grazes it. The smallest bracket in which the membership differs at its two ends is bisected.
+	var BRACKETS = [0.02, 0.1, 0.5];
+	// Bisections of a bracket: 0.5 mm halved 40 times is 5e-13 mm, below the float32 numbers' own precision.
+	var HALVINGS = 40;
 	var SETTINGS = ['t2', 't5', 't8', 'rw2', 'L60'];
 
 	SETTINGS.forEach(function (output, si) {
-		it('at ' + output + ', the first kept fragment along each of 2,000 rays is the exact part\'s first crossing, on the same operand @slow', function () {
+		it('at ' + output + ', the first crossing the ray caster keeps along each of 2,000 rays is the exact part\'s first crossing, on the same operand @slow', function () {
 			var g = new lib.Graph(), doc = fixture(HOLES);
-			var tree = g.previewTree(doc, { output : output }), plan = lib.PreviewPlans.plan(tree, { tolerance : 0.01 });
+			var tree = g.previewTree(doc, { output : output }), plan = lib.PreviewPlans.plan(tree, { tolerance : 0.01, trace : true });
 			should(plan.unsupported).equal(undefined);
+			should(plan.trace).be.a.String();
 			var r = g.evaluate(doc, { output : output });
 			r.verdict.kind.should.not.equal('visual');
 			// the exact part's boundary, by the operand each triangle comes from
@@ -486,9 +589,32 @@ describe('the fragments a preview keeps are the part\'s boundary (#497)', functi
 			var flat = [];
 			res.mesh.vertices.forEach(function (p) { flat.push(p[0], p[1], p[2]); });
 			var exactOf = by.map(function (idx) { return idx.length == 0 ? null : bvhOf(flat, idx); });
-			var leaves = plan.leaves.map(function (l) { return bvhOf(lib.PreviewPlans.vertices(l), l.mesh.indices); });
+			// each operand's exact solid, from the compiled graph's own feature (its expressions read at the graph's values),
+			// placed by its leaf's map: the seeds of its crossings
+			var compiled = lib.Graph.compile(doc, { output : output });
+			var resolved = function (v) { return typeof v == 'number' ? v : lib.Expr.evaluate(v, tree.parameters); };
+			var seeds = tree.leaves.map(function (l) {
+				var ids = Object.keys(compiled.features).filter(function (k) { return l.name == k || l.name.endsWith('/' + k); });
+				ids.length.should.equal(1, l.name + ': one feature');
+				var m = lib.Model.primitive(compiled.features[ids[0]], resolved, function (p) { return p.map(resolved); }).tessellate(), flat = [], idx = [];
+				m.vertices.forEach(function (q) { var p = lib.Canonical.apply(l.matrix, q); flat.push(p[0], p[1], p[2]); });
+				m.triangles.forEach(function (t) { idx.push(t[0], t[1], t[2]); });
+				return bvhOf(flat, idx);
+			});
+			var member = memberOf(tree, plan);
+			// a seed's crossing on the formula's surface, or null when no bracket round it holds a change of membership
+			var refine = function (j, from, d, t) {
+				var at = function (u) { return member(j, V.add(from, V.mul(u, d))); };
+				for (var w = 0; w < BRACKETS.length; w++) {
+					var a = t - BRACKETS[w], b = t + BRACKETS[w], ia = at(a);
+					if (ia == at(b)) continue;
+					for (var h = 0; h < HALVINGS; h++) { var mid = (a + b) / 2; if (at(mid) == ia) a = mid; else b = mid; }
+					return (a + b) / 2;
+				}
+				return null;
+			};
 			var bb = res.mesh.boundingBox(), c = V.mul(0.5, V.add(bb.min, bb.max)), R = V.dist(bb.min, bb.max);
-			var rays = 2000, both = 0, agree = 0, operand = 0, missed = 0, far = [], worst = 0;
+			var rays = 2000, both = 0, agree = 0, operand = 0, missed = 0, far = [], worst = 0, crossings = 0, unrefined = 0;
 			for (var k = 0; k < rays; k++) {
 				var from = V.add(c, V.mul(R, V.normalized([jitter(si, k, 1) - 0.5, jitter(si, k, 2) - 0.5, jitter(si, k, 3) - 0.5])));
 				var to = [0, 1, 2].map(function (i) { return bb.min[i] + (bb.max[i] - bb.min[i]) * jitter(si, k, 4 + i); });
@@ -496,11 +622,14 @@ describe('the fragments a preview keeps are the part\'s boundary (#497)', functi
 				// the exact part's first crossing, and its operand
 				var te = Infinity, oe = -1;
 				exactOf.forEach(function (b, j) { if (b == null) return; var t = b.raycast(from, d); if (t < te) { te = t; oe = j; } });
-				// the preview's: every crossing of every operand's display mesh, the nearest one the rule keeps
+				// the ray caster's: every crossing of every operand's formula, the nearest one the rule keeps
 				var tp = Infinity, op = -1;
-				leaves.forEach(function (b, j) {
-					for (var t = b.raycast(from, d); t < tp; t = b.raycast(from, d, t + STEP)) {
-						if (lib.PreviewPlans.kept(tree, plan, j, V.add(from, V.mul(t, d))) != 0) { tp = t; op = j; }
+				seeds.forEach(function (b, j) {
+					for (var t = b.raycast(from, d); t < Infinity && t < tp + BRACKETS[BRACKETS.length - 1]; t = b.raycast(from, d, t + STEP)) {
+						crossings++;
+						var u = refine(j, from, d, t);
+						if (u == null) { unrefined++; continue; }
+						if (u < tp && lib.PreviewPlans.kept(tree, plan, j, V.add(from, V.mul(u, d))) != 0) { tp = u; op = j; }
 					}
 				});
 				if (te == Infinity && tp == Infinity) { missed++; continue; }
@@ -509,9 +638,11 @@ describe('the fragments a preview keeps are the part\'s boundary (#497)', functi
 				if (gap <= TOL) { agree++; worst = Math.max(worst, gap); if (oe == op) operand++; } else far.push(gap);
 			}
 			console.log('      ' + output + ': ' + rays + ' rays, ' + missed + ' miss both, ' + agree + ' of ' + both + ' first crossings within ' + TOL + ' mm (largest ' + worst.toFixed(5) + '), '
-				+ operand + ' of them on the same operand, ' + far.length + ' further apart');
+				+ operand + ' of them on the same operand, ' + far.length + ' further apart; ' + unrefined + ' of ' + crossings + ' seeds with no change of the formula round them');
 			both.should.be.above(rays / 10);
-			// a ray that grazes a face or passes within a chord of an edge may meet one mesh and miss the other: at most 1 in 200
+			// every crossing of an operand's solid is a crossing of its formula, but where a ray grazes it: at most 1 in 200
+			unrefined.should.be.belowOrEqual(crossings / 200);
+			// a ray that grazes a face or passes within a chord of an edge may meet one surface and miss the other: at most 1 in 200
 			far.length.should.be.belowOrEqual(both / 200);
 			// where two operands' faces meet at an edge the nearer of two coincident crossings names either: at most 1 in 100
 			operand.should.be.aboveOrEqual(agree * 0.99);

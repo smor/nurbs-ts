@@ -7,8 +7,9 @@ var budget = require('./support/budget.cjs');
 
 // The check page's GPU preview band (#497, scripts/check-page/build.mjs `previewBand` and preview-page.mjs): the pictures
 // the drawing spec wrote are recounted and a folder that disagrees with itself is refused; the live panel, opened in
-// headless Chrome with no network, draws the document's preview from its operands, and a slider changes the picture at
-// the cost the plan says, without building the part.
+// headless Chrome with no network, draws the document's preview from its operands by casting rays against their
+// formulas (the editor's ray caster), and a slider changes the picture at the cost the plan says, without building the
+// part.
 
 var ROOT = path.join(__dirname, '..');
 var LIVE = 'test/fixtures/check-pages/411/batten-bracket.graph.json';
@@ -59,13 +60,14 @@ describe('check pages: the GPU preview band (#497)', function () {
 	it('refuses a live document outside the repository, an output it lacks, and a part with no GPU preview, with the tree\'s reason', async function () {
 		await B.previewBand({ root : ROOT, live : '../outside.graph.json' }).should.be.rejected();
 		await B.previewBand({ root : ROOT, live : LIVE + ':nothing' }).should.be.rejectedWith(/has no output nothing/);
-		// a tube swept along a curve: a pipe has no formula
-		var piped = 'test/fixtures/wires/curve-shared.graph.json';
-		new lib.Graph().previewTree(JSON.parse(fs.readFileSync(path.join(ROOT, piped), 'utf8')), { output : 'tube' }).unsupported.should.match(/pipe/);
-		await B.previewBand({ root : ROOT, live : piped + ':tube' }).should.be.rejectedWith(/has no GPU preview: a pipe/);
+		// a profile swept along a curve: a sweep has no formula (the same document's pipe has one now, a tube)
+		var swept = 'test/fixtures/wires/curve-shared.graph.json', sweptDoc = JSON.parse(fs.readFileSync(path.join(ROOT, swept), 'utf8'));
+		new lib.Graph().previewTree(sweptDoc, { output : 'groove' }).unsupported.should.match(/a sweep has no formula/);
+		new lib.Graph().previewTree(sweptDoc, { output : 'tube' }).leaves.map(function (l) { return l.shape.kind; }).should.eql([ 'tube' ]);
+		await B.previewBand({ root : ROOT, live : swept + ':groove' }).should.be.rejectedWith(/has no GPU preview: a sweep has no formula/);
 	});
 
-	it('in Chrome with no network, the pictures ring each marked pixel, and the live panel draws the bracket\'s preview from its operands; the hole\'s slider sends numbers alone and uncovers pixels, the length\'s sends an outline and covers more, with the word "Preview" on it @slow', async function () {
+	it('in Chrome with no network, the pictures ring each marked pixel, and the live panel draws the bracket\'s preview from its operands by rays; the hole\'s slider sends numbers alone and, narrowing the holes, covers more pixels, the length\'s sends numbers alone too and covers more again, with the word "Preview" on it @slow', async function () {
 		var band = await B.previewBand({ root : ROOT, live : LIVE, pictures : folder('page', [ 3, 9, 17 ], { differing : 3, cover : 1, deep : 2, turned : 0 }) });
 		var html = B.page({ commit : band.data.live.commit, before : null, docs : [], preview : band.data }, { title : 'Preview test' }, undefined, null, null, band.script);
 		// the band stores the document as it is in the repository, and nothing drawn
@@ -107,11 +109,12 @@ describe('check pages: the GPU preview band (#497)', function () {
 			var second = await settled(first.changes + 1), b = await page.value('window.previewBand.covered()');
 			second.cost.should.equal('uniforms');
 			b.covered.should.be.above(a.covered + 20);
-			// the arms from 80 to 120 mm: the profile's outline changes (a new display mesh, the same shader); seen from the
-			// camera fitted at 80 mm, the longer part covers more
+			// the arms from 80 to 120 mm: the profile's outline changes, as numbers of the same shader (the ray caster
+			// draws the outline from its formula: no display mesh is made); seen from the camera fitted at 80 mm, the
+			// longer part covers more
 			(await slide('L', 120)).should.equal(120);
 			var third = await settled(second.changes + 1), c = await page.value('window.previewBand.covered()');
-			third.cost.should.equal('meshes');
+			third.cost.should.equal('uniforms');
 			c.covered.should.be.above(1.15 * b.covered);
 			should(third.error).equal(null);
 			console.log('      the bracket covers ' + a.covered + ' of ' + a.width * a.height + ' pixels; with holes of 3 mm ' + b.covered + ' ("' + second.cost + '", ' + second.ms.toFixed(1) + ' ms); with arms of 120 mm '

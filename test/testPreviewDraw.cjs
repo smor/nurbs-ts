@@ -4,22 +4,23 @@ var fs = require('fs'), os = require('os'), path = require('path'), url = requir
 var lib = require('../dist/index.js');
 var chrome = require('./support/chrome.cjs');
 var budget = require('./support/budget.cjs');
-var pages = require('../packages/draw-three/test/support/pages.cjs');
 
-// The GPU preview in the browser (#497): the batten bracket fixture's operands drawn by `createPreview` (WebGL 2, in
-// headless Chrome on SwiftShader) beside the exact part's view mesh drawn by the same pass, from the same camera, at 5
+// The GPU preview in the browser (#497): the batten bracket fixture's operands drawn by the ray caster the editor uses
+// (`createRayPreview`, from `PreviewPlans.plan` with `trace`: every operand from its formula, with no mesh; WebGL 2, in
+// headless Chrome on SwiftShader) beside the exact part's view mesh drawn by `createPreview`, from the same camera, at 5
 // settings. The pictures compared are data pictures (the depth and the outward normal of each pixel), so that what is
 // counted is geometry, not shading. Timings are printed and not judged: SwiftShader is a CPU, not the owner's GPU.
+// (The bracket's countersinks are revolutions, which have no display mesh: the mesh-drawn preview has no plan for it.)
 
 var ROOT = path.join(__dirname, '..');
 var W = 800, H = 600;
 var HOLES = 'test/fixtures/batten-bracket-holes.graph.json';
 var SETTINGS = ['t2', 't5', 't8', 'rw2', 'L60'];
 // A pixel differs when one picture covers it and the other does not, when its depths are more than DEPTH apart, or its
-// normals more than ANGLE apart. DEPTH, 0.1 mm: both sides are display meshes within 0.01 mm of the surfaces (the view
-// mesh of the exact part, the operands' meshes at the same tolerance), seen at up to 84 degrees from the normal
-// (0.01 / cos 84 = 0.1); the part's depth spans about 100 mm, so 0.1 is a thousandth of it. ANGLE, 10 degrees: the two
-// meshes' normals are interpolated over different triangles, a few degrees apart on the bores and the rounded corners.
+// normals more than ANGLE apart. DEPTH, 0.1 mm: the preview's surfaces are the formulas' (in float32), the exact part's
+// view mesh is within 0.01 mm of its surfaces, seen at up to 84 degrees from the normal (0.01 / cos 84 = 0.1); the part's
+// depth spans about 100 mm, so 0.1 is a thousandth of it. ANGLE, 10 degrees: the view mesh's normals are interpolated
+// over its triangles, a few degrees off the surface's on the bores and the rounded corners.
 var DEPTH = 0.1, ANGLE = 10;
 // The share of the part's pixels that may differ: the issue's 0.5 %.
 var LIMIT = 0.005;
@@ -28,6 +29,47 @@ var LIMIT = 0.005;
 var CREASE = 20;
 
 var png, dir, browser, page, pageUrl;
+// The spec's page: the drawing package's preview page (`window.preview`: views drawn by `createPreview`, for the exact
+// part's mesh), and beside it `window.ray`, the same calls for views drawn by `createRayPreview` (the preview).
+var RAY_PAGE = [
+	'import "./preview.ts";',
+	'import { createRayPreview } from "../src/index.js";',
+	'const views = {};',
+	'window.ray = {',
+	'	make(name, width, height, dim) {',
+	'		const canvas = document.createElement("canvas");',
+	'		canvas.style.width = width + "px"; canvas.style.height = height + "px"; canvas.style.display = "block";',
+	'		document.getElementById("host").appendChild(canvas);',
+	'		const v = createRayPreview(canvas, { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", dim : dim });',
+	'		v.size(width, height);',
+	'		views[name] = v;',
+	'		return v.uniformVectors();',
+	'	},',
+	'	update(name, raw) {',
+	'		const v = views[name], t0 = performance.now();',
+	'		const cost = v.update({ key : raw.key, glsl : raw.glsl, trace : raw.trace, rows : new Float32Array(raw.rows), values : new Float32Array(raw.values), leaves : [] });',
+	'		v.render();',
+	'		return { cost : cost, ms : performance.now() - t0 };',
+	'	},',
+	'	camera(name, c) { views[name].camera(c); views[name].render(); },',
+	'	image(name, output) {',
+	'		const im = views[name].image(output);',
+	'		let s = "";',
+	'		for (let i = 0; i < im.data.length; i += 0x8000) s += String.fromCharCode(...im.data.subarray(i, i + 0x8000));',
+	'		return { width : im.width, height : im.height, data : btoa(s) };',
+	'	},',
+	'};',
+].join('\n');
+var bundleRayPage = function (dir, view) {
+	var esbuild = require('esbuild');
+	var out = esbuild.buildSync({ stdin : { contents : RAY_PAGE, resolveDir : path.join(ROOT, 'packages', 'draw-three', 'test'), loader : 'ts', sourcefile : 'ray-preview-page.ts' },
+		// (the package declares no side effects, which would drop the preview page imported for its own: kept)
+		bundle : true, format : 'iife', write : false, logLevel : 'error', target : 'es2020', ignoreAnnotations : true });
+	var file = path.join(dir, 'preview.html');
+	fs.writeFileSync(file, '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:' + view.background + '}#host{width:' + view.width + 'px;height:' + view.height + 'px;position:relative}</style></head>' +
+		'<body><div id="host"></div><script>' + out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script></body></html>');
+	return url.pathToFileURL(file).href;
+};
 var doc = function () { return JSON.parse(fs.readFileSync(path.join(ROOT, HOLES), 'utf8')); };
 var arr = function (a) { return Array.from(a); };
 
@@ -43,9 +85,16 @@ var rawOf = function (name, plan) {
 	return { key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), meshes : meshes,
 		leaves : plan.leaves.map(function (l) { return { name : l.name, meshKey : l.meshKey, matrix : arr(l.matrix), scale : l.scale, taper : l.taper }; }) };
 };
-var update = function (name, plan) { return page.value('window.preview.update(' + JSON.stringify(name) + ',' + JSON.stringify(rawOf(name, plan)) + ')'); };
+// the views drawn by the ray caster (the others by display meshes)
+var RAY = { preview : true };
+var api = function (name) { return RAY[name] ? 'window.ray' : 'window.preview'; };
+var update = function (name, plan) {
+	var raw = RAY[name] ? { key : plan.key, glsl : plan.glsl, trace : plan.trace, rows : arr(plan.rows), values : arr(plan.values) } : rawOf(name, plan);
+	return page.value(api(name) + '.update(' + JSON.stringify(name) + ',' + JSON.stringify(raw) + ')');
+};
+var camera = function (name, cam) { return page.value(api(name) + '.camera(' + JSON.stringify(name) + ',' + JSON.stringify(cam) + ')'); };
 var image = async function (name, output) {
-	var r = await page.value('window.preview.image(' + JSON.stringify(name) + ',' + JSON.stringify(output) + ')');
+	var r = await page.value(api(name) + '.image(' + JSON.stringify(name) + ',' + JSON.stringify(output) + ')');
 	return { width : r.width, height : r.height, data : new Uint8Array(Buffer.from(r.data, 'base64')) };
 };
 
@@ -137,13 +186,13 @@ describe('the GPU preview draws the part before it is computed (#497)', function
 	before(async function () {
 		png = await import(url.pathToFileURL(path.join(ROOT, 'scripts', 'check-page', 'png.mjs')).href);
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-preview-'));
-		pageUrl = pages.bundle('preview.ts', dir, 'preview', { width : W, height : 2 * H, background : '#fff' });
+		pageUrl = bundleRayPage(dir, { width : W, height : 2 * H, background : '#fff' });
 		browser = await chrome.chrome();
 		page = await chrome.page(browser, pageUrl);
 		await page.send('Emulation.setDeviceMetricsOverride', { width : W, height : 2 * H, deviceScaleFactor : 1, mobile : false });
 		// the preview dimmed, as the owner sees it; the exact part at full colour
-		var vectors = await page.value('window.preview.make("preview",' + W + ',' + H + ',0.6)');
-		await page.value('window.preview.make("exact",' + W + ',' + H + ',1)');
+		var vectors = await page.value('window.ray.make("preview",' + W + ',' + H + ',0.6)');
+		(await page.value('window.preview.make("exact",' + W + ',' + H + ',1)')).should.be.aboveOrEqual(224);
 		vectors.should.be.aboveOrEqual(224);
 	});
 	after(async function () {
@@ -156,13 +205,13 @@ describe('the GPU preview draws the part before it is computed (#497)', function
 		for (var s = 0; s < SETTINGS.length; s++) {
 			var output = SETTINGS[s];
 			var tree = g.previewTree(doc(), { output : output });
-			plan = lib.PreviewPlans.plan(tree, { tolerance : 0.01, previous : plan == null ? undefined : plan });
+			plan = lib.PreviewPlans.plan(tree, { tolerance : 0.01, previous : plan == null ? undefined : plan, trace : true });
 			should(plan.unsupported).equal(undefined);
 			var exact = await exactOf(output, s), cam = cameraFor(exact.leaves[0].mesh.positions);
 			var cost = await update('preview', plan);
 			await update('exact', exact);
-			await page.value('window.preview.camera("preview",' + JSON.stringify(cam) + ')');
-			await page.value('window.preview.camera("exact",' + JSON.stringify(cam) + ')');
+			await camera('preview', cam);
+			await camera('exact', cam);
 			var r = compare(cam, { depth : await image('preview', 'depth'), normal : await image('preview', 'normal') }, { depth : await image('exact', 'depth'), normal : await image('exact', 'normal') });
 			await save(output, r);
 			console.log('      ' + output + ': the part covers ' + r.part + ' pixels; ' + r.differing + ' differ (' + (100 * r.differing / r.part).toFixed(3) + ' %: ' + r.cover + ' covered by one only, '
@@ -170,8 +219,8 @@ describe('the GPU preview draws the part before it is computed (#497)', function
 			r.part.should.be.above(20000);
 			(r.differing / r.part).should.be.below(LIMIT);
 			r.offEdge.should.equal(0);
-			// the first plan builds the program; the next ones keep it (the same tree), and upload a prism's mesh at most
-			cost.cost.should.equal(s == 0 ? 'program' : 'meshes');
+			// the first plan builds the program; the next ones keep it (the same tree, and a ray caster uploads no mesh): numbers alone
+			cost.cost.should.equal(s == 0 ? 'program' : 'uniforms');
 		}
 	});
 
@@ -185,7 +234,7 @@ describe('the GPU preview draws the part before it is computed (#497)', function
 		var cam = { position : [200, 150, 120], target : [0, 0, 0], near : 50, far : 500 };
 		var covered = async function () { var im = await image('exact', 'depth'), c = 0; for (var i = 3; i < im.data.length; i += 4) if (im.data[i] > 0) c++; return c; };
 		await update('exact', lib.PreviewPlans.ofMesh('part', small));
-		await page.value('window.preview.camera("exact",' + JSON.stringify(cam) + ')');
+		await camera('exact', cam);
 		var first = await covered();
 		var second = await update('exact', lib.PreviewPlans.ofMesh('part', large)), then = await covered();
 		var third = await update('exact', lib.PreviewPlans.ofMesh('part', { positions : large.positions.slice(), normals : large.normals.slice(), indices : large.indices.slice() })), again = await covered();
@@ -200,16 +249,15 @@ describe('the GPU preview draws the part before it is computed (#497)', function
 
 	it('a slider that changes sizes alone (the screw holes\' diameter) updates uniforms only, and the picture follows it @slow', async function () {
 		var g = new lib.Graph(), at = function (hole) { return g.previewTree(doc(), { output : 't4', set : { hole : hole } }); };
-		var first = lib.PreviewPlans.plan(at(4.5), { tolerance : 0.01 });
-		sent.preview = new Set();
+		var first = lib.PreviewPlans.plan(at(4.5), { tolerance : 0.01, trace : true });
 		var exact = await exactOf('t4', 'hole'), cam = cameraFor(exact.leaves[0].mesh.positions);
 		await update('preview', first);
-		await page.value('window.preview.camera("preview",' + JSON.stringify(cam) + ')');
+		await camera('preview', cam);
 		var count = async function () { var im = await image('preview', 'depth'), c = 0; for (var i = 3; i < im.data.length; i += 4) if (im.data[i] > 0) c++; return c; };
 		var before = await count(), plan = first, costs = [], ms = [];
 		// the slider dragged from 4.5 to 7 mm in 10 steps
 		for (var k = 1; k <= 10; k++) {
-			plan = lib.PreviewPlans.plan(at(4.5 + 0.25 * k), { tolerance : 0.01, previous : plan });
+			plan = lib.PreviewPlans.plan(at(4.5 + 0.25 * k), { tolerance : 0.01, previous : plan, trace : true });
 			var r = await update('preview', plan);
 			costs.push(r.cost); ms.push(r.ms);
 		}
