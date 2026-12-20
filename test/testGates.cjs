@@ -400,6 +400,16 @@ describe("Gates: the two test levels", function(){
 			return { kind : m[1], count : Number(m[2]), specs : specs.slice().sort(), by : by };
 		};
 		var picked = function(){ return listed(dir, 'main'); };
+		// A fresh checkout writes its files and its index within the same second, so git takes every entry as "racily
+		// clean" (its stat may hide a change made in that second) and the first `git diff` reads and hashes every file of
+		// the tree to be sure. The files were just written from these very objects and nothing touched them since: dating
+		// the index two seconds later says so, and git then trusts the stat it recorded (a changed file still differs from
+		// it in size and time). That first read of every new file cost 3 to 23 s of the test, mostly waiting, not computing,
+		// and most on a loaded machine (#668).
+		var dateIndex = function(repo){
+			var later = Date.now() / 1000 + 2;
+			fs.utimesSync(path.join(repo, '.git', 'index'), later, later);
+		};
 		var change = function(f){ fs.appendFileSync(path.join(dir, f), '// changed\n'); };
 
 		it('a leaf module picks the specs that use it or a module importing it, by name, by dist/ path or through a helper, and those it cannot decide', function(){
@@ -478,14 +488,20 @@ describe("Gates: the two test levels", function(){
 		});
 
 		// the same rules on this repository's own sources, specs and editor bundles, in a clone of the committed tree.
-		// One clone, five selections, each a node process that reads the import graph or bundles the editor: 3.8 to 5.4 s
-		// on a quiet machine, 28 s on a loaded one (#668). Its title ends with the @slow tag (its old wording, "pick all @slow",
-		// carried the tag only by chance), and it has its own budget, over twice the loaded time, scaled under coverage.
+		// One clone, five selections, each a node process that reads the import graph or bundles the editor. Its time went
+		// to waiting, not computing (#668): on a machine whose virus scanner checks each file as it is opened, git read
+		// every file of the fresh clone (dateIndex, above) and each selection opened its 300 files one after another, each
+		// open 100 to 250 ms under load. With the index dated and gate-fast reading its files 16 at a time, once each, it
+		// takes 4.3 to 5.0 s on a quiet machine (6.6 to 8.3 s before), and its steps 4 to 28 s beside nine mocha workers on
+		// the heavy specs (57 s once, while two other gates ran too), where they took 29 to 371 s. Its title ends with the
+		// @slow tag (its old wording, "pick all @slow", carried the tag only by chance), and it has its own budget, over twice
+		// the loaded time, scaled under coverage.
 		it('on this repository: a leaf module and editor/values.ts pick fewer specs than all, each named with its file; src/index.ts and editor/dev.mjs pick everything @slow', function(){
 			this.timeout(budget(60000));
 			var root = path.join(__dirname, '..');
 			var clone = path.join(dir, 'clone');
 			child.execFileSync('git', [ 'clone', '-q', '--shared', root, clone ], { env : env });
+			dateIndex(clone);
 			fs.symlinkSync(path.join(root, 'node_modules'), path.join(clone, 'node_modules'));
 			var all = listed(clone, 'HEAD').count; // no change at all: every spec
 			var list = function(f){
@@ -573,6 +589,42 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.match(/^gate:fast: @slow tests of the touched spec files passed in \d+ s$/m);
 			r.stdout.should.not.match(SKIPPED);
 			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of spec only: 1 spec, @slow of testVec\)$/m);
+		});
+	});
+
+	// #668: gate-fast reads the files it surely needs first, many at a time, on a larger thread pool, and then each file
+	// once. The choice is the same (every test above); these hold the two edges of that reading
+	describe('gate-fast reads its files ahead without changing what it runs', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', '{ "name" : "t" }\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, '.gitignore', 'node_modules\n');
+			write(dir, 'test/testEnv.cjs', "it('reads its environment');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+			fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'));
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+		var without = Object.fromEntries(Object.entries(env).filter(function(e){ return e[0] !== 'UV_THREADPOOL_SIZE'; }));
+
+		it('the tests it runs get the environment it was given: the thread pool size it sets for its reads is taken back', function(){
+			write(dir, 'test/testEnv.cjs', "it('reads its environment', function(){ console.log('POOL=' + process.env.UV_THREADPOOL_SIZE); });\n");
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main' ], { cwd : dir, encoding : 'utf8', env : without });
+			r.status.should.equal(0, r.stdout + r.stderr);
+			r.stdout.should.match(/^gate:fast: untagged tests, spec only: 1 spec: testEnv\.cjs$/m);
+			r.stdout.should.containEql('POOL=undefined');
+		});
+
+		it('a spec it cannot read stops the choice with the error, as reading it alone did', function(){
+			fs.mkdirSync(path.join(dir, 'test', 'testFolder.cjs'));
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main', '--list' ], { cwd : dir, encoding : 'utf8', env : without });
+			r.status.should.not.equal(0, r.stdout);
+			r.stderr.should.containEql('EISDIR');
+			r.stdout.should.not.match(/^gate:fast: untagged tests/m);
 		});
 	});
 
