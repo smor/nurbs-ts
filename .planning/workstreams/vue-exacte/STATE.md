@@ -2,16 +2,16 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 2 plan 02-01 built, awaiting its reviewer
-stopped_at: phase 2 (slice 2) plan 02-01 committed on claude/650-first-rays, stacked on claude/650-view-adapters (#653); next, plan 02-02 on claude/650-rays-adapter
+status: phase 2 built (02-01 and 02-02); 02-01 merged (#654), 02-02 in PR #655 with CodeRabbit's findings fixed
+stopped_at: phase 2 (slice 2), 02-02 on claude/650-rays-adapter (PR #655, on main); next, the owner's review and merge of #655, then phase 3
 last_updated: "2026-12-20T12:00:00.000Z"
 last_activity: 2026-12-20
-last_activity_desc: Phase 2 planned in two stacked PRs; 02-01 (the ray caster's plan, its TypeScript twin and the ray view) built
+last_activity_desc: Phase 2 built in two stacked commits; 02-02 adds the Rays adapter in the View menu with its fallbacks
 progress:
   total_phases: 8
   completed_phases: 0
   total_plans: 3
-  completed_plans: 2
+  completed_plans: 3
 current_phase: 2
 current_phase_name: First rays
 ---
@@ -23,8 +23,8 @@ current_phase_name: First rays
 See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650.
 
 **Core value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
-**Current focus:** phase 2 (First rays, slice 2 of #650): two stacked PRs on top of #653. 02-01 built
-(`claude/650-first-rays`); 02-02 next (`claude/650-rays-adapter`).
+**Current focus:** phase 2 (First rays, slice 2 of #650): two stacked PRs on top of #653, both built
+(`claude/650-first-rays`, `claude/650-rays-adapter`; `phases/02-first-rays/02-SUMMARY.md`). Next: review, then phase 3.
 
 ## Current Position
 
@@ -37,11 +37,17 @@ menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). 
 
 Phase 2 (`phases/02-first-rays/02-CONTEXT.md`, `02-01-PLAN.md`, `02-02-PLAN.md`) is split in two stacked PRs: 02-01, the
 kernel's ray plans (`RayPlans`, `Canonical.hits`) with their TypeScript twin and the drawing package's `createRayView`,
-nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. A fresh reviewer's blocking findings on 02-01
-are fixed in a second commit: a shader that fails to compile is never drawn (`RayView.failure()`), and the shader's
-float32 depth is held to the twin's ray for ray (0.00005 mm measured, budget 0.001 mm).
+nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. Both are built (02-SUMMARY.md).
+The bar for later slices, on the M5 under Metal: during a drag of the wall bracket's width the picture follows in one
+frame (median 16 ms, the Blister preview); the rays follow the exact result 36 to 816 ms after the release. A fresh
+reviewer's blocking findings are fixed in a second commit on each branch (02-01: a shader that fails to compile is never
+drawn, `RayView.failure()`; the shader's float32 depth held to the twin's ray for ray, 0.00005 mm measured, budget
+0.001 mm; 02-02: theme colours, a note on a shader failure, the compile check always asserted, edits timed under Rays,
+the View menu's own words), 02-01's fixes and slice 1's CodeRabbit fixes merged into 02-02's branch (02-SUMMARY.md). The
+re-review passed both but for B4, now measured on the page's own thread (no long task after choosing Rays, once the
+renderer's name is read from the mesh's context at start); both PRs are opened, stacked on #653, labelled `coderabbit`.
 
-Progress: 1 of 8 phases built (PR open), phase 2 half built, 0 merged [█▌░░░░░░░░] 18%
+Progress: 2 of 8 phases built (not merged), 0 merged [██░░░░░░░░] 25%
 
 ## Accumulated Context
 
@@ -57,6 +63,10 @@ Progress: 1 of 8 phases built (PR open), phase 2 half built, 0 merged [█▌░
 - 2026-12-20, phase 1: the interface `ViewAdapter` lives in `@nurbs-ts/draw-three` (types only); the overlay layer in
   `editor/overlay/`, held by `npm run layers` to the package's types, `react` and its own files; the labels' layer stays
   inside `.view3d .viewport` (the check page's pictures include it), the menus beside it in `.view3d .view-tools`.
+- 2026-12-20, phase 2: the Rays adapter wraps the mesh drawing (it keeps the camera, the shelf and the previews); the
+  rays follow exact results only, the drag keeps the GPU preview (D-06); the software GPU is detected once, when the
+  editor's view is made (`softwareRenderer` on the mesh drawing's own canvas, `editor/main.tsx`), and no canvas is made
+  there.
 
 ### Blockers / concerns
 
@@ -69,4 +79,5 @@ Progress: 1 of 8 phases built (PR open), phase 2 half built, 0 merged [█▌░
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: phase 2, plan 02-01 committed on claude/650-first-rays (base claude/650-view-adapters); next, plan 02-02
+Stopped at: phase 2 built: 02-01 merged (#654), 02-02 in PR #655 (claude/650-rays-adapter, on main) with CodeRabbit's
+  findings fixed; next, the owner's review and merge of #655, then phase 3

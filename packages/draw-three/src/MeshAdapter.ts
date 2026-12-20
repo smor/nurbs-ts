@@ -31,5 +31,7 @@ export function meshAdapter( draw : Drawing ) : ViewAdapter {
         pick : ( x, y ) => draw.pick( x, y ),
         unlight : () => { draw.unlight(); },
         onFrame : listener => draw.onFrame( listener ),
+        // the mesh is always drawn its own way
+        fallback : () => null,
     };
 }

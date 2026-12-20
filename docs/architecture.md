@@ -211,7 +211,7 @@ piece or value as main's at every pixel of their grids.
 The **overlay layer** (`editor/overlay/`) is the HTML laid over the view, independent of any canvas: the shelf's labels
 (`labels.ts`, placed from the active adapter's projection after each of its frames), the hover (`hover.ts`, which asks
 the adapter's pick for the card under the pointer), and the "View" menu (`ViewMenu.tsx`): the ways of drawing the view
-the machine offers (Mesh in slice 1; Rays and Auto come with #650's next slices) and what the active one can draw. The
+the machine offers (Mesh, and Rays since slice 2; Auto comes with a later slice of #650) and what the active one can draw. The
 shading menu offers the active adapter's shadings only. The labels' layer sits inside `.view3d .viewport`, after the
 adapters' canvases (the check page's pictures of the 3D view include it); the menus, notes, badge and cards sit beside
 it in `.view3d`. `npm run layers` holds the overlay to the interface: a file there imports its own folder, `react`, and
@@ -249,6 +249,32 @@ part names there (the wall bracket and the batten bracket at five settings), and
 the exact one; `testRayDraw.cjs` draws the same parts in Chrome and holds the ray picture to the built part's view mesh
 (at most 1 % of the part's pixels differ, all within 2 px of an edge).
 
+The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-three/src/RaysAdapter.ts`) is the View
+menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
+what the overlay's labels are placed from, and the rays repaint after each of its frames that moved the camera or the
+size. The editor gives it the plan of the part the mesh shows, the last exact result of the one solid that built
+(`editor/rays.ts`, `RaysFeed`: `Graph.previewTree` of the document that result was built from, kept as the result
+arrives, then `RayPlans.plan`), never the values being dragged (a drag keeps the GPU preview, #497); after a failed edit
+both views keep the last part built, and Rays chosen later draws that part, planned before the adapter is made active. The
+mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
+in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
+`WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,
+llvmpipe, softpipe, WARP; no canvas is made, so the page never waits for a picture by rays), when an
+operand has no formula (the note names it in the View menu's words, from the node's type: 'the extrusion "plate" is not
+drawn by rays yet', `editor/rays.ts`), on the shelf, when the browser gives no WebGL 2 context or loses it (a picture
+being finished when the context goes is never shown, no plan is made or refused while the device's limit is unknown,
+and once the context is restored, after three's own handler, the programs are compiled anew and the canvas is shown only
+with the part drawn), when a
+plan's shader does not compile (the note quotes the driver's first line), and while a new tree's program compiles (the
+rays' canvas stays hidden until its first picture is drawn). A theme change gives the rays its colours
+(`RaysAdapter.colors`). Choosing Rays sets
+the shading to Studio, its one shading. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
+compiles is the mesh's; the rays' pick names the mesh's face at every pixel of a 32 by 24 grid off the outline; a
+context lost at the first picture's fence, with the rays drawn, or while a shader compiles, then restored),
+`testEditorRays.cjs` what the editor gives the adapter (after a failed edit, after the shelf, while the limit is unknown), and
+`testEditorView.cjs` the editor under Rays on SwiftShader (the note, no rays' canvas, a face named and an answer within
+1 s).
+
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
 pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate
@@ -256,7 +282,9 @@ thinner than the hair left between two operands (a cut 0.01 mm short of a face, 
 shared face, as float32 cannot tell it from one (the same plate is drawn from 100 mm); a part's numbers must fit
 the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
 cross its operands at most 128 times (`RAY_MAX_HITS`); revolutions, extrusions, tubes, polyhedra and sketches come
-with slice 3.
+with slice 3. Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
+the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
+(no watchdog on the first picture's time yet).
 
 Known limits: the viewer and the playground (`createStage`) and the check pages do not draw through `ViewAdapter` yet,
 and the overlay is the editor's own folder until a second app takes it (it then moves to a package); the GPU preview

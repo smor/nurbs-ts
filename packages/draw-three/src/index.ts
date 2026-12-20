@@ -12,4 +12,6 @@ export type { Preview, PreviewCamera, PreviewData, PreviewLeaf, PreviewMesh, Pre
 export { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
 export type { RayData, RayPick, RayView, RayViewOptions } from "./RayView.js";
 export { meshAdapter, MESH_CAPABILITIES } from "./MeshAdapter.js";
+export { raysAdapter, softwareRenderer, RAYS_CAPABILITIES } from "./RaysAdapter.js";
+export type { RaysAdapter, RaysOptions } from "./RaysAdapter.js";
 export type { ViewAdapter, ViewCapabilities, ViewPoint } from "./ViewAdapter.js";

@@ -57,8 +57,8 @@ export interface GpuPreviewHost {
     onRefused( reason : string ) : void;
 }
 
-// the colour behind the view: the first ancestor's background that is not transparent (the preview's canvas is opaque)
-const backgroundOf = ( el : HTMLElement ) : string => {
+// the colour behind the view: the first ancestor's background that is not transparent (the preview's and the rays' canvases are opaque)
+export const backgroundOf = ( el : HTMLElement ) : string => {
     for (let e : HTMLElement | null = el; e != null; e = e.parentElement) {
         const c = getComputedStyle( e ).backgroundColor;
         if (c != "" && c != "transparent" && !/^rgba\(.*,\s*0\)$/.test( c )) return c;
