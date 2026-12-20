@@ -1,6 +1,9 @@
 import { Fdlibm } from "../core/Fdlibm.js";
 import { RAY_HAIR_ABS, RAY_HAIR_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT } from "../core/Constants.js";
 import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalShape, type Triple } from "./Canonical.js";
+import { CanonicalPolyhedron } from "./CanonicalPolyhedron.js";
+import { CanonicalRegion } from "./CanonicalRegion.js";
+import { RayRoots } from "./RayRoots.js";
 import type { ModelPreview, ModelPreviewLeaf } from "./Model.js";
 import { PreviewPlans } from "./PreviewPlans.js";
 
@@ -45,8 +48,10 @@ export interface RayHit { t : number, leaf : number, face : number, normal : Tri
 const MAX_VECTORS = 200;
 
 /**
- * The most crossings a ray may have with a part's leaves: the shader keeps them all in a list of this length at most
- * (four arrays of it, in the registers of each pixel's thread). 32 boxes, or a prism of 42 corners, fill it.
+ * The most crossings of a ray with a part's leaves the shader keeps (four arrays of this length, in the registers of each
+ * pixel's thread): a plan's list is the sum of its leaves' most (`Canonical.maxHits`) up to this. When a ray has more
+ * (a curved shape's worst case counts every root a segment's polynomial may have: three per segment of an extrusion,
+ * which real rays never all meet), the nearest are kept: the point a ray sees is among its first crossings.
  */
 const RAY_MAX_HITS = 128;
 
@@ -58,11 +63,17 @@ function need<T>( x : T | undefined ) : T {
 function at<T>( a : ArrayLike<T>, i : number ) : T { return need( a[i] ); }
 
 // the shader's number of each kind (`rayMember`, `rayHit`)
-const KIND : { [kind in CanonicalShape["kind"]] : number } = { box : 0, cylinder : 1, cone : 2, prism : 3 };
-const MEMBER : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism" };
+const KIND : { [kind in CanonicalShape["kind"]] : number } = { box : 0, cylinder : 1, cone : 2, prism : 3, extrusion : 4, polyhedron : 5 };
+const MEMBER : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism",
+    extrusion : "rayExtrusion", polyhedron : "rayPolyhedron" };
 const HIT : { [kind in CanonicalShape["kind"]] : string } = {
     box : "rayHitBox( j, at, lo, ld );", cylinder : "rayHitRound( j, lo, ld, uPreviewValues[at].x, uPreviewValues[at].x, uPreviewValues[at].y );",
     cone : "rayHitRound( j, lo, ld, uPreviewValues[at].x, uPreviewValues[at].y, uPreviewValues[at].z );", prism : "rayHitPrism( j, at, lo, ld );",
+    extrusion : "rayHitExtrusion( j, at, lo, ld );", polyhedron : "rayHitPolyhedron( j, at, lo, ld );",
+};
+// the GLSL each kind needs beyond the ray caster's own (written once however many leaves of the kind the tree has)
+const SHAPE_GLSL : { [kind in CanonicalShape["kind"]]? : Array<string> } = {
+    extrusion : [RayRoots.GLSL, CanonicalRegion.GLSL], polyhedron : [CanonicalPolyhedron.GLSL],
 };
 
 const glslFloat = ( x : number ) : string => { const s = String( x ); return /[.e]/.test( s ) ? s : s + ".0"; };
@@ -86,9 +97,15 @@ vec3 rayLocalDir( int j, vec3 d ) {
 return vec3( dot( uPreviewRows[3 * j].xyz, d ), dot( uPreviewRows[3 * j + 1].xyz, d ), dot( uPreviewRows[3 * j + 2].xyz, d ) );
 }
 void rayConsider( int j, int f, float t, vec3 n ) {
-if (!(t > 0.0) || hCount >= RAY_HITS) return;
-hT[hCount] = t; hN[hCount] = n; hJ[hCount] = j; hF[hCount] = f;
-hCount++;
+if (!(t > 0.0)) return;
+int k = hCount;
+if (hCount >= RAY_HITS) {
+    // the list is full: the farthest crossing gives its place to a nearer one
+    k = 0;
+    for (int m = 1; m < RAY_HITS; m++) if (hT[m] > hT[k]) k = m;
+    if (!(t < hT[k])) return;
+} else hCount++;
+hT[k] = t; hN[k] = n; hJ[k] = j; hF[k] = f;
 }
 void rayHitBox( int j, int at, vec3 lo, vec3 ld ) {
 ld = mix( ld, vec3( RAY_PARALLEL ), lessThan( abs( ld ), vec3( RAY_PARALLEL ) ) );
@@ -174,12 +191,10 @@ for (int g = 0; g < RAY_HITS; g++) {
     bool now = e < hCount && rayInside( o + 0.5 * (hT[e - 1] + hT[e]) * d );
     if (!was && now) {
         int best = i;
-        for (int m = 0; m < RAY_HITS; m++) {
+        for (int m = 1; m < RAY_HITS; m++) {
             int q = i + m;
             if (q >= e) break;
-            int jq = hJ[q];
-            vec3 nq = hN[q].x * uPreviewRows[3 * jq].xyz + hN[q].y * uPreviewRows[3 * jq + 1].xyz + hN[q].z * uPreviewRows[3 * jq + 2].xyz;
-            if (dot( nq, d ) < 0.0) { best = q; break; }
+            if (hJ[q] < hJ[best]) best = q;
         }
         int j = hJ[best];
         vec3 n = hN[best];
@@ -203,8 +218,9 @@ rayResolve( o, d );
  * The persistent names of a leaf's faces by the index the ray caster reports (`Canonical.hits`), as the exact part names
  * them: "<leaf>.<face>" (`Model`): a box's "-x" … "+z"; a cylinder's "tube", "start cap" (at `from`) and "end cap"; a
  * cone's "side", "bottom" and "top"; a prism's "bottom", "top" and "outer.<k>", its profile's segments counted from the
- * first corner's arc on, each side before the arc it reaches, a side of no length not counted (`Model.outlineProfile`).
- * An index with no face (a prism's arc at a sharp corner) is named "".
+ * first corner's arc on, each side before the arc it reaches, a side of no length not counted (`Model.outlineProfile`);
+ * an extrusion's caps and its pieces' own names; a polyhedron's faces' own names. An index with no face (a prism's arc at
+ * a sharp corner) is named "".
  */
 function faceNames( leaf : ModelPreviewLeaf ) : Array<string> {
     const s = leaf.shape, named = ( list : Array<string> ) => list.map( f => f == "" ? "" : `${leaf.name}.${f}` );
@@ -223,12 +239,14 @@ function faceNames( leaf : ModelPreviewLeaf ) : Array<string> {
             }
             return named( faces );
         }
+        case "extrusion": return named( [s.caps?.[0] ?? "bottom", s.caps?.[1] ?? "top", ...s.pieces.map( p => p.name )] );
+        case "polyhedron": return named( s.faces.map( f => f.name ) );
     }
 }
 
 /**
  * The ray plan of a preview tree (`Model.previewTree`), or why there is none: the tree's own reason, or that it needs
- * more uniforms than the drawing has (`maxVectors`), or more crossings than the shader keeps (`RAY_MAX_HITS`).
+ * more uniforms than the drawing has (`maxVectors`).
  */
 function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | { unsupported : string, feature? : string } {
     if (tree.unsupported != null) return tree;
@@ -240,12 +258,13 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
         values.push( ...k.values );
         kinds.push( k.kind );
         offsets.push( start / 4 );
-        keys.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : k.kind );
+        // (the program reads a leaf's counts from its numbers, but the uniform arrays' lengths are written in it)
+        keys.push( l.shape.kind == "prism" ? `prism${String( l.shape.outline.length )}` : l.shape.kind == "box" || l.shape.kind == "cylinder" || l.shape.kind == "cone" ? k.kind : `${k.kind}${String( k.values.length )}` );
         hits += Canonical.maxHits( k.kind, k.values, 0 );
     }
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
     if (vectors > max) return { unsupported : `the part has too many operands to be drawn by rays (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
-    if (hits > RAY_MAX_HITS) return { unsupported : `a ray can cross the part's operands ${String( hits )} times, more than the ${String( RAY_MAX_HITS )} the ray caster keeps` };
+    hits = Math.min( hits, RAY_MAX_HITS );
     const n = tree.leaves.length, N = String( n ), expr = PreviewPlans.expression( tree.form );
     const used = [...new Set( kinds )];
     const head = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n`
@@ -262,7 +281,9 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     const hit = "void rayHit( int j, vec3 o, vec3 d ) {\n    vec3 lo = previewLocal( j, o ), ld = rayLocalDir( j, d );\n    int k = RAY_KIND[j], at = RAY_AT[j];\n"
         + used.map( k => `    if (k == ${String( KIND[k] )}) { ${HIT[k]} return; }` ).join( "\n" ) + "\n}\n";
     const trace = TRACE_GLSL.replace( "void rayResolve(", `${hit}void rayResolve(` );
-    return { key : `rays ${keys.join( "," )} ${expr}`, glsl : head + PreviewPlans.GLSL + member + trace, rows : new Float32Array( rows ), values : new Float32Array( values ),
+    const shapes = [...new Set( used.flatMap( k => SHAPE_GLSL[k] ?? [] ) )].join( "" );
+    const own = shapes == "" ? "" : "void rayConsider( int j, int f, float t, vec3 n );\n" + shapes;
+    return { key : `rays ${keys.join( "," )} ${expr}`, glsl : head + PreviewPlans.GLSL + own + member + trace, rows : new Float32Array( rows ), values : new Float32Array( values ),
              kinds, offsets, form : tree.form, hits, faces : tree.leaves.map( faceNames ) };
 }
 
@@ -281,14 +302,21 @@ function inside( plan : RayPlan, p : ArrayLike<number> ) : boolean {
 
 interface Crossing { t : number, leaf : number, face : number, normal : Triple }
 
-// every crossing of the ray with the leaves, t > 0, at most `plan.hits`, sorted by t (an insertion sort, stable, as the
-// shader's)
+// every crossing of the ray with the leaves, t > 0, at most `plan.hits` (when there are more, the farthest kept so far
+// gives its place to a nearer one: the shader's `rayConsider`), sorted by t (an insertion sort, stable, as the shader's)
 function crossings( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : Array<Crossing> {
     const all : Array<Crossing> = [], found : Array<CanonicalHit> = [];
     plan.kinds.forEach( (k, j) => {
         found.length = 0;
         Canonical.hits( k, plan.values, 4 * at( plan.offsets, j ), local( plan, j, o, true ), local( plan, j, d, false ), found );
-        for (const h of found) if (h.t > 0 && all.length < plan.hits) all.push( { t : h.t, leaf : j, face : h.face, normal : h.normal } );
+        for (const h of found) {
+            if (!(h.t > 0)) continue;
+            const x = { t : h.t, leaf : j, face : h.face, normal : h.normal };
+            if (all.length < plan.hits) { all.push( x ); continue; }
+            let far = 0;
+            for (let m = 1; m < all.length; m++) if (at( all, m ).t > at( all, far ).t) far = m;
+            if (h.t < at( all, far ).t) all[far] = x;
+        }
     } );
     for (let i = 1; i < all.length; i++) {
         const x = at( all, i );
@@ -311,10 +339,12 @@ function modelNormal( plan : RayPlan, j : number, n : Triple ) : Triple {
  * read from the plan's own numbers: the software reference of the shader's `rayTrace`. Roth's ray casting: every
  * crossing of every leaf's boundary along the ray, sorted; crossings within a hair of each other (`RAY_HAIR_ABS`,
  * `RAY_HAIR_REL`) taken as one; the part's membership read between them, never on one; the first crossing where the ray
- * passes from outside the part to inside is its point. Its face is the first crossing of that group, in the sorted
- * order, whose formula normal points against the ray, else the group's first: `Canonical.hits` gives a box's faces and
- * the caps one normal whatever their side, so where faces of two leaves coincide, which of them names the point follows
- * that sign and the order, not which one bounds the part. The shader's `rayResolve` does the same.
+ * passes from outside the part to inside is its point. Its face is the crossing of that group of the earliest leaf (for
+ * one leaf, the first in the sorted order). Where faces of two leaves coincide at the point where the ray enters the
+ * part, each either enters its leaf or leaves one that is taken away, and the leaves come in the order of the part's
+ * expression, a minuend before what it loses: the earliest is the face that stays, and the built part names the face
+ * after it (seen on the TV support's façade, its support and the six windows, #650). No normal's sign is read: a box's
+ * faces and the caps have one normal whatever their side. The shader's `rayResolve` does the same.
  * (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)
  */
 function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : RayHit | null {
@@ -329,10 +359,7 @@ function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) :
         const now = e < h.length && inside( plan, along( 0.5 * (at( h, e - 1 ).t + at( h, e ).t) ) );
         if (!was && now) {
             let best = at( h, i );
-            for (let q = i; q < e; q++) {
-                const x = at( h, q ), n = modelNormal( plan, x.leaf, x.normal );
-                if (n[0] * at( d, 0 ) + n[1] * at( d, 1 ) + n[2] * at( d, 2 ) < 0) { best = x; break; }
-            }
+            for (let q = i + 1; q < e; q++) if (at( h, q ).leaf < best.leaf) best = at( h, q );
             const n = modelNormal( plan, best.leaf, best.normal ), l = Fdlibm.hypot( n[0], n[1], n[2] );
             const s = n[0] * at( d, 0 ) + n[1] * at( d, 1 ) + n[2] * at( d, 2 ) > 0 ? -1 / l : 1 / l;
             return { t : best.t, leaf : best.leaf, face : best.face, normal : [n[0] * s, n[1] * s, n[2] * s] };

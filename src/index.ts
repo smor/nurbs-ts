@@ -72,7 +72,7 @@ import { RevolvedSurface } from "./geom/RevolvedSurface.js";
 import { SphericalSurface } from "./geom/SphericalSurface.js";
 import { SweptSurface } from "./geom/SweptSurface.js";
 import { Welder, BrepSolid, FaceMesher } from "./solid/Brep.js";
-export type { BrepFace, FaceCut, FaceTessellation } from "./solid/Brep.js";
+export type { BrepFace, BrepOrigin, BrepOriginPiece, FaceCut, FaceTessellation } from "./solid/Brep.js";
 import { BrepBoolean } from "./solid/BrepBoolean.js";
 import { RegionGraph } from "./solid/BooleanRegions.js";
 export type { RegionNode, RegionLink, RegionFace, RegionConflict } from "./solid/BooleanRegions.js";
@@ -146,6 +146,11 @@ export type { Affine, CanonicalForm, CanonicalHit, CanonicalMesh, CanonicalPacke
 import { PreviewPlans } from "./model/PreviewPlans.js";
 export type { PreviewPlan, PreviewPlanLeaf, PreviewPlanOptions } from "./model/PreviewPlans.js";
 import { RayPlans } from "./model/RayPlans.js";
+import { RayRoots } from "./model/RayRoots.js";
+import { CanonicalRegion } from "./model/CanonicalRegion.js";
+export type { RegionPiece } from "./model/CanonicalRegion.js";
+import { CanonicalPolyhedron } from "./model/CanonicalPolyhedron.js";
+export type { PolyhedronFace } from "./model/CanonicalPolyhedron.js";
 export type { RayHit, RayPlan, RayPlanOptions } from "./model/RayPlans.js";
 export type { ModelPreview, ModelPreviewLeaf } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
@@ -323,8 +328,11 @@ export {
     Step,
     Model,
     Canonical,
+    CanonicalRegion,
+    CanonicalPolyhedron,
     PreviewPlans,
     RayPlans,
+    RayRoots,
     Graph,
     GraphError,
     Materials,
@@ -490,8 +498,11 @@ export const io = {
 export const model = {
     Model,
     Canonical,
+    CanonicalRegion,
+    CanonicalPolyhedron,
     PreviewPlans,
     RayPlans,
+    RayRoots,
     Graph,
     GraphError,
     ModelError,

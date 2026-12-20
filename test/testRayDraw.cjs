@@ -1,4 +1,4 @@
-// gate:fast draws: packages/draw-three/ src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts test/support/chrome.cjs
+// gate:fast draws: packages/draw-three/ src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts src/model/CanonicalRegion.ts src/model/CanonicalPolyhedron.ts src/model/RayRoots.ts src/solid/primitives/Catalog.ts test/support/chrome.cjs
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path');
 var lib = require('../dist/index.js');
@@ -17,6 +17,17 @@ var W = 640, H = 480;
 var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json';
 var HOLES = 'test/fixtures/batten-bracket-holes.graph.json';
 var PARTS = [ { name : 'the wall bracket', file : BRACKET } ].concat(['t2', 't5', 't8', 'rw2', 'L60'].map(function (o) { return { name : 'the batten bracket at ' + o, file : HOLES, output : o }; }));
+// slice 3's shapes (#650): extrusions of sketched profiles (lines and arcs, a hole), the catalogue's sections and polyhedra
+// through their descriptions (Catalog.describe), and parts that combine them with boxes and cylinders
+var primitive = function (shape) { return { version : 1, features : { p : { type : 'primitive', shape : shape } }, output : 'p' }; };
+PARTS = PARTS.concat([
+	{ name : 'the sketched plate', file : 'editor/samples/sketched-plate.graph.json' },
+	{ name : 'the TV support\'s attachment', file : 'editor/samples/support-tv-vivatech.graph.json', output : 'attache' },
+	{ name : 'the six windows one by one', file : 'test/fixtures/507/D-six-windows.graph.json', output : 'one-by-one-6' },
+	{ name : 'the catalogue\'s rounded polygon prism', doc : primitive('rounded polygon prism') },
+	{ name : 'the catalogue\'s star pyramid', doc : primitive('star pyramid') },
+	{ name : 'the catalogue\'s snub cube', doc : primitive('snubCube') },
+]);
 // A pixel differs when one picture covers it and the other does not, when its depths are more than DEPTH apart, or its
 // normals more than ANGLE apart. DEPTH, 0.1 mm: the rays meet the exact surfaces, the view mesh is within 0.01 mm of them,
 // seen at up to 84 degrees from the normal (0.01 / cos 84 = 0.1). ANGLE, 10 degrees: the view mesh's normals are
@@ -48,9 +59,13 @@ var image = async function (which, output) {
 	return { width : r.width, height : r.height, data : new Uint8Array(Buffer.from(r.data, 'base64')) };
 };
 var docOf = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
+// the built part's view mesh, at FINE's chordal tolerance (0.005 mm) rather than the editor's 0.1: DEPTH below is meant
+// for a mesh within 0.01 mm of the faces
+var FINE = { meshes : { view : { chordal : 0.005 } } };
+var partDoc = function (part) { return part.doc != null ? part.doc : docOf(part.file); };
 // the built part of an output: its view mesh, as the editor draws it
 var exactOf = async function (part) {
-	var replies = await lib.EngineClient.local().view('v').run(part.output == null ? { doc : docOf(part.file) } : { doc : docOf(part.file), output : part.output });
+	var replies = await lib.EngineClient.local().view('v').run(part.output == null ? { doc : partDoc(part), quality : FINE } : { doc : partDoc(part), output : part.output, quality : FINE });
 	var result = replies.find(function (r) { return r.kind == 'result'; }), refine = replies.find(function (r) { return r.kind == 'refine' && r.scene != null; });
 	var p = lib.Scenes.parts((refine || result).scene)[0];
 	return { name : part.name, meshKey : part.name, positions : arr(p.vertices.position), normals : arr(p.vertices.normal), indices : arr(p.index) };
@@ -154,6 +169,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		await page.send('Emulation.setDeviceMetricsOverride', { width : W, height : 2 * H, deviceScaleFactor : 1, mobile : false });
 		vectors = await page.value('window.rays.make(' + W + ',' + H + ')');
 		vectors.should.be.aboveOrEqual(224);
+		console.log('      the device takes ' + vectors + ' uniform vectors in a fragment shader');
 		device = await page.value('window.rays.renderer()');
 	});
 	after(async function () {
@@ -163,7 +179,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 
 	PARTS.forEach(function (part) {
 		it('on ' + part.name + ', the ray picture and the built part\'s differ on at most 1 % of the part\'s pixels, all within 2 px of an edge @slow', async function () {
-			var tree = new lib.Graph().previewTree(docOf(part.file), part.output == null ? {} : { output : part.output });
+			var tree = new lib.Graph().previewTree(partDoc(part), part.output == null ? {} : { output : part.output });
 			var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - 24 });
 			should(plan.unsupported).equal(undefined);
 			var exact = await exactOf(part), cam = cameraFor(exact.positions);

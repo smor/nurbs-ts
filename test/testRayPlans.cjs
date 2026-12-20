@@ -191,7 +191,7 @@ describe('a ray plan keeps its program while sizes change (#650)', function () {
 		lib.RayPlans.plan(bent).key.should.not.equal(first.key);
 	});
 
-	it('a tree past the uniforms or past the crossings the shader keeps gives no plan, and says why; a tree with no formula keeps its own reason', function () {
+	it('a tree past the uniforms gives no plan, and says why; past the crossings the shader keeps, the nearest are kept; a tree with no formula keeps its own reason', function () {
 		var box = function (i) { return { name : 'b' + i, shape : { kind : 'box', min : [i, 0, 0], max : [i + 0.5, 1, 1] }, matrix : lib.Canonical.IDENTITY }; };
 		var many = { leaves : [], form : { op : 'union', of : [] }, parameters : {} };
 		for (var i = 0; i < 20; i++) { many.leaves.push(box(i)); many.form.of.push(i); }
@@ -199,7 +199,14 @@ describe('a ray plan keeps its program while sizes change (#650)', function () {
 		lib.RayPlans.plan(many, { maxVectors : 64 }).unsupported.should.match(/too many operands to be drawn by rays \(20 operands need 100 uniform vectors, the limit is 64\)/);
 		var crowd = { leaves : [], form : { op : 'union', of : [] }, parameters : {} };
 		for (i = 0; i < 65; i++) { crowd.leaves.push(box(i)); crowd.form.of.push(i); }
-		lib.RayPlans.plan(crowd, { maxVectors : 10000 }).unsupported.should.match(/cross the part's operands 130 times, more than the 128/);
+		// 65 boxes in a row: a ray along the row crosses them 130 times, more than the 128 the shader keeps; the plan keeps
+		// the nearest, so from either end the ray still sees the first box it meets
+		var row = lib.RayPlans.plan(crowd, { maxVectors : 10000 });
+		should(row.unsupported).equal(undefined);
+		row.hits.should.equal(128);
+		var ahead = lib.RayPlans.trace(row, [-1, 0.5, 0.5], [1, 0, 0]), back = lib.RayPlans.trace(row, [70, 0.5, 0.5], [-1, 0, 0]);
+		ahead.leaf.should.equal(0); ahead.t.should.be.approximately(1, 1e-12);
+		back.leaf.should.equal(64); back.t.should.be.approximately(5.5, 1e-12);
 		lib.RayPlans.plan({ unsupported : 'a round is not drawn by a preview: it waits for the exact part', feature : 'r' }).should.eql({ unsupported : 'a round is not drawn by a preview: it waits for the exact part', feature : 'r' });
 	});
 });

@@ -104,3 +104,19 @@ export const RAY_SAME_POINT = 1e-12;
  * nothing, as the part's expression is read between crossings, never on one.
  */
 export const RAY_RIM = 1e-5;
+
+/**
+ * RayRoots (#650, slice 3): a root of a polynomial on [0, 1] is taken as found once Newton's step towards it is shorter
+ * than this, in the polynomial's parameter. Newton's steps double the digits near a simple root, so the error after that
+ * step is about its square, 1e-14, below the float64 twin's need (1e-9 mm on a part of 1000 mm is 1e-12 of it); the
+ * shader's float32 (6e-8 of a number) stops on its own rounding a step or two after it reaches this.
+ */
+export const RAY_ROOT_RESOLUTION = 1e-7;
+
+/**
+ * CanonicalPolyhedron (#650, slice 3): a polyhedron is convex when every corner lies on or below every face's plane to
+ * this share of its size. The corners come from the catalogue's exact numbers (a Catalan dual's from a hull, square
+ * roots of the golden ratio), which sit on their faces' planes to 1e-15 of the size; a face that folds in by any share
+ * a model keeps (1e-6 of the size and more) is far above it.
+ */
+export const RAY_POLY_CONVEX = 1e-9;

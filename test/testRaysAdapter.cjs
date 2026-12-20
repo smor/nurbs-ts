@@ -87,11 +87,14 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		s.fallback.should.equal('the GPU is emulated in software here (SwiftShader): a picture by rays would hold the page up for seconds, so the mesh is drawn');
 	});
 
-	it('for a part with an operand the rays do not cover (an extruded sketch, a rounded bracket), keeps the mesh and names the operand in the editor\'s words @slow', async function () {
+	it('for a part with an operand the rays do not cover (a twisted extrusion, a rounded bracket), keeps the mesh and names the operand in the editor\'s words @slow', async function () {
 		var o = await open(null);
 		// the editor's planner (editor/rays.ts) on the document, as the editor gives the adapter its result's part
-		var raw = editorRays.raysPart(docOf(SKETCHED), undefined, o.max);
-		should.exist(raw.unsupported, 'the sketched plate has no ray plan');
+		// the sketched plate, twisted: a straight extrusion is drawn by rays (slice 3), a twisted one is not yet
+		var twisted = docOf(SKETCHED);
+		twisted.nodes.plate.in.twist = 30;
+		var raw = editorRays.raysPart(twisted, undefined, o.max);
+		should.exist(raw.unsupported, 'the twisted plate has no ray plan');
 		var s = await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
 		s.drawing.should.be.false();
 		s.fallback.should.equal('the extrusion "plate" is not drawn by rays yet: the mesh is drawn');

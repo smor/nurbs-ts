@@ -3,7 +3,7 @@ import { Vec } from "../../core/Vec.js";
 import { Eval } from "../../eval/Eval.js";
 import { Make } from "../../eval/Make.js";
 import { Modify } from "../../eval/Modify.js";
-import { BrepFace, BrepSolid } from "../Brep.js";
+import { BrepFace, BrepOrigin, BrepSolid } from "../Brep.js";
 import { BrepEdges, SolidEdge } from "../BrepEdges.js";
 import { PolyhedronData, Polyhedra } from "./Polyhedra.js";
 import { Profile, ProfileSegment } from "./Profile.js";
@@ -21,6 +21,12 @@ export interface PrismOptions {
     // divisions along the height (default 4)
     divs? : number;
 }
+
+/**
+ * What a solid of revolution is turned from (`Primitives.revolution`): its generatrix in the (r, z) half-plane (x the
+ * radius, y the height), the divisions round the axis, and the names of its faces, one per smooth piece.
+ */
+export interface Generatrix { segments : Array<ProfileSegment>, turn : number, names : Array<string> }
 
 // Tessellation density of a primitive: divisions per straight edge and per full turn of a circle.
 export interface Density {
@@ -71,10 +77,10 @@ export class Primitives {
 
     // A pyramid (or cone) from a profile at z = 0 to an apex: one side face per smooth piece and the base cap.
     public static pyramid( profile : Profile, apex : Point, divs : number = DEFAULT_LINE ) : BrepSolid {
-        if (Math.abs( apex[2] ) < 1e-12) throw new Error( "Primitives: a pyramid's apex is off the base plane" );
+        Primitives.apexOff( apex );
         const faces : Array<BrepFace> = [];
         const pieces = profile.pieces();
-        pieces.forEach( (pc, k) => faces.push( BrepSolid.face( BrepSolid.cone( apex, pc.curve ), [pc.closed, false], [pc.divs, divs], pieces.length == 1 ? "side" : "side." + k ) ) );
+        pieces.forEach( (pc, k) => faces.push( BrepSolid.face( BrepSolid.cone( apex, pc.curve ), [pc.closed, false], [pc.divs, divs], pieces.length == 1 ? "side" : `side.${String( k )}` ) ) );
         Primitives.caps( profile, "bottom", faces );
         return new BrepSolid( faces ).orient();
     }
@@ -84,7 +90,7 @@ export class Primitives {
     public static loft( bottom : Profile, top : Profile, divs : number = DEFAULT_LINE ) : BrepSolid {
         const faces : Array<BrepFace> = [];
         const pb = bottom.pieces(), pt = top.pieces();
-        pb.forEach( (pc, k) => faces.push( BrepSolid.face( BrepSolid.ruled( pc.curve, pt[k].curve ), [pc.closed, false], [pc.divs, divs], pb.length == 1 ? "side" : "side." + k ) ) );
+        pb.forEach( (pc, k) => faces.push( BrepSolid.face( BrepSolid.ruled( pc.curve, pt[k].curve ), [pc.closed, false], [pc.divs, divs], pb.length == 1 ? "side" : `side.${String( k )}` ) ) );
         Primitives.caps( bottom, "bottom", faces );
         Primitives.caps( top, "top", faces );
         return new BrepSolid( faces ).orient();
@@ -111,7 +117,18 @@ export class Primitives {
     // in the angle); points on the axis are poles. `turn` is the number of divisions round the axis.
     public static revolve( generatrix : Array<ProfileSegment>, turn : number = DEFAULT_TURN, names? : Array<string> ) : BrepSolid {
         const toXZ : Matrix = [[1, 0, 0, 0], [0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1]];
-        const segs = generatrix.map( s => ({ curve : Profile.mapCurve( s.curve, toXZ ), divs : s.divs, corner : s.corner }) );
+        const faces = Primitives.revolvePieces( generatrix, names ).map( pc => BrepSolid.face( Make.revolvedSurface( Profile.mapCurve( pc.curve, toXZ ), [0, 0, 0], [0, 0, 1], TAU ),
+            [true, pc.closed], [turn, pc.divs], pc.name ) );
+        return new BrepSolid( faces ).orient();
+    }
+
+    /**
+     * The smooth pieces a generatrix turns into faces (`revolve`), in its own (r, z) half-plane, each named as its face:
+     * the open chain from the axis to the axis cut at its corners, or the closed loop off the axis cut at its corners.
+     * Refuses a generatrix `revolve` refuses. What the exact view by rays draws a solid of revolution from (#650).
+     */
+    public static revolvePieces( generatrix : Array<ProfileSegment>, names? : Array<string> ) : Array<{ curve : NurbsCurveData, divs : number, closed : boolean, name : string }> {
+        const segs = generatrix;
         for (const s of segs) for (const hp of s.curve.controlPoints) if (hp[0] / hp[3] < -1e-9) throw new Error( "Primitives: a generatrix stays on the side r >= 0 of the axis" );
         const first = Primitives.endPoint( segs[0].curve, false ), last = Primitives.endPoint( segs[segs.length - 1].curve, true );
         const size = Math.max( ...segs.flatMap( s => s.curve.controlPoints.map( hp => Vec.norm( hp.slice( 0, 3 ).map( x => x / hp[3] ) ) ) ) );
@@ -130,9 +147,12 @@ export class Primitives {
             } );
             pieces.push( { curve : Profile.join( run ), divs : run.reduce( (a, x) => a + x.divs, 0 ), closed : false } );
         }
-        const faces = pieces.map( (pc, k) => BrepSolid.face( Make.revolvedSurface( pc.curve, [0, 0, 0], [0, 0, 1], TAU ), [true, pc.closed], [turn, pc.divs],
-            names != null && names[k] != null ? names[k] : pieces.length == 1 ? "surface" : "face." + k ) );
-        return new BrepSolid( faces ).orient();
+        return pieces.map( (pc, k) => ({ ...pc, name : names != null && names[k] != null ? names[k] : pieces.length == 1 ? "surface" : `face.${String( k )}` }) );
+    }
+
+    /** The solid of revolution of a generatrix (`revolve` of its segments, divisions and names). */
+    public static revolution( g : Generatrix ) : BrepSolid {
+        return Primitives.revolve( g.segments, g.turn, g.names );
     }
 
     // A polyhedron from vertices and faces: triangles and quadrilaterals as bilinear patches (a triangle is a
@@ -144,14 +164,14 @@ export class Primitives {
         const faces : Array<{ face : BrepFace, sides : number }> = [];
         const mid = Polyhedra.center( p.vertices );
         p.faces.forEach( (f, k) => {
-            let pts = f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > 1e-12 );
-            const name = "face." + k;
+            let pts = Primitives.corners( p, f );
+            const name = `face.${String( k )}`;
             if (pts.length < 3) return;
             // every face's own normal outward, as the prism builder makes them: a patch's normal turns with its
             // corners (counter-clockwise seen from outside), a cone's against its ring (clockwise seen from outside).
             // The fillet corners are built from the faces' parameterisations and expect them to agree like this.
             let nw = [0, 0, 0];
-            for (let i = 0; i < pts.length; i++) nw = Vec.add( nw, Vec.cross( pts[i], pts[(i + 1) % pts.length] ) );
+            pts.forEach( (q, i) => { nw = Vec.add( nw, Vec.cross( q, Primitives.item( pts, (i + 1) % pts.length ) ) ); } );
             const outward = Vec.dot( nw, Vec.sub( Polyhedra.center( pts ), mid ) ) > 0;
             if (outward != (pts.length <= 4)) pts = pts.slice().reverse();
             if (pts.length == 3) faces.push( { face : BrepSolid.face( Make.fourPointSurface( pts[0], pts[1], pts[2], pts[2], 1 ), [false, false], [divs, divs], name ), sides : 3 } );
@@ -182,11 +202,16 @@ export class Primitives {
     // [xmin, xmax] x [ymin, ymax] at z = dz. A top that shrinks to a segment (xmin = xmax, or ymin = ymax) is a ridge
     // and the solid has five faces; to a point, a pyramid.
     public static wedge( dx : number, dy : number, dz : number, xmin : number, xmax : number, ymin : number = 0, ymax? : number, divs : number = DEFAULT_LINE ) : BrepSolid {
+        return Primitives.polyhedron( Primitives.wedgeData( dx, dy, dz, xmin, xmax, ymin, ymax ), divs );
+    }
+
+    /** The vertices and faces of `wedge`, checked as it checks them. */
+    public static wedgeData( dx : number, dy : number, dz : number, xmin : number, xmax : number, ymin : number = 0, ymax? : number ) : PolyhedronData {
         if (ymax == null) ymax = dy;
         Primitives.positive( dx, "dx" ); Primitives.positive( dy, "dy" ); Primitives.positive( dz, "dz" );
         if (!(xmax >= xmin && ymax >= ymin)) throw new Error( "Primitives: a wedge's top has xmax >= xmin and ymax >= ymin" );
         const v : Array<Point> = [[0, 0, 0], [dx, 0, 0], [dx, dy, 0], [0, dy, 0], [xmin, ymin, dz], [xmax, ymin, dz], [xmax, ymax, dz], [xmin, ymax, dz]];
-        return Primitives.polyhedron( { vertices : v, faces : [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] }, divs );
+        return { vertices : v, faces : [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] };
     }
 
     // A parallelepiped spanned by three edge vectors from the origin.
@@ -214,46 +239,69 @@ export class Primitives {
     }
 
     public static antiprism( sides : number, radius : number, height? : number, divs : number = DEFAULT_LINE ) : BrepSolid {
+        return Primitives.polyhedron( Primitives.antiprismData( sides, radius, height ), divs );
+    }
+
+    /** The vertices and faces of `antiprism`, checked as it checks them. */
+    public static antiprismData( sides : number, radius : number, height? : number ) : PolyhedronData {
         Primitives.sides( sides );
-        return Primitives.polyhedron( Polyhedra.antiprism( sides, radius, height ), divs );
+        return Polyhedra.antiprism( sides, radius, height );
     }
 
     // A bipyramid: a regular n-gon at z = 0 with apexes `up` above and `down` below (equal by default).
     public static bipyramid( sides : number, radius : number, up : number, down? : number, divs : number = DEFAULT_LINE ) : BrepSolid {
+        return Primitives.polyhedron( Primitives.bipyramidData( sides, radius, up, down ), divs );
+    }
+
+    /** The vertices and faces of `bipyramid`, checked as it checks them. */
+    public static bipyramidData( sides : number, radius : number, up : number, down? : number ) : PolyhedronData {
         Primitives.sides( sides ); Primitives.positive( radius, "radius" ); Primitives.positive( up, "height" );
-        return Primitives.polyhedron( Polyhedra.bipyramid( sides, radius, up, down != null ? down : up ), divs );
+        return Polyhedra.bipyramid( sides, radius, up, down != null ? down : up );
     }
 
     // A named Platonic, Archimedean or Catalan solid (`Polyhedra.named`) of circumradius `radius`, centred on the origin.
     public static platonic( name : string, radius : number, divs : number = DEFAULT_LINE ) : BrepSolid {
+        return Primitives.polyhedron( Primitives.platonicData( name, radius ), divs );
+    }
+
+    /** The vertices and faces of `platonic`, checked as it checks them. */
+    public static platonicData( name : string, radius : number ) : PolyhedronData {
         Primitives.positive( radius, "radius" );
         const p = Polyhedra.named( name );
-        return Primitives.polyhedron( { vertices : p.vertices.map( q => Vec.mul( radius / Math.max( ...p.vertices.map( x => Vec.norm( x ) ) ), q ) ), faces : p.faces }, divs );
+        return { vertices : p.vertices.map( q => Vec.mul( radius / Math.max( ...p.vertices.map( x => Vec.norm( x ) ) ), q ) ), faces : p.faces };
     }
 
     // ---- solids of revolution ----
 
-    public static cylinder( radius : number, height : number, density : Density = {} ) : BrepSolid {
+    public static cylinderGeneratrix( radius : number, height : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" ); Primitives.positive( height, "height" );
         const l = Primitives.lineDivs( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.line( [0, 0], [radius, 0], l ), Profile.line( [radius, 0], [radius, height], l ), Profile.line( [radius, height], [0, height], l ),
-        ], Primitives.turn( density ), ["bottom", "side", "top"] );
+        ], turn : Primitives.turn( density ), names : ["bottom", "side", "top"] };
+    }
+
+    public static cylinder( radius : number, height : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.cylinderGeneratrix( radius, height, density ) );
     }
 
     // A cone of base `radius` and apex `height` above its centre, or a frustum when `top` (the top radius) is given.
-    public static cone( radius : number, height : number, top : number = 0, density : Density = {} ) : BrepSolid {
+    public static coneGeneratrix( radius : number, height : number, top : number = 0, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" ); Primitives.positive( height, "height" );
         if (!(top >= 0)) throw new Error( "Primitives: a cone's top radius is 0 or more" );
         const l = Primitives.lineDivs( density );
-        if (top == 0) return Primitives.revolve( [Profile.line( [0, 0], [radius, 0], l ), Profile.line( [radius, 0], [0, height], l )], Primitives.turn( density ), ["bottom", "side"] );
-        return Primitives.revolve( [
+        if (top == 0) return { segments : [Profile.line( [0, 0], [radius, 0], l ), Profile.line( [radius, 0], [0, height], l )], turn : Primitives.turn( density ), names : ["bottom", "side"] };
+        return { segments : [
             Profile.line( [0, 0], [radius, 0], l ), Profile.line( [radius, 0], [top, height], l ), Profile.line( [top, height], [0, height], l ),
-        ], Primitives.turn( density ), ["bottom", "side", "top"] );
+        ], turn : Primitives.turn( density ), names : ["bottom", "side", "top"] };
+    }
+
+    public static cone( radius : number, height : number, top : number = 0, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.coneGeneratrix( radius, height, top, density ) );
     }
 
     // A cone whose tip is rounded by a sphere of radius `tip` tangent to its side.
-    public static roundedCone( radius : number, height : number, tip : number, density : Density = {} ) : BrepSolid {
+    public static roundedConeGeneratrix( radius : number, height : number, tip : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" ); Primitives.positive( height, "height" ); Primitives.positive( tip, "tip radius" );
         const a = Fdlibm.atan2( radius, height ); // the half angle at the apex
         // the sphere's centre on the axis, `tip / sin(a)` below the apex; it touches the side where the side's normal
@@ -262,65 +310,93 @@ export class Primitives {
         if (!(zc - tip > 0)) throw new Error( "Primitives: the tip radius is too large for the cone" );
         const contact : Point = [tip * Fdlibm.cos( a ), zc + tip * Fdlibm.sin( a )];
         const l = Primitives.lineDivs( density ), t = Primitives.turn( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.line( [0, 0], [radius, 0], l ), Profile.line( [radius, 0], contact, l ),
             Profile.arc( [0, zc], tip, a, Math.PI / 2, t, false ),
-        ], t, ["bottom", "side"] );
+        ], turn : t, names : ["bottom", "side"] };
+    }
+
+    public static roundedCone( radius : number, height : number, tip : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.roundedConeGeneratrix( radius, height, tip, density ) );
     }
 
     // A sphere of `radius` centred at (0, 0, radius), so it stands on z = 0.
-    public static sphere( radius : number, density : Density = {} ) : BrepSolid {
+    public static sphereGeneratrix( radius : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" );
         const t = Primitives.turn( density );
-        return Primitives.revolve( [Profile.arc( [0, radius], radius, -Math.PI / 2, Math.PI / 2, t, false )], t, ["sphere"] );
+        return { segments : [Profile.arc( [0, radius], radius, -Math.PI / 2, Math.PI / 2, t, false )], turn : t, names : ["sphere"] };
+    }
+
+    public static sphere( radius : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.sphereGeneratrix( radius, density ) );
     }
 
     // A spherical cap (segment of one base) of the sphere of `radius`, `height` tall, its flat base on z = 0. A
     // height equal to the radius is a hemisphere.
-    public static sphericalCap( radius : number, height : number, density : Density = {} ) : BrepSolid {
+    public static sphericalCapGeneratrix( radius : number, height : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" );
         if (!(height > 0 && height < 2 * radius)) throw new Error( "Primitives: a spherical cap's height is between 0 and the diameter" );
         const zc = height - radius, r0 = Math.sqrt( radius * radius - zc * zc );
         const t = Primitives.turn( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.line( [0, 0], [r0, 0], Primitives.lineDivs( density ) ),
             Profile.arc( [0, zc], radius, Fdlibm.atan2( -zc, r0 ), Math.PI / 2, t ),
-        ], t, ["base", "cap"] );
+        ], turn : t, names : ["base", "cap"] };
+    }
+
+    public static sphericalCap( radius : number, height : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.sphericalCapGeneratrix( radius, height, density ) );
+    }
+
+    public static hemisphereGeneratrix( radius : number, density : Density = {} ) : Generatrix {
+        return Primitives.sphericalCapGeneratrix( radius, radius, density );
     }
 
     public static hemisphere( radius : number, density : Density = {} ) : BrepSolid {
-        return Primitives.sphericalCap( radius, radius, density );
+        return Primitives.revolution( Primitives.hemisphereGeneratrix( radius, density ) );
     }
 
     // The zone of the sphere of `radius` (centred at the origin) between the planes z = z0 and z = z1.
-    public static sphericalZone( radius : number, z0 : number, z1 : number, density : Density = {} ) : BrepSolid {
+    public static sphericalZoneGeneratrix( radius : number, z0 : number, z1 : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" );
         if (!(-radius < z0 && z0 < z1 && z1 < radius)) throw new Error( "Primitives: a zone has -radius < z0 < z1 < radius" );
         const r0 = Math.sqrt( radius * radius - z0 * z0 ), r1 = Math.sqrt( radius * radius - z1 * z1 );
         const l = Primitives.lineDivs( density ), t = Primitives.turn( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.line( [0, z0], [r0, z0], l ), Profile.arc( [0, 0], radius, Fdlibm.atan2( z0, r0 ), Fdlibm.atan2( z1, r1 ), t ), Profile.line( [r1, z1], [0, z1], l ),
-        ], t, ["bottom", "zone", "top"] );
+        ], turn : t, names : ["bottom", "zone", "top"] };
+    }
+
+    public static sphericalZone( radius : number, z0 : number, z1 : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.sphericalZoneGeneratrix( radius, z0, z1, density ) );
     }
 
     // A spherical sector: the cone from the centre of the sphere of `radius` (at the origin) to a cap, with half
     // opening `angle` about +z (radians, below a half turn).
-    public static sphericalSector( radius : number, angle : number, density : Density = {} ) : BrepSolid {
+    public static sphericalSectorGeneratrix( radius : number, angle : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" );
         if (!(angle > 0 && angle < Math.PI)) throw new Error( "Primitives: a sector's half angle is between 0 and a half turn" );
         const p : Point = [radius * Fdlibm.sin( angle ), radius * Fdlibm.cos( angle )];
         const t = Primitives.turn( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.line( [0, 0], p, Primitives.lineDivs( density ) ), Profile.arc( [0, 0], radius, Math.PI / 2 - angle, Math.PI / 2, t ),
-        ], t, ["cone", "cap"] );
+        ], turn : t, names : ["cone", "cap"] };
+    }
+
+    public static sphericalSector( radius : number, angle : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.sphericalSectorGeneratrix( radius, angle, density ) );
     }
 
     // A spheroid: the ellipse of horizontal semi-axis `radius` and vertical semi-axis `height / 2` revolved, standing
     // on z = 0 (oblate when height < 2 radius, prolate when more).
-    public static spheroid( radius : number, height : number, density : Density = {} ) : BrepSolid {
+    public static spheroidGeneratrix( radius : number, height : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" ); Primitives.positive( height, "height" );
         const t = Primitives.turn( density );
-        return Primitives.revolve( [Profile.ellipseArc( [0, height / 2], radius, height / 2, -Math.PI / 2, Math.PI / 2, t, false )], t, ["surface"] );
+        return { segments : [Profile.ellipseArc( [0, height / 2], radius, height / 2, -Math.PI / 2, Math.PI / 2, t, false )], turn : t, names : ["surface"] };
+    }
+
+    public static spheroid( radius : number, height : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.spheroidGeneratrix( radius, height, density ) );
     }
 
     // A triaxial ellipsoid with semi-axes rx, ry, rz, standing on z = 0: a spheroid scaled in y (an affine map of
@@ -332,109 +408,249 @@ export class Primitives {
 
     // A capsule (spherocylinder): a cylinder of `radius` and straight `length` with a hemisphere on each end,
     // standing on z = 0 (total height length + 2 radius).
-    public static capsule( radius : number, length : number, density : Density = {} ) : BrepSolid {
+    public static capsuleGeneratrix( radius : number, length : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" );
         if (!(length >= 0)) throw new Error( "Primitives: a capsule's length is 0 or more" );
-        if (length == 0) return Primitives.sphere( radius, density );
+        if (length == 0) return Primitives.sphereGeneratrix( radius, density );
         const t = Primitives.turn( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.arc( [0, radius], radius, -Math.PI / 2, 0, t, false ),
             Profile.line( [radius, radius], [radius, radius + length], Primitives.lineDivs( density ), false ),
             Profile.arc( [0, radius + length], radius, 0, Math.PI / 2, t, false ),
-        ], t, ["surface"] );
+        ], turn : t, names : ["surface"] };
+    }
+
+    public static capsule( radius : number, length : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.capsuleGeneratrix( radius, length, density ) );
     }
 
     // A solid paraboloid: z = height (r / radius)^2 for r up to `radius`, closed by a flat top. The parabola is a
     // quadratic Bézier curve, so the surface is exact.
-    public static paraboloid( radius : number, height : number, density : Density = {} ) : BrepSolid {
+    public static paraboloidGeneratrix( radius : number, height : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" ); Primitives.positive( height, "height" );
         // the tangent at r = radius meets the axis at z = -height, so it meets z = 0 at r = radius / 2
         const parabola = Make.rationalBezierCurve( [[0, 0, 0], [radius / 2, 0, 0], [radius, height, 0]] );
         const t = Primitives.turn( density );
-        return Primitives.revolve( [Profile.nurbs( parabola, Math.max( 4, Math.round( t / 4 ) ) ), Profile.line( [radius, height], [0, height], Primitives.lineDivs( density ) )], t, ["surface", "top"] );
+        return { segments : [Profile.nurbs( parabola, Math.max( 4, Math.round( t / 4 ) ) ), Profile.line( [radius, height], [0, height], Primitives.lineDivs( density ) )], turn : t, names : ["surface", "top"] };
+    }
+
+    public static paraboloid( radius : number, height : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.paraboloidGeneratrix( radius, height, density ) );
     }
 
     // A lens: two spherical caps of radii r1 (below) and r2 (above) on a common rim circle of `diameter`, meeting at
     // a sharp edge; the lens stands on z = 0.
-    public static lens( r1 : number, r2 : number, diameter : number, density : Density = {} ) : BrepSolid {
+    public static lensGeneratrix( r1 : number, r2 : number, diameter : number, density : Density = {} ) : Generatrix {
         const a = diameter / 2;
         if (!(a > 0 && r1 >= a && r2 >= a)) throw new Error( "Primitives: a lens's radii are at least half its diameter" );
         const h1 = r1 - Math.sqrt( r1 * r1 - a * a ), h2 = r2 - Math.sqrt( r2 * r2 - a * a );
         const t = Primitives.turn( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.arc( [0, r1], r1, -Math.PI / 2, Fdlibm.atan2( h1 - r1, a ), t ),
             Profile.arc( [0, h1 + h2 - r2], r2, Fdlibm.atan2( r2 - h2, a ), Math.PI / 2, t ),
-        ], t, ["bottom", "top"] );
+        ], turn : t, names : ["bottom", "top"] };
+    }
+
+    public static lens( r1 : number, r2 : number, diameter : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.lensGeneratrix( r1, r2, diameter, density ) );
     }
 
     // A torus: the circle of `minor` radius at distance `major` from the axis, revolved; centred at z = minor so it
     // lies on z = 0. Its section can be an ellipse (`minorZ`, the vertical semi-axis).
-    public static torus( major : number, minor : number, minorZ? : number, density : Density = {} ) : BrepSolid {
+    public static torusGeneratrix( major : number, minor : number, minorZ? : number, density : Density = {} ) : Generatrix {
         Primitives.positive( minor, "minor radius" );
         if (!(major > minor)) throw new Error( "Primitives: a torus's major radius is larger than its minor radius (a horn or spindle torus is not a solid)" );
         const rz = minorZ != null ? minorZ : minor;
         Primitives.positive( rz, "vertical semi-axis" );
         const t = Primitives.turn( density );
         // two halves, outer and inner, so that each face closes in one direction only, as STEP expects
-        return Primitives.revolve( [
+        return { segments : [
             Profile.ellipseArc( [major, rz], minor, rz, -Math.PI / 2, Math.PI / 2, t, true ),
             Profile.ellipseArc( [major, rz], minor, rz, Math.PI / 2, 3 * Math.PI / 2, t, true ),
-        ], t, ["outer", "inner"] );
+        ], turn : t, names : ["outer", "inner"] };
+    }
+
+    public static torus( major : number, minor : number, minorZ? : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.torusGeneratrix( major, minor, minorZ, density ) );
     }
 
     // A tube (thick-walled cylinder, a washer when short): outer and inner radii, height.
+    public static tubeGeneratrix( outer : number, inner : number, height : number, density : Density = {} ) : Generatrix {
+        return Primitives.conicalTubeGeneratrix( outer, inner, outer, inner, height, density );
+    }
+
     public static tube( outer : number, inner : number, height : number, density : Density = {} ) : BrepSolid {
-        return Primitives.conicalTube( outer, inner, outer, inner, height, density );
+        return Primitives.revolution( Primitives.tubeGeneratrix( outer, inner, height, density ) );
     }
 
     // A hollow frustum: outer and inner radii at the bottom (r0, i0) and at the top (r1, i1).
-    public static conicalTube( r0 : number, i0 : number, r1 : number, i1 : number, height : number, density : Density = {} ) : BrepSolid {
+    public static conicalTubeGeneratrix( r0 : number, i0 : number, r1 : number, i1 : number, height : number, density : Density = {} ) : Generatrix {
         Primitives.positive( height, "height" );
         if (!(i0 > 0 && i1 > 0 && r0 > i0 && r1 > i1)) throw new Error( "Primitives: a tube's inner radii are positive and less than its outer radii" );
         const l = Primitives.lineDivs( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.line( [i0, 0], [r0, 0], l ), Profile.line( [r0, 0], [r1, height], l ), Profile.line( [r1, height], [i1, height], l ), Profile.line( [i1, height], [i0, 0], l ),
-        ], Primitives.turn( density ), ["bottom", "outer", "top", "inner"] );
+        ], turn : Primitives.turn( density ), names : ["bottom", "outer", "top", "inner"] };
+    }
+
+    public static conicalTube( r0 : number, i0 : number, r1 : number, i1 : number, height : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.conicalTubeGeneratrix( r0, i0, r1, i1, height, density ) );
     }
 
     // An egg of revolution made of two half spheroids sharing their equator of `radius`: `top` tall above it and
     // `bottom` below. The halves meet with a common tangent (G1); their curvatures differ there unless top = bottom.
-    public static egg( radius : number, top : number, bottom : number, density : Density = {} ) : BrepSolid {
+    public static eggGeneratrix( radius : number, top : number, bottom : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" ); Primitives.positive( top, "top" ); Primitives.positive( bottom, "bottom" );
         const t = Primitives.turn( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.ellipseArc( [0, bottom], radius, bottom, -Math.PI / 2, 0, t, false ),
             Profile.ellipseArc( [0, bottom], radius, top, 0, Math.PI / 2, t, false ),
-        ], t, ["surface"] );
+        ], turn : t, names : ["surface"] };
+    }
+
+    public static egg( radius : number, top : number, bottom : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.eggGeneratrix( radius, top, bottom, density ) );
     }
 
     // Moss's egg: a half circle of `radius` below; above it two arcs of radius 2 radius centred on the ends of the
     // horizontal diameter, and a small arc on top centred where they meet the vertical through the egg's axis (the
     // arcs are tangent at every join). It stands on z = 0 and is (4 - sqrt 2) radius tall.
-    public static mossEgg( radius : number, density : Density = {} ) : BrepSolid {
+    public static mossEggGeneratrix( radius : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" );
         const r = radius, t = Primitives.turn( density );
         // centre of the half circle at (0, r); the side arc is centred at (-r, r) with radius 2r, from angle 0 up to
         // 45 degrees; the top arc is centred at (0, 2r) with radius (2 - sqrt 2) r, from 45 to 90 degrees
         const small = (2 - Math.SQRT2) * r;
-        return Primitives.revolve( [
+        return { segments : [
             Profile.arc( [0, r], r, -Math.PI / 2, 0, t, false ),
             Profile.arc( [-r, r], 2 * r, 0, Math.PI / 4, t, false ),
             Profile.arc( [0, 2 * r], small, Math.PI / 4, Math.PI / 2, t, false ),
-        ], t, ["surface"] );
+        ], turn : t, names : ["surface"] };
+    }
+
+    public static mossEgg( radius : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.mossEggGeneratrix( radius, density ) );
     }
 
     // A tangent ogive nose cone of base `radius` and `length`: the arc of the circle tangent to the cylinder at the
     // base, through the tip, revolved; with a flat base.
-    public static ogive( radius : number, length : number, density : Density = {} ) : BrepSolid {
+    public static ogiveGeneratrix( radius : number, length : number, density : Density = {} ) : Generatrix {
         Primitives.positive( radius, "radius" ); Primitives.positive( length, "length" );
         // the ogive radius rho = (R^2 + L^2) / (2 R), centred at (R - rho, 0)
         const rho = (radius * radius + length * length) / (2 * radius);
         const a1 = Fdlibm.atan2( length, rho - radius );
         const t = Primitives.turn( density );
-        return Primitives.revolve( [
+        return { segments : [
             Profile.line( [0, 0], [radius, 0], Primitives.lineDivs( density ) ), Profile.arc( [radius - rho, 0], rho, 0, a1, t ),
-        ], t, ["base", "nose"] );
+        ], turn : t, names : ["base", "nose"] };
+    }
+
+    public static ogive( radius : number, length : number, density : Density = {} ) : BrepSolid {
+        return Primitives.revolution( Primitives.ogiveGeneratrix( radius, length, density ) );
+    }
+    // ---- how a primitive is made (#650: the exact view by rays draws it from this, with no face built) ----
+
+    /**
+     * A prism's closed form (`prism`, with its checks): a straight prism (no twist, no top scale, no shear) is its
+     * profile's pieces swept to `height`, the side faces named as `loft` names them ("side", or "side.k" per piece), the
+     * caps "bottom" and "top" (a profile capped in several loops names them "bottom.k": the closed form keeps "bottom");
+     * a prism of a polygon whose top is the base scaled or moved, not turned, has flat faces (`polyhedronOf`); any other
+     * gives null.
+     */
+    public static prismOrigin( profile : Profile, height : number, options : PrismOptions = {} ) : BrepOrigin | null {
+        Primitives.positive( height, "height" );
+        const [sx, sy] : [number, number] = options.scale == null ? [1, 1] : typeof options.scale == "number" ? [options.scale, options.scale] : options.scale;
+        if (!(sx >= 0 && sy >= 0) || (sx == 0) != (sy == 0)) throw new Error( "Primitives: a prism's top scale is 0 (a pyramid) or positive" );
+        const twist = options.twist != null ? options.twist : 0, [hx, hy] : [number, number] = options.shear != null ? options.shear : [0, 0];
+        if (twist != 0) return null;
+        const cx = Primitives.item( profile.center, 0 ), cy = Primitives.item( profile.center, 1 );
+        if (sx == 0) return Primitives.pyramidOrigin( profile, [cx + hx, cy + hy, height] );
+        if (sx == 1 && sy == 1 && hx == 0 && hy == 0) {
+            const pieces = profile.pieces();
+            return { kind : "prism", pieces : pieces.map( (pc, k) => ({ curve : pc.curve, name : pieces.length == 1 ? "side" : `side.${String( k )}` }) ), height : height, caps : ["bottom", "top"] };
+        }
+        const top = (p : Point) : Point => [cx + hx + sx * (Primitives.item( p, 0 ) - cx), cy + hy + sy * (Primitives.item( p, 1 ) - cy), height];
+        return Primitives.polygonal( profile, (ring, names) => {
+            const faces = ring.map( (p, i) => { const q = Primitives.item( ring, (i + 1) % ring.length ); return { points : [p, q, top( q ), top( p )], name : Primitives.item( names, i ) }; } );
+            return faces.concat( [{ points : ring.slice().reverse(), name : "bottom" }, { points : ring.map( top ), name : "top" }] );
+        } );
+    }
+
+    // an entry of a list that must be there (a corner of a ring, a coordinate of a point): a missing one is a fault of
+    // the caller's data, and is said
+    private static item<T>( a : ArrayLike<T>, i : number ) : T {
+        const x = a[i];
+        if (x === undefined) throw new Error( "Primitives: an index past the end of a list" );
+        return x;
+    }
+
+    // a pyramid's check, shared by `pyramid` and `pyramidOrigin`: its apex is off the base plane
+    private static apexOff( apex : Point ) : void {
+        if (Math.abs( apex[2] ) < 1e-12) throw new Error( "Primitives: a pyramid's apex is off the base plane" );
+    }
+
+    // a polyhedron's face's corners, each a corner once (a vertex repeated next to itself is dropped), shared by
+    // `polyhedron` and `polyhedronOrigin`
+    private static corners( p : PolyhedronData, f : Array<number> ) : Array<Point> {
+        return f.map( i => p.vertices[i] ).filter( (q, i, a) => Vec.dist( q, a[(i + 1) % a.length] ) > 1e-12 );
+    }
+
+    /** A pyramid's closed form (`pyramid`, with its checks): flat faces when its profile is a polygon, else null. */
+    public static pyramidOrigin( profile : Profile, apex : Point ) : BrepOrigin | null {
+        Primitives.apexOff( apex );
+        return Primitives.polygonal( profile, (ring, names) => {
+            const faces = ring.map( (p, i) => ({ points : [p, Primitives.item( ring, (i + 1) % ring.length ), apex], name : Primitives.item( names, i ) }) );
+            return faces.concat( [{ points : ring.slice().reverse(), name : "bottom" }] );
+        }, Primitives.item( apex, 2 ) < 0 );
+    }
+
+    // The flat faces `faces` makes from a polygonal profile's ring (counter-clockwise seen from +z, flipped when `down`:
+    // a solid below the profile's plane) and the name of each side ("side", or "side.k" after the piece it is in, as
+    // `loft` and `pyramid` name them); null for a profile with a curved segment.
+    private static polygonal( profile : Profile, faces : (ring : Array<Point>, names : Array<string>) => Array<{ points : Array<Point>, name : string }>, down : boolean = false ) : BrepOrigin | null {
+        if (profile.segments.some( sg => sg.curve.degree != 1 )) return null;
+        const n = profile.segments.length, first = profile.segments.findIndex( sg => sg.corner ), pieces = profile.pieces().length;
+        const ring : Array<Point> = [], names : Array<string> = [];
+        let piece = -1;
+        for (let k = 0; k < n; k++) {
+            const sg = Primitives.item( profile.segments, (Math.max( 0, first ) + k) % n );
+            if (k == 0 || sg.corner) piece++;
+            ring.push( Primitives.endPoint( sg.curve, false ) );
+            names.push( pieces == 1 ? "side" : `side.${String( piece )}` );
+        }
+        let area = 0;
+        ring.forEach( (p, i) => { const q = Primitives.item( ring, (i + 1) % n ); area += Primitives.item( p, 0 ) * Primitives.item( q, 1 ) - Primitives.item( q, 0 ) * Primitives.item( p, 1 ); } );
+        // each face counter-clockwise seen from outside: a ring that runs clockwise, or a solid below its plane, turns
+        // the faces made from it over
+        const made = faces( area > 0 ? ring : ring.slice().reverse(), area > 0 ? names : names.slice( 0, n - 1 ).reverse().concat( names.slice( n - 1 ) ) );
+        return { kind : "polyhedron", polygons : down ? made.map( f => ({ points : f.points.slice().reverse(), name : f.name }) ) : made };
+    }
+
+    /**
+     * A polyhedron's closed form (`polyhedron`, the same faces): each face's polygon, counter-clockwise seen from outside,
+     * named "face.k".
+     */
+    public static polyhedronOrigin( p : PolyhedronData ) : BrepOrigin {
+        const mid = Polyhedra.center( p.vertices ), polygons : Array<{ points : Array<Point>, name : string }> = [];
+        p.faces.forEach( (f, k) => {
+            const pts = Primitives.corners( p, f );
+            if (pts.length < 3) return;
+            let nw = [0, 0, 0];
+            pts.forEach( (q, i) => { nw = Vec.add( nw, Vec.cross( q, Primitives.item( pts, (i + 1) % pts.length ) ) ); } );
+            polygons.push( { points : Vec.dot( nw, Vec.sub( Polyhedra.center( pts ), mid ) ) > 0 ? pts : pts.slice().reverse(), name : `face.${String( k )}` } );
+        } );
+        return { kind : "polyhedron", polygons : polygons };
+    }
+
+    /** A solid of revolution's closed form (`revolution`, with its checks): its generatrix's pieces, named as its faces. */
+    public static revolutionOrigin( g : Generatrix ) : BrepOrigin {
+        return { kind : "revolve", pieces : Primitives.revolvePieces( g.segments, g.names ).map( pc => ({ curve : pc.curve, name : pc.name }) ) };
+    }
+
+    /** A box's closed form (`box`, with its checks). */
+    public static boxOrigin( w : number, d : number, h : number, centered : boolean = true ) : BrepOrigin {
+        Primitives.positive( w, "width" ); Primitives.positive( d, "depth" ); Primitives.positive( h, "height" );
+        return centered ? { kind : "box", min : [-w / 2, -d / 2, 0], max : [w / 2, d / 2, h] } : { kind : "box", min : [0, 0, 0], max : [w, d, h] };
     }
 
     // ---- measures ----
@@ -515,7 +731,7 @@ export class Primitives {
         loops.forEach( (l, k) => {
             const ring = Profile.join( Primitives.seamMidway( l.segments ) );
             const n = l.segments.reduce( (a, s) => a + s.divs, 0 );
-            faces.push( BrepSolid.face( BrepSolid.cone( l.center, ring ), [true, false], [n, Math.max( 4, Math.round( n / 8 ) )], loops.length == 1 ? name : name + "." + k ) );
+            faces.push( BrepSolid.face( BrepSolid.cone( l.center, ring ), [true, false], [n, Math.max( 4, Math.round( n / 8 ) )], loops.length == 1 ? name : `${name}.${String( k )}` ) );
         } );
     }
 
