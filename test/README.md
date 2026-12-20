@@ -73,15 +73,33 @@ changed since the merge base with `origin/main` (#337), each changed file by its
 | a spec file (`test/*.cjs`, `packages/*/test/*.cjs`) | that spec |
 | docs: Markdown anywhere, `docs/**`, an image outside a `src/` folder | none, except a spec that writes the file's path as a quoted string (`testScene` reads `'docs/scene.md'`; a bare path in a comment does not count; a quoted one in a comment does, which only runs a spec too many) |
 | a package's file (`packages/<p>/**`) | the specs of `<p>` and of the packages that depend on it (by their manifest, or by their sources naming `@nurbs-ts/<p>` in any form), and every spec that names `@nurbs-ts/<p>` or one of those; every spec when the library's `src/` names `<p>` or one of those, since a library spec then reaches it through `dist/` |
-| anything else: `src/**`, `scripts/**`, `test/support/**`, `package.json`, the lock file, a `tsconfig*.json`, `.mocharc.cjs`, `eslint.config.js`, an unknown file | every spec |
+| a library module `src/**/X.ts` (#567), except `src/index.ts` | the specs that reach it: those that write, as a word, a name that `X` or a module importing it (directly or through others) exports, read from `src/`'s import graph with TypeScript's parser; those that load `dist/<path>.js` of such a module, or a package whose sources do; and every spec whose reach cannot be decided (below) |
+| an editor file a spec bundles (#567) | the specs whose esbuild bundles include it (the bundle's metafile lists its inputs), and those that reach the editor without naming its files (below) |
+| anything else: `src/index.ts`, a deleted module, an editor file in no spec's bundle (`editor/dev.mjs`, `editor/build.mjs`), `scripts/**`, `test/support/**`, `package.json`, the lock file, a `tsconfig*.json`, `.mocharc.cjs`, `eslint.config.js`, an unknown file | every spec |
 
 The specs of all the changed files run together, and one file of the last row runs everything: an unknown file means
 "run everything", never "run nothing". So does a branch with no change at all. The gate prints the case it chose, for
-example `docs only: 0 specs`, `package sketch: 3 specs`, `spec, docs: 1 spec` or `everything (src/core/Vec.ts): 74 specs`, and the same
+example `docs only: 0 specs`, `package sketch: 3 specs`, `spec, docs: 1 spec`, `src: 65 specs` or `everything (src/index.ts): 127 specs`, and the same
 words go into its `wb-summary` line (the `Tested-Affected` trailer). `node scripts/gate-fast.mjs --list` prints the
-choice, untagged and `@slow`, without running anything. Inside a package, `npm test -w packages/<p>` builds that
+choice, untagged and `@slow`, without running anything; when the choice is not "everything", it names under it, for
+each spec, the changed file that pulled it in (`testGeom.cjs <- src/geom/EllipseArc.ts`). Inside a package, `npm test -w packages/<p>` builds that
 package and what it references when they are stale (`tsc -b`), and runs that package's specs only. The nightly
 `gate:full` still runs every spec.
+
+How a spec's reach is read (#567, `scripts/spec-reach.mjs`). Text is searched, not code, so a name in a comment
+selects a spec: one spec too many, never one too few. A spec reaches every module of `src/`, and runs for any change
+there, when its code is not all on the page or a name could be built at run time: it (or a helper it requires) loads a
+path that is not a literal, uses `child_process`, `worker_threads`, `vm` or `esbuild`, names the package as
+`nurbs-ts/…`, writes `src`, `dist` or `build` as a path segment in a string, or uses the library object other than as
+`lib.Name` (`lib[…]`, `lib.ns[…]`, or `lib` passed along). On 2026-12-20, 64 of the 127 specs are such, so a change to
+a leaf module such as `src/geom/EllipseArc.ts` runs 65 specs, and one to `src/core/Jitter.ts`, which 80 modules import,
+runs 124. A spec reaches the editor files it names ('editor/x.ts', or `path.join(…, 'editor', 'x.ts')`) and every input
+of their bundles; one that names the editor otherwise (a folder, the app's name) or loads code another way, as above
+but esbuild, reaches every editor file. A change to `editor/values.ts` runs 48 specs.
+
+Limits of that reading: a spec that keeps a namespace in a variable of its own (`var geom = lib.geom`) and indexes it
+(`geom[name]`) is not seen as dynamic. The specs that bundle or run scripts (the 64 above) could be narrowed further
+by reading their bundles' metafiles too.
 
 A limit: a doc counts as read by a spec only when the spec writes its whole path from the repository's root in quotes.
 A spec that builds the path in pieces (`path.join(ROOT, 'docs', 'scene.md')`) or relative to itself
