@@ -74,6 +74,17 @@ Built in two stacked commits, one per PR (D-01):
   adapter: with a software GPU the adapter returns before planning (`maxVectors()` is null), and the page's only extra
   work per request is keeping the document's text, already made for the undo baseline. Nothing to fix in this slice;
   the margin shrinks when the machine is loaded, because the build competes for its cores.
+- B4, measured again on the page's own thread (the re-review): the edit-to-volume time is the worker's build, flaky
+  under load and no proof that the page never freezes, so the spec now reads the page itself. A `longtask` observer
+  showed one task of 136 to 174 ms when Rays was chosen after a few edits: reading the renderer's name
+  (`getParameter(UNMASKED_RENDERER_WEBGL)`) on a fresh context waited on the GPU process, busy with the mesh's
+  drawing (a profile: `getParameter` 31 ms of JavaScript, 108 ms native). The editor now reads the name once, from the
+  mesh drawing's own context, when the view is made (`softwareRenderer( canvas )`, no new context). Since then: no long
+  task at all after choosing Rays (none of 50 ms or more), a round trip through the page 0 to 2 ms right after each edit
+  while the worker builds, and the edits' median 557 to 579 ms under Rays against 649 to 684 ms under Mesh. The spec
+  asserts no task of 200 ms or more, each round trip under 1 s, each edit's own volume within 5 s, and Rays' median at
+  most Mesh's plus 100 ms. XV-09's wording in REQUIREMENTS.md says this intent. The words for a part with too many
+  operands, and for a primitive inside a component, are the rays' own too.
 - Left as limits: no watchdog on the first picture's time for a CPU renderer the name list misses; the editor's
   rounded-part note is checked at the adapter level only (on SwiftShader the editor's note is the software GPU's).
 

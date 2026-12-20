@@ -700,8 +700,11 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         // main's mesh view as the first view adapter (#650): the overlay layer reads its camera and its pick, nothing else
         const adapter = meshAdapter( draw );
         // the Rays adapter (#650, slice 2): the part drawn by rays over the mesh, which stands in wherever the rays cannot
-        // draw (a software GPU, read once when the rays are first chosen; an operand they do not cover; the shelf)
-        const rays = raysAdapter( draw, el, { software : softwareRenderer, maxPixelRatio : 2, fov : FOV, color : plainLook().color,
+        // draw (a software GPU; an operand they do not cover; the shelf)
+        // the software renderer, read now from the drawing's own context, while its GPU process is idle: read when Rays is
+        // chosen, after edits, the name waited on the mesh's drawing commands (130 ms of the page's thread on SwiftShader)
+        const software = softwareRenderer( el.querySelector( "canvas" ) );
+        const rays = raysAdapter( draw, el, { software : () => software, maxPixelRatio : 2, fov : FOV, color : plainLook().color,
             background : backgroundOf( el ), onChange : () => { note.current( rays.fallback() ); } } );
         // the adapter the overlay asks (its camera and projection are the drawing's for both; its pick is the active one's)
         let active : ViewAdapter = adapter;

@@ -33,13 +33,14 @@ const NOUNS : { [kind : string] : string } = { extrude : "extrusion", revolve : 
     fillet : "fillet", chamfer : "chamfer", shell : "shell", lattice : "lattice", "from-solid" : "mesh" };
 
 // Why the rays do not draw a feature, in the words of the View menu, from the node's type in the document (the kernel's
-// reason speaks of the GPU preview, #497): 'the extrusion "plate" is not drawn by rays yet'. A part with too many operands
-// keeps the kernel's count.
+// reason speaks of the GPU preview, #497): 'the extrusion "plate" is not drawn by rays yet'. For a feature inside a
+// component (not a node of the document), its kind is read from the kernel's words ('a revolve has …', 'the primitive
+// "torus" has …'); a part with too many operands keeps the kernel's count.
 function notDrawn( doc : GraphDocument, feature : string, reason : string ) : string {
-    if (/operands/.test( reason )) return `the part has too many operands for the rays (${reason})`;
+    const many = /more than (\d+) operands/.exec( reason );
+    if (many != null) return `the part has more than ${many[1] ?? ""} operands, too many for the rays`;
     const type = Object.prototype.hasOwnProperty.call( doc.nodes, feature ) ? doc.nodes[feature]?.type : undefined;
-    // (a feature inside a component: its kind from the kernel's words, "a revolve has …")
-    const kind = type != null ? type.slice( type.lastIndexOf( "/" ) + 1 ) : /^an? (\S+)/.exec( reason )?.[1] ?? null;
-    if (kind == null) return `"${feature}" is not drawn by rays yet (${reason})`;
+    const kind = type != null ? type.slice( type.lastIndexOf( "/" ) + 1 ) : /^the primitive "([^"]+)"/.exec( reason )?.[1] ?? /^an? (\S+)/.exec( reason )?.[1] ?? null;
+    if (kind == null) return `"${feature}" is not drawn by rays yet`;
     return `the ${NOUNS[kind] ?? kind} "${feature}" is not drawn by rays yet`;
 }

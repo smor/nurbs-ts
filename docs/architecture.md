@@ -251,8 +251,9 @@ what the overlay's labels are placed from, and the rays repaint after each of it
 size. The editor gives it the plan of each exact result (`editor/rays.ts`: `Graph.previewTree` of the document that
 result was built from, then `RayPlans.plan`), never the values being dragged (a drag keeps the GPU preview, #497). The
 mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
-in software (read once, when Rays is first chosen, from `WEBGL_debug_renderer_info` and `failIfMajorPerformanceCaveat`:
-SwiftShader, llvmpipe, softpipe, WARP; no canvas is made, so the page never waits for a picture by rays), when an
+in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
+`WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,
+llvmpipe, softpipe, WARP; no canvas is made, so the page never waits for a picture by rays), when an
 operand has no formula (the note names it in the View menu's words, from the node's type: 'the extrusion "plate" is not
 drawn by rays yet', `editor/rays.ts`), on the shelf, when the browser gives no WebGL 2 context or loses it, when a
 plan's shader does not compile (the note quotes the driver's first line), and while a new tree's program compiles (the

@@ -99,6 +99,15 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		s = await o.p.value('window.ra.show(' + JSON.stringify(editorRays.raysPart(roundedBracket(), undefined, o.max)) + ')');
 		s.drawing.should.be.false();
 		s.fallback.should.equal('the rounding "rounded" is not drawn by rays yet: the mesh is drawn');
+		// more operands than a preview tree takes (Model.PREVIEW_LEAVES): the count, in the rays' words
+		var many = { version : 2, nodes : { b0 : { type : 'primitive/box', in : { width : 1, depth : 1, height : 1 } } }, outputs : {} }, last = '@b0';
+		for (var k = 1; k <= lib.Model.PREVIEW_LEAVES; k++) {
+			many.nodes['b' + k] = { type : 'primitive/box', in : { width : 1, depth : 1, height : 1 } };
+			many.nodes['u' + k] = { type : 'boolean/union', in : { a : last, b : '@b' + k } };
+			last = '@u' + k;
+		}
+		many.outputs.part = last;
+		editorRays.raysPart(many, undefined, o.max).unsupported.should.equal('the part has more than ' + lib.Model.PREVIEW_LEAVES + ' operands, too many for the rays');
 	});
 
 	it('when the shader of a plan does not compile, keeps the mesh and says so @slow', async function () {

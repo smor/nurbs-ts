@@ -23,7 +23,7 @@ export const RAYS_CAPABILITIES : ViewCapabilities = Object.freeze( {
 export interface RaysOptions {
     /**
      * Tells the software renderer this browser draws WebGL with (`softwareRenderer`), or null for a GPU; asked once, when
-     * the rays are first needed (an editor that never chooses Rays makes no context for it). With a name, the rays are
+     * the rays are first needed (the editor passes the name it read when its view was made). With a name, the rays are
      * never drawn: the mesh stands in and `fallback()` names the renderer.
      */
     software() : string | null;
@@ -63,18 +63,23 @@ const SOFTWARE = /SwiftShader|llvmpipe|softpipe|Basic Render|Software/i;
 const NO_WEBGL2 = "no WebGL 2";
 
 /**
- * The software renderer this browser would draw WebGL 2 with, in a word for people ("SwiftShader", "llvmpipe"), or null
- * when it has a GPU. Read once from a context made for the purpose and dropped at once: the renderer's name
- * (WEBGL_debug_renderer_info, or RENDERER where the browser gives the real name there), and whether the browser refuses a
- * context with `failIfMajorPerformanceCaveat` (Chrome does on SwiftShader). "no WebGL 2" when there is none.
+ * The software renderer this browser draws WebGL 2 with, in a word for people ("SwiftShader", "llvmpipe"), or null when it
+ * has a GPU; "no WebGL 2" when there is none. Read from the renderer's name (WEBGL_debug_renderer_info, or RENDERER where
+ * the browser gives the real name there). Given a canvas that already draws with WebGL 2 (the mesh drawing's), it reads
+ * that context's name and makes none: a new context waits on the GPU's process, which may be busy drawing (140 ms of
+ * the page's thread on SwiftShader after a few edits, seen 2026-12-20). With none, it makes one for the purpose and drops
+ * it at once, and also counts a browser that refuses `failIfMajorPerformanceCaveat` (Chrome does on SwiftShader) as slow.
+ *
+ * @param existing a canvas whose WebGL 2 context is read, or null to make one
  */
-export function softwareRenderer() : string | null {
-    const caveat = document.createElement( "canvas" ).getContext( "webgl2", { failIfMajorPerformanceCaveat : true } );
+export function softwareRenderer( existing : HTMLCanvasElement | null = null ) : string | null {
+    const own = existing?.getContext( "webgl2" ) ?? null;
+    const caveat = own ?? document.createElement( "canvas" ).getContext( "webgl2", { failIfMajorPerformanceCaveat : true } );
     const gl = caveat ?? document.createElement( "canvas" ).getContext( "webgl2" );
     if (gl == null) return NO_WEBGL2;
     const info = gl.getExtension( "WEBGL_debug_renderer_info" );
     const name = String( gl.getParameter( info != null ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER ) );
-    gl.getExtension( "WEBGL_lose_context" )?.loseContext();
+    if (own == null) gl.getExtension( "WEBGL_lose_context" )?.loseContext();
     const soft = SOFTWARE.exec( name );
     if (soft != null) return soft[0];
     return caveat == null ? "a renderer the browser marks as slow" : null;

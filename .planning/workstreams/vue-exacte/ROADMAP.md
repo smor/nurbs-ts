@@ -50,7 +50,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
   1. Membership: a point is in the closed form iff it is in the exact solid, to the form's tolerance (10,000 points per shape).
   2. Crossings: the first kept crossing along each of 2,000 rays lies on the built part's boundary, within 0.05 mm.
   3. Coverage: the wall bracket's ray picture and its built part's differ only on the outline, at most 1 % of its pixels.
-  4. Fallback: on a software GPU the editor draws the mesh and the page answers within 1 s; a part with a fillet under "Rays" is drawn as its mesh, and the overlay says so; while a shader compiles, the mesh or the last picture stays on screen.
+  4. Fallback: on a software GPU the editor draws the mesh and the page never freezes (no task of 200 ms or more on its thread; it answers within 1 s while a build runs); a part with a fillet under "Rays" is drawn as its mesh, and the overlay says so; while a shader compiles, the mesh or the last picture stays on screen.
   5. The spike's debug hook `window.__pickBoth` is gone; tests pick through the adapter's `pick`.
 **Spike picture**: [`wall-bracket.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/wall-bracket.png?raw=true) (the wall bracket under "Rays").
 **Plans:** 2 plans, 2 stacked PRs (`phases/02-first-rays/`): 02-01 the ray caster's plan and drawing (`claude/650-first-rays`), 02-02 the Rays adapter in the View menu (`claude/650-rays-adapter`)
