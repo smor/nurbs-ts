@@ -101,6 +101,10 @@ a change to an app, the check page's tools or the drawing adapter cannot skip th
 not a word such a spec writes, and the word search alone would miss it.
 `node scripts/gate-fast.mjs --list` prints which spec files a change pulls in, without running them. Every `@slow`
 test runs every night.
+When the editor's type check or the untagged tests fail, the fast level does not start the `@slow` tests (#659): its
+verdict is already red, and the extra run would only load the machine. It prints
+`gate:fast: @slow tests not run: an earlier step failed`, and its `wb-summary` line says so. Fix the red tests and run
+the gate again to see the `@slow` ones; `gate:full` still runs every test and reports every failure.
 
 The tag is kept honest by numbers, not by hand: the nightly run writes a mocha JSON report (`out/test-report.json` by
 default, or `--report <path>`), and `npm run check-slow -- <report>` fails when an untagged test took 5 seconds or more.

@@ -37,6 +37,9 @@
 // short timing of the editor samples it touches against the merge base, printed, never failing the gate, and stopped
 // at QUICK_LIMIT_S. The verdict on speed is the nightly table's (docs/check-pages.md, "Speed is proven every night").
 //
+// When the editor's type check or the untagged tests fail, the @slow tests are not run (#659): the gate is already red,
+// and it says so ("@slow tests not run: an earlier step failed", also in the wb-summary line). gate:full runs them all.
+//
 // Each mocha run is watched (scripts/mocha-watchdog.mjs, #272): a run that prints nothing and finishes no test for
 // `IDLE_LIMIT_MS` is stopped, its failures so far are printed, the spec files it had not finished are run again one at a
 // time without --parallel, and the gate fails.
@@ -194,7 +197,11 @@ if (editorTypes) {
 if (everything !== null) ok = await run('untagged tests', notSlow, [], specs) && ok;
 else if (picked.length > 0) ok = await run(`untagged tests (${untagged})`, notSlow, [ ...own, '--parallel', ...picked ], picked) && ok;
 else console.log(`gate:fast: untagged tests: none to run (${untagged})`);
-if (slowSpecs.length > 0) ok = await run('@slow tests of the touched spec files', [ '--grep', '@slow' ], [ ...own, '--parallel', ...slowSpecs ], slowSpecs) && ok;
+// once a step is red the gate's verdict is known: the @slow run would only load the machine (#659). gate:full still runs
+// every test and reports every failure
+const slowSkipped = !ok && slowSpecs.length > 0;
+if (slowSkipped) console.log('gate:fast: @slow tests not run: an earlier step failed');
+else if (slowSpecs.length > 0) ok = await run('@slow tests of the touched spec files', [ '--grep', '@slow' ], [ ...own, '--parallel', ...slowSpecs ], slowSpecs) && ok;
 
 // the quick speed reading of the samples a change under src/ or packages/ touches (#371): a hint printed after green
 // tests, never a verdict and never a failure; stopped, with its processes, at QUICK_LIMIT_S
@@ -208,5 +215,6 @@ if (ok && named.some(f => f.startsWith('src/') || f.startsWith('packages/'))) {
 }
 
 // workbench reads this line into the commit's Tested-Affected trailer
-console.log(`wb-summary: gate:fast (untagged tests of ${untagged}, @slow of ${slowSpecs.map(f => path.basename(f, '.cjs')).join(', ') || 'none'}${editorTypes ? ', editor types' : ''})`);
+const slowPart = `@slow of ${slowSpecs.map(f => path.basename(f, '.cjs')).join(', ') || 'none'}${slowSkipped ? ' not run, an earlier step failed' : ''}`;
+console.log(`wb-summary: gate:fast (untagged tests of ${untagged}, ${slowPart}${editorTypes ? ', editor types' : ''})`);
 process.exit(ok ? 0 : 1);
