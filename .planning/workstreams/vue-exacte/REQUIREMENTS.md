@@ -1,0 +1,132 @@
+# Requirements: workstream `vue-exacte`, "Exact view by rays" (#650)
+
+**Defined:** 2026-12-20
+**Core Value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
+
+Taken from #650 (its "Wanted", "Tests", "How you'll check it" and "Acceptance"). The issue is the source of truth; a
+requirement here never widens it. Each requirement names its slice (phase) and the test that proves it. The tests state
+a geometric property and read the real output (AGENTS.md).
+
+## Requirements
+
+### Slice 1: adapters and overlays
+
+- [ ] **XV-01**: The 3D view draws through one adapter interface: camera, pick, capabilities. Test: a unit spec drives a
+  stub adapter and the overlay through the interface alone.
+- [ ] **XV-02**: Main's mesh view is the first adapter, with 0 pixel of difference. Test: `testAppsDraw` and the editor's
+  drawing specs pass unchanged, pixel for pixel against main.
+- [ ] **XV-03**: An overlay layer in HTML, independent of any canvas, holds the menus, shelf labels, hover cards, badges
+  and notes, and asks the adapter only for camera, pick and capabilities. Test: the editor specs find the same labels and
+  cards, positioned from the adapter's camera, with no import of three.js in the overlay (`npm run layers`).
+- [ ] **XV-04**: A "View" menu in the overlay layer lists the adapters the machine offers (Mesh in slice 1) and offers only
+  what the active adapter can do. Test: an editor spec opens the menu and reads its entries.
+
+### Slice 2: first rays
+
+- [ ] **XV-05**: Boxes, cylinders, prisms, unions and differences are drawn by rays under "Rays". Test (membership): a
+  point is in the closed form iff it is in the exact solid, to the form's tolerance, on 10,000 points per shape.
+- [ ] **XV-06**: The first kept crossing along a ray lies on the built part's boundary. Test (crossings): 2,000 rays per
+  output, within 0.05 mm, on the same operand.
+- [ ] **XV-07**: Ray-picture pixels and the built part's differ only on the outline. Test (coverage): at most 1 % of the
+  part's pixels, all within 2 px of an edge (`testAppsDraw`, `testPreviewDraw`), the wall bracket included.
+- [ ] **XV-08**: A shape the rays do not cover falls back to the mesh, for that part; while a new shader compiles, the
+  mesh (or the last picture) stays on screen, never an empty view. Test: a part with a fillet under "Rays" is drawn as
+  the mesh, and the overlay says so; a spec reads the view's pixels before the first shader is ready and finds the part.
+- [ ] **XV-09**: On a software GPU the editor draws the mesh and the page answers within 1 s. Test (fallback): headless
+  Chrome on SwiftShader opens the wall bracket under "Rays"; every evaluation the spec sends answers within 1 s.
+
+- [ ] **XV-31**: The spike's debug hook `window.__pickBoth` is gone; tests pick through the adapter's `pick`. Test:
+  `grep` finds no `__pickBoth`; the pick spec goes through the adapter.
+
+### Slice 3: every shape of the spike
+
+- [ ] **XV-10**: Extrusions, revolutions, tubes, polyhedra and sketched profiles are drawn by rays. Test: membership and
+  crossings as XV-05 and XV-06 for each kind, a revolution's band stated as the form's tolerance with its bound.
+- [ ] **XV-11**: The catalogue's primitives say how they were made (generatrix or profile) without a static flag. Test:
+  two primitives described at once (two models, interleaved) give their own origins.
+- [ ] **XV-12**: 176 or more of the 178 sample outputs are drawn by rays. Test: the editor spec that opens every sample
+  under "Rays" counts the outputs drawn by rays.
+
+### Slice 4: instant drag
+
+- [ ] **XV-13**: While a slider moves the preview follows it while the build runs, and the built result is the same as
+  one built with no drag. Test: `testEditorGpuPreview`'s drag spec, the digests compared.
+- [ ] **XV-14**: The readout shows the volume by rays, within 0.2 % of the exact volume. Test (volume): on the bracket,
+  the krater and a bored plate.
+- [ ] **XV-15**: Sketches are solved in the engine's worker; no static `Model.previewing` flag. Test: the page's thread
+  does no sketch solve during a drag (counted). The option of `@nurbs-ts/sketch` that reuses an earlier diagnosis while a
+  value moves (the owner's decision of 2026-12-20 on #650, issuecomment-7877299837) is purely additive (an optional
+  field, the default unchanged) and lands in a pull request of its own with its tests: without the option the result is
+  byte-identical; with it the solved points are identical and the full solve diagnoses again. A change that alters an
+  existing behaviour of the package is a "Stop and ask".
+- [ ] **XV-16**: No slowdown against the spike: from a slider's input to the new picture, krater about 45 ms, vine
+  column about 35 ms (the latency #650 and #614 quote, not the frame time). Test: the latency tool of slice 4 (from
+  `tools/exact-view/latency.cjs` at the tag), before and after alternated, and the night's `speed:nightly`.
+
+### Slice 5: looks by rays
+
+- [ ] **XV-17**: Materials, grain, bands and friezes, organic and SVG motifs are drawn by rays in the exact view's
+  environment and in the built part's frame. Test: each leaf's colour is the colour the exact part's looks give the faces
+  it makes (copper handles, a glazed body, raw stoneware), and a pixel test against the mesh view's looks.
+- [ ] **XV-18**: SVG motifs have no fixed cap (the spike's 8). Test: a document with more than 8 SVG motifs draws each.
+- [ ] **XV-19**: Zebra and curvature are drawn by rays, so the shading menu comes back under "Rays". Test: the shading
+  spec picks Zebra and Curvature under "Rays" and reads the exact normals' values at sample pixels.
+
+### Slice 6: shelf by rays
+
+- [ ] **XV-20**: The shelf draws every output in one tree, each ray tracing only the islands it enters, its numbers in a
+  data texture. Test: the pottery shelf (73 revolutions) under "Rays", coverage as XV-07 per piece.
+- [ ] **XV-21**: Each piece's box is exact (not from its control points), so the shelf's layout matches the meshes'.
+  Test: every piece's box within 0.05 mm of the built part's.
+- [ ] **XV-22**: A volume per part on the shelf. Test: each within 0.2 % of its exact volume.
+- [ ] **XV-23**: Shelf trees after an edit in 16 ms or less (the spike's bar). Test: timed with slice 4's tool from
+  `tools/exact-view/`, before and after alternated.
+
+### Slice 7: Auto by default
+
+- [ ] **XV-24**: "Auto" is the default: rays when the GPU can trace them, generic counting for a part with no formula
+  (once slice 8 lands; the mesh until then), the mesh on a software GPU; the "View" menu shows Auto, Rays and Mesh. Test:
+  the editor spec that opens every sample under "Auto" finds 176 or more of 178 drawn by rays.
+- [ ] **XV-25**: A mesh is made only for export, printing and the verdict, per part (#640); STL export and the print
+  verdict work as on main. Test: the export and verdict specs pass under "Auto", and no view mesh is asked for at rest.
+- [ ] **XV-26**: The spike's test waivers are gone: no `SOFTWARE_RAYS_WAIT`, no WebGL denial in `testEditorDev`, the
+  membership tolerance stated as the form's own. Test: `grep` finds none; the specs pass on a software GPU.
+
+### Slice 8: generic counting
+
+- [ ] **XV-27**: Operands with no formula (fillet, sweep) are drawn by counting (#618). Test: coverage as XV-07 on a
+  filleted part and a sweep.
+- [ ] **XV-28**: The rays keep the fast path: a part with formulas only is not slower with counting in. Test: timed as
+  XV-16.
+
+### Across the milestone
+
+- [ ] **XV-29**: Every PR passes `npm run gate:fast`, a fresh reviewer agent's verdict and links a check page; nothing of
+  the spike lands without its tests. Test: each PR body.
+- [ ] **XV-30**: Manifold output and determinism hold: the exact result has the same digest whether previews were asked
+  first, between two evaluations, or never. Test: `testPreviewTree`'s digest spec.
+
+## Out of Scope
+
+| Feature | Reason |
+|---|---|
+| Milestone 5's exact patches (#257, #543, #259, #379, #258) | they keep their order and become a fourth adapter later (the owner, 2026-12-20) |
+| The other spikes (#622, #634, #639) | one industrialisation at a time (#611) |
+| Fixing #612, #613, #633, #646 | kernel bugs of their own; a slice that meets one cites it |
+
+## Traceability
+
+| Requirement | Phase | Status |
+|---|---|---|
+| XV-01 to XV-04 | Phase 1 | Pending |
+| XV-05 to XV-09, XV-31 | Phase 2 | Pending |
+| XV-10 to XV-12 | Phase 3 | Pending |
+| XV-13 to XV-16 | Phase 4 | Pending |
+| XV-17 to XV-19 | Phase 5 | Pending |
+| XV-20 to XV-23 | Phase 6 | Pending |
+| XV-24 to XV-26 | Phase 7 | Pending |
+| XV-27, XV-28 | Phase 8 | Pending |
+| XV-29, XV-30 | every phase | Pending |
+
+---
+*Defined 2026-12-20 for #650, slice 0.*

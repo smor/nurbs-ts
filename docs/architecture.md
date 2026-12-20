@@ -117,11 +117,12 @@ viewer (`scripts/check-page/scene-viewer.mjs`, which proves that a scene needs n
 oracle (`test/support/editorSplit.cjs`, never shipped). `npm run layers` refuses any other.
 
 Its interface is plain data, both ways: parts as typed arrays (positions, normals, triangles, face names, per-vertex
-colours), looks and materials as values, lines and points, labels, previewed values, a camera as numbers; it answers
+colours), looks and materials as values, lines and points, previewed values, a camera as numbers; it answers
 with plain data too (a pick as a face name, a piece, a previewed value or a triangle and a point; a sphere or a box; a
 picture as RGBA bytes). No three.js object crosses it (`packages/draw-three/test/testDrawNode.cjs` checks the exported
 types), so that another drawing adapter could take the same values. It has two entry points: `createDrawing`, the
-editor's view (the solid with its looks, the shelf, the previews, labels, a render on change), and `createStage`, the
+editor's view (the solid with its looks, the shelf, the previews, a render on change; since #650 the shelf's labels are
+the overlay layer's, below), and `createStage`, the
 viewer's and the playground's (surfaces with the viewer's studio, zebra and isophote shadings or a clear-coated
 material, lines and points, a light that follows the camera or a sun with soft shadows on a floor, a frame drawn every
 frame). Both were moved from the apps as they were: the apps' pictures are main's to the pixel
@@ -190,6 +191,76 @@ by `testDrawExact.cjs`: up to 3.7 px at 1x on the tulip lamp's stem, where the i
 a few Newton steps of the ray against the patch from the interpolated (u, v)); the silhouette is
 still the mesh's (a pixel or two along it can show the surface from behind, where the normal is turned to the eye); a
 crack of the display mesh narrower than a pixel still shows through the antialiasing, as before.
+
+## View adapters and the overlay layer (#650)
+
+The editor's 3D view is drawn through one interface, `ViewAdapter` (`packages/draw-three/src/ViewAdapter.ts`, types
+only): an adapter draws the view its own way and answers with plain data, its camera (`camera`, `project` a model point
+to the view's pixels, `size`, `onFrame` after each picture), its pick under a pixel (`pick`, `unlight`) and what it can
+draw (`capabilities`: the shadings it offers, what its pick can name, the shelf, the previews). The interface sits in
+the drawing package because the editor, the viewer and the check pages all reach it already, and the adapters that
+draw (main's mesh, the rays next) live there; its file imports no three.js, so a reader of the types pulls no renderer.
+
+The first adapter is main's mesh view: `meshAdapter( createDrawing( … ) )` (`MeshAdapter.ts`) answers from the drawing
+itself, which is unchanged but for two things: it reports `project`, computed as three's CSS2DRenderer computed a
+label's place (the same steps and precision, so the labels keep their subpixel), and it no longer draws the shelf's
+labels. Its pictures stay main's: `testAppsDraw.cjs` and `testDrawThree.cjs` hold them to the frozen copy of main's
+drawing, the shelf's labels included (the same boxes and transform strings as main's), and its pick names the same face,
+piece or value as main's at every pixel of their grids.
+
+The **overlay layer** (`editor/overlay/`) is the HTML laid over the view, independent of any canvas: the shelf's labels
+(`labels.ts`, placed from the active adapter's projection after each of its frames), the hover (`hover.ts`, which asks
+the adapter's pick for the card under the pointer), and the "View" menu (`ViewMenu.tsx`): the ways of drawing the view
+the machine offers (Mesh in slice 1; Rays and Auto come with #650's next slices) and what the active one can draw. The
+shading menu offers the active adapter's shadings only. The labels' layer sits inside `.view3d .viewport`, after the
+adapters' canvases (the check page's pictures of the 3D view include it); the menus, notes, badge and cards sit beside
+it in `.view3d`. `npm run layers` holds the overlay to the interface: a file there imports its own folder, `react`, and
+the drawing package's types alone (docs/packages.md). `testViewAdapter.cjs` drives the overlay through a stub adapter
+and through the mesh adapter (a label's anchor on its point's projection, computed by the spec from the camera's
+numbers, to half a pixel), and `testEditorView.cjs` reads the editor's menu, hover and labels.
+
+**Rays** (#650, slice 2). A part whose operands all have a formula (boxes, cylinders, the catalogue's cone, prisms, and
+their unions, intersections and differences: `Model.previewTree`) is drawn by casting one ray per pixel against the
+formulas, with no mesh (S. D. Roth, "Ray casting for modeling solids", CGIP 18(2), 1982). The kernel writes the program
+and its numbers (`RayPlans.plan` in `src/model/RayPlans.ts`, from the packed numbers `Canonical.insidePacked` and
+`Canonical.hits` read): along a ray, every crossing of every operand's boundary is found by formula (a box's slabs, a
+quadric for a cylinder's or a cone's side, discs for their caps, lines and circles for a prism's sides and rounded
+corners), the crossings are sorted and grouped by one rule: crossings within a hair of the group's first
+(`RAY_HAIR_ABS` + `RAY_HAIR_REL` · t: 0.0021 mm at 100 mm, 0.0201 mm at 1,000 mm) are one when they come from
+different operands (a face two operands share) or from the same face of one operand (a root found twice), and never
+when they are two different faces of one operand (an operand's own plate, however thin, stays); a crossing whose normal
+vanishes (a cone's apex) names the point only when no other of its group can, the point then facing the eye; and the part's Boolean expression is read between crossings,
+never on one; the first crossing where the ray enters the part is its point, named by the operand's face
+(`RayPlan.faces`, the built part's persistent names). `RayPlans.trace`, `inside` and `length` are the same steps in
+TypeScript, read from the plan's float32 numbers but computed in float64: the tests cast their rays without a GPU, and
+the shader, which computes in float32, is held to them ray for ray (`testRayDraw.cjs`: within 0.001 mm off the edges;
+0.00005 mm measured on SwiftShader). A crossing a hair past a face's rim is still taken (`RAY_RIM`), so that a ray
+through the rim between two faces leaves no pinhole, and a round's side is solved from the ray's point nearest its middle
+(Haines et al., Ray Tracing Gems, ch. 7, 2019), which keeps float32 from cancelling the hit's digits, also on a ray near
+its axis; its equation is taken as linear by a share of |d|^2, so a placement's scale does not change it. The drawing package draws a
+plan (`createRayView`, `packages/draw-three/src/RayView.ts`): one triangle over an opaque canvas, the plan's GLSL, the
+mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
+by one ray, and a new tree's program compiled in the background (three's `compileAsync`, KHR_parallel_shader_compile
+where the browser has it), the picture before kept until the new one has been drawn and finished by the GPU; a program that does not compile or
+link is never swapped in: `drawn()` resolves false, `failure()` gives the driver's log, and the picture before stays. A slider
+that changes sizes alone changes uniforms only. `testRayPlans.cjs` holds every crossing of each kind of shape to its
+boundary, the first point kept along 2,000 rays to the built part's first crossing within 0.05 mm on the face the built
+part names there (the wall bracket and the batten bracket at five settings), and the volume by rays to within 0.2 % of
+the exact one; `testRayDraw.cjs` draws the same parts in Chrome and holds the ray picture to the built part's view mesh
+(at most 1 % of the part's pixels differ, all within 2 px of an edge).
+
+Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
+environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
+pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate
+thinner than the hair left between two operands (a cut 0.01 mm short of a face, seen from 1,000 mm) is taken as their
+shared face, as float32 cannot tell it from one (the same plate is drawn from 100 mm); a part's numbers must fit
+the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
+cross its operands at most 128 times (`RAY_MAX_HITS`); revolutions, extrusions, tubes, polyhedra and sketches come
+with slice 3.
+
+Known limits: the viewer and the playground (`createStage`) and the check pages do not draw through `ViewAdapter` yet,
+and the overlay is the editor's own folder until a second app takes it (it then moves to a package); the GPU preview
+(#497, `editor/gpuPreview.ts`) is still laid over the drawing by the editor, not offered as an adapter (#650, slice 2).
 
 ## Where to start reading
 
