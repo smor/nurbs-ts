@@ -48,6 +48,11 @@ export interface RayView {
      * shows is the program before's, or nothing.
      */
     drawn() : Promise<boolean>;
+    /**
+     * Why the latest plan's program cannot be drawn (its shader did not compile or link, with the driver's log), or null:
+     * then `drawn` resolves false and the picture before stays.
+     */
+    failure() : string | null;
     /** Whether the canvas shows the latest plan's program (`drawn` has resolved true, and no other tree came since). */
     current() : boolean;
     camera( c : PreviewCamera ) : void;
@@ -61,7 +66,10 @@ export interface RayView {
     pick( x : number, y : number ) : RayPick | null;
     /** Lights the face of a leaf up (leaf -1 for none), at the next `render`. */
     highlight( leaf : number, face : number ) : void;
-    /** How many vec4 of uniforms a fragment shader may take on this device (a plan's `maxVectors`, less `RAY_OWN_VECTORS`). */
+    /**
+     * How many vec4 of uniforms a fragment shader may take on this device (MAX_FRAGMENT_UNIFORM_VECTORS). The ray view's own
+     * shader takes `RAY_OWN_VECTORS` of them: a plan's `maxVectors` is this less `RAY_OWN_VECTORS`.
+     */
     uniformVectors() : number;
     dispose() : void;
 }
@@ -211,6 +219,16 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // whether the program shown has been drawn once and finished by the GPU; and the promise of the latest program's, kept
     // until it settles (it is past `pending` while its first picture is being finished)
     let shownDrawn = false, settling : { key : string, done : Promise<boolean> } | null = null;
+    // three checks a program when it is first used, not when compileAsync resolves (which it does whether the shader
+    // compiled or not): its report of a link failure is kept here, the programs that failed by their plan's key (three
+    // keeps a program by its source and checks it once), and the latest plan's failure
+    const link : { error : string | null } = { error : null }, reported = () : string | null => link.error;
+    let failure : string | null = null;
+    const failed = new Map<string, string>();
+    renderer.debug.onShaderError = ( gl, program, vertex, fragmentShader ) => {
+        const logs = [gl.getProgramInfoLog( program ), gl.getShaderInfoLog( fragmentShader ), gl.getShaderInfoLog( vertex )].map( x => (x ?? "").trim() ).filter( x => x != "" );
+        link.error = logs.length > 0 ? logs.join( "\n" ) : "the shader did not link";
+    };
 
     const draw = ( output : PreviewOutput, to : THREE.WebGLRenderTarget | null ) => {
         shared.uOutput.value = OUTPUTS.indexOf( output );
@@ -251,6 +269,12 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     return {
         update( data ) {
             latest = data.key;
+            failure = failed.get( data.key ) ?? null;
+            if (failure != null) {
+                if (pending != null) { pending.program.material.dispose(); pending = null; }
+                settling = { key : data.key, done : Promise.resolve( false ) };
+                return "program";
+            }
             if (shown != null && shown.key == data.key) {
                 if (pending != null) { pending.program.material.dispose(); pending = null; }
                 setOwn( shown.own, data );
@@ -271,7 +295,20 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             alone.add( mesh );
             const p : { program : Program, done : Promise<boolean> } = { program, done : Promise.resolve( false ) };
             p.done = renderer.compileAsync( alone, cam ).then( async () => {
+                // used once, on the one-pixel target, so that three checks it now: a program that did not link is never
+                // swapped in, and the picture before stays
+                link.error = null;
+                renderer.setRenderTarget( pickTarget );
+                renderer.render( alone, cam );
+                renderer.setRenderTarget( null );
                 alone.remove( mesh );
+                const error = reported();
+                if (error != null) {
+                    failed.set( program.key, error );
+                    material.dispose();
+                    if (pending === p) { pending = null; failure = error; }
+                    return false;
+                }
                 if (pending !== p) return false;
                 pending = null;
                 swap( program );
@@ -291,6 +328,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             if (settling == null || settling.key != latest) return Promise.resolve( false );
             return settling.done.then( ok => ok && shown?.key == latest );
         },
+        failure() { return failure; },
         current() { return pending == null && shown != null && shown.key == latest && shownDrawn; },
         camera( c ) {
             const up = c.up ?? [0, 0, 1];
@@ -344,6 +382,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             target?.dispose();
             pickTarget.dispose();
             renderer.dispose();
+            // the context is let go at once, not when the canvas is collected (a browser keeps a few at most)
+            renderer.forceContextLoss();
         },
     };
 }

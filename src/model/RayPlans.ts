@@ -1,5 +1,5 @@
 import { Fdlibm } from "../core/Fdlibm.js";
-import { RAY_HAIR_ABS, RAY_HAIR_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_SAME_POINT } from "../core/Constants.js";
+import { RAY_HAIR_ABS, RAY_HAIR_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT } from "../core/Constants.js";
 import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalShape, type Triple } from "./Canonical.js";
 import type { ModelPreview, ModelPreviewLeaf } from "./Model.js";
 import { PreviewPlans } from "./PreviewPlans.js";
@@ -101,20 +101,22 @@ rayConsider( j, 2 * ia + (t0[ia] == a ? 0 : 1), a, ia == 0 ? vec3( 1, 0, 0 ) : i
 rayConsider( j, 2 * ib + (t0[ib] == b ? 0 : 1), b, ib == 0 ? vec3( 1, 0, 0 ) : ib == 1 ? vec3( 0, 1, 0 ) : vec3( 0, 0, 1 ) );
 }
 void rayHitRound( int j, vec3 lo, vec3 ld, float r0, float r1, float h ) {
-float k = (r1 - r0) / h, w = r0 + k * lo.z;
-float a = dot( ld.xy, ld.xy ) - k * k * ld.z * ld.z, b = dot( lo.xy, ld.xy ) - k * w * ld.z, c = dot( lo.xy, lo.xy ) - w * w;
+float dd = dot( ld.xy, ld.xy ), s0 = dd > RAY_PARALLEL ? -dot( lo.xy, ld.xy ) / dd : 0.0;
+vec3 p = lo + s0 * ld;
+float k = (r1 - r0) / h, w = r0 + k * p.z;
+float a = dd - k * k * ld.z * ld.z, b = dot( p.xy, ld.xy ) - k * w * ld.z, c = dot( p.xy, p.xy ) - w * w;
 for (int s = 0; s < 2; s++) {
     float t;
     if (abs( a ) > RAY_QUADRATIC_FLAT) { float disc = b * b - a * c; if (disc < 0.0) break; t = (-b + (s == 0 ? -1.0 : 1.0) * sqrt( disc )) / a; }
     else { if (s == 1 || abs( b ) < RAY_PARALLEL) break; t = -c / (2.0 * b); }
-    vec3 q = lo + t * ld;
+    vec3 q = p + t * ld;
     float rz = r0 + k * q.z;
-    if (q.z >= 0.0 && q.z <= h && rz >= 0.0) rayConsider( j, 0, t, vec3( q.xy, -k * rz ) );
+    if (q.z >= -RAY_RIM * h && q.z <= (1.0 + RAY_RIM) * h && rz >= 0.0) rayConsider( j, 0, t + s0, vec3( q.xy, -k * rz ) );
 }
 if (abs( ld.z ) > RAY_PARALLEL) for (int s = 0; s < 2; s++) {
     float z = s == 0 ? 0.0 : h, r = s == 0 ? r0 : r1, t = (z - lo.z) / ld.z;
     vec2 q = lo.xy + t * ld.xy;
-    if (dot( q, q ) <= r * r) rayConsider( j, 1 + s, t, vec3( 0, 0, 1 ) );
+    if (dot( q, q ) <= r * r * (1.0 + RAY_RIM) * (1.0 + RAY_RIM)) rayConsider( j, 1 + s, t, vec3( 0, 0, 1 ) );
 }
 }
 void rayHitPrism( int j, int at, vec3 lo, vec3 ld ) {
@@ -133,7 +135,7 @@ for (int i = 0; i < n; i++) {
     float den = ld.x * e.y - ld.y * e.x;
     if (abs( den ) > RAY_PARALLEL) {
         float t = (w.x * e.y - w.y * e.x) / den, u = (w.x * ld.y - w.y * ld.x) / den, z = lo.z + t * ld.z;
-        if (u >= 0.0 && u <= 1.0 && z >= 0.0 && z <= h) rayConsider( j, 2 + 2 * i, t, vec3( e.y, -e.x, 0.0 ) );
+        if (u >= -RAY_RIM && u <= 1.0 + RAY_RIM && z >= -RAY_RIM * h && z <= (1.0 + RAY_RIM) * h) rayConsider( j, 2 + 2 * i, t, vec3( e.y, -e.x, 0.0 ) );
     }
     vec4 ch = uPreviewValues[ofs + 1], c = uPreviewValues[ofs + 2];
     if (!(c.z > 0.0)) continue;
@@ -145,7 +147,7 @@ for (int i = 0; i < n; i++) {
         vec2 q = lo.xy + t * ld.xy;
         float z = lo.z + t * ld.z;
         float sq = (ch.z - ch.x) * (q.y - ch.y) - (ch.w - ch.y) * (q.x - ch.x), sc = (ch.z - ch.x) * (c.y - ch.y) - (ch.w - ch.y) * (c.x - ch.x);
-        if (z >= 0.0 && z <= h && sq * sc < 0.0) rayConsider( j, 3 + 2 * i, t, vec3( q - c.xy, 0.0 ) );
+        if (z >= -RAY_RIM * h && z <= (1.0 + RAY_RIM) * h && sq * sc < 0.0) rayConsider( j, 3 + 2 * i, t, vec3( q - c.xy, 0.0 ) );
     }
 }
 }
@@ -248,7 +250,7 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     const used = [...new Set( kinds )];
     const head = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n`
         + `const int RAY_LEAVES = ${N};\nconst int RAY_HITS = ${String( Math.max( 1, hits ) )};\n`
-        + `const float RAY_PARALLEL = ${glslFloat( RAY_PARALLEL )};\nconst float RAY_QUADRATIC_FLAT = ${glslFloat( RAY_QUADRATIC_FLAT )};\n`
+        + `const float RAY_PARALLEL = ${glslFloat( RAY_PARALLEL )};\nconst float RAY_QUADRATIC_FLAT = ${glslFloat( RAY_QUADRATIC_FLAT )};\nconst float RAY_RIM = ${glslFloat( RAY_RIM )};\n`
         + `const float RAY_HAIR_ABS = ${glslFloat( RAY_HAIR_ABS )};\nconst float RAY_HAIR_REL = ${glslFloat( RAY_HAIR_REL )};\n`
         + `const int RAY_KIND[${N}] = int[${N}]( ${kinds.map( k => String( KIND[k] ) ).join( ", " )} );\n`
         + `const int RAY_AT[${N}] = int[${N}]( ${offsets.map( String ).join( ", " )} );\n`;
@@ -309,7 +311,10 @@ function modelNormal( plan : RayPlan, j : number, n : Triple ) : Triple {
  * read from the plan's own numbers: the software reference of the shader's `rayTrace`. Roth's ray casting: every
  * crossing of every leaf's boundary along the ray, sorted; crossings within a hair of each other (`RAY_HAIR_ABS`,
  * `RAY_HAIR_REL`) taken as one; the part's membership read between them, never on one; the first crossing where the ray
- * passes from outside the part to inside is its point, named by a crossing of that group whose face looks at the ray.
+ * passes from outside the part to inside is its point. Its face is the first crossing of that group, in the sorted
+ * order, whose formula normal points against the ray, else the group's first: `Canonical.hits` gives a box's faces and
+ * the caps one normal whatever their side, so where faces of two leaves coincide, which of them names the point follows
+ * that sign and the order, not which one bounds the part. The shader's `rayResolve` does the same.
  * (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)
  */
 function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : RayHit | null {

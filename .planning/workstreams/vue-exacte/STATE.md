@@ -39,7 +39,10 @@ Phase 2 (`phases/02-first-rays/02-CONTEXT.md`, `02-01-PLAN.md`, `02-02-PLAN.md`)
 kernel's ray plans (`RayPlans`, `Canonical.hits`) with their TypeScript twin and the drawing package's `createRayView`,
 nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. Both are built (02-SUMMARY.md).
 The bar for later slices, on the M5 under Metal: during a drag of the wall bracket's width the picture follows in one
-frame (median 16 ms, the Blister preview); the rays follow the exact result 36 to 816 ms after the release.
+frame (median 16 ms, the Blister preview); the rays follow the exact result 36 to 816 ms after the release. A fresh
+reviewer's blocking findings are fixed in a second commit on each branch (02-01: a shader that fails to compile is never
+drawn, `RayView.failure()`; the shader's float32 depth held to the twin's ray for ray, 0.00005 mm measured, budget
+0.001 mm), 02-01's fixes and slice 1's CodeRabbit fixes merged into 02-02's branch.
 
 Progress: 2 of 8 phases built (not merged), 0 merged [██░░░░░░░░] 25%
 

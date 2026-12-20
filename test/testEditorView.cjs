@@ -14,7 +14,8 @@ var pages = require('../packages/draw-three/test/support/pages.cjs');
 // and the shelf's labels. The faces the hover names are held to the frozen copy of main's pick
 // (packages/draw-three/test/legacy/main.ts) at the same pixels.
 var ROOT = path.join(__dirname, '..');
-var BRACKET = 'wall-bracket-with-options-switches-a-component';
+/** The frozen copy of the wall bracket, which the hover test's main draws too. */
+var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json';
 /** The grid of pixels the hover is moved over: 6 columns by 5 rows, inset from the view's edges (clear of the menus at its top). */
 var COLUMNS = 6, ROWS = 5;
 /** The fewest distinct faces the grid must find on the bracket, so that the comparison says something. */
@@ -34,12 +35,13 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 	});
 	after(function () { if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
 
-	// a sample's shot, on this tree's build
+	// the frozen wall bracket's shot (test/fixtures/samples, never the live gallery, which may change: CodeRabbit on #653), on
+	// this tree's build; the hover test's main draws the same file
 	var bracket = async function () {
-		var shot = (await screens.shotsOf('editor', ROOT)).find(function (s) { return s.id == BRACKET; });
-		should.exist(shot, 'the editor\'s samples have the wall bracket');
-		shot.url = url.pathToFileURL(page).href + shot.url.slice(shot.url.indexOf('#'));
-		return shot;
+		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, BRACKET), 'utf8'));
+		var link = await screens.linkEncoder(ROOT), nodes = Object.keys(doc.nodes).sort().join(',');
+		return { id : 'wall-bracket', title : doc.meta.name, url : url.pathToFileURL(page).href + '#' + link.key + '=' + await link.encode(doc), storage : {},
+			ready : function (st) { return screens.editorReady(st, nodes); } };
 	};
 
 	it('shows the View menu over the view, with Mesh chosen among Mesh and Rays and exactly what it can draw, and the shading menu offers its shadings @slow', async function () {
@@ -157,7 +159,7 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 				named.push(await o.value('(() => { const c = document.querySelector(".view3d .piece-card.face"); return c ? c.textContent : null; })()'));
 			}
 			// main: the frozen copy of main's drawing at the size of the editor's canvas, drawing the same output, picking the same pixels
-			var spec = await pages.specOf('test/fixtures/samples/wall-bracket.graph.json');
+			var spec = await pages.specOf(BRACKET);
 			var legacy = pages.bundle('legacy/main.ts', dir, 'legacy', { width : v.width, height : v.height, background : '#ffffff' });
 			browser = await chrome.chrome();
 			var p = await chrome.page(browser, legacy);
@@ -180,7 +182,7 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 	});
 
 	it('lays the shelf\'s row and column labels over the view, in the overlay\'s labels layer inside the view, the view\'s size @slow', async function () {
-		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/samples/wall-bracket.graph.json'), 'utf8'));
+		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, BRACKET), 'utf8'));
 		doc.outputs = { bracket : '@bracket', base : '@base' };
 		doc.view = Object.assign({}, doc.view, { shelf : { rows : [ { key : 'r1', label : 'Workshop', note : 'steel' } ], columns : [ { key : 'c1', label : 'Brackets' }, { key : 'c2', label : 'Plates' } ],
 			place : { bracket : [ 'r1', 'c1' ], base : [ 'r1', 'c2' ] } } });

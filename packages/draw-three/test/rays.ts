@@ -37,7 +37,7 @@ const base64 = ( data : Uint8Array ) => {
         const t1 = performance.now();
         const drawn = await rays!.drawn();
         rays!.render();
-        return { cost, ms : t1 - t0, drawnMs : performance.now() - t0, drawn, current : rays!.current() };
+        return { cost, ms : t1 - t0, drawnMs : performance.now() - t0, drawn, current : rays!.current(), failure : rays!.failure() };
     },
     // the update alone, not waiting for the program: whether the canvas shows the latest plan's program at once
     updateNow( raw : RawRays ) {
@@ -64,6 +64,9 @@ const base64 = ( data : Uint8Array ) => {
         const gl = document.createElement( "canvas" ).getContext( "webgl2" );
         if (gl == null) return "no WebGL 2";
         const info = gl.getExtension( "WEBGL_debug_renderer_info" );
-        return String( gl.getParameter( info != null ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER ) );
+        const name = String( gl.getParameter( info != null ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER ) );
+        // (the context is let go at once: the browser keeps a few at most)
+        gl.getExtension( "WEBGL_lose_context" )?.loseContext();
+        return name;
     },
 };
