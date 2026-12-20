@@ -106,7 +106,9 @@ The tag is kept honest by numbers, not by hand: the nightly run writes a mocha J
 default, or `--report <path>`), and `npm run check-slow -- <report>` fails when an untagged test took 5 seconds or more.
 A test's time varies by up to half between runs, so the failure sits above the 3-second tagging line: the untagged
 tests between 3 and 5 seconds are listed, not failed. It also lists the `@slow` tests that now take under 0.3 seconds
-and could lose the tag.
+and could lose the tag. The night runs `check-slow` whenever the every-test step wrote its report, red or green (#657):
+a failed test is in the report with its time, so a red night does not hide a slow untagged test. Only a run stopped
+before it wrote a report leaves `check-slow` not run.
 
 On 2026-11-30, on four cores: the full suite is 854 tests in about 5.5 minutes; 63 of them are `@slow` and take 81% of
 the CPU time; the other 791 run in about 80 seconds.

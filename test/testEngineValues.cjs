@@ -90,7 +90,7 @@ describe('the engine carries the wire values (#175)', function () {
 		['curve', 'surface', 'mesh'].forEach(function (t) { kinds.has(t).should.equal(true, t); });
 	});
 
-	it('a shelf\'s summary carries the values Graph.values gives with no preview, for every wires fixture with outputs', async function () {
+	it('a shelf\'s summary carries the values Graph.values gives with no preview, for every wires fixture with outputs @slow', async function () {
 		for (var i = 0; i < FILES.length; i++) {
 			var f = FILES[i], doc = previewed(f);
 			var replies = await ask({ doc : doc, shelf : true });
@@ -118,7 +118,7 @@ describe('the engine carries the wire values (#175)', function () {
 		sameValues(result.values, new lib.Graph().values(read('refused.graph.json')).values, 'refused');
 	});
 
-	it('a document without wires gets the values Graph.values gives it too, and its mesh is the same with or without them', async function () {
+	it('a document without wires gets the values Graph.values gives it too, and its mesh is the same with or without them @slow', async function () {
 		var file = path.join(ROOT, 'test', 'fixtures', 'formats', 'cone-cut.graph.json');
 		var doc = JSON.parse(fs.readFileSync(file, 'utf8'));
 		var result = (await ask({ doc : doc }))[0].reply;
