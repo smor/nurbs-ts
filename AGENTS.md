@@ -219,6 +219,17 @@ and explain why.
   not checked, the gate counts and the reviewer's verdict. When something must run locally, it is one command on the
   page. A change with nothing visible says so, and its page shows that nothing visible changed. A question to the
   owner is a decision about behaviour (the options, with a recommendation), never "is this code right?".
+- **Technical work lands on `agents`** (#666, the owner's decision of 2026-12-20). An issue labelled `auto` has
+  nothing the owner would look at: no change in the editor, the apps, a layout, a public name or API, or a recorded
+  decision. Only the owner sets `auto` (with `ready-for-agent`); an agent writing an issue may propose it in the
+  text. Such an issue gets no pull request of its own and no check page, and needs no "How you'll check it": its
+  branch starts from `origin/agents`, passes `gate:fast` and a fresh reviewer (`Reviewed: pass, <model>` trailer),
+  is merged into `agents` with `git merge --no-ff`, gated again on the merged commit, and pushed (the pre-push hook
+  gates it once more). Each cloud run first merges `origin/main` into `agents` when main moved. One standing pull
+  request, `agents` → main, lists what `agents` holds and needs no check page; only the owner merges it, always
+  with a merge commit (a squash makes `agents` conflict with main afterwards). Never rebase or force-push `agents`;
+  the undo is `git revert` on it. Every issue without `auto` keeps the path above: its own pull request to main, a
+  check page.
 - **CodeRabbit on request** (the owner's decision of 2026-12-17). CodeRabbit reviews only a pull request labelled
   `coderabbit`, once; the owner sets the label. Suggest it, with its reason, on the pull request's second line and in
   the check page's texts (`"coderabbit"`), for kernel numerics, an intersection, a Boolean or a fillet, a tolerance, a

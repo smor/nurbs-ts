@@ -45,7 +45,10 @@ export interface RaysAdapter extends ViewAdapter {
      * words, which `fallback()` then gives while the mesh stands in.
      */
     show( part : RayData | { unsupported : string } ) : void;
-    /** How many vec4 of uniforms a plan may take on this device, or null when the rays are never drawn here (a software GPU). */
+    /**
+     * How many vec4 of uniforms a plan may take on this device, or null when the rays are never drawn here (a software
+     * GPU) or the limit is unknown just now (a lost context: the adapter calls `onChange` once it is restored).
+     */
     maxVectors() : number | null;
     /** Whether the adapter is the active one: an inactive adapter hides its canvas and draws nothing. */
     activate( on : boolean ) : void;
@@ -95,7 +98,8 @@ export function softwareRenderer( existing : HTMLCanvasElement | null = null ) :
  */
 export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysOptions ) : RaysAdapter {
     let canvas : HTMLCanvasElement | null = null, view : RayView | null = null, failed : string | null = null;
-    let active = false, visible = false, lost = false;
+    // (disposed: the context let go on dispose is not a loss to tell, and no view is made again)
+    let active = false, visible = false, lost = false, disposed = false;
     // the colours a view made later starts with (the theme may change before)
     const colours = { color : options.color, background : options.background };
     // the software renderer, once asked (undefined before)
@@ -112,18 +116,37 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     };
     // the rays' canvas and view, made once, when first needed; null on a software GPU or when the browser gives no WebGL 2
     const make = () : RayView | null => {
-        if (view != null || failed != null || software() != null) return view;
+        if (view != null || failed != null || disposed || software() != null) return view;
         const c = document.createElement( "canvas" );
         c.className = "rays-view";
         c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none";
         const first = host.querySelector( "canvas" );
         host.insertBefore( c, first != null ? first.nextSibling : host.firstChild );
-        // a lost context draws nothing: the mesh shows at once; once restored, the part is given again
-        c.addEventListener( "webglcontextlost", e => { e.preventDefault(); lost = true; setVisible( false ); } );
-        c.addEventListener( "webglcontextrestored", () => { lost = false; if (part != null) adapter.show( part ); } );
         try {
             view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true } );
             canvas = c;
+            // listened to after the view's renderer (three), which listens when it is made: a listener runs in the order
+            // it was added, so the renderer has marked its context lost, or made its state anew, before these run
+            // a lost context draws nothing: the mesh shows at once, a picture being finished is never shown (`asked`), and
+            // the editor is told the new reason, also when the canvas was already hidden (a shader compiling)
+            c.addEventListener( "webglcontextlost", e => {
+                e.preventDefault();
+                if (disposed) return;
+                lost = true;
+                asked++;
+                visible = false;
+                c.style.display = "none";
+                options.onChange();
+            } );
+            // once restored, the programs it lost are dropped and the part is given again: it compiles anew, and the canvas
+            // is shown only once it has been drawn (the mesh stands in until then); the editor is told, to plan the part
+            // it shows if it could not while the context was lost
+            c.addEventListener( "webglcontextrestored", () => {
+                if (disposed) return;
+                lost = false;
+                view?.forget();
+                if (part != null) adapter.show( part ); else options.onChange();
+            } );
         } catch (e) {
             c.remove();
             failed = `this browser gave no WebGL 2 context (${e instanceof Error ? e.message : String( e )})`;
@@ -199,7 +222,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             setVisible( false );
             options.onChange();
             void v.drawn().then( ok => {
-                if (n != asked || !active) return;
+                if (n != asked || !active || lost) return;
                 // a shader that did not compile: the mesh stays, and `fallback()` says why
                 if (!ok) { if (v.failure() != null) options.onChange(); return; }
                 setVisible( true );
@@ -207,9 +230,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             } );
         },
         maxVectors() {
-            if (software() != null) return null;
-            const v = make();
-            return v == null ? null : v.uniformVectors() - RAY_OWN_VECTORS;
+            if (software() != null || lost) return null;
+            const n = make()?.uniformVectors() ?? null;
+            return n == null ? null : n - RAY_OWN_VECTORS;
         },
         activate( on ) {
             if (on == active) return;
@@ -220,7 +243,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         },
         drawing() { return visible; },
         colors( color, background ) { colours.color = color; colours.background = background; view?.colors( color, background ); paint(); },
-        dispose() { stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
+        dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };
     return adapter;
 }

@@ -64,15 +64,21 @@ export interface RayView {
     image( output : PreviewOutput ) : DrawImage;
     /** What the ray through these coordinates (CSS pixels from the canvas's top left) meets first, or null for nothing. */
     pick( x : number, y : number ) : RayPick | null;
+    /**
+     * Drops the programs, drawn or compiling, once a lost context is restored (they went with it): the next `update`
+     * compiles its plan again, and `current()` is false until that program has been drawn and finished by the GPU.
+     */
+    forget() : void;
     /** Sets the part's colour and the colour behind it, as CSS colours (a theme changed), for the next `render`. */
     colors( color : string, background : string ) : void;
     /** Lights the face of a leaf up (leaf -1 for none), at the next `render`. */
     highlight( leaf : number, face : number ) : void;
     /**
      * How many vec4 of uniforms a fragment shader may take on this device (MAX_FRAGMENT_UNIFORM_VECTORS). The ray view's own
-     * shader takes `RAY_OWN_VECTORS` of them: a plan's `maxVectors` is this less `RAY_OWN_VECTORS`.
+     * shader takes `RAY_OWN_VECTORS` of them: a plan's `maxVectors` is this less `RAY_OWN_VECTORS`. Null while the context
+     * is lost (the device's limit is unknown then: no plan is to be made, or refused, for it).
      */
-    uniformVectors() : number;
+    uniformVectors() : number | null;
     dispose() : void;
 }
 
@@ -255,16 +261,18 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         renderer.setRenderTarget( null );
     };
     // a fence after the commands sent so far, polled without waiting on it (a driver may build a new shader's pipeline at its
-    // first draw: the picture is only there then)
-    const finished = () : Promise<void> => {
+    // first draw: the picture is only there then): true once the GPU has finished them, false when it cannot say (no fence
+    // was made, or the wait failed: a context lost answers so, and nothing it drew is on its canvas)
+    const finished = () : Promise<boolean> => {
         const gl = renderer.getContext() as WebGL2RenderingContext, sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
         gl.flush();
-        return new Promise<void>( resolve => {
+        return new Promise<boolean>( resolve => {
             const poll = () => {
-                if (sync == null) { resolve(); return; }
-                if (gl.clientWaitSync( sync, 0, 0 ) == gl.TIMEOUT_EXPIRED) { setTimeout( poll, 8 ); return; }
+                if (sync == null) { resolve( false ); return; }
+                const status = gl.clientWaitSync( sync, 0, 0 );
+                if (status == gl.TIMEOUT_EXPIRED) { setTimeout( poll, 8 ); return; }
                 gl.deleteSync( sync );
-                resolve();
+                resolve( status != gl.WAIT_FAILED && !gl.isContextLost() );
             };
             poll();
         } );
@@ -327,8 +335,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
                 swap( program );
                 shownDrawn = false;
                 draw( "shaded", null );
-                await finished();
-                if (shown !== program) return false;
+                if (!(await finished()) || shown !== program) return false;
                 shownDrawn = true;
                 return true;
             } );
@@ -382,14 +389,20 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             const leaf = (px[0] ?? 0) - 1, face = (px[1] ?? 0) - 1;
             return leaf < 0 ? null : { leaf, face, name : shown.faces[leaf]?.[face] ?? "" };
         },
+        forget() {
+            if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
+            pending?.program.material.dispose();
+            shown = null; pending = null; settling = null; shownDrawn = false; latest = "";
+        },
         colors( c, b ) {
             color.set( c ).convertLinearToSRGB();
             background.set( b ).convertLinearToSRGB();
         },
         highlight( leaf, face ) { shared.uHiLeaf.value = leaf; shared.uHiFace.value = face; },
         uniformVectors() {
-            const gl = renderer.getContext();
-            return gl.getParameter( gl.MAX_FRAGMENT_UNIFORM_VECTORS ) as number;
+            // (a lost context answers null)
+            const gl = renderer.getContext(), n = gl.getParameter( gl.MAX_FRAGMENT_UNIFORM_VECTORS ) as number | null;
+            return typeof n == "number" && !gl.isContextLost() ? n : null;
         },
         dispose() {
             if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
