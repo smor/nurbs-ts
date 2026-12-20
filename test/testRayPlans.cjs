@@ -210,3 +210,94 @@ describe('a ray plan keeps its program while sizes change (#650)', function () {
 		lib.RayPlans.plan({ unsupported : 'a round is not drawn by a preview: it waits for the exact part', feature : 'r' }).should.eql({ unsupported : 'a round is not drawn by a preview: it waits for the exact part', feature : 'r' });
 	});
 });
+
+// CodeRabbit's cases on the first rays (#650, PR #654): each a ray the caster missed or measured wrong before its fix.
+describe('the ray caster holds on grazing, near-axis, scaled, thin and inside rays (#650)', function () {
+	var one = function (shape, matrix) { return lib.RayPlans.plan({ leaves : [ { name : 'a', shape : shape, matrix : matrix || lib.Canonical.IDENTITY } ], form : 0, parameters : {} }); };
+	var hitsOf = function (shape, o, d) {
+		var k = lib.Canonical.pack(shape), out = [];
+		lib.Canonical.hits(k.kind, k.values, 0, o, d, out);
+		return out.map(function (h) { return h.t; }).sort(function (a, b) { return a - b; });
+	};
+
+	it('a ray in the plane of a box\'s face crosses the box on its max face as on its min face, and a ray parallel to a face outside its slab misses', function () {
+		var box = { kind : 'box', min : [-1, -1, -1], max : [1, 1, 1] };
+		// along x, in the plane z = 1 and z = -1 (with d.z of either sign of zero): in at t = 4, out at t = 6
+		[ [ [-5, 0, 1], [1, 0, 0] ], [ [-5, 0, -1], [1, 0, 0] ], [ [-5, 0, 1], [1, 0, -0] ], [ [-5, 0, -1], [1, 0, -0] ], [ [-5, 1, 0], [1, 0, 0] ] ].forEach(function (r) {
+			hitsOf(box, r[0], r[1]).should.eql([4, 6], 'the ray from ' + r[0] + ' along ' + r[1]);
+		});
+		hitsOf(box, [-5, 0, 1.5], [1, 0, 0]).should.eql([]);
+		hitsOf(box, [-5, 0, -1.5], [1, 0, 0]).should.eql([]);
+	});
+
+	it('a ray within 1e-9 of a cone\'s axis enters its side where the radius meets it, as a ray on the axis does', function () {
+		// radius 1 at z = 0 down to 0 at z = 1; the ray x = 0.5 + 1e-9 t, z = 10 - t meets the side (radius 1 - z) at
+		// t = 9.5 / (1 - 1e-9); on the ray x = 0.5, z = 10 - t, at 9.5
+		var cone = { kind : 'cone', radius : 1, top : 0, height : 1 };
+		var near = hitsOf(cone, [0.5, 0, 10], [1e-9, 0, -1]), axial = hitsOf(cone, [0.5, 0, 10], [0, 0, -1]);
+		axial[0].should.be.approximately(9.5, 1e-12);
+		near.length.should.be.above(0);
+		near[0].should.be.approximately(9.5 / (1 - 1e-9), 1e-9);
+		var hit = lib.RayPlans.trace(one(cone), [0.5, 0, 10], [1e-9, 0, -1]);
+		should(hit).not.equal(null);
+		hit.t.should.be.approximately(9.5, 1e-6);
+	});
+
+	it('a cylinder scaled up 2,000,000 times is crossed where the same cylinder drawn at its size is', function () {
+		// radius and height 5e-5 scaled by 2e6: 100 mm, its axis along z; the ray along x at z = 50 enters at x = -100
+		var s = 2e6, scaled = one({ kind : 'cylinder', from : [0, 0, 0], to : [0, 0, 5e-5], radius : 5e-5 }, [[s, 0, 0, 0], [0, s, 0, 0], [0, 0, s, 0]]);
+		var plain = one({ kind : 'cylinder', from : [0, 0, 0], to : [0, 0, 100], radius : 100 });
+		var a = lib.RayPlans.trace(plain, [-300, 0, 50], [1, 0, 0]), b = lib.RayPlans.trace(scaled, [-300, 0, 50], [1, 0, 0]);
+		should(a).not.equal(null);
+		a.t.should.be.approximately(200, 1e-9);
+		should(b).not.equal(null);
+		b.t.should.be.approximately(200, 1e-4);
+		lib.RayPlans.length(scaled, [-300, 0, 50], [1, 0, 0]).should.be.approximately(200, 1e-3);
+	});
+
+	it('a plate 0.01 mm thick seen face on is hit at 1,000 mm as at 100 mm', function () {
+		var plate = one({ kind : 'box', min : [-50, -50, 0], max : [50, 50, 0.01] });
+		[100, 1000, 10000].forEach(function (dist) {
+			var hit = lib.RayPlans.trace(plate, [3, 4, dist + 0.01], [0, 0, -1]);
+			should(hit).not.equal(null, 'the plate at ' + dist + ' mm');
+			hit.t.should.be.approximately(dist, 1e-9 * dist);
+			hit.face.should.equal(5);
+		});
+	});
+
+	it('the length of a ray in a part counts the span from its origin when the origin is inside', function () {
+		var box = one({ kind : 'box', min : [-1, -1, -1], max : [1, 1, 1] });
+		lib.RayPlans.length(box, [0, 0, 0], [1, 0, 0]).should.be.approximately(1, 1e-12);
+		lib.RayPlans.length(box, [-5, 0, 0], [1, 0, 0]).should.be.approximately(2, 1e-12);
+		lib.RayPlans.length(box, [5, 0, 0], [1, 0, 0]).should.equal(0);
+	});
+});
+
+describe('a crossing a leaf finds twice is kept once (#650)', function () {
+	// a disc of radius 1, one piece (a full circle, rational quadratic), extruded from z = 0 to 1; a ray within 1e-14 of
+	// its tangent y = 1 crosses the circle twice, 3e-7 mm apart (the two roots of a near-double root): one crossing. The
+	// plan's numbers are float32: its crossings are held to 1e-6
+	var w = Math.SQRT1_2, circle = [[1, 0, 0, 1], [w, w, 0, w], [0, 1, 0, 1], [-w, w, 0, w], [-1, 0, 0, 1], [-w, -w, 0, w], [0, -1, 0, 1], [w, -w, 0, w], [1, 0, 0, 1]];
+	var disc = { kind : 'extrusion', z0 : 0, z1 : 1, pieces : [ { name : 'side', curve : { degree : 2, knots : [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4], controlPoints : circle } } ] };
+	var one = function (shape) { return lib.RayPlans.plan({ leaves : [ { name : 'a', shape : shape, matrix : lib.Canonical.IDENTITY } ], form : 0, parameters : {} }); };
+
+	it('a ray grazing a disc\'s side gives one crossing where the formula finds two within the hair, and a ray through it still two', function () {
+		var plan = one(disc), raw = [], k = lib.Canonical.pack(disc);
+		should(plan.unsupported).equal(undefined);
+		lib.Canonical.hits(k.kind, k.values, 0, [-3, 1 - 1e-14, 0.5], [1, 0, 0], raw);
+		raw.length.should.equal(2);
+		Math.abs(raw[0].t - raw[1].t).should.be.below(1e-6);
+		var c = lib.RayPlans.crossings(plan, [-3, 1 - 1e-14, 0.5], [1, 0, 0]);
+		c.length.should.equal(1);
+		c[0].t.should.be.approximately(3, 1e-6);
+		var through = lib.RayPlans.crossings(plan, [-3, w, 0.5], [1, 0, 0]);
+		through.map(function (x) { return x.face; }).should.eql([2, 2]);
+		through[0].t.should.be.approximately(3 - w, 1e-6);
+		through[1].t.should.be.approximately(3 + w, 1e-6);
+	});
+
+	it('a plate thinner than the hair keeps its entry and its exit: two faces, never merged', function () {
+		var thin = one({ kind : 'box', min : [-1, -1, 0], max : [1, 1, 1e-6] });
+		lib.RayPlans.crossings(thin, [0, 0, 5], [0, 0, -1]).map(function (x) { return x.face; }).should.eql([5, 4]);
+	});
+});

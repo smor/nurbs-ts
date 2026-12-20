@@ -1,4 +1,4 @@
-import { RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM } from "../core/Constants.js";
+import { RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_UNBOUNDED } from "../core/Constants.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { CanonicalPolyhedron, type PolyhedronFace } from "./CanonicalPolyhedron.js";
 import { CanonicalRevolution } from "./CanonicalRevolution.js";
@@ -466,8 +466,18 @@ function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : num
     const g = ( i : number ) => at( v, start + i );
     switch (kind) {
         case "box": {
-            const ld = d.map( x => Math.abs( x ) < RAY_PARALLEL ? RAY_PARALLEL : x );
-            const t0 = [0, 1, 2].map( i => (g( i ) - at( o, i )) / at( ld, i ) ), t1 = [0, 1, 2].map( i => (g( 4 + i ) - at( o, i )) / at( ld, i ) );
+            // an axis the ray is parallel to: the ray misses when its origin is outside that axis's slab, and that axis
+            // bounds nothing otherwise (both of its faces taken alike: a ray in the plane of the max face crosses the box
+            // as one in the plane of the min face does)
+            const t0 = [0, 0, 0], t1 = [0, 0, 0];
+            for (let i = 0; i < 3; i++) {
+                if (Math.abs( at( d, i ) ) < RAY_PARALLEL) {
+                    if (at( o, i ) < g( i ) || at( o, i ) > g( 4 + i )) return;
+                    t0[i] = -RAY_UNBOUNDED; t1[i] = RAY_UNBOUNDED;
+                } else {
+                    t0[i] = (g( i ) - at( o, i )) / at( d, i ); t1[i] = (g( 4 + i ) - at( o, i )) / at( d, i );
+                }
+            }
             const tn = t0.map( (x, i) => Math.min( x, at( t1, i ) ) ), tf = t0.map( (x, i) => Math.max( x, at( t1, i ) ) );
             const a = Math.max( at( tn, 0 ), at( tn, 1 ), at( tn, 2 ) ), b = Math.min( at( tf, 0 ), at( tf, 1 ), at( tf, 2 ) );
             if (a > b) return;
@@ -523,18 +533,21 @@ function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : num
 // |o.xy + t d.xy|^2 = (w + k t d.z)^2: a t^2 + 2 b t + c = 0 with a = |d.xy|^2 - k^2 d.z^2, b = o.xy·d.xy - k w d.z,
 // c = |o.xy|^2 - w^2; the roots are kept where the height is on the side and the radius there not negative (a cone's
 // other nappe). The roots are taken as (-b ± sqrt(b^2 - a c)) / a, in the form of the reduced discriminant. The side is
-// solved from the ray's point nearest the axis, p = o + s d, not from o: there c is the squared distance of the ray to the
-// axis less w^2, of the size of the radius, where from a far origin it is the difference of two large squares, whose
-// cancellation loses the hit's digits in float32 (E. Haines, J. Günther, T. Akenine-Möller, "Precision improvements for
-// ray/sphere intersection", Ray Tracing Gems, ch. 7, 2019).
+// solved from the ray's point nearest the shape's middle (0, 0, h / 2), p = o + s d, not from o: on a ray that meets the
+// shape, p is within the shape's size of it, so c is of the size of the radius squared, where from a far origin it is the
+// difference of two large squares, whose cancellation loses the hit's digits in float32 (E. Haines, J. Günther,
+// T. Akenine-Möller, "Precision improvements for ray/sphere intersection", Ray Tracing Gems, ch. 7, 2019). (The point
+// nearest the axis alone would be far along a ray near the axis: 5e8 away for a ray 1e-9 off it, where the roots are lost.)
+// The equation is flat (linear) when a is small beside |d|^2, of which a is the difference: so a placement's scale, which
+// scales d, does not change which way it is solved.
 function round( r0 : number, r1 : number, h : number, o : Triple, d : Triple, out : Array<CanonicalHit> ) : void {
-    const dd = d[0] * d[0] + d[1] * d[1], s0 = dd > RAY_PARALLEL ? -(o[0] * d[0] + o[1] * d[1]) / dd : 0;
+    const dd = d[0] * d[0] + d[1] * d[1], d2 = dd + d[2] * d[2], s0 = -(o[0] * d[0] + o[1] * d[1] + (o[2] - 0.5 * h) * d[2]) / d2;
     const p : Triple = [o[0] + s0 * d[0], o[1] + s0 * d[1], o[2] + s0 * d[2]];
     const k = (r1 - r0) / h, w = r0 + k * p[2];
     const a = dd - k * k * d[2] * d[2], b = p[0] * d[0] + p[1] * d[1] - k * w * d[2], c = p[0] * p[0] + p[1] * p[1] - w * w;
     for (let s = 0; s < 2; s++) {
         let t : number;
-        if (Math.abs( a ) > RAY_QUADRATIC_FLAT) {
+        if (Math.abs( a ) > RAY_QUADRATIC_FLAT * d2) {
             const disc = b * b - a * c;
             if (disc < 0) break;
             t = (-b + (s == 0 ? -1 : 1) * Math.sqrt( disc )) / a;

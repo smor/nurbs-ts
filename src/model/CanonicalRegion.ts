@@ -119,15 +119,20 @@ function extrusionHits( v : ArrayLike<number>, start : number ) : number {
  * straight from z = head0 to z = head1. Its caps where the ray meets their planes inside the region; its sides where
  * the ray's line in the plane crosses a segment: the cubic d.x (Y - o.y W) - d.y (X - o.x W) in s, by its roots
  * (`RayRoots.solve`), each kept where the point's height is within the sides (`RAY_RIM` of the height past them). A
- * segment whose box lies all on one side of the ray's line is skipped. Faces: 0 the bottom, 1 the top, 2 + k the side
+ * segment whose box lies all on one side of the ray's line is skipped. The ray is taken from its point nearest the shape's
+ * middle, as a round's is. Faces: 0 the bottom, 1 the top, 2 + k the side
  * of piece k. The shader's `rayHitExtrusion` is this, line for line.
  */
 function extrusion( v : ArrayLike<number>, start : number, o : ArrayLike<number>, d : ArrayLike<number>, out : Array<RegionHit> ) : void {
     const n = at( v, start ), z0 = at( v, start + 1 ), z1 = at( v, start + 2 ), h = z1 - z0;
-    const ox = at( o, 0 ), oy = at( o, 1 ), oz = at( o, 2 ), dx = at( d, 0 ), dy = at( d, 1 ), dz = at( d, 2 );
+    const dx = at( d, 0 ), dy = at( d, 1 ), dz = at( d, 2 );
+    // the ray from its point nearest the shape's middle (0, 0, (z0 + z1) / 2), sh along it: a camera far away keeps the
+    // digits of the crossings (Canonical's rounds do the same)
+    const sh = -(at( o, 0 ) * dx + at( o, 1 ) * dy + (at( o, 2 ) - 0.5 * (z0 + z1)) * dz) / (dx * dx + dy * dy + dz * dz);
+    const ox = at( o, 0 ) + sh * dx, oy = at( o, 1 ) + sh * dy, oz = at( o, 2 ) + sh * dz;
     if (Math.abs( dz ) > RAY_PARALLEL) for (let s = 0; s < 2; s++) {
         const t = ((s == 0 ? z0 : z1) - oz) / dz;
-        if (inside( v, start, ox + t * dx, oy + t * dy )) out.push( { t, face : s, normal : [0, 0, 1] } );
+        if (inside( v, start, ox + t * dx, oy + t * dy )) out.push( { t : t + sh, face : s, normal : [0, 0, 1] } );
     }
     const dd = dx * dx + dy * dy;
     if (!(dd > RAY_PARALLEL)) return;
@@ -147,7 +152,7 @@ function extrusion( v : ArrayLike<number>, start : number, o : ArrayLike<number>
             if (z >= z0 - RAY_RIM * h && z <= z1 + RAY_RIM * h) {
                 // the tangent of (X / W, Y / W), less its positive factor 1 / W^2: (X' W - X W', Y' W - Y W')
                 const tx = p[3] * p[2] - p[0] * p[5], ty = p[4] * p[2] - p[1] * p[5];
-                out.push( { t, face : 2 + faceOf( v, start, i ), normal : [ty, -tx, 0] } );
+                out.push( { t : t + sh, face : 2 + faceOf( v, start, i ), normal : [ty, -tx, 0] } );
             }
         }
     }
@@ -199,13 +204,15 @@ bool rayExtrusion( vec3 q, int at ) {
 vec4 head = uPreviewValues[at];
 return q.z >= head.y && q.z <= head.z && rayRegion( at, q.xy );
 }
-void rayHitExtrusion( int j, int at, vec3 lo, vec3 ld ) {
+void rayHitExtrusion( int j, int at, vec3 lo0, vec3 ld ) {
 vec4 head = uPreviewValues[at];
 int n = int( head.x );
 float z0 = head.y, z1 = head.z, h = z1 - z0;
+float sh = -dot( lo0 - vec3( 0.0, 0.0, 0.5 * (z0 + z1) ), ld ) / dot( ld, ld );
+vec3 lo = lo0 + sh * ld;
 if (abs( ld.z ) > RAY_PARALLEL) for (int s = 0; s < 2; s++) {
     float t = ((s == 0 ? z0 : z1) - lo.z) / ld.z;
-    if (rayRegion( at, lo.xy + t * ld.xy )) rayConsider( j, s, t, vec3( 0, 0, 1 ) );
+    if (rayRegion( at, lo.xy + t * ld.xy )) rayConsider( j, s, t + sh, vec3( 0, 0, 1 ) );
 }
 float dd = dot( ld.xy, ld.xy );
 if (!(dd > RAY_PARALLEL)) return;
@@ -229,7 +236,7 @@ for (int i = 0; i < 4096; i++) {
         float t = dot( q - lo.xy, ld.xy ) / dd, z = lo.z + t * ld.z;
         if (z >= z0 - RAY_RIM * h && z <= z1 + RAY_RIM * h) {
             vec2 tg = dp.xy * p.z - p.xy * dp.z;
-            rayConsider( j, 2 + rayRegionFace( at, i ), t, vec3( tg.y, -tg.x, 0.0 ) );
+            rayConsider( j, 2 + rayRegionFace( at, i ), t + sh, vec3( tg.y, -tg.x, 0.0 ) );
         }
     }
 }
