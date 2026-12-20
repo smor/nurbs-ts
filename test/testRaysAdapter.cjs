@@ -140,21 +140,96 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		(part[0] > 2 * part[2] && part[0] > 2 * part[1]).should.be.true('the part is drawn in the new red: ' + part);
 	});
 
+	it('when the context is lost while the first picture is being finished, keeps the mesh, never shows the rays until it is back, then draws them @slow', async function () {
+		var o = await open(null);
+		var mesh = await shot(o.p);
+		// the wait on the first picture's fence fails, as on a context the GPU dropped (and the context is lost)
+		await o.p.value('window.ra.fence("fail")');
+		await o.p.value('window.ra.show(' + JSON.stringify(fresh(planOf(BRACKET, o.max))) + ')');
+		(await o.p.value('window.ra.untilLost(' + COMPILE_MS + ')')).should.be.true('the context is lost at the first picture\'s fence');
+		var s = await o.p.value('window.ra.state()');
+		console.log('      lost at the fence: rays on screen ' + s.drawing + ', ever while lost ' + s.shownLost + '; the note: "' + s.fallback + '"');
+		s.shownLost.should.be.false('the rays\' canvas is never shown while its context is lost');
+		s.drawing.should.be.false();
+		s.canvas.should.equal('none');
+		s.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		should(s.maxVectors).equal(null, 'no uniform limit is given while the context is lost (no plan is refused for it)');
+		differ(mesh, await shot(o.p)).should.be.below(0.001, 'the screenshot is the mesh\'s');
+		await o.p.value('window.ra.restore()');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the rays are drawn again once the context is back');
+		differ(mesh, await shot(o.p)).should.be.above(0.001, 'the rays\' picture is on screen');
+		(await o.p.value('window.ra.state()')).maxVectors.should.equal(o.max, 'the uniform limit is given again');
+	});
+
+	it('when the context is lost with the rays drawn, shows the mesh, and once it is back shows the rays only with the part drawn @slow', async function () {
+		var o = await open(null);
+		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var drawn = await shot(o.p);
+		await o.p.value('window.ra.lose()');
+		var s1 = await o.p.value('window.ra.state()');
+		s1.drawing.should.be.false();
+		s1.canvas.should.equal('none');
+		s1.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		// back: the canvas is shown only once the restored context has drawn the part
+		await o.p.value('window.ra.restore()');
+		var s2 = await o.p.value('window.ra.state()'), at = s2.drawing ? await shot(o.p) : null;
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		var back = await shot(o.p);
+		console.log('      restored: rays on screen at once ' + s2.drawing + (at != null ? ' (' + (100 * differ(drawn, at)).toFixed(2) + ' % differs from the rays before the loss)' : '') +
+			'; once drawn, ' + (100 * differ(drawn, back)).toFixed(3) + ' % differs');
+		if (at != null) differ(drawn, at).should.be.below(0.001, 'shown at once after the restore, the canvas holds the part');
+		done.drawing.should.be.true('the rays are drawn again');
+		differ(drawn, back).should.be.below(0.001, 'the rays\' picture after the restore is the one before the loss');
+	});
+
+	it('when the context is lost while a shader compiles (the canvas hidden), tells the editor the new reason, and draws the part once it is back @slow', async function () {
+		var o = await open(null);
+		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var drawn = await shot(o.p);
+		// another program for the same part, held before its picture is finished: the canvas is hidden, the mesh shows
+		await o.p.value('window.ra.fence("hold")');
+		var s0 = await o.p.value('window.ra.show(' + JSON.stringify(Object.assign(fresh(planOf(BRACKET, o.max)), { key : 'another ' + Date.now() })) + ')');
+		s0.canvas.should.equal('none');
+		(await o.p.value('window.ra.untilHeld(' + COMPILE_MS + ')')).held.should.be.true();
+		s0 = await o.p.value('window.ra.state()');
+		s0.fallback.should.equal('the mesh is drawn while the rays\' shader is built');
+		await o.p.value('window.ra.lose()');
+		var s1 = await o.p.value('window.ra.state()');
+		console.log('      lost while compiling: changes told ' + s0.changes + ' -> ' + s1.changes + '; the note: "' + s1.fallback + '"');
+		s1.changes.should.be.above(s0.changes, 'the editor is told, so that its note changes');
+		s1.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		await o.p.value('window.ra.fence("real")');
+		await o.p.value('window.ra.restore()');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the rays are drawn again');
+		differ(drawn, await shot(o.p)).should.be.below(0.001, 'the same part, drawn again');
+	});
+
 	it('keeps the mesh on screen while the shader compiles, then shows the rays, which name the face the mesh names off the outline @slow', async function () {
 		var o = await open(null);
 		o.max.should.be.above(24, 'a plan may take uniforms here');
 		var mesh = await shot(o.p);
 		var raw = fresh(planOf(BRACKET, o.max));
+		// the program's first picture is held as not yet finished by the GPU, so that the screenshot is taken while the
+		// rays are not ready, whatever the compile takes
+		await o.p.value('window.ra.fence("hold")');
 		var before = await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
-		var during = await shot(o.p);
-		var still = await o.p.value('window.ra.state()');
 		before.drawing.should.be.false('a new program is not on screen at once');
 		before.canvas.should.equal('none', 'the rays\' canvas is hidden while its program compiles');
 		before.fallback.should.equal('the mesh is drawn while the rays\' shader is built');
+		// past the compile: the program is drawn, its picture held as unfinished
+		var held = await o.p.value('window.ra.untilHeld(' + COMPILE_MS + ')');
+		held.held.should.be.true('the program compiled and its first picture waits on the GPU within ' + COMPILE_MS + ' ms');
+		var during = await shot(o.p);
+		var still = await o.p.value('window.ra.state()');
 		var d0 = differ(mesh, during);
-		console.log('      while compiling: ' + (100 * d0).toFixed(3) + ' % of the screenshot differs from the mesh alone (rays on screen at the shot: ' + still.drawing + ')');
-		still.drawing.should.be.false('a shader never compiled before is still compiling at the screenshot');
-		d0.should.be.below(0.001, 'the screenshot while the shader compiles is the mesh\'s');
+		console.log('      while the rays are not ready: ' + (100 * d0).toFixed(3) + ' % of the screenshot differs from the mesh alone');
+		still.drawing.should.be.false('the rays are not on screen before their picture is finished');
+		still.canvas.should.equal('none');
+		d0.should.be.below(0.001, 'the screenshot while the rays are not ready is the mesh\'s');
+		await o.p.value('window.ra.fence("real")');
 		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
 		done.drawing.should.be.true('the rays reach the screen within ' + COMPILE_MS + ' ms');
 		var after = await o.p.value('window.ra.state()');

@@ -2,8 +2,8 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 2 built (02-01 and 02-02), re-review passed but for B4, fixed; two stacked PRs for the owner
-stopped_at: phase 2 (slice 2) committed, 02-01 on claude/650-first-rays (on claude/650-view-adapters, #653) and 02-02 on claude/650-rays-adapter (on 02-01); next, review and PRs, then phase 3
+status: phase 2 built (02-01 and 02-02); 02-01 merged (#654), 02-02 in PR #655 with CodeRabbit's findings fixed
+stopped_at: phase 2 (slice 2), 02-02 on claude/650-rays-adapter (PR #655, on main); next, the owner's review and merge of #655, then phase 3
 last_updated: "2026-12-20T12:00:00.000Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 2 built in two stacked commits; 02-02 adds the Rays adapter in the View menu with its fallbacks
@@ -64,8 +64,9 @@ Progress: 2 of 8 phases built (not merged), 0 merged [██░░░░░░�
   `editor/overlay/`, held by `npm run layers` to the package's types, `react` and its own files; the labels' layer stays
   inside `.view3d .viewport` (the check page's pictures include it), the menus beside it in `.view3d .view-tools`.
 - 2026-12-20, phase 2: the Rays adapter wraps the mesh drawing (it keeps the camera, the shelf and the previews); the
-  rays follow exact results only, the drag keeps the GPU preview (D-06); the software GPU is detected once, when Rays is
-  first chosen, and no canvas is made there.
+  rays follow exact results only, the drag keeps the GPU preview (D-06); the software GPU is detected once, when the
+  editor's view is made (`softwareRenderer` on the mesh drawing's own canvas, `editor/main.tsx`), and no canvas is made
+  there.
 
 ### Blockers / concerns
 
@@ -78,4 +79,5 @@ Progress: 2 of 8 phases built (not merged), 0 merged [██░░░░░░�
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: phase 2, plan 02-01 committed on claude/650-first-rays (base claude/650-view-adapters); next, plan 02-02
+Stopped at: phase 2 built: 02-01 merged (#654), 02-02 in PR #655 (claude/650-rays-adapter, on main) with CodeRabbit's
+  findings fixed; next, the owner's review and merge of #655, then phase 3
