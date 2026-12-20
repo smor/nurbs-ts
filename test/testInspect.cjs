@@ -142,7 +142,7 @@ describe("verb.view.Inspect", function(){
 		tube.should.be.above(100);
 	});
 
-	it('shades a setback corner from its exact patch: unit normals that agree with the mesh, and a convex corner bulging out on average, its curvature bounded by its blends', function(){
+	it('shades a setback corner from its exact patch: unit normals that agree with the mesh, and a convex corner bulging out on average, its curvature bounded by its blends @slow', function(){
 		var b = lib.BrepSolid.box([0, 0, 0], [40, 28, 20], 12);
 		var E = lib.BrepEdges.all(b).map(function(e, k){ return { solid : 0, faces : e.faces, radius : [3, 4, 5][k % 3] }; });
 		var r = lib.BrepBoolean.evaluate([b], function(f){ return f[0]; }, { filletShape : 'curvature', edges : E });

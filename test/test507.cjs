@@ -119,7 +119,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 		six.should.be.belowOrEqual(perf(1.25 * 6 * one), 'one window: ' + one.toFixed(0) + ' ms, six: ' + six.toFixed(0) + ' ms');
 	});
 
-	it('F: unions of solids flush at a side as well as a plane: a T, an L, a rim on a disc (#94)', function () {
+	it('F: unions of solids flush at a side as well as a plane: a T, an L, a rim on a disc (#94) @slow', function () {
 		// a side of one lies along a side of the other: found twice (from each face of the other that meets it), or
 		// not at all (a rim on a disc of the same radius, each with its own grid); either way the result is closed
 		var N = function (nodes) { return { version : 2, meta : { name : 'flush' }, nodes : nodes, outputs : { solid : '@out' } }; };
@@ -198,7 +198,7 @@ describe("507 regressions (test/fixtures/507)", function () {
 			b : { type : 'transform/move', in : { of : '@c', x : 1.5, y : 0, z : 0 } }, u : op('union') })
 			.should.be.approximately(24 * 23 * 1.33 + 21 * 23 * 2.17 - 21 * 23 * 0.5, 1e-9 * 1540);
 	});
-	it('H: an upright on a foot with rounded corners, sharing its bottom plane, its sides crossing the corner arcs or flush with the foot\'s (#123)', function () {
+	it('H: an upright on a foot with rounded corners, sharing its bottom plane, its sides crossing the corner arcs or flush with the foot\'s (#123) @slow', function () {
 		var line = function (to) { return { type : 'line', to : to }; };
 		var arc = function (via, to) { return { type : 'arc', via : via, to : to }; };
 		// a base 16 x 18 x 4 with r 2 corners, x 0..16, y -9..9
