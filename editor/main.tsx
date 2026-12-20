@@ -35,7 +35,7 @@ import { createLabels } from "./overlay/labels.js";
 import type { Labels } from "./overlay/labels.js";
 import { watchHover } from "./overlay/hover.js";
 import { ViewMenu, shadingOptions } from "./overlay/ViewMenu.js";
-import { raysPart, RAYS_NO_SHELF } from "./rays.js";
+import { RaysFeed } from "./rays.js";
 
 declare const WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
@@ -677,7 +677,7 @@ const shownShading = ( chosen : DrawShading, part : ScenePart | null | undefined
     chosen == "curvature" && (part == null || drawPartOf( part ).exact == null) ? "studio" : chosen;
 // the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from, and the overlay
 // layer's labels (editor/overlay, #650), placed from the view adapter's camera
-interface Three { draw : Drawing, rays : RaysAdapter, labels : Labels, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
+interface Three { draw : Drawing, rays : RaysAdapter, feed : RaysFeed, labels : Labels, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
 function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapters, onNote } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean, shading : DrawShading,
     viewId : string, onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void,
     onAdapters : ( adapters : ReadonlyArray<ViewAdapter> ) => void, onNote : ( note : string | null ) => void } ) {
@@ -705,7 +705,10 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         // chosen, after edits, the name waited on the mesh's drawing commands (130 ms of the page's thread on SwiftShader)
         const software = softwareRenderer( el.querySelector( "canvas" ) );
         const rays = raysAdapter( draw, el, { software : () => software, maxPixelRatio : 2, fov : FOV, color : plainLook().color,
-            background : backgroundOf( el ), onChange : () => { note.current( rays.fallback() ); } } );
+            background : backgroundOf( el ), onChange : () => { note.current( rays.fallback() ); queueMicrotask( () => { feed.retry(); } ); } } );
+        // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
+        // restored, has it planned if it was not, after the adapter's own call has returned)
+        const feed = new RaysFeed( rays );
         // the adapter the overlay asks (its camera and projection are the drawing's for both; its pick is the active one's)
         let active : ViewAdapter = adapter;
         activeAdapter = a => { active = a ?? adapter; };
@@ -734,33 +737,30 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         dark.addEventListener( "change", retheme );
         const theme = new MutationObserver( retheme );
         theme.observe( document.documentElement, { attributes : true, attributeFilter : ["data-theme"] } );
-        three.current = { draw, rays, labels, pieces : new Map(), setPreviews };
+        three.current = { draw, rays, feed, labels, pieces : new Map(), setPreviews };
         onAdapters( [adapter, rays] );
         // the GPU preview, laid over this drawing and drawn from its camera (made on the first slow gesture)
         gpu = createGpuPreview( { draw, host : el, doc : evalDoc, output : () => { const s = shownNode(); return s == "" ? undefined : solidRef( s ); },
             color : () => plainLook().color, onShown : v => gpuShownListener( v ), onRefused : r => gpuRefusedListener( r ) } );
         return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; stopHover(); labels.dispose(); rays.dispose(); draw.dispose(); };
     }, [] );
-    // the View menu's choice (#650): the Rays adapter draws the part of each exact result shown, planned from the document
-    // that result was built from; on the shelf, and before a first result, the mesh stands in. A failed evaluation keeps
-    // the part drawn, as the mesh does
-    const planned = useRef( -1 );
+    // the View menu's choice (#650): the Rays adapter draws the part the mesh shows (the last exact result of the one solid
+    // that built), planned from the document that result was built from (editor/rays.ts, `RaysFeed`); on the shelf the mesh
+    // stands in. The record of each such result is kept as it arrives, under Mesh too, so that Rays chosen later draws it
     useEffect( () => {
         const t = three.current;
         if (!t) return;
-        const on = viewId == "rays";
-        t.rays.activate( on );
-        activeAdapter( on ? t.rays : null );
-        if (!on) { planned.current = -1; return; }
-        if (shelfMode) { planned.current = -1; t.rays.show( { unsupported : RAYS_NO_SHELF } ); return; }
-        if (result == null || !result.ok || result.shelf === true || result.seq == planned.current) return;
-        const max = t.rays.maxVectors();
-        if (max == null) return;
-        planned.current = result.seq;
         // (a result older than the 20 requests kept: the document as it is now)
-        const at = sentRays.get( result.seq ), shown = shownNode();
-        const doc = at != null ? JSON.parse( at.doc ) as GraphDocument : evalDoc();
-        t.rays.show( raysPart( doc, at != null ? at.output : shown == "" ? undefined : solidRef( shown ), max ) );
+        if (result != null) {
+            const seq = result.seq;
+            t.feed.result( { seq, ok : result.ok, shelf : result.shelf === true }, () => {
+                const s = shownNode();
+                return sentRays.get( seq ) ?? { doc : JSON.stringify( evalDoc() ), output : s == "" ? undefined : solidRef( s ) };
+            } );
+        }
+        const on = viewId == "rays";
+        activeAdapter( on ? t.rays : null );
+        t.feed.update( on, shelfMode );
     }, [result, shelfMode, viewId] );
     // frames the solid (from the front right and above) or the shelf (from the front)
     const fit = ( draw : Drawing, of : "solid" | "shelf" ) => {
