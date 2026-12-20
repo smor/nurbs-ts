@@ -1,5 +1,6 @@
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path'), child = require('child_process');
+var budget = require('./support/budget.cjs');
 
 // The two test levels (test/README.md, "Two levels") are chosen by scripts, so the choice is tested like code: on
 // small repositories and reports made here, through the scripts' real output and exit codes.
@@ -476,17 +477,22 @@ describe("Gates: the two test levels", function(){
 			picked().kind.should.equal('everything (editor/dev.mjs)');
 		});
 
-		// the same rules on this repository's own sources, specs and editor bundles, in a clone of the committed tree
+		// the same rules on this repository's own sources, specs and editor bundles, in a clone of the committed tree.
+		// It runs the selection five times on the whole repository: 3 to 6 s on a quiet machine, 28 to 72 s at a load
+		// of 40 to 100 (#668), so its budget leaves room above the slowest run seen rather than mocha's 20 s
 		it('on this repository: a leaf module and editor/values.ts pick fewer specs than all, each named with its file; src/index.ts and editor/dev.mjs pick all @slow', function(){
+			this.timeout(budget(120000));
 			var root = path.join(__dirname, '..');
 			var clone = path.join(dir, 'clone');
 			child.execFileSync('git', [ 'clone', '-q', '--shared', root, clone ], { env : env });
 			fs.symlinkSync(path.join(root, 'node_modules'), path.join(clone, 'node_modules'));
 			var all = listed(clone, 'HEAD').count; // no change at all: every spec
+			// change one file, list, and put its committed text back (no git process needed between the five listings)
 			var list = function(f){
-				fs.appendFileSync(path.join(clone, f), '// changed\n');
+				var file = path.join(clone, f), text = fs.readFileSync(file, 'utf8');
+				fs.appendFileSync(file, '// changed\n');
 				var p = listed(clone, 'HEAD');
-				child.execFileSync('git', [ 'checkout', '-q', '--', '.' ], { cwd : clone, env : env });
+				fs.writeFileSync(file, text);
 				return p;
 			};
 			var leaf = list('src/geom/EllipseArc.ts');
