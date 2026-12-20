@@ -30,6 +30,7 @@ const stub : ViewAdapter = {
     pick : ( x, y ) => { calls.push( `pick ${String( x )} ${String( y )}` ); return stubPick; },
     unlight : () => { calls.push( "unlight" ); },
     onFrame : listener => { frames.add( listener ); return () => { frames.delete( listener ); }; },
+    fallback : () => null,
 };
 const stubLabels = createLabels( stubHost, stub, "labels" );
 const hovered : Array<{ pick : DrawPick | null, x : number, y : number }> = [];

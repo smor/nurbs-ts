@@ -1,0 +1,201 @@
+// The Rays adapter (#650, slice 2): the editor's 3D view drawn by rays from the operands' formulas (`createRayView`),
+// laid over main's mesh drawing, which it keeps: the drawing turns the camera, draws the grid, the previews and the shelf,
+// and stands in, as it is, wherever the rays cannot draw. The rays' canvas takes no pointer events, follows the drawing's
+// camera after each of its frames, and is shown only once its program for the current part has been drawn: until then,
+// and whenever the rays fall back, the mesh is what is seen, and `fallback()` says why in words for the overlay.
+// It falls back on a software GPU (one picture by rays there takes the page's thread for seconds to a minute, #614), for
+// a part with an operand the rays do not cover, and wherever the editor says so (the shelf, a part that cannot be built).
+import { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
+import type { RayData, RayView } from "./RayView.js";
+import type { ViewAdapter, ViewCapabilities } from "./ViewAdapter.js";
+import type { Drawing } from "./View.js";
+import type { DrawPick } from "./Types.js";
+
+/** What the Rays adapter can draw in slice 2: the one solid, lit from the eye; a pick that names a face. No shelf, no previews. */
+export const RAYS_CAPABILITIES : ViewCapabilities = Object.freeze( {
+    shadings : Object.freeze( ["studio"] as const ),
+    picks : Object.freeze( ["face"] as const ),
+    shelf : false,
+    previews : false,
+} );
+
+/** How the Rays adapter is made. */
+export interface RaysOptions {
+    /**
+     * Tells the software renderer this browser draws WebGL with (`softwareRenderer`), or null for a GPU; asked once, when
+     * the rays are first needed (an editor that never chooses Rays makes no context for it). With a name, the rays are
+     * never drawn: the mesh stands in and `fallback()` names the renderer.
+     */
+    software() : string | null;
+    /** The largest pixel ratio drawn. */
+    maxPixelRatio : number;
+    /** The camera's vertical field of view, in degrees (the drawing's). */
+    fov : number;
+    /** The part's colour and the colour behind it, as CSS colours. */
+    color : string;
+    background : string;
+    /** Called when what the view shows changes: the rays drawn, or the mesh with its reason (`fallback()`). */
+    onChange() : void;
+}
+
+/** The Rays adapter: a view adapter, and what the editor tells it. */
+export interface RaysAdapter extends ViewAdapter {
+    /**
+     * The part to draw: a plan (nurbs-ts `RayPlans.plan`, whose `maxVectors` is `maxVectors()`), or why there is none, in
+     * words, which `fallback()` then gives while the mesh stands in.
+     */
+    show( part : RayData | { unsupported : string } ) : void;
+    /** How many vec4 of uniforms a plan may take on this device, or null when the rays are never drawn here (a software GPU). */
+    maxVectors() : number | null;
+    /** Whether the adapter is the active one: an inactive adapter hides its canvas and draws nothing. */
+    activate( on : boolean ) : void;
+    /** Whether the rays are on screen now (else the mesh is). */
+    drawing() : boolean;
+    dispose() : void;
+}
+
+// the renderers that draw WebGL on the CPU: Chrome's SwiftShader, Mesa's llvmpipe and softpipe, Microsoft's WARP ("Basic
+// Render Driver"), and any that calls itself software
+const SOFTWARE = /SwiftShader|llvmpipe|softpipe|Basic Render|Software/i;
+
+/**
+ * The software renderer this browser would draw WebGL 2 with, in a word for people ("SwiftShader", "llvmpipe"), or null
+ * when it has a GPU. Read once from a context made for the purpose and dropped at once: the renderer's name
+ * (WEBGL_debug_renderer_info, or RENDERER where the browser gives the real name there), and whether the browser refuses a
+ * context with `failIfMajorPerformanceCaveat` (Chrome does on SwiftShader). "no WebGL 2" when there is none.
+ */
+export function softwareRenderer() : string | null {
+    const caveat = document.createElement( "canvas" ).getContext( "webgl2", { failIfMajorPerformanceCaveat : true } );
+    const gl = caveat ?? document.createElement( "canvas" ).getContext( "webgl2" );
+    if (gl == null) return "no WebGL 2";
+    const info = gl.getExtension( "WEBGL_debug_renderer_info" );
+    const name = String( gl.getParameter( info != null ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER ) );
+    gl.getExtension( "WEBGL_lose_context" )?.loseContext();
+    const soft = SOFTWARE.exec( name );
+    if (soft != null) return soft[0];
+    return caveat == null ? "a renderer the browser marks as slow" : null;
+}
+
+/**
+ * The Rays adapter over a drawing made by `createDrawing` in `host`: the rays' canvas is put just after the drawing's
+ * canvas (under the overlay's labels and the editor's other layers).
+ *
+ * @param draw the drawing, which the caller keeps driving (its parts, shelf and previews are what the mesh shows) and disposes
+ * @param host the element the drawing draws in
+ * @param options the software renderer, colours, field of view and whom to tell of a change
+ */
+export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysOptions ) : RaysAdapter {
+    let canvas : HTMLCanvasElement | null = null, view : RayView | null = null, failed : string | null = null;
+    let active = false, visible = false, lost = false;
+    // the software renderer, once asked (undefined before)
+    let soft : string | null | undefined;
+    const software = () : string | null => { if (soft === undefined) soft = options.software(); return soft; };
+    // the part asked for: a plan, or a reason; and a counter of what was asked, so a late program does not show an older part
+    let part : RayData | { unsupported : string } | null = null, asked = 0;
+
+    const setVisible = ( v : boolean ) => {
+        if (v == visible) return;
+        visible = v;
+        if (canvas != null) canvas.style.display = v ? "block" : "none";
+        options.onChange();
+    };
+    // the rays' canvas and view, made once, when first needed; null on a software GPU or when the browser gives no WebGL 2
+    const make = () : RayView | null => {
+        if (view != null || failed != null || software() != null) return view;
+        const c = document.createElement( "canvas" );
+        c.className = "rays-view";
+        c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none";
+        const first = host.querySelector( "canvas" );
+        host.insertBefore( c, first != null ? first.nextSibling : host.firstChild );
+        // a lost context draws nothing: the mesh shows at once; once restored, the part is given again
+        c.addEventListener( "webglcontextlost", e => { e.preventDefault(); lost = true; setVisible( false ); } );
+        c.addEventListener( "webglcontextrestored", () => { lost = false; if (part != null) adapter.show( part ); } );
+        try {
+            view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : options.color, background : options.background, grid : true } );
+            canvas = c;
+        } catch (e) {
+            c.remove();
+            failed = `this browser gave no WebGL 2 context (${e instanceof Error ? e.message : String( e )})`;
+            options.onChange();
+        }
+        return view;
+    };
+    // a picture by rays from the drawing's camera, at the drawing's size; `paint` draws it always (a new part, a face lit),
+    // `follow` only when the camera or the size moved since the last picture (the drawing draws its frames for other
+    // reasons too: a face lit by its own pick, a preview, the shelf's labels, which change nothing the rays show)
+    let painted = "";
+    const paint = () => {
+        if (view == null || !visible) return;
+        const s = draw.size(), c = draw.currentCamera();
+        painted = JSON.stringify( [c, s] );
+        view.size( s.width, s.height );
+        view.camera( c );
+        view.render();
+    };
+    const follow = () => { if (visible && JSON.stringify( [draw.currentCamera(), draw.size()] ) != painted) paint(); };
+    const stopFrames = draw.onFrame( follow );
+    // a picture at the next animation frame, once however often it is asked for before then (a face lit under a pointer
+    // that moves at the screen's rate costs one picture a frame)
+    let frame = 0;
+    const repaint = () => { if (frame == 0) frame = requestAnimationFrame( () => { frame = 0; paint(); } ); };
+
+    const adapter : RaysAdapter = {
+        id : "rays",
+        label : "Rays",
+        capabilities : () => RAYS_CAPABILITIES,
+        camera : () => draw.currentCamera(),
+        project : at => draw.project( at ),
+        size : () => draw.size(),
+        pick( x, y ) : DrawPick | null {
+            if (view == null || canvas == null || !visible) return draw.pick( x, y );
+            const r = canvas.getBoundingClientRect(), hit = view.pick( x - r.left, y - r.top );
+            view.highlight( hit?.leaf ?? -1, hit?.face ?? -1 );
+            repaint();
+            return hit == null ? null : { kind : "face", name : hit.name };
+        },
+        unlight() { draw.unlight(); view?.highlight( -1, -1 ); repaint(); },
+        onFrame : listener => draw.onFrame( listener ),
+        fallback() {
+            if (!active) return null;
+            const sw = software();
+            if (sw != null) return `the GPU is emulated in software here (${sw}): a picture by rays would hold the page up for seconds, so the mesh is drawn`;
+            if (failed != null) return `${failed}, so the mesh is drawn`;
+            if (lost) return "the GPU dropped the rays' drawing context: the mesh is drawn until it is back";
+            if (part != null && "unsupported" in part) return `${part.unsupported}: the mesh is drawn`;
+            if (!visible && part != null) return "the mesh is drawn while the rays' shader is built";
+            return null;
+        },
+        show( given ) {
+            part = given;
+            const n = ++asked;
+            if ("unsupported" in given) { setVisible( false ); options.onChange(); return; }
+            const v = active ? make() : null;
+            if (v == null || lost) { options.onChange(); return; }
+            v.update( given );
+            if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
+            // another tree: its program compiles in the background, the mesh stays on screen until it is drawn
+            setVisible( false );
+            options.onChange();
+            void v.drawn().then( ok => {
+                if (!ok || n != asked || !active) return;
+                setVisible( true );
+                paint();
+            } );
+        },
+        maxVectors() {
+            if (software() != null) return null;
+            const v = make();
+            return v == null ? null : v.uniformVectors() - RAY_OWN_VECTORS;
+        },
+        activate( on ) {
+            if (on == active) return;
+            active = on;
+            if (!on) { setVisible( false ); view?.highlight( -1, -1 ); options.onChange(); return; }
+            if (part != null) adapter.show( part );
+            else options.onChange();
+        },
+        drawing() { return visible; },
+        dispose() { stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
+    };
+    return adapter;
+}

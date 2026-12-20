@@ -1,0 +1,29 @@
+// What the editor gives the Rays adapter (#650, slice 2): the part on display as the ray caster draws it, planned on the
+// page from the document the exact result was built from (`Graph.previewTree`, `RayPlans.plan`: no solid is built and no
+// Boolean is run), or why the rays cannot draw it, in words, while the mesh stands in.
+import { Graph, RayPlans } from "../src/index.js";
+import type { GraphDocument } from "../src/index.js";
+import type { RayData } from "@nurbs-ts/draw-three";
+
+// the graph the plans are read with (its own cache, apart from the worker's model)
+const graph = new Graph();
+
+/** The words the Rays adapter gives for the shelf, which the rays do not draw yet. */
+export const RAYS_NO_SHELF = "the rays do not draw the shelf yet";
+
+/**
+ * The part to draw by rays: the plan of the output `output` of `doc` (the document an exact result was built from), or
+ * why there is none.
+ *
+ * @param doc the document, as it was sent to the engine
+ * @param output the output drawn (undefined for the document's own)
+ * @param maxVectors how many vec4 of uniforms the plan may take (the Rays adapter's `maxVectors()`)
+ */
+export function raysPart( doc : GraphDocument, output : string | undefined, maxVectors : number ) : RayData | { unsupported : string } {
+    let tree;
+    try { tree = graph.previewTree( doc, { output } ); }
+    catch (e) { return { unsupported : `the part could not be read for the rays (${e instanceof Error ? e.message : String( e )})` }; }
+    const plan = RayPlans.plan( tree, { maxVectors } );
+    if (plan.unsupported != null) return { unsupported : plan.feature != null ? `${plan.unsupported} (${plan.feature})` : plan.unsupported };
+    return plan;
+}

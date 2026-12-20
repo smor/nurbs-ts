@@ -19,7 +19,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 ## Phases
 
 - [ ] **Phase 1: Adapters and overlays** - one view interface, main's mesh view as its first adapter, the overlay layer, a "View" menu with Mesh; 0 pixel of difference
-- [ ] **Phase 2: First rays** - boxes, cylinders, prisms, unions and differences by rays; the mesh for a shape not covered and on a software GPU
+- [ ] **Phase 2: First rays** (built, awaiting review) - boxes, cylinders, prisms, unions and differences by rays; the mesh for a shape not covered and on a software GPU
 - [ ] **Phase 3: Every shape of the spike** - extrusions, revolutions, tubes, polyhedra, sketches: 176 of 178 sample outputs by rays
 - [ ] **Phase 4: Instant drag** - the preview while the build runs, the volume by rays, sketches solved in the worker
 - [ ] **Phase 5: Looks by rays** - materials, motifs and SVG in the exact view's environment; zebra and curvature by rays
@@ -133,7 +133,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | Phase | Plans Complete | Status | PR |
 |---|---|---|---|
 | 1. Adapters and overlays | 1/1 | Built, awaiting review | - |
-| 2. First rays | 0/2 | Planned, 02-01 built | - |
+| 2. First rays | 2/2 | Built, awaiting review | - |
 | 3. Every shape of the spike | 0/0 | Not planned | - |
 | 4. Instant drag | 0/0 | Not planned | - |
 | 5. Looks by rays | 0/0 | Not planned | - |
