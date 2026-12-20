@@ -104,7 +104,7 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 		got[1].triangles.should.be.above(1000);
 	});
 
-	it('507/D-six-windows: the same, on a solid with holes', async function () {
+	it('507/D-six-windows: the same, on a solid with holes @slow', async function () {
 		await each(doc('test/fixtures/507/D-six-windows.graph.json'), undefined, '507/D');
 	});
 

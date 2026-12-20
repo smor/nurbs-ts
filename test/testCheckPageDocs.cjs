@@ -181,7 +181,7 @@ describe('check pages for docs-only changes (#364)', function () {
 		} finally { clean(dir); }
 	});
 
-	it('keeps the parts band for a change to a .ts file, and on a docs-only change when --parts asks for it', function () {
+	it('keeps the parts band for a change to a .ts file, and on a docs-only change when --parts asks for it @slow', function () {
 		this.timeout(60000);
 		var dir = repo();
 		try {
