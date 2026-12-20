@@ -1,7 +1,7 @@
 ---
 phase: 02-first-rays
 plans: [01, 02]
-status: built, awaiting review
+status: built, review findings fixed, awaiting re-review
 requirements: [XV-05, XV-06, XV-07, XV-08, XV-09, XV-31]
 ---
 
@@ -50,6 +50,32 @@ Built in two stacked commits, one per PR (D-01):
   follow the exact result after the release: 816 ms for 80 mm (a new build), 36 ms back at 60 mm (the build cached).
   **The bar for later slices**: during a drag the picture follows in one frame (16 ms), drawn by the Blister preview;
   slice 4 draws the drag by rays and must not be slower.
+
+## A fresh reviewer's findings, fixed (a second commit on each branch, 02-01's merged into 02-02's)
+
+- 02-01: a shader that does not compile or link is never swapped in (`RayView.failure()`, `drawn()` false, the picture
+  before kept); `testRayDraw.cjs` feeds broken GLSL. The shader's float32 depth is held to the twin's ray for ray off
+  the edges (largest 0.00005 mm on SwiftShader over 1,666 to 7,267 pixels per part; budget 0.001 mm, so the twin's
+  0.046 mm plus it stays under 0.05 mm). Also: `RAY_RIM` past rims, the round's side solved from the ray's point nearest
+  the axis, TSDoc of `trace` and `uniformVectors`, `forceContextLoss` on dispose.
+- 02-02: `RaysAdapter.colors` on a theme change (spec: the background reads 16,20,24 and the part red after it); a
+  shader failure keeps the mesh with a note quoting the driver ("ERROR: 0:207: 'this' : Illegal use of reserved word");
+  the "mesh while compiling" check asserted every time (a comment of the run in the GLSL defeats the shader caches);
+  four edits of the width under Rays on SwiftShader reach the readout in 508 to 701 ms; the View menu's own words
+  ('the extrusion "plate" is not drawn by rays yet', 'the rounding "rounded" is not drawn by rays yet'), and "no WebGL
+  2" its own words; the hover repaints only when the face lit changes; the document of the result shown is kept for
+  every request, so Rays chosen later plans the result's own document.
+- Where B4's time goes (the edit-to-readout bound stays 1 s; 715 to 889 ms inside the gate, 509 to 623 ms alone): timed
+  in the page with marks on the worker's post and on the readout's volume (a scratch script, SwiftShader, the wall
+  bracket's width 62 to 68 mm). The page posts the request 2 to 3 ms after the slider's release; the worker's build, as
+  the readout reports it, takes 463 to 523 ms of the 509 to 623; the reply's round trip and React's render of it take
+  the remaining 20 to 150 ms. Under Mesh the same edits take the same time (the build 543 to 574 ms with the gate
+  running beside them). So it is the kernel's build of the exact part on the CPU, not SwiftShader and not the Rays
+  adapter: with a software GPU the adapter returns before planning (`maxVectors()` is null), and the page's only extra
+  work per request is keeping the document's text, already made for the undo baseline. Nothing to fix in this slice;
+  the margin shrinks when the machine is loaded, because the build competes for its cores.
+- Left as limits: no watchdog on the first picture's time for a CPU renderer the name list misses; the editor's
+  rounded-part note is checked at the adapter level only (on SwiftShader the editor's note is the software GPU's).
 
 ## Not tested
 

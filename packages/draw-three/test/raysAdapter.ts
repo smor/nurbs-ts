@@ -41,10 +41,10 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         const c = host.querySelector<HTMLCanvasElement>( "canvas.rays-view" );
         return { drawing : rays!.drawing(), fallback : rays!.fallback(), canvas : c == null ? null : c.style.display, changes };
     },
-    // waits until the rays are on screen (or `ms` pass), a frame after; the time it took
+    // waits until the rays are on screen, or their shader failed, or `ms` pass, a frame after; the time it took
     async drawn( ms : number ) {
         const t0 = performance.now();
-        while (!rays!.drawing() && performance.now() - t0 < ms) await new Promise( r => setTimeout( r, 20 ) );
+        while (!rays!.drawing() && !/did not compile/.test( rays!.fallback() ?? "" ) && performance.now() - t0 < ms) await new Promise( r => setTimeout( r, 20 ) );
         await frames();
         return { drawing : rays!.drawing(), ms : performance.now() - t0 };
     },
@@ -64,4 +64,6 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         return points.map( ( [x, y] ) => { const m = draw!.pick( r.left + x, r.top + y ); return m == null ? null : m.kind == "face" ? whole( m.name ) : m.kind; } );
     },
     unlight() { rays!.unlight(); },
+    // the theme changed: the part's and the background's colours, drawn again
+    async colors( color : string, background : string ) { rays!.colors( color, background ); await frames(); },
 };

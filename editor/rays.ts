@@ -24,6 +24,22 @@ export function raysPart( doc : GraphDocument, output : string | undefined, maxV
     try { tree = graph.previewTree( doc, { output } ); }
     catch (e) { return { unsupported : `the part could not be read for the rays (${e instanceof Error ? e.message : String( e )})` }; }
     const plan = RayPlans.plan( tree, { maxVectors } );
-    if (plan.unsupported != null) return { unsupported : plan.feature != null ? `${plan.unsupported} (${plan.feature})` : plan.unsupported };
-    return plan;
+    if (plan.unsupported == null) return plan;
+    return { unsupported : plan.feature != null ? notDrawn( doc, plan.feature, plan.unsupported ) : plan.unsupported };
+}
+
+// the words for a kind of node or feature, by the last part of its type ("profile/extrude": "extrude")
+const NOUNS : { [kind : string] : string } = { extrude : "extrusion", revolve : "revolution", sweep : "sweep", pipe : "tube", round : "rounding",
+    fillet : "fillet", chamfer : "chamfer", shell : "shell", lattice : "lattice", "from-solid" : "mesh" };
+
+// Why the rays do not draw a feature, in the words of the View menu, from the node's type in the document (the kernel's
+// reason speaks of the GPU preview, #497): 'the extrusion "plate" is not drawn by rays yet'. A part with too many operands
+// keeps the kernel's count.
+function notDrawn( doc : GraphDocument, feature : string, reason : string ) : string {
+    if (/operands/.test( reason )) return `the part has too many operands for the rays (${reason})`;
+    const type = Object.prototype.hasOwnProperty.call( doc.nodes, feature ) ? doc.nodes[feature]?.type : undefined;
+    // (a feature inside a component: its kind from the kernel's words, "a revolve has …")
+    const kind = type != null ? type.slice( type.lastIndexOf( "/" ) + 1 ) : /^an? (\S+)/.exec( reason )?.[1] ?? null;
+    if (kind == null) return `"${feature}" is not drawn by rays yet (${reason})`;
+    return `the ${NOUNS[kind] ?? kind} "${feature}" is not drawn by rays yet`;
 }

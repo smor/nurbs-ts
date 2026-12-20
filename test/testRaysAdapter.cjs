@@ -29,16 +29,32 @@ var docOf = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, 
 var arr = function (a) { return Array.from(a); };
 var rawOf = function (plan) { return plan.unsupported != null ? { unsupported : plan.unsupported + (plan.feature != null ? ' (' + plan.feature + ')' : '') } : { key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces }; };
 var planOf = function (file, maxVectors) { return rawOf(lib.RayPlans.plan(new lib.Graph().previewTree(docOf(file), {}), { maxVectors : maxVectors })); };
+// a plan whose shader no browser has compiled before: a comment of this run in its GLSL, so that the browser's and the
+// driver's shader caches miss and the compile takes its real time
+var fresh = function (raw) { return Object.assign({}, raw, { glsl : '// run ' + process.pid + ' ' + Date.now() + '\n' + raw.glsl }); };
+// the wall bracket with every edge rounded: a part with a feature the rays do not draw
+var roundedBracket = function () {
+	var doc = docOf(BRACKET);
+	doc.nodes.rounded = { type : 'finish/round', in : { of : '@bracket', edges : '*', radius : 1, shape : 'circular' } };
+	doc.outputs = { rounded : '@rounded' };
+	return doc;
+};
 
 describe('the Rays adapter draws a part by rays over the mesh, and the mesh stands in where it cannot (#650)', function () {
 	this.timeout(budget(600000));
-	var dir, page, browser, png, spec;
+	var dir, page, browser, png, spec, editorRays;
 
 	before(async function () {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-rays-adapter-'));
 		page = pages.bundle('raysAdapter.ts', dir, 'rays-adapter', { width : W, height : H, background : '#ffffff' });
 		png = await import(url.pathToFileURL(path.join(ROOT, 'scripts/check-page/png.mjs')).href);
 		spec = await pages.specOf(BRACKET);
+		// the editor's own planner and words (editor/rays.ts), bundled for Node
+		var esbuild = require('esbuild');
+		var out = esbuild.buildSync({ entryPoints : [ path.join(ROOT, 'editor', 'rays.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+		editorRays = m.exports;
 		browser = await chrome.chrome();
 	});
 	after(async function () { if (browser) await chrome.close(browser); if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
@@ -71,27 +87,55 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		s.fallback.should.equal('the GPU is emulated in software here (SwiftShader): a picture by rays would hold the page up for seconds, so the mesh is drawn');
 	});
 
-	it('for a part with an operand the rays do not cover (an extruded sketch, a round), keeps the mesh and names the operand @slow', async function () {
+	it('for a part with an operand the rays do not cover (an extruded sketch, a rounded bracket), keeps the mesh and names the operand in the editor\'s words @slow', async function () {
 		var o = await open(null);
-		var raw = planOf(SKETCHED, o.max);
+		// the editor's planner (editor/rays.ts) on the document, as the editor gives the adapter its result's part
+		var raw = editorRays.raysPart(docOf(SKETCHED), undefined, o.max);
 		should.exist(raw.unsupported, 'the sketched plate has no ray plan');
 		var s = await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
 		s.drawing.should.be.false();
-		s.fallback.should.equal('a extrude has no formula for a preview yet (plate): the mesh is drawn');
+		s.fallback.should.equal('the extrusion "plate" is not drawn by rays yet: the mesh is drawn');
 		[ null, 'none' ].should.containEql(s.canvas, 'the rays\' canvas, if made, is hidden');
-		// a rounded box: the round has no formula either
-		var rounded = rawOf(lib.RayPlans.plan(new lib.Model().previewTree({ version : 1, output : 'r', features : { b : { type : 'box', min : [0, 0, 0], max : [10, 10, 10] },
-			r : { type : 'round', of : 'b', rules : [ { edges : '*', radius : 1 } ] } } }), { maxVectors : o.max }));
-		s = await o.p.value('window.ra.show(' + JSON.stringify(rounded) + ')');
+		s = await o.p.value('window.ra.show(' + JSON.stringify(editorRays.raysPart(roundedBracket(), undefined, o.max)) + ')');
 		s.drawing.should.be.false();
-		s.fallback.should.equal('a round is not drawn by a preview: it waits for the exact part (r): the mesh is drawn');
+		s.fallback.should.equal('the rounding "rounded" is not drawn by rays yet: the mesh is drawn');
+	});
+
+	it('when the shader of a plan does not compile, keeps the mesh and says so @slow', async function () {
+		var o = await open(null);
+		var raw = fresh(planOf(BRACKET, o.max));
+		raw.key = 'broken ' + Date.now();
+		raw.glsl = raw.glsl.replace('void rayTrace( vec3 o, vec3 d ) {', 'void rayTrace( vec3 o, vec3 d ) { this is not GLSL;');
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		var s = await o.p.value('window.ra.state()');
+		console.log('      a broken shader: on screen ' + done.drawing + ' after ' + Math.round(done.ms) + ' ms; the note: "' + s.fallback + '"');
+		s.drawing.should.be.false('the rays are not drawn');
+		s.canvas.should.equal('none');
+		should(s.fallback).match(/^the rays' shader for this part did not compile \(.+\): the mesh is drawn$/);
+	});
+
+	it('takes the colours of a new theme: the background and the part are drawn again in them @slow', async function () {
+		var o = await open(null);
+		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var pixel = function (im, x, y) { var k = 4 * (y * W + x); return [ im[k], im[k + 1], im[k + 2] ]; };
+		// a pixel of the part (the view's centre, where both picks name a face) and one of the background (a corner, off the grid)
+		var names = await o.p.value('window.ra.picks([[' + (W / 2) + ',' + (H / 2) + ']])');
+		should.exist(names[0][0], 'the view\'s centre is on the part');
+		await o.p.value('window.ra.unlight()');
+		await o.p.value('window.ra.colors("#c03020", "#101418")');
+		var im = await shot(o.p), part = pixel(im, W / 2, H / 2), back = pixel(im, 2, 2);
+		console.log('      after the theme changed: the part ' + part.join(',') + ', the background ' + back.join(','));
+		back.should.eql([ 16, 20, 24 ], 'the background is the new one');
+		(part[0] > 2 * part[2] && part[0] > 2 * part[1]).should.be.true('the part is drawn in the new red: ' + part);
 	});
 
 	it('keeps the mesh on screen while the shader compiles, then shows the rays, which name the face the mesh names off the outline @slow', async function () {
 		var o = await open(null);
 		o.max.should.be.above(24, 'a plan may take uniforms here');
 		var mesh = await shot(o.p);
-		var raw = planOf(BRACKET, o.max);
+		var raw = fresh(planOf(BRACKET, o.max));
 		var before = await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
 		var during = await shot(o.p);
 		var still = await o.p.value('window.ra.state()');
@@ -100,7 +144,8 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		before.fallback.should.equal('the mesh is drawn while the rays\' shader is built');
 		var d0 = differ(mesh, during);
 		console.log('      while compiling: ' + (100 * d0).toFixed(3) + ' % of the screenshot differs from the mesh alone (rays on screen at the shot: ' + still.drawing + ')');
-		if (!still.drawing) d0.should.be.below(0.001, 'the screenshot while the shader compiles is the mesh\'s');
+		still.drawing.should.be.false('a shader never compiled before is still compiling at the screenshot');
+		d0.should.be.below(0.001, 'the screenshot while the shader compiles is the mesh\'s');
 		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
 		done.drawing.should.be.true('the rays reach the screen within ' + COMPILE_MS + ' ms');
 		var after = await o.p.value('window.ra.state()');

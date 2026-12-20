@@ -184,9 +184,8 @@ let lastGood : string | null = null;
 // what a build is for (#476): "moving" while a gesture lasts, "editing" otherwise (the editor's view keeps the view mesh
 // for both, above); a build waiting behind a busy one takes the task of the latest call
 let pendingTask : QualityTask = "editing";
-// whether the view is drawn by rays (#650): then each request keeps the document it was built from, by its seq, for the
-// rays' plan of its result (the exact result, not the values being dragged: the drag keeps its own preview, #497)
-let RAYS = false;
+// the document each request was built from, by its seq, for the rays' plan of its result (#650: the exact result, not the
+// values being dragged, which keep their own preview, #497)
 const sentRays = new Map<number, { doc : string, output : string | undefined }>();
 function evaluate( task : QualityTask = "editing" ) {
     if (busy && !SHELF) { pending = true; pendingTask = task; return; }
@@ -195,10 +194,12 @@ function evaluate( task : QualityTask = "editing" ) {
     // (the scenes the page holds: the engine attaches only the ones whose fingerprint differs, #315)
     shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF,
         have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ), task } );
-    sent.set( seq, JSON.stringify( DOC ) );
+    const text = JSON.stringify( DOC );
+    sent.set( seq, text );
     for (const k of sent.keys()) if (k < seq - 20) sent.delete( k );
-    // under Rays, the document each request was built from, so that the rays draw the part of the result shown (#650)
-    if (RAYS) sentRays.set( seq, { doc : JSON.stringify( evalDoc() ), output : shown == "" ? undefined : solidRef( shown ) } );
+    // the document each request was built from (the text above, unless a component is being edited), so that the rays draw
+    // the part of the result shown, also when Rays is chosen after it arrived (#650)
+    sentRays.set( seq, { doc : G() === DOC ? text : JSON.stringify( evalDoc() ), output : shown == "" ? undefined : solidRef( shown ) } );
     for (const k of sentRays.keys()) if (k < seq - 20) sentRays.delete( k );
     if (fitWanted) { fitWanted = false; fitAt = seq; }
 }
@@ -725,7 +726,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
             draw.render();
         };
         // the colours are read again when the theme changes (the system's, or a data-theme on the page), as for the solid
-        const retheme = () => { if (drawnValues != null) setPreviews( drawnValues ); };
+        const retheme = () => { if (drawnValues != null) setPreviews( drawnValues ); rays.colors( plainLook().color, backgroundOf( el ) ); };
         const dark = window.matchMedia( "(prefers-color-scheme: dark)" );
         dark.addEventListener( "change", retheme );
         const theme = new MutationObserver( retheme );
@@ -745,7 +746,6 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         const t = three.current;
         if (!t) return;
         const on = viewId == "rays";
-        RAYS = on;
         t.rays.activate( on );
         activeAdapter( on ? t.rays : null );
         if (!on) { planned.current = -1; return; }
@@ -754,6 +754,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         const max = t.rays.maxVectors();
         if (max == null) return;
         planned.current = result.seq;
+        // (a result older than the 20 requests kept: the document as it is now)
         const at = sentRays.get( result.seq ), shown = shownNode();
         const doc = at != null ? JSON.parse( at.doc ) as GraphDocument : evalDoc();
         t.rays.show( raysPart( doc, at != null ? at.output : shown == "" ? undefined : solidRef( shown ), max ) );

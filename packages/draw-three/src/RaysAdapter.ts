@@ -51,12 +51,16 @@ export interface RaysAdapter extends ViewAdapter {
     activate( on : boolean ) : void;
     /** Whether the rays are on screen now (else the mesh is). */
     drawing() : boolean;
+    /** Sets the part's colour and the colour behind it, as CSS colours (the theme changed), and draws again. */
+    colors( color : string, background : string ) : void;
     dispose() : void;
 }
 
 // the renderers that draw WebGL on the CPU: Chrome's SwiftShader, Mesa's llvmpipe and softpipe, Microsoft's WARP ("Basic
 // Render Driver"), and any that calls itself software
 const SOFTWARE = /SwiftShader|llvmpipe|softpipe|Basic Render|Software/i;
+// what `softwareRenderer` says when the browser gives no WebGL 2 context at all
+const NO_WEBGL2 = "no WebGL 2";
 
 /**
  * The software renderer this browser would draw WebGL 2 with, in a word for people ("SwiftShader", "llvmpipe"), or null
@@ -67,7 +71,7 @@ const SOFTWARE = /SwiftShader|llvmpipe|softpipe|Basic Render|Software/i;
 export function softwareRenderer() : string | null {
     const caveat = document.createElement( "canvas" ).getContext( "webgl2", { failIfMajorPerformanceCaveat : true } );
     const gl = caveat ?? document.createElement( "canvas" ).getContext( "webgl2" );
-    if (gl == null) return "no WebGL 2";
+    if (gl == null) return NO_WEBGL2;
     const info = gl.getExtension( "WEBGL_debug_renderer_info" );
     const name = String( gl.getParameter( info != null ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER ) );
     gl.getExtension( "WEBGL_lose_context" )?.loseContext();
@@ -87,6 +91,8 @@ export function softwareRenderer() : string | null {
 export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysOptions ) : RaysAdapter {
     let canvas : HTMLCanvasElement | null = null, view : RayView | null = null, failed : string | null = null;
     let active = false, visible = false, lost = false;
+    // the colours a view made later starts with (the theme may change before)
+    const colours = { color : options.color, background : options.background };
     // the software renderer, once asked (undefined before)
     let soft : string | null | undefined;
     const software = () : string | null => { if (soft === undefined) soft = options.software(); return soft; };
@@ -111,7 +117,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         c.addEventListener( "webglcontextlost", e => { e.preventDefault(); lost = true; setVisible( false ); } );
         c.addEventListener( "webglcontextrestored", () => { lost = false; if (part != null) adapter.show( part ); } );
         try {
-            view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : options.color, background : options.background, grid : true } );
+            view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true } );
             canvas = c;
         } catch (e) {
             c.remove();
@@ -138,6 +144,15 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     // that moves at the screen's rate costs one picture a frame)
     let frame = 0;
     const repaint = () => { if (frame == 0) frame = requestAnimationFrame( () => { frame = 0; paint(); } ); };
+    // the face lit up (leaf -1 for none): a picture only when it changes, not at each move of the pointer over one face
+    let lit = "-1 -1";
+    const light = ( leaf : number, face : number ) => {
+        const key = `${String( leaf )} ${String( face )}`;
+        if (view == null || key == lit) return;
+        lit = key;
+        view.highlight( leaf, face );
+        repaint();
+    };
 
     const adapter : RaysAdapter = {
         id : "rays",
@@ -149,17 +164,19 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         pick( x, y ) : DrawPick | null {
             if (view == null || canvas == null || !visible) return draw.pick( x, y );
             const r = canvas.getBoundingClientRect(), hit = view.pick( x - r.left, y - r.top );
-            view.highlight( hit?.leaf ?? -1, hit?.face ?? -1 );
-            repaint();
+            light( hit?.leaf ?? -1, hit?.face ?? -1 );
             return hit == null ? null : { kind : "face", name : hit.name };
         },
-        unlight() { draw.unlight(); view?.highlight( -1, -1 ); repaint(); },
+        unlight() { draw.unlight(); light( -1, -1 ); },
         onFrame : listener => draw.onFrame( listener ),
         fallback() {
             if (!active) return null;
             const sw = software();
+            if (sw == NO_WEBGL2) return "this browser gives no WebGL 2 context, so the mesh is drawn";
             if (sw != null) return `the GPU is emulated in software here (${sw}): a picture by rays would hold the page up for seconds, so the mesh is drawn`;
             if (failed != null) return `${failed}, so the mesh is drawn`;
+            const broken = part != null && !("unsupported" in part) ? view?.failure() ?? null : null;
+            if (broken != null) return `the rays' shader for this part did not compile (${broken.split( "\n" )[0] ?? ""}): the mesh is drawn`;
             if (lost) return "the GPU dropped the rays' drawing context: the mesh is drawn until it is back";
             if (part != null && "unsupported" in part) return `${part.unsupported}: the mesh is drawn`;
             if (!visible && part != null) return "the mesh is drawn while the rays' shader is built";
@@ -177,7 +194,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             setVisible( false );
             options.onChange();
             void v.drawn().then( ok => {
-                if (!ok || n != asked || !active) return;
+                if (n != asked || !active) return;
+                // a shader that did not compile: the mesh stays, and `fallback()` says why
+                if (!ok) { if (v.failure() != null) options.onChange(); return; }
                 setVisible( true );
                 paint();
             } );
@@ -190,11 +209,12 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         activate( on ) {
             if (on == active) return;
             active = on;
-            if (!on) { setVisible( false ); view?.highlight( -1, -1 ); options.onChange(); return; }
+            if (!on) { setVisible( false ); light( -1, -1 ); options.onChange(); return; }
             if (part != null) adapter.show( part );
             else options.onChange();
         },
         drawing() { return visible; },
+        colors( color, background ) { colours.color = color; colours.background = background; view?.colors( color, background ); paint(); },
         dispose() { stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };
     return adapter;

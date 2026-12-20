@@ -253,8 +253,11 @@ result was built from, then `RayPlans.plan`), never the values being dragged (a 
 mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
 in software (read once, when Rays is first chosen, from `WEBGL_debug_renderer_info` and `failIfMajorPerformanceCaveat`:
 SwiftShader, llvmpipe, softpipe, WARP; no canvas is made, so the page never waits for a picture by rays), when an
-operand has no formula (the note names it), on the shelf, when the browser gives no WebGL 2 context or loses it, and
-while a new tree's program compiles (the rays' canvas stays hidden until its first picture is drawn). Choosing Rays sets
+operand has no formula (the note names it in the View menu's words, from the node's type: 'the extrusion "plate" is not
+drawn by rays yet', `editor/rays.ts`), on the shelf, when the browser gives no WebGL 2 context or loses it, when a
+plan's shader does not compile (the note quotes the driver's first line), and while a new tree's program compiles (the
+rays' canvas stays hidden until its first picture is drawn). A theme change gives the rays its colours
+(`RaysAdapter.colors`). Choosing Rays sets
 the shading to Studio, its one shading. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
 compiles is the mesh's; the rays' pick names the mesh's face at every pixel of a 32 by 24 grid off the outline), and
 `testEditorView.cjs` the editor under Rays on SwiftShader (the note, no rays' canvas, a face named and an answer within
@@ -266,7 +269,8 @@ pieces ("base.+z#2") is named without its piece; a camera inside the part sees n
 the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
 cross its operands at most 128 times (`RAY_MAX_HITS`); revolutions, extrusions, tubes, polyhedra and sketches come
 with slice 3. Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
-the previews are the mesh's alone.
+the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
+(no watchdog on the first picture's time yet).
 
 Known limits: the viewer and the playground (`createStage`) and the check pages do not draw through `ViewAdapter` yet,
 and the overlay is the editor's own folder until a second app takes it (it then moves to a package); the GPU preview

@@ -101,7 +101,7 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 
 	// The fallback on a software GPU (#650, slice 2): headless Chrome draws WebGL with SwiftShader, where one picture by rays
 	// takes the page's thread for seconds to a minute (#614). Under Rays the editor must say so, keep the mesh, and answer.
-	it('under Rays on SwiftShader, says why the mesh is drawn, draws no rays, names faces from the mesh and answers an input within 1 s @slow', async function () {
+	it('under Rays on SwiftShader, says why the mesh is drawn, draws no rays, names faces from the mesh and answers each input and edit within 1 s @slow', async function () {
 		var o = await screens.openApp('editor', await bracket(), { chrome : where });
 		try {
 			await o.value(frames);
@@ -139,6 +139,25 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			var hover = Date.now() - t0;
 			console.log('      the hover named "' + card + '" in ' + hover + ' ms');
 			should(card).match(/^face /, 'the pointer over the part names a face within 1 s');
+			// four edits of the width, as a short slider gesture commits them (press, one value, release): each result reaches the readout
+			// within 1 s, the rays' fallback costing the page nothing
+			var slider = 'document.getElementById("p-width-value-panel").closest(".nf.full").querySelector("input[type=range]")';
+			var readout = '(document.querySelector(".readout") || {}).innerText || ""';
+			var answers = [];
+			for (var w = 62; w <= 68; w += 2) {
+				var volumeOf = function (text) { return (/[0-9.]+ cm³/.exec(text) || [ null ])[0]; };
+				var was = volumeOf(await o.value(readout));
+				t0 = Date.now();
+				await o.value('(() => { const r = ' + slider + '; r.dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }));\n' +
+					'Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(r, "' + w + '"); r.dispatchEvent(new Event("input", { bubbles : true }));\n' +
+					'r.dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true })); })()');
+				var now = was;
+				while ((now == was || now == null) && Date.now() - t0 < 5000) now = volumeOf(await o.value(readout));
+				answers.push({ width : w, ms : Date.now() - t0, volume : now });
+			}
+			console.log('      four edits under Rays: ' + answers.map(function (a) { return a.width + ' mm -> ' + a.volume + ' in ' + a.ms + ' ms'; }).join(', '));
+			answers.forEach(function (a) { a.ms.should.be.below(1000, 'the result at ' + a.width + ' mm reaches the readout within 1 s'); });
+			new Set(answers.map(function (a) { return a.volume; })).size.should.equal(4, 'each edit gives its own volume');
 		} finally { await o.b.close(); }
 	});
 

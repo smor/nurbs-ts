@@ -64,6 +64,8 @@ export interface RayView {
     image( output : PreviewOutput ) : DrawImage;
     /** What the ray through these coordinates (CSS pixels from the canvas's top left) meets first, or null for nothing. */
     pick( x : number, y : number ) : RayPick | null;
+    /** Sets the part's colour and the colour behind it, as CSS colours (a theme changed), for the next `render`. */
+    colors( color : string, background : string ) : void;
     /** Lights the face of a leaf up (leaf -1 for none), at the next `render`. */
     highlight( leaf : number, face : number ) : void;
     /**
@@ -226,7 +228,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     let failure : string | null = null;
     const failed = new Map<string, string>();
     renderer.debug.onShaderError = ( gl, program, vertex, fragmentShader ) => {
-        const logs = [gl.getProgramInfoLog( program ), gl.getShaderInfoLog( fragmentShader ), gl.getShaderInfoLog( vertex )].map( x => (x ?? "").trim() ).filter( x => x != "" );
+        // (the shaders' own logs first: they name the line; the program's says only that one did not compile)
+        const logs = [gl.getShaderInfoLog( fragmentShader ), gl.getShaderInfoLog( vertex ), gl.getProgramInfoLog( program )].map( x => (x ?? "").trim() ).filter( x => x != "" );
         link.error = logs.length > 0 ? logs.join( "\n" ) : "the shader did not link";
     };
 
@@ -368,6 +371,10 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             renderer.readRenderTargetPixels( pickTarget, 0, 0, 1, 1, px );
             const leaf = (px[0] ?? 0) - 1, face = (px[1] ?? 0) - 1;
             return leaf < 0 ? null : { leaf, face, name : shown.faces[leaf]?.[face] ?? "" };
+        },
+        colors( c, b ) {
+            color.set( c ).convertLinearToSRGB();
+            background.set( b ).convertLinearToSRGB();
         },
         highlight( leaf, face ) { shared.uHiLeaf.value = leaf; shared.uHiFace.value = face; },
         uniformVectors() {

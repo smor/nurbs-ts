@@ -2,7 +2,7 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 2 built (02-01 and 02-02), awaiting review
+status: phase 2 built (02-01 and 02-02), review findings fixed, awaiting re-review
 stopped_at: phase 2 (slice 2) committed, 02-01 on claude/650-first-rays (on claude/650-view-adapters, #653) and 02-02 on claude/650-rays-adapter (on 02-01); next, review and PRs, then phase 3
 last_updated: "2026-12-20T12:00:00.000Z"
 last_activity: 2026-12-20
@@ -42,7 +42,8 @@ The bar for later slices, on the M5 under Metal: during a drag of the wall brack
 frame (median 16 ms, the Blister preview); the rays follow the exact result 36 to 816 ms after the release. A fresh
 reviewer's blocking findings are fixed in a second commit on each branch (02-01: a shader that fails to compile is never
 drawn, `RayView.failure()`; the shader's float32 depth held to the twin's ray for ray, 0.00005 mm measured, budget
-0.001 mm), 02-01's fixes and slice 1's CodeRabbit fixes merged into 02-02's branch.
+0.001 mm; 02-02: theme colours, a note on a shader failure, the compile check always asserted, edits timed under Rays,
+the View menu's own words), 02-01's fixes and slice 1's CodeRabbit fixes merged into 02-02's branch (02-SUMMARY.md).
 
 Progress: 2 of 8 phases built (not merged), 0 merged [██░░░░░░░░] 25%
 
