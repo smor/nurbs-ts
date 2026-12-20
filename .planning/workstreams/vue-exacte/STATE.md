@@ -2,8 +2,8 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 3 built (03-01 and 03-02) but for pipes; two stacked branches, not pushed
-stopped_at: phase 3 committed, 03-01 on claude/650-all-shapes (on claude/650-rays-adapter) and 03-02 on claude/650-revolutions (on 03-01); next, review and PRs, pipes as a plan of their own
+status: phase 2 merged (#654, #655 at 707bf42b); phase 3 built in four stacked branches (03-01, 03-02, 03-02b, 03-03 pipes), not pushed
+stopped_at: phase 3, 03-01 on claude/650-all-shapes (on main), 03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes; next, the review again and the PRs to main, 03-01 first
 last_updated: "2026-12-20T12:00:00.000Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 3 built; the rays draw 92 of the menu's 97 sample parts, all but the pipes
@@ -71,8 +71,9 @@ Progress: 3 of 8 phases built (not merged), 0 merged [████░░░░�
   `editor/overlay/`, held by `npm run layers` to the package's types, `react` and its own files; the labels' layer stays
   inside `.view3d .viewport` (the check page's pictures include it), the menus beside it in `.view3d .view-tools`.
 - 2026-12-20, phase 2: the Rays adapter wraps the mesh drawing (it keeps the camera, the shelf and the previews); the
-  rays follow exact results only, the drag keeps the GPU preview (D-06); the software GPU is detected once, when Rays is
-  first chosen, and no canvas is made there.
+  rays follow exact results only, the drag keeps the GPU preview (D-06); the software GPU is detected once, when the
+  editor's view is made (`softwareRenderer` on the mesh drawing's own canvas, `editor/main.tsx`), and no canvas is made
+  there.
 
 ### Blockers / concerns
 
@@ -85,5 +86,6 @@ Progress: 3 of 8 phases built (not merged), 0 merged [████░░░░�
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: phase 3 committed (03-01 on claude/650-all-shapes, 03-02 on claude/650-revolutions); next, a fresh
-review, the PRs (coderabbit suggested: kernel numerics), and pipes
+Stopped at: phase 2 merged (#655 at 707bf42b); phase 3 built in four stacked branches (03-01 on claude/650-all-shapes,
+  03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes); next, the review
+  of R1, R2 and the pipes, then the PRs to main (coderabbit suggested: kernel numerics)

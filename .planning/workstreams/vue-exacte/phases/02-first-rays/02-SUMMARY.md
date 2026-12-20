@@ -19,7 +19,7 @@ Built in two stacked commits, one per PR (D-01):
 - `packages/draw-three/src/RaysAdapter.ts` (new): the ray view's canvas laid over the mesh drawing (`.rays-view`, no
   pointer events), repainted after each drawing frame that moved the camera or the size, and at the next animation
   frame for a face lit by the hover. The mesh stands in, and `fallback()` says why, on a software GPU (read once, when
-  Rays is first chosen; no canvas is made), for an operand with no formula, on the shelf, with no WebGL 2 or a lost
+  the editor's view is made, from the mesh drawing's own canvas in `editor/main.tsx`; no canvas is made), for an operand with no formula, on the shelf, with no WebGL 2 or a lost
   context, and while a new tree's program compiles.
 - `ViewAdapter.fallback()` (new member; the mesh adapter answers null).
 - `editor/rays.ts` (new): the plan of a result's document (`Graph.previewTree`, `RayPlans.plan`). `editor/main.tsx`:
@@ -88,8 +88,24 @@ Built in two stacked commits, one per PR (D-01):
 - Left as limits: no watchdog on the first picture's time for a CPU renderer the name list misses; the editor's
   rounded-part note is checked at the adapter level only (on SwiftShader the editor's note is the software GPU's).
 
+## CodeRabbit's review of #655, fixed
+
+- After a failed edit, Rays chosen drew the part it drew before, older than the mesh's: `editor/rays.ts` `RaysFeed` keeps
+  the last result of the one solid that built, with its document read as it arrives (also past the 20 records kept),
+  and plans it before the adapter is made active (`test/testEditorRays.cjs`).
+- A context lost at the first picture's fence: the failed wait counted as finished and the canvas came back over the
+  mesh. `RayView`'s fence now says false for a failed wait or a lost context, and the adapter drops any picture asked
+  before the loss. While lost, `maxVectors()` is null (it was a negative budget that refused the part) and the editor
+  plans again when the context is back (`RaysFeed.retry`). The loss always tells the editor, also with the canvas hidden.
+- Restored: the listeners run after three's own (it had not restored its state yet, so the canvas was shown blank); the
+  programs are dropped (`RayView.forget`) and compiled anew, the canvas shown only with the part drawn. Three specs in
+  `test/testRaysAdapter.cjs` (each failed before the fix).
+- The "mesh while compiling" screenshot no longer relies on the compile lasting: the first picture's fence is held as
+  unfinished while it is taken.
+
 ## Not tested
 
 - The rays drawing during a drag: by design (D-06) they follow exact results; the drag keeps the GPU preview.
-- A lost and restored WebGL context under Rays (written, not exercised).
+- A context lost by a real GPU (the specs lose it with `WEBGL_lose_context`, and fail the fence's wait as a lost context
+  answers).
 - Pictures on another GPU than the M5.
