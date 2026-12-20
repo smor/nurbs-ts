@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 2 built (02-01 and 02-02), re-review passed but for B4, fixed; two stacked PRs for the owner
-stopped_at: phase 2 (slice 2) committed, 02-01 on claude/650-first-rays (on claude/650-view-adapters, #653) and 02-02 on claude/650-rays-adapter (on 02-01); next, review and PRs, then phase 3
+status: phase 3 built (03-01 and 03-02) but for pipes; two stacked branches, not pushed
+stopped_at: phase 3 committed, 03-01 on claude/650-all-shapes (on claude/650-rays-adapter) and 03-02 on claude/650-revolutions (on 03-01); next, review and PRs, pipes as a plan of their own
 last_updated: "2026-12-20T12:00:00.000Z"
 last_activity: 2026-12-20
-last_activity_desc: Phase 2 built in two stacked commits; 02-02 adds the Rays adapter in the View menu with its fallbacks
+last_activity_desc: Phase 3 built; the rays draw 92 of the menu's 97 sample parts, all but the pipes
 progress:
   total_phases: 8
   completed_phases: 0
-  total_plans: 3
-  completed_plans: 3
-current_phase: 2
-current_phase_name: First rays
+  total_plans: 5
+  completed_plans: 5
+current_phase: 3
+current_phase_name: Every shape of the spike
 ---
 
 # Workstream State: vue-exacte
@@ -47,7 +47,14 @@ the View menu's own words), 02-01's fixes and slice 1's CodeRabbit fixes merged 
 re-review passed both but for B4, now measured on the page's own thread (no long task after choosing Rays, once the
 renderer's name is read from the mesh's context at start); both PRs are opened, stacked on #653, labelled `coderabbit`.
 
-Progress: 2 of 8 phases built (not merged), 0 merged [██░░░░░░░░] 25%
+Phase 3 (`phases/03-all-shapes/03-CONTEXT.md`, `03-01-PLAN.md`, `03-02-PLAN.md`, `03-SUMMARY.md`) is built in two
+stacked branches, not pushed: 03-01 (`claude/650-all-shapes`) extrusions, polyhedra and `Catalog.describe`, with slice
+2's CodeRabbit fixes merged in, the extrusion's ray shift and one crossing kept once per face; 03-02
+(`claude/650-revolutions`) revolutions and `testRaysCoverage.cjs`. The rays draw 92 of the menu's 97 parts; the 5 not
+drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on Metal:
+1 to 11 ms on simple parts, 33 to 51 ms on the pots, 61 to 71 ms on the TV support (03-SUMMARY.md has the table).
+
+Progress: 3 of 8 phases built (not merged), 0 merged [████░░░░░░] 37%
 
 ## Accumulated Context
 
@@ -78,4 +85,5 @@ Progress: 2 of 8 phases built (not merged), 0 merged [██░░░░░░�
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: phase 2, plan 02-01 committed on claude/650-first-rays (base claude/650-view-adapters); next, plan 02-02
+Stopped at: phase 3 committed (03-01 on claude/650-all-shapes, 03-02 on claude/650-revolutions); next, a fresh
+review, the PRs (coderabbit suggested: kernel numerics), and pipes
