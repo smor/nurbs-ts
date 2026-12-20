@@ -48,6 +48,10 @@
 // When the editor's type check or the untagged tests fail, the @slow tests are not run (#659): the gate is already red,
 // and it says so ("@slow tests not run: an earlier step failed", also in the wb-summary line). gate:full runs them all.
 //
+// The tests run on `testWorkers()` mocha workers (test/support/workers.cjs, #658: the performance cores on a Mac, the
+// cores less one elsewhere, GATE_WORKERS=<n> by hand), with GOMAXPROCS=2 so that the esbuild each spec may start does not
+// take every core. The gate prints the count first ("gate:fast: 4 workers (…)").
+//
 // Each mocha run is watched (scripts/mocha-watchdog.mjs, #272): a run that prints nothing and finishes no test for
 // `IDLE_LIMIT_MS` is stopped, its failures so far are printed, the spec files it had not finished are run again one at a
 // time without --parallel, and the gate fails.
@@ -65,6 +69,10 @@ const args = process.argv.slice(2);
 const at = args.indexOf('--onto');
 const onto = at >= 0 ? args[at + 1] : 'origin/main';
 const listOnly = args.includes('--list');
+// the workers and esbuild's thread cap, from the one place that sets them (also read by .mocharc.cjs)
+const { testWorkers, workerEnv } = createRequire(import.meta.url)('../test/support/workers.cjs');
+const workers = testWorkers();
+console.log(`gate:fast: ${workers.count} worker${workers.count === 1 ? '' : 's'} (${workers.why}), esbuild ${workerEnv().GOMAXPROCS} threads in each`);
 /** The longest the quick speed reading may add to the gate, in s (#371: about 2 minutes; scripts/speed/quick.mjs). */
 const QUICK_LIMIT_S = 120;
 
@@ -219,9 +227,10 @@ const mocha = path.join('node_modules', '.bin', 'mocha');
 // settings from here (the config's, root hooks included)
 const config = createRequire(import.meta.url)(path.resolve('.mocharc.cjs'));
 const own = [ '--no-config', '--forbid-only', '--timeout', String(config.timeout), ...config.require.flatMap(r => [ '--require', r ]) ];
+const jobs = [ '--jobs', String(workers.count) ];
 async function run(label, grep, argv, files) {
 	const t0 = Date.now();
-	const r = await runWatched({ label : `gate:fast: ${label}`, cmd : mocha, argv : [ ...grep, ...argv ], files,
+	const r = await runWatched({ label : `gate:fast: ${label}`, cmd : mocha, argv : [ ...grep, ...jobs, ...argv ], files, env : workerEnv(),
 		rerun : f => [ mocha, [ ...own, ...grep, f ] ] });
 	const s = Math.round((Date.now() - t0) / 1000);
 	console.log(`gate:fast: ${label} ${r.ok ? 'passed' : r.hung ? 'HUNG and was stopped' : 'FAILED'} in ${s} s`);

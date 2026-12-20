@@ -103,7 +103,7 @@ describe("Gates: the two test levels", function(){
 		var slowOf = function(){
 			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
 			r.status.should.equal(0, r.stderr);
-			r.stdout.split('\n').filter(Boolean).length.should.equal(4, r.stdout);
+			r.stdout.split('\n').filter(Boolean).length.should.equal(5, r.stdout);
 			var m = /@slow tests of \d+ spec files: (.*)$/m.exec(r.stdout);
 			return m[1] === 'none' ? [] : m[1].split(' ');
 		};
@@ -628,6 +628,89 @@ describe("Gates: the two test levels", function(){
 		});
 	});
 
+	// #658: mocha's default (cores less one) counts a Mac's efficiency cores, and every worker's esbuild took every core.
+	// The count the gate prints is compared with what the machine itself says, and GOMAXPROCS is read inside a worker.
+	describe('gate-fast runs the performance cores as workers, with esbuild on 2 threads', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', '{ "name" : "t" }\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, '.gitignore', 'node_modules\nseen-*\n');
+			write(dir, 'test/testA.cjs', "it('a');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		// what this machine says, asked here and not through the gate's module: a Mac's performance cores, else the
+		// logical cores less one
+		var expected = function(){
+			if (process.platform === 'darwin') {
+				var r = child.spawnSync('/usr/sbin/sysctl', [ '-n', 'hw.perflevel0.physicalcpu' ], { encoding : 'utf8' });
+				var n = Number(String(r.stdout).trim());
+				if (r.status === 0 && n > 0) return n;
+			}
+			return Math.max(1, os.availableParallelism() - 1);
+		};
+		var printed = function(extra){
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main', '--list' ], { cwd : dir, encoding : 'utf8', env : Object.assign({}, env, extra) });
+			r.status.should.equal(0, r.stderr);
+			// the gate's first line
+			var m = /^gate:fast: (\d+) workers? \((.*)\), esbuild (\d+) threads in each$/.exec(r.stdout.split('\n')[0]);
+			should.exist(m, r.stdout);
+			return { count : Number(m[1]), why : m[2], threads : Number(m[3]) };
+		};
+
+		it('prints, first, the worker count the machine gives', function(){
+			var p = printed({ GATE_WORKERS : '' });
+			p.count.should.equal(expected(), p.why);
+			p.threads.should.equal(2);
+		});
+
+		it('GATE_WORKERS sets the count by hand, and a count that is no whole number above 0 is refused', function(){
+			printed({ GATE_WORKERS : '6' }).should.eql({ count : 6, why : 'GATE_WORKERS', threads : 2 });
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main', '--list' ], { cwd : dir, encoding : 'utf8', env : Object.assign({}, env, { GATE_WORKERS : '0' }) });
+			r.status.should.not.equal(0);
+			r.stderr.should.match(/GATE_WORKERS must be a whole number of 1 or more, not "0"/);
+		});
+
+		// a plain `mocha` (npm test, the coverage run) reads .mocharc.cjs: its workers get the same count and GOMAXPROCS,
+		// and a process that only reads the file (the gates do, for its timeout) keeps its own environment
+		it('.mocharc.cjs gives a mocha run the same count and GOMAXPROCS=2, and leaves other processes alone', function(){
+			var rc = path.join(__dirname, '..', '.mocharc.cjs');
+			var probe = "const c = require(" + JSON.stringify(rc) + "); console.log(JSON.stringify({ jobs : c.jobs, gomaxprocs : process.env.GOMAXPROCS === undefined ? null : process.env.GOMAXPROCS }));";
+			var e = Object.assign({}, env);
+			delete e.GOMAXPROCS; delete e.GATE_WORKERS;
+			var asMocha = path.join(dir, 'mocha');
+			write(dir, 'mocha', probe + '\n');
+			var other = child.spawnSync(process.execPath, [ '-e', probe ], { encoding : 'utf8', env : e });
+			var inMocha = child.spawnSync(process.execPath, [ asMocha ], { encoding : 'utf8', env : e });
+			JSON.parse(other.stdout).should.eql({ jobs : expected(), gomaxprocs : null });
+			JSON.parse(inMocha.stdout).should.eql({ jobs : expected(), gomaxprocs : '2' });
+		});
+
+		it('a test inside a parallel worker reads GOMAXPROCS=2', function(){
+			fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'));
+			// two spec files, so that mocha runs them in workers; each writes what its process sees
+			[ 'B', 'C' ].forEach(function(n){
+				write(dir, 'test/test' + n + '.cjs', "const fs = require('fs');\nit('sees its environment', function(){ fs.writeFileSync('seen-" + n + ".json', " +
+					"JSON.stringify({ gomaxprocs : process.env.GOMAXPROCS === undefined ? null : process.env.GOMAXPROCS, worker : typeof process.send === 'function', pid : process.pid })); });\n");
+			});
+			var e = Object.assign({}, env, { GATE_WORKERS : '2' });
+			delete e.GOMAXPROCS;
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main' ], { cwd : dir, encoding : 'utf8', env : e });
+			r.status.should.equal(0, r.stdout + r.stderr);
+			[ 'B', 'C' ].forEach(function(n){
+				var seen = JSON.parse(fs.readFileSync(path.join(dir, 'seen-' + n + '.json'), 'utf8'));
+				seen.worker.should.equal(true, 'test' + n + ' ran in mocha\'s own process, not a worker');
+				seen.gomaxprocs.should.equal('2');
+			});
+		});
+	});
+
 	describe('check-slow keeps the untagged tests fast', function(){
 		var dir;
 		beforeEach(function(){ dir = tmp(); });
@@ -696,6 +779,8 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.match(/gate:full: check-slow FAILED/);
 			r.stdout.should.match(/gate:full: FAILED: every test, check-slow;/);
 			r.stdout.should.not.match(/not run:/);
+			// #658: the night prints its worker count first, the same one gate-fast uses
+			r.stdout.split('\n')[0].should.match(/^gate:full: \d+ workers? \(.*\), esbuild 2 threads in each$/);
 		});
 
 		it('a run that wrote no report leaves check-slow not run, and never judges an old report', function(){
