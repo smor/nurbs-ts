@@ -241,8 +241,10 @@ describe("engine (src/engine)", function () {
 			replies[replies.length - 1].should.eql({ kind : "done", view : summary.view, seq : summary.seq, superseded : false });
 		};
 
-		// one shelf fixture, every gate (#657)
-		it("shelf: a fixture's analysis meshes, then the summary, then its view meshes, then done, each part as the baseline has it", async function () {
+		// one shelf fixture, the quickest (C, 2.6 s alone on a quiet container, 3.6 to 4.1 s beside a gate): still over
+		// the line when the machine is busy, so @slow too; every gate keeps the shelf protocol through the switched-off
+		// case below and the single-output digests through the fixture case above (#657)
+		it("shelf: a fixture's analysis meshes, then the summary, then its view meshes, then done, each part as the baseline has it @slow", async function () {
 			var file = 'test/fixtures/507/C-operand-order.graph.json';
 			var got = await hash.collectShelf(lib, undefined, [ file ]);
 			Object.keys(got).should.eql([ file ]);
@@ -251,10 +253,14 @@ describe("engine (src/engine)", function () {
 
 		// every shelf fixture, every night (#657)
 		it("shelf: every output's analysis mesh, then the summary, then every view mesh, then done, each part as the baseline has it @slow", async function () {
+			var baseline = require('./fixtures/engine-meshes.json');
 			var got = await hash.collectShelf(lib);
 			// the shelf fixtures that build without a resolver (crank-pair's components need one)
 			var files = Object.keys(got).filter(function (f) { return !/crank-pair/.test(f); });
-			files.length.should.equal(hash.FIXTURES.filter(function (f) { return f.shelf && !/crank-pair/.test(f.file); }).length);
+			// the shelf fixtures as the committed baseline records them (files with more than one key), not as collectShelf picks them
+			var recorded = {};
+			Object.keys(baseline).forEach(function (key) { var file = key.slice(0, key.indexOf('#')); recorded[file] = (recorded[file] || 0) + 1; });
+			files.sort().should.eql(Object.keys(recorded).filter(function (f) { return recorded[f] > 1 && !/crank-pair/.test(f); }).sort());
 			files.forEach(function (file) { checkShelf(got, file); });
 		});
 
