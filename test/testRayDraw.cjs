@@ -31,6 +31,15 @@ var LIMIT = 0.01;
 // the next; the parts' steps are 4 mm and more.
 var CREASE = 20, STEP = 3;
 
+// XV-06 holds the first crossing to 0.05 mm of the exact boundary. testRayPlans.cjs proves it for the TypeScript twin, in
+// float64 (its largest gap among the rays it keeps is 0.046 mm, on the batten bracket at rw2); the shader computes in
+// float32. So the shader's depth is held to the twin's for the same rays within SHADER_GAP, 0.001 mm: the twin's largest
+// gap plus it stays under 0.05 mm. Read at every STRIDE-th pixel off the edges (the pixel and its neighbours FLAT px
+// round name one face, so the same face is seen by both).
+var SHADER_GAP = 0.001, STRIDE = 3, FLAT = 2;
+/** The page's camera's vertical field of view, in degrees (packages/draw-three/test/rays.ts). */
+var FOV_DEGREES = 35;
+
 var dir, browser, page, vectors, device;
 var arr = function (a) { return Array.from(a); };
 var rawOf = function (plan) { return { key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces }; };
@@ -102,6 +111,38 @@ var compare = function (cam, a, b) {
 	return { part : part, differing : differing, offEdge : offEdge, cover : cover, deep : deep, turned : turned, off : off };
 };
 
+// The shader's depth (its data picture: 24 bits over the near to far range) against the twin's (RayPlans.trace) for the
+// ray through each pixel's centre, as three's camera casts it (the eye, looking at the target with z up, the page's field
+// of view and the canvas's aspect, from the near plane): the largest and the mean gap, and how many pixels were read.
+var shaderVsTwin = function (cam, plan, depth, leaf) {
+	var sub = function (a, b) { return [ a[0] - b[0], a[1] - b[1], a[2] - b[2] ]; };
+	var dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+	var cross = function (a, b) { return [ a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] ]; };
+	var unit = function (a) { var l = Math.sqrt(dot(a, a)); return [ a[0] / l, a[1] / l, a[2] / l ]; };
+	var f = unit(sub(cam.target, cam.position)), r = unit(cross(f, [ 0, 0, 1 ])), u = cross(r, f);
+	var t = Math.tan(FOV_DEGREES * Math.PI / 360), aspect = W / H, range = cam.far - cam.near;
+	var key = function (x, y) { var k = 4 * (y * W + x); return leaf.data[k + 3] > 0 ? leaf.data[k] * 256 + leaf.data[k + 1] : -1; };
+	var worst = 0, sum = 0, n = 0, at = null;
+	for (var y = FLAT; y < H - FLAT; y += STRIDE) for (var x = FLAT; x < W - FLAT; x += STRIDE) {
+		var k0 = key(x, y);
+		if (k0 < 0) continue;
+		var flat = true;
+		for (var dy = -FLAT; dy <= FLAT && flat; dy++) for (var dx = -FLAT; dx <= FLAT; dx++) if (key(x + dx, y + dy) != k0) { flat = false; break; }
+		if (!flat) continue;
+		var nx = (x + 0.5) / W * 2 - 1, ny = 1 - (y + 0.5) / H * 2;
+		var d = unit([0, 1, 2].map(function (c) { return f[c] + nx * t * aspect * r[c] + ny * t * u[c]; }));
+		var o = [0, 1, 2].map(function (c) { return cam.position[c] + d[c] * cam.near / dot(d, f); });
+		var hit = lib.RayPlans.trace(plan, o, d);
+		if (hit == null) continue;
+		var twin = dot(sub([0, 1, 2].map(function (c) { return o[c] + hit.t * d[c]; }), cam.position), f);
+		var p = 4 * (y * W + x), shader = cam.near + range * (depth.data[p] * 65536 + depth.data[p + 1] * 256 + depth.data[p + 2]) / 16777215;
+		var gap = Math.abs(shader - twin);
+		sum += gap; n++;
+		if (gap > worst) { worst = gap; at = [ x, y ]; }
+	}
+	return { worst : worst, mean : n > 0 ? sum / n : 0, n : n, at : at };
+};
+
 describe('the ray view draws the built part\'s pixels from the operands\' formulas (#650)', function () {
 	this.timeout(budget(600000));
 
@@ -137,6 +178,11 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 			r.part.should.be.above(15000);
 			(r.differing / r.part).should.be.belowOrEqual(LIMIT);
 			r.offEdge.should.equal(0, 'pixels off the edges (x, y, why, the built part\'s depth, the rays\'): ' + r.off.join('; '));
+			// the shader, in float32, against the twin, in float64, ray for ray
+			var g = shaderVsTwin(cam, plan, await image('rays', 'depth'), await image('rays', 'leaf'));
+			console.log('      the shader\'s depth against the twin\'s at ' + g.n + ' pixels off the edges: largest ' + g.worst.toFixed(5) + ' mm (at ' + g.at + '), mean ' + g.mean.toFixed(5) + ' mm');
+			g.n.should.be.above(1000, 'enough pixels are read');
+			g.worst.should.be.belowOrEqual(SHADER_GAP, 'the shader\'s float32 first crossing is the twin\'s within ' + SHADER_GAP + ' mm');
 		});
 	});
 
@@ -162,5 +208,29 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		(await count()).should.equal(after, 'the canvas still draws the program before, with its numbers');
 		(await page.value('window.rays.drawn()')).should.be.true('the new program is drawn once compiled');
 		(await page.value('window.rays.updateNow(' + JSON.stringify(rawOf(other)) + ')')).current.should.be.true('and it is the one on the canvas');
+	});
+
+	it('a plan whose shader does not compile is never drawn: drawn() is false, the failure has the driver\'s words, and the picture before stays @slow', async function () {
+		var good = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 });
+		(await page.value('window.rays.update(' + JSON.stringify(rawOf(good)) + ')')).drawn.should.be.true();
+		var count = async function () { var im = await image('rays', 'depth'), c = 0; for (var i = 3; i < im.data.length; i += 4) if (im.data[i] > 0) c++; return c; };
+		var before = await count();
+		before.should.be.above(10000);
+		var broken = rawOf(good);
+		broken.key = 'broken ' + Date.now();
+		broken.glsl = broken.glsl.replace('void rayTrace( vec3 o, vec3 d ) {', 'void rayTrace( vec3 o, vec3 d ) { this is not GLSL;');
+		var u = await page.value('window.rays.update(' + JSON.stringify(broken) + ')');
+		console.log('      the broken plan: drawn ' + u.drawn + ', current ' + u.current + ', failure "' + String(u.failure).split('\n')[0].slice(0, 120) + '"');
+		u.cost.should.equal('program');
+		u.drawn.should.be.false('a program that did not compile is not drawn');
+		u.current.should.be.false();
+		should(u.failure).be.a.String();
+		u.failure.length.should.be.above(0);
+		(await count()).should.equal(before, 'the picture before stays');
+		// given again, the same broken plan fails at once, and the good one draws again
+		var again = await page.value('window.rays.update(' + JSON.stringify(broken) + ')');
+		again.drawn.should.be.false(); should(again.failure).equal(u.failure);
+		var back = await page.value('window.rays.update(' + JSON.stringify(rawOf(good)) + ')');
+		back.drawn.should.be.true(); should(back.failure).equal(null);
 	});
 });

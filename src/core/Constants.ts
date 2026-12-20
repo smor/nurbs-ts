@@ -96,3 +96,11 @@ export const RAY_HAIR_REL = 2e-5;
 
 /** RayPlans: two outline points closer than this, in mm, are one: the same test as the exact profile's (`Model.outlineProfile`), so a side of no length is named as the exact part names it. */
 export const RAY_SAME_POINT = 1e-12;
+
+/**
+ * RayPlans and `Canonical.hits` (#650): how far past a face's rim a crossing is still taken, as a share of the rim's own
+ * measure (a side's length, a prism's height, a disc's radius). The shader computes in float32 (6e-8 of a number): a ray
+ * through the rim between two faces could otherwise miss both and leave a pinhole. A crossing taken past a rim changes
+ * nothing, as the part's expression is read between crossings, never on one.
+ */
+export const RAY_RIM = 1e-5;

@@ -1,4 +1,4 @@
-import { RAY_PARALLEL, RAY_QUADRATIC_FLAT } from "../core/Constants.js";
+import { RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM } from "../core/Constants.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 
 /**
@@ -462,7 +462,7 @@ function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : num
                 const den = d[0] * ey - d[1] * ex;
                 if (Math.abs( den ) > RAY_PARALLEL) {
                     const t = (wx * ey - wy * ex) / den, u = (wx * d[1] - wy * d[0]) / den, z = o[2] + t * d[2];
-                    if (u >= 0 && u <= 1 && z >= 0 && z <= h) out.push( { t, face : 2 + 2 * i, normal : [ey, -ex, 0] } );
+                    if (u >= -RAY_RIM && u <= 1 + RAY_RIM && z >= -RAY_RIM * h && z <= (1 + RAY_RIM) * h) out.push( { t, face : 2 + 2 * i, normal : [ey, -ex, 0] } );
                 }
                 const chx = g( ofs + 4 ), chy = g( ofs + 5 ), chzx = g( ofs + 6 ), chwy = g( ofs + 7 ), cx = g( ofs + 8 ), cy = g( ofs + 9 ), cr = g( ofs + 10 );
                 if (!(cr > 0)) continue;
@@ -474,7 +474,7 @@ function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : num
                     const qx = o[0] + t * d[0], qy = o[1] + t * d[1], z = o[2] + t * d[2];
                     // on the arc: across its chord from its centre (the arc turns less than half a circle, `insidePacked`)
                     const sq = (chzx - chx) * (qy - chy) - (chwy - chy) * (qx - chx), sc = (chzx - chx) * (cy - chy) - (chwy - chy) * (cx - chx);
-                    if (z >= 0 && z <= h && sq * sc < 0) out.push( { t, face : 3 + 2 * i, normal : [qx - cx, qy - cy, 0] } );
+                    if (z >= -RAY_RIM * h && z <= (1 + RAY_RIM) * h && sq * sc < 0) out.push( { t, face : 3 + 2 * i, normal : [qx - cx, qy - cy, 0] } );
                 }
             }
             return;
@@ -487,10 +487,16 @@ function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : num
 // With k the slope of the radius and w the radius at the ray's origin's height, the side is
 // |o.xy + t d.xy|^2 = (w + k t d.z)^2: a t^2 + 2 b t + c = 0 with a = |d.xy|^2 - k^2 d.z^2, b = o.xy·d.xy - k w d.z,
 // c = |o.xy|^2 - w^2; the roots are kept where the height is on the side and the radius there not negative (a cone's
-// other nappe). The roots are taken as (-b ± sqrt(b^2 - a c)) / a, in the form of the reduced discriminant.
+// other nappe). The roots are taken as (-b ± sqrt(b^2 - a c)) / a, in the form of the reduced discriminant. The side is
+// solved from the ray's point nearest the axis, p = o + s d, not from o: there c is the squared distance of the ray to the
+// axis less w^2, of the size of the radius, where from a far origin it is the difference of two large squares, whose
+// cancellation loses the hit's digits in float32 (E. Haines, J. Günther, T. Akenine-Möller, "Precision improvements for
+// ray/sphere intersection", Ray Tracing Gems, ch. 7, 2019).
 function round( r0 : number, r1 : number, h : number, o : Triple, d : Triple, out : Array<CanonicalHit> ) : void {
-    const k = (r1 - r0) / h, w = r0 + k * o[2];
-    const a = d[0] * d[0] + d[1] * d[1] - k * k * d[2] * d[2], b = o[0] * d[0] + o[1] * d[1] - k * w * d[2], c = o[0] * o[0] + o[1] * o[1] - w * w;
+    const dd = d[0] * d[0] + d[1] * d[1], s0 = dd > RAY_PARALLEL ? -(o[0] * d[0] + o[1] * d[1]) / dd : 0;
+    const p : Triple = [o[0] + s0 * d[0], o[1] + s0 * d[1], o[2] + s0 * d[2]];
+    const k = (r1 - r0) / h, w = r0 + k * p[2];
+    const a = dd - k * k * d[2] * d[2], b = p[0] * d[0] + p[1] * d[1] - k * w * d[2], c = p[0] * p[0] + p[1] * p[1] - w * w;
     for (let s = 0; s < 2; s++) {
         let t : number;
         if (Math.abs( a ) > RAY_QUADRATIC_FLAT) {
@@ -501,13 +507,13 @@ function round( r0 : number, r1 : number, h : number, o : Triple, d : Triple, ou
             if (s == 1 || Math.abs( b ) < RAY_PARALLEL) break;
             t = -c / (2 * b);
         }
-        const qx = o[0] + t * d[0], qy = o[1] + t * d[1], qz = o[2] + t * d[2], rz = r0 + k * qz;
-        if (qz >= 0 && qz <= h && rz >= 0) out.push( { t, face : 0, normal : [qx, qy, -k * rz] } );
+        const qx = p[0] + t * d[0], qy = p[1] + t * d[1], qz = p[2] + t * d[2], rz = r0 + k * qz;
+        if (qz >= -RAY_RIM * h && qz <= (1 + RAY_RIM) * h && rz >= 0) out.push( { t : t + s0, face : 0, normal : [qx, qy, -k * rz] } );
     }
     if (Math.abs( d[2] ) > RAY_PARALLEL) for (let s = 0; s < 2; s++) {
         const z = s == 0 ? 0 : h, r = s == 0 ? r0 : r1, t = (z - o[2]) / d[2];
         const qx = o[0] + t * d[0], qy = o[1] + t * d[1];
-        if (qx * qx + qy * qy <= r * r) out.push( { t, face : 1 + s, normal : [0, 0, 1] } );
+        if (qx * qx + qy * qy <= r * r * (1 + RAY_RIM) * (1 + RAY_RIM)) out.push( { t, face : 1 + s, normal : [0, 0, 1] } );
     }
 }
 

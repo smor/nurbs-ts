@@ -37,7 +37,9 @@ menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). 
 
 Phase 2 (`phases/02-first-rays/02-CONTEXT.md`, `02-01-PLAN.md`, `02-02-PLAN.md`) is split in two stacked PRs: 02-01, the
 kernel's ray plans (`RayPlans`, `Canonical.hits`) with their TypeScript twin and the drawing package's `createRayView`,
-nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks.
+nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. A fresh reviewer's blocking findings on 02-01
+are fixed in a second commit: a shader that fails to compile is never drawn (`RayView.failure()`), and the shader's
+float32 depth is held to the twin's ray for ray (0.00005 mm measured, budget 0.001 mm).
 
 Progress: 1 of 8 phases built (PR open), phase 2 half built, 0 merged [█▌░░░░░░░░] 18%
 
