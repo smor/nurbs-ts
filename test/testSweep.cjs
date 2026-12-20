@@ -136,7 +136,7 @@ describe("verb.recipes.SweptObjectsRecipe", function(){
 		calm.mesh.selfIntersections().pairs.should.be.equal(0);
 	});
 
-	it('keeps a sweep from folding by narrowing the section only where a bend is too tight for it', function(){
+	it('keeps a sweep from folding by narrowing the section only where a bend is too tight for it @slow', function(){
 		this.timeout(60000);
 		[{ wave : 12, waves : 4 }, { wave : 12, waves : 8 }, { width : 14, radius : 15 }, { radius : 15, wave : 6, waves : 5, width : 8, height : 5 }].forEach(function(p){
 			var o = lib.SweptObjectsRecipe.twistedRing(Object.assign({ divsU : 200, divsV : 32 }, p));

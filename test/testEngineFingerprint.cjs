@@ -160,7 +160,7 @@ describe('the engine sends only the scenes a page lacks (#315)', function () {
 		await notStale(p, DOC(function (d) { d.nodes.w.in.value = 34; }), 'after the edit');
 	});
 
-	it('each way an output can change sends exactly its scenes again: a parameter, an upstream node, its looks, its name, removing it, adding it back', async function () {
+	it('each way an output can change sends exactly its scenes again: a parameter, an upstream node, its looks, its name, removing it, adding it back @slow', async function () {
 		var p = page(new lib.Engine());
 		var docs = [], steps = [];
 		var step = async function (what, doc, want) {
