@@ -50,11 +50,18 @@ export function libraryGraph(root = 'src') {
 	const files = existsSync(root) ? readdirSync(root, { recursive : true }).map(f => posix(path.join(root, f))).filter(f => /\.tsx?$/.test(f) && !f.endsWith('.d.ts')) : [];
 	const imports = new Map();
 	const names = new Map();
+	const packaged = [];
 	const give = (name, file) => { if (!names.has(name)) names.set(name, new Set()); names.get(name).add(file); };
 	for (const f of files) {
 		const text = readFileSync(f, 'utf8');
 		const pre = ts.preProcessFile(text, true, true);
 		imports.set(f, new Set(pre.importedFiles.map(i => resolveTs(f, i.fileName)).filter(x => x !== null)));
+		// a workspace package imported by src/ ("nurbs-ts/sketch") loads library modules by their dist/ path: those are
+		// edges too, added once every file is known
+		for (const i of pre.importedFiles) {
+			const p = /^(?:@nurbs-ts|nurbs-ts)\/([\w.-]+)/.exec(i.fileName);
+			if (p !== null) packaged.push([ f, p[1] ]);
+		}
 		const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, f.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 		// the names this file imports, and from which file: `export { A as B }` of an imported A gives B for A's file
 		const imported = new Map();
@@ -92,6 +99,11 @@ export function libraryGraph(root = 'src') {
 				else if (clause && ts.isNamespaceExport(clause)) give(clause.name.text, from ?? f);
 			}
 		}
+	}
+	for (const [ f, p ] of packaged) {
+		const kernel = packageKernel(p);
+		// a package that names the library another way may load any module
+		for (const k of kernel ?? files) if (imports.has(k)) imports.get(f).add(k);
 	}
 	return { imports, names };
 }
@@ -174,8 +186,13 @@ export function specReach(spec) {
 			const rel = posix(path.relative('.', abs));
 			const d = /^dist\/(.*)\.js$/.exec(rel);
 			if (rel === 'dist/index.js') {
-				const v = new RegExp('\\b(?:var|let|const)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*' + m[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).exec(text);
-				if (v !== null) libs.push(v[1]);
+				// only `var lib = require(…)` (or `….default`, the namespaces' object) or `var { A, B } = require(…)`, ended
+				// there, is read: the result indexed, called
+				// on, assigned later, awaited or returned could reach a name built at run time
+				const before = /\b(?:var|let|const)\s+([A-Za-z_$][\w$]*|\{[^}]*\})\s*=\s*$/.exec(text.slice(0, m.index));
+				const after = /^(\.default)?\s*(;|,|\n|$)/.test(text.slice(m.index + m[0].length));
+				if (before === null || !after || !m[0].startsWith('require')) undecided(file, `loads the library other than by \`var lib = require(…)\``);
+				else if (!before[1].startsWith('{')) libs.push(before[1]);
 			}
 			else if (d !== null) out.direct.add(`src/${d[1]}.ts`);
 			else if (/\.json$/.test(rel)) continue;

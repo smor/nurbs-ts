@@ -90,15 +90,20 @@ How a spec's reach is read (#567, `scripts/spec-reach.mjs`). Text is searched, n
 selects a spec: one spec too many, never one too few. A spec reaches every module of `src/`, and runs for any change
 there, when its code is not all on the page or a name could be built at run time: it (or a helper it requires) loads a
 path that is not a literal, uses `child_process`, `worker_threads`, `vm` or `esbuild`, names the package as
-`nurbs-ts/…`, writes `src`, `dist` or `build` as a path segment in a string, or uses the library object other than as
-`lib.Name` (`lib[…]`, `lib.ns[…]`, or `lib` passed along). On 2026-12-20, 64 of the 127 specs are such, so a change to
-a leaf module such as `src/geom/EllipseArc.ts` runs 65 specs, and one to `src/core/Jitter.ts`, which 80 modules import,
-runs 124. A spec reaches the editor files it names ('editor/x.ts', or `path.join(…, 'editor', 'x.ts')`) and every input
+`nurbs-ts/…`, writes `src`, `dist` or `build` as a path segment in a string, loads `dist/index.js` other than by
+`var lib = require(…)` (or `….default`, or `var { A, B } = require(…)`), or uses the library object other than as
+`lib.Name` (`lib[…]`, `lib.ns[…]`, or `lib` passed along). A src/ file that imports a workspace package (`nurbs-ts/sketch`)
+imports the library modules the package loads by their `dist/` path. On 2026-12-20, 67 of the 127 specs are undecided,
+so a change to a leaf module such as `src/geom/EllipseArc.ts` runs 68 specs, and one to `src/core/Jitter.ts`, which 80
+modules import, runs 124. A spec reaches the editor files it names ('editor/x.ts', or `path.join(…, 'editor', 'x.ts')`) and every input
 of their bundles; one that names the editor otherwise (a folder, the app's name) or loads code another way, as above
 but esbuild, reaches every editor file. A change to `editor/values.ts` runs 48 specs.
 
 Limits of that reading: a spec that keeps a namespace in a variable of its own (`var geom = lib.geom`) and indexes it
-(`geom[name]`) is not seen as dynamic. The specs that bundle or run scripts (the 64 above) could be narrowed further
+(`geom[name]`), or passes `lib.geom` along, is not seen as dynamic. A helper's static `import … from` (in an `.mjs`
+helper) is not followed, only `require(…)` and `import(…)`. An apostrophe earlier on a line (`/* it's */`) can hide a
+string from the search. The editor's entries are bundled with esbuild for the browser; an entry that fails to bundle
+(today `editor/main.tsx` and `editor/components.ts`) makes its specs reach every editor file. The specs that bundle or run scripts (the 64 above) could be narrowed further
 by reading their bundles' metafiles too.
 
 A limit: a doc counts as read by a spec only when the spec writes its whole path from the repository's root in quotes.

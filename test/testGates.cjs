@@ -420,6 +420,40 @@ describe("Gates: the two test levels", function(){
 			picked().specs.should.eql([ 'testDynamic.cjs', 'testHelper.cjs', 'testPasses.cjs', 'testScripts.cjs', 'testUsesMid.cjs' ]);
 		});
 
+		it('the library loaded other than by `var lib = require(…)` makes a spec run for any module: indexed at once, assigned later, imported', function(){
+			write(dir, 'test/testIndexed.cjs', "it('indexed', function(){ require('../dist/index.js')['Mid' + 'Curve']; });\n");
+			write(dir, 'test/testLater.cjs', "var lib;\nbefore(function(){ lib = require('../dist/index.js'); });\nit('later', function(){ lib['Mid' + 'Curve']; });\n");
+			write(dir, 'test/testImported.cjs', "it('imported', async function(){ const lib = await import('../dist/index.js'); lib.geom; });\n");
+			write(dir, 'test/testDefault.cjs', "var verb = require('../dist/index.js').default;\nit('default', function(){ verb.geom.Other; });\n");
+			// on the base, so that only the module changes
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'more specs');
+			git(dir, 'branch', '-f', 'main');
+			change('src/core/Leaf.ts');
+			var p = picked();
+			p.kind.should.equal('src');
+			var specs = p.specs;
+			[ 'testIndexed.cjs', 'testLater.cjs', 'testImported.cjs' ].forEach(function(s){ specs.should.containEql(s); });
+			// `.default` is read like the library object: it names only Other, which does not import Leaf
+			specs.should.not.containEql('testDefault.cjs');
+		});
+
+		it('a module that src/ reaches only through a workspace package picks the specs that use the importing module', function(){
+			write(dir, 'packages/kit/package.json', '{ "name" : "@nurbs-ts/kit" }\n');
+			write(dir, 'packages/kit/src/index.ts', 'import { far } from "../../../dist/core/Far.js";\nexport const kit = far;\n');
+			write(dir, 'src/core/Far.ts', 'export const far = 1;\n');
+			write(dir, 'src/model/UsesKit.ts', 'import { kit } from "nurbs-ts/kit";\nexport class KitModel { k = kit; }\n');
+			write(dir, 'test/testKitModel.cjs', "var lib = require('../dist/index.js');\nit('kit', function(){ lib.KitModel; });\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'a package between');
+			git(dir, 'branch', '-f', 'main');
+			change('src/core/Far.ts');
+			var p = picked();
+			p.kind.should.equal('src');
+			p.specs.should.containEql('testKitModel.cjs');
+			p.specs.should.not.containEql('testUsesMid.cjs');
+		});
+
 		it('src/index.ts and a deleted module still pick every spec', function(){
 			change('src/index.ts');
 			picked().kind.should.equal('everything (src/index.ts)');
