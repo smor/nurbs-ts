@@ -15,8 +15,16 @@
 //     manifests, or by their sources naming it in any form), and every spec that names "@nurbs-ts/<p>" or one of those
 //     dependents; but every spec when the library's src/ names <p> or one of those dependents, since a library spec
 //     then reaches it through dist/ without naming it;
-//   - anything else (src/**, scripts/**, test/support/**, package.json, the lock file, a tsconfig, an unknown file):
-//     every spec. An unknown file means "run everything", never "run nothing"; so does a change with no file at all.
+//   - a library module src/**/X.ts (#567): the specs that reach it, through the names they use from dist/ and src/'s
+//     import graph, and every spec whose reach cannot be decided (scripts/spec-reach.mjs says how, and when it errs
+//     toward running a spec). src/index.ts, a deleted module or a src/ file that is not a module: every spec;
+//   - an editor file that a spec's esbuild bundle includes (#567): the specs whose bundles include it (esbuild's
+//     metafile), and those that reach the editor without naming the files (scripts/spec-reach.mjs). An editor file in no
+//     bundle (editor/dev.mjs, editor/build.mjs): every spec;
+//   - anything else (scripts/**, test/support/**, package.json, the lock file, a tsconfig, .mocharc.cjs, an unknown
+//     file): every spec. An unknown file means "run everything", never "run nothing"; so does a change with no file at
+//     all.
+// `--list` names, for each spec chosen without "everything", the changed file that pulled it in.
 // The specs of all the changed files run together.
 //
 // Which @slow tests a change pulls in is read from the files, so it stays repeatable and needs no table to maintain:
@@ -50,6 +58,7 @@ import path from 'node:path';
 // what counts as docs is shared with the check page (#364), which builds no parts for a docs-only change
 import { isDoc } from './docs-only.mjs';
 import { runWatched } from './mocha-watchdog.mjs';
+import { editorInputs, importers, libraryGraph, specReach } from './spec-reach.mjs';
 import { specFiles } from './specs.mjs';
 
 const args = process.argv.slice(2);
@@ -107,6 +116,17 @@ function withDependents(p) {
 	return [ ...out ];
 }
 
+// what the specs reach under src/ and editor/ (#567), read only when a change needs it
+const once = fn => { let v; return () => (v ??= fn()); };
+const library = once(() => libraryGraph());
+const reaches = new Map();
+const reach = s => { if (!reaches.has(s)) reaches.set(s, specReach(s)); return reaches.get(s); };
+const bundles = new Map();
+const inputs = e => { if (!bundles.has(e)) bundles.set(e, editorInputs(e)); return bundles.get(e); };
+// every editor file some spec's bundle includes
+const bundled = once(() => new Set(specs.flatMap(s => { const e = reach(s).editor; return e instanceof Set ? [ ...e ] : []; })
+	.flatMap(e => [ ...(inputs(e) ?? []) ])));
+
 // the case of one file: its name in the summary, and the specs it needs (null: every spec)
 function caseOf(f) {
 	if (source.has(f)) return { kind : 'spec', specs : [ f ] };
@@ -124,6 +144,20 @@ function caseOf(f) {
 		const own = reached.map(p => path.join('packages', p, 'test') + path.sep);
 		const names = reached.map(p => packages.get(p).name);
 		return { kind : `package ${m[1]}`, specs : specs.filter(s => own.some(d => s.startsWith(d)) || names.some(n => source.get(s).includes(n))) };
+	}
+	if (/^src\/.*\.tsx?$/.test(f) && f !== 'src/index.ts' && library().imports.has(f)) {
+		const reached = importers(library(), f);
+		const words = [ ...library().names ].filter(([ , from ]) => [ ...from ].some(m => reached.has(m))).map(([ n ]) => n);
+		return { kind : 'src', specs : specs.filter(s => {
+			const r = reach(s);
+			return r.every !== null || [ ...r.direct ].some(d => reached.has(d)) || words.some(w => r.words.has(w));
+		}) };
+	}
+	if (f.startsWith('editor/') && bundled().has(f)) {
+		return { kind : 'editor', specs : specs.filter(s => {
+			const e = reach(s).editor;
+			return e === 'all' || (e !== null && [ ...e ].some(x => inputs(x) === null || inputs(x).has(f)));
+		}) };
 	}
 	return { kind : 'everything', specs : null, why : f };
 }
@@ -169,6 +203,8 @@ console.log(`gate:fast: ${named.length} files changed since ${onto} (${base.slic
 console.log(`gate:fast: untagged tests, ${untagged}${everything !== null ? '' : `: ${names(picked)}`}`);
 console.log(`gate:fast: @slow tests of ${slowSpecs.length} spec files: ${names(slowSpecs)}`);
 console.log(`gate:fast: editor type check: ${editorTypes ? `yes (${editorFiles.length} file${editorFiles.length === 1 ? '' : 's'} under editor/)` : 'no (nothing under editor/ changed)'}`);
+// the changed file that pulled each chosen spec in (the first, in path order)
+if (everything === null) for (const s of picked) console.log(`gate:fast:   ${path.basename(s)} <- ${named[cases.findIndex(c => c.specs.includes(s))]}`);
 if (listOnly) process.exit(0);
 
 const mocha = path.join('node_modules', '.bin', 'mocha');

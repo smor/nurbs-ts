@@ -302,7 +302,8 @@ describe("Gates: the two test levels", function(){
 			picked().kind.should.equal('everything (packages/constraints/src/index.ts: src/ imports @nurbs-ts/sketch)');
 		});
 
-		[ 'src/core/Vec.ts', 'package.json', 'scripts/new-thing.mjs', 'test/support/hooks.cjs', 'tsconfig.json', 'odd.file' ].forEach(function(f){
+		// src/core/Vec.ts left this list with #567: a library module now picks the specs that reach it (tested below)
+		[ 'src/index.ts', 'package.json', 'scripts/new-thing.mjs', 'test/support/hooks.cjs', 'tsconfig.json', 'odd.file' ].forEach(function(f){
 			it('a change to ' + f + ' picks every spec', function(){
 				write(dir, f, '// changed\n');
 				picked().should.eql({ kind : 'everything (' + f + ')', specs : ALL });
@@ -343,6 +344,165 @@ describe("Gates: the two test levels", function(){
 
 		it('no change at all picks every spec', function(){
 			picked().should.eql({ kind : 'everything (no change)', specs : ALL });
+		});
+	});
+
+	// #567: a library module picks the specs that reach it through src/'s import graph and the names they use, and an
+	// editor file the specs whose esbuild bundles include it; a spec whose reach cannot be decided always runs
+	describe('gate-fast picks the specs that reach a changed module of src/ or editor/', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', '{ "name" : "t" }\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			// Leaf <- Mid <- index; Other <- index, re-exported under another name and as a namespace key
+			write(dir, 'src/core/Leaf.ts', 'export function leafThing() { return 1; }\n');
+			write(dir, 'src/geom/Mid.ts', 'import { leafThing } from "../core/Leaf.js";\nexport class MidCurve { n = leafThing(); }\n');
+			write(dir, 'src/geom/Other.ts', 'export class OtherCurve {}\n');
+			write(dir, 'src/index.ts', 'import { MidCurve } from "./geom/Mid.js";\nimport { OtherCurve } from "./geom/Other.js";\n' +
+				'export { MidCurve, OtherCurve as RenamedCurve };\nexport const geom = { MidCurve, Other : OtherCurve };\n');
+			write(dir, 'test/support/mid.cjs', "var lib = require('../../dist/index.js');\nmodule.exports = function(){ return new lib.MidCurve(); };\n");
+			write(dir, 'test/support/takes.cjs', 'module.exports = function(lib){ return lib; };\n');
+			write(dir, 'test/testUsesMid.cjs', "var lib = require('../dist/index.js');\nit('mid', function(){ new lib.geom.MidCurve(); });\n");
+			write(dir, 'test/testUsesOther.cjs', "var lib = require('../dist/index.js');\nit('other', function(){ new lib.RenamedCurve(); lib.geom.Other; });\n");
+			write(dir, 'test/testDirect.cjs', "var leaf = require('../dist/core/Leaf.js');\nit('leaf', function(){ leaf.leafThing(); });\n");
+			write(dir, 'test/testDynamic.cjs', "var lib = require('../dist/index.js');\nit('dynamic', function(){ lib['Mid' + 'Curve']; });\n");
+			write(dir, 'test/testPasses.cjs', "var lib = require('../dist/index.js');\nvar takes = require('./support/takes.cjs');\nit('passes', function(){ takes(lib); });\n");
+			write(dir, 'test/testScripts.cjs', "var cp = require('child_process');\nit('runs a script', function(){ cp; });\n");
+			write(dir, 'test/testHelper.cjs', "var mid = require('./support/mid.cjs');\nit('helper', function(){ mid(); });\n");
+			write(dir, 'test/testPlain.cjs', "it('adds numbers', function(){});\n");
+			// editor: main.tsx bundles values.ts; alone.ts is bundled alone; dev.mjs is in no bundle
+			write(dir, 'editor/values.ts', 'export const v = 1;\n');
+			write(dir, 'editor/main.tsx', 'import { v } from "./values";\nexport const m = v + 1;\n');
+			write(dir, 'editor/alone.ts', 'export const a = 1;\n');
+			write(dir, 'editor/dev.mjs', 'export const d = 1;\n');
+			write(dir, 'test/testEdAlone.cjs', "var entry = 'editor/alone.ts';\nit('alone', function(){});\n");
+			write(dir, 'test/testEdMain.cjs', "var path = require('path');\nvar entry = path.join(__dirname, '..', 'editor', 'main.tsx');\nit('main', function(){});\n");
+			write(dir, 'test/testEdApp.cjs', "var app = { app : 'editor' };\nit('the app', function(){});\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		// the case line, its specs, and the changed file named under it beside each spec
+		var listed = function(cwd, onto){
+			var r = node(cwd, 'gate-fast.mjs', [ '--onto', onto, '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			var m = /^gate:fast: untagged tests, (.+?): (\d+) specs?(?:: (.*))?$/m.exec(r.stdout);
+			should.exist(m, r.stdout);
+			var by = {};
+			r.stdout.replace(/^gate:fast: {3}(\S+) <- (\S+)$/mg, function(_, s, f){ by[s] = f; });
+			var specs = m[3] === undefined || m[3] === 'none' ? [] : m[3].split(' ');
+			if (m[1].indexOf('everything') !== 0) specs.length.should.equal(Number(m[2]));
+			return { kind : m[1], count : Number(m[2]), specs : specs.slice().sort(), by : by };
+		};
+		var picked = function(){ return listed(dir, 'main'); };
+		var change = function(f){ fs.appendFileSync(path.join(dir, f), '// changed\n'); };
+
+		it('a leaf module picks the specs that use it or a module importing it, by name, by dist/ path or through a helper, and those it cannot decide', function(){
+			change('src/core/Leaf.ts');
+			var p = picked();
+			p.kind.should.equal('src');
+			p.specs.should.eql([ 'testDirect.cjs', 'testDynamic.cjs', 'testHelper.cjs', 'testPasses.cjs', 'testScripts.cjs', 'testUsesMid.cjs' ]);
+			Object.keys(p.by).sort().should.eql(p.specs);
+			p.specs.forEach(function(s){ p.by[s].should.equal('src/core/Leaf.ts'); });
+		});
+
+		it('a module re-exported under another name and as a namespace key picks the spec that writes those names, not one that uses its neighbour', function(){
+			change('src/geom/Other.ts');
+			picked().specs.should.eql([ 'testDynamic.cjs', 'testPasses.cjs', 'testScripts.cjs', 'testUsesOther.cjs' ]);
+		});
+
+		it('a dynamic access, the library passed along, or a script run makes a spec run for any module', function(){
+			change('src/geom/Mid.ts');
+			picked().specs.should.eql([ 'testDynamic.cjs', 'testHelper.cjs', 'testPasses.cjs', 'testScripts.cjs', 'testUsesMid.cjs' ]);
+		});
+
+		it('the library loaded other than by `var lib = require(…)` makes a spec run for any module: indexed at once, assigned later, imported', function(){
+			write(dir, 'test/testIndexed.cjs', "it('indexed', function(){ require('../dist/index.js')['Mid' + 'Curve']; });\n");
+			write(dir, 'test/testLater.cjs', "var lib;\nbefore(function(){ lib = require('../dist/index.js'); });\nit('later', function(){ lib['Mid' + 'Curve']; });\n");
+			write(dir, 'test/testImported.cjs', "it('imported', async function(){ const lib = await import('../dist/index.js'); lib.geom; });\n");
+			write(dir, 'test/testDefault.cjs', "var verb = require('../dist/index.js').default;\nit('default', function(){ verb.geom.Other; });\n");
+			// on the base, so that only the module changes
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'more specs');
+			git(dir, 'branch', '-f', 'main');
+			change('src/core/Leaf.ts');
+			var p = picked();
+			p.kind.should.equal('src');
+			var specs = p.specs;
+			[ 'testIndexed.cjs', 'testLater.cjs', 'testImported.cjs' ].forEach(function(s){ specs.should.containEql(s); });
+			// `.default` is read like the library object: it names only Other, which does not import Leaf
+			specs.should.not.containEql('testDefault.cjs');
+		});
+
+		it('a module that src/ reaches only through a workspace package picks the specs that use the importing module', function(){
+			write(dir, 'packages/kit/package.json', '{ "name" : "@nurbs-ts/kit" }\n');
+			write(dir, 'packages/kit/src/index.ts', 'import { far } from "../../../dist/core/Far.js";\nexport const kit = far;\n');
+			write(dir, 'src/core/Far.ts', 'export const far = 1;\n');
+			write(dir, 'src/model/UsesKit.ts', 'import { kit } from "nurbs-ts/kit";\nexport class KitModel { k = kit; }\n');
+			write(dir, 'test/testKitModel.cjs', "var lib = require('../dist/index.js');\nit('kit', function(){ lib.KitModel; });\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'a package between');
+			git(dir, 'branch', '-f', 'main');
+			change('src/core/Far.ts');
+			var p = picked();
+			p.kind.should.equal('src');
+			p.specs.should.containEql('testKitModel.cjs');
+			p.specs.should.not.containEql('testUsesMid.cjs');
+		});
+
+		it('src/index.ts and a deleted module still pick every spec', function(){
+			change('src/index.ts');
+			picked().kind.should.equal('everything (src/index.ts)');
+			git(dir, 'checkout', '-q', '--', '.');
+			fs.rmSync(path.join(dir, 'src/core/Leaf.ts'));
+			picked().kind.should.equal('everything (src/core/Leaf.ts)');
+		});
+
+		it('an editor file picks the specs whose bundles include it and those that name the editor otherwise; one in no bundle picks every spec', function(){
+			change('editor/values.ts');
+			var p = picked();
+			p.kind.should.equal('editor');
+			p.specs.should.eql([ 'testEdApp.cjs', 'testEdMain.cjs', 'testScripts.cjs' ]);
+			p.by['testEdMain.cjs'].should.equal('editor/values.ts');
+			git(dir, 'checkout', '-q', '--', '.');
+			change('editor/alone.ts');
+			picked().specs.should.eql([ 'testEdAlone.cjs', 'testEdApp.cjs', 'testScripts.cjs' ]);
+			git(dir, 'checkout', '-q', '--', '.');
+			change('editor/dev.mjs');
+			picked().kind.should.equal('everything (editor/dev.mjs)');
+		});
+
+		// the same rules on this repository's own sources, specs and editor bundles, in a clone of the committed tree
+		it('on this repository: a leaf module and editor/values.ts pick fewer specs than all, each named with its file; src/index.ts and editor/dev.mjs pick all @slow', function(){
+			var root = path.join(__dirname, '..');
+			var clone = path.join(dir, 'clone');
+			child.execFileSync('git', [ 'clone', '-q', '--shared', root, clone ], { env : env });
+			fs.symlinkSync(path.join(root, 'node_modules'), path.join(clone, 'node_modules'));
+			var all = listed(clone, 'HEAD').count; // no change at all: every spec
+			var list = function(f){
+				fs.appendFileSync(path.join(clone, f), '// changed\n');
+				var p = listed(clone, 'HEAD');
+				child.execFileSync('git', [ 'checkout', '-q', '--', '.' ], { cwd : clone, env : env });
+				return p;
+			};
+			var leaf = list('src/geom/EllipseArc.ts');
+			leaf.kind.should.equal('src');
+			leaf.count.should.be.below(all);
+			leaf.specs.should.containEql('testGeom.cjs');
+			leaf.specs.should.not.containEql('testFillet.cjs');
+			Object.keys(leaf.by).length.should.equal(leaf.count);
+			Object.keys(leaf.by).forEach(function(s){ leaf.by[s].should.equal('src/geom/EllipseArc.ts'); });
+			list('src/index.ts').kind.should.equal('everything (src/index.ts)');
+			var values = list('editor/values.ts');
+			values.kind.should.equal('editor');
+			values.count.should.be.below(all);
+			values.specs.should.containEql('testEditorValues.cjs');
+			values.specs.should.not.containEql('testFillet.cjs');
+			list('editor/dev.mjs').kind.should.equal('everything (editor/dev.mjs)');
 		});
 	});
 
