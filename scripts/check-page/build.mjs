@@ -145,7 +145,7 @@ export async function configuratorUi() {
  * `live` is a document inside the repository (`path[:output]`, its first output when none is named), whose preview the
  * page draws in the browser: this build's library and the drawing adapter are bundled into the band's script
  * (preview-page.mjs, its import of the library pointed at `<root>/dist/index.js`). A document whose tree has no GPU
- * preview is refused, with the tree's reason. No mesh is stored.
+ * preview is refused, with the tree's or the preview plan's reason. No mesh is stored.
  * @param {{ root: string, pictures?: string | null, live?: string | null }} o
  */
 export async function previewBand({ root, pictures = null, live = null }) {
@@ -182,6 +182,9 @@ export async function previewBand({ root, pictures = null, live = null }) {
 		if (!existsSync(index)) throw new Error(`refused: ${root} has no build (dist/index.js): run npm run build there`);
 		const lib = await import(pathToFileURL(index).href), tree = new lib.Graph().previewTree(doc, { output });
 		if (tree.unsupported != null) throw new Error(`refused: ${file} (${output}) has no GPU preview: ${tree.unsupported}`);
+		// a tree the ray view draws may still hold a leaf the GPU preview has no mesh for (a pipe, a sketched extrusion: #650)
+		const plan = lib.PreviewPlans.plan(tree, { tolerance: 0.01 });
+		if (plan.unsupported != null) throw new Error(`refused: ${file} (${output}) has no GPU preview: ${plan.unsupported}`);
 		data.live = { file, name: doc.meta && doc.meta.name || file, output, doc, commit: commitOf(root) };
 	}
 	if (pictures !== null || live !== null) script = await previewScript(root);

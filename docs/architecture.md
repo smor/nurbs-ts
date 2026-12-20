@@ -290,9 +290,29 @@ skipped (`RAY_SEGMENT_MARGIN`). Turned sketches (`profile/revolve`, the `lathe` 
 catalogue's revolutions (cylinder, cone, rounded cone, ogive, sphere and its caps, zones and sectors, spheroid, capsule,
 paraboloid, lens, torus, tubes, eggs) use it. A lathe of less than a full turn keeps the mesh.
 
+A **pipe** (`CanonicalTube`, plan 03-03) is a canal surface: the points within its radius r of its rail (the curve
+through the feature's points), cut square at the rail's ends. The rail is packed as cubic Bezier segments (each with a
+bounding sphere), halved until each turns at most `TUBE_TURN` (an eighth of a turn: a rail through four points far
+apart is one cubic, whose foot was otherwise found 1.4 mm too far, and the march passed the wall), and the distance to it is found per segment (`TUBE_SEEDS` seeds, then `TUBE_NEWTON` Newton steps on the
+foot's equation), skipping the segments whose sphere is further than the best foot so far. There is no closed form for a
+ray's crossings, so the ray is marched by sphere tracing (Hart, "Sphere tracing: a geometric method for the antialiased
+ray tracing of implicit surfaces", The Visual Computer, 1996) on g = |q - foot(q)| - r, which is 1-Lipschitz: a step of
+|g| never passes the surface. A step is at least `TUBE_FLOOR` r (and the ray's span inside the segments' spheres over
+`TUBE_STEPS`), so a ray running along the wall still ends; a step whose ends differ in sign is halved `TUBE_BISECT`
+times. A crossing whose foot is a rail's end belongs to its cap, which is crossed as its plane within the disk. Faces:
+"tube", "start cap", "end cap". The pipe is the ideal one; the built pipe is a swept surface fitted to it within
+Sweep's 1e-3 mm. Limits: the volume is pi r^2 L only while the rail's radius of curvature stays above r (a rail that
+bends tighter folds the pipe into itself, and the formula's pipe is the union of the disks, not the kernel's surface);
+the march costs about 0.3 to 2.7 ms a ray in the TypeScript twin on the samples, and on Metal the helix tube and the vine
+column take 110 to 180 ms a frame (each step searches the rail's foot).
+`testRayShapes.cjs` holds the five sample pipes and two of its own (straight, and bent through four points) to the
+built pipe: membership outside 1e-3 mm of its boundary, every crossing flipping the membership, the first point within
+0.05 mm on the face of that name, and the volume within 0.2 % of pi r^2 L; `testRayDraw.cjs` draws the art nouveau vase
+and the helix tube.
+
 Limits: a twisted or tapered extrusion, a curve of degree above 3, a part turn, the catalogue's ellipsoid, lofted vase and
-bent pipe, and pipes (the art nouveau vase's handle, the vine column's vines, the fern sprout's frond, the tulip lamp's
-stem, the helix frames' tube: 5 of the menu's 97 parts, `testRaysCoverage.cjs`) have no formula yet, and keep the mesh. These shapes have no display mesh, so the
+bent pipe and sweeps have no formula yet, and keep the mesh; the rays draw all 97 of the menu's parts
+(`testRaysCoverage.cjs`). These shapes have no display mesh, so the
 GPU preview of a drag refuses them with the words it had before (`ModelPreviewLeaf.meshless`). A plan whose numbers pass
 the device's uniform vectors (`maxVectors`) is refused (WebGL 2's least is 224; SwiftShader gives 4096); reading them
 from a data texture is a later slice. `testRayShapes.cjs` holds each new shape's membership to the exact faces
@@ -331,8 +351,8 @@ pieces ("base.+z#2") is named without its piece; a camera inside the part sees n
 thinner than the hair left between two operands (a cut 0.01 mm short of a face, seen from 1,000 mm) is taken as their
 shared face, as float32 cannot tell it from one (the same plate is drawn from 100 mm); a part's numbers must fit
 the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
-keeps the nearest 128 crossings of its operands (`RAY_MAX_HITS`), and a part with more is still drawn; pipes have no formula yet (slice 3 drew extrusions,
-revolutions, polyhedra and sketches). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
+keeps the nearest 128 crossings of its operands (`RAY_MAX_HITS`), and a part with more is still drawn; sweeps have no formula yet (slice 3 drew extrusions,
+revolutions, polyhedra, sketches and pipes). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
 the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
 (no watchdog on the first picture's time yet).
 

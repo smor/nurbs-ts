@@ -424,6 +424,152 @@ describe('rays within 1e-4 of level on a revolution (#650)', function () {
 	});
 });
 
+// Pipes (plan 03-03): a circle swept along a rail (a curve through the feature's points), drawn by rays as a canal
+// surface: sphere tracing on the distance to the rail less the radius, the rail's foot found per Bezier segment
+// (CanonicalTube). The five pipes of the Samples menu, and a straight and a bent one. The built pipe is a swept surface
+// fitted to the ideal one within Sweep's 1e-3 mm (its default tolerance), so points nearer the built boundary than FIT
+// are not counted; a crossing, the first point and the volume are held as for every other shape.
+describe('a pipe by rays is the pipe the kernel builds (#650)', function () {
+	this.timeout(budget(600000));
+
+	var FIT = 1e-3;
+	var typed = function (file, output, leaf) {
+		var m = lib.Graph.compileTyped(fixture(file), { output : output }).model;
+		return Object.assign({}, m, { output : leaf });
+	};
+	var pipe = function (through, radius) { return { version : 1, features : { p : { type : 'pipe', through : through, radius : radius } }, output : 'p' }; };
+	var PIPES = [
+		{ name : 'the art nouveau vase\'s handle', doc : typed('editor/samples/art-nouveau-vase.graph.json', 'vase', 'handle') },
+		{ name : 'the vine column\'s first vine', doc : typed('editor/samples/vine-column.graph.json', 'column', 'v1') },
+		// (its tip curls tighter than the others' bends: 200 x 200 rays read it 0.18 % over, 400 x 400 0.06 %)
+		{ name : 'the fern sprout\'s frond (a flat spiral)', doc : typed('editor/samples/fern-sprout.graph.json', 'sprout', 'frond'), rays : 400 },
+		{ name : 'the tulip lamp\'s stem', doc : typed('editor/samples/tulip-lamp.graph.json', 'lamp', 'stem') },
+		{ name : 'the helix tube (61 segments)', doc : typed('editor/samples/helix-frames.graph.json', 'tube', 'tube') },
+		{ name : 'a straight pipe through two points', doc : pipe([[0, 0, 0], [30, 10, 20]], 4) },
+		{ name : 'a pipe bent through four points', doc : pipe([[0, 0, 0], [20, 0, 10], [30, 15, 30], [10, 30, 40]], 3) },
+	];
+	var leafOf = function (c) {
+		var g = new lib.Graph(), tree = g.previewTree(c.doc);
+		should(tree.unsupported).equal(undefined);
+		tree.leaves.length.should.equal(1);
+		var leaf = tree.leaves[0];
+		leaf.shape.kind.should.equal('tube');
+		var k = lib.Canonical.pack(leaf.shape);
+		return { g : g, tree : tree, leaf : leaf, k : k, inv : lib.Canonical.inverse(lib.Canonical.compose(leaf.matrix, k.frame)) };
+	};
+
+	PIPES.forEach(function (c, ci) {
+		it('on ' + c.name + ', the formula classifies 2,000 points like the exact faces, outside ' + FIT + ' mm of the built boundary @slow', function () {
+			var s = leafOf(c), solid = s.g.evaluate(c.doc, { mesh : { chordal : 0.002 } }).result, v = solid.mesh.vertices, tris = solid.mesh.triangles, bb = boxOf(v);
+			var reference = exactSolid.exact(solid, s.leaf.shape), toFormula = lib.Canonical.inverse(s.leaf.matrix), pts = [];
+			for (var k = 0; k < 1000; k++) pts.push([0, 1, 2].map(function (i) { var w = bb.max[i] - bb.min[i]; return bb.min[i] - 0.2 * w + 1.4 * w * jitter(700 + ci, k, i); }));
+			// near the boundary: a point of the built mesh moved along a drawn direction by 0.003 to 1 mm, either way
+			for (k = 0; k < 1000; k++) {
+				var t = tris[Math.floor(jitter(710 + ci, k, 0) * tris.length)], a = jitter(710 + ci, k, 1), b = jitter(710 + ci, k, 2);
+				if (a + b > 1) { a = 1 - a; b = 1 - b; }
+				var dir = V.normalized([jitter(710 + ci, k, 3) - 0.5, jitter(710 + ci, k, 4) - 0.5, jitter(710 + ci, k, 5) - 0.5]);
+				var step = Math.pow(10, -2.5 + 2.5 * jitter(710 + ci, k, 6)) * (jitter(710 + ci, k, 7) < 0.5 ? -1 : 1);
+				pts.push([0, 1, 2].map(function (i) { var A = v[t[0]][i], B = v[t[1]][i], C = v[t[2]][i]; return A + a * (B - A) + b * (C - A) + step * dir[i]; }));
+			}
+			var counted = 0, inside = 0, wrong = [];
+			pts.forEach(function (p) {
+				var e = reference(p);
+				if (e.distance < FIT) return;
+				counted++;
+				if (e.inside) inside++;
+				if (lib.Canonical.inside(s.leaf.shape, lib.Canonical.apply(toFormula, p)) != e.inside) wrong.push({ p : p, exact : e });
+			});
+			console.log('      ' + c.name + ': ' + s.k.values[0] + ' segments, ' + counted + ' points counted (' + inside + ' inside), ' + wrong.length + ' classified differently');
+			counted.should.be.above(1800);
+			inside.should.be.above(200);
+			(counted - inside).should.be.above(200);
+			wrong.slice(0, 5).should.eql([]);
+		});
+
+		it('on 500 rays through ' + c.name + ', the membership differs either side of every crossing, and they come in and out in turn', function () {
+			var s = leafOf(c), k = s.k, inside = function (p) { return lib.Canonical.insidePacked(k.kind, k.values, 0, p); };
+			var bb = boxOf(s.g.evaluate(c.doc).result.mesh.vertices), eps = 1e-7 * V.dist(bb.min, bb.max), crossings = 0, flips = 0, turns = 0, rays = 0;
+			for (var r = 0; r < 500; r++) {
+				var ray = rayOf(bb, 720 + ci, r), o = lib.Canonical.apply(s.inv, ray.from), d = V.sub(lib.Canonical.apply(s.inv, V.add(ray.from, ray.d)), o), out = [];
+				lib.Canonical.hits(k.kind, k.values, 0, o, d, out);
+				out.sort(function (x, y) { return x.t - y.t; });
+				out.length.should.be.belowOrEqual(lib.Canonical.maxHits(k.kind, k.values, 0));
+				if (out.length > 0) rays++;
+				var was = false;
+				out.forEach(function (h) {
+					crossings++;
+					var at = function (t) { return [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]]; };
+					var after = inside(at(h.t + eps));
+					if (inside(at(h.t - eps)) != after) flips++;
+					if (after != was) turns++;
+					was = after;
+					[0, 1, 2].should.containEql(h.face);
+				});
+				was.should.be.false('the ray ends outside the pipe');
+			}
+			console.log('      ' + c.name + ': ' + rays + ' of 500 rays meet it, ' + crossings + ' crossings, ' + flips + ' with the membership different either side, ' + turns + ' in turn');
+			rays.should.be.above(50);
+			flips.should.equal(crossings);
+			turns.should.equal(crossings);
+		});
+
+		it('on ' + c.name + ', the first point kept along each of 500 rays is the built pipe\'s first crossing within 0.05 mm, on the face of that name @slow', function () {
+			var s = leafOf(c), plan = lib.RayPlans.plan(s.tree, { maxVectors : 100000 });
+			should(plan.unsupported).equal(undefined);
+			var r = s.g.evaluate(c.doc, { mesh : { chordal : 0.002 } }), ex = r.export, verts = ex.mesh.vertices;
+			var byFace = r.result.faces.map(function () { return []; });
+			ex.mesh.triangles.forEach(function (t, k) { byFace[ex.faceOf[k]].push(t); });
+			var faces = byFace.map(function (ts) { return ts.length == 0 ? null : bvhOf(verts, ts); });
+			var bb = ex.mesh.boundingBox(), both = 0, agree = 0, same = 0, worst = 0, far = [];
+			for (var k = 0; k < 500; k++) {
+				var ray = rayOf(bb, 730 + ci, k), te = Infinity, fe = -1;
+				faces.forEach(function (b, f) { if (b == null) return; var t = b.raycast(ray.from, ray.d); if (t < te) { te = t; fe = f; } });
+				var h = lib.RayPlans.trace(plan, ray.from, ray.d), tp = h == null ? Infinity : h.t;
+				if (te == Infinity && tp == Infinity) continue;
+				both++;
+				var gap = Math.abs(te - tp);
+				if (!(gap <= 0.05)) { far.push(gap); continue; }
+				agree++;
+				worst = Math.max(worst, gap);
+				if (plan.faces[h.leaf][h.face] == whole(r.faceNames[fe])) same++;
+			}
+			console.log('      ' + c.name + ': ' + agree + ' of ' + both + ' first crossings within 0.05 mm (largest ' + worst.toFixed(5) + '), ' + same + ' named as the built pipe\'s face, ' + far.length + ' further apart');
+			both.should.be.above(50);
+			far.should.eql([]);
+			same.should.be.aboveOrEqual(agree * 0.99);
+		});
+
+		it('on ' + c.name + ', ' + (c.rays || 200) + ' x ' + (c.rays || 200) + ' rays across its thinnest side measure the volume within 0.2 % of pi r^2 L @slow', function () {
+			var s = leafOf(c), plan = lib.RayPlans.plan(s.tree, { maxVectors : 100000 }), rail = s.leaf.shape.rail, R = s.leaf.shape.radius;
+			// pi r^2 L holds while no disk of the pipe meets another: the rail's least radius of curvature exceeds r (sampled)
+			var u0 = rail.knots[0], u1 = rail.knots[rail.knots.length - 1], least = Infinity;
+			for (var i = 0; i <= 2000; i++) {
+				var D = lib.Eval.rationalCurveDerivatives(rail, u0 + (u1 - u0) * i / 2000, 2), sp = V.norm(D[1]);
+				least = Math.min(least, sp * sp * sp / V.norm(V.cross(D[1], D[2])));
+			}
+			least.should.be.above(R);
+			var M = s.leaf.matrix, det = M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+			var exact = Math.PI * R * R * lib.Analyze.rationalCurveArcLength(rail) * Math.abs(det);
+			// rays along the box's thinnest axis: a flat pipe (the frond's spiral) is then crossed square to its plane, not
+			// along it, where a ray runs along the wall for long stretches; through the cells' centres (the midpoint rule: on
+			// the tulip lamp's thin stem, a point drawn in each cell gave -0.163 %, the centres +0.006 %, -0.002 % at 400 x 400)
+			var bb = boxOf(s.g.evaluate(c.doc).result.mesh.vertices), size = [0, 1, 2].map(function (x) { return bb.max[x] - bb.min[x]; });
+			var cAxis = size.indexOf(Math.min.apply(null, size)), a = (cAxis + 1) % 3, b = (cAxis + 2) % 3, N = c.rays || 200, sum = 0, dir = [0, 0, 0];
+			dir[cAxis] = 1;
+			for (i = 0; i < N; i++) for (var j = 0; j < N; j++) {
+				var o = [0, 0, 0];
+				o[a] = bb.min[a] + size[a] * (i + 0.5) / N;
+				o[b] = bb.min[b] + size[b] * (j + 0.5) / N;
+				o[cAxis] = bb.min[cAxis] - 1;
+				sum += lib.RayPlans.length(plan, o, dir);
+			}
+			var volume = sum * (size[a] / N) * (size[b] / N), off = volume / exact - 1;
+			console.log('      ' + c.name + ': ' + volume.toFixed(3) + ' mm3 by rays, ' + exact.toFixed(3) + ' = pi r^2 L, ' + (100 * off).toFixed(4) + ' % (least radius of curvature ' + least.toFixed(2) + ', r ' + R + ')');
+			Math.abs(off).should.be.below(0.002);
+		});
+	});
+});
+
 describe('a catalogue description and the drag preview (#650)', function () {
 	it('two descriptions asked in turn each keep their own numbers: a description holds no state', function () {
 		var a = JSON.stringify(lib.Catalog.describe('star prism', { points : 5 }));
@@ -439,6 +585,7 @@ describe('a catalogue description and the drag preview (#650)', function () {
 		lib.PreviewPlans.plan(g.previewTree(primitive('star prism'), {}), opts).should.eql({ unsupported : 'the primitive "star prism" has no formula for a preview yet', feature : 'p' });
 		lib.PreviewPlans.plan(g.previewTree(primitive('icosahedron'), {}), opts).should.eql({ unsupported : 'the primitive "icosahedron" has no formula for a preview yet', feature : 'p' });
 		lib.PreviewPlans.plan(g.previewTree(fixture(PLATE), {}), opts).should.eql({ unsupported : 'a extrude has no formula for a preview yet', feature : 'plate' });
+		lib.PreviewPlans.plan(g.previewTree({ version : 1, features : { p : { type : 'pipe', through : [[0, 0, 0], [30, 10, 20]], radius : 4 } }, output : 'p' }, {}), opts).should.eql({ unsupported : 'a pipe has no formula for a preview yet', feature : 'p' });
 		// the cone keeps its mesh and its preview
 		should(lib.PreviewPlans.plan(g.previewTree(primitive('cone'), {}), opts).unsupported).equal(undefined);
 	});

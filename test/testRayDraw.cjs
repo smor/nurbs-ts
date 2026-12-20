@@ -34,6 +34,11 @@ PARTS = PARTS.concat([
 	{ name : 'the pottery\'s amphora', file : 'editor/samples/ceramics/italy-by-period.graph.json', output : 'EBA_amphora', chordal : 0.001 },
 	{ name : 'the catalogue\'s torus', doc : primitive('torus') },
 	{ name : 'the catalogue\'s egg', doc : primitive('egg') },
+	// pipes (plan 03-03): a pipe bent through four points (one cubic, halved into 7 segments by TUBE_TURN; the menu's thin
+	// pipes cover too few pixels alone, and the whole art nouveau vase's program, its body turned too, took 417 s to
+	// build on SwiftShader) and the helix tube (a pipe of 61 segments) from the Samples menu
+	{ name : 'a pipe bent through four points', doc : { version : 1, features : { p : { type : 'pipe', through : [[0, 0, 0], [20, 0, 10], [30, 15, 30], [10, 30, 40]], radius : 5 } }, output : 'p' } },
+	{ name : 'the helix tube', file : 'editor/samples/helix-frames.graph.json', output : 'tube' },
 ]);
 // A pixel differs when one picture covers it and the other does not, when its depths are more than DEPTH apart, or when
 // its normals are more than ANGLE apart. DEPTH, 0.1 mm: the rays meet the exact surfaces, the view mesh is within 0.01 mm

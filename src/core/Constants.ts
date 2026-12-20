@@ -146,3 +146,39 @@ export const RAY_TOUCH = 1e-6;
  * share four times that keeps every segment the ray can meet, and costs no crossing.
  */
 export const RAY_SEGMENT_MARGIN = 1e-3;
+
+/**
+ * CanonicalTube (#650, slice 3): how many points of a rail's segment seed the search for its point nearest a point,
+ * before Newton's steps (a seed within a quarter of the segment of the nearest point, from which Newton converges where
+ * the rail turns less than a quarter turn a segment).
+ */
+export const TUBE_SEEDS = 5;
+
+/**
+ * CanonicalTube: the most a packed segment of a rail may turn, in radians: the sum of the angles between its control
+ * polygon's legs, which bounds the turn of a polynomial segment's tangent (its hodograph lies in the legs' cone). A
+ * segment that turns more is halved (de Casteljau) until it turns less. The foot's seeds and Newton's steps rely on it:
+ * a rail through four points far apart is one cubic that turns half a turn, and its foot was found 1.4 mm too far from
+ * points across the bend, so the march (which steps by that distance) passed the wall (#650, plan 03-03).
+ */
+export const TUBE_TURN = Math.PI / 4;
+
+/** CanonicalTube: Newton's steps on (C(s) - q) . C'(s) = 0 from the best seed (quadratic convergence: 4 reach the float's precision from a seed within a quarter). */
+export const TUBE_NEWTON = 4;
+
+/**
+ * CanonicalTube: the march's least step, as a share of the tube's radius. The distance to the wall steps the ray, and a
+ * step is never shorter than this: two crossings closer than it (a ray that dips less than 1.3e-5 of the radius into the wall) may be
+ * passed together, which changes nothing, as the part is read between crossings.
+ */
+export const TUBE_FLOOR = 0.01;
+
+/** CanonicalTube: halvings of a step that holds a crossing (2^-20 of a step of at most the part's size: below float32's reach of t). */
+export const TUBE_BISECT = 20;
+
+/**
+ * CanonicalTube: the most steps of one ray's march through a tube: the least step grows to the ray's range over this where
+ * that is longer, so the march always reaches the range's end. The samples' pipes need at most 5,665 (the vine's box
+ * diagonal over a hundredth of its radius), so their least step stays a hundredth of the radius.
+ */
+export const TUBE_STEPS = 8192;

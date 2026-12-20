@@ -1,31 +1,27 @@
 # Phase 3 (slice 3 of #650): every shape of the spike: summary
 
-Built on 2026-12-20, in two stacked branches, tip 0adefa4f; the table below is from that tip. Pipes are not built (see "Not built").
+Built on 2026-12-20, in stacked branches: 03-01, 03-02 (revolutions), 03-02b (the slope-aware picture comparison) and
+03-03 (pipes), each on the one before. The coverage below is 03-03's tip.
 
 | Plan | Branch | Commits | What |
 |---|---|---|---|
 | 03-01 | `claude/650-all-shapes` (on `claude/650-rays-adapter`) | eab85018, 6fcc505f (merge of slice 2's first CodeRabbit fixes), f3274832, 2cf47b7b, d297a35c (merge of slice 2's second pass, 250725aa) | Extrusions of sketched and catalogue profiles, polyhedra, `Catalog.describe`; the extrusion taken from its point nearest its middle; a crossing one operand finds twice on a face kept once (`RayPlans.crossings`) |
-| 03-02 | `claude/650-revolutions` (on 03-01) | c9dc00cd, e8e51c73 (merge), 3e931ac0, then the merge of d297a35c | Revolutions: `profile/revolve`, the `lathe` and `revolve` features, the catalogue's revolutions; `testRaysCoverage.cjs`; the crossing's parameter from the better-conditioned equation |
+| 03-02 | `claude/650-revolutions` (on 03-01) | c9dc00cd, e8e51c73 (merge), 3e931ac0, then the merge of d297a35c; eff72d0b, 0f5c9fcf, e800ee4e after the reviews | Revolutions: `profile/revolve`, the `lathe` and `revolve` features, the catalogue's revolutions; `testRaysCoverage.cjs`; the crossing's parameter from the better-conditioned equation; the exact reference's kernel search only at the boundary (the jug's test 155 s to 18 s) |
+| 03-02b | `claude/650-slope-aware-pixels` (on 03-02) | 06b9fb38, 3ca747bc, 8a09ca9e (merge of e800ee4e) | The picture comparison by each pixel's own depth, and by the 3 x 3 range only where the mesh's depth is steep; the krater's waiver dropped |
+| 03-03 | `claude/650-pipes` (on 03-02b) | f87e0bee (plan), 7f10b285 (merge of 8a09ca9e), then the pipes | Pipes: `CanonicalTube`, a canal surface by sphere tracing; the `pipe` feature drawn |
 
 ## Coverage
 
 The Samples menu lists 15 JSON documents with 97 parts (outputs), plus the built-in "Box less a cone, rounded" (a round,
-which waits for the exact part by decision). The rays draw **92 of the 97** within 1,024 uniform vectors (Metal's
-fragment shader limit on the M5; `testRaysCoverage.cjs`, the pottery's 73 tagged `@slow`). The 5 not drawn are the pipes:
-
-- `art-nouveau-vase` vase: the pipe "handle";
-- `vine-column` column: the pipe "v1";
-- `fern-sprout` sprout: the pipe "frond";
-- `tulip-lamp` lamp: the pipe "stem";
-- `helix-frames` tube: the pipe "tube".
+which waits for the exact part by decision). The rays draw **all 97** within 1,024 uniform vectors (Metal's fragment
+shader limit on the M5; `testRaysCoverage.cjs`, the pottery's 73 tagged `@slow`). Before 03-03 the 5 not drawn were the
+pipes (the vase's handle, the vine column's vines, the fern sprout's frond, the tulip lamp's stem, the helix tube); their
+parts take 292, 553, 610, 200 and 309 vec4.
 
 The wider corpus (`testRaysCoverage.cjs`, @slow): every `*.graph.json` under `editor/samples` and `test/fixtures`, 71
-documents with 366 outputs. The rays draw **304 of the 366**: 81 of the 86 under `editor/samples` (11 documents) and 223
-of the 280 under `test/fixtures` (60 documents). The 62 not drawn:
+documents with 366 outputs. The rays draw **349 of the 366**: 86 of the 86 under `editor/samples` (11 documents) and
+263 of the 280 under `test/fixtures` (60 documents); 03-03's pipes added 45 (304 before). The 17 not drawn:
 
-- 45 pipes: the 5 menu parts above; their copies and variants in the fixtures (the art nouveau vase at 412, the vase's
-  26 `before`/`after` slider fixtures `vase-*` other than `vase-h-0`); and the curve fixtures' tubes (`curve-inline`,
-  `curve-kinds-inline`, `curve-kinds` tube, line_tube, poly_tube, cubic_tube, `curve-shared`, `geometry`);
 - 10 sweeps: `sweep-end-cone-drum` drum; the curve fixtures' grooves, rings, nurbs_ring and levers;
 - 3 not read without their components: `crank-pair` flywheel-1, flywheel-2, rod-2 (components resolved elsewhere);
 - 2 not read: `vase-h-0` before and after ("a revolve's heights must increase", a fixture kept for that refusal);
@@ -81,6 +77,17 @@ corpus's 62: with them, 97 of 97 and 349 of 366. The krater, the amphora and eve
   names agree with the built part on the TV support), not slice 2's second pass's first normal against the ray; its
   cone-apex fallback is kept (d297a35c).
 
+- **Pipes** (03-03, `testRayShapes.cjs`, "a pipe by rays is the pipe the kernel builds"): the five menu pipes (13 to 61
+  segments), a straight pipe and one bent through four points (one cubic, halved into 7 segments by `TUBE_TURN`):
+  membership against the built pipe's exact faces outside 1e-3 mm (Sweep's fit), about 1,950 points each, 0 wrong; every
+  crossing of 500 rays flips the membership (538 of 538 on the handle, 258 of 258 on the helix); every first point within
+  0.05 mm of the built pipe (largest 0.037 mm, the tulip's stem), named as it names its face; the volume against
+  pi r^2 L: handle +0.013 %, vine -0.016 %, frond +0.056 % (400 x 400 rays), stem +0.006 %, helix +0.005 %,
+  straight +0.0005 %, bent +0.018 %. `testRayDraw.cjs`: the bent pipe 0.110 % of its pixels differ, the helix tube
+  0.266 %, all within 2 px of an edge; the shader within 0.00006 mm of the twin. Found while testing: the bent pipe's
+  single cubic turned half a turn, its foot was found up to 1.4 mm too far, and rays passed its wall (0.65 % of its
+  volume missed); fixed by halving segments that turn more than an eighth of a turn.
+
 ## Speed, by hand on Metal (Apple M5, ANGLE Metal, Chrome Headless Shell), 640 x 480
 
 A scratch script times each part: the first program on the canvas after its plan, then 40 frames, each a camera move
@@ -108,18 +115,31 @@ the words it had before (D-03), as it refused lathes, revolves and catalogue pri
 only. Frames of 30 to 70 ms on the pots and the TV support are slow for orbiting; the next levers are a tighter bound on
 a revolution's crossings than 6 per segment (every pot keeps 128) and a bounding volume per leaf (slice 6).
 
+Pipes (03-03), the same script, whole sample parts:
+
+| Part | Leaves | vec4 | Crossings kept | First program (ms) | Frame median (ms) | Frame 90th (ms) |
+|---|---|---|---|---|---|---|
+| art nouveau vase | 4 | 292 | 128 | 4357 | 29.1 | 37.2 |
+| vine column | 4 | 553 | 128 | 4004 | 173.8 | 186.7 |
+| fern sprout | 4 | 610 | 128 | 3901 | 111.4 | 142.0 |
+| tulip lamp | 3 | 200 | 128 | 3771 | 34.4 | 38.6 |
+| helix tube | 1 | 309 | 128 | 1125 | 182.4 | 287.2 |
+
+The pipes are drawn but slow to orbit where the march is long (the helix tube, 61 segments, and the vine column's four
+vines: 110 to 180 ms a frame): each march step searches the rail's foot over the segments whose sphere is near. The
+levers are a bound per ray on the segments it meets (slice 6's bounding volumes) and a larger least step away from the
+wall.
+
 Seen, not caused by this phase: `Graph.previewTree` of a pot on a fresh graph takes 4.5 to 5 s (the 291-node document is
 evaluated; 03-01's tree, which refused the lathe, took as long). The editor's Rays view pays it once on the main thread
 for the pottery.
 
 ## Not built
 
-- Pipes and tubes along a curve (the spike drew them by sphere tracing a distance, `previewTubeAt`, with a list of
-  segments and warm starts): five menu parts. A plan of its own.
 - A part turn (a lathe of less than 360 degrees), a twisted or tapered extrusion, a curve above degree 3, the catalogue's
   ellipsoid, lofted vase and bent pipe: the mesh stays.
 
 ## Gates
 
-See the commits' `Tested-Affected` trailers: gate:fast on each committed tree, the only failure main's #652
-(`testViewLeavesResult` 33 vs 32).
+By the machine's gate rule (one gate at a time, through the lock, on the final tree only), gate:fast runs on 03-03's
+tip; the commits before it carry the specs run on them in their `Tested-Affected` trailers.
