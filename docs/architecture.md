@@ -299,10 +299,11 @@ from a data texture is a later slice. `testRayShapes.cjs` holds each new shape's
 (polyhedra: to their built mesh, which is their faces exactly), each crossing to its boundary, the first point along each
 ray to the built part's export mesh at 0.002 mm, named as the built part names it, and the volume within 0.2 %;
 `testRayDraw.cjs` draws the sketched plate, the TV support's attachment, the six windows, the pottery's krater and
-amphora and five catalogue parts. The krater differs from its mesh on 1.10 % of its pixels, past #650's 1 %, held to
-1.12 % by a written waiver: every one is within 2 px of an edge, where the depth changes by several millimetres a pixel
-(silhouettes, faces seen edge on), so the comparison, not the rays, counts them; a comparison aware of the depth's slope
-is the next change.
+amphora and five catalogue parts. A pixel's depth differs only when the rays' depth lies more than 0.1 mm outside the
+range of the built part's depths over the pixel and its 8 neighbours: where the depth changes by millimetres a pixel
+(silhouettes, faces seen edge on), comparing pixel by pixel counted slope sampling, not the rays (the krater 1.104 %,
+now 0.093 %; the amphora 0.906 %, now 0.126 %). A leaf moved 0.3 mm along the normal of a flat face is still seen (71 %
+of the sketched plate's pixels flagged).
 
 The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-three/src/RaysAdapter.ts`) is the View
 menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
