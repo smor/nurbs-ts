@@ -204,6 +204,107 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 		lib.PreviewPlans.plan(tree, { tolerance : 0.01, maxVectors : 9 }).leaves.length.should.equal(2);
 	});
 
+	// #618, phase 1: a leaf with no formula is built alone, through the model's cache, and placed by its matrix
+	describe('with build, a leaf with no formula is the feature built alone (#618)', function () {
+		// a plate less a rounded block moved into it, and a sphere on top: the round and the sphere have no formula
+		var part = function (dx) {
+			return { version : 1, output : 'd', machine : 'fdm', features : {
+				plate : { type : 'box', min : [0, 0, 0], max : [40, 30, 10] },
+				block : { type : 'box', min : [0, 0, 0], max : [12, 8, 20] },
+				r : { type : 'round', of : 'block', rules : [ { edges : '*', radius : 2 } ] },
+				t : { type : 'transform', of : 'r', translate : [dx, 11, -5] },
+				s : { type : 'primitive', shape : 'sphere', values : { radius : 6 } },
+				ts : { type : 'transform', of : 's', translate : [30, 15, 10] },
+				u : { type : 'union', of : ['plate', 'ts'] },
+				d : { type : 'difference', from : 'u', minus : ['t'] } } };
+		};
+		// (each mesh searched through its own bounding volumes, `MeshBVH`, which casts the same three rays as `TriMesh.containsPoint`)
+		var bvhs = new Map();
+		var bvh = function (mesh) { if (!bvhs.has(mesh)) bvhs.set(mesh, new lib.MeshBVH(mesh)); return bvhs.get(mesh); };
+		var insideLeaf = function (l, p) {
+			var q = lib.Canonical.apply(lib.Canonical.inverse(l.matrix), p);
+			return l.built != null ? bvh(l.built.result.mesh).contains(q) : lib.Canonical.inside(l.shape, q);
+		};
+
+		it('refuses nothing, keeps the formulas, and each built leaf is the feature\'s own result: closed, manifold, the volume of the feature built alone', function () {
+			var m = new lib.Model(), tree = m.previewTree(part(6), { build : true });
+			should(tree.unsupported).equal(undefined);
+			tree.leaves.map(function (l) { return l.name + (l.built != null ? ' (built)' : ''); }).should.eql(['plate', 'ts/s (built)', 't/r (built)']);
+			// without the option the same part still gives no preview, and names the first leaf with no formula
+			m.previewTree(part(6)).feature.should.equal('s');
+			// and a graph's preview passes the option on
+			new lib.Graph().previewTree(part(6), {}, { build : true }).leaves.length.should.equal(3);
+			var alone = { r : new lib.Model().evaluate(Object.assign(part(6), { output : 'r', machine : undefined })),
+			              s : new lib.Model().evaluate(Object.assign(part(6), { output : 's', machine : undefined })) };
+			tree.leaves.filter(function (l) { return l.built != null; }).forEach(function (l) {
+				var mesh = l.built.result.mesh;
+				mesh.checkClosedManifold().closedManifold.should.equal(true, l.name + ' is a closed 2-manifold');
+				l.built.result.report.volume.should.be.approximately(alone[l.feature].result.report.volume, 1e-9 * alone[l.feature].result.report.volume);
+				l.built.result.faces.length.should.equal(alone[l.feature].result.faces.length);
+			});
+			// the matrices are the transforms above each leaf
+			tree.leaves[2].matrix.map(function (row) { return row[3]; }).should.eql([6, 11, -5]);
+			tree.leaves[1].matrix.map(function (row) { return row[3]; }).should.eql([30, 15, 10]);
+		});
+
+		var classify = function (doc, box) {
+			var m = new lib.Model(), tree = m.previewTree(doc, { build : true }), whole = bvh(new lib.Model().evaluate(doc).result.mesh);
+			var exact = { containsPoint : function (p) { return whole.contains(p); } };
+			// NEAR, in mm: more than the meshes' chords stray from the exact faces (the radius-2 round's chords stray about
+			// 0.02), so that a point counted is on the same side of every mesh
+			var NEAR = 0.1;
+			var near = function (p, b) {
+				return [0, 1, 2].some(function (ax) { return [-NEAR, NEAR].some(function (d) { var q = p.slice(); q[ax] += d; return exact.containsPoint(q) != b; }); });
+			};
+			var wrong = [], counted = 0, inside = 0, skipped = 0, N = 24;
+			for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) for (var k = 0; k < N; k++) {
+				// a grid over the part's box, its steps not multiples of any of its sizes (no point on a face)
+				var p = [0, 1, 2].map(function (a) { return box[0][a] + (box[1][a] - box[0][a]) * ([i, j, k][a] + [0.37, 0.41, 0.43][a]) / N; });
+				var b = exact.containsPoint(p);
+				// both sides are meshes, each within its chords of the exact faces: a point whose side changes within NEAR
+				// of it along an axis is too near the boundary to tell, and is not counted
+				if (near(p, b)) { skipped++; continue; }
+				var bits = tree.leaves.map(function (l) { return insideLeaf(l, p); });
+				var a = lib.Canonical.evaluate(tree.form, bits);
+				counted++; if (b) inside++;
+				if (a != b) wrong.push(p);
+			}
+			console.log('      ' + counted + ' points (' + skipped + ' within ' + NEAR + ' mm of the boundary left out), ' + inside + ' inside the built part, ' + wrong.length + ' classified differently');
+			skipped.should.be.below(counted / 10);
+			wrong.should.eql([]);
+			return inside;
+		};
+		it('the expression over the placed leaves classifies points as the built part does @slow', function () {
+			classify(part(6), [[-1, -1, -6], [44, 32, 17]]).should.be.above(2000);
+		});
+		it('an output that is a moved round (lifted over its transform when prepared) is the whole part, where the built part is', function () {
+			var doc = { version : 1, output : 't', features : {
+				block : { type : 'box', min : [0, 0, 0], max : [12, 8, 20] },
+				r : { type : 'round', of : 'block', rules : [ { edges : '*', radius : 2 } ] },
+				t : { type : 'transform', of : 'r', translate : [100, 0, 0] } } };
+			var tree = new lib.Model().previewTree(doc, { build : true });
+			tree.leaves.length.should.equal(1);
+			classify(doc, [[99, -1, -1], [113, 9, 21]]).should.be.above(1000);
+		});
+		it('a lattice is still refused: its result is the solid it fills, not the lattice', function () {
+			var doc = { version : 1, output : 'l', features : { b : { type : 'box', min : [0, 0, 0], max : [20, 20, 20] },
+				l : { type : 'lattice', of : 'b', pattern : 'gyroid', cell : 10, wall : 1 } } };
+			var tree = new lib.Model().previewTree(doc, { build : true });
+			tree.feature.should.equal('l'); tree.unsupported.should.match(/lattice/);
+		});
+
+		it('a leaf that only moves gets a new matrix and is not rebuilt @slow', function () {
+			var m = new lib.Model();
+			m.previewTree(part(6), { build : true });
+			var moved = m.previewTree(part(20), { build : true });
+			var r = moved.leaves.filter(function (l) { return l.feature == 'r'; })[0];
+			r.matrix.map(function (row) { return row[3]; }).should.eql([20, 11, -5]);
+			Object.keys(r.built.features).forEach(function (id) { r.built.features[id].built.should.equal(false, id + ' came from the cache'); });
+			// and the exact part built after it is the one built without any preview
+			new lib.Model().evaluate(part(20)).result.report.volume.should.be.approximately(m.evaluate(part(20)).result.report.volume, 1e-9);
+		});
+	});
+
 	it('an outline the exact part refuses is refused by its preview, with the same words: corners that overlap, a corner too flat to round, an outline that encloses no area', function () {
 		var refused = [
 			{ outline : [[0, 0, 8], [10, 0, 8], [10, 10], [0, 10]], says : /the rounded corners 0 and 1 overlap along their side/ },
