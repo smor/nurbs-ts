@@ -35,19 +35,21 @@ PARTS = PARTS.concat([
 	{ name : 'the catalogue\'s torus', doc : primitive('torus') },
 	{ name : 'the catalogue\'s egg', doc : primitive('egg') },
 ]);
-// A pixel differs when one picture covers it and the other does not, when the rays' depth lies more than DEPTH outside
-// the range of the built part's depths over the pixel and its 8 neighbours, or when its normals are more than ANGLE
-// apart. DEPTH, 0.1 mm: the rays meet the exact surfaces, the view mesh is within 0.01 mm of them, seen at up to 84
-// degrees from the normal (0.01 / cos 84 = 0.1). The range of the 3 x 3 depths, and not the pixel's own: where the depth
-// changes by millimetres from one pixel to the next (a silhouette, a face seen edge on; 8.3 mm a pixel, the median on the
-// krater's differing pixels), the mesh, inscribed in the faces, moves the point a pixel samples by a fraction of a pixel,
-// and with it the depth by far more than DEPTH, while both pictures show the same surface. A pixel-wise comparison counted
-// that slope sampling (1.10 % of the krater's pixels, 592 of its 607 differing pixels "deeper", 95 % of their ray depths
-// within the mesh's 3 x 3 range: #650, phase 3's review). On a face seen square-on the range is a few hundredths of a
-// millimetre, so a surface off by DEPTH there is still caught (the test of a leaf moved 0.3 mm, below). ANGLE, 10 degrees:
-// the view mesh's normals are interpolated over its triangles, a few degrees off the exact ones on the bores and the
-// rounded corners.
-var DEPTH = 0.1, ANGLE = 10;
+// A pixel differs when one picture covers it and the other does not, when its depths are more than DEPTH apart, or when
+// its normals are more than ANGLE apart. DEPTH, 0.1 mm: the rays meet the exact surfaces, the view mesh is within 0.01 mm
+// of them, seen at up to 84 degrees from the normal (0.01 / cos 84 = 0.1). Where the built part's depth is steep (more
+// than SLOPE mm a pixel: a silhouette, a face seen edge on), the rays' depth is held instead to the range of the built
+// part's depths over the pixel and its 8 neighbours, widened by DEPTH: there the mesh, inscribed in the faces, moves the
+// point a pixel samples by a fraction of a pixel, and with it the depth by far more than DEPTH, while both pictures show
+// the same surface. A comparison pixel by pixel counted that slope sampling (1.10 % of the krater's pixels; its differing
+// pixels lie where the depth changes by 4.1 mm a pixel at the 10th percentile, 8.3 at the median, and 95 % of their ray
+// depths within the mesh's 3 x 3 range: #650, phase 3's review). Below SLOPE the pixel's own gap decides, so a face seen
+// at an angle that is off by DEPTH is still caught (the tests of a leaf moved 0.1, 0.15 and 0.3 mm, below): with the range
+// everywhere, a face at 54 degrees hid a shift of 0.15 mm in its own 3 x 3 range (the review's finding). SLOPE, 1 mm a
+// pixel: a face seen at up to 78 degrees from its normal at this camera's 0.2 mm pixels, a quarter of the krater's 10th
+// percentile. The slope is half the 3 x 3 range (it spans two pixels). ANGLE, 10 degrees: the view mesh's normals are
+// interpolated over its triangles, a few degrees off the exact ones on the bores and the rounded corners.
+var DEPTH = 0.1, ANGLE = 10, SLOPE = 1;
 // The share of the part's pixels that may differ (#650's 1 %), each within 2 px of an edge of the built part's picture.
 var LIMIT = 0.01;
 // An edge of the built part's picture: a pixel one of whose 8 neighbours is not covered as it is (the outline), faces
@@ -138,7 +140,9 @@ var compare = function (cam, a, b) {
 		var turns = E.covered[i] && P.covered[i] && angle(E.normal, i, P.normal, i) > ANGLE;
 		// (the comparison before, pixel by pixel, counted for the record)
 		if (E.covered[i] != P.covered[i] || Math.abs(E.depth[i] - P.depth[i]) > DEPTH || turns) pixelwise++;
-		var why = E.covered[i] != P.covered[i] ? 'cover' : P.depth[i] < lo - DEPTH || P.depth[i] > hi + DEPTH ? 'deep' : turns ? 'turned' : null;
+		var steep = (hi - lo) / 2 > SLOPE;
+		var isDeep = steep ? P.depth[i] < lo - DEPTH || P.depth[i] > hi + DEPTH : Math.abs(E.depth[i] - P.depth[i]) > DEPTH;
+		var why = E.covered[i] != P.covered[i] ? 'cover' : isDeep ? 'deep' : turns ? 'turned' : null;
 		if (why == null) continue;
 		differing++;
 		if (why == 'cover') cover++; else if (why == 'deep') deep++; else turned++;
@@ -216,7 +220,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 			await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
 			var r = compare(cam, { depth : await image('rays', 'depth'), normal : await image('rays', 'normal') }, { depth : await image('exact', 'depth'), normal : await image('exact', 'normal') });
 			console.log('      ' + part.name + ': the part covers ' + r.part + ' pixels; ' + r.differing + ' differ (' + (100 * r.differing / r.part).toFixed(3) + ' %: ' + r.cover + ' covered by one only, '
-				+ r.deep + ' more than ' + DEPTH + ' mm outside the 3 x 3 depths, ' + r.turned + ' turned more than ' + ANGLE + ' degrees), ' + r.offEdge + ' further than 2 px from an edge; the program on the canvas '
+				+ r.deep + ' deeper than ' + DEPTH + ' mm (beyond the 3 x 3 depths where steep), ' + r.turned + ' turned more than ' + ANGLE + ' degrees), ' + r.offEdge + ' further than 2 px from an edge; the program on the canvas '
 				+ u.drawnMs.toFixed(0) + ' ms after the plan (0 when the program was already built), on ' + device + '; pixel by pixel, as before, '
 				+ r.pixelwise + ' (' + (100 * r.pixelwise / r.part).toFixed(3) + ' %)');
 			r.part.should.be.above(15000);
@@ -231,26 +235,28 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		});
 	});
 
-	// The comparison still sees a surface in the wrong place: the sketched plate's one leaf moved 0.3 mm up its top face's
-	// normal (its matrix's translation), against the built part where it is. The view sees the top face at an angle, so its
-	// depth moves by more than 0.3 mm, past the small 3 x 3 range of a flat face plus DEPTH (measured: 71 % of the plate's
-	// pixels flagged, 61 % further than 2 px from an edge).
-	it('a leaf moved 0.3 mm along the normal of a flat face is seen: the top of the sketched plate differs far from any edge @slow', async function () {
-		var part = PARTS.find(function (p) { return p.name == 'the sketched plate'; });
-		var tree = new lib.Graph().previewTree(partDoc(part));
-		tree.leaves.length.should.equal(1);
-		tree.leaves[0].matrix[2][3] += 0.3;
-		var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - 24 });
-		var exact = await exactOf(part), cam = cameraFor(exact.positions);
-		(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
-		await page.value('window.rays.exact(' + JSON.stringify(exact) + ')');
-		await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
-		var r = compare(cam, { depth : await image('rays', 'depth'), normal : await image('rays', 'normal') }, { depth : await image('exact', 'depth'), normal : await image('exact', 'normal') });
-		console.log('      the plate moved 0.3 mm: ' + r.differing + ' of its ' + r.part + ' pixels differ (' + (100 * r.differing / r.part).toFixed(1) + ' %: ' + r.deep + ' outside the 3 x 3 depths), ' + r.offEdge + ' further than 2 px from an edge');
-		// the top face is most of the plate's picture: most of its pixels are flagged, far from the edges
-		(r.differing / r.part).should.be.above(0.5);
-		r.deep.should.be.above(0.5 * r.part);
-		r.offEdge.should.be.above(0.4 * r.part);
+	// The comparison still sees a surface in the wrong place: the sketched plate's one leaf moved up its top face's normal
+	// (its matrix's translation) by 0.1, 0.15 and 0.3 mm, against the built part where it is. The view sees the top face at
+	// about 54 degrees from its normal, so its depth moves by about 1.7 times the shift, past DEPTH each time, and the face
+	// is not steep there (about 0.28 mm a pixel), so each pixel's own gap decides.
+	[0.1, 0.15, 0.3].forEach(function (shift) {
+		it('a leaf moved ' + shift + ' mm along the normal of a flat face seen at an angle is seen: the top of the sketched plate differs far from any edge @slow', async function () {
+			var part = PARTS.find(function (p) { return p.name == 'the sketched plate'; });
+			var tree = new lib.Graph().previewTree(partDoc(part));
+			tree.leaves.length.should.equal(1);
+			tree.leaves[0].matrix[2][3] += shift;
+			var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - 24 });
+			var exact = await exactOf(part), cam = cameraFor(exact.positions);
+			(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
+			await page.value('window.rays.exact(' + JSON.stringify(exact) + ')');
+			await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+			var r = compare(cam, { depth : await image('rays', 'depth'), normal : await image('rays', 'normal') }, { depth : await image('exact', 'depth'), normal : await image('exact', 'normal') });
+			console.log('      the plate moved ' + shift + ' mm: ' + r.differing + ' of its ' + r.part + ' pixels differ (' + (100 * r.differing / r.part).toFixed(1) + ' %: ' + r.deep + ' deeper than DEPTH), ' + r.offEdge + ' further than 2 px from an edge; pixel by pixel, ' + (100 * r.pixelwise / r.part).toFixed(1) + ' %');
+			// the top face is most of the plate's picture: most of its pixels are flagged, far from the edges
+			(r.differing / r.part).should.be.above(0.5);
+			r.deep.should.be.above(0.5 * r.part);
+			r.offEdge.should.be.above(0.4 * r.part);
+		});
 	});
 
 	it('a slider that changes sizes alone (the screw holes\' diameter) updates uniforms only, and the picture follows it; another tree compiles while the picture before stays @slow', async function () {

@@ -80,12 +80,13 @@ var descend = function (f, g, p, uv) {
 	}
 	return { uv : uv, q : lib.Eval.rationalSurfacePoint(f.surface, uv[0], uv[1]) };
 };
-// The closest point of a face to p: the kernel's Newton search, and descents of the test's own started at the nearest of a
-// grid of the face's points (the kernel's search can stop at a far stationary point, on the other side of a cylinder) and
-// at the nearest grid point on each of the domain's four borders (where the nearest point is on an edge of the face, a descent from
-// inside can stop at a stationary point inside, and the edge's other face would then decide alone, from its side); the
-// nearest of them.
-var closest = function (f, p) {
+// The closest point of a face to p: descents of the test's own started at the nearest of a grid of the face's points and
+// at the nearest grid point on each of the domain's four borders (where the nearest point is on an edge of the face, a
+// descent from inside can stop at a stationary point inside, and the edge's other face would then decide alone, from its
+// side); the nearest of them. With `kernel`, also the kernel's Newton search (Analyze.rationalSurfaceClosestParam, which
+// can stop at a far stationary point, on the other side of a cylinder, but finds now and then a nearer point than the
+// descents), at a cost: the jug's 4,000 points took 155 s with it on every face.
+var closest = function (f, p, kernel) {
 	var g = gridOf(f), best = g.pts[0], bd = Infinity, rims = [null, null, null, null], rd = [Infinity, Infinity, Infinity, Infinity];
 	g.pts.forEach(function (x) {
 		var d = V.distSquared(x.q, p);
@@ -94,15 +95,27 @@ var closest = function (f, p) {
 	});
 	var found = [descend(f, g, p, best.uv)];
 	rims.forEach(function (x) { if (x != null && x != best) found.push(descend(f, g, p, x.uv)); });
-	var k = lib.Analyze.rationalSurfaceClosestParam(f.surface, p);
-	found.push({ uv : k, q : lib.Eval.rationalSurfacePoint(f.surface, k[0], k[1]) });
-	return found.reduce(function (a, b) { return V.dist(p, b.q) < V.dist(p, a.q) ? b : a; });
+	if (kernel) {
+		var k = lib.Analyze.rationalSurfaceClosestParam(f.surface, p);
+		found.push({ uv : k, q : lib.Eval.rationalSurfacePoint(f.surface, k[0], k[1]) });
+	}
+	var x = found.reduce(function (a, b) { return V.dist(p, b.q) < V.dist(p, a.q) ? b : a; });
+	return { uv : x.uv, q : x.q };
 };
+// The nearest face decides (above). The kernel's search is called only where it could change the answer (#650, phase 3's
+// review: it was 94 ms a point on the jug, five faces each searched): on every face when the nearest lies within
+// KERNEL_NEAR of the point, a few TIE past BOUNDARY, where a point is counted at all and its side turns on the last
+// digits. Measured over every case of testRayShapes.cjs and testPreviewTree.cjs (about 102,000 points): the kernel was
+// nearer than the descents on up to 8 % of a face's searches (by at most 0.79 mm),
+// and dropping it altogether, or keeping it only for the faces within 1 mm of the nearest, changed no point's side.
+// Calling it where the descents of a face end apart was no saving: the descents from the borders end on the border,
+// apart from the inner one, on most faces.
+var KERNEL_NEAR = 4 * TIE;
 var nearest = function (faces, p) {
-	var all = faces.map(function (f) {
-		var x = closest(f, p);
-		return { d : V.dist(p, x.q), s : signed(f, x.uv, V.sub(p, x.q)) };
-	});
+	var xs = faces.map(function (f) { return closest(f, p, false); });
+	var d0 = Math.min.apply(null, xs.map(function (x) { return V.dist(p, x.q); }));
+	if (d0 <= KERNEL_NEAR) xs = faces.map(function (f) { return closest(f, p, true); });
+	var all = xs.map(function (x, i) { return { d : V.dist(p, x.q), s : signed(faces[i], x.uv, V.sub(p, x.q)) }; });
 	var d = Math.min.apply(null, all.map(function (x) { return x.d; }));
 	var tied = all.filter(function (x) { return x.d <= d + TIE; });
 	var best = tied.reduce(function (a, b) { return Math.abs(b.s) > Math.abs(a.s) ? b : a; });
