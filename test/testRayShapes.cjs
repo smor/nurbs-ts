@@ -291,6 +291,22 @@ describe('rays within 1e-4 of level on a revolution (#650)', function () {
 	// mesh at 0.002 mm, except within 0.01 mm of the top and bottom parallels: there the mesh, inscribed in the faces, lies
 	// up to its chord below them and misses the short chords a level ray cuts, which the formula keeps.
 	var TORUS = function (p) { var x = p[0], y = p[1], z = p[2] - 6, q = x * x + y * y + z * z + 400 - 36; return q * q - 1600 * (x * x + y * y); };
+	// the length of the ray inside the reference (F < 0), its spans between the roots found as firstRoot finds them
+	var insideLength = function (F, from, d, length) {
+		var STEP = 0.002, prev = F(from), last = 0, total = 0;
+		for (var t = STEP; t <= length; t += STEP) {
+			var f = F(V.add(from, V.mul(t, d)));
+			if ((f < 0) != (prev < 0)) {
+				var lo = t - STEP, hi = t, flo = prev;
+				while (hi - lo > 1e-12) { var mid = 0.5 * (lo + hi), fm = F(V.add(from, V.mul(mid, d))); if ((fm < 0) == (flo < 0)) { lo = mid; flo = fm; } else hi = mid; }
+				var x = 0.5 * (lo + hi);
+				if (prev < 0) total += x - last;
+				last = x;
+			}
+			prev = f;
+		}
+		return total;
+	};
 	var firstRoot = function (F, from, d, length) {
 		var STEP = 0.002, prev = F(from);
 		for (var t = STEP; t <= length; t += STEP) {
@@ -342,7 +358,7 @@ describe('rays within 1e-4 of level on a revolution (#650)', function () {
 			var k = lib.Canonical.pack(tree.leaves[0].shape), toFormula = lib.Canonical.inverse(lib.Canonical.compose(tree.leaves[0].matrix, k.frame));
 			var inside = function (p) { return lib.Canonical.insidePacked(k.kind, k.values, 0, lib.Canonical.apply(toFormula, p)); };
 			var ex = g.evaluate(c.doc, Object.assign({ mesh : { chordal : 0.002 } }, opts)).export, bb = ex.mesh.boundingBox(), bvh = bvhOf(ex.mesh.vertices, ex.mesh.triangles);
-			var eps = 1e-7 * V.dist(bb.min, bb.max), rays = raysOf(bb), crossings = 0, flips = 0, onFace = 0, grazes = 0, both = 0, agree = 0, far = 0, worst = 0;
+			var eps = 1e-7 * V.dist(bb.min, bb.max), rays = raysOf(bb), lengths = 0, worstLength = 0, longer = 0, crossings = 0, flips = 0, onFace = 0, grazes = 0, both = 0, agree = 0, far = 0, worst = 0;
 			// a graze (below) is within RAY_RIM of the shape's size, the size the formula's first numbers carry
 			var rim = require('../dist/core/Constants.js').RAY_RIM * k.values[1];
 			rays.forEach(function (r) {
@@ -371,6 +387,14 @@ describe('rays within 1e-4 of level on a revolution (#650)', function () {
 					// sharp rim, as the jug's lip, the nearest boundary is the rim's corner, not along the face's normal)
 					else if ([n, d, [1, 0, 0], [0, 1, 0], [0, 0, 1]].some(function (w) { var here = insideF(p); return insideF(V.add(p, V.mul(rim, w))) != here || insideF(V.add(p, V.mul(-rim, w))) != here; })) grazes++;
 				});
+				// the length inside along the ray, against the exact one where there is a reference equation: a pair of
+				// crossings missed (a short chord the formula loses) shows as a length short by that chord
+				if (c.implicit != null && !r.end) {
+					var gapLength = Math.abs(lib.RayPlans.length(plan, r.from, r.d) - insideLength(c.implicit, r.from, r.d, r.length));
+					lengths++;
+					worstLength = Math.max(worstLength, gapLength);
+					if (gapLength > 0.05) longer++;
+				}
 				if (c.implicit == null && r.edge < 0.01) return;
 				// (nor at an end parallel by a ray within 1e-9 of level: it touches the shape, or dips into it by 3 R 1e-9, 8e-8 mm
 				// on the torus, below the float's reach of its size, and a hit there is the rounding's choice, the reference's too)
@@ -391,6 +415,11 @@ describe('rays within 1e-4 of level on a revolution (#650)', function () {
 			grazes.should.be.belowOrEqual(crossings * 0.02);
 			both.should.be.above(1000);
 			far.should.equal(0);
+			if (c.implicit != null) {
+				console.log('      ' + c.name + ': the length inside along ' + lengths + ' rays off the end parallels, against its equation: largest gap ' + worstLength.toFixed(5) + ' mm, ' + longer + ' over 0.05 mm');
+				lengths.should.be.above(1000);
+				longer.should.equal(0);
+			}
 		});
 	});
 });
