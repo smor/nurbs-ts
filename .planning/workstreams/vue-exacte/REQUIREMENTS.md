@@ -32,8 +32,11 @@ a geometric property and read the real output (AGENTS.md).
 - [ ] **XV-08**: A shape the rays do not cover falls back to the mesh, for that part; while a new shader compiles, the
   mesh (or the last picture) stays on screen, never an empty view. Test: a part with a fillet under "Rays" is drawn as
   the mesh, and the overlay says so; a spec reads the view's pixels before the first shader is ready and finds the part.
-- [ ] **XV-09**: On a software GPU the editor draws the mesh and the page answers within 1 s. Test (fallback): headless
-  Chrome on SwiftShader opens the wall bracket under "Rays"; every evaluation the spec sends answers within 1 s.
+- [ ] **XV-09**: On a software GPU the editor draws the mesh and the page never freezes: its thread stays free to answer
+  while the worker builds. Test (fallback): headless Chrome on SwiftShader opens the wall bracket under "Rays", and edits
+  it; no task holds the page's thread for 200 ms or more, a round trip through the page right after each edit answers
+  within 1 s, each edit's own result arrives (within 5 s), and the edits' median under Rays is at most Mesh's plus
+  100 ms (the fallback costs nothing). The worker's build of the exact part is not the page's time.
 
 - [ ] **XV-31**: The spike's debug hook `window.__pickBoth` is gone; tests pick through the adapter's `pick`. Test:
   `grep` finds no `__pickBoth`; the pick spec goes through the adapter.

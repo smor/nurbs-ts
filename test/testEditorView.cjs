@@ -20,6 +20,8 @@ var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json';
 var COLUMNS = 6, ROWS = 5;
 /** The fewest distinct faces the grid must find on the bracket, so that the comparison says something. */
 var MIN_FACES = 3;
+/** How long the page is given after its last edit for that edit's view mesh to arrive and be drawn, in ms. */
+var SETTLE_MS = 1500;
 var frames = 'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))';
 
 describe('the editor draws its 3D view through a view adapter, with the overlay layer and the View menu over it (#650)', function () {
@@ -44,7 +46,7 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			ready : function (st) { return screens.editorReady(st, nodes); } };
 	};
 
-	it('shows the View menu over the view, with Mesh, the one adapter, chosen and exactly what it can draw, and the shading menu offers its shadings @slow', async function () {
+	it('shows the View menu over the view, with Mesh chosen among Mesh and Rays and exactly what it can draw, and the shading menu offers its shadings @slow', async function () {
 		var o = await screens.openApp('editor', await bracket(), { chrome : where });
 		try {
 			await o.value(frames);
@@ -58,7 +60,8 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			menu.inView.should.be.false('the menu is beside the drawing, not inside the adapter\'s view element');
 			menu.summary.should.equal('View: Mesh');
 			menu.open.should.be.false('the menu starts closed');
-			menu.radios.should.eql([ { value : 'mesh', label : 'Mesh', checked : true, name : 'view-adapter' } ], 'the editor offers one adapter in slice 1: Mesh');
+			menu.radios.should.eql([ { value : 'mesh', label : 'Mesh', checked : true, name : 'view-adapter' }, { value : 'rays', label : 'Rays', checked : false, name : 'view-adapter' } ],
+				'the editor offers two adapters since slice 2, Mesh first and chosen');
 			menu.title.should.equal('Mesh can draw:');
 			// main's mesh view's capabilities (MESH_CAPABILITIES), in words: its three shadings, its picks, previews, the shelf
 			menu.can.should.eql([ 'Shading: Studio, Zebra, Curvature', 'Names the faces, previewed values and shelf pieces under the pointer',
@@ -95,6 +98,93 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			over.centre.should.be.true('the element at the panel\'s centre belongs to the panel, not the note: ' + JSON.stringify(over));
 			over.overlap.should.be.true('the panel draws above the note where they overlap: ' + JSON.stringify(over));
 			over.covered.should.eql([], 'no point of the open panel is covered by another element: ' + JSON.stringify(over));
+		} finally { await o.b.close(); }
+	});
+
+	// The fallback on a software GPU (#650, slice 2; XV-09): headless Chrome draws WebGL with SwiftShader, where one picture
+	// by rays takes the page's thread for seconds to a minute (#614). Under Rays the editor must say so, keep the mesh, and
+	// keep the page answering: what is timed is the page's own thread (its long tasks, and a round trip through it while a
+	// build runs in the worker), not the worker's build of the exact part, which takes the CPU's time whatever the view.
+	it('under Rays on SwiftShader, says why the mesh is drawn, draws no rays, names faces from the mesh, and the page never holds its thread for 200 ms @slow', async function () {
+		var o = await screens.openApp('editor', await bracket(), { chrome : where });
+		try {
+			await o.value(frames);
+			var click = async function (selector) {
+				var c = await o.value('(() => { const e = document.querySelector(' + JSON.stringify(selector) + '); if (!e) return null; const r = e.getBoundingClientRect(); return { x : r.x + r.width / 2, y : r.y + r.height / 2 }; })()');
+				should.exist(c, selector + ' is on the page');
+				await o.send('Input.dispatchMouseEvent', { type : 'mousePressed', x : c.x, y : c.y, button : 'left', buttons : 1, clickCount : 1 });
+				await o.send('Input.dispatchMouseEvent', { type : 'mouseReleased', x : c.x, y : c.y, button : 'left', buttons : 0, clickCount : 1 });
+			};
+			// edits of the width, as a short slider gesture commits them (press, one value, release): right after each, while the
+			// worker builds, a round trip through the page's thread; then the edit's own volume in the readout (liveness only)
+			var slider = 'document.getElementById("p-width-value-panel").closest(".nf.full").querySelector("input[type=range]")';
+			var volumeOf = function (text) { return (/[0-9.]+ cm³/.exec(text) || [ null ])[0]; };
+			var edits = async function (widths) {
+				var out = [];
+				for (var k = 0; k < widths.length; k++) {
+					var was = volumeOf(await o.value('(document.querySelector(".readout") || {}).innerText || ""')), t0 = Date.now();
+					await o.value('(() => { const r = ' + slider + '; r.dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }));\n' +
+						'Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(r, "' + widths[k] + '"); r.dispatchEvent(new Event("input", { bubbles : true }));\n' +
+						'r.dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true })); })()');
+					var r0 = Date.now();
+					await o.value('1');
+					var trip = Date.now() - r0, now = was;
+					while ((now == was || now == null) && Date.now() - t0 < 5000) now = volumeOf(await o.value('(document.querySelector(".readout") || {}).innerText || ""'));
+					out.push({ width : widths[k], trip : trip, ms : Date.now() - t0, volume : now, was : was });
+				}
+				return out;
+			};
+			var median = function (xs) { var a = xs.slice().sort(function (x, y) { return x - y; }); return a[a.length >> 1]; };
+			var say = function (what, list) { return what + ': ' + list.map(function (a) { return a.width + ' mm -> ' + a.volume + ' in ' + a.ms + ' ms (round trip ' + a.trip + ' ms)'; }).join(', '); };
+			// the page's long tasks (buffered: those of the page's opening too, which are not counted)
+			await o.value('(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]); }).observe({ type : "longtask", buffered : true }); window.__mesh = performance.now(); return true; })()');
+			// under Mesh first: the same kind of edits, the bar for "the fallback costs nothing"
+			var mesh = await edits([ 62, 64, 66, 68 ]);
+			// (the last edit's view mesh arrives after its volume: the page draws it before Rays is chosen)
+			await new Promise(function (ok) { setTimeout(ok, SETTLE_MS); });
+			await o.value('window.__from = performance.now()');
+			await click('.view3d details.view-menu summary');
+			await o.value(frames);
+			await click('.view3d details.view-menu input[value=rays]');
+			var t0 = Date.now();
+			await o.value('1');
+			var answer = Date.now() - t0;
+			await o.value(frames);
+			var seen = await o.value('(() => { const n = document.querySelector(".view3d .view-note"), m = document.querySelector(".view3d details.view-menu"), s = document.querySelector(".view3d select.shading");\n' +
+				'return { note : n ? n.textContent : null, summary : m.querySelector("summary").textContent, can : [...m.querySelectorAll(".view-can li")].map(l => l.textContent),\n' +
+				'  shading : s ? [...s.options].map(x => x.value) : null, rays : [...document.querySelectorAll(".view3d .rays-view")].map(c => c.style.display) }; })()');
+			console.log('      the note: "' + seen.note + '"; the page answered in ' + answer + ' ms');
+			answer.should.be.below(1000, 'the page answers within 1 s of choosing Rays');
+			seen.summary.should.equal('View: Rays');
+			seen.can.should.eql([ 'Shading: Studio', 'Names the faces under the pointer' ], 'the Rays adapter\'s capabilities, in words');
+			seen.shading.should.eql([ 'studio' ], 'the shading menu offers the Rays adapter\'s one shading');
+			should(seen.note).match(/^Rays: the GPU is emulated in software here \(SwiftShader\): .*so the mesh is drawn$/, 'the note names the renderer and why');
+			seen.rays.should.eql([], 'no canvas is made for the rays on a software GPU: the mesh is what is seen');
+			// the mesh's pick answers through the Rays adapter: the pointer at the view's centre names a face
+			await click('.view3d details.view-menu summary');
+			var v = await o.value('(() => { const r = document.querySelector(".view3d .viewport").getBoundingClientRect(); return { x : r.x + r.width / 2, y : r.y + r.height / 2 }; })()');
+			t0 = Date.now();
+			await o.send('Input.dispatchMouseEvent', { type : 'mouseMoved', x : v.x, y : v.y, button : 'none', buttons : 0 });
+			var card = null;
+			while (card == null && Date.now() - t0 < 1000) card = await o.value('(() => { const c = document.querySelector(".view3d .piece-card.face"); return c ? c.textContent : null; })()');
+			console.log('      the hover named "' + card + '" in ' + (Date.now() - t0) + ' ms');
+			should(card).match(/^face /, 'the pointer over the part names a face within 1 s');
+			var rays = await edits([ 70, 72, 74, 76 ]);
+			await new Promise(function (ok) { setTimeout(ok, SETTLE_MS); });
+			await o.value(frames);
+			var long = await o.value('window.__long.filter(e => e[0] >= window.__from).map(e => Math.round(e[1]))');
+			var meshLong = await o.value('window.__long.filter(e => e[0] >= window.__mesh && e[0] < window.__from).map(e => Math.round(e[1]))');
+			console.log('      ' + say('under Mesh', mesh));
+			console.log('      ' + say('under Rays', rays));
+			console.log('      the page\'s long tasks during the edits under Mesh: ' + (meshLong.length == 0 ? 'none' : meshLong.join(', ') + ' ms'));
+			console.log('      the page\'s long tasks after choosing Rays: ' + (long.length == 0 ? 'none' : long.join(', ') + ' ms') + '; the edits\' medians: Mesh ' + median(mesh.map(function (a) { return a.ms; })) + ' ms, Rays ' + median(rays.map(function (a) { return a.ms; })) + ' ms');
+			long.forEach(function (d) { d.should.be.below(200, 'no task holds the page\'s thread for 200 ms or more'); });
+			mesh.concat(rays).forEach(function (a) {
+				a.trip.should.be.below(1000, 'the page answers within 1 s while the worker builds ' + a.width + ' mm');
+				a.ms.should.be.below(5000, 'the result at ' + a.width + ' mm reaches the readout');
+				should(a.volume).not.equal(a.was, 'the edit to ' + a.width + ' mm gives its own volume');
+			});
+			median(rays.map(function (a) { return a.ms; })).should.be.belowOrEqual(median(mesh.map(function (a) { return a.ms; })) + 100, 'the fallback costs the edits nothing');
 		} finally { await o.b.close(); }
 	});
 

@@ -35,7 +35,7 @@ export interface ViewPoint {
  * capabilities; it never reaches the renderer behind it.
  */
 export interface ViewAdapter {
-    /** A short, stable name: "mesh", later "rays". */
+    /** A short, stable name: "mesh", "rays". */
     readonly id : string;
     /** The name a menu shows: "Mesh". */
     readonly label : string;
@@ -59,4 +59,10 @@ export interface ViewAdapter {
      * function that stops it.
      */
     onFrame( listener : () => void ) : () => void;
+    /**
+     * Why the view is not drawn this adapter's way just now, in words for people ("the GPU is emulated in software here
+     * (SwiftShader): …, so the mesh is drawn"), or null when it is. An adapter that stands in with another drawing says so
+     * here, and the overlay shows it.
+     */
+    fallback() : string | null;
 }
