@@ -56,7 +56,9 @@ function maxHits( v : ArrayLike<number>, start : number ) : number {
  * 2 b u + m^2 - r^2 = 0, solved without cancellation (q = -(b + sign(b) sqrt(disc)), u = q / a and (m^2 - r^2) / q:
  * Press et al., "Numerical Recipes", 3rd ed., 2007, section 5.6), each half kept when its height is the point's within
  * `RAY_RIM` of the size (a ray near level crosses the circle twice at nearly one height, and the height alone divides by
- * a small dz); a touch (below) always takes the circle's two halves. Choosing by the ray's steepness alone failed where the ray runs along a parallel of the surface: the
+ * a small dz); the nearer half is pushed first and the other only after the segment's roots, as it stands for the next root's
+ * crossing (off it by the gap of their heights times the slope) and the first crossing pushed is the one kept; a touch
+ * (below) takes the circle's two halves by the same rule, after both. Choosing by the ray's steepness alone failed where the ray runs along a parallel of the surface: the
  * circle's square root there loses half the float32's digits (seen as a row of pinholes near the torus's top, #650). A ray level to the float's precision makes G a square that touches zero
  * without changing sign: a turn of G (a root of G') where |G| is below `RAY_TOUCH` of the size of its terms is taken as
  * such a root. One crossing found twice (a near-level pair of roots, a touch found as a root and as a turn, the joint of
@@ -71,16 +73,36 @@ function hits( v : ArrayLike<number>, start : number, o : ArrayLike<number>, d :
     const a = dx * dx + dy * dy, b2 = px * dx + py * dy, m2 = px * px + py * py, dz2 = dz * dz;
     const grow = 1 + RAY_SEGMENT_MARGIN, margin = RAY_SEGMENT_MARGIN * size;
     const P = [0, 0, 0, 0], X = [0, 0, 0, 0], W = [0, 0, 0, 0], G = [0, 0, 0, 0, 0, 0, 0], roots : Array<number> = [], turns : Array<number> = [];
-    // the crossing at the segment's parameter s, of either half or of the height's
-    // (touch: a turn of G taken as a double root, where the ray, level, meets the surface on both sides at one height)
-    const take = ( sg : number, face : number, s : number, touch : boolean ) : void => {
-        const p = CanonicalRegion.point( v, sg, s ), r = p[0] / p[2], z = p[1] / p[2];
-        const us : Array<number> = [], uh = dz != 0 ? (z - pz) / dz : 0;
-        if (!touch && dz != 0 && Math.abs( dz ) * size >= Math.abs( b2 + a * uh )) us.push( uh );
-        else {
-            const disc = Math.max( 0, b2 * b2 - a * (m2 - r * r) ), q = -(b2 + (b2 < 0 ? -1 : 1) * Math.sqrt( disc ));
-            const u1 = q / a, u2 = q != 0 ? (m2 - r * r) / q : u1;
-            for (const u of [u1, u2]) if (Math.abs( pz + dz * u - z ) <= RAY_RIM * size) us.push( u );
+    // the crossing at the segment's parameter s, of either half or of the height's. mode 0, a root: the half whose height
+    // is the point's (true is returned when the other half's is too, within the float's reach); mode 1, that other half,
+    // taken once the segment's roots are all in (before its touches), so that a crossing a nearer root found is kept, not this one
+    // (one root's other half, at a near-level ray, stands for the crossing of the root next to it, and is off it by the
+    // gap between their heights times the surface's slope); mode 2, a touch: a turn of G taken as a double root, where the
+    // ray, level, meets the surface on both sides at one height (both halves, when both heights are the turn's within the
+    // float's reach, as for a root: a turn next to one root, near a segment's end, would else add a half the ray only passes)
+    const take = ( sg : number, face : number, s : number, mode : number ) : boolean => {
+        const p = CanonicalRegion.point( v, sg, s ), r = p[0] / p[2], z = p[1] / p[2], touch = mode == 2;
+        const us : Array<number> = [], uh = dz != 0 ? (z - pz) / dz : 0, rim = RAY_RIM * size * size;
+        let other = false;
+        if (!touch && dz != 0 && Math.abs( dz ) * size >= Math.abs( b2 + a * uh )) {
+            // the height's u, kept when the ray is there at the point's distance from the axis (a ray near level makes G
+            // nearly a(Z - pz W)^2, whose roots are every point at the ray's height, near the axis or not)
+            if (mode == 0 && Math.abs( m2 + (2 * b2 + a * uh) * uh - r * r ) <= 2 * rim) us.push( uh );
+        } else {
+            // none when the ray never comes as near the axis as the point (r^2 below its least squared distance, disc / a)
+            const raw = b2 * b2 - a * (m2 - r * r);
+            if (raw >= -2 * a * rim) {
+                const disc = Math.max( 0, raw ), q = -(b2 + (b2 < 0 ? -1 : 1) * Math.sqrt( disc ));
+                const u1 = q / a, u2 = q != 0 ? (m2 - r * r) / q : u1;
+                const e1 = Math.abs( pz + dz * u1 - z ), e2 = Math.abs( pz + dz * u2 - z );
+                // the nearer half first; the other is the point's too when its height is within the float's reach of it
+                // (a ray level to the float meets both sides at that point, and G's two roots there may come out as one)
+                const near = Math.min( RAY_RIM * size, Math.min( e1, e2 ) + RAY_TOUCH * size );
+                const ub = e2 < e1 ? u2 : u1, uo = e2 < e1 ? u1 : u2, eb = Math.min( e1, e2 ), eo = Math.max( e1, e2 );
+                other = u2 != u1 && eo <= near;
+                if (mode != 1 && eb <= near) us.push( ub );
+                if (mode != 0 && other) us.push( uo );
+            }
         }
         // the meridian's tangent less its positive factor 1 / W^2, turned round the axis to the point's angle
         const tr = p[3] * p[2] - p[0] * p[5], tz = p[4] * p[2] - p[1] * p[5];
@@ -88,6 +110,7 @@ function hits( v : ArrayLike<number>, start : number, o : ArrayLike<number>, d :
             const x = px + u * dx, y = py + u * dy, l = Fdlibm.hypot( x, y );
             out.push( { t : t0 + u, face, normal : l > 0 ? [tz * x / l, tz * y / l, -tr] : [0, 0, -tr] } );
         }
+        return other;
     };
     for (let i = 0; i < n; i++) {
         const sg = CanonicalRegion.segmentAt( v, start, i ), face = CanonicalRegion.faceOf( v, start, i );
@@ -119,12 +142,20 @@ function hits( v : ArrayLike<number>, start : number, o : ArrayLike<number>, d :
             return a * q * q + 2 * b2 * dz * q * w + dz2 * (m2 * w * w - x * x);
         };
         const k = RayRoots.solve( G, 6, end( 0 ), end( 3 ), roots, turns );
-        for (let m = 0; m < k; m++) take( sg, face, at( roots, m ), false );
+        let others = false;
+        for (let m = 0; m < k; m++) if (take( sg, face, at( roots, m ), 0 )) others = true;
+        if (others) for (let m = 0; m < k; m++) take( sg, face, at( roots, m ), 1 );
         // (a steep ray's touch is a tangency, which changes nothing; only a level ray's square is a crossing missed)
-        if (dz2 < a) for (const s of turns) {
+        // (nor is a turn between two roots of G: the near-level pair is found, and both its crossings with it, while the
+        // turn's touch lies at the height between theirs, off both by the ray's rise times the surface's slope)
+        if (dz2 < a) for (let m = 0; m < turns.length; m++) {
+            const s = at( turns, m ), lo = m > 0 ? at( turns, m - 1 ) : 0, hi = m + 1 < turns.length ? at( turns, m + 1 ) : 1;
+            let before = false, after = false;
+            for (let q = 0; q < k; q++) { const x = at( roots, q ); if (x >= lo && x < s) before = true; if (x > s && x <= hi) after = true; }
+            if (before && after) continue;
             let g = 0, scale = 0;
             for (let q = 6; q >= 0; q--) { g = g * s + at( G, q ); scale = scale * s + Math.abs( at( G, q ) ); }
-            if (Math.abs( g ) <= RAY_TOUCH * scale) take( sg, face, s, true );
+            if (Math.abs( g ) <= RAY_TOUCH * scale) take( sg, face, s, 2 );
         }
     }
 }
@@ -140,26 +171,38 @@ const float RAY_SEGMENT_MARGIN = ${String( RAY_SEGMENT_MARGIN )};
 bool rayRevolution( vec3 q, int at ) {
 return rayRegion( at, vec2( length( q.xy ), q.z ) );
 }
-void rayRevolutionTake( int j, int sg, int face, float s, float size, float t0, vec3 p0, vec3 ld, float a, float b2, float m2, bool touch ) {
+bool rayRevolutionTake( int j, int sg, int face, float s, float size, float t0, vec3 p0, vec3 ld, float a, float b2, float m2, int mode ) {
 vec3 p, dp;
 rayRegionPoint( sg, s, p, dp );
 float r = p.x / p.z, z = p.y / p.z;
 float tr = dp.x * p.z - p.x * dp.z, tz = dp.y * p.z - p.y * dp.z;
-float disc = max( 0.0, b2 * b2 - a * (m2 - r * r) ), q = -(b2 + (b2 < 0.0 ? -1.0 : 1.0) * sqrt( disc ));
+float rim = RAY_RIM * size * size, raw = b2 * b2 - a * (m2 - r * r);
+float disc = max( 0.0, raw ), q = -(b2 + (b2 < 0.0 ? -1.0 : 1.0) * sqrt( disc ));
 float u1 = q / a, u2 = q != 0.0 ? (m2 - r * r) / q : u1;
 float uh = ld.z != 0.0 ? (z - p0.z) / ld.z : 0.0;
+bool touch = mode == 2;
 bool high = !touch && ld.z != 0.0 && abs( ld.z ) * size >= abs( b2 + a * uh );
+float e1 = abs( p0.z + ld.z * u1 - z ), e2 = abs( p0.z + ld.z * u2 - z );
+float near = min( RAY_RIM * size, min( e1, e2 ) + RAY_TOUCH * size );
+float ub = e2 < e1 ? u2 : u1, uo = e2 < e1 ? u1 : u2, eb = min( e1, e2 ), eo = max( e1, e2 );
+bool other = !high && raw >= -2.0 * a * rim && u2 != u1 && eo <= near;
 for (int h = 0; h < 2; h++) {
     float u;
-    if (high) { if (h == 1) break; u = uh; }
-    else {
-        u = h == 0 ? u1 : u2;
-        if (!(abs( p0.z + ld.z * u - z ) <= RAY_RIM * size)) continue;
+    if (high) {
+        if (h == 1 || mode != 0) break;
+        u = uh;
+        if (!(abs( m2 + (2.0 * b2 + a * uh) * uh - r * r ) <= 2.0 * rim)) continue;
+    } else {
+        if (!(raw >= -2.0 * a * rim)) break;
+        u = h == 0 ? ub : uo;
+        if (h == 0 && (mode == 1 || !(eb <= near))) continue;
+        if (h == 1 && (mode == 0 || !other)) break;
     }
     vec2 xy = p0.xy + u * ld.xy;
     float l = length( xy );
     rayConsider( j, face, t0 + u, l > 0.0 ? vec3( tz * xy / l, -tr ) : vec3( 0.0, 0.0, -tr ) );
 }
+return other;
 }
 void rayHitRevolution( int j, int at, vec3 lo, vec3 ld ) {
 vec4 head = uPreviewValues[at];
@@ -209,12 +252,18 @@ for (int i = 0; i < 4096; i++) {
     int nt = rrTurnCount;
     float turns[6];
     for (int m = 0; m < 6; m++) turns[m] = rrTurns[m];
-    for (int m = 0; m < 6; m++) { if (m >= kk) break; rayRevolutionTake( j, sg, face, roots[m], size, t0, p0, ld, a, b2, m2, false ); }
+    bool others = false;
+    for (int m = 0; m < 6; m++) { if (m >= kk) break; if (rayRevolutionTake( j, sg, face, roots[m], size, t0, p0, ld, a, b2, m2, 0 )) others = true; }
+    if (others) for (int m = 0; m < 6; m++) { if (m >= kk) break; rayRevolutionTake( j, sg, face, roots[m], size, t0, p0, ld, a, b2, m2, 1 ); }
     if (dz2 < a) for (int m = 0; m < 6; m++) {
         if (m >= nt) break;
-        float s = turns[m], g = 0.0, scale = 0.0;
+        float s = turns[m], lo = m > 0 ? turns[max( m - 1, 0 )] : 0.0, hi = m + 1 < nt ? turns[min( m + 1, 5 )] : 1.0;
+        bool before = false, after = false;
+        for (int q = 0; q < 6; q++) { if (q >= kk) break; float x = roots[q]; if (x >= lo && x < s) before = true; if (x > s && x <= hi) after = true; }
+        if (before && after) continue;
+        float g = 0.0, scale = 0.0;
         for (int q = 6; q >= 0; q--) { g = g * s + G[q]; scale = scale * s + abs( G[q] ); }
-        if (abs( g ) <= RAY_TOUCH * scale) rayRevolutionTake( j, sg, face, s, size, t0, p0, ld, a, b2, m2, true );
+        if (abs( g ) <= RAY_TOUCH * scale) rayRevolutionTake( j, sg, face, s, size, t0, p0, ld, a, b2, m2, 2 );
     }
 }
 }

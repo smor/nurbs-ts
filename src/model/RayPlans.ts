@@ -382,7 +382,8 @@ function modelNormal( plan : RayPlan, j : number, n : Triple ) : Triple {
  * of two leaves coincide at the point where the ray enters the part, each either enters its leaf or leaves one that is
  * taken away, and the leaves come in the order of the part's expression, a minuend before what it loses: the earliest is
  * the face that stays, and the built part names the face after it (seen on the TV support's façade, its support and the
- * six windows, #650: 100 % of the names agree, against 97.5 % by the normal's sign). No normal's sign is read:
+ * six windows, #650: 100 % of the names agree, against 97.5 % by the normal's sign): a heuristic, measured on these
+ * parts. No normal's sign is read:
  * `Canonical.hits` gives a box's faces and the caps one normal whatever their side. The shader's `rayResolve` does the
  * same.
  * (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)

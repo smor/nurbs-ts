@@ -19,8 +19,24 @@ fragment shader limit on the M5; `testRaysCoverage.cjs`, the pottery's 73 tagged
 - `tulip-lamp` lamp: the pipe "stem";
 - `helix-frames` tube: the pipe "tube".
 
-The issue's 176 of 178 is not reached: the hard samples (vase, vine column) need pipes. The krater, the amphora and every
-other pot are drawn.
+The wider corpus (`testRaysCoverage.cjs`, @slow): every `*.graph.json` under `editor/samples` and `test/fixtures`, 71
+documents with 366 outputs. The rays draw **304 of the 366**: 81 of the 86 under `editor/samples` (11 documents) and 223
+of the 280 under `test/fixtures` (60 documents). The 62 not drawn:
+
+- 45 pipes: the 5 menu parts above; their copies and variants in the fixtures (the art nouveau vase at 412, the vase's
+  26 `before`/`after` slider fixtures `vase-*` other than `vase-h-0`); and the curve fixtures' tubes (`curve-inline`,
+  `curve-kinds-inline`, `curve-kinds` tube, line_tube, poly_tube, cubic_tube, `curve-shared`, `geometry`);
+- 10 sweeps: `sweep-end-cone-drum` drum; the curve fixtures' grooves, rings, nurbs_ring and levers;
+- 3 not read without their components: `crank-pair` flywheel-1, flywheel-2, rod-2 (components resolved elsewhere);
+- 2 not read: `vase-h-0` before and after ("a revolve's heights must increase", a fixture kept for that refusal);
+- 1 round: `cone-cut` (it waits for the exact part, by decision);
+- 1 refused union: `refused union` (a fixture kept for that refusal).
+
+**Reconciling with the issue's "176 of 178".** Neither count is 178: the menu has 97 parts, `editor/samples` 86 outputs,
+the whole corpus 366. The spike's 178 is given at the tag (`docs/research/exact-view.md`, "176 of the 178 sample
+outputs") with no record of what it counted. The phase's measure is therefore the two counts above, written as tests:
+92 of 97 on the menu and 304 of 366 on the corpus. The pipes (03-03) are 5 of the menu's 5 misses and 45 of the
+corpus's 62: with them, 97 of 97 and 349 of 366. The krater, the amphora and every other pot are drawn.
 
 ## Tests on real output
 
@@ -33,15 +49,30 @@ other pot are drawn.
   windows, a revolve, the pottery's jug, amphora and krater (2,000 rays each; at most 3 rays of 1,549 further apart, the
   bound is 1 in 200).
 - Volume within 0.2 %: plate -0.012 %, façade -0.026 %, windows +0.006 %, U section 0 %, star pyramid -0.008 %, snub
-  cube -0.003 %, torus +0.045 % (rays along the axis) and +0.040 % (across), egg +0.020 %, jug -0.020 %, against the
-  export mesh's volume at 0.002 mm (the report's view mesh is 0.32 % short on the torus).
+  cube -0.003 %, egg +0.020 %, jug -0.020 %, against the export mesh's volume at 0.002 mm; the torus against its closed
+  form (below).
 - `testRayDraw.cjs` on SwiftShader: the shader's float32 depth within 0.0003 mm of the twin; ray and mesh pictures
   differ on at most 0.906 % of a part's pixels (the amphora), all at edges; the torus 0.129 %, the egg 0.168 %. It found
   rows of pinholes where a ray runs along a parallel (the circle's square root lost float32's digits); fixed in
   3e931ac0, and on Metal the shader now misses no pixel the twin hits on the torus, the egg and the krater.
-- **Open: the krater** differs from its mesh on 1.10 % of its pixels (past #650's 1 %), every one within 2 px of an
-  edge, at 0.001 mm as at 0.005 mm; the shader holds to the twin and the twin's first points lie within 5e-6 mm of the
-  built faces. Taken out of `testRayDraw.cjs` with the reason written there; its cause is not found.
+- **The krater, held by a waiver** (03-02, after the review): it differs from its mesh on 1.10 % of its pixels, past
+  #650's 1 %. The reviewer measured why: 592 of the 607 differing pixels are "deeper", 536 of them by 0.1 to 0.3 mm,
+  where the depth changes by 8.3 mm a pixel (median), and 95 % of the ray depths lie within the mesh's 3 x 3 depth range:
+  the comparison counts slope sampling, not the rays. It is back in `testRayDraw.cjs`, with its shader-vs-twin checks,
+  held to 1.12 % by a written waiver that gives these numbers; `claude/650-slope-aware-pixels` (03-02b) makes the
+  comparison slope-aware, holds the krater and the amphora to 1 % and removes the waiver.
+- **Rays within 1e-4 of level** (03-02, after the review): the torus, the egg and the jug, 8,640 rays each (dz in 0,
+  +-1e-9, +-1e-7, +-1e-5, +-1e-4; 40 heights and the end parallels and 1e-6, 1e-4, 1e-2 of the span inside them; 5
+  directions; 4 offsets). The test found false crossings that the review's probe had missed, now fixed in
+  `CanonicalRevolution` (TypeScript and GLSL): crossings at a ray's nearest point when it never reaches the point's
+  radius; the circle's other half taken before the next root's own crossing (now taken after the segment's roots); a
+  touch between two roots, and a touch's second half off by the ray's rise. Every crossing now flips the membership along
+  the ray, or lies within 1e-7 of the size of the surface (near a top or bottom parallel, where t is ill-conditioned), or
+  is a graze within `RAY_RIM` (torus 23,047 + 374 + 220 of 23,641; egg 11,153 + 107 + 30 of 11,290; jug 20,710 + 0 + 20
+  of 20,730), and every first point is within 0.05 mm of the reference (torus: its implicit equation, largest 0.00011 mm;
+  egg and jug: the export mesh).
+- Volume: the torus is now held to its closed form 2 pi^2 R r^2 = 14212.23 mm3 (+0.0064 % along the axis, +0.0011 %
+  across); the export mesh at 0.002 mm is 0.039 % short of it and the report's view mesh 0.32 % (a data point on #612).
 - The face that names a point: the earliest leaf among the group's crossings whose normal does not vanish (100 % of
   names agree with the built part on the TV support), not slice 2's second pass's first normal against the ray; its
   cone-apex fallback is kept (d297a35c).

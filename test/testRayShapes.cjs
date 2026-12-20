@@ -232,8 +232,10 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 describe('the volume by rays of a slice 3 part is the exact volume (#650)', function () {
 	this.timeout(budget(300000));
 
-	// The reference is the built part's export mesh at a chord of 0.002 mm, its volume by the divergence theorem: the
-	// editor's report reads its view mesh (0.1 mm chords), which on the catalogue's torus is 0.32 % short of 2 pi^2 R r^2.
+	// The reference is the closed form where there is one (the torus, 2 pi^2 R r^2 with R = 20 and r = 6, its defaults),
+	// else the built part's export mesh at a chord of 0.002 mm, its volume by the divergence theorem. Both meshes fall
+	// short of a curved part (#612): on the torus the export mesh at 0.002 mm is 0.039 % short of the closed form, and the
+	// editor's report, which reads the view mesh (0.1 mm chords), 0.32 %.
 	var LIMIT = 0.002, N = 300, CHORDAL = 0.002;
 	var meshVolume = function (m) {
 		var v = 0;
@@ -247,8 +249,8 @@ describe('the volume by rays of a slice 3 part is the exact volume (#650)', func
 		{ name : 'the catalogue\'s U section', doc : primitive('U section') },
 		{ name : 'the catalogue\'s star pyramid', doc : primitive('star pyramid') },
 		{ name : 'the catalogue\'s snub cube', doc : primitive('snubCube') },
-		{ name : 'the catalogue\'s torus, rays along the axis', doc : primitive('torus') },
-		{ name : 'the catalogue\'s torus, rays across the axis', doc : primitive('torus'), across : true },
+		{ name : 'the catalogue\'s torus, rays along the axis', doc : primitive('torus'), exact : 2 * Math.PI * Math.PI * 20 * 36 },
+		{ name : 'the catalogue\'s torus, rays across the axis', doc : primitive('torus'), across : true, exact : 2 * Math.PI * Math.PI * 20 * 36 },
 		{ name : 'the catalogue\'s egg, rays across the axis', doc : primitive('egg'), across : true },
 		{ name : 'the pottery\'s jug, rays across the axis', doc : fixture(POTTERY), output : 'EBA_jug', across : true },
 	];
@@ -269,9 +271,126 @@ describe('the volume by rays of a slice 3 part is the exact volume (#650)', func
 				o[c] = bb.min[c] - 1;
 				sum += lib.RayPlans.length(plan, o, dir);
 			}
-			var volume = sum * (w / N) * (h / N), exact = meshVolume(ex.mesh), off = volume / exact - 1;
+			var volume = sum * (w / N) * (h / N), exact = part.exact != null ? part.exact : meshVolume(ex.mesh), off = volume / exact - 1;
 			console.log('      ' + part.name + ': ' + volume.toFixed(2) + ' mm3 by rays, ' + exact.toFixed(2) + ' exact, ' + (100 * off).toFixed(4) + ' %');
 			Math.abs(off).should.be.below(LIMIT);
+		});
+	});
+});
+
+// Rays within 1e-4 of level (plan 03-02's must-have; the regime of the pinholes fixed in 3e931ac0, where a ray runs along
+// a parallel and one of the two equations of its crossing loses its digits): for the torus, the egg and the jug, rays
+// with dz in {0, +-1e-9, +-1e-7, +-1e-5, +-1e-4}, at 40 heights across the shape and at its top and bottom parallels and
+// 1e-6, 1e-4 and 1e-2 of the span inside them, from 5 directions round the axis, passing the axis at 4 distances.
+describe('rays within 1e-4 of level on a revolution (#650)', function () {
+	this.timeout(budget(300000));
+
+	var DZ = [0, 1e-9, -1e-9, 1e-7, -1e-7, 1e-5, -1e-5, 1e-4, -1e-4];
+	// The first point is held to an exact reference where there is one: the torus's implicit equation (R = 20, r = 6, its
+	// middle at z = 6), sampled every 0.002 mm along the ray and bisected to 1e-12 mm. Elsewhere it is held to the export
+	// mesh at 0.002 mm, except within 0.01 mm of the top and bottom parallels: there the mesh, inscribed in the faces, lies
+	// up to its chord below them and misses the short chords a level ray cuts, which the formula keeps.
+	var TORUS = function (p) { var x = p[0], y = p[1], z = p[2] - 6, q = x * x + y * y + z * z + 400 - 36; return q * q - 1600 * (x * x + y * y); };
+	var firstRoot = function (F, from, d, length) {
+		var STEP = 0.002, prev = F(from);
+		for (var t = STEP; t <= length; t += STEP) {
+			var f = F(V.add(from, V.mul(t, d)));
+			if ((f < 0) != (prev < 0)) {
+				var lo = t - STEP, hi = t, flo = prev;
+				while (hi - lo > 1e-12) { var mid = 0.5 * (lo + hi), fm = F(V.add(from, V.mul(mid, d))); if ((fm < 0) == (flo < 0)) { lo = mid; flo = fm; } else hi = mid; }
+				return 0.5 * (lo + hi);
+			}
+			prev = f;
+		}
+		return Infinity;
+	};
+	var CASES = [
+		{ name : 'the catalogue\'s torus', doc : primitive('torus'), implicit : TORUS },
+		{ name : 'the catalogue\'s egg', doc : primitive('egg') },
+		{ name : 'the pottery\'s jug', doc : fixture(POTTERY), output : 'EBA_jug' },
+	];
+	// the rays: each { from, d, end } (end: at a top or bottom parallel exactly, where a level ray only touches the shape)
+	var raysOf = function (bb) {
+		var lo = bb.min[2], hi = bb.max[2], span = hi - lo, R = Math.max(bb.max[0], -bb.min[0], bb.max[1], -bb.min[1]), out = [];
+		var heights = [];
+		for (var k = 1; k <= 40; k++) heights.push({ z : lo + span * (k - 0.5) / 40, end : false, edge : span * (0.5 - Math.abs((k - 0.5) / 40 - 0.5)) });
+		heights.push({ z : lo, end : true, edge : 0 }, { z : hi, end : true, edge : 0 });
+		[1e-6, 1e-4, 1e-2].forEach(function (f) { heights.push({ z : lo + f * span, end : false, edge : f * span }, { z : hi - f * span, end : false, edge : f * span }); });
+		heights.forEach(function (h) {
+			for (var a = 0; a < 5; a++) {
+				var th = 0.37 + a * 2 * Math.PI / 5, u = [Math.cos(th), Math.sin(th)], n = [-u[1], u[0]];
+				[0, 0.3, 0.7, 0.95].forEach(function (off) {
+					DZ.forEach(function (dz) {
+						var d = V.normalized([u[0], u[1], dz]);
+						// from 3 R back along the ray, at height h.z where the ray passes nearest the axis
+						var mid = [off * R * n[0], off * R * n[1], h.z];
+						out.push({ from : V.sub(mid, V.mul(3 * R, d)), d : d, end : h.end, edge : h.edge, length : 6 * R });
+					});
+				});
+			}
+		});
+		return out;
+	};
+	CASES.forEach(function (c, ci) {
+		it('on ' + c.name + ', every crossing of a near-level ray lies on the boundary, and the first point is the built part\'s within 0.05 mm @slow', function () {
+			var g = new lib.Graph(), opts = c.output == null ? {} : { output : c.output }, tree = g.previewTree(c.doc, opts);
+			tree.leaves.length.should.equal(1);
+			tree.leaves[0].shape.kind.should.equal('revolution');
+			// level in the model is level in the formula's frame: the leaf is not turned
+			tree.leaves[0].matrix.forEach(function (row, i) { row.slice(0, 3).should.eql([0, 1, 2].map(function (j) { return i == j ? 1 : 0; })); });
+			var plan = lib.RayPlans.plan(tree, { maxVectors : 100000 });
+			var k = lib.Canonical.pack(tree.leaves[0].shape), toFormula = lib.Canonical.inverse(lib.Canonical.compose(tree.leaves[0].matrix, k.frame));
+			var inside = function (p) { return lib.Canonical.insidePacked(k.kind, k.values, 0, lib.Canonical.apply(toFormula, p)); };
+			var ex = g.evaluate(c.doc, Object.assign({ mesh : { chordal : 0.002 } }, opts)).export, bb = ex.mesh.boundingBox(), bvh = bvhOf(ex.mesh.vertices, ex.mesh.triangles);
+			var eps = 1e-7 * V.dist(bb.min, bb.max), rays = raysOf(bb), crossings = 0, flips = 0, onFace = 0, grazes = 0, both = 0, agree = 0, far = 0, worst = 0;
+			// a graze (below) is within RAY_RIM of the shape's size, the size the formula's first numbers carry
+			var rim = require('../dist/core/Constants.js').RAY_RIM * k.values[1];
+			rays.forEach(function (r) {
+				// every crossing off the end parallels lies on the boundary (at an end parallel a level ray only touches), the
+				// formula's own crossings in float64 (the plan's numbers are float32, 1e-6 off, far more than eps), in the
+				// formula's frame (the leaf is not turned, so level stays level)
+				var found = [], o = lib.Canonical.apply(toFormula, r.from), d = lib.Canonical.apply(toFormula, V.add(r.from, r.d)).map(function (q, i) { return q - o[i]; });
+				var insideF = function (q) { return lib.Canonical.insidePacked(k.kind, k.values, 0, q); };
+				lib.Canonical.hits(k.kind, k.values, 0, o, d, found);
+				// (one crossing found twice on a face, within the hair, is one: the ray caster keeps the first found, `rayConsider`,
+				// which is the root of G; a touch near it, taken at the turn's height between two near roots, lies up to a hair off)
+				var kept = found.filter(function (x, i) { return !found.slice(0, i).some(function (y) { return y.face == x.face && Math.abs(y.t - x.t) <= 1e-4 + 2e-5 * x.t; }); });
+				if (!r.end) kept.forEach(function (x) {
+					crossings++;
+					var p = V.add(o, V.mul(x.t, d)), n = V.normalized(x.normal);
+					var flipsAt = function (w, dl) { return insideF(V.add(p, V.mul(-dl, w))) != insideF(V.add(p, V.mul(dl, w))); };
+					// the membership flips across the crossing along the ray; or, where the ray runs nearly along the surface
+					// (near a top or bottom parallel), across the surface within eps of the point: there the crossing's t is
+					// ill-conditioned (1e-3 off along the ray is 2e-6 off the surface near the torus's bottom), not the point
+					if (flipsAt(d, eps)) flips++;
+					else if (flipsAt(n, eps)) onFace++;
+					// else a graze: a turn of G taken as a touch where a level ray passes within RAY_RIM of the surface without
+					// crossing it, which the formula takes on purpose (RAY_TOUCH) and which changes nothing, as the part's
+					// membership is read between crossings; it must still be within the rim of the boundary: the membership
+					// is not the same all round the point at that distance (along the normal, the ray and the three axes; at a
+					// sharp rim, as the jug's lip, the nearest boundary is the rim's corner, not along the face's normal)
+					else if ([n, d, [1, 0, 0], [0, 1, 0], [0, 0, 1]].some(function (w) { var here = insideF(p); return insideF(V.add(p, V.mul(rim, w))) != here || insideF(V.add(p, V.mul(-rim, w))) != here; })) grazes++;
+				});
+				if (c.implicit == null && r.edge < 0.01) return;
+				// (nor at an end parallel by a ray within 1e-9 of level: it touches the shape, or dips into it by 3 R 1e-9, 8e-8 mm
+				// on the torus, below the float's reach of its size, and a hit there is the rounding's choice, the reference's too)
+				if (r.end && Math.abs(r.d[2]) <= 1e-9) return;
+				var h = lib.RayPlans.trace(plan, r.from, r.d), tp = h == null ? Infinity : h.t, te = c.implicit != null ? firstRoot(c.implicit, r.from, r.d, r.length) : bvh.raycast(r.from, r.d);
+				if (tp == Infinity && te == Infinity) return;
+				both++;
+				var gap = Math.abs(tp - te);
+				if (gap <= 0.05) { agree++; worst = Math.max(worst, gap); } else far++;
+			});
+			console.log('      ' + c.name + ': ' + rays.length + ' near-level rays, ' + crossings + ' crossings off the end parallels: ' + flips + ' flip the membership along the ray, '
+				+ onFace + ' within ' + eps.toExponential(1) + ' mm of the surface, ' + grazes + ' grazes within ' + rim.toExponential(1) + ' mm; '
+				+ agree + ' of ' + both + ' first points within 0.05 mm of the built part (largest ' + worst.toFixed(5) + '), ' + far + ' further apart');
+			rays.length.should.be.aboveOrEqual(2000);
+			crossings.should.be.above(1000);
+			(flips + onFace + grazes).should.equal(crossings);
+			// grazes stay rare: they come only within 1e-4 of the span of a top or bottom parallel (measured: 0.93 % on the torus, 220 of 23641)
+			grazes.should.be.belowOrEqual(crossings * 0.02);
+			both.should.be.above(1000);
+			far.should.equal(0);
 		});
 	});
 });
