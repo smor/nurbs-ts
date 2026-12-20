@@ -1,0 +1,142 @@
+# Roadmap: workstream `vue-exacte`, "Exact view by rays"
+
+## Milestones
+
+- 🚧 **Exact view by rays** - Phases 1-8 (GitHub milestone 7, #650, in progress)
+
+## Overview
+
+The phases are the slices 1 to 8 of #650 (slice 0, the harvest and this planning, is its own PR). Each slice is visible
+end to end, lands as one or a few PRs stacked on the previous slice's, passes `npm run gate:fast` and a fresh reviewer
+agent's verdict, and links a check page. The order is fixed: each phase depends on the one before. The harvest comment
+on #614 names, for each phase, the spike's parts it takes and the shortcuts it redoes.
+
+Spike pictures, drawn by rays at the tag on a hardware GPU. Only Markdown is kept on main (`.planning/README.md`), so
+they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of the tag):
+[`wall-bracket.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/wall-bracket.png?raw=true), [`art-nouveau-vase.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/art-nouveau-vase.png?raw=true),
+[`pottery-shelf.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/pottery-shelf.png?raw=true).
+
+## Phases
+
+- [ ] **Phase 1: Adapters and overlays** - one view interface, main's mesh view as its first adapter, the overlay layer, a "View" menu with Mesh; 0 pixel of difference
+- [ ] **Phase 2: First rays** - boxes, cylinders, prisms, unions and differences by rays; the mesh for a shape not covered and on a software GPU
+- [ ] **Phase 3: Every shape of the spike** - extrusions, revolutions, tubes, polyhedra, sketches: 176 of 178 sample outputs by rays
+- [ ] **Phase 4: Instant drag** - the preview while the build runs, the volume by rays, sketches solved in the worker
+- [ ] **Phase 5: Looks by rays** - materials, motifs and SVG in the exact view's environment; zebra and curvature by rays
+- [ ] **Phase 6: Shelf by rays** - every output in one tree, exact boxes, a volume per part
+- [ ] **Phase 7: Auto by default** - a mesh only for export, printing and the verdict; the spike's waivers removed
+- [ ] **Phase 8: Generic counting** - operands with no formula drawn by counting (#618), rays keeping the fast path
+
+## Phase Details
+
+### Phase 1: Adapters and overlays
+**Goal**: The 3D view draws through one interface (camera, pick, capabilities). Main's mesh view is its first adapter. An overlay layer in HTML, independent of any canvas, holds menus, shelf labels, hover cards, badges and notes. A "View" menu in it shows Mesh.
+**Issue:** #650, slice 1
+**Depends on**: slice 0 (this planning)
+**Requirements**: XV-01, XV-02, XV-03, XV-04
+**Success Criteria** (what must be TRUE):
+  1. Every editor, viewer and playground picture is the same as main's, pixel for pixel (`testAppsDraw` and the drawing specs unchanged).
+  2. The overlay reads only the adapter's camera, pick and capabilities; `npm run layers` shows it imports no three.js.
+  3. The "View" menu opens in the overlay and lists Mesh, and only what the active adapter can do.
+**Spike picture**: none; the target is main's own picture, unchanged.
+**Plans:** not planned
+
+### Phase 2: First rays
+**Goal**: Under "Rays", boxes, cylinders, prisms, unions and differences are drawn by rays from their formulas. A shape not covered falls back to the mesh for its part; a software GPU falls back to the mesh, and the editor stays responsive.
+**Issue:** #650, slice 2
+**Depends on**: Phase 1
+**Requirements**: XV-05, XV-06, XV-07, XV-08, XV-09, XV-31
+**Success Criteria** (what must be TRUE):
+  1. Membership: a point is in the closed form iff it is in the exact solid, to the form's tolerance (10,000 points per shape).
+  2. Crossings: the first kept crossing along each of 2,000 rays lies on the built part's boundary, within 0.05 mm.
+  3. Coverage: the wall bracket's ray picture and its built part's differ only on the outline, at most 1 % of its pixels.
+  4. Fallback: on a software GPU the editor draws the mesh and the page answers within 1 s; a part with a fillet under "Rays" is drawn as its mesh, and the overlay says so; while a shader compiles, the mesh or the last picture stays on screen.
+  5. The spike's debug hook `window.__pickBoth` is gone; tests pick through the adapter's `pick`.
+**Spike picture**: [`wall-bracket.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/wall-bracket.png?raw=true) (the wall bracket under "Rays").
+**Plans:** not planned
+
+### Phase 3: Every shape of the spike
+**Goal**: Extrusions, revolutions, tubes, polyhedra and sketched profiles are drawn by rays, so that 176 of the 178 sample outputs are.
+**Issue:** #650, slice 3
+**Depends on**: Phase 2
+**Requirements**: XV-10, XV-11, XV-12
+**Success Criteria** (what must be TRUE):
+  1. Membership and crossings hold for each new kind; a revolution's band is stated as the form's tolerance, with its bound written in the test.
+  2. Primitives say how they were made without a static flag (two described at once keep their own origins).
+  3. The editor spec that opens every sample under "Rays" finds 176 or more of 178 outputs drawn by rays.
+**Spike picture**: the shape of [`art-nouveau-vase.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/art-nouveau-vase.png?raw=true) (plain, its looks come in phase 5).
+**Plans:** not planned
+
+### Phase 4: Instant drag
+**Goal**: A slider moves and the picture follows at once while the build runs; the readout shows the volume by rays; sketches are solved in the engine's worker, with no static flag.
+**Issue:** #650, slice 4
+**Depends on**: Phase 3
+**Requirements**: XV-13, XV-14, XV-15, XV-16
+**Success Criteria** (what must be TRUE):
+  1. During a drag the preview follows the slider; once built, the result is the same as one built with no drag.
+  2. Volume: the volume by rays is within 0.2 % of the exact volume (bracket, krater, a bored plate).
+  3. No sketch is solved on the page's thread during a drag. The `@nurbs-ts/sketch` option that reuses a diagnosis while a value moves is additive and lands in its own PR, byte-identical without it (the owner's decision of 2026-12-20, comment on #650); altering an existing behaviour of the package is a "Stop and ask".
+  4. No slowdown: from a slider's input to the new picture, krater about 45 ms, vine column about 35 ms, as the spike measured (`tools/exact-view/latency.cjs` at the tag).
+**Spike picture**: [`wall-bracket.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/wall-bracket.png?raw=true), while a slider is dragged.
+**Plans:** not planned
+
+### Phase 5: Looks by rays
+**Goal**: Materials, grain, bands, friezes, organic and SVG motifs are drawn by rays in the exact view's environment and the built part's frame; zebra and curvature are drawn by rays, so the shading menu comes back under rays.
+**Issue:** #650, slice 5
+**Depends on**: Phase 4
+**Requirements**: XV-17, XV-18, XV-19
+**Success Criteria** (what must be TRUE):
+  1. Each leaf's colour is the one the exact part's looks give the faces it makes, and the ray picture's looks match the mesh view's.
+  2. More than 8 SVG motifs in one document are each drawn.
+  3. The shading menu shows Studio, Zebra and Curvature under "Rays", from exact normals.
+**Spike picture**: [`art-nouveau-vase.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/art-nouveau-vase.png?raw=true) (the art nouveau vase, dressed).
+**Plans:** not planned
+
+### Phase 6: Shelf by rays
+**Goal**: The shelf draws every output in one tree, each ray tracing only the islands it enters, from a data texture, with exact boxes and a volume per part.
+**Issue:** #650, slice 6
+**Depends on**: Phase 5
+**Requirements**: XV-20, XV-21, XV-22, XV-23
+**Success Criteria** (what must be TRUE):
+  1. The pottery shelf (73 revolutions) is drawn by rays, each piece within the coverage rule.
+  2. Each piece's box is within 0.05 mm of its built part's, so the layout matches the meshes'.
+  3. Each part's volume by rays is within 0.2 % of its exact volume.
+  4. The shelf's trees after an edit take 16 ms or less.
+**Spike picture**: [`pottery-shelf.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/pottery-shelf.png?raw=true).
+**Plans:** not planned
+
+### Phase 7: Auto by default
+**Goal**: "Auto" is the default adapter: rays when the GPU can trace them, the mesh on a software GPU. A mesh is made only for export, printing and the verdict, per part (#640). The spike's test waivers are removed.
+**Issue:** #650, slice 7
+**Depends on**: Phase 6
+**Requirements**: XV-24, XV-25, XV-26
+**Success Criteria** (what must be TRUE):
+  1. The "View" menu shows Auto, Rays and Mesh; under "Auto" the editor spec that opens every sample finds 176 or more of 178 outputs drawn by rays.
+  2. STL export and the print verdict work as on main; no view mesh is asked for at rest.
+  3. No `SOFTWARE_RAYS_WAIT`, no WebGL denial in `testEditorDev`; the fallback test passes on a software GPU.
+**Spike picture**: all three pictures, under "Auto".
+**Plans:** not planned
+
+### Phase 8: Generic counting
+**Goal**: Operands with no formula (a fillet, a sweep) are drawn by counting (#618), the rays keeping the fast path.
+**Issue:** #650, slice 8
+**Depends on**: Phase 7
+**Requirements**: XV-27, XV-28
+**Success Criteria** (what must be TRUE):
+  1. A filleted part and a sweep are drawn by counting within the coverage rule.
+  2. A part with formulas only is no slower with counting in.
+**Spike picture**: none (the spike drew no fillet); the target is the mesh view's picture of the same part.
+**Plans:** not planned
+
+## Progress
+
+| Phase | Plans Complete | Status | PR |
+|---|---|---|---|
+| 1. Adapters and overlays | 0/0 | Not planned | - |
+| 2. First rays | 0/0 | Not planned | - |
+| 3. Every shape of the spike | 0/0 | Not planned | - |
+| 4. Instant drag | 0/0 | Not planned | - |
+| 5. Looks by rays | 0/0 | Not planned | - |
+| 6. Shelf by rays | 0/0 | Not planned | - |
+| 7. Auto by default | 0/0 | Not planned | - |
+| 8. Generic counting | 0/0 | Not planned | - |
