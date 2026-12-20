@@ -1,0 +1,349 @@
+// The exact view by rays (#650, slice 2): the part drawn by casting one ray per pixel against its operands' formulas, with
+// no mesh at all. One triangle covers the canvas; for each pixel the fragment shader makes the camera's ray and calls the
+// plan's `rayTrace` (nurbs-ts `RayPlans.plan`), which finds every point where the ray crosses an operand's surface by
+// formula and keeps the nearest where the ray enters the part. A slider that changes sizes changes numbers only: no mesh
+// is made or uploaded, and the surfaces drawn are the exact ones (a bore is a circle, not a polygon). The plan's GLSL
+// arrives as data (generated from the same numbers as the kernel's own formulas), so this file knows no kind of solid.
+// (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)
+// Limits: docs/architecture.md, "View adapters and the overlay layer (#650)".
+import * as THREE from "three";
+import type { PreviewCamera, PreviewOutput } from "./Preview.js";
+import type { DrawImage } from "./Types.js";
+
+/**
+ * A part to draw by rays, as nurbs-ts `RayPlans.plan` gives it: `key` names the program (while it stays the same, an update
+ * is new numbers alone), `glsl` declares the uniforms `uPreviewRows` and `uPreviewValues` (arrays of vec4 that `rows` and
+ * `values` fill) and `void rayTrace( vec3 o, vec3 d )`, which leaves the nearest point of the part on the ray in `gT`,
+ * `gN`, `gLeaf` and `gFace`; `faces` names each leaf's faces, by `gFace`.
+ */
+export interface RayData { key : string; glsl : string; rows : Float32Array; values : Float32Array; faces : ReadonlyArray<ReadonlyArray<string>> }
+
+/** How a ray view is made. */
+export interface RayViewOptions {
+    /** The largest pixel ratio drawn. */
+    maxPixelRatio : number;
+    /** The camera's vertical field of view, in degrees. */
+    fov : number;
+    /** The part's colour and the colour behind it, as CSS colours. */
+    color : string;
+    background : string;
+    /** Whether the ground grid of the mesh view (a 200 mm square of 10 mm cells on z = 0) is drawn behind the part. */
+    grid : boolean;
+}
+
+/** What is under a pixel of a ray view: the leaf and its face the ray enters the part by, and that face's persistent name. */
+export interface RayPick { leaf : number; face : number; name : string }
+
+/** A part drawn by rays on a canvas: what `createRayView` returns. Every argument and result is plain data. */
+export interface RayView {
+    /**
+     * Takes a plan. Says what it cost: `uniforms` when only numbers changed (a slider moved), `program` when a shader is to
+     * be built for another tree. A new program is compiled in the background where the browser can
+     * (KHR_parallel_shader_compile): the picture of the program before stays until `drawn` says the new one is on screen.
+     */
+    update( data : RayData ) : "uniforms" | "program";
+    /**
+     * Resolves once the latest plan's program is compiled and a picture of it has been drawn on the canvas and finished
+     * by the GPU (true), or with false when a later plan of another tree took its place first. Until then, what the canvas
+     * shows is the program before's, or nothing.
+     */
+    drawn() : Promise<boolean>;
+    /** Whether the canvas shows the latest plan's program (`drawn` has resolved true, and no other tree came since). */
+    current() : boolean;
+    camera( c : PreviewCamera ) : void;
+    /** Sets the picture's size in CSS pixels. */
+    size( width : number, height : number ) : void;
+    /** Draws the part on the canvas (nothing before the first program is ready). */
+    render() : void;
+    /** A picture of the given kind, at the canvas's size in device pixels, rows from the top (`PreviewOutput`; `leaf` has the face plus one in green). */
+    image( output : PreviewOutput ) : DrawImage;
+    /** What the ray through these coordinates (CSS pixels from the canvas's top left) meets first, or null for nothing. */
+    pick( x : number, y : number ) : RayPick | null;
+    /** Lights the face of a leaf up (leaf -1 for none), at the next `render`. */
+    highlight( leaf : number, face : number ) : void;
+    /** How many vec4 of uniforms a fragment shader may take on this device (a plan's `maxVectors`, less `RAY_OWN_VECTORS`). */
+    uniformVectors() : number;
+    dispose() : void;
+}
+
+/** The uniform vectors the ray view's own shader takes besides a plan's: its camera, colours and picks (fewer than 24). */
+export const RAY_OWN_VECTORS = 24;
+
+const OUTPUTS : Array<PreviewOutput> = ["shaded", "depth", "normal", "leaf"];
+// as in Preview.ts: the share of the colour a face seen edge on keeps, with the light at the eye
+const AMBIENT = 0.35;
+const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
+// the ground grid, as the mesh view's (View.ts: GridHelper( 200, 20, 0x888888 ) at 18 % opacity): its side and its cell in
+// mm, its grey (sRGB) and how much of it shows
+const GRID_SIZE = 200, GRID_CELL = 10, GRID_GREY = "0.533", GRID_OPACITY = "0.18";
+// the colour a lit-up face is mixed towards, and how much (the mesh view's hover blue)
+const HIGHLIGHT = "vec3( 0.31, 0.55, 1.0 )", HIGHLIGHT_MIX = "0.45";
+// where an edge is: the leaf, face or relative depth changes across the pixel's 2 x 2 neighbourhood by more than this
+const EDGE_DEPTH = "0.02";
+// the least depth the relative change is divided by, in mm (a hit nearer the eye than this is not told apart)
+const EDGE_NEAR = "1e-3";
+// a ray whose direction rises or falls less than this (a unit vector's z) is taken as level: it meets no ground
+const GRID_LEVEL = "1e-9";
+
+const VERTEX = `
+in vec3 position;
+void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }
+`;
+
+const fragment = ( glsl : string ) => `
+precision highp float;
+precision highp int;
+out vec4 outColor;
+uniform int uOutput;
+uniform vec3 uColor;
+uniform vec3 uBackground;
+uniform vec3 uEye;
+uniform vec3 uForward;
+uniform vec2 uRange;
+uniform vec2 uViewport;
+uniform mat4 uUnproject;
+uniform int uPick;
+uniform vec2 uPickNdc;
+uniform int uHiLeaf;
+uniform int uHiFace;
+uniform int uGrid;
+${glsl}
+// the camera's ray through a point of the canvas, in device pixels
+void rayAt( vec2 px, out vec3 o, out vec3 d ) {
+    vec2 ndc = px / uViewport * 2.0 - 1.0;
+    vec4 a = uUnproject * vec4( ndc, -1.0, 1.0 ), b = uUnproject * vec4( ndc, 1.0, 1.0 );
+    o = a.xyz / a.w;
+    d = normalize( b.xyz / b.w - o );
+}
+// the colour of the last trace's hit, lit from the eye, the face under the pointer lit up; the background when it missed
+vec4 shadeHit( vec3 d ) {
+    if (gT >= 1e29) return vec4( uBackground, 1.0 );
+    vec3 n = normalize( gN );
+    if (dot( n, d ) > 0.0) n = -n;
+    vec3 c = uColor;
+    if (gLeaf == uHiLeaf && gFace == uHiFace) c = mix( c, ${HIGHLIGHT}, ${HIGHLIGHT_MIX} );
+    return vec4( c * (${AMBIENT.toFixed( 2 )} + ${(1 - AMBIENT).toFixed( 2 )} * max( -dot( n, d ), 0.0 )), 1.0 );
+}
+void main() {
+    if (uOutput == 0 && uPick == 0) {
+        vec3 o, d;
+        rayAt( gl_FragCoord.xy, o, d );
+        rayTrace( o, d );
+        bool miss = gT >= 1e29;
+        float key = miss ? -1.0 : float( gLeaf * 256 + gFace ), depth = miss ? 1e6 : gT;
+        vec4 col = shadeHit( d );
+        // the ground grid, as the mesh view draws it, where the primary ray meets the ground before the part: lines a pixel
+        // wide from the derivatives of the cell coordinates, taken here, in uniform control flow
+        float gt = abs( d.z ) > ${GRID_LEVEL} ? -o.z / d.z : -1.0;
+        vec2 gp = (o + max( gt, 0.0 ) * d).xy, gc = gp / ${GRID_CELL.toFixed( 1 )}, gf = abs( fract( gc - 0.5 ) - 0.5 ) / max( fwidth( gc ), vec2( 1e-4 ) );
+        float gline = uGrid == 1 && gt > 0.0 && gt < depth && max( abs( gp.x ), abs( gp.y ) ) <= ${(GRID_SIZE / 2).toFixed( 1 )} ? 1.0 - min( min( gf.x, gf.y ), 1.0 ) : 0.0;
+        // where the leaf, the face or the depth changes across the pixel's neighbourhood (an edge or an outline), four more
+        // rays on a rotated grid, averaged: antialiasing where it is needed only. Written out, not as a loop of 4: on Apple's
+        // GPU through ANGLE and Metal, the loop gave pure yellow pixels along some outlines (#614, seen 2026-12-18), never
+        // on SwiftShader
+        float edge = fwidth( key ) + step( ${EDGE_DEPTH}, fwidth( depth ) / max( depth, ${EDGE_NEAR} ) );
+        if (edge > 0.0) {
+            vec4 sum = col;
+            rayAt( gl_FragCoord.xy + vec2( 0.125, 0.375 ), o, d ); rayTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( -0.375, 0.125 ), o, d ); rayTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( -0.125, -0.375 ), o, d ); rayTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( 0.375, -0.125 ), o, d ); rayTrace( o, d ); sum += shadeHit( d );
+            col = sum / 5.0;
+        }
+        outColor = col;
+        if (gline > 0.0) outColor.rgb = mix( outColor.rgb, vec3( ${GRID_GREY} ), ${GRID_OPACITY} * gline );
+        return;
+    }
+    // a data picture, or the pick's one ray: no antialiasing, one ray per pixel
+    vec2 ndc = uPick == 1 ? uPickNdc : gl_FragCoord.xy / uViewport * 2.0 - 1.0;
+    vec4 a = uUnproject * vec4( ndc, -1.0, 1.0 ), b = uUnproject * vec4( ndc, 1.0, 1.0 );
+    vec3 o = a.xyz / a.w, d = normalize( b.xyz / b.w - o );
+    rayTrace( o, d );
+    if (gT >= 1e29) { outColor = uOutput == 0 ? vec4( uBackground, 1.0 ) : vec4( 0.0 ); return; }
+    vec3 p = o + gT * d, n = normalize( gN );
+    // the normal faces the eye: a formula's normal has no set side, and the part's surface is seen from outside
+    if (dot( n, d ) > 0.0) n = -n;
+    if (uOutput == 1) {
+        float z = clamp( (dot( p - uEye, uForward ) - uRange.x) / (uRange.y - uRange.x), 0.0, 1.0 ) * 16777215.0;
+        float r = floor( z / 65536.0 ), g = floor( (z - r * 65536.0) / 256.0 ), bl = floor( z - r * 65536.0 - g * 256.0 );
+        outColor = vec4( r / 255.0, g / 255.0, bl / 255.0, 1.0 );
+    } else if (uOutput == 2) {
+        outColor = vec4( 0.5 + 0.5 * n, 1.0 );
+    } else {
+        outColor = vec4( float( gLeaf + 1 ) / 255.0, float( gFace + 1 ) / 255.0, 0.0, 1.0 );
+    }
+}
+`;
+
+/** The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles. */
+interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array } }
+interface Program { key : string; mesh : THREE.Mesh; material : THREE.RawShaderMaterial; own : Own; faces : ReadonlyArray<ReadonlyArray<string>> }
+
+/**
+ * Creates a ray view on a canvas (WebGL 2): the part drawn from its operands' formulas by one ray per pixel, with no mesh.
+ * `update` takes each new plan; while the tree keeps its shape, it sets uniforms only.
+ *
+ * @param canvas the canvas to draw on
+ * @param options the colours, the field of view and whether the ground grid is drawn
+ */
+export function createRayView( canvas : HTMLCanvasElement, options : RayViewOptions ) : RayView {
+    // (opaque, and no antialiasing of its own: a data picture holds one ray's value per pixel, and the shaded picture
+    // antialiases its edges with more rays)
+    const renderer = new THREE.WebGLRenderer( { canvas : canvas, antialias : false, alpha : false } );
+    renderer.setPixelRatio( Math.min( devicePixelRatio, options.maxPixelRatio ) );
+    const background = new THREE.Color( options.background ).convertLinearToSRGB(), color = new THREE.Color( options.color ).convertLinearToSRGB();
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera( options.fov, canvas.clientWidth / Math.max( 1, canvas.clientHeight ), DEFAULT_NEAR, DEFAULT_FAR );
+    cam.up.set( 0, 0, 1 );
+    const shared = {
+        uOutput : { value : 0 }, uColor : { value : color }, uBackground : { value : background }, uEye : { value : new THREE.Vector3() },
+        uForward : { value : new THREE.Vector3() }, uRange : { value : new THREE.Vector2( cam.near, cam.far ) }, uViewport : { value : new THREE.Vector2( 1, 1 ) },
+        uUnproject : { value : new THREE.Matrix4() }, uPick : { value : 0 }, uPickNdc : { value : new THREE.Vector2() },
+        uHiLeaf : { value : -1 }, uHiFace : { value : -1 }, uGrid : { value : options.grid ? 1 : 0 },
+    };
+    // one triangle over the whole canvas
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute( "position", new THREE.BufferAttribute( new Float32Array( [-1, -1, 0, 3, -1, 0, -1, 3, 0] ), 3 ) );
+    const pickTarget = new THREE.WebGLRenderTarget( 1, 1, { depthBuffer : false } );
+    let target : THREE.WebGLRenderTarget | null = null;
+    // the program drawn, and the one compiling for the latest tree (null when the latest tree is the one drawn)
+    let shown : Program | null = null, pending : { program : Program, done : Promise<boolean> } | null = null, latest = "";
+    // whether the program shown has been drawn once and finished by the GPU; and the promise of the latest program's, kept
+    // until it settles (it is past `pending` while its first picture is being finished)
+    let shownDrawn = false, settling : { key : string, done : Promise<boolean> } | null = null;
+
+    const draw = ( output : PreviewOutput, to : THREE.WebGLRenderTarget | null ) => {
+        shared.uOutput.value = OUTPUTS.indexOf( output );
+        shared.uRange.value.set( cam.near, cam.far );
+        shared.uEye.value.copy( cam.position );
+        cam.getWorldDirection( shared.uForward.value );
+        shared.uUnproject.value.multiplyMatrices( cam.matrixWorld, cam.projectionMatrixInverse );
+        const size = renderer.getDrawingBufferSize( new THREE.Vector2() );
+        shared.uViewport.value.set( to?.width ?? size.x, to?.height ?? size.y );
+        renderer.setRenderTarget( to );
+        if (output == "shaded") renderer.setClearColor( background, 1 ); else renderer.setClearColor( 0x000000, 0 );
+        renderer.clear();
+        if (shown != null) renderer.render( scene, cam );
+        renderer.setRenderTarget( null );
+    };
+    // a fence after the commands sent so far, polled without waiting on it (a driver may build a new shader's pipeline at its
+    // first draw: the picture is only there then)
+    const finished = () : Promise<void> => {
+        const gl = renderer.getContext() as WebGL2RenderingContext, sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
+        gl.flush();
+        return new Promise<void>( resolve => {
+            const poll = () => {
+                if (sync == null) { resolve(); return; }
+                if (gl.clientWaitSync( sync, 0, 0 ) == gl.TIMEOUT_EXPIRED) { setTimeout( poll, 8 ); return; }
+                gl.deleteSync( sync );
+                resolve();
+            };
+            poll();
+        } );
+    };
+    const swap = ( p : Program ) => {
+        if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
+        shown = p;
+        scene.add( p.mesh );
+    };
+    const setOwn = ( o : Own, data : RayData ) => { o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values; };
+
+    return {
+        update( data ) {
+            latest = data.key;
+            if (shown != null && shown.key == data.key) {
+                if (pending != null) { pending.program.material.dispose(); pending = null; }
+                setOwn( shown.own, data );
+                shown.faces = data.faces;
+                return "uniforms";
+            }
+            if (pending != null && pending.program.key == data.key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
+            if (pending != null) pending.program.material.dispose();
+            const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
+            const material = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : fragment( data.glsl ),
+                uniforms : { ...shared, ...own }, depthTest : false, depthWrite : false } );
+            const mesh = new THREE.Mesh( geometry, material );
+            mesh.frustumCulled = false;
+            const program : Program = { key : data.key, mesh, material, own, faces : data.faces };
+            // compiled in the background (three's compileAsync polls KHR_parallel_shader_compile without waiting on the
+            // driver), then drawn once and finished by the GPU before it is said to be drawn
+            const alone = new THREE.Scene();
+            alone.add( mesh );
+            const p : { program : Program, done : Promise<boolean> } = { program, done : Promise.resolve( false ) };
+            p.done = renderer.compileAsync( alone, cam ).then( async () => {
+                alone.remove( mesh );
+                if (pending !== p) return false;
+                pending = null;
+                swap( program );
+                shownDrawn = false;
+                draw( "shaded", null );
+                await finished();
+                if (shown !== program) return false;
+                shownDrawn = true;
+                return true;
+            } );
+            pending = p;
+            settling = { key : data.key, done : p.done };
+            return "program";
+        },
+        drawn() {
+            if (shown != null && shown.key == latest && shownDrawn) return Promise.resolve( true );
+            if (settling == null || settling.key != latest) return Promise.resolve( false );
+            return settling.done.then( ok => ok && shown?.key == latest );
+        },
+        current() { return pending == null && shown != null && shown.key == latest && shownDrawn; },
+        camera( c ) {
+            const up = c.up ?? [0, 0, 1];
+            cam.up.set( up[0], up[1], up[2] );
+            cam.position.set( c.position[0], c.position[1], c.position[2] );
+            cam.near = c.near; cam.far = c.far;
+            cam.lookAt( c.target[0], c.target[1], c.target[2] );
+            cam.updateProjectionMatrix();
+            cam.updateMatrixWorld();
+        },
+        size( width, height ) {
+            renderer.setSize( width, height, false );
+            cam.aspect = width / Math.max( 1, height );
+            cam.updateProjectionMatrix();
+        },
+        render() { draw( "shaded", null ); },
+        image( output ) {
+            const size = renderer.getDrawingBufferSize( new THREE.Vector2() ), w = size.x, h = size.y;
+            if (target == null || target.width != w || target.height != h) {
+                target?.dispose();
+                target = new THREE.WebGLRenderTarget( w, h, { depthBuffer : false } );
+            }
+            draw( output, target );
+            const raw = new Uint8Array( 4 * w * h ), data = new Uint8Array( 4 * w * h );
+            renderer.readRenderTargetPixels( target, 0, 0, w, h, raw );
+            for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
+            return { width : w, height : h, data };
+        },
+        pick( x, y ) {
+            const w = canvas.clientWidth, h = canvas.clientHeight;
+            if (shown == null || !(w > 0 && h > 0)) return null;
+            shared.uPick.value = 1;
+            shared.uPickNdc.value.set( x / w * 2 - 1, 1 - y / h * 2 );
+            draw( "leaf", pickTarget );
+            shared.uPick.value = 0;
+            const px = new Uint8Array( 4 );
+            renderer.readRenderTargetPixels( pickTarget, 0, 0, 1, 1, px );
+            const leaf = (px[0] ?? 0) - 1, face = (px[1] ?? 0) - 1;
+            return leaf < 0 ? null : { leaf, face, name : shown.faces[leaf]?.[face] ?? "" };
+        },
+        highlight( leaf, face ) { shared.uHiLeaf.value = leaf; shared.uHiFace.value = face; },
+        uniformVectors() {
+            const gl = renderer.getContext();
+            return gl.getParameter( gl.MAX_FRAGMENT_UNIFORM_VECTORS ) as number;
+        },
+        dispose() {
+            if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
+            pending?.program.material.dispose();
+            pending = null; shown = null;
+            geometry.dispose();
+            target?.dispose();
+            pickTarget.dispose();
+            renderer.dispose();
+        },
+    };
+}

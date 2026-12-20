@@ -1,0 +1,166 @@
+// gate:fast draws: packages/draw-three/ src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts test/support/chrome.cjs
+var should = require('should');
+var fs = require('fs'), os = require('os'), path = require('path');
+var lib = require('../dist/index.js');
+var chrome = require('./support/chrome.cjs');
+var budget = require('./support/budget.cjs');
+var pages = require('../packages/draw-three/test/support/pages.cjs');
+
+// The exact view by rays in the browser (#650, slice 2; XV-07): a part's operands drawn by `createRayView` (one ray per
+// pixel against their formulas, WebGL 2, in headless Chrome on SwiftShader, the gate's device) beside the built part's view
+// mesh drawn by the GPU preview's pass, from the same camera. The pictures compared are data pictures (the depth and the
+// outward normal of each pixel), so that what is counted is geometry, not shading. Timings are printed and not judged:
+// SwiftShader is a CPU, not the owner's GPU (the editor draws the mesh there, the next slice's fallback).
+
+var ROOT = path.join(__dirname, '..');
+var W = 640, H = 480;
+var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json';
+var HOLES = 'test/fixtures/batten-bracket-holes.graph.json';
+var PARTS = [ { name : 'the wall bracket', file : BRACKET } ].concat(['t2', 't5', 't8', 'rw2', 'L60'].map(function (o) { return { name : 'the batten bracket at ' + o, file : HOLES, output : o }; }));
+// A pixel differs when one picture covers it and the other does not, when its depths are more than DEPTH apart, or its
+// normals more than ANGLE apart. DEPTH, 0.1 mm: the rays meet the exact surfaces, the view mesh is within 0.01 mm of them,
+// seen at up to 84 degrees from the normal (0.01 / cos 84 = 0.1). ANGLE, 10 degrees: the view mesh's normals are
+// interpolated over its triangles, a few degrees off the exact ones on the bores and the rounded corners.
+var DEPTH = 0.1, ANGLE = 10;
+// The share of the part's pixels that may differ (#650's 1 %), each within 2 px of an edge of the built part's picture.
+var LIMIT = 0.01;
+// An edge of the built part's picture: a pixel one of whose 8 neighbours is not covered as it is (the outline), faces
+// more than CREASE degrees another way (an edge between two faces), or lies more than STEP mm deeper or nearer (a face
+// in front of another parallel to it: the lip's top over the bracket's base, both facing up). STEP, 3 mm: a pixel spans
+// about 0.2 mm on these parts, so a face seen at up to 84 degrees from its normal moves 2 mm in depth from one pixel to
+// the next; the parts' steps are 4 mm and more.
+var CREASE = 20, STEP = 3;
+
+var dir, browser, page, vectors, device;
+var arr = function (a) { return Array.from(a); };
+var rawOf = function (plan) { return { key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces }; };
+var image = async function (which, output) {
+	var r = await page.value('window.rays.image(' + JSON.stringify(which) + ',' + JSON.stringify(output) + ')');
+	return { width : r.width, height : r.height, data : new Uint8Array(Buffer.from(r.data, 'base64')) };
+};
+var docOf = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
+// the built part of an output: its view mesh, as the editor draws it
+var exactOf = async function (part) {
+	var replies = await lib.EngineClient.local().view('v').run(part.output == null ? { doc : docOf(part.file) } : { doc : docOf(part.file), output : part.output });
+	var result = replies.find(function (r) { return r.kind == 'result'; }), refine = replies.find(function (r) { return r.kind == 'refine' && r.scene != null; });
+	var p = lib.Scenes.parts((refine || result).scene)[0];
+	return { name : part.name, meshKey : part.name, positions : arr(p.vertices.position), normals : arr(p.vertices.normal), indices : arr(p.index) };
+};
+// (24: the ray view's own uniforms, RAY_OWN_VECTORS of @nurbs-ts/draw-three)
+// a camera that frames the positions from a fixed direction, its near and far planes just round them
+var cameraFor = function (positions) {
+	var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+	for (var i = 0; i < positions.length; i++) { lo[i % 3] = Math.min(lo[i % 3], positions[i]); hi[i % 3] = Math.max(hi[i % 3], positions[i]); }
+	var c = [0, 1, 2].map(function (k) { return (lo[k] + hi[k]) / 2; }), R = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
+	var d = lib.Vec.normalized([-0.55, -0.6, 0.58]), dist = 3.6 * R;
+	return { position : [0, 1, 2].map(function (k) { return c[k] + dist * d[k]; }), target : c, near : dist - 1.05 * R, far : dist + 1.05 * R };
+};
+
+// the two views' data pictures compared, pixel by pixel
+var compare = function (cam, a, b) {
+	var n = W * H, range = cam.far - cam.near;
+	var read = function (p) {
+		var depth = new Float64Array(n), covered = new Uint8Array(n), normal = new Float64Array(3 * n);
+		for (var i = 0; i < n; i++) {
+			covered[i] = p.depth.data[4 * i + 3] > 0 ? 1 : 0;
+			depth[i] = cam.near + range * (p.depth.data[4 * i] * 65536 + p.depth.data[4 * i + 1] * 256 + p.depth.data[4 * i + 2]) / 16777215;
+			for (var k = 0; k < 3; k++) normal[3 * i + k] = p.normal.data[4 * i + k] / 127.5 - 1;
+		}
+		return { depth : depth, covered : covered, normal : normal };
+	};
+	var angle = function (u, i, v, j) {
+		var dot = 0, lu = 0, lv = 0;
+		for (var k = 0; k < 3; k++) { dot += u[3 * i + k] * v[3 * j + k]; lu += u[3 * i + k] * u[3 * i + k]; lv += v[3 * j + k] * v[3 * j + k]; }
+		return Math.acos(Math.max(-1, Math.min(1, dot / Math.sqrt(lu * lv)))) * 180 / Math.PI;
+	};
+	var P = read(a), E = read(b), edge = new Uint8Array(n), x, y, i, dx, dy, X, Y;
+	for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+		i = y * W + x;
+		for (dy = -1; dy <= 1 && !edge[i]; dy++) for (dx = -1; dx <= 1; dx++) {
+			X = x + dx; Y = y + dy;
+			if ((dx == 0 && dy == 0) || X < 0 || Y < 0 || X >= W || Y >= H) continue;
+			var j = Y * W + X;
+			if (E.covered[i] != E.covered[j] || (E.covered[i] && (angle(E.normal, i, E.normal, j) > CREASE || Math.abs(E.depth[i] - E.depth[j]) > STEP))) { edge[i] = 1; break; }
+		}
+	}
+	var part = 0, differing = 0, offEdge = 0, cover = 0, deep = 0, turned = 0, off = [];
+	for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+		i = y * W + x;
+		if (E.covered[i]) part++;
+		if (!E.covered[i] && !P.covered[i]) continue;
+		var why = E.covered[i] != P.covered[i] ? 'cover' : Math.abs(E.depth[i] - P.depth[i]) > DEPTH ? 'deep' : angle(E.normal, i, P.normal, i) > ANGLE ? 'turned' : null;
+		if (why == null) continue;
+		differing++;
+		if (why == 'cover') cover++; else if (why == 'deep') deep++; else turned++;
+		var near = false;
+		for (dy = -2; dy <= 2 && !near; dy++) for (dx = -2; dx <= 2; dx++) {
+			X = x + dx; Y = y + dy;
+			if (X >= 0 && Y >= 0 && X < W && Y < H && edge[Y * W + X]) { near = true; break; }
+		}
+		if (!near) { offEdge++; if (off.length < 8) off.push([x, y, why, E.depth[i].toFixed(2), P.depth[i].toFixed(2)].join(' ')); }
+	}
+	return { part : part, differing : differing, offEdge : offEdge, cover : cover, deep : deep, turned : turned, off : off };
+};
+
+describe('the ray view draws the built part\'s pixels from the operands\' formulas (#650)', function () {
+	this.timeout(budget(600000));
+
+	before(async function () {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-rays-'));
+		var pageUrl = pages.bundle('rays.ts', dir, 'rays', { width : W, height : 2 * H, background : '#fff' });
+		browser = await chrome.chrome();
+		page = await chrome.page(browser, pageUrl);
+		await page.send('Emulation.setDeviceMetricsOverride', { width : W, height : 2 * H, deviceScaleFactor : 1, mobile : false });
+		vectors = await page.value('window.rays.make(' + W + ',' + H + ')');
+		vectors.should.be.aboveOrEqual(224);
+		device = await page.value('window.rays.renderer()');
+	});
+	after(async function () {
+		if (browser) await chrome.close(browser);
+		if (dir) fs.rmSync(dir, { recursive : true, force : true });
+	});
+
+	PARTS.forEach(function (part) {
+		it('on ' + part.name + ', the ray picture and the built part\'s differ on at most 1 % of the part\'s pixels, all within 2 px of an edge @slow', async function () {
+			var tree = new lib.Graph().previewTree(docOf(part.file), part.output == null ? {} : { output : part.output });
+			var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - 24 });
+			should(plan.unsupported).equal(undefined);
+			var exact = await exactOf(part), cam = cameraFor(exact.positions);
+			var u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
+			u.drawn.should.be.true('the program is compiled and drawn');
+			await page.value('window.rays.exact(' + JSON.stringify(exact) + ')');
+			await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+			var r = compare(cam, { depth : await image('rays', 'depth'), normal : await image('rays', 'normal') }, { depth : await image('exact', 'depth'), normal : await image('exact', 'normal') });
+			console.log('      ' + part.name + ': the part covers ' + r.part + ' pixels; ' + r.differing + ' differ (' + (100 * r.differing / r.part).toFixed(3) + ' %: ' + r.cover + ' covered by one only, '
+				+ r.deep + ' deeper than ' + DEPTH + ' mm, ' + r.turned + ' turned more than ' + ANGLE + ' degrees), ' + r.offEdge + ' further than 2 px from an edge; the program on the canvas '
+				+ u.drawnMs.toFixed(0) + ' ms after the plan (0 when the program was already built), on ' + device);
+			r.part.should.be.above(15000);
+			(r.differing / r.part).should.be.belowOrEqual(LIMIT);
+			r.offEdge.should.equal(0, 'pixels off the edges (x, y, why, the built part\'s depth, the rays\'): ' + r.off.join('; '));
+		});
+	});
+
+	it('a slider that changes sizes alone (the screw holes\' diameter) updates uniforms only, and the picture follows it; another tree compiles while the picture before stays @slow', async function () {
+		var g = new lib.Graph(), doc = docOf(HOLES), at = function (hole) { return lib.RayPlans.plan(g.previewTree(doc, { output : 't4', set : { hole : hole } })); };
+		var exact = await exactOf({ name : 't4', file : HOLES, output : 't4' }), cam = cameraFor(exact.positions);
+		// (the first plan builds the program, or keeps it from a test before of the same tree)
+		var first = await page.value('window.rays.update(' + JSON.stringify(rawOf(at(4.5))) + ')');
+		await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+		var count = async function () { var im = await image('rays', 'depth'), c = 0; for (var i = 3; i < im.data.length; i += 4) if (im.data[i] > 0) c++; return c; };
+		var before = await count(), costs = [];
+		for (var k = 1; k <= 10; k++) costs.push((await page.value('window.rays.updateNow(' + JSON.stringify(rawOf(at(4.5 + 0.25 * k))) + ')')));
+		var after = await count();
+		console.log('      the first plan "' + first.cost + '"; 10 steps of the hole\'s diameter, each "' + costs[0].cost + '"; the part covers ' + before + ' pixels at 4.5 mm and ' + after + ' at 7 mm');
+		costs.forEach(function (c) { c.cost.should.equal('uniforms'); c.current.should.be.true('the program drawn is the plan\'s at once'); });
+		// wider holes show more of what is behind the part: at this camera it covers fewer pixels
+		after.should.be.below(before - 50);
+		// another tree (the wall bracket): a new program, not on the canvas at once; the picture before stays until it is drawn
+		var other = lib.RayPlans.plan(g.previewTree(docOf(BRACKET)));
+		var now = await page.value('window.rays.updateNow(' + JSON.stringify(rawOf(other)) + ')');
+		now.cost.should.equal('program');
+		now.current.should.be.false('the new program is still compiling');
+		(await count()).should.equal(after, 'the canvas still draws the program before, with its numbers');
+		(await page.value('window.rays.drawn()')).should.be.true('the new program is drawn once compiled');
+		(await page.value('window.rays.updateNow(' + JSON.stringify(rawOf(other)) + ')')).current.should.be.true('and it is the one on the canvas');
+	});
+});

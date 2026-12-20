@@ -219,6 +219,34 @@ the drawing package's types alone (docs/packages.md). `testViewAdapter.cjs` driv
 and through the mesh adapter (a label's anchor on its point's projection, computed by the spec from the camera's
 numbers, to half a pixel), and `testEditorView.cjs` reads the editor's menu, hover and labels.
 
+**Rays** (#650, slice 2). A part whose operands all have a formula (boxes, cylinders, the catalogue's cone, prisms, and
+their unions, intersections and differences: `Model.previewTree`) is drawn by casting one ray per pixel against the
+formulas, with no mesh (S. D. Roth, "Ray casting for modeling solids", CGIP 18(2), 1982). The kernel writes the program
+and its numbers (`RayPlans.plan` in `src/model/RayPlans.ts`, from the packed numbers `Canonical.insidePacked` and
+`Canonical.hits` read): along a ray, every crossing of every operand's boundary is found by formula (a box's slabs, a
+quadric for a cylinder's or a cone's side, discs for their caps, lines and circles for a prism's sides and rounded
+corners), the crossings are sorted, those within a hair of each other are taken as one (`RAY_HAIR_ABS`,
+`RAY_HAIR_REL`: faces of two operands that coincide), and the part's Boolean expression is read between crossings,
+never on one; the first crossing where the ray enters the part is its point, named by the operand's face
+(`RayPlan.faces`, the built part's persistent names). `RayPlans.trace`, `inside` and `length` are the same steps in
+TypeScript, read from the plan's float32 numbers: the tests cast their rays without a GPU. The drawing package draws a
+plan (`createRayView`, `packages/draw-three/src/RayView.ts`): one triangle over an opaque canvas, the plan's GLSL, the
+mesh view's ground grid, four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
+by one ray, and a new tree's program compiled in the background (three's `compileAsync`, KHR_parallel_shader_compile
+where the browser has it), the picture before kept until the new one has been drawn and finished by the GPU. A slider
+that changes sizes alone changes uniforms only. `testRayPlans.cjs` holds every crossing of each kind of shape to its
+boundary, the first point kept along 2,000 rays to the built part's first crossing within 0.05 mm on the face the built
+part names there (the wall bracket and the batten bracket at five settings), and the volume by rays to within 0.2 % of
+the exact one; `testRayDraw.cjs` draws the same parts in Chrome and holds the ray picture to the built part's view mesh
+(at most 1 % of the part's pixels differ, all within 2 px of an edge).
+
+Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
+environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
+pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a part's numbers must fit
+the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
+cross its operands at most 128 times (`RAY_MAX_HITS`); revolutions, extrusions, tubes, polyhedra and sketches come
+with slice 3.
+
 Known limits: the viewer and the playground (`createStage`) and the check pages do not draw through `ViewAdapter` yet,
 and the overlay is the editor's own folder until a second app takes it (it then moves to a package); the GPU preview
 (#497, `editor/gpuPreview.ts`) is still laid over the drawing by the editor, not offered as an adapter (#650, slice 2).

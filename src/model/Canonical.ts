@@ -1,3 +1,4 @@
+import { RAY_PARALLEL, RAY_QUADRATIC_FLAT } from "../core/Constants.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 
 /**
@@ -401,11 +402,123 @@ function ears( p : Array<Pair> ) : Array<Triple> {
 }
 
 /**
- * Membership of the canonical solids by formula, and the rule a preview keeps a fragment by (#497). A fragment of
+ * Where a ray crosses a shape's boundary (`hits`): the distance t along the ray, which face it crosses, and that face's
+ * normal there in the formula's frame (not of unit length, and of either side: the ray caster turns it to face the eye).
+ */
+export interface CanonicalHit { t : number, face : number, normal : Triple }
+
+/** The most crossings a ray can have with one shape of each kind, its side faces counted apart (`hits`). */
+function maxHits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : number ) : number {
+    switch (kind) {
+        // a convex solid: in and out (the cylinder and the cone count their side's two roots and their caps apart)
+        case "box": return 2;
+        case "cylinder": case "cone": return 4;
+        // two caps, and each of the n sides once and each arc twice
+        case "prism": return 2 + 3 * at( v, start + 1 );
+    }
+}
+
+/**
+ * Every point where the ray o + t d crosses the boundary of the shape whose packed values start at `start` in `v`, in the
+ * formula's frame (o and d taken there by the leaf's rows: d need not be of unit length, and t is then the model's own
+ * distance along its unit ray), by formula: a box's six planes by slabs, a cylinder's or a cone's side as a quadric and
+ * its caps as discs, a prism's caps as its outline and its sides and arcs as lines and circles in the plane. Each is
+ * pushed to `out`, t of any sign (the ray caster keeps t > 0). The shader's functions (`RayPlans`, `rayHitBox`,
+ * `rayHitRound`, `rayHitPrism`) are these, line for line.
+ *
+ * Faces, as `RayPlans.faceNames` names them: a box's 2 · axis, plus 1 on its max side; a cylinder's and a cone's side 0,
+ * the cap at z = 0 1 and at the top 2; a prism's bottom 0 and top 1, the side from corner i 2 + 2i and corner i's arc
+ * 3 + 2i.
+ */
+function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : number, o : Triple, d : Triple, out : Array<CanonicalHit> ) : void {
+    const g = ( i : number ) => at( v, start + i );
+    switch (kind) {
+        case "box": {
+            const ld = d.map( x => Math.abs( x ) < RAY_PARALLEL ? RAY_PARALLEL : x );
+            const t0 = [0, 1, 2].map( i => (g( i ) - at( o, i )) / at( ld, i ) ), t1 = [0, 1, 2].map( i => (g( 4 + i ) - at( o, i )) / at( ld, i ) );
+            const tn = t0.map( (x, i) => Math.min( x, at( t1, i ) ) ), tf = t0.map( (x, i) => Math.max( x, at( t1, i ) ) );
+            const a = Math.max( at( tn, 0 ), at( tn, 1 ), at( tn, 2 ) ), b = Math.min( at( tf, 0 ), at( tf, 1 ), at( tf, 2 ) );
+            if (a > b) return;
+            const ia = a == at( tn, 0 ) ? 0 : a == at( tn, 1 ) ? 1 : 2, ib = b == at( tf, 0 ) ? 0 : b == at( tf, 1 ) ? 1 : 2;
+            const axis = ( i : number ) : Triple => i == 0 ? [1, 0, 0] : i == 1 ? [0, 1, 0] : [0, 0, 1];
+            out.push( { t : a, face : 2 * ia + (at( t0, ia ) == a ? 0 : 1), normal : axis( ia ) } );
+            out.push( { t : b, face : 2 * ib + (at( t0, ib ) == b ? 0 : 1), normal : axis( ib ) } );
+            return;
+        }
+        case "cylinder": case "cone": {
+            const r0 = g( 0 ), r1 = kind == "cylinder" ? g( 0 ) : g( 1 ), h = kind == "cylinder" ? g( 1 ) : g( 2 );
+            round( r0, r1, h, o, d, out );
+            return;
+        }
+        case "prism": {
+            const h = g( 0 ), n = g( 1 );
+            if (Math.abs( d[2] ) > RAY_PARALLEL) for (let s = 0; s < 2; s++) {
+                const t = ((s == 0 ? 0 : h) - o[2]) / d[2];
+                if (insidePacked( "prism", v, start, [o[0] + t * d[0], o[1] + t * d[1], 0.5 * h] )) out.push( { t, face : s, normal : [0, 0, 1] } );
+            }
+            for (let i = 0; i < n; i++) {
+                const ofs = 4 + 12 * i;
+                const ax = g( ofs ), ay = g( ofs + 1 ), ex = g( ofs + 2 ) - ax, ey = g( ofs + 3 ) - ay, wx = ax - o[0], wy = ay - o[1];
+                const den = d[0] * ey - d[1] * ex;
+                if (Math.abs( den ) > RAY_PARALLEL) {
+                    const t = (wx * ey - wy * ex) / den, u = (wx * d[1] - wy * d[0]) / den, z = o[2] + t * d[2];
+                    if (u >= 0 && u <= 1 && z >= 0 && z <= h) out.push( { t, face : 2 + 2 * i, normal : [ey, -ex, 0] } );
+                }
+                const chx = g( ofs + 4 ), chy = g( ofs + 5 ), chzx = g( ofs + 6 ), chwy = g( ofs + 7 ), cx = g( ofs + 8 ), cy = g( ofs + 9 ), cr = g( ofs + 10 );
+                if (!(cr > 0)) continue;
+                const ocx = o[0] - cx, ocy = o[1] - cy;
+                const a = d[0] * d[0] + d[1] * d[1], b = ocx * d[0] + ocy * d[1], disc = b * b - a * (ocx * ocx + ocy * ocy - cr * cr);
+                if (!(a > RAY_PARALLEL && disc >= 0)) continue;
+                for (let s = 0; s < 2; s++) {
+                    const t = (-b + (s == 0 ? -1 : 1) * Math.sqrt( disc )) / a;
+                    const qx = o[0] + t * d[0], qy = o[1] + t * d[1], z = o[2] + t * d[2];
+                    // on the arc: across its chord from its centre (the arc turns less than half a circle, `insidePacked`)
+                    const sq = (chzx - chx) * (qy - chy) - (chwy - chy) * (qx - chx), sc = (chzx - chx) * (cy - chy) - (chwy - chy) * (cx - chx);
+                    if (z >= 0 && z <= h && sq * sc < 0) out.push( { t, face : 3 + 2 * i, normal : [qx - cx, qy - cy, 0] } );
+                }
+            }
+            return;
+        }
+    }
+}
+
+// A ray against a round turned about z, of radius r0 at z = 0 and r1 at z = h (a cylinder when they are equal): its side,
+// where the ray's distance to the axis is the radius at its height, a quadratic in t; its caps, discs on their planes.
+// With k the slope of the radius and w the radius at the ray's origin's height, the side is
+// |o.xy + t d.xy|^2 = (w + k t d.z)^2: a t^2 + 2 b t + c = 0 with a = |d.xy|^2 - k^2 d.z^2, b = o.xy·d.xy - k w d.z,
+// c = |o.xy|^2 - w^2; the roots are kept where the height is on the side and the radius there not negative (a cone's
+// other nappe). The roots are taken as (-b ± sqrt(b^2 - a c)) / a, in the form of the reduced discriminant.
+function round( r0 : number, r1 : number, h : number, o : Triple, d : Triple, out : Array<CanonicalHit> ) : void {
+    const k = (r1 - r0) / h, w = r0 + k * o[2];
+    const a = d[0] * d[0] + d[1] * d[1] - k * k * d[2] * d[2], b = o[0] * d[0] + o[1] * d[1] - k * w * d[2], c = o[0] * o[0] + o[1] * o[1] - w * w;
+    for (let s = 0; s < 2; s++) {
+        let t : number;
+        if (Math.abs( a ) > RAY_QUADRATIC_FLAT) {
+            const disc = b * b - a * c;
+            if (disc < 0) break;
+            t = (-b + (s == 0 ? -1 : 1) * Math.sqrt( disc )) / a;
+        } else {
+            if (s == 1 || Math.abs( b ) < RAY_PARALLEL) break;
+            t = -c / (2 * b);
+        }
+        const qx = o[0] + t * d[0], qy = o[1] + t * d[1], qz = o[2] + t * d[2], rz = r0 + k * qz;
+        if (qz >= 0 && qz <= h && rz >= 0) out.push( { t, face : 0, normal : [qx, qy, -k * rz] } );
+    }
+    if (Math.abs( d[2] ) > RAY_PARALLEL) for (let s = 0; s < 2; s++) {
+        const z = s == 0 ? 0 : h, r = s == 0 ? r0 : r1, t = (z - o[2]) / d[2];
+        const qx = o[0] + t * d[0], qy = o[1] + t * d[1];
+        if (qx * qx + qy * qy <= r * r) out.push( { t, face : 1 + s, normal : [0, 0, 1] } );
+    }
+}
+
+/**
+ * Membership of the canonical solids by formula, where a ray crosses their boundary (`hits`, the exact view by rays of
+ * #650: S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982), and the rule
+ * a preview keeps a fragment by (#497). A fragment of
  * operand i at a point p is on the result's boundary when the Boolean expression changes as i's own bit flips, the
  * other bits being "p is inside operand j" (the classification of `BrepBoolean`, per point instead of per region).
  * References: J. Hable, J. Rossignac, "Blister: GPU-based rendering of Boolean combinations of free-form triangulated
  * shapes", ACM Transactions on Graphics 24(3), 2005; J. Rossignac, I. Fudos, A. Vasilakis, "Direct rendering of
  * Boolean combinations of self-trimmed surfaces", Computer-Aided Design 45(2), 2013.
  */
-export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh, meshRefusal } );
+export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh, meshRefusal, hits, maxHits } );

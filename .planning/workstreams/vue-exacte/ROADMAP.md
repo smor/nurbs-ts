@@ -53,7 +53,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
   4. Fallback: on a software GPU the editor draws the mesh and the page answers within 1 s; a part with a fillet under "Rays" is drawn as its mesh, and the overlay says so; while a shader compiles, the mesh or the last picture stays on screen.
   5. The spike's debug hook `window.__pickBoth` is gone; tests pick through the adapter's `pick`.
 **Spike picture**: [`wall-bracket.png`](https://github.com/smor/nurbs-ts/blob/2b19e29555dae5ba5cbb8bf99e276cf7add1a9e7/.planning/workstreams/vue-exacte/harvest/wall-bracket.png?raw=true) (the wall bracket under "Rays").
-**Plans:** not planned
+**Plans:** 2 plans, 2 stacked PRs (`phases/02-first-rays/`): 02-01 the ray caster's plan and drawing (`claude/650-first-rays`), 02-02 the Rays adapter in the View menu (`claude/650-rays-adapter`)
 
 ### Phase 3: Every shape of the spike
 **Goal**: Extrusions, revolutions, tubes, polyhedra and sketched profiles are drawn by rays, so that 176 of the 178 sample outputs are.
@@ -133,7 +133,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | Phase | Plans Complete | Status | PR |
 |---|---|---|---|
 | 1. Adapters and overlays | 1/1 | Built, awaiting review | - |
-| 2. First rays | 0/0 | Not planned | - |
+| 2. First rays | 0/2 | Planned, 02-01 built | - |
 | 3. Every shape of the spike | 0/0 | Not planned | - |
 | 4. Instant drag | 0/0 | Not planned | - |
 | 5. Looks by rays | 0/0 | Not planned | - |

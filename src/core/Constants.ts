@@ -63,3 +63,36 @@ export const TRIM_RANGE_PAD = 1e-14;
  * in area (the mesh, the last bits of a sum); distinct pieces by 10 % or more (measured 2026-12-17).
  */
 export const PIECE_TIE = 1e-3;
+
+/**
+ * The exact view by rays (#650): a ray direction's component (in the formula's frame) below this, in size, is taken as parallel to the planes it is
+ * normal to: a box's slab divides by this instead (its t is then far beyond any part), a cap's plane is skipped. The
+ * directions are of unit length in the model's frame and a placement scales them by factors near 1, so a component
+ * this small is zero to every digit a float32 shader keeps (its least normal number is 1.2e-38).
+ */
+export const RAY_PARALLEL = 1e-20;
+
+/**
+ * The exact view by rays (#650): a quadratic's leading coefficient (of a ray against a cylinder's or a cone's side: |d.xy|^2 - k^2 d.z^2 for a direction
+ * of length about 1) below this, in size, is taken as zero, and the equation solved as linear: the ray is parallel to
+ * the cylinder's axis or to a line of the cone. Ten digits below the coefficient's own size of about 1.
+ */
+export const RAY_QUADRATIC_FLAT = 1e-12;
+
+/**
+ * RayPlans (#650): crossings closer than this along a ray, in mm, are one crossing (`RAY_HAIR_REL` adds a share of the distance): faces
+ * of two leaves that coincide (a union of two boxes that touch, a hole cut flush with a face) are found from each leaf's
+ * own frame, in float32 in the shader, and differ by rounding alone. The part's membership is read between crossings,
+ * never on one, so a face shared by two leaves is not speckled by which side the rounding put a point on.
+ */
+export const RAY_HAIR_ABS = 1e-4;
+/**
+ * The share of the distance along a ray added to `RAY_HAIR_ABS`: float32 keeps 24 bits (6e-8 of a number), and a crossing's
+ * t comes out of a few products and a square root of numbers of the size of the distance from the eye, so two crossings
+ * of one surface from two frames differ by up to a few hundred units in the last place of t. Far below any length the
+ * models keep apart (their display tolerance is 0.01 mm at 100 mm from the eye, 1e-4 of the distance).
+ */
+export const RAY_HAIR_REL = 2e-5;
+
+/** RayPlans: two outline points closer than this, in mm, are one: the same test as the exact profile's (`Model.outlineProfile`), so a side of no length is named as the exact part names it. */
+export const RAY_SAME_POINT = 1e-12;

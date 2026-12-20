@@ -142,9 +142,11 @@ export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOpti
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
 import { Canonical } from "./model/Canonical.js";
-export type { Affine, CanonicalForm, CanonicalMesh, CanonicalPacked, CanonicalPlacement, CanonicalShape } from "./model/Canonical.js";
+export type { Affine, CanonicalForm, CanonicalHit, CanonicalMesh, CanonicalPacked, CanonicalPlacement, CanonicalShape } from "./model/Canonical.js";
 import { PreviewPlans } from "./model/PreviewPlans.js";
 export type { PreviewPlan, PreviewPlanLeaf, PreviewPlanOptions } from "./model/PreviewPlans.js";
+import { RayPlans } from "./model/RayPlans.js";
+export type { RayHit, RayPlan, RayPlanOptions } from "./model/RayPlans.js";
 export type { ModelPreview, ModelPreviewLeaf } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
 import { Expr } from "./core/Expr.js";
@@ -322,6 +324,7 @@ export {
     Model,
     Canonical,
     PreviewPlans,
+    RayPlans,
     Graph,
     GraphError,
     Materials,
@@ -488,6 +491,7 @@ export const model = {
     Model,
     Canonical,
     PreviewPlans,
+    RayPlans,
     Graph,
     GraphError,
     ModelError,

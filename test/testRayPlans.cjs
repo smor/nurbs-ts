@@ -1,0 +1,205 @@
+var should = require('should');
+var fs = require('fs'), path = require('path');
+var lib = require('../dist/index.js');
+var jitter = require('../dist/core/Jitter.js').jitter;
+var budget = require('./support/budget.cjs');
+
+// The exact view by rays (#650, slice 2; XV-05, XV-06, and the volume of XV-14): a part's preview tree (Model.previewTree)
+// turned into a ray caster's plan (RayPlans.plan), and the software reference of what its shader computes, read from the
+// plan's own float32 numbers (RayPlans.trace, inside and length, Canonical.hits). Here, in Node: each crossing a shape's
+// formula gives lies on that shape's boundary; the first point the ray caster keeps along a ray lies on the built part's
+// boundary and is named as the built part names the face there; the volume by rays is the exact one; a slider that changes
+// sizes alone keeps the program. The shader itself is drawn and compared in Chrome by test/testRayDraw.cjs.
+// The membership of each shape's formula against the exact solid (XV-05, 10,000 points per shape) is
+// test/testPreviewTree.cjs's, on the same `Canonical.insidePacked` the ray caster's `rayMember` reads.
+
+var ROOT = path.join(__dirname, '..');
+var V = lib.Vec;
+var fixture = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
+var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json';
+var HOLES = 'test/fixtures/batten-bracket-holes.graph.json';
+var SETTINGS = ['t2', 't5', 't8', 'rw2', 'L60'];
+// every part the slice covers: the wall bracket (boxes, two bores, a notch: unions and differences) and the batten
+// bracket at five settings (a prism with rounded corners, a window, countersunk screw holes: cylinders and cones)
+var PARTS = [ { name : 'the wall bracket', file : BRACKET, output : undefined } ].concat(SETTINGS.map(function (o) { return { name : 'the batten bracket at ' + o, file : HOLES, output : o }; }));
+
+var bvhOf = function (vertices, triangles) {
+	var m = new lib.TriMesh();
+	vertices.forEach(function (p) { m.addVertex(p); });
+	triangles.forEach(function (t) { m.addTriangle(t[0], t[1], t[2]); });
+	return new lib.MeshBVH(m);
+};
+// rays aimed at a box: from a point on the sphere round it (radius its diagonal) to a point drawn inside it
+var rayOf = function (bb, seed, k) {
+	var c = V.mul(0.5, V.add(bb.min, bb.max)), R = V.dist(bb.min, bb.max);
+	var from = V.add(c, V.mul(R, V.normalized([jitter(seed, k, 1) - 0.5, jitter(seed, k, 2) - 0.5, jitter(seed, k, 3) - 0.5])));
+	var to = [0, 1, 2].map(function (i) { return bb.min[i] + (bb.max[i] - bb.min[i]) * jitter(seed, k, 4 + i); });
+	return { from : from, d : V.normalized(V.sub(to, from)) };
+};
+// the name of a face without its piece ("base.+z#2" is "base.+z"): the ray caster names a leaf's face, not the pieces the
+// exact part splits it into (RayPlan.faces)
+var whole = function (name) { return name.replace(/#[0-9]+$/, ''); };
+
+describe('each crossing a shape\'s formula gives lies on that shape\'s boundary (#650)', function () {
+	this.timeout(budget(60000));
+
+	// How far either side of a crossing its membership is read, as a share of the shape's size: far above float64's
+	// rounding of the crossing (1e-16 of the size) and far below any feature of the shapes (their smallest corner radius
+	// is 0.5 mm in 20). A crossing that grazes a face (its ray within 1e-9 of the face's plane) may read the same on both sides.
+	var SIDE = 1e-7;
+	var SHAPES = [
+		{ name : 'a box', shape : { kind : 'box', min : [-3, 1, 2], max : [9, 6.5, 4] } },
+		{ name : 'a cylinder along a slanted axis', shape : { kind : 'cylinder', from : [1, 2, 3], to : [7, -4, 9], radius : 2.25 } },
+		{ name : 'a cone with a flat top (a countersink)', shape : { kind : 'cone', radius : 1.125, top : 4.2, height : 3.075 } },
+		{ name : 'a pointed cone', shape : { kind : 'cone', radius : 6, top : 0, height : 9 } },
+		{ name : 'a prism with every corner rounded, convex and reflex (an L drawn clockwise)', shape : { kind : 'prism', outline : [[0, 0, 1], [0, 20, 2], [8, 20, 3], [8, 8, 1.5], [20, 8, 2], [20, 0, 0.5]], height : 5 } },
+	];
+	SHAPES.forEach(function (c, si) {
+		it('on 2,000 rays through ' + c.name + ', the membership differs either side of every crossing, and the crossings come in and out in turn', function () {
+			var k = lib.Canonical.pack(c.shape), inv = lib.Canonical.inverse(k.frame);
+			var inside = function (p) { return lib.Canonical.insidePacked(k.kind, k.values, 0, p); };
+			// the shape's box in its formula's frame, from its own display mesh
+			var plan = lib.PreviewPlans.plan({ leaves : [ { name : 'a', shape : c.shape, matrix : lib.Canonical.IDENTITY } ], form : 0 }, { tolerance : 0.01 });
+			var v = lib.PreviewPlans.vertices(plan.leaves[0]), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+			for (var i = 0; i < v.length; i++) { var p = i % 3; lo[p] = Math.min(lo[p], v[i]); hi[p] = Math.max(hi[p], v[i]); }
+			var size = V.dist(lo, hi), eps = SIDE * size, crossings = 0, flips = 0, turns = 0, rays = 0, most = 0;
+			for (var r = 0; r < 2000; r++) {
+				var ray = rayOf({ min : lo, max : hi }, 10 + si, r);
+				// the ray in the formula's frame (the cylinder's has z along its axis)
+				var o = lib.Canonical.apply(inv, ray.from), d = V.sub(lib.Canonical.apply(inv, V.add(ray.from, ray.d)), o), out = [];
+				lib.Canonical.hits(k.kind, k.values, 0, o, d, out);
+				out.sort(function (a, b) { return a.t - b.t; });
+				if (out.length > 0) rays++;
+				most = Math.max(most, out.length);
+				out.length.should.be.belowOrEqual(lib.Canonical.maxHits(k.kind, k.values, 0));
+				var was = false;
+				out.forEach(function (h) {
+					crossings++;
+					var at = function (t) { return [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]]; };
+					var before = inside(at(h.t - eps)), after = inside(at(h.t + eps));
+					if (before != after) flips++;
+					// in, out, in, out along the ray: each crossing enters when the one before left
+					if (after != was) turns++;
+					was = after;
+					h.face.should.be.aboveOrEqual(0);
+				});
+				was.should.be.false('the ray ends outside the shape');
+			}
+			console.log('      ' + c.name + ': ' + rays + ' of 2000 rays meet it, ' + crossings + ' crossings (at most ' + most + ' on a ray), ' + flips + ' with the membership different either side, ' + turns + ' in turn');
+			rays.should.be.above(400);
+			// at most 1 crossing in 1,000 grazes a face so closely that both sides read alike
+			flips.should.be.aboveOrEqual(crossings * 0.999);
+			turns.should.be.aboveOrEqual(crossings * 0.999);
+		});
+	});
+});
+
+describe('the first point the ray caster keeps is the built part\'s boundary (#650)', function () {
+	this.timeout(budget(600000));
+
+	// How far apart the two first crossings may be along a ray, in mm (#650's 0.05). The ray caster's side is the formulas'
+	// surfaces; the built part is read through its own mesh, within 0.01 mm of its faces (96 sides round a bore of radius
+	// 2.25: a sagitta of 0.0012). Two surfaces 0.01 apart are crossed 0.01 / cos(a) apart by a ray at the angle a from their
+	// normal: 0.05 allows rays up to 78 degrees off the normal, and the rays that graze more are counted and bounded apart.
+	var TOL = 0.05;
+
+	PARTS.forEach(function (part, pi) {
+		it('on ' + part.name + ', the first point kept along each of 2,000 rays is the built part\'s first crossing, within ' + TOL + ' mm, on the face the built part names there @slow', function () {
+			var g = new lib.Graph(), doc = fixture(part.file), opts = part.output == null ? {} : { output : part.output };
+			var tree = g.previewTree(doc, opts), plan = lib.RayPlans.plan(tree);
+			should(plan.unsupported).equal(undefined);
+			var r = g.evaluate(doc, opts);
+			r.verdict.kind.should.not.equal('visual');
+			var res = r.result, verts = res.mesh.vertices;
+			// the built part's faces, each its own tree of triangles, to name the face a ray meets first
+			var byFace = res.faces.map(function () { return []; });
+			res.mesh.triangles.forEach(function (t, k) { byFace[res.faceOf[k]].push(t); });
+			var faces = byFace.map(function (ts) { return ts.length == 0 ? null : bvhOf(verts, ts); });
+			var bb = res.mesh.boundingBox();
+			var both = 0, agree = 0, missed = 0, far = [], worst = 0, sameFace = 0, other = [];
+			for (var k = 0; k < 2000; k++) {
+				var ray = rayOf(bb, 100 + pi, k);
+				var te = Infinity, fe = -1;
+				faces.forEach(function (b, f) { if (b == null) return; var t = b.raycast(ray.from, ray.d); if (t < te) { te = t; fe = f; } });
+				var h = lib.RayPlans.trace(plan, ray.from, ray.d), tp = h == null ? Infinity : h.t;
+				if (te == Infinity && tp == Infinity) { missed++; continue; }
+				both++;
+				var gap = Math.abs(te - tp);
+				if (!(gap <= TOL)) { far.push(gap); continue; }
+				agree++;
+				worst = Math.max(worst, gap);
+				var named = plan.faces[h.leaf][h.face], exact = whole(r.faceNames[fe]);
+				if (named == exact) sameFace++; else other.push(named + ' / ' + exact);
+				// the normal the ray caster gives looks at the ray (the face is seen from outside)
+				V.dot(h.normal, ray.d).should.be.below(0);
+			}
+			console.log('      ' + part.name + ': ' + missed + ' of 2000 rays miss both; ' + agree + ' of ' + both + ' first crossings within ' + TOL + ' mm (largest ' + worst.toFixed(5) + '), '
+				+ sameFace + ' of them on the face the built part names there, ' + far.length + ' further apart' + (other.length > 0 ? ' (other names: ' + other.slice(0, 4).join(', ') + ')' : ''));
+			both.should.be.above(400);
+			// a ray that grazes a face or passes within a chord of an edge may meet one surface and miss the other: at most 1 in 200
+			far.length.should.be.belowOrEqual(both / 200);
+			// where two faces meet at an edge, the crossing within a chord of it may name either: at most 1 in 100
+			sameFace.should.be.aboveOrEqual(agree * 0.99);
+		});
+	});
+});
+
+describe('the volume by rays is the exact volume (#650)', function () {
+	this.timeout(budget(300000));
+
+	// #650's bound: within 0.2 % of the exact volume
+	var LIMIT = 0.002;
+	// The rays: one upward per cell of an N x N grid over the part's box, at a place in its cell drawn from the cell's index
+	// (a grid of centres lines up with a part's straight edges and errs the same way all along them; drawn, the errors
+	// cancel). At 300, a cell of the bracket is 0.2 by 0.13 mm.
+	var N = 300;
+	PARTS.forEach(function (part, pi) {
+		it('on ' + part.name + ', ' + N + ' x ' + N + ' rays measure the volume within 0.2 % of the exact one @slow', function () {
+			var g = new lib.Graph(), doc = fixture(part.file), opts = part.output == null ? {} : { output : part.output };
+			var plan = lib.RayPlans.plan(g.previewTree(doc, opts)), res = g.evaluate(doc, opts).result, bb = res.mesh.boundingBox();
+			var w = bb.max[0] - bb.min[0], h = bb.max[1] - bb.min[1], sum = 0;
+			for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) {
+				var x = bb.min[0] + w * (i + jitter(200 + pi, i * N + j, 1)) / N, y = bb.min[1] + h * (j + jitter(200 + pi, i * N + j, 2)) / N;
+				sum += lib.RayPlans.length(plan, [x, y, bb.min[2] - 1], [0, 0, 1]);
+			}
+			var volume = sum * (w / N) * (h / N), exact = res.report.volume, off = volume / exact - 1;
+			console.log('      ' + part.name + ': ' + volume.toFixed(2) + ' mm3 by rays, ' + exact.toFixed(2) + ' exact, ' + (100 * off).toFixed(4) + ' %');
+			Math.abs(off).should.be.below(LIMIT);
+		});
+	});
+});
+
+describe('a ray plan keeps its program while sizes change (#650)', function () {
+	it('the screw holes\' diameter dragged in 10 steps keeps the key and the shader, and changes the numbers; another outline changes the key', function () {
+		var g = new lib.Graph(), doc = fixture(HOLES), at = function (hole) { return lib.RayPlans.plan(g.previewTree(doc, { output : 't4', set : { hole : hole } })); };
+		var first = at(4.5);
+		should(first.unsupported).equal(undefined);
+		for (var k = 1; k <= 10; k++) {
+			var p = at(4.5 + 0.25 * k);
+			p.key.should.equal(first.key);
+			p.glsl.should.equal(first.glsl);
+			p.values.length.should.equal(first.values.length);
+			Array.from(p.values).should.not.eql(Array.from(first.values));
+		}
+		// other operands are another program: the wall bracket (boxes and cylinders), and the batten bracket's profile with
+		// one more corner
+		lib.RayPlans.plan(g.previewTree(fixture(BRACKET))).key.should.not.equal(first.key);
+		var more = fixture(HOLES), tree = g.previewTree(more, { output : 't4' }), prism = tree.leaves[0].shape;
+		prism.kind.should.equal('prism');
+		var bent = { leaves : tree.leaves.map(function (l, i) { return i > 0 ? l : { name : l.name, matrix : l.matrix, shape : { kind : 'prism', height : prism.height, outline : prism.outline.concat([ [ prism.outline[0][0], prism.outline[0][1] - 1, 0 ] ]) } }; }),
+			form : tree.form, parameters : tree.parameters };
+		lib.RayPlans.plan(bent).key.should.not.equal(first.key);
+	});
+
+	it('a tree past the uniforms or past the crossings the shader keeps gives no plan, and says why; a tree with no formula keeps its own reason', function () {
+		var box = function (i) { return { name : 'b' + i, shape : { kind : 'box', min : [i, 0, 0], max : [i + 0.5, 1, 1] }, matrix : lib.Canonical.IDENTITY }; };
+		var many = { leaves : [], form : { op : 'union', of : [] }, parameters : {} };
+		for (var i = 0; i < 20; i++) { many.leaves.push(box(i)); many.form.of.push(i); }
+		// 20 boxes: 60 vec4 of rows and 40 of values; 64 at most
+		lib.RayPlans.plan(many, { maxVectors : 64 }).unsupported.should.match(/too many operands to be drawn by rays \(20 operands need 100 uniform vectors, the limit is 64\)/);
+		var crowd = { leaves : [], form : { op : 'union', of : [] }, parameters : {} };
+		for (i = 0; i < 65; i++) { crowd.leaves.push(box(i)); crowd.form.of.push(i); }
+		lib.RayPlans.plan(crowd, { maxVectors : 10000 }).unsupported.should.match(/cross the part's operands 130 times, more than the 128/);
+		lib.RayPlans.plan({ unsupported : 'a round is not drawn by a preview: it waits for the exact part', feature : 'r' }).should.eql({ unsupported : 'a round is not drawn by a preview: it waits for the exact part', feature : 'r' });
+	});
+});
