@@ -72,8 +72,8 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			opened.open.should.be.true();
 			opened.height.should.be.above(40); opened.width.should.be.above(100);
 			opened.inside.should.be.true('the open menu lies over the 3D view: ' + JSON.stringify(opened));
-			// the Curvature note (shown for a part with no exact surfaces) sits under the menus at the view's top right; the
-			// open panel must draw above it. The bracket has exact surfaces, so the note is put where the editor renders it
+			// the open panel draws above everything around it: the Curvature note (shown for a part with no exact surfaces),
+			// which sits under the menus at the view's top right, and the graph's toolbar. The bracket has exact surfaces, so the note is put where the editor renders it
 			// (main.tsx: right after .view-tools in .view3d, same class and text) and the editor's own CSS decides the stacking;
 			var over = await o.value('(() => { const tools = document.querySelector(".view3d .view-tools"), n = document.createElement("div");\n' +
 				'n.className = "shading-note"; n.setAttribute("role", "status"); n.textContent = "No exact surfaces for this part: its curvature is not measured, it is drawn lit";\n' +
@@ -84,10 +84,15 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 				'const atCentre = document.elementFromPoint(P.left + P.width / 2, P.top + P.height / 2), atOverlap = document.elementFromPoint(x, y);\n' +
 				'const r = { overlaps : P.left < N.right && N.left < P.right && P.top < N.bottom && N.top < P.bottom, centre : p.contains(atCentre), overlap : p.contains(atOverlap),\n' +
 				'  centreIs : atCentre && atCentre.className, overlapIs : atOverlap && atOverlap.className, P : [P.left, P.top, P.right, P.bottom], N : [N.left, N.top, N.right, N.bottom] };\n' +
+				// every point of a 6 by 6 grid over the panel (inset 2 px) belongs to the panel: nothing of the page draws over it
+				// (at 1024 px the graph's toolbar, z-index 5, runs past its column into the view's top left)
+				'r.covered = []; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { const gx = P.left + 2 + (P.width - 4) * i / 5, gy = P.top + 2 + (P.height - 4) * j / 5, e = document.elementFromPoint(gx, gy);\n' +
+				'  if (!p.contains(e)) r.covered.push([Math.round(gx), Math.round(gy), e && (e.tagName + "." + e.className + " in " + (e.parentElement && e.parentElement.className))]); }\n' +
 				'n.remove(); return r; })()');
 			over.overlaps.should.be.true('the note and the open panel share pixels, so the order matters: ' + JSON.stringify(over));
 			over.centre.should.be.true('the element at the panel\'s centre belongs to the panel, not the note: ' + JSON.stringify(over));
 			over.overlap.should.be.true('the panel draws above the note where they overlap: ' + JSON.stringify(over));
+			over.covered.should.eql([], 'no point of the open panel is covered by another element: ' + JSON.stringify(over));
 		} finally { await o.b.close(); }
 	});
 
