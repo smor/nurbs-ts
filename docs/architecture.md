@@ -309,19 +309,26 @@ of the sketched plate's pixels flagged); with the 3 x 3 range everywhere, a shif
 The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-three/src/RaysAdapter.ts`) is the View
 menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
 what the overlay's labels are placed from, and the rays repaint after each of its frames that moved the camera or the
-size. The editor gives it the plan of each exact result (`editor/rays.ts`: `Graph.previewTree` of the document that
-result was built from, then `RayPlans.plan`), never the values being dragged (a drag keeps the GPU preview, #497). The
+size. The editor gives it the plan of the part the mesh shows, the last exact result of the one solid that built
+(`editor/rays.ts`, `RaysFeed`: `Graph.previewTree` of the document that result was built from, kept as the result
+arrives, then `RayPlans.plan`), never the values being dragged (a drag keeps the GPU preview, #497); after a failed edit
+both views keep the last part built, and Rays chosen later draws that part, planned before the adapter is made active. The
 mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
 in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
 `WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,
 llvmpipe, softpipe, WARP; no canvas is made, so the page never waits for a picture by rays), when an
 operand has no formula (the note names it in the View menu's words, from the node's type: 'the extrusion "plate" is not
-drawn by rays yet', `editor/rays.ts`), on the shelf, when the browser gives no WebGL 2 context or loses it, when a
+drawn by rays yet', `editor/rays.ts`), on the shelf, when the browser gives no WebGL 2 context or loses it (a picture
+being finished when the context goes is never shown, no plan is made or refused while the device's limit is unknown,
+and once the context is restored, after three's own handler, the programs are compiled anew and the canvas is shown only
+with the part drawn), when a
 plan's shader does not compile (the note quotes the driver's first line), and while a new tree's program compiles (the
 rays' canvas stays hidden until its first picture is drawn). A theme change gives the rays its colours
 (`RaysAdapter.colors`). Choosing Rays sets
 the shading to Studio, its one shading. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
-compiles is the mesh's; the rays' pick names the mesh's face at every pixel of a 32 by 24 grid off the outline), and
+compiles is the mesh's; the rays' pick names the mesh's face at every pixel of a 32 by 24 grid off the outline; a
+context lost at the first picture's fence, with the rays drawn, or while a shader compiles, then restored),
+`testEditorRays.cjs` what the editor gives the adapter (after a failed edit, after the shelf, while the limit is unknown), and
 `testEditorView.cjs` the editor under Rays on SwiftShader (the note, no rays' canvas, a face named and an answer within
 1 s).
 
