@@ -1,0 +1,153 @@
+// gate:fast draws: editor/ packages/draw-three/ scripts/check-page/ test/support/chrome.cjs
+var should = require('should');
+var fs = require('fs'), os = require('os'), path = require('path'), url = require('url');
+var child = require('child_process');
+var chrome = require('./support/chrome.cjs');
+var budget = require('./support/budget.cjs');
+var pages = require('../packages/draw-three/test/support/pages.cjs');
+
+// The editor's 3D view through the view adapters, and the overlay layer over it (#650, slice 1; XV-02, XV-03, XV-04).
+// The editor is built from this tree (editor/build.mjs, into a temporary folder) and opened as the check page opens it
+// (scripts/check-page/screens.mjs `openApp`: a 1024 by 768 window, headless Chrome on SwiftShader, no network), on the
+// wall bracket and on a two-output document laid out on a shelf. What is read is the page itself: the View menu and the
+// shading menu as a person sees them, the card the hover shows under the pointer (moved by DevTools' own input events),
+// and the shelf's labels. The faces the hover names are held to the frozen copy of main's pick
+// (packages/draw-three/test/legacy/main.ts) at the same pixels.
+var ROOT = path.join(__dirname, '..');
+var BRACKET = 'wall-bracket-with-options-switches-a-component';
+/** The grid of pixels the hover is moved over: 6 columns by 5 rows, inset from the view's edges (clear of the menus at its top). */
+var COLUMNS = 6, ROWS = 5;
+/** The fewest distinct faces the grid must find on the bracket, so that the comparison says something. */
+var MIN_FACES = 3;
+var frames = 'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))';
+
+describe('the editor draws its 3D view through a view adapter, with the overlay layer and the View menu over it (#650)', function () {
+	this.timeout(budget(600000));
+	var dir, page, screens, where;
+
+	before(async function () {
+		screens = await import(url.pathToFileURL(path.join(ROOT, 'scripts', 'check-page', 'screens.mjs')).href);
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-editor-view-'));
+		page = path.join(dir, 'editor.html');
+		child.execFileSync(process.execPath, [ path.join(ROOT, 'editor', 'build.mjs') ], { env : Object.assign({}, process.env, { EDITOR_OUT : page }), stdio : 'pipe' });
+		where = await chrome.chromePath();
+	});
+	after(function () { if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
+
+	// a sample's shot, on this tree's build
+	var bracket = async function () {
+		var shot = (await screens.shotsOf('editor', ROOT)).find(function (s) { return s.id == BRACKET; });
+		should.exist(shot, 'the editor\'s samples have the wall bracket');
+		shot.url = url.pathToFileURL(page).href + shot.url.slice(shot.url.indexOf('#'));
+		return shot;
+	};
+
+	it('shows the View menu over the view, with Mesh, the one adapter, chosen and exactly what it can draw, and the shading menu offers its shadings @slow', async function () {
+		var o = await screens.openApp('editor', await bracket(), { chrome : where });
+		try {
+			await o.value(frames);
+			var menu = await o.value('(() => { const m = document.querySelector(".view3d .view-tools details.view-menu"); if (!m) return null;\n' +
+				'const s = document.querySelector(".view3d .view-tools select.shading");\n' +
+				'return { summary : m.querySelector("summary").textContent, inView : !!m.closest(".viewport"), open : m.open,\n' +
+				'  radios : [...m.querySelectorAll("input[type=radio]")].map(r => ({ value : r.value, label : r.parentElement.textContent.trim(), checked : r.checked, name : r.name })),\n' +
+				'  can : [...m.querySelectorAll(".view-can li")].map(l => l.textContent), title : (m.querySelector(".view-can-title") || {}).textContent,\n' +
+				'  shading : s ? [...s.options].map(x => [x.value, x.textContent]) : null }; })()');
+			should.exist(menu, 'the View menu is in the overlay over the 3D view');
+			menu.inView.should.be.false('the menu is beside the drawing, not inside the adapter\'s view element');
+			menu.summary.should.equal('View: Mesh');
+			menu.open.should.be.false('the menu starts closed');
+			menu.radios.should.eql([ { value : 'mesh', label : 'Mesh', checked : true, name : 'view-adapter' } ], 'the editor offers one adapter in slice 1: Mesh');
+			menu.title.should.equal('Mesh can draw:');
+			// main's mesh view's capabilities (MESH_CAPABILITIES), in words: its three shadings, its picks, previews, the shelf
+			menu.can.should.eql([ 'Shading: Studio, Zebra, Curvature', 'Names the faces, previewed values and shelf pieces under the pointer',
+				'Previews of values beside the part', 'The shelf: every output at once' ]);
+			menu.shading.should.eql([ [ 'studio', 'Studio' ], [ 'zebra', 'Zebra' ], [ 'curvature', 'Curvature' ] ], 'the shading menu offers the active adapter\'s shadings');
+			// a person opens it: the panel shows, over the view, under the button
+			var box = await o.value('(() => { const r = document.querySelector(".view3d details.view-menu summary").getBoundingClientRect(); return { x : r.x + r.width / 2, y : r.y + r.height / 2 }; })()');
+			await o.send('Input.dispatchMouseEvent', { type : 'mousePressed', x : box.x, y : box.y, button : 'left', buttons : 1, clickCount : 1 });
+			await o.send('Input.dispatchMouseEvent', { type : 'mouseReleased', x : box.x, y : box.y, button : 'left', buttons : 0, clickCount : 1 });
+			await o.value(frames);
+			var opened = await o.value('(() => { const m = document.querySelector(".view3d details.view-menu"), p = m.querySelector(".view-menu-panel").getBoundingClientRect(), v = document.querySelector(".view3d .viewport").getBoundingClientRect();\n' +
+				'return { open : m.open, width : p.width, height : p.height, inside : p.left >= v.left && p.right <= v.right && p.top >= v.top && p.bottom <= v.bottom, p : [p.left, p.top, p.right, p.bottom], v : [v.left, v.top, v.right, v.bottom] }; })()');
+			opened.open.should.be.true();
+			opened.height.should.be.above(40); opened.width.should.be.above(100);
+			opened.inside.should.be.true('the open menu lies over the 3D view: ' + JSON.stringify(opened));
+		} finally { await o.b.close(); }
+	});
+
+	it('names, under the pointer, the face main\'s pick names at the same pixel, through the adapter\'s pick @slow', async function () {
+		var o = await screens.openApp('editor', await bracket(), { chrome : where });
+		var browser = null;
+		try {
+			await o.value(frames);
+			var v = await o.value('(() => { const r = document.querySelector(".view3d .viewport").getBoundingClientRect(), c = document.querySelector(".view3d .viewport canvas");\n' +
+				'return { x : r.x, y : r.y, width : c.width, height : c.height }; })()');
+			var grid = [];
+			for (var i = 1; i <= COLUMNS; i++) for (var j = 1; j <= ROWS; j++) grid.push([ Math.round(v.width * i / (COLUMNS + 1)), Math.round(v.height * j / (ROWS + 1)) ]);
+			// the editor: the pointer moved there by the browser's own input, then the card read ("face <name>", or nothing)
+			var named = [];
+			for (var k = 0; k < grid.length; k++) {
+				await o.send('Input.dispatchMouseEvent', { type : 'mouseMoved', x : v.x + grid[k][0], y : v.y + grid[k][1], button : 'none', buttons : 0 });
+				await o.value(frames);
+				named.push(await o.value('(() => { const c = document.querySelector(".view3d .piece-card.face"); return c ? c.textContent : null; })()'));
+			}
+			// main: the frozen copy of main's drawing at the size of the editor's canvas, drawing the same output, picking the same pixels
+			var spec = await pages.specOf('test/fixtures/samples/wall-bracket.graph.json');
+			var legacy = pages.bundle('legacy/main.ts', dir, 'legacy', { width : v.width, height : v.height, background : '#ffffff' });
+			browser = await chrome.chrome();
+			var p = await chrome.page(browser, legacy);
+			await p.send('Emulation.setDeviceMetricsOverride', { width : v.width, height : v.height, deviceScaleFactor : 1, mobile : false });
+			await p.value('window.view.draw(' + JSON.stringify(spec) + ')');
+			var faces = new Set();
+			for (var g = 0; g < grid.length; g++) {
+				var main = await p.value('window.view.pick(' + grid[g][0] + ',' + grid[g][1] + ')');
+				// main's pick says "face <name>"; the editor's card says "face" then the name in bold: the same words
+				should(named[g]).equal(main, 'the pixel ' + grid[g].join(', ') + ' of the view');
+				if (main != null) faces.add(main);
+			}
+			faces.size.should.be.aboveOrEqual(MIN_FACES, 'the grid finds faces: ' + [ ...faces ].join(', '));
+			console.log('      ' + grid.length + ' pixels: the same name as main\'s pick at each (' + faces.size + ' faces, ' + named.filter(function (n) { return n == null; }).length + ' pixels on nothing)');
+			// the pointer leaves the view: the card goes
+			await o.send('Input.dispatchMouseEvent', { type : 'mouseMoved', x : 2, y : 2, button : 'none', buttons : 0 });
+			await o.value(frames);
+			should(await o.value('document.querySelector(".view3d .piece-card")')).be.null();
+		} finally { await o.b.close(); if (browser) await chrome.close(browser); }
+	});
+
+	it('lays the shelf\'s row and column labels over the view, in the overlay\'s labels layer inside the view, the view\'s size @slow', async function () {
+		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/samples/wall-bracket.graph.json'), 'utf8'));
+		doc.outputs = { bracket : '@bracket', base : '@base' };
+		doc.view = Object.assign({}, doc.view, { shelf : { rows : [ { key : 'r1', label : 'Workshop', note : 'steel' } ], columns : [ { key : 'c1', label : 'Brackets' }, { key : 'c2', label : 'Plates' } ],
+			place : { bracket : [ 'r1', 'c1' ], base : [ 'r1', 'c2' ] } } });
+		var link = await screens.linkEncoder(ROOT), nodes = Object.keys(doc.nodes).sort().join(',');
+		var shot = { id : 'shelf', title : 'a shelf of two outputs', url : url.pathToFileURL(page).href + '#' + link.key + '=' + await link.encode(doc), storage : {},
+			ready : function (st) { return screens.editorReady(st, nodes); } };
+		var o = await screens.openApp('editor', shot, { chrome : where });
+		try {
+			var read = '(() => { const v = document.querySelector(".view3d .viewport").getBoundingClientRect(), layer = document.querySelector(".view3d .viewport > .labels");\n' +
+				'if (!layer) return null; const L = layer.getBoundingClientRect();\n' +
+				'return { layer : { dx : L.left - v.left, dy : L.top - v.top, width : layer.style.width, height : layer.style.height, w : v.width, h : v.height },\n' +
+				'  pieces : document.querySelector(".view3d .viewport").getAttribute("aria-label"),\n' +
+				'  labels : [...layer.querySelectorAll(".shelf-label")].map(e => { const r = e.getBoundingClientRect(); return { className : e.className, text : e.firstChild.textContent, note : (e.querySelector("small") || {}).textContent || null,\n' +
+				'    display : e.style.display, box : [r.left, r.top, r.right, r.bottom], v : [v.left, v.top, v.right, v.bottom], \n' +
+				'    inside : (e.classList.contains("row") ? r.right : (r.left + r.right) / 2) > v.left && (e.classList.contains("row") ? r.right : (r.left + r.right) / 2) < v.right && (r.top + r.bottom) / 2 > v.top && (r.top + r.bottom) / 2 < v.bottom }; }) }; })()';
+			var r = null;
+			for (var tries = 0; tries < 100; tries++) {
+				await o.value(frames);
+				r = await o.value(read);
+				if (r != null && r.labels.length == 3 && r.labels.every(function (l) { return l.display == ''; })) break;
+				await new Promise(function (ok) { setTimeout(ok, 100); });
+			}
+			should.exist(r, 'the overlay\'s labels layer is in the view');
+			r.pieces.should.equal('3D view of every output, on a shelf');
+			r.labels.map(function (l) { return [ l.className, l.text, l.note, l.display ]; }).should.eql([
+				[ 'shelf-label row', 'Workshop', 'steel', '' ], [ 'shelf-label col', 'Brackets', null, '' ], [ 'shelf-label col', 'Plates', null, '' ] ]);
+			// (each label's anchor lies in the view; a row's label may run past the view's left edge, where the layer clips it, as on main)
+			r.labels.forEach(function (l) { l.inside.should.be.true(l.text + '\'s anchor lies in the view: ' + JSON.stringify(l)); });
+			// the layer covers the view from its top left, at the view's size, the labels placed in the view's own pixels
+			r.layer.dx.should.equal(0); r.layer.dy.should.equal(0);
+			r.layer.width.should.equal(r.layer.w + 'px');
+			Math.abs(parseFloat(r.layer.height) - r.layer.h).should.be.belowOrEqual(1, 'the layer is the view\'s height (the view\'s border below it aside)');
+		} finally { await o.b.close(); }
+	});
+});

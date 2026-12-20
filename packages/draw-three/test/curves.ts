@@ -7,7 +7,7 @@ import { FOV, TAN_HALF_FOV } from "../../../editor/fit.js";
 const TOKENS = { placement : "#3d24a8", curve : "#0a9275", text : "#a81f6e", solid : "#8fa7bf", ink : "#1b2430", panel : "#ffffff" };
 const el = document.getElementById( "host" )!;
 const draw : Drawing = createDrawing( el, { maxPixelRatio : 2, exposure : 1.05, fov : FOV, tanHalfFov : TAN_HALF_FOV,
-    solid : { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 }, labelsClass : "labels" } );
+    solid : { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 } } );
 draw.solid( null, undefined, { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 } );
 
 interface Spec {

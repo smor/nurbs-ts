@@ -34,7 +34,7 @@ export interface DrawTokens { placement : string, curve : string, text : string,
  */
 export interface DrawValue { name : string; type : string; value? : unknown; error? : unknown; preview? : unknown }
 
-/** A label drawn over the view at a point: its text, an optional note under it, its CSS class, and where its box is anchored. */
+/** A label drawn over the view at a point (by the overlay layer, editor/overlay/labels.ts): its text, an optional note under it, its CSS class, and where its box is anchored. */
 export interface DrawLabel { text : string; note? : string; className : string; at : DrawVec; anchor : "center" | "end" }
 
 /** Where the camera is: its position, the point it turns round, and its near and far planes. */
@@ -65,6 +65,4 @@ export interface DrawingOptions {
     tanHalfFov : number;
     /** The colour of the material a part wears without looks. */
     solid : DrawMaterial;
-    /** The CSS class of the labels' layer. */
-    labelsClass : string;
 }
