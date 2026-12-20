@@ -225,9 +225,11 @@ formulas, with no mesh (S. D. Roth, "Ray casting for modeling solids", CGIP 18(2
 and its numbers (`RayPlans.plan` in `src/model/RayPlans.ts`, from the packed numbers `Canonical.insidePacked` and
 `Canonical.hits` read): along a ray, every crossing of every operand's boundary is found by formula (a box's slabs, a
 quadric for a cylinder's or a cone's side, discs for their caps, lines and circles for a prism's sides and rounded
-corners), the crossings are sorted, those of different operands within a hair of each other are taken as one
-(`RAY_HAIR_ABS`, `RAY_HAIR_REL`: faces of two operands that coincide; never two of one operand, so a plate thinner than
-the hair stays), and the part's Boolean expression is read between crossings,
+corners), the crossings are sorted and grouped by one rule: crossings within a hair of the group's first
+(`RAY_HAIR_ABS` + `RAY_HAIR_REL` · t: 0.0021 mm at 100 mm, 0.0201 mm at 1,000 mm) are one when they come from
+different operands (a face two operands share) or from the same face of one operand (a root found twice), and never
+when they are two different faces of one operand (an operand's own plate, however thin, stays); a crossing whose normal
+vanishes (a cone's apex) names the point only when no other of its group can, the point then facing the eye; and the part's Boolean expression is read between crossings,
 never on one; the first crossing where the ray enters the part is its point, named by the operand's face
 (`RayPlan.faces`, the built part's persistent names). `RayPlans.trace`, `inside` and `length` are the same steps in
 TypeScript, read from the plan's float32 numbers but computed in float64: the tests cast their rays without a GPU, and
@@ -249,7 +251,9 @@ the exact one; `testRayDraw.cjs` draws the same parts in Chrome and holds the ra
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
-pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a part's numbers must fit
+pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate
+thinner than the hair left between two operands (a cut 0.01 mm short of a face, seen from 1,000 mm) is taken as their
+shared face, as float32 cannot tell it from one (the same plate is drawn from 100 mm); a part's numbers must fit
 the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
 cross its operands at most 128 times (`RAY_MAX_HITS`); revolutions, extrusions, tubes, polyhedra and sketches come
 with slice 3.

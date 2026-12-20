@@ -265,3 +265,33 @@ describe('the ray caster holds on grazing, near-axis, scaled, thin and inside ra
 		lib.RayPlans.length(box, [5, 0, 0], [1, 0, 0]).should.equal(0);
 	});
 });
+
+// The one rule by which the ray caster groups crossings (RayPlans.trace, the shader's rayResolve; CodeRabbit's second
+// pass on PR #654): crossings within a hair (RAY_HAIR_ABS + RAY_HAIR_REL t) are one when they come from different
+// operands or from the same face of one operand; two different faces of one operand are never one.
+describe('the ray caster groups crossings by one rule (#650)', function () {
+	var tree = function (leaves, form) { return lib.RayPlans.plan({ leaves : leaves.map(function (s, i) { return { name : 'l' + i, shape : s, matrix : lib.Canonical.IDENTITY }; }), form : form, parameters : {} }); };
+
+	it('a ray down a pointed cone\'s axis meets its apex at t = 9 with a normal of unit length facing the eye', function () {
+		var hit = lib.RayPlans.trace(tree([ { kind : 'cone', radius : 1, top : 0, height : 1 } ], 0), [0, 0, 10], [0, 0, -1]);
+		should(hit).not.equal(null);
+		hit.t.should.be.approximately(9, 1e-12);
+		Math.hypot(hit.normal[0], hit.normal[1], hit.normal[2]).should.be.approximately(1, 1e-12);
+		(hit.normal[2]).should.be.above(0);
+	});
+
+	it('a plate 0.01 mm thick left between two operands is hit at 100 mm, where the hair (0.0021 mm) is thinner than it, and taken as their shared face at 1,000 mm (0.0201 mm)', function () {
+		var plate = tree([ { kind : 'box', min : [-50, -50, 0], max : [50, 50, 100] }, { kind : 'box', min : [-60, -60, 0.01], max : [60, 60, 101] } ], { op : 'difference', of : [0, 1] });
+		var near = lib.RayPlans.trace(plate, [3, 4, 100], [0, 0, -1]);
+		should(near).not.equal(null);
+		near.t.should.be.approximately(99.99, 1e-9);
+		should(lib.RayPlans.trace(plate, [3, 4, 1000], [0, 0, -1])).equal(null);
+	});
+
+	it('the two roots a ray grazing a cylinder finds on its side within a hair are one crossing: no sliver is drawn; a chord of 0.28 mm is', function () {
+		var cyl = tree([ { kind : 'cylinder', from : [0, 0, 0], to : [0, 0, 10], radius : 1 } ], 0);
+		// a chord of 2 sqrt(1 - y^2): 2e-6 mm at y = 1 - 5e-13, 0.28 mm at y = 0.99
+		should(lib.RayPlans.trace(cyl, [-5, 1 - 5e-13, 5], [1, 0, 0])).equal(null);
+		lib.RayPlans.trace(cyl, [-5, 0.99, 5], [1, 0, 0]).t.should.be.approximately(5 - Math.sqrt(1 - 0.99 * 0.99), 1e-9);
+	});
+});
