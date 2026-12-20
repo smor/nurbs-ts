@@ -14,6 +14,7 @@ const host = document.getElementById( "host" )!;
 const views : { [name : string] : Preview } = {};
 // the meshes a view was given, by key: a plan that names a key again sends no mesh for it
 const kept : { [name : string] : Map<string, PreviewData["leaves"][number]["mesh"]> } = {};
+const canvases : { [name : string] : HTMLCanvasElement } = {};
 
 const revive = ( name : string, raw : RawPlan ) : PreviewData => {
     const meshes = kept[name]!;
@@ -33,7 +34,17 @@ const revive = ( name : string, raw : RawPlan ) : PreviewData => {
         v.size( width, height );
         views[name] = v;
         kept[name] = new Map();
+        canvases[name] = canvas;
         return v.uniformVectors();
+    },
+    // the view under this name taken off the page, its renderer freed (a fresh view can then be made under the name)
+    drop( name : string ) {
+        const v = views[name]!;
+        v.dispose();
+        // the context let go at once, not when the canvas is collected: Chrome keeps 16 at most, and past them loses the oldest
+        canvases[name]!.getContext( "webgl2" )?.getExtension( "WEBGL_lose_context" )?.loseContext();
+        canvases[name]!.remove();
+        delete views[name]; delete kept[name]; delete canvases[name];
     },
     // takes a plan and draws it: what the update cost, and how long the update and the frame took, in ms
     update( name : string, raw : RawPlan ) {

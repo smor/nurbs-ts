@@ -1,3 +1,4 @@
+import { Fdlibm } from "../core/Fdlibm.js";
 import { Canonical, type Affine, type CanonicalForm, type CanonicalMesh, type CanonicalShape } from "./Canonical.js";
 import type { ModelPreview } from "./Model.js";
 
@@ -16,17 +17,24 @@ export interface PreviewPlanLeaf { name : string, meshKey : string, mesh : Canon
  *   expression, and prisms with as many points), a change is new numbers in `rows`, `values` and the leaves'
  *   placements, and a prism's mesh when its outline changed;
  * * `glsl` is GLSL ES 3.00 for a fragment shader: the uniforms `uPreviewRows` and `uPreviewValues` (arrays of vec4,
- *   `rows.length / 4` and `values.length / 4` long) and the function `int previewKept( int own, vec3 p )`, which
- *   says what becomes of a fragment of leaf `own` at the point p of the model's frame, as `Canonical.kept` does:
- *   0 dropped, 1 kept, -1 kept with its normal turned over;
+ *   `rows.length / 4` and `values.length / 4` long) and the function `int previewKept( int own, vec3 p, vec3 n )`,
+ *   which says what becomes of a fragment of leaf `own` at the point p of the model's frame, where n is the leaf's
+ *   outward unit normal, as `Canonical.kept` does: 0 dropped, 1 kept, -1 kept with its normal turned over. It asks
+ *   the other leaves at `step` to either side of p along n (#557);
  * * `rows`: for each leaf, the three rows of the map from the model's frame to its formula's frame;
- * * `values`: the leaves' packed values, one after the other (`CanonicalPacked`).
+ * * `values`: the leaves' packed values, one after the other (`CanonicalPacked`);
+ * * `step`: how far from a fragment, in mm, the other leaves are asked (`PreviewPlanOptions.tolerance`).
  */
-export interface PreviewPlan { key : string, glsl : string, rows : Float32Array, values : Float32Array, leaves : Array<PreviewPlanLeaf>, unsupported? : undefined }
+export interface PreviewPlan { key : string, glsl : string, rows : Float32Array, values : Float32Array, step : number, leaves : Array<PreviewPlanLeaf>, unsupported? : undefined }
 
 /** What a plan is made with. */
 export interface PreviewPlanOptions {
-    /** How far a prism's display mesh may be from its arcs, in mm (the view's tolerance). */
+    /**
+     * How far a prism's display mesh may be from its arcs, in mm (the view's tolerance). It is also the plan's `step`:
+     * how far to either side of a fragment the other operands are asked, so that a face two operands share is decided
+     * off it (`Canonical.kept`). A distance under the view's tolerance is not drawn anyway, and the step stays far above
+     * single precision's rounding of a point near the origin (6e-6 mm at 100 mm: docs/scene.md, "Single precision").
+     */
     tolerance : number;
     /** The plan before, whose meshes are kept where their keys are the same. */
     previous? : PreviewPlan;
@@ -94,6 +102,12 @@ return inside;
 }
 `;
 
+/** A GLSL float literal of a finite number (always with a point or an exponent, as GLSL needs for a float). */
+function float( x : number ) : string {
+    const s = String( x );
+    return /[.e]/.test( s ) ? s : s + ".0";
+}
+
 /** A form as a GLSL expression over the array `x` of the leaves' bits. */
 function expression( form : CanonicalForm ) : string {
     if (typeof form == "number") return `x[${String( form )}]`;
@@ -122,7 +136,7 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         const k = Canonical.pack( l.shape ), at = values.length / 4;
         for (const row of Canonical.inverse( Canonical.compose( l.matrix, k.frame ) )) rows.push( row[0], row[1], row[2], row[3] );
         values.push( ...k.values );
-        lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
+        lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, q ), ${String( at )} );` );
         kinds.push( k.kind == "prism" ? `prism${String( l.shape.kind == "prism" ? l.shape.outline.length : 0 )}` : k.kind );
     } );
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
@@ -138,11 +152,14 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         made.set( meshKey, mesh );
         return { name : l.name, meshKey : meshKey, mesh : mesh, matrix : columns( Canonical.compose( l.matrix, place.frame ) ), scale : [place.scale[0], place.scale[1], place.scale[2]], taper : place.taper };
     } );
-    const expr = expression( tree.form ), n = leaves.length;
+    const expr = expression( tree.form ), n = leaves.length, step = options.tolerance, body = lines.join( "\n" );
+    // the other leaves a step inside the fragment's face with its own bit on, then a step outside with it off
+    // (`Canonical.kept`, #557)
     const glsl = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n${GLSL}`
-        + `int previewKept( int own, vec3 p ) {\n    bool x[${String( n )}];\n${lines.join( "\n" )}\n    x[own] = true;\n    bool on = ${expr};\n    x[own] = false;\n    bool off = ${expr};\n`
+        + `int previewKept( int own, vec3 p, vec3 n ) {\n    bool x[${String( n )}];\n    vec3 q = p - ${float( step )} * n;\n${body}\n    x[own] = true;\n    bool on = ${expr};\n`
+        + `    q = p + ${float( step )} * n;\n${body}\n    x[own] = false;\n    bool off = ${expr};\n`
         + "    return on == off ? 0 : on ? 1 : -1;\n}\n";
-    return { key : kinds.join( "," ) + " " + expr, glsl : glsl, rows : new Float32Array( rows ), values : new Float32Array( values ), leaves : leaves };
+    return { key : `${kinds.join( "," )} ${expr} ${String( step )}`, glsl : glsl, rows : new Float32Array( rows ), values : new Float32Array( values ), step : step, leaves : leaves };
 }
 
 // FNV-1a over 32 bits (Fowler, Noll and Vo): the offset basis and the prime of the published function, and a second
@@ -172,8 +189,8 @@ function digest( mesh : CanonicalMesh ) : string {
  * uploads by key draws a second mesh given under the same name, and uploads the same mesh once.
  */
 function ofMesh( name : string, mesh : CanonicalMesh ) : PreviewPlan {
-    return { key : "mesh", glsl : "uniform vec4 uPreviewRows[1];\nuniform vec4 uPreviewValues[1];\nint previewKept( int own, vec3 p ) { return 1; }\n",
-             rows : new Float32Array( 4 ), values : new Float32Array( 4 ),
+    return { key : "mesh", glsl : "uniform vec4 uPreviewRows[1];\nuniform vec4 uPreviewValues[1];\nint previewKept( int own, vec3 p, vec3 n ) { return 1; }\n",
+             rows : new Float32Array( 4 ), values : new Float32Array( 4 ), step : 0,
              leaves : [{ name : name, meshKey : `mesh ${name} ${digest( mesh )}`, mesh : mesh, matrix : columns( Canonical.IDENTITY ), scale : [1, 1, 1], taper : [1, 1] }] };
 }
 
@@ -192,21 +209,49 @@ function vertices( leaf : PreviewPlanLeaf ) : Float64Array {
 }
 
 /**
- * The software reference of the shader's rule: what becomes of a point p (in the model's frame) of leaf `own`'s
- * display mesh, read from the plan's own numbers (`rows`, `values`) with `Canonical.insidePacked` and
- * `Canonical.kept`. The tests cast rays with it; a drawing does the same per fragment.
+ * A leaf's outward normals where it is drawn, three coordinates each, one per vertex of its display mesh, of unit
+ * length: the vertex shader's normal (`PreviewPlanLeaf`), by the inverse transpose of the placement's derivative. The
+ * software reference of the normal the shader interpolates and gives `previewKept`.
  */
-function kept( tree : ModelPreview, plan : PreviewPlan, own : number, p : ArrayLike<number> ) : -1 | 0 | 1 {
+function normals( leaf : PreviewPlanLeaf ) : Float64Array {
+    const u = leaf.mesh.positions, v = leaf.mesh.normals, out = new Float64Array( u.length ), m = ( i : number ) => at( leaf.matrix, i );
+    const [sx, sy, sz] = leaf.scale, dk = leaf.taper[1] - leaf.taper[0];
+    // the inverse transpose of the placement's 3x3 part (columns m0..m2, m4..m6, m8..m10): the cofactor matrix over the
+    // determinant, whose sign keeps a mirrored placement's normals outward
+    const a = [m( 0 ), m( 1 ), m( 2 )], b = [m( 4 ), m( 5 ), m( 6 )], c = [m( 8 ), m( 9 ), m( 10 )];
+    const cross = ( p : Array<number>, q : Array<number> ) => [at( p, 1 ) * at( q, 2 ) - at( p, 2 ) * at( q, 1 ), at( p, 2 ) * at( q, 0 ) - at( p, 0 ) * at( q, 2 ), at( p, 0 ) * at( q, 1 ) - at( p, 1 ) * at( q, 0 )];
+    const bc = cross( b, c ), ca = cross( c, a ), ab = cross( a, b ), det = at( a, 0 ) * at( bc, 0 ) + at( a, 1 ) * at( bc, 1 ) + at( a, 2 ) * at( bc, 2 );
+    for (let i = 0; i < u.length; i += 3) {
+        const k = leaf.taper[0] + dk * at( u, i + 2 );
+        const nx = at( v, i ) / sx, ny = at( v, i + 1 ) / sy, nz = (k * at( v, i + 2 ) - dk * (at( u, i ) * at( v, i ) + at( u, i + 1 ) * at( v, i + 1 ))) / sz;
+        const w = [0, 1, 2].map( r => (at( bc, r ) * nx + at( ca, r ) * ny + at( ab, r ) * nz) / det ), l = Fdlibm.hypot( at( w, 0 ), at( w, 1 ), at( w, 2 ) );
+        for (let r = 0; r < 3; r++) out[i + r] = at( w, r ) / l;
+    }
+    return out;
+}
+
+/**
+ * The software reference of the shader's rule: what becomes of a point p (in the model's frame) of leaf `own`'s
+ * display mesh, whose outward normal there is n (any length but zero), read from the plan's own numbers (`rows`,
+ * `values`, `step`) with `Canonical.insidePacked` and `Canonical.kept`: the other leaves are asked at `step` inside
+ * and outside p along n. The tests cast rays with it; a drawing does the same per fragment.
+ */
+function kept( tree : ModelPreview, plan : PreviewPlan, own : number, p : ArrayLike<number>, n : ArrayLike<number> ) : -1 | 0 | 1 {
     if (tree.unsupported != null) throw new Error( "PreviewPlans: no preview tree" );
-    let next = 0;
-    const inside = tree.leaves.map( (l, j) => {
-        const k = Canonical.pack( l.shape ), start = next;
-        next += k.values.length;
-        if (j == own) return false;
-        const row = ( i : number ) => at( plan.rows, 12 * j + 4 * i ) * at( p, 0 ) + at( plan.rows, 12 * j + 4 * i + 1 ) * at( p, 1 ) + at( plan.rows, 12 * j + 4 * i + 2 ) * at( p, 2 ) + at( plan.rows, 12 * j + 4 * i + 3 );
-        return Canonical.insidePacked( k.kind, plan.values, start, [row( 0 ), row( 1 ), row( 2 )] );
-    } );
-    return Canonical.kept( tree.form, inside, own );
+    const length = Fdlibm.hypot( at( n, 0 ), at( n, 1 ), at( n, 2 ) );
+    if (!(length > 0)) throw new Error( "PreviewPlans: a normal of length zero" );
+    const bits = ( side : number ) => {
+        const s = side * plan.step / length, x = at( p, 0 ) + s * at( n, 0 ), y = at( p, 1 ) + s * at( n, 1 ), z = at( p, 2 ) + s * at( n, 2 );
+        let next = 0;
+        return tree.leaves.map( (l, j) => {
+            const k = Canonical.pack( l.shape ), start = next;
+            next += k.values.length;
+            if (j == own) return false;
+            const row = ( i : number ) => at( plan.rows, 12 * j + 4 * i ) * x + at( plan.rows, 12 * j + 4 * i + 1 ) * y + at( plan.rows, 12 * j + 4 * i + 2 ) * z + at( plan.rows, 12 * j + 4 * i + 3 );
+            return Canonical.insidePacked( k.kind, plan.values, start, [row( 0 ), row( 1 ), row( 2 )] );
+        } );
+    };
+    return Canonical.kept( tree.form, bits( -1 ), bits( 1 ), own );
 }
 
 /**
@@ -214,4 +259,4 @@ function kept( tree : ModelPreview, plan : PreviewPlan, own : number, p : ArrayL
  * placements, and the fragment shader's membership functions and expression, generated from the same packed numbers
  * `Canonical.insidePacked` reads, so that the shader and the TypeScript formulas cannot drift apart.
  */
-export const PreviewPlans = Object.freeze( { GLSL, expression, plan, ofMesh, vertices, kept } );
+export const PreviewPlans = Object.freeze( { GLSL, expression, plan, ofMesh, vertices, normals, kept } );

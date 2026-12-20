@@ -1,9 +1,10 @@
 // The GPU preview (#497): a part drawn before it is computed. Each operand of the part's Boolean is drawn once from its
-// own display mesh, both sides, and the fragment shader decides each fragment: with the other operands' membership at
-// the fragment's point (by formula) it evaluates the part's Boolean expression with the operand's own bit on and off,
-// drops the fragment when the two agree (the point is not on the part's boundary) and turns its normal over when the
-// part lies on the operand's outside (a subtracted tool). No Boolean is computed and no ray is cast: the depth buffer
-// keeps the nearest fragment that survives.
+// own display mesh, both sides, and the fragment shader decides each fragment: with the other operands' membership (by
+// formula) a step inside the fragment's point along its operand's normal, it evaluates the part's Boolean expression
+// with the operand's own bit on, and a step outside with it off; it drops the fragment when the two agree (the point is
+// not on the part's boundary) and turns its normal over when the part lies on the operand's outside (a subtracted tool).
+// The step keeps a face two operands share from being dropped by both (#557). No Boolean is computed and no ray is
+// cast: the depth buffer keeps the nearest fragment that survives.
 // The membership functions and the expression arrive as GLSL in the plan (nurbs-ts `PreviewPlans`, generated from the
 // same numbers as the kernel's own formulas), so this file knows no kind of solid.
 // References: J. Hable, J. Rossignac, "Blister: GPU-based rendering of Boolean combinations of free-form triangulated
@@ -28,8 +29,8 @@ export interface PreviewLeaf { name : string; meshKey : string; mesh : PreviewMe
 /**
  * A preview as nurbs-ts `PreviewPlans.plan` gives it: `key` names the program (while it stays the same, an update is new
  * numbers alone), `glsl` declares the uniforms `uPreviewRows` and `uPreviewValues` (arrays of vec4 that `rows` and
- * `values` fill) and `int previewKept( int own, vec3 p )`: 0 to drop the fragment of leaf `own` at p, 1 to keep it, -1 to
- * keep it with its normal turned over.
+ * `values` fill) and `int previewKept( int own, vec3 p, vec3 n )`, given the leaf's outward unit normal n at p: 0 to drop
+ * the fragment of leaf `own` at p, 1 to keep it, -1 to keep it with its normal turned over.
  */
 export interface PreviewData { key : string; glsl : string; rows : Float32Array; values : Float32Array; leaves : Array<PreviewLeaf> }
 
@@ -132,9 +133,10 @@ uniform vec3 uEye;
 uniform vec2 uRange;
 ${glsl}
 void main() {
-    int kept = previewKept( uOwn, vWorld );
+    vec3 outward = normalize( vNormal );
+    int kept = previewKept( uOwn, vWorld, outward );
     if (kept == 0) discard;
-    vec3 n = normalize( vNormal ) * float( kept );
+    vec3 n = outward * float( kept );
     if (uOutput == 1) {
         float d = clamp( (vDepth - uRange.x) / (uRange.y - uRange.x), 0.0, 1.0 ) * 16777215.0;
         float r = floor( d / 65536.0 ), g = floor( (d - r * 65536.0) / 256.0 ), b = floor( d - r * 65536.0 - g * 256.0 );
