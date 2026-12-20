@@ -72,6 +72,22 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			opened.open.should.be.true();
 			opened.height.should.be.above(40); opened.width.should.be.above(100);
 			opened.inside.should.be.true('the open menu lies over the 3D view: ' + JSON.stringify(opened));
+			// the Curvature note (shown for a part with no exact surfaces) sits under the menus at the view's top right; the
+			// open panel must draw above it. The bracket has exact surfaces, so the note is put where the editor renders it
+			// (main.tsx: right after .view-tools in .view3d, same class and text) and the editor's own CSS decides the stacking;
+			var over = await o.value('(() => { const tools = document.querySelector(".view3d .view-tools"), n = document.createElement("div");\n' +
+				'n.className = "shading-note"; n.setAttribute("role", "status"); n.textContent = "No exact surfaces for this part: its curvature is not measured, it is drawn lit";\n' +
+				// the note lets the pointer through (pointer-events: none), which elementFromPoint honours: it is made hit-testable
+				// here so that the element found is the one drawn on top
+				'n.style.pointerEvents = "auto"; tools.after(n); const p = document.querySelector(".view3d .view-menu-panel"), P = p.getBoundingClientRect(), N = n.getBoundingClientRect();\n' +
+				'const x = (Math.max(P.left, N.left) + Math.min(P.right, N.right)) / 2, y = (Math.max(P.top, N.top) + Math.min(P.bottom, N.bottom)) / 2;\n' +
+				'const atCentre = document.elementFromPoint(P.left + P.width / 2, P.top + P.height / 2), atOverlap = document.elementFromPoint(x, y);\n' +
+				'const r = { overlaps : P.left < N.right && N.left < P.right && P.top < N.bottom && N.top < P.bottom, centre : p.contains(atCentre), overlap : p.contains(atOverlap),\n' +
+				'  centreIs : atCentre && atCentre.className, overlapIs : atOverlap && atOverlap.className, P : [P.left, P.top, P.right, P.bottom], N : [N.left, N.top, N.right, N.bottom] };\n' +
+				'n.remove(); return r; })()');
+			over.overlaps.should.be.true('the note and the open panel share pixels, so the order matters: ' + JSON.stringify(over));
+			over.centre.should.be.true('the element at the panel\'s centre belongs to the panel, not the note: ' + JSON.stringify(over));
+			over.overlap.should.be.true('the panel draws above the note where they overlap: ' + JSON.stringify(over));
 		} finally { await o.b.close(); }
 	});
 

@@ -117,7 +117,7 @@ viewer (`scripts/check-page/scene-viewer.mjs`, which proves that a scene needs n
 oracle (`test/support/editorSplit.cjs`, never shipped). `npm run layers` refuses any other.
 
 Its interface is plain data, both ways: parts as typed arrays (positions, normals, triangles, face names, per-vertex
-colours), looks and materials as values, lines and points, labels, previewed values, a camera as numbers; it answers
+colours), looks and materials as values, lines and points, previewed values, a camera as numbers; it answers
 with plain data too (a pick as a face name, a piece, a previewed value or a triangle and a point; a sphere or a box; a
 picture as RGBA bytes). No three.js object crosses it (`packages/draw-three/test/testDrawNode.cjs` checks the exported
 types), so that another drawing adapter could take the same values. It has two entry points: `createDrawing`, the

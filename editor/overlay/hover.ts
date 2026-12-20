@@ -8,6 +8,13 @@ import type { DrawPick, ViewAdapter } from "@nurbs-ts/draw-three";
 export interface HoverHost {
     /** When true, nothing is picked and the hover is cleared (the editor's GPU preview stands over the view, #497). */
     blocked() : boolean;
+    /**
+     * Called on each pointer move over the view with no button held, and when the pointer leaves it.
+     *
+     * @param pick what the adapter picks under the pointer (already lit up by it), or null for nothing or when it left
+     * @param x the pointer's client x in CSS pixels (0 when it left)
+     * @param y the pointer's client y in CSS pixels (0 when it left)
+     */
     onHover( pick : DrawPick | null, x : number, y : number ) : void;
 }
 

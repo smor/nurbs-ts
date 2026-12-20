@@ -43,7 +43,10 @@ export interface ViewAdapter {
     capabilities() : ViewCapabilities;
     /** Where the camera is now: the pointer turns it. */
     camera() : DrawCamera;
-    /** Where a point of the model falls on the view, by the camera as it was at the last frame drawn. */
+    /**
+     * Where a point of the model falls on the view, by the camera as it is now (moved since the last frame drawn, it
+     * answers for the new place), on the view's size of the last resize.
+     */
     project( at : DrawVec ) : ViewPoint;
     /** The view's size in CSS pixels, as it was at the last resize. */
     size() : { width : number, height : number };

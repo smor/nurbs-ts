@@ -2,11 +2,11 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 1 built, awaiting review
-stopped_at: phase 1 (slice 1) built on claude/650-view-adapters, stacked on slice 0 (#651); a fresh reviewer reads the diff before the PR
+status: phase 1 PR open, awaiting the owner
+stopped_at: phase 1 (slice 1) PR open from claude/650-view-adapters, based on claude/vue-exacte-plan (#651); reviewer pass, its notes fixed
 last_updated: "2026-12-20T12:00:00.000Z"
 last_activity: 2026-12-20
-last_activity_desc: Phase 1 planned (01-CONTEXT, 01-01-PLAN) and built (01-01-SUMMARY)
+last_activity_desc: Phase 1 reviewed (pass), its notes fixed, PR opened with its check page, label coderabbit
 progress:
   total_phases: 8
   completed_phases: 0
@@ -23,17 +23,18 @@ current_phase_name: Adapters and overlays
 See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650.
 
 **Core value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
-**Current focus:** phase 1 (Adapters and overlays, slice 1 of #650), built, awaiting the reviewer's verdict.
+**Current focus:** phase 1 (Adapters and overlays, slice 1 of #650): PR open, stacked on #651; next, phase 2.
 
 ## Current Position
 
 Slice 0 is the harvest comment on #614 and this planning, in one PR (#651). Phase 1 is planned
 (`phases/01-view-adapters/01-CONTEXT.md`, `01-01-PLAN.md`) and built on `claude/650-view-adapters`, stacked on slice 0's
-branch, one commit (`01-01-SUMMARY.md` has what ran). Next: a fresh reviewer's verdict on the diff
-`claude/vue-exacte-plan..claude/650-view-adapters`, then the PR (based on `claude/vue-exacte-plan`, CodeRabbit suggested:
-it changes a gate, the layers rule), then phase 2.
+branch (`01-01-SUMMARY.md` has what ran). A fresh reviewer gave pass with notes; a second commit fixes them (the
+`project` contract says the camera as it is now, stale "labels" in the docs, the plan's `capabilityWords`, the open View
+menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). The PR is open, based on
+`claude/vue-exacte-plan` (#651), labelled `coderabbit` (it changes a gate, the layers rule). Next: phase 2.
 
-Progress: 1 of 8 phases built, 0 merged [█░░░░░░░░░] 12%
+Progress: 1 of 8 phases built (PR open), 0 merged [█░░░░░░░░░] 12%
 
 ## Accumulated Context
 
@@ -61,4 +62,4 @@ Progress: 1 of 8 phases built, 0 merged [█░░░░░░░░░] 12%
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: phase 1 built and committed on claude/650-view-adapters (not pushed); waiting for a fresh reviewer
+Stopped at: phase 1 PR open from claude/650-view-adapters (base claude/vue-exacte-plan); next, phase 2
