@@ -2,16 +2,16 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: not planned
-stopped_at: slice 0 (harvest and planning) in its PR; phase 1 not planned
-last_updated: "2026-12-20T00:00:00.000Z"
+status: phase 1 PR open, awaiting the owner
+stopped_at: phase 1 (slice 1) PR open from claude/650-view-adapters, based on claude/vue-exacte-plan (#651); reviewer pass, its notes fixed
+last_updated: "2026-12-20T12:00:00.000Z"
 last_activity: 2026-12-20
-last_activity_desc: Workstream created from #650; harvest comment on #614
+last_activity_desc: Phase 1 reviewed (pass), its notes fixed, PR opened with its check page, label coderabbit
 progress:
   total_phases: 8
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 1
+  completed_plans: 1
 current_phase: 1
 current_phase_name: Adapters and overlays
 ---
@@ -23,14 +23,18 @@ current_phase_name: Adapters and overlays
 See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650.
 
 **Core value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
-**Current focus:** phase 1 (Adapters and overlays, slice 1 of #650), not planned.
+**Current focus:** phase 1 (Adapters and overlays, slice 1 of #650): PR open, stacked on #651; next, phase 2.
 
 ## Current Position
 
-Slice 0 is the harvest comment on #614 and this planning, in one PR. Phase 1 is next: plan it (`/gsd-plan-phase 1`
-in this workstream), then build it on a branch stacked on slice 0's.
+Slice 0 is the harvest comment on #614 and this planning, in one PR (#651). Phase 1 is planned
+(`phases/01-view-adapters/01-CONTEXT.md`, `01-01-PLAN.md`) and built on `claude/650-view-adapters`, stacked on slice 0's
+branch (`01-01-SUMMARY.md` has what ran). A fresh reviewer gave pass with notes; a second commit fixes them (the
+`project` contract says the camera as it is now, stale "labels" in the docs, the plan's `capabilityWords`, the open View
+menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). The PR is open, based on
+`claude/vue-exacte-plan` (#651), labelled `coderabbit` (it changes a gate, the layers rule). Next: phase 2.
 
-Progress: 0 of 8 phases [░░░░░░░░░░] 0%
+Progress: 1 of 8 phases built (PR open), 0 merged [█░░░░░░░░░] 12%
 
 ## Accumulated Context
 
@@ -43,6 +47,10 @@ Progress: 0 of 8 phases [░░░░░░░░░░] 0%
   be added without asking, purely additive, in a PR of its own with its tests; altering existing behaviour is a "Stop
   and ask".
 
+- 2026-12-20, phase 1: the interface `ViewAdapter` lives in `@nurbs-ts/draw-three` (types only); the overlay layer in
+  `editor/overlay/`, held by `npm run layers` to the package's types, `react` and its own files; the labels' layer stays
+  inside `.view3d .viewport` (the check page's pictures include it), the menus beside it in `.view3d .view-tools`.
+
 ### Blockers / concerns
 
 - Open kernel bugs a slice may meet: #612, #613, #633, #646.
@@ -54,4 +62,4 @@ Progress: 0 of 8 phases [░░░░░░░░░░] 0%
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: slice 0 written; phase 1 not planned
+Stopped at: phase 1 PR open from claude/650-view-adapters (base claude/vue-exacte-plan); next, phase 2

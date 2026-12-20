@@ -1,4 +1,4 @@
-// gate:fast draws: packages/draw-three/ editor/fit.ts scripts/check-page/png.mjs test/support/chrome.cjs
+// gate:fast draws: packages/draw-three/ editor/fit.ts editor/overlay/ scripts/check-page/png.mjs test/support/chrome.cjs
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path'), url = require('url');
 var chrome = require('../../../test/support/chrome.cjs');
@@ -140,10 +140,14 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 				await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
 				await p.value('window.view.shelf(' + JSON.stringify(spec) + ')');
 			}
-			// the labels are in the picture: the same text, where main put it
-			var labels = function (p) { return p.value('JSON.stringify([...document.querySelectorAll(".shelf-label")].map(function (e) { var r = e.getBoundingClientRect(); return [ e.className, e.textContent, Math.round(r.x), Math.round(r.y) ]; }))'); };
+			// the labels are in the picture: the same text, where main put it. Since #650 the adapter's page draws them through the
+			// overlay layer (editor/overlay/labels.ts), placed from the mesh adapter's projection, where main's CSS2DRenderer
+			// placed them: the same boxes to the subpixel, the same transform, origin, stacking and display, string for string
+			var labels = function (p) { return p.value('JSON.stringify([...document.querySelectorAll(".shelf-label")].map(function (e) { var r = e.getBoundingClientRect(); return [ e.className, e.textContent, r.x, r.y, r.width, r.height,\n' +
+				'e.style.transform, e.style.transformOrigin, e.style.zIndex, e.style.display, e.style.position, e.parentElement.className ]; }))'); };
 			var la = JSON.parse(await labels(a));
 			la.length.should.equal(4);
+			la.forEach(function (l) { l[6].should.match(/^translate\(-(50|100)%, -50%\) translate\(-?[\d.]+px, -?[\d.]+px\) rotate\(0rad\)$/); });
 			JSON.parse(await labels(b)).should.eql(la);
 			rule('shelf', await shot(a), await shot(b)).pass.should.be.true();
 			// a finer grid than the solid's (80 pixels, 8 by 10), as the pieces are small in the shelf's frame

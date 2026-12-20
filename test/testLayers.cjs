@@ -347,6 +347,48 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 		r.status.should.equal(0, r.out);
 	});
 
+	// The overlay layer (#650): the editor's HTML over the 3D view reads the view adapters through their types alone.
+	it('passes the overlay layer\'s allowed imports: its own files, react, and the drawing package\'s types', function(){
+		writeAt('editor/overlay/labels.ts', '/// <reference path="./more.ts" />\nimport type { ViewAdapter } from "@nurbs-ts/draw-three";\nimport { type DrawVec, type ViewPoint } from "@nurbs-ts/draw-three";\nimport { more } from "./more.js";\nexport type A = ViewAdapter | DrawVec | ViewPoint;\nexport const m = more;\n');
+		writeAt('editor/overlay/more.ts', 'export type { ViewCapabilities } from "@nurbs-ts/draw-three";\nexport const more = 1;\n');
+		writeAt('editor/overlay/Menu.tsx', 'import { useState } from "react";\nexport const M = () => { const [a] = useState( 0 ); return <p>{a}</p>; };\n');
+		var r = check();
+		r.status.should.equal(0, r.out);
+		r.out.should.containEql('Overlay: the 3 files of editor/overlay/ read the view adapters through their types alone.');
+	});
+
+	it('refuses, in the overlay layer, a value of the drawing package, three.js, another package and another editor file, each by file and line', function(){
+		writeAt('editor/overlay/bad.ts', 'import type { ViewAdapter } from "@nurbs-ts/draw-three";\nimport { meshAdapter } from "@nurbs-ts/draw-three";\nimport { type Drawing, createDrawing } from "@nurbs-ts/draw-three";\n' +
+			'import "@nurbs-ts/draw-three";\nimport { Vector3 } from "three";\nimport { ReactFlow } from "@xyflow/react";\nimport { FOV } from "../fit.js";\nexport { meshAdapter as m } from "@nurbs-ts/draw-three";\n' +
+			'export const x = [meshAdapter, createDrawing, Vector3, ReactFlow, FOV];\nexport type T = ViewAdapter | Drawing;\n');
+		var r = check();
+		r.status.should.equal(1, r.out);
+		r.out.should.containEql('editor/overlay/bad.ts:2 imports a value of "@nurbs-ts/draw-three": the overlay layer reads the view adapters through their types alone');
+		r.out.should.containEql('editor/overlay/bad.ts:3 imports a value of "@nurbs-ts/draw-three"');
+		r.out.should.containEql('editor/overlay/bad.ts:4 imports a value of "@nurbs-ts/draw-three"');
+		r.out.should.containEql('editor/overlay/bad.ts:5 imports the package "three": the overlay layer may import react and the types of @nurbs-ts/draw-three');
+		r.out.should.containEql('editor/overlay/bad.ts:5 imports three.js ("three")');
+		r.out.should.containEql('editor/overlay/bad.ts:6 imports the package "@xyflow/react"');
+		r.out.should.containEql('editor/overlay/bad.ts:7 imports editor/fit.js: the overlay layer imports only its own files by path');
+		r.out.should.containEql('editor/overlay/bad.ts:8 imports a value of "@nurbs-ts/draw-three"');
+		// the type import on line 1 passes
+		r.out.should.not.containEql('bad.ts:1 ');
+		r.out.should.containEql('8 layering violation(s)');
+	});
+
+	it('refuses, in the overlay layer, a triple-slash reference that reaches outside it, relative or absolute (CodeRabbit on #653)', function(){
+		writeAt('editor/fit.ts', 'export const FOV = 1;\n');
+		writeAt('editor/overlay/ok.ts', 'export const ok = 1;\n');
+		writeAt('editor/overlay/ref.ts', '/// <reference path="./ok.ts" />\n/// <reference path="../fit.ts" />\n/// <reference path="' + path.join(dir, 'editor', 'fit.ts').split(path.sep).join('/') + '" />\nexport const r = 1;\n');
+		var r = check();
+		r.status.should.equal(1, r.out);
+		r.out.should.containEql('editor/overlay/ref.ts:2 imports editor/fit.ts: the overlay layer imports only its own files by path');
+		r.out.should.containEql('editor/overlay/ref.ts:3 imports editor/fit.ts: the overlay layer imports only its own files by path');
+		// the reference to its own folder on line 1 passes
+		r.out.should.not.containEql('ref.ts:1 ');
+		r.out.should.containEql('2 layering violation(s)');
+	});
+
 	it('passes the real tree: npm run layers', function(){
 		// what `npm run layers` runs, run without npm: npm's own start-up took over 20 s under a full parallel run (a push's
 		// check, 2026-12-11), for a check that takes 0.05 s
@@ -355,5 +397,6 @@ describe("Layering: the scene's import rule, the package rule and the workspace 
 		r.status.should.equal(0, r.stdout + r.stderr);
 		r.stdout.should.containEql('Layering: every import in src/ and packages/ follows docs/packages.md.');
 		r.stdout.should.containEql('three.js: imported only by the drawing adapter and the 2 files named in scripts/three-imports.json (0 not yet moved).');
+		r.stdout.should.containEql('Overlay: the 3 files of editor/overlay/ read the view adapters through their types alone.');
 	});
 });

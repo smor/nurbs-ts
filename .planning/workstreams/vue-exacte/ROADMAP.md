@@ -39,7 +39,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
   2. The overlay reads only the adapter's camera, pick and capabilities; `npm run layers` shows it imports no three.js.
   3. The "View" menu opens in the overlay and lists Mesh, and only what the active adapter can do.
 **Spike picture**: none; the target is main's own picture, unchanged.
-**Plans:** not planned
+**Plans:** 1 plan (`phases/01-view-adapters/01-01-PLAN.md`), built, awaiting review
 
 ### Phase 2: First rays
 **Goal**: Under "Rays", boxes, cylinders, prisms, unions and differences are drawn by rays from their formulas. A shape not covered falls back to the mesh for its part; a software GPU falls back to the mesh, and the editor stays responsive.
@@ -132,7 +132,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 
 | Phase | Plans Complete | Status | PR |
 |---|---|---|---|
-| 1. Adapters and overlays | 0/0 | Not planned | - |
+| 1. Adapters and overlays | 1/1 | Built, awaiting review | - |
 | 2. First rays | 0/0 | Not planned | - |
 | 3. Every shape of the spike | 0/0 | Not planned | - |
 | 4. Instant drag | 0/0 | Not planned | - |

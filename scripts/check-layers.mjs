@@ -25,6 +25,9 @@
 // pull request moves onto the adapter. A named file that is missing, or imports no three.js any more, is refused by
 // name, so the list cannot rot into a wider rule; `npm run ratchets` holds `notYetMoved` to shrinking only.
 //
+// The fourth walk (#650): the editor's overlay layer (editor/overlay/) imports its own files, react and the drawing
+// package's types alone (below, "OVERLAY").
+//
 // To change a rule, change docs/packages.md first, then this table, in the same pull request.
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -264,6 +267,67 @@ for (const rel of listed) {
     else if (!importsThree.has( rel )) errors.push( `${rel}: named in ${THREE_LIST} but imports no three.js any more: take it off the list` );
 }
 
+// the fourth walk (#650): the editor's overlay layer, the HTML laid over the 3D view, reads the view adapters only through
+// their interface, so that any adapter's drawing (the mesh, the rays) can sit under it. A file under editor/overlay/
+// imports its own folder by path, react, and @nurbs-ts/draw-three by its bare name with `import type` or `export type`
+// alone (the interface's types, erased at build time); nothing else: no three.js, no value of the drawing package (which
+// would bundle a renderer into the overlay), no other file of the editor.
+const OVERLAY = "editor/overlay/";
+const OVERLAY_PACKAGES = ["react"];
+// whether a declaration brings types alone: `import type …`, `export type …`, or every named binding marked `type`
+const typeOnly = n => {
+    if (ts.isImportDeclaration( n )) {
+        const c = n.importClause;
+        if (c == null) return false; // a bare side-effect import runs the module
+        if (c.isTypeOnly) return true;
+        return c.name == null && c.namedBindings != null && ts.isNamedImports( c.namedBindings )
+            && c.namedBindings.elements.length > 0 && c.namedBindings.elements.every( e => e.isTypeOnly );
+    }
+    if (ts.isExportDeclaration( n )) return n.isTypeOnly || (n.exportClause != null && ts.isNamedExports( n.exportClause )
+        && n.exportClause.elements.length > 0 && n.exportClause.elements.every( e => e.isTypeOnly ));
+    return ts.isImportTypeNode( n );
+};
+const overlayDir = resolve( ROOT, OVERLAY );
+if (existsSync( overlayDir )) {
+    for (const file of sources( overlayDir )) {
+        const rel = slash( relative( ROOT, file ) );
+        const src = readFileSync( file, "utf8" );
+        const sf = ts.createSourceFile( file, src, ts.ScriptTarget.Latest, true, kindOf( file ) );
+        const where = n => `${rel}:${sf.getLineAndCharacterOfPosition( n.getStart( sf ) ).line + 1}`;
+        const visit = n => {
+            let spec = null, decl = n;
+            if ((ts.isImportDeclaration( n ) || ts.isExportDeclaration( n )) && n.moduleSpecifier != null && ts.isStringLiteralLike( n.moduleSpecifier )) spec = n.moduleSpecifier.text;
+            else if (ts.isImportEqualsDeclaration( n ) && ts.isExternalModuleReference( n.moduleReference ) && ts.isStringLiteralLike( n.moduleReference.expression )) spec = n.moduleReference.expression.text;
+            else if (ts.isCallExpression( n ) && n.arguments.length > 0 && ts.isStringLiteralLike( n.arguments[0] )
+                && (n.expression.kind == ts.SyntaxKind.ImportKeyword || (ts.isIdentifier( n.expression ) && n.expression.text == "require"))) spec = n.arguments[0].text;
+            else if (ts.isImportTypeNode( n ) && ts.isLiteralTypeNode( n.argument ) && ts.isStringLiteralLike( n.argument.literal )) spec = n.argument.literal.text;
+            if (spec != null) {
+                if (spec.startsWith( "." )) {
+                    const target = canonical( resolve( dirname( file ), spec ) );
+                    if (relative( overlayDir, target ).startsWith( ".." ))
+                        errors.push( `${where( decl )} imports ${slash( relative( ROOT, target ) )}: the overlay layer imports only its own files by path (editor/overlay/, docs/packages.md)` );
+                } else {
+                    const pkg = packageOf( spec );
+                    if (pkg == "@nurbs-ts/draw-three") {
+                        if (spec != pkg) errors.push( `${where( decl )} imports "${spec}": a workspace package is imported by its bare name, which its exports define (docs/packages.md)` );
+                        else if (!typeOnly( decl )) errors.push( `${where( decl )} imports a value of "@nurbs-ts/draw-three": the overlay layer reads the view adapters through their types alone (\`import type\`, docs/packages.md)` );
+                    } else if (!OVERLAY_PACKAGES.includes( pkg ))
+                        errors.push( `${where( decl )} imports the package "${pkg}": the overlay layer may import ${either( OVERLAY_PACKAGES )} and the types of @nurbs-ts/draw-three (docs/packages.md)` );
+                }
+            }
+            ts.forEachChild( n, visit );
+        };
+        visit( sf );
+        // a `/// <reference path="…" />` directive pulls a file in as surely as an import, and the walk above does not see
+        // it (TypeScript keeps it in referencedFiles, not in the tree): held to the same rule, own files only (CodeRabbit on #653)
+        for (const r of sf.referencedFiles) {
+            const target = canonical( isAbsolute( r.fileName ) ? r.fileName : resolve( dirname( file ), r.fileName ) );
+            if (relative( overlayDir, target ).startsWith( ".." ))
+                errors.push( `${rel}:${sf.getLineAndCharacterOfPosition( r.pos ).line + 1} imports ${slash( relative( ROOT, target ) )}: the overlay layer imports only its own files by path (editor/overlay/, docs/packages.md)` );
+        }
+    }
+}
+
 if (errors.length > 0) {
     console.error( errors.join( "\n" ) );
     console.error( `\n${errors.length} layering violation(s).` );
@@ -271,3 +335,4 @@ if (errors.length > 0) {
 }
 console.log( "Layering: every import in src/ and packages/ follows docs/packages.md." );
 console.log( `three.js: imported only by the drawing adapter and the ${listed.length} files named in ${THREE_LIST} (${Object.keys( threeList?.notYetMoved ?? {} ).length} not yet moved).` );
+if (existsSync( overlayDir )) console.log( `Overlay: the ${sources( overlayDir ).length} files of ${OVERLAY} read the view adapters through their types alone.` );
