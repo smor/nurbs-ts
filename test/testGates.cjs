@@ -1,5 +1,6 @@
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path'), child = require('child_process');
+var budget = require('./support/budget.cjs');
 
 // The two test levels (test/README.md, "Two levels") are chosen by scripts, so the choice is tested like code: on
 // small repositories and reports made here, through the scripts' real output and exit codes.
@@ -476,8 +477,12 @@ describe("Gates: the two test levels", function(){
 			picked().kind.should.equal('everything (editor/dev.mjs)');
 		});
 
-		// the same rules on this repository's own sources, specs and editor bundles, in a clone of the committed tree
-		it('on this repository: a leaf module and editor/values.ts pick fewer specs than all, each named with its file; src/index.ts and editor/dev.mjs pick all @slow', function(){
+		// the same rules on this repository's own sources, specs and editor bundles, in a clone of the committed tree.
+		// One clone, five selections, each a node process that reads the import graph or bundles the editor: 3.8 to 5.4 s
+		// on a quiet machine, 28 s on a loaded one (#668). Its title ends with the @slow tag (its old wording, "pick all @slow",
+		// carried the tag only by chance), and it has its own budget, over twice the loaded time, scaled under coverage.
+		it('on this repository: a leaf module and editor/values.ts pick fewer specs than all, each named with its file; src/index.ts and editor/dev.mjs pick everything @slow', function(){
+			this.timeout(budget(60000));
 			var root = path.join(__dirname, '..');
 			var clone = path.join(dir, 'clone');
 			child.execFileSync('git', [ 'clone', '-q', '--shared', root, clone ], { env : env });
