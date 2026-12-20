@@ -50,11 +50,14 @@ function maxHits( v : ArrayLike<number>, start : number ) : number {
  *     G(s) = a (Z - pz W)^2 + 2 b dz (Z - pz W) W + dz^2 (m^2 W^2 - X^2) = 0,
  * a polynomial of degree 6 in s from the segment's Bernstein coefficients, its roots by `RayRoots.solve`. No term is
  * divided by a small number: G is homogeneous of degree 2 in d, so no threshold on the direction's size is needed. At a
- * root, u comes from the height, (Z / W - pz) / dz, when the ray is as steep as it is level (dz^2 >= a, so dz^2 is at
- * least half of |d|^2); else from the circle, a u^2 + 2 b u + m^2 - r^2 = 0, solved without cancellation (q = -(b +
- * sign(b) sqrt(disc)), u = q / a and (m^2 - r^2) / q: Press et al., "Numerical Recipes", 3rd ed., 2007, section 5.6),
- * each kept when its height is the point's within `RAY_RIM` of the size (a ray near level crosses the circle twice, and
- * the height alone divides by a small dz). A ray level to the float's precision makes G a square that touches zero
+ * root, u comes from whichever of the point's height and its distance from the axis changes faster along the ray, the
+ * better conditioned: from the height, uh = (Z / W - pz) / dz, when |dz| size >= |b + a uh| (the ray's rate of height
+ * against its rate of squared distance from the axis over 2, at the scale of the shape); else from the circle, a u^2 +
+ * 2 b u + m^2 - r^2 = 0, solved without cancellation (q = -(b + sign(b) sqrt(disc)), u = q / a and (m^2 - r^2) / q:
+ * Press et al., "Numerical Recipes", 3rd ed., 2007, section 5.6), each half kept when its height is the point's within
+ * `RAY_RIM` of the size (a ray near level crosses the circle twice at nearly one height, and the height alone divides by
+ * a small dz). Choosing by the ray's steepness alone failed where the ray runs along a parallel of the surface: the
+ * circle's square root there loses half the float32's digits (seen as a row of pinholes near the torus's top, #650). A ray level to the float's precision makes G a square that touches zero
  * without changing sign: a turn of G (a root of G') where |G| is below `RAY_TOUCH` of the size of its terms is taken as
  * such a root. One crossing found twice (a near-level pair of roots, a touch found as a root and as a turn, the joint of
  * two segments) is pushed once: the ray caster's `rayConsider` keeps a leaf's crossing of a face only when no crossing of
@@ -71,8 +74,8 @@ function hits( v : ArrayLike<number>, start : number, o : ArrayLike<number>, d :
     // the crossing at the segment's parameter s, of either half or of the height's
     const take = ( sg : number, face : number, s : number ) : void => {
         const p = CanonicalRegion.point( v, sg, s ), r = p[0] / p[2], z = p[1] / p[2];
-        const us : Array<number> = [];
-        if (dz2 >= a) us.push( (z - pz) / dz );
+        const us : Array<number> = [], uh = dz != 0 ? (z - pz) / dz : 0;
+        if (dz != 0 && Math.abs( dz ) * size >= Math.abs( b2 + a * uh )) us.push( uh );
         else {
             const disc = Math.max( 0, b2 * b2 - a * (m2 - r * r) ), q = -(b2 + (b2 < 0 ? -1 : 1) * Math.sqrt( disc ));
             const u1 = q / a, u2 = q != 0 ? (m2 - r * r) / q : u1;
@@ -143,9 +146,11 @@ float r = p.x / p.z, z = p.y / p.z;
 float tr = dp.x * p.z - p.x * dp.z, tz = dp.y * p.z - p.y * dp.z;
 float disc = max( 0.0, b2 * b2 - a * (m2 - r * r) ), q = -(b2 + (b2 < 0.0 ? -1.0 : 1.0) * sqrt( disc ));
 float u1 = q / a, u2 = q != 0.0 ? (m2 - r * r) / q : u1;
+float uh = ld.z != 0.0 ? (z - p0.z) / ld.z : 0.0;
+bool high = ld.z != 0.0 && abs( ld.z ) * size >= abs( b2 + a * uh );
 for (int h = 0; h < 2; h++) {
     float u;
-    if (dz2 >= a) { if (h == 1) break; u = (z - p0.z) / ld.z; }
+    if (high) { if (h == 1) break; u = uh; }
     else {
         u = h == 0 ? u1 : u2;
         if (!(abs( p0.z + ld.z * u - z ) <= RAY_RIM * size)) continue;

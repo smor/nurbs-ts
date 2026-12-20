@@ -270,9 +270,10 @@ x the radius and y the height, and a point is in it when (hypot(x, y), z) is in 
 nearest the shape's middle (well defined for any direction, a ray along the axis included), meets a segment where a
 polynomial of degree 6 in its parameter vanishes, `a (Z - pz W)^2 + 2 b dz (Z - pz W) W + dz^2 (m^2 W^2 - X^2)` (the
 ray's squared distance from the axis and its height matched, the ray's parameter eliminated), its roots by `RayRoots`.
-The ray's parameter at a root comes from the height for a steep ray, from the circle (solved without cancellation) for a
-level one; a ray level to the float's precision, whose polynomial is a square, is caught at the turns of the polynomial
-where it touches zero (`RAY_TOUCH`). A segment whose heights the ray never reaches while within its largest radius is
+The ray's parameter at a root comes from the height or from the circle (solved without cancellation), whichever changes
+faster along the ray (by the ray's steepness alone, a ray running along a parallel lost half its float32 digits there);
+a ray level to the float's precision, whose polynomial is a square, is caught at the turns of the polynomial where it
+touches zero (`RAY_TOUCH`). A segment whose heights the ray never reaches while within its largest radius is
 skipped (`RAY_SEGMENT_MARGIN`). Turned sketches (`profile/revolve`, the `lathe` feature), the `revolve` feature and the
 catalogue's revolutions (cylinder, cone, rounded cone, ogive, sphere and its caps, zones and sectors, spheroid, capsule,
 paraboloid, lens, torus, tubes, eggs) use it. A lathe of less than a full turn keeps the mesh.
@@ -285,8 +286,9 @@ the device's uniform vectors (`maxVectors`) is refused (WebGL 2's least is 224; 
 from a data texture is a later slice. `testRayShapes.cjs` holds each new shape's membership to the exact faces
 (polyhedra: to their built mesh, which is their faces exactly), each crossing to its boundary, the first point along each
 ray to the built part's export mesh at 0.002 mm, named as the built part names it, and the volume within 0.2 %;
-`testRayDraw.cjs` draws the sketched plate, the TV support's attachment, the six windows, the pottery's krater and
-amphora and five catalogue parts.
+`testRayDraw.cjs` draws the sketched plate, the TV support's attachment, the six windows, the pottery's amphora and five
+catalogue parts. The pottery's krater differs from its mesh on 1.10 % of its pixels, all at edges, past #650's 1 %: an
+open finding (the shader holds to the twin, and the twin to the built faces within 5e-6 mm).
 
 The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-three/src/RaysAdapter.ts`) is the View
 menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
