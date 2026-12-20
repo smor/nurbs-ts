@@ -202,22 +202,27 @@ for (int g = 0; g < RAY_HITS; g++) {
     for (int m = 0; m < RAY_HITS; m++) {
         if (e >= hCount || hT[e] - hT[i] > hair) break;
         bool same = false;
-        for (int q = 0; q < RAY_HITS; q++) { int r = i + q; if (r >= e) break; if (hJ[r] == hJ[e]) { same = true; break; } }
+        for (int q = 0; q < RAY_HITS; q++) { int r = i + q; if (r >= e) break; if (hJ[r] == hJ[e] && hF[r] != hF[e]) { same = true; break; } }
         if (same) break;
         e++;
     }
     bool now = e < hCount && rayInside( o + 0.5 * (hT[e - 1] + hT[e]) * d );
     if (!was && now) {
-        int best = i;
-        for (int m = 1; m < RAY_HITS; m++) {
+        int best = -1, some = -1;
+        for (int m = 0; m < RAY_HITS; m++) {
             int q = i + m;
             if (q >= e) break;
-            if (hJ[q] < hJ[best]) best = q;
+            int jq = hJ[q];
+            vec3 nq = hN[q].x * uPreviewRows[3 * jq].xyz + hN[q].y * uPreviewRows[3 * jq + 1].xyz + hN[q].z * uPreviewRows[3 * jq + 2].xyz;
+            if (dot( nq, nq ) > 0.0 && (best < 0 || jq < hJ[best])) best = q;
+            if (some < 0) some = q;
         }
+        if (best < 0) best = some >= 0 ? some : i;
         int j = hJ[best];
         vec3 n = hN[best];
         gT = hT[best]; gLeaf = j; gFace = hF[best];
         gN = n.x * uPreviewRows[3 * j].xyz + n.y * uPreviewRows[3 * j + 1].xyz + n.z * uPreviewRows[3 * j + 2].xyz;
+        if (!(dot( gN, gN ) > 0.0)) gN = -d;
         return;
     }
     was = now;
@@ -367,16 +372,19 @@ function modelNormal( plan : RayPlan, j : number, n : Triple ) : Triple {
 /**
  * The nearest point of the part on the ray o + t d (d of unit length, the model's frame), or null when the ray misses it,
  * read from the plan's own numbers: the software reference of the shader's `rayTrace`. Roth's ray casting: every
- * crossing of every leaf's boundary along the ray, sorted; crossings of different leaves within a hair of each other
- * (`RAY_HAIR_ABS`, `RAY_HAIR_REL`) taken as one, but never two of one leaf (a leaf's own crossings are distinct faces of
- * it, computed in one frame: a plate thinner than the hair, its entry and its exit, is still there); the part's
- * membership read between them, never on one; the first crossing where the ray passes from outside the part to inside is
- * its point. Its face is the crossing of that group of the earliest leaf (for one leaf, the first in the sorted order).
- * Where faces of two leaves coincide at the point where the ray enters the part, each either enters its leaf or leaves
- * one that is taken away, and the leaves come in the order of the part's expression, a minuend before what it loses: the
- * earliest is the face that stays, and the built part names the face after it (seen on the TV support's façade, its
- * support and the six windows, #650). No normal's sign is read: a box's faces and the caps have one normal whatever
- * their side. The shader's `rayResolve` does the same.
+ * crossing of every leaf's boundary along the ray, sorted; then grouped by one rule: crossings within a hair of the
+ * group's first (`RAY_HAIR_ABS` + `RAY_HAIR_REL` t) are one when they come from different leaves (a face two leaves
+ * share, which float32 cannot tell from a gap thinner than the hair) or from the same face of one leaf (a root found
+ * twice), and never when they are two different faces of one leaf (they bound that leaf's own interior, however thin);
+ * the part's membership read between groups, never on one; the first group where the ray passes from outside the part
+ * to inside is its point. Its face is the crossing of that group of the earliest leaf whose formula normal does not
+ * vanish (not a cone's apex), else the group's first, the point then taking the normal that faces the eye. Where faces
+ * of two leaves coincide at the point where the ray enters the part, each either enters its leaf or leaves one that is
+ * taken away, and the leaves come in the order of the part's expression, a minuend before what it loses: the earliest is
+ * the face that stays, and the built part names the face after it (seen on the TV support's façade, its support and the
+ * six windows, #650: 100 % of the names agree, against 97.5 % by the normal's sign). No normal's sign is read:
+ * `Canonical.hits` gives a box's faces and the caps one normal whatever their side. The shader's `rayResolve` does the
+ * same.
  * (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)
  */
 function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : RayHit | null {
@@ -387,14 +395,19 @@ function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) :
     while (i < h.length) {
         const hair = RAY_HAIR_ABS + RAY_HAIR_REL * at( h, i ).t;
         let e = i + 1;
-        while (e < h.length && at( h, e ).t - at( h, i ).t <= hair && !h.slice( i, e ).some( x => x.leaf == at( h, e ).leaf )) e++;
+        while (e < h.length && at( h, e ).t - at( h, i ).t <= hair && !h.slice( i, e ).some( x => x.leaf == at( h, e ).leaf && x.face != at( h, e ).face )) e++;
         const now = e < h.length && inside( plan, along( 0.5 * (at( h, e - 1 ).t + at( h, e ).t) ) );
         if (!was && now) {
-            let best = at( h, i );
-            for (let q = i + 1; q < e; q++) if (at( h, q ).leaf < best.leaf) best = at( h, q );
-            const n = modelNormal( plan, best.leaf, best.normal ), l = Fdlibm.hypot( n[0], n[1], n[2] );
+            let best : RayCrossing | null = null;
+            for (let q = i; q < e; q++) {
+                const x = at( h, q ), n = modelNormal( plan, x.leaf, x.normal );
+                if (n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > 0 && (best == null || x.leaf < best.leaf)) best = x;
+            }
+            const b = best ?? at( h, i ), n = modelNormal( plan, b.leaf, b.normal ), l = Fdlibm.hypot( n[0], n[1], n[2] );
+            // a point where the formula's normal vanishes (a cone's apex), alone in its group: the normal facing the eye
+            if (!(l > 0)) return { t : b.t, leaf : b.leaf, face : b.face, normal : [-at( d, 0 ), -at( d, 1 ), -at( d, 2 )] };
             const s = n[0] * at( d, 0 ) + n[1] * at( d, 1 ) + n[2] * at( d, 2 ) > 0 ? -1 / l : 1 / l;
-            return { t : best.t, leaf : best.leaf, face : best.face, normal : [n[0] * s, n[1] * s, n[2] * s] };
+            return { t : b.t, leaf : b.leaf, face : b.face, normal : [n[0] * s, n[1] * s, n[2] * s] };
         }
         was = now;
         i = e;

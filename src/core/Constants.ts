@@ -93,6 +93,7 @@ export const RAY_QUADRATIC_FLAT = 1e-12;
  * never on one, so a face shared by two leaves is not speckled by which side the rounding put a point on.
  */
 export const RAY_HAIR_ABS = 1e-4;
+// (the grouping rule these two set, in full: `RayPlans.trace`; two different faces of one leaf are never grouped)
 /**
  * The share of the distance along a ray added to `RAY_HAIR_ABS`: float32 keeps 24 bits (6e-8 of a number), and a crossing's
  * t comes out of a few products and a square root of numbers of the size of the distance from the eye, so two crossings
