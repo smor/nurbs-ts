@@ -298,7 +298,7 @@ describe("values on wires (#175)", function () {
 			should.not.exist(byNode(new Graph().values(d)).arc.preview);
 		});
 
-		it('stops a tiny tolerance at 65 536 vertices, and says how far from the curve it stayed', function () {
+		it('stops a tiny tolerance at 65 536 vertices, and says how far from the curve it stayed @slow', function () {
 			var d = { version : 2, nodes : { w : { type : 'curve/function', in : { x : '5000 * sin(300 * t)', y : '5000 * cos(311 * t)', z : '0' } } }, outputs : {}, view : { preview : ['w'] } };
 			var r = byNode(new Graph().values(d, { tolerance : 1e-9 })).w;
 			var n = r.preview.polyline.length / 3;
@@ -307,7 +307,7 @@ describe("values on wires (#175)", function () {
 			(r.preview.deviation <= 0.001 || n >= 65000).should.equal(true, 'deviation ' + r.preview.deviation + ' at ' + n);
 		});
 
-		it('a surface literal: triangles = 2 x cells, every cell centre within the tolerance of the triangles, four boundary polylines', function () {
+		it('a surface literal: triangles = 2 x cells, every cell centre within the tolerance of the triangles, four boundary polylines @slow', function () {
 			var pts = [];
 			for (var i = 0; i < 3; i++) { var row = []; for (var j = 0; j < 3; j++) row.push([10 * i, 10 * j, i == 1 && j == 1 ? 24 : 0]); pts.push(row); }
 			var sf = { degreeU : 2, degreeV : 2, knotsU : [0, 0, 0, 1, 1, 1], knotsV : [0, 0, 0, 1, 1, 1], points : pts };

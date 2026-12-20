@@ -506,6 +506,71 @@ describe("Gates: the two test levels", function(){
 		});
 	});
 
+	// #659: once the editor's type check or the untagged tests are red, the gate's verdict is known, so the @slow run is
+	// not started; with every earlier step green it runs as before
+	describe('gate-fast does not start the @slow tests after a red step', function(){
+		var dir;
+		var SKIPPED = /^gate:fast: @slow tests not run: an earlier step failed$/m;
+		// the editor's type check fails while an ignored file says so: package.json stays unchanged, so the change is
+		// "spec only" (plus a doc under editor/) and no other spec runs
+		// one spec with an untagged test (green or red) and an @slow test that prints a mark when it runs
+		var spec = function(untaggedThrows){
+			write(dir, 'test/testVec.cjs',
+				"it('adds vectors', function(){ " + (untaggedThrows ? "throw new Error('red untagged');" : '') + " });\n" +
+				"it('adds many vectors @slow', function(){ console.log('SLOW TEST RAN'); });\n");
+		};
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', JSON.stringify({ name : 't', scripts : { 'typecheck:editor' : 'node -e "process.exit(require(\'fs\').existsSync(\'types-red\') ? 2 : 0)"' } }) + '\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, '.gitignore', 'node_modules\ntypes-red\n');
+			write(dir, 'editor/notes.md', '# notes\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+			fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'));
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		it('a red untagged test fails the gate, says the @slow tests were not run, and runs none of them', function(){
+			spec(true);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			r.stdout.should.match(/^gate:fast: @slow tests of 1 spec files: testVec\.cjs$/m);
+			r.stdout.should.match(/red untagged/);
+			r.stdout.should.match(/^gate:fast: untagged tests \(spec only: 1 spec\) FAILED in \d+ s$/m);
+			r.stdout.should.match(SKIPPED);
+			r.stdout.should.not.containEql('SLOW TEST RAN');
+			r.stdout.should.not.match(/@slow tests of the touched spec files (passed|FAILED)/);
+			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of spec only: 1 spec, @slow of testVec not run, an earlier step failed\)$/m);
+		});
+
+		it('a red editor type check does the same', function(){
+			spec(false);
+			write(dir, 'editor/notes.md', '# notes, changed\n');
+			write(dir, 'types-red', '');
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			r.stdout.should.match(/^gate:fast: editor type check FAILED in \d+ s$/m);
+			r.stdout.should.match(/^gate:fast: untagged tests \(spec, docs: 1 spec\) passed in \d+ s$/m);
+			r.stdout.should.match(SKIPPED);
+			r.stdout.should.not.containEql('SLOW TEST RAN');
+			r.stdout.should.match(/^wb-summary: gate:fast \(.*@slow of testVec not run, an earlier step failed, editor types\)$/m);
+		});
+
+		it('with every earlier step green, the @slow test runs and the gate passes', function(){
+			spec(false);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(0, r.stdout + r.stderr);
+			r.stdout.should.containEql('SLOW TEST RAN');
+			r.stdout.should.match(/^gate:fast: @slow tests of the touched spec files passed in \d+ s$/m);
+			r.stdout.should.not.match(SKIPPED);
+			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of spec only: 1 spec, @slow of testVec\)$/m);
+		});
+	});
+
 	describe('check-slow keeps the untagged tests fast', function(){
 		var dir;
 		beforeEach(function(){ dir = tmp(); });
@@ -531,6 +596,58 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.match(/fast now: testA\.cjs: fast now @slow/);
 			r.stdout.should.not.match(/fast now: testA\.cjs: slow @slow/);
 			r.stdout.should.match(/3 tests, 2 tagged @slow, 1 untagged at 3 to 5 s, 0 at 5 s or more/);
+		});
+	});
+
+	// #657: recent nights were red, and gate-full skipped check-slow after a red run, so slow untagged tests went unseen.
+	// The night script runs here in a folder of its own, with a stand-in mocha that writes the report it is given and
+	// fails, and a stand-in npm that passes every other step: the verdict read is check-slow's own, in the script's output.
+	describe('gate-full judges the night report even when a test failed', function(){
+		var dir, bin;
+		beforeEach(function(){
+			dir = tmp();
+			bin = path.join(dir, 'bin');
+			write(dir, '.mocharc.cjs', "module.exports = { timeout : 1000, require : [] };\n");
+			write(dir, 'test/support/budget.cjs', "module.exports = { COVERAGE_SLOWDOWN : 1 };\n");
+			write(dir, 'test/testA.cjs', "it('a');\n");
+			write(dir, 'scripts/check-slow.mjs', fs.readFileSync(path.join(scripts, 'check-slow.mjs'), 'utf8'));
+			write(dir, 'bin/npm', '#!/bin/sh\nexit 0\n');
+			fs.chmodSync(path.join(bin, 'npm'), 0o755);
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		// the stand-in mocha: writes `report` (when given) to the path after `output=`, then fails
+		var mocha = function(report){
+			write(dir, 'node_modules/.bin/mocha', [ '#!/usr/bin/env node',
+				"const fs = require('fs');",
+				"const o = process.argv.find(a => a.startsWith('output='));",
+				report == null ? '' : 'if (o) fs.writeFileSync(o.slice(7), ' + JSON.stringify(JSON.stringify(report)) + ');',
+				'process.exit(1);', '' ].join('\n'));
+			fs.chmodSync(path.join(dir, 'node_modules/.bin/mocha'), 0o755);
+		};
+		var night = function(){
+			var e = Object.assign({}, env, { PATH : bin + path.delimiter + env.PATH });
+			return child.spawnSync(process.execPath, [ path.join(scripts, 'gate-full.mjs'), '--report', path.join(dir, 'out/report.json') ], { cwd : dir, encoding : 'utf8', env : e });
+		};
+		var t = function(title, ms){ return { fullTitle : title, file : path.join(dir, 'test/testA.cjs'), duration : ms }; };
+
+		it('a red run with a report runs check-slow, which fails on the untagged 6 s test', function(){
+			mocha({ passes : [ t('an untagged long one', 6000) ], failures : [ t('a failing one', 10) ] });
+			var r = night();
+			r.status.should.equal(1);
+			r.stderr.should.match(/check-slow: takes 5 s or more, tag it @slow: testA\.cjs: an untagged long one \(6\.0 s\)/);
+			r.stdout.should.match(/gate:full: check-slow FAILED/);
+			r.stdout.should.match(/gate:full: FAILED: every test, check-slow;/);
+			r.stdout.should.not.match(/not run:/);
+		});
+
+		it('a run that wrote no report leaves check-slow not run, and never judges an old report', function(){
+			write(dir, 'out/report.json', JSON.stringify({ passes : [ t('last night', 6000) ], failures : [] }));
+			mocha(null);
+			var r = night();
+			r.status.should.equal(1);
+			r.stdout.should.match(/gate:full: FAILED: every test \(not run: check-slow\)/);
+			(r.stdout + r.stderr).should.not.match(/last night/);
 		});
 	});
 
@@ -686,7 +803,7 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.match(/audit:tools was taken out of the gate:fast script/);
 		});
 
-		it('check-ratchets refuses a gate in which a step before audit:tools can end the shell, plain or quiet', function(){
+		it('check-ratchets refuses a gate in which a step before audit:tools can end the shell, plain or quiet @slow', function(){
 			commit();
 			git(dir, 'checkout', '-q', '-b', 'work');
 			var pkg = function(gate, check){ return JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : gate, check : check } }); };
@@ -714,7 +831,7 @@ describe("Gates: the two test levels", function(){
 			ok.status.should.equal(0, ok.stderr);
 		});
 
-		it('check-ratchets still holds the audit of a base gate of any shape: a line break, a redirection, a variable, a subshell, a comment', function(){
+		it('check-ratchets still holds the audit of a base gate of any shape: a line break, a redirection, a variable, a subshell, a comment @slow', function(){
 			var pkg = function(gate){ return JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : gate, check : 'npm run audit:tools' } }); };
 			var r;
 			[ 'npm run build && npm run audit:tools\n', 'npm run audit:tools 2>&1', 'npm run audit:tools > log.txt', 'CI=1 npm run audit:tools',
@@ -751,7 +868,7 @@ describe("Gates: the two test levels", function(){
 			fs.existsSync(path.join(dir, 'quality-baseline.json')).should.be.false();
 		});
 
-		it('check-ratchets keeps a workspace package\'s strict flags on, its own and those it inherits from the library', function(){
+		it('check-ratchets keeps a workspace package\'s strict flags on, its own and those it inherits from the library @slow', function(){
 			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strict : true } }));
 			commit();
 			git(dir, 'checkout', '-q', '-b', 'work');
@@ -1006,7 +1123,7 @@ describe("Gates: the two test levels", function(){
 			});
 		});
 
-		it('a signal stops the gate\'s own subprocesses too before the worktree goes, as a nested npm run would leave them', function(){
+		it('a signal stops the gate\'s own subprocesses too before the worktree goes, as a nested npm run would leave them @slow', function(){
 			git(dir, 'checkout', '-q', '-b', 'source', 'main');
 			write(dir, 'src/core/Vec.ts', 'export const v = 9;\n');
 			git(dir, 'commit', '-q', '-am', 'source');

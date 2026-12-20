@@ -8,7 +8,9 @@
 //      build leaves dist/ half updated: read its errors first, the later steps' may follow from them;
 //   2. every test, @slow included, with the wall-clock budgets on (NIGHTLY=1, test/support/perf.cjs),
 //      written as a mocha JSON report (--report <path>, out/test-report.json by default): the night's timings;
-//   3. check-slow on that report: no untagged test takes 3 s or more;
+//   3. check-slow on that report: no untagged test takes 3 s or more. It runs whenever step 2 wrote a report, red or
+//      green: a failed test is in the report with its time, and a red night must not hide a slow untagged test (#657;
+//      recent nights were red and check-slow never ran);
 //   4. `npm run apps`: the demos, the playground, the viewer, the editor and the API docs build;
 //   5. the suite again under coverage, which fails below the thresholds of the `coverage` script.
 // There is no CI on GitHub: this run, on the owner's machine, is where these steps are checked.
@@ -17,7 +19,7 @@
 // finishes no test for `IDLE_LIMIT_MS` (times the coverage slowdown, under coverage) is stopped and fails, its failures
 // so far are printed, and the spec files it had not finished are run again one at a time without --parallel.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { IDLE_LIMIT_MS, runWatched } from './mocha-watchdog.mjs';
@@ -55,8 +57,10 @@ const steps = [
 
 const results = [];
 for (const [ label, cmd, argv, env ] of steps) {
-	// check-slow reads the report of the run before it: without a finished run there is nothing to judge
-	if (label === 'check-slow' && results.at(-1).status !== 0) {
+	// check-slow reads the report the run before it wrote, failed tests included; a run stopped before it wrote one
+	// leaves nothing to judge. The old report is removed first, so last night's is never judged as tonight's.
+	if (label === 'every test') rmSync(report, { force: true });
+	if (label === 'check-slow' && !existsSync(report)) {
 		results.push({ label, status: null, s: 0 });
 		continue;
 	}
