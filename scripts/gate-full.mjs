@@ -15,6 +15,9 @@
 //   5. the suite again under coverage, which fails below the thresholds of the `coverage` script.
 // There is no CI on GitHub: this run, on the owner's machine, is where these steps are checked.
 //
+// The two steps that run the suite use `testWorkers()` mocha workers and GOMAXPROCS=2 for esbuild (test/support/workers.cjs,
+// #658), printed first ("gate:full: 4 workers (…)"); the coverage run reads them through .mocharc.cjs.
+//
 // The two steps that run the suite are watched (scripts/mocha-watchdog.mjs, #272): a run that prints nothing and
 // finishes no test for `IDLE_LIMIT_MS` (times the coverage slowdown, under coverage) is stopped and fails, its failures
 // so far are printed, and the spec files it had not finished are run again one at a time without --parallel.
@@ -36,6 +39,10 @@ const require = createRequire(import.meta.url);
 const config = require(path.resolve('.mocharc.cjs'));
 const { COVERAGE_SLOWDOWN } = require(path.resolve('test/support/budget.cjs'));
 const specs = specFiles();
+// the workers and esbuild's thread cap, from the one place that sets them (also read by .mocharc.cjs)
+const { testWorkers, workerEnv } = require('../test/support/workers.cjs');
+const workers = testWorkers();
+console.log(`gate:full: ${workers.count} worker${workers.count === 1 ? '' : 's'} (${workers.why}), esbuild ${workerEnv().GOMAXPROCS} threads in each`);
 // one spec file on its own, without --parallel, with the config's other settings
 const rerun = f => [ mocha, [ '--no-config', '--forbid-only', '--timeout', String(config.timeout), ...config.require.flatMap(r => [ '--require', r ]), f ] ];
 // the steps that run the suite, and how long each may stay quiet
@@ -49,10 +56,10 @@ const steps = [
 	[ 'lint', npm, [ 'run', '--silent', 'lint' ] ],
 	[ 'ratchets', npm, [ 'run', '--silent', 'ratchets' ] ],
 	[ 'audit:tools', npm, [ 'run', '--silent', 'audit:tools' ] ],
-	[ 'every test', path.join('node_modules', '.bin', 'mocha'), [ '--reporter', 'json', '--reporter-option', `output=${report}` ], { NIGHTLY: '1' } ],
+	[ 'every test', path.join('node_modules', '.bin', 'mocha'), [ '--jobs', String(workers.count), '--reporter', 'json', '--reporter-option', `output=${report}` ], { NIGHTLY: '1', ...workerEnv() } ],
 	[ 'check-slow', process.execPath, [ 'scripts/check-slow.mjs', report ] ],
 	[ 'apps', npm, [ 'run', '--silent', 'apps' ] ],
-	[ 'coverage', npm, [ 'run', '--silent', 'coverage' ] ],
+	[ 'coverage', npm, [ 'run', '--silent', 'coverage' ], workerEnv() ],
 ];
 
 const results = [];
