@@ -39,10 +39,16 @@ const base64 = ( data : Uint8Array ) => {
         rays!.render();
         return { cost, ms : t1 - t0, drawnMs : performance.now() - t0, drawn, current : rays!.current(), failure : rays!.failure() };
     },
-    // the update alone, not waiting for the program: whether the canvas shows the latest plan's program at once
-    updateNow( raw : RawRays ) {
+    // the update alone, not waiting for the program: whether the canvas shows the latest plan's program at once and, with
+    // `picture`, how many pixels its depth picture covers, read in the same turn (no program is swapped in between)
+    updateNow( raw : RawRays, picture = false ) {
         const cost = rays!.update( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces } );
-        return { cost, current : rays!.current() };
+        const current = rays!.current();
+        if (!picture) return { cost, current };
+        const im = rays!.image( "depth" );
+        let covered = 0;
+        for (let i = 3; i < im.data.length; i += 4) if ((im.data[i] ?? 0) > 0) covered++;
+        return { cost, current, covered };
     },
     drawn() { return rays!.drawn(); },
     // the built part's mesh, drawn by the GPU preview's pass with every fragment kept

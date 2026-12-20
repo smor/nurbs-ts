@@ -1,5 +1,5 @@
 import { Fdlibm } from "../core/Fdlibm.js";
-import { RAY_HAIR_ABS, RAY_HAIR_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT } from "../core/Constants.js";
+import { RAY_HAIR_ABS, RAY_HAIR_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT, RAY_UNBOUNDED } from "../core/Constants.js";
 import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalShape, type Triple } from "./Canonical.js";
 import type { ModelPreview, ModelPreviewLeaf } from "./Model.js";
 import { PreviewPlans } from "./PreviewPlans.js";
@@ -91,8 +91,15 @@ hT[hCount] = t; hN[hCount] = n; hJ[hCount] = j; hF[hCount] = f;
 hCount++;
 }
 void rayHitBox( int j, int at, vec3 lo, vec3 ld ) {
-ld = mix( ld, vec3( RAY_PARALLEL ), lessThan( abs( ld ), vec3( RAY_PARALLEL ) ) );
-vec3 t0 = (uPreviewValues[at].xyz - lo) / ld, t1 = (uPreviewValues[at + 1].xyz - lo) / ld;
+vec3 mn = uPreviewValues[at].xyz, mx = uPreviewValues[at + 1].xyz, t0, t1;
+for (int i = 0; i < 3; i++) {
+    if (abs( ld[i] ) < RAY_PARALLEL) {
+        if (lo[i] < mn[i] || lo[i] > mx[i]) return;
+        t0[i] = -RAY_UNBOUNDED; t1[i] = RAY_UNBOUNDED;
+    } else {
+        t0[i] = (mn[i] - lo[i]) / ld[i]; t1[i] = (mx[i] - lo[i]) / ld[i];
+    }
+}
 vec3 tn = min( t0, t1 ), tf = max( t0, t1 );
 float a = max( max( tn.x, tn.y ), tn.z ), b = min( min( tf.x, tf.y ), tf.z );
 if (a > b) return;
@@ -101,13 +108,13 @@ rayConsider( j, 2 * ia + (t0[ia] == a ? 0 : 1), a, ia == 0 ? vec3( 1, 0, 0 ) : i
 rayConsider( j, 2 * ib + (t0[ib] == b ? 0 : 1), b, ib == 0 ? vec3( 1, 0, 0 ) : ib == 1 ? vec3( 0, 1, 0 ) : vec3( 0, 0, 1 ) );
 }
 void rayHitRound( int j, vec3 lo, vec3 ld, float r0, float r1, float h ) {
-float dd = dot( ld.xy, ld.xy ), s0 = dd > RAY_PARALLEL ? -dot( lo.xy, ld.xy ) / dd : 0.0;
+float dd = dot( ld.xy, ld.xy ), d2 = dd + ld.z * ld.z, s0 = -dot( lo - vec3( 0.0, 0.0, 0.5 * h ), ld ) / d2;
 vec3 p = lo + s0 * ld;
 float k = (r1 - r0) / h, w = r0 + k * p.z;
 float a = dd - k * k * ld.z * ld.z, b = dot( p.xy, ld.xy ) - k * w * ld.z, c = dot( p.xy, p.xy ) - w * w;
 for (int s = 0; s < 2; s++) {
     float t;
-    if (abs( a ) > RAY_QUADRATIC_FLAT) { float disc = b * b - a * c; if (disc < 0.0) break; t = (-b + (s == 0 ? -1.0 : 1.0) * sqrt( disc )) / a; }
+    if (abs( a ) > RAY_QUADRATIC_FLAT * d2) { float disc = b * b - a * c; if (disc < 0.0) break; t = (-b + (s == 0 ? -1.0 : 1.0) * sqrt( disc )) / a; }
     else { if (s == 1 || abs( b ) < RAY_PARALLEL) break; t = -c / (2.0 * b); }
     vec3 q = p + t * ld;
     float rz = r0 + k * q.z;
@@ -170,7 +177,13 @@ for (int g = 0; g < RAY_HITS; g++) {
     if (i >= hCount) return;
     float hair = RAY_HAIR_ABS + RAY_HAIR_REL * hT[i];
     int e = i + 1;
-    for (int m = 0; m < RAY_HITS; m++) { if (e >= hCount || hT[e] - hT[i] > hair) break; e++; }
+    for (int m = 0; m < RAY_HITS; m++) {
+        if (e >= hCount || hT[e] - hT[i] > hair) break;
+        bool same = false;
+        for (int q = 0; q < RAY_HITS; q++) { int r = i + q; if (r >= e) break; if (hJ[r] == hJ[e]) { same = true; break; } }
+        if (same) break;
+        e++;
+    }
     bool now = e < hCount && rayInside( o + 0.5 * (hT[e - 1] + hT[e]) * d );
     if (!was && now) {
         int best = i;
@@ -251,7 +264,7 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     const head = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n`
         + `const int RAY_LEAVES = ${N};\nconst int RAY_HITS = ${String( Math.max( 1, hits ) )};\n`
         + `const float RAY_PARALLEL = ${glslFloat( RAY_PARALLEL )};\nconst float RAY_QUADRATIC_FLAT = ${glslFloat( RAY_QUADRATIC_FLAT )};\nconst float RAY_RIM = ${glslFloat( RAY_RIM )};\n`
-        + `const float RAY_HAIR_ABS = ${glslFloat( RAY_HAIR_ABS )};\nconst float RAY_HAIR_REL = ${glslFloat( RAY_HAIR_REL )};\n`
+        + `const float RAY_UNBOUNDED = ${glslFloat( RAY_UNBOUNDED )};\nconst float RAY_HAIR_ABS = ${glslFloat( RAY_HAIR_ABS )};\nconst float RAY_HAIR_REL = ${glslFloat( RAY_HAIR_REL )};\n`
         + `const int RAY_KIND[${N}] = int[${N}]( ${kinds.map( k => String( KIND[k] ) ).join( ", " )} );\n`
         + `const int RAY_AT[${N}] = int[${N}]( ${offsets.map( String ).join( ", " )} );\n`;
     // each kind's membership and crossings written once and called from one place, a switch on the leaf's kind (a call per
@@ -309,8 +322,10 @@ function modelNormal( plan : RayPlan, j : number, n : Triple ) : Triple {
 /**
  * The nearest point of the part on the ray o + t d (d of unit length, the model's frame), or null when the ray misses it,
  * read from the plan's own numbers: the software reference of the shader's `rayTrace`. Roth's ray casting: every
- * crossing of every leaf's boundary along the ray, sorted; crossings within a hair of each other (`RAY_HAIR_ABS`,
- * `RAY_HAIR_REL`) taken as one; the part's membership read between them, never on one; the first crossing where the ray
+ * crossing of every leaf's boundary along the ray, sorted; crossings of different leaves within a hair of each other
+ * (`RAY_HAIR_ABS`, `RAY_HAIR_REL`) taken as one, but never two of one leaf (a leaf's own crossings are distinct faces of
+ * it, computed in one frame: a plate thinner than the hair, its entry and its exit, is still there); the part's
+ * membership read between them, never on one; the first crossing where the ray
  * passes from outside the part to inside is its point. Its face is the first crossing of that group, in the sorted
  * order, whose formula normal points against the ray, else the group's first: `Canonical.hits` gives a box's faces and
  * the caps one normal whatever their side, so where faces of two leaves coincide, which of them names the point follows
@@ -325,7 +340,7 @@ function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) :
     while (i < h.length) {
         const hair = RAY_HAIR_ABS + RAY_HAIR_REL * at( h, i ).t;
         let e = i + 1;
-        while (e < h.length && at( h, e ).t - at( h, i ).t <= hair) e++;
+        while (e < h.length && at( h, e ).t - at( h, i ).t <= hair && !h.slice( i, e ).some( x => x.leaf == at( h, e ).leaf )) e++;
         const now = e < h.length && inside( plan, along( 0.5 * (at( h, e - 1 ).t + at( h, e ).t) ) );
         if (!was && now) {
             let best = at( h, i );
@@ -344,16 +359,16 @@ function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) :
 }
 
 /**
- * How much of the ray o + t d (t > 0, d of unit length) lies in the part, in mm: its crossings in order, each span between
- * two kept when its middle is in the part. A ray from outside the part's box, summed over a grid of rays, is the part's
- * volume by rays.
+ * How much of the ray o + t d (t > 0, d of unit length) lies in the part, in mm: its crossings in order, from the origin
+ * on, each span between two (the first from t = 0) kept when its middle is in the part, so that an origin inside the part
+ * counts the span to its first crossing. Summed over a grid of rays, it is the part's volume by rays.
  */
 function length( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : number {
-    const h = crossings( plan, o, d );
-    let total = 0;
-    for (let k = 1; k < h.length; k++) {
-        const a = at( h, k - 1 ).t, b = at( h, k ).t, m = 0.5 * (a + b);
+    let total = 0, a = 0;
+    for (const x of crossings( plan, o, d )) {
+        const b = x.t, m = 0.5 * (a + b);
         if (b > a && inside( plan, [at( o, 0 ) + m * at( d, 0 ), at( o, 1 ) + m * at( d, 1 ), at( o, 2 ) + m * at( d, 2 )] )) total += b - a;
+        a = b;
     }
     return total;
 }

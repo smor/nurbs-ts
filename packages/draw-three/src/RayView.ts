@@ -125,6 +125,12 @@ void rayAt( vec2 px, out vec3 o, out vec3 d ) {
     o = a.xyz / a.w;
     d = normalize( b.xyz / b.w - o );
 }
+// the camera's trace: a hit past the far plane (its depth along the view's axis beyond uRange.y) is a miss, in every
+// picture and in the pick, as the mesh view clips it there (the near plane needs no test: the rays start on it)
+void viewTrace( vec3 o, vec3 d ) {
+    rayTrace( o, d );
+    if (gT < 1e29 && dot( o + gT * d - uEye, uForward ) > uRange.y) { gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 ); }
+}
 // the colour of the last trace's hit, lit from the eye, the face under the pointer lit up; the background when it missed
 vec4 shadeHit( vec3 d ) {
     if (gT >= 1e29) return vec4( uBackground, 1.0 );
@@ -138,7 +144,7 @@ void main() {
     if (uOutput == 0 && uPick == 0) {
         vec3 o, d;
         rayAt( gl_FragCoord.xy, o, d );
-        rayTrace( o, d );
+        viewTrace( o, d );
         bool miss = gT >= 1e29;
         float key = miss ? -1.0 : float( gLeaf * 256 + gFace ), depth = miss ? 1e6 : gT;
         vec4 col = shadeHit( d );
@@ -154,10 +160,10 @@ void main() {
         float edge = fwidth( key ) + step( ${EDGE_DEPTH}, fwidth( depth ) / max( depth, ${EDGE_NEAR} ) );
         if (edge > 0.0) {
             vec4 sum = col;
-            rayAt( gl_FragCoord.xy + vec2( 0.125, 0.375 ), o, d ); rayTrace( o, d ); sum += shadeHit( d );
-            rayAt( gl_FragCoord.xy + vec2( -0.375, 0.125 ), o, d ); rayTrace( o, d ); sum += shadeHit( d );
-            rayAt( gl_FragCoord.xy + vec2( -0.125, -0.375 ), o, d ); rayTrace( o, d ); sum += shadeHit( d );
-            rayAt( gl_FragCoord.xy + vec2( 0.375, -0.125 ), o, d ); rayTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( 0.125, 0.375 ), o, d ); viewTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( -0.375, 0.125 ), o, d ); viewTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( -0.125, -0.375 ), o, d ); viewTrace( o, d ); sum += shadeHit( d );
+            rayAt( gl_FragCoord.xy + vec2( 0.375, -0.125 ), o, d ); viewTrace( o, d ); sum += shadeHit( d );
             col = sum / 5.0;
         }
         outColor = col;
@@ -168,7 +174,7 @@ void main() {
     vec2 ndc = uPick == 1 ? uPickNdc : gl_FragCoord.xy / uViewport * 2.0 - 1.0;
     vec4 a = uUnproject * vec4( ndc, -1.0, 1.0 ), b = uUnproject * vec4( ndc, 1.0, 1.0 );
     vec3 o = a.xyz / a.w, d = normalize( b.xyz / b.w - o );
-    rayTrace( o, d );
+    viewTrace( o, d );
     if (gT >= 1e29) { outColor = uOutput == 0 ? vec4( uBackground, 1.0 ) : vec4( 0.0 ); return; }
     vec3 p = o + gT * d, n = normalize( gN );
     // the normal faces the eye: a formula's normal has no set side, and the part's surface is seen from outside

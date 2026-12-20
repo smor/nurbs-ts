@@ -225,17 +225,19 @@ formulas, with no mesh (S. D. Roth, "Ray casting for modeling solids", CGIP 18(2
 and its numbers (`RayPlans.plan` in `src/model/RayPlans.ts`, from the packed numbers `Canonical.insidePacked` and
 `Canonical.hits` read): along a ray, every crossing of every operand's boundary is found by formula (a box's slabs, a
 quadric for a cylinder's or a cone's side, discs for their caps, lines and circles for a prism's sides and rounded
-corners), the crossings are sorted, those within a hair of each other are taken as one (`RAY_HAIR_ABS`,
-`RAY_HAIR_REL`: faces of two operands that coincide), and the part's Boolean expression is read between crossings,
+corners), the crossings are sorted, those of different operands within a hair of each other are taken as one
+(`RAY_HAIR_ABS`, `RAY_HAIR_REL`: faces of two operands that coincide; never two of one operand, so a plate thinner than
+the hair stays), and the part's Boolean expression is read between crossings,
 never on one; the first crossing where the ray enters the part is its point, named by the operand's face
 (`RayPlan.faces`, the built part's persistent names). `RayPlans.trace`, `inside` and `length` are the same steps in
 TypeScript, read from the plan's float32 numbers but computed in float64: the tests cast their rays without a GPU, and
 the shader, which computes in float32, is held to them ray for ray (`testRayDraw.cjs`: within 0.001 mm off the edges;
 0.00005 mm measured on SwiftShader). A crossing a hair past a face's rim is still taken (`RAY_RIM`), so that a ray
-through the rim between two faces leaves no pinhole, and a round's side is solved from the ray's point nearest its axis
-(Haines et al., Ray Tracing Gems, ch. 7, 2019), which keeps float32 from cancelling the hit's digits. The drawing package draws a
+through the rim between two faces leaves no pinhole, and a round's side is solved from the ray's point nearest its middle
+(Haines et al., Ray Tracing Gems, ch. 7, 2019), which keeps float32 from cancelling the hit's digits, also on a ray near
+its axis; its equation is taken as linear by a share of |d|^2, so a placement's scale does not change it. The drawing package draws a
 plan (`createRayView`, `packages/draw-three/src/RayView.ts`): one triangle over an opaque canvas, the plan's GLSL, the
-mesh view's ground grid, four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
+mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
 by one ray, and a new tree's program compiled in the background (three's `compileAsync`, KHR_parallel_shader_compile
 where the browser has it), the picture before kept until the new one has been drawn and finished by the GPU; a program that does not compile or
 link is never swapped in: `drawn()` resolves false, `failure()` gives the driver's log, and the picture before stays. A slider

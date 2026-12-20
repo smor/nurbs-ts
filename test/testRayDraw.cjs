@@ -122,7 +122,7 @@ var shaderVsTwin = function (cam, plan, depth, leaf) {
 	var f = unit(sub(cam.target, cam.position)), r = unit(cross(f, [ 0, 0, 1 ])), u = cross(r, f);
 	var t = Math.tan(FOV_DEGREES * Math.PI / 360), aspect = W / H, range = cam.far - cam.near;
 	var key = function (x, y) { var k = 4 * (y * W + x); return leaf.data[k + 3] > 0 ? leaf.data[k] * 256 + leaf.data[k + 1] : -1; };
-	var worst = 0, sum = 0, n = 0, at = null;
+	var worst = 0, sum = 0, n = 0, at = null, missed = [];
 	for (var y = FLAT; y < H - FLAT; y += STRIDE) for (var x = FLAT; x < W - FLAT; x += STRIDE) {
 		var k0 = key(x, y);
 		if (k0 < 0) continue;
@@ -133,14 +133,15 @@ var shaderVsTwin = function (cam, plan, depth, leaf) {
 		var d = unit([0, 1, 2].map(function (c) { return f[c] + nx * t * aspect * r[c] + ny * t * u[c]; }));
 		var o = [0, 1, 2].map(function (c) { return cam.position[c] + d[c] * cam.near / dot(d, f); });
 		var hit = lib.RayPlans.trace(plan, o, d);
-		if (hit == null) continue;
+		// the shader hit this pixel's face: the twin must too
+		if (hit == null) { missed.push([ x, y ]); continue; }
 		var twin = dot(sub([0, 1, 2].map(function (c) { return o[c] + hit.t * d[c]; }), cam.position), f);
 		var p = 4 * (y * W + x), shader = cam.near + range * (depth.data[p] * 65536 + depth.data[p + 1] * 256 + depth.data[p + 2]) / 16777215;
 		var gap = Math.abs(shader - twin);
 		sum += gap; n++;
 		if (gap > worst) { worst = gap; at = [ x, y ]; }
 	}
-	return { worst : worst, mean : n > 0 ? sum / n : 0, n : n, at : at };
+	return { worst : worst, mean : n > 0 ? sum / n : 0, n : n, at : at, missed : missed };
 };
 
 describe('the ray view draws the built part\'s pixels from the operands\' formulas (#650)', function () {
@@ -182,6 +183,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 			var g = shaderVsTwin(cam, plan, await image('rays', 'depth'), await image('rays', 'leaf'));
 			console.log('      the shader\'s depth against the twin\'s at ' + g.n + ' pixels off the edges: largest ' + g.worst.toFixed(5) + ' mm (at ' + g.at + '), mean ' + g.mean.toFixed(5) + ' mm');
 			g.n.should.be.above(1000, 'enough pixels are read');
+			g.missed.length.should.equal(0, 'pixels the shader hits and the twin misses (x, y): ' + g.missed.slice(0, 8).join('; '));
 			g.worst.should.be.belowOrEqual(SHADER_GAP, 'the shader\'s float32 first crossing is the twin\'s within ' + SHADER_GAP + ' mm');
 		});
 	});
@@ -201,13 +203,45 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		// wider holes show more of what is behind the part: at this camera it covers fewer pixels
 		after.should.be.below(before - 50);
 		// another tree (the wall bracket): a new program, not on the canvas at once; the picture before stays until it is drawn
+		// (the status and the picture read in the same turn of the page: the program cannot be swapped in between)
 		var other = lib.RayPlans.plan(g.previewTree(docOf(BRACKET)));
-		var now = await page.value('window.rays.updateNow(' + JSON.stringify(rawOf(other)) + ')');
+		var now = await page.value('window.rays.updateNow(' + JSON.stringify(rawOf(other)) + ', true)');
 		now.cost.should.equal('program');
 		now.current.should.be.false('the new program is still compiling');
-		(await count()).should.equal(after, 'the canvas still draws the program before, with its numbers');
+		now.covered.should.equal(after, 'the canvas still draws the program before, with its numbers');
 		(await page.value('window.rays.drawn()')).should.be.true('the new program is drawn once compiled');
 		(await page.value('window.rays.updateNow(' + JSON.stringify(rawOf(other)) + ')')).current.should.be.true('and it is the one on the canvas');
+	});
+
+	it('what lies beyond the camera\'s far plane is not drawn, not in the data pictures and not picked, as the mesh view clips it @slow', async function () {
+		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 });
+		(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
+		var exact = await exactOf(PARTS[0]), cam = cameraFor(exact.positions);
+		await page.value('window.rays.exact(' + JSON.stringify(exact) + ')');
+		// the far plane through the middle of the part
+		var cut = { position : cam.position, target : cam.target, near : cam.near, far : (cam.near + cam.far) / 2 };
+		await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+		var whole = await image('rays', 'depth');
+		await page.value('window.rays.camera(' + JSON.stringify(cut) + ')');
+		var rays = await image('rays', 'depth'), mesh = await image('exact', 'depth');
+		var nWhole = 0, nRays = 0, nMesh = 0, atFar = 0, gone = null, kept = null;
+		for (var i = 0; i < W * H; i++) {
+			var w = whole.data[4 * i + 3] > 0, r = rays.data[4 * i + 3] > 0;
+			if (w) nWhole++;
+			if (mesh.data[4 * i + 3] > 0) nMesh++;
+			if (!r) { if (w && gone == null && i % W > 2 && i % W < W - 3) gone = [ i % W, Math.floor(i / W) ]; continue; }
+			nRays++;
+			if (kept == null) kept = [ i % W, Math.floor(i / W) ];
+			if (rays.data[4 * i] == 255 && rays.data[4 * i + 1] == 255 && rays.data[4 * i + 2] == 255) atFar++;
+		}
+		console.log('      the far plane through the part: the rays cover ' + nRays + ' pixels (' + nWhole + ' with the whole range), the mesh view ' + nMesh + '; ' + atFar + ' at the far plane');
+		atFar.should.equal(0, 'no pixel is drawn at the far plane\'s depth');
+		nRays.should.be.below(nWhole - 1000);
+		Math.abs(nRays - nMesh).should.be.belowOrEqual(LIMIT * nMesh);
+		should(gone).not.equal(null);
+		should(await page.value('window.rays.pick(' + (gone[0] + 0.5) + ',' + (gone[1] + 0.5) + ')')).equal(null, 'a pick beyond the far plane finds nothing');
+		should(await page.value('window.rays.pick(' + (kept[0] + 0.5) + ',' + (kept[1] + 0.5) + ')')).not.equal(null, 'a pick within the range finds the part');
+		await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
 	});
 
 	it('a plan whose shader does not compile is never drawn: drawn() is false, the failure has the driver\'s words, and the picture before stays @slow', async function () {

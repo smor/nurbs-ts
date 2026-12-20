@@ -66,16 +66,23 @@ export const PIECE_TIE = 1e-3;
 
 /**
  * The exact view by rays (#650): a ray direction's component (in the formula's frame) below this, in size, is taken as parallel to the planes it is
- * normal to: a box's slab divides by this instead (its t is then far beyond any part), a cap's plane is skipped. The
- * directions are of unit length in the model's frame and a placement scales them by factors near 1, so a component
- * this small is zero to every digit a float32 shader keeps (its least normal number is 1.2e-38).
+ * normal to: a box's slab then bounds nothing when the ray's origin is in it and is missed when it is not, a cap's plane is
+ * skipped. The directions are of unit length in the model's frame, so a component this small is zero to every digit a
+ * float32 shader keeps (its least normal number is 1.2e-38), at any placement scale a model has.
  */
 export const RAY_PARALLEL = 1e-20;
 
 /**
- * The exact view by rays (#650): a quadratic's leading coefficient (of a ray against a cylinder's or a cone's side: |d.xy|^2 - k^2 d.z^2 for a direction
- * of length about 1) below this, in size, is taken as zero, and the equation solved as linear: the ray is parallel to
- * the cylinder's axis or to a line of the cone. Ten digits below the coefficient's own size of about 1.
+ * The exact view by rays (#650): the t that stands for "no bound" on a box's slab the ray is parallel to (`RAY_PARALLEL`),
+ * and for "no crossing" in the shader: far beyond any part (in mm) and within float32's range (3.4e38).
+ */
+export const RAY_UNBOUNDED = 1e30;
+
+/**
+ * The exact view by rays (#650): a quadratic's leading coefficient (of a ray against a cylinder's or a cone's side: |d.xy|^2 - k^2 d.z^2)
+ * below this share of |d|^2, in size, is taken as zero, and the equation solved as linear: the ray is parallel to the
+ * cylinder's axis or to a line of the cone. Ten digits below the coefficient's own size; a share, not a length, so that a
+ * placement's scale (which scales d in the formula's frame) does not change it.
  */
 export const RAY_QUADRATIC_FLAT = 1e-12;
 
