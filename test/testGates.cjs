@@ -346,6 +346,71 @@ describe("Gates: the two test levels", function(){
 		});
 	});
 
+	// #659: once the editor's type check or the untagged tests are red, the gate's verdict is known, so the @slow run is
+	// not started; with every earlier step green it runs as before
+	describe('gate-fast does not start the @slow tests after a red step', function(){
+		var dir;
+		var SKIPPED = /^gate:fast: @slow tests not run: an earlier step failed$/m;
+		// the editor's type check fails while an ignored file says so: package.json stays unchanged, so the change is
+		// "spec only" (plus a doc under editor/) and no other spec runs
+		// one spec with an untagged test (green or red) and an @slow test that prints a mark when it runs
+		var spec = function(untaggedThrows){
+			write(dir, 'test/testVec.cjs',
+				"it('adds vectors', function(){ " + (untaggedThrows ? "throw new Error('red untagged');" : '') + " });\n" +
+				"it('adds many vectors @slow', function(){ console.log('SLOW TEST RAN'); });\n");
+		};
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', JSON.stringify({ name : 't', scripts : { 'typecheck:editor' : 'node -e "process.exit(require(\'fs\').existsSync(\'types-red\') ? 2 : 0)"' } }) + '\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, '.gitignore', 'node_modules\ntypes-red\n');
+			write(dir, 'editor/notes.md', '# notes\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+			fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'));
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		it('a red untagged test fails the gate, says the @slow tests were not run, and runs none of them', function(){
+			spec(true);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			r.stdout.should.match(/^gate:fast: @slow tests of 1 spec files: testVec\.cjs$/m);
+			r.stdout.should.match(/red untagged/);
+			r.stdout.should.match(/^gate:fast: untagged tests \(spec only: 1 spec\) FAILED in \d+ s$/m);
+			r.stdout.should.match(SKIPPED);
+			r.stdout.should.not.containEql('SLOW TEST RAN');
+			r.stdout.should.not.match(/@slow tests of the touched spec files (passed|FAILED)/);
+			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of spec only: 1 spec, @slow of testVec not run, an earlier step failed\)$/m);
+		});
+
+		it('a red editor type check does the same', function(){
+			spec(false);
+			write(dir, 'editor/notes.md', '# notes, changed\n');
+			write(dir, 'types-red', '');
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			r.stdout.should.match(/^gate:fast: editor type check FAILED in \d+ s$/m);
+			r.stdout.should.match(/^gate:fast: untagged tests \(spec, docs: 1 spec\) passed in \d+ s$/m);
+			r.stdout.should.match(SKIPPED);
+			r.stdout.should.not.containEql('SLOW TEST RAN');
+			r.stdout.should.match(/^wb-summary: gate:fast \(.*@slow of testVec not run, an earlier step failed, editor types\)$/m);
+		});
+
+		it('with every earlier step green, the @slow test runs and the gate passes', function(){
+			spec(false);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(0, r.stdout + r.stderr);
+			r.stdout.should.containEql('SLOW TEST RAN');
+			r.stdout.should.match(/^gate:fast: @slow tests of the touched spec files passed in \d+ s$/m);
+			r.stdout.should.not.match(SKIPPED);
+			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of spec only: 1 spec, @slow of testVec\)$/m);
+		});
+	});
+
 	describe('check-slow keeps the untagged tests fast', function(){
 		var dir;
 		beforeEach(function(){ dir = tmp(); });
