@@ -272,3 +272,32 @@ describe('the ray caster holds on grazing, near-axis, scaled, thin and inside ra
 		lib.RayPlans.length(box, [5, 0, 0], [1, 0, 0]).should.equal(0);
 	});
 });
+
+describe('a crossing a leaf finds twice is kept once (#650)', function () {
+	// a disc of radius 1, one piece (a full circle, rational quadratic), extruded from z = 0 to 1; a ray within 1e-14 of
+	// its tangent y = 1 crosses the circle twice, 3e-7 mm apart (the two roots of a near-double root): one crossing. The
+	// plan's numbers are float32: its crossings are held to 1e-6
+	var w = Math.SQRT1_2, circle = [[1, 0, 0, 1], [w, w, 0, w], [0, 1, 0, 1], [-w, w, 0, w], [-1, 0, 0, 1], [-w, -w, 0, w], [0, -1, 0, 1], [w, -w, 0, w], [1, 0, 0, 1]];
+	var disc = { kind : 'extrusion', z0 : 0, z1 : 1, pieces : [ { name : 'side', curve : { degree : 2, knots : [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4], controlPoints : circle } } ] };
+	var one = function (shape) { return lib.RayPlans.plan({ leaves : [ { name : 'a', shape : shape, matrix : lib.Canonical.IDENTITY } ], form : 0, parameters : {} }); };
+
+	it('a ray grazing a disc\'s side gives one crossing where the formula finds two within the hair, and a ray through it still two', function () {
+		var plan = one(disc), raw = [], k = lib.Canonical.pack(disc);
+		should(plan.unsupported).equal(undefined);
+		lib.Canonical.hits(k.kind, k.values, 0, [-3, 1 - 1e-14, 0.5], [1, 0, 0], raw);
+		raw.length.should.equal(2);
+		Math.abs(raw[0].t - raw[1].t).should.be.below(1e-6);
+		var c = lib.RayPlans.crossings(plan, [-3, 1 - 1e-14, 0.5], [1, 0, 0]);
+		c.length.should.equal(1);
+		c[0].t.should.be.approximately(3, 1e-6);
+		var through = lib.RayPlans.crossings(plan, [-3, w, 0.5], [1, 0, 0]);
+		through.map(function (x) { return x.face; }).should.eql([2, 2]);
+		through[0].t.should.be.approximately(3 - w, 1e-6);
+		through[1].t.should.be.approximately(3 + w, 1e-6);
+	});
+
+	it('a plate thinner than the hair keeps its entry and its exit: two faces, never merged', function () {
+		var thin = one({ kind : 'box', min : [-1, -1, 0], max : [1, 1, 1e-6] });
+		lib.RayPlans.crossings(thin, [0, 0, 5], [0, 0, -1]).map(function (x) { return x.face; }).should.eql([5, 4]);
+	});
+});

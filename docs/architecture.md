@@ -227,7 +227,8 @@ and its numbers (`RayPlans.plan` in `src/model/RayPlans.ts`, from the packed num
 quadric for a cylinder's or a cone's side, discs for their caps, lines and circles for a prism's sides and rounded
 corners), the crossings are sorted, those of different operands within a hair of each other are taken as one
 (`RAY_HAIR_ABS`, `RAY_HAIR_REL`: faces of two operands that coincide; never two of one operand, so a plate thinner than
-the hair stays), and the part's Boolean expression is read between crossings,
+the hair stays; one crossing that an operand finds twice on the same face, the two roots of a ray grazing a curved side
+or the joint of two segments of a profile, is kept once), and the part's Boolean expression is read between crossings,
 never on one; the first crossing where the ray enters the part is its point, named by the operand's face
 (`RayPlan.faces`, the built part's persistent names). `RayPlans.trace`, `inside` and `length` are the same steps in
 TypeScript, read from the plan's float32 numbers but computed in float64: the tests cast their rays without a GPU, and

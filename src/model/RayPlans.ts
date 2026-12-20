@@ -93,11 +93,15 @@ vec3 hN[RAY_HITS];
 int hJ[RAY_HITS];
 int hF[RAY_HITS];
 int hCount;
+int hFrom;
 vec3 rayLocalDir( int j, vec3 d ) {
 return vec3( dot( uPreviewRows[3 * j].xyz, d ), dot( uPreviewRows[3 * j + 1].xyz, d ), dot( uPreviewRows[3 * j + 2].xyz, d ) );
 }
 void rayConsider( int j, int f, float t, vec3 n ) {
 if (!(t > 0.0)) return;
+// one crossing found twice by a leaf (the joint of two segments, a double root): kept once
+float hair = RAY_HAIR_ABS + RAY_HAIR_REL * t;
+for (int m = 0; m < RAY_HITS; m++) { int r = hFrom + m; if (r >= hCount) break; if (hJ[r] == j && hF[r] == f && abs( hT[r] - t ) <= hair) return; }
 int k = hCount;
 if (hCount >= RAY_HITS) {
     // the list is full: the farthest crossing gives its place to a nearer one
@@ -222,7 +226,7 @@ for (int g = 0; g < RAY_HITS; g++) {
 void rayTrace( vec3 o, vec3 d ) {
 gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );
 hCount = 0;
-for (int j = 0; j < RAY_LEAVES; j++) rayHit( j, o, d );
+for (int j = 0; j < RAY_LEAVES; j++) { hFrom = hCount; rayHit( j, o, d ); }
 rayResolve( o, d );
 }
 `;
@@ -313,17 +317,28 @@ function inside( plan : RayPlan, p : ArrayLike<number> ) : boolean {
     return Canonical.evaluate( plan.form, bits );
 }
 
-interface Crossing { t : number, leaf : number, face : number, normal : Triple }
+/** A crossing of a ray with a leaf of a plan: its t, its leaf, its face, its normal (the leaf's formula frame). */
+export interface RayCrossing { t : number, leaf : number, face : number, normal : Triple }
 
-// every crossing of the ray with the leaves, t > 0, at most `plan.hits` (when there are more, the farthest kept so far
-// gives its place to a nearer one: the shader's `rayConsider`), sorted by t (an insertion sort, stable, as the shader's)
-function crossings( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : Array<Crossing> {
-    const all : Array<Crossing> = [], found : Array<CanonicalHit> = [];
+/**
+ * Every crossing of the ray o + t d (the model's frame) with the plan's leaves, t > 0, sorted by t (an insertion sort,
+ * stable, as the shader's): the list the shader's `rayConsider` fills. At most `plan.hits`: when there are more, the
+ * farthest kept so far gives its place to a nearer one. A leaf's crossing of a face within a hair (`RAY_HAIR_ABS`,
+ * `RAY_HAIR_REL`) of one the same leaf gave on the same face is left out: it is the same crossing found twice, at the
+ * joint of two segments of a profile or as the two roots of a near-level pair. Two different faces, a thin plate's entry
+ * and exit, always stay.
+ */
+function crossings( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : Array<RayCrossing> {
+    const all : Array<RayCrossing> = [], found : Array<CanonicalHit> = [];
     plan.kinds.forEach( (k, j) => {
         found.length = 0;
         Canonical.hits( k, plan.values, 4 * at( plan.offsets, j ), local( plan, j, o, true ), local( plan, j, d, false ), found );
+        const from = all.length;
         for (const h of found) {
             if (!(h.t > 0)) continue;
+            // one crossing found twice by a leaf (the joint of two segments, a double root): kept once
+            const hair = RAY_HAIR_ABS + RAY_HAIR_REL * h.t;
+            if (all.slice( from ).some( x => x.leaf == j && x.face == h.face && Math.abs( x.t - h.t ) <= hair )) continue;
             const x = { t : h.t, leaf : j, face : h.face, normal : h.normal };
             if (all.length < plan.hits) { all.push( x ); continue; }
             let far = 0;
@@ -407,4 +422,4 @@ function length( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) 
  * surfaces drawn are the formulas'. (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image
  * Processing 18(2), 1982.)
  */
-export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, trace, inside, length } );
+export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length } );

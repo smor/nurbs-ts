@@ -151,7 +151,7 @@ import { CanonicalRegion } from "./model/CanonicalRegion.js";
 export type { RegionPiece } from "./model/CanonicalRegion.js";
 import { CanonicalPolyhedron } from "./model/CanonicalPolyhedron.js";
 export type { PolyhedronFace } from "./model/CanonicalPolyhedron.js";
-export type { RayHit, RayPlan, RayPlanOptions } from "./model/RayPlans.js";
+export type { RayCrossing, RayHit, RayPlan, RayPlanOptions } from "./model/RayPlans.js";
 export type { ModelPreview, ModelPreviewLeaf } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
 import { Expr } from "./core/Expr.js";
