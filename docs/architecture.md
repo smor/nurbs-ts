@@ -262,14 +262,28 @@ section, pyramid, frustum, antiprism, bipyramid, wedge and the 33 polyhedra are 
 still drawn, since the point a ray sees is among its first. Where faces of two operands coincide at the point a ray
 enters the part, the point is named after the earlier operand, as the built part names it.
 
-Limits: a twisted or tapered extrusion, a curve of degree above 3, the catalogue's revolutions (plan 03-02), its
-ellipsoid, lofted vase and bent pipe have no formula yet, and keep the mesh. These shapes have no display mesh, so the
+A **revolution** (`CanonicalRevolution`, plan 03-02) turns a meridian round z: the same packed region as an extrusion's,
+x the radius and y the height, and a point is in it when (hypot(x, y), z) is in the region. A ray, taken from its point
+nearest the shape's middle (well defined for any direction, a ray along the axis included), meets a segment where a
+polynomial of degree 6 in its parameter vanishes, `a (Z - pz W)^2 + 2 b dz (Z - pz W) W + dz^2 (m^2 W^2 - X^2)` (the
+ray's squared distance from the axis and its height matched, the ray's parameter eliminated), its roots by `RayRoots`.
+The ray's parameter at a root comes from the height for a steep ray, from the circle (solved without cancellation) for a
+level one; a ray level to the float's precision, whose polynomial is a square, is caught at the turns of the polynomial
+where it touches zero (`RAY_TOUCH`). One crossing an operand finds twice on one face (a grazing ray's two roots, the joint
+of two segments) is kept once. Turned sketches (`profile/revolve`, the `lathe` feature), the `revolve` feature and the
+catalogue's revolutions (cylinder, cone, rounded cone, ogive, sphere and its caps, zones and sectors, spheroid, capsule,
+paraboloid, lens, torus, tubes, eggs) use it. A lathe of less than a full turn keeps the mesh.
+
+Limits: a twisted or tapered extrusion, a curve of degree above 3, a part turn, the catalogue's ellipsoid, lofted vase and
+bent pipe, and pipes (the art nouveau vase's handle, the vine column's vines, the fern sprout's frond, the tulip lamp's
+stem, the helix frames' tube: 5 of the menu's 97 parts, `testRaysCoverage.cjs`) have no formula yet, and keep the mesh. These shapes have no display mesh, so the
 GPU preview of a drag refuses them with the words it had before (`ModelPreviewLeaf.meshless`). A plan whose numbers pass
 the device's uniform vectors (`maxVectors`) is refused (WebGL 2's least is 224; SwiftShader gives 4096); reading them
 from a data texture is a later slice. `testRayShapes.cjs` holds each new shape's membership to the exact faces
 (polyhedra: to their built mesh, which is their faces exactly), each crossing to its boundary, the first point along each
 ray to the built part's export mesh at 0.002 mm, named as the built part names it, and the volume within 0.2 %;
-`testRayDraw.cjs` draws the sketched plate, the TV support's attachment, the six windows and three catalogue parts.
+`testRayDraw.cjs` draws the sketched plate, the TV support's attachment, the six windows, the pottery's krater and
+amphora and five catalogue parts.
 
 The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-three/src/RaysAdapter.ts`) is the View
 menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
@@ -294,8 +308,8 @@ Known limits of the rays: no looks (each part is drawn in the view's plain colou
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
 pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a part's numbers must fit
 the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
-cross its operands at most 128 times (`RAY_MAX_HITS`); revolutions, extrusions, tubes, polyhedra and sketches come
-with slice 3. Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
+cross its operands at most 128 times (`RAY_MAX_HITS`); pipes have no formula yet (slice 3 drew extrusions,
+revolutions, polyhedra and sketches). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
 the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
 (no watchdog on the first picture's time yet).
 

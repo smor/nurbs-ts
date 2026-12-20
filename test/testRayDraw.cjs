@@ -1,4 +1,4 @@
-// gate:fast draws: packages/draw-three/ src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts src/model/CanonicalRegion.ts src/model/CanonicalPolyhedron.ts src/model/RayRoots.ts src/solid/primitives/Catalog.ts test/support/chrome.cjs
+// gate:fast draws: packages/draw-three/ src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts src/model/CanonicalRegion.ts src/model/CanonicalPolyhedron.ts src/model/RayRoots.ts src/model/CanonicalRevolution.ts src/solid/Lathe.ts src/solid/primitives/Catalog.ts test/support/chrome.cjs
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path');
 var lib = require('../dist/index.js');
@@ -27,6 +27,12 @@ PARTS = PARTS.concat([
 	{ name : 'the catalogue\'s rounded polygon prism', doc : primitive('rounded polygon prism') },
 	{ name : 'the catalogue\'s star pyramid', doc : primitive('star pyramid') },
 	{ name : 'the catalogue\'s snub cube', doc : primitive('snubCube') },
+	// revolutions (plan 03-02): the pottery's krater and amphora (sketched sections turned, 80 segments and more), the
+	// catalogue's torus (a meridian off the axis) and egg (rational arcs)
+	{ name : 'the pottery\'s krater', file : 'editor/samples/ceramics/italy-by-period.graph.json', output : 'EIA2_krater' },
+	{ name : 'the pottery\'s amphora', file : 'editor/samples/ceramics/italy-by-period.graph.json', output : 'EBA_amphora' },
+	{ name : 'the catalogue\'s torus', doc : primitive('torus') },
+	{ name : 'the catalogue\'s egg', doc : primitive('egg') },
 ]);
 // A pixel differs when one picture covers it and the other does not, when its depths are more than DEPTH apart, or its
 // normals more than ANGLE apart. DEPTH, 0.1 mm: the rays meet the exact surfaces, the view mesh is within 0.01 mm of them,

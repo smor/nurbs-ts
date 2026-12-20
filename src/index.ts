@@ -151,6 +151,7 @@ import { CanonicalRegion } from "./model/CanonicalRegion.js";
 export type { RegionPiece } from "./model/CanonicalRegion.js";
 import { CanonicalPolyhedron } from "./model/CanonicalPolyhedron.js";
 export type { PolyhedronFace } from "./model/CanonicalPolyhedron.js";
+import { CanonicalRevolution } from "./model/CanonicalRevolution.js";
 export type { RayHit, RayPlan, RayPlanOptions } from "./model/RayPlans.js";
 export type { ModelPreview, ModelPreviewLeaf } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
@@ -330,6 +331,7 @@ export {
     Canonical,
     CanonicalRegion,
     CanonicalPolyhedron,
+    CanonicalRevolution,
     PreviewPlans,
     RayPlans,
     RayRoots,
@@ -500,6 +502,7 @@ export const model = {
     Canonical,
     CanonicalRegion,
     CanonicalPolyhedron,
+    CanonicalRevolution,
     PreviewPlans,
     RayPlans,
     RayRoots,

@@ -99,8 +99,13 @@ describe('a preview\'s membership is the solid\'s (#497)', function () {
 		round.feature.should.equal('r'); round.unsupported.should.match(/round/);
 		var shell = m.previewTree(doc({ b : box, s : { type : 'shell', of : 'b', thickness : 1 }, c : { type : 'cylinder', from : [5, 5, -1], to : [5, 5, 11], radius : 2 }, d : { type : 'difference', from : 's', minus : ['c'] } }, 'd'));
 		shell.feature.should.equal('s'); shell.unsupported.should.match(/shell/);
+		var ellipsoid = m.previewTree(doc({ b : box, s : { type : 'primitive', shape : 'ellipsoid' }, u : { type : 'union', of : ['b', 's'] } }, 'u'));
+		ellipsoid.feature.should.equal('s'); ellipsoid.unsupported.should.match(/ellipsoid/);
+		// a sphere has a formula the rays draw (a revolution, #650) and no display mesh: the GPU preview refuses it with the
+		// words it had before
 		var sphere = m.previewTree(doc({ b : box, s : { type : 'primitive', shape : 'sphere' }, u : { type : 'union', of : ['b', 's'] } }, 'u'));
-		sphere.feature.should.equal('s'); sphere.unsupported.should.match(/sphere/);
+		should(sphere.unsupported).equal(undefined);
+		lib.PreviewPlans.plan(sphere, { tolerance : 0.01 }).should.eql({ unsupported : 'the primitive "sphere" has no formula for a preview yet', feature : 's' });
 		// too many operands for the uniforms a drawing has: no plan, with the count
 		var tree = m.previewTree(doc({ b : box, c : { type : 'cylinder', from : [5, 5, -1], to : [5, 5, 11], radius : 2 }, d : { type : 'difference', from : 'b', minus : ['c'] } }, 'd'));
 		lib.PreviewPlans.plan(tree, { tolerance : 0.01, maxVectors : 8 }).unsupported.should.match(/2 operands need 9 uniform vectors, the limit is 8/);

@@ -26,6 +26,8 @@ var primitive = function (shape) { return { version : 1, features : { p : { type
 var PLATE = 'editor/samples/sketched-plate.graph.json';
 var TV = 'editor/samples/support-tv-vivatech.graph.json';
 var WINDOWS = 'test/fixtures/507/D-six-windows.graph.json';
+var POTTERY = 'editor/samples/ceramics/italy-by-period.graph.json';
+var REVOLVE = { version : 1, features : { p : { type : 'revolve', profile : [[18, 0], [22, 10], [12, 30], [16, 46]] } }, output : 'p' };
 
 // rays aimed at a box: from a point on the sphere round it (radius its diagonal) to a point drawn inside it
 var rayOf = function (bb, seed, k) {
@@ -59,16 +61,22 @@ var SINGLE = [
 	{ name : 'the catalogue\'s star pyramid (not convex)', doc : primitive('star pyramid'), kind : 'polyhedron' },
 	{ name : 'the catalogue\'s icosahedron', doc : primitive('icosahedron'), kind : 'polyhedron' },
 	{ name : 'the catalogue\'s frustum (a scaled prism)', doc : primitive('frustum'), kind : 'polyhedron' },
+	{ name : 'the catalogue\'s torus (a closed meridian off the axis)', doc : primitive('torus'), kind : 'revolution' },
+	{ name : 'the catalogue\'s spherical sector', doc : primitive('spherical sector'), kind : 'revolution' },
+	{ name : 'the catalogue\'s egg (a rational meridian)', doc : primitive('egg'), kind : 'revolution' },
+	{ name : 'the catalogue\'s conical tube (a hole along the axis)', doc : primitive('conical tube'), kind : 'revolution' },
+	{ name : 'a revolved profile through four circles', doc : REVOLVE, kind : 'revolution' },
+	{ name : 'the pottery\'s jug (a sketched section turned)', doc : fixture(POTTERY), output : 'EBA_jug', kind : 'revolution' },
 ];
 // a single-leaf case's tree, its leaf's map to its formula's frame, and the exact solid
 var single = function (c) {
-	var g = new lib.Graph(), tree = g.previewTree(c.doc, {});
+	var g = new lib.Graph(), opts = c.output == null ? {} : { output : c.output }, tree = g.previewTree(c.doc, opts);
 	should(tree.unsupported).equal(undefined);
 	tree.leaves.length.should.equal(1);
 	tree.form.should.equal(0);
 	var leaf = tree.leaves[0];
 	leaf.shape.kind.should.equal(c.kind);
-	var r = g.evaluate(c.doc, {});
+	var r = g.evaluate(c.doc, opts);
 	return { leaf : leaf, toFormula : lib.Canonical.inverse(leaf.matrix), solid : r.result };
 };
 
@@ -164,9 +172,13 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 		{ name : 'the TV support', doc : fixture(TV), output : 'support' },
 		{ name : 'the TV support\'s attachment', doc : fixture(TV), output : 'attache' },
 		{ name : 'the six windows one by one (13 leaves)', doc : fixture(WINDOWS), output : 'one-by-one-6' },
+		{ name : 'a revolved profile through four circles', doc : REVOLVE },
+		{ name : 'the pottery\'s jug', doc : fixture(POTTERY), output : 'EBA_jug' },
+		{ name : 'the pottery\'s amphora', doc : fixture(POTTERY), output : 'EBA_amphora' },
+		{ name : 'the pottery\'s krater', doc : fixture(POTTERY), output : 'EIA2_krater' },
 	];
-	// every catalogue primitive described as a prism, a polyhedron or a box, at its defaults (a revolution's are plan 03-02's)
-	var CATALOGUE = lib.Catalog.ENTRIES.filter(function (e) { var o = e.describe == null ? null : lib.Catalog.describe(e.name, {}); return o != null && o.kind != 'revolve'; })
+	// every catalogue primitive that has a description (a prism, a polyhedron, a box or a revolution), at its defaults
+	var CATALOGUE = lib.Catalog.ENTRIES.filter(function (e) { return e.describe != null; })
 		.map(function (e) { return { name : 'the catalogue\'s ' + e.name, doc : primitive(e.name), rays : 500 }; });
 	MULTI.concat(CATALOGUE).forEach(function (part, pi) {
 		var N = part.rays || 2000;
@@ -181,7 +193,7 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 			ex.mesh.triangles.forEach(function (t, k) { byFace[ex.faceOf[k]].push(t); });
 			byFace.forEach(function (ts, f) {
 				var n = whole(r.faceNames[f]);
-				[n, n.replace(/\.[0-9]+$/, '')].forEach(function (key) { (byName[key] = byName[key] || []).push.apply(byName[key], ts); });
+				[n, n.replace(/\.[0-9]+$/, '')].forEach(function (key) { var list = byName[key] = byName[key] || []; ts.forEach(function (t) { list.push(t); }); });
 			});
 			var faces = byFace.map(function (ts) { return ts.length == 0 ? null : bvhOf(verts, ts); }), named = {};
 			var namedTree = function (n) { if (!(n in named)) named[n] = byName[n] == null ? null : bvhOf(verts, byName[n]); return named[n]; };
@@ -220,7 +232,14 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 describe('the volume by rays of a slice 3 part is the exact volume (#650)', function () {
 	this.timeout(budget(300000));
 
-	var LIMIT = 0.002, N = 300;
+	// The reference is the built part's export mesh at a chord of 0.002 mm, its volume by the divergence theorem: the
+	// editor's report reads its view mesh (0.1 mm chords), which on the catalogue's torus is 0.32 % short of 2 pi^2 R r^2.
+	var LIMIT = 0.002, N = 300, CHORDAL = 0.002;
+	var meshVolume = function (m) {
+		var v = 0;
+		m.triangles.forEach(function (t) { var a = m.vertices[t[0]], b = m.vertices[t[1]], c = m.vertices[t[2]]; v += V.dot(a, V.cross(b, c)) / 6; });
+		return v;
+	};
 	var PARTS = [
 		{ name : 'the sketched plate', doc : fixture(PLATE) },
 		{ name : 'the TV support\'s façade', doc : fixture(TV), output : 'facade' },
@@ -228,18 +247,29 @@ describe('the volume by rays of a slice 3 part is the exact volume (#650)', func
 		{ name : 'the catalogue\'s U section', doc : primitive('U section') },
 		{ name : 'the catalogue\'s star pyramid', doc : primitive('star pyramid') },
 		{ name : 'the catalogue\'s snub cube', doc : primitive('snubCube') },
+		{ name : 'the catalogue\'s torus, rays along the axis', doc : primitive('torus') },
+		{ name : 'the catalogue\'s torus, rays across the axis', doc : primitive('torus'), across : true },
+		{ name : 'the catalogue\'s egg, rays across the axis', doc : primitive('egg'), across : true },
+		{ name : 'the pottery\'s jug, rays across the axis', doc : fixture(POTTERY), output : 'EBA_jug', across : true },
 	];
 	PARTS.forEach(function (part, pi) {
 		it('on ' + part.name + ', ' + N + ' x ' + N + ' rays measure the volume within 0.2 % of the exact one @slow', function () {
 			var g = new lib.Graph(), opts = part.output == null ? {} : { output : part.output };
-			var plan = lib.RayPlans.plan(g.previewTree(part.doc, opts), { maxVectors : 100000 }), res = g.evaluate(part.doc, opts).result, bb = res.mesh.boundingBox();
+			var plan = lib.RayPlans.plan(g.previewTree(part.doc, opts), { maxVectors : 100000 }), ex = g.evaluate(part.doc, Object.assign({ mesh : { chordal : CHORDAL } }, opts)).export, bb = ex.mesh.boundingBox();
 			should(plan.unsupported).equal(undefined);
-			var w = bb.max[0] - bb.min[0], h = bb.max[1] - bb.min[1], sum = 0;
+			// rays along z, or along x (across a revolution's axis: the level rays, whose crossings come from the circle)
+			var a = part.across ? 1 : 0, b = 2, c = part.across ? 0 : 2;
+			if (!part.across) { a = 0; b = 1; }
+			var w = bb.max[a] - bb.min[a], h = bb.max[b] - bb.min[b], sum = 0, dir = [0, 0, 0];
+			dir[c] = 1;
 			for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) {
-				var x = bb.min[0] + w * (i + jitter(600 + pi, i * N + j, 1)) / N, y = bb.min[1] + h * (j + jitter(600 + pi, i * N + j, 2)) / N;
-				sum += lib.RayPlans.length(plan, [x, y, bb.min[2] - 1], [0, 0, 1]);
+				var o = [0, 0, 0];
+				o[a] = bb.min[a] + w * (i + jitter(600 + pi, i * N + j, 1)) / N;
+				o[b] = bb.min[b] + h * (j + jitter(600 + pi, i * N + j, 2)) / N;
+				o[c] = bb.min[c] - 1;
+				sum += lib.RayPlans.length(plan, o, dir);
 			}
-			var volume = sum * (w / N) * (h / N), exact = res.report.volume, off = volume / exact - 1;
+			var volume = sum * (w / N) * (h / N), exact = meshVolume(ex.mesh), off = volume / exact - 1;
 			console.log('      ' + part.name + ': ' + volume.toFixed(2) + ' mm3 by rays, ' + exact.toFixed(2) + ' exact, ' + (100 * off).toFixed(4) + ' %');
 			Math.abs(off).should.be.below(LIMIT);
 		});

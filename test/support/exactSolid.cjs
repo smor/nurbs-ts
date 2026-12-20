@@ -34,9 +34,6 @@ var signed = function (f, uv, r) {
 	}
 	return best;
 };
-// The closest point of a face to p: the kernel's Newton search, and a Gauss-Newton search of the test's own started at the
-// nearest of a grid of the face's points (the kernel's search can stop at a far stationary point, on the other side of a
-// cylinder); the nearer of the two.
 // (GRID: the steps of that grid along each parameter. The search needs a start in the right basin: 24 gives a point every
 // 15 degrees round a cylinder or a cone; with 12, points near the pointed cone's apex were classified from the wrong side)
 var GRID = 24;
@@ -55,17 +52,24 @@ var gridOf = function (f) {
 	}
 	return g;
 };
-var closest = function (f, p) {
-	var g = gridOf(f), best = g.pts[0], bd = Infinity;
-	g.pts.forEach(function (x) { var d = V.distSquared(x.q, p); if (d < bd) { bd = d; best = x; } });
-	var uv = best.uv.slice();
+// a descent from uv to the face's point nearest p: Gauss-Newton steps, each halved until it brings the point nearer (a full
+// step can run past a pole and stay there), clamped to the face's domain
+var descend = function (f, g, p, uv) {
+	uv = uv.slice();
 	for (var it = 0; it < 40; it++) {
 		var D = lib.Eval.rationalSurfaceDerivatives(f.surface, uv[0], uv[1], 1), r = V.sub(p, D[0][0]), Su = D[1][0], Sv = D[0][1];
 		var a = V.dot(Su, Su), b = V.dot(Su, Sv), c = V.dot(Sv, Sv), e = V.dot(Su, r), h = V.dot(Sv, r), det = a * c - b * b;
 		var du, dv;
 		if (Math.abs(det) > 1e-14 * (a * c + 1e-300)) { du = (e * c - h * b) / det; dv = (a * h - b * e) / det; }
 		else { du = a > 1e-300 ? e / a : 0; dv = c > 1e-300 ? h / c : 0; }
-		// the step, halved until it brings the point nearer (a full step can run past a pole and stay there)
+		// held at a border by the step: Newton's step along the edge, with the curvature's term (Gauss-Newton's step alone
+		// swings across the nearest point of an edge seen from far, as a circle seen from 13 mm off a radius of 16 is)
+		var outU = (uv[0] == g.u[0] && du < 0) || (uv[0] == g.u[1] && du > 0), outV = (uv[1] == g.v[0] && dv < 0) || (uv[1] == g.v[1] && dv > 0);
+		if (outU != outV) {
+			var D2 = lib.Eval.rationalSurfaceDerivatives(f.surface, uv[0], uv[1], 2), S2 = outU ? D2[0][2] : D2[2][0], S1 = outU ? Sv : Su;
+			var curv = V.dot(S1, S1) - V.dot(r, S2), step = curv > 1e-300 ? V.dot(S1, r) / curv : 0;
+			du = outU ? 0 : step; dv = outU ? step : 0;
+		}
 		var now = V.dot(r, r), next = null;
 		for (var half = 0, w = 1; half < 30 && next == null; half++, w /= 2) {
 			var nu = Math.min(g.u[1], Math.max(g.u[0], uv[0] + w * du)), nv = Math.min(g.v[1], Math.max(g.v[0], uv[1] + w * dv));
@@ -74,9 +78,25 @@ var closest = function (f, p) {
 		if (next == null) break;
 		uv = next;
 	}
+	return { uv : uv, q : lib.Eval.rationalSurfacePoint(f.surface, uv[0], uv[1]) };
+};
+// The closest point of a face to p: the kernel's Newton search, and descents of the test's own started at the nearest of a
+// grid of the face's points (the kernel's search can stop at a far stationary point, on the other side of a cylinder) and
+// at the nearest grid point on each of the domain's four borders (where the nearest point is on an edge of the face, a descent from
+// inside can stop at a stationary point inside, and the edge's other face would then decide alone, from its side); the
+// nearest of them.
+var closest = function (f, p) {
+	var g = gridOf(f), best = g.pts[0], bd = Infinity, rims = [null, null, null, null], rd = [Infinity, Infinity, Infinity, Infinity];
+	g.pts.forEach(function (x) {
+		var d = V.distSquared(x.q, p);
+		if (d < bd) { bd = d; best = x; }
+		[x.uv[0] == g.u[0], x.uv[0] == g.u[1], x.uv[1] == g.v[0], x.uv[1] == g.v[1]].forEach(function (on, k) { if (on && d < rd[k]) { rd[k] = d; rims[k] = x; } });
+	});
+	var found = [descend(f, g, p, best.uv)];
+	rims.forEach(function (x) { if (x != null && x != best) found.push(descend(f, g, p, x.uv)); });
 	var k = lib.Analyze.rationalSurfaceClosestParam(f.surface, p);
-	var qa = lib.Eval.rationalSurfacePoint(f.surface, uv[0], uv[1]), qb = lib.Eval.rationalSurfacePoint(f.surface, k[0], k[1]);
-	return V.dist(p, qa) <= V.dist(p, qb) ? { uv : uv, q : qa } : { uv : k, q : qb };
+	found.push({ uv : k, q : lib.Eval.rationalSurfacePoint(f.surface, k[0], k[1]) });
+	return found.reduce(function (a, b) { return V.dist(p, b.q) < V.dist(p, a.q) ? b : a; });
 };
 var nearest = function (faces, p) {
 	var all = faces.map(function (f) {
