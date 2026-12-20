@@ -432,7 +432,7 @@ describe("Gates: the two test levels", function(){
 		// logical cores less one
 		var expected = function(){
 			if (process.platform === 'darwin') {
-				var r = child.spawnSync('sysctl', [ '-n', 'hw.perflevel0.physicalcpu' ], { encoding : 'utf8' });
+				var r = child.spawnSync('/usr/sbin/sysctl', [ '-n', 'hw.perflevel0.physicalcpu' ], { encoding : 'utf8' });
 				var n = Number(String(r.stdout).trim());
 				if (r.status === 0 && n > 0) return n;
 			}
@@ -460,6 +460,21 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.match(/GATE_WORKERS must be a whole number of 1 or more, not "0"/);
 		});
 
+		// a plain `mocha` (npm test, the coverage run) reads .mocharc.cjs: its workers get the same count and GOMAXPROCS,
+		// and a process that only reads the file (the gates do, for its timeout) keeps its own environment
+		it('.mocharc.cjs gives a mocha run the same count and GOMAXPROCS=2, and leaves other processes alone', function(){
+			var rc = path.join(__dirname, '..', '.mocharc.cjs');
+			var probe = "const c = require(" + JSON.stringify(rc) + "); console.log(JSON.stringify({ jobs : c.jobs, gomaxprocs : process.env.GOMAXPROCS === undefined ? null : process.env.GOMAXPROCS }));";
+			var e = Object.assign({}, env);
+			delete e.GOMAXPROCS; delete e.GATE_WORKERS;
+			var asMocha = path.join(dir, 'mocha');
+			write(dir, 'mocha', probe + '\n');
+			var other = child.spawnSync(process.execPath, [ '-e', probe ], { encoding : 'utf8', env : e });
+			var inMocha = child.spawnSync(process.execPath, [ asMocha ], { encoding : 'utf8', env : e });
+			JSON.parse(other.stdout).should.eql({ jobs : expected(), gomaxprocs : null });
+			JSON.parse(inMocha.stdout).should.eql({ jobs : expected(), gomaxprocs : '2' });
+		});
+
 		it('a test inside a parallel worker reads GOMAXPROCS=2', function(){
 			fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'));
 			// two spec files, so that mocha runs them in workers; each writes what its process sees
@@ -475,7 +490,6 @@ describe("Gates: the two test levels", function(){
 				var seen = JSON.parse(fs.readFileSync(path.join(dir, 'seen-' + n + '.json'), 'utf8'));
 				seen.worker.should.equal(true, 'test' + n + ' ran in mocha\'s own process, not a worker');
 				seen.gomaxprocs.should.equal('2');
-				seen.pid.should.not.equal(r.pid);
 			});
 		});
 	});

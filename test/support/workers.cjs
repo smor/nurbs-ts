@@ -19,7 +19,8 @@ const ESBUILD_THREADS = 2;
 function performanceCores() {
 	if (process.platform !== 'darwin') return null;
 	try {
-		const n = Number(execFileSync('sysctl', [ '-n', 'hw.perflevel0.physicalcpu' ], { encoding : 'utf8', stdio : [ 'ignore', 'pipe', 'ignore' ] }).trim());
+		// by its full path: a launchd job's PATH may leave out /usr/sbin, and the Mac would fall back to every core
+		const n = Number(execFileSync('/usr/sbin/sysctl', [ '-n', 'hw.perflevel0.physicalcpu' ], { encoding : 'utf8', stdio : [ 'ignore', 'pipe', 'ignore' ] }).trim());
 		return Number.isInteger(n) && n > 0 ? n : null;
 	} catch {
 		return null;
@@ -33,7 +34,7 @@ function performanceCores() {
 function testWorkers() {
 	const asked = process.env.GATE_WORKERS;
 	if (asked !== undefined && asked !== '') {
-		const n = Number(asked);
+		const n = /^[0-9]+$/.test(asked) ? Number(asked) : NaN;
 		if (!Number.isInteger(n) || n < 1) throw new Error(`GATE_WORKERS must be a whole number of 1 or more, not "${asked}"`);
 		return { count : n, why : 'GATE_WORKERS' };
 	}

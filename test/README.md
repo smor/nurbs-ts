@@ -20,8 +20,8 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 **Workers** (#658). Both levels, `npm test` and the coverage run use the same number of mocha workers, set in one place,
 `test/support/workers.cjs` (read by the gates and by `.mocharc.cjs`): on a Mac, its performance cores (`sysctl -n
-hw.perflevel0.physicalcpu`); elsewhere, or on a Mac that does not answer it, the logical cores less one, mocha's own
-default. Inside the test processes, `GOMAXPROCS=2`, so that the esbuild a spec starts to bundle an app uses at most 2
+hw.perflevel0.physicalcpu`, called as `/usr/sbin/sysctl`); elsewhere, or on a Mac that does not answer it, the logical cores less one, mocha's own
+default. Inside the test processes (mocha and its workers, not the gates' build and apps steps), `GOMAXPROCS=2`, so that the esbuild a spec starts to bundle an app uses at most 2
 threads. Why: mocha's default counts a Mac's efficiency cores as full ones (9 workers on an M5 with 4 performance and 6
 efficiency cores), and each worker's esbuild took every core; one `gate:fast` loaded the owner's Mac to 38 on
 2026-12-20, and tests failed for the load. The gates print the count first (`gate:fast: 4 workers (the performance
