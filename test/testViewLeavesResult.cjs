@@ -34,8 +34,10 @@ var ISSUE = ['test/fixtures/samples/wall-bracket.graph.json#bracket', 'test/fixt
 describe("a view mesh leaves its result as it was (#220)", function () {
 	this.timeout(budget(60000));
 
+	// the key that took 3 s or more in the cloud on 2026-12-20 runs every night; the other two, every gate (#657)
+	var SLOW = ['test/fixtures/export-open/N-stacked-rings.graph.json#solid'];
 	ISSUE.forEach(function (key) {
-		it("the analysis mesh of " + key.split('/').pop() + " is the baseline's, before the view mesh and after it, and the view mesh is the baseline's", function () {
+		it("the analysis mesh of " + key.split('/').pop() + " is the baseline's, before the view mesh and after it, and the view mesh is the baseline's" + (SLOW.indexOf(key) >= 0 ? " @slow" : ""), function () {
 			var a = around(key);
 			a.before.should.equal(baseline[key].analysis, 'before the view');
 			a.after.should.equal(baseline[key].analysis, 'after the view');
@@ -46,7 +48,7 @@ describe("a view mesh leaves its result as it was (#220)", function () {
 		});
 	});
 
-	it("the exact shell of wall-bracket is on copies of the result's surfaces, one per surface, each control point within 1e-9 mm of the result's", function () {
+	it("the exact shell of wall-bracket is on copies of the result's surfaces, one per surface, each control point within 1e-9 mm of the result's @slow", function () {
 		var a = around(ISSUE[0]), shell = a.g.shellOf(a.r), R = a.r.result, moved = 0, worst = 0;
 		shell.faces.forEach(function (F) {
 			var s = R.faces[F.source].surface;
@@ -75,7 +77,8 @@ describe("a view mesh leaves its result as it was (#220)", function () {
 	it("for every key of the engine's mesh baseline, the analysis mesh is the same before and after the view mesh, on the same result, and both are the baseline's @slow", function () {
 		this.timeout(budget(300000));
 		var keys = Object.keys(baseline).filter(function (k) { return baseline[k].error == null; }), differ = [];
-		keys.length.should.equal(32);
+		// 33 since the batten bracket sample joined the baseline (#285, merged 2026-12-19; the night of 2026-12-20 was red on 32, #652)
+		keys.length.should.equal(33);
 		keys.forEach(function (key) {
 			var a = around(key);
 			a.before.should.equal(baseline[key].analysis, key + ': before the view');

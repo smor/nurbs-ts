@@ -94,7 +94,7 @@ describe('check pages (#278)', function () {
 		D.changes(D.measure(L, doc, 'lever', false), D.measure(L, mirrored, 'lever', false)).should.eql([]);
 	});
 
-	it("reads a document's components from its own folder: crank-pair's flywheel-1, flywheel-2 and rod-2 are closed solids, not refused, and a component outside the folder is refused", async function () {
+	it("reads a document's components from its own folder: crank-pair's flywheel-1, flywheel-2 and rod-2 are closed solids, not refused, and a component outside the folder is refused @slow", async function () {
 		var L = await D.load(root), file = 'test/fixtures/formats/crank-pair.graph.json', d = read(file), resolve = D.componentsNextTo(root, file);
 		[ 'flywheel-1', 'flywheel-2', 'rod-2' ].forEach(function (out) {
 			D.measure(L, d, out, false).error.should.match(/nothing was given to resolve components/);

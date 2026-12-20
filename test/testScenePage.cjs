@@ -449,7 +449,7 @@ describe('the check page: the scene band and the scene table (#194)', function (
 		v.errors.should.be.above(0);
 		v.reason.should.match(/ACCESSOR_VECTOR3_NON_UNIT/);
 	});
-	it('an output that cannot be checked is a row with its message, a scene file outside the repository is refused, and the scenes page is made without the scene band', async function () {
+	it('an output that cannot be checked is a row with its message, a scene file outside the repository is refused, and the scenes page is made without the scene band @slow', async function () {
 		var d = read(VASE);
 		var rows = await D.sceneRows(lib, null, { file : VASE, doc : d, out : 'no-such-output' });
 		rows.length.should.equal(1);
