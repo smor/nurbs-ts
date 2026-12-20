@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 1 PR open, awaiting the owner
-stopped_at: phase 1 (slice 1) PR open from claude/650-view-adapters, based on claude/vue-exacte-plan (#651); reviewer pass, its notes fixed
+status: phase 2 plan 02-01 built, awaiting its reviewer
+stopped_at: phase 2 (slice 2) plan 02-01 committed on claude/650-first-rays, stacked on claude/650-view-adapters (#653); next, plan 02-02 on claude/650-rays-adapter
 last_updated: "2026-12-20T12:00:00.000Z"
 last_activity: 2026-12-20
-last_activity_desc: Phase 1 reviewed (pass), its notes fixed, PR opened with its check page, label coderabbit
+last_activity_desc: Phase 2 planned in two stacked PRs; 02-01 (the ray caster's plan, its TypeScript twin and the ray view) built
 progress:
   total_phases: 8
   completed_phases: 0
-  total_plans: 1
-  completed_plans: 1
-current_phase: 1
-current_phase_name: Adapters and overlays
+  total_plans: 3
+  completed_plans: 2
+current_phase: 2
+current_phase_name: First rays
 ---
 
 # Workstream State: vue-exacte
@@ -23,7 +23,8 @@ current_phase_name: Adapters and overlays
 See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650.
 
 **Core value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
-**Current focus:** phase 1 (Adapters and overlays, slice 1 of #650): PR open, stacked on #651; next, phase 2.
+**Current focus:** phase 2 (First rays, slice 2 of #650): two stacked PRs on top of #653. 02-01 built
+(`claude/650-first-rays`); 02-02 next (`claude/650-rays-adapter`).
 
 ## Current Position
 
@@ -34,7 +35,13 @@ branch (`01-01-SUMMARY.md` has what ran). A fresh reviewer gave pass with notes;
 menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). The PR is open, based on
 `claude/vue-exacte-plan` (#651), labelled `coderabbit` (it changes a gate, the layers rule). Next: phase 2.
 
-Progress: 1 of 8 phases built (PR open), 0 merged [█░░░░░░░░░] 12%
+Phase 2 (`phases/02-first-rays/02-CONTEXT.md`, `02-01-PLAN.md`, `02-02-PLAN.md`) is split in two stacked PRs: 02-01, the
+kernel's ray plans (`RayPlans`, `Canonical.hits`) with their TypeScript twin and the drawing package's `createRayView`,
+nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. A fresh reviewer's blocking findings on 02-01
+are fixed in a second commit: a shader that fails to compile is never drawn (`RayView.failure()`), and the shader's
+float32 depth is held to the twin's ray for ray (0.00005 mm measured, budget 0.001 mm).
+
+Progress: 1 of 8 phases built (PR open), phase 2 half built, 0 merged [█▌░░░░░░░░] 18%
 
 ## Accumulated Context
 
@@ -62,4 +69,4 @@ Progress: 1 of 8 phases built (PR open), 0 merged [█░░░░░░░░�
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: phase 1 PR open from claude/650-view-adapters (base claude/vue-exacte-plan); next, phase 2
+Stopped at: phase 2, plan 02-01 committed on claude/650-first-rays (base claude/650-view-adapters); next, plan 02-02
