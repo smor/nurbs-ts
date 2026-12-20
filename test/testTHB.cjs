@@ -96,7 +96,7 @@ describe("verb.eval.THB", function(){
 		(function(){ THB.refine(S, 1, [[7, 7]]); }).should.throw(/domain/);
 	});
 
-	it('fits a sharp ridge within tolerance with far fewer functions than uniform refinement', function(){
+	it('fits a sharp ridge within tolerance with far fewer functions than uniform refinement @slow', function(){
 		this.timeout(60000);
 		function f(u, v) { return [0.1 * Math.tanh((u - 0.35 - 0.15 * Math.sin(2 * Math.PI * v)) / 0.03) + 0.05 * u * v]; }
 		var samples = grid(100, f);

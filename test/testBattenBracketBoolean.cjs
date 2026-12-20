@@ -206,7 +206,7 @@ describe('the batten bracket\'s profile less its window and screw holes (#284, f
 
 	// the cause, on its own: the window's corner face crosses the plane of J's bore cap and countersink top in one line;
 	// its branch with the cap lies along its branch with the top, and the two share every sample along it
-	it('gives the window\'s corner one set of samples along the line where J\'s bore cap and countersink top cross it, at t = 6', function () {
+	it('gives the window\'s corner one set of samples along the line where J\'s bore cap and countersink top cross it, at t = 6 @slow', function () {
 		this.timeout(budget(30000));
 		var r = new Graph().evaluate(HOLES, { output : 'cutters_t6' });
 		var m = r.result.mesh.checkClosedManifold();

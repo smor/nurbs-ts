@@ -12,7 +12,18 @@ var baseline = require('./fixtures/wire-baseline.json');
 describe('fixtures keep what they build (#175)', function () {
 	this.timeout(budget(240000));
 
-	it('every fixture output gives the recorded model digest, volume and face-name digest', function () {
+	// one fixture, every gate (#657): a Boolean of two operands, with its compiled model, volume and face names
+	it('a fixture output gives the recorded model digest, volume and face-name digest', function () {
+		var file = 'test/fixtures/formats/cone-cut.graph.json';
+		var now = wireBaseline.record(lib, [ file ]);
+		var keys = Object.keys(baseline).filter(function (key) { return key.startsWith(file + '#'); });
+		keys.length.should.be.above(0);
+		Object.keys(now).sort().should.eql(keys.sort());
+		keys.forEach(function (key) { now[key].should.eql(baseline[key], key); });
+	});
+
+	// every fixture, every night: the loop takes minutes in a busy container, so it is @slow (#657)
+	it('every fixture output gives the recorded model digest, volume and face-name digest @slow', function () {
 		var now = wireBaseline.record(lib);
 		Object.keys(now).sort().should.eql(Object.keys(baseline).sort());
 		Object.keys(baseline).forEach(function (key) {
