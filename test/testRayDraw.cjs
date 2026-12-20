@@ -244,6 +244,29 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
 	});
 
+	it('the ground grid past the camera\'s far plane is not drawn, and the grid within it still is @slow', async function () {
+		var plan = rawOf(lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 }));
+		// looking straight down at the ground from 100 mm: with the far plane at 10 mm, the ground and the part are past it
+		var cut = await page.value('window.rays.grid(' + JSON.stringify(plan) + ',' + JSON.stringify({ position : [0, 0, 100], target : [0, 0, 0], up : [0, 1, 0], near : 1, far : 10 }) + ',' + W + ',' + H + ')');
+		var whole = await page.value('window.rays.grid(' + JSON.stringify(plan) + ',' + JSON.stringify({ position : [0, 0, 100], target : [0, 0, 0], up : [0, 1, 0], near : 1, far : 1000 }) + ',' + W + ',' + H + ')');
+		console.log('      the ground grid from 100 mm: ' + cut.marked + ' pixels drawn with the far plane at 10 mm, ' + whole.marked + ' at 1000 mm');
+		cut.drawn.should.be.true(); whole.drawn.should.be.true();
+		cut.marked.should.equal(0, 'nothing past the far plane, the grid included');
+		whole.marked.should.be.above(1000);
+	});
+
+	it('a plan superseded while it compiles is never built again: its shader reaches WebGL once @slow', async function () {
+		var box = function (kind) { return { leaves : [ { name : 'a', shape : kind == 'box' ? { kind : 'box', min : [0, 0, 0], max : [10, 10, 10] } : { kind : 'cylinder', from : [0, 0, 0], to : [0, 0, 10], radius : 5 }, matrix : lib.Canonical.IDENTITY } ], form : 0, parameters : {} }; };
+		var marker = '// superseded ' + Date.now();
+		var a = rawOf(lib.RayPlans.plan(box('box'))), b = rawOf(lib.RayPlans.plan(box('cylinder')));
+		a.key += marker; a.glsl += '\n' + marker + '\n';
+		b.key += ' then ' + marker; b.glsl += '\n// the plan after it\n';
+		var r = await page.value('window.rays.superseded(' + JSON.stringify(a) + ',' + JSON.stringify(b) + ',' + JSON.stringify(marker) + ')');
+		console.log('      the superseded plan\'s shader reached WebGL ' + r.built + ' time(s)');
+		r.drawn.should.be.true('the plan after it is drawn');
+		r.built.should.equal(1, 'compiled once in the background, never rebuilt to be drawn');
+	});
+
 	it('a plan whose shader does not compile is never drawn: drawn() is false, the failure has the driver\'s words, and the picture before stays @slow', async function () {
 		var good = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 });
 		(await page.value('window.rays.update(' + JSON.stringify(rawOf(good)) + ')')).drawn.should.be.true();

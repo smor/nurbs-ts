@@ -152,7 +152,8 @@ void main() {
         // wide from the derivatives of the cell coordinates, taken here, in uniform control flow
         float gt = abs( d.z ) > ${GRID_LEVEL} ? -o.z / d.z : -1.0;
         vec2 gp = (o + max( gt, 0.0 ) * d).xy, gc = gp / ${GRID_CELL.toFixed( 1 )}, gf = abs( fract( gc - 0.5 ) - 0.5 ) / max( fwidth( gc ), vec2( 1e-4 ) );
-        float gline = uGrid == 1 && gt > 0.0 && gt < depth && max( abs( gp.x ), abs( gp.y ) ) <= ${(GRID_SIZE / 2).toFixed( 1 )} ? 1.0 - min( min( gf.x, gf.y ), 1.0 ) : 0.0;
+        // (nor past the far plane, as the part)
+        float gline = uGrid == 1 && gt > 0.0 && gt < depth && dot( o + gt * d - uEye, uForward ) <= uRange.y && max( abs( gp.x ), abs( gp.y ) ) <= ${(GRID_SIZE / 2).toFixed( 1 )} ? 1.0 - min( min( gf.x, gf.y ), 1.0 ) : 0.0;
         // where the leaf, the face or the depth changes across the pixel's neighbourhood (an edge or an outline), four more
         // rays on a rotated grid, averaged: antialiasing where it is needed only. Written out, not as a loop of 4: on Apple's
         // GPU through ANGLE and Metal, the loop gave pure yellow pixels along some outlines (#614, seen 2026-12-18), never
@@ -304,6 +305,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             alone.add( mesh );
             const p : { program : Program, done : Promise<boolean> } = { program, done : Promise.resolve( false ) };
             p.done = renderer.compileAsync( alone, cam ).then( async () => {
+                // superseded while it compiled: its material is disposed, and drawing it would have three build its
+                // program again, at once and on this thread, and keep it (a later plan of the same key compiles anew)
+                if (pending !== p) { alone.remove( mesh ); return false; }
                 // used once, on the one-pixel target, so that three checks it now: a program that did not link is never
                 // swapped in, and the picture before stays
                 link.error = null;

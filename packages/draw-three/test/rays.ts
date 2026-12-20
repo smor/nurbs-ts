@@ -8,6 +8,14 @@ interface RawRays { key : string; glsl : string; rows : Array<number>; values : 
 interface RawMesh { name : string; meshKey : string; positions : Array<number>; normals : Array<number>; indices : Array<number> }
 
 const host = document.getElementById( "host" )!;
+// every shader source the page hands WebGL, so that a spec can count how often a program was built
+const sources : Array<string> = [];
+const shaderSource = WebGL2RenderingContext.prototype.shaderSource;
+WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2RenderingContext, shader : WebGLShader, source : string ) {
+    sources.push( source );
+    shaderSource.call( this, shader, source );
+};
+const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces } );
 let rays : RayView | null = null, exact : Preview | null = null;
 const canvasOf = ( width : number, height : number ) => {
     const canvas = document.createElement( "canvas" );
@@ -51,6 +59,31 @@ const base64 = ( data : Uint8Array ) => {
         return { cost, current, covered };
     },
     drawn() { return rays!.drawn(); },
+    // plan a, then at once plan b, which supersedes it while it compiles; once b is drawn and a's compile has had time to
+    // settle, how many times a shader holding `marker` (a's) was handed to WebGL
+    async superseded( a : RawRays, b : RawRays, marker : string ) {
+        const before = sources.length;
+        rays!.update( dataOf( a ) );
+        rays!.update( dataOf( b ) );
+        const drawn = await rays!.drawn();
+        await new Promise( resolve => setTimeout( resolve, 1500 ) );
+        return { drawn, built : sources.slice( before ).filter( x => x.includes( marker ) ).length };
+    },
+    // a ray view of its own with the ground grid, drawing the plan from the camera: how many pixels of its shaded picture
+    // are not the background (white)
+    async grid( raw : RawRays, c : PreviewCamera, width : number, height : number ) {
+        const canvas = canvasOf( width, height ), view = createRayView( canvas, { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : true } );
+        view.size( width, height );
+        view.update( dataOf( raw ) );
+        const drawn = await view.drawn();
+        view.camera( c );
+        const im = view.image( "shaded" );
+        let marked = 0;
+        for (let i = 0; i < im.data.length; i += 4) if ((im.data[i] ?? 0) < 255 || (im.data[i + 1] ?? 0) < 255 || (im.data[i + 2] ?? 0) < 255) marked++;
+        view.dispose();
+        canvas.remove();
+        return { drawn, marked };
+    },
     // the built part's mesh, drawn by the GPU preview's pass with every fragment kept
     exact( m : RawMesh ) {
         exact!.update( { key : "mesh", glsl : "uniform vec4 uPreviewRows[1];\nuniform vec4 uPreviewValues[1];\nint previewKept( int own, vec3 p ) { return 1; }\n",
