@@ -138,7 +138,7 @@ describe("quality profiles per task (src/engine/Quality.ts, #476)", function () 
 		afterEach(function () { closers.forEach(function (c) { c(); }); });
 		var own = function (client) { closers.push(function () { client.close(); }); return client; };
 
-		it("a request without a task is today's: result then refine, the recorded digests, and no field added to any reply", async function () {
+		it("a request without a task is today's: result then refine, the recorded digests, and no field added to any reply @slow", async function () {
 			var key = WALL + '#' + WALL_OUTPUT, b = baseline[key];
 			var replies = await own(lib.EngineClient.local()).view("v").run({ doc : doc(WALL), output : WALL_OUTPUT });
 			kindsOf(replies).should.eql(["result", "refine", "done"]);

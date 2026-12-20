@@ -99,7 +99,7 @@ describe("the engine's kept scenes (src/engine/KeptScenes.ts)", function () {
 		should(o.replies[1].deviation).equal(s3.replies.filter(function (r) { return r.part == 'B' && r.refine; })[0].deviation, 'the kept deviation');
 	});
 
-	it("keeps wall-bracket's scenes from its first request: its view mesh leaves the result as it was, so its analysis mesh is the same after it (#220), as from scratch", async function () {
+	it("keeps wall-bracket's scenes from its first request: its view mesh leaves the result as it was, so its analysis mesh is the same after it (#220), as from scratch @slow", async function () {
 		var file = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test/fixtures/samples/wall-bracket.graph.json'), 'utf8'));
 		var t = rig(), want = scratch(file, 'bracket');
 		// until #220 the exact shell moved this result's surfaces, and the analysis mesh after the view mesh was another
@@ -117,7 +117,7 @@ describe("the engine's kept scenes (src/engine/KeptScenes.ts)", function () {
 		});
 	});
 
-	it("builds a new scene when what it is built from changes: a parameter, an upstream node, the looks, the output's name, two names swapped; and lets a removed output go", async function () {
+	it("builds a new scene when what it is built from changes: a parameter, an upstream node, the looks, the output's name, two names swapped; and lets a removed output go @slow", async function () {
 		var t = rig();
 		await t.run({ seq : 1, doc : DOC(), shelf : true });
 		await t.run({ seq : 2, doc : DOC(), shelf : true });

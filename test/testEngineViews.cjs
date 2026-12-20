@@ -50,7 +50,7 @@ describe("engine views (src/engine)", function () {
 		doneOf(b).superseded.should.equal(false);
 	});
 
-	it("two clients on one engine share the cache, and both may name their view \"main\"", async function () {
+	it("two clients on one engine share the cache, and both may name their view \"main\" @slow", async function () {
 		var d = doc(SHARED), engine = new lib.Engine();
 		var one = own(lib.EngineClient.local(engine)), two = own(lib.EngineClient.local(engine));
 		var a = await one.view("main").run({ doc : d, output : SHARED_OUTPUT });
@@ -217,7 +217,7 @@ describe("engine views (src/engine)", function () {
 		doneOf(old).superseded.should.equal(true);
 	});
 
-	it("with the shared cache, a second view of wall-bracket and of N-stacked-rings gets the baseline's analysis mesh, as the first did (#220)", async function () {
+	it("with the shared cache, a second view of wall-bracket and of N-stacked-rings gets the baseline's analysis mesh, as the first did (#220) @slow", async function () {
 		// Graph.evaluate gives the same result on a cache hit, after the first view's view mesh built its exact shell. Until
 		// #220 the shell wrote its edges' ends into the result's surfaces, and the second view's analysis mesh was another;
 		// the shell now works on copies, so both views get the baseline's bytes (the limit is gone from docs/engine.md)

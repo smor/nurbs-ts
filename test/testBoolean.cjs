@@ -285,7 +285,7 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 		['a counterbore flush with a cylinder\'s end', function(){ return BrepBoolean.difference(C([0,0,0],[0,0,10],5), [C([0,0,5],[0,0,10],2)]); }, P * 25 * 10 - P * 4 * 5],
 		// the meshes' intersection breaks up where both put vertices on the branch: traced again from the pieces
 		['a bore at half a coaxial cap\'s radius', function(){ return BrepBoolean.difference(C([5,5,10],[5,5,15],3), [C([5,5,-1],[5,5,16],1.5)]); }, P * (9 - 2.25) * 5],
-		['a boss and a coaxial bore at half its radius (three solids)', function(){ return BrepBoolean.evaluate([B([0,0,0],[10,10,10]), C([5,5,10],[5,5,15],3), C([5,5,-1],[5,5,16],1.5)], function(f){ return (f[0] || f[1]) && !f[2]; }); }, 1000 + P * 9 * 5 - P * 2.25 * 15],
+		['a boss and a coaxial bore at half its radius (three solids) @slow', function(){ return BrepBoolean.evaluate([B([0,0,0],[10,10,10]), C([5,5,10],[5,5,15],3), C([5,5,-1],[5,5,16],1.5)], function(f){ return (f[0] || f[1]) && !f[2]; }); }, 1000 + P * 9 * 5 - P * 2.25 * 15],
 		// a box's edges lying on a cylinder's caps over a stretch only, where the cylinder pokes out of the box
 		['a cylinder flush with a box\'s top and bottom, wider than it', function(){ return BrepBoolean.union([B([0,0,0],[10,10,10]), C([5,5,0],[5,5,10],6)]); }, 1000 + 10 * (P * 36 - (P * 36 - 4 * 18 * (2 * Math.acos(5 / 6) - Math.sin(2 * Math.acos(5 / 6)))))]
 	];
@@ -318,7 +318,7 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			res.tangent.forEach(function (c) { c.points.forEach(function (p) { Math.abs(p[0] - R).should.be.below(1e-9); Math.abs(p[1]).should.be.below(side); }); });
 		});
 	});
-	it('a disc lying on a cylinder, its seam turned every 15° about its centre on the line of contact: no seam crossing placed at the centre, no crossing branch (#235)', function(){
+	it('a disc lying on a cylinder, its seam turned every 15° about its centre on the line of contact: no seam crossing placed at the centre, no crossing branch (#235) @slow', function(){
 		// a branch through a disc's centre jumps its angle by half a turn: at the centre (a pole) that angle means
 		// nothing, and no crossing of the disc's seam is placed there (on main, 90° threw and 0° crossed)
 		var R = 12, r = 2.5, cyl = Make.cylindricalSurface([0,0,1], [-1,0,0], [0,0,-5], 10, R);
