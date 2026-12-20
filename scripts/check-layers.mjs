@@ -318,6 +318,13 @@ if (existsSync( overlayDir )) {
             ts.forEachChild( n, visit );
         };
         visit( sf );
+        // a `/// <reference path="…" />` directive pulls a file in as surely as an import, and the walk above does not see
+        // it (TypeScript keeps it in referencedFiles, not in the tree): held to the same rule, own files only (CodeRabbit on #653)
+        for (const r of sf.referencedFiles) {
+            const target = canonical( isAbsolute( r.fileName ) ? r.fileName : resolve( dirname( file ), r.fileName ) );
+            if (relative( overlayDir, target ).startsWith( ".." ))
+                errors.push( `${rel}:${sf.getLineAndCharacterOfPosition( r.pos ).line + 1} imports ${slash( relative( ROOT, target ) )}: the overlay layer imports only its own files by path (editor/overlay/, docs/packages.md)` );
+        }
     }
 }
 
