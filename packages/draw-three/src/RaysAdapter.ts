@@ -13,12 +13,13 @@ import type { DrawLook, DrawMaterial, DrawPick } from "./Types.js";
 
 /**
  * What the Rays adapter can draw: the one solid, lit in its looks, in reflection lines or in its mean curvature (slice 5,
- * from the exact surfaces the rays meet); a pick that names a face. No shelf, no previews.
+ * from the exact surfaces the rays meet); the shelf, every output in one tree (slice 6); a pick that names a face, or on
+ * the shelf a piece. No previews.
  */
 export const RAYS_CAPABILITIES : ViewCapabilities = Object.freeze( {
     shadings : Object.freeze( ["studio", "zebra", "curvature"] as const ),
-    picks : Object.freeze( ["face"] as const ),
-    shelf : false,
+    picks : Object.freeze( ["face", "piece"] as const ),
+    shelf : true,
     previews : false,
 } );
 
@@ -56,7 +57,7 @@ export interface RaysAdapter extends ViewAdapter {
      * The looks the part wears, by the built part's face names, and the built part's box (`RayView.looks`), as the drawing's
      * `solid` takes them; kept for the parts given after (a dragged value's), and drawn again now if the rays are on screen.
      */
-    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null ) : void;
+    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> ) : void;
     /** How the part is shaded (`RayView.shading`), kept for a view made later, and drawn again now if the rays are on screen. */
     shading( mode : RayShading ) : void;
     /**
@@ -79,7 +80,7 @@ export interface RaysAdapter extends ViewAdapter {
      * The volume of the part given last, by n by n rays (`RayView.volume`), or null when the rays cannot draw it (the mesh
      * stands in for good: a software GPU, an operand they do not cover, a lost context) or cannot measure it.
      */
-    volume( n : number ) : Promise<RayVolume | null>;
+    volume( n : number, box? : RayBox ) : Promise<RayVolume | null>;
     dispose() : void;
 }
 
@@ -132,7 +133,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     // the part asked for: a plan, or a reason; and a counter of what was asked, so a late program does not show an older part
     let part : RayData | { unsupported : string } | null = null, asked = 0;
     // the looks and box given (`looks`), which a view made later takes too
-    let dress : { looks : ReadonlyArray<DrawLook> | null, box : RayBox | null } = { looks : null, box : null };
+    let dress : { looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> } = { looks : null, box : null };
     let shade : RayShading = "studio";
 
     const setVisible = ( v : boolean ) => {
@@ -152,7 +153,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         try {
             view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true,
                 ...(options.exposure != null ? { exposure : options.exposure } : {}), ...(options.plain != null ? { plain : options.plain } : {}), changed : () => { if (visible) repaint(); } } );
-            view.looks( dress.looks, dress.box );
+            view.looks( dress.looks, dress.box, dress.leafBoxes );
             view.shading( shade );
             canvas = c;
             // listened to after the view's renderer (three), which listens when it is made: a listener runs in the order
@@ -223,6 +224,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (view == null || canvas == null || !visible) return draw.pick( x, y );
             const r = canvas.getBoundingClientRect(), hit = view.pick( x - r.left, y - r.top );
             light( hit?.leaf ?? -1, hit?.face ?? -1 );
+            // (on the shelf, the piece the leaf is of, as the mesh's shelf names it)
+            const pieces = part != null && !("unsupported" in part) ? part.pieces : undefined;
+            if (hit != null && pieces != null) return { kind : "piece", name : pieces[hit.leaf] ?? "" };
             return hit == null ? null : { kind : "face", name : hit.name };
         },
         unlight() { draw.unlight(); light( -1, -1 ); },
@@ -259,10 +263,10 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
                 paint();
             } );
         },
-        looks( looks, box ) {
-            dress = { looks, box };
+        looks( looks, box, leafBoxes ) {
+            dress = { looks, box, ...(leafBoxes != null ? { leafBoxes } : {}) };
             if (view == null) return;
-            view.looks( looks, box );
+            view.looks( looks, box, leafBoxes );
             if (visible) repaint();
         },
         shading( mode ) {
@@ -290,10 +294,10 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             dragged = on;
             repaint();
         },
-        volume( n ) {
+        volume( n, box ) {
             // (also while the part's picture program compiles: the volume waits for a program of its own)
             if (view == null || lost || part == null || "unsupported" in part) return Promise.resolve( null );
-            return view.volume( n );
+            return view.volume( n, box );
         },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };

@@ -7,7 +7,7 @@ import { FOV, TAN_HALF_FOV, fitCamera } from "../../../editor/fit.js";
 import { revive } from "./revive.js";
 import type { Spec } from "./revive.js";
 
-interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>> }
+interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string> }
 
 const host = document.getElementById( "host" )!;
 let draw : Drawing | null = null, rays : RaysAdapter | null = null, changes = 0;
@@ -51,7 +51,7 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     },
     // a plan, or why there is none, given to the adapter as the editor gives it; what it shows at once
     show( raw : RawRays | { unsupported : string } ) {
-        rays!.show( "unsupported" in raw ? raw : { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces } );
+        rays!.show( "unsupported" in raw ? raw : { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, ...(raw.pieces != null ? { pieces : raw.pieces } : {}) } );
         return this.state();
     },
     // what the view shows: the rays or the mesh, why the mesh, the rays' canvas's display (null: none made), the changes told
@@ -73,7 +73,7 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         const r = host.getBoundingClientRect();
         return points.map( ( [x, y] ) => {
             const a = rays!.pick( r.left + x, r.top + y ), m = draw!.pick( r.left + x, r.top + y );
-            return [a == null ? null : a.kind == "face" ? a.name : a.kind, m == null ? null : m.kind == "face" ? whole( m.name ) : m.kind];
+            return [a == null ? null : a.kind == "face" ? a.name : a.kind == "piece" ? `piece:${a.name}` : a.kind, m == null ? null : m.kind == "face" ? whole( m.name ) : m.kind];
         } );
     },
     // the mesh's pick alone (for the outline round a pixel)

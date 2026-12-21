@@ -30,6 +30,13 @@ export interface RayData {
      * null, no volume is measured. The plan's `glsl` then declares `float rayLength( vec3 o, vec3 d )` too.
      */
     bounds? : { min : [number, number, number], max : [number, number, number] } | null;
+    /**
+     * Whether `glsl` reads `rows` then `values` from the float texture `uPreviewData` (nurbs-ts `RayPlan.texture`,
+     * `RAY_DATA_WIDTH` = 1024 texels a row) rather than the two uniform arrays: a shelf past the uniforms (#650 slice 6).
+     */
+    texture? : boolean;
+    /** On a shelf, the piece (its output's name) each leaf is of: the pick names the piece (`RaysAdapter`). */
+    pieces? : ReadonlyArray<string>;
 }
 
 /** The part's volume by rays: `RayView.volume`. */
@@ -115,7 +122,8 @@ export interface RayView {
      * known, and a sum without it would be too small). (The jitter: PCG's output function, M. E. O'Neill, "PCG: A family of
      * simple fast space-efficient statistically good algorithms for random number generation", HMC-CS-2014-0905, 2014.)
      */
-    volume( n : number ) : Promise<RayVolume | null>;
+    volume( n : number, box? : RayBox ) : Promise<RayVolume | null>;
+    // (`box`: a shelf's piece, its island's box, #650 slice 6: the grid spans it and each ray's length stops at its top)
     /** What the ray through these coordinates (CSS pixels from the canvas's top left) meets first, or null for nothing. */
     pick( x : number, y : number ) : RayPick | null;
     /**
@@ -133,7 +141,8 @@ export interface RayView {
      * moved by how much the plan's `bounds` moved, side by side, since the plan these looks were given with (a dragged
      * value's part, before it is built). Drawn at the next `render`.
      */
-    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null ) : void;
+    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> ) : void;
+    // (`leafBoxes`: on a shelf, each leaf's own box for its paint, its piece's built box where the shelf moved it)
     /** Lights the face of a leaf up (leaf -1 for none), at the next `render`, as the mesh view does (its warm tint). */
     highlight( leaf : number, face : number ) : void;
     /**
@@ -181,8 +190,10 @@ const PLAIN_ROUGHNESS = 0.45, PLAIN_METALNESS = 0.15;
 const COAT_ROUGHNESS = 0.08;
 // the looks' texture (`lookData`): a row of each leaf's first face and face count, a row of each face's style plus one (0:
 // none), then a column per style: its material's colour (linear, alpha 1 when it has a material), its roughness,
-// metalness, glaze and grain, its number of paint layers, and two rows per layer (colour and motif; from, to, repeats)
-const LOOK_ROWS = 5 + 2 * LOOK_LAYERS;
+// metalness, glaze and grain, its number of paint layers, and two rows per layer (colour and motif; from, to, repeats);
+// last, a row of each leaf's own box for its paint (a shelf's piece, #650 slice 6: centre x, y, bottom, top; top not
+// above bottom when the leaf has none, and the box given to `looks` places its paint)
+const LOOK_BOX_ROW = 5 + 2 * LOOK_LAYERS, LOOK_ROWS = LOOK_BOX_ROW + 1;
 // where an edge is: the leaf, face or relative depth changes across the pixel's 2 x 2 neighbourhood by more than this
 const EDGE_DEPTH = "0.02";
 // the least depth the relative change is divided by, in mm (a hit nearer the eye than this is not told apart)
@@ -221,6 +232,10 @@ void main() {
     vec2 jitter = vec2( float( hx >> 8u ), float( hy >> 8u ) ) / 16777216.0;
     vec2 xy = mix( uVolMin.xy, uVolMax.xy, (floor( gl_FragCoord.xy ) + jitter) / uVolN );
     // (green: 1 when the ray's crossings outran its plan's windows, its length then unknown)
+#ifdef RAY_ISLANDS
+    // a shelf: the length counted up to the box's top, so that a piece's volume never takes the pieces above it (#650 slice 6)
+    gLengthEnd = uVolMax.z - uVolMin.z + ${VOLUME_BELOW};
+#endif
     float len = rayLength( vec3( xy, uVolMin.z - ${VOLUME_BELOW} ), vec3( 0.0, 0.0, 1.0 ) );
     outColor = vec4( len, gOver ? 1.0 : 0.0, 0.0, 1.0 );
 }
@@ -308,8 +323,9 @@ void rayLook( inout vec3 colour ) {
     if (s >= 0) {
         vec4 m = lookRow( s, 2 ), q = lookRow( s, 3 );
         if (m.a > 0.5) { colour = m.rgb; gLookRough = q.x; gLookMetal = q.y; gLookCoat = q.z; }
-        float h = ( rayP.z - uLookBox.z ) / max( uLookBox.w - uLookBox.z, 1e-6 );
-        float a = atan( rayP.y - uLookBox.y, rayP.x - uLookBox.x ) / 6.2831853 + 0.5;
+        vec4 own = lookRow( rayLeaf, ${String( LOOK_BOX_ROW )} ), lb = own.w > own.z ? own : uLookBox;
+        float h = ( rayP.z - lb.z ) / max( lb.w - lb.z, 1e-6 );
+        float a = atan( rayP.y - lb.y, rayP.x - lb.x ) / 6.2831853 + 0.5;
         colour = lookGrain( colour, rayP, q.w );
         int layers = int( lookRow( s, 4 ).x + 0.5 );
         for (int i = 0; i < ${String( LOOK_LAYERS )}; i++) {
@@ -497,19 +513,36 @@ function rayFragment( three : string, glsl : string ) : string {
 }
 
 /** The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles. */
-interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array } }
+interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uPreviewData : { value : THREE.DataTexture | null } }
+
+// the texels a row of a plan's data texture holds (nurbs-ts RAY_DATA_WIDTH, which the plan's GLSL reads it by)
+const RAY_DATA_WIDTH = 1024;
+// a plan's numbers as a float texture (`RayData.texture`): rows, then values, a vec4 a texel, RAY_DATA_WIDTH a row
+function dataTexture( data : RayData ) : THREE.DataTexture {
+    const n = (data.rows.length + data.values.length) / 4, h = Math.max( 1, Math.ceil( n / RAY_DATA_WIDTH ) );
+    const px = new Float32Array( 4 * RAY_DATA_WIDTH * h );
+    px.set( data.rows, 0 );
+    px.set( data.values, data.rows.length );
+    const t = new THREE.DataTexture( px, RAY_DATA_WIDTH, h, THREE.RGBAFormat, THREE.FloatType );
+    t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+}
+// a program's own numbers for a plan (its texture made when the plan reads one)
+const ownOf = ( data : RayData ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values }, uPreviewData : { value : data.texture === true ? dataTexture( data ) : null } });
 interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>> }
 
 /**
  * The looks' texture for a plan's faces (`LOOK_ROWS` rows; see there), its width, and whether any face wears a look.
  * Colours are linear, as three's materials take a CSS colour (`THREE.Color`).
  */
-function lookData( faces : ReadonlyArray<ReadonlyArray<string>>, looks : ReadonlyArray<DrawLook>, plain : DrawMaterial, svg : SvgAtlas ) : { data : Float32Array, width : number, looked : boolean } {
+function lookData( faces : ReadonlyArray<ReadonlyArray<string>>, looks : ReadonlyArray<DrawLook>, plain : DrawMaterial, svg : SvgAtlas, leafBoxes : ReadonlyArray<RayBox | null> = [] ) : { data : Float32Array, width : number, looked : boolean } {
     const { styles, of } = lookStyles( faces, looks );
     const total = faces.reduce( ( n, f ) => n + f.length, 0 ), width = Math.max( 1, faces.length, total, styles.length );
     const data = new Float32Array( 4 * width * LOOK_ROWS );
     const put = ( column : number, row : number, v : ArrayLike<number> ) => { for (let k = 0; k < v.length; k++) data[4 * (row * width + column) + k] = v[k] ?? 0; };
     let first = 0;
+    leafBoxes.forEach( ( b, leaf ) => { if (b != null && leaf < width) put( leaf, LOOK_BOX_ROW, [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.min[2], b.max[2]] ); } );
     of.forEach( ( fs, leaf ) => {
         put( leaf, 0, [first, fs.length] );
         fs.forEach( ( st, f ) => { put( first + f, 1, [st + 1] ); } );
@@ -573,12 +606,12 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // the looks given (`looks`), the box they were given with and the plan bounds then; the looks' texture of the faces of
     // the latest plan, and the faces it was made for
     let plainCss = options.color;
-    let lookList : ReadonlyArray<DrawLook> = [], lookBox : RayBox | null = null, lookBounds : RayBox | null = null;
+    let lookList : ReadonlyArray<DrawLook> = [], lookBox : RayBox | null = null, lookBounds : RayBox | null = null, lookLeafBoxes : ReadonlyArray<RayBox | null> = [];
     let lookTexture : THREE.DataTexture | null = null, lookFaces : ReadonlyArray<ReadonlyArray<string>> = [], lookFacesKey = "";
     const relook = ( faces : ReadonlyArray<ReadonlyArray<string>> ) => {
         lookFaces = faces;
         lookTexture?.dispose();
-        const t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas );
+        const t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas, lookLeafBoxes );
         lookTexture = new THREE.DataTexture( t.data, t.width, LOOK_ROWS, THREE.RGBAFormat, THREE.FloatType );
         lookTexture.minFilter = THREE.NearestFilter; lookTexture.magFilter = THREE.NearestFilter; lookTexture.generateMipmaps = false;
         lookTexture.needsUpdate = true;
@@ -659,12 +692,18 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             poll();
         } );
     };
+    // a program let go: its material, and the data texture of its numbers (a shelf's)
+    const release = ( m : THREE.Material, o : Own ) => { m.dispose(); o.uPreviewData.value?.dispose(); o.uPreviewData.value = null; };
     const swap = ( p : Program ) => {
-        if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
+        if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
         shown = p;
         scene.add( p.mesh );
     };
-    const setOwn = ( o : Own, data : RayData ) => { o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values; };
+    const setOwn = ( o : Own, data : RayData ) => {
+        o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values;
+        o.uPreviewData.value?.dispose();
+        o.uPreviewData.value = data.texture === true ? dataTexture( data ) : null;
+    };
     // the volume's program (`volume`): its plan's key, its numbers and the box, and whether it compiled and linked; the
     // latest plan given; the float target the grid's lengths are drawn to
     const box = { uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 } };
@@ -674,8 +713,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     const volumeTargets = new Map<number, THREE.WebGLRenderTarget>();
     const volumeOf = ( data : RayData ) => {
         if (volumeProgram != null && volumeProgram.key == data.key) { setOwn( volumeProgram.own, data ); return volumeProgram; }
-        volumeProgram?.material.dispose();
-        const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
+        if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
+        const own : Own = ownOf( data );
         const material = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : volumeFragment( data.glsl ),
             uniforms : { ...own, ...box }, depthTest : false, depthWrite : false } );
         const mesh = new THREE.Mesh( geometry, material );
@@ -706,19 +745,19 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             placeLooks( data.bounds ?? null );
             failure = failed.get( data.key ) ?? null;
             if (failure != null) {
-                if (pending != null) { pending.program.material.dispose(); pending = null; }
+                if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
                 settling = { key : data.key, done : Promise.resolve( false ) };
                 return "program";
             }
             if (shown != null && shown.key == data.key) {
-                if (pending != null) { pending.program.material.dispose(); pending = null; }
+                if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
                 setOwn( shown.own, data );
                 shown.faces = data.faces;
                 return "uniforms";
             }
             if (pending != null && pending.program.key == data.key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
-            if (pending != null) pending.program.material.dispose();
-            const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
+            if (pending != null) release( pending.program.material, pending.program.own );
+            const own : Own = ownOf( data );
             const material = litMaterial( data, own );
             const mesh = new THREE.Mesh( geometry, material );
             mesh.frustumCulled = false;
@@ -797,13 +836,13 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
-        async volume( n ) {
+        async volume( n, over ) {
             const data = latestData;
-            if (data?.bounds == null || failure != null || renderer.extensions.get( "EXT_color_buffer_float" ) == null) return null;
+            if ((over ?? data?.bounds) == null || data == null || failure != null || renderer.extensions.get( "EXT_color_buffer_float" ) == null) return null;
             const v = volumeOf( data );
             if (!(await v.ready) || volumeProgram !== v || latestData?.key != v.key) return null;
             // the latest numbers of the same tree, and their box
-            const now = latestData, b = now.bounds;
+            const now = latestData, b = over ?? now.bounds;
             if (b == null) return null;
             setOwn( v.own, now );
             // a target of each size kept (a drag's grid and the exact result's alternate: none is made anew at each switch)
@@ -846,9 +885,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             return leaf < 0 ? null : { leaf, face, name : shown.faces[leaf]?.[face] ?? "" };
         },
         forget() {
-            if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
-            pending?.program.material.dispose();
-            volumeProgram?.material.dispose();
+            if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
+            if (pending != null) release( pending.program.material, pending.program.own );
+            if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
             shown = null; pending = null; settling = null; shownDrawn = false; latest = ""; volumeProgram = null;
             // the environment is a render target's picture, which a lost context does not keep (a texture with its data, as
             // the looks', three uploads again): it is drawn again at the next update
@@ -861,9 +900,10 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             relook( lookFaces );
             background.set( b ).convertLinearToSRGB();
         },
-        looks( looks, box ) {
+        looks( looks, box, leafBoxes ) {
             lookList = looks ?? [];
             lookBox = box;
+            lookLeafBoxes = leafBoxes ?? [];
             lookBounds = latestData?.bounds ?? null;
             relook( lookFaces );
             placeLooks( latestData?.bounds ?? null );
@@ -882,9 +922,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         },
         dispose() {
             svgAtlas.dispose();
-            if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
-            pending?.program.material.dispose();
-            volumeProgram?.material.dispose();
+            if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
+            if (pending != null) release( pending.program.material, pending.program.own );
+            if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
             pending = null; shown = null; volumeProgram = null;
             geometry.dispose();
             target?.dispose();

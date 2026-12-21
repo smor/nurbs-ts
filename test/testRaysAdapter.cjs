@@ -289,4 +289,15 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		// the pointer leaves: nothing is lit
 		await o.p.value('window.ra.unlight()');
 	});
+
+	it('on the shelf, the rays\' pick names the piece a leaf is of where the mesh names a face (#650, slice 6) @slow', async function () {
+		var o = await open(null);
+		var raw = fresh(planOf(BRACKET, o.max));
+		raw.pieces = raw.faces.map(function () { return 'the bracket'; });
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var named = await o.p.value('window.ra.picks([[' + (W / 2) + ',' + (H / 2) + '], [2, 2]])');
+		named[0][0].should.equal('piece:the bracket', 'the leaf under the centre is of the piece');
+		should(named[1][0]).equal(null, 'the background names nothing');
+	});
 });

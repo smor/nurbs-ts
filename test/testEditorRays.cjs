@@ -51,11 +51,12 @@ var fakeRays = function () {
 	// values, a stand-in that tells the parts apart
 	f.moves = []; f.grids = [];
 	f.moving = function (on) { f.moves.push(on); };
-	f.volume = function (n) { f.grids.push(n); var p = f.part; return Promise.resolve(p == null || p.unsupported != null ? null : { volume : p.values[4] * 1000 + n }); };
+	f.boxes = [];
+	f.volume = function (n, box) { f.grids.push(n); f.boxes.push(box); var p = f.part; return Promise.resolve(p == null || p.unsupported != null ? null : { volume : p.values[4] * 1000 + n }); };
 	f.maxVectors = function () { f.asked++; return f.max; };
 	// the looks given (#650, slice 5), each with the part shown when it came
 	f.dressed = [];
-	f.looks = function (looks, box) { f.dressed.push({ looks : looks, box : box, part : f.part }); };
+	f.looks = function (looks, box, leafBoxes) { f.dressed.push({ looks : looks, box : box, leafBoxes : leafBoxes, part : f.part }); };
 	return f;
 };
 
@@ -117,7 +118,7 @@ describe('the editor gives the Rays adapter the part the mesh shows (#650)', fun
 		rays.seen.length.should.equal(n);
 	});
 
-	it('on the shelf, says the rays do not draw it; back on the one solid, draws its part again', async function () {
+	it('on the shelf with no source of its trees, says the rays are given none; back on the one solid, draws its part again', async function () {
 		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees());
 		feed.result({ seq : 1, ok : true, shelf : false }, function () { return recordOf(40); });
 		feed.update(true, false);
@@ -282,3 +283,76 @@ describe('under Rays, a drag draws each value by rays (#650)', function () {
 	});
 });
 
+// The shelf by rays (#650, slice 6, XV-20): every output's tree from the preview engine (`shelfFrom`), laid out from their
+// exact boxes as the mesh's shelf is, planned as one tree in islands, each pot wearing its own looks and box, and each
+// piece's volume by rays measured over its island's box. The mesh stays on screen while the shelf is asked and planned.
+describe('the editor gives the Rays adapter the shelf, every output in one plan (#650, slice 6)', function () {
+	// three boxes of different widths on a shelf of one row
+	var shelfDoc = function (w) { return { version : 2, nodes : { a : { type : 'primitive/box', in : { width : w, depth : 20, height : 10 } }, b : { type : 'primitive/box', in : { width : 30, depth : 20, height : 15 } }, c : { type : 'primitive/cylinder', in : { radius : 8, height : 25 } } },
+		outputs : { a : '@a', b : '@b', c : '@c' }, view : { shelf : { rows : [ { key : 'r', label : 'one' } ], columns : [ { key : 'x', label : 'a' }, { key : 'y', label : 'b' }, { key : 'z', label : 'c' } ], place : { a : ['r', 'x'], b : ['r', 'y'], c : ['r', 'z'] } } } }; };
+	var shelfRecord = function (w) { return { doc : JSON.stringify(shelfDoc(w)), output : undefined }; };
+	// the preview engine's every-output answer, a turn later, counting what it was asked
+	var fakeShelf = function () {
+		var f = function (doc) {
+			f.asked.push(doc);
+			var trees = new lib.Graph().previewTrees(doc);
+			return new Promise(function (ok) { setImmediate(function () { ok({ trees : trees, ms : 3 }); }); });
+		};
+		f.asked = [];
+		return f;
+	};
+	var host = function () {
+		var h = { volumes : [], trees : [] };
+		h.dress = function (n) { return { looks : [ { faces : [n + '.side'], material : { color : '#c33' } } ], box : { min : [0, 0, 0], max : [1, 1, 1] } }; };
+		h.onVolumes = function (v) { h.volumes.push(v); };
+		h.onTrees = function (ms) { h.trees.push(ms); };
+		return h;
+	};
+	var settle = async function () { for (var i = 0; i < 8; i++) await flush(); };
+
+	it('draws every output as one plan whose leaves name their pieces, keeps the mesh while it is asked, dresses each piece, and measures each piece once by its tree', async function () {
+		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), shelf = fakeShelf(), h = host();
+		feed.shelfFrom(shelf, h);
+		feed.result({ seq : 1, ok : true, shelf : true }, function () { return shelfRecord(40); });
+		feed.update(true, true);
+		rays.active.should.equal(false, 'the mesh shows while the shelf is asked and planned');
+		await settle();
+		rays.active.should.equal(true);
+		should.not.exist(rays.part.unsupported, 'the shelf has a ray plan');
+		rays.part.pieces.should.eql(['a', 'b', 'c']);
+		rays.part.islands.length.should.equal(3, 'three pieces apart: three islands');
+		// laid out as the mesh's shelf is: from left to right, apart, on the ground
+		var boxes = rays.part.islands.map(function (g) { return g.box; });
+		boxes[0].max[0].should.be.below(boxes[1].min[0]);
+		boxes[1].max[0].should.be.below(boxes[2].min[0]);
+		var dress = rays.dressed[rays.dressed.length - 1];
+		dress.looks.length.should.equal(3, 'every piece\'s looks');
+		dress.leafBoxes.length.should.equal(rays.part.pieces.length, 'a box for each leaf');
+		// each leaf's paint box is its piece's built box, moved where the shelf put it (inside its island, x apart)
+		dress.leafBoxes[1].min[0].should.be.above(dress.leafBoxes[0].min[0]);
+		h.trees.should.eql([3]);
+		rays.grids.should.eql([R.VOLUME_GRID, R.VOLUME_GRID, R.VOLUME_GRID], 'each piece measured once');
+		rays.boxes.should.eql(boxes, 'each over its island\'s box');
+		Object.keys(h.volumes[h.volumes.length - 1]).should.eql(['a', 'b', 'c']);
+		// a value of one piece changed: the shelf is asked again, and only that piece is measured again
+		feed.result({ seq : 2, ok : true, shelf : true }, function () { return shelfRecord(55); });
+		feed.update(true, true);
+		await settle();
+		shelf.asked.length.should.equal(2);
+		rays.grids.length.should.equal(4, 'one piece measured again');
+		Object.keys(h.volumes[h.volumes.length - 1]).sort().should.eql(['a', 'b', 'c']);
+		// back on the one solid, no shelf volumes
+		feed.update(true, false);
+		h.volumes[h.volumes.length - 1].should.eql({});
+	});
+
+	it('says why a shelf is not drawn by rays when one of its pieces cannot be, and the mesh stands in', async function () {
+		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), h = host();
+		feed.shelfFrom(function () { return Promise.resolve({ trees : { a : { unsupported : 'a sweep along a spline', feature : 'a' } }, ms : 1 }); }, h);
+		feed.result({ seq : 1, ok : true, shelf : true }, function () { return shelfRecord(40); });
+		feed.update(true, true);
+		await settle();
+		rays.part.unsupported.should.match(/the piece "a" is not drawn by rays \(a sweep along a spline\)/);
+		rays.active.should.equal(true, 'the adapter says it (its fallback), the mesh draws');
+	});
+});

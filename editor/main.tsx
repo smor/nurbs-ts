@@ -36,7 +36,7 @@ import type { Labels } from "./overlay/labels.js";
 import { watchHover } from "./overlay/hover.js";
 import { ViewMenu, shadingOptions } from "./overlay/ViewMenu.js";
 import { RaysFeed, raysVolumeLine, type RaysMeasure } from "./rays.js";
-import { treeSource } from "./previewTrees.js";
+import { shelfSource, treeSource } from "./previewTrees.js";
 
 declare const WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
@@ -132,6 +132,8 @@ const previewView = ( name : string ) : EngineView => {
     return v;
 };
 const gpuTrees = treeSource( () => previewView( "gpu" ) ), exactTrees = treeSource( () => previewView( "exact" ) ), dragTrees = treeSource( () => previewView( "drag" ) );
+// every output's tree at once, for the shelf by rays (#650 slice 6), from the same preview engine
+const shelfTrees = shelfSource( () => previewView( "shelf" ) );
 const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view, brep : true } },
     editing : { meshes : { brep : true } }, viewing : { meshes : { brep : true } } } } );
 // the camera frames the solid of the first evaluation sent after a document is opened (fitAt), not a stale one
@@ -194,6 +196,9 @@ let activeAdapter : ( a : ViewAdapter | null ) => void = () => {};
 let raysFeed : RaysFeed | null = null, raysDragging = false;
 // the volume by rays of the part the rays draw (editor/rays.ts `RaysFeed`), for the readout (#650, slice 4)
 let raysMeasureListener : ( m : RaysMeasure | null ) => void = () => {};
+// each shelf piece's volume by rays (mm³, by output), told to the piece's card (#650 slice 6)
+let shelfVolumesListener : ( v : { readonly [output : string] : number } ) => void = () => {};
+let shelfVolumes : { readonly [output : string] : number } = {};
 let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
 const typicalMs = () => pacing.typical();
 // what each evaluation was of, to offer the last buildable state back
@@ -737,6 +742,16 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
         // restored, has it planned if it was not, after the adapter's own call has returned)
         const feed = new RaysFeed( rays, exactTrees, dragTrees, m => raysMeasureListener( m ) );
+        // the shelf by rays: each piece dressed as its mesh is (its scene part's looks, its view mesh's box)
+        feed.shelfFrom( shelfTrees, {
+            dress : output => { const p = three.current?.pieces.get( output )?.scenePart; return p == null ? null : { looks : p.looks ?? null, box : positionsBox( drawPartOf( p ).vertices.position ) }; },
+            onVolumes : v => { shelfVolumes = v; shelfVolumesListener( v ); },
+            // how long the preview worker took for every output's tree, on the rays canvas (read by tools/exact-view/shelf.cjs)
+            onTrees : ms => {
+                const c = document.querySelector( ".rays-view" );
+                if (c instanceof HTMLElement) { c.dataset.treesMs = ms.toFixed( 2 ); c.dataset.treesSeq = String( Number( c.dataset.treesSeq ?? 0 ) + 1 ); }
+            },
+        } );
         // the adapter the overlay asks (its camera and projection are the drawing's for both; its pick is the active one's)
         let active : ViewAdapter = adapter;
         activeAdapter = a => { active = a ?? adapter; };
@@ -868,6 +883,8 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         for (const r of L.rows) if (r.label) labels.push( { text : r.label, ...(r.note ? { note : r.note } : {}), className : "shelf-label row", at : [-pad, 0, r.z + r.height / 2], anchor : "end" } );
         for (const c of L.columns) if (c.label) labels.push( { text : c.label, className : "shelf-label col", at : [c.x + c.width / 2, 0, pad * 0.6], anchor : "center" } );
         t.labels.set( labels );
+        // (the shelf by rays wears the pieces' looks as they arrive)
+        t.feed.redressShelf();
         if (fitAt > 0 && (result?.seq ?? 0) >= fitAt && result?.shelf) { fitAt = 0; fit( t.draw, "shelf" ); }
         else if (drawnNames.length == 1 && fitAt > 0) fit( t.draw, "shelf" );
         t.draw.render();
@@ -919,8 +936,13 @@ function PreviewCard( { value, x, y } : { value : GraphValue, x : number, y : nu
 function PieceCard( { name, x, y } : { name : string, x : number, y : number } ) {
     const items = (DOC.meta as { items? : Record<string, Item> } | undefined)?.items;
     const it = items?.[name];
+    // the piece's volume by rays, when the shelf is drawn by rays (#650 slice 6), read as the card shows
+    const [volumes, setVolumes] = useState( shelfVolumes );
+    useEffect( () => { shelfVolumesListener = setVolumes; return () => { shelfVolumesListener = () => {}; }; }, [] );
+    const v = volumes[name];
     return <div className="piece-card" style={{ left : x + 14, top : y + 14 }} role="tooltip">
         <b>{name}</b>
+        {v != null && <p className="rays-volume small">By rays: {(v / 1000).toFixed( 2 )} cm³</p>}
         {it != null && <dl>{FIELDS.filter( ([k]) => it[k] != null && it[k] !== "" ).map( ([k, label]) => <div key={k}><dt>{label}</dt><dd>{String( it[k] )}</dd></div> )}</dl>}
     </div>;
 }
