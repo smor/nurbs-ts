@@ -11,7 +11,7 @@ import { PROTOCOL_FIELDS } from "./Protocol.js";
 import { Quality } from "./Quality.js";
 import type { QualityOverrides, QualityProfile } from "./Quality.js";
 import type { MeshTolerance } from "../solid/ShellMesher.js";
-import type { EngineFailure, EngineLook, EnginePort, EngineReply, EvaluateRequest, ExportRequest, Extras, ShelfReply } from "./Protocol.js";
+import type { EngineFailure, EngineLook, EnginePort, EngineReply, EvaluateRequest, ExportRequest, Extras, PreviewRequest, ShelfReply } from "./Protocol.js";
 
 /** Hands a reply to whoever asked, with the buffers it owns to transfer (a `postMessage` list). */
 export type EngineSend = ( reply : EngineReply & Extras, transfer : Array<ArrayBuffer> ) => void;
@@ -108,6 +108,7 @@ const failureOf = ( err : unknown ) : { failure? : EngineFailure } => {
 const DEFINED = {
     evaluate : new Set( ["kind", "view", "seq", "doc", "output", "shelf", "have", "task", "quality"] ),
     export : new Set( ["kind", "id", "doc", "output", "format", "name", "task", "quality"] ),
+    preview : new Set( ["kind", "view", "seq", "doc", "output"] ),
 };
 const RESERVED = new Set( PROTOCOL_FIELDS );
 
@@ -115,7 +116,7 @@ const isObject = ( x : unknown ) : x is { [k : string] : unknown } => x != null 
 const isName = ( x : unknown ) : x is string => typeof x == "string" && x.length > 0;
 
 // a request that passed validation, with its extras; or why it did not
-type Checked = { q : EvaluateRequest | ExportRequest; extras : Extras } | { refused : string };
+type Checked = { q : EvaluateRequest | ExportRequest | PreviewRequest; extras : Extras } | { refused : string };
 
 /**
  * The graph engine: evaluates graph documents for pages, workers and Node scripts, and answers each request with
@@ -176,6 +177,8 @@ export class Engine {
                 return;
             }
             const { q, extras } = checked;
+            // a preview tree: answered at once, apart from evaluations (no profile, no task, nothing stopped)
+            if (q.kind == "preview") { this.preview( q, extras, send ); return; }
             // the request's profile: the task's default, the engine's changes, the request's own (#476); one that cannot be
             // read is refused before any work
             let profile : QualityProfile;
@@ -219,9 +222,13 @@ export class Engine {
     private static check( request : unknown ) : Checked {
         if (!isObject( request )) return { refused : "the request is not an object" };
         const kind = request.kind;
-        if (kind !== "evaluate" && kind !== "export") return { refused : `unknown request kind ${JSON.stringify( kind )}` };
+        if (kind !== "evaluate" && kind !== "export" && kind !== "preview") return { refused : `unknown request kind ${JSON.stringify( kind )}` };
         if (!isObject( request.doc ) || Array.isArray( request.doc )) return { refused : `${kind} request: doc is not an object` };
-        if (kind == "evaluate") {
+        if (kind == "preview") {
+            if (!isName( request.view )) return { refused : "preview request: view is not a non-empty string" };
+            if (typeof request.seq != "number" || !Number.isFinite( request.seq )) return { refused : "preview request: seq is not a finite number" };
+            if (request.output !== undefined && !isName( request.output )) return { refused : "preview request: output is not a non-empty string" };
+        } else if (kind == "evaluate") {
             if (!isName( request.view )) return { refused : "evaluate request: view is not a non-empty string" };
             if (typeof request.seq != "number" || !Number.isFinite( request.seq )) return { refused : "evaluate request: seq is not a finite number" };
             const have = request.have;
@@ -237,7 +244,22 @@ export class Engine {
         for (const k of Object.keys( extras )) {
             if (RESERVED.has( k )) return { refused : `the field "${k}" is used by the protocol: an extension field needs a name of its own (a prefix)` };
         }
-        return { q : request as unknown as EvaluateRequest | ExportRequest, extras };
+        return { q : request as unknown as EvaluateRequest | ExportRequest | PreviewRequest, extras };
+    }
+
+    // a preview tree (`Graph.previewTree`, whose sketches reuse their drawings' last diagnoses): the tree, or why the
+    // document could not be read; it neither starts nor stops an evaluation of any view
+    private preview( q : PreviewRequest, extras : Extras, send : EngineSend ) : void {
+        const { view, seq, doc, output } = q, t = performance.now();
+        let reply : EngineReply;
+        try {
+            const resolve = this.options.resolve;
+            const tree = this.graph.previewTree( doc, { ...(output !== undefined ? { output } : {}), ...(resolve !== undefined ? { resolve } : {}) } );
+            reply = { kind : "preview", view, seq, ok : true, ms : performance.now() - t, tree };
+        } catch (err) {
+            reply = { kind : "preview", view, seq, ok : false, ms : performance.now() - t, error : messageOf( err ), ...failureOf( err ) };
+        }
+        send( { ...extras, ...reply }, [] );
     }
 
     // one output: the analysis mesh at once, then the view mesh unless a newer request has arrived in between; the profile

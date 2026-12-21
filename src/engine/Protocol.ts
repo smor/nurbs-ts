@@ -1,4 +1,5 @@
 import type { GraphDocument, GraphResult, GraphValue } from "../model/Graph.js";
+import type { ModelPreview } from "../model/Model.js";
 import type { Scene } from "../scene/Scene.js";
 import type { QualityOverride, QualityTask } from "./Quality.js";
 
@@ -198,8 +199,25 @@ export interface ExportRequest {
     quality? : QualityOverride;
 }
 
+/**
+ * Asks the engine for an output's preview tree (`Graph.previewTree`, #497 and #650): its operands and the Boolean
+ * expression over them, with no solid built and no Boolean run. A preview's sketches reuse the diagnosis of their
+ * drawing's last solve (`Model.previewTree`). It neither starts nor stops an evaluation; an editor sends it to an engine
+ * of its own, so that a tree while a value moves never waits behind a build.
+ */
+export interface PreviewRequest {
+    kind : "preview";
+    /** The view that asks: the reply comes back with the same `view`. */
+    view : string;
+    /** The request's number within its view; the reply carries it. */
+    seq : number;
+    doc : GraphDocument;
+    /** An output's name, or a reference to any solid node; default: the document's first output. */
+    output? : string;
+}
+
 /** Every request the engine takes. */
-export type EngineRequest = EvaluateRequest | ExportRequest;
+export type EngineRequest = EvaluateRequest | ExportRequest | PreviewRequest;
 
 /**
  * One output of a shelf: its analysis mesh as soon as it is built, and (`refine`) its view mesh once every output is.
@@ -293,8 +311,29 @@ export type FileReply = {
     failure? : EngineFailure;
 };
 
+/**
+ * The answer to a preview request: the tree (which may say, in `unsupported`, why the part has no formula), or why the
+ * document could not be read (`error`, `failure`), and how long it took.
+ */
+export type PreviewReply = {
+    kind : "preview";
+    view : string;
+    seq : number;
+    ok : true;
+    ms : number;
+    tree : ModelPreview;
+} | {
+    kind : "preview";
+    view : string;
+    seq : number;
+    ok : false;
+    ms : number;
+    error : string;
+    failure? : EngineFailure;
+};
+
 /** Every reply of the engine. */
-export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply | PartReply | ShelfReply | FileReply;
+export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply | PartReply | ShelfReply | FileReply | PreviewReply;
 
 /**
  * Every field name a request or a reply of the protocol uses, and the flat mesh fields that version 1 sent (`pos`, `idx`,
@@ -306,7 +345,7 @@ export type EngineReply = ResultReply | RefineReply | DoneReply | RefusedReply |
 export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
     "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
     "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
-    "off", "data", "triangles", "superseded", "values", "scene", "sceneError", "have", "fingerprint", "parts", "task", "quality",
+    "off", "data", "triangles", "superseded", "values", "scene", "sceneError", "have", "fingerprint", "parts", "task", "quality", "tree",
 ] );
 
 /**

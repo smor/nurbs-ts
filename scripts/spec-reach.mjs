@@ -22,13 +22,48 @@
 // string) without a file found this way reaches every editor file. A changed editor file in no spec's bundle (for
 // example editor/dev.mjs) is not decided here: the gate runs every spec for it.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { builtinModules, createRequire } from 'node:module';
 import path from 'node:path';
 
 const require = createRequire(import.meta.url);
-const ts = require('typescript');
+// TypeScript's parser (9 MB of code to load) is taken only by the question that needs it, the import graph of src/ (#668)
+let typescript = null;
 
 const posix = p => p.split(path.sep).join('/');
+
+// Each file is read once per process, and the files the gate surely reads are read first, many at a time (#668). The
+// gate reads each spec, each helper it requires and each module of src/ for several questions (the specs' text, the
+// packages src/ names, the import graph, each spec's reach), and a helper such as test/support/*.cjs is visited again for
+// every spec that requires it. On a machine whose virus scanner checks a file when it is opened, each open waits on the
+// scanner: 5 ms on a quiet machine, 100 to 250 ms under the gate's own load, when the scanner has forgotten the file
+// already. One after another, the 300 files of a selection then took about a minute; 16 at a time, a few seconds. The
+// files do not change during a run, so the text read first is the text, and the choice is the same.
+const texts = new Map();
+/** The text of a file (utf8), read from disk the first time this process asks for it. */
+export function readText(file) {
+	const key = path.resolve(file);
+	let text = texts.get(key);
+	if (text === undefined) { text = readFileSync(file, 'utf8'); texts.set(key, text); }
+	return text;
+}
+/**
+ * Reads files into readText's store, `at` at a time, so that their waits overlap. Only a speed-up: a file that cannot be
+ * read is left out, and readText then reads it, or fails on it, as it would have. libuv opens files on its thread pool, 4
+ * threads unless UV_THREADPOOL_SIZE says more before the first one is used (scripts/gate-fast.mjs sets it).
+ */
+export async function prefetch(files, at = 16) {
+	const keys = [ ...new Set(files.map(f => path.resolve(f))) ].filter(k => !texts.has(k));
+	let next = 0;
+	const one = async () => {
+		while (next < keys.length) {
+			const key = keys[next++];
+			try { const text = await readFile(key, 'utf8'); if (!texts.has(key)) texts.set(key, text); }
+			catch { /* left to readText */ }
+		}
+	};
+	await Promise.all(Array.from({ length : at }, one));
+}
 const TS_EXT = [ '.ts', '.tsx', '/index.ts', '/index.tsx' ];
 
 /** The .ts file a relative import names (`./x.js` → `./x.ts`), or null when there is none. */
@@ -47,13 +82,14 @@ function resolveTs(from, spec) {
  *   exported name the files that give it (a re-export counts for the file it re-exports from)
  */
 export function libraryGraph(root = 'src') {
+	const ts = (typescript ??= require('typescript'));
 	const files = existsSync(root) ? readdirSync(root, { recursive : true }).map(f => posix(path.join(root, f))).filter(f => /\.tsx?$/.test(f) && !f.endsWith('.d.ts')) : [];
 	const imports = new Map();
 	const names = new Map();
 	const packaged = [];
 	const give = (name, file) => { if (!names.has(name)) names.set(name, new Set()); names.get(name).add(file); };
 	for (const f of files) {
-		const text = readFileSync(f, 'utf8');
+		const text = readText(f);
 		const pre = ts.preProcessFile(text, true, true);
 		imports.set(f, new Set(pre.importedFiles.map(i => resolveTs(f, i.fileName)).filter(x => x !== null)));
 		// a workspace package imported by src/ ("nurbs-ts/sketch") loads library modules by their dist/ path: those are
@@ -130,7 +166,7 @@ function packageKernel(name, seen = new Set()) {
 	if (!existsSync(src)) return null;
 	const out = new Set();
 	for (const f of readdirSync(src, { recursive : true }).map(f => path.join(src, f)).filter(f => /\.(tsx?|m?js|cjs)$/.test(f))) {
-		const text = readFileSync(f, 'utf8');
+		const text = readText(f);
 		for (const m of text.matchAll(/(['"`])([^'"`\n]*)\1/g)) {
 			const t = m[2];
 			const d = /(?:^|\/)dist\/(.+)\.js$/.exec(t);
@@ -166,7 +202,7 @@ export function specReach(spec) {
 	const visit = file => {
 		if (seen.has(file)) return;
 		seen.add(file);
-		const text = readFileSync(file, 'utf8');
+		const text = readText(file);
 		for (const w of text.match(/[A-Za-z_$][\w$]*/g) ?? []) out.words.add(w);
 		const libs = [];
 		for (const m of text.matchAll(LOADERS)) {

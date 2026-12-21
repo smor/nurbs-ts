@@ -56,13 +56,13 @@
 // `IDLE_LIMIT_MS` is stopped, its failures so far are printed, the spec files it had not finished are run again one at a
 // time without --parallel, and the gate fails.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 // what counts as docs is shared with the check page (#364), which builds no parts for a docs-only change
 import { isDoc } from './docs-only.mjs';
 import { runWatched } from './mocha-watchdog.mjs';
-import { editorInputs, importers, libraryGraph, specReach } from './spec-reach.mjs';
+import { editorInputs, importers, libraryGraph, prefetch, readText, specReach } from './spec-reach.mjs';
 import { specFiles } from './specs.mjs';
 
 const args = process.argv.slice(2);
@@ -85,26 +85,33 @@ const named = [ ...new Set([ ...lines(git('diff', '--name-only', '--no-renames',
 const changed = named.filter(f => existsSync(f));
 
 const specs = specFiles();
-const source = new Map(specs.map(f => [ f, readFileSync(f, 'utf8') ]));
+const packageDirs = existsSync('packages') ? readdirSync('packages', { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort() : [];
+const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const codeFiles = dir => existsSync(dir) ? readdirSync(dir, { recursive : true, withFileTypes : true })
+	.filter(e => e.isFile() && CODE.test(e.name)).map(e => path.join(e.parentPath ?? e.path, e.name)) : [];
+// the files read below in any case (the specs, their helpers, the code of src/ and of each package), read first, 16 at a
+// time (scripts/spec-reach.mjs, prefetch, #668). libuv's thread pool, which opens them, has 4 threads unless told more
+// before its first use; the setting is taken back at once, so that the tests run below get the environment they had.
+const pool = process.env.UV_THREADPOOL_SIZE;
+if (pool === undefined) process.env.UV_THREADPOOL_SIZE = '16';
+await prefetch([ ...specs, ...codeFiles(path.join('test', 'support')), ...codeFiles('src'), ...packageDirs.flatMap(p => codeFiles(path.join('packages', p, 'src'))) ]);
+if (pool === undefined) delete process.env.UV_THREADPOOL_SIZE;
+const source = new Map(specs.map(f => [ f, readText(f) ]));
 const hasSlow = f => source.get(f).includes('@slow');
 
 // --- the untagged specs: by the case of each changed file ---
 
-// the workspace packages by folder: their package name, and the packages they use. A package uses another when its
-// manifest lists it or when its sources name it: npm's workspaces link every package at the root, so an import works
-// even when the manifest forgets it.
-const packageDirs = existsSync('packages') ? readdirSync('packages', { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort() : [];
+// the workspace packages by folder (packageDirs, above): their package name, and the packages they use. A package uses
+// another when its manifest lists it or when its sources name it: npm's workspaces link every package at the root, so an
+// import works even when the manifest forgets it.
 const manifest = p => {
 	const f = path.join('packages', p, 'package.json');
-	return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+	return existsSync(f) ? JSON.parse(readText(f)) : {};
 };
-const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const codeFiles = dir => existsSync(dir) ? readdirSync(dir, { recursive : true, withFileTypes : true })
-	.filter(e => e.isFile() && CODE.test(e.name)).map(e => path.join(e.parentPath ?? e.path, e.name)) : [];
 // the packages a folder's code may import: every "@nurbs-ts/<name>" its text names, in any form (from "…", import(`…`),
 // require('…'), a comment). Reading the text, not the import syntax, can only find a use too many, never miss one
 const NAMED = /@nurbs-ts\/[\w.-]+/g;
-const importsOf = dir => new Set(codeFiles(dir).flatMap(f => readFileSync(f, 'utf8').match(NAMED) ?? []));
+const importsOf = dir => new Set(codeFiles(dir).flatMap(f => readText(f).match(NAMED) ?? []));
 const packages = new Map(packageDirs.map(p => {
 	const m = manifest(p);
 	return [ p, { name : m.name ?? `@nurbs-ts/${p}`, uses : [ ...Object.keys({ ...m.dependencies, ...m.devDependencies, ...m.peerDependencies }), ...importsOf(path.join('packages', p, 'src')) ] } ];

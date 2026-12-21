@@ -11,7 +11,7 @@
         // outDir and rootDir; tsconfig.json has neither since it reads the packages' sources (#351), the build's has them
         "src/index.ts",
         "{editor,viewer,playground}/{main.ts,main.tsx,worker.ts}",
-        "editor/{components,history,meshes,previews,sample,shelf,storage,values,wires}.ts",
+        "editor/{components,history,meshes,previews,rays,sample,shelf,storage,values,wires}.ts",
         "editor/controls/math.ts",
         "{editor,viewer,playground}/build.mjs",
         "scripts/**/*.mjs",
@@ -34,10 +34,10 @@
       "project": [ "src/**/*.ts", "test/**/*.cjs" ]
     },
     // the drawing adapter (#195): test/testEditorPreviews.cjs bundles Overlay.ts with esbuild and reads its sizes and
-    // colours, and test/testPatches.cjs imports dist/Patches.js for its CPU twin of the exact shading (#256), which knip
-    // cannot follow
+    // colours, test/testPatches.cjs imports dist/Patches.js for its CPU twin of the exact shading (#256), and
+    // test/testRayLooks.cjs bundles SvgMotifs.ts and reads its atlas layout (#650), which knip cannot follow
     "packages/draw-three": {
-      "entry": [ "test/**/*.cjs", "src/Overlay.ts", "src/Patches.ts" ],
+      "entry": [ "test/**/*.cjs", "src/Overlay.ts", "src/Patches.ts", "src/SvgMotifs.ts" ],
       "project": [ "src/**/*.ts", "test/**/*.cjs" ]
     }
   },

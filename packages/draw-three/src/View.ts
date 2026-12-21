@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { dress } from "./Looks.js";
+import { createSvgAtlas, svgsOf } from "./SvgMotifs.js";
 import { buildPreviews, dispose as disposePreviews, light as lightPreview, pickPreview, scaleMarks, setResolution, setTanHalfFov } from "./Overlay.js";
 import { exactGeometryOf, geometryOf, light, partData } from "./Parts.js";
 import { analysisMaterial, analysisMode, exactData, exactLit, exactUniforms } from "./ExactSurface.js";
@@ -73,6 +74,11 @@ export interface Drawing {
      * and data pictures write their colours as they are; a lit view drawn `aliased` comes out in linear colours.
      */
     toImage( options? : { aliased? : boolean } ) : DrawImage;
+    /**
+     * Resolves once every SVG motif the looks drawn now wear is drawn, or known unreadable (the view is drawn again then),
+     * with the atlas's cells in use, their side in pixels, and why it cannot draw (null when it can).
+     */
+    motifs() : Promise<{ cells : number, cell : number, failure : string | null }>;
     /** Frees the renderer and empties the host. */
     dispose() : void;
 }
@@ -145,6 +151,8 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     // what is told after each frame (the overlay layer places its labels then), and the view's size at the last resize
     const frameListeners = new Set<() => void>();
     let width = 0, height = 0;
+    // the previews just replaced, until the next frame (`render`)
+    let retired : THREE.Object3D | null = null;
     const render = () => {
         // (a data picture holds numbers: no grid is blended over them)
         grid.visible = mesh.visible && !isData( shadingMode );
@@ -153,6 +161,10 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
         const size = renderer.getDrawingBufferSize( drawingBuffer );
         fitSpans( previewGroup, camera, size.x, size.y, renderer.getPixelRatio() );
         renderer.render( scene, camera );
+        // the previews replaced, freed once the new ones are drawn: their programs are then in use again, and three.js
+        // keeps them (freed first, a program's last user gone, each build compiled the same programs anew: 30 to 100 ms
+        // a build while a quick part's value is dragged, #650)
+        if (retired != null) { disposePreviews( retired ); retired = null; }
         for (const f of [...frameListeners]) f();
     };
     const resize = () => {
@@ -181,15 +193,23 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
         render();
         return value != null ? { kind : "preview", value } : f >= 0 && u != null ? { kind : "face", name : u.names[f] ?? "" } : null;
     };
+    // the SVG motifs the looks draw, in this renderer's atlas; a motif read later draws the view again
+    const svgAtlas = createSvgAtlas( renderer.capabilities.maxTextureSize, () => { render(); } );
+    // the looks the solid and each piece of the shelf wear, whose SVG motifs alone the atlas holds
+    let solidLooks : Array<DrawLook> | undefined;
+    const pieceLooks = new Map<string, Array<DrawLook> | undefined>();
+    const keepMotifs = () => { svgAtlas.keep( [solidLooks, ...pieceLooks.values()].flatMap( l => svgsOf( l ) ) ); };
     resize();
     return {
         solid( part, looks, plain ) {
+            solidLooks = looks;
+            keepMotifs();
             // the geometry first: it checks the exact data, so a part that does not fit leaves the view as it was
             const g = part?.exact != null ? exactGeometryOf( { ...part, exact : part.exact } ) : geometryOf( part );
             exact?.dispose();
             exact = part?.exact != null ? exactData( part.exact, uniforms ) : null;
             drop( mesh.geometry ); mesh.geometry = g;
-            let dressed = dress( g, looks, material, plainOf( plain ) );
+            let dressed = dress( g, looks, material, plainOf( plain ), svgAtlas );
             if (exact != null) {
                 // the exact normal in every lit material of this solid: the plain material's exact copy (made once, given
                 // the plain material's values each time) and the looks' own materials, made for this geometry
@@ -214,10 +234,12 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             applyShading();
         },
         putPiece( name, part, looks, plain ) {
+            pieceLooks.set( name, looks );
+            keepMotifs();
             const old = pieces.get( name );
             if (old != null) { drop( old.geometry ); shelf.remove( old ); }
             const g = geometryOf( part );
-            const m = new THREE.Mesh( g, dress( g, looks, material, plainOf( plain ) ) );
+            const m = new THREE.Mesh( g, dress( g, looks, material, plainOf( plain ), svgAtlas ) );
             m.name = name;
             shelf.add( m );
             pieces.set( name, m );
@@ -226,14 +248,17 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             const m = pieces.get( name );
             if (m == null) return;
             drop( m.geometry ); shelf.remove( m ); pieces.delete( name );
+            pieceLooks.delete( name );
+            keepMotifs();
         },
         placePiece( name, at ) { pieces.get( name )?.position.set( at[0], at[1], at[2] ); },
         pieces() { return shelf.children.map( c => c.name ); },
         showShelf( on ) { mesh.visible = !on; shelf.visible = on; previewGroup.visible = !on; },
         previews( values, tokens ) {
             const next = buildPreviews( values, tokens, { width : el.clientWidth, height : el.clientHeight, pixelRatio : renderer.getPixelRatio() } );
-            if (drawn != null) { previewGroup.remove( drawn ); disposePreviews( drawn ); }
-            drawn = next; previewGroup.add( next );
+            if (retired != null) disposePreviews( retired );
+            if (drawn != null) previewGroup.remove( drawn );
+            retired = drawn; drawn = next; previewGroup.add( next );
             return (next.userData as { count : number }).count;
         },
         sphere( of ) {
@@ -288,6 +313,7 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
-        dispose() { frameListeners.clear(); exact?.dispose(); analysis.dispose(); exactPlain?.dispose(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; },
+        async motifs() { await svgAtlas.ready(); return svgAtlas.state(); },
+        dispose() { svgAtlas.dispose(); frameListeners.clear(); exact?.dispose(); analysis.dispose(); exactPlain?.dispose(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); if (retired != null) disposePreviews( retired ); renderer.dispose(); el.innerHTML = ""; },
     };
 }

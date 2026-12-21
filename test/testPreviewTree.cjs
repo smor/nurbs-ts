@@ -447,3 +447,65 @@ describe('a preview stays a preview (#497)', function () {
 		Object.values(again.features).filter(function (f) { return f.built; }).length.should.equal(0);
 	});
 });
+
+// A preview's sketches reuse their drawing's last diagnosis (#650, slice 4): `Model.previewTree` solves a sketch at new
+// values with the diagnosis of its drawing's last solve (@nurbs-ts/sketch's `diagnosis` option), passed down as an argument,
+// with no state in the class. The tree is the one a full solve gives; an evaluation of the same model diagnoses afresh.
+describe('a preview reuses its sketches\' diagnoses, and an evaluation does not (#650)', function () {
+	this.timeout(budget(180000));
+	var PLATE = 'editor/samples/sketched-plate.graph.json', POTS = 'editor/samples/ceramics/italy-by-period.graph.json';
+	// the sketched plate with its length at `w` (the sketch's own parameter follows the number node)
+	var plateAt = function (w) { var d = fixture(PLATE); d.nodes.length.in.value = w; return d; };
+	// the pottery with the EIA2 krater's section at height H (a parameter of the sketch node itself)
+	var pots = null;
+	var kraterAt = function (H) { pots = pots || fixture(POTS); var d = JSON.parse(JSON.stringify(pots)); d.nodes.EIA2_krater_section.sketch.params.H = H; return d; };
+	var strip = function (t) { return JSON.parse(JSON.stringify(t, function (k, v) { return ArrayBuffer.isView(v) ? Array.from(v) : v; })); };
+
+	it('gives the tree a fresh graph gives, at each value of a drag (the sketched plate, the EIA2 krater) @slow', function () {
+		var g = new lib.Graph();
+		[60, 62, 64, 66, 70].forEach(function (w) {
+			strip(g.previewTree(plateAt(w))).should.eql(strip(new lib.Graph().previewTree(plateAt(w))), 'the plate at ' + w);
+		});
+		var k = new lib.Graph(), fresh = new lib.Graph();
+		fresh.previewTree(kraterAt(177.5), { output : 'EIA2_krater' });
+		var took = [];
+		[178, 180, 183].forEach(function (H) {
+			var t0 = Date.now(), tree = k.previewTree(kraterAt(H), { output : 'EIA2_krater' });
+			took.push(Date.now() - t0);
+			// (a graph whose cache holds every other pot, and no earlier solve of this section at H: a full solve)
+			fresh.model.cache.forEach(function (v, key) { if (/^sketch-diagnosis:/.test(key)) fresh.model.cache.delete(key); });
+			strip(tree).should.eql(strip(fresh.previewTree(kraterAt(H), { output : 'EIA2_krater' })), 'the krater at H = ' + H);
+		});
+		console.log('      the krater\'s tree after H moves: ' + took.slice(1).join(', ') + ' ms (the first is the 291-node document\'s first walk)');
+	});
+
+	it('never lets an evaluation read a reused diagnosis: after previews, the plate\'s result and its sketch report are a fresh graph\'s', function () {
+		var g = new lib.Graph();
+		g.evaluate(plateAt(60));
+		[61, 63, 65, 67].forEach(function (w) { should(g.previewTree(plateAt(w)).unsupported).equal(undefined); });
+		var after = g.evaluate(plateAt(67)), plain = new lib.Graph().evaluate(plateAt(67));
+		hash.hashOf(after).should.equal(hash.hashOf(plain));
+		after.result.report.volume.should.equal(plain.result.report.volume);
+		JSON.stringify(after.sketches).should.equal(JSON.stringify(plain.sketches));
+		// the solve an evaluation keeps is a full one: its diagnosis is not the one the previews were given
+		var solves = [];
+		g.model.cache.forEach(function (v, key) { if (/^sketch:/.test(key)) solves.push(v); });
+		var reusedOnes = solves.filter(function (s) { return s.values.w === 67; });
+		reusedOnes.length.should.equal(1);
+		var earlier = solves.filter(function (s) { return s.values.w === 60; })[0];
+		reusedOnes[0].result.diagnosis.should.not.equal(earlier.result.diagnosis);
+	});
+
+	it('gives a drawing changed in shape (a constraint taken away) a diagnosis of its own, not the old one', function () {
+		var g = new lib.Graph(), d = plateAt(60);
+		g.previewTree(d);
+		var loose = plateAt(62), sk = loose.nodes.sk.sketch;
+		sk.constraints = sk.constraints.filter(function (c) { return c.kind != 'fixed'; });
+		delete sk.requireFull; delete loose.requireFull;
+		var tree = strip(g.previewTree(loose)), want = strip(new lib.Graph().previewTree(loose));
+		tree.should.eql(want);
+		// and the model's report of it, as a fresh graph's: free, where the plate was fully constrained
+		var rep = g.evaluate(loose).sketches.sk;
+		rep.state.should.equal(new lib.Graph().evaluate(loose).sketches.sk.state);
+	});
+});

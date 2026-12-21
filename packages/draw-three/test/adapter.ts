@@ -17,11 +17,18 @@ const draw : Drawing = createDrawing( el, { maxPixelRatio : 2, exposure : 1.05, 
     solid : { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 } } );
 const adapter = meshAdapter( draw );
 const overlayLabels = createLabels( el, adapter, "labels" );
+// the programs WebGL links, counted from the page's load (three.js links one for each program it compiles)
+let linked = 0;
+const link = WebGL2RenderingContext.prototype.linkProgram;
+WebGL2RenderingContext.prototype.linkProgram = function ( this : WebGL2RenderingContext, p : WebGLProgram ) { linked++; link.call( this, p ); };
+// the last spec drawn (its previews drawn again by `redrawPreviews`)
+let last : ReturnType<typeof revive> | null = null;
 
 (window as unknown as { view : unknown }).view = {
     // as the editor does when a result arrives: the solid in its looks, framed, drawn; then the previews, drawn
     draw( raw : Spec ) {
         const s = revive( raw );
+        last = s;
         draw.solid( s.part, s.looks, s.plain );
         const sphere = draw.sphere( "solid" );
         if (sphere != null) draw.camera( fitCamera( sphere, draw.aspect(), false ) );
@@ -51,6 +58,14 @@ const overlayLabels = createLabels( el, adapter, "labels" );
         return h == null ? null : h.kind == "preview" ? "preview " + h.value.name : h.kind + " " + h.name;
     },
     render() { draw.render(); },
+    // the last spec's previews drawn anew `times` times, as the editor does at each build of a dragged value (the same
+    // kinds of values, new objects): the programs linked meanwhile
+    redrawPreviews( times : number ) : number {
+        if (last == null) return -1;
+        const before = linked;
+        for (let k = 0; k < times; k++) { draw.previews( last.values, last.tokens ); draw.render(); }
+        return linked - before;
+    },
     // the picture toImage gives, as base64 RGBA bytes
     image() {
         const i = draw.toImage();

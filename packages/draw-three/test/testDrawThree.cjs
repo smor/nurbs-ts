@@ -128,6 +128,22 @@ describe('the drawing adapter draws as main drew (#195)', function () {
 		} finally { await p.a.close(); await p.b.close(); }
 	});
 
+	it('draws the same previews again without compiling a program: the ones they replace are freed after the new ones are drawn (#650) @slow', async function () {
+		var spec = await specOf('test/fixtures/wires/geometry.graph.json', true);
+		var p = await chrome.page(browser, urls.adapter);
+		try {
+			await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
+			await p.value('window.view.draw(' + JSON.stringify(spec) + ')');
+			var first = await shot(p);
+			// three.js frees a program when its last material is freed: freed before the new previews were drawn, each set of
+			// previews compiled its lines', points' and planes' programs anew (30 to 100 ms a build while a value is dragged)
+			var linked = await p.value('window.view.redrawPreviews(3)');
+			linked.should.equal(0, 'programs linked while the same previews were drawn three times again');
+			// and the picture is the same
+			png.compareRule(await shot(p), first).differing.should.equal(0);
+		} finally { await p.close(); }
+	});
+
 	it('draws a shelf of pieces with its row and column labels within rule (a) of main\'s drawing, and picks the same pieces @slow', async function () {
 		var spec = await pages.shelfOf([ { name : 'bracket', file : 'test/fixtures/samples/wall-bracket.graph.json' }, { name : 'plate', file : 'test/fixtures/samples/sketched-plate.graph.json' },
 			{ name : 'cup', file : 'test/fixtures/samples/ceramics/italy-by-period.graph.json', output : 'RBA_footed_cup' } ],

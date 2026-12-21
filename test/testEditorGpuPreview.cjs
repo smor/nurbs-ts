@@ -241,4 +241,86 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		({ fingerprint : exact.fingerprint, view : exact.view, volume : exact.volume, faces : exact.faces, verdict : exact.verdict })
 			.should.eql({ fingerprint : plain.fingerprint, view : plain.view, volume : plain.volume, faces : plain.faces, verdict : plain.verdict });
 	});
+
+	// XV-15 (#650, slice 4): the page's thread solves no sketch while a slider is dragged; the preview engine, a worker, does.
+	// Counted with DevTools' precise coverage (call counts) of the function that holds @nurbs-ts/sketch's own words "the
+	// params given" (solveSketch's reading of its parameters: the bundles are minified, so the function is found by those
+	// words, and the test fails if they are not in a script, so it cannot pass at 0 by finding nothing), on the page and on
+	// every worker, from the moment the gesture begins to its release. The TV support (its sketches, 6 s builds: a drag
+	// whose rebuild waits for the release).
+	it('solves no sketch on the page\'s thread while a slider is dragged, and solves them in the preview engine, the thumb following the drag (XV-15) @slow', async function () {
+		// (CODE_SPAN: the longest function, in characters, that can be the solve's own; the solve's reading of its
+		// params is under 20 000 characters minified, the worker's source string near a million)
+		var TV = 'editor/samples/support-tv-vivatech.graph.json', KNOB = 'largeur_facade', MARK = 'the params given', CODE_SPAN = 200000;
+		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, TV), 'utf8'));
+		var p = await chrome.page(browser, 'about:blank');
+		var cdp = browser.cdp, workers = [];
+		// every worker the page makes is attached, paused until its coverage is on
+		var stop = cdp.on(function (m) {
+			if (m.method !== 'Target.attachedToTarget' || m.params.targetInfo.type !== 'worker') return;
+			var sid = m.params.sessionId;
+			workers.push(sid);
+			var w = function (method, params) { return cdp.send(method, params || {}, sid); };
+			w('Profiler.enable').then(function () { return w('Profiler.startPreciseCoverage', { callCount : true, detailed : false }); })
+				.then(function () { return w('Debugger.enable'); }).then(function () { return w('Runtime.runIfWaitingForDebugger'); }).catch(function () {});
+		});
+		await p.send('Target.setAutoAttach', { autoAttach : true, waitForDebuggerOnStart : true, flatten : true });
+		await p.send('Emulation.setDeviceMetricsOverride', { width : WIDTH, height : HEIGHT, deviceScaleFactor : 1, mobile : false });
+		await p.send('Profiler.enable');
+		await p.send('Debugger.enable');
+		await p.send('Profiler.startPreciseCoverage', { callCount : true, detailed : false });
+		await p.send('Page.addScriptToEvaluateOnNewDocument', { source : watcher(KNOB) });
+		await p.send('Page.navigate', { url : url.pathToFileURL(page).href + '#' + key + '=' + await encode(doc) });
+		p.state = function () { return p.value('JSON.parse(JSON.stringify(window.__gpu || null))'); };
+		// the first exact result, then the drag
+		await waitFor(p, function (s) { return s !== null && s.replies.some(function (r) { return r.kind === 'refine'; }); }, 'the TV support built');
+		// the calls of the marked function in one target since its last reading (precise coverage resets its counts when read);
+		// null when no script of it holds the words
+		var solves = async function (send) {
+			var cov = (await send('Profiler.takePreciseCoverage')).result, n = null;
+			for (var sc of cov) {
+				var src = (await send('Debugger.getScriptSource', { scriptId : sc.scriptId }).catch(function () { return { scriptSource : '' }; })).scriptSource;
+				// each place the words stand, and the innermost function round it. The page's script also carries the
+				// worker's source as one string (WORKER_SOURCE): the function round the words there is the one that holds
+				// that whole string, longer than any function of the solve, and is left out (CODE_SPAN). A function V8
+				// does not report was never compiled, so never called: 0
+				for (var at = src.indexOf(MARK); at >= 0; at = src.indexOf(MARK, at + 1)) {
+					var best = null;
+					sc.functions.forEach(function (f) {
+						var r = f.ranges[0];
+						if (r.startOffset <= at && at < r.endOffset && (best === null || r.endOffset - r.startOffset < best.endOffset - best.startOffset)) best = r;
+					});
+					if (best !== null && best.endOffset - best.startOffset > CODE_SPAN) continue;
+					n = (n || 0) + (best === null ? 0 : best.count);
+				}
+			}
+			return n;
+		};
+		var inWorkers = async function () { var t = 0, seen = false; for (var sid of workers) { var c = await solves(function (m, q) { return cdp.send(m, q || {}, sid); }); if (c !== null) { seen = true; t += c; } } return seen ? t : null; };
+		await solves(p.send); await inWorkers();
+		var knob = 'document.getElementById("p-' + KNOB + '-value-panel").closest(".nf.full").querySelector("input[type=range]")';
+		await p.value('(' + knob + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))');
+		var thumbs = [];
+		for (var v of [ 113, 114, 115, 116 ]) {
+			await p.value('(() => { const r = ' + knob + '; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(r, "' + v + '"); r.dispatchEvent(new Event("input", { bubbles : true })); })()');
+			await waitFor(p, function (s) { return s !== null && s.replies.filter(function (r) { return r.kind === 'preview'; }).length > 0; }, 'a preview tree');
+			await sleep(400);
+			// the slider's thumb holds the gesture's value, though no build ran to draw the editor again (#650, criterion 1:
+			// it stayed at the old value until the release's build before)
+			thumbs.push(await p.value('(() => { const r = ' + knob + '; return { thumb : +r.value, field : +document.getElementById("p-' + KNOB + '-value-panel").value }; })()'));
+		}
+		thumbs.should.eql([ 113, 114, 115, 116 ].map(function (v) { return { thumb : v, field : v }; }), 'the thumb and the field follow the drag');
+		var hint = await p.value('(document.querySelector(".hold-hint") || {}).textContent || null');
+		should(hint).match(/^Release to rebuild/, 'a drag whose rebuild waits for the release');
+		var page_ = await solves(p.send), worker_ = await inWorkers();
+		await p.value('(' + knob + ').dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true }))');
+		stop();
+		await p.close();
+		should(page_).not.equal(null, 'the page\'s scripts hold the sketch solve\'s words (the count reads a real function)');
+		should(worker_).not.equal(null, 'the workers\' scripts hold them too');
+		console.log('      sketch solves during the drag: ' + page_ + ' on the page\'s thread, ' + worker_ + ' in the workers');
+		page_.should.equal(0, 'no sketch solved on the page\'s thread during the drag');
+		worker_.should.be.above(0, 'the preview engine solved the sketches of each value');
+	});
 });
+

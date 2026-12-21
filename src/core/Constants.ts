@@ -167,14 +167,32 @@ export const TUBE_TURN = Math.PI / 4;
 export const TUBE_NEWTON = 4;
 
 /**
+ * CanonicalTube (#650, slice 4): Newton's steps from the foot last found on a segment along a ray's march, on a polynomial
+ * rail (the ray moves little between two points, so the foot moves little: 2 steps where a cold start takes 5 seeds and 4).
+ */
+export const TUBE_WARM = 2;
+
+/**
  * CanonicalTube: the march's least step, as a share of the tube's radius. The distance to the wall steps the ray, and a
  * step is never shorter than this: two crossings closer than it (a ray that dips less than 1.3e-5 of the radius into the wall) may be
  * passed together, which changes nothing, as the part is read between crossings.
  */
 export const TUBE_FLOOR = 0.01;
 
-/** CanonicalTube: halvings of a step that holds a crossing (2^-20 of a step of at most the part's size: below float32's reach of t). */
-export const TUBE_BISECT = 20;
+/**
+ * CanonicalTube (#650, slice 4): steps of false position (the Illinois variant) that close in a step holding a crossing.
+ * By the wall the distance is near linear along the ray, so each step gains far more than a halving: 6 hold the crossing
+ * within the tests' 0.05 mm of the exact wall and the shader within 0.001 mm of the twin, where halvings took 20. (M.
+ * Dowell and P. Jarratt, "A modified regula falsi method for computing the root of an equation", BIT 11(2), 1971.)
+ */
+export const TUBE_ILLINOIS = 6;
+
+/**
+ * CanonicalTube (#650, slice 4): the most segments of a rail one ray's march lists, those whose sphere grown by the
+ * radius the ray meets: each step then searches only the listed segments whose grown sphere holds the point, and steps at
+ * most to the next listed sphere. A ray that meets more searches every segment at each step, as before.
+ */
+export const TUBE_LIST = 32;
 
 /**
  * CanonicalTube: the most steps of one ray's march through a tube: the least step grows to the ray's range over this where
