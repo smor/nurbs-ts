@@ -102,14 +102,14 @@ var closest = function (f, p, kernel) {
 	var x = found.reduce(function (a, b) { return V.dist(p, b.q) < V.dist(p, a.q) ? b : a; });
 	return { uv : x.uv, q : x.q };
 };
-// The nearest face decides (above). The kernel's search is called only where it could change the answer (#650, phase 3's
-// review: it was 94 ms a point on the jug, five faces each searched): on every face when the nearest lies within
-// KERNEL_NEAR of the point, a few TIE past BOUNDARY, where a point is counted at all and its side turns on the last
-// digits. Measured over every case of testRayShapes.cjs and testPreviewTree.cjs (about 102,000 points): the kernel was
-// nearer than the descents on up to 8 % of a face's searches (by at most 0.79 mm),
-// and dropping it altogether, or keeping it only for the faces within 1 mm of the nearest, changed no point's side.
-// Calling it where the descents of a face end apart was no saving: the descents from the borders end on the border,
-// apart from the inner one, on most faces.
+// The nearest face decides (above). The kernel's search (94 ms a point on the jug, five faces each searched) is called
+// only on every face when the nearest lies within KERNEL_NEAR of the point, a few TIE past BOUNDARY, where a point is
+// counted at all. What was measured, over every case of testRayShapes.cjs and testPreviewTree.cjs (about 102,000 points,
+// #650, phase 3's review): the kernel found a point nearer than the descents' on up to 8 % of a face's searches, by at
+// most 0.79 mm; with the kernel dropped altogether, or kept only for the faces within 1 mm of the nearest, 0 points
+// changed side. That is a measurement on these cases, not a proof for every solid. Calling the kernel where the descents
+// of a face end apart saved nothing: the descents from the borders end on the border, apart from the inner one, on most
+// faces.
 var KERNEL_NEAR = 4 * TIE;
 var nearest = function (faces, p) {
 	var xs = faces.map(function (f) { return closest(f, p, false); });
