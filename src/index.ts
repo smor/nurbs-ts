@@ -140,6 +140,7 @@ import { ViewScene, VIEW_NORMAL_LENGTH_TOL } from "./view/ViewScene.js";
 export type { ViewSceneField, ViewSceneLayer, ViewSceneItem, ViewSceneRead } from "./view/ViewScene.js";
 export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOptions } from "./view/Inspect.js";
 import { Step } from "./io/Step.js";
+import { Svg } from "./io/Svg.js";
 import { Model, ModelError } from "./model/Model.js";
 import { Canonical } from "./model/Canonical.js";
 export type { Affine, CanonicalForm, CanonicalHit, CanonicalMesh, CanonicalPacked, CanonicalPlacement, CanonicalShape } from "./model/Canonical.js";
@@ -201,6 +202,7 @@ import { Pacing } from "./engine/Pacing.js";
 export type { EvaluateRequest, EngineRequest, ExportRequest, PreviewRequest, PreviewReply, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
+export type { SvgOptions, SvgDocument, SvgPathData } from "./io/Svg.js";
 import { registerSerializable } from "./core/Serialization.js";
 
 export {
@@ -327,6 +329,7 @@ export {
     ViewScene,
     VIEW_NORMAL_LENGTH_TOL,
     Step,
+    Svg,
     Model,
     Canonical,
     CanonicalRegion,
@@ -495,6 +498,7 @@ export const view = {
 
 export const io = {
     Step,
+    Svg,
 };
 
 export const model = {
