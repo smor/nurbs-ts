@@ -286,8 +286,9 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 				f.coat.should.be.true(which + ': a glaze compiles the clear coat');
 				f.grain.should.be.true(which + ': a grain compiles the grain');
 				f.layers.should.equal(Math.min(motifs.length, LAYERS));
-				// the motif numbers the texture holds: the style's layers, in rows 5 + 2 k, alpha
-				var rows = 5 + 2 * LAYERS, width = t.width, style = 0, layers = t.data[4 * (4 * width + style)];
+				// the motif numbers the texture holds: the style's layers, in rows 5 + 2 k, alpha; then the row of each leaf's
+				// own paint box (a shelf's piece, #650 slice 6)
+				var rows = 5 + 2 * LAYERS + 1, width = t.width, style = 0, layers = t.data[4 * (4 * width + style)];
 				layers.should.equal(f.layers);
 				for (var k = 0; k < layers; k++) {
 					var kind = Math.round(t.data[4 * ((5 + 2 * k) * width + style) + 3]);
@@ -299,6 +300,13 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 				rows.should.equal(R.LOOK_ROWS);
 			});
 		});
+		// a shelf's leaf boxes (#650 slice 6): each leaf's centre x, y, bottom and top in the last row, none where a leaf has
+		// no box (top not above bottom: the part's box places its paint)
+		var boxed = R.lookData([ [ 'a.wall' ], [ 'b.wall' ] ], [], plain, atlases.drawn, [ { min : [10, 20, 0], max : [30, 60, 50] }, null ]);
+		var row = R.LOOK_ROWS - 1;
+		Array.from(boxed.data.slice(4 * (row * boxed.width), 4 * (row * boxed.width) + 4)).should.eql([20, 40, 0, 50]);
+		var none = Array.from(boxed.data.slice(4 * (row * boxed.width + 1), 4 * (row * boxed.width + 1) + 4));
+		(none[3] > none[2]).should.be.false('a leaf with no box has none in the texture');
 		console.log('      ' + checked + ' layers on three atlases: every motif number in the texture is compiled');
 		checked.should.be.above(50);
 	});
