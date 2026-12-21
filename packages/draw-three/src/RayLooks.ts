@@ -5,7 +5,6 @@ import { LOOK_LAYERS, LOOK_NO_SVG, MOTIF_NONE, layerKind, lookFunctions, lookSty
 import { SVG_GLSL } from "./SvgMotifs.js";
 import type { SvgAtlas } from "./SvgMotifs.js";
 import type { DrawLook, DrawMaterial } from "./Types.js";
-import type { RayBox } from "./RayView.js";
 
 /**
  * The rows of the looks' texture (`lookData`): a row of each leaf's first face and face count, a row of each face's style
@@ -14,6 +13,8 @@ import type { RayBox } from "./RayView.js";
  * repeats); last, a row of each leaf's own box for its paint (`LOOK_BOX_ROW`: a shelf's piece, #650 slice 6: centre x, y,
  * bottom, top; top not above bottom when the leaf has none, and the box given to `looks` places its paint).
  */
+/** A leaf's box (mm), as `RayView`'s `RayBox`, which imports this module. */
+type LeafBox = { min : readonly [number, number, number], max : readonly [number, number, number] };
 export const LOOK_BOX_ROW = 5 + 2 * LOOK_LAYERS, LOOK_ROWS = LOOK_BOX_ROW + 1;
 
 /**
@@ -33,7 +34,7 @@ export const featureDefines = ( f : LookFeatures ) : string => (f.looked ? "#def
  * each leaf's own box for its paint on a shelf (none: the part's box places every leaf's).
  * Colours are linear, as three's materials take a CSS colour (`THREE.Color`).
  */
-export function lookData( faces : ReadonlyArray<ReadonlyArray<string>>, looks : ReadonlyArray<DrawLook>, plain : DrawMaterial, svg : SvgAtlas, leafBoxes : ReadonlyArray<RayBox | null> = [] ) : { data : Float32Array, width : number, features : LookFeatures } {
+export function lookData( faces : ReadonlyArray<ReadonlyArray<string>>, looks : ReadonlyArray<DrawLook>, plain : DrawMaterial, svg : SvgAtlas, leafBoxes : ReadonlyArray<LeafBox | null> = [] ) : { data : Float32Array, width : number, features : LookFeatures } {
     const { styles, of } = lookStyles( faces, looks );
     const total = faces.reduce( ( n, f ) => n + f.length, 0 ), width = Math.max( 1, faces.length, total, styles.length );
     const data = new Float32Array( 4 * width * LOOK_ROWS );

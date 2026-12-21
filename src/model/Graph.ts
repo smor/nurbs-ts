@@ -228,6 +228,9 @@ const REMOVED_TYPES = new Map<string, string>( [
     ["freeform/vessel", "it was removed by #416: convert the document with `node scripts/convert-vessels.mjs <file.json>`"],
 ] );
 
+// an array's element i, undefined past its end (so under every compiler setting)
+const nth = <T>( a : ReadonlyArray<T>, i : number ) : T | undefined => a[i];
+
 /**
  * Why a graph could not be evaluated, and where, for a caller to report (#68 A6):
  * * `stage`: "document" (the document as a whole: its version, a top-level key, an output, a `set`), "node" (a node's
@@ -567,13 +570,13 @@ export class Graph {
         const out : { [output : string] : ModelPreview } = {};
         const c = Graph.compileAll( doc, options, [], doc.components ?? {} );
         const names = Object.keys( doc.outputs ), solids = names.filter( n => { const f = own( c.outputs, n ); return f != null && own( c.features, f ) != null; } );
-        if (solids.length > 0) {
-            const first = solids[0];
+        const first = nth( solids, 0 );
+        if (first !== undefined) {
             const model : ModelDocument = { version : 1, parameters : c.parameters, ...(Object.keys( c.sketches ).length > 0 ? { sketches : c.sketches } : {}), features : c.features, output : own( c.outputs, first ) ?? "" };
             if (doc.machine != null) model.machine = doc.machine;
             const trees = this.model.previewTrees( model, solids.map( n => own( c.outputs, n ) ?? "" ) );
             solids.forEach( ( name, i ) => {
-                const tree = i < trees.length ? trees[i] : { unsupported : `the output "${name}" gave no preview tree`, feature : name };
+                const tree : ModelPreview = nth( trees, i ) ?? { unsupported : `the output "${name}" gave no preview tree`, feature : name };
                 // (an integer node's value is whole, as `previewTree` checks it)
                 if (tree.unsupported == null) {
                     try { Graph.wholeIntegers( doc, tree.parameters ); }
