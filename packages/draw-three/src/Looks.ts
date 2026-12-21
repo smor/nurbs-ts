@@ -20,7 +20,7 @@ export const MOTIF_NONE = SVG_BASE - 1;
  * @param motif the look's `motif`
  * @param svg the motif number of its SVG, for "svg"
  */
-export function motifKind( motif : string, svg? : () => number ) : number {
+function motifKind( motif : string, svg? : () => number ) : number {
     if (motif == "svg") return svg?.() ?? MOTIF_NONE;
     return Math.max( 1, MOTIFS.indexOf( motif ) );
 }
@@ -155,7 +155,7 @@ float lookSpiral( float u, float v ) {
     return max( curl, tail );
 }
 `;
-export const LOOK_FUNCTIONS = lookFunctions( null );
+const LOOK_FUNCTIONS = lookFunctions( null );
 
 /** The GLSL of `lookSvg` for a shader that reads no SVG motif: every SVG covers nothing. */
 export const LOOK_NO_SVG = /* glsl */`
