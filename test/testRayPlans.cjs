@@ -398,3 +398,32 @@ describe('a ray with more crossings than its list keeps is followed past them, a
 		one.t.should.be.belowOrEqual(truth + 1e-9);
 	});
 });
+
+// Review of slice 4 (#650, second look): the tube's false position near a rail's end. A straight pipe 10 mm long, radius 1;
+// rays from inside it near its end leave through the wall at slopes from 1 in 50 to 3 in 1: each crossing of the wall
+// before the end is found within 1e-6 mm of the closed form (the cylinder's quadratic). The march's bracket and each value
+// of its false position are clamped to the bracket's length (a point past the last grown sphere reads an unbounded
+// step); here the wall stays about 0.4 r inside that sphere, farther than a floor step, so the clamp is a guard.
+describe('a tube\'s march reaches the wall near its rail\'s end (#650)', function () {
+	it('620 rays from inside a straight pipe near its end cross its wall where the cylinder\'s quadratic says, within 1e-6 mm', function () {
+		var k = lib.Canonical.pack({ kind : 'tube', rail : { degree : 1, knots : [0, 0, 1, 1], controlPoints : [[0, 0, 0, 1], [10, 0, 0, 1]] }, radius : 1 });
+		var n = 0, off = [];
+		for (var i = 0; i < 20; i++) for (var j = 0; j < 20; j++) {
+			var x0 = 8 + 1.95 * i / 19, a = 2 * Math.PI * j / 20, o = [x0, 0.3 * Math.cos(a), 0.3 * Math.sin(a)];
+			[0.02, 0.05, 0.1, 0.3, 1, 3].forEach(function (el) {
+				var d = [1, el * Math.cos(a + 0.4), el * Math.sin(a + 0.4)];
+				var A = d[1] * d[1] + d[2] * d[2], B = 2 * (o[1] * d[1] + o[2] * d[2]), C = o[1] * o[1] + o[2] * o[2] - 1;
+				var t = (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A);
+				// only the crossings of the wall itself, before the end cap (1e-3 mm short of it)
+				if (!(o[0] + t * d[0] < 10 - 1e-3)) return;
+				n++;
+				var out = [];
+				lib.Canonical.hits('tube', k.values, 0, o, d, out);
+				var near = out.filter(function (h) { return h.face == 0; }).map(function (h) { return Math.abs(h.t - t); });
+				if (!(Math.min.apply(null, near.concat([Infinity])) <= 1e-6)) off.push([o, d]);
+			});
+		}
+		n.should.equal(620);
+		off.should.eql([], 'rays whose wall crossing was missed or misplaced');
+	});
+});

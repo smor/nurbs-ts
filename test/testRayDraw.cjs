@@ -506,6 +506,8 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		// the error across it times 27: the rays within one list differ from the twin by up to 0.0012 mm here (measured), so
 		// past a full list the shader is held to GRAZING_GAP, not to SHADER_GAP (which holds the parts above, seen squarely)
 		worst.should.be.belowOrEqual(GRAZING_GAP);
+		// and the reason holds: the rays within one list are held to the same bound at this angle
+		within.should.be.belowOrEqual(GRAZING_GAP, 'the rays within one list at this angle');
 		background.length.should.equal(0, 'pixels showing the background (x, y): ' + background.slice(0, 8).join('; '));
 	});
 });

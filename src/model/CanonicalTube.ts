@@ -246,7 +246,8 @@ function hits( v : ArrayLike<number>, start : number, o : Triple, d : Triple, ou
             const span = (tn - t) * L, clamp = ( y : number ) => Math.max( -span, Math.min( span, y ) );
             let a = t, b = tn, ga = clamp( f.g ), gb = clamp( fn.g ), side = 0, x = (a * gb - b * ga) / (gb - ga);
             for (let k = 0; k < TUBE_ILLINOIS; k++) {
-                const gx = g( x ).g;
+                // (each value clamped to the bracket's length now: a point past the last sphere reads `ahead`, unbounded)
+                const gx = Math.max( -(b - a) * L, Math.min( (b - a) * L, g( x ).g ) );
                 if ((gx > 0) == (ga > 0)) { a = x; ga = gx; if (side == -1) gb *= 0.5; side = -1; } else { b = x; gb = gx; if (side == 1) ga *= 0.5; side = 1; }
                 x = (a * gb - b * ga) / (gb - ga);
             }
@@ -397,6 +398,7 @@ for (int k = 0; k < TUBE_STEPS * (TUBE_ILLINOIS + 3); k++) {
         if ((fn > 0.0) != (f > 0.0)) { float span = (tn - t) * L; a = t; b = tn; ga = clamp( f, -span, span ); gb = clamp( fn, -span, span ); side = 0; it = 0; phase = 2; x = (a * gb - b * ga) / (gb - ga); continue; }
         t = tn; f = fn;
     } else if (phase == 2) {
+        gx = clamp( gx, -(b - a) * L, (b - a) * L );
         if ((gx > 0.0) == (ga > 0.0)) { a = x; ga = gx; if (side == -1) gb *= 0.5; side = -1; } else { b = x; gb = gx; if (side == 1) ga *= 0.5; side = 1; }
         x = (a * gb - b * ga) / (gb - ga);
         if (++it < TUBE_ILLINOIS) continue;

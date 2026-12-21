@@ -49,6 +49,24 @@ All four are within the bar. The way there (same tool, same session conditions):
   of the drag), which the median leaves out. Next lever if the owner wants it lower: measure the volume only once the
   drag rests (it is a readout, not the picture), or let the drag's tree skip its warnings.
 
+### Measured again after the windows (the review's B1), 2026-12-21
+
+The same tool and session conditions, on the tip with the windows and the tube's clamps; spike / branch, two passes:
+
+| Part | Spike | Branch | Bar |
+|---|---|---|---|
+| Vine column | 17.5 / 18.2 | 26.0 / 26.9 | about 35 |
+| EIA2 krater | 31.9 / 32.9 | 34.3 / 35.5 | about 45 |
+| Helix tube (the sample) | 17.1 / 17.5 | 40.8 / 40.9 | 35 to 45 |
+| Fern sprout | 31.8 / 30.3 | 28.8 / 28.7 | 35 to 45 |
+| Worst case: a helix of 8 turns seen along its axis (R 23 to 27) | 53.2 / 51.1 | 56.9 / 55.7 | over |
+| A helix of 15 turns seen along its axis (its rays fill the list: 32 crossings) | 89.3 / 88.5 | 80.0 / 80.1 | over |
+
+The windows changed none of the four parts' latencies. The many-turn helices are over the bar on both the spike and the
+branch (slice 7's Auto keeps the mesh for parts over the bar). On them the volume by rays agrees with pi r^2 L (8 turns:
+15.80 cm³ against 15,803 mm³) while the built pipe reports 13.03 cm³ (the readout says +21 %); the 15-turn rail, sampled
+4 times a turn, reads 29.35 against 13.74. Not investigated in this slice.
+
 ## Tests run on these trees (single specs, one at a time)
 
 - `packages/sketch/test/*.cjs`: 70 passing (with 70566e78). A one-off comparison of `solveSketch`'s whole result, as
