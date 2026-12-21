@@ -132,7 +132,7 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 	});
 
 	it('--merged-since lists the merged PRs with open threads and those CodeRabbit never reviewed, and fails only on open threads', function(){
-		var p = function(n, merged, updated){ return { number : n, merged_at : merged, updated_at : updated }; };
+		var p = function(n, merged, updated){ return { number : n, merged_at : merged, updated_at : updated, labels : [ { name : 'coderabbit' } ] }; };
 		write('pulls1.json', [ p(30, '2026-12-13T10:00:00Z', '2026-12-13T10:00:00Z'), p(29, null, '2026-12-12T09:00:00Z'),
 			p(28, '2026-12-12T08:00:00Z', '2026-12-12T08:00:00Z'), p(20, '2026-12-01T08:00:00Z', '2026-12-01T08:00:00Z') ]);
 		pr(30, { mergedAt : '2026-12-13T10:00:00Z', reviews : [ rabbit('head30') ], threads : [ thread('coderabbitai', false, 'Sparse accessor.', 'src/scene/Scene.ts', 680) ] });
@@ -140,7 +140,7 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		var r = run([ '--merged-since', '2026-12-12' ]);
 		r.status.should.equal(1, r.stderr);
 		r.stdout.should.match(/#30 PR 30: 1 unresolved\n {2}src\/scene\/Scene\.ts:680 {2}Sparse accessor\./);
-		r.stdout.should.match(/2 PR\(s\) merged since 2026-12-12; 1 unresolved CodeRabbit thread\(s\) in 1; unreviewed by CodeRabbit: #28/);
+		r.stdout.should.match(/2 PR\(s\) labelled coderabbit merged since 2026-12-12; 1 unresolved CodeRabbit thread\(s\) in 1; unreviewed by CodeRabbit: #28/);
 		r.stdout.should.not.match(/#29|#20/);
 		pr(30, { mergedAt : '2026-12-13T10:00:00Z', reviews : [ rabbit('head30') ], threads : [ thread('coderabbitai', true, 'Sparse accessor.') ] });
 		r = run([ '--merged-since', '2026-12-12', '--json' ]);
@@ -153,5 +153,25 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		r.status.should.equal(2);
 		r.stdout.should.match(/#30 PR 30: 1 unresolved/);
 		r.stderr.should.match(/not read: PR #28 has more than 100 review threads/);
+	});
+
+	it('--merged-since leaves out a merged PR without the coderabbit label, and still reports a labelled one CodeRabbit never reviewed', function(){
+		var p = function(n, labels){ return { number : n, merged_at : '2026-12-20T10:00:00Z', updated_at : '2026-12-20T10:00:00Z',
+			labels : labels.map(function(name){ return { name : name }; }) }; };
+		write('pulls1.json', [ p(42, [ 'quality' ]), p(41, [ 'quality', 'coderabbit' ]), p(40, []) ]);
+		// none of the three was reviewed; only #41 asked for a review
+		pr(42, { mergedAt : '2026-12-20T10:00:00Z', reviews : [], threads : [] });
+		pr(41, { mergedAt : '2026-12-20T10:00:00Z', reviews : [], threads : [] });
+		pr(40, { mergedAt : '2026-12-20T10:00:00Z', reviews : [], threads : [] });
+		var r = run([ '--merged-since', '2026-12-20' ]);
+		r.status.should.equal(0, r.stderr);
+		r.stdout.should.equal('1 PR(s) labelled coderabbit merged since 2026-12-20; 0 unresolved CodeRabbit thread(s) in 0; unreviewed by CodeRabbit: #41\n');
+		r = run([ '--merged-since', '2026-12-20', '--json' ]);
+		r.status.should.equal(0, r.stderr);
+		JSON.parse(r.stdout).should.eql({ since : '2026-12-20', merged : 1, withOpen : [], unreviewed : [ 41 ], unread : [] });
+		// the unlabelled PRs are not even read
+		var calls = fs.readFileSync(path.join(dir, 'calls.log'), 'utf8');
+		calls.should.match(/n=41/);
+		calls.should.not.match(/n=4[02]\b/);
 	});
 });

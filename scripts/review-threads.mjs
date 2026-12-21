@@ -3,22 +3,23 @@
 //   node scripts/review-threads.mjs --pr <n> [--json]
 //   node scripts/review-threads.mjs --merged-since <YYYY-MM-DD> [--json]
 //
-// `--pr <n>` is for the builder of a pull request, before saying it is ready to merge: it lists CodeRabbit's
-// unresolved threads on that PR and fails while any is left. Each one is dealt with on its thread: fixed (reply with
-// the commit), answered (why the finding does not hold), or filed as a `quality` issue when it is outside the PR's
-// scope (reply with the issue); then the thread is resolved. When CodeRabbit has not reviewed the PR's head commit
-// yet, the script says so and does not fail: nobody waits for it (the owner, 2026-12-12: no GitHub CI, nothing that
-// blocks the merge). Its later findings are caught by the nightly pass.
+// A tool, not a duty (the owner's decision of 2026-12-21): CodeRabbit reviews only the pull requests the owner labels
+// `coderabbit` (AGENTS.md, "CodeRabbit on request", 2026-12-17), and nobody is required to run this script on a PR.
+// It answers "what has CodeRabbit said that is still open?" when someone wants to know.
 //
-// `--merged-since <date>` is the nightly safety net: every PR merged since that date, with its unresolved CodeRabbit
-// threads, and the PRs CodeRabbit never reviewed (merged before its review, or skipped), which are listed as
-// unreviewed. It fails when a merged PR still has an unresolved thread; an unreviewed PR is reported, not a failure.
+// `--pr <n>` lists CodeRabbit's unresolved threads on that PR and exits with 1 while any is left. When CodeRabbit has
+// not reviewed the PR's head commit yet, it says so and exits with 0: nobody waits for it.
+//
+// `--merged-since <date>` does the same for every PR labelled `coderabbit` and merged since that date, and lists the
+// labelled ones CodeRabbit never reviewed (merged before its review, or skipped), which are reported, not a failure.
+// A PR without the label was never meant to be reviewed, so it is left out. It exits with 1 when a labelled merged
+// PR still has an unresolved thread.
 //
 // It reads GitHub through the `gh` CLI: GraphQL, for the threads' resolved state, which GitHub's REST API does not
 // give. Claude Code's cloud sessions have no GraphQL; there `gh` refuses it and names a REST route of its own for review
 // threads (`pulls/<n>/ccr/review_threads`), which the script then uses with the REST comments and reviews.
 // Known limit: only review threads count. Findings CodeRabbit writes in a review's body instead (outside the diff's
-// range, nitpicks) have no thread to resolve, so this script does not see them; the builder reads the review itself.
+// range, nitpicks) have no thread to resolve, so this script does not see them; read the review itself for those.
 // NURBS_GH names another command in place of `gh`; the tests use it to answer from fixtures.
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -112,13 +113,20 @@ function headline(body) {
     return title ? title[1].trim() : lines.find(s => s.length > 0) ?? "";
 }
 
-/** PRs merged on or after `since` (YYYY-MM-DD), newest first. */
+/** The label that asks CodeRabbit for a review (AGENTS.md, "CodeRabbit on request"). */
+export const REVIEW_LABEL = "coderabbit";
+
+/** PRs labelled `coderabbit` and merged on or after `since` (YYYY-MM-DD), newest first. */
 export function mergedSince(repo, since) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error(`--merged-since takes a date as YYYY-MM-DD, not "${since}"`);
     const out = [];
     for (let page = 1; ; page++) {
         const prs = gh([ "api", `repos/${repo.owner}/${repo.name}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}` ]);
-        for (const p of prs) if (p.merged_at !== null && p.merged_at.slice(0, 10) >= since) out.push(p.number);
+        for (const p of prs) {
+            // an unlabelled PR was never meant to be reviewed: not reported as unreviewed (the owner, 2026-12-21)
+            const labelled = (p.labels ?? []).some(l => l.name === REVIEW_LABEL);
+            if (labelled && p.merged_at !== null && p.merged_at.slice(0, 10) >= since) out.push(p.number);
+        }
         // sorted by update: once a whole page was last updated before `since`, no later page holds a PR merged after it
         if (prs.length < 100 || prs.every(p => p.updated_at.slice(0, 10) < since)) break;
     }
@@ -140,10 +148,10 @@ function main(argv) {
         if (json) console.log(JSON.stringify(s, null, 2));
         else {
             for (const t of s.open) console.log(`  ${t.path}:${t.line ?? "?"}${t.outdated ? " (outdated)" : ""}  ${t.finding}\n    ${t.url}`);
-            if (!s.reviewed) console.log(`#${s.number}: CodeRabbit has not reviewed it yet; not waiting for it (the nightly pass will see its findings)`);
+            if (!s.reviewed) console.log(`#${s.number}: CodeRabbit has not reviewed it yet; not waiting for it`);
             else if (!s.reviewedHead) console.log(`#${s.number}: CodeRabbit has not reviewed the head commit yet; not waiting for that review (the threads of its earlier ones still count)`);
             console.log(s.open.length === 0 ? `#${s.number}: no unresolved CodeRabbit thread`
-                : `#${s.number}: ${s.open.length} unresolved CodeRabbit thread(s): fix, answer or file each one, then resolve it`);
+                : `#${s.number}: ${s.open.length} unresolved CodeRabbit thread(s)`);
         }
         return s.open.length === 0 ? 0 : 1;
     }
@@ -162,7 +170,7 @@ function main(argv) {
             for (const t of s.open) console.log(`  ${t.path}:${t.line ?? "?"}  ${t.finding}\n    ${t.url}`);
         }
         for (const u of unread) console.error(`review-threads: not read: ${u.error}`);
-        console.log(`${states.length + unread.length} PR(s) merged since ${since}; ${withOpen.reduce((a, s) => a + s.open.length, 0)} unresolved CodeRabbit thread(s) in ${withOpen.length}; unreviewed by CodeRabbit: ${unreviewed.length === 0 ? "none" : unreviewed.map(s => `#${s.number}`).join(", ")}`);
+        console.log(`${states.length + unread.length} PR(s) labelled ${REVIEW_LABEL} merged since ${since}; ${withOpen.reduce((a, s) => a + s.open.length, 0)} unresolved CodeRabbit thread(s) in ${withOpen.length}; unreviewed by CodeRabbit: ${unreviewed.length === 0 ? "none" : unreviewed.map(s => `#${s.number}`).join(", ")}`);
     }
     return unread.length > 0 ? 2 : withOpen.length === 0 ? 0 : 1;
 }
