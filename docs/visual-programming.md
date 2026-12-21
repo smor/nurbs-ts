@@ -424,7 +424,9 @@ Graph.compile( doc );         // the version 1 model document it runs
   preview"). While a gesture lasts and rebuilds wait for its release, the 3D view shows the part as the GPU resolves it
   from its operands, at every frame: dimmed, with the word **Preview** on the view, the last exact part's verdict and
   volume dimmed under "Preview: the volume, the verdict and the STL wait for the exact part", and **STL** disabled.
-  No evaluation is sent while it lasts. On release the exact build runs as before, and its result takes the preview
+  No evaluation is sent while it lasts. The operands come from the preview engine, a worker made when first needed
+  (#650), so the first preview waits for that engine and for its own first drawing (its shaders are compiled then), and
+  the last exact part shows until then. On release the exact build runs as before, and its result takes the preview
   off when it arrives (a result of older values, with a newer request still to come, leaves it on). The preview is a
   second canvas laid over the drawing, drawn from the drawing's camera at each frame, so it sits where the part is,
   and the view still turns under it. When the shown output has no GPU preview (an operand with no formula, a round, a

@@ -39,20 +39,20 @@ var PART_SPREAD = 6;
 /** How often the page is read while waiting for it, in ms. */
 var POLL_MS = 100;
 
-// records, before the page's own scripts, each evaluation posted to the worker (its seq and the dragged node's value) and
-// each reply's digest: the scene's fingerprint (a digest of its bytes, src/engine/Engine.ts), the volume, the faces and the verdict
+// records, before the page's own scripts, each evaluation posted to the build engine and each preview tree asked of the
+// preview engine (the seq and the dragged node's value of each), and each reply's digest: the scene's fingerprint (a digest of its bytes, src/engine/Engine.ts), the volume, the faces and the verdict
 var watcher = function (node) {
 	return '(() => {\n' +
 		'try { localStorage.clear(); } catch (e) {}\n' +
-		'const s = window.__gpu = { posted : [], replies : [], errors : [] };\n' +
+		'const s = window.__gpu = { posted : [], trees : [], replies : [], errors : [] };\n' +
 		'window.addEventListener("error", e => s.errors.push(String(e.message)));\n' +
 		'const W = window.Worker;\n' +
 		'window.Worker = class extends W {\n' +
 		'  constructor(...a) { super(...a); this.addEventListener("message", e => { const m = e.data || {};\n' +
 		'    s.replies.push({ kind : m.kind, seq : m.seq, ok : m.ok, refine : m.refine === true, fingerprint : m.fingerprint === undefined ? null : m.fingerprint,\n' +
 		'      volume : m.volume === undefined ? null : m.volume, faces : m.faces === undefined ? null : m.faces, verdict : m.verdict ? m.verdict.kind : null, error : m.error || null }); }); }\n' +
-		'  postMessage(m, t) { if (m && m.kind === "evaluate") { let v = null; try { v = m.doc.nodes[' + JSON.stringify(node) + '].in.value; } catch (e) {}\n' +
-		'    s.posted.push({ seq : m.seq, value : v }); } return super.postMessage(m, t); }\n' +
+		'  postMessage(m, t) { if (m && (m.kind === "evaluate" || m.kind === "preview")) { let v = null; try { v = m.doc.nodes[' + JSON.stringify(node) + '].in.value; } catch (e) {}\n' +
+		'    (m.kind === "preview" ? s.trees : s.posted).push({ seq : m.seq, value : v }); } return super.postMessage(m, t); }\n' +
 		'};\n' +
 		'})();';
 };
@@ -146,6 +146,23 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 			'r.dispatchEvent(new Event("input", { bubbles : true })); return new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(document.getElementById("p-' + NODE + '-value-panel").value)))); })()');
 	};
 
+	// resolves once the preview of value `v` is drawn: its tree is made in a worker (#650, slice 4), so the picture comes
+	// after the slider's own frames. The newest tree asked is that value's and was answered, and the frame after the answer
+	// draws it. `first`: the drag's first preview, whose word may take longer (the first drawing makes the canvas and compiles
+	// its shaders); at a later value the word is not waited for, so that the caller's check of it fails if it went off
+	var previewed = async function (p, v, first) {
+		await waitFor(p, function (s) {
+			var last = s.trees[s.trees.length - 1];
+			return last !== undefined && last.value === v && s.replies.some(function (r) { return r.kind === 'preview' && r.seq === last.seq && r.ok; });
+		}, 'the preview tree at ' + NODE + ' = ' + v);
+		await p.value('new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+		var until = Date.now() + budget(20000);
+		while (first && (await looks(p)).badge === null) {
+			if (Date.now() > until) throw new Error('no "Preview" on the view at ' + NODE + ' = ' + v + ', its tree answered');
+			await sleep(POLL_MS);
+		}
+	};
+
 	it('draws the preview dimmed with "Preview" and waiting readouts while the slider moves, sends no evaluation, and the exact result replaces it on release, the same as one built with no preview @slow', async function () {
 		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, DOC), 'utf8'));
 		var p = await open(doc, doc.nodes[NODE].in.value);
@@ -162,6 +179,7 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		// at the value the exact part was built at, the preview lands on the part's own pixels: the camera is the view's
 		// (the part's tinted pixels, PART_SPREAD: the grid shows round the exact part, not round the preview)
 		(await set(p, doc.nodes[NODE].in.value)).should.equal(String(doc.nodes[NODE].in.value));
+		await previewed(p, doc.nodes[NODE].in.value, true);
 		var same = await covered(p);
 		// (the word "Preview" lies over the view: its box is left out)
 		var word = await p.value('(() => { const v = document.querySelector(".view3d .viewport").getBoundingClientRect(), b = document.querySelector(".view3d .gpu-badge").getBoundingClientRect();\n' +
@@ -184,6 +202,7 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		var seen = [];
 		for (var i = 0; i < DRAG.length; i++) {
 			(await set(p, DRAG[i])).should.equal(String(DRAG[i]));
+			await previewed(p, DRAG[i], false);
 			var l = await looks(p), pic = await covered(p);
 			seen.push({ looks : l, drawn : pic.drawn });
 		}
