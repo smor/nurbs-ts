@@ -156,8 +156,9 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			console.log('      the note: "' + seen.note + '"; the page answered in ' + answer + ' ms');
 			answer.should.be.below(1000, 'the page answers within 1 s of choosing Rays');
 			seen.summary.should.equal('View: Rays');
-			// (slice 5 of #650: the rays shade Studio, Zebra and Curvature, from the exact surfaces they meet)
-			seen.can.should.eql([ 'Shading: Studio, Zebra, Curvature', 'Names the faces under the pointer' ], 'the Rays adapter\'s capabilities, in words');
+			// (slice 5 of #650: the rays shade Studio, Zebra and Curvature, from the exact surfaces they meet; slice 6: they draw
+			// the shelf, and name the piece under the pointer there)
+			seen.can.should.eql([ 'Shading: Studio, Zebra, Curvature', 'Names the faces and shelf pieces under the pointer', 'The shelf: every output at once' ], 'the Rays adapter\'s capabilities, in words');
 			seen.shading.should.eql([ 'studio', 'zebra', 'curvature' ], 'the shading menu offers the Rays adapter\'s three shadings');
 			should(seen.note).match(/^Rays: the GPU is emulated in software here \(SwiftShader\): .*so the mesh is drawn$/, 'the note names the renderer and why');
 			seen.rays.should.eql([], 'no canvas is made for the rays on a software GPU: the mesh is what is seen');
