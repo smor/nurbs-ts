@@ -5,7 +5,7 @@
 // value's tree as it comes (slice 4), and the exact result takes over once it is built.
 import { RayPlans } from "../src/index.js";
 import type { GraphDocument } from "../src/index.js";
-import type { RayData } from "@nurbs-ts/draw-three";
+import type { DrawLook, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { TreeAnswer, TreeSource } from "./previewTrees.js";
 
 // the words the Rays adapter gives for the shelf, which the rays do not draw yet
@@ -70,9 +70,14 @@ function notDrawn( doc : GraphDocument, feature : string, reason : string ) : st
 /** The document an exact result was built from, as the editor sent it (its JSON text), and the output drawn. */
 export interface RaysRecord { doc : string; output : string | undefined }
 
-/** What `RaysFeed` tells: the Rays adapter's `show`, `activate`, `maxVectors`, `moving` and `volume`. */
+/** What an exact result wears (#650, slice 5): the scene's looks and the built part's box, as the mesh view draws them. */
+export interface RaysDress { looks : ReadonlyArray<DrawLook> | null; box : RayBox | null }
+
+/** What `RaysFeed` tells: the Rays adapter's `show`, `looks`, `activate`, `maxVectors`, `moving` and `volume`. */
 export interface RaysTarget {
     show( part : RayData | { unsupported : string } ) : void;
+    /** The looks the part wears and the built part's box (`RayView.looks`); kept for a dragged value's part. */
+    looks?( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null ) : void;
     activate( on : boolean ) : void;
     maxVectors() : number | null;
     moving( on : boolean ) : void;
@@ -107,6 +112,8 @@ export class RaysFeed {
     private dragShown = false;
     // the volumes asked of the adapter (a later one makes an earlier one's answer stale)
     private measures = 0;
+    // what the latest exact result wears (its looks arrive with its scene, which may come after the result), by its seq
+    private dressing : { seq : number, dress : RaysDress } | null = null;
 
     /**
      * @param rays the Rays adapter
@@ -177,9 +184,24 @@ export class RaysFeed {
             const part = raysPart( a, doc, max );
             this.rays.moving( false );
             this.rays.show( part );
+            const d = this.dressing?.seq == seq ? this.dressing.dress : null;
+            this.rays.looks?.( d?.looks ?? null, d?.box ?? null );
             this.rays.activate( true );
             this.measure( part, false );
         } );
+    }
+
+    /**
+     * What a result wears, as the mesh view draws it (its scene's looks, the built part's box): given to the adapter with
+     * that result's part, and at once when that part is the one drawn. A dragged value's part keeps the looks of the last
+     * result drawn, its box moved with the part (`RayView.looks`).
+     *
+     * @param seq the result's seq
+     * @param dress its looks and box
+     */
+    dress( seq : number, dress : RaysDress ) : void {
+        this.dressing = { seq, dress };
+        if (this.shown == seq) this.rays.looks?.( dress.looks, dress.box );
     }
 
     /** Plans the part shown if it is not yet (the adapter's state changed: a context restored), under Rays off the shelf. */

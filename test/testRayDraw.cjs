@@ -93,7 +93,8 @@ var exactOf = async function (part) {
 	var p = lib.Scenes.parts((refine || result).scene)[0];
 	return { name : part.name, meshKey : part.name, positions : arr(p.vertices.position), normals : arr(p.vertices.normal), indices : arr(p.index) };
 };
-// (24: the ray view's own uniforms, RAY_OWN_VECTORS of @nurbs-ts/draw-three)
+// the ray view's own uniforms (RAY_OWN_VECTORS of @nurbs-ts/draw-three: 64 since slice 5, which lights the rays with three's material)
+var OWN = 64;
 // a camera that frames the positions from a fixed direction, its near and far planes just round them
 var cameraFor = function (positions) {
 	var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -216,7 +217,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	PARTS.forEach(function (part) {
 		it('on ' + part.name + ', the ray picture and the built part\'s differ on at most 1 % of the part\'s pixels, all within 2 px of an edge @slow', async function () {
 			var tree = new lib.Graph().previewTree(partDoc(part), part.output == null ? {} : { output : part.output });
-			var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - 24 });
+			var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - OWN });
 			should(plan.unsupported).equal(undefined);
 			var exact = await exactOf(part), cam = cameraFor(exact.positions);
 			var u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
@@ -250,7 +251,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 			var tree = new lib.Graph().previewTree(partDoc(part));
 			tree.leaves.length.should.equal(1);
 			tree.leaves[0].matrix[2][3] += shift;
-			var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - 24 });
+			var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - OWN });
 			var exact = await exactOf(part), cam = cameraFor(exact.positions);
 			(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
 			await page.value('window.rays.exact(' + JSON.stringify(exact) + ')');
@@ -290,7 +291,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	});
 
 	it('what lies beyond the camera\'s far plane is not drawn, not in the data pictures and not picked, as the mesh view clips it @slow', async function () {
-		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 });
+		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - OWN });
 		(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
 		var exact = await exactOf(PARTS[0]), cam = cameraFor(exact.positions);
 		await page.value('window.rays.exact(' + JSON.stringify(exact) + ')');
@@ -321,7 +322,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	});
 
 	it('the ground grid past the camera\'s far plane is not drawn, and the grid within it still is @slow', async function () {
-		var plan = rawOf(lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 }));
+		var plan = rawOf(lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - OWN }));
 		// looking straight down at the ground from 100 mm: with the far plane at 10 mm, the ground and the part are past it
 		var cut = await page.value('window.rays.grid(' + JSON.stringify(plan) + ',' + JSON.stringify({ position : [0, 0, 100], target : [0, 0, 0], up : [0, 1, 0], near : 1, far : 10 }) + ',' + W + ',' + H + ')');
 		var whole = await page.value('window.rays.grid(' + JSON.stringify(plan) + ',' + JSON.stringify({ position : [0, 0, 100], target : [0, 0, 0], up : [0, 1, 0], near : 1, far : 1000 }) + ',' + W + ',' + H + ')');
@@ -344,7 +345,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	});
 
 	it('a plan whose shader does not compile is never drawn: drawn() is false, the failure has the driver\'s words, and the picture before stays @slow', async function () {
-		var good = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 });
+		var good = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - OWN });
 		(await page.value('window.rays.update(' + JSON.stringify(rawOf(good)) + ')')).drawn.should.be.true();
 		var count = async function () { var im = await image('rays', 'depth'), c = 0; for (var i = 3; i < im.data.length; i += 4) if (im.data[i] > 0) c++; return c; };
 		var before = await count();
@@ -385,12 +386,12 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	};
 	var PLATE_R = 12, bored = function () {
 		var leaves = [ { kind : 'box', min : [-50, -30, 0], max : [50, 30, 10] }, { kind : 'cylinder', from : [10, 5, -1], to : [10, 5, 11], radius : PLATE_R } ];
-		return lib.RayPlans.plan({ leaves : leaves.map(function (sh, i) { return { name : 'l' + i, shape : sh, matrix : lib.Canonical.IDENTITY }; }), form : { op : 'difference', of : [0, 1] }, parameters : {} }, { maxVectors : vectors - 24 });
+		return lib.RayPlans.plan({ leaves : leaves.map(function (sh, i) { return { name : 'l' + i, shape : sh, matrix : lib.Canonical.IDENTITY }; }), form : { op : 'difference', of : [0, 1] }, parameters : {} }, { maxVectors : vectors - OWN });
 	};
 	var VOLUMES = [
-		{ name : 'the wall bracket', plan : function () { return lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 }); },
+		{ name : 'the wall bracket', plan : function () { return lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - OWN }); },
 			exact : async function () { return new lib.Graph().evaluate(docOf(BRACKET)).result.report.volume; }, from : 'its exact faces' },
-		{ name : 'the pottery\'s krater', plan : function () { return lib.RayPlans.plan(new lib.Graph().previewTree(docOf(KRATER_FILE), { output : 'EIA2_krater' }), { maxVectors : vectors - 24 }); },
+		{ name : 'the pottery\'s krater', plan : function () { return lib.RayPlans.plan(new lib.Graph().previewTree(docOf(KRATER_FILE), { output : 'EIA2_krater' }), { maxVectors : vectors - OWN }); },
 			exact : async function () {
 				var f = await lib.EngineClient.local().export({ doc : docOf(KRATER_FILE), output : 'EIA2_krater', format : 'stl', quality : { meshes : { print : { chordal : 0.002 } } } });
 				f.ok.should.be.true(String(f.error));
@@ -429,7 +430,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	var stack = function () {
 		var leaves = [];
 		for (var k = 0; k < PLATES; k++) leaves.push({ kind : 'box', min : [-20, -20, k], max : [20, 20, k + THICK] });
-		return lib.RayPlans.plan({ leaves : leaves.map(leafOf), form : { op : 'union', of : leaves.map(function (_, i) { return i; }) }, parameters : {} }, { maxVectors : vectors - 24 });
+		return lib.RayPlans.plan({ leaves : leaves.map(leafOf), form : { op : 'union', of : leaves.map(function (_, i) { return i; }) }, parameters : {} }, { maxVectors : vectors - OWN });
 	};
 	it('on a stack of 40 plates (80 crossings a ray), the volume by rays on the GPU is theirs within 0.2 %, and none when the plan has one window @slow', async function () {
 		var plan = stack(), exact = PLATES * 40 * 40 * THICK;
@@ -449,7 +450,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	it('on a plate less a row of 40 slots whose tools stand above it, seen at a grazing angle, no pixel the twin sees the part in shows the background, and the shader\'s point past a full list is the twin\'s @slow', async function () {
 		var leaves = [ { kind : 'box', min : [-100, -10, 0], max : [100, 10, 2] } ];
 		for (var k = 0; k < 40; k++) leaves.push({ kind : 'box', min : [-98 + 5 * k, -12, -1], max : [-97 + 5 * k, 12, 30] });
-		var plan = lib.RayPlans.plan({ leaves : leaves.map(leafOf), form : { op : 'difference', of : [0, { op : 'union', of : leaves.slice(1).map(function (_, i) { return i + 1; }) }] }, parameters : {} }, { maxVectors : vectors - 24 });
+		var plan = lib.RayPlans.plan({ leaves : leaves.map(leafOf), form : { op : 'difference', of : [0, { op : 'union', of : leaves.slice(1).map(function (_, i) { return i + 1; }) }] }, parameters : {} }, { maxVectors : vectors - OWN });
 		should(plan.unsupported).equal(undefined);
 		var cam = { position : [-180, 0, 9], target : [60, 0, 0], near : 1, far : 400 };
 		(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();

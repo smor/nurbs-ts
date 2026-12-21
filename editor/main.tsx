@@ -688,6 +688,15 @@ const shelfSpec = () : ShelfSpec | null => {
     return s != null && Array.isArray( s.rows ) && Array.isArray( s.columns ) && typeof s.place == "object" ? s : null;
 };
 // what a face without a material wears: the view's own colour
+// the box of a part's vertices (x, y, z after one another), or null for none
+const positionsBox = ( p : Float32Array ) : { min : [number, number, number], max : [number, number, number] } | null => {
+    if (p.length < 3) return null;
+    const min : [number, number, number] = [Infinity, Infinity, Infinity], max : [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i + 2 < p.length; i += 3) for (const k of [0, 1, 2] as const) { const v = p[i + k] ?? 0; if (v < min[k]) min[k] = v; if (v > max[k]) max[k] = v; }
+    return { min, max };
+};
+// the tone mapping's exposure of the 3D view, the mesh's and the rays' (ACES filmic)
+const EXPOSURE = 1.05;
 const plainLook = () => ({ color : getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf", roughness : 0.45, metalness : 0.15 });
 // what the view draws for the menu's choice on the solid drawn (which a failed evaluation leaves in place): a part with no exact
 // surfaces (a lattice, an open result, the quick mesh before the view mesh) has no curvature to show, and is drawn lit rather
@@ -715,7 +724,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
     useEffect( () => {
         const el = host.current!;
         // the drawing (packages/draw-three, #195): today's renderer and shaders, behind plain data
-        const draw = createDrawing( el, { maxPixelRatio : 2, exposure : 1.05, fov : FOV, tanHalfFov : TAN_HALF_FOV, solid : plainLook() } );
+        const draw = createDrawing( el, { maxPixelRatio : 2, exposure : EXPOSURE, fov : FOV, tanHalfFov : TAN_HALF_FOV, solid : plainLook() } );
         // main's mesh view as the first view adapter (#650): the overlay layer reads its camera and its pick, nothing else
         const adapter = meshAdapter( draw );
         // the Rays adapter (#650, slice 2): the part drawn by rays over the mesh, which stands in wherever the rays cannot
@@ -723,7 +732,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         // the software renderer, read now from the drawing's own context, while its GPU process is idle: read when Rays is
         // chosen, after edits, the name waited on the mesh's drawing commands (130 ms of the page's thread on SwiftShader)
         const software = softwareRenderer( el.querySelector( "canvas" ) );
-        const rays = raysAdapter( draw, el, { software : () => software, maxPixelRatio : 2, fov : FOV, color : plainLook().color,
+        const rays = raysAdapter( draw, el, { software : () => software, maxPixelRatio : 2, fov : FOV, exposure : EXPOSURE, plain : plainLook(), color : plainLook().color,
             background : backgroundOf( el ), onChange : () => { note.current( rays.fallback() ); queueMicrotask( () => { feed.retry(); } ); } } );
         // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
         // restored, has it planned if it was not, after the adapter's own call has returned)
@@ -777,6 +786,8 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
                 const s = shownNode();
                 return sentRays.get( seq ) ?? { doc : JSON.stringify( evalDoc() ), output : s == "" ? undefined : solidRef( s ) };
             } );
+            // what it wears in the mesh view: its scene's looks, in the box of its view mesh (as the drawing's `solid` takes it)
+            if (result.ok && result.shelf !== true && result.scenePart != null) t.feed.dress( seq, { looks : result.scenePart.looks ?? null, box : positionsBox( drawPartOf( result.scenePart ).vertices.position ) } );
         }
         const on = viewId == "rays";
         activeAdapter( on ? t.rays : null );
@@ -805,6 +816,8 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
     useEffect( () => {
         const t = three.current;
         if (!t) return;
+        // (the rays shade from the exact surfaces they meet, whatever the scene carries: XV-19)
+        t.rays.shading( shading == "zebra" || shading == "curvature" ? shading : "studio" );
         const s = shownShading( shading, drawnSolid.current );
         if (s == drawnShading.current) return;
         drawnShading.current = s;

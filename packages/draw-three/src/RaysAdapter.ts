@@ -6,14 +6,17 @@
 // It falls back on a software GPU (one picture by rays there takes the page's thread for seconds to a minute, #614), for
 // a part with an operand the rays do not cover, and wherever the editor says so (the shelf, a part that cannot be built).
 import { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
-import type { RayData, RayView, RayVolume } from "./RayView.js";
+import type { RayBox, RayData, RayShading, RayView, RayVolume } from "./RayView.js";
 import type { ViewAdapter, ViewCapabilities } from "./ViewAdapter.js";
 import type { Drawing } from "./View.js";
-import type { DrawPick } from "./Types.js";
+import type { DrawLook, DrawMaterial, DrawPick } from "./Types.js";
 
-/** What the Rays adapter can draw in slice 2: the one solid, lit from the eye; a pick that names a face. No shelf, no previews. */
+/**
+ * What the Rays adapter can draw: the one solid, lit in its looks, in reflection lines or in its mean curvature (slice 5,
+ * from the exact surfaces the rays meet); a pick that names a face. No shelf, no previews.
+ */
 export const RAYS_CAPABILITIES : ViewCapabilities = Object.freeze( {
-    shadings : Object.freeze( ["studio"] as const ),
+    shadings : Object.freeze( ["studio", "zebra", "curvature"] as const ),
     picks : Object.freeze( ["face"] as const ),
     shelf : false,
     previews : false,
@@ -34,6 +37,10 @@ export interface RaysOptions {
     /** The part's colour and the colour behind it, as CSS colours. */
     color : string;
     background : string;
+    /** The tone mapping's exposure, as the drawing's (`RayViewOptions.exposure`). */
+    exposure? : number;
+    /** The roughness and metalness of a face with no look, as the drawing's plain material's. */
+    plain? : Pick<DrawMaterial, "roughness" | "metalness">;
     /** Called when what the view shows changes: the rays drawn, or the mesh with its reason (`fallback()`). */
     onChange() : void;
 }
@@ -45,6 +52,13 @@ export interface RaysAdapter extends ViewAdapter {
      * words, which `fallback()` then gives while the mesh stands in.
      */
     show( part : RayData | { unsupported : string } ) : void;
+    /**
+     * The looks the part wears, by the built part's face names, and the built part's box (`RayView.looks`), as the drawing's
+     * `solid` takes them; kept for the parts given after (a dragged value's), and drawn again now if the rays are on screen.
+     */
+    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null ) : void;
+    /** How the part is shaded (`RayView.shading`), kept for a view made later, and drawn again now if the rays are on screen. */
+    shading( mode : RayShading ) : void;
     /**
      * How many vec4 of uniforms a plan may take on this device, or null when the rays are never drawn here (a software
      * GPU) or the limit is unknown just now (a lost context: the adapter calls `onChange` once it is restored).
@@ -117,6 +131,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     const software = () : string | null => { if (soft === undefined) soft = options.software(); return soft; };
     // the part asked for: a plan, or a reason; and a counter of what was asked, so a late program does not show an older part
     let part : RayData | { unsupported : string } | null = null, asked = 0;
+    // the looks and box given (`looks`), which a view made later takes too
+    let dress : { looks : ReadonlyArray<DrawLook> | null, box : RayBox | null } = { looks : null, box : null };
+    let shade : RayShading = "studio";
 
     const setVisible = ( v : boolean ) => {
         if (v == visible) return;
@@ -133,7 +150,10 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         const first = host.querySelector( "canvas" );
         host.insertBefore( c, first != null ? first.nextSibling : host.firstChild );
         try {
-            view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true } );
+            view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true,
+                ...(options.exposure != null ? { exposure : options.exposure } : {}), ...(options.plain != null ? { plain : options.plain } : {}), changed : () => { if (visible) repaint(); } } );
+            view.looks( dress.looks, dress.box );
+            view.shading( shade );
             canvas = c;
             // listened to after the view's renderer (three), which listens when it is made: a listener runs in the order
             // it was added, so the renderer has marked its context lost, or made its state anew, before these run
@@ -238,6 +258,18 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
                 setVisible( true );
                 paint();
             } );
+        },
+        looks( looks, box ) {
+            dress = { looks, box };
+            if (view == null) return;
+            view.looks( looks, box );
+            if (visible) repaint();
+        },
+        shading( mode ) {
+            shade = mode;
+            if (view == null) return;
+            view.shading( mode );
+            if (visible) repaint();
         },
         maxVectors() {
             if (software() != null || lost) return null;

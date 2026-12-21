@@ -2,7 +2,7 @@
 // Rays adapter laid over it, as the editor makes them, the software renderer given by the spec (null: draw the rays even
 // on SwiftShader, so that the gate can read them; a name: the fallback). Exposes `window.ra`.
 import { createDrawing, raysAdapter } from "../src/index.js";
-import type { Drawing, RaysAdapter } from "../src/index.js";
+import type { Drawing, RayShading, RaysAdapter } from "../src/index.js";
 import { FOV, TAN_HALF_FOV, fitCamera } from "../../../editor/fit.js";
 import { revive } from "./revive.js";
 import type { Spec } from "./revive.js";
@@ -25,6 +25,10 @@ WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2Render
     if (fence == "fail") { fence = "real"; loser = this.getExtension( "WEBGL_lose_context" ); loser?.loseContext(); return this.WAIT_FAILED; }
     return realWait.call( this, sync, flags, timeout );
 };
+// the programs the page has linked (a shading that compiled one would add to it)
+let linked = 0;
+const realLink = WebGL2RenderingContext.prototype.linkProgram;
+WebGL2RenderingContext.prototype.linkProgram = function ( this : WebGL2RenderingContext, program : WebGLProgram ) { linked++; realLink.call( this, program ); };
 const frames = () => new Promise<void>( r => requestAnimationFrame( () => requestAnimationFrame( () => r() ) ) );
 // the persistent name a pick gives, without the "#k" of a face the exact part split in pieces (the rays name the face whole)
 const whole = ( name : string ) => name.replace( /#\d+$/, "" );
@@ -110,4 +114,7 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     },
     // the theme changed: the part's and the background's colours, drawn again
     async colors( color : string, background : string ) { rays!.colors( color, background ); await frames(); },
+    // a shading chosen (the editor's menu), drawn; with the programs linked so far
+    async shading( mode : RayShading ) { rays!.shading( mode ); await frames(); return { linked }; },
+    capabilities() { return rays!.capabilities(); },
 };

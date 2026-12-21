@@ -53,6 +53,9 @@ var fakeRays = function () {
 	f.moving = function (on) { f.moves.push(on); };
 	f.volume = function (n) { f.grids.push(n); var p = f.part; return Promise.resolve(p == null || p.unsupported != null ? null : { volume : p.values[4] * 1000 + n }); };
 	f.maxVectors = function () { f.asked++; return f.max; };
+	// the looks given (#650, slice 5), each with the part shown when it came
+	f.dressed = [];
+	f.looks = function (looks, box) { f.dressed.push({ looks : looks, box : box, part : f.part }); };
 	return f;
 };
 
@@ -172,6 +175,40 @@ describe('under Rays, a drag draws each value by rays (#650)', function () {
 		values(rays.part).should.eql(values(planOf(70)));
 		exact.asked.length.should.equal(2, 'the first result\'s tree, then the released values\' (the older result of 55 was never asked)');
 		exact.asked[1].nodes.b.in.width.should.equal(70);
+	});
+
+	it('gives each exact result\'s part its looks and box, also when its scene comes after it, and leaves a dragged value\'s part the last ones (#650, slice 5)', async function () {
+		var rays = fakeRays(), drag = fakeTrees(), feed = new R.RaysFeed(rays, fakeTrees(), drag);
+		var glaze = [ { id : 'g', kind : 'material', values : { color : '#1d4e5f' }, faces : [ 'b.+z' ] } ], box = { min : [0, 0, 0], max : [40, 20, 10] };
+		feed.result({ seq : 1, ok : true, shelf : false }, function () { return recordOf(40); });
+		feed.update(true, false);
+		await flush();
+		// the result's part was drawn before its scene (and looks) came: it wears none yet, then its looks once they come
+		rays.dressed.length.should.equal(1);
+		should(rays.dressed[0].looks).equal(null);
+		feed.dress(1, { looks : glaze, box : box });
+		rays.dressed.length.should.equal(2);
+		rays.dressed[1].looks.should.equal(glaze);
+		rays.dressed[1].box.should.equal(box);
+		// a looks of another result than the one drawn is kept, not given
+		feed.dress(2, { looks : [], box : null });
+		rays.dressed.length.should.equal(2);
+		// a drag's parts take no looks of their own (the view keeps the last, its box moved with the part)
+		feed.gesture(true);
+		feed.drag(boxDoc(60), undefined);
+		await flush();
+		values(rays.part).should.eql(values(planOf(60)));
+		rays.dressed.length.should.equal(2);
+		// the next exact result, its scene already in: its part and its looks together
+		feed.gesture(false);
+		feed.result({ seq : 2, ok : true, shelf : false }, function () { return recordOf(60); });
+		feed.dress(2, { looks : glaze, box : box });
+		feed.settle();
+		feed.update(true, false);
+		await flush();
+		rays.dressed.length.should.equal(3);
+		rays.dressed[2].looks.should.equal(glaze);
+		values(rays.dressed[2].part).should.eql(values(planOf(60)));
 	});
 
 	it('leaves the gesture to the GPU preview where the rays do not draw: Mesh chosen, the shelf, an unknown limit', async function () {

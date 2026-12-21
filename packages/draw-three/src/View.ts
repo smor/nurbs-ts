@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { dress } from "./Looks.js";
+import { createSvgAtlas } from "./SvgMotifs.js";
 import { buildPreviews, dispose as disposePreviews, light as lightPreview, pickPreview, scaleMarks, setResolution, setTanHalfFov } from "./Overlay.js";
 import { exactGeometryOf, geometryOf, light, partData } from "./Parts.js";
 import { analysisMaterial, analysisMode, exactData, exactLit, exactUniforms } from "./ExactSurface.js";
@@ -73,6 +74,8 @@ export interface Drawing {
      * and data pictures write their colours as they are; a lit view drawn `aliased` comes out in linear colours.
      */
     toImage( options? : { aliased? : boolean } ) : DrawImage;
+    /** Resolves once every SVG motif the looks given so far wear is drawn, or known unreadable (the view is drawn again then). */
+    motifs() : Promise<void>;
     /** Frees the renderer and empties the host. */
     dispose() : void;
 }
@@ -187,6 +190,8 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
         render();
         return value != null ? { kind : "preview", value } : f >= 0 && u != null ? { kind : "face", name : u.names[f] ?? "" } : null;
     };
+    // the SVG motifs the looks draw, in this renderer's atlas; a motif read later draws the view again
+    const svgAtlas = createSvgAtlas( renderer.capabilities.maxTextureSize, () => { render(); } );
     resize();
     return {
         solid( part, looks, plain ) {
@@ -195,7 +200,7 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             exact?.dispose();
             exact = part?.exact != null ? exactData( part.exact, uniforms ) : null;
             drop( mesh.geometry ); mesh.geometry = g;
-            let dressed = dress( g, looks, material, plainOf( plain ) );
+            let dressed = dress( g, looks, material, plainOf( plain ), svgAtlas );
             if (exact != null) {
                 // the exact normal in every lit material of this solid: the plain material's exact copy (made once, given
                 // the plain material's values each time) and the looks' own materials, made for this geometry
@@ -223,7 +228,7 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             const old = pieces.get( name );
             if (old != null) { drop( old.geometry ); shelf.remove( old ); }
             const g = geometryOf( part );
-            const m = new THREE.Mesh( g, dress( g, looks, material, plainOf( plain ) ) );
+            const m = new THREE.Mesh( g, dress( g, looks, material, plainOf( plain ), svgAtlas ) );
             m.name = name;
             shelf.add( m );
             pieces.set( name, m );
@@ -295,6 +300,7 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
-        dispose() { frameListeners.clear(); exact?.dispose(); analysis.dispose(); exactPlain?.dispose(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); if (retired != null) disposePreviews( retired ); renderer.dispose(); el.innerHTML = ""; },
+        motifs() { return svgAtlas.ready(); },
+        dispose() { svgAtlas.dispose(); frameListeners.clear(); exact?.dispose(); analysis.dispose(); exactPlain?.dispose(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); if (retired != null) disposePreviews( retired ); renderer.dispose(); el.innerHTML = ""; },
     };
 }
