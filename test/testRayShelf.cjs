@@ -57,6 +57,29 @@ describe('every output\'s preview tree from one prepared document (#650, slice 6
 		trees[1].unsupported.should.match(/no_such_name/);
 	});
 
+	it('when the outputs\' union cannot be prepared although each output can, each output\'s tree is its previewTree, and the union is not tried again for the same features', function () {
+		// (no document of the menu or the fixtures makes the union fail alone, 2026-12-21: the failure is injected into the
+		// union's preparation, the one step the fallback depends on; the trees are the kernel's own)
+		var doc = { version : 1, parameters : { w : 4 }, features : { a : { type : 'box', min : [0, 0, 0], max : ['w', 2, 3] }, b : { type : 'box', min : [10, 0, 0], max : [12, 2, 3] },
+			c : { type : 'difference', from : 'a', minus : ['b'] } }, output : 'a' }, outs = ['a', 'b', 'c'];
+		var m = new lib.Model(), prepared = m.prepared, unions = 0, warned = [];
+		m.prepared = function (given) {
+			if (given.features[given.output] != null && given.features[given.output].type == 'union' && /^outputs_*$/.test(given.output)) { unions++; throw new Error('the union failed (injected)'); }
+			return prepared.apply(this, arguments);
+		};
+		var warn = console.warn, trees, again; console.warn = function (w) { warned.push(w); };
+		try { trees = m.previewTrees(doc, outs); again = m.previewTrees(doc, outs); } finally { console.warn = warn; }
+		var alone = new lib.Model();
+		outs.forEach(function (o, i) {
+			should(trees[i].unsupported).equal(undefined);
+			JSON.stringify(trees[i]).should.equal(JSON.stringify(alone.previewTree(Object.assign({}, doc, { output : o }))));
+			JSON.stringify(again[i]).should.equal(JSON.stringify(trees[i]));
+		});
+		unions.should.equal(1, 'the union is tried once for these features');
+		warned.length.should.equal(1);
+		warned[0].should.match(/the union failed \(injected\)/);
+	});
+
 	it('on the pottery, every one of the 73 trees is its output\'s previewTree, and after edits of a pot\'s height the 73 trees equal a fresh Graph\'s; the time after an edit is printed @slow', function () {
 		this.timeout(budget(120000));
 		var doc = fixture(POTTERY), g = new lib.Graph(), all = g.previewTrees(doc), one = new lib.Graph(), names = Object.keys(doc.outputs);
