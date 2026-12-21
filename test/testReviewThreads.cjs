@@ -174,4 +174,27 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		calls.should.match(/n=41/);
 		calls.should.not.match(/n=4[02]\b/);
 	});
+
+	it('--merged-since does not read a PR with a look-alike label or no labels field, and still fails on a labelled PR\'s open thread', function(){
+		var p = function(n, labels){ return { number : n, merged_at : '2026-12-20T10:00:00Z', updated_at : '2026-12-20T10:00:00Z',
+			labels : labels.map(function(l){ return { name : l }; }) }; };
+		// #41 has the label among others; #42 has none, #43 a look-alike, #44 no labels field: none of those three is read
+		write('pulls1.json', [ p(44, []), p(43, [ 'coderabbit-later', 'quality' ]), p(42, []), p(41, [ 'perf', 'coderabbit' ]) ]);
+		// no fixture for #42-#44: reading one would fail the run as unread
+		write('pr41.json', { data : { repository : { pullRequest : { number : 41, title : 'PR 41', headRefOid : 'head41',
+			mergedAt : '2026-12-20T10:00:00Z', reviews : { nodes : [ rabbit('head41') ] },
+			reviewThreads : { pageInfo : { hasNextPage : false }, nodes : [ thread('coderabbitai', false, 'Name the tolerance.', 'src/core/Tol.ts', 7) ] } } } } });
+		var pulls = JSON.parse(fs.readFileSync(path.join(dir, 'pulls1.json'), 'utf8'));
+		delete pulls[0].labels;
+		write('pulls1.json', pulls);
+		var r = run([ '--merged-since', '2026-12-20', '--json' ]);
+		r.status.should.equal(1, r.stderr);
+		var j = JSON.parse(r.stdout);
+		j.merged.should.equal(1);
+		j.withOpen.map(function(s){ return s.number; }).should.eql([ 41 ]);
+		j.unread.should.eql([]);
+		var calls = fs.readFileSync(path.join(dir, 'calls.log'), 'utf8');
+		calls.should.match(/n=41/);
+		calls.should.not.match(/n=4[234]/);
+	});
 });
