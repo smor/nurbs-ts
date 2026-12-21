@@ -47,6 +47,16 @@ describe('every output\'s preview tree from one prepared document (#650, slice 6
 		(function () { new lib.Model().previewTrees(doc, ['bad']); }).should.throw(/max must exceed its min/);
 	});
 
+	it('of several outputs, one whose preparation fails (an expression that cannot be read) is said alone, the others given', function () {
+		var doc = { version : 1, features : { good : { type : 'box', min : [0, 0, 0], max : [1, 2, 3] }, bad : { type : 'box', min : [0, 0, 0], max : ['no_such_name', 2, 3] } }, output : 'good' };
+		(function () { new lib.Model().previewTree(Object.assign({}, doc, { output : 'bad' })); }).should.throw();
+		var trees = new lib.Model().previewTrees(doc, ['good', 'bad']);
+		should(trees[0].unsupported).equal(undefined);
+		trees[0].leaves.length.should.equal(1);
+		trees[1].feature.should.equal('bad');
+		trees[1].unsupported.should.match(/no_such_name/);
+	});
+
 	it('on the pottery, every one of the 73 trees is its output\'s previewTree, and after edits of a pot\'s height the 73 trees equal a fresh Graph\'s; the time after an edit is printed @slow', function () {
 		this.timeout(budget(120000));
 		var doc = fixture(POTTERY), g = new lib.Graph(), all = g.previewTrees(doc), one = new lib.Graph(), names = Object.keys(doc.outputs);
@@ -115,6 +125,35 @@ describe('a piece\'s box from its shapes\' support functions is the built part\'
 		Object.keys(doc.outputs).slice(0, FEW).forEach(function (o) { worst = Math.max(worst, check(doc, o, POT_CHORDAL, g)); });
 		console.log('      worst of ' + FEW + ': ' + worst.toExponential(2) + ' mm');
 	});
+	// The pots' boxes against the turned meridian itself, densely sampled (no mesh, no chord): a pot at the identity turns
+	// its meridian (x the radius, y the height) about z, so its box is [-R, R] x [-R, R] x [y0, y1], R the meridian's
+	// largest |x|. Each box must hold every sample and reach the samples' extremes within MERIDIAN_TOL, 1e-4 mm (4,000
+	// samples a piece: a sampled maximum falls short of the true one by a few 1e-6 mm on these curves).
+	var MERIDIAN_TOL = 1e-4, MERIDIAN_SAMPLES = 4000;
+	it('on all 73 pots, each box holds the densely sampled turned meridian and reaches its extremes within 1e-4 mm', function () {
+		this.timeout(budget(30000));
+		var doc = fixture(POTTERY), trees = new lib.Graph().previewTrees(doc), worst = 0;
+		Object.keys(trees).forEach(function (o) {
+			var t = trees[o], leaf = t.leaves[0];
+			t.leaves.length.should.equal(1); leaf.shape.kind.should.equal('revolution');
+			var R = 0, y0 = Infinity, y1 = -Infinity;
+			leaf.shape.pieces.forEach(function (q) {
+				var c = q.curve, k = c.knots, a = k[c.degree], e = k[k.length - 1 - c.degree];
+				for (var i = 0; i <= MERIDIAN_SAMPLES; i++) {
+					var p = lib.Eval.rationalCurvePoint(c, a + (e - a) * i / MERIDIAN_SAMPLES);
+					R = Math.max(R, Math.abs(p[0])); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
+				}
+			});
+			var b = lib.RayPlans.box(t), want = { min : [-R, -R, y0], max : [R, R, y1] };
+			for (var c = 0; c < 3; c++) {
+				b.min[c].should.be.belowOrEqual(want.min[c] + 1e-9, o + ' min ' + c);
+				b.max[c].should.be.aboveOrEqual(want.max[c] - 1e-9, o + ' max ' + c);
+				worst = Math.max(worst, want.min[c] - b.min[c], b.max[c] - want.max[c]);
+			}
+		});
+		console.log('      worst gap to the sampled meridian: ' + worst.toExponential(2) + ' mm');
+		worst.should.be.below(MERIDIAN_TOL);
+	});
 	it('on all 73 pots, each box holds the export mesh and stands within 0.05 mm of it @slow', function () {
 		this.timeout(budget(600000));
 		var doc = fixture(POTTERY), worst = 0, g = new lib.Graph();
@@ -155,7 +194,7 @@ describe('the shelf\'s plan: islands and a data texture, ray for ray each piece\
 	});
 
 	// how many float32 units of the shelf's largest coordinate a t may differ by (see compare)
-	var SHELF_ULPS = 16;
+	var SHELF_ULPS = 4;
 	var compare = function (names, N, seed) {
 		var s = shelfOf(trees, names, doc.view.shelf, { maxVectors : 200, dataTexture : true });
 		var own = names.map(function (n) { return lib.RayPlans.plan(trees[n], { maxVectors : 100000 }); });
@@ -180,7 +219,8 @@ describe('the shelf\'s plan: islands and a data texture, ray for ray each piece\
 		}
 		// The leaf's rows carry its move in float32, so a t differs by the rounding of the shelf's coordinates, which grows
 		// with the shelf's size: held to SHELF_ULPS float32 units (2^-23 of the largest coordinate, `far`) of the shelf, and
-		// never past 0.005 mm, a tenth of XV-06's 0.05. (On the 12 pots, 1.4e-4 mm; on the 73, about 2 m across, 1.04e-3 mm.)
+		// never past 0.005 mm, a tenth of XV-06's 0.05. (On the 12 pots, reaching 1.8 m, 1.4e-4 mm of 8.4e-4 allowed; on the
+		// 73, reaching 3.5 m from the origin, 1.04e-3 mm of 1.65e-3 allowed.)
 		var far = Math.max.apply(null, bb.min.concat(bb.max).map(Math.abs)), bound = Math.min(0.005, SHELF_ULPS * far * Math.pow(2, -23));
 		console.log('      the shelf reaches ' + far.toFixed(0) + ' mm from the origin: t held to ' + bound.toExponential(2) + ' mm');
 		worst.should.be.below(bound);
@@ -199,24 +239,27 @@ describe('the shelf\'s plan: islands and a data texture, ray for ray each piece\
 		console.log('      ' + r.hits + ' hits, largest gap in t ' + r.worst.toExponential(2) + ' mm');
 	});
 	it('on the whole shelf, 73 pots, 1,000 rays and 2,000 points the same', function () {
-		this.timeout(budget(600000));
+		// (about 1.5 s: the 73 pots' plans and 1,000 rays)
+		this.timeout(budget(10000));
 		var r = compare(Object.keys(doc.outputs), 1000, 1800);
 		console.log('      ' + r.hits + ' hits, largest gap in t ' + r.worst.toExponential(2) + ' mm');
 	});
 });
 
 describe('the volume of each piece on the shelf by rays is its exact volume (#650, slice 6, XV-22)', function () {
-	// Rays up the z axis over each piece's island box, from under it, their length counted to the box's top (`end`): the
-	// other pieces of its column are never counted. The truth is Pappus's theorem on the pot's meridian (`pappus`).
+	// Rays up the z axis over each piece's island box, from under it, their length counted in that island alone (the
+	// shader's gLengthIsland): the other pieces of its column are never counted. The truth is Pappus's theorem on the pot's
+	// meridian (`pappus`).
 	var LIMIT = 0.002, N = 200, doc = fixture(POTTERY), trees = null;
 	before(function () { this.timeout(budget(60000)); trees = new lib.Graph().previewTrees(doc); });
 	var measure = function (names, seed) {
 		var s = shelfOf(trees, names, doc.view.shelf, { maxVectors : 200, dataTexture : true }), worst = 0;
 		names.forEach(function (n, pi) {
-			var g = s.plan.islands[pi], b = g.box, w = b.max[0] - b.min[0], h = b.max[1] - b.min[1], end = b.max[2] - b.min[2] + 1, sum = 0;
+			var g = s.plan.islands[pi], b = g.box, w = b.max[0] - b.min[0], h = b.max[1] - b.min[1], sum = 0;
+			s.piece[g.leaves[0]].should.equal(pi, 'the island of this pot');
 			for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) {
 				var o = [b.min[0] + w * (i + jitter(seed + pi, i * N + j, 1)) / N, b.min[1] + h * (j + jitter(seed + pi, i * N + j, 2)) / N, b.min[2] - 1];
-				sum += lib.RayPlans.length(s.plan, o, [0, 0, 1], end);
+				sum += lib.RayPlans.length(s.plan, o, [0, 0, 1], pi);
 			}
 			var volume = sum * (w / N) * (h / N), leaf = trees[n].leaves[0];
 			trees[n].leaves.length.should.equal(1);

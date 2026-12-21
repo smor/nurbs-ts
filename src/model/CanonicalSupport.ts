@@ -9,7 +9,8 @@ import { Canonical, type Affine, type CanonicalShape, type Triple } from "./Cano
 // map A + t is, on axis i, [ -h( -Aᵀ e_i ) + t_i, h( Aᵀ e_i ) + t_i ], never the box of its control points (the spike's,
 // wider than the part where a curve's points stand off it). The support function: H. Minkowski, 1903; R. Schneider,
 // "Convex Bodies: The Brunn-Minkowski Theory", Cambridge University Press, 1993, section 1.7. A solid's support is its
-// convex hull's, so a non-convex solid's is read from the boundary curves that bound its hull.
+// convex hull's, so a non-convex solid's is read from the boundary curves that bound its hull. "Exact" here means a
+// curve's maximum found to `SUPPORT_T_TOL` of its knot span's parameter (`curveMax`), not a box of control points.
 
 // a value that must be there: a missing one is a fault of the caller's data, and is said
 function need<T>( x : T | undefined ) : T {
@@ -26,12 +27,16 @@ const GOLDEN = (Math.sqrt( 5 ) - 1) / 2;
  * The largest value of f( u ) over a curve's parameter, f smooth on each knot span: each span read at `SUPPORT_SAMPLES`
  * points, then the bracket round each sample larger than its neighbours refined by golden-section search to
  * `SUPPORT_T_TOL` of the span (J. Kiefer, "Sequential minimax search for a maximum", Proceedings of the AMS 4(3), 1953).
- * The knots' own values are samples, so a maximum at a joint or an end is read there exactly.
+ * A span's first or last sample larger than its one neighbour is refined in the bracket between them, so a maximum just
+ * inside a span's end (between its last two samples) is found, and one at a joint or an end converges to it.
  *
  * With `hull`, a convex function that is at least f at every point of the curve (f itself when f is convex in the point),
- * a span is skipped when hull's largest value over its control points is no more than the best found so far: a span lies
- * in its control points' convex hull (positive weights), where a convex function is largest at a corner (branch and bound;
- * the spans are taken in order of that bound, largest first). `floor` is a value already reached (another piece's).
+ * a span is skipped when hull's largest value over its control points is no more than the best found so far: a span of
+ * a NURBS curve with positive weights lies in the convex hull of its p + 1 control points (the strong convex hull
+ * property: L. Piegl and W. Tiller, "The NURBS Book", 2nd ed., Springer, 1997, sections 2.2 and 4.2), where a convex
+ * function is largest at a corner. The spans are taken in order of that bound, largest first, and the first that cannot
+ * beat the best ends the search (branch and bound: A. H. Land and A. G. Doig, "An automatic method of solving discrete
+ * programming problems", Econometrica 28(3), 1960). `floor` is a value already reached (another piece's).
  */
 function curveMax( curve : NurbsCurveData, f : ( u : number ) => number, hull? : ( p : Triple ) => number, floor = -Infinity ) : number {
     const k = curve.knots, p = curve.degree;
@@ -57,9 +62,12 @@ function curveMax( curve : NurbsCurveData, f : ( u : number ) => number, hull? :
         for (let i = 0; i <= SUPPORT_SAMPLES; i++) {
             const fi = at( fs, i );
             if (fi > best) best = fi;
-            if (i == 0 || i == SUPPORT_SAMPLES || !(fi >= at( fs, i - 1 ) && fi >= at( fs, i + 1 ))) continue;
+            // (a sample at the span's end has one neighbour: its bracket is the one between them, as the next span's
+            // samples cannot bracket a maximum just inside this span; the pottery's necked jar's widest point lies there)
+            const left = i == 0 || fi >= at( fs, i - 1 ), right = i == SUPPORT_SAMPLES || fi >= at( fs, i + 1 );
+            if (!left || !right) continue;
             // golden-section search in the bracket round the sample
-            let lo = at( us, i - 1 ), hi = at( us, i + 1 );
+            let lo = at( us, Math.max( 0, i - 1 ) ), hi = at( us, Math.min( SUPPORT_SAMPLES, i + 1 ) );
             let x1 = hi - GOLDEN * (hi - lo), x2 = lo + GOLDEN * (hi - lo), f1 = f( x1 ), f2 = f( x2 );
             const stop = SUPPORT_T_TOL * (u1 - u0);
             while (hi - lo > stop) {
@@ -89,7 +97,9 @@ const pointOf = ( c : NurbsCurveData, u : number ) : Triple => {
  * * box: each axis's end that v points to;
  * * cylinder: the farther end's centre along v, plus the radius times v's part square to the axis;
  * * cone (about z): the larger of its bottom's and its top's rims;
- * * prism: its outline's corners and arcs (an arc's farthest point when v points within it), and its height's;
+ * * prism: its outline's corners and arcs (an arc's farthest point when v points within it), and its height's; a corner's
+ *   arc is taken to turn less than 180 degrees (the rounded corners of a convex or concave outline: the far point is
+ *   tested on the chord's far side only);
  * * extrusion: its pieces' largest v_xy · c( t ), and the farther of z0 and z1;
  * * revolution: the largest |x( t )| |v_xy| + v_z y( t ) over its meridian (each point turns into a circle of radius |x|);
  * * tube: the largest v · c( t ) + r sqrt( |v|² - (v · T( t ))² ) over its rail (each disc square to the rail at c( t ));

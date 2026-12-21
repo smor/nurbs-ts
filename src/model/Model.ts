@@ -343,7 +343,19 @@ export class Model {
         // evaluation of the same values diagnoses afresh)
         let union = "outputs";
         while (own( given.features, union ) != null) union += "_";
-        const merged = outputs.length > 1 ? this.prepared( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union }, true ) : null;
+        let merged : ReturnType<Model["prepared"]> | null = null;
+        if (outputs.length > 1) {
+            try {
+                merged = this.prepared( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union }, true );
+            } catch {
+                // (one output that cannot be prepared spoils the union: each is then prepared alone, and the one that
+                // fails is said for itself)
+                return outputs.map( o => {
+                    try { return this.previewTrees( given, [o] )[0] ?? { unsupported : "the document gave no preview tree", feature : o }; }
+                    catch (e) { return { unsupported : e instanceof Error ? e.message : String( e ), feature : o }; }
+                } );
+            }
+        }
         let { doc, params, num, point } = merged ?? this.prepared( { ...given, output : outputs[0] ?? given.output }, true );
         let features = doc.features;
         // the feature an output stands for once its switches are resolved, read in the merged preparation when it holds it
@@ -497,7 +509,7 @@ export class Model {
             } catch (e) {
                 if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
                 // (of several outputs, one that cannot be read is said for that output alone)
-                if (merged != null) return { unsupported : e instanceof Error ? e.message : String( e ), feature : asked };
+                if (outputs.length > 1) return { unsupported : e instanceof Error ? e.message : String( e ), feature : asked };
                 throw e;
             }
         } );
@@ -1166,7 +1178,8 @@ export class Model {
         let byName = Model.profiles.get( s );
         if (byName == null) { byName = new Map(); Model.profiles.set( s, byName ); }
         let list = byName.get( name );
-        if (list == null) { list = Sketches.profiles( s, name ); byName.set( name, list ); }
+        // (each profile is shared by every later read of the same solve: frozen, so that no reader changes another's)
+        if (list == null) { list = Sketches.profiles( s, name ); for (const p of list) Object.freeze( p ); byName.set( name, list ); }
         return list.slice();
     }
 

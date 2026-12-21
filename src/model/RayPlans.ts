@@ -53,6 +53,8 @@ export interface RayPlan {
      * `dataTexture`. Undefined or false: the uniforms.
      */
     texture? : boolean,
+    /** With `texture`: the texels a row of the texture holds (`RAY_DATA_WIDTH`), which the GLSL reads it by. */
+    dataWidth? : number,
     unsupported? : undefined,
 }
 
@@ -79,6 +81,11 @@ export interface RayPlanOptions {
      * the tree. The drawing must bind `uPreviewData`.
      */
     dataTexture? : boolean;
+    /**
+     * With `islands`: each leaf's exact box as placed (`RayPlans.leafBoxes`), when the caller keeps them (a shelf's pieces
+     * unchanged by an edit); computed here when left out.
+     */
+    leafBoxes? : ReadonlyArray<RayBounds | null>;
 }
 
 /** The nearest point of a part on a ray (`RayPlans.trace`): its distance, its leaf, the leaf's face and its outward normal (unit length, model frame). */
@@ -383,7 +390,7 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
         hits += Canonical.maxHits( k.kind, k.values, 0 );
     }
     // a shelf's islands: each one's box after the leaves' values, and its own crossings' most (a ray gathers one island at a time)
-    const islands = options.islands === true ? islandsOf( tree ) : null;
+    const islands = options.islands === true ? islandsOf( tree, options.leafBoxes ) : null;
     const islandAt = values.length / 4;
     if (islands != null) {
         for (const g of islands) values.push( g.box.min[0], g.box.min[1], g.box.min[2], 0, g.box.max[0], g.box.max[1], g.box.max[2], 0 );
@@ -426,7 +433,7 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     if (islands == null) return { ...plain, bounds : bounds( tree ) };
     // (a shelf's volume grid spans every island; each piece's its own island's box)
     const all = islands.reduce<RayBounds | null>( ( b, g ) => b == null ? { min : [...g.box.min], max : [...g.box.max] } : join( b, g.box ), null );
-    return { ...plain, bounds : all, islands, ...(texture ? { texture : true } : {}) };
+    return { ...plain, bounds : all, islands, ...(texture ? { texture : true, dataWidth : RAY_DATA_WIDTH } : {}) };
 }
 
 // the box round two boxes
@@ -440,7 +447,7 @@ const meet = ( a : RayBounds, b : RayBounds ) : boolean => [0, 1, 2].every( i =>
  * island's box is in no other island's leaves. The spike's (`PreviewPlans.boxesAndIslands` at `spike/vue-exacte-v1`), on
  * exact boxes rather than control points' hulls.
  */
-function islandsOf( tree : Extract<ModelPreview, { leaves : unknown }> ) : Array<RayIsland> {
+function islandsOf( tree : Extract<ModelPreview, { leaves : unknown }>, leafBoxes? : ReadonlyArray<RayBounds | null> ) : Array<RayIsland> {
     const leavesOf = ( f : CanonicalForm ) : Array<number> => typeof f == "number" ? [f] : f.of.flatMap( leavesOf );
     const operands = ( f : CanonicalForm ) : Array<CanonicalForm> => typeof f != "number" && f.op == "union" ? f.of.flatMap( operands ) : [f];
     const grown = ( b : RayBounds ) : RayBounds => {
@@ -448,7 +455,7 @@ function islandsOf( tree : Extract<ModelPreview, { leaves : unknown }> ) : Array
         return { min : b.min.map( v => v - pad ) as Triple, max : b.max.map( v => v + pad ) as Triple };
     };
     let islands : Array<RayIsland> = operands( tree.form ).map( f => {
-        const b = box( { ...tree, form : f } );
+        const b = box( { ...tree, form : f }, leafBoxes );
         return { leaves : leavesOf( f ), box : grown( b ?? { min : [-RAY_UNBOUNDED, -RAY_UNBOUNDED, -RAY_UNBOUNDED], max : [RAY_UNBOUNDED, RAY_UNBOUNDED, RAY_UNBOUNDED] } ) };
     } );
     for (let merged = true; merged && islands.length > 1;) {
@@ -465,19 +472,19 @@ function islandsOf( tree : Extract<ModelPreview, { leaves : unknown }> ) : Array
 }
 
 // the island tables and globals of a shelf's program: each island's leaves (RAY_ISLAND_START, RAY_ISLAND_LEAF), where the
-// boxes are in the values (RAY_ISLAND_AT, two vec4 each), the island being traced and the end of a length
+// boxes are in the values (RAY_ISLAND_AT, two vec4 each), the island being traced and the island a length counts
 function islandHead( islands : ReadonlyArray<RayIsland>, boxAt : number, n : number ) : string {
     const I = islands.length, starts = islands.reduce<Array<number>>( ( a, g ) => [...a, (a[a.length - 1] ?? 0) + g.leaves.length], [0] );
     return `#define RAY_ISLANDS\nconst int RAY_ISLAND_COUNT = ${String( I )};\nconst int RAY_ISLAND_AT = ${String( boxAt )};\n`
         + `const int RAY_ISLAND_START[${String( I + 1 )}] = int[${String( I + 1 )}]( ${starts.join( ", " )} );\n`
         + `const int RAY_ISLAND_LEAF[${String( n )}] = int[${String( n )}]( ${islands.flatMap( g => g.leaves ).join( ", " )} );\n`
-        + "int gIsland = 0;\n// how far along the ray a length counts islands (the volume of one piece stops at its box's top)\nfloat gLengthEnd = RAY_UNBOUNDED;\n";
+        + "int gIsland = 0;\n// the island a length counts (-1: every one; a piece's volume counts its own island alone)\nint gLengthIsland = -1;\n";
 }
 
 /**
  * A shelf's trace and length in GLSL ES 3.00 (`RayPlans.trace` and `length` with islands, line for line): each island
  * whose box the ray enters before the nearest point found so far is gathered and resolved alone, in windows of its own;
- * the nearest wins. The length sums its islands', those entered before `gLengthEnd`. Replaces `TRACE_GLSL`'s own.
+ * the nearest wins. The length sums its islands', or only island `gLengthIsland` when it is set. Replaces `TRACE_GLSL`'s own.
  */
 const ISLAND_TRACE_GLSL = `
 // where the ray o + t d (t >= 0) enters island i's box, RAY_UNBOUNDED when it misses it
@@ -511,7 +518,7 @@ float rayLength( vec3 o, vec3 d ) {
 float total = 0.0;
 gOver = false;
 for (int i = 0; i < RAY_ISLAND_COUNT; i++) {
-    if (rayIslandEnter( i, o, d ) >= gLengthEnd) continue;
+    if ((gLengthIsland >= 0 && i != gLengthIsland) || rayIslandEnter( i, o, d ) >= RAY_UNBOUNDED) continue;
     gIsland = i;
     float a = 0.0;
     bool whole = false;
@@ -565,10 +572,14 @@ function textured( glsl : string, rowVectors : number ) : string {
  * rule). Exact for a leaf and a union; a difference keeps its first operand's box and an intersection crosses its
  * operands', which may be larger than the part, never smaller. Null for an empty intersection or a refused tree.
  */
-function box( tree : ModelPreview ) : RayBounds | null {
+function box( tree : ModelPreview, leafBoxes? : ReadonlyArray<RayBounds | null> ) : RayBounds | null {
     if (tree.unsupported != null) return null;
     const of = ( f : CanonicalForm ) : RayBounds | null => {
-        if (typeof f == "number") { const l = at( tree.leaves, f ); return CanonicalSupport.placedBox( l.shape, l.matrix ); }
+        if (typeof f == "number") {
+            if (leafBoxes != null && f < leafBoxes.length) return leafBoxes[f] ?? null;
+            const l = at( tree.leaves, f );
+            return CanonicalSupport.placedBox( l.shape, l.matrix );
+        }
         const bs = (f.op == "difference" ? f.of.slice( 0, 1 ) : f.of).map( of );
         if (bs.some( b => b == null )) return null;
         const ok = bs as Array<RayBounds>, cross = f.op == "intersection";
@@ -577,6 +588,15 @@ function box( tree : ModelPreview ) : RayBounds | null {
         return min.every( (v, i) => v <= at( max, i ) ) ? { min, max } : null;
     };
     return of( tree.form );
+}
+
+/**
+ * Each leaf's exact box as placed (`CanonicalSupport.placedBox`), in the tree's frame: what `box` combines, and what a
+ * caller may keep and give `box` and `plan` again (`RayPlanOptions.leafBoxes`). Empty for a refused tree.
+ */
+function leafBoxes( tree : ModelPreview ) : Array<RayBounds | null> {
+    if (tree.unsupported != null) return [];
+    return tree.leaves.map( l => CanonicalSupport.placedBox( l.shape, l.matrix ) );
 }
 
 /**
@@ -843,11 +863,12 @@ function resolve( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number>, 
  * Its crossings are gathered in windows (`RayPlan.windows`) when a list overflows; NaN when they outrun the last one
  * (the shader's `gOver`): the length is then not known.
  */
-function length( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number>, end = Infinity ) : number {
+function length( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number>, island = -1 ) : number {
     if (plan.islands == null) return lengthIn( plan, o, d, -1 );
-    // a shelf: the islands entered before `end` (the shader's gLengthEnd), each alone; their solids are apart
+    // a shelf: the islands the ray enters, each alone (their solids are apart), or island `island` alone (the shader's
+    // gLengthIsland: one piece's volume)
     let total = 0;
-    plan.islands.forEach( ( g, i ) => { if (islandEnter( g, o, d ) < end) total += lengthIn( plan, o, d, i ); } );
+    plan.islands.forEach( ( g, i ) => { if ((island < 0 || i == island) && islandEnter( g, o, d ) < Infinity) total += lengthIn( plan, o, d, i ); } );
     return total;
 }
 
@@ -874,4 +895,4 @@ function lengthIn( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number>,
  * surfaces drawn are the formulas'. (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image
  * Processing 18(2), 1982.)
  */
-export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length, bounds, box, shelf } );
+export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length, bounds, box, leafBoxes, shelf } );
