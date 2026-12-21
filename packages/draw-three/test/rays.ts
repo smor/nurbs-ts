@@ -4,7 +4,7 @@
 import { createPreview, createRayView } from "../src/index.js";
 import type { Preview, PreviewCamera, PreviewOutput, RayView } from "../src/index.js";
 
-interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; pieces? : Array<string> }
+interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string> }
 interface RawMesh { name : string; meshKey : string; positions : Array<number>; normals : Array<number>; indices : Array<number> }
 
 const host = document.getElementById( "host" )!;
@@ -16,7 +16,7 @@ WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2Renderin
     shaderSource.call( this, shader, source );
 };
 const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null,
-    ...(raw.texture === true ? { texture : true } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}) } );
+    ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}) } );
 let rays : RayView | null = null, exact : Preview | null = null;
 const canvasOf = ( width : number, height : number ) => {
     const canvas = document.createElement( "canvas" );
@@ -67,11 +67,12 @@ const base64 = ( data : Uint8Array ) => {
         const t0 = performance.now(), again = await rays!.volume( n );
         return { first, again, ms : performance.now() - t0 };
     },
-    // a shelf's volume in each of the boxes (its pieces' islands), n by n rays each (`RayView.volume` with a box)
+    // a shelf's volume of each island (its box given, the island's index its place in `boxes`), n by n rays each
+    // (`RayView.volume` with a box and an island)
     async volumes( raw : RawRays, n : number, boxes : Array<{ min : [number, number, number], max : [number, number, number] }> ) {
         rays!.update( dataOf( raw ) );
         const t0 = performance.now(), out : Array<number | null> = [];
-        for (const b of boxes) out.push( (await rays!.volume( n, b ))?.volume ?? null );
+        for (const [i, b] of boxes.entries()) out.push( (await rays!.volume( n, b, i ))?.volume ?? null );
         return { volumes : out, ms : performance.now() - t0 };
     },
     // plan a, then at once plan b, which supersedes it while it compiles; once b is drawn and a's compile has had time to

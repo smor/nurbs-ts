@@ -173,6 +173,11 @@ exact part's view mesh, by depth and normal per pixel; `PREVIEW_SPEC_OUT=<dir>` 
 `// gate:fast draws:` lines bring them into `gate:fast` when the drawing changes. `DRAW_SPEC_OUT=<dir>` writes their
 pictures and differences there.
 
+`test/testRayDraw.cjs` reads two more variables, for a run by hand on a real GPU and never set by a gate:
+`RAYS_GPU=1` opens Chrome with the device's own GPU (`--enable-gpu`) instead of SwiftShader, and `RAYS_SHELF_ALL=1`
+makes its shelf coverage spec compare all 73 of the pottery's pots instead of three. `tools/exact-view/shelf.cjs
+--coverage` sets both (#650, slice 6).
+
 ### Wall-clock budgets
 
 A test that asserts how long an operation took takes its budget from `support/perf.cjs`. The budget applies only when

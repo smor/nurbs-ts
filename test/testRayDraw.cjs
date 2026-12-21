@@ -76,7 +76,7 @@ var FOV_DEGREES = 35;
 
 var dir, browser, page, vectors, device;
 var arr = function (a) { return Array.from(a); };
-var rawOf = function (plan) { return Object.assign({ key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces, bounds : plan.bounds }, plan.texture ? { texture : true } : {}); };
+var rawOf = function (plan) { return Object.assign({ key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces, bounds : plan.bounds }, plan.texture ? { texture : true, dataWidth : plan.dataWidth } : {}); };
 var image = async function (which, output) {
 	var r = await page.value('window.rays.image(' + JSON.stringify(which) + ',' + JSON.stringify(output) + ')');
 	return { width : r.width, height : r.height, data : new Uint8Array(Buffer.from(r.data, 'base64')) };
@@ -513,26 +513,27 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		within.should.be.belowOrEqual(GRAZING_GAP, 'the rays within one list at this angle');
 		background.length.should.equal(0, 'pixels showing the background (x, y): ' + background.slice(0, 8).join('; '));
 	});
-	// The shelf by rays (#650, slice 6, XV-20): the pottery's first 12 pots laid out from their exact boxes as one tree, in
-	// islands, drawn by one program; framed on each pot in turn beside that pot's built view mesh moved where the shelf puts
-	// it. Pixels where the rays show another pot (a neighbour in the frame) are left out of both pictures; the rest is held
-	// to the same rule as a part (at most 1 % of the pot's pixels differ, all within 2 px of an edge). All 73 on the owner's
-	// device: tools/exact-view/shelf.cjs --coverage.
-	// (RAYS_SHELF_ALL=1: all 73 pots, run by tools/exact-view/shelf.cjs --coverage on the owner's device, not in the gate)
-	var POTTERY = 'editor/samples/ceramics/italy-by-period.graph.json', SHELF_FEW = process.env.RAYS_SHELF_ALL === '1' ? 73 : 12;
+	// The shelf by rays (#650, slice 6, XV-20): three pots of different shapes (a cup, a jug, an amphora: open, handled,
+	// necked) laid out from their exact boxes as one tree, in islands, drawn by one program; framed on each pot in turn
+	// beside that pot's built view mesh moved where the shelf puts it. Pixels where the rays show another pot (a neighbour
+	// in the frame) are left out of both pictures; the rest is held to the same rule as a part (at most 1 % of the pot's
+	// pixels differ, all within 2 px of an edge). The 12 and the 73 pots: tools/exact-view/shelf.cjs --coverage, on a real
+	// GPU (RAYS_GPU=1 RAYS_SHELF_ALL=1 run this spec over all 73; SwiftShader took 9 minutes for 12).
+	var POTTERY = 'editor/samples/ceramics/italy-by-period.graph.json';
+	var SHELF_POTS = process.env.RAYS_SHELF_ALL === '1' ? null : ['EBA_cup', 'EBA_jug', 'EBA_amphora'];
 	var shelfFew = function (options) {
-		var doc = docOf(POTTERY), outputs = Object.keys(doc.outputs), names = outputs.slice(0, SHELF_FEW);
+		var doc = docOf(POTTERY), names = SHELF_POTS || Object.keys(doc.outputs);
 		var all = new lib.Graph().previewTrees(doc), trees = {};
 		names.forEach(function (n) { trees[n] = all[n]; });
 		return { doc : doc, names : names, shelf : shelfSupport.shelfOf(trees, names, doc.view.shelf, options) };
 	};
-	it('on the pottery\'s first 12 pots as one shelf, each pot framed alone differs from its built part on at most 1 % of its pixels, all within 2 px of an edge @slow', async function () {
-		// (on SwiftShader: the shelf's program about 65 s to build, then about 40 s a pot, its built part made at 0.001 mm)
-		this.timeout(budget(120000 + SHELF_FEW * 80000));
+	it('on a shelf of ' + (SHELF_POTS ? 'three' : 'all 73') + ' pots, each pot framed alone differs from its built part on at most 1 % of its pixels, all within 2 px of an edge @slow', async function () {
+		// (on SwiftShader: the program of three pots, then about 40 s a pot, its built part made at 0.001 mm)
 		var f = shelfFew({ maxVectors : vectors - OWN, dataTexture : true }), plan = f.shelf.plan;
+		this.timeout(budget(120000 + f.names.length * 80000));
 		var u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
 		u.drawn.should.be.true('the shelf\'s program is compiled and drawn');
-		console.log('      the shelf of ' + SHELF_FEW + ': ' + (plan.islands || []).length + ' islands, ' + (plan.texture ? 'its numbers in a data texture' : 'its numbers in uniforms') + ', ' + plan.glsl.length + ' characters of GLSL; on the canvas '
+		console.log('      the shelf of ' + f.names.length + ': ' + (plan.islands || []).length + ' islands, ' + (plan.texture ? 'its numbers in a data texture' : 'its numbers in uniforms') + ', ' + plan.glsl.length + ' characters of GLSL; on the canvas '
 			+ u.drawnMs.toFixed(0) + ' ms after the plan, on ' + device);
 		for (var k = 0; k < f.names.length; k++) {
 			var name = f.names[k], m = f.shelf.layout.move[name], leaf = f.shelf.piece.indexOf(k);
@@ -553,7 +554,12 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		}
 	});
 
+	// The same three pots framed whole (cameraFor over the shelf's box, 640 x 480, SwiftShader): the pots covered 8,228
+	// pixels when measured (the log line prints it); SHELF_COVERED, 95 % of that, keeps the equality below read on the
+	// pots and fails when a change of the camera or the layout leaves the frame mostly background.
+	var SHELF_COVERED = 7800;
 	it('the shelf\'s numbers read from a data texture give the picture they give from uniforms, pixel for pixel @slow', async function () {
+		this.timeout(budget(300000));
 		var a = shelfFew({ maxVectors : 1e6 }).shelf.plan, b = shelfFew({ maxVectors : 64, dataTexture : true }).shelf.plan;
 		should(a.texture).not.be.true();
 		b.texture.should.be.true();
@@ -569,13 +575,13 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 			if (shots[0].data[4 * i + 3] > 0) covered++;
 			for (var c = 0; c < 4; c++) if (shots[0].data[4 * i + c] != shots[1].data[4 * i + c]) { differ++; break; }
 		}
-		console.log('      the shelf of ' + SHELF_FEW + ' from uniforms and from a texture: ' + covered + ' pixels covered, ' + differ + ' differ');
-		// (the whole shelf of 12 in one 640 x 480 frame: about 15,000 pixels of pots)
-		covered.should.be.above(10000);
+		console.log('      the shelf of three from uniforms and from a texture: ' + covered + ' pixels covered, ' + differ + ' differ');
+		covered.should.be.above(SHELF_COVERED);
 		differ.should.equal(0);
 	});
 
-	it('each pot\'s volume by 480 x 480 rays on the GPU over its island\'s box is within 0.2 % of Pappus\'s theorem on its meridian, on the shelf of 12 @slow', async function () {
+	it('each pot\'s volume by 480 x 480 rays on the GPU over its own island is within 0.2 % of Pappus\'s theorem on its meridian, on the shelf of three @slow', async function () {
+		this.timeout(budget(300000));
 		var f = shelfFew({ maxVectors : vectors - OWN, dataTexture : true }), plan = f.shelf.plan;
 		var r = await page.value('window.rays.volumes(' + JSON.stringify(rawOf(plan)) + ',' + VOLUME_N + ',' + JSON.stringify(plan.islands.map(function (g) { return g.box; })) + ')');
 		var worst = 0;

@@ -35,6 +35,8 @@ export interface RayData {
      * `RAY_DATA_WIDTH` = 1024 texels a row) rather than the two uniform arrays: a shelf past the uniforms (#650 slice 6).
      */
     texture? : boolean;
+    /** With `texture`: the texels a row of that texture holds, as the plan's GLSL reads it (nurbs-ts `RayPlan.dataWidth`). */
+    dataWidth? : number;
     /** On a shelf, the piece (its output's name) each leaf is of: the pick names the piece (`RaysAdapter`). */
     pieces? : ReadonlyArray<string>;
 }
@@ -122,8 +124,9 @@ export interface RayView {
      * known, and a sum without it would be too small). (The jitter: PCG's output function, M. E. O'Neill, "PCG: A family of
      * simple fast space-efficient statistically good algorithms for random number generation", HMC-CS-2014-0905, 2014.)
      */
-    volume( n : number, box? : RayBox ) : Promise<RayVolume | null>;
-    // (`box`: a shelf's piece, its island's box, #650 slice 6: the grid spans it and each ray's length stops at its top)
+    volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null>;
+    // (`box` and `island`: on a shelf, an island's box and index, #650 slice 6: the grid spans the box and each ray's
+    // length counts that island alone)
     /** What the ray through these coordinates (CSS pixels from the canvas's top left) meets first, or null for nothing. */
     pick( x : number, y : number ) : RayPick | null;
     /**
@@ -220,7 +223,7 @@ ${glsl}
 uniform vec3 uVolMin;
 uniform vec3 uVolMax;
 uniform float uVolN;
-void main() {
+${glsl.includes( "#define RAY_ISLANDS" ) ? "uniform int uVolIsland;\n" : ""}void main() {
     // one ray per cell of an n x n grid over the box, upward from under it; the length inside, in mm. Each ray at a place
     // of its cell drawn from the cell's index by an integer hash, exact on every GPU (a sine's precision is the driver's:
     // a sine-based jitter would put the rays elsewhere on another machine)
@@ -232,11 +235,7 @@ void main() {
     vec2 jitter = vec2( float( hx >> 8u ), float( hy >> 8u ) ) / 16777216.0;
     vec2 xy = mix( uVolMin.xy, uVolMax.xy, (floor( gl_FragCoord.xy ) + jitter) / uVolN );
     // (green: 1 when the ray's crossings outran its plan's windows, its length then unknown)
-#ifdef RAY_ISLANDS
-    // a shelf: the length counted up to the box's top, so that a piece's volume never takes the pieces above it (#650 slice 6)
-    gLengthEnd = uVolMax.z - uVolMin.z + ${VOLUME_BELOW};
-#endif
-    float len = rayLength( vec3( xy, uVolMin.z - ${VOLUME_BELOW} ), vec3( 0.0, 0.0, 1.0 ) );
+${glsl.includes( "#define RAY_ISLANDS" ) ? "    // a shelf: one piece's volume counts its own island alone (-1: every island) (#650 slice 6)\n    gLengthIsland = uVolIsland;\n" : ""}    float len = rayLength( vec3( xy, uVolMin.z - ${VOLUME_BELOW} ), vec3( 0.0, 0.0, 1.0 ) );
     outColor = vec4( len, gOver ? 1.0 : 0.0, 0.0, 1.0 );
 }
 `;
@@ -245,6 +244,13 @@ void main() {
 // `main` becomes `rayLit`, the lighting of one hit): the view's uniforms, the plan, the looks, the camera's rays, and the
 // hit three's lighting reads in place of a rasterised fragment's (`vViewPosition`, the normal, the look's colour,
 // roughness, metalness and glaze).
+// where a hit's paint is placed: the part's box (slice 5's lines, so that a part's shader is the same text), or on a shelf
+// each leaf's own box, its piece's, from the looks' texture (#650 slice 6)
+const PART_PAINT_BOX = `        float h = ( rayP.z - uLookBox.z ) / max( uLookBox.w - uLookBox.z, 1e-6 );
+        float a = atan( rayP.y - uLookBox.y, rayP.x - uLookBox.x ) / 6.2831853 + 0.5;`;
+const SHELF_PAINT_BOX = `        vec4 own = lookRow( rayLeaf, ${String( LOOK_BOX_ROW )} ), lb = own.w > own.z ? own : uLookBox;
+        float h = ( rayP.z - lb.z ) / max( lb.w - lb.z, 1e-6 );
+        float a = atan( rayP.y - lb.y, rayP.x - lb.x ) / 6.2831853 + 0.5;`;
 const rayDeclarations = ( glsl : string ) => `
 uniform int uOutput;
 uniform vec3 uBackground;
@@ -323,9 +329,7 @@ void rayLook( inout vec3 colour ) {
     if (s >= 0) {
         vec4 m = lookRow( s, 2 ), q = lookRow( s, 3 );
         if (m.a > 0.5) { colour = m.rgb; gLookRough = q.x; gLookMetal = q.y; gLookCoat = q.z; }
-        vec4 own = lookRow( rayLeaf, ${String( LOOK_BOX_ROW )} ), lb = own.w > own.z ? own : uLookBox;
-        float h = ( rayP.z - lb.z ) / max( lb.w - lb.z, 1e-6 );
-        float a = atan( rayP.y - lb.y, rayP.x - lb.x ) / 6.2831853 + 0.5;
+${glsl.includes( "#define RAY_ISLANDS" ) ? SHELF_PAINT_BOX : PART_PAINT_BOX}
         colour = lookGrain( colour, rayP, q.w );
         int layers = int( lookRow( s, 4 ).x + 0.5 );
         for (int i = 0; i < ${String( LOOK_LAYERS )}; i++) {
@@ -515,17 +519,19 @@ function rayFragment( three : string, glsl : string ) : string {
 /** The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles. */
 interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uPreviewData : { value : THREE.DataTexture | null } }
 
-// the texels a row of a plan's data texture holds (nurbs-ts RAY_DATA_WIDTH, which the plan's GLSL reads it by)
-const RAY_DATA_WIDTH = 1024;
-// a plan's numbers as a float texture (`RayData.texture`): rows, then values, a vec4 a texel, RAY_DATA_WIDTH a row
+// a plan's numbers as a float texture (`RayData.texture`): rows, then values, a vec4 a texel, `dataWidth` a row (the
+// plan's, never a copy of its constant here)
 function dataTexture( data : RayData ) : THREE.DataTexture {
-    const n = (data.rows.length + data.values.length) / 4, h = Math.max( 1, Math.ceil( n / RAY_DATA_WIDTH ) );
-    const px = new Float32Array( 4 * RAY_DATA_WIDTH * h );
+    const width = data.dataWidth;
+    if (width == null || !(width > 0)) throw new Error( "RayView: a plan read from a texture gives no dataWidth" );
+    const n = (data.rows.length + data.values.length) / 4, h = Math.max( 1, Math.ceil( n / width ) );
+    const px = new Float32Array( 4 * width * h );
     px.set( data.rows, 0 );
     px.set( data.values, data.rows.length );
-    const t = new THREE.DataTexture( px, RAY_DATA_WIDTH, h, THREE.RGBAFormat, THREE.FloatType );
+    const t = new THREE.DataTexture( px, width, h, THREE.RGBAFormat, THREE.FloatType );
     t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
     t.needsUpdate = true;
+    t.userData.of = data;
     return t;
 }
 // a program's own numbers for a plan (its texture made when the plan reads one)
@@ -699,14 +705,16 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         shown = p;
         scene.add( p.mesh );
     };
+    // (a texture is made again only for new numbers: a shelf's volumes, one per piece, reuse the shown one's)
     const setOwn = ( o : Own, data : RayData ) => {
         o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values;
+        if (o.uPreviewData.value != null && o.uPreviewData.value.userData.of === data) return;
         o.uPreviewData.value?.dispose();
         o.uPreviewData.value = data.texture === true ? dataTexture( data ) : null;
     };
     // the volume's program (`volume`): its plan's key, its numbers and the box, and whether it compiled and linked; the
     // latest plan given; the float target the grid's lengths are drawn to
-    const box = { uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 } };
+    const box = { uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 }, uVolIsland : { value : -1 } };
     let volumeProgram : { key : string, mesh : THREE.Mesh, material : THREE.RawShaderMaterial, own : Own, ready : Promise<boolean> } | null = null;
     let latestData : RayData | null = null;
     // the volume's float targets, by grid size (`volume`)
@@ -836,7 +844,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
-        async volume( n, over ) {
+        async volume( n, over, island ) {
             const data = latestData;
             if ((over ?? data?.bounds) == null || data == null || failure != null || renderer.extensions.get( "EXT_color_buffer_float" ) == null) return null;
             const v = volumeOf( data );
@@ -854,6 +862,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             box.uVolMin.value.set( b.min[0], b.min[1], b.min[2] );
             box.uVolMax.value.set( b.max[0], b.max[1], b.max[2] );
             box.uVolN.value = n;
+            box.uVolIsland.value = island ?? -1;
             const alone = new THREE.Scene();
             alone.add( v.mesh );
             renderer.setRenderTarget( volumeTarget );

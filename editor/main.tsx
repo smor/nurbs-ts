@@ -197,8 +197,8 @@ let raysFeed : RaysFeed | null = null, raysDragging = false;
 // the volume by rays of the part the rays draw (editor/rays.ts `RaysFeed`), for the readout (#650, slice 4)
 let raysMeasureListener : ( m : RaysMeasure | null ) => void = () => {};
 // each shelf piece's volume by rays (mm³, by output), told to the piece's card (#650 slice 6)
-let shelfVolumesListener : ( v : { readonly [output : string] : number } ) => void = () => {};
-let shelfVolumes : { readonly [output : string] : number } = {};
+let shelfVolumesListener : ( v : { readonly [output : string] : number | string } ) => void = () => {};
+let shelfVolumes : { readonly [output : string] : number | string } = {};
 let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
 const typicalMs = () => pacing.typical();
 // what each evaluation was of, to offer the last buildable state back
@@ -746,11 +746,6 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         feed.shelfFrom( shelfTrees, {
             dress : output => { const p = three.current?.pieces.get( output )?.scenePart; return p == null ? null : { looks : p.looks ?? null, box : positionsBox( drawPartOf( p ).vertices.position ) }; },
             onVolumes : v => { shelfVolumes = v; shelfVolumesListener( v ); },
-            // how long the preview worker took for every output's tree, on the rays canvas (read by tools/exact-view/shelf.cjs)
-            onTrees : ms => {
-                const c = document.querySelector( ".rays-view" );
-                if (c instanceof HTMLElement) { c.dataset.treesMs = ms.toFixed( 2 ); c.dataset.treesSeq = String( Number( c.dataset.treesSeq ?? 0 ) + 1 ); }
-            },
         } );
         // the adapter the overlay asks (its camera and projection are the drawing's for both; its pick is the active one's)
         let active : ViewAdapter = adapter;
@@ -942,7 +937,8 @@ function PieceCard( { name, x, y } : { name : string, x : number, y : number } )
     const v = volumes[name];
     return <div className="piece-card" style={{ left : x + 14, top : y + 14 }} role="tooltip">
         <b>{name}</b>
-        {v != null && <p className="rays-volume small">By rays: {(v / 1000).toFixed( 2 )} cm³</p>}
+        {typeof v == "number" && <p className="rays-volume small">By rays: {(v / 1000).toFixed( 2 )} cm³</p>}
+        {typeof v == "string" && <p className="rays-volume small muted">By rays: {v}</p>}
         {it != null && <dl>{FIELDS.filter( ([k]) => it[k] != null && it[k] !== "" ).map( ([k, label]) => <div key={k}><dt>{label}</dt><dd>{String( it[k] )}</dd></div> )}</dl>}
     </div>;
 }

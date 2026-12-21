@@ -51,8 +51,10 @@ var fakeRays = function () {
 	// values, a stand-in that tells the parts apart
 	f.moves = []; f.grids = [];
 	f.moving = function (on) { f.moves.push(on); };
-	f.boxes = [];
-	f.volume = function (n, box) { f.grids.push(n); f.boxes.push(box); var p = f.part; return Promise.resolve(p == null || p.unsupported != null ? null : { volume : p.values[4] * 1000 + n }); };
+	f.boxes = []; f.islands = [];
+	f.volume = function (n, box, island) { f.grids.push(n); f.boxes.push(box); f.islands.push(island); var p = f.part;
+		// (a shelf's island: a stand-in volume that tells the islands apart)
+		if (box != null && p != null && p.unsupported == null) return Promise.resolve({ volume : 1000 + island }); return Promise.resolve(p == null || p.unsupported != null ? null : { volume : p.values[4] * 1000 + n }); };
 	f.maxVectors = function () { f.asked++; return f.max; };
 	// the looks given (#650, slice 5), each with the part shown when it came
 	f.dressed = [];
@@ -354,5 +356,28 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		await settle();
 		rays.part.unsupported.should.match(/the piece "a" is not drawn by rays \(a sweep along a spline\)/);
 		rays.active.should.equal(true, 'the adapter says it (its fallback), the mesh draws');
+	});
+
+	it('measures a piece of two separate bodies over each of its two islands and tells their sum', async function () {
+		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), h = host();
+		var doc = shelfDoc(40);
+		// "a": two boxes 60 mm apart, one piece of two bodies
+		doc.nodes.a1 = { type : 'primitive/box', in : { width : 10, depth : 20, height : 10 } };
+		doc.nodes.a2 = { type : 'transform/move', in : { of : '@a1', x : 60, y : 0, z : 0 } };
+		doc.nodes.u = { type : 'boolean/union', in : { a : '@a', b : '@a2' } };
+		doc.outputs.a = '@u';
+		feed.shelfFrom(fakeShelf(), h);
+		feed.result({ seq : 1, ok : true, shelf : true }, function () { return { doc : JSON.stringify(doc), output : undefined }; });
+		feed.update(true, true);
+		await settle();
+		should.not.exist(rays.part.unsupported, 'the shelf has a ray plan');
+		rays.part.islands.length.should.equal(4, 'two islands for "a", one each for "b" and "c"');
+		var aIslands = rays.part.islands.map(function (g, i) { return { g : g, i : i }; }).filter(function (x) { return x.g.leaves.every(function (l) { return rays.part.pieces[l] == 'a'; }); });
+		aIslands.length.should.equal(2);
+		var asked = rays.islands.filter(function (i) { return aIslands.some(function (x) { return x.i == i; }); });
+		asked.sort().should.eql(aIslands.map(function (x) { return x.i; }).sort(), 'both of "a"\'s islands measured, each alone');
+		var last = h.volumes[h.volumes.length - 1];
+		last.a.should.equal(2000 + aIslands[0].i + aIslands[1].i, 'the sum of its islands\' volumes');
+		rays.grids.length.should.equal(4, 'four islands measured, once each');
 	});
 });

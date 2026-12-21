@@ -80,7 +80,7 @@ export interface RaysAdapter extends ViewAdapter {
      * The volume of the part given last, by n by n rays (`RayView.volume`), or null when the rays cannot draw it (the mesh
      * stands in for good: a software GPU, an operand they do not cover, a lost context) or cannot measure it.
      */
-    volume( n : number, box? : RayBox ) : Promise<RayVolume | null>;
+    volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null>;
     dispose() : void;
 }
 
@@ -294,10 +294,10 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             dragged = on;
             repaint();
         },
-        volume( n, box ) {
+        volume( n, box, island ) {
             // (also while the part's picture program compiles: the volume waits for a program of its own)
             if (view == null || lost || part == null || "unsupported" in part) return Promise.resolve( null );
-            return view.volume( n, box );
+            return view.volume( n, box, island );
         },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };
