@@ -64,9 +64,12 @@ const MAX_VECTORS = 200;
  * The most crossings of a ray with a part's leaves the shader keeps (four arrays of this length, in the registers of each
  * pixel's thread): a plan's list is the sum of its leaves' most (`Canonical.maxHits`) up to this. When a ray has more
  * (a curved shape's worst case counts every root a segment's polynomial may have: three per segment of an extrusion,
- * which real rays never all meet), the nearest are kept: the point a ray sees is among its first crossings.
+ * which real rays never all meet), the nearest are kept: the point a ray sees is among its first crossings. 32 since
+ * slice 4 (it was 128): the arrays and their sort cost each pixel their length, and the helix tube's picture took 30 ms
+ * of a GPU's time at 128 against 14 at 32; every first point, membership and volume `testRaysCoverage.cjs` and
+ * `testRayShapes.cjs` print was the same at 32 as at 128.
  */
-const RAY_MAX_HITS = 128;
+const RAY_MAX_HITS = 32;
 
 // a value that must be there: a missing one is a fault of the caller's data, and is said
 function need<T>( x : T | undefined ) : T {

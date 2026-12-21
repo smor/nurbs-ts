@@ -264,7 +264,7 @@ direction. Sketched extrusions (`profile/extrude`, the `extrude` feature) and th
 `Catalog.describe( name, values )` gives an entry's `BrepOrigin` (a prism's pieces and height, a pyramid's or a
 polyhedron's polygons, a box), derived from the same declaration as its build, and builds no face. Every prism,
 section, pyramid, frustum, antiprism, bipyramid, wedge and the 33 polyhedra are covered
-(`testRayShapes.cjs`, 500 rays each). A ray keeps its 128 nearest crossings (`RAY_MAX_HITS`): a part with more is
+(`testRayShapes.cjs`, 500 rays each). A ray keeps its 32 nearest crossings (`RAY_MAX_HITS`, 128 before slice 4; the same first points): a part with more is
 still drawn, since the point a ray sees is among its first. Where faces of two operands coincide at the point a ray
 enters the part, the point is named after the earlier operand (among those whose normal does not vanish). This is a
 heuristic, measured on these parts: it names every first point of the TV support's façade and support and of the six
@@ -312,11 +312,15 @@ crossings, first points, volumes) nor the pixels `testRayDraw.cjs` counts. A cro
 "tube", "start cap", "end cap". The pipe is the ideal one; the built pipe is a swept surface fitted to it within
 Sweep's 1e-3 mm. Limits: the volume is pi r^2 L only while the rail's radius of curvature stays above r (a rail that
 bends tighter folds the pipe into itself, and the formula's pipe is the union of the disks, not the kernel's surface);
-the march costs about 0.3 to 2.7 ms a ray in the TypeScript twin on the samples, and on Metal the helix tube and the vine
-column take 110 to 180 ms a frame (each step searches the rail's foot). That is about 5 times the spike's bar (about
-35 ms from a slider's input to the new picture on the vine column), so the rays are not yet the default for these parts:
-they are drawn by rays only under the View menu's Rays. Slice 4 (instant drag) and slice 7 (Auto picks rays only for the
-parts that meet the bar) are the slices that bring them under it.
+the march costs about 0.3 to 2.7 ms a ray in the TypeScript twin on the samples. Slice 3's march took 110 to 180 ms a
+frame on Metal on the helix tube and the vine column; with slice 4's levers (the segments listed, false position, the
+warm start, 32 crossings kept), from a slider's input to the new picture by rays during a drag, at 1280 x 800 and
+device scale 2 on an M5 under Metal (`tools/exact-view/latency.cjs`, medians of two passes, measured by hand on
+2026-12-21, not a gate): the vine column 26 to 27 ms (the spike 18 to 27), the helix tube 40 to 41 ms (the spike 18),
+the fern sprout 29 ms (the spike 32), and the EIA2 krater 36 ms (the spike 33), within the bar of about 35 ms for the
+vine column and 45 ms for the krater. The helix tube is the slowest: its picture takes 14 ms of the GPU's time a value,
+as the spike's, and the rest is the preview engine's round trip and the volume by rays at each value. Slice 7 (Auto
+picks rays only for the parts that meet the bar) decides where the rays are the default.
 `testRayShapes.cjs` holds the five sample pipes and two of its own (straight, and bent through four points) to the
 built pipe: membership outside 1e-3 mm of its boundary, every crossing flipping the membership, the first point within
 0.05 mm on the face of that name, and the volume within 0.2 % of pi r^2 L; `testRayDraw.cjs` draws the art nouveau vase
@@ -388,7 +392,7 @@ pieces ("base.+z#2") is named without its piece; a camera inside the part sees n
 thinner than the hair left between two operands (a cut 0.01 mm short of a face, seen from 1,000 mm) is taken as their
 shared face, as float32 cannot tell it from one (the same plate is drawn from 100 mm); a part's numbers must fit
 the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
-keeps the nearest 128 crossings of its operands (`RAY_MAX_HITS`), and a part with more is still drawn; sweeps have no formula yet (slice 3 drew extrusions,
+keeps the nearest 32 crossings of its operands (`RAY_MAX_HITS`), and a part with more is still drawn; sweeps have no formula yet (slice 3 drew extrusions,
 revolutions, polyhedra, sketches and pipes). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
 the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
 (no watchdog on the first picture's time yet).
