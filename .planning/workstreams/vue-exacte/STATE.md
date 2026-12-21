@@ -103,7 +103,9 @@ Resumed 2026-12-21: main (5feed14e) merged in, no conflict; B2's docs, B3 (compi
 RAY_CURVATURE, compiled only for Curvature) and the three notes done (05-SUMMARY.md, "Review fixes"). Then both slowdowns
 traced (05-SUMMARY.md, "The two slowdowns, traced"): the krater's drag is even with slice 4 again (34.1 / 35.0 against
 35.0 / 34.2 ms), its picture alone still 0.3-0.6 ms slower (three's lighting); the helix tube's first picture 0.07-0.24 s
-slower (the same lighting's code); both a question for the owner. Next: the reviewer's second look at B1-B4, then the gate. The history below is from the pause.
+slower (the same lighting's code); both a question for the owner. Re-review: B1-B4 confirmed fixed; the SVG frieze lost under a refused atlas fixed with
+a spec, and notes a-e done (05-SUMMARY.md, "Re-review fixes"). The owner's decision, 2026-12-21 (#650): keep three's
+physical lighting; the two costs are tracked in #688. Next: the gate, then the PR. Next: the reviewer's second look at B1-B4, then the gate. The history below is from the pause.
 
 ### At the pause
 

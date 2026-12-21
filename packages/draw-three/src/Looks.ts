@@ -52,7 +52,8 @@ type Style = LookStyle;
  * @param kinds the motif numbers drawn, or null for all
  */
 export function lookFunctions( kinds : ReadonlySet<number> | null ) : string {
-    const has = ( k : number ) => kinds == null || kinds.has( k );
+    // (the plain band, 0, always: an SVG whose atlas has no canvas, and a layer of no motif, are drawn as one)
+    const has = ( k : number ) => kinds == null || k == 0 || kinds.has( k );
     const svg = kinds == null || [...kinds].some( k => k > MOTIF_NONE );
     const organic = [7, 8, 9, 10].some( has );
     return /* glsl */`

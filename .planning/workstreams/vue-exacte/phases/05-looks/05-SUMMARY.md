@@ -61,8 +61,9 @@ two passes, 2026-12-21.
 | Fern sprout | a 40 to 50 | 28.5 / 28.7 | 25.6 / 25.9 | 21-25 / 15-27 ms |
 | Helix tube | H 70 to 90 | 42.3 / 41.6 | 29.3 / 30.2 | 14-15 / 14-17 ms |
 
-No part is slower. The GPU's draw is the same (the lit program costs no more per frame than slice 4's). The helix's
-drop is in the round trip, not the picture; it was not traced further. Not measured: the krater (its sample has no
+On these three parts no drag was slower against slice 4's local tip, and their GPU draws read alike at this whole-ms
+precision; the helix's drop is in the round trip, not the picture, and was not traced further. (Measured later and more
+finely, below: the krater's drag was slower, and the lit program's draw costs 0.3 to 0.6 ms more on the krater.) Not measured: the krater (its sample has no
 number node for the section's height; slice 4 used a document of its own that is not in the repository) and the first
 program's compile time on Metal.
 
@@ -161,8 +162,32 @@ The krater's shaded draw alone (replayed, median of 40): 17.6 / 17.6 / 17.5 ms a
 19.6 / 19.5 / 19.6 against 19.1 / 19.0 / 19.0 with idle between draws, 31.7 / 31.1 / 31.2 against 30.4 / 30.7 / 30.8 at
 rest (full size).
 
-**Still slower, for the owner:** the krater's drag latency is even (within the runs' spread), but its picture alone is
+**The owner's decision, 2026-12-21 (#650):** keep three's physical lighting. The two costs below are not accepted: they
+are tracked in #688, to be won back.
+
+**Still slower (#688):** the krater's drag latency is even (within the runs' spread), but its picture alone is
 0.3 to 0.6 ms slower to draw (2 to 3 %): three's physical lighting of each pixel, which slice 4 did not do (it shaded
 flat) and which the looks need to match the mesh view. The helix tube's first picture is 0.07 to 0.24 s slower (2 to 9 %):
 the same lighting's code. Taking the lighting away brings both back; keeping it is what makes the rays look like the mesh.
 The one lever found that would buy it back (the loop of traces) costs more on every drag.
+
+## Re-review fixes (2026-12-21)
+
+- **Blocking: an SVG frieze vanished from the rays when the atlas canvas was refused.** Such a frieze is a plain band (0)
+  in the looks' texture, but the program's features held only the SVG marker, so the band's line was not compiled and the
+  frieze covered nothing. Now every motif number the texture holds is among the features (the SVG cells as one), and the
+  band's line is always compiled. The texture and the features moved to `RayLooks.ts` (no WebGL), so that a spec reads
+  them in Node: "every look a part wears is among what its ray program is compiled for, also when the SVG atlas has no
+  canvas" (63 layers: each motif alone and all of them on one face, on an atlas that failed, one that draws, one still
+  drawing; it fails on the code before the fix).
+- `SAME_HIT` also asks the edge ray's normal to be within 2 degrees of the centre's (`SAME_NORMAL`), so a grazing
+  silhouette, a fold or a crease within one face is lit on its own.
+- Each program keeps its own looks' texture: while a program for new looks' features compiles, the one drawn keeps the
+  texture it was compiled for, so the picture before really is the one before; a program compiled for the same features
+  takes the new texture at once. Textures no program reads are disposed (`collect`).
+- Looks that change the features compile the program again once the task that gave them is over, and the editor gives a
+  result's looks before its plan (`RaysFeed`): one compile per result, not a throw-away one first.
+
+**For the check page:** switching to Curvature now compiles the plan's program with its probes; the picture before stays
+(in the shading before) until it is drawn: about 4 s on the helix tube and 11 to 12 s on the vine column, measured with the probes always compiled. Switching between Studio and Zebra compiles
+nothing.

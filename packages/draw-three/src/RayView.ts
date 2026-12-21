@@ -10,9 +10,9 @@
 // Limits: docs/architecture.md, "View adapters and the overlay layer (#650)".
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { LOOK_LAYERS, LOOK_NO_SVG, MOTIF_NONE, layerKind, lookFunctions, lookStyles } from "./Looks.js";
-import { SVG_GLSL, createSvgAtlas, svgsOf } from "./SvgMotifs.js";
-import type { SvgAtlas } from "./SvgMotifs.js";
+import { LOOK_ROWS, PLAIN_FEATURES, featureDefines, featureKey, lookData, lookGlsl } from "./RayLooks.js";
+import type { LookFeatures } from "./RayLooks.js";
+import { createSvgAtlas, svgsOf } from "./SvgMotifs.js";
 import type { PreviewCamera, PreviewOutput } from "./Preview.js";
 import type { DrawImage, DrawLook, DrawMaterial } from "./Types.js";
 
@@ -196,18 +196,17 @@ const HIGHLIGHT = "vec3( 1.25, 0.78, 0.45 )";
 const PLAIN_ROUGHNESS = 0.45, PLAIN_METALNESS = 0.15;
 // the clear coat's roughness, as the looks' materials' (Looks.ts)
 const COAT_ROUGHNESS = 0.08;
-// the looks' texture (`lookData`): a row of each leaf's first face and face count, a row of each face's style plus one (0:
-// none), then a column per style: its material's colour (linear, alpha 1 when it has a material), its roughness,
-// metalness, glaze and grain, its number of paint layers, and two rows per layer (colour and motif; from, to, repeats)
-const LOOK_ROWS = 5 + 2 * LOOK_LAYERS;
 // where an edge is: the leaf, face or relative depth changes across the pixel's 2 x 2 neighbourhood by more than this
 const EDGE_DEPTH = "0.02";
 // the least depth the relative change is divided by, in mm (a hit nearer the eye than this is not told apart)
 const EDGE_NEAR = "1e-3";
-// an edge ray on the centre's leaf and face whose depth differs from the centre's by at most this share takes the centre's
-// light (the same stretch of surface, the normal turned by less than a pixel's worth); half the edge test's share, so that
-// a face seen twice across a depth edge is lit at each place
+// an edge ray on the centre's leaf and face whose depth differs from the centre's by at most this share, and whose normal
+// (turned to the eye) is within SAME_NORMAL of the centre's, takes the centre's light: the same stretch of surface. The
+// share is half the edge test's, so that a face seen twice across a depth edge is lit at each place
 const SAME_HIT = "0.01";
+// the least cosine between such a ray's normal and the centre's: cos 2 degrees. Past it (a grazing silhouette, a fold or a
+// crease within one face) the ray is lit on its own
+const SAME_NORMAL = "0.99939";
 // a ray whose direction rises or falls less than this (a unit vector's z) is taken as level: it meets no ground
 const GRID_LEVEL = "1e-9";
 
@@ -273,8 +272,7 @@ uniform int uShade;
 uniform float uStripes;
 uniform float uCurvatureScale;
 ${glsl}
-${f.kinds.some( k => k > MOTIF_NONE ) ? SVG_GLSL : LOOK_NO_SVG}
-${f.looked ? lookFunctions( new Set( f.kinds ) ) : ""}
+${lookGlsl( f )}
 // the camera's ray through a point of the canvas, in device pixels
 void rayAt( vec2 px, out vec3 o, out vec3 d ) {
     vec2 ndc = px / uViewport * 2.0 - 1.0;
@@ -491,9 +489,10 @@ void main() {
             else if (i == 3) { gT = t3; gN = n3; k = k3; sub = RAY_SUB3; }
             else if (i == 4) { gT = t4; gN = n4; k = k4; sub = RAY_SUB4; }
             if (gT >= RAY_MISS) { col += vec4( uBackground, 1.0 ); continue; }
-            // an edge ray on the centre's face, about as far: the centre's light (the normal turns by less than a pixel's
-            // worth there; lit again, it cost the krater's picture 0.2 ms on Metal, its edges being mostly the band's)
-            if (i > 0 && k == cLeaf * 256 + cFace && cT < RAY_MISS && abs( gT - cT ) <= ${SAME_HIT} * cT) { col += lit0; continue; }
+            // an edge ray on the centre's face, about as far, its normal within 2 degrees of the centre's: the centre's light
+            // (SAME_HIT, SAME_NORMAL; lit again, it cost the krater's picture 0.2 ms on Metal)
+            if (i > 0 && k == cLeaf * 256 + cFace && cT < RAY_MISS && abs( gT - cT ) <= ${SAME_HIT} * cT
+                && dot( faceforward( normalize( gN ), d, gN ), faceforward( normalize( cN ), d, cN ) ) >= ${SAME_NORMAL}) { col += lit0; continue; }
             gLeaf = k >> 8; gFace = k & 255;
             // (its origin and direction made again, not kept across the traces)
             rayAt( gl_FragCoord.xy + sub, o, d );
@@ -552,61 +551,12 @@ function rayFragment( three : string, glsl : string, curvature : boolean, featur
     return f + RAY_MAIN;
 }
 
-/** The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles. */
-interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array } }
-interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean }
-
 /**
- * What the looks of a plan's faces use, which the ray program is compiled for (#650, slice 5): any look at all, a glaze
- * (three's clear coat), a grain, the most paint layers a face wears, and the motif numbers drawn (any past `MOTIF_NONE`
- * meaning SVG motifs). A part that wears none of these compiles none of their code, and the program is drawn no slower
- * than slice 4's plain one where its looks are plain; a look that adds one compiles the program again, in the background.
+ * The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles; and its
+ * looks' texture, so that the one drawn keeps the looks it was compiled for while a program for other looks compiles.
  */
-interface LookFeatures { looked : boolean; coat : boolean; grain : boolean; layers : number; kinds : Array<number> }
-const PLAIN_FEATURES : LookFeatures = { looked : false, coat : false, grain : false, layers : 0, kinds : [] };
-// the features as a program's key, and as its defines
-const featureKey = ( f : LookFeatures ) : string => f.looked ? ` looks ${f.coat ? "c" : ""}${f.grain ? "g" : ""}${String( f.layers )} ${f.kinds.join( "," )}` : "";
-const featureDefines = ( f : LookFeatures ) : string => (f.looked ? "#define RAY_LOOKS\n" : "") + (f.grain ? "#define RAY_GRAIN\n" : "") + `#define RAY_LAYERS ${String( f.layers )}\n`;
-
-/**
- * The looks' texture for a plan's faces (`LOOK_ROWS` rows; see there), its width, and what its looks use.
- * Colours are linear, as three's materials take a CSS colour (`THREE.Color`).
- */
-function lookData( faces : ReadonlyArray<ReadonlyArray<string>>, looks : ReadonlyArray<DrawLook>, plain : DrawMaterial, svg : SvgAtlas ) : { data : Float32Array, width : number, features : LookFeatures } {
-    const { styles, of } = lookStyles( faces, looks );
-    const total = faces.reduce( ( n, f ) => n + f.length, 0 ), width = Math.max( 1, faces.length, total, styles.length );
-    const data = new Float32Array( 4 * width * LOOK_ROWS );
-    const put = ( column : number, row : number, v : ArrayLike<number> ) => { for (let k = 0; k < v.length; k++) data[4 * (row * width + column) + k] = v[k] ?? 0; };
-    let first = 0;
-    of.forEach( ( fs, leaf ) => {
-        put( leaf, 0, [first, fs.length] );
-        fs.forEach( ( st, f ) => { put( first + f, 1, [st + 1] ); } );
-        first += fs.length;
-    } );
-    const colour = ( c : number | string | undefined, or : string ) => { const k = new THREE.Color( String( c ?? or ) ); return [k.r, k.g, k.b]; };
-    const f : LookFeatures = { looked : styles.length > 0, coat : false, grain : false, layers : 0, kinds : [] }, kinds = new Set<number>();
-    styles.forEach( ( st, i ) => {
-        const v = st.material;
-        if (v != null) {
-            if (Number( v.clearcoat ?? 0 ) > 0) f.coat = true;
-            if (Number( v.grain ?? 0 ) > 0) f.grain = true;
-            put( i, 2, [...colour( v.color, plain.color ), 1] );
-            put( i, 3, [Number( v.roughness ?? plain.roughness ), Number( v.metalness ?? plain.metalness ), Number( v.clearcoat ?? 0 ), Number( v.grain ?? 0 )] );
-        }
-        const layers = st.paint.slice( -LOOK_LAYERS );
-        put( i, 4, [layers.length] );
-        f.layers = Math.max( f.layers, layers.length );
-        layers.forEach( ( l, k ) => {
-            const kind = layerKind( l, svg );
-            // (an SVG motif is compiled in whether or not its cell is drawn yet: its number may change, not its kind)
-            kinds.add( l.kind != "band" && String( l.values.motif ) == "svg" ? MOTIF_NONE + 1 : kind );
-            put( i, 5 + 2 * k, [...colour( l.values.color, "#000000" ), kind] );
-            put( i, 6 + 2 * k, [Number( l.values.from ?? 0 ), Number( l.values.to ?? 0 ), Math.max( 1, Math.round( Number( l.values.count ?? 1 ) ) )] );
-        } );
-    } );
-    f.kinds = [...kinds].sort( ( a, b ) => a - b );
-    return { data, width, features : f };
-}
+interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uLooks : { value : THREE.Texture | null }; uLooked : { value : number } }
+interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean; looksKey : string }
 
 /**
  * Creates a ray view on a canvas (WebGL 2): the part drawn from its operands' formulas by one ray per pixel, with no mesh.
@@ -642,7 +592,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         uForward : { value : new THREE.Vector3() }, uRange : { value : new THREE.Vector2( cam.near, cam.far ) }, uViewport : { value : new THREE.Vector2( 1, 1 ) },
         uUnproject : { value : new THREE.Matrix4() }, uPick : { value : 0 }, uPickNdc : { value : new THREE.Vector2() },
         uHiLeaf : { value : -1 }, uHiFace : { value : -1 }, uGrid : { value : options.grid ? 1 : 0 },
-        uLooks : { value : null as THREE.Texture | null }, uLooked : { value : 0 }, uLookBox : { value : new THREE.Vector4( 0, 0, 0, 1 ) },
+        uLookBox : { value : new THREE.Vector4( 0, 0, 0, 1 ) },
         uShade : { value : 0 }, uStripes : { value : 12 }, uCurvatureScale : { value : 0.1 },
         ...svgAtlas.uniforms,
     };
@@ -652,12 +602,15 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     let lookList : ReadonlyArray<DrawLook> = [], lookBox : RayBox | null = null, lookBounds : RayBox | null = null;
     // what the looks use (`lookData`): the program shown and the next are compiled for them
     let features : LookFeatures = PLAIN_FEATURES;
-    let lookTexture : THREE.DataTexture | null = null, lookFaces : ReadonlyArray<ReadonlyArray<string>> = [], lookFacesKey = "";
+    // the looks' texture made last, whether any face wears a look in it, and every texture made and not yet disposed (a
+    // program keeps the one of its looks until it is let go: `collect`)
+    let lookTexture : THREE.DataTexture | null = null, lookLooked = 0;
+    const lookTextures = new Set<THREE.DataTexture>();
+    let lookFaces : ReadonlyArray<ReadonlyArray<string>> = [], lookFacesKey = "";
     // (the atlas's version the texture's motif numbers were read at)
     let lookVersion = -1, lookWarned = false;
     const relook = ( faces : ReadonlyArray<ReadonlyArray<string>> ) => {
         lookFaces = faces;
-        lookTexture?.dispose();
         lookVersion = svgAtlas.version();
         let t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas );
         // (a texture wider than the device takes, more faces or styles than its largest side: the part is drawn plain, and
@@ -671,8 +624,32 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         lookTexture = new THREE.DataTexture( t.data, t.width, LOOK_ROWS, THREE.RGBAFormat, THREE.FloatType );
         lookTexture.minFilter = THREE.NearestFilter; lookTexture.magFilter = THREE.NearestFilter; lookTexture.generateMipmaps = false;
         lookTexture.needsUpdate = true;
-        shared.uLooks.value = lookTexture;
-        shared.uLooked.value = t.features.looked ? 1 : 0;
+        lookTextures.add( lookTexture );
+        lookLooked = t.features.looked ? 1 : 0;
+        // (the programs compiled for these looks' features read the new texture at once; one compiled for others keeps its
+        // own until the program for these is drawn in its place)
+        const now = featureKey( features );
+        for (const p of [shown, pending?.program]) if (p != null && p.looksKey == now) dressOwn( p.own );
+        collect();
+    };
+    // looks whose features differ from those of the latest plan's program: that program compiled again for them, in the
+    // background, once the task that gave them is over (a new result gives its looks and its plan together: one compile,
+    // not one for the plan with the looks before and another for its own)
+    let refeaturing = false;
+    const refeature = () => {
+        if (refeaturing || latestData == null || latestFeatures == featureKey( features )) return;
+        refeaturing = true;
+        queueMicrotask( () => {
+            refeaturing = false;
+            if (latestData != null && latestFeatures != featureKey( features )) view.update( latestData );
+        } );
+    };
+    // a program's looks: the texture made last
+    const dressOwn = ( o : Own ) => { o.uLooks.value = lookTexture; o.uLooked.value = lookLooked; };
+    // the textures no program reads any longer, and that are not the last made, disposed
+    const collect = () => {
+        const kept = new Set( [lookTexture, shown?.own.uLooks.value, pending?.program.own.uLooks.value] );
+        for (const t of lookTextures) if (!kept.has( t )) { t.dispose(); lookTextures.delete( t ); }
     };
     // the box the paint is placed in, for a plan's bounds: the box given, moved side by side as the bounds moved since
     const placeLooks = ( bounds : RayBox | null ) => {
@@ -704,6 +681,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // the program drawn, and the one compiling for the latest tree (null when the latest tree is the one drawn)
     // the shading chosen (`shading`): Curvature's program is a variant of the plan's
     let shadeNow : RayShading = "studio", shadeBefore : RayShading = "studio";
+    // the features the latest plan's program is compiled for (`featureKey`)
+    let latestFeatures = "";
     let shown : Program | null = null, pending : { program : Program, done : Promise<boolean> } | null = null, latest = "";
     // whether the program shown has been drawn once and finished by the GPU; and the promise of the latest program's, kept
     // until it settles (it is past `pending` while its first picture is being finished)
@@ -722,7 +701,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
 
     const draw = ( output : RayOutput, to : THREE.WebGLRenderTarget | null ) => {
         // (the SVG motifs' numbers changed since the looks' texture was made: made again)
-        if (svgAtlas.version() != lookVersion) relook( lookFaces );
+        if (svgAtlas.version() != lookVersion) { relook( lookFaces ); refeature(); }
         shared.uOutput.value = OUTPUTS.indexOf( output );
         // (Curvature chosen while its program compiles: the program shown has no probes, and keeps the shading before)
         shared.uShade.value = SHADINGS.indexOf( shadeNow == "curvature" && shown != null && !shown.curvature ? shadeBefore : shadeNow );
@@ -759,6 +738,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
         shown = p;
         scene.add( p.mesh );
+        collect();
     };
     const setOwn = ( o : Own, data : RayData ) => { o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values; };
     // the volume's program (`volume`): its plan's key, its numbers and the box, and whether it compiled and linked; the
@@ -771,7 +751,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     const volumeOf = ( data : RayData ) => {
         if (volumeProgram != null && volumeProgram.key == data.key) { setOwn( volumeProgram.own, data ); return volumeProgram; }
         volumeProgram?.material.dispose();
-        const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
+        const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values }, uLooks : { value : null }, uLooked : { value : 0 } };
         const material = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : volumeFragment( data.glsl ),
             uniforms : { ...own, ...box }, depthTest : false, depthWrite : false } );
         const mesh = new THREE.Mesh( geometry, material );
@@ -792,7 +772,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         return v;
     };
 
-    return {
+    const view : RayView = {
         update( data ) {
             // (the program of Curvature is the plan's with its probes: a variant of its own, compiled only once chosen)
             latestData = data;
@@ -802,6 +782,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             // (the program is the plan's, compiled for what its looks use, and with its probes under Curvature)
             const curvature = shadeNow == "curvature", f = features, key = data.key + (curvature ? CURVATURE_KEY : "") + featureKey( f );
             latest = key;
+            latestFeatures = featureKey( f );
             placeLooks( data.bounds ?? null );
             failure = failed.get( key ) ?? null;
             if (failure != null) {
@@ -817,11 +798,11 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             }
             if (pending != null && pending.program.key == key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
             if (pending != null) pending.program.material.dispose();
-            const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
+            const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values }, uLooks : { value : lookTexture }, uLooked : { value : lookLooked } };
             const material = litMaterial( data, own, curvature, f, key );
             const mesh = new THREE.Mesh( geometry, material );
             mesh.frustumCulled = false;
-            const program : Program = { key, mesh, material, own, faces : data.faces, curvature };
+            const program : Program = { key, mesh, material, own, faces : data.faces, curvature, looksKey : featureKey( f ) };
             // compiled in the background (three's compileAsync polls KHR_parallel_shader_compile without waiting on the
             // driver), then drawn once and finished by the GPU before it is said to be drawn
             const alone = new THREE.Scene();
@@ -861,6 +842,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             return "program";
         },
         drawn() {
+            // (looks just given that need another program: it is asked for in a moment, `refeature`; answered for it)
+            if (refeaturing) return Promise.resolve().then( () => view.drawn() );
             if (shown != null && shown.key == latest && shownDrawn) return Promise.resolve( true );
             if (settling == null || settling.key != latest) return Promise.resolve( false );
             return settling.done.then( ok => ok && shown?.key == latest );
@@ -948,7 +931,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
             pending?.program.material.dispose();
             volumeProgram?.material.dispose();
-            shown = null; pending = null; settling = null; shownDrawn = false; latest = ""; volumeProgram = null;
+            shown = null; pending = null; settling = null; shownDrawn = false; latest = ""; latestFeatures = ""; volumeProgram = null;
             // the environment is a render target's picture, which a lost context does not keep (a texture with its data, as
             // the looks', three uploads again): it is drawn again at the next update
             environment?.dispose(); pmrem?.dispose();
@@ -965,11 +948,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             svgAtlas.keep( svgsOf( lookList ) );
             lookBox = box;
             lookBounds = latestData?.bounds ?? null;
-            const before = featureKey( features );
             relook( lookFaces );
             placeLooks( latestData?.bounds ?? null );
-            // (looks that use another feature: the program compiled for them, in the background, the picture before staying)
-            if (featureKey( features ) != before && latestData != null) this.update( latestData );
+            refeature();
         },
         highlight( leaf, face ) { shared.uHiLeaf.value = leaf; shared.uHiFace.value = face; },
         uniformVectors() {
@@ -999,7 +980,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             for (const t of volumeTargets.values()) t.dispose();
             volumeTargets.clear();
             pickTarget.dispose();
-            lookTexture?.dispose();
+            for (const t of lookTextures) t.dispose();
+            lookTextures.clear();
             environment?.dispose();
             pmrem?.dispose();
             renderer.dispose();
@@ -1007,4 +989,5 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             renderer.forceContextLoss();
         },
     };
+    return view;
 }

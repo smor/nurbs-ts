@@ -258,6 +258,51 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 		wears('cavity/cavityShape.wall').paint.should.eql([]);
 	});
 
+	// every motif number the looks' texture holds is compiled into the ray program (#650, slice 5's re-review: an SVG frieze
+	// whose atlas has no canvas is a band, 0, which the program's features left out, so the rays drew nothing there)
+	it('every look a part wears is among what its ray program is compiled for, also when the SVG atlas has no canvas', function () {
+		var out = require('esbuild').buildSync({ entryPoints : [ path.join(ROOT, 'packages', 'draw-three', 'src', 'RayLooks.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+		var R = m.exports, LAYERS = 8, NONE = 99;
+		var MOTIFS = [ 'band', 'meander', 'wave', 'zigzag', 'dots', 'rays', 'checker', 'vine', 'flower', 'feather', 'spiral', 'svg', 'unknown' ];
+		// atlases: one whose canvas was refused (every SVG a plain band, 0), one that draws each SVG in a cell, one that has
+		// not drawn it yet (no cell: covers nothing)
+		var atlases = { failed : { motif : function () { return 0; }, find : function () { return 0; } },
+			drawn : { motif : function () { return 103; }, find : function () { return 103; } },
+			pending : { motif : function () { return NONE; }, find : function () { return NONE; } } };
+		var plain = { color : '#8fa7bf', roughness : 0.45, metalness : 0.15 }, checked = 0;
+		Object.keys(atlases).forEach(function (which) {
+			// each motif alone on a face, then all of them over one face (the last 8 drawn), with a glaze and a grain
+			var cases = MOTIFS.map(function (motif) { return [ motif ]; }).concat([ MOTIFS ]);
+			cases.forEach(function (motifs) {
+				var looks = [ { id : 'ware', kind : 'material', values : { color : '#deb58d', roughness : 0.8, metalness : 0, clearcoat : 0.4, grain : 0.15 }, faces : [ 'body.wall' ] } ];
+				motifs.forEach(function (motif, k) {
+					looks.push(motif == 'band' ? { id : 'b' + k, kind : 'band', values : { color : '#7a3520', from : 0.1, to : 0.2 }, faces : [ 'body.wall' ] }
+						: { id : 'm' + k, kind : 'motif', values : { motif : motif, svg : 'M 10 90 L 50 10 L 90 90 Z', color : '#7a3520', from : 0.3, to : 0.5, count : 6 }, faces : [ 'body.wall' ] });
+				});
+				var t = R.lookData([ [ 'body.wall', 'body.+z' ] ], looks, plain, atlases[which]), f = t.features, glsl = R.lookGlsl(f);
+				f.looked.should.be.true();
+				f.coat.should.be.true(which + ': a glaze compiles the clear coat');
+				f.grain.should.be.true(which + ': a grain compiles the grain');
+				f.layers.should.equal(Math.min(motifs.length, LAYERS));
+				// the motif numbers the texture holds: the style's layers, in rows 5 + 2 k, alpha
+				var rows = 5 + 2 * LAYERS, width = t.width, style = 0, layers = t.data[4 * (4 * width + style)];
+				layers.should.equal(f.layers);
+				for (var k = 0; k < layers; k++) {
+					var kind = Math.round(t.data[4 * ((5 + 2 * k) * width + style) + 3]);
+					if (kind > NONE) glsl.should.match(/return lookSvg\( kind, u, v \)/, which + ': SVG motif ' + kind + ' is compiled');
+					else if (kind < NONE) glsl.should.containEql('if (kind == ' + kind + ')', which + ': motif ' + kind + ' (' + motifs.slice(-LAYERS)[k] + ') is compiled');
+					f.kinds.should.containEql(kind > NONE ? NONE + 1 : kind);
+					checked++;
+				}
+				rows.should.equal(R.LOOK_ROWS);
+			});
+		});
+		console.log('      ' + checked + ' layers on three atlases: every motif number in the texture is compiled');
+		checked.should.be.above(50);
+	});
+
 	it('the SVG atlas has no cap: n cells always fit within the device\'s largest texture, at full size while they can, smaller only past it', function () {
 		var out = require('esbuild').buildSync({ entryPoints : [ path.join(ROOT, 'packages', 'draw-three', 'src', 'SvgMotifs.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 		var m = { exports : {} };
