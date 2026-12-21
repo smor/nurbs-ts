@@ -366,6 +366,11 @@ export class RaysFeed {
      */
     onJudged( listener : () => void ) : void { this.judgedListener = listener; }
 
+    /** Under Auto, whether the part shown was started on rays past the bar, its first drags to decide (`AutoChooser.pending`). */
+    shownPending() : boolean {
+        return this.shownKey != null && this.chooser.pending( this.shownKey );
+    }
+
     /** Under Auto, whether the latency of the part shown holds a drag's measured latency (`AutoChooser.measured`), not only estimates. */
     shownMeasured() : boolean {
         return this.shownKey != null && this.chooser.measured( this.shownKey );

@@ -18,16 +18,17 @@ the editor, 07-03 measured by hand on a real GPU. The gate has not run yet (the 
 A part is its ray plan's program key (its tree's structure; the shelf is one part). **The trial is an estimate that
 gives the starting view:** it is probed 3 times as a drag draws a value (the preview engine's warm round trip for its
 tree, the plan, the GPU's frame offscreen to a fence) plus a 10 ms margin for what a drag adds (the median of the gaps
-measured against `latency.cjs`: 7, 10 and 18 ms); the median at or under 35 ms starts it on rays, else the mesh. **Real
-drags then hold each part on rays to the 35 ms bar:** every drag by rays is timed (a held gesture's values, input to
-fence; a live gesture's values, the result's tree to its picture's fence, plus the margin; the shelf's live edits), and
-once 7 values from the part's last 2 drags are in, their median above 35 ms sends it to the mesh, so one stray drag
-never decides alone. The mesh is final for the page's life, so no hysteresis is needed (#683 cannot make it flap);
-choosing Auto again forgets the verdicts. The limit: a part estimated just under the bar may run up to about 8 ms over
-it until its first 7 drag values are in. A shader failure keeps the mesh; a lost context falls back and retries, twice.
-Previewed values keep the mesh. A single part compiling is drawn from the analysis mesh, with no view mesh asked; the
-shelf gets its view mesh asked once past 1.5 s, while no ray picture of it was drawn. A hidden page waits for the trial;
-a part left "not timed yet" is timed once its program is drawn.
+measured against `latency.cjs`: 7, 10 and 18 ms); the median at or under 35 + 8 ms (`AUTO_TRIAL_BAND_MS`, the spread of
+the gaps above the median, 18 less 10) starts it on rays, else the mesh for good; a part started past 35 is pending, its
+drags to decide, and the menu says so. **Real drags then hold each part on rays to the 35 ms bar:** every drag by rays
+is timed (a held gesture's values, input to fence; a live gesture's values, the result's tree to its picture's fence,
+plus the margin; the shelf's live edits), and once 7 values from the part's last 2 drags are in, their median above 35
+ms sends it to the mesh, so one stray drag never decides alone. The mesh is final for the page's life, so no hysteresis
+is needed (#683 cannot make it flap); choosing Auto again forgets the verdicts. The limit: a part on rays can run up to
+about 16 ms over the bar during its first two drags, until its 7 values are in. A shader failure keeps the mesh; a lost
+context falls back and retries, twice. Previewed values keep the mesh. A single part compiling is drawn from the
+analysis mesh, with no view mesh asked; the shelf gets its view mesh asked once past 1.5 s, while no ray picture of it
+was drawn. A hidden page waits for the trial; a part left "not timed yet" is timed once its program is drawn.
 
 ## The numbers (a recent laptop GPU, 1280 x 800 at scale 2, by hand)
 

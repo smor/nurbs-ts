@@ -96,10 +96,17 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		c.sample('vine', 26).kind.should.equal('trial');
 		c.sample('vine', 27).kind.should.equal('trial');
 		c.sample('vine', 35).kind.should.equal('rays', 'median 27 ms');
-		c.sample('krater', 34); c.sample('krater', 37);
-		var v = c.sample('krater', 36);
-		v.kind.should.equal('mesh', 'median 36 ms, past the bar');
-		v.reason.should.match(/36 ms.*35 ms bar/);
+		c.pending('vine').should.equal(false, 'under the bar: not pending');
+		// within AUTO_TRIAL_BAND_MS past the bar: starts on rays, pending until its drags judge it
+		E.AUTO_TRIAL_BAND_MS.should.equal(8);
+		c.sample('krater', 34); c.sample('krater', 43);
+		c.sample('krater', 40).kind.should.equal('rays', 'median 40 ms, within the band');
+		c.pending('krater').should.equal(true);
+		E.autoWords({ rays : true, ms : 40, pending : true }).should.equal('Drawn by rays, from the exact formulas: about 40 ms (estimated, past the bar: its first drags decide) from a value to the picture here (the bar is 35 ms)');
+		c.sample('far', 34); c.sample('far', 44);
+		var v = c.sample('far', 44);
+		v.kind.should.equal('mesh', 'median 44 ms, past the band');
+		v.reason.should.match(/44 ms.*35 ms bar/);
 		// non-finite or negative latencies are not measures
 		c.sample('x', NaN).kind.should.equal('trial'); c.sample('x', -1); c.sample('x', Infinity);
 		c.judged('x').should.equal(false);
@@ -353,7 +360,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 			}
 			feed.gesture(false);
 		}
-		return { trial : trial, drags : drags, start : start, verdict : c.verdict(key), rays : rays };
+		return { trial : trial, drags : drags, start : start, verdict : c.verdict(key), pending : c.pending(key), rays : rays };
 	};
 
 	it('a part whose trial says about 30 ms and whose real drags run at 38 goes to the mesh once its drags are in', async function () {
@@ -371,6 +378,17 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		r.drags.length.should.be.aboveOrEqual(E.AUTO_WINDOW);
 		r.drags.forEach(function (ms) { ms.should.be.below(E.AUTO_BAR_MS); });
 		r.verdict.kind.should.equal('rays');
+		should.not.exist(r.rays.part.unsupported);
+	});
+
+	it('a part whose trial says about 40 ms, within the band, and whose real drags run at 24 stays on rays, no longer pending', async function () {
+		var r = await trialThenDrags(28, 22);
+		r.start.should.equal('rays', 'within the band, it starts on rays: ' + r.trial.join(', '));
+		r.trial.slice().sort(function (a, b) { return a - b; })[1].should.be.within(E.AUTO_BAR_MS, E.AUTO_BAR_MS + E.AUTO_TRIAL_BAND_MS);
+		r.drags.length.should.be.aboveOrEqual(E.AUTO_WINDOW);
+		r.drags.forEach(function (ms) { ms.should.be.below(E.AUTO_BAR_MS); });
+		r.verdict.kind.should.equal('rays');
+		r.pending.should.equal(false, 'judged by its drags');
 		should.not.exist(r.rays.part.unsupported);
 	});
 

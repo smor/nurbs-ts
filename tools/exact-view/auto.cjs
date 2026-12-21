@@ -36,7 +36,7 @@ var open = null;
 ['SIGINT', 'SIGTERM'].forEach(function (sig) { process.on(sig, function () { (open != null ? open.close() : Promise.resolve()).catch(function () {}).then(function () { process.exit(130); }); }); });
 
 (async function () {
-  var only = process.argv[2] || null, rows = [], drawn = 0, total = 0, untimed = 0;
+  var only = process.argv[2] || null, rows = [], drawn = 0, total = 0, untimed = 0, pending = 0;
   for (var s of menu()) {
     if (only != null && s.title.toLowerCase().indexOf(only.toLowerCase()) < 0) continue;
     var doc = JSON.parse(fs.readFileSync(s.file, 'utf8')), outs = Object.keys(doc.outputs), shelf = doc.view != null && doc.view.shelf != null;
@@ -61,10 +61,11 @@ var open = null;
         }
         var isUntimed = /not timed yet/.test(st.status || ''), byRays = !isUntimed && st.rays && /^Drawn by rays/.test(st.status || '');
         total += c.n; if (byRays) drawn += c.n; if (isUntimed) untimed += c.n;
-        rows.push([s.title.slice(0, 40), c.name, isUntimed ? 'untimed' : byRays ? 'rays' : 'mesh', st.refines, st.status, Math.round((Date.now() - t0) / 1000) + ' s']);
+        var isPending = byRays && /its first drags decide/.test(st.status || ''); if (isPending) pending += c.n;
+        rows.push([s.title.slice(0, 40), c.name, isUntimed ? 'untimed' : isPending ? 'rays (within the band, not yet judged by drags)' : byRays ? 'rays' : 'mesh', st.refines, st.status, Math.round((Date.now() - t0) / 1000) + ' s']);
         console.log(rows[rows.length - 1].join(' | '));
       } finally { open = null; await p.close(); }
     }
   }
-  console.log('\nUnder Auto: ' + drawn + ' of ' + total + ' outputs drawn by rays on this device' + (untimed > 0 ? ', ' + untimed + ' not timed yet (on rays, untimed, not counted)' : '') + '.');
+  console.log('\nUnder Auto: ' + drawn + ' of ' + total + ' outputs drawn by rays on this device' + (pending > 0 ? ', of them ' + pending + ' within the band, not yet judged by drags' : '') + (untimed > 0 ? ', ' + untimed + ' not timed yet (on rays, untimed, not counted)' : '') + '.');
 })().catch(function (e) { console.error(e); process.exit(1); });
