@@ -422,7 +422,8 @@ Slice 6 (#650) draws **the shelf by rays**. The preview engine answers `{ kind :
 every output's tree from one prepared document (`Graph.previewTrees`, `Model.previewTrees`: the outputs compiled once,
 prepared together under one union, each sketch's solve kept by its text across edits, each output's tree read alone). An
 output that cannot be read, or whose preparation fails, is said for itself and the others are given (a failed joint
-preparation prepares each output alone); a document that cannot be compiled at all (an output that names no solid node)
+preparation prepares each output alone, so while one sketch is broken each shelf edit prepares the outputs one by one,
+the 73 of the pottery included); a document that cannot be compiled at all (an output that names no solid node)
 still throws, as `evaluate` does. The feed (`RaysFeed.shelfFrom`, `raysShelf`) takes each piece's **exact box** from its
 leaves' support functions (`RayPlans.leafBoxes`, `RayPlans.box`, `src/model/CanonicalSupport.ts`: h(v) = max v·p per
 kind, a curve's by dense samples, branch and bound on its spans' control hulls and a golden-section search, to
@@ -444,15 +445,17 @@ bodies makes several islands); kept by piece, so an edit measures only the piece
 its card says why. `testRayShelf.cjs` holds every pot's box to its turned meridian densely sampled (within 1e-4 mm), every
 box to the export mesh (at 0.002 mm for ten parts of every kind, at 0.01 mm for the pots: within the mesh's own deviation
 inside and 0.05 mm outside), the shelf's plan ray for ray to each piece's own (12 and 73 pots) and each pot's volume by
-rays to Pappus's theorem on its meridian within 0.2 %; `testRayDraw.cjs` draws a shelf of three pots on SwiftShader, each
-pot framed alone within the coverage rule, the texture's picture equal to the uniforms' pixel for pixel, and each pot's
+rays to Pappus's theorem on its meridian within 0.2 %; `testRayShelfDraw.cjs` draws a shelf of three pots on SwiftShader, two of
+them framed alone within the coverage rule, the texture's picture equal to the uniforms' pixel for pixel, and each pot's
 volume on the GPU within 0.2 % of Pappus. `tools/exact-view/shelf.cjs` times the preview worker's trees after an edit,
 the shelf's first picture, and runs the coverage of 73 pots on a real GPU (`--coverage`). Limits of the shelf by rays:
 the plan is made on the page's thread at each shelf edit (about 6 ms for the 73 pots in Node, their boxes kept; moving it into the preview worker waits for slice 7);
 an edit that changes a piece's number of control points, spans or leaves changes the program's key and compiles the
-whole shelf's program again (on a real GPU, the 73-pot program's compile has at times lost the drawing context: the
-editor then says so and draws the mesh); the shelf's labels stay the overlay's and a drag on the
-shelf is drawn by the GPU preview.
+whole shelf's program again (on a real GPU about 50 ms from the plan to its first full-size picture, which takes 0.2 to
+0.35 s of GPU; a whole-shelf frame at the screen's ratio then takes about 120 ms, 8 a second); the shelf's labels stay the overlay's and a drag on the
+shelf is drawn by the GPU preview. A new view draws its first picture at the drawing's size, never at its hidden
+canvas's default (`RaysAdapter.show`): on a real GPU (ANGLE on Metal) the shelf's first full-size picture right after
+that resize took about 1.2 s of GPU and lost the GPU process, every WebGL context of the page with it, on half the loads.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
