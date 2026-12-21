@@ -52,6 +52,17 @@ must_haves:
 4. **Tests**: testRayPlans (the boxes hold every crossing and every point in; the plan's boxes; one leaf and the limit);
    testRayDraw and testRayShelfDraw (the levers' pictures against the reference plan's, byte for byte; the existing
    comparisons unchanged at their tolerances).
+4b. **Two programs and the swap** (D-08): `RayPlan.fast`; RayView draws `glsl` first, compiles `fast` in the
+   background and swaps it in (`kept`, `keeping`); Auto judges the program kept. Test: testRayDraw's swap spec,
+   testEditorAuto's kept-program spec.
+4c. **Rays in a worker** (D-09, the owner's decision of 2026-12-22): the ray view's WebGL context, programs and swap
+   move into a worker (OffscreenCanvas), so that a compile at first draw holds the worker, not the page. The page keeps
+   the DOM, the overlay, the menu and the pick results; messages carry the plan (typed arrays transferred), the looks,
+   the camera, the size and the ratio, pick requests and answers, frame times, fences, volumes and context loss.
+   `RaysAdapter`'s contract is unchanged; where OffscreenCanvas or WebGL 2 in a worker is missing, the rays draw on the
+   page as before. Tests: every ray spec on the worker path, the identity specs, a spec of the page path; the page's
+   longest event-loop stall during a first picture and during the swap under 50 ms (by hand on a GPU, before and
+   after); latency.cjs alternated.
 5. **Measures and docs**: latency.cjs before and after, alternated, on every part named above; auto.cjs once per version,
    three times for the final one; docs/architecture.md (the levers, their limits); 07b-SUMMARY.md; ROADMAP and STATE.
 

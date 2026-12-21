@@ -56,6 +56,13 @@ gathered and judged at every membership point (66 memberships a ray, 3.7 of them
   its trial's frames wait for the swap (`RayView.kept`), and a drag's values drawn by the first program are not timed. A
   key whose faster program compiled goes to it at once when opened again. Kept minimal: phase 7c (one program for every
   part, the owner's decision of 2026-12-21) generalises this swap, a generic program first and the part's own after.
+- **D-09. The rays draw in a worker** (the owner's decision of 2026-12-22, recorded in #650: option C). The swap of
+  D-08 held the page 4.6 to 6.2 s once per part, measured 2026-12-22 on a recent laptop GPU (the tulip lamp, the fern,
+  the vine column, the batten bracket), because the driver compiles a program at its first draw, on the thread that
+  draws; the first picture already held it 3.5 to 4.1 s the same way. The ray view's context moves into a worker
+  (OffscreenCanvas, `transferControlToOffscreen`), so these holds fall on the worker. The page keeps the DOM, the
+  overlay, the menu and the pick results; the mesh stays on the page, its canvas under the rays'. Where the browser has
+  no OffscreenCanvas or no WebGL 2 in a worker, the rays draw on the page as before.
 - **D-07. Measures on this machine follow the brief's load rules**: single specs while iterating, one `auto.cjs` count
   per version and three for the final one, no headless Chrome left running, `latency.cjs` before and after, alternated.
 
