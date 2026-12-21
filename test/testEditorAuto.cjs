@@ -62,8 +62,11 @@ var gpu = function (frame) {
 	f.restore = function () { f.lost = false; };
 	return f;
 };
+// a page that is quiet as soon as the part is drawn (the editor's pageQuiet times its event loop's turns), checked every
+// 2 ms, never past 5 s
+var quietNow = function (ready) { return new Promise(function (ok) { var until = Date.now() + 5000; (function turn() { if (ready()) ok(true); else if (Date.now() > until) ok(false); else setTimeout(turn, 2); })(); }); };
 var feedOf = function (rays, chooser) {
-	var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, chooser);
+	var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, chooser, quietNow);
 	rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
 	return feed;
 };
@@ -149,7 +152,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.update('auto', false, false);
 		await settle();
 		should.not.exist(rays.part.unsupported);
-		rays.frames.should.equal(E.AUTO_PROBES);
+		rays.frames.should.equal(E.AUTO_PROBES + 1, 'a first round, dropped, then AUTO_PROBES');
 		rays.drawing().should.equal(true);
 		feed.expects(false).should.equal(true);
 		feed.drawsDrag().should.equal(true);
@@ -193,6 +196,51 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		await settle();
 		await new Promise(function (ok) { setTimeout(ok, E.AUTO_COMPILE_WAIT_MS + 100); });
 		feed.expects(false).should.equal(true, 'a part drawn at once is never waited for');
+	});
+
+	it('a page busy while it opens (slow round trips and frames until it is quiet) never sends a part that is fast warm to the mesh (XV-34)', async function () {
+		// the page is busy for its first 300 ms: each tree's round trip then takes 150 ms more, each frame 120 ms; once it
+		// is quiet, the tree comes a turn later and the frame takes 5 ms
+		var opened = Date.now(), busy = function () { return Date.now() - opened < 300; };
+		var source = trees(), slowTrees = function (doc, output) { return busy() ? new Promise(function (ok) { setTimeout(ok, 150); }).then(function () { return source(doc, output); }) : source(doc, output); };
+		var rays = gpu(function () { return busy() ? 120 : 5; }), samples = [], c = new E.AutoChooser(), sample = c.sample.bind(c);
+		c.sample = function (k, ms) { samples.push(ms); return sample(k, ms); };
+		var quietAfterOpening = function (ready) { return new Promise(function (ok) { (function turn() { if (!busy() && ready()) ok(true); else setTimeout(turn, 10); })(); }); };
+		var feed = new E.RaysFeed(rays, slowTrees, slowTrees, function () {}, c, quietAfterOpening);
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		feed.update('auto', false, false);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		await new Promise(function (ok) { setTimeout(ok, 900); });
+		await settle();
+		samples.length.should.equal(E.AUTO_PROBES);
+		samples.forEach(function (ms) { ms.should.be.below(E.AUTO_BAR_MS, 'each latency is the warm one: ' + samples.join(', ')); });
+		should.not.exist(rays.part.unsupported, 'drawn by rays');
+		c.verdict(lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : MAX }).key).kind.should.equal('rays');
+		// the same opening judged on its first probes, as before XV-34: the mesh
+		var early = new E.AutoChooser(); [150 + 120 + E.AUTO_REST_MARGIN_MS, 150 + 120 + E.AUTO_REST_MARGIN_MS, 5].forEach(function (ms) { early.sample('k', ms); });
+		early.verdict('k').kind.should.equal('mesh');
+	});
+
+	it('a page never quiet within the wait keeps the part on rays, not judged, and the menu says it was not timed (XV-34)', async function () {
+		var rays = gpu(5), c = new E.AutoChooser(), told = 0;
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, function () { return Promise.resolve(false); });
+		feed.onJudged(function () { told++; });
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		await settle();
+		rays.frames.should.equal(0, 'no probe on a busy page');
+		told.should.equal(1);
+		feed.shownBusy().should.equal(true);
+		should.not.exist(rays.part.unsupported, 'the view it had: the rays, on trial');
+		E.autoWords({ rays : true, ms : null, busy : feed.shownBusy() }).should.equal('Drawn by rays, from the exact formulas: not timed yet, the page stayed busy (a drag will time it)');
+	});
+
+	it('the editor\'s pageQuiet: true on an idle event loop once the part is drawn, false while it is not drawn or the loop stays busy', async function () {
+		(await E.pageQuiet(function () { return true; }, 2000)).should.equal(true);
+		(await E.pageQuiet(function () { return false; }, 400)).should.equal(false);
+		var stop = Date.now() + 600, hog = setInterval(function () { var t = Date.now() + 20; while (Date.now() < t) { /* a busy page: 20 ms turns */ } if (Date.now() > stop) clearInterval(hog); }, 0);
+		(await E.pageQuiet(function () { return true; }, 400)).should.equal(false, 'turns of 20 ms are past AUTO_QUIET_LAG_MS');
+		clearInterval(hog);
 	});
 
 	it('counts a probe the GPU never answers as AUTO_NO_ANSWER_MS, so a part never stays on trial', async function () {
@@ -249,7 +297,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 	it('a slow drag\'s values each give a latency from input to the GPU\'s end of the picture, one in flight at a time', async function () {
 		var c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
 		c.sample = function (k, ms) { samples.push(ms); return sample(k, ms); };
-		var rays = gpu(5), feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c), doc = docOf(BRACKET);
+		var rays = gpu(5), feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BRACKET);
 		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
 		feed.update('auto', false, false);
 		await settle();
@@ -274,7 +322,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.update('auto', true, false);
 		await settle();
 		should.not.exist(rays.part.unsupported);
-		rays.frames.should.equal(E.AUTO_PROBES);
+		rays.frames.should.equal(E.AUTO_PROBES + 1, 'a first round, dropped, then AUTO_PROBES');
 		feed.expects(true).should.equal(true);
 		leafBoxes.length.should.be.above(0);
 		leafBoxes.every(function (b) { return b != null; }).should.equal(true, 'each leaf takes its piece\'s exact box');

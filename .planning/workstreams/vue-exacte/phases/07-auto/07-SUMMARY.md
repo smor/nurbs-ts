@@ -27,7 +27,8 @@ stands in for long.
 
 | What | Measured |
 |---|---|
-| The menu under Auto (`tools/exact-view/auto.cjs`), on the merged tree (7d389e4a) | **16 of 97.** Rays: the two sketched plates (28, 18), wall bracket 13, batten bracket 23, the TV stand's support 29 and clip 24, crank flywheel 13, connecting rod 13, the 507 flywheel's three (25 to 29), six windows' one-by-one-2, -4, -6 and union-of-2 (17 to 31), rim and spoke 25. Mesh: vase 36, vine column 50, fern 65, tulip 52, helix (previews), the pottery's shelf 144, the TV stand's assemblage 70 and façade 56, union-of-6 39. |
+| The menu under Auto, with the warm trial (XV-34), three runs in a row | **20, 20 and 20 of 97**, the same verdict for every output in all three. Rays: vase 19 to 20 ms, vine column 26 to 28, fern 23 to 24, tulip 18, the two sketched plates 16 and 17, wall bracket 14, batten bracket 16, the TV stand's support 28 and clip 22, crank flywheel 13, connecting rod 12, the 507 flywheel's three 25 to 28, six windows' one-by-one-2, -4, -6 and union-of-2 17 to 31, rim and spoke 15. Mesh: helix (previews), the pottery's shelf 111 to 113, the TV stand's assemblage 60 to 71 and façade 56, union-of-6 38 to 39. No view mesh at rest for any part drawn by rays. |
+| The same, on the merged tree before the warm trial (7d389e4a) | **16 of 97.** Rays: the two sketched plates (28, 18), wall bracket 13, batten bracket 23, the TV stand's support 29 and clip 24, crank flywheel 13, connecting rod 13, the 507 flywheel's three (25 to 29), six windows' one-by-one-2, -4, -6 and union-of-2 (17 to 31), rim and spoke 25. Mesh: vase 36, vine column 50, fern 65, tulip 52, helix (previews), the pottery's shelf 144, the TV stand's assemblage 70 and façade 56, union-of-6 39. |
 | The same, before the merge | **10 of 97 outputs drawn by rays.** Rays: vase 21 ms, vine column 28, fern 27, tulip 20, sketched plate 31, wall bracket 15, batten bracket 32, crank flywheel 13, connecting rod 19, rim and spoke 26. Mesh: the pottery's shelf (73 outputs, 116 ms; its frame alone 76 ms), the helix frames (previews), the sketched plate with one more segment (39), the TV stand's four outputs (49 to 165), the 507 flywheel's three (56 to 82), the six windows' five (47 to 106). |
 | Auto's estimate against `latency.cjs` under Rays | vine 27 against 23.5 (median of 46 drags), fern 25 against 25.5, helix tube without previews 24 against 32.5 |
 | View meshes at rest | 0 for most parts drawn by rays; 1 where the first compile ran past 1.5 s (sketched plate, batten bracket, connecting rod, rim and spoke) |
@@ -89,7 +90,15 @@ Run one at a time on the merged tree: see the final report. SwiftShader frames (
 
 ## Open
 
-- **The count moves between runs by up to twice a part's time**: the vine column judged 28 then 50 ms, the 507 flywheel 56 then 29, on the same GPU an hour apart, while the breakdown's warm frames repeat within 10 % run to run. The trial's three probes at the page's opening are what moves (XV-34).
+- **Fixed in slice 7 (XV-34)**: before the warm trial the count moved between runs by up to twice a part's time (the vine
+  column judged 28 then 50 ms, the 507 flywheel 56 then 29): the trial's probes at the page's opening measured its own
+  work. Auto now waits for the page to be quiet, drops a first round and takes the median of 3 warm probes; three runs
+  gave the same verdicts.
+- **The breakdown's frame column counts two pictures**: its scratch loop gave the plan to the view (`show`, which draws
+  the canvas) just before timing the offscreen frame, so the fence waited for both. Auto's own probe times the offscreen
+  frame alone: the 507 flywheel 25 to 28 ms in all (frame about 15 to 18) against the breakdown's 41 to 54. The ranking of
+  the costs holds (the GPU is the cost); the frame of one picture is about half the column's figure. The façade (judged 56
+  in every run, 109 to 113 in the breakdown) is the largest gap.
 
 - The 96/97 target of XV-24 is not met on this GPU: Booleans of several operands (the 507 samples, the TV stand) take
   47 to 165 ms a value, past the 35 ms bar. The bar or the target needs the owner's decision.

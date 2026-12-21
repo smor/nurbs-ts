@@ -17,8 +17,26 @@ export const AUTO_BAR_MS = 35;
  * does not change its way of drawing at every slower run (hysteresis). The spike's krater bar (about 45 ms, #650).
  */
 export const AUTO_LEAVE_MS = 45;
-/** How many latencies a part on trial is measured before it is judged against `AUTO_BAR_MS`. */
+/**
+ * How many warm latencies a part on trial is measured before it is judged against `AUTO_BAR_MS` (their median). A first
+ * round, taken before them and dropped, warms the preview engine's channel, the plan's caches and the GPU's program.
+ */
 export const AUTO_PROBES = 3;
+/**
+ * The page is quiet for Auto's trial once its event loop has turned within `AUTO_QUIET_LAG_MS` of each other for
+ * `AUTO_QUIET_SPAN_MS` together, with the part drawn by rays (its program compiled): the exact result built, its meshes
+ * uploaded. Measured on 2026-12-21 on a recent laptop GPU: probes taken while the page opened judged the vase, the vine
+ * column and the fern sprout at 36 to 65 ms on one load and 21 to 28 ms on the next, their warm latency; a turn of the
+ * idle page takes well under a millisecond, a mesh's upload or a build's message tens.
+ */
+export const AUTO_QUIET_LAG_MS = 8;
+/** How long the page's turns must stay within `AUTO_QUIET_LAG_MS` for the page to be quiet, in ms. */
+export const AUTO_QUIET_SPAN_MS = 250;
+/**
+ * The longest Auto waits for the page to be quiet before a trial, in ms: past it the part is not judged on noisy probes;
+ * it keeps the view it has (the rays, on trial) and the menu says it was not timed. Its drags' own latencies judge it.
+ */
+export const AUTO_QUIET_WAIT_MS = 8000;
 /** How many of a part's latest latencies, once it is drawn by rays, are judged against `AUTO_LEAVE_MS` (their median). */
 export const AUTO_WINDOW = 7;
 /** How many times the GPU may drop the rays' drawing context while a part is drawn before the part keeps the mesh. */
@@ -141,7 +159,7 @@ export class AutoChooser {
  * How the view is drawn under Auto just now: by rays, or as the mesh with why (in words for the View menu); null before
  * anything is known (the first part is being planned).
  */
-export type AutoState = { rays : true, ms? : number | null } | { rays : false, reason : string } | null;
+export type AutoState = { rays : true, ms? : number | null, busy? : boolean } | { rays : false, reason : string } | null;
 
 /** The words the View menu gives under Auto for how the view is drawn now. */
 export function autoWords( s : AutoState ) : string {
@@ -149,6 +167,7 @@ export function autoWords( s : AutoState ) : string {
     // (the reason is the Rays note's words, which end by saying the mesh is drawn: said once, at the start)
     if (!s.rays && s.reason.startsWith( "the mesh is drawn " )) return `Drawn as the mesh ${s.reason.slice( "the mesh is drawn ".length )}`;
     if (!s.rays) return `Drawn as the mesh: ${s.reason.replace( /(?:: |, so )the mesh is drawn( until it is back)?$/, ( _m, back : string | undefined ) => back == null ? "" : `, ${back.trim()}` )}`;
+    if (s.ms == null && s.busy === true) return "Drawn by rays, from the exact formulas: not timed yet, the page stayed busy (a drag will time it)";
     return s.ms == null ? "Drawn by rays, from the exact formulas" : `Drawn by rays, from the exact formulas: about ${ms( s.ms )} from a value to the picture here (the bar is ${ms( AUTO_BAR_MS )})`;
 }
 
@@ -175,4 +194,29 @@ export function autoAdapter( mesh : ViewAdapter, rays : ViewAdapter & { drawing(
         // (Auto falling back to the mesh is its normal work, not a warning: the View menu says how it draws, `autoWords`)
         fallback : () => null,
     };
+}
+
+/**
+ * Resolves true once the page is quiet for Auto's trial (`AUTO_QUIET_LAG_MS`, `AUTO_QUIET_SPAN_MS`) and `ready()` holds
+ * (the part drawn by rays), false if that has not happened within `wait` ms. The event loop's turns are timed through a
+ * MessageChannel, which no timer clamps.
+ *
+ * @param ready whether the part is drawn (its program compiled), asked at each turn
+ * @param wait the longest wait, in ms
+ */
+export function pageQuiet( ready : () => boolean, wait = AUTO_QUIET_WAIT_MS ) : Promise<boolean> {
+    return new Promise( done => {
+        const channel = new MessageChannel(), start = performance.now();
+        let last = start, quietSince = start;
+        const end = ( ok : boolean ) => { channel.port1.close(); channel.port2.close(); done( ok ); };
+        channel.port1.onmessage = () => {
+            const now = performance.now();
+            if (now - last > AUTO_QUIET_LAG_MS || !ready()) quietSince = now;
+            last = now;
+            if (now - quietSince >= AUTO_QUIET_SPAN_MS) { end( true ); return; }
+            if (now - start >= wait) { end( false ); return; }
+            channel.port2.postMessage( null );
+        };
+        channel.port2.postMessage( null );
+    } );
 }

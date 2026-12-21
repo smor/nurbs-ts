@@ -8,7 +8,7 @@ import type { GraphDocument, ModelPreview, RayBounds } from "../src/index.js";
 import type { DrawLook, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
 import type { ShelfSpec } from "./shelf.js";
-import { AUTO_COMPILE_WAIT_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
+import { pageQuiet, AUTO_COMPILE_WAIT_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
 // a shelf piece's key: its leaves and its expression, the parts of its tree that make its boxes and its volume
 const shelfKey = ( t : ModelPreview ) : string => t.unsupported != null ? `unsupported ${t.unsupported}` : JSON.stringify( [t.leaves, t.form] );
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
@@ -222,6 +222,8 @@ export class RaysFeed {
     private previewsShown = false;
     // the part on trial whose program has compiled for longer than AUTO_COMPILE_WAIT_MS: a view mesh is asked for it
     private waited : string | null = null;
+    // the parts on trial whose page was never quiet within AUTO_QUIET_WAIT_MS: not judged, the menu says so
+    private readonly busy = new Set<string>();
     private readonly chooser : AutoChooser;
     private shownKey : string | null = null;
     private shownAsMesh = false;
@@ -242,7 +244,8 @@ export class RaysFeed {
      *   for a dragged value), and null when no part is drawn by rays or none could be measured
      */
     constructor( private readonly rays : RaysTarget, private readonly trees : TreeSource, private readonly dragTrees : TreeSource = trees,
-        private readonly onVolume : ( m : RaysMeasure | null ) => void = () => {}, chooser? : AutoChooser ) {
+        private readonly onVolume : ( m : RaysMeasure | null ) => void = () => {}, chooser? : AutoChooser,
+        private readonly quiet : ( ready : () => boolean ) => Promise<boolean> = pageQuiet ) {
         this.chooser = chooser ?? new AutoChooser();
     }
 
@@ -286,6 +289,16 @@ export class RaysFeed {
         if (time == null || this.probing.has( key )) return;
         this.probing.add( key );
         try {
+            // (once the page is quiet: probes taken while it opens measure its own work, not the part's, XV-34)
+            if (!(await this.quiet( () => this.rays.drawing?.() !== false ))) {
+                if (this.view == "auto" && this.shownKey == key) { this.busy.add( key ); this.judgedListener(); }
+                return;
+            }
+            if (this.view != "auto" || this.shownKey != key || this.dragging) return;
+            this.busy.delete( key );
+            // (a first round, dropped: it warms the engine's channel, the plan's caches and the GPU's program)
+            if (!(await round())) return;
+            await time.call( this.rays );
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
                 const losses = this.rays.losses?.() ?? 0, t = performance.now();
                 if (this.dragging || !(await round())) return;
@@ -305,6 +318,11 @@ export class RaysFeed {
      * and when a part's program has compiled past AUTO_COMPILE_WAIT_MS (`expects` turns false for it until it is drawn).
      */
     onJudged( listener : () => void ) : void { this.judgedListener = listener; }
+
+    /** Under Auto, whether the part shown is still on trial because the page never was quiet (`AUTO_QUIET_WAIT_MS`). */
+    shownBusy() : boolean {
+        return this.view == "auto" && this.shownKey != null && this.busy.has( this.shownKey ) && this.chooser.verdict( this.shownKey ).kind == "trial";
+    }
 
     /** Under Auto, the median latency measured for the part shown, in ms (`AutoChooser.latency`), or null. */
     shownLatency() : number | null {

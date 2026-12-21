@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
 status: phase 6 is PR #698; phase 7 (Auto by default) built on claude/650-auto, awaiting its review, then the gate and its PR (base main, after #698)
-stopped_at: phase 7 built and measured on a real GPU (10 of 97 menu outputs by rays under Auto); phase 7b (Fast Booleans) added by the owner's decision of 2026-12-21; next, the fresh review of slice 7
+stopped_at: phase 7 built and measured on a real GPU (20 of 97 menu outputs by rays under Auto, three runs alike); phase 7b (Fast Booleans) added by the owner's decision of 2026-12-21; next, the fresh review of slice 7
 last_updated: "2026-12-21T20:00:00.000Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 7 built; Auto keeps the 35 ms bar; the 96-of-97 count moves to phase 7b
@@ -29,8 +29,9 @@ See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650
 ## Phase 7 and 7b (2026-12-21)
 
 Phase 7 (Auto by default) is built on `claude/650-auto` (`phases/07-auto/07-SUMMARY.md`), merged with slice 6's final tip
-(PR #698). Under Auto, 10 of the menu's 97 outputs are drawn by rays on a recent laptop GPU; the Booleans of several
-operands miss the 35 ms bar on their GPU frame (41 to 123 ms). **The owner's decision, 2026-12-21** (#650): keep the bar,
+(PR #698). With the warm trial (XV-34, moved into slice 7 at the coordinator's request), Auto draws 20 of the menu's 97 outputs
+by rays on a recent laptop GPU, the same in three runs; the Booleans of several operands that miss the bar miss it on
+their GPU frame. **The owner's decision, 2026-12-21** (#650): keep the bar,
 land Auto as built, and add phase 7b, Fast Booleans, before the milestone closes; the 96-of-97 count moves there; a
 problem to solve, not a limit to accept. Next: the fresh review of slice 7, then its gate and PR (base main, #698 first).
 

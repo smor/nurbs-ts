@@ -481,8 +481,12 @@ Slice 7 (#650) makes **Auto** the View menu's default (the owner's decision of 2
 Mesh, and under Auto its panel says how the view is drawn now ("Drawn by rays …: about 27 ms from a value to the picture
 here", or "Drawn as the mesh: " and why); no note is laid over the view under Auto. Auto decides **per part, by measuring
 on the device** (`editor/auto.ts`, `AutoChooser`). A part is keyed by its ray plan's program key (its tree's structure,
-not its values; the shelf is one part). A new part is on trial, drawn by rays, while `AUTO_PROBES` (3) latencies are
-measured as a drag draws a value: the preview engine's round trip for its tree at the same values, on the drag's own
+not its values; the shelf is one part). A new part is on trial, drawn by rays, while `AUTO_PROBES` (3) warm latencies
+are measured, once the page is quiet (`pageQuiet`: its event loop's turns within 8 ms of each other for 250 ms, with the
+part drawn, so the exact result is built, its meshes uploaded and no compile pending; probes taken while the page opened
+judged the vase, the vine column and the fern at 36 to 65 ms on one load and 21 to 28 on the next) and after a first
+round that is dropped. A page never quiet within 8 s keeps the part on rays, not judged, and the menu says "not timed
+yet, the page stayed busy"; its drags time it. Each latency is measured as a drag draws a value: the preview engine's round trip for its tree at the same values, on the drag's own
 channel, plus planning it on the page, plus the GPU's frame drawn offscreen at the drag's ratio and timed to a fence (`RayView.frameTime`; the fence is polled at each turn of the event
 loop, which on a recent laptop GPU answers within a few tenths of a millisecond of a blocking one-pixel read), plus
 `AUTO_REST_MARGIN_MS` (10 ms) for what a drag adds (the input's dispatch, the volume by rays, the dress, the mesh drawn
