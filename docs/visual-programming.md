@@ -519,8 +519,10 @@ Graph.compile( doc );         // the version 1 model document it runs
     everywhere as before. The node also offers the pottery presets as
     buttons: terracotta, impasto, black gloss, red slip, white slip, glaze, bronze.
   * **Painted band** and **Painted motif**: paint between two heights given as fractions of the solid's own height (0
-    the foot, 1 the top), round its vertical axis. A motif is a meander, waves, a zigzag, dots, rays or a chequer,
-    repeated `count` times round.
+    the foot, 1 the top), round its vertical axis. A motif is a meander, waves, a zigzag, dots, rays, a chequer, a vine,
+    a flower, a feather or a spiral, or any SVG (`motif` "svg", the drawing in the `svg` port: a whole `<svg>` document
+    or one path's data over a 100 by 100 box), repeated `count` times round. The views draw any number of SVG motifs.
+    The Rays view draws the same looks as the mesh view (#650, slice 5).
   * The 3D view (`packages/draw-three/src/Looks.ts` since #195; `editor/looks.ts` keeps the presets) groups each mesh's triangles by what they wear, gives each group a physical
     material, and draws paint and grain in its shader, in the solid's own coordinates (its angle round the axis, its
     height). The view is tone-mapped (ACES filmic). The pottery collection is dressed by

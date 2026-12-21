@@ -387,8 +387,31 @@ and once the context is restored, after three's own handler, the programs are co
 with the part drawn), when a
 plan's shader does not compile (the note quotes the driver's first line), and while a new tree's program compiles (the
 rays' canvas stays hidden until its first picture is drawn). A theme change gives the rays its colours
-(`RaysAdapter.colors`). Choosing Rays sets
-the shading to Studio, its one shading. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
+(`RaysAdapter.colors`).
+
+Slice 5 (#650) dresses the ray picture. **Looks:** the picture is lit by three's own physical material
+(`MeshPhysicalMaterial`, the mesh view's), its fragment shader taken over in `onBeforeCompile`: three's `main` becomes
+`rayLit`, the lighting of one hit, with the hit's exact normal, its view position, and its look's colour, roughness,
+metalness and glaze; the environment is the mesh view's (a PMREM of three's room at sigma 0.04, drawn again after a lost
+context) and the tone mapping its ACES filmic at the editor's exposure (1.05). Each face's look comes from the scene's
+looks by the built part's face names (`lookStyles`, `Looks.ts`: the last material over a face and every paint over it in
+order, a face the exact part split in pieces wearing its whole face's look) in a small float texture of styles; the
+paint's box is the built part's, moved side by side with the plan's bounds while a value is dragged (`RayView.looks`,
+given by `RaysFeed.dress` with each exact result). Paint, grain and motifs are the mesh view's GLSL (`LOOK_FUNCTIONS`),
+shared by both views. `testRayLooks.cjs` holds the two views of the same part to each other face by face, off edges, on
+SwiftShader: mean colours within 3 levels and 98 % of the pixels within 8, on a dressed pot (copper, a glazed body with
+a band and a frieze, raw stoneware inside), a plain part, each organic motif (vine, flower, feather, spiral) and the pot
+dragged taller. The ray program's own uniforms take 60 of the 64 vectors kept for them (`RAY_OWN_VECTORS`, counted from
+the linked program). **SVG motifs** (`SvgMotifs.ts`): each renderer has an atlas that grows by rows and halves its cells
+only past the device's largest texture, so any number of SVG motifs is drawn (the spike drew 8); ten are tested in both
+views. **Shadings:** Rays offers Studio, Zebra and Curvature, as a uniform (switching compiles nothing). Zebra is the
+mesh view's formula on the ray's exact normal; the mean curvature is measured by four probe rays 0.02 mm round the hit,
+cast back along the normal, solving the Weingarten equation on the tangent plane (do Carmo, 1976), so it needs no exact
+data in the scene. `testRayLooks.cjs` holds the zebra's stripes to the formula at the built surface's exact normal (every
+judged sample of a torus and a cylinder) and the curvature to the kernel's exact mean curvature within 2 % + 2e-4 /mm
+(the egg, the torus, a cylinder; worst sample 6 % of that allowance). Limits: an antialiased edge pixel's four extra rays
+take the centre's curvature; a probe that leaves the face (within 0.02 mm of an edge) gives no curvature, drawn as flat;
+the hover tint is not drawn on the analysis shadings. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
 compiles is the mesh's; the rays' pick names the mesh's face at every pixel of a 32 by 24 grid off the outline; a
 context lost at the first picture's fence, with the rays drawn, or while a shader compiles, then restored),
 `testEditorRays.cjs` what the editor gives the adapter (after a failed edit, after the shelf, while the limit is unknown), and
