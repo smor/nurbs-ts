@@ -150,8 +150,77 @@ return count;
 `;
 
 /**
+ * The shader's root finder for one degree n (#650 slice 7b): `raySolve<n>( p0, p1 )`, `raySolve`'s steps written out with
+ * the polynomial's coefficients and their derivatives in variables, so that a GPU keeps them in registers, and each
+ * level's intervals in a loop that calls its bracketed root once (the compiler copies a function at each call: written
+ * out interval by interval, a revolution's program took 1.7 times as long to compile). It draws faster but compiles
+ * longer than the generic one (a revolution's program about 2 s more on a recent laptop GPU), so a plan's first program
+ * keeps the generic one and its `fast` program calls this (`RayPlans.plan`). The generic `raySolve` keeps them in arrays indexed by
+ * counts known only at run time, which a GPU keeps in memory (NVIDIA, "CUDA C++ Best Practices Guide", "Local memory");
+ * C. Yuksel's own GPU code is likewise a template on the degree (HPG 2022). The operations are the same, in the same
+ * order: the same Horner steps (the generic one's first step, 0 x + c, is c exactly for an x in [0, 1]), the same
+ * brackets, Newton steps and stops, so the roots are the same, bit for bit (the ray pictures with and without it are
+ * held equal byte for byte, testRayDraw). Reads `rrD[0 .. n]`; writes `rrRoots`, `rrCount`, `rrTurns` and `rrTurnCount`
+ * as `raySolve` does (not `rrD`'s derivative rows, which nothing reads after a solve). Needs `GLSL` first.
+ */
+function glslFor( n : number ) : string {
+    if (!(Number.isInteger( n ) && n >= 2 && n <= RAY_ROOT_DEGREE)) throw new Error( `RayRoots: a solver of degree ${String( n )} (2 to ${String( RAY_ROOT_DEGREE )})` );
+    const N = String( n ), c = ( k : number, i : number ) => `c${String( k )}_${String( i )}`;
+    // level k's value at x, as rayRootValue: from the top coefficient down
+    const horner = ( k : number, x : string ) : string => {
+        let s = c( k, n - k );
+        for (let i = n - k - 1; i >= 0; i--) s = `(${s}) * ${x} + ${c( k, i )}`;
+        return s;
+    };
+    // the coefficients of levels k and k + 1, as a bracketed root reads them
+    const names = ( k : number ) : Array<string> => {
+        const out : Array<string> = [];
+        for (let kk = k; kk <= Math.min( k + 1, n ); kk++) for (let i = 0; i <= n - kk; i++) out.push( c( kk, i ) );
+        return out;
+    };
+    const lines : Array<string> = [];
+    for (let k = 0; k < n; k++) {
+        lines.push( `float raySolve${N}Bracketed${String( k )}( float a, float b, float fa, ${names( k ).map( x => `float ${x}` ).join( ", " )} ) {`,
+            "float x = 0.5 * (a + b);",
+            "for (int it = 0; it < RAY_ROOT_STEPS; it++) {",
+            `    float f = ${horner( k, "x" )}, g = ${horner( k + 1, "x" )};`,
+            "    if (f == 0.0) return x;",
+            "    if ((f > 0.0) == (fa > 0.0)) a = x; else b = x;",
+            "    float next = x - f / g;",
+            "    if (!(next > a && next < b)) next = 0.5 * (a + b);",
+            "    float step = abs( next - x );",
+            "    x = next;",
+            "    if (step <= RAY_ROOT_RESOLUTION) break;",
+            "}",
+            `float f = ${horner( k, "x" )}, g = ${horner( k + 1, "x" )}, next = x - f / g;`,
+            "return next >= a && next <= b ? next : x;",
+            "}" );
+    }
+    lines.push( `int raySolve${N}( float p0, float p1 ) {` );
+    for (let i = 0; i <= n; i++) lines.push( `float ${c( 0, i )} = rrD[${String( i )}];` );
+    for (let k = 1; k <= n; k++) for (let i = 0; i <= n - k; i++) lines.push( `float ${c( k, i )} = float( ${String( i + 1 )} ) * ${c( k - 1, i + 1 )};` );
+    lines.push( "float found[6];", "int count = 0;", "rrTurnCount = 0;" );
+    // each level once, its intervals in a loop: one call of its bracketed root, so that the compiler copies it once
+    for (let k = n - 1; k >= 0; k--) {
+        lines.push( "{", "float next[6];", "int nc = 0;", `float a = 0.0, fa = ${k == 0 ? "p0" : horner( k, "0.0" )};`,
+            `for (int m = 0; m <= ${String( n - 1 - k )}; m++) {`,
+            "    if (m > count) break;",
+            "    float b = m < count ? found[m] : 1.0;",
+            `    float fb = m < count ? ${horner( k, "b" )} : ${k == 0 ? "p1" : horner( k, "1.0" )};`,
+            `    if ((fa > 0.0) != (fb > 0.0) && nc < 6) { next[nc] = raySolve${N}Bracketed${String( k )}( a, b, fa, ${names( k ).join( ", " )} ); nc++; }`,
+            "    a = b;",
+            "    fa = fb;",
+            "}" );
+        if (k == 1) lines.push( "for (int m = 0; m < 6; m++) { if (m >= nc) break; rrTurns[m] = next[m]; }", "rrTurnCount = nc;" );
+        lines.push( "for (int m = 0; m < 6; m++) { if (m >= nc) break; found[m] = next[m]; }", "count = nc;", "}" );
+    }
+    lines.push( "for (int m = 0; m < 6; m++) { if (m >= count) break; rrRoots[m] = found[m]; }", "rrCount = count;", "return count;", "}" );
+    return lines.join( "\n" ) + "\n";
+}
+
+/**
  * Every root of a polynomial of degree up to 6 on [0, 1], with no sampling: C. Yuksel's method (HPG 2022), in TypeScript
  * (`solve`) and in GLSL ES 3.00 (`GLSL`), the same steps, for the ray caster's crossings with curved shapes (#650,
  * slice 3).
  */
-export const RayRoots = Object.freeze( { RAY_ROOT_DEGREE, RAY_ROOT_STEPS, solve, GLSL } );
+export const RayRoots = Object.freeze( { RAY_ROOT_DEGREE, RAY_ROOT_STEPS, solve, GLSL, glslFor } );
