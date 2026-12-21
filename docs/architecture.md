@@ -304,7 +304,10 @@ times. A crossing whose foot is a rail's end belongs to its cap, which is crosse
 Sweep's 1e-3 mm. Limits: the volume is pi r^2 L only while the rail's radius of curvature stays above r (a rail that
 bends tighter folds the pipe into itself, and the formula's pipe is the union of the disks, not the kernel's surface);
 the march costs about 0.3 to 2.7 ms a ray in the TypeScript twin on the samples, and on Metal the helix tube and the vine
-column take 110 to 180 ms a frame (each step searches the rail's foot).
+column take 110 to 180 ms a frame (each step searches the rail's foot). That is about 5 times the spike's bar (about
+35 ms from a slider's input to the new picture on the vine column), so the rays are not yet the default for these parts:
+they are drawn by rays only under the View menu's Rays. Slice 4 (instant drag) and slice 7 (Auto picks rays only for the
+parts that meet the bar) are the slices that bring them under it.
 `testRayShapes.cjs` holds the five sample pipes and two of its own (straight, and bent through four points) to the
 built pipe: membership outside 1e-3 mm of its boundary, every crossing flipping the membership, the first point within
 0.05 mm on the face of that name, and the volume within 0.2 % of pi r^2 L; `testRayDraw.cjs` draws the art nouveau vase

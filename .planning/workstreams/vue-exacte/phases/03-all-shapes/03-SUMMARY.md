@@ -130,6 +130,14 @@ vines: 110 to 180 ms a frame): each march step searches the rail's foot over the
 levers are a bound per ray on the segments it meets (slice 6's bounding volumes) and a larger least step away from the
 wall.
 
+**A speed gap, written down (the second review of 03-03).** The vine column (173.8 ms a frame) and the helix tube
+(182.4 ms) miss the spike's bar, about 35 ms from a slider's input to the new picture on the vine column (ROADMAP,
+phase 4, criterion 4), by about 5 times; the fern sprout (111.4 ms) by about 3. So the rays are not yet the default for
+these parts, and this phase does not make them so: they are drawn by rays only when Rays is chosen in the View menu,
+and main's view is unchanged. The slices that bring them under the bar: slice 4 (instant drag), whose no-slowdown
+criterion holds the vine column to about 35 ms, and slice 7 (Auto by default), where Auto must pick rays only for the
+parts that meet the bar and keep the mesh for the others.
+
 Seen, not caused by this phase: `Graph.previewTree` of a pot on a fresh graph takes 4.5 to 5 s (the 291-node document is
 evaluated; 03-01's tree, which refused the lathe, took as long). The editor's Rays view pays it once on the main thread
 for the pottery.

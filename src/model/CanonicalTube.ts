@@ -98,7 +98,13 @@ interface Foot { d2 : number, c : Triple, end : number }
 // The rail's point nearest q: each segment whose sphere could hold a nearer point than the best so far, from the best of
 // `TUBE_SEEDS` points along it, then `TUBE_NEWTON` Newton's steps on (C(s) - q) . C'(s) = 0 kept in [0, 1]. The nearest
 // point of a segment is found from a seed within a fraction of it, which holds where the rail turns less than about a
-// quarter turn a segment (an interpolating cubic through the points of a pipe does).
+// quarter turn a segment.
+// Limit: this is a local search. Near a bend, (C(s) - q) . C'(s) = 0 can have two roots on one segment, and Newton's steps
+// from the best of the five seeds can end on the farther one: the foot is then too far, g too large, and a march step can
+// pass the wall. `pack` holds this off by halving each segment until its control polygon turns at most `TUBE_TURN` (an
+// eighth of a turn), where the seeds are close enough to fall on the right root on every pipe the tests read (a cubic
+// through four points that turned half a turn missed 0.65 % of the volume before the halving); it is not a proof for
+// every rail. The exact way is the foot's polynomial solved with all its roots (degree 5 in s on a cubic).
 function foot( v : ArrayLike<number>, start : number, q : Triple ) : Foot {
     const n = at( v, start );
     let best = Infinity, bc : Triple = [0, 0, 0], end = -1;
@@ -164,10 +170,16 @@ function maxHits( v : ArrayLike<number>, start : number ) : number {
  * two crossings closer than that (a ray grazing the wall) can be passed together, which changes nothing: the part's
  * membership is read between crossings. The floor grows to the range over `TUBE_STEPS` where that is longer, so the march
  * always reaches the range's end (a ray that runs along the wall, inside or out, steps by the floor all the way: the
- * fern's frond rises along its first 38 mm, and 2,048 steps of 0.018 mm stopped short of its far side). A change of sign is closed in by `TUBE_BISECT` halvings. A change of sign whose
- * foot is an end lies on that end's ball, not on the wall, and is left out: the cap stands there. The march runs from
- * where the ray enters the spheres round the segments (grown by the radius) to where it leaves the last, at most
- * `TUBE_STEPS` steps. The shader's `rayHitTube` is this, line for line.
+ * fern's frond rises along its first 38 mm, and 2,048 steps of 0.018 mm stopped short of its far side). A change of
+ * sign is closed in by `TUBE_BISECT` halvings. A change of sign whose foot is an end lies on that end's ball, not on the
+ * wall, and is left out: the cap stands there. The march runs from where the ray enters the spheres round the segments
+ * (grown by the radius) to where it leaves the last, at most `TUBE_STEPS` steps. The shader's `rayHitTube` is this, line
+ * for line.
+ *
+ * Limit: g is only as good as the foot, a local search from `TUBE_SEEDS` seeds a segment. Near a bend it can land on the
+ * wrong local minimum of the distance to the rail, overestimating g, and a step of that length can pass a thin part of
+ * the wall. Segments are halved until each turns at most `TUBE_TURN`, which holds this off on every pipe tested (the
+ * Samples menu's five and a pipe bent through four points), not for every rail.
  */
 function hits( v : ArrayLike<number>, start : number, o : Triple, d : Triple, out : Array<TubeHit> ) : void {
     const n = at( v, start ), r = at( v, start + 1 ), L = Fdlibm.hypot( d[0], d[1], d[2] );
@@ -233,7 +245,7 @@ e = (E.xyz - 2.0 * d * D.w - c * E.w) / A.w;
 // the rail's nearest point to q: its squared distance (returned), the point, and which end it is (-1 neither)
 float rayTubeFoot( vec3 q, int at, out vec3 bc, out int end ) {
 int n = int( uPreviewValues[at].x );
-float best = 1e30;
+float best = RAY_UNBOUNDED;
 bc = vec3( 0.0 );
 end = -1;
 vec3 c, d, e;
@@ -243,7 +255,7 @@ for (int i = 0; i < 4096; i++) {
     vec4 sph = uPreviewValues[o];
     float lb = length( q - sph.xyz ) - sph.w;
     if (lb > 0.0 && lb * lb > best) continue;
-    float s = 0.0, d2 = 1e30;
+    float s = 0.0, d2 = RAY_UNBOUNDED;
     // the seeds, Newton's steps and the foot, one evaluation each from one call: the segment's evaluation is written
     // once in the program (a shader inlines each call)
     for (int k = 0; k < TUBE_SEEDS + TUBE_NEWTON + 1; k++) {
@@ -288,7 +300,7 @@ for (int k = 0; k < 2; k++) {
     vec3 w = lo + tc * ld - p;
     if (dot( w, w ) <= r * r * (1.0 + RAY_RIM) * (1.0 + RAY_RIM)) rayConsider( j, 1 + k, tc, t );
 }
-float ta = 1e30, tb = -1e30, A = dot( ld, ld );
+float ta = RAY_UNBOUNDED, tb = -RAY_UNBOUNDED, A = dot( ld, ld );
 for (int i = 0; i < 4096; i++) {
     if (i >= n) break;
     vec4 sph = uPreviewValues[at + 1 + 5 * i];

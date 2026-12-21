@@ -17,8 +17,9 @@ import { PreviewPlans } from "./PreviewPlans.js";
  * * `glsl` is GLSL ES 3.00 for a fragment shader: the uniforms `uPreviewRows` and `uPreviewValues` (arrays of vec4,
  *   `rows.length / 4` and `values.length / 4` long), and `void rayTrace( vec3 o, vec3 d )`, which leaves in the globals
  *   `gT`, `gN`, `gLeaf` and `gFace` the nearest point of the part on the ray o + t d (d of unit length, in the model's
- *   frame): its t (1e30 when the ray misses), its normal in the model's frame (not of unit length, of either side), its
- *   leaf and the leaf's face (`faces` names it); and `bool rayInside( vec3 p )`, whether p is in the part;
+ *   frame): its t (`RAY_UNBOUNDED`, 1e30, when the ray misses), its normal in the model's frame (not of unit length, of
+ *   either side), its leaf and the leaf's face (`faces` names it); and `bool rayInside( vec3 p )`, whether p is in the
+ *   part;
  * * `rows`: for each leaf, the three rows of the map from the model's frame to its formula's frame;
  * * `values`: the leaves' packed values (`CanonicalPacked`), one after the other; `kinds` and `offsets` (in vec4) say
  *   where each leaf's start; `form` is the part's Boolean expression over the leaves;
@@ -231,7 +232,7 @@ for (int g = 0; g < RAY_HITS; g++) {
 }
 }
 void rayTrace( vec3 o, vec3 d ) {
-gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );
+gT = RAY_UNBOUNDED; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );
 hCount = 0;
 for (int j = 0; j < RAY_LEAVES; j++) { hFrom = hCount; rayHit( j, o, d ); }
 rayResolve( o, d );

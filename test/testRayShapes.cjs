@@ -27,6 +27,7 @@ var PLATE = 'editor/samples/sketched-plate.graph.json';
 var TV = 'editor/samples/support-tv-vivatech.graph.json';
 var WINDOWS = 'test/fixtures/507/D-six-windows.graph.json';
 var POTTERY = 'editor/samples/ceramics/italy-by-period.graph.json';
+var VASE = 'editor/samples/art-nouveau-vase.graph.json', VINE = 'editor/samples/vine-column.graph.json';
 var REVOLVE = { version : 1, features : { p : { type : 'revolve', profile : [[18, 0], [22, 10], [12, 30], [16, 46]] } }, output : 'p' };
 
 // rays aimed at a box: from a point on the sphere round it (radius its diagonal) to a point drawn inside it
@@ -176,6 +177,12 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 		{ name : 'the pottery\'s jug', doc : fixture(POTTERY), output : 'EBA_jug' },
 		{ name : 'the pottery\'s amphora', doc : fixture(POTTERY), output : 'EBA_amphora' },
 		{ name : 'the pottery\'s krater', doc : fixture(POTTERY), output : 'EIA2_krater' },
+		// a pipe in a union: the vase's handles are tubes whose ends sit inside the turned body (their caps inside it, the
+		// crossings grouped across a revolution and two tubes, less the hollow), the vine column's three tendrils round it.
+		// On the vase 6 of 1,540 rays are further apart than TOL, all on the body's wall at 1.4 to 3.5 degrees from it,
+		// 0.003 mm apart along its normal: the export mesh's chord inside the curved wall, within the 1 in 200 allowed.
+		{ name : 'the art nouveau vase (a body turned, two tube handles, hollowed)', doc : fixture(VASE), output : 'vase' },
+		{ name : 'the vine column (a turned column, three tubes round it)', doc : fixture(VINE), output : 'column' },
 	];
 	// every catalogue primitive that has a description (a prism, a polyhedron, a box or a revolution), at its defaults
 	var CATALOGUE = lib.Catalog.ENTRIES.filter(function (e) { return e.describe != null; })
@@ -253,6 +260,7 @@ describe('the volume by rays of a slice 3 part is the exact volume (#650)', func
 		{ name : 'the catalogue\'s torus, rays across the axis', doc : primitive('torus'), across : true, exact : 2 * Math.PI * Math.PI * 20 * 36 },
 		{ name : 'the catalogue\'s egg, rays across the axis', doc : primitive('egg'), across : true },
 		{ name : 'the pottery\'s jug, rays across the axis', doc : fixture(POTTERY), output : 'EBA_jug', across : true },
+		{ name : 'the art nouveau vase (two tube handles in a turned body), rays across the axis', doc : fixture(VASE), output : 'vase', across : true },
 	];
 	PARTS.forEach(function (part, pi) {
 		it('on ' + part.name + ', ' + N + ' x ' + N + ' rays measure the volume within 0.2 % of the exact one @slow', function () {
@@ -463,24 +471,28 @@ describe('a pipe by rays is the pipe the kernel builds (#650)', function () {
 			var s = leafOf(c), solid = s.g.evaluate(c.doc, { mesh : { chordal : 0.002 } }).result, v = solid.mesh.vertices, tris = solid.mesh.triangles, bb = boxOf(v);
 			var reference = exactSolid.exact(solid, s.leaf.shape), toFormula = lib.Canonical.inverse(s.leaf.matrix), pts = [];
 			for (var k = 0; k < 1000; k++) pts.push([0, 1, 2].map(function (i) { var w = bb.max[i] - bb.min[i]; return bb.min[i] - 0.2 * w + 1.4 * w * jitter(700 + ci, k, i); }));
-			// near the boundary: a point of the built mesh moved along a drawn direction by 0.003 to 1 mm, either way
+			// near the boundary: a point of the built mesh moved along a drawn direction by 0.001 to 1 mm (FIT to 1 mm), either
+			// way, on a logarithmic scale
 			for (k = 0; k < 1000; k++) {
 				var t = tris[Math.floor(jitter(710 + ci, k, 0) * tris.length)], a = jitter(710 + ci, k, 1), b = jitter(710 + ci, k, 2);
 				if (a + b > 1) { a = 1 - a; b = 1 - b; }
 				var dir = V.normalized([jitter(710 + ci, k, 3) - 0.5, jitter(710 + ci, k, 4) - 0.5, jitter(710 + ci, k, 5) - 0.5]);
-				var step = Math.pow(10, -2.5 + 2.5 * jitter(710 + ci, k, 6)) * (jitter(710 + ci, k, 7) < 0.5 ? -1 : 1);
+				var step = Math.pow(10, -3 + 3 * jitter(710 + ci, k, 6)) * (jitter(710 + ci, k, 7) < 0.5 ? -1 : 1);
 				pts.push([0, 1, 2].map(function (i) { var A = v[t[0]][i], B = v[t[1]][i], C = v[t[2]][i]; return A + a * (B - A) + b * (C - A) + step * dir[i]; }));
 			}
-			var counted = 0, inside = 0, wrong = [];
+			var counted = 0, inside = 0, wrong = [], least = Infinity;
 			pts.forEach(function (p) {
 				var e = reference(p);
 				if (e.distance < FIT) return;
 				counted++;
+				least = Math.min(least, e.distance);
 				if (e.inside) inside++;
 				if (lib.Canonical.inside(s.leaf.shape, lib.Canonical.apply(toFormula, p)) != e.inside) wrong.push({ p : p, exact : e });
 			});
-			console.log('      ' + c.name + ': ' + s.k.values[0] + ' segments, ' + counted + ' points counted (' + inside + ' inside), ' + wrong.length + ' classified differently');
+			console.log('      ' + c.name + ': ' + s.k.values[0] + ' segments, ' + counted + ' points counted (' + inside + ' inside, the nearest ' + least.toExponential(2) + ' mm from the boundary), ' + wrong.length + ' classified differently');
 			counted.should.be.above(1800);
+			// the band is sampled down to FIT: some points counted lie within twice FIT of the boundary
+			least.should.be.below(2 * FIT);
 			inside.should.be.above(200);
 			(counted - inside).should.be.above(200);
 			wrong.slice(0, 5).should.eql([]);

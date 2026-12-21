@@ -178,7 +178,7 @@ return convex || odd;
 void rayHitPolyhedron( int j, int at, vec3 lo, vec3 ld ) {
 int nf = int( uPreviewValues[at].x );
 bool convex = uPreviewValues[at].y > 0.5;
-float ta = -1e30, tb = 1e30;
+float ta = -RAY_UNBOUNDED, tb = RAY_UNBOUNDED;
 int fa = -1, fb = -1, k = at + 1;
 vec3 na = vec3( 0.0 ), nb = vec3( 0.0 );
 for (int f = 0; f < 4096; f++) {
