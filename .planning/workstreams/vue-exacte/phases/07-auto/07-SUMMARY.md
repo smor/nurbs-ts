@@ -7,8 +7,8 @@ the editor, 07-03 measured by hand on a real GPU. The gate has not run yet (the 
 ## What the owner sees
 
 - The View menu lists Auto, Rays and Mesh; Auto is chosen when the editor opens. Under Auto the menu's panel says how
-  the view is drawn now: "Drawn by rays, from the exact formulas: about 27 ms from a value to the picture here (the bar
-  is 35 ms)", or "Drawn as the mesh: " and why (past the bar, previewed values, a shader that did not compile, a lost
+  the view is drawn now: "Drawn by rays, from the exact formulas: about 27 ms (estimated) from a value to the picture
+  here (the bar is 35 ms)" ("(estimated)" until a drag's own latency is in the number), or "Drawn as the mesh: " and why (past the bar, previewed values, a shader that did not compile, a lost
   context, a software GPU). No note is laid over the view under Auto.
 - Where the rays draw, the readout says "Drawn by rays from the exact formulas: no view mesh is made; the STL is meshed
   from the exact faces when asked". STL export and the print verdict are as on main.
@@ -17,21 +17,25 @@ the editor, 07-03 measured by hand on a real GPU. The gate has not run yet (the 
 
 A part is its ray plan's program key (its tree's structure; the shelf is one part). On trial, it is probed 3 times as a
 drag draws a value (the preview engine's warm round trip for its tree, the plan, the GPU's frame offscreen to a fence)
-plus a 10 ms margin for what a drag adds; the median at or under 35 ms keeps rays, else the mesh. During a drag by rays
-each value's input-to-fence latency is taken; the median of the last 7 past 45 ms sends it to the mesh. The mesh is final
-for the page's life (no flapping, #683). A shader failure keeps the mesh; a lost context falls back and retries, twice.
-Previewed values keep the mesh. A program compiling past 1.5 s gets its view mesh asked, so the analysis mesh never
-stands in for long.
+plus an 18 ms margin for what a drag adds (the largest of the gaps measured against `latency.cjs`: 7, 10 and 18 ms); the
+median at or under 35 ms keeps rays, else the mesh. Every drag by rays then feeds the verdict: a held gesture's values
+(input to fence), a live gesture's values (the result's tree to its picture's fence, plus the margin); the median of the
+last 7 past 45 ms sends it to the mesh (45, not 35: a GPU's passing slow mode, #683, does not decide on a few values).
+The mesh is final for the page's life; choosing Auto again forgets the verdicts. A shader failure keeps the mesh; a lost
+context falls back and retries, twice. Previewed values keep the mesh. A single part compiling is drawn from the analysis
+mesh, with no view mesh asked; the shelf gets its view mesh asked once past 1.5 s, while no ray picture of it was drawn.
+A hidden page waits for the trial; a part left "not timed yet" is timed once its program is drawn.
 
 ## The numbers (a recent laptop GPU, 1280 x 800 at scale 2, by hand)
 
 | What | Measured |
 |---|---|
+| The menu under Auto after the review's fixes (margin 18 ms, b753530d), three runs in a row | **9, 11 and 10 of 97**, none "not timed yet". Rays in all three: tulip 29 to 31 ms, the two sketched plates 28 to 30, wall bracket 25 to 26, batten bracket 29 to 33, crank flywheel 24 to 25, connecting rod 24 to 25, one-by-one-2 28 to 30, rim and spoke 29 to 34. On the bar, varying between runs: vase (mesh at 35 once, rays at 31 and 32), one-by-one-4 (rays at 35 once, mesh at 36 and 38). Mesh in all three: vine column 41 to 44, fern 38 to 39, helix (previews), the pottery's shelf 124 to 127, the TV stand's four 40 to 79, the 507 flywheel's three 42 to 44, one-by-one-6 46 to 48, union-of-2 36 to 42, union-of-6 52 to 54. The 8 ms more of margin moved the vine column, the fern, the TV clip and support, the 507 flywheel's three and union-of-2 from rays to the mesh. |
 | The menu under Auto, with the warm trial (XV-34), three runs in a row | **20, 20 and 20 of 97**, the same verdict for every output in all three. Rays: vase 19 to 20 ms, vine column 26 to 28, fern 23 to 24, tulip 18, the two sketched plates 16 and 17, wall bracket 14, batten bracket 16, the TV stand's support 28 and clip 22, crank flywheel 13, connecting rod 12, the 507 flywheel's three 25 to 28, six windows' one-by-one-2, -4, -6 and union-of-2 17 to 31, rim and spoke 15. Mesh: helix (previews), the pottery's shelf 111 to 113, the TV stand's assemblage 60 to 71 and façade 56, union-of-6 38 to 39. No view mesh at rest for any part drawn by rays. |
 | The same, on the merged tree before the warm trial (7d389e4a) | **16 of 97.** Rays: the two sketched plates (28, 18), wall bracket 13, batten bracket 23, the TV stand's support 29 and clip 24, crank flywheel 13, connecting rod 13, the 507 flywheel's three (25 to 29), six windows' one-by-one-2, -4, -6 and union-of-2 (17 to 31), rim and spoke 25. Mesh: vase 36, vine column 50, fern 65, tulip 52, helix (previews), the pottery's shelf 144, the TV stand's assemblage 70 and façade 56, union-of-6 39. |
 | The same, before the merge | **10 of 97 outputs drawn by rays.** Rays: vase 21 ms, vine column 28, fern 27, tulip 20, sketched plate 31, wall bracket 15, batten bracket 32, crank flywheel 13, connecting rod 19, rim and spoke 26. Mesh: the pottery's shelf (73 outputs, 116 ms; its frame alone 76 ms), the helix frames (previews), the sketched plate with one more segment (39), the TV stand's four outputs (49 to 165), the 507 flywheel's three (56 to 82), the six windows' five (47 to 106). |
 | Auto's estimate against `latency.cjs` under Rays | vine 27 against 23.5 (median of 46 drags), fern 25 against 25.5, helix tube without previews 24 against 32.5 |
-| View meshes at rest | 0 for most parts drawn by rays; 1 where the first compile ran past 1.5 s (sketched plate, batten bracket, connecting rod, rim and spoke) |
+| View meshes at rest, after the review's fixes | 0 for every part drawn by rays (a single part no longer asks one while it compiles; the shelf, drawn as the mesh here, has its view mesh as on main) |
 | The Node count of the menu (testEditorAuto, no GPU) | 96 of 97 plannable and not kept for previews |
 
 ## Where the Booleans' time goes
@@ -46,7 +50,7 @@ scratch log in the probe that was not committed: each part opened alone under Au
   fence; *volume*: the volume by rays at the drag's grid (160), which a drag also runs after each value.
 - *leaves*: the tree's operands; *nodes*: its Boolean nodes; *pieces*: the profiles' segments (each a curve the ray meets);
   *windows*: the plan's windows of crossings (`RayPlan.windows`; a ray keeps 32 crossings at a time, `RAY_MAX_HITS`).
-- *warm*: round + plan + frame + the 10 ms margin, as Auto's probe adds them warm; *judged*: what Auto's trial measured
+- *warm*: round + plan + frame + the 10 ms margin of that day (18 ms since the review), as Auto's probe adds them warm; *judged*: what Auto's trial measured
   in the menu count before the merge, at the page's opening (the façade's 56 is below its warm 122: not explained yet, an open question).
 
 | part | leaves | nodes | pieces | windows | round | tree | plan | show | frame | volume | warm | judged |
