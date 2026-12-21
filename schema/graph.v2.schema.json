@@ -6740,7 +6740,7 @@
     },
     "look.motif": {
       "title": "Painted motif",
-      "description": "A frieze painted round the solid between two heights (fractions of its height): a meander, waves, a zigzag, dots, rays or a chequer, repeated `count` times round",
+      "description": "A frieze painted round the solid between two heights (fractions of its height): a meander, waves, a zigzag, dots, rays, a chequer, or, organic, a vine, flowers, peacock feathers or whiplash scrolls; or svg, any SVG given in `svg`, whole (<svg ...>) or one path's data (M 10 90 C ..., in a 100 x 100 box), stretched over one repeat and painted in the colour; repeated `count` times round",
       "type": "object",
       "required": [
         "type"
@@ -6769,10 +6769,20 @@
                 "zigzag",
                 "dots",
                 "rays",
-                "checker"
+                "checker",
+                "vine",
+                "flower",
+                "feather",
+                "spiral",
+                "svg"
               ],
               "description": "motif",
               "default": "meander"
+            },
+            "svg": {
+              "type": "string",
+              "description": "SVG",
+              "default": ""
             },
             "color": {
               "type": "string",

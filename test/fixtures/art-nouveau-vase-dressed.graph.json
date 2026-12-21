@@ -1,0 +1,309 @@
+{
+  "version": 2,
+  "meta": {
+    "name": "Art nouveau vase, dressed (test fixture)",
+    "description": "The Samples menu's art nouveau vase in the exact view spike's art nouveau dress (#614, #650 slice 5): a peacock lustre glaze with a dark root, a gilt vine, lilac dragonflies (an SVG motif) and gilt whiplash scrolls, a gilt lip, patinated bronze handles, raw grainy stoneware inside. The spike's Greek dress and the switch between the two are left out while #646 (a switch wears the looks of both its sides) is open."
+  },
+  "nodes": {
+    "h": {
+      "type": "number",
+      "in": {
+        "value": 120
+      },
+      "label": "Height"
+    },
+    "belly": {
+      "type": "number",
+      "in": {
+        "value": 26
+      },
+      "label": "Belly"
+    },
+    "neck": {
+      "type": "number",
+      "in": {
+        "value": 9
+      },
+      "label": "Neck radius"
+    },
+    "flare": {
+      "type": "number",
+      "in": {
+        "value": 12
+      },
+      "label": "Lip flare"
+    },
+    "wall": {
+      "type": "number",
+      "in": {
+        "value": 2.4
+      },
+      "label": "Wall"
+    },
+    "base": {
+      "type": "number",
+      "in": {
+        "value": 5
+      },
+      "label": "Floor"
+    },
+    "body": {
+      "type": "freeform/revolve",
+      "in": {
+        "radius": "(belly * sin(pi * (0.85 * t + 0.08)) + neck + flare * pow(t, 6) - 0.35 * belly * t)",
+        "height": "@h",
+        "samples": 18
+      },
+      "label": "Body"
+    },
+    "cavityShape": {
+      "type": "freeform/revolve",
+      "in": {
+        "radius": "(belly * sin(pi * (0.85 * (base + t * (h - base + 2)) / h + 0.08)) + neck + flare * pow((base + t * (h - base + 2)) / h, 6) - 0.35 * belly * (base + t * (h - base + 2)) / h) - wall",
+        "height": "h - base + 2",
+        "samples": 18
+      },
+      "label": "Cavity"
+    },
+    "cavity": {
+      "type": "transform/move",
+      "in": {
+        "of": "@inside",
+        "z": "@base"
+      },
+      "label": "Lift the cavity"
+    },
+    "handle": {
+      "type": "freeform/pipe",
+      "label": "Whiplash handle",
+      "in": {
+        "x": "(neck + 0.4 * belly) + 0.55 * belly * sin(pi * t) + 4 * sin(3 * pi * t)",
+        "y": "0",
+        "z": "h * (0.82 - 0.42 * t) + 6 * sin(2 * pi * t)",
+        "radius": 2.2,
+        "samples": 16
+      }
+    },
+    "handle2": {
+      "type": "transform/rotate",
+      "in": {
+        "of": "@handle",
+        "axis": "z",
+        "degrees": 180
+      },
+      "label": "Other handle"
+    },
+    "handles": {
+      "type": "boolean/union",
+      "in": {
+        "a": "@handle",
+        "b": "@handle2"
+      }
+    },
+    "withHandles": {
+      "type": "boolean/union",
+      "in": {
+        "a": "@lip",
+        "b": "@bronze"
+      },
+      "label": "Body and handles"
+    },
+    "vase": {
+      "type": "boolean/difference",
+      "in": {
+        "from": "@withHandles",
+        "minus": "@cavity"
+      },
+      "label": "Hollowed"
+    },
+    "glaze": {
+      "type": "look/material",
+      "label": "Peacock lustre glaze",
+      "in": {
+        "of": "@body",
+        "color": "#1d4e5f",
+        "roughness": 0.1,
+        "metalness": 0.3,
+        "clearcoat": 1,
+        "grain": 0.06
+      }
+    },
+    "bronze": {
+      "type": "look/material",
+      "label": "Patinated bronze",
+      "in": {
+        "of": "@handles",
+        "color": "#8c6a3c",
+        "roughness": 0.32,
+        "metalness": 1,
+        "clearcoat": 0,
+        "grain": 0.05
+      }
+    },
+    "inside": {
+      "type": "look/material",
+      "label": "Raw stoneware inside",
+      "in": {
+        "of": "@cavityShape",
+        "color": "#9c7b62",
+        "roughness": 0.92,
+        "metalness": 0,
+        "clearcoat": 0,
+        "grain": 0.9
+      }
+    },
+    "root": {
+      "type": "look/band",
+      "label": "Dark root",
+      "in": {
+        "of": "@glaze",
+        "color": "#22302a",
+        "from": 0,
+        "to": 0.04
+      }
+    },
+    "vine": {
+      "type": "look/motif",
+      "label": "Gilt vine",
+      "in": {
+        "of": "@root",
+        "motif": "vine",
+        "color": "#c2a35a",
+        "from": 0.06,
+        "to": 0.3,
+        "count": 5
+      }
+    },
+    "scrolls": {
+      "type": "look/motif",
+      "label": "Whiplash scrolls",
+      "in": {
+        "of": "@dragonflies",
+        "motif": "spiral",
+        "color": "#c2a35a",
+        "from": 0.64,
+        "to": 0.8,
+        "count": 6
+      }
+    },
+    "lip": {
+      "type": "look/band",
+      "label": "Gilt lip",
+      "in": {
+        "of": "@scrolls",
+        "color": "#b8913a",
+        "from": 0.96,
+        "to": 1
+      }
+    },
+    "dragonflies": {
+      "type": "look/motif",
+      "label": "Dragonflies (SVG)",
+      "in": {
+        "of": "@vine",
+        "motif": "svg",
+        "svg": "<svg viewBox=\"0 0 100 100\"><ellipse cx=\"50\" cy=\"58\" rx=\"3\" ry=\"30\"/><circle cx=\"50\" cy=\"24\" r=\"5\"/><ellipse cx=\"29\" cy=\"36\" rx=\"21\" ry=\"6\" transform=\"rotate(-14 29 36)\"/><ellipse cx=\"71\" cy=\"36\" rx=\"21\" ry=\"6\" transform=\"rotate(14 71 36)\"/><ellipse cx=\"32\" cy=\"48\" rx=\"18\" ry=\"5\" transform=\"rotate(12 32 48)\"/><ellipse cx=\"68\" cy=\"48\" rx=\"18\" ry=\"5\" transform=\"rotate(-12 68 48)\"/></svg>",
+        "color": "#d8c7e6",
+        "from": 0.34,
+        "to": 0.58,
+        "count": 6
+      }
+    }
+  },
+  "outputs": {
+    "vase": "@vase"
+  },
+  "view": {
+    "nodes": {
+      "h": {
+        "x": 0,
+        "y": 0
+      },
+      "belly": {
+        "x": 0,
+        "y": 230
+      },
+      "neck": {
+        "x": 0,
+        "y": 460
+      },
+      "flare": {
+        "x": 0,
+        "y": 690
+      },
+      "wall": {
+        "x": 0,
+        "y": 920
+      },
+      "base": {
+        "x": 0,
+        "y": 1150
+      },
+      "body": {
+        "x": 300,
+        "y": 0
+      },
+      "cavityShape": {
+        "x": 300,
+        "y": 230
+      },
+      "cavity": {
+        "x": 300,
+        "y": 460
+      },
+      "handle": {
+        "x": 300,
+        "y": 690
+      },
+      "handle2": {
+        "x": 600,
+        "y": 230
+      },
+      "handles": {
+        "x": 600,
+        "y": 460
+      },
+      "withHandles": {
+        "x": 900,
+        "y": 0
+      },
+      "vase": {
+        "x": 1200,
+        "y": 0
+      },
+      "glaze": {
+        "x": 600,
+        "y": 0
+      },
+      "bronze": {
+        "x": 900,
+        "y": 460
+      },
+      "inside": {
+        "x": 600,
+        "y": 230
+      },
+      "root": {
+        "x": 900,
+        "y": 0
+      },
+      "vine": {
+        "x": 1200,
+        "y": 0
+      },
+      "scrolls": {
+        "x": 1800,
+        "y": 0
+      },
+      "lip": {
+        "x": 2100,
+        "y": 0
+      },
+      "dragonflies": {
+        "x": 1500,
+        "y": 0
+      }
+    },
+    "show": "vase"
+  }
+}

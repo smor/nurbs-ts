@@ -387,8 +387,51 @@ and once the context is restored, after three's own handler, the programs are co
 with the part drawn), when a
 plan's shader does not compile (the note quotes the driver's first line), and while a new tree's program compiles (the
 rays' canvas stays hidden until its first picture is drawn). A theme change gives the rays its colours
-(`RaysAdapter.colors`). Choosing Rays sets
-the shading to Studio, its one shading. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
+(`RaysAdapter.colors`).
+
+Slice 5 (#650) dresses the ray picture. **Looks:** the picture is lit by three's own physical material
+(`MeshPhysicalMaterial`, the mesh view's), its fragment shader taken over in `onBeforeCompile`: three's `main` becomes
+`rayLit`, the lighting of one hit, with the hit's exact normal, its view position, and its look's colour, roughness,
+metalness and glaze; the environment is the mesh view's (a PMREM of three's room at sigma 0.04, drawn again after a lost
+context) and the tone mapping its ACES filmic at the editor's exposure (1.05). Each face's look comes from the scene's
+looks by the built part's face names (`lookStyles`, `Looks.ts`: the last material over a face and every paint over it in
+order, a face the exact part split in pieces wearing its whole face's look) in a small float texture of styles; the
+paint's box is the built part's, moved side by side with the plan's bounds while a value is dragged (`RayView.looks`,
+given by `RaysFeed.dress` with each exact result). Paint, grain and motifs are the mesh view's GLSL (`LOOK_FUNCTIONS`),
+shared by both views. The ray program is compiled for what the part's looks use (`LookFeatures` in `RayView.ts`): no
+look code for a plain part, the grain, the paint layers and each motif only where a face wears them (`lookFunctions`), and
+three's clear coat only where a look has a glaze; looks that use something new compile the program again in the
+background, the picture before staying. On an edge, a pixel's four more rays are traced one after another (a loop of
+traces drew 3 to 5 ms slower after the GPU idled, on Metal) and the hits, kept in plain variables, are lit in one loop, so
+that three's lighting is copied once into the compiled shader; an edge ray on the centre's face, about as far, takes the
+centre's light. `testRayLooks.cjs` holds the two views of the same part to each other face by face, off edges, on
+SwiftShader: mean colours within 3 levels and 98 % of the pixels within 8, on a dressed pot (copper, a glazed body with
+a band and a frieze, raw stoneware inside), a plain part, each organic motif (vine, flower, feather, spiral) and the pot
+dragged taller. The ray program's own uniforms take 60 of the 64 vectors kept for them (`RAY_OWN_VECTORS`, counted from
+the linked program). **SVG motifs** (`SvgMotifs.ts`): each renderer has an atlas that holds the SVGs its view's looks wear
+now and no others (`keep`), and halves its cells only past the device's largest texture or a canvas of 4096 x 4096 pixels
+(`SVG_AREA`, the largest Safari for iOS gives a 2D canvas), so any number of SVG motifs is drawn (the spike drew 8); ten
+are tested in both views, and an SVG edited 20 times leaves the atlas as it was. Where the browser refuses the canvas,
+the motifs are drawn as plain bands and the failure is said once. **Shadings:** Rays offers Studio, Zebra and Curvature.
+Studio and Zebra are one program, switched by a uniform (switching compiles nothing); Curvature is the plan's program with
+its probe rays (`RAY_CURVATURE`), compiled in the background when it is chosen, the picture before staying until it is
+drawn, so that Studio and Zebra never pay for the probes' copy of the plan. Zebra is the
+mesh view's formula on the ray's exact normal. The mean curvature is measured by four probe rays round the hit: each
+starts h = `CURVATURE_STEP` (0.02 mm, never under 2e-5 of the hit's distance from the origin) along a tangent and along
+the normal and is cast back along the normal; the hits and their normals, as central differences, solve the Weingarten
+equation on the tangent plane (do Carmo, 1976), with a relative error O(h² κ²). Where one probe of a tangent leaves the
+face (within h of an edge) that tangent's difference is one-sided, from the hit itself (relative error O(h κ)). It needs
+no exact data in the scene. `testRayLooks.cjs` holds the zebra's stripes to the formula at the built surface's exact
+normal (every judged sample of a torus and a cylinder) and the curvature to the kernel's exact mean curvature within
+2 % + 2e-4 /mm (the egg, the torus, a cylinder, a ring's concave bore, and samples within 0.02 mm of a cylinder's rim,
+one-sided; worst sample 6 % of that allowance). Limits: where the surface is convex with a radius under about h, a probe
+misses the face and no curvature is given (drawn flat); where it is concave with a radius under h·√2, a probe starts
+inside the material and meets another face; where both probes of a tangent leave the face, no curvature is given; an
+antialiased edge pixel's four extra rays take the centre's curvature; the hover tint is not drawn on the analysis
+shadings. **The exact way**, not built yet: the plan emits each leaf's shape operator with its formula, in closed form for
+the quadrics (plane, cylinder, cone, sphere) and the torus, and from the gradient and Hessian of the implicit function for
+the formula leaves (R. Goldman, "Curvature formulas for implicit curves and surfaces", Computer Aided Geometric Design
+22(7), 2005), so that the shader reads the curvature at the hit with no probe and no step. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
 compiles is the mesh's; the rays' pick names the mesh's face at every pixel of a 32 by 24 grid off the outline; a
 context lost at the first picture's fence, with the rays drawn, or while a shader compiles, then restored),
 `testEditorRays.cjs` what the editor gives the adapter (after a failed edit, after the shelf, while the limit is unknown), and

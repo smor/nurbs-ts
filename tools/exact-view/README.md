@@ -23,6 +23,7 @@ exact view's spike (#614, tag `spike/vue-exacte-v1`) and were kept by slice 4 of
 | Tool | What it answers | Example |
 |---|---|---|
 | `latency.cjs <doc> <node> <from> <to> [rounds]` | A slider dragged in 12 steps and back, `rounds` times: the ms from each input to the new picture, their median (the first step of each round left out), and the GPU time of the last 12 draws (whole ms). | `node tools/exact-view/latency.cjs sample:vine turns 1.5 2.5 3` |
+| `compile.cjs <doc> [rounds]` | Chooses Rays once the document is settled under Mesh, with fresh shaders, and times until the rays' canvas shows the first picture (compiled, drawn, finished by the GPU); one new page per round. | `node tools/exact-view/compile.cjs sample:vine 2` |
 | `ab.mjs --file <path> -- <command>` | Before and after, in alternation: the committed file (A) and the working copy (B) take turns. It prints each variant's medians and the B − A difference, pair by pair. | `node tools/exact-view/ab.mjs --pairs 8 --build "npm run build && node editor/build.mjs" --file src/model/CanonicalTube.ts -- node tools/exact-view/latency.cjs sample:vine turns 1.5 2.5` |
 
 `lib.cjs` holds what they share: opening the editor, choosing a sample or Rays, timing the draws (`window.__gpu`), and
