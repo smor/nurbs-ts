@@ -151,24 +151,27 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		(part[0] > 2 * part[2] && part[0] > 2 * part[1]).should.be.true('the part is drawn in the new red: ' + part);
 	});
 
-	it('offers studio, zebra and curvature, and each choice reaches the ray picture, compiling nothing (XV-19) @slow', async function () {
+	it('offers studio, zebra and curvature, and each choice reaches the ray picture; zebra compiles nothing, curvature its own variant (XV-19) @slow', async function () {
 		var o = await open(null);
 		(await o.p.value('window.ra.capabilities()')).shadings.should.eql([ 'studio', 'zebra', 'curvature' ]);
 		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
 		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
 		await o.p.value('window.ra.unlight()');
 		var before = (await o.p.value('window.ra.shading("studio")')).linked, studio = await shot(o.p);
-		await o.p.value('window.ra.shading("zebra")');
+		var zebraLinked = (await o.p.value('window.ra.shading("zebra")')).linked;
 		var zebra = await shot(o.p);
 		await o.p.value('window.ra.shading("curvature")');
+		(await o.p.value('window.ra.settled()')).should.be.true('the curvature variant is drawn');
 		var curvature = await shot(o.p);
-		var after = (await o.p.value('window.ra.shading("studio")')).linked, again = await shot(o.p);
-		console.log('      zebra differs from studio on ' + (100 * differ(studio, zebra)).toFixed(1) + ' % of the pixels, curvature on ' + (100 * differ(studio, curvature)).toFixed(1) + ' %, studio again on ' + (100 * differ(studio, again)).toFixed(2) + ' %; programs linked meanwhile: ' + (after - before));
+		await o.p.value('window.ra.shading("studio")');
+		(await o.p.value('window.ra.settled()')).should.be.true('studio\'s program is drawn again');
+		var again = await shot(o.p);
+		console.log('      zebra differs from studio on ' + (100 * differ(studio, zebra)).toFixed(1) + ' % of the pixels, curvature on ' + (100 * differ(studio, curvature)).toFixed(1) + ' %, studio again on ' + (100 * differ(studio, again)).toFixed(2) + ' %; programs linked for zebra: ' + (zebraLinked - before));
 		differ(studio, zebra).should.be.above(SHADING_CHANGE, 'zebra changes the ray picture');
 		differ(studio, curvature).should.be.above(SHADING_CHANGE, 'curvature changes the ray picture');
 		differ(zebra, curvature).should.be.above(SHADING_CHANGE, 'zebra and curvature differ');
 		differ(studio, again).should.equal(0, 'studio again is the picture before');
-		(after - before).should.equal(0, 'a shading is a uniform: no program is linked');
+		(zebraLinked - before).should.equal(0, 'zebra is a uniform: no program is linked');
 	});
 
 	it('when the context is lost while the first picture is being finished, keeps the mesh, never shows the rays until it is back, then draws them @slow', async function () {
@@ -307,6 +310,52 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		faces.size.should.be.aboveOrEqual(5, 'the grid crosses several faces of the bracket');
 		// the pointer leaves: nothing is lit
 		await o.p.value('window.ra.unlight()');
+	});
+
+	// On a real GPU, the pottery shelf's first picture drawn at the hidden canvas's default size, then its
+	// first at the full size right after the resize, lost the GPU process (#650, slice 6): a new view draws its first
+	// picture at the drawing's size.
+	it('draws a new view\'s first picture at the drawing\'s size, never at the canvas\'s default 300 x 150 @slow', async function () {
+		var o = await open(null);
+		var raw = fresh(planOf(BRACKET, o.max));
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the rays reach the screen within ' + COMPILE_MS + ' ms');
+		var d = await o.p.value('window.ra.screenDraws()');
+		console.log('      the pictures drawn on the rays\' canvas: ' + d.draws.join(', ') + '; its buffer ' + d.buffer);
+		d.draws.length.should.be.above(0);
+		d.buffer.should.equal(W + ' x ' + H);
+		d.draws.forEach(function (s) { s.should.equal(W + ' x ' + H, 'every picture at the drawing\'s size'); });
+	});
+
+	// A shelf's program (islands, its numbers in a data texture) after a lost and restored context (#650, slice 6): the
+	// shelf is drawn by rays again, not left on the mesh. Two brackets, the second far out of the frame, as two pieces.
+	it('when the context is lost with a shelf drawn, shows the mesh, and once it is back draws the shelf by rays again @slow', async function () {
+		var o = await open(null);
+		var tree = new lib.Graph().previewTree(docOf(BRACKET), {});
+		var s = lib.RayPlans.shelf([ { name : 'near', tree : tree, move : [0, 0, 0] }, { name : 'far', tree : tree, move : [5000, 0, 0] } ]);
+		var plan = lib.RayPlans.plan(s.tree, { maxVectors : 32, islands : true, dataTexture : true });
+		should(plan.unsupported).equal(undefined);
+		plan.texture.should.be.true('the shelf\'s numbers are read from a texture');
+		plan.islands.length.should.equal(2);
+		var raw = Object.assign(rawOf(plan), { texture : true, dataWidth : plan.dataWidth, pieces : s.piece.map(function (k) { return ['near', 'far'][k]; }) });
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the shelf is drawn by rays');
+		var drawn = await shot(o.p);
+		await o.p.value('window.ra.lose()');
+		var s1 = await o.p.value('window.ra.state()');
+		s1.drawing.should.be.false();
+		s1.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		await o.p.value('window.ra.restore()');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		var back = await shot(o.p), after = await o.p.value('window.ra.state()');
+		console.log('      the shelf by rays back ' + Math.round(done.ms) + ' ms after the restore; ' + (100 * differ(drawn, back)).toFixed(3) + ' % of the screenshot differs from before the loss');
+		done.drawing.should.be.true('the shelf is drawn by rays again');
+		after.canvas.should.equal('block');
+		should(after.fallback).equal(null);
+		differ(drawn, back).should.be.below(0.001, 'the shelf\'s picture after the restore is the one before the loss');
+		var named = await o.p.value('window.ra.picks([[' + (W / 2) + ',' + (H / 2) + ']])');
+		named[0][0].should.equal('piece:near', 'the pick names the piece again');
 	});
 
 	it('on the shelf, the rays\' pick names the piece a leaf is of where the mesh names a face (#650, slice 6) @slow', async function () {

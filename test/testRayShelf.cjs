@@ -129,10 +129,12 @@ describe('a piece\'s box from its shapes\' support functions is the built part\'
 	// its meridian (x the radius, y the height) about z, so its box is [-R, R] x [-R, R] x [y0, y1], R the meridian's
 	// largest |x|. Each box must hold every sample and reach the samples' extremes within MERIDIAN_TOL, 1e-4 mm (4,000
 	// samples a piece: a sampled maximum falls short of the true one by a few 1e-6 mm on these curves).
-	var MERIDIAN_TOL = 1e-4, MERIDIAN_SAMPLES = 4000;
+	var MERIDIAN_TOL = 1e-4, MERIDIAN_SAMPLES = 4000, potTrees = null;
+	// (the 73 trees read once, cold: about 3.4 s)
+	before(function () { this.timeout(budget(60000)); potTrees = new lib.Graph().previewTrees(fixture(POTTERY)); });
 	it('on all 73 pots, each box holds the densely sampled turned meridian and reaches its extremes within 1e-4 mm', function () {
 		this.timeout(budget(30000));
-		var doc = fixture(POTTERY), trees = new lib.Graph().previewTrees(doc), worst = 0;
+		var trees = potTrees, worst = 0;
 		Object.keys(trees).forEach(function (o) {
 			var t = trees[o], leaf = t.leaves[0];
 			t.leaves.length.should.equal(1); leaf.shape.kind.should.equal('revolution');

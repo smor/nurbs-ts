@@ -38,7 +38,7 @@ menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). 
 Phase 2 (`phases/02-first-rays/02-CONTEXT.md`, `02-01-PLAN.md`, `02-02-PLAN.md`) is split in two stacked PRs: 02-01, the
 kernel's ray plans (`RayPlans`, `Canonical.hits`) with their TypeScript twin and the drawing package's `createRayView`,
 nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. Both are built (02-SUMMARY.md).
-The bar for later slices, on the M5 under Metal: during a drag of the wall bracket's width the picture follows in one
+The bar for later slices, on a real GPU: during a drag of the wall bracket's width the picture follows in one
 frame (median 16 ms, the Blister preview); the rays follow the exact result 36 to 816 ms after the release. A fresh
 reviewer's blocking findings are fixed in a second commit on each branch (02-01: a shader that fails to compile is never
 drawn, `RayView.failure()`; the shader's float32 depth held to the twin's ray for ray, 0.00005 mm measured, budget
@@ -51,13 +51,13 @@ Phase 3 (`phases/03-all-shapes/03-CONTEXT.md`, `03-01-PLAN.md`, `03-02-PLAN.md`,
 stacked branches, not pushed: 03-01 (`claude/650-all-shapes`) extrusions, polyhedra and `Catalog.describe`, with slice
 2's CodeRabbit fixes merged in, the extrusion's ray shift and one crossing kept once per face; 03-02
 (`claude/650-revolutions`) revolutions and `testRaysCoverage.cjs`. The rays draw 92 of the menu's 97 parts; the 5 not
-drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on Metal:
+drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on a real GPU:
 1 to 11 ms on simple parts, 33 to 51 ms on the pots, 61 to 71 ms on the TV support (03-SUMMARY.md has the table).
 
 Phase 4 (`phases/04-instant-drag/`, 04-01..04-04 and `04-SUMMARY.md`) is built in two stacked branches on slice 3's tip,
 not pushed: `claude/650-sketch-diagnosis` (the sketch package's reused diagnosis, and its chance checks reading each point
 once) and `claude/650-instant-drag` (the preview engine, the drag drawn by rays, the volume by rays, the march's levers).
-From a slider's input to the picture by rays on Metal: vine column 26 to 27 ms, krater 36, helix tube 40 to 41, fern
+From a slider's input to the picture by rays on a real GPU: vine column 26 to 27 ms, krater 36, helix tube 40 to 41, fern
 sprout 29, all within the bar (04-SUMMARY.md). Next: the gate on both tips, the rebase on slice 3's final branches, a
 review, the PRs.
 
@@ -102,3 +102,37 @@ Last session: 2026-12-20
 Stopped at: phase 2 merged (#655 at 707bf42b); phase 3 built in four stacked branches (03-01 on claude/650-all-shapes,
   03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes); next, the review
   of R1, R2 and the pipes, then the PRs to main (coderabbit suggested: kernel numerics)
+
+## Slice 5 review fixes (branch claude/650-looks)
+
+Resumed 2026-12-21: main (5feed14e) merged in, no conflict; B2's docs, B3 (compile measured, probes behind
+RAY_CURVATURE, compiled only for Curvature) and the three notes done (05-SUMMARY.md, "Review fixes"). Then both slowdowns
+traced (05-SUMMARY.md, "The two slowdowns, traced"): the krater's drag is even with slice 4 again (34.1 / 35.0 against
+35.0 / 34.2 ms), its picture alone still 0.3-0.6 ms slower (three's lighting); the helix tube's first picture 0.07-0.24 s
+slower (the same lighting's code); both a question for the owner. Re-review: B1-B4 confirmed fixed; the SVG frieze lost under a refused atlas fixed with
+a spec, and notes a-e done (05-SUMMARY.md, "Re-review fixes"). The owner's decision, 2026-12-21 (#650): keep three's
+physical lighting; the two costs are tracked in #688. Next: the gate, then the PR. Next: the reviewer's second look at B1-B4, then the gate. The history below is from the pause.
+
+### At the pause
+
+The owner paused the milestone. State of the fixes from slice 5's fresh review:
+
+- B1 (the SVG atlas only grew): done, da515c27. Atlas keeps only the SVGs in use, bounded by SVG_AREA, plain bands if a
+  canvas is refused; spec "edited 20 times".
+- B2 (curvature's exact way not written): partly done, in the WIP commit. One-sided difference by an edge implemented
+  and tested (spec "by an edge": 69 one-sided samples, 0 unknown); a concave bore added to the curvature spec (418
+  concave samples, worst 0.2 % of the allowance). Remaining: the docs/architecture.md text (central differences at
+  CURVATURE_STEP, O(h² κ²); limits: convex radii under about h, concave under h·√2; the exact way: the plan emits each
+  leaf's shape operator, closed form for quadrics and the torus, the implicit's Hessian for formula leaves, Goldman,
+  CAGD 22(7), 2005) and the SUMMARY's update.
+- B3 (first program's compile time not measured): not done. Measure compile and frame time against 63debc4c on Metal,
+  the krater too (a test document with a number node); if compile is slower, put the probe loop behind a define compiled
+  only for Curvature.
+- B4 (unnamed epsilon 1e-6 * h * h): done in the WIP commit (CURVATURE_DEGENERATE, with what it measures).
+- Notes, not done: the measured worst mean gap and share beside LOOK_MEAN / LOOK_PIXEL_SHARE; the samples drawn at the
+  160-vector budget; a faces key carried with the plan instead of JSON.stringify(data.faces) per plan.
+- Note done in B1: the looks texture's width is checked against MAX_TEXTURE_SIZE (drawn plain, said once).
+- For the PR and check page: the colour tests prove rays and mesh agree, not that a motif is right; mention the hover
+  tint change (blue mix to warm multiply) and the RayView/Drawing API additions; the vase-in-Samples question stays
+  with the owner. Specs run since the review: testRayLooks "no cap", "edited 20", "ten SVG", "curvature by rays" (both)
+  pass; the full testRayLooks and the others were not rerun after B1/B2. No gate run.

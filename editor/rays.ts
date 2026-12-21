@@ -98,7 +98,7 @@ export interface RaysTarget {
     /** Auto's measures (#650, slice 7; `RaysAdapter`): the part's frame at the drag's ratio, in ms, or null when not drawn. */
     frameTime?() : Promise<number | null>;
     /** When the GPU finished the commands sent so far (`performance.now()`), or null. */
-    settled?() : Promise<number | null>;
+    finished?() : Promise<number | null>;
     /** How many times the GPU dropped the rays' drawing context. */
     losses?() : number;
     /** Why the part's shader did not compile, or null. */
@@ -540,9 +540,10 @@ export class RaysFeed {
             // the looks' box: the dress's (its view mesh's), or the part's exact box when its result came with none (D-08)
             this.exactBox = "tree" in a ? RayPlans.box( a.tree ) : null;
             this.rays.moving( false );
-            const drawn = this.present( part, key );
+            // (its looks first: a program is compiled for the looks it draws, so the plan comes to it with them)
             const d = this.dressing?.seq == seq ? this.dressing.dress : null;
             this.rays.looks?.( d?.looks ?? null, d?.box ?? this.exactBox );
+            const drawn = this.present( part, key );
             this.rays.activate( true );
             if (drawn) this.measure( part, false ); else this.unmeasured();
             if (drawn && key != null && this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, async () => {
@@ -620,11 +621,11 @@ export class RaysFeed {
             this.rays.activate( true );
             this.measure( part, true );
             // under Auto, this value's latency, from its input to the GPU's end of its picture: one in flight at a time
-            const settled = this.rays.settled;
-            if (this.view != "auto" || "unsupported" in part || this.sampling || settled == null || this.rays.drawing?.() !== true) return;
+            const finished = this.rays.finished;
+            if (this.view != "auto" || "unsupported" in part || this.sampling || finished == null || this.rays.drawing?.() !== true) return;
             const key = part.key;
             this.sampling = true;
-            void settled.call( this.rays ).then( at => {
+            void finished.call( this.rays ).then( at => {
                 this.sampling = false;
                 if (at == null) return;
                 this.chooser.sample( key, at - input );

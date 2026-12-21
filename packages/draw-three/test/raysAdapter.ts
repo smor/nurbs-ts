@@ -8,7 +8,7 @@ import { revive } from "./revive.js";
 import { AUTO_PROBES, AutoChooser } from "../../../editor/auto.js";
 import type { Spec } from "./revive.js";
 
-interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string> }
+interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number }
 
 const host = document.getElementById( "host" )!;
 let draw : Drawing | null = null, rays : RaysAdapter | null = null, changes = 0;
@@ -30,6 +30,17 @@ WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2Render
 let linked = 0;
 const realLink = WebGL2RenderingContext.prototype.linkProgram;
 WebGL2RenderingContext.prototype.linkProgram = function ( this : WebGL2RenderingContext, program : WebGLProgram ) { linked++; realLink.call( this, program ); };
+// the size of each picture drawn on the rays' canvas itself (not a target): its viewport, "width x height"
+const screenDraws : Array<string> = [];
+const realDraw = WebGL2RenderingContext.prototype.drawArrays;
+WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
+    const c = this.canvas;
+    if (c instanceof HTMLCanvasElement && c.classList.contains( "rays-view" ) && this.getParameter( this.FRAMEBUFFER_BINDING ) == null) {
+        const v = this.getParameter( this.VIEWPORT ) as Int32Array;
+        screenDraws.push( `${String( v[2] )} x ${String( v[3] )}` );
+    }
+    realDraw.call( this, mode, first, count );
+};
 const frames = () => new Promise<void>( r => requestAnimationFrame( () => requestAnimationFrame( () => r() ) ) );
 // the persistent name a pick gives, without the "#k" of a face the exact part split in pieces (the rays name the face whole)
 const whole = ( name : string ) => name.replace( /#\d+$/, "" );
@@ -52,7 +63,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     },
     // a plan, or why there is none, given to the adapter as the editor gives it; what it shows at once
     show( raw : RawRays | { unsupported : string } ) {
-        rays!.show( "unsupported" in raw ? raw : { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, ...(raw.pieces != null ? { pieces : raw.pieces } : {}) } );
+        rays!.show( "unsupported" in raw ? raw : { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, ...(raw.pieces != null ? { pieces : raw.pieces } : {}),
+            ...(raw.texture === true && raw.dataWidth != null ? { texture : true, dataWidth : raw.dataWidth } : {}) } );
         return this.state();
     },
     // what the view shows: the rays or the mesh, why the mesh, the rays' canvas's display (null: none made), the changes told
@@ -67,6 +79,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         await frames();
         return { drawing : rays!.drawing(), ms : performance.now() - t0 };
     },
+    // the sizes of the pictures drawn on the rays' canvas so far, and the drawing buffer's size now
+    screenDraws() { const c = host.querySelector<HTMLCanvasElement>( "canvas.rays-view" ); return { draws : [...screenDraws], buffer : c == null ? null : `${String( c.width )} x ${String( c.height )}` }; },
     // the drawing's frame turned by a camera change: the rays follow it (they paint on the drawing's frames)
     async turn() { draw!.render(); await frames(); },
     // the names the Rays adapter's pick and the mesh's pick give at each of these CSS pixels (null for nothing)
@@ -117,6 +131,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     async colors( color : string, background : string ) { rays!.colors( color, background ); await frames(); },
     // a shading chosen (the editor's menu), drawn; with the programs linked so far
     async shading( mode : RayShading ) { rays!.shading( mode ); await frames(); return { linked }; },
+    // once the rays show their latest program (a shading's variant compiled), drawn
+    async settled() { const ok = await rays!.settled(); await frames(); return ok; },
     capabilities() { return rays!.capabilities(); },
     // Auto's measures (#650 slice 7): the part's frames as a drag draws it (`frameTime`), n of them; the losses counted
     async frameTimes( n : number ) {

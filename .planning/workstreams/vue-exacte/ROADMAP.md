@@ -114,7 +114,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
   1. The "View" menu shows Auto, Rays and Mesh; under "Auto" the editor spec that opens every sample finds 176 or more of 178 outputs drawn by rays.
   2. STL export and the print verdict work as on main; no view mesh is asked for at rest.
   3. No `SOFTWARE_RAYS_WAIT`, no WebGL denial in `testEditorDev`; the fallback test passes on a software GPU.
-  4. Auto picks rays only for the parts that meet the 35 ms bar (phase 4, criterion 4: from a slider's input to the new picture); a part that misses it keeps the mesh under Auto. Phase 3 measured the vine column at about 174 ms a frame, the helix tube at about 182 ms and the fern sprout at about 111 ms on Metal (03-SUMMARY, speed): those keep the mesh until they meet it.
+  4. Auto picks rays only for the parts that meet the 35 ms bar (phase 4, criterion 4: from a slider's input to the new picture); a part that misses it keeps the mesh under Auto. Phase 3 measured the vine column at about 174 ms a frame, the helix tube at about 182 ms and the fern sprout at about 111 ms on a real GPU (03-SUMMARY, speed): those keep the mesh until they meet it.
 **Spike picture**: all three pictures, under "Auto".
 **Plans:** 3 plans, one PR (`phases/07-auto/`): 07-01 how Auto decides, 07-02 Auto in the editor, 07-03 by hand on a real GPU; built on `claude/650-auto`
 

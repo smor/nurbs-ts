@@ -58,8 +58,13 @@ export interface RaysAdapter extends ViewAdapter {
      * `solid` takes them; kept for the parts given after (a dragged value's), and drawn again now if the rays are on screen.
      */
     looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> ) : void;
-    /** How the part is shaded (`RayView.shading`), kept for a view made later, and drawn again now if the rays are on screen. */
+    /**
+     * How the part is shaded (`RayView.shading`), kept for a view made later, and drawn again now if the rays are on screen
+     * (to or from Curvature, once its program is compiled: `settled`).
+     */
     shading( mode : RayShading ) : void;
+    /** Resolves true once the ray view shows its latest program (a plan's, or a shading's variant), false if it cannot. */
+    settled() : Promise<boolean>;
     /**
      * How many vec4 of uniforms a plan may take on this device, or null when the rays are never drawn here (a software
      * GPU) or the limit is unknown just now (a lost context: the adapter calls `onChange` once it is restored).
@@ -89,7 +94,7 @@ export interface RaysAdapter extends ViewAdapter {
      */
     frameTime() : Promise<number | null>;
     /** When the GPU has finished the rays' commands sent so far, as `performance.now()` (`RayView.settled`), or null. */
-    settled() : Promise<number | null>;
+    finished() : Promise<number | null>;
     /** How many times the GPU has dropped the rays' drawing context since the adapter was made. */
     losses() : number;
     /** Why the part given last cannot be drawn by rays because its shader did not compile or link (the driver's log), or null. */
@@ -264,6 +269,15 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if ("unsupported" in given) { setVisible( false ); options.onChange(); return; }
             const v = active ? make() : null;
             if (v == null || lost) { options.onChange(); return; }
+            // the view at the drawing's size before a new program draws its first picture: a view just made, its canvas
+            // hidden, would draw that picture at the canvas's default 300 x 150 and be resized at once to the drawing's
+            // size for the next. On a real GPU, the pottery shelf's first full-size picture after that
+            // resize took about 1.2 s of GPU (0.18 to 0.35 s when the first picture is full-size) and lost the GPU
+            // process, and with it every WebGL context of the page, on 5 fresh loads in 10; sized first, on none of 14
+            // (#650, slice 6)
+            // (a drawing not laid out yet, 0 x 0, gives no size: the view keeps the one it has)
+            const s = draw.size();
+            if (s.width > 0 && s.height > 0) v.size( s.width, s.height, dragged ? 1 : undefined );
             v.update( given );
             if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
             // another tree: its program compiles in the background, the mesh stays on screen until it is drawn
@@ -288,7 +302,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (view == null) return;
             view.shading( mode );
             if (visible) repaint();
+            void view.drawn().then( ok => { if (ok && visible) repaint(); } );
         },
+        settled() { return view == null ? Promise.resolve( false ) : view.drawn(); },
         maxVectors() {
             if (software() != null || lost) return null;
             const n = make()?.uniformVectors() ?? null;
@@ -321,7 +337,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             const s = draw.size();
             return v.frameTime( s.width, s.height );
         },
-        settled() { return view == null || lost ? Promise.resolve( null ) : view.settled(); },
+        finished() { return view == null || lost ? Promise.resolve( null ) : view.settled(); },
         losses() { return losses; },
         failure() { return part != null && !("unsupported" in part) ? view?.failure() ?? null : null; },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },

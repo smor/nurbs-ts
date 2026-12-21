@@ -37,7 +37,7 @@ var trees = function () {
 };
 var shelfTrees = function () { return function (doc) { var t = new lib.Graph().previewTrees(doc); return new Promise(function (ok) { setImmediate(function () { ok({ trees : t, ms : 2 }); }); }); }; };
 // a stand-in GPU Rays adapter that draws: what it shows, whether it is on screen, the frame it takes (ms, or null for no
-// answer), its losses (lose/restore), a shader failure, the GPU's end of a drag's picture (`settled`, held with `hold`).
+// answer), its losses (lose/restore), a shader failure, the GPU's end of a drag's picture (`finished`, held with `hold`).
 // Like the real adapter, each show, and each change of activation, calls its `onChange`, which feedOf wires as main.tsx
 // does: the feed's retry, a microtask later
 var gpu = function (frame) {
@@ -55,7 +55,7 @@ var gpu = function (frame) {
 	f.volume = function () { return Promise.resolve(f.drawing() ? { volume : 1 } : null); };
 	f.maxVectors = function () { return f.lost ? null : MAX; };
 	f.frameTime = function () { if (f.compiling != null) return new Promise(function (ok) { f.compiling.push(ok); }).then(f.frameTime); f.frames++; return Promise.resolve(f.drawing() ? (typeof f.frame == 'function' ? f.frame() : f.frame) : null); };
-	f.settled = function () { var at = Date.now(); if (f.held != null) return new Promise(function (ok) { f.held.push(function (dt) { ok(require('perf_hooks').performance.now() + (dt || 0)); }); }); return Promise.resolve(require('perf_hooks').performance.now()); };
+	f.finished = function () { var at = Date.now(); if (f.held != null) return new Promise(function (ok) { f.held.push(function (dt) { ok(require('perf_hooks').performance.now() + (dt || 0)); }); }); return Promise.resolve(require('perf_hooks').performance.now()); };
 	f.losses = function () { return f.losses_; };
 	f.failure = function () { return f.broken; };
 	f.lose = function () { f.lost = true; f.losses_++; };

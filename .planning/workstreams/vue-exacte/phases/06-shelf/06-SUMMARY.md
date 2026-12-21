@@ -22,7 +22,7 @@ tool and this summary (06-03); then the review's fixes in three more (the kernel
 | XV-20: coverage per piece | 3 pots on SwiftShader (the gate): cup 0.060 %, jug 0.104 %, amphora 0.126 % of each pot's 50,000 or so pixels differ, none off the edges; 12 pots (by hand, before the cut): worst 0.126 % of a pot's pixels differ, none off the edges | testRayDraw |
 | the shelf's plan, ray for ray, against each pot's own | 12 pots: worst 1.4e-4 mm in t; 73: 1.04e-3 mm (float32 moves; bound 4 float32 units of the shelf's reach, 1.65e-3 mm at 3.5 m, capped at 0.005) | testRayShelf |
 | the texture's picture against the uniforms' | 3 pots framed whole, 640 x 480: 0 of 8,228 pixels differ (the bound: more than 7,800 covered) (12 pots, before the cut: 0 of 14,760) | testRayDraw |
-| the shelf's first compile on a real GPU (73 pots) | **not measured**: on the review's rerun the GPU dropped the rays' drawing context while the 73-pot program compiled, on this tree and on 93350b68's build alike (the same build had compiled and drawn it for the 21 edits above); the editor then says so and draws the mesh | shelf.cjs |
+| the shelf's first compile on a real GPU (73 pots) | 43 to 63 ms from the program's compile to its first full-size picture; that picture 0.18 to 0.35 s of GPU; then a whole-shelf frame at 1630 x 798 about 120 ms (median, highest 155); 10 fresh loads in a row, none lost | an instrumented probe, alternated with the tip before the fix |
 | the open of an edited document to the shelf's picture by rays | median 2.8 s (the exact build of the edited pot is 1.6 s of it) | shelf.cjs |
 
 The truth of the volumes is Pappus's theorem on each pot's meridian (`test/support/shelf.cjs`), never the part's reported
@@ -70,8 +70,9 @@ times the engine in Node, from the edited document to the redraw's reply, so it 
 - The plan runs on the page's thread at each shelf edit, under Rays only (median 6.1 ms (19.7 ms before: the trees stringified twice, the boxes kept by the whole tree's text, which holds every parameter of the document; Node, 40 edits) for 73 pots). Moving it into the
   preview worker waits for slice 7.
 - An edit that changes a pot's number of control points or spans changes the program's key: the whole 73-pot program
-  compiles again; on a real GPU that compile has also lost the drawing context (above): **open**, to be traced with the
-  73-pot program on its own (a perf issue, with the GPU's log).
+  compiles again (about 50 ms to the first picture on a real GPU).
+- A whole-shelf frame by rays at the screen's ratio takes about 120 ms of GPU on a real GPU (8 a second); while the
+  camera moves the ratio drops to 1. Not judged by a bar yet; worth a perf issue if the shelf is orbited by rays.
 
 ## Deviations from the plan
 
@@ -94,3 +95,25 @@ times the engine in Node, from the edited document to the redraw's reply, so it 
 - The page's cost of a shelf edit: 19.7 to 6.1 ms.
 - The editor carries no timing hook; `shelf.cjs` watches the preview worker itself.
 - 06-PAUSE.md is retired: what it said is in this summary and the plan commit.
+
+## The lost GPU context on the shelf (traced after the review)
+
+- **Seen:** on a real GPU, the shelf by rays fell back to the mesh with "the GPU dropped the rays' drawing context" on
+  most fresh loads, on the reviewed tip and on 93350b68 alike.
+- **Traced:** every WebGL call of the rays' canvas recorded (compiles, links, completion polls, each draw's program and
+  viewport, its GPU time by a fence), the GPU process's id before and after. The rays' view, just made with its canvas
+  hidden, drew the shelf's first picture at the canvas's default 300 x 150 (600 x 300 at ratio 2), was then resized to
+  the drawing's 1630 x 798 and drew again. That second picture took about 1.2 s of GPU when it survived, and the GPU
+  process was replaced (both of the page's contexts lost) within 30 ms of it on the others. Not the volume's program
+  (lost as often with it switched off), not the looks (lost undressed), not the link (it completes and reports linked),
+  not the program's text (the volume shader is byte for byte the one that runs in the test page).
+- **Fixed:** the adapter sizes a view to the drawing before a new program draws (`RaysAdapter.show`); the first picture
+  is full-size from the start. testRaysAdapter has a spec that every picture on the rays' canvas is at the drawing's
+  size (it fails without the fix: 300 x 150 first).
+- **Numbers**, 10 alternated pairs of fresh loads (a fresh browser and profile each): before the fix 5 of 10 lost
+  (one-sided Fisher p = 0.016), the first full-size picture 1.22 to 1.36 s; after, 0 of 10 lost (and 0 of 4 before
+  that), the first full-size picture 0.18 to 0.35 s, 43 to 63 ms from the compile to it, then frames of about 120 ms.
+- **Recovery:** a shelf's program comes back by rays after a lost and restored context (testRaysAdapter, on SwiftShader,
+  the same picture as before the loss), and in the editor on a real GPU the pottery shelf was back by rays 233 ms after
+  the restore. (The earlier probes that stayed on the mesh lost the context again at the same first picture.)
+- **Known limit:** a whole-shelf frame of the 73 pots takes about 120 ms of GPU, far from the 35 ms bar of Auto.

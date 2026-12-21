@@ -18,14 +18,15 @@ var W = 480, H = 360;
  * The largest gap between the two views' mean colours over a face (levels of 255, per channel), off its edges. Both run
  * three's lighting on the exact normal; the mesh view's is taken at the triangle's interpolated (u, v), a little off the
  * pixel's own point (docs/architecture.md, "Exact shading"), and both pictures round to 8 bits: a face's mean stays
- * within a level or two.
+ * within a level or two. Measured (#650, slice 5, SwiftShader): the worst face's mean gap over every spec here is 0.07.
  */
 var LOOK_MEAN = 3;
 /**
  * The share of a face's pixels whose three channels are each within LOOK_PIXEL levels of the mesh view's. The grain's
  * noise and the motifs' edges are read at the point each view takes for the pixel: the ray's exact hit, or the view
  * mesh's point, up to its chordal tolerance off the surface and so off the noise's lattice: a few pixels of a speckle or
- * of a motif's edge differ by more.
+ * of a motif's edge differ by more. Measured: the worst face has 98.52 % of its pixels within 8 levels (the ten SVG
+ * motifs' upper wall, their edges), the dressed pot's glazed wall 99.6 %, a plain face 100 %.
  */
 var LOOK_PIXEL = 8, LOOK_PIXEL_SHARE = 0.98;
 /**
@@ -95,6 +96,8 @@ var svgPot = function () {
 	nodes.pot = { type : 'boolean/union', in : { a : '@svg4', b : '@svg9' } };
 	return { version : 2, nodes : nodes, outputs : { pot : '@pot' } };
 };
+/** How many times the SVG motif is edited in the atlas spec (more than any history-dependent cap would let through unseen). */
+var SVG_EDITS = 20;
 /** The fewest pixels each SVG's band must paint in its hue, and the least saturation of a pixel counted as painted. */
 var MIN_SVG_PIXELS = 150, SVG_SATURATION = 0.45;
 /**
@@ -144,6 +147,9 @@ var STRIPES = 12, STRIPE_MARGIN = 0.1, ZEBRA_SPLIT = 60;
  */
 var CURVATURE_SHARE = 0.02, CURVATURE_ABS = 2e-4, POLE_DISTANCE = 2;
 var primitive = function (shape) { return { version : 1, features : { p : { type : 'primitive', shape : shape } }, output : 'p' }; };
+// a ring: a short cylinder with a bore of 15 mm through it, whose far wall the camera sees through the hole (concave)
+var boreDoc = function () { return { version : 2, nodes : { c : { type : 'primitive/cylinder', in : { radius : 40, height : 20 } }, h : { type : 'primitive/cylinder', in : { radius : 15, height : 20 } },
+	r : { type : 'boolean/difference', in : { from : '@c', minus : '@h' } } }, outputs : { r : '@r' } }; };
 var cylinderDoc = function () { return { version : 2, nodes : { c : { type : 'primitive/cylinder', in : { radius : 25, height : 50 } } }, outputs : { c : '@c' } }; };
 
 var arr = function (a) { return Array.from(a); };
@@ -252,6 +258,59 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 		wears('cavity/cavityShape.wall').paint.should.eql([]);
 	});
 
+	// every motif number the looks' texture holds is compiled into the ray program (#650, slice 5's re-review: an SVG frieze
+	// whose atlas has no canvas is a band, 0, which the program's features left out, so the rays drew nothing there)
+	it('every look a part wears is among what its ray program is compiled for, also when the SVG atlas has no canvas', function () {
+		var out = require('esbuild').buildSync({ entryPoints : [ path.join(ROOT, 'packages', 'draw-three', 'src', 'RayLooks.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+		var R = m.exports, LAYERS = 8, NONE = 99;
+		var MOTIFS = [ 'band', 'meander', 'wave', 'zigzag', 'dots', 'rays', 'checker', 'vine', 'flower', 'feather', 'spiral', 'svg', 'unknown' ];
+		// atlases: one whose canvas was refused (every SVG a plain band, 0), one that draws each SVG in a cell, one that has
+		// not drawn it yet (no cell: covers nothing)
+		var atlases = { failed : { motif : function () { return 0; }, find : function () { return 0; } },
+			drawn : { motif : function () { return 103; }, find : function () { return 103; } },
+			pending : { motif : function () { return NONE; }, find : function () { return NONE; } } };
+		var plain = { color : '#8fa7bf', roughness : 0.45, metalness : 0.15 }, checked = 0;
+		Object.keys(atlases).forEach(function (which) {
+			// each motif alone on a face, then all of them over one face (the last 8 drawn), with a glaze and a grain
+			var cases = MOTIFS.map(function (motif) { return [ motif ]; }).concat([ MOTIFS ]);
+			cases.forEach(function (motifs) {
+				var looks = [ { id : 'ware', kind : 'material', values : { color : '#deb58d', roughness : 0.8, metalness : 0, clearcoat : 0.4, grain : 0.15 }, faces : [ 'body.wall' ] } ];
+				motifs.forEach(function (motif, k) {
+					looks.push(motif == 'band' ? { id : 'b' + k, kind : 'band', values : { color : '#7a3520', from : 0.1, to : 0.2 }, faces : [ 'body.wall' ] }
+						: { id : 'm' + k, kind : 'motif', values : { motif : motif, svg : 'M 10 90 L 50 10 L 90 90 Z', color : '#7a3520', from : 0.3, to : 0.5, count : 6 }, faces : [ 'body.wall' ] });
+				});
+				var t = R.lookData([ [ 'body.wall', 'body.+z' ] ], looks, plain, atlases[which]), f = t.features, glsl = R.lookGlsl(f);
+				f.looked.should.be.true();
+				f.coat.should.be.true(which + ': a glaze compiles the clear coat');
+				f.grain.should.be.true(which + ': a grain compiles the grain');
+				f.layers.should.equal(Math.min(motifs.length, LAYERS));
+				// the motif numbers the texture holds: the style's layers, in rows 5 + 2 k, alpha; then the row of each leaf's
+				// own paint box (a shelf's piece, #650 slice 6)
+				var rows = 5 + 2 * LAYERS + 1, width = t.width, style = 0, layers = t.data[4 * (4 * width + style)];
+				layers.should.equal(f.layers);
+				for (var k = 0; k < layers; k++) {
+					var kind = Math.round(t.data[4 * ((5 + 2 * k) * width + style) + 3]);
+					if (kind > NONE) glsl.should.match(/return lookSvg\( kind, u, v \)/, which + ': SVG motif ' + kind + ' is compiled');
+					else if (kind < NONE) glsl.should.containEql('if (kind == ' + kind + ')', which + ': motif ' + kind + ' (' + motifs.slice(-LAYERS)[k] + ') is compiled');
+					f.kinds.should.containEql(kind > NONE ? NONE + 1 : kind);
+					checked++;
+				}
+				rows.should.equal(R.LOOK_ROWS);
+			});
+		});
+		// a shelf's leaf boxes (#650 slice 6): each leaf's centre x, y, bottom and top in the last row, none where a leaf has
+		// no box (top not above bottom: the part's box places its paint)
+		var boxed = R.lookData([ [ 'a.wall' ], [ 'b.wall' ] ], [], plain, atlases.drawn, [ { min : [10, 20, 0], max : [30, 60, 50] }, null ]);
+		var row = R.LOOK_ROWS - 1;
+		Array.from(boxed.data.slice(4 * (row * boxed.width), 4 * (row * boxed.width) + 4)).should.eql([20, 40, 0, 50]);
+		var none = Array.from(boxed.data.slice(4 * (row * boxed.width + 1), 4 * (row * boxed.width + 1) + 4));
+		(none[3] > none[2]).should.be.false('a leaf with no box has none in the texture');
+		console.log('      ' + checked + ' layers on three atlases: every motif number in the texture is compiled');
+		checked.should.be.above(50);
+	});
+
 	it('the SVG atlas has no cap: n cells always fit within the device\'s largest texture, at full size while they can, smaller only past it', function () {
 		var out = require('esbuild').buildSync({ entryPoints : [ path.join(ROOT, 'packages', 'draw-three', 'src', 'SvgMotifs.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
 		var m = { exports : {} };
@@ -264,18 +323,20 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 				(l.columns * l.cell).should.be.belowOrEqual(max);
 				(l.rows * l.cell).should.be.belowOrEqual(max, n + ' cells at ' + max + ': the atlas fits the texture');
 				// full size (256 px) whenever n cells of 256 fit; otherwise the largest halving that fits
-				var full = Math.pow(Math.floor(max / 256), 2) >= n;
-				if (full) l.cell.should.equal(256, n + ' cells at ' + max);
-				else {
-					var big = 2 * l.cell, columns = Math.min(n, Math.floor(max / big));
-					(columns < 1 || Math.ceil(n / columns) * big > max).should.be.true(n + ' cells at ' + max + ': cells twice as large would not fit');
-				}
+				(l.columns * l.rows * l.cell * l.cell).should.be.belowOrEqual(m.exports.SVG_AREA, n + ' cells at ' + max + ': within the canvas\'s area');
+				// full size (256 px) whenever n cells of 256 fit the texture and the area; otherwise the largest halving that fits
+				var fits = function (cell) { var columns = Math.min(n, Math.floor(max / cell)); return columns >= 1 && Math.ceil(n / columns) * cell <= max && columns * Math.ceil(n / columns) * cell * cell <= m.exports.SVG_AREA; };
+				if (fits(256)) l.cell.should.equal(256, n + ' cells at ' + max);
+				else fits(2 * l.cell).should.be.false(n + ' cells at ' + max + ': cells twice as large would not fit');
 				checked++;
 			}
 		});
 		// the spike's ninth SVG: a cell of its own, at full size, on any device
 		layout(9, 4096).should.eql({ cell : 256, columns : 9, rows : 1 });
 		layout(17, 4096).should.eql({ cell : 256, columns : 16, rows : 2 });
+		// the canvas's area bounds it too (SVG_AREA: Safari for iOS gives no 2D canvas past 4096 x 4096 pixels)
+		[ 1, 100, 256, 257, 2000 ].forEach(function (n) { var l = layout(n, 16384); (l.columns * l.rows * l.cell * l.cell).should.be.belowOrEqual(m.exports.SVG_AREA, n + ' cells on a 16384 px device'); });
+		layout(257, 16384).cell.should.equal(128, 'past 256 full cells, halved for the area though the texture could be wider');
 		checked.should.be.above(300);
 	});
 
@@ -287,7 +348,8 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 });
 
 describe('looks by rays: each face lit in its looks as the mesh view lights it (#650, slice 5)', function () {
-	this.timeout(budget(900000));
+	// (per test: the longest, the curvature of four parts, takes about 90 s on SwiftShader; within the gate watchdog's quiet limit)
+	this.timeout(budget(300000));
 	var dir, browser, page;
 
 	before(async function () {
@@ -394,8 +456,8 @@ describe('looks by rays: each face lit in its looks as the mesh view lights it (
 	// The analysis shadings by rays (XV-19), read against the exact surfaces of the built part: at sample pixels (every
 	// ANALYSIS_STRIDE-th, OFF_EDGE off the leaf picture's edges) the rays' hit is read back from their depth picture, and
 	// its nearest built face gives the exact normal and mean curvature there (closest point; the derivatives to order 2).
-	var analysisSamples = async function (doc, shading) {
-		var b = build(doc), cam = cameraFor(b.box);
+	var analysisSamples = async function (doc, shading, camera) {
+		var b = build(doc), cam = camera || cameraFor(b.box);
 		var r = await page.value('window.looks.part(' + JSON.stringify(b.raw) + ',' + JSON.stringify(b.rawPlan) + ',[],null)');
 		r.drawn.should.be.true();
 		var pics = await page.value('window.looks.pictures(' + JSON.stringify(cam) + ',' + JSON.stringify(shading) + ')');
@@ -469,25 +531,71 @@ describe('looks by rays: each face lit in its looks as the mesh view lights it (
 	});
 
 	it('curvature by rays: at sample pixels of the egg, the torus and a cylinder (off edges, 2 mm from the poles), the mean curvature by probes is the exact surface\'s within 2 % and 2e-4 /mm, and the shading has the mesh view\'s colours @slow', async function () {
-		for (var c of [ { name : 'the catalogue\'s egg', doc : primitive('egg') }, { name : 'the catalogue\'s torus', doc : primitive('torus') }, { name : 'a cylinder', doc : cylinderDoc() } ]) {
-			var a = await analysisSamples(c.doc, 'curvature'), judged = 0, unknown = 0, worst = 0, bad = [], far = 0;
+		for (var c of [ { name : 'the catalogue\'s egg', doc : primitive('egg') }, { name : 'the catalogue\'s torus', doc : primitive('torus') }, { name : 'a cylinder', doc : cylinderDoc() },
+			// (the ring seen steeply from above, so that its bore's far wall fills more of the picture)
+			{ name : 'a ring\'s bore (concave)', doc : boreDoc(), concave : true, camera : { position : [ 0, -45, 75 ], target : [ 0, 0, 10 ], near : 30, far : 130 } } ]) {
+			var a = await analysisSamples(c.doc, 'curvature', c.camera), concave = 0, judged = 0, unknown = 0, worst = 0, bad = [], far = 0;
 			a.samples.forEach(function (s) {
 				if (Math.hypot(s.p[0], s.p[1]) < POLE_DISTANCE || !isFinite(s.H)) return;
 				if (s.gap > ON_SURFACE) { far++; return; }
 				if (s.raysH == null) { unknown++; return; }
 				judged++;
+				if (s.H > CURVATURE_ABS) concave++;
 				var gap = Math.abs(s.raysH - s.H), allowed = CURVATURE_SHARE * Math.abs(s.H) + CURVATURE_ABS;
 				worst = Math.max(worst, gap / allowed);
 				if (gap > allowed) bad.push([s.x, s.y, s.raysH.toExponential(4), s.H.toExponential(4)]);
 			});
-			console.log('      curvature, ' + c.name + ': ' + judged + ' sample pixels, ' + unknown + ' unknown (a probe off the face), ' + far + ' whose closest point was not found, worst gap ' + (100 * worst).toFixed(1) + ' % of the allowed' + (bad.length > 0 ? '; ' + JSON.stringify(bad.slice(0, 5)) : ''));
+			console.log('      curvature, ' + c.name + ': ' + judged + ' sample pixels, ' + unknown + ' unknown (both probes of a tangent off the face), ' + far + ' whose closest point was not found, ' + concave + ' concave, worst gap ' + (100 * worst).toFixed(1) + ' % of the allowed' + (bad.length > 0 ? '; ' + JSON.stringify(bad.slice(0, 5)) : ''));
 			far.should.be.belowOrEqual(UNFOUND * a.samples.length, 'the hits lie on the built faces');
 			judged.should.be.above(MIN_SAMPLES);
-			unknown.should.be.belowOrEqual(0.02 * (judged + unknown), 'the probes stay on the face off its edges');
+			if (c.concave) concave.should.be.above(MIN_SAMPLES, 'the bore\'s concave wall is sampled');
+			unknown.should.be.belowOrEqual(0.02 * (judged + unknown), 'the probes stay on the face off its edges, one-sided by an edge');
 			bad.length.should.equal(0);
 			// against the mesh view's curvature from the same exact surfaces (where the scene carries them)
 			if (a.b.raw.exact != null) judge('curvature, ' + c.name, compareFaces(a.pics, a.b.plan));
 		}
+	});
+
+	it('an SVG motif edited 20 times: each view\'s atlas holds only the ten SVGs the pot wears, at full size, and both views paint them alike @slow', async function () {
+		var last = null, states = [];
+		for (var k = 0; k < SVG_EDITS; k++) {
+			// the frieze's SVG as a person types it: a triangle whose apex moves at each edit
+			var doc = svgPot(), svg = 'M 0 100 L ' + (10 + 4 * k) + ' 0 L 100 100 Z';
+			doc.nodes.svg0.in.svg = svg;
+			var b = build(doc);
+			last = await page.value('window.looks.part(' + JSON.stringify(b.raw) + ',' + JSON.stringify(b.rawPlan) + ',' + JSON.stringify(b.looks) + ',' + JSON.stringify(b.box) + ')');
+			states.push(last.motifs);
+		}
+		console.log('      after ' + SVG_EDITS + ' edits: the mesh view\'s atlas ' + JSON.stringify(last.motifs.mesh) + ', the rays\' ' + JSON.stringify(last.motifs.rays));
+		states.forEach(function (s, k) {
+			// the pot wears ten SVGs; each edit replaces one of them
+			s.mesh.cells.should.equal(SVGS.length, 'edit ' + (k + 1) + ': the mesh view holds the SVGs in use only');
+			s.rays.cells.should.equal(SVGS.length, 'edit ' + (k + 1) + ': the rays hold the SVGs in use only');
+			s.mesh.cell.should.equal(256, 'edit ' + (k + 1) + ': cells at full size');
+			s.rays.cell.should.equal(256);
+			should(s.mesh.failure).equal(null);
+			should(s.rays.failure).equal(null);
+		});
+		var pics = await page.value('window.looks.pictures(' + JSON.stringify(cameraFor(build(svgPot()).box)) + ')');
+		judge('after the edits', compareFaces(pics, build(svgPot()).plan));
+	});
+
+	it('curvature by rays by an edge: within the probes\' step of a cylinder\'s rim, the difference is one-sided, and the mean curvature is still the exact one @slow', async function () {
+		// the camera 1 mm from the rim of a cylinder of 25 mm, its pixels about 0.002 mm across: the sample pixels next to
+		// the rim lie within CURVATURE's 0.02 mm step of the cap, where one probe of the tangent along the axis leaves the tube
+		var rim = [25, 0, 50], cam = { position : [ 25.7, -0.5, 50.5 ], target : rim, near : 0.1, far : 5 };
+		var a = await analysisSamples(cylinderDoc(), 'curvature', cam), judged = 0, near = 0, unknown = 0, bad = [];
+		a.samples.forEach(function (s) {
+			if (s.gap > ON_SURFACE || Math.abs(s.H + 1 / 50) > 1e-3) return;
+			if (s.raysH == null) { unknown++; return; }
+			judged++;
+			if (50 - s.p[2] < 0.02) near++;
+			if (Math.abs(s.raysH - s.H) > CURVATURE_SHARE * Math.abs(s.H) + CURVATURE_ABS) bad.push([s.x, s.y, (50 - s.p[2]).toFixed(4), s.raysH.toExponential(4)]);
+		});
+		console.log('      by the rim: ' + judged + ' tube samples, ' + near + ' within 0.02 mm of the cap (one-sided), ' + unknown + ' unknown' + (bad.length > 0 ? '; ' + JSON.stringify(bad.slice(0, 5)) : ''));
+		near.should.be.above(10, 'samples within the probes\' step of the rim');
+		unknown.should.equal(0);
+		bad.length.should.equal(0);
 	});
 
 	it('a plain part (no look) is lit as the mesh view lights its plain material @slow', async function () {

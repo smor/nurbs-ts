@@ -241,7 +241,7 @@ through the rim between two faces leaves no pinhole, and a round's side is solve
 (Haines et al., Ray Tracing Gems, ch. 7, 2019), which keeps float32 from cancelling the hit's digits, also on a ray near
 its axis; its equation is taken as linear by a share of |d|^2, so a placement's scale does not change it. The drawing package draws a
 plan (`createRayView`, `packages/draw-three/src/RayView.ts`): one triangle over an opaque canvas, the plan's GLSL, the
-mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
+mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on a real GPU, #614), a pick
 by one ray, and a new tree's program compiled in the background (three's `compileAsync`, KHR_parallel_shader_compile
 where the browser has it), the picture before kept until the new one has been drawn and finished by the GPU; a program that does not compile or
 link is never swapped in: `drawn()` resolves false, `failure()` gives the driver's log, and the picture before stays. A slider
@@ -398,20 +398,40 @@ looks by the built part's face names (`lookStyles`, `Looks.ts`: the last materia
 order, a face the exact part split in pieces wearing its whole face's look) in a small float texture of styles; the
 paint's box is the built part's, moved side by side with the plan's bounds while a value is dragged (`RayView.looks`,
 given by `RaysFeed.dress` with each exact result). Paint, grain and motifs are the mesh view's GLSL (`LOOK_FUNCTIONS`),
-shared by both views. `testRayLooks.cjs` holds the two views of the same part to each other face by face, off edges, on
+shared by both views. The ray program is compiled for what the part's looks use (`LookFeatures` in `RayView.ts`): no
+look code for a plain part, the grain, the paint layers and each motif only where a face wears them (`lookFunctions`), and
+three's clear coat only where a look has a glaze; looks that use something new compile the program again in the
+background, the picture before staying. On an edge, a pixel's four more rays are traced one after another (a loop of
+traces drew 3 to 5 ms slower after the GPU idled, on Metal) and the hits, kept in plain variables, are lit in one loop, so
+that three's lighting is copied once into the compiled shader; an edge ray on the centre's face, about as far, takes the
+centre's light. `testRayLooks.cjs` holds the two views of the same part to each other face by face, off edges, on
 SwiftShader: mean colours within 3 levels and 98 % of the pixels within 8, on a dressed pot (copper, a glazed body with
 a band and a frieze, raw stoneware inside), a plain part, each organic motif (vine, flower, feather, spiral) and the pot
 dragged taller. The ray program's own uniforms take 60 of the 64 vectors kept for them (`RAY_OWN_VECTORS`, counted from
-the linked program). **SVG motifs** (`SvgMotifs.ts`): each renderer has an atlas that grows by rows and halves its cells
-only past the device's largest texture, so any number of SVG motifs is drawn (the spike drew 8); ten are tested in both
-views. **Shadings:** Rays offers Studio, Zebra and Curvature, as a uniform (switching compiles nothing). Zebra is the
-mesh view's formula on the ray's exact normal; the mean curvature is measured by four probe rays 0.02 mm round the hit,
-cast back along the normal, solving the Weingarten equation on the tangent plane (do Carmo, 1976), so it needs no exact
-data in the scene. `testRayLooks.cjs` holds the zebra's stripes to the formula at the built surface's exact normal (every
-judged sample of a torus and a cylinder) and the curvature to the kernel's exact mean curvature within 2 % + 2e-4 /mm
-(the egg, the torus, a cylinder; worst sample 6 % of that allowance). Limits: an antialiased edge pixel's four extra rays
-take the centre's curvature; a probe that leaves the face (within 0.02 mm of an edge) gives no curvature, drawn as flat;
-the hover tint is not drawn on the analysis shadings. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
+the linked program). **SVG motifs** (`SvgMotifs.ts`): each renderer has an atlas that holds the SVGs its view's looks wear
+now and no others (`keep`), and halves its cells only past the device's largest texture or a canvas of 4096 x 4096 pixels
+(`SVG_AREA`, the largest Safari for iOS gives a 2D canvas), so any number of SVG motifs is drawn (the spike drew 8); ten
+are tested in both views, and an SVG edited 20 times leaves the atlas as it was. Where the browser refuses the canvas,
+the motifs are drawn as plain bands and the failure is said once. **Shadings:** Rays offers Studio, Zebra and Curvature.
+Studio and Zebra are one program, switched by a uniform (switching compiles nothing); Curvature is the plan's program with
+its probe rays (`RAY_CURVATURE`), compiled in the background when it is chosen, the picture before staying until it is
+drawn, so that Studio and Zebra never pay for the probes' copy of the plan. Zebra is the
+mesh view's formula on the ray's exact normal. The mean curvature is measured by four probe rays round the hit: each
+starts h = `CURVATURE_STEP` (0.02 mm, never under 2e-5 of the hit's distance from the origin) along a tangent and along
+the normal and is cast back along the normal; the hits and their normals, as central differences, solve the Weingarten
+equation on the tangent plane (do Carmo, 1976), with a relative error O(h² κ²). Where one probe of a tangent leaves the
+face (within h of an edge) that tangent's difference is one-sided, from the hit itself (relative error O(h κ)). It needs
+no exact data in the scene. `testRayLooks.cjs` holds the zebra's stripes to the formula at the built surface's exact
+normal (every judged sample of a torus and a cylinder) and the curvature to the kernel's exact mean curvature within
+2 % + 2e-4 /mm (the egg, the torus, a cylinder, a ring's concave bore, and samples within 0.02 mm of a cylinder's rim,
+one-sided; worst sample 6 % of that allowance). Limits: where the surface is convex with a radius under about h, a probe
+misses the face and no curvature is given (drawn flat); where it is concave with a radius under h·√2, a probe starts
+inside the material and meets another face; where both probes of a tangent leave the face, no curvature is given; an
+antialiased edge pixel's four extra rays take the centre's curvature; the hover tint is not drawn on the analysis
+shadings. **The exact way**, not built yet: the plan emits each leaf's shape operator with its formula, in closed form for
+the quadrics (plane, cylinder, cone, sphere) and the torus, and from the gradient and Hessian of the implicit function for
+the formula leaves (R. Goldman, "Curvature formulas for implicit curves and surfaces", Computer Aided Geometric Design
+22(7), 2005), so that the shader reads the curvature at the hit with no probe and no step. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
 compiles is the mesh's; the rays' pick names the mesh's face at every pixel of a 32 by 24 grid off the outline; a
 context lost at the first picture's fence, with the rays drawn, or while a shader compiles, then restored),
 `testEditorRays.cjs` what the editor gives the adapter (after a failed edit, after the shelf, while the limit is unknown), and
@@ -422,7 +442,8 @@ Slice 6 (#650) draws **the shelf by rays**. The preview engine answers `{ kind :
 every output's tree from one prepared document (`Graph.previewTrees`, `Model.previewTrees`: the outputs compiled once,
 prepared together under one union, each sketch's solve kept by its text across edits, each output's tree read alone). An
 output that cannot be read, or whose preparation fails, is said for itself and the others are given (a failed joint
-preparation prepares each output alone); a document that cannot be compiled at all (an output that names no solid node)
+preparation prepares each output alone, so while one sketch is broken each shelf edit prepares the outputs one by one,
+the 73 of the pottery included); a document that cannot be compiled at all (an output that names no solid node)
 still throws, as `evaluate` does. The feed (`RaysFeed.shelfFrom`, `raysShelf`) takes each piece's **exact box** from its
 leaves' support functions (`RayPlans.leafBoxes`, `RayPlans.box`, `src/model/CanonicalSupport.ts`: h(v) = max v·p per
 kind, a curve's by dense samples, branch and bound on its spans' control hulls and a golden-section search, to
@@ -444,15 +465,17 @@ bodies makes several islands); kept by piece, so an edit measures only the piece
 its card says why. `testRayShelf.cjs` holds every pot's box to its turned meridian densely sampled (within 1e-4 mm), every
 box to the export mesh (at 0.002 mm for ten parts of every kind, at 0.01 mm for the pots: within the mesh's own deviation
 inside and 0.05 mm outside), the shelf's plan ray for ray to each piece's own (12 and 73 pots) and each pot's volume by
-rays to Pappus's theorem on its meridian within 0.2 %; `testRayDraw.cjs` draws a shelf of three pots on SwiftShader, each
-pot framed alone within the coverage rule, the texture's picture equal to the uniforms' pixel for pixel, and each pot's
+rays to Pappus's theorem on its meridian within 0.2 %; `testRayShelfDraw.cjs` draws a shelf of three pots on SwiftShader, two of
+them framed alone within the coverage rule, the texture's picture equal to the uniforms' pixel for pixel, and each pot's
 volume on the GPU within 0.2 % of Pappus. `tools/exact-view/shelf.cjs` times the preview worker's trees after an edit,
 the shelf's first picture, and runs the coverage of 73 pots on a real GPU (`--coverage`). Limits of the shelf by rays:
 the plan is made on the page's thread at each shelf edit (about 6 ms for the 73 pots in Node, their boxes kept; moving it into the preview worker waits for slice 7);
 an edit that changes a piece's number of control points, spans or leaves changes the program's key and compiles the
-whole shelf's program again (on a real GPU, the 73-pot program's compile has at times lost the drawing context: the
-editor then says so and draws the mesh); the shelf's labels stay the overlay's and a drag on the
-shelf is drawn by the GPU preview.
+whole shelf's program again (on a real GPU about 50 ms from the plan to its first full-size picture, which takes 0.2 to
+0.35 s of GPU; a whole-shelf frame at the screen's ratio then takes about 120 ms, 8 a second); the shelf's labels stay the overlay's and a drag on the
+shelf is drawn by the GPU preview. A new view draws its first picture at the drawing's size, never at its hidden
+canvas's default (`RaysAdapter.show`): on a real GPU the shelf's first full-size picture right after
+that resize took about 1.2 s of GPU and lost the GPU process, every WebGL context of the page with it, on half the loads.
 
 Slice 7 (#650) makes **Auto** the View menu's default (the owner's decision of 2026-12-20): the menu lists Auto, Rays and
 Mesh, and under Auto its panel says how the view is drawn now ("Drawn by rays …: about 27 ms from a value to the picture
