@@ -8,7 +8,7 @@ last_updated: "2026-12-21T20:00:00.000Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 7 built; Auto keeps the 35 ms bar; the 96-of-97 count moves to phase 7b
 progress:
-  total_phases: 9
+  total_phases: 11
   completed_phases: 0
   total_plans: 5
   completed_plans: 5
@@ -25,6 +25,27 @@ See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650
 **Core value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
 **Current focus:** phase 2 (First rays, slice 2 of #650): two stacked PRs on top of #653, both built
 (`claude/650-first-rays`, `claude/650-rays-adapter`; `phases/02-first-rays/02-SUMMARY.md`). Next: review, then phase 3.
+
+## Phases 7c and 7d (2026-12-21)
+
+**The owner's decision, 2026-12-21** (recorded in #650): a slice "One program for every part", phase 7c, right after 7b.
+One generic program reads the part from a data texture (the tree, the leaves' kinds and their numbers), compiles once
+and is kept in the browser's shader cache, so no first picture by rays waits on a compile; the specialised program
+compiles in the background and takes over for drags, with the same picture and no drag slower (XV-37, XV-38). Phase 7b's
+background swap (D-08) is its seed.
+
+**The owner's decision, 2026-12-21** (recorded in #650): a slice "Previews over the rays", phase 7d, after 7c and before
+8. The ray view shows everything a document can preview beside its solids (points, curves, meshes, surfaces, planes),
+drawn over the ray picture and hidden by its per-pixel depth; Auto then no longer falls back to the mesh for previews.
+Helix frames, the 97th menu output, which 7b left out (it keeps the mesh for its previewed values, not for its frame),
+moves to 7d (XV-35, XV-36).
+
+## Phase 7b (2026-12-21)
+
+Phase 7b is planned (`phases/07b-fast-booleans/`) and building on `claude/650-fast-booleans`: leaves culled per ray by
+their boxes, and the root solver written out for its degree. A revolution's solver written out compiles about 2 s
+longer, so its plan carries a second program, compiled in the background after the first picture and swapped in (D-08):
+the first picture is never slower (#371).
 
 ## Phase 7 and 7b (2026-12-21)
 
