@@ -262,19 +262,24 @@ export class RaysFeed {
         if (!this.shelf) this.unmeasured();
     }
 
-    // a part on trial under Auto, timed as a drag would draw it: `base` (the preview engine's round trip for its tree and
-    // planning it on the page, in ms) plus the GPU's frame at the drag's ratio, AUTO_PROBES times or until judged. A probe
-    // with no answer while the context stays and the shader compiled (the GPU did not finish within RayView's FENCE_WAIT_MS)
-    // counts as AUTO_NO_ANSWER_MS, so that a part never stays on trial for ever
-    private async probe( key : string, base : number ) : Promise<void> {
+    // a part on trial under Auto, timed as a drag draws a value, AUTO_PROBES times or until judged: `round` asks the
+    // preview engine for the part's tree at the same values (on the drag's own channel, warm, as a drag asks) and plans it
+    // on the page, then the GPU's frame at the drag's ratio is timed (`frameTime`); a latency is their sum. (Measured
+    // 2026-12-21 on the vine column: the first exact tree's round trip after the document opened took 28 ms, the drag's
+    // warm ones far less: the open's own round trip is not a drag's.) A probe with no frame while the context stays and the
+    // shader compiled (the GPU did not finish within RayView's FENCE_WAIT_MS) counts as AUTO_NO_ANSWER_MS, so that a part
+    // never stays on trial for ever. A gesture stops the probes: its own values are timed instead
+    private async probe( key : string, round : () => Promise<boolean> ) : Promise<void> {
         const time = this.rays.frameTime;
         if (time == null || this.probing.has( key )) return;
         this.probing.add( key );
         try {
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
-                const losses = this.rays.losses?.() ?? 0;
+                const losses = this.rays.losses?.() ?? 0, t = performance.now();
+                if (this.dragging || !(await round())) return;
+                const base = performance.now() - t;
                 const f = await time.call( this.rays );
-                if (this.view != "auto" || this.shownKey != key) return;
+                if (this.view != "auto" || this.shownKey != key || this.dragging) return;
                 if (f == null && ((this.rays.losses?.() ?? 0) != losses || this.rays.failure?.() != null)) return;
                 this.chooser.sample( key, base + (f ?? AUTO_NO_ANSWER_MS) );
                 this.judgedListener();
@@ -396,9 +401,8 @@ export class RaysFeed {
         if (this.rays.maxVectors() == null) { this.rays.activate( true ); return; }
         this.rays.activate( false );
         this.shelfAsking = k.seq;
-        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq, asked = performance.now();
+        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq;
         void source( doc ).then( ( a : ShelfAnswer | null ) => {
-            const treeMs = performance.now() - asked;
             if (this.shelfAsking != seq) return;
             this.shelfAsking = -1;
             if (a == null || !this.on || !this.shelf || this.keptShelf?.seq != seq) return;
@@ -411,11 +415,9 @@ export class RaysFeed {
             const texts : { [output : string] : string } = {};
             for (const [n, t] of Object.entries( a.trees )) texts[n] = shelfKey( t );
             let s : ReturnType<typeof raysShelf>;
-            const planned = performance.now();
             try { s = raysShelf( a.trees, (doc.view?.shelf as ShelfSpec | undefined) ?? null, max, ( n, t ) => this.leafBoxesOf( texts[n] ?? shelfKey( t ), t ) ); }
             catch (e) { s = { unsupported : `the shelf could not be planned for the rays (${e instanceof Error ? e.message : String( e )})` }; }
             this.rays.moving( false );
-            const planMs = performance.now() - planned;
             if ("unsupported" in s) { this.lastShelf = null; this.shownKey = null; this.shelfDrawn = null; this.shelfHost?.onVolumes( {} ); this.rays.show( s ); this.rays.activate( true ); return; }
             const key = `shelf ${s.data.key}`;
             this.lastShelf = key;
@@ -430,7 +432,11 @@ export class RaysFeed {
             this.rays.activate( true );
             if (!drawn) { this.shelfHost?.onVolumes( {} ); return; }
             this.measureShelf( pieceTexts, seq );
-            if (this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, treeMs + planMs );
+            if (this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, async () => {
+                const b = await source( doc );
+                if (b == null || "error" in b) return false;
+                return !("unsupported" in raysShelf( b.trees, (doc.view?.shelf as ShelfSpec | undefined) ?? null, max, ( n, t ) => this.leafBoxesOf( shelfKey( t ), t ) ));
+            } );
         } );
     }
 
@@ -500,9 +506,8 @@ export class RaysFeed {
         // the mesh shows this result until its plan comes (or the drag's last part, which is drawn at its values)
         if (!this.dragShown) this.rays.activate( false );
         this.asking = k.seq;
-        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq, asked = performance.now();
+        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq;
         void this.trees( doc, k.record.output ).then( a => {
-            const treeMs = performance.now() - asked;
             if (this.asking != seq) return;
             this.asking = -1;
             if (a == null || !this.on || this.shelf || this.dragging || this.released || this.kept?.seq != seq) return;
@@ -510,9 +515,7 @@ export class RaysFeed {
             if (max == null) { this.rays.activate( true ); return; }
             this.shown = seq;
             this.dragShown = false;
-            const planned = performance.now();
             const part = raysPart( a, doc, max );
-            const planMs = performance.now() - planned;
             const key = "unsupported" in part ? null : part.key;
             this.lastPlans.set( k.record.output ?? "", key );
             // the looks' box: the dress's (its view mesh's), or the part's exact box when its result came with none (D-08)
@@ -523,7 +526,10 @@ export class RaysFeed {
             this.rays.looks?.( d?.looks ?? null, d?.box ?? this.exactBox );
             this.rays.activate( true );
             if (drawn) this.measure( part, false ); else this.unmeasured();
-            if (drawn && key != null && this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, treeMs + planMs );
+            if (drawn && key != null && this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, async () => {
+                const b = await this.dragTrees( doc, k.record.output );
+                return b != null && !("error" in b) && !("unsupported" in raysPart( b, doc, max ));
+            } );
         } );
     }
 
