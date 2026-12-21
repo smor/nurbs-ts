@@ -163,8 +163,9 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			// the mesh's pick answers through the Rays adapter: the pointer at the view's centre names a face
 			await click('.view3d details.view-menu summary');
 			var v = await o.value('(() => { const r = document.querySelector(".view3d .viewport").getBoundingClientRect(); return { x : r.x + r.width / 2, y : r.y + r.height / 2 }; })()');
-			t0 = Date.now();
+			// the 1 s runs from the event's delivery: under load the call that sends it took 5 s once, before the page saw it
 			await o.send('Input.dispatchMouseEvent', { type : 'mouseMoved', x : v.x, y : v.y, button : 'none', buttons : 0 });
+			t0 = Date.now();
 			var card = null;
 			while (card == null && Date.now() - t0 < 1000) card = await o.value('(() => { const c = document.querySelector(".view3d .piece-card.face"); return c ? c.textContent : null; })()');
 			console.log('      the hover named "' + card + '" in ' + (Date.now() - t0) + ' ms');

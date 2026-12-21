@@ -191,7 +191,7 @@ describe('a ray plan keeps its program while sizes change (#650)', function () {
 		lib.RayPlans.plan(bent).key.should.not.equal(first.key);
 	});
 
-	it('a tree past the uniforms or past the crossings the shader keeps gives no plan, and says why; a tree with no formula keeps its own reason', function () {
+	it('a tree past the uniforms gives no plan, and says why; past the crossings the shader keeps, the nearest are kept; a tree with no formula keeps its own reason', function () {
 		var box = function (i) { return { name : 'b' + i, shape : { kind : 'box', min : [i, 0, 0], max : [i + 0.5, 1, 1] }, matrix : lib.Canonical.IDENTITY }; };
 		var many = { leaves : [], form : { op : 'union', of : [] }, parameters : {} };
 		for (var i = 0; i < 20; i++) { many.leaves.push(box(i)); many.form.of.push(i); }
@@ -199,7 +199,14 @@ describe('a ray plan keeps its program while sizes change (#650)', function () {
 		lib.RayPlans.plan(many, { maxVectors : 64 }).unsupported.should.match(/too many operands to be drawn by rays \(20 operands need 100 uniform vectors, the limit is 64\)/);
 		var crowd = { leaves : [], form : { op : 'union', of : [] }, parameters : {} };
 		for (i = 0; i < 65; i++) { crowd.leaves.push(box(i)); crowd.form.of.push(i); }
-		lib.RayPlans.plan(crowd, { maxVectors : 10000 }).unsupported.should.match(/cross the part's operands 130 times, more than the 128/);
+		// 65 boxes in a row: a ray along the row crosses them 130 times, more than the 128 the shader keeps; the plan keeps
+		// the nearest, so from either end the ray still sees the first box it meets
+		var row = lib.RayPlans.plan(crowd, { maxVectors : 10000 });
+		should(row.unsupported).equal(undefined);
+		row.hits.should.equal(128);
+		var ahead = lib.RayPlans.trace(row, [-1, 0.5, 0.5], [1, 0, 0]), back = lib.RayPlans.trace(row, [70, 0.5, 0.5], [-1, 0, 0]);
+		ahead.leaf.should.equal(0); ahead.t.should.be.approximately(1, 1e-12);
+		back.leaf.should.equal(64); back.t.should.be.approximately(5.5, 1e-12);
 		lib.RayPlans.plan({ unsupported : 'a round is not drawn by a preview: it waits for the exact part', feature : 'r' }).should.eql({ unsupported : 'a round is not drawn by a preview: it waits for the exact part', feature : 'r' });
 	});
 });
@@ -263,6 +270,35 @@ describe('the ray caster holds on grazing, near-axis, scaled, thin and inside ra
 		lib.RayPlans.length(box, [0, 0, 0], [1, 0, 0]).should.be.approximately(1, 1e-12);
 		lib.RayPlans.length(box, [-5, 0, 0], [1, 0, 0]).should.be.approximately(2, 1e-12);
 		lib.RayPlans.length(box, [5, 0, 0], [1, 0, 0]).should.equal(0);
+	});
+});
+
+describe('a crossing a leaf finds twice is kept once (#650)', function () {
+	// a disc of radius 1, one piece (a full circle, rational quadratic), extruded from z = 0 to 1; a ray within 1e-14 of
+	// its tangent y = 1 crosses the circle twice, 3e-7 mm apart (the two roots of a near-double root): one crossing. The
+	// plan's numbers are float32: its crossings are held to 1e-6
+	var w = Math.SQRT1_2, circle = [[1, 0, 0, 1], [w, w, 0, w], [0, 1, 0, 1], [-w, w, 0, w], [-1, 0, 0, 1], [-w, -w, 0, w], [0, -1, 0, 1], [w, -w, 0, w], [1, 0, 0, 1]];
+	var disc = { kind : 'extrusion', z0 : 0, z1 : 1, pieces : [ { name : 'side', curve : { degree : 2, knots : [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4], controlPoints : circle } } ] };
+	var one = function (shape) { return lib.RayPlans.plan({ leaves : [ { name : 'a', shape : shape, matrix : lib.Canonical.IDENTITY } ], form : 0, parameters : {} }); };
+
+	it('a ray grazing a disc\'s side gives one crossing where the formula finds two within the hair, and a ray through it still two', function () {
+		var plan = one(disc), raw = [], k = lib.Canonical.pack(disc);
+		should(plan.unsupported).equal(undefined);
+		lib.Canonical.hits(k.kind, k.values, 0, [-3, 1 - 1e-14, 0.5], [1, 0, 0], raw);
+		raw.length.should.equal(2);
+		Math.abs(raw[0].t - raw[1].t).should.be.below(1e-6);
+		var c = lib.RayPlans.crossings(plan, [-3, 1 - 1e-14, 0.5], [1, 0, 0]);
+		c.length.should.equal(1);
+		c[0].t.should.be.approximately(3, 1e-6);
+		var through = lib.RayPlans.crossings(plan, [-3, w, 0.5], [1, 0, 0]);
+		through.map(function (x) { return x.face; }).should.eql([2, 2]);
+		through[0].t.should.be.approximately(3 - w, 1e-6);
+		through[1].t.should.be.approximately(3 + w, 1e-6);
+	});
+
+	it('a plate thinner than the hair keeps its entry and its exit: two faces, never merged', function () {
+		var thin = one({ kind : 'box', min : [-1, -1, 0], max : [1, 1, 1e-6] });
+		lib.RayPlans.crossings(thin, [0, 0, 5], [0, 0, -1]).map(function (x) { return x.face; }).should.eql([5, 4]);
 	});
 });
 

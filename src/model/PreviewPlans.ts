@@ -49,7 +49,9 @@ function need<T>( x : T | undefined ) : T {
 // an array's entry that must be there
 function at( a : ArrayLike<number>, i : number ) : number { return need( a[i] ); }
 
-const FUNCTION : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism" };
+// the kinds a preview draws, by their display meshes, and the membership function of each; the others are drawn by rays
+// only (#650, slice 3)
+const FUNCTION : { [kind in CanonicalShape["kind"]]? : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism" };
 
 /**
  * The membership functions in GLSL ES 3.00, `Canonical.insidePacked` line for line: `q` is the point in the
@@ -115,6 +117,9 @@ function columns( m : Affine ) : Float32Array {
 function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan | { unsupported : string, feature? : string } {
     if (tree.unsupported != null) return tree;
     if (!(options.tolerance > 0)) throw new Error( "PreviewPlans: the tolerance must be positive" );
+    // a leaf with no display mesh is refused with the words the tree gave for it before the rays drew it, so that the
+    // preview says what it said then (`ModelPreviewLeaf.meshless`)
+    for (const l of tree.leaves) if (FUNCTION[l.shape.kind] == null || l.meshless != null) return l.meshless ?? { unsupported : `a ${l.shape.kind} has no display mesh for a preview on the GPU`, feature : l.name };
     const rows : Array<number> = [], values : Array<number> = [], lines : Array<string> = [], kinds : Array<string> = [];
     const before = new Map( (options.previous?.leaves ?? []).map( l => [l.meshKey, l.mesh] ) ), made = new Map<string, CanonicalMesh>();
     // the uniforms first, which are cheap, so that a plan past the limit is refused before any display mesh is made
@@ -122,7 +127,7 @@ function plan( tree : ModelPreview, options : PreviewPlanOptions ) : PreviewPlan
         const k = Canonical.pack( l.shape ), at = values.length / 4;
         for (const row of Canonical.inverse( Canonical.compose( l.matrix, k.frame ) )) rows.push( row[0], row[1], row[2], row[3] );
         values.push( ...k.values );
-        lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind]}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
+        lines.push( `    x[${String( j )}] = own != ${String( j )} && ${FUNCTION[k.kind] ?? ""}( previewLocal( ${String( j )}, p ), ${String( at )} );` );
         kinds.push( k.kind == "prism" ? `prism${String( l.shape.kind == "prism" ? l.shape.outline.length : 0 )}` : k.kind );
     } );
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;

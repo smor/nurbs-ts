@@ -227,9 +227,11 @@ and its numbers (`RayPlans.plan` in `src/model/RayPlans.ts`, from the packed num
 quadric for a cylinder's or a cone's side, discs for their caps, lines and circles for a prism's sides and rounded
 corners), the crossings are sorted and grouped by one rule: crossings within a hair of the group's first
 (`RAY_HAIR_ABS` + `RAY_HAIR_REL` · t: 0.0021 mm at 100 mm, 0.0201 mm at 1,000 mm) are one when they come from
-different operands (a face two operands share) or from the same face of one operand (a root found twice), and never
-when they are two different faces of one operand (an operand's own plate, however thin, stays); a crossing whose normal
-vanishes (a cone's apex) names the point only when no other of its group can, the point then facing the eye; and the part's Boolean expression is read between crossings,
+different operands (a face two operands share) or from the same face of one operand (a root found twice: the two roots
+of a ray grazing a curved side, the joint of two segments of a profile, which `rayConsider` already keeps once), and
+never when they are two different faces of one operand (an operand's own plate, however thin, stays); a crossing whose
+normal vanishes (a cone's apex) names the point only when no other of its group can, the point then facing the eye; and
+the part's Boolean expression is read between crossings,
 never on one; the first crossing where the ray enters the part is its point, named by the operand's face
 (`RayPlan.faces`, the built part's persistent names). `RayPlans.trace`, `inside` and `length` are the same steps in
 TypeScript, read from the plan's float32 numbers but computed in float64: the tests cast their rays without a GPU, and
@@ -248,6 +250,32 @@ boundary, the first point kept along 2,000 rays to the built part's first crossi
 part names there (the wall bracket and the batten bracket at five settings), and the volume by rays to within 0.2 % of
 the exact one; `testRayDraw.cjs` draws the same parts in Chrome and holds the ray picture to the built part's view mesh
 (at most 1 % of the part's pixels differ, all within 2 px of an edge).
+
+Slice 3 (#650) adds two shapes. An **extrusion** (`CanonicalRegion`, `src/model/CanonicalRegion.ts`): a profile of
+curves of degree 3 at most (lines, arcs, conics, cubic splines; holes) swept straight along z, its curves cut into
+rational cubic Bézier segments (a line or an arc raised exactly). A point is in its region by the parity of a half-line's
+crossings; a ray meets a side where a cubic in the segment's parameter vanishes, and the caps where the ray's point is in
+the region. Roots come from `RayRoots` (C. Yuksel, "High-Performance Polynomial Root Finding for Graphics", Proc. ACM
+CGIT 5(3), HPG 2022): the roots of each derivative split [0, 1] into intervals where the level below is monotone, each
+root is closed by Newton's steps kept in its bracket, then polished by one more. No root is missed however close two
+are, so no tolerance is waived. A **polyhedron** (`CanonicalPolyhedron`): planar polygons. A convex one is met by Kay
+and Kajiya's slabs and needs two crossings; any other is met face by face, with membership by parity along a fixed
+direction. Sketched extrusions (`profile/extrude`, the `extrude` feature) and the catalogue's primitives use them:
+`Catalog.describe( name, values )` gives an entry's `BrepOrigin` (a prism's pieces and height, a pyramid's or a
+polyhedron's polygons, a box), derived from the same declaration as its build, and builds no face. Every prism,
+section, pyramid, frustum, antiprism, bipyramid, wedge and the 33 polyhedra are covered
+(`testRayShapes.cjs`, 500 rays each). A ray keeps its 128 nearest crossings (`RAY_MAX_HITS`): a part with more is
+still drawn, since the point a ray sees is among its first. Where faces of two operands coincide at the point a ray
+enters the part, the point is named after the earlier operand, as the built part names it.
+
+Limits: a twisted or tapered extrusion, a curve of degree above 3, the catalogue's revolutions (plan 03-02), its
+ellipsoid, lofted vase and bent pipe have no formula yet, and keep the mesh. These shapes have no display mesh, so the
+GPU preview of a drag refuses them with the words it had before (`ModelPreviewLeaf.meshless`). A plan whose numbers pass
+the device's uniform vectors (`maxVectors`) is refused (WebGL 2's least is 224; SwiftShader gives 4096); reading them
+from a data texture is a later slice. `testRayShapes.cjs` holds each new shape's membership to the exact faces
+(polyhedra: to their built mesh, which is their faces exactly), each crossing to its boundary, the first point along each
+ray to the built part's export mesh at 0.002 mm, named as the built part names it, and the volume within 0.2 %;
+`testRayDraw.cjs` draws the sketched plate, the TV support's attachment, the six windows and three catalogue parts.
 
 The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-three/src/RaysAdapter.ts`) is the View
 menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
