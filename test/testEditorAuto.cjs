@@ -114,10 +114,10 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		c.judged('x').should.equal(false);
 	});
 
-	it('holds a part on rays to the 35 ms bar by its real drags: the median of its latest AUTO_WINDOW values, from two drags or more, AUTO_DRAG_SHARE at most from each, past the bar sends it to the mesh, for good', function () {
+	it('holds a part on rays to the 35 ms bar by its real drags: the median of its latest AUTO_WINDOW values, AUTO_DRAG_SHARE at most from each drag (so three drags or more, none a majority), past the bar sends it to the mesh, for good', function () {
 		E.AUTO_WINDOW.should.equal(7);
-		E.AUTO_DRAGS.should.equal(2);
-		E.AUTO_DRAG_SHARE.should.equal(4);
+		E.AUTO_DRAG_SHARE.should.equal(3);
+		E.AUTO_DRAGS.should.equal(3);
 		should.not.exist(E.AUTO_LEAVE_MS, 'no hysteresis: the mesh is final');
 		var drag = function (c, k, n, xs) { return xs.map(function (x) { return c.sample(k, x, { drag : n, measured : true }).kind; }); };
 		var c = new E.AutoChooser();
@@ -125,15 +125,22 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		c.verdict('p').kind.should.equal('rays');
 		// one slow drag, however long, never decides alone
 		for (var i = 0; i < 20; i++) c.sample('p', 90, { drag : 1, measured : true }).kind.should.equal('rays');
-		// nor with one value of the next drag: its share is 4 of the window, which holds 5 values from 2 drags
+		// nor with one value of the next drag: its share is 3 of the window, which holds 4 values from 2 drags
 		c.sample('p', 20, { drag : 2, measured : true }).kind.should.equal('rays', 'a slow drag plus one value of the next does not decide');
 		c.latency('p').should.equal(90);
-		// two more fast values: 4 slow and 3 fast, the median 90 is past the bar
-		drag(c, 'p', 2, [20]).should.eql(['rays']);
-		var v = c.sample('p', 20, { drag : 2, measured : true });
-		v.kind.should.equal('mesh');
-		v.reason.should.match(/drags took 90 ms.*35 ms bar/);
-		for (var j = 0; j < 20; j++) c.sample('p', 10, { drag : 3, measured : true }).kind.should.equal('mesh', 'final');
+		// 4 slow values and 3 fast do not decide: the slow drag gives 3, the window is not full
+		drag(c, 'p', 2, [20, 20]).should.eql(['rays', 'rays']);
+		c.pending('p').should.equal(false);
+		// a third drag fills it: 3 slow, 3 fast and its value; a fast one keeps the part on rays (median 20)
+		drag(c, 'p', 3, [20]).should.eql(['rays'], 'the slow drag holds no majority');
+		// three slow drags in a row: the median past the bar, the mesh for good
+		var m = new E.AutoChooser();
+		[30, 31, 32].forEach(function (x) { m.sample('m', x); });
+		drag(m, 'm', 1, [90, 90, 90, 90]); drag(m, 'm', 2, [20, 20, 20]);
+		var v = drag(m, 'm', 3, [90])[0];
+		v.should.equal('mesh', 'slow values from two of three drags: median 90');
+		m.verdict('m').reason.should.match(/drags took 90 ms.*35 ms bar/);
+		for (var j = 0; j < 20; j++) m.sample('m', 10, { drag : 4, measured : true }).kind.should.equal('mesh', 'final');
 		// many short drags judge a part once seven values from two drags or more are in: drags of 2 values each
 		var q = new E.AutoChooser();
 		[38, 39, 40].forEach(function (x) { q.sample('q', x); });
@@ -141,7 +148,7 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		drag(q, 'q', 1, [24, 24]).concat(drag(q, 'q', 2, [24, 24]), drag(q, 'q', 3, [24, 24])).every(function (k) { return k == 'rays'; }).should.equal(true);
 		q.pending('q').should.equal(true, 'six values: not judged yet');
 		drag(q, 'q', 4, [24]);
-		q.pending('q').should.equal(false, 'seven values from four drags: judged');
+		q.pending('q').should.equal(false, 'seven values from four drags of two: judged');
 		q.verdict('q').kind.should.equal('rays');
 		// and short slow drags send a pending part to the mesh
 		var s = new E.AutoChooser();
@@ -153,15 +160,16 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		[30, 31, 32].forEach(function (x) { o.sample('o', x); });
 		drag(o, 'o', 4, [20, 20, 20, 20, 20, 20]);
 		drag(o, 'o', 5, [36, 36, 36]).should.eql(['rays', 'rays', 'rays']);
-		o.latency('o').should.equal(20, 'four of drag 4 (its share) and three of drag 5: median 20');
-		drag(o, 'o', 6, [36]);
-		o.latency('o').should.equal(36, 'the window moves on: three of drag 4, three of drag 5, one of drag 6');
+		drag(o, 'o', 6, [20]).should.eql(['rays']);
+		o.latency('o').should.equal(20, 'three of drag 4 (its share), three of drag 5, one of drag 6: median 20');
+		drag(o, 'o', 7, [36]);
+		o.latency('o').should.equal(36, 'the window moves on: two of drag 4, three of drag 5, one of drag 6, one of drag 7');
 		o.verdict('o').kind.should.equal('mesh');
 		// a part never timed at rest is judged by its drags too
 		var r = new E.AutoChooser();
 		drag(r, 'r', 1, [24, 25, 26, 24]);
-		drag(r, 'r', 2, [24, 25]).should.eql(['trial', 'trial']);
-		drag(r, 'r', 2, [24]).should.eql(['rays']);
+		drag(r, 'r', 2, [24, 25, 24]).should.eql(['trial', 'trial', 'trial']);
+		drag(r, 'r', 3, [24]).should.eql(['rays']);
 		r.measured('r').should.equal(true);
 		r.live('r').should.equal(false);
 		var l = new E.AutoChooser();
@@ -322,7 +330,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		should.exist(feed.shownLatency());
 	});
 
-	it('a live gesture\'s values feed the verdict: each result\'s rays picture is timed, the margin added, and a part whose live pictures run past the 35 ms bar over two drags goes to the mesh (B1)', async function () {
+	it('a live gesture\'s values feed the verdict: each result\'s rays picture is timed, the margin added, and a part whose live pictures run past the 35 ms bar over three drags goes to the mesh (B1)', async function () {
 		var held = [], rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
 		c.sample = function (k, ms, from) { samples.push({ ms : ms, from : from }); return sample(k, ms, from); };
 		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BRACKET);
@@ -336,8 +344,8 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		// each live result's picture finishes 60 ms after it is shown (the GPU's end, held by the stand-in)
 		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 60); }); };
 		for (var n = 2; n < 2 + E.AUTO_WINDOW; n++) {
-			// (a pause past AUTO_LIVE_WINDOW_MS after the third value: the live values after it are a second drag)
-			if (n == 5) feed.liveAt = -Infinity;
+			// (pauses past AUTO_LIVE_WINDOW_MS after the third and fifth values: three drags of live values)
+			if (n == 5 || n == 7) feed.liveAt = -Infinity;
 			feed.liveValue();
 			feed.result({ seq : n, ok : true, shelf : false }, recordOf(doc));
 			feed.update('auto', false, false);
@@ -347,7 +355,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		var live = samples.slice(trial);
 		live.length.should.equal(E.AUTO_WINDOW, 'every live value timed: ' + JSON.stringify(live));
 		live.forEach(function (x) { x.ms.should.be.above(60 + E.AUTO_REST_MARGIN_MS - 1); x.from.measured.should.equal(false); });
-		new Set(live.map(function (x) { return x.from.drag; })).size.should.equal(2, 'two drags');
+		new Set(live.map(function (x) { return x.from.drag; })).size.should.equal(3, 'three drags');
 		c.verdict(key).kind.should.equal('mesh', 'live pictures past the bar: the mesh');
 		rays.part.unsupported.should.match(/drags took \d+ ms.*past the 35 ms bar/);
 		// a result long after the last live value is not timed

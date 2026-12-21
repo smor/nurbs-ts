@@ -503,14 +503,14 @@ Every drag drawn by rays feeds the verdict: a held gesture's values, from the in
 in flight at a time, measured as they happen; a live gesture's values (quick rebuilds, #476; a run of them is one drag),
 from asking the result's tree to the fence after its rays' picture, plus the margin; the shelf's live edits in the same
 way. Its latest `AUTO_WINDOW` (7) drag latencies are judged, reaching back over as many drags as it takes, each drag
-giving at most `AUTO_DRAG_SHARE` (4) of them, its latest: once the window is full and holds `AUTO_DRAGS` (2) drags or
-more, so that one stray drag never decides alone and short drags still do, their median above the bar sends it to the
-mesh (a part never timed at rest is judged the same way). The mesh is final for the part for the page's life, so a part
-changes its way of drawing at most once and the bar needs no hysteresis (`testEditorAuto.cjs` feeds 50 orders of the
-helix's fast and slow frames). A shader that does not compile keeps the mesh at once; a dropped context shows the mesh
-at once, and the part is drawn by rays again once the context is back, until `AUTO_LOST_LIMIT` (2) losses keep the mesh.
-A part with previewed values beside it is drawn as the mesh, which alone draws them; a part with no formula keeps the
-mesh (slice 8 draws it by counting); a software GPU draws the mesh everywhere, as under Rays.
+giving at most `AUTO_DRAG_SHARE` (3) of them, its latest, so that no single drag holds a majority of the 7: once the
+window is full, which takes `AUTO_DRAGS` (3) drags or more, and short drags still fill it, their median above the bar
+sends it to the mesh (a part never timed at rest is judged the same way). The mesh is final for the part for the page's
+life, so a part changes its way of drawing at most once and the bar needs no hysteresis (`testEditorAuto.cjs` feeds 50
+orders of the helix's fast and slow frames). A shader that does not compile keeps the mesh at once; a dropped context
+shows the mesh at once, and the part is drawn by rays again once the context is back, until `AUTO_LOST_LIMIT` (2) losses
+keep the mesh. A part with previewed values beside it is drawn as the mesh, which alone draws them; a part with no
+formula keeps the mesh (slice 8 draws it by counting); a software GPU draws the mesh everywhere, as under Rays.
 
 Under Auto **a view mesh is made only where the mesh is drawn** (#640's view-mesh part; `editor/autoView.ts`). An
 evaluate request asks none (`quality : { meshes : { view : null, brep : false } }`) where Auto expects the rays to draw
@@ -530,7 +530,7 @@ plan 37 ms), so turning the view would run at about 13 pictures a second by rays
 everywhere: a part's first view while its program compiles is the analysis mesh, coarser than the view mesh (under a
 second for a single part), a shelf whose program compiles past 1.5 s gets a view mesh it may not keep using, and every
 part Auto draws as the mesh has its view mesh as on main; a part on rays can run up to about 16 ms over the bar (the
-band and the margin's spread) until 7 of its drag values are in, over at least 2 drags; a shelf whose rebuilds are slow
+band and the margin's spread) until 7 of its drag values are in, from at least 3 drags; a shelf whose rebuilds are slow
 has no timed drags, so a shelf started past the bar stays pending (its menu says so, without promising that drags
 decide); a part judged "mesh" stays so until the page is opened again, Auto is chosen again, or its tree changes
 structure (another key); the gate's Chrome is a software GPU, where Auto draws the mesh, so the count of parts Auto

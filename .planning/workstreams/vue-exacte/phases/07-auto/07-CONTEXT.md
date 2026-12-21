@@ -49,7 +49,7 @@ when this phase started; slice 6 still takes additive commits, merged in with `-
   in and out of a slow mode (#683) cannot make it flap. A key whose shader does not compile is "mesh" at once. Each
   number is a measured median, never the part's reported volume or any mesh measure (#612).
   **Changed after the review, 2026-12-21:** `AUTO_LEAVE_MS` is dropped. The trial (probes plus the median margin, 10 ms)
-  gives the starting view; then the median of 7 real drag latencies, from 2 drags or more (`AUTO_DRAGS`), at most 4 from each (`AUTO_DRAG_SHARE`), is
+  gives the starting view; then the median of 7 real drag latencies, at most 3 from each drag (`AUTO_DRAG_SHARE`), so from 3 drags or more (`AUTO_DRAGS`) and no drag holding a majority, is
   judged against `AUTO_BAR_MS` itself. With the mesh final, the bar cannot flap and needs no hysteresis.
   An estimate within `AUTO_TRIAL_BAND_MS` (8 ms, 18 less 10) past the bar starts on rays, pending its drags' verdict.
 - **D-04. A lost context falls back and retries, never an empty view.** A loss shows the mesh at once (the Rays

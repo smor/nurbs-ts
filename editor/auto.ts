@@ -37,14 +37,17 @@ export const AUTO_QUIET_WAIT_MS = 8000;
  * many drags as it takes: the trial's estimate gives a part its starting view, its drags then hold it to the bar.
  */
 export const AUTO_WINDOW = 7;
-/** The fewest drags a part's `AUTO_WINDOW` latencies must come from, so that one stray drag never decides alone. */
-export const AUTO_DRAGS = 2;
 /**
  * The most of a part's `AUTO_WINDOW` latencies one drag may give (its latest ones): it measures how much one drag weighs in
- * the verdict, under half of the window plus one, so that one slow drag (the GPU in a passing slow mode, #683, or the page
- * busy meanwhile) cannot make the median alone, and short drags of a few values each still fill the window.
+ * the verdict. Under a majority of the window (3 of 7), so that no single drag (the GPU in a passing slow mode, #683, or
+ * the page busy meanwhile) holds the median, and short drags of a few values each still fill the window.
  */
-export const AUTO_DRAG_SHARE = 4;
+export const AUTO_DRAG_SHARE = 3;
+/**
+ * The fewest drags a part's full `AUTO_WINDOW` comes from: what `AUTO_DRAG_SHARE` makes it (3 + 3 + 1), checked as well,
+ * so that no single drag decides.
+ */
+export const AUTO_DRAGS = Math.ceil( AUTO_WINDOW / AUTO_DRAG_SHARE );
 /** How many times the GPU may drop the rays' drawing context while a part is drawn before the part keeps the mesh. */
 export const AUTO_LOST_LIMIT = 2;
 
