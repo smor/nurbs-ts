@@ -141,6 +141,7 @@ export type { ViewSceneField, ViewSceneLayer, ViewSceneItem, ViewSceneRead } fro
 export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOptions } from "./view/Inspect.js";
 import { Step } from "./io/Step.js";
 import { Svg } from "./io/Svg.js";
+import { Laser, KerfError } from "./laser/Laser.js";
 import { Model, ModelError } from "./model/Model.js";
 import { Canonical } from "./model/Canonical.js";
 export type { Affine, CanonicalForm, CanonicalHit, CanonicalMesh, CanonicalPacked, CanonicalPlacement, CanonicalShape } from "./model/Canonical.js";
@@ -330,6 +331,8 @@ export {
     VIEW_NORMAL_LENGTH_TOL,
     Step,
     Svg,
+    Laser,
+    KerfError,
     Model,
     Canonical,
     CanonicalRegion,
@@ -499,6 +502,11 @@ export const view = {
 export const io = {
     Step,
     Svg,
+};
+
+export const laser = {
+    Laser,
+    KerfError,
 };
 
 export const model = {
