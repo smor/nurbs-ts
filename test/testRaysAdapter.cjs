@@ -290,6 +290,22 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await o.p.value('window.ra.unlight()');
 	});
 
+	// On a real GPU (ANGLE on Metal), the pottery shelf's first picture drawn at the hidden canvas's default size, then its
+	// first at the full size right after the resize, lost the GPU process (#650, slice 6): a new view draws its first
+	// picture at the drawing's size.
+	it('draws a new view\'s first picture at the drawing\'s size, never at the canvas\'s default 300 x 150 @slow', async function () {
+		var o = await open(null);
+		var raw = fresh(planOf(BRACKET, o.max));
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the rays reach the screen within ' + COMPILE_MS + ' ms');
+		var d = await o.p.value('window.ra.screenDraws()');
+		console.log('      the pictures drawn on the rays\' canvas: ' + d.draws.join(', ') + '; its buffer ' + d.buffer);
+		d.draws.length.should.be.above(0);
+		d.buffer.should.equal(W + ' x ' + H);
+		d.draws.forEach(function (s) { s.should.equal(W + ' x ' + H, 'every picture at the drawing\'s size'); });
+	});
+
 	it('on the shelf, the rays\' pick names the piece a leaf is of where the mesh names a face (#650, slice 6) @slow', async function () {
 		var o = await open(null);
 		var raw = fresh(planOf(BRACKET, o.max));

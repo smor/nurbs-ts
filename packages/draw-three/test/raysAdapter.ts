@@ -29,6 +29,17 @@ WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2Render
 let linked = 0;
 const realLink = WebGL2RenderingContext.prototype.linkProgram;
 WebGL2RenderingContext.prototype.linkProgram = function ( this : WebGL2RenderingContext, program : WebGLProgram ) { linked++; realLink.call( this, program ); };
+// the size of each picture drawn on the rays' canvas itself (not a target): its viewport, "width x height"
+const screenDraws : Array<string> = [];
+const realDraw = WebGL2RenderingContext.prototype.drawArrays;
+WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
+    const c = this.canvas;
+    if (c instanceof HTMLCanvasElement && c.classList.contains( "rays-view" ) && this.getParameter( this.FRAMEBUFFER_BINDING ) == null) {
+        const v = this.getParameter( this.VIEWPORT ) as Int32Array;
+        screenDraws.push( `${String( v[2] )} x ${String( v[3] )}` );
+    }
+    realDraw.call( this, mode, first, count );
+};
 const frames = () => new Promise<void>( r => requestAnimationFrame( () => requestAnimationFrame( () => r() ) ) );
 // the persistent name a pick gives, without the "#k" of a face the exact part split in pieces (the rays name the face whole)
 const whole = ( name : string ) => name.replace( /#\d+$/, "" );
@@ -66,6 +77,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         await frames();
         return { drawing : rays!.drawing(), ms : performance.now() - t0 };
     },
+    // the sizes of the pictures drawn on the rays' canvas so far, and the drawing buffer's size now
+    screenDraws() { const c = host.querySelector<HTMLCanvasElement>( "canvas.rays-view" ); return { draws : [...screenDraws], buffer : c == null ? null : `${String( c.width )} x ${String( c.height )}` }; },
     // the drawing's frame turned by a camera change: the rays follow it (they paint on the drawing's frames)
     async turn() { draw!.render(); await frames(); },
     // the names the Rays adapter's pick and the mesh's pick give at each of these CSS pixels (null for nothing)
