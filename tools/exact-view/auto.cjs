@@ -28,6 +28,11 @@ var state = function (ev) {
     ' rays : c != null && c.style.display == "block", readout : (document.querySelector(".readout") || {}).innerText || "", refines : window.__refines }; })()');
 };
 
+// a run stopped by a signal closes its Chrome first: left running, a page drawing the shelf keeps the GPU busy and
+// slows every later measure on the machine
+var open = null;
+['SIGINT', 'SIGTERM'].forEach(function (sig) { process.on(sig, function () { (open != null ? open.close() : Promise.resolve()).catch(function () {}).then(function () { process.exit(130); }); }); });
+
 (async function () {
   var only = process.argv[2] || null, rows = [], drawn = 0, total = 0;
   for (var s of menu()) {
@@ -37,7 +42,7 @@ var state = function (ev) {
       : outs.map(function (o) { var v = doc.outputs[o], d = JSON.parse(JSON.stringify(doc)); d.view = Object.assign({}, d.view, { show : typeof v == 'string' && v[0] == '@' ? v.slice(1) : o }); return { name : o, n : 1, doc : d }; });
     if (!shelf && s.show != null && outs.length == 1) cases[0].doc.view.show = s.show;
     for (var c of cases) {
-      var p = await lib.open(link(c.doc), { script : COUNT, console : false });
+      var p = open = await lib.open(link(c.doc), { script : COUNT, console : false });
       try {
         var t0 = Date.now(), st = await state(p.ev), stable = 0, last = '';
         // at rest: the menu's words unchanged for SETTLE_MS, once the readout has a result and Auto has judged the part
@@ -53,7 +58,7 @@ var state = function (ev) {
         total += c.n; if (byRays) drawn += c.n;
         rows.push([s.title.slice(0, 40), c.name, byRays ? 'rays' : 'mesh', st.refines, st.status, Math.round((Date.now() - t0) / 1000) + ' s']);
         console.log(rows[rows.length - 1].join(' | '));
-      } finally { await p.close(); }
+      } finally { open = null; await p.close(); }
     }
   }
   console.log('\nUnder Auto: ' + drawn + ' of ' + total + ' outputs drawn by rays on this device.');

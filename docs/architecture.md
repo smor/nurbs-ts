@@ -459,9 +459,11 @@ Mesh, and under Auto its panel says how the view is drawn now ("Drawn by rays â€
 here", or "Drawn as the mesh: " and why); no note is laid over the view under Auto. Auto decides **per part, by measuring
 on the device** (`editor/auto.ts`, `AutoChooser`). A part is keyed by its ray plan's program key (its tree's structure,
 not its values; the shelf is one part). A new part is on trial, drawn by rays, while `AUTO_PROBES` (3) latencies are
-measured: the preview engine's round trip for its tree, plus planning it on the page, plus the GPU's frame drawn
-offscreen at the drag's ratio and timed to a fence (`RayView.frameTime`; the fence is polled at each turn of the event
-loop, which on a recent laptop GPU answers within a few tenths of a millisecond of a blocking one-pixel read). Their
+measured as a drag draws a value: the preview engine's round trip for its tree at the same values, on the drag's own
+channel, plus planning it on the page, plus the GPU's frame drawn offscreen at the drag's ratio and timed to a fence (`RayView.frameTime`; the fence is polled at each turn of the event
+loop, which on a recent laptop GPU answers within a few tenths of a millisecond of a blocking one-pixel read), plus
+`AUTO_REST_MARGIN_MS` (10 ms) for what a drag adds (the input's dispatch, the volume by rays, the dress, the mesh drawn
+under, the composition; measured 7 to 18 ms over three samples on 2026-12-21). Their
 median at or under `AUTO_BAR_MS` (35 ms, XV-16's bar) keeps the part on rays, above it the mesh. During a drag drawn by
 rays each value's real latency, from its input to the fence after its picture, is taken too, one in flight at a time; a
 part drawn by rays goes to the mesh only when the median of its last `AUTO_WINDOW` (7) latencies passes
@@ -475,16 +477,20 @@ draws it by counting); a software GPU draws the mesh everywhere, as under Rays.
 Under Auto **a view mesh is made only where the mesh is drawn** (#640's view-mesh part; `editor/autoView.ts`). An
 evaluate request asks none (`quality : { meshes : { view : null, brep : false } }`) where Auto expects the rays to draw
 what it asks: a GPU whose context is there, and the output's last plan drawn by rays and not judged "mesh" (an output
-not planned yet is on trial). The analysis mesh, the verdict and the exact result are unchanged, and the STL is meshed
+not planned yet is on trial, unless its program has compiled for more than `AUTO_COMPILE_WAIT_MS`, 1.5 s, without a
+picture). The analysis mesh, the verdict and the exact result are unchanged, and the STL is meshed
 by its own export request, as on main. When Auto stops expecting the rays for a result that came without a view mesh,
 the editor sends the same document again, once per result, and the model's cache makes it a mesh, not a build. The
 readout then says "Drawn by rays from the exact formulas: no view mesh is made; the STL is meshed from the exact faces
 when asked", and the looks are placed in the part's exact box (`RayPlans.box`) where the view mesh's box was. The editor
 only calls these; `testEditorAuto.cjs` drives them with a local engine (no refine reply at rest, one after a loss or a
-fallback, the same verdict, volume, faces and STL bytes). Limits: the analysis mesh is what stands in while a part's
-program compiles under Auto (it is coarser than the view mesh); the estimate at rest leaves out the input's dispatch, the
-dress and the canvas's composition, so a part measured just under the bar may run a little above it until its drags'
-own latencies are taken; a part judged "mesh" stays so until the page is opened again, or until its tree changes
+fallback, the same verdict, volume, faces and STL bytes). On 2026-12-21, on a recent laptop GPU, the pottery's shelf of
+73 pots is drawn as the mesh under Auto: its frame alone takes 76 ms at the drag's ratio (its trees and plan 37 ms), so
+turning the view would run at about 13 pictures a second by rays. Limits: the analysis mesh stands in for up to 1.5 s
+while a part's program compiles under Auto (it is coarser than the view mesh); the estimate at rest takes a fixed margin for what a drag
+adds, which is 18 ms on the helix tube (its volume by rays), so a part estimated just under the bar may run up to about
+8 ms above it until its drags' own latencies are taken (on 2026-12-21 every part measured by hand ran under the bar:
+`latency.cjs` measured 23.5 to 32.5 ms where Auto estimated 24 to 27); a part judged "mesh" stays so until the page is opened again, or until its tree changes
 structure (another key), even if the GPU was only slow for a moment; the gate's Chrome is a software GPU, where Auto
 draws the mesh, so the count of parts Auto draws by rays and their latencies are measured by hand on a GPU
 (`tools/exact-view/auto.cjs`, `latency.cjs` with `EXACT_VIEW=auto`).

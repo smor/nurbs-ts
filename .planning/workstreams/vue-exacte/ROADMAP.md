@@ -116,7 +116,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
   3. No `SOFTWARE_RAYS_WAIT`, no WebGL denial in `testEditorDev`; the fallback test passes on a software GPU.
   4. Auto picks rays only for the parts that meet the 35 ms bar (phase 4, criterion 4: from a slider's input to the new picture); a part that misses it keeps the mesh under Auto. Phase 3 measured the vine column at about 174 ms a frame, the helix tube at about 182 ms and the fern sprout at about 111 ms on Metal (03-SUMMARY, speed): those keep the mesh until they meet it.
 **Spike picture**: all three pictures, under "Auto".
-**Plans:** not planned
+**Plans:** 3 plans, one PR (`phases/07-auto/`): 07-01 how Auto decides, 07-02 Auto in the editor, 07-03 by hand on a real GPU; built on `claude/650-auto`
 
 ### Phase 8: Generic counting
 **Goal**: Operands with no formula (a fillet, a sweep) are drawn by counting (#618), the rays keeping the fast path.
@@ -139,5 +139,5 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | 4. Instant drag | 0/0 | Not planned | - |
 | 5. Looks by rays | 0/0 | Not planned | - |
 | 6. Shelf by rays | 0/0 | Not planned | - |
-| 7. Auto by default | 0/0 | Not planned | - |
+| 7. Auto by default | 3/3 | Built, awaiting gate and review | - |
 | 8. Generic counting | 0/0 | Not planned | - |

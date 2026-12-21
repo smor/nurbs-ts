@@ -127,7 +127,7 @@ a geometric property and read the real output (AGENTS.md).
 | XV-13 to XV-16 | Phase 4 | Pending |
 | XV-17 to XV-19 | Phase 5 | Pending |
 | XV-20 to XV-23 | Phase 6 | Built (`claude/650-shelf`; XV-20's 73-pot coverage on a real GPU not run) |
-| XV-24 to XV-26 | Phase 7 | Pending |
+| XV-24 to XV-26 | Phase 7 | Built (`claude/650-auto`; the editor count by hand on a real GPU, 07-SUMMARY.md) |
 | XV-27, XV-28 | Phase 8 | Pending |
 | XV-29, XV-30 | every phase | Pending |
 

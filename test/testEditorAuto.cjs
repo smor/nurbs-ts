@@ -23,7 +23,7 @@ before(function () {
 });
 
 var docOf = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
-var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json', VINE = 'editor/samples/vine-column.graph.json', BATTENS = 'test/fixtures/batten-bracket-holes.graph.json';
+var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json', VINE = 'test/fixtures/samples/vine-column.graph.json', BATTENS = 'test/fixtures/batten-bracket-holes.graph.json';
 /** The uniform vectors a plan may take on the stand-in device (a GPU's typical 1024, less the rays' own 64). */
 var MAX = 960;
 var flush = function () { return new Promise(function (ok) { setImmediate(function () { setImmediate(ok); }); }); };
