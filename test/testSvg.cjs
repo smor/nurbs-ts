@@ -255,6 +255,17 @@ describe("SVG export of exact profiles (#329)", function(){
 		});
 	});
 
+	it("writes a straight quadratic as L only when it stays on the segment", function(){
+		var straight = Make.rationalBezierCurve([[0, 0, 0], [12, 0, 0], [20, 0, 0]], [1, 1.5, 1]);
+		commands(Svg.curve(straight, 1e-6).d).map(function(x){ return x.c; }).join('').should.equal('ML');
+		// its middle point past an end: the curve runs beyond x = 20 and back, which no L holds
+		var back = Make.rationalBezierCurve([[0, 0, 0], [30, 1e-9, 0], [20, 0, 0]], [1, 1.5, 1]);
+		var d = Svg.curve(back, 1e-6), cmds = commands(d.d);
+		cmds[1].c.should.not.equal('L');
+		Math.max.apply(null, trace(cmds).map(function(p){ return p[0]; })).should.be.above(23.7);
+		d.error.should.not.be.above(1e-6);
+	});
+
 	it("stops splitting at a tolerance below what rounding allows, and says how far it got", function(){
 		var hyperbola = Make.rationalBezierCurve([[0, 0, 0], [1000, 1000, 0], [2000, 0, 0]], [1, 3, 1]);
 		var t0 = Date.now(), d = Svg.curve(hyperbola, 1e-13);

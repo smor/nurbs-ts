@@ -216,11 +216,11 @@ function curve( c : NurbsCurveData, tol : number ) : SvgPathData {
         if (b.degree == 2) {
             const p1 = item( pts, 1 ) ?? [0, 0], w1 = item( ws, 1 ) ?? 1;
             const w = w1 / Math.sqrt( w0 * w2 );
-            const cross = (p1[0] - p0[0]) * (last[1] - p0[1]) - (p1[1] - p0[1]) * (last[0] - p0[0]);
-            const chord = Fdlibm.hypot( last[0] - p0[0], last[1] - p0[1] );
+            const ex = last[0] - p0[0], ey = last[1] - p0[1], chord = Fdlibm.hypot( ex, ey );
             // the curve lies in the triangle of its points (its weights are positive), so it is within the middle
-            // point's distance of the chord
-            const bulge = chord > 0 ? Math.abs( cross ) / chord : Fdlibm.hypot( p1[0] - p0[0], p1[1] - p0[1] );
+            // point's distance of the segment p0 p2 (not of its line: past an end, the curve doubles back)
+            const along = chord > 0 ? Math.min( 1, Math.max( 0, ((p1[0] - p0[0]) * ex + (p1[1] - p0[1]) * ey) / (chord * chord) ) ) : 0;
+            const bulge = Fdlibm.hypot( p1[0] - p0[0] - along * ex, p1[1] - p0[1] - along * ey );
             if (bulge <= tol) {
                 // its three points on a line, within tol: a segment
                 out.push( `L ${xy( last )}` );
