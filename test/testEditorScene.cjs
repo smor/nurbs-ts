@@ -100,11 +100,11 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 	this.timeout(budget(120000));
 
 	it('the vase: geometryOf gives the editor\'s split, bit for bit, and dress the same groups @slow', async function () {
-		var got = await each(doc('editor/samples/art-nouveau-vase.graph.json'), undefined, 'vase');
+		var got = await each(doc('test/fixtures/samples/art-nouveau-vase.graph.json'), undefined, 'vase');
 		got[1].triangles.should.be.above(1000);
 	});
 
-	it('507/D-six-windows: the same, on a solid with holes', async function () {
+	it('507/D-six-windows: the same, on a solid with holes @slow', async function () {
 		await each(doc('test/fixtures/507/D-six-windows.graph.json'), undefined, '507/D');
 	});
 
@@ -113,7 +113,7 @@ describe('the editor draws from the engine\'s glTF scene (#194, D-17, D-19, D-20
 	});
 
 	it('a vessel of the pottery sample with a material and painted bands: the same index and groups after dress @slow', async function () {
-		var d = doc('editor/samples/ceramics/italy-by-period.graph.json');
+		var d = doc('test/fixtures/samples/ceramics/italy-by-period.graph.json');
 		var got = await each(d, 'RBA_footed_cup', 'RBA_footed_cup');
 		// dressed: one group per style (a material and the bands painted over it), on both sides
 		got[0].groups.should.be.above(0);

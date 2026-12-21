@@ -1,5 +1,6 @@
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path'), child = require('child_process');
+var budget = require('./support/budget.cjs');
 
 // The two test levels (test/README.md, "Two levels") are chosen by scripts, so the choice is tested like code: on
 // small repositories and reports made here, through the scripts' real output and exit codes.
@@ -102,7 +103,7 @@ describe("Gates: the two test levels", function(){
 		var slowOf = function(){
 			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
 			r.status.should.equal(0, r.stderr);
-			r.stdout.split('\n').filter(Boolean).length.should.equal(3, r.stdout);
+			r.stdout.split('\n').filter(Boolean).length.should.equal(5, r.stdout);
 			var m = /@slow tests of \d+ spec files: (.*)$/m.exec(r.stdout);
 			return m[1] === 'none' ? [] : m[1].split(' ');
 		};
@@ -132,6 +133,76 @@ describe("Gates: the two test levels", function(){
 		it('a Markdown file under docs/ brings no drawing spec', function(){
 			write(dir, 'docs/viewer.md', '# The viewer, changed\n');
 			slowOf().should.eql([]);
+		});
+	});
+
+	// #604: the editor is built by esbuild, which does not check types, so gate:fast runs `npm run typecheck:editor`
+	// (tsc -p editor) when a file under editor/ changes, and only then; here the script is a stand-in whose exit code
+	// is chosen, so the test reads what the gate does with it, not TypeScript
+	describe('gate-fast runs the editor\'s type check when a file under editor/ changes', function(){
+		var dir;
+		var scripts = function(code){
+			write(dir, 'package.json', JSON.stringify({ name : 't', scripts : { 'typecheck:editor' : 'node -e "console.log(\'types checked\'); process.exit(' + code + ')"' } }) + '\n');
+		};
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			scripts(0);
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, 'editor/main.tsx', 'export const e = 1;\n');
+			write(dir, 'editor/notes.md', '# notes\n');
+			write(dir, 'viewer/main.ts', 'export const v = 1;\n');
+			write(dir, 'docs/x.md', '# x\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		var choice = function(){
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main', '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			var m = /^gate:fast: editor type check: (yes|no) \((.*)\)$/m.exec(r.stdout);
+			should.exist(m, r.stdout);
+			r.stdout.should.not.containEql('types checked');
+			return m[1] + ' (' + m[2] + ')';
+		};
+
+		it('a changed, a new or a deleted file under editor/ brings it; it is counted', function(){
+			write(dir, 'editor/main.tsx', 'export const e = 2;\n');
+			choice().should.equal('yes (1 file under editor/)');
+			write(dir, 'editor/controls/New.tsx', 'export const n = 1;\n');
+			choice().should.equal('yes (2 files under editor/)');
+			git(dir, 'checkout', '-q', '--', 'editor/main.tsx');
+			fs.rmSync(path.join(dir, 'editor', 'controls'), { recursive : true });
+			fs.rmSync(path.join(dir, 'editor', 'main.tsx'));
+			choice().should.equal('yes (1 file under editor/)');
+		});
+
+		it('a change elsewhere does not: another app, a doc, a spec, a file whose name only starts like it', function(){
+			choice().should.equal('no (nothing under editor/ changed)');
+			write(dir, 'viewer/main.ts', 'export const v = 2;\n');
+			write(dir, 'docs/x.md', '# x, changed\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors, changed');\n");
+			write(dir, 'editors.md', '# not the editor\n');
+			choice().should.equal('no (nothing under editor/ changed)');
+		});
+
+		it('runs the check, fails the gate when it fails and passes when it passes, and names it in the wb-summary line', function(){
+			// a Markdown file under editor/: no spec to run, so the gate's verdict is the check's alone
+			write(dir, 'editor/notes.md', '# notes, changed\n');
+			git(dir, 'commit', '-q', '-am', 'notes');
+			scripts(2);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.stdout.should.containEql('types checked');
+			r.stdout.should.match(/^gate:fast: editor type check FAILED in \d+ s$/m);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			scripts(0);
+			r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.stdout.should.match(/^gate:fast: editor type check passed in \d+ s$/m);
+			r.stdout.should.match(/^wb-summary: gate:fast \(.*, editor types\)$/m);
+			r.status.should.equal(0, r.stdout + r.stderr);
 		});
 	});
 
@@ -232,7 +303,8 @@ describe("Gates: the two test levels", function(){
 			picked().kind.should.equal('everything (packages/constraints/src/index.ts: src/ imports @nurbs-ts/sketch)');
 		});
 
-		[ 'src/core/Vec.ts', 'package.json', 'scripts/new-thing.mjs', 'test/support/hooks.cjs', 'tsconfig.json', 'odd.file' ].forEach(function(f){
+		// src/core/Vec.ts left this list with #567: a library module now picks the specs that reach it (tested below)
+		[ 'src/index.ts', 'package.json', 'scripts/new-thing.mjs', 'test/support/hooks.cjs', 'tsconfig.json', 'odd.file' ].forEach(function(f){
 			it('a change to ' + f + ' picks every spec', function(){
 				write(dir, f, '// changed\n');
 				picked().should.eql({ kind : 'everything (' + f + ')', specs : ALL });
@@ -276,6 +348,317 @@ describe("Gates: the two test levels", function(){
 		});
 	});
 
+	// #567: a library module picks the specs that reach it through src/'s import graph and the names they use, and an
+	// editor file the specs whose esbuild bundles include it; a spec whose reach cannot be decided always runs
+	describe('gate-fast picks the specs that reach a changed module of src/ or editor/', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', '{ "name" : "t" }\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			// Leaf <- Mid <- index; Other <- index, re-exported under another name and as a namespace key
+			write(dir, 'src/core/Leaf.ts', 'export function leafThing() { return 1; }\n');
+			write(dir, 'src/geom/Mid.ts', 'import { leafThing } from "../core/Leaf.js";\nexport class MidCurve { n = leafThing(); }\n');
+			write(dir, 'src/geom/Other.ts', 'export class OtherCurve {}\n');
+			write(dir, 'src/index.ts', 'import { MidCurve } from "./geom/Mid.js";\nimport { OtherCurve } from "./geom/Other.js";\n' +
+				'export { MidCurve, OtherCurve as RenamedCurve };\nexport const geom = { MidCurve, Other : OtherCurve };\n');
+			write(dir, 'test/support/mid.cjs', "var lib = require('../../dist/index.js');\nmodule.exports = function(){ return new lib.MidCurve(); };\n");
+			write(dir, 'test/support/takes.cjs', 'module.exports = function(lib){ return lib; };\n');
+			write(dir, 'test/testUsesMid.cjs', "var lib = require('../dist/index.js');\nit('mid', function(){ new lib.geom.MidCurve(); });\n");
+			write(dir, 'test/testUsesOther.cjs', "var lib = require('../dist/index.js');\nit('other', function(){ new lib.RenamedCurve(); lib.geom.Other; });\n");
+			write(dir, 'test/testDirect.cjs', "var leaf = require('../dist/core/Leaf.js');\nit('leaf', function(){ leaf.leafThing(); });\n");
+			write(dir, 'test/testDynamic.cjs', "var lib = require('../dist/index.js');\nit('dynamic', function(){ lib['Mid' + 'Curve']; });\n");
+			write(dir, 'test/testPasses.cjs', "var lib = require('../dist/index.js');\nvar takes = require('./support/takes.cjs');\nit('passes', function(){ takes(lib); });\n");
+			write(dir, 'test/testScripts.cjs', "var cp = require('child_process');\nit('runs a script', function(){ cp; });\n");
+			write(dir, 'test/testHelper.cjs', "var mid = require('./support/mid.cjs');\nit('helper', function(){ mid(); });\n");
+			write(dir, 'test/testPlain.cjs', "it('adds numbers', function(){});\n");
+			// editor: main.tsx bundles values.ts; alone.ts is bundled alone; dev.mjs is in no bundle
+			write(dir, 'editor/values.ts', 'export const v = 1;\n');
+			write(dir, 'editor/main.tsx', 'import { v } from "./values";\nexport const m = v + 1;\n');
+			write(dir, 'editor/alone.ts', 'export const a = 1;\n');
+			write(dir, 'editor/dev.mjs', 'export const d = 1;\n');
+			write(dir, 'test/testEdAlone.cjs', "var entry = 'editor/alone.ts';\nit('alone', function(){});\n");
+			write(dir, 'test/testEdMain.cjs', "var path = require('path');\nvar entry = path.join(__dirname, '..', 'editor', 'main.tsx');\nit('main', function(){});\n");
+			write(dir, 'test/testEdApp.cjs', "var app = { app : 'editor' };\nit('the app', function(){});\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		// the case line, its specs, and the changed file named under it beside each spec
+		var listed = function(cwd, onto){
+			var r = node(cwd, 'gate-fast.mjs', [ '--onto', onto, '--list' ]);
+			r.status.should.equal(0, r.stderr);
+			var m = /^gate:fast: untagged tests, (.+?): (\d+) specs?(?:: (.*))?$/m.exec(r.stdout);
+			should.exist(m, r.stdout);
+			var by = {};
+			r.stdout.replace(/^gate:fast: {3}(\S+) <- (\S+)$/mg, function(_, s, f){ by[s] = f; });
+			var specs = m[3] === undefined || m[3] === 'none' ? [] : m[3].split(' ');
+			if (m[1].indexOf('everything') !== 0) specs.length.should.equal(Number(m[2]));
+			return { kind : m[1], count : Number(m[2]), specs : specs.slice().sort(), by : by };
+		};
+		var picked = function(){ return listed(dir, 'main'); };
+		var change = function(f){ fs.appendFileSync(path.join(dir, f), '// changed\n'); };
+
+		it('a leaf module picks the specs that use it or a module importing it, by name, by dist/ path or through a helper, and those it cannot decide', function(){
+			change('src/core/Leaf.ts');
+			var p = picked();
+			p.kind.should.equal('src');
+			p.specs.should.eql([ 'testDirect.cjs', 'testDynamic.cjs', 'testHelper.cjs', 'testPasses.cjs', 'testScripts.cjs', 'testUsesMid.cjs' ]);
+			Object.keys(p.by).sort().should.eql(p.specs);
+			p.specs.forEach(function(s){ p.by[s].should.equal('src/core/Leaf.ts'); });
+		});
+
+		it('a module re-exported under another name and as a namespace key picks the spec that writes those names, not one that uses its neighbour', function(){
+			change('src/geom/Other.ts');
+			picked().specs.should.eql([ 'testDynamic.cjs', 'testPasses.cjs', 'testScripts.cjs', 'testUsesOther.cjs' ]);
+		});
+
+		it('a dynamic access, the library passed along, or a script run makes a spec run for any module', function(){
+			change('src/geom/Mid.ts');
+			picked().specs.should.eql([ 'testDynamic.cjs', 'testHelper.cjs', 'testPasses.cjs', 'testScripts.cjs', 'testUsesMid.cjs' ]);
+		});
+
+		it('the library loaded other than by `var lib = require(…)` makes a spec run for any module: indexed at once, assigned later, imported', function(){
+			write(dir, 'test/testIndexed.cjs', "it('indexed', function(){ require('../dist/index.js')['Mid' + 'Curve']; });\n");
+			write(dir, 'test/testLater.cjs', "var lib;\nbefore(function(){ lib = require('../dist/index.js'); });\nit('later', function(){ lib['Mid' + 'Curve']; });\n");
+			write(dir, 'test/testImported.cjs', "it('imported', async function(){ const lib = await import('../dist/index.js'); lib.geom; });\n");
+			write(dir, 'test/testDefault.cjs', "var verb = require('../dist/index.js').default;\nit('default', function(){ verb.geom.Other; });\n");
+			// on the base, so that only the module changes
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'more specs');
+			git(dir, 'branch', '-f', 'main');
+			change('src/core/Leaf.ts');
+			var p = picked();
+			p.kind.should.equal('src');
+			var specs = p.specs;
+			[ 'testIndexed.cjs', 'testLater.cjs', 'testImported.cjs' ].forEach(function(s){ specs.should.containEql(s); });
+			// `.default` is read like the library object: it names only Other, which does not import Leaf
+			specs.should.not.containEql('testDefault.cjs');
+		});
+
+		it('a module that src/ reaches only through a workspace package picks the specs that use the importing module', function(){
+			write(dir, 'packages/kit/package.json', '{ "name" : "@nurbs-ts/kit" }\n');
+			write(dir, 'packages/kit/src/index.ts', 'import { far } from "../../../dist/core/Far.js";\nexport const kit = far;\n');
+			write(dir, 'src/core/Far.ts', 'export const far = 1;\n');
+			write(dir, 'src/model/UsesKit.ts', 'import { kit } from "nurbs-ts/kit";\nexport class KitModel { k = kit; }\n');
+			write(dir, 'test/testKitModel.cjs', "var lib = require('../dist/index.js');\nit('kit', function(){ lib.KitModel; });\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'a package between');
+			git(dir, 'branch', '-f', 'main');
+			change('src/core/Far.ts');
+			var p = picked();
+			p.kind.should.equal('src');
+			p.specs.should.containEql('testKitModel.cjs');
+			p.specs.should.not.containEql('testUsesMid.cjs');
+		});
+
+		it('src/index.ts and a deleted module still pick every spec', function(){
+			change('src/index.ts');
+			picked().kind.should.equal('everything (src/index.ts)');
+			git(dir, 'checkout', '-q', '--', '.');
+			fs.rmSync(path.join(dir, 'src/core/Leaf.ts'));
+			picked().kind.should.equal('everything (src/core/Leaf.ts)');
+		});
+
+		it('an editor file picks the specs whose bundles include it and those that name the editor otherwise; one in no bundle picks every spec', function(){
+			change('editor/values.ts');
+			var p = picked();
+			p.kind.should.equal('editor');
+			p.specs.should.eql([ 'testEdApp.cjs', 'testEdMain.cjs', 'testScripts.cjs' ]);
+			p.by['testEdMain.cjs'].should.equal('editor/values.ts');
+			git(dir, 'checkout', '-q', '--', '.');
+			change('editor/alone.ts');
+			picked().specs.should.eql([ 'testEdAlone.cjs', 'testEdApp.cjs', 'testScripts.cjs' ]);
+			git(dir, 'checkout', '-q', '--', '.');
+			change('editor/dev.mjs');
+			picked().kind.should.equal('everything (editor/dev.mjs)');
+		});
+
+		// the same rules on this repository's own sources, specs and editor bundles, in a clone of the committed tree.
+		// One clone, five selections, each a node process that reads the import graph or bundles the editor: 3.8 to 5.4 s
+		// on a quiet machine, 28 s on a loaded one (#668). Its title ends with the @slow tag (its old wording, "pick all @slow",
+		// carried the tag only by chance), and it has its own budget, over twice the loaded time, scaled under coverage.
+		it('on this repository: a leaf module and editor/values.ts pick fewer specs than all, each named with its file; src/index.ts and editor/dev.mjs pick everything @slow', function(){
+			this.timeout(budget(60000));
+			var root = path.join(__dirname, '..');
+			var clone = path.join(dir, 'clone');
+			child.execFileSync('git', [ 'clone', '-q', '--shared', root, clone ], { env : env });
+			fs.symlinkSync(path.join(root, 'node_modules'), path.join(clone, 'node_modules'));
+			var all = listed(clone, 'HEAD').count; // no change at all: every spec
+			var list = function(f){
+				fs.appendFileSync(path.join(clone, f), '// changed\n');
+				var p = listed(clone, 'HEAD');
+				child.execFileSync('git', [ 'checkout', '-q', '--', '.' ], { cwd : clone, env : env });
+				return p;
+			};
+			var leaf = list('src/geom/EllipseArc.ts');
+			leaf.kind.should.equal('src');
+			leaf.count.should.be.below(all);
+			leaf.specs.should.containEql('testGeom.cjs');
+			leaf.specs.should.not.containEql('testFillet.cjs');
+			Object.keys(leaf.by).length.should.equal(leaf.count);
+			Object.keys(leaf.by).forEach(function(s){ leaf.by[s].should.equal('src/geom/EllipseArc.ts'); });
+			list('src/index.ts').kind.should.equal('everything (src/index.ts)');
+			var values = list('editor/values.ts');
+			values.kind.should.equal('editor');
+			values.count.should.be.below(all);
+			values.specs.should.containEql('testEditorValues.cjs');
+			values.specs.should.not.containEql('testFillet.cjs');
+			list('editor/dev.mjs').kind.should.equal('everything (editor/dev.mjs)');
+		});
+	});
+
+	// #659: once the editor's type check or the untagged tests are red, the gate's verdict is known, so the @slow run is
+	// not started; with every earlier step green it runs as before
+	describe('gate-fast does not start the @slow tests after a red step', function(){
+		var dir;
+		var SKIPPED = /^gate:fast: @slow tests not run: an earlier step failed$/m;
+		// the editor's type check fails while an ignored file says so: package.json stays unchanged, so the change is
+		// "spec only" (plus a doc under editor/) and no other spec runs
+		// one spec with an untagged test (green or red) and an @slow test that prints a mark when it runs
+		var spec = function(untaggedThrows){
+			write(dir, 'test/testVec.cjs',
+				"it('adds vectors', function(){ " + (untaggedThrows ? "throw new Error('red untagged');" : '') + " });\n" +
+				"it('adds many vectors @slow', function(){ console.log('SLOW TEST RAN'); });\n");
+		};
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', JSON.stringify({ name : 't', scripts : { 'typecheck:editor' : 'node -e "process.exit(require(\'fs\').existsSync(\'types-red\') ? 2 : 0)"' } }) + '\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, '.gitignore', 'node_modules\ntypes-red\n');
+			write(dir, 'editor/notes.md', '# notes\n');
+			write(dir, 'test/testVec.cjs', "it('adds vectors');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+			fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'));
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		it('a red untagged test fails the gate, says the @slow tests were not run, and runs none of them', function(){
+			spec(true);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			r.stdout.should.match(/^gate:fast: @slow tests of 1 spec files: testVec\.cjs$/m);
+			r.stdout.should.match(/red untagged/);
+			r.stdout.should.match(/^gate:fast: untagged tests \(spec only: 1 spec\) FAILED in \d+ s$/m);
+			r.stdout.should.match(SKIPPED);
+			r.stdout.should.not.containEql('SLOW TEST RAN');
+			r.stdout.should.not.match(/@slow tests of the touched spec files (passed|FAILED)/);
+			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of spec only: 1 spec, @slow of testVec not run, an earlier step failed\)$/m);
+		});
+
+		it('a red editor type check does the same', function(){
+			spec(false);
+			write(dir, 'editor/notes.md', '# notes, changed\n');
+			write(dir, 'types-red', '');
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(1, r.stdout + r.stderr);
+			r.stdout.should.match(/^gate:fast: editor type check FAILED in \d+ s$/m);
+			r.stdout.should.match(/^gate:fast: untagged tests \(spec, docs: 1 spec\) passed in \d+ s$/m);
+			r.stdout.should.match(SKIPPED);
+			r.stdout.should.not.containEql('SLOW TEST RAN');
+			r.stdout.should.match(/^wb-summary: gate:fast \(.*@slow of testVec not run, an earlier step failed, editor types\)$/m);
+		});
+
+		it('with every earlier step green, the @slow test runs and the gate passes', function(){
+			spec(false);
+			var r = node(dir, 'gate-fast.mjs', [ '--onto', 'main' ]);
+			r.status.should.equal(0, r.stdout + r.stderr);
+			r.stdout.should.containEql('SLOW TEST RAN');
+			r.stdout.should.match(/^gate:fast: @slow tests of the touched spec files passed in \d+ s$/m);
+			r.stdout.should.not.match(SKIPPED);
+			r.stdout.should.match(/^wb-summary: gate:fast \(untagged tests of spec only: 1 spec, @slow of testVec\)$/m);
+		});
+	});
+
+	// #658: mocha's default (cores less one) counts a Mac's efficiency cores, and every worker's esbuild took every core.
+	// The count the gate prints is compared with what the machine itself says, and GOMAXPROCS is read inside a worker.
+	describe('gate-fast runs the performance cores as workers, with esbuild on 2 threads', function(){
+		var dir;
+		beforeEach(function(){
+			dir = tmp();
+			git(dir, 'init', '-q', '-b', 'main');
+			write(dir, 'package.json', '{ "name" : "t" }\n');
+			write(dir, '.mocharc.cjs', 'module.exports = { timeout : 20000, require : [] };\n');
+			write(dir, '.gitignore', 'node_modules\nseen-*\n');
+			write(dir, 'test/testA.cjs', "it('a');\n");
+			git(dir, 'add', '-A');
+			git(dir, 'commit', '-q', '-m', 'base');
+			git(dir, 'checkout', '-q', '-b', 'work');
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		// what this machine says, asked here and not through the gate's module: a Mac's performance cores, else the
+		// logical cores less one
+		var expected = function(){
+			if (process.platform === 'darwin') {
+				var r = child.spawnSync('/usr/sbin/sysctl', [ '-n', 'hw.perflevel0.physicalcpu' ], { encoding : 'utf8' });
+				var n = Number(String(r.stdout).trim());
+				if (r.status === 0 && n > 0) return n;
+			}
+			return Math.max(1, os.availableParallelism() - 1);
+		};
+		var printed = function(extra){
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main', '--list' ], { cwd : dir, encoding : 'utf8', env : Object.assign({}, env, extra) });
+			r.status.should.equal(0, r.stderr);
+			// the gate's first line
+			var m = /^gate:fast: (\d+) workers? \((.*)\), esbuild (\d+) threads in each$/.exec(r.stdout.split('\n')[0]);
+			should.exist(m, r.stdout);
+			return { count : Number(m[1]), why : m[2], threads : Number(m[3]) };
+		};
+
+		it('prints, first, the worker count the machine gives', function(){
+			var p = printed({ GATE_WORKERS : '' });
+			p.count.should.equal(expected(), p.why);
+			p.threads.should.equal(2);
+		});
+
+		it('GATE_WORKERS sets the count by hand, and a count that is no whole number above 0 is refused', function(){
+			printed({ GATE_WORKERS : '6' }).should.eql({ count : 6, why : 'GATE_WORKERS', threads : 2 });
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main', '--list' ], { cwd : dir, encoding : 'utf8', env : Object.assign({}, env, { GATE_WORKERS : '0' }) });
+			r.status.should.not.equal(0);
+			r.stderr.should.match(/GATE_WORKERS must be a whole number of 1 or more, not "0"/);
+		});
+
+		// a plain `mocha` (npm test, the coverage run) reads .mocharc.cjs: its workers get the same count and GOMAXPROCS,
+		// and a process that only reads the file (the gates do, for its timeout) keeps its own environment
+		it('.mocharc.cjs gives a mocha run the same count and GOMAXPROCS=2, and leaves other processes alone', function(){
+			var rc = path.join(__dirname, '..', '.mocharc.cjs');
+			var probe = "const c = require(" + JSON.stringify(rc) + "); console.log(JSON.stringify({ jobs : c.jobs, gomaxprocs : process.env.GOMAXPROCS === undefined ? null : process.env.GOMAXPROCS }));";
+			var e = Object.assign({}, env);
+			delete e.GOMAXPROCS; delete e.GATE_WORKERS;
+			var asMocha = path.join(dir, 'mocha');
+			write(dir, 'mocha', probe + '\n');
+			var other = child.spawnSync(process.execPath, [ '-e', probe ], { encoding : 'utf8', env : e });
+			var inMocha = child.spawnSync(process.execPath, [ asMocha ], { encoding : 'utf8', env : e });
+			JSON.parse(other.stdout).should.eql({ jobs : expected(), gomaxprocs : null });
+			JSON.parse(inMocha.stdout).should.eql({ jobs : expected(), gomaxprocs : '2' });
+		});
+
+		it('a test inside a parallel worker reads GOMAXPROCS=2', function(){
+			fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'));
+			// two spec files, so that mocha runs them in workers; each writes what its process sees
+			[ 'B', 'C' ].forEach(function(n){
+				write(dir, 'test/test' + n + '.cjs', "const fs = require('fs');\nit('sees its environment', function(){ fs.writeFileSync('seen-" + n + ".json', " +
+					"JSON.stringify({ gomaxprocs : process.env.GOMAXPROCS === undefined ? null : process.env.GOMAXPROCS, worker : typeof process.send === 'function', pid : process.pid })); });\n");
+			});
+			var e = Object.assign({}, env, { GATE_WORKERS : '2' });
+			delete e.GOMAXPROCS;
+			var r = child.spawnSync(process.execPath, [ path.join(scripts, 'gate-fast.mjs'), '--onto', 'main' ], { cwd : dir, encoding : 'utf8', env : e });
+			r.status.should.equal(0, r.stdout + r.stderr);
+			[ 'B', 'C' ].forEach(function(n){
+				var seen = JSON.parse(fs.readFileSync(path.join(dir, 'seen-' + n + '.json'), 'utf8'));
+				seen.worker.should.equal(true, 'test' + n + ' ran in mocha\'s own process, not a worker');
+				seen.gomaxprocs.should.equal('2');
+			});
+		});
+	});
+
 	describe('check-slow keeps the untagged tests fast', function(){
 		var dir;
 		beforeEach(function(){ dir = tmp(); });
@@ -301,6 +684,60 @@ describe("Gates: the two test levels", function(){
 			r.stdout.should.match(/fast now: testA\.cjs: fast now @slow/);
 			r.stdout.should.not.match(/fast now: testA\.cjs: slow @slow/);
 			r.stdout.should.match(/3 tests, 2 tagged @slow, 1 untagged at 3 to 5 s, 0 at 5 s or more/);
+		});
+	});
+
+	// #657: recent nights were red, and gate-full skipped check-slow after a red run, so slow untagged tests went unseen.
+	// The night script runs here in a folder of its own, with a stand-in mocha that writes the report it is given and
+	// fails, and a stand-in npm that passes every other step: the verdict read is check-slow's own, in the script's output.
+	describe('gate-full judges the night report even when a test failed', function(){
+		var dir, bin;
+		beforeEach(function(){
+			dir = tmp();
+			bin = path.join(dir, 'bin');
+			write(dir, '.mocharc.cjs', "module.exports = { timeout : 1000, require : [] };\n");
+			write(dir, 'test/support/budget.cjs', "module.exports = { COVERAGE_SLOWDOWN : 1 };\n");
+			write(dir, 'test/testA.cjs', "it('a');\n");
+			write(dir, 'scripts/check-slow.mjs', fs.readFileSync(path.join(scripts, 'check-slow.mjs'), 'utf8'));
+			write(dir, 'bin/npm', '#!/bin/sh\nexit 0\n');
+			fs.chmodSync(path.join(bin, 'npm'), 0o755);
+		});
+		afterEach(function(){ fs.rmSync(dir, { recursive : true, force : true }); });
+
+		// the stand-in mocha: writes `report` (when given) to the path after `output=`, then fails
+		var mocha = function(report){
+			write(dir, 'node_modules/.bin/mocha', [ '#!/usr/bin/env node',
+				"const fs = require('fs');",
+				"const o = process.argv.find(a => a.startsWith('output='));",
+				report == null ? '' : 'if (o) fs.writeFileSync(o.slice(7), ' + JSON.stringify(JSON.stringify(report)) + ');',
+				'process.exit(1);', '' ].join('\n'));
+			fs.chmodSync(path.join(dir, 'node_modules/.bin/mocha'), 0o755);
+		};
+		var night = function(){
+			var e = Object.assign({}, env, { PATH : bin + path.delimiter + env.PATH });
+			return child.spawnSync(process.execPath, [ path.join(scripts, 'gate-full.mjs'), '--report', path.join(dir, 'out/report.json') ], { cwd : dir, encoding : 'utf8', env : e });
+		};
+		var t = function(title, ms){ return { fullTitle : title, file : path.join(dir, 'test/testA.cjs'), duration : ms }; };
+
+		it('a red run with a report runs check-slow, which fails on the untagged 6 s test', function(){
+			mocha({ passes : [ t('an untagged long one', 6000) ], failures : [ t('a failing one', 10) ] });
+			var r = night();
+			r.status.should.equal(1);
+			r.stderr.should.match(/check-slow: takes 5 s or more, tag it @slow: testA\.cjs: an untagged long one \(6\.0 s\)/);
+			r.stdout.should.match(/gate:full: check-slow FAILED/);
+			r.stdout.should.match(/gate:full: FAILED: every test, check-slow;/);
+			r.stdout.should.not.match(/not run:/);
+			// #658: the night prints its worker count first, the same one gate-fast uses
+			r.stdout.split('\n')[0].should.match(/^gate:full: \d+ workers? \(.*\), esbuild 2 threads in each$/);
+		});
+
+		it('a run that wrote no report leaves check-slow not run, and never judges an old report', function(){
+			write(dir, 'out/report.json', JSON.stringify({ passes : [ t('last night', 6000) ], failures : [] }));
+			mocha(null);
+			var r = night();
+			r.status.should.equal(1);
+			r.stdout.should.match(/gate:full: FAILED: every test \(not run: check-slow\)/);
+			(r.stdout + r.stderr).should.not.match(/last night/);
 		});
 	});
 
@@ -456,7 +893,7 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.match(/audit:tools was taken out of the gate:fast script/);
 		});
 
-		it('check-ratchets refuses a gate in which a step before audit:tools can end the shell, plain or quiet', function(){
+		it('check-ratchets refuses a gate in which a step before audit:tools can end the shell, plain or quiet @slow', function(){
 			commit();
 			git(dir, 'checkout', '-q', '-b', 'work');
 			var pkg = function(gate, check){ return JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : gate, check : check } }); };
@@ -484,7 +921,7 @@ describe("Gates: the two test levels", function(){
 			ok.status.should.equal(0, ok.stderr);
 		});
 
-		it('check-ratchets still holds the audit of a base gate of any shape: a line break, a redirection, a variable, a subshell, a comment', function(){
+		it('check-ratchets still holds the audit of a base gate of any shape: a line break, a redirection, a variable, a subshell, a comment @slow', function(){
 			var pkg = function(gate){ return JSON.stringify({ name : 't', private : true, config : { maxLintWarnings : 0 }, scripts : { 'audit:tools' : 'node scripts/audit-tools.mjs', 'gate:fast' : gate, check : 'npm run audit:tools' } }); };
 			var r;
 			[ 'npm run build && npm run audit:tools\n', 'npm run audit:tools 2>&1', 'npm run audit:tools > log.txt', 'CI=1 npm run audit:tools',
@@ -521,7 +958,7 @@ describe("Gates: the two test levels", function(){
 			fs.existsSync(path.join(dir, 'quality-baseline.json')).should.be.false();
 		});
 
-		it('check-ratchets keeps a workspace package\'s strict flags on, its own and those it inherits from the library', function(){
+		it('check-ratchets keeps a workspace package\'s strict flags on, its own and those it inherits from the library @slow', function(){
 			write(dir, 'packages/sketch/tsconfig.json', JSON.stringify({ extends : '../../tsconfig.json', compilerOptions : { noUncheckedIndexedAccess : true, exactOptionalPropertyTypes : true, strict : true } }));
 			commit();
 			git(dir, 'checkout', '-q', '-b', 'work');
@@ -776,7 +1213,7 @@ describe("Gates: the two test levels", function(){
 			});
 		});
 
-		it('a signal stops the gate\'s own subprocesses too before the worktree goes, as a nested npm run would leave them', function(){
+		it('a signal stops the gate\'s own subprocesses too before the worktree goes, as a nested npm run would leave them @slow', function(){
 			git(dir, 'checkout', '-q', '-b', 'source', 'main');
 			write(dir, 'src/core/Vec.ts', 'export const v = 9;\n');
 			git(dir, 'commit', '-q', '-am', 'source');

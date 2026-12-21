@@ -167,7 +167,6 @@
             "freeform/pipe",
             "curve/function",
             "freeform/prism",
-            "freeform/vessel",
             "sketch",
             "profile/extrude",
             "profile/sweep",
@@ -1320,18 +1319,6 @@
           },
           "then": {
             "$ref": "#/$defs/freeform.prism"
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "freeform/vessel"
-              }
-            }
-          },
-          "then": {
-            "$ref": "#/$defs/freeform.vessel"
           }
         },
         {
@@ -5554,44 +5541,6 @@
         }
       }
     },
-    "freeform.vessel": {
-      "title": "Vessel",
-      "description": "A pot from its drawn half-section, in millimetres from the base up: the outer profile turned about z, less the cavity (from its floor to above the rim) and the hollow under a foot",
-      "type": "object",
-      "required": [
-        "type"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "type": {
-          "const": "freeform/vessel"
-        },
-        "label": {
-          "type": "string"
-        },
-        "in": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "outer": {
-              "type": "string",
-              "description": "outer: points \"r z; r z; ...\", millimetres, from the base up",
-              "default": "30 0; 40 12; 46 30; 40 50; 44 60"
-            },
-            "cavity": {
-              "type": "string",
-              "description": "cavity: points \"r z; r z; ...\", millimetres, from the base up; empty for none",
-              "default": "26 5; 36 14; 42 30; 36 50; 40 63"
-            },
-            "foot": {
-              "type": "string",
-              "description": "foot: points \"r z; r z; ...\", millimetres, from the base up; empty for none",
-              "default": ""
-            }
-          }
-        }
-      }
-    },
     "sketch": {
       "title": "Sketch",
       "description": "A flat drawing on a plane (points, segments, circles, arcs), held by constraints and dimensions and solved; its document is written in code (docs/sketch.md). Inputs: the plane, then each parameter of the document by its name (wired, it sets the parameter; left alone, it keeps the document's value). Outputs: its closed regions (wire them into Extrude, Revolve or Sweep profile: the side faces are named by the curves, boss.sk.a), the solved sketch, its report, and what the document publishes: a dimension's measured value, a point, a segment, a circle or an arc",
@@ -6662,7 +6611,7 @@
     },
     "look.material": {
       "title": "Material",
-      "description": "What the solid looks made of: a base colour, how rough (0 polished to 1 matt) and how metallic it is, a clear glossy coat over it (a glaze), and grain (the speckle of a coarse clay). Changes nothing that is built",
+      "description": "What the solid looks made of: a material of the starter kit (white PLA, brushed steel, terracotta...) or custom, then a base colour, how rough (0 polished to 1 matt) and how metallic it is, a clear glossy coat over it (a glaze), and grain (the speckle of a coarse clay). Choosing a material sets the five values; each can still be changed (a red PLA is white PLA given another colour). Changes nothing that is built",
       "type": "object",
       "required": [
         "type"
@@ -6683,6 +6632,21 @@
               "type": "string",
               "pattern": "^@([A-Za-z_][A-Za-z0-9_]*)(?:\\.([A-Za-z_][A-Za-z0-9_ -]*))?$",
               "description": "solid: a solid, \"@node\""
+            },
+            "material": {
+              "enum": [
+                "custom",
+                "white PLA",
+                "translucent PETG",
+                "brushed steel",
+                "aluminium",
+                "brass",
+                "terracotta",
+                "glazed stoneware",
+                "light wood"
+              ],
+              "description": "material",
+              "default": "custom"
             },
             "color": {
               "type": "string",

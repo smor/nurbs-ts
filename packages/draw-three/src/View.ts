@@ -1,21 +1,32 @@
 // The drawing (#195): the editor's 3D view, moved here as it was (editor/main.tsx's Viewport at 5fd6d79): three.js's
 // WebGLRenderer with the editor's settings, the room environment, the grid, the camera and its orbit controls, the one
-// solid, the shelf of pieces with their labels, and the previews. Everything that crosses `createDrawing`'s interface is
-// plain data (Types.ts). Reference: the three.js r187 manual (https://threejs.org/docs/, WebGLRenderer, OrbitControls,
-// CSS2DRenderer, Raycaster).
+// solid, the shelf of pieces, and the previews. Everything that crosses `createDrawing`'s interface is plain data
+// (Types.ts). Since #650 the shelf's labels are the overlay layer's (editor/overlay/labels.ts), which places them from
+// `project`, computed as three's CSS2DRenderer computed it. Reference: the three.js r187 manual
+// (https://threejs.org/docs/, WebGLRenderer, OrbitControls, CSS2DRenderer, Raycaster).
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { CSS2DRenderer, CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { dress } from "./Looks.js";
 import { buildPreviews, dispose as disposePreviews, light as lightPreview, pickPreview, scaleMarks, setResolution, setTanHalfFov } from "./Overlay.js";
-import { geometryOf, light, partData } from "./Parts.js";
-import type { DrawCamera, DrawImage, DrawingOptions, DrawLabel, DrawLook, DrawMaterial, DrawPart, DrawPick, DrawSphere, DrawTokens, DrawValue, DrawVec } from "./Types.js";
+import { exactGeometryOf, geometryOf, light, partData } from "./Parts.js";
+import { analysisMaterial, analysisMode, exactData, exactLit, exactUniforms } from "./ExactSurface.js";
+import type { DrawShading, ExactData } from "./ExactSurface.js";
+import { fitSpans } from "./Curves.js";
+import type { DrawCamera, DrawImage, DrawingOptions, DrawLook, DrawMaterial, DrawPart, DrawPick, DrawSphere, DrawTokens, DrawValue, DrawVec } from "./Types.js";
+import type { ViewPoint } from "./ViewAdapter.js";
 
 /** The editor's 3D view, drawn by three.js: what `createDrawing` returns. Every argument and result is plain data. */
 export interface Drawing {
     /** Draws this part as the one solid (null: an empty solid), dressed in its looks; what a face without a look wears is `plain`. */
     solid( part : DrawPart | null, looks : Array<DrawLook> | undefined, plain : DrawMaterial ) : void;
+    /**
+     * Shades the one solid so (#256): lit (`studio`, the default), zebra, mean curvature, or a data picture (`normals`,
+     * `parameters`, see `DrawShading`). Where the part has exact data the shadings read the exact surfaces' normals and
+     * curvature; elsewhere the mesh's normals (and no curvature). `stripes` sets the zebra's stripes (12),
+     * `curvatureScale` the mean curvature, in 1/mm, drawn at full colour (0.1).
+     */
+    shading( mode : DrawShading, options? : { stripes? : number, curvatureScale? : number } ) : void;
     /** Puts a piece on the shelf under this name (replacing one of the same name), dressed in its looks. */
     putPiece( name : string, part : DrawPart, looks : Array<DrawLook> | undefined, plain : DrawMaterial ) : void;
     /** Takes a piece off the shelf. */
@@ -24,9 +35,7 @@ export interface Drawing {
     placePiece( name : string, at : DrawVec ) : void;
     /** The names of the pieces on the shelf, in the order they were put. */
     pieces() : Array<string>;
-    /** Replaces the shelf's labels. */
-    labels( list : Array<DrawLabel> ) : void;
-    /** Shows the shelf (its pieces and labels) instead of the one solid and its previews, or the other way round. */
+    /** Shows the shelf (its pieces) instead of the one solid and its previews, or the other way round. */
     showShelf( on : boolean ) : void;
     /** Replaces the previews with these values, drawn in these colours; returns how many values are drawn. */
     previews( values : ReadonlyArray<DrawValue>, tokens : DrawTokens ) : number;
@@ -36,23 +45,45 @@ export interface Drawing {
     aspect() : number;
     /** Puts the camera there, turning round the target. */
     camera( view : DrawCamera ) : void;
+    /**
+     * Where the camera is now (the pointer turns it): its position, the target it turns round, and its near and far
+     * planes. A drawing laid over this one (the editor's GPU preview, #497) takes it to draw from the same place.
+     */
+    currentCamera() : DrawCamera;
+    /**
+     * Where a model point falls on the view, in CSS pixels from its top left, by the camera as it is now and the size of
+     * the last resize: the numbers three's CSS2DRenderer gave a label at that point (#650: the overlay places the labels
+     * from them, on the same subpixel as before).
+     */
+    project( at : DrawVec ) : ViewPoint;
+    /** The view's size in CSS pixels, as it was at the last resize. */
+    size() : { width : number, height : number };
+    /** Calls `listener` after each frame is drawn; returns the function that stops it. */
+    onFrame( listener : () => void ) : () => void;
     /** What is under the pointer at these client coordinates, lit up (a preview, else a face); null for nothing. */
     pick( x : number, y : number ) : DrawPick | null;
     /** Lights nothing. */
     unlight() : void;
     /** Draws the view now. */
     render() : void;
-    /** The picture on the screen: renders, then reads the drawing buffer. */
-    toImage() : DrawImage;
+    /**
+     * The picture on the screen: renders, then reads the drawing buffer. `aliased` draws it again without antialiasing,
+     * as the data pictures always are, so that each pixel shows the one surface point at its centre (the tests measure
+     * the analysis views that way: an antialiased pixel can mix in a crack narrower than a pixel). The analysis views
+     * and data pictures write their colours as they are; a lit view drawn `aliased` comes out in linear colours.
+     */
+    toImage( options? : { aliased? : boolean } ) : DrawImage;
     /** Frees the renderer and empties the host. */
     dispose() : void;
 }
 
 const vec = ( v : THREE.Vector3 ) : DrawVec => [v.x, v.y, v.z];
+// the shadings whose pictures are numbers (#256)
+const isData = ( s : DrawShading ) : boolean => s == "normals" || s == "parameters" || s == "faces";
 
 /**
- * Creates the editor's 3D view in `host`: a canvas and a labels layer the size of the host, redrawn when the host is
- * resized and when the pointer turns the view.
+ * Creates the editor's 3D view in `host`: a canvas the size of the host, redrawn when the host is resized and when the
+ * pointer turns the view.
  *
  * @param host the element to draw in
  * @param options the editor's settings
@@ -65,9 +96,6 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = options.exposure;
     el.appendChild( renderer.domElement );
-    const css = new CSS2DRenderer();
-    css.domElement.className = options.labelsClass;
-    el.appendChild( css.domElement );
     const scene = new THREE.Scene();
     scene.environment = new THREE.PMREMGenerator( renderer ).fromScene( new RoomEnvironment(), 0.04 ).texture;
     const camera = new THREE.PerspectiveCamera( options.fov, 1, 1, 5000 );
@@ -80,10 +108,31 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     // no normal attribute (WebGLPrograms, `flatShading`), and does not compile again when a later geometry brings normals.
     // A bare geometry here drew every solid with one normal per triangle and ignored the engine's exact corner normals.
     const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | Array<THREE.Material>>( geometryOf( null ), material );
-    const shelf = new THREE.Group(), labelGroup = new THREE.Group();
-    scene.add( mesh, shelf, labelGroup );
-    // a drawing starts on the one solid: the shelf and its labels show once showShelf( true ) asks
-    shelf.visible = false; labelGroup.visible = false;
+    // the solid's shading (#256): its lit materials and the exact data on the GPU. The uniforms, the analysis material and
+    // the exact copy of the plain material live as long as the view, so that a new part only changes the uniforms' values
+    // and three.js never compiles their shaders again (disposing a material frees its program when no other uses it)
+    const uniforms = exactUniforms(), analysis = analysisMaterial( uniforms );
+    let studio : THREE.Material | Array<THREE.Material> = material, exact : ExactData | null = null, exactPlain : THREE.MeshStandardMaterial | null = null;
+    let shadingMode : DrawShading = "studio";
+    const shadingOptions = { stripes : 12, curvatureScale : 0.1 };
+    const applyShading = () => {
+        if (shadingMode == "studio") { mesh.material = studio; return; }
+        const u = analysis.uniforms;
+        if (u.mode != null) u.mode.value = analysisMode( shadingMode );
+        if (u.stripes != null) u.stripes.value = shadingOptions.stripes;
+        if (u.curvatureScale != null) u.curvatureScale.value = shadingOptions.curvatureScale;
+        mesh.material = analysis;
+    };
+    const modelView = new THREE.Matrix4();
+    // the exact normals are in the part's frame: the matrix that turns them into the camera's, before each draw
+    mesh.onBeforeRender = ( _r, _s, cam ) => {
+        const m = uniforms.exactNormalMatrix?.value as THREE.Matrix3 | undefined;
+        if (exact != null && m != null) m.getNormalMatrix( modelView.multiplyMatrices( cam.matrixWorldInverse, mesh.matrixWorld ) );
+    };
+    const shelf = new THREE.Group();
+    scene.add( mesh, shelf );
+    // a drawing starts on the one solid: the shelf shows once showShelf( true ) asks
+    shelf.visible = false;
     // the previewed values, drawn beside the solid (Overlay.ts); the solid, the shelf and the lights are not touched
     const previewGroup = new THREE.Group();
     scene.add( previewGroup );
@@ -92,15 +141,23 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     grid.rotation.x = Math.PI / 2;
     const gm = grid.material as THREE.Material; gm.opacity = 0.18; gm.transparent = true;
     scene.add( grid );
+    const drawingBuffer = new THREE.Vector2();
+    // what is told after each frame (the overlay layer places its labels then), and the view's size at the last resize
+    const frameListeners = new Set<() => void>();
+    let width = 0, height = 0;
     const render = () => {
-        grid.visible = mesh.visible;
+        // (a data picture holds numbers: no grid is blended over them)
+        grid.visible = mesh.visible && !isData( shadingMode );
         scaleMarks( previewGroup, camera, el.clientHeight );
+        // the exact curves' segments, planned for this camera so no chord sags a quarter of a pixel (#255)
+        const size = renderer.getDrawingBufferSize( drawingBuffer );
+        fitSpans( previewGroup, camera, size.x, size.y, renderer.getPixelRatio() );
         renderer.render( scene, camera );
-        css.render( scene, camera );
+        for (const f of [...frameListeners]) f();
     };
     const resize = () => {
         const w = el.clientWidth, h = el.clientHeight;
-        renderer.setSize( w, h ); css.setSize( w, h );
+        renderer.setSize( w, h ); width = w; height = h;
         if (drawn != null) setResolution( drawn, w, h, renderer.getPixelRatio() );
         camera.aspect = w / Math.max( h, 1 ); camera.updateProjectionMatrix(); render();
     };
@@ -111,6 +168,7 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     const plainOf = ( m : DrawMaterial ) : DrawMaterial => ({ color : m.color, roughness : m.roughness, metalness : m.metalness });
     const pieces = new Map<string, THREE.Mesh>();
     const ray = new THREE.Raycaster();
+    const viewProjection = new THREE.Matrix4(), projected = new THREE.Vector3();
     const pick = ( x : number, y : number ) : DrawPick | null => {
         const r = renderer.domElement.getBoundingClientRect();
         ray.setFromCamera( new THREE.Vector2( (x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1 ), camera );
@@ -126,9 +184,34 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     resize();
     return {
         solid( part, looks, plain ) {
-            const g = geometryOf( part );
+            // the geometry first: it checks the exact data, so a part that does not fit leaves the view as it was
+            const g = part?.exact != null ? exactGeometryOf( { ...part, exact : part.exact } ) : geometryOf( part );
+            exact?.dispose();
+            exact = part?.exact != null ? exactData( part.exact, uniforms ) : null;
             drop( mesh.geometry ); mesh.geometry = g;
-            mesh.material = dress( g, looks, material, plainOf( plain ) );
+            let dressed = dress( g, looks, material, plainOf( plain ) );
+            if (exact != null) {
+                // the exact normal in every lit material of this solid: the plain material's exact copy (made once, given
+                // the plain material's values each time) and the looks' own materials, made for this geometry
+                const lit = ( m : THREE.Material ) : THREE.Material => {
+                    if (m === material) {
+                        if (exactPlain == null) { exactPlain = material.clone(); exactLit( exactPlain, uniforms ); }
+                        else exactPlain.copy( material );
+                        return exactPlain;
+                    }
+                    if (m instanceof THREE.MeshStandardMaterial) exactLit( m, uniforms );
+                    return m;
+                };
+                dressed = Array.isArray( dressed ) ? dressed.map( lit ) : lit( dressed );
+            }
+            studio = dressed;
+            applyShading();
+        },
+        shading( mode, options ) {
+            shadingMode = mode;
+            if (options?.stripes != null) shadingOptions.stripes = options.stripes;
+            if (options?.curvatureScale != null) shadingOptions.curvatureScale = options.curvatureScale;
+            applyShading();
         },
         putPiece( name, part, looks, plain ) {
             const old = pieces.get( name );
@@ -146,20 +229,7 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
         },
         placePiece( name, at ) { pieces.get( name )?.position.set( at[0], at[1], at[2] ); },
         pieces() { return shelf.children.map( c => c.name ); },
-        labels( list ) {
-            for (const c of [...labelGroup.children]) { labelGroup.remove( c ); if (c instanceof CSS2DObject) c.element.remove(); }
-            for (const l of list) {
-                const div = document.createElement( "div" );
-                div.className = l.className;
-                div.textContent = l.text;
-                if (l.note != null && l.note != "") { const s = document.createElement( "small" ); s.textContent = l.note; div.appendChild( s ); }
-                const o = new CSS2DObject( div );
-                if (l.anchor == "end") o.center.set( 1, 0.5 );
-                o.position.set( l.at[0], l.at[1], l.at[2] );
-                labelGroup.add( o );
-            }
-        },
-        showShelf( on ) { mesh.visible = !on; shelf.visible = on; labelGroup.visible = on; previewGroup.visible = !on; },
+        showShelf( on ) { mesh.visible = !on; shelf.visible = on; previewGroup.visible = !on; },
         previews( values, tokens ) {
             const next = buildPreviews( values, tokens, { width : el.clientWidth, height : el.clientHeight, pixelRatio : renderer.getPixelRatio() } );
             if (drawn != null) { previewGroup.remove( drawn ); disposePreviews( drawn ); }
@@ -177,17 +247,47 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             camera.near = view.near; camera.far = view.far; camera.updateProjectionMatrix();
             controls.update();
         },
+        currentCamera() { return { position : vec( camera.position ), target : vec( controls.target ), near : camera.near, far : camera.far }; },
+        project( at ) {
+            // CSS2DRenderer's steps, in its order and precision: the camera's world matrix brought up to date, the
+            // projection times the view matrix, applied to the point (a label's world position is its point: its group
+            // has no transform), then the clip coordinates to the host's pixels with the size of the last resize
+            if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
+            viewProjection.multiplyMatrices( camera.projectionMatrix, camera.matrixWorldInverse );
+            projected.set( at[0], at[1], at[2] ).applyMatrix4( viewProjection );
+            const wHalf = width / 2, hHalf = height / 2;
+            return { x : projected.x * wHalf + wHalf, y : -projected.y * hHalf + hHalf, depth : projected.z, visible : projected.z >= -1 && projected.z <= 1 };
+        },
+        size() { return { width, height }; },
+        onFrame( listener ) { frameListeners.add( listener ); return () => { frameListeners.delete( listener ); }; },
         pick,
         unlight() { if (drawn != null) lightPreview( drawn, null ); light( mesh.geometry, -1 ); render(); },
         render,
-        toImage() {
+        toImage( options ) {
             render();
             const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
             const raw = new Uint8Array( 4 * w * h ), data = new Uint8Array( 4 * w * h );
-            gl.readPixels( 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw );
+            const dataPicture = isData( shadingMode );
+            if (dataPicture || options?.aliased === true) {
+                // a data picture is drawn again without antialiasing: the screen's samples, averaged byte by byte where two
+                // triangles share a pixel, would mix the high and low bytes of the numbers
+                const target = new THREE.WebGLRenderTarget( w, h );
+                renderer.setRenderTarget( target );
+                const clear = renderer.getClearColor( new THREE.Color() ), alpha = renderer.getClearAlpha();
+                if (dataPicture) renderer.setClearColor( 0x000000, 0 );
+                renderer.clear();
+                // a data picture holds the solid's numbers only: the previews and the shelf are left out of it
+                const shown = [previewGroup, shelf].map( o => o.visible );
+                if (dataPicture) for (const o of [previewGroup, shelf]) o.visible = false;
+                renderer.render( scene, camera );
+                [previewGroup, shelf].forEach( ( o, i ) => { o.visible = shown[i] ?? o.visible; } );
+                renderer.readRenderTargetPixels( target, 0, 0, w, h, raw );
+                renderer.setRenderTarget( null ); renderer.setClearColor( clear, alpha );
+                target.dispose();
+            } else gl.readPixels( 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw );
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
-        dispose() { ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; },
+        dispose() { frameListeners.clear(); exact?.dispose(); analysis.dispose(); exactPlain?.dispose(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; },
     };
 }

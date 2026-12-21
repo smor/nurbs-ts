@@ -288,7 +288,7 @@ describe("verb.solid.Fillet", function(){
 		w.fillet.should.be.below(1e-12);
 	});
 
-	it("keeps setback corners inside the faces they round: no corner of a rounded box bulges past the box", function(){
+	it("keeps setback corners inside the faces they round: no corner of a rounded box bulges past the box @slow", function(){
 		// radii 3, 4 and 5 on a 40 x 28 x 20 box: with the ribbons carried on without limit, the corners stuck out by
 		// 0.11 (circular) and 0.17 (curvature-continuous). With a reach, both stay inside exactly, the G2 ones still G2
 		[['circular', 1e-9], ['curvature', 1e-9]].forEach(function(x){

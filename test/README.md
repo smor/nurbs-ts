@@ -13,10 +13,20 @@ The tests run at two levels, so that the everyday gate stays under two minutes a
 
 | Level | Command | When | What runs |
 |---|---|---|---|
-| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, the tests not tagged `@slow` of the spec files the change can reach (below), and the `@slow` tests of the spec files the change touches |
-| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | typecheck, layers, lint, ratchets, `audit:tools`, the build, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
+| Fast | `npm run gate:fast` | before every push, and for every job workbench lands | layers, lint, ratchets, `audit:tools`, the build, the editor's type check when a file under `editor/` changes (below), the tests not tagged `@slow` of the spec files the change can reach (below), and the `@slow` tests of the spec files the change touches |
+| Full | `npm run gate:full` | every night, on a quiet machine, and before a release | the build first (#463), then typecheck, the editor's typecheck (`typecheck:editor`), layers, lint, ratchets, `audit:tools`, every test with the wall-clock budgets on (`NIGHTLY=1`), `check-slow`, `npm run apps` (the demos, the apps and the API docs), and the suite again under coverage |
 
 `npm run check` still runs every check and every test in one go.
+
+**Workers** (#658). Both levels, `npm test` and the coverage run use the same number of mocha workers, set in one place,
+`test/support/workers.cjs` (read by the gates and by `.mocharc.cjs`): on a Mac, its performance cores (`sysctl -n
+hw.perflevel0.physicalcpu`, called as `/usr/sbin/sysctl`); elsewhere, or on a Mac that does not answer it, the logical cores less one, mocha's own
+default. Inside the test processes (mocha and its workers, not the gates' build and apps steps), `GOMAXPROCS=2`, so that the esbuild a spec starts to bundle an app uses at most 2
+threads. Why: mocha's default counts a Mac's efficiency cores as full ones (9 workers on an M5 with 4 performance and 6
+efficiency cores), and each worker's esbuild took every core; one `gate:fast` loaded the owner's Mac to 38 on
+2026-12-20, and tests failed for the load. The gates print the count first (`gate:fast: 4 workers (the performance
+cores, hw.perflevel0.physicalcpu), esbuild 2 threads in each`). To time the gate at another count, set it by hand:
+`GATE_WORKERS=6 npm run gate:fast`.
 
 smor/workbench runs both levels from `workbench.json`: `wb commit` runs `gate:fast` on exactly the tree it commits
 and records the result in the `Tested-Affected` and `Tested-Tree` trailers, and `wb nightly` runs `gate:full` on
@@ -59,7 +69,13 @@ only commits you would run: your own or your agents' work, not an unread branch 
 
 ### What the fast level runs
 
-The quick steps (layers, lint, ratchets, `audit:tools`, the build) always run. The untagged tests are chosen by what
+The quick steps (layers, lint, ratchets, `audit:tools`, the build) always run. A change that names a file under
+`editor/` (changed, added or deleted) also runs the editor's type check, `npm run typecheck:editor` (`tsc --noEmit -p
+editor`, about 3 s), before the tests, and an error fails the gate (#604; the owner's decision of 2026-12-18): esbuild
+builds the editor without checking its types, and `npm run typecheck` reads `src/` only, so three type errors in
+`editor/main.tsx` once passed `gate:fast` and were found by a review (#602). The gate prints `editor type check: yes (n
+files under editor/)` or `no (…)`, and its `wb-summary` line ends with `editor types` when it ran. A change to `src/` alone
+can break the editor's types too (a renamed export): the nightly `gate:full`, which runs the check every night, finds it. The untagged tests are chosen by what
 changed since the merge base with `origin/main` (#337), each changed file by its case:
 
 | The file | The specs that run |
@@ -67,15 +83,38 @@ changed since the merge base with `origin/main` (#337), each changed file by its
 | a spec file (`test/*.cjs`, `packages/*/test/*.cjs`) | that spec |
 | docs: Markdown anywhere, `docs/**`, an image outside a `src/` folder | none, except a spec that writes the file's path as a quoted string (`testScene` reads `'docs/scene.md'`; a bare path in a comment does not count; a quoted one in a comment does, which only runs a spec too many) |
 | a package's file (`packages/<p>/**`) | the specs of `<p>` and of the packages that depend on it (by their manifest, or by their sources naming `@nurbs-ts/<p>` in any form), and every spec that names `@nurbs-ts/<p>` or one of those; every spec when the library's `src/` names `<p>` or one of those, since a library spec then reaches it through `dist/` |
-| anything else: `src/**`, `scripts/**`, `test/support/**`, `package.json`, the lock file, a `tsconfig*.json`, `.mocharc.cjs`, `eslint.config.js`, an unknown file | every spec |
+| a library module `src/**/X.ts` (#567), except `src/index.ts` | the specs that reach it: those that write, as a word, a name that `X` or a module importing it (directly or through others) exports, read from `src/`'s import graph with TypeScript's parser; those that load `dist/<path>.js` of such a module, or a package whose sources do; and every spec whose reach cannot be decided (below) |
+| an editor file a spec bundles (#567) | the specs whose esbuild bundles include it (the bundle's metafile lists its inputs), and those that reach the editor without naming its files (below) |
+| anything else: `src/index.ts`, a deleted module, an editor file in no spec's bundle (`editor/dev.mjs`, `editor/build.mjs`), `scripts/**`, `test/support/**`, `package.json`, the lock file, a `tsconfig*.json`, `.mocharc.cjs`, `eslint.config.js`, an unknown file | every spec |
 
 The specs of all the changed files run together, and one file of the last row runs everything: an unknown file means
 "run everything", never "run nothing". So does a branch with no change at all. The gate prints the case it chose, for
-example `docs only: 0 specs`, `package sketch: 3 specs`, `spec, docs: 1 spec` or `everything (src/core/Vec.ts): 74 specs`, and the same
+example `docs only: 0 specs`, `package sketch: 3 specs`, `spec, docs: 1 spec`, `src: 65 specs` or `everything (src/index.ts): 127 specs`, and the same
 words go into its `wb-summary` line (the `Tested-Affected` trailer). `node scripts/gate-fast.mjs --list` prints the
-choice, untagged and `@slow`, without running anything. Inside a package, `npm test -w packages/<p>` builds that
+choice, untagged and `@slow`, without running anything; when the choice is not "everything", it names under it, for
+each spec, the changed file that pulled it in (`testGeom.cjs <- src/geom/EllipseArc.ts`). Inside a package, `npm test -w packages/<p>` builds that
 package and what it references when they are stale (`tsc -b`), and runs that package's specs only. The nightly
 `gate:full` still runs every spec.
+
+How a spec's reach is read (#567, `scripts/spec-reach.mjs`). Text is searched, not code, so a name in a comment
+selects a spec: one spec too many, never one too few. A spec reaches every module of `src/`, and runs for any change
+there, when its code is not all on the page or a name could be built at run time: it (or a helper it requires) loads a
+path that is not a literal, uses `child_process`, `worker_threads`, `vm` or `esbuild`, names the package as
+`nurbs-ts/…`, writes `src`, `dist` or `build` as a path segment in a string, loads `dist/index.js` other than by
+`var lib = require(…)` (or `….default`, or `var { A, B } = require(…)`), or uses the library object other than as
+`lib.Name` (`lib[…]`, `lib.ns[…]`, or `lib` passed along). A src/ file that imports a workspace package (`nurbs-ts/sketch`)
+imports the library modules the package loads by their `dist/` path. On 2026-12-20, 67 of the 127 specs are undecided,
+so a change to a leaf module such as `src/geom/EllipseArc.ts` runs 68 specs, and one to `src/core/Jitter.ts`, which 80
+modules import, runs 124. A spec reaches the editor files it names ('editor/x.ts', or `path.join(…, 'editor', 'x.ts')`) and every input
+of their bundles; one that names the editor otherwise (a folder, the app's name) or loads code another way, as above
+but esbuild, reaches every editor file. A change to `editor/values.ts` runs 48 specs.
+
+Limits of that reading: a spec that keeps a namespace in a variable of its own (`var geom = lib.geom`) and indexes it
+(`geom[name]`), or passes `lib.geom` along, is not seen as dynamic. A helper's static `import … from` (in an `.mjs`
+helper) is not followed, only `require(…)` and `import(…)`. An apostrophe earlier on a line (`/* it's */`) can hide a
+string from the search. The editor's entries are bundled with esbuild for the browser; an entry that fails to bundle
+(today `editor/main.tsx` and `editor/components.ts`) makes its specs reach every editor file. The specs that bundle or run scripts (the 64 above) could be narrowed further
+by reading their bundles' metafiles too.
 
 A limit: a doc counts as read by a spec only when the spec writes its whole path from the repository's root in quotes.
 A spec that builds the path in pieces (`path.join(ROOT, 'docs', 'scene.md')`) or relative to itself
@@ -95,12 +134,18 @@ a change to an app, the check page's tools or the drawing adapter cannot skip th
 not a word such a spec writes, and the word search alone would miss it.
 `node scripts/gate-fast.mjs --list` prints which spec files a change pulls in, without running them. Every `@slow`
 test runs every night.
+When the editor's type check or the untagged tests fail, the fast level does not start the `@slow` tests (#659): its
+verdict is already red, and the extra run would only load the machine. It prints
+`gate:fast: @slow tests not run: an earlier step failed`, and its `wb-summary` line says so. Fix the red tests and run
+the gate again to see the `@slow` ones; `gate:full` still runs every test and reports every failure.
 
 The tag is kept honest by numbers, not by hand: the nightly run writes a mocha JSON report (`out/test-report.json` by
 default, or `--report <path>`), and `npm run check-slow -- <report>` fails when an untagged test took 5 seconds or more.
 A test's time varies by up to half between runs, so the failure sits above the 3-second tagging line: the untagged
 tests between 3 and 5 seconds are listed, not failed. It also lists the `@slow` tests that now take under 0.3 seconds
-and could lose the tag.
+and could lose the tag. The night runs `check-slow` whenever the every-test step wrote its report, red or green (#657):
+a failed test is in the report with its time, so a red night does not hide a slow untagged test. Only a run stopped
+before it wrote a report leaves `check-slow` not run.
 
 On 2026-11-30, on four cores: the full suite is 854 tests in about 5.5 minutes; 63 of them are `@slow` and take 81% of
 the CPU time; the other 791 run in about 80 seconds.
@@ -122,7 +167,9 @@ The drawing specs today: `packages/draw-three/test/testDrawThree.cjs` (the adapt
 drawing: the wall bracket with its picks and a lit face, a pottery vessel in its looks, every kind of preview, the same
 picture twice) and `test/testAppsDraw.cjs` (each app's real build beside main's drawing: the editor's wall bracket; the
 viewer through its shadings, stripes, fields and a 40-pixel grid of picks on four examples; three playground samples,
-one made for a machine). Both are `@slow`; their
+one made for a machine), and `test/testPreviewDraw.cjs` (#497: the GPU preview of the batten bracket fixture beside the
+exact part's view mesh, by depth and normal per pixel; `PREVIEW_SPEC_OUT=<dir>` writes its pictures, which the check page's band reads), and the live panel of
+`test/testCheckPagePreview.cjs` (#497: the check page's GPU preview band, driven by its sliders). All are `@slow`; their
 `// gate:fast draws:` lines bring them into `gate:fast` when the drawing changes. `DRAW_SPEC_OUT=<dir>` writes their
 pictures and differences there.
 
@@ -173,6 +220,16 @@ The tools need a newer Node than the library: Node 20.19 or later on the 20 line
 `check-ratchets` refuses a change that raises any count in `eslint-suppressions.json` or `quality-baseline.json`
 against `origin/main`, or that takes `audit:tools` out of `gate:fast` or `check`.
 
+### Fixtures, not samples
+
+The editor's samples (`editor/samples/`, listed in `editor/samples.ts`) are for people: they may be added, changed or
+removed without touching a test. No spec reads `editor/samples/*.graph.json` (the owner's decision on #623,
+2026-12-19). A spec that needs one of those documents reads its frozen copy in `test/fixtures/samples/`, and the
+baselines (`test/fixtures/engine-meshes.json`, `test/fixtures/wire-baseline.json`) name the copies. A fixture moves only
+on purpose: its baselines are regenerated by their recorders, and the commit says why. Only the specs about the gallery
+itself read `editor/samples.ts`: `testEditorSamples`, which checks that every sample is a valid graph document, and the
+speed tools, which bundle it.
+
 ### Running one spec
 
 ```
@@ -205,7 +262,10 @@ A gate ends red with the failure; it never hangs (#272). Two things hold that:
   it is done) from one that hangs. If a spec's own `afterEach` fails, mocha skips the root hook after it, so that test's
   error keeps its cycle and can still hang the run: the watchdog catches it then, as any other hang. A signal that ends
   the gate (Ctrl-C, SIGTERM, SIGHUP) is passed on to the run's process group, and the group is killed when the gate
-  exits, so a stopped gate leaves no mocha behind.
+  exits, so a stopped gate leaves no mocha behind. Until a run first prints text or finishes a test, mocha is still
+  starting, and the start-up has its own limit (`startMs`, the same 10 minutes by default): the watchdog's tests use a
+  1.5 s quiet limit, which a busy machine's mocha start-up went past (#309).
 
 `test/testGateWatchdog.cjs` runs the fixture specs of `test/fixtures/gate/` (a should.js failure, one on a large
-Float32Array, one that leaves a MessagePort open, a test that never ends) under the watchdog.
+Float32Array, one that leaves a MessagePort open, a test that never ends, one that passes a test then never ends, a file that
+loads slowly and one that never loads) under the watchdog.

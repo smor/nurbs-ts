@@ -667,9 +667,12 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 			});
 			named.should.eql([]);
 			unreadable.should.eql(['test/fixtures/formats/crank-pair.graph.json rod2']);
-			top.should.equal(50);
-			inside.should.equal(2);
-			checked.should.equal(52);
+			// 50 and 2 at the baseline; the batten bracket sample (#281) adds 9 at the top (the window, four screws, the slot's
+			// two moves, the two end corners) and 6 inside its components (a countersunk hole's bore and cone, the end
+			// corners' two boxes and two cylinders)
+			top.should.equal(59);
+			inside.should.equal(8);
+			checked.should.equal(67);
 		});
 	});
 
@@ -860,12 +863,17 @@ describe('wire types in the editor: families, rows, the transforms one port, dra
 		it('renders texts as text', function () {
 			main.should.not.match(/innerHTML|dangerouslySetInnerHTML/);
 			wires.should.not.match(/innerHTML|dangerouslySetInnerHTML/);
-			// the 3D view's one use, to empty its host when it goes, lives in the drawing adapter since #195; its labels are
-			// text (textContent)
+			// the 3D view's one use, to empty its host when it goes, lives in the drawing adapter since #195
 			var view = fs.readFileSync(path.join(root, 'packages', 'draw-three', 'src', 'View.ts'), 'utf8');
 			(view.match(/innerHTML/g) || []).length.should.equal(1);
 			view.should.containEql('el.innerHTML = ""');
-			view.should.containEql('div.textContent = l.text');
+			// the shelf's labels are the overlay layer's since #650 (editor/overlay/labels.ts), and are text (textContent), as
+			// is every text of the overlay
+			var overlay = path.join(root, 'editor', 'overlay');
+			fs.readdirSync(overlay).forEach(function (f) { fs.readFileSync(path.join(overlay, f), 'utf8').should.not.match(/innerHTML|dangerouslySetInnerHTML|insertAdjacentHTML|outerHTML/, f); });
+			var labels = fs.readFileSync(path.join(root, 'editor', 'overlay', 'labels.ts'), 'utf8');
+			labels.should.containEql('div.textContent = l.text');
+			labels.should.containEql('s.textContent = l.note');
 		});
 
 		it('writes no conversion note and no converter title of its own', function () {
@@ -1120,7 +1128,7 @@ describe('conversions, types and failures on the wire, and the Port types legend
 				W.edgesOf(d, registryTypes(d)).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; }).should.eql([], f);
 			});
 			var found = 0;
-			['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'editor/samples', 'editor/samples/ceramics'].forEach(function (dir) {
+			['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'test/fixtures/samples', 'test/fixtures/samples/ceramics'].forEach(function (dir) {
 				fs.readdirSync(path.join(root, dir)).filter(function (f) { return f.endsWith('.graph.json'); }).forEach(function (f) {
 					var d = read(dir + '/' + f), t = function (id) { var n = d.nodes[id]; return n == null ? null : Graph.REGISTRY[n.type] || null; };
 					var bad = W.edgesOf(d, t).filter(function (e) { return e.data.failed; }).map(function (e) { return e.id; });

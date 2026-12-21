@@ -12,7 +12,7 @@ var crypto = require('crypto');
 var fs = require('fs'), path = require('path');
 
 var ROOT = path.join(__dirname, '..', '..');
-var FOLDERS = ['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'editor/samples', 'editor/samples/ceramics'];
+var FOLDERS = ['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'test/fixtures/samples', 'test/fixtures/samples/ceramics'];
 // a document with more outputs than this is recorded for its first output only (the others take minutes)
 var MANY = 5;
 
@@ -37,10 +37,11 @@ function resolve(file) {
 
 function digest(text) { return crypto.createHash('sha256').update(text).digest('hex').slice(0, 16); }
 
-// the record of every key, `<file>#<output>`: { model, volume, names }, or { error } when the output throws
-function record(lib) {
+// the record of every key, `<file>#<output>`: { model, volume, names }, or { error } when the output throws;
+// `files`, when given, the fixtures to record (all by default)
+function record(lib, files) {
 	var g = new lib.Graph(), out = {};
-	FIXTURES.forEach(function (f) {
+	FIXTURES.filter(function (f) { return !files || files.indexOf(f.file) >= 0; }).forEach(function (f) {
 		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, f.file), 'utf8'));
 		var outputs = f.outputs.length <= MANY ? f.outputs : f.outputs.slice(0, 1);
 		outputs.forEach(function (output) {

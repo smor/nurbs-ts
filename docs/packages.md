@@ -11,7 +11,7 @@ boundaries and how they would map to packages, so new code respects them now.
 | `geom` | object wrappers (`NurbsCurve`, `NurbsSurface`, …) | core, eval |
 | `solid` | B-reps, surface/surface intersection, Booleans, fillets (new edges and own edges, `BrepEdges`), triangle meshes, makeability checks, implicit solids and lattices (`Implicit`), differential growth (`Growth`), parameterised primitive solids (`solid/primitives/`: `Profile`, `Profiles`, `Polyhedra`, `Primitives`, `Catalog`, and the Grasshopper-style builders `Nodes`), and the edges and seams of a Boolean result as lines (`FaceEdges`) | core, eval |
 | `recipes` | parametric objects (vessels, mug, appliance, …) | core, eval, solid |
-| `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`) | core, eval, solid |
+| `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`); a part's preview tree, the canonical solids' membership by formula (`Canonical`) and the plan a drawing adapter draws a preview from, with its GLSL (`PreviewPlans`, #497) | core, eval, solid |
 | `io` | file formats: STEP export of B-rep results (`Step`) | core, eval, solid |
 | `view` | `Inspect`, display data for curves, surfaces, B-reps and meshes, and `ViewScene`, which writes such a view as a scene | core, eval, solid, scene |
 | `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, how .glb and .gltf files are written and read (`Scenes`), and the shelf's layout of parts, written as each part node's translation (`Shelf`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
@@ -54,7 +54,7 @@ section 4).
 |---|---|---|---|
 | `@nurbs-ts/constraints` | `packages/constraints` | the solving core shared by sketches, joints (#152) and rigging (#313), with no geometry ([constraints.md](constraints.md)): expression trees with exact derivatives, exact elimination of merges and fixes with its register, Levenberg–Marquardt with minimum-norm steps, the soft constraint of dragging, a result that names each constraint (#320); the diagnosis by SVD: freedom, displacements and flexions, dependent groups, rigid parts (#321) | nothing |
 | `@nurbs-ts/sketch` | `packages/sketch` | the 2D sketch: since #322, sketch v0 (points, segments, circles, arcs, the constraints and dimensions of the word table, recorded orientations, checks, missing dimensions; [sketch.md](sketch.md)). Planned: 2D constructions, arrangement, named regions, SVG | `@nurbs-ts/constraints` by name; the library's `core` and `eval` by path |
-| `@nurbs-ts/draw-three` | `packages/draw-three` | the drawing adapter (#195): the only module that imports three.js. `createDrawing( host, options )` gives a `Drawing` that the apps drive with plain data (parts as typed arrays, looks, previewed values, labels, a camera as numbers) and that hands back plain data (a pick, a sphere, an RGBA picture): today's WebGL renderer, environment, grid, orbit controls, looks with their shader code, previews and picking, moved from the editor as they were; and `createStage( canvas, options )`, the viewer's and the playground's view (surfaces with the viewer's shadings or a clear-coated material, lines and points, a light that follows the camera or a sun with soft shadows, a pick that returns a triangle), moved from those apps as it was. The editor draws through it since 03-03, the viewer and the playground since 03-04 | `three` (its own dependency; the root's `dependencies` stay `cdt2d` and `robust-in-sphere`) |
+| `@nurbs-ts/draw-three` | `packages/draw-three` | the drawing adapter (#195): the only module that imports three.js. `createDrawing( host, options )` gives a `Drawing` that the apps drive with plain data (parts as typed arrays, looks, previewed values, a camera as numbers; since #650 the shelf's labels are the overlay layer's) and that hands back plain data (a pick, a sphere, an RGBA picture): today's WebGL renderer, environment, grid, orbit controls, looks with their shader code, previews and picking, moved from the editor as they were; and `createStage( canvas, options )`, the viewer's and the playground's view (surfaces with the viewer's shadings or a clear-coated material, lines and points, a light that follows the camera or a sun with soft shadows, a pick that returns a triangle), moved from those apps as it was; and `createPreview( canvas, options )`, the GPU preview (#497, [scene.md](scene.md), "The GPU preview"): a part's operands drawn from their display meshes and resolved per pixel by a shader that arrives as text in the plan (`PreviewPlans` of `model`), so the adapter still reads no library file. The editor draws through it since 03-03, the viewer and the playground since 03-04; and `ViewAdapter` (#650), the interface the editor's 3D view is drawn through and its overlay layer reads (camera, projection, pick, capabilities), with `meshAdapter( drawing )`, main's mesh view as its first adapter ([architecture.md](architecture.md), "View adapters and the overlay layer"); and `createRayView( canvas, options )` (#650, slice 2), a part drawn by one ray per pixel against its operands' formulas, from a plan whose shader arrives as text (`RayPlans` of `model`), and `raysAdapter( drawing, host, options )`, the View menu's Rays, which lays it over the mesh drawing and falls back to the mesh on a software GPU, for an operand with no formula and while a shader compiles (`softwareRenderer()` names the software renderer) | `three` (its own dependency; the root's `dependencies` stay `cdt2d` and `robust-in-sphere`) |
 
 How the sketch reaches the kernel without a cycle. The kernel's `model` will import the sketch (the sketch node, #323),
 and the sketch needs `core` and `eval`, so neither can be a package the other installs. Until `core` and `eval` move into
@@ -96,6 +96,11 @@ What covers the packages, from the start:
   never a subpath, and a `/// <reference path>` counts as an import. Only `src/model` may import `@nurbs-ts/sketch` (as
   `nurbs-ts/sketch`, below), and no folder of `src/` imports `@nurbs-ts/constraints` yet. The refused tree `test/fixtures/layers/forbidden` breaks each
   rule once.
+* The editor's overlay layer (`editor/overlay/`, #650: the HTML over the 3D view, which reads the view adapters through
+  `ViewAdapter`): `npm run layers` lets a file there import only its own folder by path, `react`, and
+  `@nurbs-ts/draw-three` by its bare name with `import type` or `export type` alone. A value of the drawing package
+  (which would bundle a renderer), three.js, another package or another editor file is refused with its file and line
+  (`test/testLayers.cjs`).
 
 How a developer gets them (decided on #323, 2026-12-12, built by #323): one install, `nurbs-ts`, which exposes
 `nurbs-ts/sketch` and `nurbs-ts/constraints` (subpath `exports` of `package.json`); the library's build bundles the two
@@ -117,6 +122,17 @@ TypeScript sees the packages' **sources** (the owner's decision of 2026-12-14 on
 (`../../../dist/core/…`) find `src/core/…` while `dist/` is not built. So lint, `npm run typecheck`, `audit:tools` and an
 editor need nothing built, and a fresh `npm ci && npm run gate:fast` passes. `tsconfig.json` emits nothing. Not chosen:
 building before lint in `gate:fast`.
+
+The limit of that choice: once `dist/` exists, the kernel import finds it first, so a checkout that keeps an older
+`dist/` type-checks the packages against the older kernel (#463: the nightly's worktree read the night before's
+`Fit`, and typecheck and `audit:tools` failed on `packages/sketch/src/Spline.ts`). The packages keep importing
+`dist/` because that path is the same from `packages/sketch/src` and from `packages/sketch/dist`, so it works at run
+time too (above). `gate:full` therefore builds first. Three other paths still read an older `dist/` the same way, and
+can show a false red: `gate:fast` (lint and
+`audit:tools` run before its build), typed lint (`eslint.config.js`'s `projectService` on `packages/*/src`), and the
+`pre-commit` hook (typecheck and lint, no build: it can also pass a commit that a fresh build fails, which
+`gate:fast`'s build then catches before the push). After a pull that adds a kernel API a package uses, run
+`npm run build` (or delete `dist/`) first.
 
 The build alone reads declarations, because tsc writes into `dist/` only files taken from `src/` (a package's source in
 the program is an error, TS6059): `tsconfig.build.json` maps the self-references to `build/lib/<name>`, the copies

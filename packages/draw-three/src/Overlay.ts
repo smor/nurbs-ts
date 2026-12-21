@@ -13,10 +13,14 @@ import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { WireframeGeometry2 } from "three/examples/jsm/lines/WireframeGeometry2.js";
 import type { DrawTokens, DrawValue } from "./Types.js";
 import { CLOSED_TOLERANCE } from "./Tolerances.js";
+import { SpanMaterial, spanGeometry, spanLines, spanTextureOf } from "./Curves.js";
+import { spansOf } from "./Spans.js";
+import type { SpanCurve, SpanSet } from "./Spans.js";
 
 // ---------------------------------------------------------------- sizes (screen pixels unless said) and shades, from the spec
 /** A point: the diameter of its disc, the width of the outline round it, and its diameter while lit. */
@@ -211,18 +215,56 @@ const buildPlane = ( v : DrawValue, p : { origin : THREE.Vector3, x : THREE.Vect
     return g;
 };
 
+// the exact spans of a curve value (`WireNurbs`: degree, knots, points, weights), or null for a value that is not one (a
+// function curve) or cannot be drawn exactly: it is then drawn by its polyline, as before
+const exactOf = ( value : unknown ) : SpanSet | null => {
+    const c = value as Partial<SpanCurve> | null;
+    if (c == null || typeof c.degree != "number" || !Array.isArray( c.knots ) || !Array.isArray( c.points ) || !Array.isArray( c.weights )) return null;
+    if (!c.points.every( q => Array.isArray( q ) )) return null;
+    return spansOf( c as SpanCurve );
+};
+
+// a curve drawn exactly (#255): the line and its hidden copy evaluated on the GPU from the spans, and an invisible wide line
+// on the planned segments that the pointer picks (Curves.ts); the materials' list holds all three, so lighting the curve
+// widens what is picked as it did
+const exactCurve = ( parent : THREE.Object3D, set : SpanSet, pts : Float32Array, c : THREE.Color, res : Resolution, pickable : ( o : THREE.Object3D ) => void ) : Array<LineMaterial> => {
+    const segs : Array<number> = [];
+    for (let i = 0; i + 1 < pts.length / 3; i++) for (let j = 0; j < 6; j++) segs.push( pts[3 * i + j] ?? 0 );
+    const pick = new LineSegmentsGeometry(); pick.setPositions( segs );
+    const proxy = lineMaterial( c, CURVE_PX, 1, false, res ); proxy.visible = false;
+    const picked = new LineSegments2( pick, proxy );
+    parent.add( picked ); pickable( picked );
+    const { geometry, texture } = spanGeometry( set, pick );
+    const out : Array<LineMaterial> = [proxy];
+    both( parent, ghost => {
+        const m = new SpanMaterial( texture );
+        m.linewidth = CURVE_PX; m.toneMapped = false; m.color.copy( c ); m.resolution.set( res.width, res.height );
+        ghostly( m, ghost, 1 );
+        m.userData.base = { color : c.clone(), px : CURVE_PX };
+        out.push( m );
+        return spanLines( set, geometry, m );
+    } );
+    return out;
+};
+
 const buildCurve = ( v : DrawValue, pts : Float32Array, t : DrawTokens, res : Resolution, parts : Parts ) : THREE.Group => {
     const g = new THREE.Group(), c = color( t.curve ), n = pts.length / 3;
-    const first = new THREE.Vector3( pts[0], pts[1], pts[2] ), last = new THREE.Vector3( pts[3 * n - 3], pts[3 * n - 2], pts[3 * n - 1] );
-    const lines = polyline( g, pts, c, CURVE_PX, 1, res, o => parts.pickables.push( { object : o, value : v } ) );
+    const exact = exactOf( v.value );
+    const first = exact != null ? new THREE.Vector3( ...exact.first ) : new THREE.Vector3( pts[0], pts[1], pts[2] );
+    const last = exact != null ? new THREE.Vector3( ...exact.last ) : new THREE.Vector3( pts[3 * n - 3], pts[3 * n - 2], pts[3 * n - 1] );
+    const grab = ( o : THREE.Object3D ) => parts.pickables.push( { object : o, value : v } );
+    const lines = exact != null ? exactCurve( g, exact, pts, c, res, grab ) : polyline( g, pts, c, CURVE_PX, 1, res, grab );
     const dots = dot( g, [first.x, first.y, first.z], c, START_DOT_PX, 0, c );
     const closed = first.distanceTo( last ) <= CLOSED_TOLERANCE;
     let heads : Array<THREE.MeshBasicMaterial> = [];
     if (!closed) {
-        // the end's direction: the last segment that has a length
-        let k = n - 2;
-        while (k > 0 && new THREE.Vector3( pts[3 * k], pts[3 * k + 1], pts[3 * k + 2] ).distanceToSquared( last ) == 0) k--;
-        const dir = last.clone().sub( new THREE.Vector3( pts[3 * k], pts[3 * k + 1], pts[3 * k + 2] ) );
+        // the end's direction: the curve's own tangent at its end, else the last segment of the polyline that has a length
+        let dir = exact != null ? new THREE.Vector3( ...exact.endTangent ) : new THREE.Vector3();
+        if (dir.lengthSq() == 0) {
+            let k = n - 2;
+            while (k > 0 && new THREE.Vector3( pts[3 * k], pts[3 * k + 1], pts[3 * k + 2] ).distanceToSquared( last ) == 0) k--;
+            dir = last.clone().sub( new THREE.Vector3( pts[3 * k], pts[3 * k + 1], pts[3 * k + 2] ) );
+        }
         if (dir.lengthSq() > 0) heads = head( g, last, dir, ARROW_PX, c );
     }
     parts.previews.push( { value : v, on : false, set : on => {
@@ -407,12 +449,12 @@ export function light( group : THREE.Object3D, value : DrawValue | null ) : bool
     return changed;
 }
 
-/** Frees the geometries and materials of a group of previews (once each, whichever objects share them). */
+/** Frees the geometries, materials and exact curves' textures of a group of previews (once each, whichever objects share them). */
 export function dispose( group : THREE.Object3D ) : void {
     const seen = new Set<{ dispose : () => void }>();
     group.traverse( o => {
         const m = o as { geometry? : THREE.BufferGeometry, material? : THREE.Material | Array<THREE.Material> };
-        if (m.geometry != null) seen.add( m.geometry );
+        if (m.geometry != null) { seen.add( m.geometry ); const t = spanTextureOf( m.geometry ); if (t != null) seen.add( t ); }
         for (const mat of Array.isArray( m.material ) ? m.material : m.material != null ? [m.material] : []) seen.add( mat );
     } );
     for (const x of seen) x.dispose();

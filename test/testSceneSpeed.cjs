@@ -14,7 +14,7 @@ var hash = require('./support/engineHash.cjs');
 // for the scene's share, the bytes handed over and that every array's buffer is handed over and none is cloned.
 
 var root = path.join(__dirname, '..');
-var VASE = 'editor/samples/art-nouveau-vase.graph.json';
+var VASE = 'test/fixtures/samples/art-nouveau-vase.graph.json';
 var mod = function (f) { return import(url.pathToFileURL(path.join(root, 'scripts/check-page', f)).href); };
 var read = function (p) { return JSON.parse(fs.readFileSync(path.join(root, p), 'utf8')); };
 
@@ -194,10 +194,10 @@ describe('the check page: the speed table (#194)', function () {
 	});
 
 	it('edits the first number written in a text, such as a freeform profile, and names an edit given by hand', function () {
-		var doc = { version : 2, nodes : { v : { type : 'freeform/vessel', in : { outer : '17 0; 23.2 3.9', height : 4 } } } };
-		S.editedDocument(doc, [ 'nodes', 'v', 'in', 'outer' ], 10).nodes.v.in.outer.should.equal('17.17 0; 23.2 3.9');
-		S.editedDocument(doc, [ 'nodes', 'v', 'in', 'outer' ], 1).nodes.v.in.outer.should.equal('17.017 0; 23.2 3.9');
-		doc.nodes.v.in.outer.should.equal('17 0; 23.2 3.9');
+		var doc = { version : 2, nodes : { v : { type : 'freeform/prism', in : { outline : '17, 0; 23.2, 3.9; 0, 5', height : 4 } } } };
+		S.editedDocument(doc, [ 'nodes', 'v', 'in', 'outline' ], 10).nodes.v.in.outline.should.equal('17.17, 0; 23.2, 3.9; 0, 5');
+		S.editedDocument(doc, [ 'nodes', 'v', 'in', 'outline' ], 1).nodes.v.in.outline.should.equal('17.017, 0; 23.2, 3.9; 0, 5');
+		doc.nodes.v.in.outline.should.equal('17, 0; 23.2, 3.9; 0, 5');
 		S.editedDocument(doc, [ 'nodes', 'v', 'in', 'height' ], 10).nodes.v.in.height.should.be.approximately(4.04, 1e-12);
 	});
 

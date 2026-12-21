@@ -6,6 +6,21 @@ var PACKAGE_ALIAS = require('../scripts/bundle-alias.cjs').PACKAGE_ALIAS;
 var validator = require('gltf-validator');
 var lib = require('../dist/index.js');
 var budget = require('./support/budget.cjs');
+var Worker = require('worker_threads').Worker;
+
+// one engine's shelf evaluation of a document in a worker thread: it posts the engine's replies as they come (#442)
+var SHELF_WORKER = [
+	"var wt = require('worker_threads'), lib = require(wt.workerData.lib);",
+	"var view = lib.EngineClient.local().view('shelf');",
+	"view.listen(function (r) { wt.parentPort.postMessage(r.kind == 'part' ? { kind : r.kind, part : r.part, refine : r.refine === true, scene : r.scene } : { kind : r.kind }); });",
+	"view.evaluate({ seq : 1, doc : wt.workerData.doc, shelf : true });",
+].join('\n');
+// how many engines share the pottery sample's outputs: fixed, so the split is the same on every machine
+var SHELF_ENGINES = 4;
+// the shelf workers still running: all stopped when one fails or the test ends, so none keeps a core busy afterwards
+var workers = [];
+var stopWorkers = function () { workers.splice(0).forEach(function (w) { w.terminate(); }); };
+after(stopWorkers);
 
 // The shelf on a glTF scene (#194, SCN-03; the owner's decisions of 2026-12-03 and 2026-12-09): src/scene/Shelf.ts lays
 // the parts of a merged scene out by writing a `translation` on each part's node, from each part's bounds (the POSITION
@@ -125,39 +140,69 @@ describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN
 	});
 
 	it('the pottery sample: every part\'s bounds are three\'s box of the geometry the editor draws, and the moves are main\'s layout on them @slow', async function () {
-		var d = JSON.parse(fs.readFileSync(path.join(root, 'editor/samples/ceramics/italy-by-period.graph.json'), 'utf8'));
-		var spec = d.view.shelf, view = lib.EngineClient.local().view('shelf');
-		var sets = { analysis : { scenes : [], boxes : {} }, view : { scenes : [], boxes : {} } }, checked = { analysis : 0, view : 0 };
+		var d = JSON.parse(fs.readFileSync(path.join(root, 'test/fixtures/samples/ceramics/italy-by-period.graph.json'), 'utf8'));
+		var spec = d.view.shelf, names = Object.keys(d.outputs);
+		var sets = { analysis : { scenes : {}, boxes : {} }, view : { scenes : {}, boxes : {} } }, checked = { analysis : 0, view : 0 };
 		var arrangeSet = function (which) {
 			var s = sets[which];
-			var got = lib.Shelf.arrange(lib.Scenes.merge(s.scenes), spec), want = mainLayout(s.boxes, spec);
+			// the parts in the document's order, as one engine sends them
+			var scenes = names.filter(function (n) { return s.scenes[n] != null; }).map(function (n) { return s.scenes[n]; });
+			var boxes = {};
+			names.forEach(function (n) { if (s.boxes[n] != null) boxes[n] = s.boxes[n]; });
+			var got = lib.Shelf.arrange(lib.Scenes.merge(scenes), spec), want = mainLayout(boxes, spec);
 			got.empty.should.eql([]);
 			// what the editor does as parts arrive: each part's box read once from its own scene, then the layout of them all
 			var one = {};
-			s.scenes.forEach(function (sc) { var b = lib.Shelf.boxes(sc); b.empty.should.eql([]); Object.keys(b.boxes).forEach(function (k) { one[k] = b.boxes[k]; }); });
+			scenes.forEach(function (sc) { var b = lib.Shelf.boxes(sc); b.empty.should.eql([]); Object.keys(b.boxes).forEach(function (k) { one[k] = b.boxes[k]; }); });
 			lib.Shelf.layout(one, spec).should.eql(got.layout);
-			Object.keys(s.boxes).forEach(function (n) { partNode(got.scene, n).translation.should.eql(want.move[n], which + ' ' + n); });
-			s.scenes = [];
-			return Object.keys(s.boxes).length;
+			Object.keys(boxes).forEach(function (n) { partNode(got.scene, n).translation.should.eql(want.move[n], which + ' ' + n); });
+			return Object.keys(boxes).length;
 		};
-		var counts = await new Promise(function (resolve, reject) {
-			var out = {};
-			var stop = view.listen(function (r) {
-				try {
-					if (r.kind == 'part') {
-						should.exist(r.scene, r.part + ': a scene');
-						var which = r.refine ? 'view' : 'analysis', part = lib.Scenes.parts(r.scene)[0], g = E.geometryOf(part);
-						g.computeBoundingBox();
-						var b = { min : g.boundingBox.min.toArray(), max : g.boundingBox.max.toArray() };
-						part.bounds.should.eql(b, which + ' ' + r.part + ': the bounds are three\'s box of the drawn geometry');
-						sets[which].boxes[r.part] = b; sets[which].scenes.push(r.scene); checked[which]++;
-					} else if (r.kind == 'shelf') out.analysis = arrangeSet('analysis');
-					else if (r.kind == 'done') { stop(); out.view = arrangeSet('view'); resolve(out); }
-				} catch (e) { stop(); reject(e); }
+		var take = function (r) {
+			should.exist(r.scene, r.part + ': a scene');
+			var which = r.refine ? 'view' : 'analysis', part = lib.Scenes.parts(r.scene)[0], g = E.geometryOf(part);
+			g.computeBoundingBox();
+			var b = { min : g.boundingBox.min.toArray(), max : g.boundingBox.max.toArray() };
+			part.bounds.should.eql(b, which + ' ' + r.part + ': the bounds are three\'s box of the drawn geometry');
+			should.not.exist(sets[which].boxes[r.part], which + ' ' + r.part + ': sent once');
+			sets[which].boxes[r.part] = b; sets[which].scenes[r.part] = r.scene; checked[which]++;
+		};
+		// The 73 outputs take about 11 minutes of one core (670 s measured on 2026-12-15 in a 4-core cloud container, most
+		// of it in the Boolean and the view mesh), more than the limit, so they are shared between engines in worker threads,
+		// each running the same shelf evaluation on its share of the outputs (#442). Each engine's replies are checked in
+		// order (its analysis parts, its shelf, its view parts, done), and the boxes and the layout are checked here on all
+		// the parts together, as before.
+		var n = SHELF_ENGINES;
+		var shares = Array.from({ length : n }, function () { return []; });
+		names.forEach(function (name, i) { shares[i % n].push(name); });
+		await Promise.all(shares.map(function (share) {
+			var doc = Object.assign({}, d, { outputs : {} });
+			share.forEach(function (name) { doc.outputs[name] = d.outputs[name]; });
+			return new Promise(function (resolve, reject) {
+				var w = new Worker(SHELF_WORKER, { eval : true, workerData : { lib : require.resolve('../dist/index.js'), doc : doc } });
+				workers.push(w);
+				var seen = { analysis : [], view : [] }, shelf = false, failed = null, finished = false;
+				var fail = function (e) { if (failed == null) { failed = e; stopWorkers(); reject(e); } };
+				w.on('message', function (r) {
+					try {
+						if (r.kind == 'part') {
+							(r.refine ? shelf : !shelf).should.equal(true, r.part + (r.refine ? ': a view part after the shelf' : ': an analysis part before the shelf'));
+							take(r); seen[r.refine ? 'view' : 'analysis'].push(r.part);
+						} else if (r.kind == 'shelf') { shelf.should.equal(false, 'one shelf'); shelf = true; }
+						else if (r.kind == 'done') {
+							shelf.should.equal(true, 'done after the shelf');
+							seen.analysis.should.eql(share, 'every output of the share, in order');
+							seen.view.should.eql(share, 'every view part of the share, in order');
+							finished = true; resolve(); w.terminate();
+						}
+					} catch (e) { fail(e); }
+				});
+				w.on('error', fail);
+				w.on('exit', function (code) { if (!finished) fail(new Error('a shelf worker stopped (exit ' + code + ') before done')); });
 			});
-			view.evaluate({ seq : 1, doc : d, shelf : true });
-		});
-		counts.analysis.should.equal(Object.keys(d.outputs).length);
+		}));
+		var counts = { analysis : arrangeSet('analysis'), view : arrangeSet('view') };
+		counts.analysis.should.equal(names.length);
 		counts.view.should.equal(counts.analysis);
 		checked.view.should.equal(checked.analysis);
 	});

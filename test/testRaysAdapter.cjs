@@ -1,0 +1,261 @@
+// gate:fast draws: packages/draw-three/ editor/fit.ts src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts scripts/check-page/png.mjs test/support/chrome.cjs
+var should = require('should');
+var fs = require('fs'), os = require('os'), path = require('path'), url = require('url');
+var lib = require('../dist/index.js');
+var chrome = require('./support/chrome.cjs');
+var budget = require('./support/budget.cjs');
+var pages = require('../packages/draw-three/test/support/pages.cjs');
+
+// The Rays adapter (#650, slice 2; XV-08, XV-09): main's mesh drawing with the Rays adapter laid over it, as the editor
+// makes them, in headless Chrome on SwiftShader. Told it draws on a GPU, it draws the rays there (slowly, but the gate can
+// read them); told the renderer is SwiftShader, it makes no canvas and says why. What is read is the page: the rays'
+// canvas, the adapter's words, the page's own screenshots and both picks at the same pixels.
+
+var ROOT = path.join(__dirname, '..');
+var W = 640, H = 480;
+var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json';
+// a part with an operand the rays do not cover: a plate extruded from a sketch
+var SKETCHED = 'test/fixtures/samples/sketched-plate.graph.json';
+/** The longest the first program may take to reach the canvas on SwiftShader, in ms (2.7 s measured, #650). */
+var COMPILE_MS = 60000;
+/** The grid of pixels both picks are read at: 32 columns by 24 rows over the view. */
+var COLUMNS = 32, ROWS = 24;
+/** How far round a pixel the mesh's pick is read for an outline (an edge of the part, or between two of its faces), in pixels. */
+var OUTLINE = 2;
+/** A screenshot's pixel is the same as another's when no channel differs by more than this. */
+var LEVELS = 8;
+
+var docOf = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
+var arr = function (a) { return Array.from(a); };
+var rawOf = function (plan) { return plan.unsupported != null ? { unsupported : plan.unsupported + (plan.feature != null ? ' (' + plan.feature + ')' : '') } : { key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces }; };
+var planOf = function (file, maxVectors) { return rawOf(lib.RayPlans.plan(new lib.Graph().previewTree(docOf(file), {}), { maxVectors : maxVectors })); };
+// a plan whose shader no browser has compiled before: a comment of this run in its GLSL, so that the browser's and the
+// driver's shader caches miss and the compile takes its real time
+var fresh = function (raw) { return Object.assign({}, raw, { glsl : '// run ' + process.pid + ' ' + Date.now() + '\n' + raw.glsl }); };
+// the wall bracket with every edge rounded: a part with a feature the rays do not draw
+var roundedBracket = function () {
+	var doc = docOf(BRACKET);
+	doc.nodes.rounded = { type : 'finish/round', in : { of : '@bracket', edges : '*', radius : 1, shape : 'circular' } };
+	doc.outputs = { rounded : '@rounded' };
+	return doc;
+};
+
+describe('the Rays adapter draws a part by rays over the mesh, and the mesh stands in where it cannot (#650)', function () {
+	this.timeout(budget(600000));
+	var dir, page, browser, png, spec, editorRays;
+
+	before(async function () {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-rays-adapter-'));
+		page = pages.bundle('raysAdapter.ts', dir, 'rays-adapter', { width : W, height : H, background : '#ffffff' });
+		png = await import(url.pathToFileURL(path.join(ROOT, 'scripts/check-page/png.mjs')).href);
+		spec = await pages.specOf(BRACKET);
+		// the editor's own planner and words (editor/rays.ts), bundled for Node
+		var esbuild = require('esbuild');
+		var out = esbuild.buildSync({ entryPoints : [ path.join(ROOT, 'editor', 'rays.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+		editorRays = m.exports;
+		browser = await chrome.chrome();
+	});
+	after(async function () { if (browser) await chrome.close(browser); if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
+
+	var open = async function (software) {
+		var p = await chrome.page(browser, page);
+		await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
+		var max = await p.value('window.ra.make(' + JSON.stringify(software) + ')');
+		await p.value('window.ra.solid(' + JSON.stringify(spec) + ')');
+		await p.value('window.ra.turn()');
+		return { p : p, max : max };
+	};
+	var shot = async function (p) {
+		var r = await p.send('Page.captureScreenshot', { format : 'png', clip : { x : 0, y : 0, width : W, height : H, scale : 1 } });
+		return png.decode(Buffer.from(r.data, 'base64')).rgba;
+	};
+	// the share of pixels where two screenshots differ
+	var differ = function (a, b) {
+		var n = 0;
+		for (var i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > LEVELS || Math.abs(a[i + 1] - b[i + 1]) > LEVELS || Math.abs(a[i + 2] - b[i + 2]) > LEVELS) n++;
+		return n / (a.length / 4);
+	};
+
+	it('on a software GPU, makes no canvas for the rays, takes no plan and names the renderer and why the mesh is drawn @slow', async function () {
+		var o = await open('SwiftShader');
+		should(o.max).equal(null, 'no plan is asked for where the rays are never drawn');
+		var s = await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, 200)) + ')');
+		s.drawing.should.be.false();
+		should(s.canvas).equal(null, 'no canvas is made for the rays');
+		s.fallback.should.equal('the GPU is emulated in software here (SwiftShader): a picture by rays would hold the page up for seconds, so the mesh is drawn');
+	});
+
+	it('for a part with an operand the rays do not cover (an extruded sketch, a rounded bracket), keeps the mesh and names the operand in the editor\'s words @slow', async function () {
+		var o = await open(null);
+		// the editor's planner (editor/rays.ts) on the document, as the editor gives the adapter its result's part
+		var raw = editorRays.raysPart(docOf(SKETCHED), undefined, o.max);
+		should.exist(raw.unsupported, 'the sketched plate has no ray plan');
+		var s = await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		s.drawing.should.be.false();
+		s.fallback.should.equal('the extrusion "plate" is not drawn by rays yet: the mesh is drawn');
+		[ null, 'none' ].should.containEql(s.canvas, 'the rays\' canvas, if made, is hidden');
+		s = await o.p.value('window.ra.show(' + JSON.stringify(editorRays.raysPart(roundedBracket(), undefined, o.max)) + ')');
+		s.drawing.should.be.false();
+		s.fallback.should.equal('the rounding "rounded" is not drawn by rays yet: the mesh is drawn');
+		// more operands than a preview tree takes (Model.PREVIEW_LEAVES): the count, in the rays' words
+		var many = { version : 2, nodes : { b0 : { type : 'primitive/box', in : { width : 1, depth : 1, height : 1 } } }, outputs : {} }, last = '@b0';
+		for (var k = 1; k <= lib.Model.PREVIEW_LEAVES; k++) {
+			many.nodes['b' + k] = { type : 'primitive/box', in : { width : 1, depth : 1, height : 1 } };
+			many.nodes['u' + k] = { type : 'boolean/union', in : { a : last, b : '@b' + k } };
+			last = '@u' + k;
+		}
+		many.outputs.part = last;
+		editorRays.raysPart(many, undefined, o.max).unsupported.should.equal('the part has more than ' + lib.Model.PREVIEW_LEAVES + ' operands, too many for the rays');
+	});
+
+	it('when the shader of a plan does not compile, keeps the mesh and says so @slow', async function () {
+		var o = await open(null);
+		var raw = fresh(planOf(BRACKET, o.max));
+		raw.key = 'broken ' + Date.now();
+		raw.glsl = raw.glsl.replace('void rayTrace( vec3 o, vec3 d ) {', 'void rayTrace( vec3 o, vec3 d ) { this is not GLSL;');
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		var s = await o.p.value('window.ra.state()');
+		console.log('      a broken shader: on screen ' + done.drawing + ' after ' + Math.round(done.ms) + ' ms; the note: "' + s.fallback + '"');
+		s.drawing.should.be.false('the rays are not drawn');
+		s.canvas.should.equal('none');
+		should(s.fallback).match(/^the rays' shader for this part did not compile \(.+\): the mesh is drawn$/);
+	});
+
+	it('takes the colours of a new theme: the background and the part are drawn again in them @slow', async function () {
+		var o = await open(null);
+		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var pixel = function (im, x, y) { var k = 4 * (y * W + x); return [ im[k], im[k + 1], im[k + 2] ]; };
+		// a pixel of the part (the view's centre, where both picks name a face) and one of the background (a corner, off the grid)
+		var names = await o.p.value('window.ra.picks([[' + (W / 2) + ',' + (H / 2) + ']])');
+		should.exist(names[0][0], 'the view\'s centre is on the part');
+		await o.p.value('window.ra.unlight()');
+		await o.p.value('window.ra.colors("#c03020", "#101418")');
+		var im = await shot(o.p), part = pixel(im, W / 2, H / 2), back = pixel(im, 2, 2);
+		console.log('      after the theme changed: the part ' + part.join(',') + ', the background ' + back.join(','));
+		back.should.eql([ 16, 20, 24 ], 'the background is the new one');
+		(part[0] > 2 * part[2] && part[0] > 2 * part[1]).should.be.true('the part is drawn in the new red: ' + part);
+	});
+
+	it('when the context is lost while the first picture is being finished, keeps the mesh, never shows the rays until it is back, then draws them @slow', async function () {
+		var o = await open(null);
+		var mesh = await shot(o.p);
+		// the wait on the first picture's fence fails, as on a context the GPU dropped (and the context is lost)
+		await o.p.value('window.ra.fence("fail")');
+		await o.p.value('window.ra.show(' + JSON.stringify(fresh(planOf(BRACKET, o.max))) + ')');
+		(await o.p.value('window.ra.untilLost(' + COMPILE_MS + ')')).should.be.true('the context is lost at the first picture\'s fence');
+		var s = await o.p.value('window.ra.state()');
+		console.log('      lost at the fence: rays on screen ' + s.drawing + ', ever while lost ' + s.shownLost + '; the note: "' + s.fallback + '"');
+		s.shownLost.should.be.false('the rays\' canvas is never shown while its context is lost');
+		s.drawing.should.be.false();
+		s.canvas.should.equal('none');
+		s.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		should(s.maxVectors).equal(null, 'no uniform limit is given while the context is lost (no plan is refused for it)');
+		differ(mesh, await shot(o.p)).should.be.below(0.001, 'the screenshot is the mesh\'s');
+		await o.p.value('window.ra.restore()');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the rays are drawn again once the context is back');
+		differ(mesh, await shot(o.p)).should.be.above(0.001, 'the rays\' picture is on screen');
+		(await o.p.value('window.ra.state()')).maxVectors.should.equal(o.max, 'the uniform limit is given again');
+	});
+
+	it('when the context is lost with the rays drawn, shows the mesh, and once it is back shows the rays only with the part drawn @slow', async function () {
+		var o = await open(null);
+		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var drawn = await shot(o.p);
+		await o.p.value('window.ra.lose()');
+		var s1 = await o.p.value('window.ra.state()');
+		s1.drawing.should.be.false();
+		s1.canvas.should.equal('none');
+		s1.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		// back: the canvas is shown only once the restored context has drawn the part
+		await o.p.value('window.ra.restore()');
+		var s2 = await o.p.value('window.ra.state()'), at = s2.drawing ? await shot(o.p) : null;
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		var back = await shot(o.p);
+		console.log('      restored: rays on screen at once ' + s2.drawing + (at != null ? ' (' + (100 * differ(drawn, at)).toFixed(2) + ' % differs from the rays before the loss)' : '') +
+			'; once drawn, ' + (100 * differ(drawn, back)).toFixed(3) + ' % differs');
+		if (at != null) differ(drawn, at).should.be.below(0.001, 'shown at once after the restore, the canvas holds the part');
+		done.drawing.should.be.true('the rays are drawn again');
+		differ(drawn, back).should.be.below(0.001, 'the rays\' picture after the restore is the one before the loss');
+	});
+
+	it('when the context is lost while a shader compiles (the canvas hidden), tells the editor the new reason, and draws the part once it is back @slow', async function () {
+		var o = await open(null);
+		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var drawn = await shot(o.p);
+		// another program for the same part, held before its picture is finished: the canvas is hidden, the mesh shows
+		await o.p.value('window.ra.fence("hold")');
+		var s0 = await o.p.value('window.ra.show(' + JSON.stringify(Object.assign(fresh(planOf(BRACKET, o.max)), { key : 'another ' + Date.now() })) + ')');
+		s0.canvas.should.equal('none');
+		(await o.p.value('window.ra.untilHeld(' + COMPILE_MS + ')')).held.should.be.true();
+		s0 = await o.p.value('window.ra.state()');
+		s0.fallback.should.equal('the mesh is drawn while the rays\' shader is built');
+		await o.p.value('window.ra.lose()');
+		var s1 = await o.p.value('window.ra.state()');
+		console.log('      lost while compiling: changes told ' + s0.changes + ' -> ' + s1.changes + '; the note: "' + s1.fallback + '"');
+		s1.changes.should.be.above(s0.changes, 'the editor is told, so that its note changes');
+		s1.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		await o.p.value('window.ra.fence("real")');
+		await o.p.value('window.ra.restore()');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the rays are drawn again');
+		differ(drawn, await shot(o.p)).should.be.below(0.001, 'the same part, drawn again');
+	});
+
+	it('keeps the mesh on screen while the shader compiles, then shows the rays, which name the face the mesh names off the outline @slow', async function () {
+		var o = await open(null);
+		o.max.should.be.above(24, 'a plan may take uniforms here');
+		var mesh = await shot(o.p);
+		var raw = fresh(planOf(BRACKET, o.max));
+		// the program's first picture is held as not yet finished by the GPU, so that the screenshot is taken while the
+		// rays are not ready, whatever the compile takes
+		await o.p.value('window.ra.fence("hold")');
+		var before = await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		before.drawing.should.be.false('a new program is not on screen at once');
+		before.canvas.should.equal('none', 'the rays\' canvas is hidden while its program compiles');
+		before.fallback.should.equal('the mesh is drawn while the rays\' shader is built');
+		// past the compile: the program is drawn, its picture held as unfinished
+		var held = await o.p.value('window.ra.untilHeld(' + COMPILE_MS + ')');
+		held.held.should.be.true('the program compiled and its first picture waits on the GPU within ' + COMPILE_MS + ' ms');
+		var during = await shot(o.p);
+		var still = await o.p.value('window.ra.state()');
+		var d0 = differ(mesh, during);
+		console.log('      while the rays are not ready: ' + (100 * d0).toFixed(3) + ' % of the screenshot differs from the mesh alone');
+		still.drawing.should.be.false('the rays are not on screen before their picture is finished');
+		still.canvas.should.equal('none');
+		d0.should.be.below(0.001, 'the screenshot while the rays are not ready is the mesh\'s');
+		await o.p.value('window.ra.fence("real")');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the rays reach the screen within ' + COMPILE_MS + ' ms');
+		var after = await o.p.value('window.ra.state()');
+		after.canvas.should.equal('block');
+		should(after.fallback).be.null();
+		var rays = await shot(o.p);
+		var d1 = differ(mesh, rays);
+		console.log('      the rays reached the screen in ' + Math.round(done.ms) + ' ms; then ' + (100 * d1).toFixed(2) + ' % of the screenshot differs from the mesh\'s');
+		d1.should.be.above(0.001, 'the screenshot is the rays\' picture now, not the mesh\'s');
+		// both picks on a grid: the same face name, except at pixels on the outline (within OUTLINE px of a change of the mesh's pick)
+		var grid = [];
+		for (var i = 0; i < COLUMNS; i++) for (var j = 0; j < ROWS; j++) grid.push([ Math.round((i + 0.5) * W / COLUMNS), Math.round((j + 0.5) * H / ROWS) ]);
+		var named = await o.p.value('window.ra.picks(' + JSON.stringify(grid) + ')');
+		var same = 0, outline = 0, wrong = [], faces = new Set();
+		for (var k = 0; k < grid.length; k++) {
+			if (named[k][0] === named[k][1]) { same++; if (named[k][1] != null) faces.add(named[k][1]); continue; }
+			var ring = [];
+			for (var dx = -OUTLINE; dx <= OUTLINE; dx++) for (var dy = -OUTLINE; dy <= OUTLINE; dy++) if (dx != 0 || dy != 0) ring.push([ grid[k][0] + dx, grid[k][1] + dy ]);
+			var around = await o.p.value('window.ra.meshPicks(' + JSON.stringify(ring) + ')');
+			if (around.some(function (n) { return n !== named[k][1]; })) outline++;
+			else wrong.push({ at : grid[k], rays : named[k][0], mesh : named[k][1] });
+		}
+		console.log('      ' + grid.length + ' pixels: ' + same + ' named the same (' + faces.size + ' faces), ' + outline + ' differ on the outline, ' + wrong.length + ' elsewhere');
+		wrong.should.eql([], 'off the outline, the rays\' pick names the mesh\'s face');
+		faces.size.should.be.aboveOrEqual(5, 'the grid crosses several faces of the bracket');
+		// the pointer leaves: nothing is lit
+		await o.p.value('window.ra.unlight()');
+	});
+});

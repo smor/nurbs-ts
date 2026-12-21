@@ -415,7 +415,7 @@ describe("Profile sweep (#134)", function () {
 		(Math.max.apply(null, volumes) / Math.min.apply(null, volumes) - 1).should.be.below(1e-4);
 	});
 
-	it("unites the groove with the cone tilted 20° to 22° off upright: closed, where the cone's side cuts the groove's corners off (#250)", function () {
+	it("unites the groove with the cone tilted 20° to 22° off upright: closed, where the cone's side cuts the groove's corners off (#250) @slow", function () {
 		// the cone's side cuts the corners where the groove's end plane, floor and walls meet: branches of 0.05 to 0.2
 		// mm, shorter than a tracing step. Tracing them from where a face's side crosses the other surface found them,
 		// but the first step left the face and the trace gave up there, or a branch the meshes had found was dropped

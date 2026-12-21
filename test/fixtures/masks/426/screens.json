@@ -1,0 +1,69 @@
+{
+ "note": "PR #426 (#303, edge lines to the tolerance), its G2 boss only: the pairs that differ, shot by scripts/check-page/screens.mjs --mask lines on 2026-12-14T19:11:38.761Z, each picture cropped (crop) to the 41-pixel square centred on (398,235)",
+ "chrome": "HeadlessChrome/159.0.8154.59 (Chrome Headless Shell)",
+ "flags": [
+  "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader"
+ ],
+ "window": {
+  "width": 1024,
+  "height": 768
+ },
+ "made": "2026-12-14T19:11:38.761Z",
+ "before": {
+  "commit": {
+   "sha": "b58e1f473aae91e78a7ef8159cea9f170cdb5dc3",
+   "short": "b58e1f4",
+   "branch": "HEAD",
+   "date": "2026-12-14T17:12:59+01:00"
+  }
+ },
+ "after": {
+  "commit": {
+   "sha": "7840d2f6ed0b13ba9c26b978ee47c69c7d395881",
+   "short": "7840d2f",
+   "branch": "HEAD",
+   "date": "2026-12-14T17:43:03+01:00"
+  }
+ },
+ "apps": [
+  {
+   "app": "viewer",
+   "samples": [
+    {
+     "id": "boss2",
+     "title": "Boss, G2 fillet",
+     "before": "viewer/boss2.before.png",
+     "after": "viewer/boss2.after.png",
+     "width": 41,
+     "height": 41,
+     "differing": 29,
+     "sizes": null,
+     "diff": null,
+     "rule": {
+      "differing": 29,
+      "over": 29,
+      "offEdge": 0,
+      "wide": 4,
+      "faint": 0,
+      "pass": false,
+      "failing": 29
+     },
+     "mask": {
+      "kind": "lines",
+      "before": "viewer/boss2.before.lines.png",
+      "after": "viewer/boss2.after.lines.png",
+      "pixels": 28
+     },
+     "crop": {
+      "x": 378,
+      "y": 215,
+      "width": 41,
+      "height": 41,
+      "of": "684 by 693"
+     }
+    }
+   ]
+  }
+ ]
+}

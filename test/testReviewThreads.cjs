@@ -131,8 +131,8 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		run([ '--merged-since', '12/01/2026' ]).stderr.should.match(/YYYY-MM-DD/);
 	});
 
-	it('--merged-since lists the merged PRs with open threads and those CodeRabbit never reviewed, and fails only on open threads', function(){
-		var p = function(n, merged, updated){ return { number : n, merged_at : merged, updated_at : updated }; };
+	it('--merged-since lists the merged coderabbit PRs with open threads and those CodeRabbit never reviewed, and fails only on open threads', function(){
+		var p = function(n, merged, updated){ return { number : n, merged_at : merged, updated_at : updated, labels : [ { name : 'coderabbit' } ] }; };
 		write('pulls1.json', [ p(30, '2026-12-13T10:00:00Z', '2026-12-13T10:00:00Z'), p(29, null, '2026-12-12T09:00:00Z'),
 			p(28, '2026-12-12T08:00:00Z', '2026-12-12T08:00:00Z'), p(20, '2026-12-01T08:00:00Z', '2026-12-01T08:00:00Z') ]);
 		pr(30, { mergedAt : '2026-12-13T10:00:00Z', reviews : [ rabbit('head30') ], threads : [ thread('coderabbitai', false, 'Sparse accessor.', 'src/scene/Scene.ts', 680) ] });
@@ -140,7 +140,7 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		var r = run([ '--merged-since', '2026-12-12' ]);
 		r.status.should.equal(1, r.stderr);
 		r.stdout.should.match(/#30 PR 30: 1 unresolved\n {2}src\/scene\/Scene\.ts:680 {2}Sparse accessor\./);
-		r.stdout.should.match(/2 PR\(s\) merged since 2026-12-12; 1 unresolved CodeRabbit thread\(s\) in 1; unreviewed by CodeRabbit: #28/);
+		r.stdout.should.match(/2 PR\(s\) labelled coderabbit merged since 2026-12-12; 1 unresolved CodeRabbit thread\(s\) in 1; unreviewed by CodeRabbit: #28/);
 		r.stdout.should.not.match(/#29|#20/);
 		pr(30, { mergedAt : '2026-12-13T10:00:00Z', reviews : [ rabbit('head30') ], threads : [ thread('coderabbitai', true, 'Sparse accessor.') ] });
 		r = run([ '--merged-since', '2026-12-12', '--json' ]);
@@ -153,5 +153,28 @@ describe('review-threads lists the CodeRabbit threads still open', function(){
 		r.status.should.equal(2);
 		r.stdout.should.match(/#30 PR 30: 1 unresolved/);
 		r.stderr.should.match(/not read: PR #28 has more than 100 review threads/);
+	});
+
+	it('--merged-since reads only the PRs labelled coderabbit (the owner\'s decision of 2026-12-21 on #366)', function(){
+		var p = function(n, labels){ return { number : n, merged_at : '2026-12-20T10:00:00Z', updated_at : '2026-12-20T10:00:00Z',
+			labels : labels.map(function(l){ return { name : l }; }) }; };
+		// #41 has the label among others; #42 has none, #43 a look-alike, #44 no labels field: none of those three is read
+		write('pulls1.json', [ p(44, []), p(43, [ 'coderabbit-later', 'quality' ]), p(42, []), p(41, [ 'perf', 'coderabbit' ]) ]);
+		// no fixture for #42-#44: reading one would fail the run as unread
+		write('pr41.json', { data : { repository : { pullRequest : { number : 41, title : 'PR 41', headRefOid : 'head41',
+			mergedAt : '2026-12-20T10:00:00Z', reviews : { nodes : [ rabbit('head41') ] },
+			reviewThreads : { pageInfo : { hasNextPage : false }, nodes : [ thread('coderabbitai', false, 'Name the tolerance.', 'src/core/Tol.ts', 7) ] } } } } });
+		var pulls = JSON.parse(fs.readFileSync(path.join(dir, 'pulls1.json'), 'utf8'));
+		delete pulls[0].labels;
+		write('pulls1.json', pulls);
+		var r = run([ '--merged-since', '2026-12-20', '--json' ]);
+		r.status.should.equal(1, r.stderr);
+		var j = JSON.parse(r.stdout);
+		j.merged.should.equal(1);
+		j.withOpen.map(function(s){ return s.number; }).should.eql([ 41 ]);
+		j.unread.should.eql([]);
+		var calls = fs.readFileSync(path.join(dir, 'calls.log'), 'utf8');
+		calls.should.match(/n=41/);
+		calls.should.not.match(/n=4[234]/);
 	});
 });

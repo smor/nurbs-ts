@@ -79,7 +79,7 @@ Nothing is removed before what replaces it is in place and tested.
 
 ## The plan
 
-The milestones are GitHub milestones 1 to 5, each with its issues; new work for a milestone gets an issue there first.
+The milestones are GitHub milestones 1 to 5, and 7 ("Exact view by rays", below), each with its issues; new work for a milestone gets an issue there first.
 Milestone 5, the exact view, was planned on 2 December 2026 ([research/exact-view.md](research/exact-view.md)). It
 starts on milestone 1's scene (#194, [scene.md](scene.md)) and adapter (#195). Its kernel issues (#251 to #253, #261)
 need no GPU; they moved to milestone 1 on 2 December 2026 and back to milestone 5 on 13 December 2026 (the owner's
@@ -89,15 +89,16 @@ milestone 5's issues.
 | track | milestone 1: one engine, one view | milestone 2: curves on wires | milestone 3: customize and exchange | milestone 4: assemblies and motion |
 |---|---|---|---|---|
 | platform | engine package (#193); scene format (#194); three.js adapter on today's WebGL renderer, the only code that imports three.js (#195); headless render check (#169) | document extensions | the engine carries what 507 reads (#227), then 507 builds through it; add-ons for the adapter in plain data (#390); npm packages and a documentation site, when needed | stable APIs for other projects |
-| library and wires | wire types (#175); seeds (#177) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182); exact rails on wired curves (#217); text reaching a port (#219) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
+| library and wires | wire types (#175) | lists and lacing (#176); node docs (#178); points, curves, arcs (#180 to #182); exact rails on wired curves (#217); text reaching a port (#219) | analysis, blends, modify, regions, surfaces (#183 to #188) | distributions, Voronoi, fields (#189 to #191) |
 | kernel | BVH classification for Booleans (#66) | exact p-curves (#32); sketch constraints and their solver (#197) | Booleans of results (exact-booleans plan) | Boolean limits closed; certification by default |
 | view and embedding | editor, viewer and playground on the adapter, no visible change | `nurbs-view`: view cube, sections with exact caps; the editor draws every wire the compiler accepts (#222) | `nurbs-customizer` with typed inputs from outside (#218); picking to nodes, measurement (#179) | exploded views played in the view |
-| product data | materials schema, first entries, weights per part (#196) | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
+| product data | materials schema and a small library a part takes in one gesture (#196); weights per part later | STEP face names and recipe link; glTF export (#143) | STEP import (#88); 3MF export (#145) | joints (#152), explode directions, bill of materials |
 
 The test that closes each milestone:
 
 1. **One engine, one view.** The engine package passes nurbs-ts's own tests; the editor and the viewer draw
-   through the adapter with no visible change; a part's weight comes from its material. (507 building its parts
+   through the adapter with no visible change; a part takes, in one gesture, a material from a small library
+   (plastic, metal, clay) and is drawn with it. (Weights per part left this test on 18 December 2026, #196.) (507 building its parts
    through the engine moved out on 3 December 2026 and into milestone 3 on 10 December, #227.)
 2. **Curves on wires.** A document wires one curve into a pipe and a sweep and matches the inline form to 1e-12; a
    profile drawn as a sketch with constraints solves, says whether it is fully constrained, and solves again when a
@@ -113,21 +114,94 @@ The test that closes each milestone:
    [research/exact-view.md](research/exact-view.md) defines it), and no background shows through a closed solid,
    seams included.
 
-### Where milestone 1 stands (13 December 2026)
+### Where milestone 1 stands (18 December 2026)
 
 | phase | issue | state |
 |---|---|---|
 | 1 Engine package | #193 | done (#221) |
 | 2 Scene format | #194 | done, as glTF 2.0 (#295, #301, #308, #349) |
-| 3 Drawing adapter | #195, #169 | not started; the only phase left on the closing test's path |
+| 3 Drawing adapter | #195, #169 | done (#195 closed on 15 December) |
 | 4 Wire types | #175 | done (#228, #288) |
-| 5 Seeds | #177 | not started |
-| 6 Materials | #196 | not started; on the closing test (weights) |
-| 7 Boolean speed | #66 | plans 07-01 and 07-02 in PR #276; 07-03 to 07-05 planned, the owner's questions answered on 13 December |
+| 5 Seeds | #177 | moved out on 18 December 2026, with #174 (the foundation library); its work is kept as patches |
+| 6 Materials | #196 | not started; the only phase left on the closing test's path (looks, not weights) |
+| 7 Boolean speed | #66 | done (#66 closed on 14 December) |
 
-Also in milestone 1: #356 (Booleans decide by majority vote, against the owner's rule) and the follow-ups of #194
-(#315, #317, #352, #353). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
+On 18 December 2026, #356 (Booleans decide by majority vote) left milestone 1, blocked on #357, and so did the
+slowdowns #391 to #393 (`where:local`). The planning notes of phases 1, 2 and 4 are in `.planning/phases/`; phase 7's are on branch `claude/66-phase7-plan`
 (`.planning/phases/07-boolean-speed/`), until they land with its PRs.
+
+### The order of milestone 5 (17 December 2026)
+
+Agreed by the owner on 17 December 2026, after the shader workshop (#564). Milestone 5 starts once milestone 1 is
+closed (the owner's wish, same day); only the pull requests already written for it (#530, #538) may land before. The
+order: the pixel judge first, then the edges and
+normals already in pull requests, then extruded and revolved profiles as the first slice of exact faces, then the
+analyses, and the general case last, because it is the least certain (about 60 % at 1,000x,
+[research/exact-view.md](research/exact-view.md)).
+
+| step | issues | why here |
+|---|---|---|
+| 1 The pixel judge | #257 | every later step is measured by it |
+| 2 Exact edges and normals | #255 (PR #530), #256 (PR #538) | already in pull requests |
+| 3 Profiles, the first slice of exact faces | #543, then #259 for profiles | the technique of #259 on its simple case; with planes, profiles cover 76 % of the samples' face area (workshop probe), and more as sketches get used |
+| 4 Analyses | #379 | one shader line each once exact normals are drawn |
+| 5 The general case and 1,000x | #258, #259, #260, #389 | the hardest part: trimmed free faces, seams, float32 at 1,000x |
+
+### Exact view by rays (20 December 2026)
+
+GitHub milestone 7, #650. The exact view spike (#614, tag `spike/vue-exacte-v1`) drew 176 of the 178 sample outputs by
+rays from their operands' closed-form formulas, with no mesh: a slider moved and the picture followed in about 45 ms on
+the krater; the volume by rays was within 0.06 to 0.13 % of the exact one. It cheated on the way (`SPIKE.md` at the tag),
+so it is a specification, not code to merge. This milestone rebuilds it in safe, tested pieces without losing anything of
+main's mesh path. Its planning notes are in `.planning/workstreams/vue-exacte/`, and the harvest of the spike (its
+reusable parts and its shortcuts, with file and line) is a comment on #614.
+
+The principle is **view adapters**: the 3D view draws through one interface (camera, pick, capabilities), and "Auto"
+picks the adapter per part and per machine, all reading the same exact kernel. An **overlay layer** in HTML, independent
+of any canvas, holds the menus, shelf labels, hover cards, badges and notes, and asks the active adapter only for the
+camera, the pick and its capabilities.
+
+The owner's decisions of 20 December 2026, quoted from #650:
+
+1. "**A milestone of its own** ("Exact view by rays", GitHub milestone 7), started now behind a switch. It replaces,
+   for this work, the decision of 2026-12-17 that milestone 5 waits for milestone 1 to close. Milestone 5's exact patches
+   (#257, #543, #259, #379, #258) keep their order and become a fourth adapter later."
+2. "**"Auto" is the default adapter at the end:** rays when the GPU can trace them, generic counting for a part with no
+   formula, the mesh on a software GPU."
+3. "**#570 is reframed:** mesh functions stay, reserved to meshes; the list that shrinks counts only exact decisions made
+   on a mesh (comment on #570)."
+4. "**The switch is a menu in the overlay layer**, like Blender's "Viewport Display", at least during development:
+   Auto, Rays, Mesh. What becomes of it is decided at the end."
+5. "**One industrialisation at a time (#611):** the other spikes (#622, #634, #639) stay spikes until this one ends."
+6. "**Autonomous run:** one agent session drives the milestone to its end in its own worktrees. Every slice is a pull
+   request **stacked** on the previous one; the agent never merges and never waits for a merge (the owner merges when he
+   wants; the next PR is retargeted to main once its base merges)." Each PR passes `gate:fast` and a fresh reviewer
+   agent's verdict before the next slice starts; the agent sets the `coderabbit` label itself when AGENTS.md's criteria
+   hold, with the reason on the PR's second line.
+
+On the same day the owner allowed slice 4 to add to the shared package `@nurbs-ts/sketch`, without asking, the option
+that reuses an earlier diagnosis while a value moves, provided it is purely additive and lands in a pull request of its
+own with its tests (comment on #650); altering an existing behaviour of the package is a "Stop and ask".
+
+The slices, each visible end to end, each one or a few stacked pull requests with its gate and check page:
+
+| slice | what you see | issues |
+|---|---|---|
+| 0 Harvest and planning | nothing (the harvest on #614, the workstream, this section) | #650 |
+| 1 Adapters and overlays | the "View" menu with Mesh; 0 pixel of difference | #650 |
+| 2 First rays | the wall bracket under "Rays"; with no GPU the editor stays responsive and draws the mesh | #650 |
+| 3 Every shape of the spike | 176 of 178 sample outputs by rays | #650, #613, #633 |
+| 4 Instant drag | the picture follows the slider while the build runs; the volume by rays in the readout | #650, #371, #612 |
+| 5 Looks by rays | materials and motifs by rays; zebra and curvature back under rays | #650, #633, #646 |
+| 6 Shelf by rays | the pottery shelf in one tree, a volume per part | #650 |
+| 7 Auto by default | "Auto" the default; a mesh only for export, printing and the verdict, per part | #650, #640 |
+| 8 Generic counting | a fillet or a sweep drawn by counting, rays keeping the fast path | #650, #618 |
+
+The test that closes it: `npm run gate:fast` passes on every pull request of the stack; on its top, the editor test that
+opens every sample under "Auto" finds 176 or more of 178 outputs drawn by rays, the coverage test (ray pixels and the
+built part's differ only on the outline, at most 1 %) and the volume test (within 0.2 % of the exact volume) pass, and on
+a software GPU the editor draws the mesh and answers within 1 s. No slowdown against the spike (#371): from a slider to
+the new picture, the krater about 45 ms and the vine column about 35 ms; the shelf's trees 16 ms after an edit.
 
 ## Principles
 
@@ -171,3 +245,14 @@ Taken later:
 * 15 December 2026 (on #453): meshes are produced only where they serve. 3MF and glTF are the project's mesh
   formats, both carrying our metadata; STL stays for compatibility. Exporting or importing a mesh is fine; a mesh
   that serves nothing (kept, stored or computed only to carry the model around) is not made.
+* 17 December 2026 (#564): milestone 5 starts after milestone 1 closes and runs in the order of "The order of
+  milestone 5" above; #543 joins milestone 5 as
+  the first slice of exact faces (profiles).
+* 18 December 2026 (#196, workshop #591): milestone 1 closes on looks, not weights: a part takes a material from a
+  small library in one gesture and is drawn with it; weights per part come later. Seeds (#177) leave milestone 1
+  for the milestone that builds #174, and #356 leaves it, blocked on #357.
+* 20 December 2026 (#650): the exact view by rays is a milestone of its own (GitHub milestone 7), started now behind a
+  switch, in the slices of "Exact view by rays" above. For this work it replaces the decision of 17 December that
+  milestone 5 waits for milestone 1; milestone 5's exact patches keep their order and become a fourth adapter. "Auto" is
+  the default adapter at the end; #570 counts only exact decisions made on a mesh; one spike is industrialised at a time
+  (#611); one agent session drives the milestone to its end by stacked pull requests that the owner merges.
