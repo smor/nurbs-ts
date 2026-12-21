@@ -1,185 +1,725 @@
 {
  "recorded": "683bec46",
  "solves": {
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_cup_section/sketch": "2658ff601d82b5e9a033abd7b3ae200e1c55b2e29b15bac5b5f42d18588804bd",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_bowl_section/sketch": "4be99e2fbecf60204d8e248d080a7e08597907e51488b040bd70e554ea3d7e8e",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_mug_section/sketch": "6aaac6dd46652ba1963d703ccb6a93bccdf81cc0490ae56520cb8715b2d8f152",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_jug_section/sketch": "f11b9872d4d3663bfcb10bf386b902510b6af39c390fae6eb94631f18bdc91ef",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_jar_section/sketch": "5c41be37f04a669b2ac696101a6b0874cd8a5e26c5e9ac0bc2f9ff1c35143806",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_necked_jar_section/sketch": "b66b872c5fd41467d5df2da40a2d2f24d09fc4fc1a69f5fbabf7cb23cef09574",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_amphora_section/sketch": "4b86e1448d90fcae077fb31102fb26efb3fb8442d73042ed2042e28cabbc8181",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_cup_section/sketch": "01b4b525e61ae7b279756e90168ef33ccc74068860a07ca8d5418766a2203420",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_bowl_section/sketch": "0301be16c9713991b930462d676dd58c318313d2bb56f7e12907dde94d9e59a6",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_mug_section/sketch": "dc2021c5b644827574d3afa4355b1f662b07dccd12e37f9699b5a5fc05d2c00f",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_jug_section/sketch": "ae55174a2f7e751beda31dffcf1d078a9cd51804092b9ec578c9b81990d7d3b3",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_jar_section/sketch": "886687b10387c28e12f891ae75e31aae972414bdd13059acbd9fe51fa4564f64",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_necked_jar_section/sketch": "dad3e2cac902f246beafbdd6b342f8b5073dc3cf25b5b4403c7a5375ee89bc13",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_amphora_section/sketch": "c5c3a400ccc462dea2c996fdae7690f6d175c658a5871990960168ea88395cc8",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_lid_section/sketch": "842f0c00043bbc141f9af03abe16590ceff9faa178206313440742416641e592",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_cup_section/sketch": "88f3b1078468af982c6f56679d3e8e9547eafa774b0bc0700208edc4de3880bf",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_bowl_section/sketch": "9c03d945d9546f9addf5aa6d3f1db88776e09af794f2bf87432deb8f31b709a6",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_footed_cup_section/sketch": "c7467fb6195f19f2b27cb714ad5bbb458a58052a1d5759523be3386c8a79041b",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_mug_section/sketch": "fffd61e3d47d934354993a68c96a88eabefafe89966f3f58a469d62d8574127e",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_jug_section/sketch": "19126c52ea75adb621ec3203112a55e0e4e2e768cf9bfdb38499e981f4036c5d",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_jar_section/sketch": "16136a1b62b74c6ac506dcd7e3b389145526feec39ef185cdfb156788610e99c",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_necked_jar_section/sketch": "ca6d41f27a57c275fd568925e2d36c921d86460ebf0ed14f542aa3a17f507138",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_amphora_section/sketch": "ccb6267ca6d7cc717d77e249cb7a27c620480f54629b43a2194cc96c23608c3a",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_cup_section/sketch": "442d200be5eec0d57ee14ea9428cbbf8bc4057681b0dc91d0ea6664c5a54be59",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_bowl_section/sketch": "86242d7bf5a0ee33d2545ae8d7cc8d46a7c3c05787c8c11d19c8ba6eb0919f1a",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_mug_section/sketch": "f48d83a1e4297ce152360ef424a0c329b07a0be1b9221b14acb299f3c92610c0",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_jug_section/sketch": "c8e33b1d01953c78ba869b402658e0f9925a76a6699c75b19e81e4fcaeaed0c9",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_jar_section/sketch": "3faab57e367e990cb615b1291783de7b9816140475de6b587bf62fb98092b75d",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_necked_jar_section/sketch": "45e9dc5c47a035d6e6333b98a05233500fb5395b1c21709c4429515e7f1c90f0",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_amphora_section/sketch": "069c64e6dff2e43a6aa0ce5f56fe180439cdd78aa56eb864120e09f744f305a2",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_lid_section/sketch": "fe3ebb328351a67eb24f2c51b8c28f8858f36ef47448c4c23ee3a7fc8f61484e",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_cup_section/sketch": "546b7c2d5af4f6acc208e038c3b830473b0f146bd7965a0a89ab0ed7cff00991",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_bowl_section/sketch": "3f4aa5fd845647d46fd885f132c419a8af258d3cb65f11994edf0562ea1d3a65",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_footed_cup_section/sketch": "e6a647b44df67089b5385def7d4dd9bd8054a8cd60e0ae05b98a19b3a22aecec",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_mug_section/sketch": "e26f4c18ee8b97aded20f1f8a8652f102319da77b874d34b9dfc4b0e02c1d854",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_jug_section/sketch": "132645184e6d6fa9bd168efd5ce4c9651c0a2a16ad9ccf96a202a7f9772860ad",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_jar_section/sketch": "2b20c42919a9c9f6c1098e91b780e49959ecf7c65bf99ed1e6263c69d39cf491",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_necked_jar_section/sketch": "2d075b0186364e140e2853b20699d06cfd2a902d26f7aeca24dd6ed4aff106f2",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_amphora_section/sketch": "a2021c48fea1cdef2d7b508fddd49caa7d98fe6461b4886a0d09c90f5d947172",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_lid_section/sketch": "712cde0e6fec1025185415ad37801e517f205afc06d0b2a6d61415267a97a0e2",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_cup_section/sketch": "b4ca9975e93f08d14fe6c107b2063df7d85a5ae3dd6a6901df1b38971c792689",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_bowl_section/sketch": "36887ff9c7437cd6e316cfc99e89fcf9d24fe483d04a1acf8f666f883ef5a566",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_footed_cup_section/sketch": "9e862368520f1e794b3f4972ccea213ecaade275da562330814ad8d211c768a5",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_mug_section/sketch": "23f9d8c5c824b5f287a9f508a4c1c09fe611df296ba2b8f018863002d1f38a21",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_jug_section/sketch": "303abd52d29a038d5d8195d79323f080c6e69b49ddcd4627f0e8603e44d44f16",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_jar_section/sketch": "fb6b2d1d97a6c5b8b8c5172b5f758899c92ad253325920d56f8183098eb9a7f1",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_necked_jar_section/sketch": "590d696c47d26481fee3986d1db7c917399130fd121a466d08de2bc5c07025ea",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_amphora_section/sketch": "7783b188105fc6e08856e9bba2ea5451301237781b072f737416e882df49ab9d",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_krater_section/sketch": "122927a2854679a196d6ce0a700fd50de77a1189aaa3bc11337fedbd4c1ae5f8",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_kothon_section/sketch": "ff0e0e6d1c5d4e0d4d0eda005d1522c20dd07c453516be5abd6cfe17ead2c57a",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_lid_section/sketch": "f617a4d86eb680fb0642c7b2fdacbbfaf602e451aa2b68f4f376dc86ccab3bd8",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_cup_section/sketch": "9fc54ff5865323d3bc598bb4f0be9ff034b5716975e88ab5c28b7ed1f2592f44",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_bowl_section/sketch": "3085c05e0f9ef0c4126ea98452eeb14a4813105b9ff2911f44c891261801c518",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_footed_cup_section/sketch": "8772f3e98ab42b6c3db13658a9f35460536fdae7dfff22276bf7194f5a4e7c85",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_mug_section/sketch": "5e8a7ffa957f719aa140d3ddd80607aa28a776f23cf0f372f16e5473316a2e3c",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_jug_section/sketch": "38c82a2321fac900872a7585a562c27884b0df7726883e81344bc4b5d60f8cfb",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_jar_section/sketch": "ab9e93d7c57c068ac6f4bf94a59e04a1ec855e4f5969d90e973568a762583206",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_necked_jar_section/sketch": "cccbddf849de4d64739efdb4260b902e26dce5840e6a6fd81e28804a949c2354",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_amphora_section/sketch": "065687797c1d66b66260de4b69ff3a5c3a91393323b952bb588c535d1b61afe6",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_krater_section/sketch": "45e6ceefccc268250b2a7331f16ed7e467c76a1ec235d8a1f4e7b4a1f432d67a",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_kothon_section/sketch": "d068ff28c85f7a438e8bc83c632066db953176da75860f0c3a0d3322631c0bed",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_lid_section/sketch": "7be461de214990794e015a5991dc38e89bcf81c01593227a2422d09928820b0d",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_cup_section/sketch": "aa197968f43bdc5e68490c41b0f322dac5092699734d4ba444aaba1146c29113",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_bowl_section/sketch": "8e9609b206c6efe0bd8d12d6e30f086c23884197e6fb1ac90befa202931c11d9",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_footed_cup_section/sketch": "bb31dc890cb9b2df964cd64b5bc3a53b2d2a943a2326eec09b54229abbeeba96",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_mug_section/sketch": "d93fa9c3901a0743ab88290c486fd6adcf1af390a31a8c98dc6d66e772ffcf22",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_jug_section/sketch": "26e088a700e5e09a12702a6626e2be4873441423f2d3c345281b1e33099d6d7e",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_jar_section/sketch": "b6eb91acae4be818dad68fb3fc2005987269727f33337edd5a1c9bed8b0c77ab",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_necked_jar_section/sketch": "513bbf0ffe34a9895643463f3256d3034f81d881173355e7a192abd9f1676f4a",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_amphora_section/sketch": "d9e01a4e6f00df21baec85c9b507c093d0b86a5b81e9ca484c449c75f2c221b1",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_krater_section/sketch": "83f8e817018df5b5a6a458c11d7196f089740be241effafed0a7df875ee9f622",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_kothon_section/sketch": "ef657385215168fdeb692678dcc96fddd883aca1832e665e7e70532d6c847698",
-  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_lid_section/sketch": "9d956ee86dda96e0a9d09cf15bd53fe7ae598f7fd42bc24c872ab80695515d3f",
-  "editor/samples/sketched-plate-chamfer.graph.json#/nodes/sk/sketch": "6abdc2c831fe479c7cb37a128bfec0f05b2e0ad2e2280f11e92812a3d2ed4637",
-  "editor/samples/sketched-plate.graph.json#/nodes/sk/sketch": "461b23ea7fba86dbadd4f3445a68d950b51f0cdc705e192ce51969d7d30b0ded",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/support_dessous/sketch": "13a4d9784864fd794588168dfc86f87390a8874b948b6f5aa39c68072c43008f",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/support_patin_esquisse/sketch": "0398f5c21b7f82fdfc9df58919c3a5f792be01b543e52d7ba1604724e13ff3a3",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/support_montant_esquisse/sketch": "c79f1ecb2fe681a0d31207f517ca40bfde9529e41a40219ff20061172ea09a3c",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/support_lamage_montant_esquisse/sketch": "5490e5878a4c1fe1d9396590f8ca4970f32baeb2f5492eca7c8d39c6f9ba9767",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_cote/sketch": "eb4de2c1cd29ed1c2e85dd9345e525197111cd6e7afaefef873e32a75d63a687",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_dessus/sketch": "13b194c6717202fc05e89940247a20c621b6a908a2caf765dcda7b71025a25c2",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_creux_cote/sketch": "9f03930b3b634ea02d333c72421463462c7d768bfb7b5ea61f9cd4e25fc38cd5",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_creux_dessus/sketch": "820fff5a2c7d40427763b34623eaa24329e5b06e85cb3b22791f4a511b35ad45",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_rail_esquisse/sketch": "e899a728bdaa05f8e24f1ce336bded24d06d82c52b2749ee5068aad9c0af8daa",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_voile_esquisse/sketch": "f9957ffedf1fd763a96cc36b8007b03ce70dde3e09007248f0fe4def2965b14f",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_entree_esquisse/sketch": "519971b7d46b0ddbd15fbdd3acc9cec75f97ef698f9770fb2a4e88d830162693",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_fenetre_esquisse/sketch": "7c336969853e01d52f718ab3f6e3eaabff56d6d43db0c45374c79a2261d6cb02",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_logo_esquisse/sketch": "88ba611c168dac8342584b00bceaec2ac262afb2d2ac239a07892a2d2a3b7bc9",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/attache_section/sketch": "149aea43f8922f880512762ad8c724ba944917e717df2d8629baebbaba0dece4",
-  "editor/samples/support-tv-vivatech.graph.json#/nodes/attache_plan/sketch": "61ae7b51f79512dae89dd92cb19b0ed41a47be47e364c2510481209e809ba574",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_cup_section/sketch": "2658ff601d82b5e9a033abd7b3ae200e1c55b2e29b15bac5b5f42d18588804bd",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_bowl_section/sketch": "4be99e2fbecf60204d8e248d080a7e08597907e51488b040bd70e554ea3d7e8e",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_mug_section/sketch": "6aaac6dd46652ba1963d703ccb6a93bccdf81cc0490ae56520cb8715b2d8f152",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_jug_section/sketch": "f11b9872d4d3663bfcb10bf386b902510b6af39c390fae6eb94631f18bdc91ef",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_jar_section/sketch": "5c41be37f04a669b2ac696101a6b0874cd8a5e26c5e9ac0bc2f9ff1c35143806",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_necked_jar_section/sketch": "b66b872c5fd41467d5df2da40a2d2f24d09fc4fc1a69f5fbabf7cb23cef09574",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_amphora_section/sketch": "4b86e1448d90fcae077fb31102fb26efb3fb8442d73042ed2042e28cabbc8181",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_cup_section/sketch": "01b4b525e61ae7b279756e90168ef33ccc74068860a07ca8d5418766a2203420",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_bowl_section/sketch": "0301be16c9713991b930462d676dd58c318313d2bb56f7e12907dde94d9e59a6",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_mug_section/sketch": "dc2021c5b644827574d3afa4355b1f662b07dccd12e37f9699b5a5fc05d2c00f",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_jug_section/sketch": "ae55174a2f7e751beda31dffcf1d078a9cd51804092b9ec578c9b81990d7d3b3",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_jar_section/sketch": "886687b10387c28e12f891ae75e31aae972414bdd13059acbd9fe51fa4564f64",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_necked_jar_section/sketch": "dad3e2cac902f246beafbdd6b342f8b5073dc3cf25b5b4403c7a5375ee89bc13",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_amphora_section/sketch": "c5c3a400ccc462dea2c996fdae7690f6d175c658a5871990960168ea88395cc8",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_lid_section/sketch": "842f0c00043bbc141f9af03abe16590ceff9faa178206313440742416641e592",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_cup_section/sketch": "88f3b1078468af982c6f56679d3e8e9547eafa774b0bc0700208edc4de3880bf",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_bowl_section/sketch": "9c03d945d9546f9addf5aa6d3f1db88776e09af794f2bf87432deb8f31b709a6",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_footed_cup_section/sketch": "c7467fb6195f19f2b27cb714ad5bbb458a58052a1d5759523be3386c8a79041b",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_mug_section/sketch": "fffd61e3d47d934354993a68c96a88eabefafe89966f3f58a469d62d8574127e",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_jug_section/sketch": "19126c52ea75adb621ec3203112a55e0e4e2e768cf9bfdb38499e981f4036c5d",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_jar_section/sketch": "16136a1b62b74c6ac506dcd7e3b389145526feec39ef185cdfb156788610e99c",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_necked_jar_section/sketch": "ca6d41f27a57c275fd568925e2d36c921d86460ebf0ed14f542aa3a17f507138",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_amphora_section/sketch": "ccb6267ca6d7cc717d77e249cb7a27c620480f54629b43a2194cc96c23608c3a",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_cup_section/sketch": "442d200be5eec0d57ee14ea9428cbbf8bc4057681b0dc91d0ea6664c5a54be59",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_bowl_section/sketch": "86242d7bf5a0ee33d2545ae8d7cc8d46a7c3c05787c8c11d19c8ba6eb0919f1a",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_mug_section/sketch": "f48d83a1e4297ce152360ef424a0c329b07a0be1b9221b14acb299f3c92610c0",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_jug_section/sketch": "c8e33b1d01953c78ba869b402658e0f9925a76a6699c75b19e81e4fcaeaed0c9",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_jar_section/sketch": "3faab57e367e990cb615b1291783de7b9816140475de6b587bf62fb98092b75d",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_necked_jar_section/sketch": "45e9dc5c47a035d6e6333b98a05233500fb5395b1c21709c4429515e7f1c90f0",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_amphora_section/sketch": "069c64e6dff2e43a6aa0ce5f56fe180439cdd78aa56eb864120e09f744f305a2",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_lid_section/sketch": "fe3ebb328351a67eb24f2c51b8c28f8858f36ef47448c4c23ee3a7fc8f61484e",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_cup_section/sketch": "546b7c2d5af4f6acc208e038c3b830473b0f146bd7965a0a89ab0ed7cff00991",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_bowl_section/sketch": "3f4aa5fd845647d46fd885f132c419a8af258d3cb65f11994edf0562ea1d3a65",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_footed_cup_section/sketch": "e6a647b44df67089b5385def7d4dd9bd8054a8cd60e0ae05b98a19b3a22aecec",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_mug_section/sketch": "e26f4c18ee8b97aded20f1f8a8652f102319da77b874d34b9dfc4b0e02c1d854",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_jug_section/sketch": "132645184e6d6fa9bd168efd5ce4c9651c0a2a16ad9ccf96a202a7f9772860ad",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_jar_section/sketch": "2b20c42919a9c9f6c1098e91b780e49959ecf7c65bf99ed1e6263c69d39cf491",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_necked_jar_section/sketch": "2d075b0186364e140e2853b20699d06cfd2a902d26f7aeca24dd6ed4aff106f2",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_amphora_section/sketch": "a2021c48fea1cdef2d7b508fddd49caa7d98fe6461b4886a0d09c90f5d947172",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_lid_section/sketch": "712cde0e6fec1025185415ad37801e517f205afc06d0b2a6d61415267a97a0e2",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_cup_section/sketch": "b4ca9975e93f08d14fe6c107b2063df7d85a5ae3dd6a6901df1b38971c792689",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_bowl_section/sketch": "36887ff9c7437cd6e316cfc99e89fcf9d24fe483d04a1acf8f666f883ef5a566",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_footed_cup_section/sketch": "9e862368520f1e794b3f4972ccea213ecaade275da562330814ad8d211c768a5",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_mug_section/sketch": "23f9d8c5c824b5f287a9f508a4c1c09fe611df296ba2b8f018863002d1f38a21",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_jug_section/sketch": "303abd52d29a038d5d8195d79323f080c6e69b49ddcd4627f0e8603e44d44f16",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_jar_section/sketch": "fb6b2d1d97a6c5b8b8c5172b5f758899c92ad253325920d56f8183098eb9a7f1",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_necked_jar_section/sketch": "590d696c47d26481fee3986d1db7c917399130fd121a466d08de2bc5c07025ea",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_amphora_section/sketch": "7783b188105fc6e08856e9bba2ea5451301237781b072f737416e882df49ab9d",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_krater_section/sketch": "122927a2854679a196d6ce0a700fd50de77a1189aaa3bc11337fedbd4c1ae5f8",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_kothon_section/sketch": "ff0e0e6d1c5d4e0d4d0eda005d1522c20dd07c453516be5abd6cfe17ead2c57a",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_lid_section/sketch": "f617a4d86eb680fb0642c7b2fdacbbfaf602e451aa2b68f4f376dc86ccab3bd8",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_cup_section/sketch": "9fc54ff5865323d3bc598bb4f0be9ff034b5716975e88ab5c28b7ed1f2592f44",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_bowl_section/sketch": "3085c05e0f9ef0c4126ea98452eeb14a4813105b9ff2911f44c891261801c518",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_footed_cup_section/sketch": "8772f3e98ab42b6c3db13658a9f35460536fdae7dfff22276bf7194f5a4e7c85",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_mug_section/sketch": "5e8a7ffa957f719aa140d3ddd80607aa28a776f23cf0f372f16e5473316a2e3c",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_jug_section/sketch": "38c82a2321fac900872a7585a562c27884b0df7726883e81344bc4b5d60f8cfb",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_jar_section/sketch": "ab9e93d7c57c068ac6f4bf94a59e04a1ec855e4f5969d90e973568a762583206",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_necked_jar_section/sketch": "cccbddf849de4d64739efdb4260b902e26dce5840e6a6fd81e28804a949c2354",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_amphora_section/sketch": "065687797c1d66b66260de4b69ff3a5c3a91393323b952bb588c535d1b61afe6",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_krater_section/sketch": "45e6ceefccc268250b2a7331f16ed7e467c76a1ec235d8a1f4e7b4a1f432d67a",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_kothon_section/sketch": "d068ff28c85f7a438e8bc83c632066db953176da75860f0c3a0d3322631c0bed",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_lid_section/sketch": "7be461de214990794e015a5991dc38e89bcf81c01593227a2422d09928820b0d",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_cup_section/sketch": "aa197968f43bdc5e68490c41b0f322dac5092699734d4ba444aaba1146c29113",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_bowl_section/sketch": "8e9609b206c6efe0bd8d12d6e30f086c23884197e6fb1ac90befa202931c11d9",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_footed_cup_section/sketch": "bb31dc890cb9b2df964cd64b5bc3a53b2d2a943a2326eec09b54229abbeeba96",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_mug_section/sketch": "d93fa9c3901a0743ab88290c486fd6adcf1af390a31a8c98dc6d66e772ffcf22",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_jug_section/sketch": "26e088a700e5e09a12702a6626e2be4873441423f2d3c345281b1e33099d6d7e",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_jar_section/sketch": "b6eb91acae4be818dad68fb3fc2005987269727f33337edd5a1c9bed8b0c77ab",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_necked_jar_section/sketch": "513bbf0ffe34a9895643463f3256d3034f81d881173355e7a192abd9f1676f4a",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_amphora_section/sketch": "d9e01a4e6f00df21baec85c9b507c093d0b86a5b81e9ca484c449c75f2c221b1",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_krater_section/sketch": "83f8e817018df5b5a6a458c11d7196f089740be241effafed0a7df875ee9f622",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_kothon_section/sketch": "ef657385215168fdeb692678dcc96fddd883aca1832e665e7e70532d6c847698",
-  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_lid_section/sketch": "9d956ee86dda96e0a9d09cf15bd53fe7ae598f7fd42bc24c872ab80695515d3f",
-  "test/fixtures/samples/sketched-plate-chamfer.graph.json#/nodes/sk/sketch": "6abdc2c831fe479c7cb37a128bfec0f05b2e0ad2e2280f11e92812a3d2ed4637",
-  "test/fixtures/samples/sketched-plate.graph.json#/nodes/sk/sketch": "461b23ea7fba86dbadd4f3445a68d950b51f0cdc705e192ce51969d7d30b0ded",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/support_dessous/sketch": "13a4d9784864fd794588168dfc86f87390a8874b948b6f5aa39c68072c43008f",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/support_patin_esquisse/sketch": "0398f5c21b7f82fdfc9df58919c3a5f792be01b543e52d7ba1604724e13ff3a3",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/support_montant_esquisse/sketch": "c79f1ecb2fe681a0d31207f517ca40bfde9529e41a40219ff20061172ea09a3c",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/support_lamage_montant_esquisse/sketch": "5490e5878a4c1fe1d9396590f8ca4970f32baeb2f5492eca7c8d39c6f9ba9767",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_cote/sketch": "eb4de2c1cd29ed1c2e85dd9345e525197111cd6e7afaefef873e32a75d63a687",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_dessus/sketch": "13b194c6717202fc05e89940247a20c621b6a908a2caf765dcda7b71025a25c2",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_creux_cote/sketch": "9f03930b3b634ea02d333c72421463462c7d768bfb7b5ea61f9cd4e25fc38cd5",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_creux_dessus/sketch": "820fff5a2c7d40427763b34623eaa24329e5b06e85cb3b22791f4a511b35ad45",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_rail_esquisse/sketch": "e899a728bdaa05f8e24f1ce336bded24d06d82c52b2749ee5068aad9c0af8daa",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_voile_esquisse/sketch": "f9957ffedf1fd763a96cc36b8007b03ce70dde3e09007248f0fe4def2965b14f",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_entree_esquisse/sketch": "519971b7d46b0ddbd15fbdd3acc9cec75f97ef698f9770fb2a4e88d830162693",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_fenetre_esquisse/sketch": "7c336969853e01d52f718ab3f6e3eaabff56d6d43db0c45374c79a2261d6cb02",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_logo_esquisse/sketch": "88ba611c168dac8342584b00bceaec2ac262afb2d2ac239a07892a2d2a3b7bc9",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/attache_section/sketch": "149aea43f8922f880512762ad8c724ba944917e717df2d8629baebbaba0dece4",
-  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/attache_plan/sketch": "61ae7b51f79512dae89dd92cb19b0ed41a47be47e364c2510481209e809ba574"
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_cup_section/sketch": {
+   "input": "448602567ccd101c10bf00c237383f9730ff63b788bcfa2161dedded22331a25",
+   "result": "2658ff601d82b5e9a033abd7b3ae200e1c55b2e29b15bac5b5f42d18588804bd"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_bowl_section/sketch": {
+   "input": "449be29e9ce6f36d4001cb1ec7387524e896cf230eb6d04b58cfc8f9bd96515f",
+   "result": "4be99e2fbecf60204d8e248d080a7e08597907e51488b040bd70e554ea3d7e8e"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_mug_section/sketch": {
+   "input": "cc08b5b72d05a0f657cd5e22c98b29c7d184c1236ccee07e721182fe8bca3819",
+   "result": "6aaac6dd46652ba1963d703ccb6a93bccdf81cc0490ae56520cb8715b2d8f152"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_jug_section/sketch": {
+   "input": "7c8604f11cc186a177ec29f273ce256bc1c4273e177a2afc42777f586a98f0eb",
+   "result": "f11b9872d4d3663bfcb10bf386b902510b6af39c390fae6eb94631f18bdc91ef"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_jar_section/sketch": {
+   "input": "b5a63959e6256fe7c6f9bfd57d0747bfcfbcafe6fd6c898be8861fcdfbc9f31e",
+   "result": "5c41be37f04a669b2ac696101a6b0874cd8a5e26c5e9ac0bc2f9ff1c35143806"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_necked_jar_section/sketch": {
+   "input": "3a18d6131401a0276ac81a1dcde502c86d3e8aa9f95d9ca4dedc5cc35d6657b7",
+   "result": "b66b872c5fd41467d5df2da40a2d2f24d09fc4fc1a69f5fbabf7cb23cef09574"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_amphora_section/sketch": {
+   "input": "8b0ef72d646eed2f80a1f78a9bc6fccb40ea55c8099768217db892c922973234",
+   "result": "4b86e1448d90fcae077fb31102fb26efb3fb8442d73042ed2042e28cabbc8181"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_cup_section/sketch": {
+   "input": "93a9b77f1f0b74a7374642027fa8671fa35d96418c65827dd9f88a15eb750525",
+   "result": "01b4b525e61ae7b279756e90168ef33ccc74068860a07ca8d5418766a2203420"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_bowl_section/sketch": {
+   "input": "1edf7d4cc39f681adb9673f4dd0723996a8b81ec4f213eb0379e76e3581fccd5",
+   "result": "0301be16c9713991b930462d676dd58c318313d2bb56f7e12907dde94d9e59a6"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_mug_section/sketch": {
+   "input": "c778fdb1402b4651a34b27010ce36fac241625aa27d5ed764f65e0dbcd5bdd07",
+   "result": "dc2021c5b644827574d3afa4355b1f662b07dccd12e37f9699b5a5fc05d2c00f"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_jug_section/sketch": {
+   "input": "151ffbec58d524f0d55e2c357747bd8b5bcf65e6b8ac0f1ab7ec8aa77de37b9a",
+   "result": "ae55174a2f7e751beda31dffcf1d078a9cd51804092b9ec578c9b81990d7d3b3"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_jar_section/sketch": {
+   "input": "f569c865555d2b0869de36a33b09b5a661b943b2f93395b8d418db3e06a99307",
+   "result": "886687b10387c28e12f891ae75e31aae972414bdd13059acbd9fe51fa4564f64"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_necked_jar_section/sketch": {
+   "input": "7ee01722edd1bb4ea7dea6603627b0f10e9c6244981ba034e20de681215ab17b",
+   "result": "dad3e2cac902f246beafbdd6b342f8b5073dc3cf25b5b4403c7a5375ee89bc13"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_amphora_section/sketch": {
+   "input": "3109d50cc3435517a0d4482c06d65fb3c3e64c79b7465905e8e1816ca6d83a62",
+   "result": "c5c3a400ccc462dea2c996fdae7690f6d175c658a5871990960168ea88395cc8"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_lid_section/sketch": {
+   "input": "a4e74b04175bfdaf9e2a43527859b18483f5b85fea1cbfb544406e2c3aeb7b03",
+   "result": "842f0c00043bbc141f9af03abe16590ceff9faa178206313440742416641e592"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_cup_section/sketch": {
+   "input": "98597d18cbd452534be19eb539474519bab15bceb5ef850ea012c811d21c334a",
+   "result": "88f3b1078468af982c6f56679d3e8e9547eafa774b0bc0700208edc4de3880bf"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_bowl_section/sketch": {
+   "input": "ac9339ab56b211e05c568d8565b701795fcf8520e782c982cef7b668e7313df5",
+   "result": "9c03d945d9546f9addf5aa6d3f1db88776e09af794f2bf87432deb8f31b709a6"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_footed_cup_section/sketch": {
+   "input": "951887a675a8ffbd083353df1e613dacc878a8b7821047695e17fbd8faaf9d6f",
+   "result": "c7467fb6195f19f2b27cb714ad5bbb458a58052a1d5759523be3386c8a79041b"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_mug_section/sketch": {
+   "input": "1f577f20c8f0d969693dff021a113ccfee856fd657162d313c0eac9666ac7c74",
+   "result": "fffd61e3d47d934354993a68c96a88eabefafe89966f3f58a469d62d8574127e"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_jug_section/sketch": {
+   "input": "a0fcd5b78314bdd090076581a4d1545040ac87e71869d7cb27fdae13f6eae5ca",
+   "result": "19126c52ea75adb621ec3203112a55e0e4e2e768cf9bfdb38499e981f4036c5d"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_jar_section/sketch": {
+   "input": "33a71d835409784a62afe255302d3bee919de3367e26495078bcc0cafd3f2b5a",
+   "result": "16136a1b62b74c6ac506dcd7e3b389145526feec39ef185cdfb156788610e99c"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_necked_jar_section/sketch": {
+   "input": "49e50b54c45f3d8281b4fcae981d973e1e564a290f4b790a8ddba88580af359e",
+   "result": "ca6d41f27a57c275fd568925e2d36c921d86460ebf0ed14f542aa3a17f507138"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_amphora_section/sketch": {
+   "input": "ecb6b3dbe7280af87ec4ba221fbddf012dea027f7ec914aff6810e88641bfd76",
+   "result": "ccb6267ca6d7cc717d77e249cb7a27c620480f54629b43a2194cc96c23608c3a"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_cup_section/sketch": {
+   "input": "24b0e5ba1c501738bd0eb664b99df34e9b2c911b1c045575c605c84e6bc0931d",
+   "result": "442d200be5eec0d57ee14ea9428cbbf8bc4057681b0dc91d0ea6664c5a54be59"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_bowl_section/sketch": {
+   "input": "b01b4b3074be3e5ac0fce8d47d2dafaf06863e13aee6e894c8385cbcd869ec39",
+   "result": "86242d7bf5a0ee33d2545ae8d7cc8d46a7c3c05787c8c11d19c8ba6eb0919f1a"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_mug_section/sketch": {
+   "input": "816fa0af8657ac9c10f455bddeb113cf616e320e4fdeceb236156c8334d68259",
+   "result": "f48d83a1e4297ce152360ef424a0c329b07a0be1b9221b14acb299f3c92610c0"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_jug_section/sketch": {
+   "input": "7f88f267658507e36d96976328e2c8637b46e6465fae546f9c8dc40e7e2951db",
+   "result": "c8e33b1d01953c78ba869b402658e0f9925a76a6699c75b19e81e4fcaeaed0c9"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_jar_section/sketch": {
+   "input": "f485691967706f30769e7754ab36ace49ce6bb0eb6a5d7938cfcafdec3374b01",
+   "result": "3faab57e367e990cb615b1291783de7b9816140475de6b587bf62fb98092b75d"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_necked_jar_section/sketch": {
+   "input": "004457d4542b27172088dbb316044c9ef72be7aa69513414e202ac96980e16ff",
+   "result": "45e9dc5c47a035d6e6333b98a05233500fb5395b1c21709c4429515e7f1c90f0"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_amphora_section/sketch": {
+   "input": "eb2e406f7d13bf5a40b1ab09454cbb75c47580a517f6e092297f8cdc25a3a700",
+   "result": "069c64e6dff2e43a6aa0ce5f56fe180439cdd78aa56eb864120e09f744f305a2"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_lid_section/sketch": {
+   "input": "1456f4dbd3719b56b3e949e87fa0bd847075c509c038cf5d5ca0f072466b9dc6",
+   "result": "fe3ebb328351a67eb24f2c51b8c28f8858f36ef47448c4c23ee3a7fc8f61484e"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_cup_section/sketch": {
+   "input": "c7d34916d3fe578c863ba993719880ab2751e9e52f9d13f0d1d2e60845352d8b",
+   "result": "546b7c2d5af4f6acc208e038c3b830473b0f146bd7965a0a89ab0ed7cff00991"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_bowl_section/sketch": {
+   "input": "92033c874b8297446af72dd661d56717e2d8050a369ffa1bd182397f7f301477",
+   "result": "3f4aa5fd845647d46fd885f132c419a8af258d3cb65f11994edf0562ea1d3a65"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_footed_cup_section/sketch": {
+   "input": "d431c23d92a167e7dae3f8793a9049f621ad4b3c7f92533525fda8b5b66d25d0",
+   "result": "e6a647b44df67089b5385def7d4dd9bd8054a8cd60e0ae05b98a19b3a22aecec"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_mug_section/sketch": {
+   "input": "b830a28eabd288330b1667233b6384338b26b3cfbae955b3c1e59b902f1b284b",
+   "result": "e26f4c18ee8b97aded20f1f8a8652f102319da77b874d34b9dfc4b0e02c1d854"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_jug_section/sketch": {
+   "input": "1cb9f450a4ae96788cfe95e2c1a602f294b91020c6ff0ca901967a4245ac5b1f",
+   "result": "132645184e6d6fa9bd168efd5ce4c9651c0a2a16ad9ccf96a202a7f9772860ad"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_jar_section/sketch": {
+   "input": "9d0909422a4b8e3dd0789a9468cf720af8d58304d03dbf812e938de91d438afd",
+   "result": "2b20c42919a9c9f6c1098e91b780e49959ecf7c65bf99ed1e6263c69d39cf491"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_necked_jar_section/sketch": {
+   "input": "c98320512e8c45dbfe796d5e7b38fe5e6f7c9b17e23c20f94a3fd55208b169f5",
+   "result": "2d075b0186364e140e2853b20699d06cfd2a902d26f7aeca24dd6ed4aff106f2"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_amphora_section/sketch": {
+   "input": "206ced711fde06794327614e15c9bdb0fa334ab268d2784ecfc20652d33f45ff",
+   "result": "a2021c48fea1cdef2d7b508fddd49caa7d98fe6461b4886a0d09c90f5d947172"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_lid_section/sketch": {
+   "input": "760dc3b06195ec94df021c647d59889d94e69b04a6b18b66edd62ce748a64c88",
+   "result": "712cde0e6fec1025185415ad37801e517f205afc06d0b2a6d61415267a97a0e2"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_cup_section/sketch": {
+   "input": "e4506ab91d2ad27f180a5f1d6512706f2ffd953ab42abfc24a0a14ffa5fa5730",
+   "result": "b4ca9975e93f08d14fe6c107b2063df7d85a5ae3dd6a6901df1b38971c792689"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_bowl_section/sketch": {
+   "input": "364fa8b36ac7af8e10701103fd44bc9549890ee9a50d47866f6fb9ac1607bb5e",
+   "result": "36887ff9c7437cd6e316cfc99e89fcf9d24fe483d04a1acf8f666f883ef5a566"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_footed_cup_section/sketch": {
+   "input": "0f7d490e68137a0a31c8d02c2983b36d56f095dd4ed1ea3c46842fbc9774fb09",
+   "result": "9e862368520f1e794b3f4972ccea213ecaade275da562330814ad8d211c768a5"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_mug_section/sketch": {
+   "input": "ccadac4d0abb6d183c4e143dc1f17d2106b03caef63dd2f199aa1f091c7955fa",
+   "result": "23f9d8c5c824b5f287a9f508a4c1c09fe611df296ba2b8f018863002d1f38a21"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_jug_section/sketch": {
+   "input": "69e9109299a8090eb88ff06ed4e51dc84e0919e881cbebbe54ea4510ba9ef5ed",
+   "result": "303abd52d29a038d5d8195d79323f080c6e69b49ddcd4627f0e8603e44d44f16"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_jar_section/sketch": {
+   "input": "6e27e4a96630973c663116261c923814a8a0970ab4a20fb275cb33db60e54d04",
+   "result": "fb6b2d1d97a6c5b8b8c5172b5f758899c92ad253325920d56f8183098eb9a7f1"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_necked_jar_section/sketch": {
+   "input": "2d09f764e6d6da83db913869f6e0c0f6e2b3d92eb241a4b7929f5a78095490f3",
+   "result": "590d696c47d26481fee3986d1db7c917399130fd121a466d08de2bc5c07025ea"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_amphora_section/sketch": {
+   "input": "e19c4c7c30a085bf8620dcd4eca2df2bd492603f171c5ca0d43b6e5014bba42b",
+   "result": "7783b188105fc6e08856e9bba2ea5451301237781b072f737416e882df49ab9d"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_krater_section/sketch": {
+   "input": "81e70ad2bc09daf361c22e4e616c0f6350f5431023a46973d7bf551552ff31d5",
+   "result": "122927a2854679a196d6ce0a700fd50de77a1189aaa3bc11337fedbd4c1ae5f8"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_kothon_section/sketch": {
+   "input": "8de14848e4f034f03b5e2b06e6a7d9596344ccee84d70fa594676869d5d41eb0",
+   "result": "ff0e0e6d1c5d4e0d4d0eda005d1522c20dd07c453516be5abd6cfe17ead2c57a"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_lid_section/sketch": {
+   "input": "e835a18dabe1fd664e5a1ba85a1426b53b436914bb33f6c8201ed3e56fc2c4f3",
+   "result": "f617a4d86eb680fb0642c7b2fdacbbfaf602e451aa2b68f4f376dc86ccab3bd8"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_cup_section/sketch": {
+   "input": "b6df2cf927266555a175d4cb7be39a69d4bdbee86ad62ed39b6851a8237481d7",
+   "result": "9fc54ff5865323d3bc598bb4f0be9ff034b5716975e88ab5c28b7ed1f2592f44"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_bowl_section/sketch": {
+   "input": "e86b30a779d628f56f131044518ec4bd384871135d1f7753ef8db872233026c6",
+   "result": "3085c05e0f9ef0c4126ea98452eeb14a4813105b9ff2911f44c891261801c518"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_footed_cup_section/sketch": {
+   "input": "b7d6c7d5b84ec3bb2778c91793005734f18c7cfd8876713b0609208c3007c79c",
+   "result": "8772f3e98ab42b6c3db13658a9f35460536fdae7dfff22276bf7194f5a4e7c85"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_mug_section/sketch": {
+   "input": "ad0372757c80aaf1fa3d929517d50e1edba56c75302a10b34ffcfd570ac73c28",
+   "result": "5e8a7ffa957f719aa140d3ddd80607aa28a776f23cf0f372f16e5473316a2e3c"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_jug_section/sketch": {
+   "input": "d25f06b240da4b5c1ba4721eb1a8e17e3d6ffc6dec09a4a344fa1d2d396e12a9",
+   "result": "38c82a2321fac900872a7585a562c27884b0df7726883e81344bc4b5d60f8cfb"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_jar_section/sketch": {
+   "input": "1031b621e19e576eed303c5d503b96a2741e6320670d0965c41c05645396c5ea",
+   "result": "ab9e93d7c57c068ac6f4bf94a59e04a1ec855e4f5969d90e973568a762583206"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_necked_jar_section/sketch": {
+   "input": "2b458bd8166bc78d40efbd2567ba9d806af2c96179179158cb19de276f8c0c69",
+   "result": "cccbddf849de4d64739efdb4260b902e26dce5840e6a6fd81e28804a949c2354"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_amphora_section/sketch": {
+   "input": "20af987aa225cfadd4ca544c8fafd60c31354d6617a1e09524a96acf3324bd87",
+   "result": "065687797c1d66b66260de4b69ff3a5c3a91393323b952bb588c535d1b61afe6"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_krater_section/sketch": {
+   "input": "720a69139624a837d3faee0ba533b70db033d2e36d78b97ee4cd2328dd0ffc1f",
+   "result": "45e6ceefccc268250b2a7331f16ed7e467c76a1ec235d8a1f4e7b4a1f432d67a"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_kothon_section/sketch": {
+   "input": "18069ed10c45f004ab81c61bcc3eb8a959d0bea8838f4e585c49c14dbe4a4ba6",
+   "result": "d068ff28c85f7a438e8bc83c632066db953176da75860f0c3a0d3322631c0bed"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/OP_lid_section/sketch": {
+   "input": "604581daeca41d81b6d3ec219aad021ac792bd95d4a0b4a52d2aaf701fe0097c",
+   "result": "7be461de214990794e015a5991dc38e89bcf81c01593227a2422d09928820b0d"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_cup_section/sketch": {
+   "input": "cd596c89b1f5d591f0f6857fb23384f8cdc6259b7753b15599b600c8a0a6760e",
+   "result": "aa197968f43bdc5e68490c41b0f322dac5092699734d4ba444aaba1146c29113"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_bowl_section/sketch": {
+   "input": "fdfba571d121807f81609e5f88caed6825c090b351f774b567cae3aaf057a991",
+   "result": "8e9609b206c6efe0bd8d12d6e30f086c23884197e6fb1ac90befa202931c11d9"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_footed_cup_section/sketch": {
+   "input": "21165304b4feb4e594da77b5b078845ab9593a8b2d4a0cb881f385ca5871e190",
+   "result": "bb31dc890cb9b2df964cd64b5bc3a53b2d2a943a2326eec09b54229abbeeba96"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_mug_section/sketch": {
+   "input": "86473640a92e78f49e5f2661a557fa046d06d9ab478621c32f4eb9eb737c30d8",
+   "result": "d93fa9c3901a0743ab88290c486fd6adcf1af390a31a8c98dc6d66e772ffcf22"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_jug_section/sketch": {
+   "input": "81ef95e7fdaa718bd3ba9aecd03f00f01a9b1a921531c1e52b11f8cabc7379a7",
+   "result": "26e088a700e5e09a12702a6626e2be4873441423f2d3c345281b1e33099d6d7e"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_jar_section/sketch": {
+   "input": "b0d64585f00776c158d41d72bc100898e2e29b61496197b2c29fc55f1f33c2cd",
+   "result": "b6eb91acae4be818dad68fb3fc2005987269727f33337edd5a1c9bed8b0c77ab"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_necked_jar_section/sketch": {
+   "input": "514812bf1e5f49ef80b269375409725e98f7c0c52e3e8e11b5fcb9ce26b5a7ab",
+   "result": "513bbf0ffe34a9895643463f3256d3034f81d881173355e7a192abd9f1676f4a"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_amphora_section/sketch": {
+   "input": "e8fed2bc1f048f595461421713c3209a22722a1af3682b6033233c1adcf4e959",
+   "result": "d9e01a4e6f00df21baec85c9b507c093d0b86a5b81e9ca484c449c75f2c221b1"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_krater_section/sketch": {
+   "input": "6b59d4a6d1da0fd8ec375623eeda829535a6be3ebb2d3204ff69d28d8cfee169",
+   "result": "83f8e817018df5b5a6a458c11d7196f089740be241effafed0a7df875ee9f622"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_kothon_section/sketch": {
+   "input": "5488039da3598d21a31d63612bbf66ea76f3fabcf54c464080ffaf56b43cb617",
+   "result": "ef657385215168fdeb692678dcc96fddd883aca1832e665e7e70532d6c847698"
+  },
+  "editor/samples/ceramics/italy-by-period.graph.json#/nodes/AP_lid_section/sketch": {
+   "input": "8780bdcd2e2f0a63423500bbb1a6263ebd252e676e135ac7ac333c575d0f8ecb",
+   "result": "9d956ee86dda96e0a9d09cf15bd53fe7ae598f7fd42bc24c872ab80695515d3f"
+  },
+  "editor/samples/sketched-plate-chamfer.graph.json#/nodes/sk/sketch": {
+   "input": "476046847b57804ceb648c1848bc1ef71b8cd2fd18e988c629760db8b40be276",
+   "result": "6abdc2c831fe479c7cb37a128bfec0f05b2e0ad2e2280f11e92812a3d2ed4637"
+  },
+  "editor/samples/sketched-plate.graph.json#/nodes/sk/sketch": {
+   "input": "a482be6557124966314928fe46d073aab161acd94e347872c3282dbc5f83fc42",
+   "result": "461b23ea7fba86dbadd4f3445a68d950b51f0cdc705e192ce51969d7d30b0ded"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/support_dessous/sketch": {
+   "input": "bb922e07cf0070ba6be1ad021430d5abe926ed657741e691c8127bd9ec86de77",
+   "result": "13a4d9784864fd794588168dfc86f87390a8874b948b6f5aa39c68072c43008f"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/support_patin_esquisse/sketch": {
+   "input": "d6d08fc8d4aea34ab9fb9944c76bf12093e86bef5627242eba0bd331991398d0",
+   "result": "0398f5c21b7f82fdfc9df58919c3a5f792be01b543e52d7ba1604724e13ff3a3"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/support_montant_esquisse/sketch": {
+   "input": "e309f2eb15c2448d8aec8cb9c9c17e9edaab20aba6409bfd4db6694b5efa7154",
+   "result": "c79f1ecb2fe681a0d31207f517ca40bfde9529e41a40219ff20061172ea09a3c"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/support_lamage_montant_esquisse/sketch": {
+   "input": "b76a33ff7d021d559f215d66e48cc479f9bdba4a875ca4a87c825e39acf105b3",
+   "result": "5490e5878a4c1fe1d9396590f8ca4970f32baeb2f5492eca7c8d39c6f9ba9767"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_cote/sketch": {
+   "input": "c3466c78634524ca20aa65f3edd4af38f4f2124edf51454436a937b280756ae3",
+   "result": "eb4de2c1cd29ed1c2e85dd9345e525197111cd6e7afaefef873e32a75d63a687"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_dessus/sketch": {
+   "input": "a085e0a14b95034457b19e899467a713fd0407408d9b8cb11616ccbc3c53c0e2",
+   "result": "13b194c6717202fc05e89940247a20c621b6a908a2caf765dcda7b71025a25c2"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_creux_cote/sketch": {
+   "input": "4958cf0e2a3794998ff1a7ed6be85521104ff7d8d463b9939fd020f78f961ab6",
+   "result": "9f03930b3b634ea02d333c72421463462c7d768bfb7b5ea61f9cd4e25fc38cd5"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_creux_dessus/sketch": {
+   "input": "b47b4b1e80a755657b24b533131f4252e368f04ed44530a8c63de9dbe1e2b373",
+   "result": "820fff5a2c7d40427763b34623eaa24329e5b06e85cb3b22791f4a511b35ad45"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_rail_esquisse/sketch": {
+   "input": "4d38bb4308b5eb75ac6041009c205721494e56a1ec986b7a01513ad0996d516b",
+   "result": "e899a728bdaa05f8e24f1ce336bded24d06d82c52b2749ee5068aad9c0af8daa"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_voile_esquisse/sketch": {
+   "input": "8b5eb08ea05a167ef60904ffcecfdea766731813e9b025495abb57e33e299b0d",
+   "result": "f9957ffedf1fd763a96cc36b8007b03ce70dde3e09007248f0fe4def2965b14f"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_entree_esquisse/sketch": {
+   "input": "0ce4bb2fbd5c18c5bad838f1ecb763e210e4c06b2793884fd8a4f9e88303b602",
+   "result": "519971b7d46b0ddbd15fbdd3acc9cec75f97ef698f9770fb2a4e88d830162693"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_fenetre_esquisse/sketch": {
+   "input": "c199383ff5634ee3e1452b1e8c219a7d25b15d8ad3f1034f0f5395a5a448bb58",
+   "result": "7c336969853e01d52f718ab3f6e3eaabff56d6d43db0c45374c79a2261d6cb02"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/facade_logo_esquisse/sketch": {
+   "input": "07bc9414f489d2843f2757470f7a2faaf8d538fa339b24d1be6e749be96be592",
+   "result": "88ba611c168dac8342584b00bceaec2ac262afb2d2ac239a07892a2d2a3b7bc9"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/attache_section/sketch": {
+   "input": "e8e4aab87b8433b0d2e5442b49f3087a8649f4b4e8e4ac937e2f947047207800",
+   "result": "149aea43f8922f880512762ad8c724ba944917e717df2d8629baebbaba0dece4"
+  },
+  "editor/samples/support-tv-vivatech.graph.json#/nodes/attache_plan/sketch": {
+   "input": "84b9de25c2687ae2ab4ecb848f6d107bff8cd67894b89cfc1926d5e8bbcf021a",
+   "result": "61ae7b51f79512dae89dd92cb19b0ed41a47be47e364c2510481209e809ba574"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_cup_section/sketch": {
+   "input": "448602567ccd101c10bf00c237383f9730ff63b788bcfa2161dedded22331a25",
+   "result": "2658ff601d82b5e9a033abd7b3ae200e1c55b2e29b15bac5b5f42d18588804bd"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_bowl_section/sketch": {
+   "input": "449be29e9ce6f36d4001cb1ec7387524e896cf230eb6d04b58cfc8f9bd96515f",
+   "result": "4be99e2fbecf60204d8e248d080a7e08597907e51488b040bd70e554ea3d7e8e"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_mug_section/sketch": {
+   "input": "cc08b5b72d05a0f657cd5e22c98b29c7d184c1236ccee07e721182fe8bca3819",
+   "result": "6aaac6dd46652ba1963d703ccb6a93bccdf81cc0490ae56520cb8715b2d8f152"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_jug_section/sketch": {
+   "input": "7c8604f11cc186a177ec29f273ce256bc1c4273e177a2afc42777f586a98f0eb",
+   "result": "f11b9872d4d3663bfcb10bf386b902510b6af39c390fae6eb94631f18bdc91ef"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_jar_section/sketch": {
+   "input": "b5a63959e6256fe7c6f9bfd57d0747bfcfbcafe6fd6c898be8861fcdfbc9f31e",
+   "result": "5c41be37f04a669b2ac696101a6b0874cd8a5e26c5e9ac0bc2f9ff1c35143806"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_necked_jar_section/sketch": {
+   "input": "3a18d6131401a0276ac81a1dcde502c86d3e8aa9f95d9ca4dedc5cc35d6657b7",
+   "result": "b66b872c5fd41467d5df2da40a2d2f24d09fc4fc1a69f5fbabf7cb23cef09574"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EBA_amphora_section/sketch": {
+   "input": "8b0ef72d646eed2f80a1f78a9bc6fccb40ea55c8099768217db892c922973234",
+   "result": "4b86e1448d90fcae077fb31102fb26efb3fb8442d73042ed2042e28cabbc8181"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_cup_section/sketch": {
+   "input": "93a9b77f1f0b74a7374642027fa8671fa35d96418c65827dd9f88a15eb750525",
+   "result": "01b4b525e61ae7b279756e90168ef33ccc74068860a07ca8d5418766a2203420"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_bowl_section/sketch": {
+   "input": "1edf7d4cc39f681adb9673f4dd0723996a8b81ec4f213eb0379e76e3581fccd5",
+   "result": "0301be16c9713991b930462d676dd58c318313d2bb56f7e12907dde94d9e59a6"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_mug_section/sketch": {
+   "input": "c778fdb1402b4651a34b27010ce36fac241625aa27d5ed764f65e0dbcd5bdd07",
+   "result": "dc2021c5b644827574d3afa4355b1f662b07dccd12e37f9699b5a5fc05d2c00f"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_jug_section/sketch": {
+   "input": "151ffbec58d524f0d55e2c357747bd8b5bcf65e6b8ac0f1ab7ec8aa77de37b9a",
+   "result": "ae55174a2f7e751beda31dffcf1d078a9cd51804092b9ec578c9b81990d7d3b3"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_jar_section/sketch": {
+   "input": "f569c865555d2b0869de36a33b09b5a661b943b2f93395b8d418db3e06a99307",
+   "result": "886687b10387c28e12f891ae75e31aae972414bdd13059acbd9fe51fa4564f64"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_necked_jar_section/sketch": {
+   "input": "7ee01722edd1bb4ea7dea6603627b0f10e9c6244981ba034e20de681215ab17b",
+   "result": "dad3e2cac902f246beafbdd6b342f8b5073dc3cf25b5b4403c7a5375ee89bc13"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_amphora_section/sketch": {
+   "input": "3109d50cc3435517a0d4482c06d65fb3c3e64c79b7465905e8e1816ca6d83a62",
+   "result": "c5c3a400ccc462dea2c996fdae7690f6d175c658a5871990960168ea88395cc8"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/MBA_lid_section/sketch": {
+   "input": "a4e74b04175bfdaf9e2a43527859b18483f5b85fea1cbfb544406e2c3aeb7b03",
+   "result": "842f0c00043bbc141f9af03abe16590ceff9faa178206313440742416641e592"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_cup_section/sketch": {
+   "input": "98597d18cbd452534be19eb539474519bab15bceb5ef850ea012c811d21c334a",
+   "result": "88f3b1078468af982c6f56679d3e8e9547eafa774b0bc0700208edc4de3880bf"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_bowl_section/sketch": {
+   "input": "ac9339ab56b211e05c568d8565b701795fcf8520e782c982cef7b668e7313df5",
+   "result": "9c03d945d9546f9addf5aa6d3f1db88776e09af794f2bf87432deb8f31b709a6"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_footed_cup_section/sketch": {
+   "input": "951887a675a8ffbd083353df1e613dacc878a8b7821047695e17fbd8faaf9d6f",
+   "result": "c7467fb6195f19f2b27cb714ad5bbb458a58052a1d5759523be3386c8a79041b"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_mug_section/sketch": {
+   "input": "1f577f20c8f0d969693dff021a113ccfee856fd657162d313c0eac9666ac7c74",
+   "result": "fffd61e3d47d934354993a68c96a88eabefafe89966f3f58a469d62d8574127e"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_jug_section/sketch": {
+   "input": "a0fcd5b78314bdd090076581a4d1545040ac87e71869d7cb27fdae13f6eae5ca",
+   "result": "19126c52ea75adb621ec3203112a55e0e4e2e768cf9bfdb38499e981f4036c5d"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_jar_section/sketch": {
+   "input": "33a71d835409784a62afe255302d3bee919de3367e26495078bcc0cafd3f2b5a",
+   "result": "16136a1b62b74c6ac506dcd7e3b389145526feec39ef185cdfb156788610e99c"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_necked_jar_section/sketch": {
+   "input": "49e50b54c45f3d8281b4fcae981d973e1e564a290f4b790a8ddba88580af359e",
+   "result": "ca6d41f27a57c275fd568925e2d36c921d86460ebf0ed14f542aa3a17f507138"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/RBA_amphora_section/sketch": {
+   "input": "ecb6b3dbe7280af87ec4ba221fbddf012dea027f7ec914aff6810e88641bfd76",
+   "result": "ccb6267ca6d7cc717d77e249cb7a27c620480f54629b43a2194cc96c23608c3a"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_cup_section/sketch": {
+   "input": "24b0e5ba1c501738bd0eb664b99df34e9b2c911b1c045575c605c84e6bc0931d",
+   "result": "442d200be5eec0d57ee14ea9428cbbf8bc4057681b0dc91d0ea6664c5a54be59"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_bowl_section/sketch": {
+   "input": "b01b4b3074be3e5ac0fce8d47d2dafaf06863e13aee6e894c8385cbcd869ec39",
+   "result": "86242d7bf5a0ee33d2545ae8d7cc8d46a7c3c05787c8c11d19c8ba6eb0919f1a"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_mug_section/sketch": {
+   "input": "816fa0af8657ac9c10f455bddeb113cf616e320e4fdeceb236156c8334d68259",
+   "result": "f48d83a1e4297ce152360ef424a0c329b07a0be1b9221b14acb299f3c92610c0"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_jug_section/sketch": {
+   "input": "7f88f267658507e36d96976328e2c8637b46e6465fae546f9c8dc40e7e2951db",
+   "result": "c8e33b1d01953c78ba869b402658e0f9925a76a6699c75b19e81e4fcaeaed0c9"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_jar_section/sketch": {
+   "input": "f485691967706f30769e7754ab36ace49ce6bb0eb6a5d7938cfcafdec3374b01",
+   "result": "3faab57e367e990cb615b1291783de7b9816140475de6b587bf62fb98092b75d"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_necked_jar_section/sketch": {
+   "input": "004457d4542b27172088dbb316044c9ef72be7aa69513414e202ac96980e16ff",
+   "result": "45e9dc5c47a035d6e6333b98a05233500fb5395b1c21709c4429515e7f1c90f0"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_amphora_section/sketch": {
+   "input": "eb2e406f7d13bf5a40b1ab09454cbb75c47580a517f6e092297f8cdc25a3a700",
+   "result": "069c64e6dff2e43a6aa0ce5f56fe180439cdd78aa56eb864120e09f744f305a2"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/FBA_lid_section/sketch": {
+   "input": "1456f4dbd3719b56b3e949e87fa0bd847075c509c038cf5d5ca0f072466b9dc6",
+   "result": "fe3ebb328351a67eb24f2c51b8c28f8858f36ef47448c4c23ee3a7fc8f61484e"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_cup_section/sketch": {
+   "input": "c7d34916d3fe578c863ba993719880ab2751e9e52f9d13f0d1d2e60845352d8b",
+   "result": "546b7c2d5af4f6acc208e038c3b830473b0f146bd7965a0a89ab0ed7cff00991"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_bowl_section/sketch": {
+   "input": "92033c874b8297446af72dd661d56717e2d8050a369ffa1bd182397f7f301477",
+   "result": "3f4aa5fd845647d46fd885f132c419a8af258d3cb65f11994edf0562ea1d3a65"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_footed_cup_section/sketch": {
+   "input": "d431c23d92a167e7dae3f8793a9049f621ad4b3c7f92533525fda8b5b66d25d0",
+   "result": "e6a647b44df67089b5385def7d4dd9bd8054a8cd60e0ae05b98a19b3a22aecec"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_mug_section/sketch": {
+   "input": "b830a28eabd288330b1667233b6384338b26b3cfbae955b3c1e59b902f1b284b",
+   "result": "e26f4c18ee8b97aded20f1f8a8652f102319da77b874d34b9dfc4b0e02c1d854"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_jug_section/sketch": {
+   "input": "1cb9f450a4ae96788cfe95e2c1a602f294b91020c6ff0ca901967a4245ac5b1f",
+   "result": "132645184e6d6fa9bd168efd5ce4c9651c0a2a16ad9ccf96a202a7f9772860ad"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_jar_section/sketch": {
+   "input": "9d0909422a4b8e3dd0789a9468cf720af8d58304d03dbf812e938de91d438afd",
+   "result": "2b20c42919a9c9f6c1098e91b780e49959ecf7c65bf99ed1e6263c69d39cf491"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_necked_jar_section/sketch": {
+   "input": "c98320512e8c45dbfe796d5e7b38fe5e6f7c9b17e23c20f94a3fd55208b169f5",
+   "result": "2d075b0186364e140e2853b20699d06cfd2a902d26f7aeca24dd6ed4aff106f2"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_amphora_section/sketch": {
+   "input": "206ced711fde06794327614e15c9bdb0fa334ab268d2784ecfc20652d33f45ff",
+   "result": "a2021c48fea1cdef2d7b508fddd49caa7d98fe6461b4886a0d09c90f5d947172"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA1_lid_section/sketch": {
+   "input": "760dc3b06195ec94df021c647d59889d94e69b04a6b18b66edd62ce748a64c88",
+   "result": "712cde0e6fec1025185415ad37801e517f205afc06d0b2a6d61415267a97a0e2"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_cup_section/sketch": {
+   "input": "e4506ab91d2ad27f180a5f1d6512706f2ffd953ab42abfc24a0a14ffa5fa5730",
+   "result": "b4ca9975e93f08d14fe6c107b2063df7d85a5ae3dd6a6901df1b38971c792689"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_bowl_section/sketch": {
+   "input": "364fa8b36ac7af8e10701103fd44bc9549890ee9a50d47866f6fb9ac1607bb5e",
+   "result": "36887ff9c7437cd6e316cfc99e89fcf9d24fe483d04a1acf8f666f883ef5a566"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_footed_cup_section/sketch": {
+   "input": "0f7d490e68137a0a31c8d02c2983b36d56f095dd4ed1ea3c46842fbc9774fb09",
+   "result": "9e862368520f1e794b3f4972ccea213ecaade275da562330814ad8d211c768a5"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_mug_section/sketch": {
+   "input": "ccadac4d0abb6d183c4e143dc1f17d2106b03caef63dd2f199aa1f091c7955fa",
+   "result": "23f9d8c5c824b5f287a9f508a4c1c09fe611df296ba2b8f018863002d1f38a21"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_jug_section/sketch": {
+   "input": "69e9109299a8090eb88ff06ed4e51dc84e0919e881cbebbe54ea4510ba9ef5ed",
+   "result": "303abd52d29a038d5d8195d79323f080c6e69b49ddcd4627f0e8603e44d44f16"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_jar_section/sketch": {
+   "input": "6e27e4a96630973c663116261c923814a8a0970ab4a20fb275cb33db60e54d04",
+   "result": "fb6b2d1d97a6c5b8b8c5172b5f758899c92ad253325920d56f8183098eb9a7f1"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_necked_jar_section/sketch": {
+   "input": "2d09f764e6d6da83db913869f6e0c0f6e2b3d92eb241a4b7929f5a78095490f3",
+   "result": "590d696c47d26481fee3986d1db7c917399130fd121a466d08de2bc5c07025ea"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_amphora_section/sketch": {
+   "input": "e19c4c7c30a085bf8620dcd4eca2df2bd492603f171c5ca0d43b6e5014bba42b",
+   "result": "7783b188105fc6e08856e9bba2ea5451301237781b072f737416e882df49ab9d"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_krater_section/sketch": {
+   "input": "81e70ad2bc09daf361c22e4e616c0f6350f5431023a46973d7bf551552ff31d5",
+   "result": "122927a2854679a196d6ce0a700fd50de77a1189aaa3bc11337fedbd4c1ae5f8"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_kothon_section/sketch": {
+   "input": "8de14848e4f034f03b5e2b06e6a7d9596344ccee84d70fa594676869d5d41eb0",
+   "result": "ff0e0e6d1c5d4e0d4d0eda005d1522c20dd07c453516be5abd6cfe17ead2c57a"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/EIA2_lid_section/sketch": {
+   "input": "e835a18dabe1fd664e5a1ba85a1426b53b436914bb33f6c8201ed3e56fc2c4f3",
+   "result": "f617a4d86eb680fb0642c7b2fdacbbfaf602e451aa2b68f4f376dc86ccab3bd8"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_cup_section/sketch": {
+   "input": "b6df2cf927266555a175d4cb7be39a69d4bdbee86ad62ed39b6851a8237481d7",
+   "result": "9fc54ff5865323d3bc598bb4f0be9ff034b5716975e88ab5c28b7ed1f2592f44"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_bowl_section/sketch": {
+   "input": "e86b30a779d628f56f131044518ec4bd384871135d1f7753ef8db872233026c6",
+   "result": "3085c05e0f9ef0c4126ea98452eeb14a4813105b9ff2911f44c891261801c518"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_footed_cup_section/sketch": {
+   "input": "b7d6c7d5b84ec3bb2778c91793005734f18c7cfd8876713b0609208c3007c79c",
+   "result": "8772f3e98ab42b6c3db13658a9f35460536fdae7dfff22276bf7194f5a4e7c85"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_mug_section/sketch": {
+   "input": "ad0372757c80aaf1fa3d929517d50e1edba56c75302a10b34ffcfd570ac73c28",
+   "result": "5e8a7ffa957f719aa140d3ddd80607aa28a776f23cf0f372f16e5473316a2e3c"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_jug_section/sketch": {
+   "input": "d25f06b240da4b5c1ba4721eb1a8e17e3d6ffc6dec09a4a344fa1d2d396e12a9",
+   "result": "38c82a2321fac900872a7585a562c27884b0df7726883e81344bc4b5d60f8cfb"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_jar_section/sketch": {
+   "input": "1031b621e19e576eed303c5d503b96a2741e6320670d0965c41c05645396c5ea",
+   "result": "ab9e93d7c57c068ac6f4bf94a59e04a1ec855e4f5969d90e973568a762583206"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_necked_jar_section/sketch": {
+   "input": "2b458bd8166bc78d40efbd2567ba9d806af2c96179179158cb19de276f8c0c69",
+   "result": "cccbddf849de4d64739efdb4260b902e26dce5840e6a6fd81e28804a949c2354"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_amphora_section/sketch": {
+   "input": "20af987aa225cfadd4ca544c8fafd60c31354d6617a1e09524a96acf3324bd87",
+   "result": "065687797c1d66b66260de4b69ff3a5c3a91393323b952bb588c535d1b61afe6"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_krater_section/sketch": {
+   "input": "720a69139624a837d3faee0ba533b70db033d2e36d78b97ee4cd2328dd0ffc1f",
+   "result": "45e6ceefccc268250b2a7331f16ed7e467c76a1ec235d8a1f4e7b4a1f432d67a"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_kothon_section/sketch": {
+   "input": "18069ed10c45f004ab81c61bcc3eb8a959d0bea8838f4e585c49c14dbe4a4ba6",
+   "result": "d068ff28c85f7a438e8bc83c632066db953176da75860f0c3a0d3322631c0bed"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/OP_lid_section/sketch": {
+   "input": "604581daeca41d81b6d3ec219aad021ac792bd95d4a0b4a52d2aaf701fe0097c",
+   "result": "7be461de214990794e015a5991dc38e89bcf81c01593227a2422d09928820b0d"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_cup_section/sketch": {
+   "input": "cd596c89b1f5d591f0f6857fb23384f8cdc6259b7753b15599b600c8a0a6760e",
+   "result": "aa197968f43bdc5e68490c41b0f322dac5092699734d4ba444aaba1146c29113"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_bowl_section/sketch": {
+   "input": "fdfba571d121807f81609e5f88caed6825c090b351f774b567cae3aaf057a991",
+   "result": "8e9609b206c6efe0bd8d12d6e30f086c23884197e6fb1ac90befa202931c11d9"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_footed_cup_section/sketch": {
+   "input": "21165304b4feb4e594da77b5b078845ab9593a8b2d4a0cb881f385ca5871e190",
+   "result": "bb31dc890cb9b2df964cd64b5bc3a53b2d2a943a2326eec09b54229abbeeba96"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_mug_section/sketch": {
+   "input": "86473640a92e78f49e5f2661a557fa046d06d9ab478621c32f4eb9eb737c30d8",
+   "result": "d93fa9c3901a0743ab88290c486fd6adcf1af390a31a8c98dc6d66e772ffcf22"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_jug_section/sketch": {
+   "input": "81ef95e7fdaa718bd3ba9aecd03f00f01a9b1a921531c1e52b11f8cabc7379a7",
+   "result": "26e088a700e5e09a12702a6626e2be4873441423f2d3c345281b1e33099d6d7e"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_jar_section/sketch": {
+   "input": "b0d64585f00776c158d41d72bc100898e2e29b61496197b2c29fc55f1f33c2cd",
+   "result": "b6eb91acae4be818dad68fb3fc2005987269727f33337edd5a1c9bed8b0c77ab"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_necked_jar_section/sketch": {
+   "input": "514812bf1e5f49ef80b269375409725e98f7c0c52e3e8e11b5fcb9ce26b5a7ab",
+   "result": "513bbf0ffe34a9895643463f3256d3034f81d881173355e7a192abd9f1676f4a"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_amphora_section/sketch": {
+   "input": "e8fed2bc1f048f595461421713c3209a22722a1af3682b6033233c1adcf4e959",
+   "result": "d9e01a4e6f00df21baec85c9b507c093d0b86a5b81e9ca484c449c75f2c221b1"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_krater_section/sketch": {
+   "input": "6b59d4a6d1da0fd8ec375623eeda829535a6be3ebb2d3204ff69d28d8cfee169",
+   "result": "83f8e817018df5b5a6a458c11d7196f089740be241effafed0a7df875ee9f622"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_kothon_section/sketch": {
+   "input": "5488039da3598d21a31d63612bbf66ea76f3fabcf54c464080ffaf56b43cb617",
+   "result": "ef657385215168fdeb692678dcc96fddd883aca1832e665e7e70532d6c847698"
+  },
+  "test/fixtures/samples/ceramics/italy-by-period.graph.json#/nodes/AP_lid_section/sketch": {
+   "input": "8780bdcd2e2f0a63423500bbb1a6263ebd252e676e135ac7ac333c575d0f8ecb",
+   "result": "9d956ee86dda96e0a9d09cf15bd53fe7ae598f7fd42bc24c872ab80695515d3f"
+  },
+  "test/fixtures/samples/sketched-plate-chamfer.graph.json#/nodes/sk/sketch": {
+   "input": "476046847b57804ceb648c1848bc1ef71b8cd2fd18e988c629760db8b40be276",
+   "result": "6abdc2c831fe479c7cb37a128bfec0f05b2e0ad2e2280f11e92812a3d2ed4637"
+  },
+  "test/fixtures/samples/sketched-plate.graph.json#/nodes/sk/sketch": {
+   "input": "a482be6557124966314928fe46d073aab161acd94e347872c3282dbc5f83fc42",
+   "result": "461b23ea7fba86dbadd4f3445a68d950b51f0cdc705e192ce51969d7d30b0ded"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/support_dessous/sketch": {
+   "input": "bb922e07cf0070ba6be1ad021430d5abe926ed657741e691c8127bd9ec86de77",
+   "result": "13a4d9784864fd794588168dfc86f87390a8874b948b6f5aa39c68072c43008f"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/support_patin_esquisse/sketch": {
+   "input": "d6d08fc8d4aea34ab9fb9944c76bf12093e86bef5627242eba0bd331991398d0",
+   "result": "0398f5c21b7f82fdfc9df58919c3a5f792be01b543e52d7ba1604724e13ff3a3"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/support_montant_esquisse/sketch": {
+   "input": "e309f2eb15c2448d8aec8cb9c9c17e9edaab20aba6409bfd4db6694b5efa7154",
+   "result": "c79f1ecb2fe681a0d31207f517ca40bfde9529e41a40219ff20061172ea09a3c"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/support_lamage_montant_esquisse/sketch": {
+   "input": "b76a33ff7d021d559f215d66e48cc479f9bdba4a875ca4a87c825e39acf105b3",
+   "result": "5490e5878a4c1fe1d9396590f8ca4970f32baeb2f5492eca7c8d39c6f9ba9767"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_cote/sketch": {
+   "input": "c3466c78634524ca20aa65f3edd4af38f4f2124edf51454436a937b280756ae3",
+   "result": "eb4de2c1cd29ed1c2e85dd9345e525197111cd6e7afaefef873e32a75d63a687"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_dessus/sketch": {
+   "input": "a085e0a14b95034457b19e899467a713fd0407408d9b8cb11616ccbc3c53c0e2",
+   "result": "13b194c6717202fc05e89940247a20c621b6a908a2caf765dcda7b71025a25c2"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_creux_cote/sketch": {
+   "input": "4958cf0e2a3794998ff1a7ed6be85521104ff7d8d463b9939fd020f78f961ab6",
+   "result": "9f03930b3b634ea02d333c72421463462c7d768bfb7b5ea61f9cd4e25fc38cd5"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_creux_dessus/sketch": {
+   "input": "b47b4b1e80a755657b24b533131f4252e368f04ed44530a8c63de9dbe1e2b373",
+   "result": "820fff5a2c7d40427763b34623eaa24329e5b06e85cb3b22791f4a511b35ad45"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_rail_esquisse/sketch": {
+   "input": "4d38bb4308b5eb75ac6041009c205721494e56a1ec986b7a01513ad0996d516b",
+   "result": "e899a728bdaa05f8e24f1ce336bded24d06d82c52b2749ee5068aad9c0af8daa"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_voile_esquisse/sketch": {
+   "input": "8b5eb08ea05a167ef60904ffcecfdea766731813e9b025495abb57e33e299b0d",
+   "result": "f9957ffedf1fd763a96cc36b8007b03ce70dde3e09007248f0fe4def2965b14f"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_entree_esquisse/sketch": {
+   "input": "0ce4bb2fbd5c18c5bad838f1ecb763e210e4c06b2793884fd8a4f9e88303b602",
+   "result": "519971b7d46b0ddbd15fbdd3acc9cec75f97ef698f9770fb2a4e88d830162693"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_fenetre_esquisse/sketch": {
+   "input": "c199383ff5634ee3e1452b1e8c219a7d25b15d8ad3f1034f0f5395a5a448bb58",
+   "result": "7c336969853e01d52f718ab3f6e3eaabff56d6d43db0c45374c79a2261d6cb02"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/facade_logo_esquisse/sketch": {
+   "input": "07bc9414f489d2843f2757470f7a2faaf8d538fa339b24d1be6e749be96be592",
+   "result": "88ba611c168dac8342584b00bceaec2ac262afb2d2ac239a07892a2d2a3b7bc9"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/attache_section/sketch": {
+   "input": "e8e4aab87b8433b0d2e5442b49f3087a8649f4b4e8e4ac937e2f947047207800",
+   "result": "149aea43f8922f880512762ad8c724ba944917e717df2d8629baebbaba0dece4"
+  },
+  "test/fixtures/support-tv/support-tv-vivatech.graph.json#/nodes/attache_plan/sketch": {
+   "input": "84b9de25c2687ae2ab4ecb848f6d107bff8cd67894b89cfc1926d5e8bbcf021a",
+   "result": "61ae7b51f79512dae89dd92cb19b0ed41a47be47e364c2510481209e809ba574"
+  }
  }
 }

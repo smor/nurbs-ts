@@ -37,4 +37,7 @@ function hashOf(solve, doc) {
 	return crypto.createHash('sha256').update(text).digest('hex');
 }
 
-module.exports = { sketches : sketches, hashOf : hashOf, ROOT : ROOT };
+/** A hash of a sketch document itself (its JSON): a record whose input changed is not compared. */
+function inputOf(doc) { return crypto.createHash('sha256').update(JSON.stringify(doc)).digest('hex'); }
+
+module.exports = { sketches : sketches, hashOf : hashOf, inputOf : inputOf, ROOT : ROOT };
