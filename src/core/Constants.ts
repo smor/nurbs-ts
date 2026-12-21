@@ -222,5 +222,13 @@ export const SUPPORT_T_TOL = 1e-10;
  */
 export const RAY_ISLAND_PAD = 1e-3, RAY_ISLAND_PAD_REL = 1e-6;
 
+/**
+ * How far a leaf's box is grown for culling (`RayPlans.plan`, #650 slice 7b), as a share of the box's diagonal: a shape's
+ * crossings may lie a hair past its faces by its own tolerance (`RAY_RIM`, 1e-5 of the shape's size: a cylinder's rim, a
+ * prism's corner, an extrusion's height), and ten times that keeps every one of them inside the box. The box is also
+ * grown by the islands' pad (`RAY_ISLAND_PAD`, `RAY_ISLAND_PAD_REL`), for float32's step at its coordinates.
+ */
+export const RAY_CULL_PAD_REL = 1e-4;
+
 /** The width of the texture a plan's numbers are read from when they pass the uniforms (`RayPlan.texture`), in texels. */
 export const RAY_DATA_WIDTH = 1024;

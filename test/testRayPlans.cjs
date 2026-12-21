@@ -427,3 +427,148 @@ describe('a tube\'s march reaches the wall near its rail\'s end (#650)', functio
 		off.should.eql([], 'rays whose wall crossing was missed or misplaced');
 	});
 });
+
+// Slice 7b of #650: the shader skips a leaf whose box the ray's line misses, and takes a point outside a leaf's box as out
+// of it (RayPlan.boxAt). That changes no picture only if no leaf ever gives a crossing, or takes a point in, outside the box
+// the plan carries for it. Held here on the twin, in float64 from the plan's float32 numbers, on every kind of leaf the
+// samples and the catalogue draw; the shader's own float32 is held by testRayDraw.cjs, the pictures with the levers
+// against the reference plan's, byte for byte.
+describe('a leaf the rays skip has nothing to give them (#650, slice 7b)', function () {
+	this.timeout(budget(300000));
+
+	var primitive = function (shape) { return { version : 1, features : { p : { type : 'primitive', shape : shape } }, output : 'p' }; };
+	var TV = 'editor/samples/support-tv-vivatech.graph.json', FLYWHEEL = 'test/fixtures/507/A-pin-overhanging-window.graph.json', WINDOWS = 'test/fixtures/507/D-six-windows.graph.json';
+	var CULLED = [
+		{ name : 'the TV stand\'s assemblage', file : TV, output : 'assemblage' }, { name : 'the TV stand\'s façade', file : TV, output : 'facade' },
+		{ name : 'the TV stand\'s support', file : TV, output : 'support' }, { name : 'the TV stand\'s clip', file : TV, output : 'attache' },
+		{ name : 'the 507 flywheel', file : FLYWHEEL, output : 'flywheel' }, { name : 'the 507 wheel', file : FLYWHEEL, output : 'wheel' },
+		{ name : 'six windows, union-of-6', file : WINDOWS, output : 'union-of-6' }, { name : 'six windows, one-by-one-6', file : WINDOWS, output : 'one-by-one-6' },
+		{ name : 'the wall bracket', file : BRACKET }, { name : 'the batten bracket at rw2', file : HOLES, output : 'rw2' },
+		{ name : 'the vine column', file : 'editor/samples/vine-column.graph.json', slow : true }, { name : 'the fern sprout', file : 'editor/samples/fern-sprout.graph.json', slow : true },
+		// one leaf alone carries no box (nothing to skip): each kind is put beside a far box, so that its plan carries one
+		{ name : 'the pottery\'s krater (a revolution)', file : 'editor/samples/ceramics/italy-by-period.graph.json', output : 'EIA2_krater', beside : true, slow : true },
+		{ name : 'the helix tube (a pipe)', file : 'editor/samples/helix-frames.graph.json', output : 'tube', beside : true, slow : true },
+		{ name : 'the sketched plate (an extrusion)', file : 'editor/samples/sketched-plate.graph.json', beside : true },
+		{ name : 'the catalogue\'s snub cube (a polyhedron)', doc : primitive('snubCube'), beside : true },
+		{ name : 'the catalogue\'s rounded polygon prism', doc : primitive('rounded polygon prism'), beside : true },
+		{ name : 'the catalogue\'s star pyramid', doc : primitive('star pyramid'), beside : true },
+		{ name : 'the catalogue\'s torus', doc : primitive('torus'), beside : true },
+		{ name : 'the catalogue\'s egg', doc : primitive('egg'), beside : true },
+	];
+	var treeOf = function (c) {
+		var t = new lib.Graph().previewTree(c.doc || fixture(c.file), c.output == null ? {} : { output : c.output });
+		if (!c.beside) return t;
+		var far = { name : 'far', shape : { kind : 'box', min : [5000, 5000, 5000], max : [5001, 5001, 5001] }, matrix : lib.Canonical.IDENTITY };
+		return { leaves : t.leaves.concat([ far ]), form : { op : 'union', of : [ t.form, t.leaves.length ] }, parameters : t.parameters };
+	};
+	var RAYS = 2000;
+
+	CULLED.forEach(function (c, ci) {
+		it('on ' + c.name + ', every crossing a leaf gives and every point it takes in lie in the box its plan carries for it, along ' + RAYS + ' rays' + (c.slow ? ' @slow' : ''), function () {
+			var tree = treeOf(c), plan = lib.RayPlans.plan(tree, { maxVectors : 1e6 });
+			should(plan.unsupported).equal(undefined);
+			plan.boxAt.should.be.a.Number();
+			var n = plan.kinds.length, v = plan.values;
+			var boxOf = function (j) { var b = 4 * (plan.boxAt + 2 * j); return { min : [v[b], v[b + 1], v[b + 2]], max : [v[b + 4], v[b + 5], v[b + 6]] }; };
+			var boxes = []; for (var j = 0; j < n; j++) boxes.push(boxOf(j));
+			var holds = function (b, p) { return [0, 1, 2].every(function (i) { return p[i] >= b.min[i] && p[i] <= b.max[i]; }); };
+			// whether the ray's line meets a box (the shader's rayLeafMet, in float64)
+			var met = function (b, o, d) {
+				var a = -Infinity, e = Infinity;
+				for (var i = 0; i < 3; i++) { if (!(Math.abs(d[i]) > 1e-20)) continue; var t0 = (b.min[i] - o[i]) / d[i], t1 = (b.max[i] - o[i]) / d[i]; a = Math.max(a, Math.min(t0, t1)); e = Math.min(e, Math.max(t0, t1)); }
+				return a <= e;
+			};
+			// a leaf's membership at a model point, from the plan's own numbers (the shader's rayMember without its box)
+			var member = function (j, p) {
+				var r = function (i, k) { return plan.rows[12 * j + 4 * i + k]; };
+				var q = [0, 1, 2].map(function (i) { return r(i, 0) * p[0] + r(i, 1) * p[1] + r(i, 2) * p[2] + r(i, 3); });
+				return lib.Canonical.insidePacked(plan.kinds[j], v, 4 * plan.offsets[j], q);
+			};
+			// the part's box: the union of the leaves' boxes but the far one
+			var part = boxes.slice(0, c.beside ? n - 1 : n).reduce(function (a, b) { return { min : [0, 1, 2].map(function (i) { return Math.min(a.min[i], b.min[i]); }), max : [0, 1, 2].map(function (i) { return Math.max(a.max[i], b.max[i]); }) }; });
+			var crossings = 0, points = 0, inside = 0, pairs = 0, skipped = 0, outside = [];
+			for (var k = 0; k < RAYS; k++) {
+				var ray = rayOf(part, 700 + ci, k), o = ray.from, d = ray.d;
+				var at = function (t) { return [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]]; };
+				for (j = 0; j < n; j++) { pairs++; if (!met(boxes[j], o, d)) skipped++; }
+				var xs = lib.RayPlans.crossings(plan, o, d), ts = [0];
+				xs.forEach(function (x) {
+					crossings++;
+					if (!holds(boxes[x.leaf], at(x.t))) outside.push('crossing of leaf ' + x.leaf + ' at t ' + x.t);
+					ts.push(x.t);
+				});
+				// every point the shader may judge: between crossings, before the first, past the last, and 16 more along the ray
+				var far = ts[ts.length - 1] + 1, samples = [];
+				for (var i = 1; i < ts.length; i++) samples.push(0.5 * (ts[i - 1] + ts[i]));
+				samples.push(far);
+				for (i = 0; i < 16; i++) samples.push(far * jitter(900 + ci, k, i));
+				samples.forEach(function (t) {
+					var p = at(t);
+					for (j = 0; j < n; j++) {
+						points++;
+						if (!member(j, p)) continue;
+						inside++;
+						if (!holds(boxes[j], p)) outside.push('point in leaf ' + j + ' at t ' + t);
+					}
+				});
+			}
+			console.log('      ' + c.name + ': ' + n + ' leaves; ' + crossings + ' crossings and ' + inside + ' of ' + points + ' points in a leaf, all in its box; ' + skipped + ' of ' + pairs + ' leaf and ray pairs skipped (' + (100 * skipped / pairs).toFixed(0) + ' %)');
+			outside.length.should.equal(0, outside.slice(0, 5).join('; '));
+			crossings.should.be.above(RAYS / 2);
+			inside.should.be.above(RAYS / 4);
+		});
+	});
+
+	it('a plan carries each leaf\'s placed control-point box, grown by RAY_CULL_PAD_REL of its diagonal; one leaf, the reference plan and boxes past the uniforms carry none, and the last is not refused', function () {
+		var box = function (i) { return { name : 'b' + i, shape : { kind : 'box', min : [i, 0, 0], max : [i + 0.5, 1, 1] }, matrix : lib.Canonical.IDENTITY }; };
+		var row = { leaves : [], form : { op : 'union', of : [] }, parameters : {} };
+		for (var i = 0; i < 20; i++) { row.leaves.push(box(i)); row.form.of.push(i); }
+		// 20 boxes: 60 vec4 of rows, 40 of values and 40 of culling boxes
+		var culled = lib.RayPlans.plan(row, { maxVectors : 140 });
+		culled.boxAt.should.equal(40);
+		culled.key.should.match(/ cull$/);
+		// (the faster program culls; the first, drawn while it compiles, is the reference program)
+		culled.fast.should.match(/if \(!rayLeafMet\( j, o, d \)\) return;/);
+		culled.fast.should.match(/if \(!rayLeafHolds\( j, p \)\) return false;/);
+		culled.glsl.should.not.match(/rayLeafMet|rayLeafHolds/);
+		// leaf 3's box: [3, 3.5] x [0, 1] x [0, 1], its diagonal 1.5, grown by 1.5e-4 + 1e-3 + 3.5e-6
+		var pad = 1e-4 * 1.5 + 1e-3 + 1e-6 * 3.5, b = 4 * (40 + 2 * 3), v = culled.values;
+		[v[b], v[b + 1], v[b + 2], v[b + 4], v[b + 5], v[b + 6]].forEach(function (x, k) { x.should.be.approximately([3, 0, 0, 3.5, 1, 1][k] + (k < 3 ? -pad : pad), 1e-6); });
+		// at the limit without them: the same plan, not culled, not refused
+		var tight = lib.RayPlans.plan(row, { maxVectors : 100 });
+		should(tight.unsupported).equal(undefined);
+		should(tight.boxAt).equal(undefined);
+		tight.glsl.should.not.match(/rayLeafMet/);
+		should(tight.fast).equal(undefined, 'boxes alone, nothing culled: no faster program');
+		tight.values.length.should.equal(4 * 40);
+		var ref = lib.RayPlans.plan(row, { maxVectors : 140, reference : true });
+		should(ref.boxAt).equal(undefined);
+		ref.key.should.match(/ reference$/);
+		var one = lib.RayPlans.plan({ leaves : [ box(0) ], form : 0, parameters : {} });
+		should(one.boxAt).equal(undefined);
+		one.glsl.should.not.match(/rayLeafMet/);
+		should(one.fast).equal(undefined);
+	});
+
+	it('the plan\'s first program is the reference program; its faster one culls and calls the solver written for each degree, 3 for a region and 6 for a revolution; the reference plan has no faster one @slow', function () {
+		var krater = new lib.Graph().previewTree(fixture('editor/samples/ceramics/italy-by-period.graph.json'), { output : 'EIA2_krater' });
+		var plan = lib.RayPlans.plan(krater, { maxVectors : 1e6 }), ref = lib.RayPlans.plan(krater, { maxVectors : 1e6, reference : true });
+		plan.glsl.should.match(/raySolve\( 3, /);
+		plan.glsl.should.match(/raySolve\( 6, /);
+		plan.glsl.should.not.match(/raySolve3|raySolve6/);
+		plan.fast.should.match(/int raySolve3\( float p0, float p1 \)/);
+		plan.fast.should.match(/int raySolve6\( float p0, float p1 \)/);
+		plan.fast.should.not.match(/raySolve\( [36], /);
+		// the first program is the reference program: the same text but for the length of the values' array, which holds
+		// the culling boxes too
+		var sized = function (g) { return g.replace(/uniform vec4 uPreviewValues\[\d+\];/, ''); };
+		sized(plan.glsl).should.equal(sized(ref.glsl));
+		ref.glsl.should.not.match(/raySolve3|raySolve6/);
+		should(ref.fast).equal(undefined);
+		// (a part of boxes and cylinders solves no polynomial: its faster program only culls)
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(fixture(BRACKET)), { maxVectors : 1e6 });
+		bracket.fast.should.match(/rayLeafMet/);
+		bracket.fast.should.not.match(/raySolve[36]/);
+		(function () { lib.RayRoots.glslFor(7); }).should.throw(/degree 7/);
+	});
+});
