@@ -5,7 +5,7 @@ Built on 2026-12-20, in stacked branches: 03-01, 03-02 (revolutions), 03-02b (th
 
 | Plan | Branch | Commits | What |
 |---|---|---|---|
-| 03-01 | `claude/650-all-shapes` (on `claude/650-rays-adapter`) | eab85018, 6fcc505f (merge of slice 2's first CodeRabbit fixes), f3274832, 2cf47b7b, d297a35c (merge of slice 2's second pass, 250725aa) | Extrusions of sketched and catalogue profiles, polyhedra, `Catalog.describe`; the extrusion taken from its point nearest its middle; a crossing one operand finds twice on a face kept once (`RayPlans.crossings`) |
+| 03-01 | `claude/650-all-shapes` (on main, after slice 2 landed) | eab85018, 6fcc505f (merge of slice 2's first CodeRabbit fixes), f3274832, 2cf47b7b, d297a35c (merge of slice 2's second pass, 250725aa) | Extrusions of sketched and catalogue profiles, polyhedra, `Catalog.describe`; the extrusion taken from its point nearest its middle; a crossing one operand finds twice on a face kept once (`RayPlans.crossings`) |
 | 03-02 | `claude/650-revolutions` (on 03-01) | c9dc00cd, e8e51c73 (merge), 3e931ac0, then the merge of d297a35c; eff72d0b, 0f5c9fcf, e800ee4e after the reviews | Revolutions: `profile/revolve`, the `lathe` and `revolve` features, the catalogue's revolutions; `testRaysCoverage.cjs`; the crossing's parameter from the better-conditioned equation; the exact reference's kernel search only at the boundary (the jug's test 155 s to 18 s) |
 | 03-02b | `claude/650-slope-aware-pixels` (on 03-02) | 06b9fb38, 3ca747bc, 8a09ca9e (merge of e800ee4e) | The picture comparison by each pixel's own depth, and by the 3 x 3 range only where the mesh's depth is steep; the krater's waiver dropped |
 | 03-03 | `claude/650-pipes` (on 03-02b) | f87e0bee (plan), 7f10b285 (merge of 8a09ca9e), then the pipes | Pipes: `CanonicalTube`, a canal surface by sphere tracing; the `pipe` feature drawn |
@@ -87,6 +87,12 @@ corpus's 62: with them, 97 of 97 and 349 of 366. The krater, the amphora and eve
   0.266 %, all within 2 px of an edge; the shader within 0.00006 mm of the twin. Found while testing: the bent pipe's
   single cubic turned half a turn, its foot was found up to 1.4 mm too far, and rays passed its wall (0.65 % of its
   volume missed); fixed by halving segments that turn more than an eighth of a turn.
+- **Whole parts with pipes in unions** (03-03, after the second review): the art nouveau vase (a turned body, two tube
+  handles whose ends sit inside it, hollowed) and the vine column (a turned column, three tubes round it) in the
+  first-point test, 2,000 rays each, read through a mesh at 0.0005 mm: 1540 of 1540 and 1257 of 1257 within 0.05 mm,
+  named as the built part names its face. At 0.002 mm, 6 and 2 rays were further apart, all grazing a turned wall (1.4 to
+  3.6 degrees, 0.0018 to 0.0035 mm along its normal): the mesh's sag, gone at 0.0005 mm. The test now logs each ray it
+  finds further apart with its angle and its gap along the normal. The vase's volume by rays: +0.036 % of its export mesh.
 
 ## Speed, by hand on Metal (Apple M5, ANGLE Metal, Chrome Headless Shell), 640 x 480
 
