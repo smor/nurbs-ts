@@ -44,7 +44,7 @@ var state = function (ev) {
         while (Date.now() - t0 < WAIT_MS) {
           st = await state(p.ev);
           var key = st.status + '|' + st.rays;
-          var judged = st.status != null && !/Choosing|while the rays' shader is built/.test(st.status) && (!st.rays || /about \d+ ms/.test(st.status));
+          var judged = st.status != null && !/Choosing|while the rays' shader is built|the rays are not drawn/.test(st.status) && (!st.rays || /about \d+ ms/.test(st.status));
           if (judged && /cm³/.test(st.readout) && key == last) { if ((stable += 250) >= SETTLE_MS) break; } else stable = 0;
           last = key;
           await lib.sleep(250);

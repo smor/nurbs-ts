@@ -45,12 +45,16 @@ var gpu = function (frame) {
 	var changed = function () { f.changes++; if (f.onChange != null) f.onChange(); };
 	f.show = function (p) { f.part = p; f.shown.push(p); changed(); };
 	f.activate = function (on) { if (on == f.active) return; f.active = on; changed(); };
-	f.drawing = function () { return f.active && !f.lost && f.part != null && f.part.unsupported == null && f.broken == null; };
+	f.drawing = function () { return f.active && !f.lost && f.part != null && f.part.unsupported == null && f.broken == null && f.compiling == null; };
+	// a program that compiles for long (`compile()`, then `compiled()`): not drawing meanwhile, and its frame timed after, as RaysAdapter.frameTime waits
+	f.compiling = null;
+	f.compile = function () { f.compiling = []; };
+	f.compiled = function () { var w = f.compiling; f.compiling = null; changed(); w.forEach(function (ok) { ok(); }); };
 	f.moving = function () {};
 	f.looks = function (looks, box) { f.box = box; };
 	f.volume = function () { return Promise.resolve(f.drawing() ? { volume : 1 } : null); };
 	f.maxVectors = function () { return f.lost ? null : MAX; };
-	f.frameTime = function () { f.frames++; return Promise.resolve(f.drawing() ? (typeof f.frame == 'function' ? f.frame() : f.frame) : null); };
+	f.frameTime = function () { if (f.compiling != null) return new Promise(function (ok) { f.compiling.push(ok); }).then(f.frameTime); f.frames++; return Promise.resolve(f.drawing() ? (typeof f.frame == 'function' ? f.frame() : f.frame) : null); };
 	f.settled = function () { var at = Date.now(); if (f.held != null) return new Promise(function (ok) { f.held.push(function (dt) { ok(require('perf_hooks').performance.now() + (dt || 0)); }); }); return Promise.resolve(require('perf_hooks').performance.now()); };
 	f.losses = function () { return f.losses_; };
 	f.failure = function () { return f.broken; };
@@ -167,6 +171,28 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.update('auto', false, false);
 		await settle();
 		rays.part.unsupported.should.match(/past the 35 ms bar/);
+	});
+
+	it('a part whose program compiles past AUTO_COMPILE_WAIT_MS gets its view mesh asked, and none again once the rays draw it', async function () {
+		var rays = gpu(5), feed = feedOf(rays), told = 0;
+		feed.onJudged(function () { told++; });
+		rays.compile();
+		feed.update('auto', false, false);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		await settle();
+		rays.drawing().should.equal(false);
+		feed.expects(false).should.equal(true, 'on trial, compiling for less than the wait');
+		await new Promise(function (ok) { setTimeout(ok, E.AUTO_COMPILE_WAIT_MS + 100); });
+		told.should.equal(1, 'the editor is told, so that it asks the view mesh');
+		feed.expects(false).should.equal(false);
+		rays.compiled();
+		await settle();
+		rays.drawing().should.equal(true);
+		feed.expects(false).should.equal(true, 'drawn by rays: no view mesh again');
+		feed.result({ seq : 2, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		await settle();
+		await new Promise(function (ok) { setTimeout(ok, E.AUTO_COMPILE_WAIT_MS + 100); });
+		feed.expects(false).should.equal(true, 'a part drawn at once is never waited for');
 	});
 
 	it('counts a probe the GPU never answers as AUTO_NO_ANSWER_MS, so a part never stays on trial', async function () {

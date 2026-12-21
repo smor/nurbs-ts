@@ -8,7 +8,7 @@ import type { GraphDocument, ModelPreview, RayBounds } from "../src/index.js";
 import type { DrawLook, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
 import type { ShelfSpec } from "./shelf.js";
-import { AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
+import { AUTO_COMPILE_WAIT_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
 // a shelf piece's key: its leaves and its expression, the parts of its tree that make its boxes and its volume
 const shelfKey = ( t : ModelPreview ) : string => t.unsupported != null ? `unsupported ${t.unsupported}` : JSON.stringify( [t.leaves, t.form] );
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
@@ -220,6 +220,8 @@ export class RaysFeed {
     // whether the previews' note is what the adapter shows (each show calls the adapter's onChange, which retries this
     // feed: shown again at each retry, the note would loop for ever)
     private previewsShown = false;
+    // the part on trial whose program has compiled for longer than AUTO_COMPILE_WAIT_MS: a view mesh is asked for it
+    private waited : string | null = null;
     private readonly chooser : AutoChooser;
     private shownKey : string | null = null;
     private shownAsMesh = false;
@@ -251,6 +253,13 @@ export class RaysFeed {
         this.shownAsMesh = v?.kind == "mesh";
         if (v?.kind == "mesh") { this.rays.show( { unsupported : v.reason } ); return false; }
         this.rays.show( part );
+        // (a program that compiles for long, the pottery's 73 pots: the analysis mesh would stand in all that time, so
+        // past AUTO_COMPILE_WAIT_MS the view mesh is asked; once the rays draw, the next requests ask none again)
+        if (v != null && key != null && this.rays.drawing?.() === false && this.waited != key) setTimeout( () => {
+            if (this.view != "auto" || this.shownKey != key || this.rays.drawing?.() !== false) return;
+            this.waited = key;
+            this.judgedListener();
+        }, AUTO_COMPILE_WAIT_MS );
         return true;
     }
 
@@ -291,7 +300,10 @@ export class RaysFeed {
         } finally { this.probing.delete( key ); }
     }
 
-    /** Calls `listener` whenever Auto's chooser takes a latency of the part shown (its verdict or its latency may change). */
+    /**
+     * Calls `listener` whenever Auto's chooser takes a latency of the part shown (its verdict or its latency may change),
+     * and when a part's program has compiled past AUTO_COMPILE_WAIT_MS (`expects` turns false for it until it is drawn).
+     */
     onJudged( listener : () => void ) : void { this.judgedListener = listener; }
 
     /** Under Auto, the median latency measured for the part shown, in ms (`AutoChooser.latency`), or null. */
@@ -313,6 +325,7 @@ export class RaysFeed {
         if (!shelf && this.previews) return false;
         const key = shelf ? this.lastShelf : this.lastPlans.get( output ?? "" );
         if (key === undefined) return true;
+        if (key != null && key == this.waited && this.rays.drawing?.() === false) return false;
         return key != null && this.chooser.verdict( key ).kind != "mesh";
     }
 

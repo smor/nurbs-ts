@@ -762,7 +762,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         // restored, has it planned if it was not, after the adapter's own call has returned)
         const feed = new RaysFeed( rays, exactTrees, dragTrees, m => raysMeasureListener( m ) );
         autoView = new AutoView( feed );
-        feed.onJudged( tell );
+        feed.onJudged( () => { tell(); autoAsk(); } );
         // Auto (#650 slice 7): the rays' pick and capabilities while they are on screen, the mesh's otherwise
         const auto = autoAdapter( adapter, rays );
         // the shelf by rays: each piece dressed as its mesh is (its scene part's looks, its view mesh's box)

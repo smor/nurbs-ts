@@ -25,6 +25,13 @@ export const AUTO_WINDOW = 7;
 export const AUTO_LOST_LIMIT = 2;
 
 /**
+ * How long a part on trial may be drawn as the analysis mesh while its rays' program compiles, in ms, before Auto asks
+ * the view mesh for it. A single part's program compiled in well under a second on a recent laptop GPU; the pottery's
+ * shelf of 73 pots took more than 100 s on 2026-12-21, which the coarse analysis mesh must not stand in for.
+ */
+export const AUTO_COMPILE_WAIT_MS = 1500;
+
+/**
  * What a part's latency at rest leaves out of a drag's, in ms, added to each probe: the input's dispatch, the volume by
  * rays at each value, the dress, the mesh drawn under the rays and the canvas's composition. Measured on 2026-12-21 on a
  * recent laptop GPU (`tools/exact-view/latency.cjs` under Rays against Auto's estimate): 7 ms on the vine column, 10 on
