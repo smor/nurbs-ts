@@ -2,6 +2,7 @@ import { Fdlibm } from "../core/Fdlibm.js";
 import { RAY_HAIR_ABS, RAY_HAIR_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT, RAY_UNBOUNDED } from "../core/Constants.js";
 import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalShape, type Triple } from "./Canonical.js";
 import { CanonicalPolyhedron } from "./CanonicalPolyhedron.js";
+import { CanonicalRevolution } from "./CanonicalRevolution.js";
 import { CanonicalRegion } from "./CanonicalRegion.js";
 import { RayRoots } from "./RayRoots.js";
 import type { ModelPreview, ModelPreviewLeaf } from "./Model.js";
@@ -63,17 +64,17 @@ function need<T>( x : T | undefined ) : T {
 function at<T>( a : ArrayLike<T>, i : number ) : T { return need( a[i] ); }
 
 // the shader's number of each kind (`rayMember`, `rayHit`)
-const KIND : { [kind in CanonicalShape["kind"]] : number } = { box : 0, cylinder : 1, cone : 2, prism : 3, extrusion : 4, polyhedron : 5 };
+const KIND : { [kind in CanonicalShape["kind"]] : number } = { box : 0, cylinder : 1, cone : 2, prism : 3, extrusion : 4, polyhedron : 5, revolution : 6 };
 const MEMBER : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism",
-    extrusion : "rayExtrusion", polyhedron : "rayPolyhedron" };
+    extrusion : "rayExtrusion", polyhedron : "rayPolyhedron", revolution : "rayRevolution" };
 const HIT : { [kind in CanonicalShape["kind"]] : string } = {
     box : "rayHitBox( j, at, lo, ld );", cylinder : "rayHitRound( j, lo, ld, uPreviewValues[at].x, uPreviewValues[at].x, uPreviewValues[at].y );",
     cone : "rayHitRound( j, lo, ld, uPreviewValues[at].x, uPreviewValues[at].y, uPreviewValues[at].z );", prism : "rayHitPrism( j, at, lo, ld );",
-    extrusion : "rayHitExtrusion( j, at, lo, ld );", polyhedron : "rayHitPolyhedron( j, at, lo, ld );",
+    extrusion : "rayHitExtrusion( j, at, lo, ld );", polyhedron : "rayHitPolyhedron( j, at, lo, ld );", revolution : "rayHitRevolution( j, at, lo, ld );",
 };
 // the GLSL each kind needs beyond the ray caster's own (written once however many leaves of the kind the tree has)
 const SHAPE_GLSL : { [kind in CanonicalShape["kind"]]? : Array<string> } = {
-    extrusion : [RayRoots.GLSL, CanonicalRegion.GLSL], polyhedron : [CanonicalPolyhedron.GLSL],
+    extrusion : [RayRoots.GLSL, CanonicalRegion.GLSL], polyhedron : [CanonicalPolyhedron.GLSL], revolution : [RayRoots.GLSL, CanonicalRegion.GLSL, CanonicalRevolution.GLSL],
 };
 
 const glslFloat = ( x : number ) : string => { const s = String( x ); return /[.e]/.test( s ) ? s : s + ".0"; };
@@ -263,6 +264,7 @@ function faceNames( leaf : ModelPreviewLeaf ) : Array<string> {
         }
         case "extrusion": return named( [s.caps?.[0] ?? "bottom", s.caps?.[1] ?? "top", ...s.pieces.map( p => p.name )] );
         case "polyhedron": return named( s.faces.map( f => f.name ) );
+        case "revolution": return named( s.pieces.map( p => p.name ) );
     }
 }
 
@@ -380,7 +382,8 @@ function modelNormal( plan : RayPlan, j : number, n : Triple ) : Triple {
  * of two leaves coincide at the point where the ray enters the part, each either enters its leaf or leaves one that is
  * taken away, and the leaves come in the order of the part's expression, a minuend before what it loses: the earliest is
  * the face that stays, and the built part names the face after it (seen on the TV support's façade, its support and the
- * six windows, #650: 100 % of the names agree, against 97.5 % by the normal's sign). No normal's sign is read:
+ * six windows, #650: 100 % of the names agree, against 97.5 % by the normal's sign): a heuristic, measured on these
+ * parts. No normal's sign is read:
  * `Canonical.hits` gives a box's faces and the caps one normal whatever their side. The shader's `rayResolve` does the
  * same.
  * (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)

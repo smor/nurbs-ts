@@ -128,3 +128,21 @@ export const RAY_ROOT_RESOLUTION = 1e-7;
  * a model keeps (1e-6 of the size and more) is far above it.
  */
 export const RAY_POLY_CONVEX = 1e-9;
+
+/**
+ * CanonicalRevolution (#650, slice 3): a turn of a revolution's crossing polynomial G (a root of G') where |G| is below
+ * this share of the size of its terms (the sum of |G_k| s^k) is taken as a root that touches zero. A ray level to the
+ * float's precision makes G a square, a(Z - pz W)^2, whose crossings touch zero without changing sign; the shader's
+ * float32 evaluates G to about 1e-7 of its terms and the twin's float64 to 1e-16, so one share above both serves both.
+ * A turn taken that is no crossing (a ray grazing a surface) gives a crossing where the ray passes within `RAY_RIM` of
+ * it, which changes nothing: the part's expression is read between crossings.
+ */
+export const RAY_TOUCH = 1e-6;
+/**
+ * CanonicalRevolution (#650, slice 3): the share by which a meridian segment's box is grown before a ray is tested
+ * against it, its largest radius and, as a share of the shape's size, its heights. A ray skips a segment whose heights it
+ * never reaches while within the segment's largest radius of the axis. The ends of that band come from a square root,
+ * which float32 holds to about the root of its precision (sqrt 6e-8 = 2.4e-4) where the ray passes near the radius; a
+ * share four times that keeps every segment the ray can meet, and costs no crossing.
+ */
+export const RAY_SEGMENT_MARGIN = 1e-3;
