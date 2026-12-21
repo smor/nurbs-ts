@@ -349,13 +349,13 @@ export class Model {
                 merged = this.prepared( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union }, true );
             } catch (err) {
                 // (one output that cannot be prepared spoils the union: each is then prepared alone, and the one that
-                // fails is said for itself; when every output is prepared alone, the union failed for a reason of its
-                // own, which is not hidden)
+                // fails is said for itself; when every output is prepared alone, their trees are right and are given,
+                // and the union's own failure is said in the console, not hidden)
                 const alone : Array<ModelPreview> = outputs.map( o => {
                     try { return this.previewTrees( given, [o] )[0] ?? { unsupported : "the document gave no preview tree", feature : o }; }
                     catch (e) { return { unsupported : e instanceof Error ? e.message : String( e ), feature : o }; }
                 } );
-                if (alone.every( t => t.unsupported == null )) throw err;
+                if (alone.every( t => t.unsupported == null )) console.warn( `previewTrees: the outputs' union could not be prepared (${err instanceof Error ? err.message : String( err )}); each output was prepared alone` );
                 return alone;
             }
         }

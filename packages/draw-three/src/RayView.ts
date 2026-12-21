@@ -586,7 +586,10 @@ function rayFragment( three : string, glsl : string, curvature : boolean, featur
     return f + RAY_MAIN;
 }
 
-/** The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles. */
+/**
+ * The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles; and its
+ * looks' texture, so that the one drawn keeps the looks it was compiled for while a program for other looks compiles.
+ */
 interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uPreviewData : { value : THREE.DataTexture | null }; uLooks : { value : THREE.Texture | null }; uLooked : { value : number } }
 
 // a plan's numbers as a float texture (`RayData.texture`): rows, then values, a vec4 a texel, `dataWidth` a row (the
@@ -608,11 +611,6 @@ function dataTexture( data : RayData ) : THREE.DataTexture {
 const ownOf = ( data : RayData, looks : THREE.Texture | null = null, looked = 0 ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values },
     uPreviewData : { value : data.texture === true ? dataTexture( data ) : null }, uLooks : { value : looks }, uLooked : { value : looked } });
 interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean; looksKey : string }
-
-/**
- * The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles; and its
- * looks' texture, so that the one drawn keeps the looks it was compiled for while a program for other looks compiles.
- */
 
 /**
  * Creates a ray view on a canvas (WebGL 2): the part drawn from its operands' formulas by one ray per pixel, with no mesh.
