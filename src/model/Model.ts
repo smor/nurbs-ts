@@ -352,12 +352,13 @@ export class Model {
         let union = "outputs";
         while (own( given.features, union ) != null) union += "_";
         let merged : ReturnType<Model["prepared"]> | null = null;
-        const failureKey = outputs.length > 1 ? JSON.stringify( [given.features, outputs] ) : "";
+        // (the key is the features' text, built only once a union has failed: on the pottery it takes about 2 ms, #371)
+        const failureKey = outputs.length > 1 && this.unionFailures.length > 0 ? JSON.stringify( [given.features, outputs] ) : null;
         const aloneEach = () : Array<ModelPreview> => outputs.map( o => {
             try { return this.previewTrees( given, [o] )[0] ?? { unsupported : "the document gave no preview tree", feature : o }; }
             catch (e) { return { unsupported : e instanceof Error ? e.message : String( e ), feature : o }; }
         } );
-        if (outputs.length > 1 && this.unionFailures.includes( failureKey )) return aloneEach();
+        if (failureKey != null && this.unionFailures.includes( failureKey )) return aloneEach();
         if (outputs.length > 1) {
             try {
                 merged = this.prepared( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union }, true );
@@ -368,7 +369,7 @@ export class Model {
                 const alone = aloneEach();
                 if (alone.every( t => t.unsupported == null )) {
                     console.warn( `previewTrees: the outputs' union could not be prepared (${err instanceof Error ? err.message : String( err )}); each output is prepared alone` );
-                    this.unionFailures = [...this.unionFailures, failureKey].slice( -UNION_FAILURES_KEPT );
+                    this.unionFailures = [...this.unionFailures, failureKey ?? JSON.stringify( [given.features, outputs] )].slice( -UNION_FAILURES_KEPT );
                 }
                 return alone;
             }
