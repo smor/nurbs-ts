@@ -160,10 +160,10 @@ vec3 lookPaint( vec3 base ) {
 
 /**
  * A paint layer's motif number in the shaders (0 for a band, or for no layer): an SVG motif's cell in `svg`'s atlas
- * (`MOTIF_NONE` without one).
+ * (`MOTIF_NONE` without one), added to it unless `kept` (then only an SVG the atlas keeps has a cell).
  */
-export const layerKind = ( l : DrawLook | undefined, svg? : SvgAtlas | null ) : number => l == null || l.kind == "band" ? 0 :
-    motifKind( String( l.values.motif ), svg == null ? undefined : () => svg.motif( String( l.values.svg ?? "" ) ) );
+export const layerKind = ( l : DrawLook | undefined, svg? : SvgAtlas | null, kept = false ) : number => l == null || l.kind == "band" ? 0 :
+    motifKind( String( l.values.motif ), svg == null ? undefined : () => kept ? svg.find( String( l.values.svg ?? "" ) ) : svg.motif( String( l.values.svg ?? "" ) ) );
 
 // a material for one style: physical, with the paint and the grain in its shader
 function material( style : Style, box : THREE.Box3, fallback : DrawMaterial, svg : SvgAtlas | null ) : THREE.MeshPhysicalMaterial {
@@ -194,6 +194,17 @@ function material( style : Style, box : THREE.Box3, fallback : DrawMaterial, svg
             .replace( "#include <color_fragment>", "diffuseColor.rgb = lookPaint( diffuseColor.rgb );\n#include <color_fragment>" )
             .replace( "#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = lookGrainRoughness( roughnessFactor, vObj, uGrain );" );
     };
+    // an SVG motif's number is its cell in the atlas now, which changes when the view's SVGs change (`SvgAtlas.keep`): read
+    // again before each draw
+    if (atlas != null) {
+        let seen = -1;
+        m.onBeforeRender = () => {
+            if (atlas.version() == seen) return;
+            seen = atlas.version();
+            // (`find`: a material drawn once more before its view moves on never puts its SVG back in the atlas)
+            layers.forEach( ( l, i ) => { uniforms.uKind.value[i] = layerKind( l, atlas, true ); } );
+        };
+    }
     // one program for every style, and one for those that read SVG motifs: the values are uniforms
     m.customProgramCacheKey = () => reads ? "look svg" : "look";
     return m;

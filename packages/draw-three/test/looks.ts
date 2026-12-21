@@ -52,8 +52,8 @@ const picture = ( im : { width : number, height : number, data : Uint8Array } ) 
         rays.looks( looks, box );
         const drawn = await rays.drawn();
         // (the SVG motifs drawn in both views' atlases)
-        await Promise.all( [draw.motifs(), rays.motifs()] );
-        return { drawn, failure : rays.failure() };
+        const [mesh, byRays] = await Promise.all( [draw.motifs(), rays.motifs()] );
+        return { drawn, failure : rays.failure(), motifs : { mesh, rays : byRays } };
     },
     // a later plan of the same part alone (a dragged value's: no looks given, the view keeps the last ones), with the mesh
     // view's solid of the built part at that value; resolves once the plan is drawn

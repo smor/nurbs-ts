@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { LOOK_FUNCTIONS, LOOK_LAYERS, layerKind, lookStyles } from "./Looks.js";
-import { SVG_GLSL, createSvgAtlas } from "./SvgMotifs.js";
+import { SVG_GLSL, createSvgAtlas, svgsOf } from "./SvgMotifs.js";
 import type { SvgAtlas } from "./SvgMotifs.js";
 import type { PreviewCamera, PreviewOutput } from "./Preview.js";
 import type { DrawImage, DrawLook, DrawMaterial } from "./Types.js";
@@ -95,8 +95,8 @@ export interface RayView {
     size( width : number, height : number, pixelRatio? : number ) : void;
     /** Draws the part on the canvas (nothing before the first program is ready). */
     render() : void;
-    /** Resolves once every SVG motif the looks given so far wear is drawn in the atlas, or known unreadable (`changed` was called). */
-    motifs() : Promise<void>;
+    /** Resolves once every SVG motif the looks given wear is drawn in the atlas, or known unreadable, with its cells in use, their side and why it cannot draw (null when it can). */
+    motifs() : Promise<{ cells : number, cell : number, failure : string | null }>;
     /** A picture of the given kind, at the canvas's size in device pixels, rows from the top (`PreviewOutput`; `leaf` has the face plus one in green). */
     image( output : RayOutput ) : DrawImage;
     /**
@@ -575,10 +575,20 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     let plainCss = options.color;
     let lookList : ReadonlyArray<DrawLook> = [], lookBox : RayBox | null = null, lookBounds : RayBox | null = null;
     let lookTexture : THREE.DataTexture | null = null, lookFaces : ReadonlyArray<ReadonlyArray<string>> = [], lookFacesKey = "";
+    // (the atlas's version the texture's motif numbers were read at)
+    let lookVersion = -1, lookWarned = false;
     const relook = ( faces : ReadonlyArray<ReadonlyArray<string>> ) => {
         lookFaces = faces;
         lookTexture?.dispose();
-        const t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas );
+        lookVersion = svgAtlas.version();
+        let t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas );
+        // (a texture wider than the device takes, more faces or styles than its largest side: the part is drawn plain, and
+        // the reason is said once)
+        if (t.width > renderer.capabilities.maxTextureSize) {
+            if (!lookWarned) console.warn( `nurbs-ts rays: ${String( t.width )} faces or styles, more than this device's textures hold (${String( renderer.capabilities.maxTextureSize )}): the looks are not drawn` );
+            lookWarned = true;
+            t = lookData( [], [], { color : plainCss, ...plain }, svgAtlas );
+        }
         lookTexture = new THREE.DataTexture( t.data, t.width, LOOK_ROWS, THREE.RGBAFormat, THREE.FloatType );
         lookTexture.minFilter = THREE.NearestFilter; lookTexture.magFilter = THREE.NearestFilter; lookTexture.generateMipmaps = false;
         lookTexture.needsUpdate = true;
@@ -629,6 +639,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     };
 
     const draw = ( output : RayOutput, to : THREE.WebGLRenderTarget | null ) => {
+        // (the SVG motifs' numbers changed since the looks' texture was made: made again)
+        if (svgAtlas.version() != lookVersion) relook( lookFaces );
         shared.uOutput.value = OUTPUTS.indexOf( output );
         shared.uRange.value.set( cam.near, cam.far );
         shared.uEye.value.copy( cam.position );
@@ -863,6 +875,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         },
         looks( looks, box ) {
             lookList = looks ?? [];
+            svgAtlas.keep( svgsOf( lookList ) );
             lookBox = box;
             lookBounds = latestData?.bounds ?? null;
             relook( lookFaces );
@@ -874,7 +887,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             const gl = renderer.getContext(), n = gl.getParameter( gl.MAX_FRAGMENT_UNIFORM_VECTORS ) as number | null;
             return typeof n == "number" && !gl.isContextLost() ? n : null;
         },
-        motifs() { return svgAtlas.ready(); },
+        async motifs() { await svgAtlas.ready(); return svgAtlas.state(); },
         shading( mode, o ) {
             shared.uShade.value = SHADINGS.indexOf( mode );
             if (o?.stripes != null) shared.uStripes.value = o.stripes;

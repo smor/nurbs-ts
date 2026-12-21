@@ -95,6 +95,8 @@ var svgPot = function () {
 	nodes.pot = { type : 'boolean/union', in : { a : '@svg4', b : '@svg9' } };
 	return { version : 2, nodes : nodes, outputs : { pot : '@pot' } };
 };
+/** How many times the SVG motif is edited in the atlas spec (more than any history-dependent cap would let through unseen). */
+var SVG_EDITS = 20;
 /** The fewest pixels each SVG's band must paint in its hue, and the least saturation of a pixel counted as painted. */
 var MIN_SVG_PIXELS = 150, SVG_SATURATION = 0.45;
 /**
@@ -264,18 +266,20 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 				(l.columns * l.cell).should.be.belowOrEqual(max);
 				(l.rows * l.cell).should.be.belowOrEqual(max, n + ' cells at ' + max + ': the atlas fits the texture');
 				// full size (256 px) whenever n cells of 256 fit; otherwise the largest halving that fits
-				var full = Math.pow(Math.floor(max / 256), 2) >= n;
-				if (full) l.cell.should.equal(256, n + ' cells at ' + max);
-				else {
-					var big = 2 * l.cell, columns = Math.min(n, Math.floor(max / big));
-					(columns < 1 || Math.ceil(n / columns) * big > max).should.be.true(n + ' cells at ' + max + ': cells twice as large would not fit');
-				}
+				(l.columns * l.rows * l.cell * l.cell).should.be.belowOrEqual(m.exports.SVG_AREA, n + ' cells at ' + max + ': within the canvas\'s area');
+				// full size (256 px) whenever n cells of 256 fit the texture and the area; otherwise the largest halving that fits
+				var fits = function (cell) { var columns = Math.min(n, Math.floor(max / cell)); return columns >= 1 && Math.ceil(n / columns) * cell <= max && columns * Math.ceil(n / columns) * cell * cell <= m.exports.SVG_AREA; };
+				if (fits(256)) l.cell.should.equal(256, n + ' cells at ' + max);
+				else fits(2 * l.cell).should.be.false(n + ' cells at ' + max + ': cells twice as large would not fit');
 				checked++;
 			}
 		});
 		// the spike's ninth SVG: a cell of its own, at full size, on any device
 		layout(9, 4096).should.eql({ cell : 256, columns : 9, rows : 1 });
 		layout(17, 4096).should.eql({ cell : 256, columns : 16, rows : 2 });
+		// the canvas's area bounds it too (SVG_AREA: Safari for iOS gives no 2D canvas past 4096 x 4096 pixels)
+		[ 1, 100, 256, 257, 2000 ].forEach(function (n) { var l = layout(n, 16384); (l.columns * l.rows * l.cell * l.cell).should.be.belowOrEqual(m.exports.SVG_AREA, n + ' cells on a 16384 px device'); });
+		layout(257, 16384).cell.should.equal(128, 'past 256 full cells, halved for the area though the texture could be wider');
 		checked.should.be.above(300);
 	});
 
@@ -488,6 +492,30 @@ describe('looks by rays: each face lit in its looks as the mesh view lights it (
 			// against the mesh view's curvature from the same exact surfaces (where the scene carries them)
 			if (a.b.raw.exact != null) judge('curvature, ' + c.name, compareFaces(a.pics, a.b.plan));
 		}
+	});
+
+	it('an SVG motif edited 20 times: each view\'s atlas holds only the ten SVGs the pot wears, at full size, and both views paint them alike @slow', async function () {
+		var last = null, states = [];
+		for (var k = 0; k < SVG_EDITS; k++) {
+			// the frieze's SVG as a person types it: a triangle whose apex moves at each edit
+			var doc = svgPot(), svg = 'M 0 100 L ' + (10 + 4 * k) + ' 0 L 100 100 Z';
+			doc.nodes.svg0.in.svg = svg;
+			var b = build(doc);
+			last = await page.value('window.looks.part(' + JSON.stringify(b.raw) + ',' + JSON.stringify(b.rawPlan) + ',' + JSON.stringify(b.looks) + ',' + JSON.stringify(b.box) + ')');
+			states.push(last.motifs);
+		}
+		console.log('      after ' + SVG_EDITS + ' edits: the mesh view\'s atlas ' + JSON.stringify(last.motifs.mesh) + ', the rays\' ' + JSON.stringify(last.motifs.rays));
+		states.forEach(function (s, k) {
+			// the pot wears ten SVGs; each edit replaces one of them
+			s.mesh.cells.should.equal(SVGS.length, 'edit ' + (k + 1) + ': the mesh view holds the SVGs in use only');
+			s.rays.cells.should.equal(SVGS.length, 'edit ' + (k + 1) + ': the rays hold the SVGs in use only');
+			s.mesh.cell.should.equal(256, 'edit ' + (k + 1) + ': cells at full size');
+			s.rays.cell.should.equal(256);
+			should(s.mesh.failure).equal(null);
+			should(s.rays.failure).equal(null);
+		});
+		var pics = await page.value('window.looks.pictures(' + JSON.stringify(cameraFor(build(svgPot()).box)) + ')');
+		judge('after the edits', compareFaces(pics, build(svgPot()).plan));
 	});
 
 	it('a plain part (no look) is lit as the mesh view lights its plain material @slow', async function () {
