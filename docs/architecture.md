@@ -333,9 +333,16 @@ The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-th
 menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
 what the overlay's labels are placed from, and the rays repaint after each of its frames that moved the camera or the
 size. The editor gives it the plan of the part the mesh shows, the last exact result of the one solid that built
-(`editor/rays.ts`, `RaysFeed`: `Graph.previewTree` of the document that result was built from, kept as the result
-arrives, then `RayPlans.plan`), never the values being dragged (a drag keeps the GPU preview, #497); after a failed edit
-both views keep the last part built, and Rays chosen later draws that part, planned before the adapter is made active. The
+(`editor/rays.ts`, `RaysFeed`: the preview tree of the document that result was built from, kept as the result arrives,
+then `RayPlans.plan`); after a failed edit both views keep the last part built, and Rays chosen later draws that part,
+planned before the adapter is made active (the mesh, which shows that result, stands in until the plan comes). The trees
+come from a second engine in a worker, the preview engine (`editor/previewTrees.ts`, the engine's `preview` request,
+#650 slice 4): the page's thread solves no sketch, a tree never waits behind a build, and the preview engine's model reuses
+each drawing's last diagnosis while only values move (`Model.previewTree`; an evaluation never does). One tree is asked at
+a time per use, and a value sent meanwhile waits, the newest taking the place of an older one. Under Rays, a slider dragged
+slowly is drawn by rays, each value's tree planned as it comes and never an older value over a newer one; the drag's last
+part stays until the exact result of the released values is planned. Where the rays do not draw (Mesh chosen, the shelf,
+an unknown device limit), the GPU preview (#497) draws the drag, from the same preview engine. The
 mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
 in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
 `WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,

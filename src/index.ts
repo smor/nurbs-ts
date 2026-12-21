@@ -198,7 +198,7 @@ import { ENGINE_PROTOCOL, PROTOCOL_FIELDS } from "./engine/Protocol.js";
 import { Quality } from "./engine/Quality.js";
 export type { QualityTask, QualityProfile, QualityOverride, QualityOverrides } from "./engine/Quality.js";
 import { Pacing } from "./engine/Pacing.js";
-export type { EvaluateRequest, EngineRequest, ExportRequest, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
+export type { EvaluateRequest, EngineRequest, ExportRequest, PreviewRequest, PreviewReply, PartReply, ShelfReply, FileReply, EngineFailure, EngineReply, ResultReply, RefineReply, DoneReply, RefusedReply, EngineLook, Extras, EnginePort } from "./engine/Protocol.js";
 export type { GraphWire, GraphPort, GraphNodeType, GraphNode, GraphDocument, GraphResult, GraphOptions, GraphMesh, GraphPose, GraphClearance, GraphClearanceOptions } from "./model/Graph.js";
 export type { StepOptions, StepTopology, StepModel } from "./io/Step.js";
 import { registerSerializable } from "./core/Serialization.js";
