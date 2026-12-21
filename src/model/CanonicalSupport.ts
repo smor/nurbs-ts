@@ -1,0 +1,148 @@
+import { SUPPORT_SAMPLES, SUPPORT_T_TOL } from "../core/Constants.js";
+import type { NurbsCurveData } from "../core/Data.js";
+import { Eval } from "../eval/Eval.js";
+import { Fdlibm } from "../core/Fdlibm.js";
+import { Canonical, type Affine, type CanonicalShape, type Triple } from "./Canonical.js";
+
+// The support function of each canonical shape (#650, slice 6): h( v ) = the largest v · p over the solid's points p, in
+// the shape's own frame. A box's sides are its supports along the axes, so the exact box of a leaf placed by an affine
+// map A + t is, on axis i, [ -h( -Aᵀ e_i ) + t_i, h( Aᵀ e_i ) + t_i ], never the box of its control points (the spike's,
+// wider than the part where a curve's points stand off it). The support function: H. Minkowski, 1903; R. Schneider,
+// "Convex Bodies: The Brunn-Minkowski Theory", Cambridge University Press, 1993, section 1.7. A solid's support is its
+// convex hull's, so a non-convex solid's is read from the boundary curves that bound its hull.
+
+// a value that must be there: a missing one is a fault of the caller's data, and is said
+function need<T>( x : T | undefined ) : T {
+    if (x === undefined) throw new Error( "CanonicalSupport: an index past the end of a list" );
+    return x;
+}
+const at = <T,>( a : ArrayLike<T>, i : number ) : T => need( a[i] );
+const dot = ( a : ArrayLike<number>, b : ArrayLike<number> ) : number => at( a, 0 ) * at( b, 0 ) + at( a, 1 ) * at( b, 1 ) + at( a, 2 ) * at( b, 2 );
+
+// the golden ratio's conjugate, (sqrt 5 - 1) / 2: each step of the search keeps this share of the bracket
+const GOLDEN = (Math.sqrt( 5 ) - 1) / 2;
+
+/**
+ * The largest value of f( u ) over a curve's parameter, f smooth on each knot span: each span read at `SUPPORT_SAMPLES`
+ * points, then the bracket round each sample larger than its neighbours refined by golden-section search to
+ * `SUPPORT_T_TOL` of the span (J. Kiefer, "Sequential minimax search for a maximum", Proceedings of the AMS 4(3), 1953).
+ * The knots' own values are samples, so a maximum at a joint or an end is read there exactly.
+ */
+function curveMax( curve : NurbsCurveData, f : ( u : number ) => number ) : number {
+    const k = curve.knots, p = curve.degree;
+    const a = at( k, p ), b = at( k, k.length - 1 - p );
+    let best = -Infinity;
+    for (let s = p; s < k.length - 1 - p; s++) {
+        const u0 = at( k, s ), u1 = at( k, s + 1 );
+        if (!(u1 > u0) || u1 <= a || u0 >= b) continue;
+        const us : Array<number> = [], fs : Array<number> = [];
+        for (let i = 0; i <= SUPPORT_SAMPLES; i++) { const u = u0 + (u1 - u0) * i / SUPPORT_SAMPLES; us.push( u ); fs.push( f( u ) ); }
+        for (let i = 0; i <= SUPPORT_SAMPLES; i++) {
+            const fi = at( fs, i );
+            if (fi > best) best = fi;
+            if (i == 0 || i == SUPPORT_SAMPLES || !(fi >= at( fs, i - 1 ) && fi >= at( fs, i + 1 ))) continue;
+            // golden-section search in the bracket round the sample
+            let lo = at( us, i - 1 ), hi = at( us, i + 1 );
+            let x1 = hi - GOLDEN * (hi - lo), x2 = lo + GOLDEN * (hi - lo), f1 = f( x1 ), f2 = f( x2 );
+            const stop = SUPPORT_T_TOL * (u1 - u0);
+            while (hi - lo > stop) {
+                if (f1 < f2) { lo = x1; x1 = x2; f1 = f2; x2 = lo + GOLDEN * (hi - lo); f2 = f( x2 ); }
+                else { hi = x2; x2 = x1; f2 = f1; x1 = hi - GOLDEN * (hi - lo); f1 = f( x1 ); }
+            }
+            best = Math.max( best, f1, f2 );
+        }
+    }
+    return best;
+}
+
+// a curve's point, divided by its weight
+const pointOf = ( c : NurbsCurveData, u : number ) : Triple => {
+    const q = Eval.rationalCurvePoint( c, u );
+    return [at( q, 0 ), at( q, 1 ), q.length > 2 ? at( q, 2 ) : 0];
+};
+
+/**
+ * The support of a shape along v (its own frame): the largest v · p over its solid.
+ *
+ * * box: each axis's end that v points to;
+ * * cylinder: the farther end's centre along v, plus the radius times v's part square to the axis;
+ * * cone (about z): the larger of its bottom's and its top's rims;
+ * * prism: its outline's corners and arcs (an arc's farthest point when v points within it), and its height's;
+ * * extrusion: its pieces' largest v_xy · c( t ), and the farther of z0 and z1;
+ * * revolution: the largest |x( t )| |v_xy| + v_z y( t ) over its meridian (each point turns into a circle of radius |x|);
+ * * tube: the largest v · c( t ) + r sqrt( |v|² - (v · T( t ))² ) over its rail (each disc square to the rail at c( t ));
+ * * polyhedron: its corners'.
+ *
+ * @param s the shape
+ * @param v the direction (any length: the support scales with it)
+ */
+function support( s : CanonicalShape, v : Triple ) : number {
+    switch (s.kind) {
+        case "box": return [0, 1, 2].reduce( ( h, i ) => h + Math.max( at( v, i ) * at( s.min, i ), at( v, i ) * at( s.max, i ) ), 0 );
+        case "cylinder": {
+            const ax : Triple = [s.to[0] - s.from[0], s.to[1] - s.from[1], s.to[2] - s.from[2]], l = Fdlibm.hypot( ax[0], ax[1], ax[2] );
+            const along = dot( v, ax ) / l, across = Math.sqrt( Math.max( 0, dot( v, v ) - along * along ) );
+            return Math.max( dot( v, s.from ), dot( v, s.to ) ) + s.radius * across;
+        }
+        case "cone": {
+            const rho = Fdlibm.hypot( v[0], v[1] );
+            return Math.max( s.radius * rho, v[2] * s.height + s.top * rho );
+        }
+        case "prism": {
+            const k = Canonical.pack( s ).values, n = at( k, 1 );
+            let h = -Infinity;
+            for (let i = 0; i < n; i++) {
+                const o = 4 + 12 * i;
+                // the side's two ends, the corner's chord's two ends
+                for (const j of [o, o + 2, o + 4, o + 6]) h = Math.max( h, v[0] * at( k, j ) + v[1] * at( k, j + 1 ) );
+                const cx = at( k, o + 8 ), cy = at( k, o + 9 ), r = at( k, o + 10 ), rho = Fdlibm.hypot( v[0], v[1] );
+                if (!(r > 0) || !(rho > 0)) continue;
+                // the arc's farthest point along v, when it lies on the arc: on the far side of the chord from the centre
+                const px = cx + r * v[0] / rho, py = cy + r * v[1] / rho, ax = at( k, o + 4 ), ay = at( k, o + 5 ), bx = at( k, o + 6 ), by = at( k, o + 7 );
+                const side = ( x : number, y : number ) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+                if (side( px, py ) * side( cx, cy ) < 0) h = Math.max( h, v[0] * px + v[1] * py );
+            }
+            return h + Math.max( 0, v[2] * s.height );
+        }
+        case "extrusion": {
+            const xy = Math.max( ...s.pieces.map( q => curveMax( q.curve, u => { const p = pointOf( q.curve, u ); return v[0] * p[0] + v[1] * p[1]; } ) ) );
+            return xy + Math.max( v[2] * s.z0, v[2] * s.z1 );
+        }
+        case "revolution": {
+            const rho = Fdlibm.hypot( v[0], v[1] );
+            return Math.max( ...s.pieces.map( q => curveMax( q.curve, u => { const p = pointOf( q.curve, u ); return Math.abs( p[0] ) * rho + v[2] * p[1]; } ) ) );
+        }
+        case "tube": {
+            const vv = dot( v, v );
+            return curveMax( s.rail, u => {
+                const d = Eval.rationalCurveDerivatives( s.rail, u, 1 ), c = at( d, 0 ), t = at( d, 1 ), tl = Fdlibm.hypot( at( t, 0 ), at( t, 1 ), at( t, 2 ) );
+                const along = tl > 0 ? dot( v, t ) / tl : 0;
+                return dot( v, c ) + s.radius * Math.sqrt( Math.max( 0, vv - along * along ) );
+            } );
+        }
+        case "polyhedron": return Math.max( ...s.faces.flatMap( f => f.points.map( p => dot( v, p ) ) ) );
+    }
+}
+
+/** An axis-aligned box of the model's frame. */
+export interface SupportBox { min : Triple, max : Triple }
+
+/**
+ * A shape's exact box once placed by an affine map (rows [a b c t]): on each axis, the support along the map's row taken
+ * back to the shape's frame (the transpose's column), plus the row's translation.
+ *
+ * @param s the shape, in its own frame
+ * @param m the map from its frame to the model's
+ */
+function placedBox( s : CanonicalShape, m : Affine ) : SupportBox {
+    const min : Triple = [0, 0, 0], max : Triple = [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+        const row = at( m, i ), v : Triple = [row[0], row[1], row[2]];
+        max[i] = support( s, v ) + row[3];
+        min[i] = -support( s, [-v[0], -v[1], -v[2]] ) + row[3];
+    }
+    return { min, max };
+}
+
+/** The support functions of the canonical shapes, and the exact box of a placed shape (#650, slice 6). */
+export const CanonicalSupport = Object.freeze( { support, placedBox, curveMax } );
