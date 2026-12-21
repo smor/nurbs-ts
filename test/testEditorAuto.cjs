@@ -37,11 +37,14 @@ var trees = function () {
 };
 var shelfTrees = function () { return function (doc) { var t = new lib.Graph().previewTrees(doc); return new Promise(function (ok) { setImmediate(function () { ok({ trees : t, ms : 2 }); }); }); }; };
 // a stand-in GPU Rays adapter that draws: what it shows, whether it is on screen, the frame it takes (ms, or null for no
-// answer), its losses (lose/restore), a shader failure, the GPU's end of a drag's picture (`settled`, held with `hold`)
+// answer), its losses (lose/restore), a shader failure, the GPU's end of a drag's picture (`settled`, held with `hold`).
+// Like the real adapter, each show, and each change of activation, calls its `onChange`, which feedOf wires as main.tsx
+// does: the feed's retry, a microtask later
 var gpu = function (frame) {
-	var f = { part : null, active : false, lost : false, losses_ : 0, broken : null, frames : 0, frame : frame, held : null, shown : [] };
-	f.show = function (p) { f.part = p; f.shown.push(p); };
-	f.activate = function (on) { f.active = on; };
+	var f = { part : null, active : false, lost : false, losses_ : 0, broken : null, frames : 0, frame : frame, held : null, shown : [], changes : 0, onChange : null };
+	var changed = function () { f.changes++; if (f.onChange != null) f.onChange(); };
+	f.show = function (p) { f.part = p; f.shown.push(p); changed(); };
+	f.activate = function (on) { if (on == f.active) return; f.active = on; changed(); };
 	f.drawing = function () { return f.active && !f.lost && f.part != null && f.part.unsupported == null && f.broken == null; };
 	f.moving = function () {};
 	f.looks = function (looks, box) { f.box = box; };
@@ -55,12 +58,22 @@ var gpu = function (frame) {
 	f.restore = function () { f.lost = false; };
 	return f;
 };
-var feedOf = function (rays, chooser) { return new E.RaysFeed(rays, trees(), trees(), function () {}, chooser); };
+var feedOf = function (rays, chooser) {
+	var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, chooser);
+	rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+	return feed;
+};
 var recordOf = function (doc, output) { return function () { return { doc : JSON.stringify(doc), output : output }; }; };
 
 describe('Auto\'s chooser decides per part from latencies measured on the device (#650, slice 7)', function () {
 	it('holds a part on trial for AUTO_PROBES latencies, then draws it by rays at or under the 35 ms bar and as the mesh above it', function () {
 		E.AUTO_BAR_MS.should.equal(35);
+		// the View menu's words under Auto say once that the mesh is drawn (the Rays note's own words end with it)
+		E.autoWords({ rays : false, reason : E.AUTO_PREVIEWS + ': the mesh is drawn' }).should.equal('Drawn as the mesh: ' + E.AUTO_PREVIEWS);
+		E.autoWords({ rays : false, reason : 'this browser gives no WebGL 2 context, so the mesh is drawn' }).should.equal('Drawn as the mesh: this browser gives no WebGL 2 context');
+		E.autoWords({ rays : false, reason : "the GPU dropped the rays' drawing context: the mesh is drawn until it is back" }).should.equal("Drawn as the mesh: the GPU dropped the rays' drawing context, until it is back");
+		E.autoWords({ rays : false, reason : "the mesh is drawn while the rays' shader is built" }).should.equal("Drawn as the mesh while the rays' shader is built");
+		E.autoWords({ rays : true, ms : 26.6 }).should.equal('Drawn by rays, from the exact formulas: about 27 ms from a value to the picture here (the bar is 35 ms)');
 		E.AUTO_PROBES.should.equal(3);
 		var c = new E.AutoChooser();
 		c.verdict('vine').kind.should.equal('trial');
@@ -198,6 +211,8 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.update('auto', false, true);
 		await settle();
 		rays.part.unsupported.should.equal(E.AUTO_PREVIEWS);
+		// (the adapter's onChange retries the feed: the previews' note is shown once, not again at each retry)
+		rays.shown.filter(function (p) { return p.unsupported === E.AUTO_PREVIEWS; }).length.should.equal(1);
 		feed.expects(false).should.equal(false);
 		feed.drawsDrag().should.equal(false);
 		feed.update('auto', false, false);

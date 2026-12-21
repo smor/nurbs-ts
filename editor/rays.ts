@@ -217,6 +217,9 @@ export class RaysFeed {
     // (null: the rays do not draw it), and the shelf's; the keys being probed, the losses seen, a drag's sample in flight
     private view : RaysView = "mesh";
     private previews = false;
+    // whether the previews' note is what the adapter shows (each show calls the adapter's onChange, which retries this
+    // feed: shown again at each retry, the note would loop for ever)
+    private previewsShown = false;
     private readonly chooser : AutoChooser;
     private shownKey : string | null = null;
     private shownAsMesh = false;
@@ -480,13 +483,16 @@ export class RaysFeed {
         this.previews = previews;
         this.on = on;
         this.shelf = shelf;
+        if (!(on && !shelf && v == "auto" && previews && !this.dragging && !this.released)) this.previewsShown = false;
         if (!on || !shelf) { this.shelfShown = -1; this.shelfAsking = -1; this.shelfDrawn = null; this.shelfHost?.onVolumes( {} ); }
         if (!on) { this.shown = -1; this.asking = -1; this.dragShown = false; this.rays.activate( false ); this.unmeasured(); return; }
         if (shelf) { this.shown = -1; this.asking = -1; this.dragShown = false; this.unmeasured(); this.updateShelf(); return; }
         // (Auto, previewed values beside the part: the mesh, which draws them; planned again once they are gone)
         if (v == "auto" && previews && !this.dragging && !this.released) {
             this.shown = -1; this.asking = -1; this.dragShown = false; this.shownKey = null; this.shownAsMesh = false;
-            this.rays.show( { unsupported : AUTO_PREVIEWS } ); this.rays.activate( true ); this.unmeasured(); return;
+            if (!this.previewsShown) { this.previewsShown = true; this.rays.show( { unsupported : AUTO_PREVIEWS } ); this.unmeasured(); }
+            this.rays.activate( true );
+            return;
         }
         if (this.dragging || this.released) { this.rays.activate( true ); return; }
         const k = this.kept;

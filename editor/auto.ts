@@ -139,7 +139,9 @@ export type AutoState = { rays : true, ms? : number | null } | { rays : false, r
 /** The words the View menu gives under Auto for how the view is drawn now. */
 export function autoWords( s : AutoState ) : string {
     if (s == null) return "Choosing how to draw this part…";
-    if (!s.rays) return `Drawn as the mesh: ${s.reason}`;
+    // (the reason is the Rays note's words, which end by saying the mesh is drawn: said once, at the start)
+    if (!s.rays && s.reason.startsWith( "the mesh is drawn " )) return `Drawn as the mesh ${s.reason.slice( "the mesh is drawn ".length )}`;
+    if (!s.rays) return `Drawn as the mesh: ${s.reason.replace( /(?:: |, so )the mesh is drawn( until it is back)?$/, ( _m, back : string | undefined ) => back == null ? "" : `, ${back.trim()}` )}`;
     return s.ms == null ? "Drawn by rays, from the exact formulas" : `Drawn by rays, from the exact formulas: about ${ms( s.ms )} from a value to the picture here (the bar is ${ms( AUTO_BAR_MS )})`;
 }
 
