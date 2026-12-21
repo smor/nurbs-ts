@@ -57,8 +57,13 @@ export interface RaysAdapter extends ViewAdapter {
      * `solid` takes them; kept for the parts given after (a dragged value's), and drawn again now if the rays are on screen.
      */
     looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null ) : void;
-    /** How the part is shaded (`RayView.shading`), kept for a view made later, and drawn again now if the rays are on screen. */
+    /**
+     * How the part is shaded (`RayView.shading`), kept for a view made later, and drawn again now if the rays are on screen
+     * (to or from Curvature, once its program is compiled: `settled`).
+     */
     shading( mode : RayShading ) : void;
+    /** Resolves true once the ray view shows its latest program (a plan's, or a shading's variant), false if it cannot. */
+    settled() : Promise<boolean>;
     /**
      * How many vec4 of uniforms a plan may take on this device, or null when the rays are never drawn here (a software
      * GPU) or the limit is unknown just now (a lost context: the adapter calls `onChange` once it is restored).
@@ -270,7 +275,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (view == null) return;
             view.shading( mode );
             if (visible) repaint();
+            void view.drawn().then( ok => { if (ok && visible) repaint(); } );
         },
+        settled() { return view == null ? Promise.resolve( false ) : view.drawn(); },
         maxVectors() {
             if (software() != null || lost) return null;
             const n = make()?.uniformVectors() ?? null;

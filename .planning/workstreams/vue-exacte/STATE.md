@@ -97,7 +97,14 @@ Stopped at: phase 2 merged (#655 at 707bf42b); phase 3 built in four stacked bra
   03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes); next, the review
   of R1, R2 and the pipes, then the PRs to main (coderabbit suggested: kernel numerics)
 
-## Slice 5 review fixes (paused 2026-12-21, branch claude/650-looks)
+## Slice 5 review fixes (branch claude/650-looks)
+
+Resumed 2026-12-21: main (5feed14e) merged in, no conflict; B2's docs, B3 (compile measured, probes behind
+RAY_CURVATURE, compiled only for Curvature) and the three notes done (05-SUMMARY.md, "Review fixes"). Open: the helix
+tube's first picture 0.2-0.3 s slower than slice 4 and the krater's drag 2-3 ms slower (its paint now drawn), both to
+trace. Next: the reviewer's second look at B1-B4, then the gate. The history below is from the pause.
+
+### At the pause
 
 The owner paused the milestone. State of the fixes from slice 5's fresh review:
 

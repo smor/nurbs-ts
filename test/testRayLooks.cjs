@@ -18,14 +18,15 @@ var W = 480, H = 360;
  * The largest gap between the two views' mean colours over a face (levels of 255, per channel), off its edges. Both run
  * three's lighting on the exact normal; the mesh view's is taken at the triangle's interpolated (u, v), a little off the
  * pixel's own point (docs/architecture.md, "Exact shading"), and both pictures round to 8 bits: a face's mean stays
- * within a level or two.
+ * within a level or two. Measured (#650, slice 5, SwiftShader): the worst face's mean gap over every spec here is 0.07.
  */
 var LOOK_MEAN = 3;
 /**
  * The share of a face's pixels whose three channels are each within LOOK_PIXEL levels of the mesh view's. The grain's
  * noise and the motifs' edges are read at the point each view takes for the pixel: the ray's exact hit, or the view
  * mesh's point, up to its chordal tolerance off the surface and so off the noise's lattice: a few pixels of a speckle or
- * of a motif's edge differ by more.
+ * of a motif's edge differ by more. Measured: the worst face has 98.52 % of its pixels within 8 levels (the ten SVG
+ * motifs' upper wall, their edges), the dressed pot's glazed wall 99.6 %, a plain face 100 %.
  */
 var LOOK_PIXEL = 8, LOOK_PIXEL_SHARE = 0.98;
 /**

@@ -32,12 +32,15 @@ import { PreviewPlans } from "./PreviewPlans.js";
  * * `faces`: for each leaf, the persistent name of each of its faces as the exact part names them ("base.+z",
  *   "T/hole.tube"), by the face index the ray caster reports (`Canonical.hits`). A face the exact part splits into pieces
  *   ("base.+z#2") is named without its piece;
+ * * `facesKey`: the faces' names as one text, the same for the same names, so that a view tells at once whether they
+ *   changed (a drag's plans keep them);
  * * `bounds`: a box that holds the part (`RayPlans.bounds`), which the volume's grid of rays spans.
  */
 export interface RayPlan {
     key : string, glsl : string, rows : Float32Array, values : Float32Array,
     kinds : Array<CanonicalShape["kind"]>, offsets : Array<number>, form : CanonicalForm, hits : number, windows : number,
     faces : Array<Array<string>>,
+    facesKey : string,
     /** A box that holds the part (`RayPlans.bounds`), or null when the tree gives none: the volume's grid spans it. */
     bounds : RayBounds | null,
     unsupported? : undefined,
@@ -378,8 +381,9 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     const trace = TRACE_GLSL.replace( "void raySort(", `${hit}void raySort(` );
     const shapes = [...new Set( used.flatMap( k => SHAPE_GLSL[k] ?? [] ) )].join( "" );
     const own = shapes == "" ? "" : "void rayConsider( int j, int f, float t, vec3 n );\n" + shapes;
+    const faces = tree.leaves.map( faceNames );
     return { key : `rays ${keys.join( "," )} ${expr}`, glsl : head + PreviewPlans.GLSL + own + member + trace, rows : new Float32Array( rows ), values : new Float32Array( values ),
-             kinds, offsets, form : tree.form, hits, windows, faces : tree.leaves.map( faceNames ), bounds : bounds( tree ) };
+             kinds, offsets, form : tree.form, hits, windows, faces, facesKey : JSON.stringify( faces ), bounds : bounds( tree ) };
 }
 
 // the control points of a curve, divided by their weights (they bound the curve: its weights are positive)

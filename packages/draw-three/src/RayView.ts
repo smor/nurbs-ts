@@ -25,6 +25,8 @@ import type { DrawImage, DrawLook, DrawMaterial } from "./Types.js";
  */
 export interface RayData {
     key : string; glsl : string; rows : Float32Array; values : Float32Array; faces : ReadonlyArray<ReadonlyArray<string>>;
+    /** The faces' names as one text (nurbs-ts `RayPlan.facesKey`), to tell at once whether they changed; made here when left out. */
+    facesKey? : string;
     /**
      * A box that holds the part (nurbs-ts `RayPlans.bounds`), which `volume` casts its grid of rays across; without it, or
      * null, no volume is measured. The plan's `glsl` then declares `float rayLength( vec3 o, vec3 d )` too.
@@ -102,7 +104,9 @@ export interface RayView {
     /**
      * How the part is shaded in the `shaded` picture, from the next render: lit in its looks (`studio`), reflection lines
      * (`zebra`, `stripes` of them round the view) or the mean curvature (`curvature`, full colour at `curvatureScale` 1/mm),
-     * as the mesh view's analysis (`Drawing.shading`). A uniform: it compiles nothing.
+     * as the mesh view's analysis (`Drawing.shading`). Between Studio and Zebra a uniform, which compiles nothing; to or from
+     * Curvature, the plan's program with or without its probe rays, compiled in the background (`drawn` says when it is
+     * on screen, the picture before staying until then). The `curvature` picture is measured only under Curvature.
      */
     shading( mode : RayShading, options? : { stripes? : number, curvatureScale? : number } ) : void;
     /**
@@ -154,13 +158,20 @@ export const RAY_OWN_VECTORS = 64;
 /**
  * The pictures a ray view gives (`image`): the preview's, and the mean curvature at each pixel's hit (`curvature`: H,
  * signed, in red, green and blue as 24 bits over [-CURVATURE_RANGE, CURVATURE_RANGE] /mm; alpha 255 where it is known, 0
- * where it is not: a miss, or a probe that left the face).
+ * where it is not: a miss, or a probe that left the face). It is measured only while the shading is Curvature, whose
+ * program carries the probes; under Studio or Zebra its alpha is 0 everywhere.
  */
 export type RayOutput = PreviewOutput | "curvature";
 /** How the part is shaded by rays (`RayView.shading`): lit in its looks, reflection lines, or the mean curvature. */
 export type RayShading = "studio" | "zebra" | "curvature";
 const OUTPUTS : Array<RayOutput> = ["shaded", "depth", "normal", "leaf", "curvature"];
 const SHADINGS : Array<RayShading> = ["studio", "zebra", "curvature"];
+/**
+ * What a plan's key takes for its Curvature variant: the program with the probe rays (`RAY_CURVATURE`), compiled only when
+ * Curvature is chosen, so that Studio and Zebra never pay for the probes' copy of the plan (each call site of rayTrace is
+ * one, and the probes' made the first picture 13 to 35 % slower to compile on a laptop GPU).
+ */
+const CURVATURE_KEY = " +curvature";
 /** The mean curvature the `curvature` picture spans, either side of 0, in 1/mm (a radius of a quarter of a mm). */
 export const CURVATURE_RANGE = 4;
 /**
@@ -236,7 +247,7 @@ void main() {
 // `main` becomes `rayLit`, the lighting of one hit): the view's uniforms, the plan, the looks, the camera's rays, and the
 // hit three's lighting reads in place of a rasterised fragment's (`vViewPosition`, the normal, the look's colour,
 // roughness, metalness and glaze).
-const rayDeclarations = ( glsl : string ) => `
+const rayDeclarations = ( glsl : string, curvature : boolean ) => `${curvature ? "#define RAY_CURVATURE\n" : ""}
 uniform int uOutput;
 uniform vec3 uBackground;
 uniform vec3 uEye;
@@ -335,6 +346,7 @@ void rayLook( inout vec3 colour ) {
 // leaves the face (within h of an edge), that tangent's difference is one-sided, from p and n (relative error O(h κ)).
 // Do Carmo, "Differential Geometry of Curves and Surfaces", Prentice-Hall, 1976, section 3-2 (the shape operator). False
 // when both probes of a tangent leave the face, or the displacements are parallel (CURVATURE_DEGENERATE).
+#ifdef RAY_CURVATURE
 bool rayCurvature( vec3 p, vec3 n, int leaf, int face, out float H ) {
     H = 0.0;
     float h = max( ${CURVATURE_STEP}, ${CURVATURE_STEP_SHARE} * length( p ) );
@@ -367,6 +379,7 @@ bool rayCurvature( vec3 p, vec3 n, int leaf, int face, out float H ) {
     H = -0.5 * ( M[0][0] + M[1][1] );
     return true;
 }
+#endif
 // the analysis shading of the hit set by rayHit, as the mesh view's (ExactSurface.ts, analysisMaterial): zebra, the
 // reflected view ray's angle round the view's vertical axis in stripes (w: the stripes' width in a pixel, from the centre
 // ray), or the mean curvature H, diverging, blue concave, white flat, red convex at uCurvatureScale
@@ -412,12 +425,14 @@ void main() {
     // its mean curvature, for the curvature picture or shading (probes: rayCurvature), then its hit again
     float H = 0.0;
     bool curved = false;
+#ifdef RAY_CURVATURE
     if (gT < RAY_MISS && ( uOutput == 4 || ( !data && uShade == 2 ) )) {
         vec3 n = normalize( gN );
         if (dot( n, d ) > 0.0) n = -n;
         curved = rayCurvature( o + gT * d, n, gLeaf, gFace, H );
         gT = sT[0]; gN = sN[0]; gLeaf = sLeaf[0]; gFace = sFace[0];
     }
+#endif
     if (!data) {
         bool miss = gT >= RAY_MISS;
         float key = miss ? -1.0 : float( gLeaf * 256 + gFace ), depth = miss ? 1e6 : gT;
@@ -500,9 +515,9 @@ const replaced = ( source : string, from : string, to : string ) : string =>
  * hit's exact one, the colour, roughness, metalness and glaze the hit's look's (`rayLook`), and the geometry roughness the
  * pixel's (`rayDxy`); then the ray picture's own `main`.
  */
-function rayFragment( three : string, glsl : string ) : string {
+function rayFragment( three : string, glsl : string, curvature : boolean ) : string {
     let f = replaced( three, "varying vec3 vViewPosition;", "" );
-    f = replaced( f, "void main() {", rayDeclarations( glsl ) + "void rayLit() {\n\tclearcoatSpecularDirect = vec3( 0.0 ); clearcoatSpecularIndirect = vec3( 0.0 ); sheenSpecularDirect = vec3( 0.0 ); sheenSpecularIndirect = vec3( 0.0 );" );
+    f = replaced( f, "void main() {", rayDeclarations( glsl, curvature ) + "void rayLit() {\n\tclearcoatSpecularDirect = vec3( 0.0 ); clearcoatSpecularIndirect = vec3( 0.0 ); sheenSpecularDirect = vec3( 0.0 ); sheenSpecularIndirect = vec3( 0.0 );" );
     f = replaced( f, "#include <color_fragment>", "rayLook( diffuseColor.rgb );" );
     f = replaced( f, "#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n\troughnessFactor = gLookRough;" );
     f = replaced( f, "#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n\tmetalnessFactor = gLookMetal;" );
@@ -514,7 +529,7 @@ function rayFragment( three : string, glsl : string ) : string {
 
 /** The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles. */
 interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array } }
-interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>> }
+interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean }
 
 /**
  * The looks' texture for a plan's faces (`LOOK_ROWS` rows; see there), its width, and whether any face wears a look.
@@ -624,20 +639,22 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // (three's lit vertex shader reads a normal; the ray's own replaces it)
     geometry.setAttribute( "normal", new THREE.BufferAttribute( new Float32Array( [0, 0, 1, 0, 0, 1, 0, 0, 1] ), 3 ) );
     // the ray picture's program for a plan: three's physical material, its shaders made the ray caster's (`rayFragment`)
-    const litMaterial = ( data : RayData, own : Own ) : THREE.Material => {
+    const litMaterial = ( data : RayData, own : Own, curvature : boolean ) : THREE.Material => {
         // (a glaze of 1 keeps three's clear coat compiled: each hit sets its own, 0 where it has none)
         const m = new THREE.MeshPhysicalMaterial( { clearcoat : 1, clearcoatRoughness : COAT_ROUGHNESS, depthTest : false, depthWrite : false } );
         m.onBeforeCompile = shader => {
             Object.assign( shader.uniforms, shared, own );
             shader.vertexShader = replaced( shader.vertexShader, "#include <project_vertex>", "#include <project_vertex>\n\tgl_Position = vec4( position.xy, 0.0, 1.0 );" );
-            shader.fragmentShader = rayFragment( shader.fragmentShader, data.glsl );
+            shader.fragmentShader = rayFragment( shader.fragmentShader, data.glsl, curvature );
         };
-        m.customProgramCacheKey = () => "nurbs-ts rays " + data.key;
+        m.customProgramCacheKey = () => "nurbs-ts rays " + data.key + (curvature ? CURVATURE_KEY : "");
         return m;
     };
     const pickTarget = new THREE.WebGLRenderTarget( 1, 1, { depthBuffer : false } );
     let target : THREE.WebGLRenderTarget | null = null;
     // the program drawn, and the one compiling for the latest tree (null when the latest tree is the one drawn)
+    // the shading chosen (`shading`): Curvature's program is a variant of the plan's
+    let shadeNow : RayShading = "studio", shadeBefore : RayShading = "studio";
     let shown : Program | null = null, pending : { program : Program, done : Promise<boolean> } | null = null, latest = "";
     // whether the program shown has been drawn once and finished by the GPU; and the promise of the latest program's, kept
     // until it settles (it is past `pending` while its first picture is being finished)
@@ -658,6 +675,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         // (the SVG motifs' numbers changed since the looks' texture was made: made again)
         if (svgAtlas.version() != lookVersion) relook( lookFaces );
         shared.uOutput.value = OUTPUTS.indexOf( output );
+        // (Curvature chosen while its program compiles: the program shown has no probes, and keeps the shading before)
+        shared.uShade.value = SHADINGS.indexOf( shadeNow == "curvature" && shown != null && !shown.curvature ? shadeBefore : shadeNow );
         shared.uRange.value.set( cam.near, cam.far );
         shared.uEye.value.copy( cam.position );
         cam.getWorldDirection( shared.uForward.value );
@@ -726,31 +745,33 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
 
     return {
         update( data ) {
-            latest = data.key;
+            // (the program of Curvature is the plan's with its probes: a variant of its own, compiled only once chosen)
+            const curvature = shadeNow == "curvature", key = data.key + (curvature ? CURVATURE_KEY : "");
+            latest = key;
             latestData = data;
             const env = environmentOf();
-            const facesKey = JSON.stringify( data.faces );
+            const facesKey = data.facesKey ?? JSON.stringify( data.faces );
             if (facesKey != lookFacesKey) { lookFacesKey = facesKey; relook( data.faces ); }
             placeLooks( data.bounds ?? null );
-            failure = failed.get( data.key ) ?? null;
+            failure = failed.get( key ) ?? null;
             if (failure != null) {
                 if (pending != null) { pending.program.material.dispose(); pending = null; }
-                settling = { key : data.key, done : Promise.resolve( false ) };
+                settling = { key, done : Promise.resolve( false ) };
                 return "program";
             }
-            if (shown != null && shown.key == data.key) {
+            if (shown != null && shown.key == key) {
                 if (pending != null) { pending.program.material.dispose(); pending = null; }
                 setOwn( shown.own, data );
                 shown.faces = data.faces;
                 return "uniforms";
             }
-            if (pending != null && pending.program.key == data.key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
+            if (pending != null && pending.program.key == key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
             if (pending != null) pending.program.material.dispose();
             const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
-            const material = litMaterial( data, own );
+            const material = litMaterial( data, own, curvature );
             const mesh = new THREE.Mesh( geometry, material );
             mesh.frustumCulled = false;
-            const program : Program = { key : data.key, mesh, material, own, faces : data.faces };
+            const program : Program = { key, mesh, material, own, faces : data.faces, curvature };
             // compiled in the background (three's compileAsync polls KHR_parallel_shader_compile without waiting on the
             // driver), then drawn once and finished by the GPU before it is said to be drawn
             const alone = new THREE.Scene();
@@ -786,7 +807,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
                 return true;
             } );
             pending = p;
-            settling = { key : data.key, done : p.done };
+            settling = { key, done : p.done };
             return "program";
         },
         drawn() {
@@ -905,7 +926,12 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         },
         async motifs() { await svgAtlas.ready(); return svgAtlas.state(); },
         shading( mode, o ) {
-            shared.uShade.value = SHADINGS.indexOf( mode );
+            const was = shadeNow == "curvature";
+            if (mode != "curvature") shadeBefore = mode;
+            shadeNow = mode;
+            // to or from Curvature: the plan's program with or without its probes, compiled in the background (the picture
+            // before stays until it is drawn: `drawn`)
+            if (was != (mode == "curvature") && latestData != null) this.update( latestData );
             if (o?.stripes != null) shared.uStripes.value = o.stripes;
             if (o?.curvatureScale != null) shared.uCurvatureScale.value = o.curvatureScale;
         },

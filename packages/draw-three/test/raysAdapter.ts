@@ -116,5 +116,7 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     async colors( color : string, background : string ) { rays!.colors( color, background ); await frames(); },
     // a shading chosen (the editor's menu), drawn; with the programs linked so far
     async shading( mode : RayShading ) { rays!.shading( mode ); await frames(); return { linked }; },
+    // once the rays show their latest program (a shading's variant compiled), drawn
+    async settled() { const ok = await rays!.settled(); await frames(); return ok; },
     capabilities() { return rays!.capabilities(); },
 };
