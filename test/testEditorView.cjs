@@ -46,7 +46,7 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			ready : function (st) { return screens.editorReady(st, nodes); } };
 	};
 
-	it('shows the View menu over the view, with Mesh chosen among Mesh and Rays and exactly what it can draw, and the shading menu offers its shadings @slow', async function () {
+	it('shows the View menu over the view, with Auto chosen among Auto, Rays and Mesh; on SwiftShader Auto draws the mesh, says why, asks the view mesh as main does, and offers what the mesh can draw @slow', async function () {
 		var o = await screens.openApp('editor', await bracket(), { chrome : where });
 		try {
 			await o.value(frames);
@@ -55,15 +55,25 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 				'return { summary : m.querySelector("summary").textContent, inView : !!m.closest(".viewport"), open : m.open,\n' +
 				'  radios : [...m.querySelectorAll("input[type=radio]")].map(r => ({ value : r.value, label : r.parentElement.textContent.trim(), checked : r.checked, name : r.name })),\n' +
 				'  can : [...m.querySelectorAll(".view-can li")].map(l => l.textContent), title : (m.querySelector(".view-can-title") || {}).textContent,\n' +
+				'  status : (m.querySelector(".view-status") || {}).textContent, note : (document.querySelector(".view3d .view-note") || {}).textContent || null,\n' +
+				'  rays : [...document.querySelectorAll(".view3d .rays-view")].length,\n' +
 				'  shading : s ? [...s.options].map(x => [x.value, x.textContent]) : null }; })()');
 			should.exist(menu, 'the View menu is in the overlay over the 3D view');
 			menu.inView.should.be.false('the menu is beside the drawing, not inside the adapter\'s view element');
-			menu.summary.should.equal('View: Mesh');
+			menu.summary.should.equal('View: Auto');
 			menu.open.should.be.false('the menu starts closed');
-			menu.radios.should.eql([ { value : 'mesh', label : 'Mesh', checked : true, name : 'view-adapter' }, { value : 'rays', label : 'Rays', checked : false, name : 'view-adapter' } ],
-				'the editor offers two adapters since slice 2, Mesh first and chosen');
-			menu.title.should.equal('Mesh can draw:');
-			// main's mesh view's capabilities (MESH_CAPABILITIES), in words: its three shadings, its picks, previews, the shelf
+			menu.radios.should.eql([ { value : 'auto', label : 'Auto', checked : true, name : 'view-adapter' }, { value : 'rays', label : 'Rays', checked : false, name : 'view-adapter' },
+				{ value : 'mesh', label : 'Mesh', checked : false, name : 'view-adapter' } ], 'Auto, Rays and Mesh since slice 7, Auto first and chosen (#650, XV-24)');
+			// on a software GPU Auto draws the mesh: it says so in its menu, with the renderer, and lays no note over the view
+			should(menu.status).match(/^Drawn as the mesh: the GPU is emulated in software here \(SwiftShader\)/, 'Auto names how it draws and why');
+			should(menu.note).equal(null, 'no note over the view under Auto');
+			menu.rays.should.equal(0, 'no canvas is made for the rays on a software GPU');
+			// the mesh is drawn as on main: the view mesh is asked and drawn (XV-25)
+			var t0 = Date.now(), line = '';
+			while (!/^View mesh: /m.test(line) && Date.now() - t0 < 30000) { line = await o.value('(document.querySelector(".readout") || {}).innerText || ""'); await new Promise(function (ok) { setTimeout(ok, 100); }); }
+			line.should.match(/^View mesh: [0-9,]+ triangles/m, 'the view mesh comes, as on main');
+			menu.title.should.equal('Auto can draw:');
+			// what the mesh draws, as Auto draws the mesh here: main's mesh view's capabilities (MESH_CAPABILITIES), in words: its three shadings, its picks, previews, the shelf
 			menu.can.should.eql([ 'Shading: Studio, Zebra, Curvature', 'Names the faces, previewed values and shelf pieces under the pointer',
 				'Previews of values beside the part', 'The shelf: every output at once' ]);
 			menu.shading.should.eql([ [ 'studio', 'Studio' ], [ 'zebra', 'Zebra' ], [ 'curvature', 'Curvature' ] ], 'the shading menu offers the active adapter\'s shadings');
@@ -138,7 +148,12 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			var say = function (what, list) { return what + ': ' + list.map(function (a) { return a.width + ' mm -> ' + a.volume + ' in ' + a.ms + ' ms (round trip ' + a.trip + ' ms)'; }).join(', '); };
 			// the page's long tasks (buffered: those of the page's opening too, which are not counted)
 			await o.value('(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]); }).observe({ type : "longtask", buffered : true }); window.__mesh = performance.now(); return true; })()');
-			// under Mesh first: the same kind of edits, the bar for "the fallback costs nothing"
+			// under Mesh first (chosen: Auto is the default since slice 7): the same kind of edits, the bar for "the fallback costs nothing"
+			await click('.view3d details.view-menu summary');
+			await o.value(frames);
+			await click('.view3d details.view-menu input[value=mesh]');
+			await click('.view3d details.view-menu summary');
+			await o.value(frames);
 			var mesh = await edits([ 62, 64, 66, 68 ]);
 			// (the last edit's view mesh arrives after its volume: the page draws it before Rays is chosen)
 			await new Promise(function (ok) { setTimeout(ok, SETTLE_MS); });
@@ -156,8 +171,9 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 			console.log('      the note: "' + seen.note + '"; the page answered in ' + answer + ' ms');
 			answer.should.be.below(1000, 'the page answers within 1 s of choosing Rays');
 			seen.summary.should.equal('View: Rays');
-			seen.can.should.eql([ 'Shading: Studio', 'Names the faces under the pointer' ], 'the Rays adapter\'s capabilities, in words');
-			seen.shading.should.eql([ 'studio' ], 'the shading menu offers the Rays adapter\'s one shading');
+			// (RAYS_CAPABILITIES since slices 5 and 6: three shadings, a piece named on the shelf, the shelf drawn)
+			seen.can.should.eql([ 'Shading: Studio, Zebra, Curvature', 'Names the faces and shelf pieces under the pointer', 'The shelf: every output at once' ], 'the Rays adapter\'s capabilities, in words');
+			seen.shading.should.eql([ 'studio', 'zebra', 'curvature' ], 'the shading menu offers the Rays adapter\'s shadings');
 			should(seen.note).match(/^Rays: the GPU is emulated in software here \(SwiftShader\): .*so the mesh is drawn$/, 'the note names the renderer and why');
 			seen.rays.should.eql([], 'no canvas is made for the rays on a software GPU: the mesh is what is seen');
 			// the mesh's pick answers through the Rays adapter: the pointer at the view's centre names a face

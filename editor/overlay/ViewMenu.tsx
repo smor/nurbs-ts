@@ -1,7 +1,7 @@
 // The overlay layer's "View" menu (#650, the owner's decision of 2026-12-20: the switch is a menu laid over the view, like
-// Blender's Viewport Display): the ways of drawing the 3D view this machine offers (Mesh in slice 1; Rays and Auto come
-// later), the active one checked, and what the active one can draw, read from its capabilities, so that the menus over
-// the view offer only that.
+// Blender's Viewport Display): the ways of drawing the 3D view this machine offers (Auto, Rays and Mesh; Auto the default
+// since slice 7), the active one checked, how Auto draws the view now, and what the active one can draw, read from its
+// capabilities, so that the menus over the view offer only that.
 import type { DrawShading, ViewAdapter, ViewCapabilities } from "@nurbs-ts/draw-three";
 
 /** The words for a shading mode, in a menu (the data pictures are for tests and have none). */
@@ -27,10 +27,10 @@ function capabilityWords( c : ViewCapabilities ) : Array<string> {
 }
 
 /**
- * The "View" menu: a button over the 3D view ("View: Mesh") that opens the adapters offered, as radio buttons, and the
- * active adapter's capabilities.
+ * The "View" menu: a button over the 3D view ("View: Auto") that opens the adapters offered, as radio buttons, how the
+ * view is drawn now (`status`: Auto's words, null for none), and the active adapter's capabilities.
  */
-export function ViewMenu( { adapters, active, onChoose } : { adapters : ReadonlyArray<ViewAdapter>, active : ViewAdapter | null, onChoose : ( id : string ) => void } ) {
+export function ViewMenu( { adapters, active, onChoose, status = null } : { adapters : ReadonlyArray<ViewAdapter>, active : ViewAdapter | null, onChoose : ( id : string ) => void, status? : string | null } ) {
     return <details className="view-menu">
         <summary title="How the 3D view is drawn, and what it can show">View: {active?.label ?? "…"}</summary>
         <div className="view-menu-panel">
@@ -39,6 +39,7 @@ export function ViewMenu( { adapters, active, onChoose } : { adapters : Readonly
                 {adapters.map( a => <label key={a.id}><input type="radio" name="view-adapter" value={a.id} checked={a.id == active?.id}
                     onChange={() => onChoose( a.id )} /> {a.label}</label> )}
             </fieldset>
+            {status != null && <p className="view-status" role="status">{status}</p>}
             {active != null && <>
                 <p className="view-can-title">{active.label} can draw:</p>
                 <ul className="view-can">{capabilityWords( active.capabilities() ).map( w => <li key={w}>{w}</li> )}</ul>

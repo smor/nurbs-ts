@@ -71,6 +71,12 @@ export class AutoChooser {
         return this.parts.get( key )?.verdict ?? { kind : "trial" };
     }
 
+    /** The median of the part's latest latencies, in ms (its trial's, then its last `AUTO_WINDOW`), or null before any. */
+    latency( key : string ) : number | null {
+        const p = this.parts.get( key );
+        return p == null || p.samples.length == 0 ? null : median( p.samples );
+    }
+
     /** Whether the part has had its trial's latencies (it is drawn by rays or keeps the mesh); false while on trial. */
     judged( key : string ) : boolean {
         return this.verdict( key ).kind != "trial";
@@ -119,12 +125,13 @@ export class AutoChooser {
  * How the view is drawn under Auto just now: by rays, or as the mesh with why (in words for the View menu); null before
  * anything is known (the first part is being planned).
  */
-export type AutoState = { rays : true } | { rays : false, reason : string } | null;
+export type AutoState = { rays : true, ms? : number | null } | { rays : false, reason : string } | null;
 
 /** The words the View menu gives under Auto for how the view is drawn now. */
 export function autoWords( s : AutoState ) : string {
     if (s == null) return "Choosing how to draw this part…";
-    return s.rays ? "Drawn by rays, from the exact formulas" : `Drawn as the mesh: ${s.reason}`;
+    if (!s.rays) return `Drawn as the mesh: ${s.reason}`;
+    return s.ms == null ? "Drawn by rays, from the exact formulas" : `Drawn by rays, from the exact formulas: about ${ms( s.ms )} from a value to the picture here (the bar is ${ms( AUTO_BAR_MS )})`;
 }
 
 /**

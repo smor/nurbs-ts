@@ -211,7 +211,7 @@ piece or value as main's at every pixel of their grids.
 The **overlay layer** (`editor/overlay/`) is the HTML laid over the view, independent of any canvas: the shelf's labels
 (`labels.ts`, placed from the active adapter's projection after each of its frames), the hover (`hover.ts`, which asks
 the adapter's pick for the card under the pointer), and the "View" menu (`ViewMenu.tsx`): the ways of drawing the view
-the machine offers (Mesh, and Rays since slice 2; Auto comes with a later slice of #650) and what the active one can draw. The
+the machine offers (Auto, the default since slice 7, Rays and Mesh) and what the active one can draw. The
 shading menu offers the active adapter's shadings only. The labels' layer sits inside `.view3d .viewport`, after the
 adapters' canvases (the check page's pictures of the 3D view include it); the menus, notes, badge and cards sit beside
 it in `.view3d`. `npm run layers` holds the overlay to the interface: a file there imports its own folder, `react`, and
@@ -453,6 +453,41 @@ an edit that changes a piece's number of control points, spans or leaves changes
 whole shelf's program again (on a real GPU, the 73-pot program's compile has at times lost the drawing context: the
 editor then says so and draws the mesh); the shelf's labels stay the overlay's and a drag on the
 shelf is drawn by the GPU preview.
+
+Slice 7 (#650) makes **Auto** the View menu's default (the owner's decision of 2026-12-20): the menu lists Auto, Rays and
+Mesh, and under Auto its panel says how the view is drawn now ("Drawn by rays …: about 27 ms from a value to the picture
+here", or "Drawn as the mesh: " and why); no note is laid over the view under Auto. Auto decides **per part, by measuring
+on the device** (`editor/auto.ts`, `AutoChooser`). A part is keyed by its ray plan's program key (its tree's structure,
+not its values; the shelf is one part). A new part is on trial, drawn by rays, while `AUTO_PROBES` (3) latencies are
+measured: the preview engine's round trip for its tree, plus planning it on the page, plus the GPU's frame drawn
+offscreen at the drag's ratio and timed to a fence (`RayView.frameTime`; the fence is polled at each turn of the event
+loop, which on a recent laptop GPU answers within a few tenths of a millisecond of a blocking one-pixel read). Their
+median at or under `AUTO_BAR_MS` (35 ms, XV-16's bar) keeps the part on rays, above it the mesh. During a drag drawn by
+rays each value's real latency, from its input to the fence after its picture, is taken too, one in flight at a time; a
+part drawn by rays goes to the mesh only when the median of its last `AUTO_WINDOW` (7) latencies passes
+`AUTO_LEAVE_MS` (45 ms). The mesh is final for the part for the page's life, so a GPU that falls in and out of a slow
+mode (#683) changes a part's way of drawing at most once (`testEditorAuto.cjs` feeds 50 orders of the helix's fast and
+slow frames). A shader that does not compile keeps the mesh at once; a dropped context shows the mesh at once, and the
+part is drawn by rays again once the context is back, until `AUTO_LOST_LIMIT` (2) losses keep the mesh. A part with
+previewed values beside it is drawn as the mesh, which alone draws them; a part with no formula keeps the mesh (slice 8
+draws it by counting); a software GPU draws the mesh everywhere, as under Rays.
+
+Under Auto **a view mesh is made only where the mesh is drawn** (#640's view-mesh part; `editor/autoView.ts`). An
+evaluate request asks none (`quality : { meshes : { view : null, brep : false } }`) where Auto expects the rays to draw
+what it asks: a GPU whose context is there, and the output's last plan drawn by rays and not judged "mesh" (an output
+not planned yet is on trial). The analysis mesh, the verdict and the exact result are unchanged, and the STL is meshed
+by its own export request, as on main. When Auto stops expecting the rays for a result that came without a view mesh,
+the editor sends the same document again, once per result, and the model's cache makes it a mesh, not a build. The
+readout then says "Drawn by rays from the exact formulas: no view mesh is made; the STL is meshed from the exact faces
+when asked", and the looks are placed in the part's exact box (`RayPlans.box`) where the view mesh's box was. The editor
+only calls these; `testEditorAuto.cjs` drives them with a local engine (no refine reply at rest, one after a loss or a
+fallback, the same verdict, volume, faces and STL bytes). Limits: the analysis mesh is what stands in while a part's
+program compiles under Auto (it is coarser than the view mesh); the estimate at rest leaves out the input's dispatch, the
+dress and the canvas's composition, so a part measured just under the bar may run a little above it until its drags'
+own latencies are taken; a part judged "mesh" stays so until the page is opened again, or until its tree changes
+structure (another key), even if the GPU was only slow for a moment; the gate's Chrome is a software GPU, where Auto
+draws the mesh, so the count of parts Auto draws by rays and their latencies are measured by hand on a GPU
+(`tools/exact-view/auto.cjs`, `latency.cjs` with `EXACT_VIEW=auto`).
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into

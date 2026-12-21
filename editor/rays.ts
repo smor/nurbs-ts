@@ -226,6 +226,7 @@ export class RaysFeed {
     private readonly probing = new Set<string>();
     private lossesSeen = 0;
     private sampling = false;
+    private judgedListener : () => void = () => {};
 
     /**
      * @param rays the Rays adapter
@@ -276,9 +277,18 @@ export class RaysFeed {
                 if (this.view != "auto" || this.shownKey != key) return;
                 if (f == null && ((this.rays.losses?.() ?? 0) != losses || this.rays.failure?.() != null)) return;
                 this.chooser.sample( key, base + (f ?? AUTO_NO_ANSWER_MS) );
+                this.judgedListener();
             }
             this.demoted();
         } finally { this.probing.delete( key ); }
+    }
+
+    /** Calls `listener` whenever Auto's chooser takes a latency of the part shown (its verdict or its latency may change). */
+    onJudged( listener : () => void ) : void { this.judgedListener = listener; }
+
+    /** Under Auto, the median latency measured for the part shown, in ms (`AutoChooser.latency`), or null. */
+    shownLatency() : number | null {
+        return this.view == "auto" && this.shownKey != null ? this.chooser.latency( this.shownKey ) : null;
     }
 
     /**
@@ -593,6 +603,7 @@ export class RaysFeed {
                 this.sampling = false;
                 if (at == null) return;
                 this.chooser.sample( key, at - input );
+                this.judgedListener();
             }, () => { this.sampling = false; } );
         } );
     }
