@@ -180,6 +180,18 @@ export interface SketchResult {
 export interface SolveSketchOptions {
     /** Values of the parameters, over the document's defaults. */
     readonly params? : Readonly<Record<string, number>>;
+    /**
+     * The diagnosis of an earlier solve of the same drawing (the same entities and constraints; other values of its
+     * parameters), used as it is instead of diagnosing the system again at the solved point. For a preview while one value
+     * moves (#650): the diagnosis, an SVD of the system's Jacobian, is most of a solve's time, and it does not change while
+     * the drawing keeps its shape. What the result reads from the diagnosis then comes from the earlier one: the state, the
+     * dependent groups and the constraints they name redundant or in conflict, the free directions (the earlier vectors,
+     * drawn at the new point), the missing dimensions, the chance checks and a "not-fully-constrained" status. The points,
+     * radii, residuals, orientations, length and crossing checks are computed as without it. A caller solves again without
+     * it once the value stops (the full solve diagnoses afresh). Left out, the sketch is diagnosed as always. A diagnosis
+     * whose number of variables is not this drawing's is refused (`SketchError`, "bad-value").
+     */
+    readonly diagnosis? : Diagnosis;
 }
 
 // ---- reading the document -------------------------------------------------------------------------------------------
@@ -255,7 +267,9 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
     const r = read( doc, { ...params( doc.params, "the document's params" ), ...params( options.params, "the params given" ) } );
     const sol = solve( r.system );
     const x = sol.values;
-    const diag = diagnose( r.system, x, { motions : motions( r, x ) } );
+    // a diagnosis of another drawing (its system has another number of variables) is refused, never read
+    if (options.diagnosis != null && options.diagnosis.variables !== r.system.variables.length) fail( "bad-value", null, `the diagnosis given is of a system of ${String( options.diagnosis.variables )} variables, this drawing's has ${String( r.system.variables.length )}` );
+    const diag = options.diagnosis ?? diagnose( r.system, x, { motions : motions( r, x ) } );
 
     // how each document constraint holds
     const bySystem = new Map( sol.constraints.map( c => [c.name, c] ) );
