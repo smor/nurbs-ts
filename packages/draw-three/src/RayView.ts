@@ -169,6 +169,12 @@ export const CURVATURE_RANGE = 4;
  * large against float32's spacing near the hit: never under CURVATURE_STEP_SHARE of the hit's distance from the origin.
  */
 const CURVATURE_STEP = "0.02", CURVATURE_STEP_SHARE = "2e-5";
+/**
+ * The least |det A| of the probes' tangent displacements, as a share of h²: for two probes a quarter turn apart it is
+ * about h² (one-sided) to 4 h² (central); under this share the two displacements are parallel to float32's precision
+ * (the probes met a crease, or a point where the surface folds), and no curvature is given.
+ */
+const CURVATURE_DEGENERATE = "1e-6";
 const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
 // the ground grid, as the mesh view's (View.ts: GridHelper( 200, 20, 0x888888 ) at 18 % opacity): its side and its cell in
 // mm, its grey (sRGB) and how much of it shows
@@ -323,30 +329,40 @@ void rayLook( inout vec3 colour ) {
 }
 // the mean curvature at the hit p of the centre ray, on its leaf and face, with n its normal turned to the eye (outward:
 // the part is seen from outside), by four probe rays cast down -n from p + h (±t + n) for two tangents t: the hits q and
-// their normals m, as central differences, solve the Weingarten equation dn = M dp on the tangent plane (M = B A^-1, A the
-// tangent coordinates of the two q differences, B the m differences'), and H = -tr(M) / 2, negative where the part
-// bulges, as the mesh view's (ExactSurface.ts). Do Carmo, "Differential Geometry of Curves and Surfaces", Prentice-Hall,
-// 1976, section 3-2 (the shape operator). False when a probe misses or meets another face (near an edge).
+// their normals m, as central differences (relative error O(h² κ²)), solve the Weingarten equation dn = M dp on the
+// tangent plane (M = B A^-1, A the tangent coordinates of the two q differences, B the m differences'), and
+// H = -tr(M) / 2, negative where the part bulges, as the mesh view's (ExactSurface.ts). Where one probe of a tangent
+// leaves the face (within h of an edge), that tangent's difference is one-sided, from p and n (relative error O(h κ)).
+// Do Carmo, "Differential Geometry of Curves and Surfaces", Prentice-Hall, 1976, section 3-2 (the shape operator). False
+// when both probes of a tangent leave the face, or the displacements are parallel (CURVATURE_DEGENERATE).
 bool rayCurvature( vec3 p, vec3 n, int leaf, int face, out float H ) {
     H = 0.0;
     float h = max( ${CURVATURE_STEP}, ${CURVATURE_STEP_SHARE} * length( p ) );
     vec3 t1 = normalize( cross( n, abs( n.z ) < 0.9 ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 ) ) ), t2 = cross( n, t1 );
     vec3 q[4];
     vec3 m[4];
-    bool ok = true;
+    bool on[4];
     // (one trace in a loop: each call site of rayTrace is a copy of the plan in the compiled shader)
     for (int i = 0; i < 4; i++) {
         vec3 t = ( i < 2 ? t1 : t2 ) * ( i == 0 || i == 2 ? 1.0 : -1.0 );
         rayTrace( p + h * ( t + n ), -n );
-        if (gT >= RAY_MISS || gLeaf != leaf || gFace != face) ok = false;
+        on[i] = gT < RAY_MISS && gLeaf == leaf && gFace == face;
         q[i] = p + h * ( t + n ) - gT * n;
         vec3 g = normalize( gN );
         m[i] = dot( g, n ) < 0.0 ? -g : g;
     }
-    if (!ok) return false;
-    vec3 a1 = q[0] - q[1], a2 = q[2] - q[3], b1 = m[0] - m[1], b2 = m[2] - m[3];
+    // each tangent's difference: central where both its probes stay on the face, one-sided from the hit where one does
+    vec3 a1, a2, b1, b2;
+    if (on[0] && on[1]) { a1 = q[0] - q[1]; b1 = m[0] - m[1]; }
+    else if (on[0]) { a1 = q[0] - p; b1 = m[0] - n; }
+    else if (on[1]) { a1 = p - q[1]; b1 = n - m[1]; }
+    else return false;
+    if (on[2] && on[3]) { a2 = q[2] - q[3]; b2 = m[2] - m[3]; }
+    else if (on[2]) { a2 = q[2] - p; b2 = m[2] - n; }
+    else if (on[3]) { a2 = p - q[3]; b2 = n - m[3]; }
+    else return false;
     mat2 A = mat2( dot( a1, t1 ), dot( a1, t2 ), dot( a2, t1 ), dot( a2, t2 ) ), B = mat2( dot( b1, t1 ), dot( b1, t2 ), dot( b2, t1 ), dot( b2, t2 ) );
-    if (abs( determinant( A ) ) < 1e-6 * h * h) return false;
+    if (abs( determinant( A ) ) < ${CURVATURE_DEGENERATE} * h * h) return false;
     mat2 M = B * inverse( A );
     H = -0.5 * ( M[0][0] + M[1][1] );
     return true;

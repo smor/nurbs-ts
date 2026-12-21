@@ -146,6 +146,9 @@ var STRIPES = 12, STRIPE_MARGIN = 0.1, ZEBRA_SPLIT = 60;
  */
 var CURVATURE_SHARE = 0.02, CURVATURE_ABS = 2e-4, POLE_DISTANCE = 2;
 var primitive = function (shape) { return { version : 1, features : { p : { type : 'primitive', shape : shape } }, output : 'p' }; };
+// a ring: a short cylinder with a bore of 15 mm through it, whose far wall the camera sees through the hole (concave)
+var boreDoc = function () { return { version : 2, nodes : { c : { type : 'primitive/cylinder', in : { radius : 40, height : 20 } }, h : { type : 'primitive/cylinder', in : { radius : 15, height : 20 } },
+	r : { type : 'boolean/difference', in : { from : '@c', minus : '@h' } } }, outputs : { r : '@r' } }; };
 var cylinderDoc = function () { return { version : 2, nodes : { c : { type : 'primitive/cylinder', in : { radius : 25, height : 50 } } }, outputs : { c : '@c' } }; };
 
 var arr = function (a) { return Array.from(a); };
@@ -398,8 +401,8 @@ describe('looks by rays: each face lit in its looks as the mesh view lights it (
 	// The analysis shadings by rays (XV-19), read against the exact surfaces of the built part: at sample pixels (every
 	// ANALYSIS_STRIDE-th, OFF_EDGE off the leaf picture's edges) the rays' hit is read back from their depth picture, and
 	// its nearest built face gives the exact normal and mean curvature there (closest point; the derivatives to order 2).
-	var analysisSamples = async function (doc, shading) {
-		var b = build(doc), cam = cameraFor(b.box);
+	var analysisSamples = async function (doc, shading, camera) {
+		var b = build(doc), cam = camera || cameraFor(b.box);
 		var r = await page.value('window.looks.part(' + JSON.stringify(b.raw) + ',' + JSON.stringify(b.rawPlan) + ',[],null)');
 		r.drawn.should.be.true();
 		var pics = await page.value('window.looks.pictures(' + JSON.stringify(cam) + ',' + JSON.stringify(shading) + ')');
@@ -473,21 +476,25 @@ describe('looks by rays: each face lit in its looks as the mesh view lights it (
 	});
 
 	it('curvature by rays: at sample pixels of the egg, the torus and a cylinder (off edges, 2 mm from the poles), the mean curvature by probes is the exact surface\'s within 2 % and 2e-4 /mm, and the shading has the mesh view\'s colours @slow', async function () {
-		for (var c of [ { name : 'the catalogue\'s egg', doc : primitive('egg') }, { name : 'the catalogue\'s torus', doc : primitive('torus') }, { name : 'a cylinder', doc : cylinderDoc() } ]) {
-			var a = await analysisSamples(c.doc, 'curvature'), judged = 0, unknown = 0, worst = 0, bad = [], far = 0;
+		for (var c of [ { name : 'the catalogue\'s egg', doc : primitive('egg') }, { name : 'the catalogue\'s torus', doc : primitive('torus') }, { name : 'a cylinder', doc : cylinderDoc() },
+			// (the ring seen steeply from above, so that its bore's far wall fills more of the picture)
+			{ name : 'a ring\'s bore (concave)', doc : boreDoc(), concave : true, camera : { position : [ 0, -45, 75 ], target : [ 0, 0, 10 ], near : 30, far : 130 } } ]) {
+			var a = await analysisSamples(c.doc, 'curvature', c.camera), concave = 0, judged = 0, unknown = 0, worst = 0, bad = [], far = 0;
 			a.samples.forEach(function (s) {
 				if (Math.hypot(s.p[0], s.p[1]) < POLE_DISTANCE || !isFinite(s.H)) return;
 				if (s.gap > ON_SURFACE) { far++; return; }
 				if (s.raysH == null) { unknown++; return; }
 				judged++;
+				if (s.H > CURVATURE_ABS) concave++;
 				var gap = Math.abs(s.raysH - s.H), allowed = CURVATURE_SHARE * Math.abs(s.H) + CURVATURE_ABS;
 				worst = Math.max(worst, gap / allowed);
 				if (gap > allowed) bad.push([s.x, s.y, s.raysH.toExponential(4), s.H.toExponential(4)]);
 			});
-			console.log('      curvature, ' + c.name + ': ' + judged + ' sample pixels, ' + unknown + ' unknown (a probe off the face), ' + far + ' whose closest point was not found, worst gap ' + (100 * worst).toFixed(1) + ' % of the allowed' + (bad.length > 0 ? '; ' + JSON.stringify(bad.slice(0, 5)) : ''));
+			console.log('      curvature, ' + c.name + ': ' + judged + ' sample pixels, ' + unknown + ' unknown (both probes of a tangent off the face), ' + far + ' whose closest point was not found, ' + concave + ' concave, worst gap ' + (100 * worst).toFixed(1) + ' % of the allowed' + (bad.length > 0 ? '; ' + JSON.stringify(bad.slice(0, 5)) : ''));
 			far.should.be.belowOrEqual(UNFOUND * a.samples.length, 'the hits lie on the built faces');
 			judged.should.be.above(MIN_SAMPLES);
-			unknown.should.be.belowOrEqual(0.02 * (judged + unknown), 'the probes stay on the face off its edges');
+			if (c.concave) concave.should.be.above(MIN_SAMPLES, 'the bore\'s concave wall is sampled');
+			unknown.should.be.belowOrEqual(0.02 * (judged + unknown), 'the probes stay on the face off its edges, one-sided by an edge');
 			bad.length.should.equal(0);
 			// against the mesh view's curvature from the same exact surfaces (where the scene carries them)
 			if (a.b.raw.exact != null) judge('curvature, ' + c.name, compareFaces(a.pics, a.b.plan));
@@ -516,6 +523,24 @@ describe('looks by rays: each face lit in its looks as the mesh view lights it (
 		});
 		var pics = await page.value('window.looks.pictures(' + JSON.stringify(cameraFor(build(svgPot()).box)) + ')');
 		judge('after the edits', compareFaces(pics, build(svgPot()).plan));
+	});
+
+	it('curvature by rays by an edge: within the probes\' step of a cylinder\'s rim, the difference is one-sided, and the mean curvature is still the exact one @slow', async function () {
+		// the camera 1 mm from the rim of a cylinder of 25 mm, its pixels about 0.002 mm across: the sample pixels next to
+		// the rim lie within CURVATURE's 0.02 mm step of the cap, where one probe of the tangent along the axis leaves the tube
+		var rim = [25, 0, 50], cam = { position : [ 25.7, -0.5, 50.5 ], target : rim, near : 0.1, far : 5 };
+		var a = await analysisSamples(cylinderDoc(), 'curvature', cam), judged = 0, near = 0, unknown = 0, bad = [];
+		a.samples.forEach(function (s) {
+			if (s.gap > ON_SURFACE || Math.abs(s.H + 1 / 50) > 1e-3) return;
+			if (s.raysH == null) { unknown++; return; }
+			judged++;
+			if (50 - s.p[2] < 0.02) near++;
+			if (Math.abs(s.raysH - s.H) > CURVATURE_SHARE * Math.abs(s.H) + CURVATURE_ABS) bad.push([s.x, s.y, (50 - s.p[2]).toFixed(4), s.raysH.toExponential(4)]);
+		});
+		console.log('      by the rim: ' + judged + ' tube samples, ' + near + ' within 0.02 mm of the cap (one-sided), ' + unknown + ' unknown' + (bad.length > 0 ? '; ' + JSON.stringify(bad.slice(0, 5)) : ''));
+		near.should.be.above(10, 'samples within the probes\' step of the rim');
+		unknown.should.equal(0);
+		bad.length.should.equal(0);
 	});
 
 	it('a plain part (no look) is lit as the mesh view lights its plain material @slow', async function () {

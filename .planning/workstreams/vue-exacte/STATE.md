@@ -96,3 +96,27 @@ Last session: 2026-12-20
 Stopped at: phase 2 merged (#655 at 707bf42b); phase 3 built in four stacked branches (03-01 on claude/650-all-shapes,
   03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes); next, the review
   of R1, R2 and the pipes, then the PRs to main (coderabbit suggested: kernel numerics)
+
+## Slice 5 review fixes (paused 2026-12-21, branch claude/650-looks)
+
+The owner paused the milestone. State of the fixes from slice 5's fresh review:
+
+- B1 (the SVG atlas only grew): done, da515c27. Atlas keeps only the SVGs in use, bounded by SVG_AREA, plain bands if a
+  canvas is refused; spec "edited 20 times".
+- B2 (curvature's exact way not written): partly done, in the WIP commit. One-sided difference by an edge implemented
+  and tested (spec "by an edge": 69 one-sided samples, 0 unknown); a concave bore added to the curvature spec (418
+  concave samples, worst 0.2 % of the allowance). Remaining: the docs/architecture.md text (central differences at
+  CURVATURE_STEP, O(h² κ²); limits: convex radii under about h, concave under h·√2; the exact way: the plan emits each
+  leaf's shape operator, closed form for quadrics and the torus, the implicit's Hessian for formula leaves, Goldman,
+  CAGD 22(7), 2005) and the SUMMARY's update.
+- B3 (first program's compile time not measured): not done. Measure compile and frame time against 63debc4c on Metal,
+  the krater too (a test document with a number node); if compile is slower, put the probe loop behind a define compiled
+  only for Curvature.
+- B4 (unnamed epsilon 1e-6 * h * h): done in the WIP commit (CURVATURE_DEGENERATE, with what it measures).
+- Notes, not done: the measured worst mean gap and share beside LOOK_MEAN / LOOK_PIXEL_SHARE; the samples drawn at the
+  160-vector budget; a faces key carried with the plan instead of JSON.stringify(data.faces) per plan.
+- Note done in B1: the looks texture's width is checked against MAX_TEXTURE_SIZE (drawn plain, said once).
+- For the PR and check page: the colour tests prove rays and mesh agree, not that a motif is right; mention the hover
+  tint change (blue mix to warm multiply) and the RayView/Drawing API additions; the vase-in-Samples question stays
+  with the owner. Specs run since the review: testRayLooks "no cap", "edited 20", "ten SVG", "curvature by rays" (both)
+  pass; the full testRayLooks and the others were not rerun after B1/B2. No gate run.
